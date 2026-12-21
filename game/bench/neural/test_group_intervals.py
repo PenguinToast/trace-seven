@@ -74,6 +74,28 @@ class GroupIntervals(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Ordinary lane'):
             ordinary_progress(studies)
 
+    def test_forecast_preserves_probe_labels_and_checks_lane_order(self):
+        data = study('shared')
+        expected = report(data)
+        for slot, (device, seed) in enumerate(zip(data['devices'], (1481, 1483), strict=True)):
+            device.update(slot=slot, job=('forecast-a', 'forecast-b')[slot])
+            arms = device['detail']['training']
+            arms['probe'] = arms.pop('control')
+            arms['probe'].update(seed=seed, lane=f'lane{slot}')
+            arms['shared'].update(seed=seed, lane=f'lane{1-slot}')
+            for row in device['detail']['rows']:
+                row['probe'] = row.pop('control')
+                row['probe_caps'] = row.pop('control_caps')
+        result = report(data)
+        self.assertEqual(result['epoch2']['probe'], expected['epoch2']['control'])
+        for row, old in zip(result['paired'], expected['paired'], strict=True):
+            self.assertEqual(row['probe'], old['control'])
+            self.assertEqual(row['paired95_pp'], old['paired95_pp'])
+        self.assertEqual(report(data), result)
+        arms['shared']['lane'] = arms['probe']['lane']
+        with self.assertRaisesRegex(ValueError, 'forecast contrast'):
+            report(data)
+
     def test_balance_contrast_requires_both_crossed_assignments(self):
         data = study('balanced')
         for device in data['devices']:

@@ -177,6 +177,9 @@ def worker(queue, hashes, arm, seed, *, protocol=None, workload=None):
     if protocol.key in ('boost', 'sample', 'horizon', 'encoder'):
         settings['ppo_no_prefill'] = True
     settings.update(protocol.arms[arm])
+    if protocol.root == group_clock.TEMPO:
+        import tempo_rule
+        settings['lr'] = tempo_rule.rate(Path(root).name, tempo_rule.LANES.index(arm))
     if protocol.key == 'paired':
         del settings['overlap_credit']
     workload = 'workload.json' if workload is None else workload
@@ -301,7 +304,7 @@ def sustained_rate(root):
 
 def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
     if protocol.root in group_clock.ROOTS:
-        if protocol.root == group_clock.FORECAST:
+        if protocol.root in (group_clock.FORECAST, group_clock.TEMPO):
             assignment = protocol.course.assignment
         elif protocol.root == group_clock.FRONTIER:
             from frontier_rule import assignment
@@ -326,8 +329,9 @@ def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
         else:
             from group_entropy import assignment
         expected = assignment(seed, arm, workload)
+        rate = expected['rate'] if protocol.root == group_clock.TEMPO else 3e-6
         require(protocol.key == 'sample' and protocol.arms[arm] == {}
-                and timer.get('warm_rate') == expected and timer.get('effective_lr') == 3e-6
+                and timer.get('warm_rate') == expected and timer.get('effective_lr') == rate
                 and timer.get('effective_entropy') == expected['entropy']
                 and timer.get('ppo_no_prefill') is True, 'Changed entropy treatment')
         if protocol.root == group_clock.MECHANICS:

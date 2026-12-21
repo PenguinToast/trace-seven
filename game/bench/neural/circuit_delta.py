@@ -55,6 +55,11 @@ STRIDE_SOURCES = {
 STRIDE_END = '97c4fba113d5d1f2233b1f1d485dec53829c234925c626e9509e49863671eeca'
 STRIDE_BASE = '4ca68bbbe1bb5be56591afa01c7e0652ad8e2aeccaa50ba8d3f60fdad9604d95'
 FORK_SOURCES = {
+    'tempo': {
+        f'.neural/study/tempo-{arm}/parent.pt':
+            f'{directory(slot, STRIDE_END)}/.neural/stride-{arm}/lane{slot}/0239.pt'
+        for slot, arm in enumerate('ab')
+    },
     'forecast': {
         f'.neural/study/forecast-{arm}/parent.pt':
             f'{directory(slot, STRIDE_END)}/.neural/stride-{arm}/lane{slot}/0239.pt'
@@ -66,7 +71,7 @@ FORK_SOURCES = {
         for slot, arm in enumerate('ab') for lane, name in enumerate(('parent', 'lane1'))
     },
 }
-FORKS = {'cloud-forecast-e907': 'forecast', 'cloud-credit-e978': 'credit'}
+FORKS = {'cloud-tempo-e983': 'tempo', 'cloud-forecast-e907': 'forecast', 'cloud-credit-e978': 'credit'}
 
 
 def _route(relay, stride, fork=None):

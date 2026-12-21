@@ -82,7 +82,7 @@ def deploy(plan, root, target, exe, slot, frozen):
         with (target/name).open('xb') as out:
             out.write(data)
     job = reference['jobs'][slot]
-    require(job == plan.jobs()[slot] and cloud_queue.harness_for(job) == 'queue_forecast.py',
+    require(job == plan.jobs()[slot] and cloud_queue.harness_for(job) == plan.WORKERS[2],
             'Unexpected forecast pilot')
     job['args'][-1] = str(exe)
     (target/'jobs.json').write_bytes(encode(reference))
@@ -101,7 +101,7 @@ def run(target, job, pin=None):
     env.pop('TRACE7_WINDOW_SHA256', None)
     if pin:
         env['TRACE7_WINDOW_SHA256'] = pin
-    cmd = [sys.executable, '-B', '-u', 'queue_forecast.py', *job['args'], '--smoke']
+    cmd = [sys.executable, '-B', '-u', cloud_queue.harness_for(job), *job['args'], '--smoke']
     with (target/'reports'/(job['name']+'.log')).open('xb') as out:
         subprocess.run(cmd, cwd=target, env=env, stdout=out, check=True)
 
@@ -114,7 +114,7 @@ def controls(worker, job):
     return {path.name: digest(path) for path in files}
 
 
-def pair(plan, course, root, folder, exe, slot, frozen, count):
+def pair(plan, course, root, folder, exe, slot, frozen, count, *, worker=queue_forecast):
     full, second = folder/'full', folder/'resumed'
     job = deploy(plan, root, full, exe, slot, frozen)
     name = job['name']
@@ -134,21 +134,22 @@ def pair(plan, course, root, folder, exe, slot, frozen, count):
         copy(full/cache/key, second/cache/key)
     run(second, job, pin)
     require(controls(second, job) == baseline, 'Changed controls after restart')
-    result = compare(full, second, job=job, verify=forecast_rule.verify)
+    result = compare(full, second, job=job, verify=worker.verify)
     _, after = pack(second, job, True, 8)
     require(after['initial'] == final['initial'] and after['omitted'] == final['omitted'],
             'Changed final weight commitments')
     ages = []
     for lane in handoff.LANES:
-        before, resumed = (queue_forecast.prefix(course, path/job['outputs'][0]/lane, 4, True)
+        before, resumed = (worker.prefix(course, path/job['outputs'][0]/lane, 4, True)
                            for path in (full, second))
         require(before == resumed, 'Wrong forecast optimizer age after restart')
         ages.append(before - course.parents[name]['adam_steps'])
-    print(json.dumps(dict(result, fixture=True, slot=slot, job=name, forecast_steps=ages)), flush=True)
+    print(json.dumps(dict(result, fixture=True, slot=slot, job=name, optimizer_steps=ages)), flush=True)
 
 
-def rehearse(exe, slots, count=5, deals=False):
-    import forecast_plan as plan
+def rehearse(exe, slots, count=5, deals=False, *, plan=None):
+    if plan is None:
+        import forecast_plan as plan
     require(source_plan.operator_directory(HERE.parents[1], Path.cwd())
             and Path('.neural').resolve(strict=True) == Path('.neural').absolute(),
             'Run from game/ with a local research workspace')

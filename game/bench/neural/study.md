@@ -36723,3 +36723,94 @@ markers, object lengths and ETags agreed. A at 19 updates and B
 at 22 cover 17,712 of 69,120 planned games. These are recoverable
 partial results. Keep the terminal strength comparison pending and
 confirmation sealed.
+
+### E983. Match 3e-6 and 6e-6 on each E900 base optimizer
+
+E981 motivates a causal rate comparison. Use the same two verified
+Scratch parents as E907, without its forecast objective, forecast
+optimizer or supervision. Pair each parent with itself and preserve
+all AdamW moments. Change only the destination learning rate. A uses
+3e-6 in lane 0 and 6e-6 in lane 1. Reverse on B. Use the actual
+optimizer group rate including on a restart. Keep two PPO passes,
+the original policy, 16-decision sequences, the E859 evaluation
+engine, independent whole-game review and ordinary repair.
+
+Use seeds 1511 and 1523 on rounds 1592 through 1631, the first 40
+of E978's proposed schedule. Reserve those rounds for this fork.
+Future fresh runs need to skip them. Both arms on each device use
+identical 16,591,494-byte chance streams, decklists and shuffle seeds.
+Each update has 161 Standard and 269 Open ordinary matchups plus two
+lessons. Run 17,280 games per arm, 69,120 total. Use the two new
+tempo development grids of 144 openings each. Score the direct parent,
+update 16 and update 40, with control reuse only within each grid.
+
+Before opening the panels, use Runner transfer over Medium, Guarded
+and Past at 40 as the primary screen for a replication. Require a
+positive paired 95% lower bound across the two fixed grids, direction
+agreement on both grids and gains over at least two rivals. Report
+Corp in parallel. A Corp loss or a reversal late in training needs
+follow-up before a change of default. Give each opening equal weight,
+cluster all its rivals and pair both arms. Report Hard separately.
+Check gain per training game and per GPU-hour. Estimates condition on
+these two fits. No new learning choice depends on Hard's behavior or
+win rate. Keep confirmation sealed.
+
+The E979 Linux simulator replayed all 960 accepted E900 updates
+from scratch. All 414,720 games matched, including the three repaired
+games, with 357,011,729 steps, 190,037,310 policy rows and 166,974,419
+forced passes. Both streams covered the full 613 prints. Replay with
+actor_promotion.py on the terminal Stride attempt, --workers 4,
+--receipts .neural/replay-e979/verified, --exe .neural/linux-e979/trace7-sim
+and --sha256 `bf19e245303c1623d1e8f5353ee16790c75f6414e307941f79e673179b1fb302`.
+Keep the independent verifier for all fresh trajectories.
+
+Use the direct private TS verifier on both arms. Restrict both seed
+guards to the common lane-zero schedule. Both rejected seven invalid
+labels. On A0 and B39 the original verifier agreed before and after
+deliberate invalid actions. Each marker must bind the same direct
+verdict and 12 production auditors. Leave the original verifier on
+the repair, evaluation and chunked paths.
+
+Reproduce the package with tempo_plan.py STRIDE_ATTEMPT --check --deals.
+The preview and independent rebuild agreed on all 1,178 entries and
+146,102,755 bytes. Only the operator reads the receipts. E907 is a
+scheduling predecessor, with no learning ancestry in E983.
+
+| Item | SHA-256 |
+| --- | --- |
+| Plan | `eccc9fd682384a54a043d99802182a83f1aa56c1b9ca04c086718e05cdadac60` |
+| Launch | `623c7cd81342b6c28206d1e9908454908813f9a7c9bc02d2015532f2b6921c0e` |
+| Inputs | `76e61c55e21fddf5bd501df9340cce927285bdbeea15296a6fd26aab4fa799e4` |
+| Parents | `47530d774bdaf9b535dd38d679afe8febb2a7d4f53820f3b5c370c122b4c0dd8` |
+
+The uninterrupted and restored CPU fixture workers agreed in
+both lane orders. Use tempo_rehearsal.py --deals --exe with the
+local Rust simulator. In each pair five alternating updates came
+from the archive, one older weight was omitted, and three updates
+were newly computed. Both lanes accumulated 12 AdamW steps per
+pair member and all five panels reproduced. The synthetic checks
+exercise both rate commands, reversed arms, a false referee marker,
+the wrong rate, changed PPO batches and the lease handoff.
+The focused operator suite passed 169 tests.
+
+Run forecast_progress.py ATTEMPT --tempo to verify the opening
+of each pair as soon as the two first receipts are available.
+Use tempo_results.py ATTEMPT for the terminal readback. For E907,
+group_intervals.py can now pool the two forecast grids while
+retaining their original probe and shared labels. This additional
+analysis does not change any worker or existing terminal report.
+
+### E984. Retire speed-test weights and completed feature captures
+
+Check each of 13 runtime/train-a and train-b logs for one completed
+128-game benchmark, two passes and a saved endpoint. Retire the
+13 benchmark weights (409,067,579 bytes). Also retire the four E588
+feature captures (610,551,968 bytes) after matching each file's
+SHA-256 to its report and the E752 pins. Keep the corresponding
+reports, time series and findings. Recheck all 17 remaining files.
+The private retirement inventory has SHA-256
+`b90e50486a96595a4181b0a33e076cf4af31568eb7d282fd0f10b8681283e788`.
+Reproducing the exact intermediate weights or feature arrays now
+requires rerunning the original jobs. E752 and natural_subgames.py
+need the matching E588 archives. No active weight, R2 generation,
+reserved opponent or current training input was removed.

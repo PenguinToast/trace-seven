@@ -30,7 +30,10 @@ SIGNED = '81482a6ff87218f8048ddadaef415416c17fcad26b8879fb795ce7de73676cb5'
 LIVE_BYTES = 7_000_000_000
 UPLOAD_BYTES = 4_000_000_000
 MINIMUM = LIVE_BYTES + UPLOAD_BYTES
+TEMPO = 'cloud-tempo-e983'
 FORECAST = 'cloud-forecast-e907'
+FORECAST_ATTEMPT = 'attempt-d8cfc29e64724b1fb3f62eccfb8b7815'
+FORECAST_SELECTION = '8ae31be6dcc60eba9cd6ffefe08b37a170ea801a6d3144b425b128959e44b4b7'
 STRIDE = 'cloud-stride-e900'
 # Locked only after staging Stride and measuring its authenticated package.
 # A successor preview or an operator-supplied count cannot open this gate.
@@ -49,15 +52,21 @@ def upload_limit(root):
     # sooner while old terminal backups and their delta bases stay intact.
     # E851 publishes and retires during training. Preserve the same space
     # for both trainers and bound concurrent frozen copies separately.
-    if root in ('cloud-circuit-e851', RELAY, STRIDE, FORECAST):
+    if root in ('cloud-circuit-e851', RELAY, STRIDE, FORECAST, TEMPO):
         return 2_000_000_000
     check(root in ('cloud-stream-e844', 'cloud-frontier-e849'), 'Unknown streamed workspace')
     return UPLOAD_BYTES if root == 'cloud-stream-e844' else 3_000_000_000
 
 
 def scope(folder, key, after, receipt, instance, *, verify_archive=True):
-    if folder.parent.name in (RELAY, STRIDE, FORECAST):
-        if folder.parent.name == FORECAST:
+    if folder.parent.name in (RELAY, STRIDE, FORECAST, TEMPO):
+        if folder.parent.name == TEMPO:
+            import forecast_plan as source
+            import forecast_results as reader
+            import tempo_plan as target
+            prior, selection = source.TARGET/FORECAST_ATTEMPT, FORECAST_SELECTION
+            report, reason = 'forecast.verified.json', 'Expected a sealed learning-rate fork after E907'
+        elif folder.parent.name == FORECAST:
             import stride_plan as source
             import stride_results as reader
             import forecast_plan as target
@@ -119,7 +128,14 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
         result = reader.report(after)
         check(owner._read(after/report) == json.loads(json.dumps(result, allow_nan=False)),
               'Changed streaming predecessor result')
-        if folder.parent.name in (STRIDE, FORECAST):
+        if folder.parent.name == TEMPO:
+            # The scheduler follows E907, but each pair restarts the original
+            # E900 optimizer. Verify both sealed origins independently.
+            _, course, _ = target._sealed(folder.parent)
+            expected = {'tempo-'+arm: row['detail']['parent']
+                        for arm, row in zip('ab', result['devices'], strict=True)}
+            check(course.parents == expected, 'Changed E900 learning-rate fork origins')
+        elif folder.parent.name in (STRIDE, FORECAST):
             # The new package must bind the very report authorizing this
             # retirement. Never derive future pins from a preview or a prefix.
             signed_plan, _, _ = target._sealed(folder.parent)
@@ -187,6 +203,11 @@ def inventory(previews, source=late_plan):
 def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget):
     guard()
     source, report = scope(folder, key, after, receipt, lease['id'])
+    if folder.parent.name == TEMPO:
+        # No retirement authority for the preceding pilot. The caller requires
+        # measured free space for both learners and uploads before staging.
+        guard()
+        return
     complete = folder/'retired-predecessor.json'
     staging = [folder/name for name in ('staging.json', 'deployed.json')]
     stream = receipt.with_suffix('.stream')

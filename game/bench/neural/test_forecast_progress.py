@@ -15,10 +15,21 @@ from test_queue_forecast import commit
 
 
 class OpeningTest(unittest.TestCase):
-    def fixture(self, slot):
+    def fixture(self, slot, *, tempo=False):
+        if tempo:
+            import tempo_results as study
+            from test_tempo_results import receipt as make
+            from tempo_rule import Course
+            from tempo_parents import WORKER
+        else:
+            import forecast_results as study
+            from forecast_rule import Course
+            make = commit
+            WORKER = study.worker.OVERLAY['native.py']
+        plan = study.plan
         job = plan.jobs()[slot]
         name, seed = job['name'], plan.SEEDS[job['name']][0]
-        scripts = {'native.py': worker.OVERLAY['native.py'], 'native_trial.py': 'e'*64}
+        scripts = {'native.py': WORKER, 'native_trial.py': 'e'*64}
         raw = name.encode()
         workloads = {f'{name}-{k}': digest(raw) for k in (0, 1)}
         self.enterContext(patch.dict(plan.WORKLOADS, workloads))
@@ -27,8 +38,10 @@ class OpeningTest(unittest.TestCase):
         self.enterContext(patch.object(reader.base, 'schedule', return_value=[schedule]))
         initial = digest(b'parent')
         course = SimpleNamespace(previous=set(), parents={name: dict(checkpoint=initial, adam_steps=400000)})
-        course.assignment = partial(worker.forecast_rule.Course.assignment, course)
-        spec = replace(reader.protocol(), course=course)
+        if tempo:
+            course.parents[name].update(rate=3e-6, worker=WORKER)
+        course.assignment = partial(Course.assignment, course)
+        spec = replace(study.protocol(), course=course)
         queue = dict(args=job['args'][1:], simulator=plan.SIM, worker=scripts['native.py'],
                      trial=scripts['native_trial.py'], past=plan.PAST_SHA, parent=initial, torch='test')
         experiment = dict(parent=initial, initial=initial, workloads=workloads, seeds=[seed, seed],
@@ -45,14 +58,15 @@ class OpeningTest(unittest.TestCase):
                       workload: digest(raw)}
             identity, settings = bounded.worker(queue, hashes, lane, seed, protocol=spec, workload=workload)
             files[lane+'/args.json'] = json.dumps(settings).encode()
-            row = commit(name, lane, 0, course.assignment(seed, lane, digest(raw)))
+            row = make(name, lane, 0, course.assignment(seed, lane, digest(raw)))
             row.update(identity=identity, cpu=[0], cuda=[1], shuffle=dict(
                 bit_generator='PCG64', state=dict(state=7, inc=5), has_uint32=0, uinteger=0))
             audit = dict(replayed=[], disputed=[], streamed=True, native_s=.2+k, recovery_s=0., audit_s=.1)
             row['log'][0] = dict(audit, verified=432)
             row['log'][1].update(rollout_sha256='a'*64, behavior_sha256='b'*64, corp_wins=432, forced_passes=0)
             row['log'].insert(1, dict(graphs=3))  # Device log has an extra row before the update.
-            row['log'][-2]['ppo']['forecast']['squared_error'] += k
+            if not tempo:
+                row['log'][-2]['ppo']['forecast']['squared_error'] += k
             files[key+'.json'] = json.dumps(schedule).encode()
             files[key+'.choices.json'] = json.dumps(choices).encode()
             files[key+'.audit.json'] = json.dumps(dict(audit, checked=checked)).encode()
@@ -65,6 +79,22 @@ class OpeningTest(unittest.TestCase):
             proof = reader._opening(*self.fixture(slot))
             self.assertEqual(proof['shared'], f'lane{1-slot}')
             self.assertEqual((proof['status'], proof['games'], proof['decisions']), ('matched', 432, 610))
+
+    def test_tempo_matches_opposite_rate_orders_and_rejects_wrong_referee(self):
+        import tempo_results
+        for slot in (0, 1):
+            args = self.fixture(slot, tempo=True)
+            proof = reader._opening(*args, study=tempo_results)
+            self.assertEqual(proof['fast'], f'lane{1-slot}')
+            self.assertEqual((proof['status'], proof['games'], proof['steps']), ('matched', 432, 4))
+            files, manifest = args[:2]
+            key = 'lane1/0000.ready.json'
+            row = json.loads(files[key])
+            row['referee']['direct'] = False
+            files[key] = json.dumps(row).encode()
+            manifest['markers']['lane1/0000'] = digest(files[key])
+            with self.assertRaisesRegex(ValueError, 'verifier assignment'):
+                reader._opening(*args, study=tempo_results)
 
     def test_different_but_individually_valid_receipts(self):
         args = self.fixture(0)

@@ -152,6 +152,13 @@ _PACK = Path(__file__).with_name('native_snapshot.py').read_text(encoding='utf8'
 
 def freeze_bound(job):
     """Limit the two concurrent long training archives to the reserved workspace."""
+    if job.name in cloud_queue.TEMPO:
+        import tempo_plan
+        if (all(re.fullmatch('[a-f0-9]{64}', key or '') for key in (tempo_plan.PLAN, tempo_plan.LAUNCH))
+                and job.key == tempo_plan.LAUNCH and cloud_queue.window_job(job.spec)
+                and job.spec == tempo_plan.jobs()[cloud_queue.TEMPO.index(job.name)]):
+            return 512 << 20
+        raise ValueError('Expected a sealed tempo snapshot job')
     if job.name in cloud_queue.FORECAST:
         import forecast_plan
         if (all(re.fullmatch('[a-f0-9]{64}', key or '') for key in (forecast_plan.PLAN, forecast_plan.LAUNCH))

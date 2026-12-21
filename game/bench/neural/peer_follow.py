@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'tempo':
+        import forecast_plan
+        return forecast_plan.TARGET, forecast_plan.LAUNCH, 'forecast.verified.json'
     if group == 'forecast':
         import stride_plan
         return stride_plan.TARGET, stride_plan.LAUNCH, 'stride.verified.json'
@@ -184,8 +187,10 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         return False
     check(path.resolve(strict=True) == path and path.is_file(), 'Unexpected predecessor receipt')
     data = json.loads(path.read_bytes())
-    if group in ('relay', 'stride', 'forecast'):
-        if group == 'forecast':
+    if group in ('relay', 'stride', 'forecast', 'tempo'):
+        if group == 'tempo':
+            import forecast_results as previous
+        elif group == 'forecast':
             import stride_results as previous
         elif group == 'stride':
             import relay_results as previous
@@ -301,7 +306,7 @@ def admit(group, receipt, lease):
     now = time.time()
     if vast.project_deadline(receipt, lease) <= now + 3900:
         return False
-    large = ('range', 'circuit', 'relay', 'stride', 'forecast')
+    large = ('range', 'circuit', 'relay', 'stride', 'forecast', 'tempo')
     if group != 'span' and group not in large:
         return room(receipt) >= 1_750_000_000
     if room(receipt) < (10_000_000_000 if group in large else 8_500_000_000):
@@ -353,9 +358,14 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
     check(not retry_preflight or (not resume_wait and group in ('phase', 'baseline', 'streams', 'union')),
           'Only a reviewed, claimed paired study may retry retirement preflight')
     check(not resume_wait or group in ('group', 'streams', 'tiling', 'union', 'range', 'shared', 'interaction',
-                                       'late', 'stream', 'frontier', 'circuit', 'relay', 'stride', 'forecast'),
+                                       'late', 'stream', 'frontier', 'circuit', 'relay', 'stride', 'forecast', 'tempo'),
           'Only reviewed, unclaimed waiters can reload their plans')
-    if group == 'forecast':
+    if group == 'tempo':
+        # The lease follows E907. Build the signed E900 fork separately.
+        import tempo_plan as plan
+        import tempo_results as reader
+        protocol, build = reader.protocol, plan.build
+    elif group == 'forecast':
         from functools import partial
         import forecast_plan as plan
         import forecast_results as reader
@@ -484,7 +494,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
     check(prior['plan'] == previous, 'Wrong predecessor plan')
     # Catch a mismatched ancestor (including worker line endings on Windows)
     # before allocating the retained worker or retiring any old files.
-    if group in ('relay', 'stride', 'forecast'):
+    if group in ('relay', 'stride', 'forecast', 'tempo'):
         follow.check_bases(folder, receipt, instance, after, prior)
     if group == 'shared-retry':
         check(signed_off(group, after, proof), 'Expected failed E721 handoff')
@@ -558,7 +568,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
         return
     prefix = group if group in ('switch', 'span', 'group', 'phase', 'baseline', 'tiling', 'range',
                                 'shared', 'mechanics', 'balance', 'cost', 'interaction', 'stream', 'frontier', 'circuit',
-                                'forecast') else 'peer'
+                                'forecast', 'tempo') else 'peer'
     if group == 'shared-retry':
         prefix = 'shared'
     save(folder/(prefix+'.verified.json'), result)
@@ -575,7 +585,7 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams',
                                      'readout', 'tiling', 'union', 'encoder', 'range', 'shared', 'shared-retry',
-                                     'mechanics', 'balance', 'cost', 'interaction', 'late', 'stream', 'frontier', 'circuit', 'relay', 'stride', 'forecast'))
+                                     'mechanics', 'balance', 'cost', 'interaction', 'late', 'stream', 'frontier', 'circuit', 'relay', 'stride', 'forecast', 'tempo'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)

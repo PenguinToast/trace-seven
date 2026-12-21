@@ -14,6 +14,26 @@ improvement and checks for regressions against other opponents.
 
 ## Current Scratch comparisons
 
+- E900 completed 414,720 games. The direct TypeScript verifier
+  sustained 83,181 games/hour per GPU on the matched measurement
+  windows, with both PPO passes and all repairs. The complete mixed
+  run averaged 79,290. Hard development results at the endpoint were
+  306/576 Corp and 218/576 Runner. The new Rust executable matched
+  all 960 archived updates including the three corrected games.
+- E907 compares a shared next-menu forecast with a detached probe.
+  Read a terminal report with `group_intervals.py FORECAST_VERIFIED_JSON`
+  to pool paired outcomes by seat while keeping opponents clustered.
+- E983 tests 3e-6 vs 6e-6 from identical E900 weights and AdamW
+  state on each device. Use `forecast_progress.py ATTEMPT --tempo`
+  for the first paired rollout and `tempo_results.py ATTEMPT` for the
+  terminal comparison. E907 precedes it in the queue. Both experiments
+  fork E900 directly. Count only one arm toward each learner's age.
+  The first 40 rounds of the proposed E978 schedule belong to E983.
+- E984 retired 13 early runtime benchmark weights and the four E588
+  capture arrays. Their timing logs, fitted reports and later findings
+  remain. Rerunning the historical E752 and late-game gradient probes
+  needs the original E588 captures regenerated and hash checked.
+
 Use the recorded runs in [the study](study.md) before scheduling new
 work. Separate **different games** from **advancing the same learners**.
 E770, E786, E803, E815, E844 and E849 contain 409,118 distinct

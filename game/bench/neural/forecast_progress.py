@@ -1,6 +1,6 @@
-"""E953. Check E907's matched opening as soon as both lanes publish it.
+"""E953. Check E907 or E983's matched opening as soon as both lanes publish it.
 
-Run forecast_progress.py ATTEMPT [--job forecast-a] on the operator. Read
+Run forecast_progress.py ATTEMPT [--tempo] [--job NAME] on the operator. Read
 only local, receipted snapshots. Never restore a model or signal a worker.
 This checks the first joint update, not later learning or playing strength.
 """
@@ -20,7 +20,11 @@ from forecast_results import base, plan, protocol, worker
 import published_window
 
 
-def _opening(files, manifest, job, spec, scripts):
+def _opening(files, manifest, job, spec, scripts, *, study=None):
+    if study is None:
+        import forecast_results as study
+    plan, worker = study.plan, study.worker
+    forecast = plan.TARGET.name == 'cloud-forecast-e907'
     name = job['name']
     initial = spec.course.parents[name]['checkpoint']
     queue = json.loads(files['queue.json'])
@@ -49,7 +53,12 @@ def _opening(files, manifest, job, spec, scripts):
                 key+' changed learner or settings')
         check_handoff._resume(row, key, 0, 'scratch')
         tag = worker.CROSSOVER.verify_marker(row, name, lane, 0)
-        require(tag['steps'] == tag['backwards'], key+' changed opening optimizer age')
+        if forecast:
+            require(tag['steps'] == tag['backwards'], key+' changed opening optimizer age')
+        else:
+            require('future_labels' not in row['log'][-1]
+                    and not any('forecast' in p['ppo'] for p in row['log'][-3:-1]), 'Unexpected forecast supervision')
+            worker.verify(row['log'])
         audit, *_, update, first, last, timer = row['log']
         bounded.check_boost_timer(timer, lane, 0, spec, seed=seed, workload=identity['workload'])
         epochs = [first['ppo'], last['ppo']]
@@ -67,19 +76,33 @@ def _opening(files, manifest, job, spec, scripts):
         # Match the terminal review. Exclude timing and post-gradient metrics
         # and weights. The two epoch shuffles must consume identical RNG.
         opening = bounded.first_round(proof, update, behavior, recovery, digest(files[key+'.json']), spec)
-        proofs.append(dict(opening, future_labels=tag['labels'], shuffle=row['shuffle'], steps=tag['steps']))
+        if forecast:
+            opening.update(future_labels=tag['labels'], steps=tag['steps'])
+        else:
+            opening['batches'] = timer['ordered_ppo']
+        proofs.append(dict(opening, shuffle=row['shuffle']))
 
     left, right = proofs
     changed = sorted(k for k in left if left[k] != right[k])
     require(not changed, name+' unmatched opening fields '+', '.join(changed))
+    if not forecast:
+        return dict(status='matched', games=len(left['checked']), decisions=left['decisions'],
+                    recovered=len(left['replayed']), behavior=left['behavior'],
+                    steps=sum(p['backward'] for p in left['batches']['passes']),
+                    fast=plan.LANES[plan.TREATMENT[name]])
     return dict(status='matched', games=len(left['checked']), decisions=left['decisions'],
                 recovered=len(left['replayed']), head_steps=left['steps'], behavior=left['behavior'],
                 menus=left['future_labels']['menus_sha256'], shared=plan.LANES[plan.TREATMENT[name]])
 
 
-def progress(attempt, only=None):
-    require(only is None or only in plan.SEEDS, 'Unknown forecast job')
-    spec = protocol()
+def progress(attempt, only=None, *, tempo=False):
+    if tempo:
+        import tempo_results as study
+    else:
+        import forecast_results as study
+    plan = study.plan
+    require(only is None or only in plan.SEEDS, 'Unknown matched job')
+    spec = study.protocol()
     lines = (attempt/'campaign.log').read_text().splitlines()
     require(len(lines) >= 2 and lines[0] == f'dual plan {spec.root} {spec.launch}'
             and lines[1].startswith('attempt ') and re.split(r'[/\\]', lines[1][8:])[-1] == attempt.name
@@ -97,7 +120,7 @@ def progress(attempt, only=None):
             require(path.is_file() and not path.is_symlink(), 'Invalid forecast archive')
             files, manifest, sha = published_window.read(attempt, job)
             if manifest['count'] >= 2:
-                result[name] = _opening(files, manifest, job, spec, scripts)
+                result[name] = _opening(files, manifest, job, spec, scripts, study=study)
             result[name].update(archive=sha, markers=manifest['count'])
             del files
     return result
@@ -106,6 +129,7 @@ def progress(attempt, only=None):
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('attempt', type=Path)
-    cli.add_argument('--job', choices=plan.SEEDS)
+    cli.add_argument('--job')
+    cli.add_argument('--tempo', action='store_true')
     args = cli.parse_args()
-    print(json.dumps(progress(args.attempt, args.job), allow_nan=False))
+    print(json.dumps(progress(args.attempt, args.job, tempo=args.tempo), allow_nan=False))

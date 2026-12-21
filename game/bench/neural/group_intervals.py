@@ -53,7 +53,38 @@ def paired(rows, key):
                 pp=pp, paired95_pp=ci, **total)
 
 
+def _forecast(data):
+    # Keep the published E907 evidence immutable. Reuse the pooled estimator
+    # after authenticating the reversed assignments and naming the reference.
+    from forecast_plan import SEEDS
+    devices = []
+    for slot, (device, job) in enumerate(zip(data['devices'], SEEDS, strict=True)):
+        detail = device['detail']
+        arms = detail['training']
+        require(device['job'] == job and device['slot'] == slot and set(arms) == {'probe', 'shared'}
+                and all(arms[k]['lane'] == f'lane{i}' and arms[k]['seed'] == SEEDS[job][i]
+                        for i, k in ((slot, 'probe'), (1-slot, 'shared'))), 'Wrong forecast contrast')
+        rows = []
+        for row in detail['rows']:
+            require('control' not in row and 'control_caps' not in row, 'Unexpected control')
+            copy = dict(row)
+            for suffix in ('', '_caps'):
+                copy['control'+suffix] = copy.pop('probe'+suffix)
+            rows.append(copy)
+        normalized = dict(training=dict(control=arms['probe'], shared=arms['shared']), rows=rows)
+        devices.append(dict(device, detail=normalized))
+    result = report(dict(data, devices=devices))
+    result['epoch2']['probe'] = result['epoch2'].pop('control')
+    result['reference'] = 'probe'
+    for row in result['paired']:
+        for suffix in ('', '_caps'):
+            row['probe'+suffix] = row.pop('control'+suffix)
+    return result
+
+
 def report(data):
+    if 'probe' in data['devices'][0]['detail']['training']:
+        return _forecast(data)
     a, b = data['devices']
     require(a['initial'] != b['initial'] and a['archive'] != b['archive']
             and set(a['controls']) == set(b['controls']) == set(FINAL)
