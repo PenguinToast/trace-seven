@@ -43,6 +43,13 @@ improvement and checks for regressions against other opponents.
   and E900 CPU fields. Use `circuit_panels.py ATTEMPT --through 240`
   with the matching course flag and no `--play` to restore them
   from the retained archives before a historical weight analysis.
+- E993 measures a profile-guided Rust actor. It reduced Rust CPU
+  time 14.5% and replay wall time 1.2% with a 5 ms response floor.
+  E995 combines direct reads and delayed routing on Windows and
+  reduced CPU replay wall time 11.9%. Neither measures GPU training.
+- E994 prototypes a short memory of old policy targets on verified
+  self-play histories. It has no access to rewards or old value
+  targets in the replay loss. Keep it outside the production learner.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -37132,3 +37132,144 @@ updates, 42,768 games in total. E991 is queued on the retained worker.
 The isolated CPU grids started with the four sealed E900 endpoints.
 Of 290 focused tests, 287 passed on Windows. The remaining three
 passed on Ubuntu 24.04, covering pipe geometry and verified pruning.
+
+### E993. Profile compiler decisions on training games and time another round
+
+Does build choice move the cost of the Rust actor without changing
+its output? Freeze the 134 E979 inputs and their normalized SHA-256
+`f48051eaa6ff9fd58da7171a3da1e8c911ac1e69c7a3aa607f1c8523b8c8781e`.
+Use the existing static Linux musl Rust 1.97.0 executable as stock,
+then compare GNU Rust 1.97.1 plain and with profile-guided optimization.
+The stock comparison includes the libc and compiler version change.
+Only the two GNU builds isolate compiler profiling. Both require
+libgcc_s.so.1 and libc.so.6. The plain binary references GLIBC_2.34.
+
+From the operator game directory, run gnu_actor.py on Ubuntu with
+the E97 registry and the locked release profile. Run compiler_tape.py
+E900_ATTEMPT in Ubuntu 24.04 on Stride round 117. Check every menu
+and observation against the original independent TS digests. Store
+the four workload and reply streams with full stdout hashes. There
+were 1,728 games with 806,516 policy rows. Require calibration digest
+`111da65a81a1eacb657e898cd12a0241e72b9e2be76536721bc43530f08db800`.
+
+Run profile_actor.py LLVM_TOOLS_TAR_XZ on Ubuntu. Use the official
+llvm-tools-1.97.1-x86_64-unknown-linux-gnu.tar.xz from the installed
+Rust channel manifest, SHA-256
+`3e7a1c596a42dea6bf625ec6f006ce2fbcf5d1ff892f082828eb182a5d483b95`.
+Use only llvm-profdata. Keep the compiler installation unchanged.
+All four single-threaded instrumented runs matched exactly.
+Merged profile SHA-256
+`2aadb5f396d2836622b62052eb26b6392382ea1f97fe1812ffad6466e07257b5`.
+
+| Build | Executable SHA-256 |
+| --- | --- |
+| Stock | `bf19e245303c1623d1e8f5353ee16790c75f6414e307941f79e673179b1fb302` |
+| GNU | `876a2f22e4c419faaff69acdd07c167e8adcaf50355ae69e26ba6602a4a467a3` |
+| Profiled GNU | `1fbdf9a63098217988ecefab06f4bf47eaf81dad2e26b37dda25dafd692fdf43` |
+
+Run compiler_replay.py E900_ATTEMPT --profile PROFILED_SHA with
+--delay-ms 0 then 5 in Ubuntu 24.04 on WSL CPUs 16–19. Use E900
+round 213 with four Rust threads, 64 KiB pipes and ordinary writable
+retention. Rotate three executables, then reverse each order on the
+same tape. The delay is a minimum response time after a frame arrives.
+Exclude the final storage rehash. Score four independent streams,
+each timed twice per build. Each set has 1,728 games, 1,474,923 steps,
+792,060 policy rows, 682,863 forced passes, 5,131 frames and
+5,441,275,926 bytes. Verify each TS commitment, terminal result,
+retained frame and reply. The desktop was also scoring development
+games on a separate CPU mask for part of the comparison.
+
+| Minimum ms | Build | Wall s | Rust CPU s | Python CPU s | Wait for header s | Faster pairs vs stock |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | Stock | 3.538 | 2.602 | 2.046 | .974 | |
+| 0 | GNU | 3.465 | 2.412 | 2.062 | .895 | 5/8 |
+| 0 | Profiled GNU | 3.394 | 2.244 | 2.021 | .850 | 8/8 |
+| 5 | Stock | 8.271 | 2.072 | 1.833 | .782 | |
+| 5 | GNU | 8.220 | 1.910 | 1.823 | .725 | 7/8 |
+| 5 | Profiled GNU | 8.170 | 1.771 | 1.811 | .679 | 8/8 |
+
+All 48 trials matched. Timings are means per 432-game update.
+The profiled executable saved 13.8% and 14.5% Rust CPU against
+stock. With the response delay the total wall saving fell from
+4.1% to 1.2%. Compared to plain GNU, the corresponding wall
+savings were 2.1% and .6%. The two timing series experienced
+different desktop contention. Compare builds within each series.
+No neural inference, online audit, optimizer step or checkpoint
+publication was timed. Qualify the candidate on fresh games before
+a GPU trial and check the worker runtime. No change to E983 or E991.
+
+Timing SHA-256, zero then five milliseconds
+`04aa560ec965f39b5f0c22bae5261751a99e41173c9b334024a9506e0b4d879e`
+and `ee3ce9d74813437eb1dbb2d58628659ef66cf9878a2e0bf87789d2f34869c1d1`.
+
+### E994. Preserve the learner's earlier menus without a second live model
+
+E848 evaluated an old policy on new states. Instead sample a small
+memory of older observations and log probabilities from the same
+learner. This asks whether limiting drift on previously visited
+states helps transfer. No imitation targets, rival judgments, tactical
+rules or changes to the game return. Treat this as a new hypothesis.
+
+anchor_memory.py retains 16 randomly ranked seat blocks per update
+for eight updates. Each contains up to 16 decisions, its own initial
+recurrent state and complete behavior menu probabilities. Check the
+final independent verdict, action interleaving and observation hashes
+for the full batch, including repaired histories. The trusted learner
+supplies unchosen probabilities. The referee authenticates observations,
+moves and outcomes only. Exclude chosen answers, rewards and hidden
+labels from storage. Exclude padding and forced choices from the
+current-to-behavior KL. Compute no old value or advantage gradients.
+Bind the memory to the learner's seed, ancestry and committed cursor.
+
+The five tests cover history corruption, outcome independence,
+storage ownership, restart, eviction and equivalence of the KL and
+its gradients to unpadded forward passes. On one Windows CPU run
+test_anchor_memory.py --benchmark with CUDA hidden. Use the repeated
+synthetic batch of 432 games with four board entries per observation,
+224 rows per seat. The 193,536-row admission averaged .841 s, the
+eight-age payload took 1,587,928 bytes, encode/decode .014/.013 s.
+At 64 blocks with 816 voluntary rows the three loss and backward
+times were 2.55, 2.74 and 2.48 s. These tiny boards and synthetic
+outputs establish neither production cost nor playing strength.
+
+A training trial still needs sparse menu capture on both original
+and repaired routes, atomic checkpoint integration, and a check on
+the effective KL gradient weight across all minibatches. Compare a
+matched zero-gradient path. Preserve both fresh passes and the
+optimizer step count. Check Runner and Corp gains across opponents
+at equal games and per GPU-hour.
+
+### E995. Combine direct storage and delayed seat bookkeeping
+
+Use owned_direct.py a b and then --swap a b from the Windows operator
+with CUDA hidden and CPU mask 0x10000. Exercise the E900 driver,
+E852 Windows simulator, one Rust thread and E849 tapes A0 update 4
+and B1 update 5 with actual training seeds 1327 and 1373. Alternate
+ABBA/BAAB then reverse. Combine E929's descriptor routing and E965's
+private buffer ownership. Materialize fallback rows before draining
+the observation hashes. Defer seat RNG setup, then transfer ownership
+before recording. Preserve frame counters and terminal offsets.
+
+On 864 distinct games, 391,013 rows, 2,748 request frames and 7,474
+simulated fallback rows, all 16 trials matched the evidence. Check
+ordered packets, seat order, draws, actions, rewards and terminal
+results. The reverse pass also checked each individual TS digest and
+action tape. Two focused tests passed.
+
+| Per 432 games | Ordinary s | Combined s |
+| --- | ---: | ---: |
+| A0 wall | 8.861 | 7.926 |
+| B1 wall | 8.678 | 7.533 |
+| Driver CPU | 4.607 | 3.955 |
+| Receive and route | 2.111 | 1.577 |
+| Hash, retain and draw | 1.679 | 1.421 |
+| Record | .487 | .502 |
+| Send | 3.040 | 2.949 |
+| Replay checks | 1.116 | 1.040 |
+
+Mean wall fell 8.769 to 7.729 s (11.9%), faster in seven of eight
+pairs. Python CPU fell 14.2%. These timings include recording with
+zeroed outputs and graph shape proxies. They omit neural inference,
+actual sampling, fresh TS verification and PPO. Keep the production
+actor unchanged until a Linux comparison with GPU work and normal
+repair handling.
