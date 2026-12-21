@@ -153,12 +153,6 @@ html:not(.still) :is(.basicLabel, [data-totals] .basicValue) {
 .task .row .clickCount.bare:last-child { margin-right: 0; }
 .turnCaption:has(+ .runnerJump) { display: none; }
 .task .clickCount + .compactLog { margin-left: 0; }
-/* The short landscape panel grows downward. Anchor totals above the
-   decision so scrolling a long list of subroutines can't hide them. */
-@container style(--action-anchor: top) {
-  .basicActions.runTotals { order: -2; position: sticky; top: 0; z-index: 4; }
-  .desk:has(.runTotals) { scroll-padding-top: 35px; }
-}
 /* Fit the balances, two subroutines, paid abilities and Continue on
    a short landscape phone. Longer decisions still scroll. */
 @media (orientation: landscape) and (max-height: 365px) {
@@ -169,7 +163,6 @@ html:not(.still) :is(.basicLabel, [data-totals] .basicValue) {
     .inlineIce { column-gap: 4px; }
     .inlineIce strong { font-size: 1rem; }
     .subChoice .subRow { padding-block: 2px; }
-    .breakHeading:not([data-full]) { min-height: 20px; }
     .subRow { font-size: 14px; }
     .breakConfirm, .commands [data-kind=continue] { min-height: 40px; }
   }

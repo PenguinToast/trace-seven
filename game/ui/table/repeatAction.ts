@@ -10,7 +10,10 @@ export function sameOffer(a: Action, b: Action) {
   return a === b || (a.kind === b.kind && a.card === b.card && sameJSON({ ...a, key: b.key }, b))
 }
 
-export type Tap = { x: number; y: number; at: number; repeat?: Action; sub?: string }
+// Only an ordinary, explicitly labelled pass may follow a pass at the
+// same spot. A new decision must already have arrived. Never queue it.
+type Progress = 'explicit' | { scope: string; decision: string }
+export type Tap = { x: number; y: number; at: number; repeat?: Action; sub?: string; progress?: Progress }
 
 // Touch and remounted buttons can restart the browser's click count.
 // Across receipts only a verified repeat may spend again. A local row
@@ -18,16 +21,23 @@ export type Tap = { x: number; y: number; at: number; repeat?: Action; sub?: str
 export function spillsIntoAction(previous: Tap | undefined, next: Tap) {
   if (!previous || next.at - previous.at >= 350 ||
       Math.hypot(next.x - previous.x, next.y - previous.y) >= 12) return false
+  if (previous.progress || next.progress) {
+    const from = previous.progress, to = next.progress
+    return !from || !to || from === 'explicit' || to === 'explicit' ||
+      from.scope !== to.scope || from.decision === to.decision
+  }
   if (next.sub !== undefined && next.sub === previous.sub) return false
   return !(next.repeat && previous.repeat && sameOffer(previous.repeat, next.repeat))
 }
 
-export type PressTarget = { decision: string; key?: string; sub?: string; action?: Action }
+export type PressTarget = { decision: string; key?: string; sub?: string; action?: Action; progress?: Progress }
 
 // A button kept mounted for layout or focus can receive pointerdown
 // before a receipt and click afterwards. The DOM node is not a command.
 export function retargeted(down: PressTarget, click: PressTarget, repeat?: Action) {
   if (down.sub !== click.sub) return true
+  if (down.progress || click.progress)
+    return down.decision !== click.decision || down.key !== click.key || !sameJSON(down.progress, click.progress)
   if (down.decision === click.decision && down.key === click.key) return false
   return !(down.action && repeat && sameOffer(down.action, repeat))
 }

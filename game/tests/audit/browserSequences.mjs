@@ -43,7 +43,11 @@ export async function walkthrough(p, press, sent, touch) {
     assert.deepEqual(await sent(), [])
     assert.deepEqual(await rows.nth(1).boundingBox(), box)
     assert.equal(g.runner.credits, credits - 1)
-    await press(rows.first())
+    // On short screens scrolling the next row into view puts its center
+    // under the previous tap. Aim elsewhere for a deliberate new payment.
+    const first = rows.first()
+    const size = await first.boundingBox()
+    await first[touch ? 'tap' : 'click']({ position: { x: size.width / 4, y: size.height / 2 } })
     await paid(0)
     assert.equal(g.runner.credits, credits - 2)
     assert.ok(g.run.subs.every(s => s.broken))
@@ -61,7 +65,7 @@ export async function walkthrough(p, press, sent, touch) {
       await p.mouse.move(0, 0)
       await p.evaluate(v => window.show(v), view)
       const commands = p.locator('.task .commands')
-      const pass = commands.locator('[data-kind=continue]')
+      const pass = p.locator('.progressDock [data-kind=continue]')
       const other = commands.locator('[data-shortcut-command=' + shortcut + ']')
       const emphasis = button => button.evaluate(el => {
         const s = getComputedStyle(el)

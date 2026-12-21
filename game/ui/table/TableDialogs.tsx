@@ -63,10 +63,10 @@ function TimingDialog({ match, controls }: Props) {
           {t('Timing')} <Glyph name="info" />
         </Readout>
       </h2>
-      {pass && <button disabled={controls.board.disabled} onClick={() => { open(''); pressed(pass.key) }}>
+      {pass && <button data-shortcut-command="timing-pass" disabled={controls.board.disabled} onClick={() => { open(''); pressed(pass.key) }}>
         {t('Pass priority')}
       </button>}
-      {pass?.keepTurnPass && <button disabled={controls.board.disabled}
+      {pass?.keepTurnPass && <button data-shortcut-command="keep" disabled={controls.board.disabled}
         title={turnPassHelp(v, t)}
         onClick={() => { open(''); pressed(pass.key, false, { keepTurnPass: true }) }}>
         {t('Keep my pass')}

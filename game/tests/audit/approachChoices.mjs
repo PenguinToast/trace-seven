@@ -109,7 +109,7 @@ responsive('Choices before approaching a server', async ({ server, open, press, 
   // Its payment and the mandatory choice of two cards happen afterward.
   await move(runner, 'stop/approach-server/always')
   await approach('remote2')
-  await press(r.locator('.task:not([data-movement-choice]) [data-kind=continue]'))
+  await press(pass(r.locator('.desk:has(.task:not([data-movement-choice]))')))
   await step(c, 'open').waitFor()
   assert.equal((await view(corp)).actions.some(a => a.answer === true), false)
   await press(card(c, 'Spin Doctor'))

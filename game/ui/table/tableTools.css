@@ -108,6 +108,9 @@
   .playMenu .spectatorCount > span { min-width: 0; }
 }
 @container tools (max-width: 258px) {
+  /* Keep both split controls on one row when Hint appears beside
+     a longer localized Match or Menu label in a narrow rail. */
+  .historyTools { flex-basis: 60px; }
   .pauseTools { flex-basis: 62px; }
   .table .pauseTools > button:first-child:not([data-keycap]) svg { display: block; }
   .pauseTools > button:first-child > span { display: none; }

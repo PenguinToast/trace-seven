@@ -93,7 +93,7 @@ export function showKeys(table: HTMLElement, keys: Bindings, group: Area | undef
   // Trace amounts, grouped triggers, score trays and discard marks can
   // change locally without changing the table snapshot.
   const observer = new MutationObserver(update)
-  for (const el of table.querySelectorAll('.task, .basicActions, .discardHand, .players'))
+  for (const el of table.querySelectorAll('.task, .basicActions, .progressDock, .discardHand, .players'))
     observer.observe(el, { subtree: true, childList: true, attributeFilter: ['disabled', 'aria-disabled', 'open'] })
   window.addEventListener('resize', update)
   return () => {
@@ -172,7 +172,7 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
       }
       const noticeNavigation = () => {
         const el = document.activeElement
-        if (el !== target && table.contains(el) && el?.closest('.task, .basicActions, .arena, .players')) setNavigated(true)
+        if (el !== target && table.contains(el) && el?.closest('.task, .basicActions, .progressDock, .arena, .players')) setNavigated(true)
       }
       const track = !navigated && live && enabled && keys.hints && board.learnTip
       if (e.key === 'Tab') {
@@ -183,7 +183,7 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
         const horizontal = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
         const row = target.closest<HTMLElement>('.basicActions')
         const area = preparing ? 'prepare' : group ?? (target.closest('.serverrow') ? 'servers' :
-          row || (!horizontal && target.closest('.task')) ? 'actions' : undefined)
+          row || (!horizontal && target.closest('.task, .progressDock')) ? 'actions' : undefined)
         if (!area) return
         // Left/right stay in the row. Up/down traverse the entire decision.
         const buttons = targets(horizontal && row && area === 'actions' ? row : table, area)

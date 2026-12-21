@@ -53,6 +53,22 @@ function check(g: Match, name: string, role: (a: Action) => Role | undefined,
   const expected = view.actions.filter(role)
   assert.ok(expected.length, name)
   assert.deepEqual(actions.map(b => b['data-action']).sort(), expected.map(a => a.key).sort(), name)
+  // One free progression target stands apart from explicit answers and
+  // pass shortcuts. Firing a live subroutine must never inherit its key.
+  const advance = expected.filter(a => a.kind === 'continue' && role(a) !== 'warn')
+  const dock = html.match(/<fieldset\b[^>]*\bprogressDock\b[^>]*>(.*?)<\/fieldset>/s)?.[1]
+  assert.equal(!!dock, !!advance.length || !!view.run, name)
+  if (dock) {
+    assert.equal(dock.match(/<button\b/g)?.length, 1, name)
+    if (advance.length) {
+      assert.equal(advance.length, 1, name)
+      assert.ok(dock.includes('data-progress="ordinary"'), name)
+    } else {
+      assert.match(dock, /aria-disabled="true"/, name)
+      assert.match(dock, /aria-describedby=/, name)
+      assert.doesNotMatch(dock, /data-action=|data-shortcut=/, name)
+    }
+  }
   const triggers = expected.filter(a => a.trigger)
   if (triggers.length > 1) {
     assert.equal(view.reaction?.order?.cards.length, triggers.length, name)
@@ -65,6 +81,9 @@ function check(g: Match, name: string, role: (a: Action) => Role | undefined,
     const label = name + ' · ' + a.label
     const classes = new Set(b.class?.split(' '))
     const kind = role(a)
+    assert.equal(b['data-progress'], a.kind !== 'continue' ? undefined : kind === 'warn' ? 'fire' : 'ordinary', label)
+    if (a.kind === 'continue') assert.equal(b['data-shortcut'], kind === 'warn' ? 'fire' : 'pass', label)
+    else assert.notEqual(b['data-shortcut'], 'pass', label)
     assert.equal(b.style, undefined, label)
     const allowed = kind === 'ability' ? ['abilityUse', 'breakConfirm', 'resolveTrigger', 'runAbility']
       : ['panelCommand', 'primary', 'warn', 'leaveDamage', 'splitGroup']
@@ -235,9 +254,22 @@ const rd = (g: Match) => g.apply('runner', g.project('runner').actions.find(a =>
     assert.match(buttons.find(b => b.class?.includes('breakConfirm'))!.body, /1₡/)
   }
   step(g, 'dynamic-ability')
-  check(g, 'Approach & pass', a => a.kind === 'continue' ? 'primary' : a.kind === 'jack-out' ? 'warn' : undefined, { shortcut: 'approach' })
+  check(g, 'Approach & pass', a => a.kind === 'continue' ? 'plain' : a.kind === 'jack-out' ? 'warn' : undefined, { shortcut: 'approach' })
   g.apply('runner', g.project('runner').actions.find(a => a.passOnApproach)!.key, { passOnApproach: true })
   check(g, 'Rez & pass', a => a.kind === 'ability' ? 'ability' : 'plain', { shortcut: 'approach' })
+}
+
+{
+  const g = fixture()
+  g.active = 'runner'
+  live(g, 'lionsmane', 'rd')
+  start(g)
+  rd(g)
+  step(g, 'continue')
+  g.apply('runner', g.project('runner').actions.find(a => a.mode === 'pay')!.key)
+  // Accepting damage is labelled Continue run. Neither W nor the
+  // ordinary pass target may answer this card's question.
+  check(g, 'Lionsmane jack-out choice', a => a.pickPurpose === 'jackOut' ? 'plain' : undefined)
 }
 
 {

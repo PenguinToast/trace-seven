@@ -17,6 +17,10 @@ Before adding state or a measurement, identify what changes during **selection**
 
 ### Keep encounter controls in place
 
+Use [progression](../../decisionLabels.ts) for free passes, inward movement and the Runner's decision to let live subroutines fire. [DecisionPanel](DecisionPanel.tsx) renders the ordinary command once, above the balances and outside the animated, scrolling task. Keep its label, signed key and shortcut together. During the run, [UnavailableProgress](PanelCommand.tsx) holds the same spot and explains why there’s no ordinary command. It accepts no action key. Keep both the target and the balance row stationary. Keep warnings, card answers and shortcuts that also pay or remember a pass outside it.
+
+A second tap there can advance only after another ordinary decision arrives for the same player, turn and server. Never buffer a pass. A press held across a change of decision must release before the player can act again. Use the [full-run browser check](../../tests/audit/runProgression.mjs) when changing the panel or input handling.
+
 Use [runIce](../../decisionLabels.ts) to find the active face. It can be installed on another server or visible only for a forced encounter during access. Use the public encounter handle for a temporary face. Never expose the hidden card’s identifier.
 
 [Encounter offers](encounterOffers.ts) combine the current commands with disabled explanations supplied by the engine. Preserve the order and keys from `arrangeEncounter` when strength, funds or eligibility change. Reuse [SubroutineRow](SubroutineRow.tsx) with the original subroutine index, including when labels repeat. Keep the physical row mounted where possible and supply the newly signed action on each decision. Disabled rows can explain a restriction but have no command or keyboard shortcut.

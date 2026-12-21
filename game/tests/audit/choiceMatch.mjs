@@ -33,4 +33,4 @@ export const button = (page, name) => page.getByRole('button', { name, exact: tr
 export const step = (page, state) => page.locator('.task[data-early-choice="' + state + '"]')
 export const notice = (page, state) => step(page, state).locator('.movementNotice')
 export const card = (page, name) => page.locator('.face[aria-label*="' + name + '"]').first()
-export const action = (page, kind) => page.locator('.task [data-kind="' + kind + '"]')
+export const action = (page, kind) => page.locator(':is(.task, .progressDock) [data-kind="' + kind + '"]')

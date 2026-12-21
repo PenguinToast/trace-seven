@@ -107,3 +107,25 @@ test('a rapid tap can deselect the same row but cannot pay or target a replaceme
   assert.equal(spillsIntoAction(first, again), true)
   assert.equal(spillsIntoAction({ ...first, sub: undefined }, again), true)
 })
+
+test('rapid passes follow only fresh ordinary decisions in the same run', () => {
+  const progress = { scope: 'runner/R&D', decision: 'approach' }
+  const pass = { x: 170, y: 260, at: 100, progress }
+  const tap = { x: 168, y: 264, at: 150 }
+  const next = { ...progress, decision: 'move' }
+  assert.equal(spillsIntoAction(pass, { ...tap, progress: next }), false)
+  assert.equal(spillsIntoAction(pass, { ...tap, progress }), true)
+  assert.equal(spillsIntoAction(pass, { ...tap, progress: { ...next, scope: 'runner/HQ' } }), true)
+  // A firing warning, combined shortcut, card ability or mandatory
+  // answer can replace an ordinary pass, even before the next paint.
+  assert.equal(spillsIntoAction(pass, { ...tap, progress: 'explicit' }), true)
+  assert.equal(spillsIntoAction(pass, tap), true)
+  assert.equal(spillsIntoAction({ ...pass, progress: 'explicit' }, { ...tap, progress: next }), true)
+  assert.equal(spillsIntoAction(pass, { ...tap, y: 300 }), false)
+  assert.equal(spillsIntoAction(pass, { ...tap, at: 450 }), false)
+  // A gesture that started before the new decision cannot authorize it.
+  const held = { decision: progress.decision, key: 'a', progress }
+  assert.equal(retargeted(held, { ...held }), false)
+  assert.equal(retargeted(held, { ...held, progress: 'explicit' }), true)
+  assert.equal(retargeted(held, { ...held, decision: next.decision, progress: next }), true)
+})

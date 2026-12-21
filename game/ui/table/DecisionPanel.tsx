@@ -24,7 +24,7 @@ import { EffectSplit } from './EffectSplit.tsx'
 import { splitOffers } from './splitOffers.ts'
 import { AccessCard, AccessCommands, AccessReceipt, AccessTicks, accessCommand, accessLabel, useAccessScan, type AccessCopy } from './AccessCard.tsx'
 import { accessNotes } from './accessNotes.ts'
-import { PanelCommand } from './PanelCommand.tsx'
+import { PanelCommand, UnavailableProgress } from './PanelCommand.tsx'
 import { AbilityButton, CopyBadge, readSource } from './AbilityButton.tsx'
 import { buttonTerms } from './buttonTerms.ts'
 import { breakPrevention, firingChoices } from './subroutineChoices.ts'
@@ -90,7 +90,7 @@ import { TableTalk, useChatDock } from './tableTalk.tsx'
 import { ViewerCount } from './ViewingLinks.tsx'
 import { ReviewControls } from './Review.tsx'
 import { step } from '../../engine/timing.ts'
-import { decisionMessage, passHelp } from '../../decisionLabels.ts'
+import { decisionMessage, passHelp, progression } from '../../decisionLabels.ts'
 import { capitalize, useFaceArt, here, priceLabel, spec } from './presentation.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
 import { ShortcutGuide } from './Shortcuts.tsx'
@@ -102,9 +102,7 @@ import './tableTools.css'
 function actionShortcut(a: Action): Shortcut | undefined {
   if (a.kind === 'credit' || a.kind === 'draw') return a.kind
   if (a.kind === 'end-turn') return 'end'
-  if (a.kind === 'continue') return 'pass'
-  if (a.kind === 'jack-out') return 'jack'
-  if (a.pickPurpose === 'jackOut' && a.answer != null) return a.answer ? 'jack' : 'pass'
+  if (a.kind === 'jack-out' || (a.pickPurpose === 'jackOut' && a.answer)) return 'jack'
 }
 
 type Props = {
@@ -304,6 +302,12 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const firingRows = !chosen && firingChoices(encountered, shown)
   const commandsShown = firingRows ? shown.filter(a => !firingRows.some(row => row.action === a))
     : draft?.keys.length ? list.filter(a => a.mode !== 'decline') : ordering ? list : shown
+  // Only relocate an offered, ordinary command. Card answers, combined
+  // shortcuts and warnings stay with the choices they describe.
+  const advance = livePlayer && onMove && !chosen && !guide && !instruction && !v.prompt
+    ? commandsShown.find(a => progression(v, a, priority) === 'ordinary') : undefined
+  const progressDock = !!advance || (livePlayer && !!v.run && !guide && !instruction)
+  const balances = offers || (progressDock && basicOffers(v, []))
   // Panel filters produce a fresh list even when the underlying offer hasn't
   // changed. Reuse its amount index while inspecting a card or resizing.
   const completeChoices = !chosen && !guide && !advice && !instruction && !preventing && !offer &&
@@ -320,7 +324,9 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     !unavailable.some(a => !a.kind))
   // Keep explanations reachable outside a disabled fieldset.
   const separate = disabled || selecting
-  const rows = chosen && !separate ? cardRows(commandsShown, unavailable) : effectSlots(effects, commandsShown)
+  const commandsDisabled = disabled || visibleLimit(selecting, 'selection')
+  const inline = advance ? commandsShown.filter(a => a !== advance) : commandsShown
+  const rows = chosen && !separate ? cardRows(inline, unavailable) : effectSlots(effects, inline)
   // Each quantity has a distinct number. Only the always-visible buttons
   // need duplicate labels. Translate the selected amount when it's shown.
   const visibleLabels = amounts ? amounts.alternatives : shown
@@ -418,7 +424,9 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
       : copy?.hint ? copy.hint
       : a.access && a.poolAfter !== undefined ? t('Pool after payment, before other effects.')
       : effectHint(row, language)
-    const fires = a.kind === 'continue' && priority?.fires
+    const docked = a === advance
+    const progress = docked ? 'ordinary' : progression(v, a, priority)
+    const fires = progress === 'fire'
     const help = actionHelp(language, a)
     const caution = !!a.playWarning && !help?.warning
     const origin = origins.get(a)
@@ -463,13 +471,15 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     // Its parent is already keyed by decision.
     // Replacing the bottom command can clamp WebKit's scroll position
     // even if the replacement takes exactly the same space.
-    const buttonKey = main ? 'amount' : fires && encountered ? 'fire:' + encountered.uid : a.key
+    const buttonKey = main ? 'amount' : docked ? 'advance' : fires && encountered ? 'fire:' + encountered.uid : a.key
+    const binding = fires ? 'fire' : progress === 'ordinary' ? 'pass' : controls.board.runKey(a) ?? actionShortcut(a)
+    const singlePress = !docked && (moving || decidingEarly || layout || fires || a.playWarning || row?.warning)
     const button = (
       <PanelCommand
         tone={
           fires || caution || a.kind === 'jack-out'
             ? 'warn'
-            : main ? 'primary' : option ? undefined : a.kind === 'dynamic-ability' ||
+            : main ? 'primary' : option || docked ? undefined : a.kind === 'dynamic-ability' ||
               a.access === 'steal' ||
               ['keep', 'score', 'steal'].includes(a.kind) ||
               (!offer && !hasCue && !choosingSite && list.length === 1 && !a.emptyPurge &&
@@ -480,7 +490,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         }
         key={buttonKey}
         {...control(a)}
-        {...keyboard.button(fires ? 'fire' : controls.board.runKey(a) ?? actionShortcut(a))}
+        {...keyboard.button(binding)}
+        data-progress={docked || fires ? progress : undefined}
         data-kind={a.kind}
         data-completion={a.mode === 'done' || undefined}
         data-gain={plainAnswers && option?.creditGain || undefined}
@@ -497,7 +508,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         {...here(guide?.action === a.key)}
         disabled={visibleLimit((!!guide && !instruction?.practice && a !== taught) || (toggle && draft.blocked(a)), 'selection')}
         {...preview.link(targetSite(a), a.card ?? a.accessUid)}
-        onClick={(e) => { if (e.detail < 2 || !(moving || decidingEarly || layout || fires || a.playWarning || row?.warning)) pressed(a.key) }}
+        onClick={(e) => { if (e.detail < 2 || !singlePress) pressed(a.key) }}
       >
         {a.kind === 'credit' ? <Icon name="credits" /> : a.kind === 'draw' ? <Icon name="deck" /> : null}
         {description ? <ReactionOption label={label} description={description}
@@ -819,7 +830,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           oddEnds={!!firing?.subEffect?.endOnOddCost} />}
         {sharedFace && !heading && <ChoiceSource face={sharedFace} copy={locations?.get(sharedFace.uid)?.copy}
           onBoard inspect={() => readSource(controls.board, sharedFace)} />}
-        <fieldset className="commands" disabled={disabled || visibleLimit(selecting, 'selection')}
+        <fieldset className="commands" disabled={commandsDisabled}
           data-moving={moving || undefined}
           data-skip-break={!!skipBreak || undefined}
           data-offer={offer && list.length === 1 && list[0].mode === 'decline' || undefined}
@@ -932,7 +943,12 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         </div>
       )}
       {decisionSlot}
-      {offers && <BasicActions board={controls.board} keyboard={keyboard} offers={offers} labels={labels} />}
+      {progressDock && <fieldset className="commands progressDock" data-run={!!v.run || undefined}
+        disabled={advance ? commandsDisabled : disabled}>
+        {advance ? btn(advance) : <UnavailableProgress forced={v.run?.traversal === null}
+          why={chosen ? 'card' : !onMove ? 'waiting' : priority?.fires && !v.prompt ? 'fire' : 'choice'} />}
+      </fieldset>}
+      {balances && <BasicActions board={controls.board} keyboard={keyboard} offers={balances} labels={labels} priority={progressDock} />}
       {discardOnly && coaching && <div className="task" role="status">{coaching}</div>}
       {review && <>
         {review.playback && <RecentLog solver={solver} timed={controls.options.timeMode === 'both'} detailed={controls.options.detailedLog} log={changes.log} view={v} heist={b.heist} replay={review.playback} open={openLog} />}

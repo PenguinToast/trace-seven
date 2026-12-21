@@ -13,6 +13,7 @@ From the repository root, run `python3 -B game/deploy/check_release_notes.py` to
 | Change | What to run and check |
 | --- | --- |
 | Game code or translation | `npm run check` covers packaging, types, saved decisions, campaign audio, messages, card names and decision controls. Run the affected tests. |
+| Run controls | Run `node --experimental-strip-types tests/audit/runProgression.mjs` for both seats in every layout and language. Also run `node --experimental-strip-types tests/audit/runSequences.mjs` for deliberate clicks and taps during encounters. |
 | Release validation | `npm run build` checks card data, media and rulings, then builds the browser files. It rejects [optional code in the opening script](COLD_LOAD.md#keep-optional-work-off-the-opening-board). Follow with `npm test` for the Node suite, including the built files and Bun servers on disposable PostgreSQL schemas. |
 | Card rule or legal choice | Follow the [card checklist](engine/cards/README.md#before-merging-a-card-change). Select the affected ruling files and [save and resume scenarios](CARD_AUDIT.md#live-match-tests). Use `npm run check:cards` or `npm run check:matches` for changes spanning those suites. Exercise acceptance, refusal, payment, hidden information and recovery for each affected branch. Inspect every change in the reviewed outcomes before regenerating evidence. |
 | Recovery or replay | Compare uninterrupted play with a [restored decision](REPLAY.md#resuming-a-live-match). For example, run `CHECK_CONTINUATIONS=1 REORDER_MENU=1 node --experimental-strip-types fuzz.ts 1 555531`. A signed answer must still pick the same action after the restored menu is reversed. Check rewind and playback from both seats. |
@@ -76,6 +77,14 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
 ## Results since build 268
+
+### Pass, Continue and balances · December 21, 2026
+
+The [full-run browser check](tests/audit/runProgression.mjs) plays both sides of a run past two pieces of ice and steals an agenda. It checks every stop and wait in Smart timing with the controls on the right and Always pause with them on the left. It measures the progress button, credits and hand size, checks nine points inside the original hit area, and compares each dispatched command with the seat's actual offer. An unavailable command must explain why and have no action or shortcut.
+
+- All 80 emulated profiles in Chromium and WebKit passed in all 13 languages, including both folds, short landscape, safe areas and mixed input. That’s 4,160 seat walkthroughs. The check uses reduced motion, real engine projections and synthetic pointer events 75 ms apart. Reruns used a longer navigation timeout when the laptop was busy.
+- Clicks and taps in both browsers verified the live-subroutine warning and the disabled tooltip at 1440×900, 390×844, 568×320 and 382×580. Both-seat encounter and multiplayer approach and turn walks passed in Chromium at the first three sizes. These samples supplement the synthetic runs. No physical device was used.
+- The regular checks and rules build passed in an isolated checkout. All nine asset tests and both multiplayer pass recovery tests passed with standard timeouts. The optional broader server suite was stopped after timeouts under concurrent load.
 
 Each report is a snapshot of a particular change. Counts of unpublished entries, card coverage, profiles and timings can differ between reports in the same release. Use the newest relevant result and retain its limitations.
 

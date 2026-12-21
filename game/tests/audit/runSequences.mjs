@@ -4,7 +4,7 @@ import { add, fixture, put, rez } from '../rulings/rigCases.ts'
 import { browser, runTable } from './runTable.mjs'
 
 const pass = a => a.kind === 'continue'
-const stopText = s => s.p.locator('.task').innerText()
+const stopText = async s => (await s.p.locator('.task, .progressDock').allInnerTexts()).join('\n')
 async function reviewCard(runner, button) {
   await runner.press(button)
   assert.deepEqual(await runner.sent(), [])

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
 import { decks } from '../../catalog.ts'
-import { decisionLabel, priorityStep } from '../../decisionLabels.ts'
+import { decisionLabel, priorityStep, progression } from '../../decisionLabels.ts'
 import { cardMention } from '../../engine/messages.ts'
 import { movementDestination } from '../../ui/table/runWindows.ts'
 import { add, put, rez } from '../rulings/rigCases.ts'
@@ -70,6 +70,11 @@ test('Only a live encounter warns about firing. Passing during movement still al
   choose(view().actions[0].kind) // Discard down to five.
   choose('run', 'hq')
   const v = view()
+  const progress = () => {
+    const v = view()
+    return progression(v, v.actions.find(a => a.kind === 'continue')!)
+  }
+  assert.equal(progress(), 'fire')
   assert.equal(priorityStep(v)?.fires, true)
   assert.equal(priorityStep(v)?.label, 'Let Palisade end the run')
   assert.ok(v.run)
@@ -77,13 +82,38 @@ test('Only a live encounter warns about firing. Passing during movement still al
   const displaced = { ...v, run: { ...v.run, phase: 'movement' } }
   assert.ok(!priorityStep(displaced)?.fires)
   choose('dynamic-ability')
+  assert.equal(progress(), 'ordinary')
   assert.ok(!priorityStep(view())?.fires)
   assert.equal(choose('continue'), 'Continue past ice')
   assert.equal(view().window, 'movement')
+  assert.equal(progress(), 'ordinary')
   choose('continue')
   assert.equal(priorityStep(view()), undefined)
+  assert.equal(progress(), 'ordinary')
   choose('jack-out')
   assert.ok(!view().run)
+})
+
+test('Continuing a run as a card answer can cause damage and requires a separate choice', () => {
+  const { m: g, choose } = game()
+  g.active = 'runner'
+  rez(g, 'lionsmane', 'rd')
+  choose('keep')
+  choose('keep')
+  choose('run', 'rd')
+  const v = g.project('runner')
+  const fire = v.actions.find(a => a.kind === 'continue')!
+  assert.equal(progression(v, fire), 'fire')
+  g.apply('runner', fire.key)
+  const payment = g.project('runner')
+  assert.ok(payment.actions.every(a => !progression(payment, a)))
+  g.apply('runner', payment.actions.find(a => a.mode === 'pay')!.key)
+  const choice = g.project('runner')
+  assert.equal(choice.actions.length, 2)
+  assert.ok(choice.actions.every(a => a.pickPurpose === 'jackOut' && !progression(choice, a)))
+  const before = g.runner.hand.length
+  g.apply('runner', choice.actions.find(a => a.answer === false)!.key)
+  assert.equal(g.runner.hand.length, before - 2)
 })
 
 test('Movement distinguishes passed and upcoming ice without naming hidden or displaced cards', () => {

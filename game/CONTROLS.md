@@ -471,6 +471,8 @@ Smart checks possible redirects and extra accesses before the last chance to rez
 
 ### Approaching ice
 
+During a run, the next step stays just above your credit and hand totals. You can tap there again as soon as the next step appears. When you can’t continue, hover, focus or tap the disabled button to see why. Choose **Jack out**, let live subroutines fire or use a card in the panel above. **W** won’t answer a card’s question, even if the answer says **Continue run**.
+
 **Before jack out.** When Smart would pass this window, you can still use paid abilities before choosing **Approach** or **Jack out**, even at a server with no ice. Use your identity button or a highlighted card. Each ability resolves before you decide whether to use another or make your choice. Either choice passes priority and stays private until both players pass in a row. If the Corp acts first, you see which choice was canceled and can decide again when priority returns. A separate pause you requested still works as usual. The same controls work while recording or solving a puzzle. When you resume a match or puzzle after an update, any open decision, queued answer and pause settings carry over. Updated timing applies when you take your next action, use a paid ability or enter a new priority window.
 
 **Approach & pass** also passes once at the next ice or server. Between ice, the heading shows what you just passed. The shortcut names the next ice if it’s rezzed or tells you that a rez will pause the run. Without the shortcut, the heading shows the next ice. At the last chance to jack out, the shortcut names the server where you’ll pass.

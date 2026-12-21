@@ -12,6 +12,7 @@ import type { TableShortcuts } from './useTableShortcuts.ts'
 type Props = {
   board: BoardControls
   keyboard: TableShortcuts
+  priority?: boolean
   offers: ReturnType<typeof basicOffers>
   labels: (action: Action) => { label: string; spoken: string }
 }
@@ -21,7 +22,7 @@ function showHover(e: PointerEvent) {
   e.currentTarget.toggleAttribute('data-mouse', e.pointerType === 'mouse')
 }
 
-export function BasicActions({ board, keyboard, offers, labels }: Props) {
+export function BasicActions({ board, keyboard, offers, labels, priority }: Props) {
   const { t, quantity, text } = useLanguage()
   const { v, disabled, control, pressed } = board
   const { credit, draw, third, count, showThird } = offers
@@ -61,7 +62,7 @@ export function BasicActions({ board, keyboard, offers, labels }: Props) {
   const hand = t(runner ? 'Grip' : 'HQ') + ' · ' + quantity(own.hand.length, 'card') + ' · ' + t('Limit') + ' ' + own.handSize
   const drawCaption = draw ?? (board.taught && v.actions.find(a => a.kind === 'draw'))
   return (
-    <div className={run ? 'basicActions runTotals' : 'basicActions'} data-side={v.side} data-totals={totalsOnly || undefined}
+    <div className={run || priority ? 'basicActions runTotals' : 'basicActions'} data-side={v.side} data-totals={totalsOnly || undefined}
       onPointerOver={showHover} onPointerMove={showHover}>
       <div className="basicPair" data-resource="credits">
         {cell('credit', credit, <>

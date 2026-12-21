@@ -1954,5 +1954,12 @@
     "changes": [
       "In Skirmish, both bots now weigh the risk of a flatline and the cost of stealing a winning agenda when bidding in a psi game."
     ]
+  },
+  {
+    "id": "run-progress-controls",
+    "title": "Run controls",
+    "changes": [
+      "During a run, the button to pass priority or continue stays in place, as do your credit and hand counts. A quick second click or tap on the button won’t trigger a different action."
+    ]
   }
 ]

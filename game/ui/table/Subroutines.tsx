@@ -120,7 +120,12 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
   const batches = n && !actions.length ? offers.filter(a => a.breakQuote.fixedBatch && canBreak(a.breakQuote, picked, true)) : []
   const missing = Math.min(...batches.map(({ breakQuote: q }) => Math.min(q.max - n, q.per - n % q.per)))
   const sharedVerb = !blocked?.length && sharesBreakVerb(prices, other)
-  const heading = batches.length ? missing === 1 ? msg('Select one more subroutine') : msg('Select {0} more', missing)
+  // A paid ability can make a disabled break selectable in place. Keep
+  // the selection line when it can appear between two sets of targets.
+  const blockedSelection = statusOnly && live > 1 && !full.length &&
+    blocked?.some(entry => entry.blocked.encounterBreak) && !other.some(a => a.encounterBreak || a.breakCount)
+  const heading = blockedSelection ? msg('No break right now')
+    : batches.length ? missing === 1 ? msg('Select one more subroutine') : msg('Select {0} more', missing)
     : !n && full.length && offers.length && !markAll && !sharedVerb ? msg('Select subroutines to break')
     : full.length || prices.entries.length > 1 ? prices.effect
     : n ? joinMessages([msg('{0} selected', n), ...(n < live ? [msg('Leave {0}', live - n)] : [])])
@@ -141,7 +146,7 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
   // Put guidance beside the payment it describes. A lone full-break
   // button already names the sole target; its row can also toggle it off.
   // Keep the payment target in place when selecting a partial break.
-  const showHeading = (!statusOnly && (!full.length || live > 1 && offers.length > 0)) || sharedVerb
+  const showHeading = blockedSelection || (!statusOnly && (!full.length || live > 1 && offers.length > 0)) || sharedVerb
   const picker = (
     <EncounterPicker key={ice.uid} decision={controls.decisionId} disabled={!controls.repeatOffer && disabled} label={tr("Ice subroutines")}>
       {ice.subs!.map((sub, i) => {

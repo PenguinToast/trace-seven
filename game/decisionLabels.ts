@@ -149,6 +149,18 @@ export function priorityStep(v: View): PriorityStep | undefined {
   }
 }
 
+// Both the timing pass and moving inward without a window can advance
+// play. A card's "Continue run" answer may accept damage. Only the
+// underlying free command belongs with ordinary passes, even when a
+// combined shortcut such as Approach & pass uses the same command key.
+export function progression(v: View, a: Action, priority?: PriorityStep): 'ordinary' | 'fire' | undefined {
+  if (a.kind !== 'continue') return
+  const step = priority ?? priorityStep(v)
+  if (step?.fires) return 'fire'
+  if (a.playWarning || a.playWarningMessage || a.terms || a.creditCost !== undefined || a.clickCost) return
+  if (step || (v.phase === 'movement' && v.run)) return 'ordinary'
+}
+
 // The actual jack-out decision also uses “continue”, but has no window.
 export function decisionMessage(v: View, a: Action): Message {
   const step = a.kind === 'continue' && priorityStep(v)

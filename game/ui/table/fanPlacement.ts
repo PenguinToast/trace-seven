@@ -24,7 +24,7 @@ function clear(area: Area, block: DOMRect) {
 
 // Use the actual controls, independent of phase, preferred hand, safe
 // area or fold. The card preview shares these exclusions and adds the fan.
-export const decisionAreas = '.task, .basicActions, .choiceReader'
+export const decisionAreas = '.task, .basicActions, .progressDock, .choiceReader'
 function decisionRoom(anchor: DOMRect, opening = false) {
   let regions = [paneBounds(anchor)]
   for (const el of document.querySelectorAll(decisionAreas)) {
