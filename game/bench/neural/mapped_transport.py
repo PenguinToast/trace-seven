@@ -72,16 +72,18 @@ def batches(attempt, index):
     return result
 
 
-def channel(stack, env):
+def channel(stack, env, *, name='trace7-e963', capacity=CAP):
     import fcntl
-    fd = os.memfd_create('trace7-e963', os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
+    require((name, capacity) in (('trace7-e963', CAP), ('trace7-e974', CAP), ('trace7-e974', 2 << 30)),
+            'Unexpected shared capacity')
+    fd = os.memfd_create(name, os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
     stack.callback(os.close, fd)
-    os.ftruncate(fd, CAP)
+    os.ftruncate(fd, capacity)
     seals = fcntl.F_SEAL_GROW | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL
     fcntl.fcntl(fd, fcntl.F_ADD_SEALS, seals)
     require(fcntl.fcntl(fd, fcntl.F_GET_SEALS) == seals, 'Unsealed frame capacity')
     env['TRACE7_BODY_FD'] = str(fd)
-    return fd, stack.enter_context(mmap.mmap(fd, CAP, access=mmap.ACCESS_READ))
+    return fd, stack.enter_context(mmap.mmap(fd, capacity, access=mmap.ACCESS_WRITE if capacity > CAP else mmap.ACCESS_READ))
 
 
 class Transport:
@@ -92,8 +94,10 @@ class Transport:
     allocated CPU pages. Shared copies once, before the child can advance.
     """
     def __init__(self, mode, reader, writer, pool, shared, delay):
-        require(mode in MODES.values() and (shared is not None) == (mode == 'shared')
-                and (pool is not None) == (mode in ('direct', 'shared')), 'Bad transport')
+        require((mode in MODES.values() or mode == 'append')
+                and (shared is not None) == (mode in ('shared', 'append'))
+                and (pool is not None) == (mode in ('direct', 'shared', 'append'))
+                and (mode != 'append' or pool is shared), 'Bad transport')
         self.mode, self.reader, self.writer = mode, reader, writer
         self.pool, self.shared, self.delay = pool, shared, delay
         self.next_body = self.reply = self.offset = 0
@@ -110,7 +114,7 @@ class Transport:
             self.head_s += perf_counter()-start
             require(len(raw) == 16, 'Short header')
             magic, size, rows, ended = HEADER.unpack(raw)
-            require(magic == MAGIC+(FLAG if self.shared is not None else 0)
+            require(magic == MAGIC+FLAG*(2 if self.mode == 'append' else int(self.shared is not None))
                     and 0 < size <= CAP and size % 2 == 0 and rows <= 384 and ended <= 384,
                     'Wrong transport header')
             self.next_body, self.reply, self.terminal = size, 4*rows, rows == 0
@@ -125,7 +129,7 @@ class Transport:
             require(self.reader.readinto(dest) == length, 'Short direct read')
         elif self.mode == 'shared':
             dest[:] = memoryview(self.shared)[:length]
-        else:
+        elif self.mode != 'append':
             body = self.reader.read(length)
             require(len(body) == length, 'Short ordinary read')
         ready = perf_counter()
@@ -163,7 +167,8 @@ class Transport:
         return h.hexdigest()
 
 
-def trial(run, batch, mode, threads, delay, pool, check):
+def trial(run, batch, mode, threads, delay, pool, check, *, binary=BINARY, pin=BUILD,
+          channel_name='trace7-e963', retained=None):
     import fcntl
     import resource
 
@@ -172,22 +177,28 @@ def trial(run, batch, mode, threads, delay, pool, check):
         return c.ru_utime+c.ru_stime
 
     info, work, choices, outcomes = batch
-    require(run.read_bytes() == work and digest(BINARY.read_bytes()) == BUILD, 'Changed actor input')
+    require(run.read_bytes() == work and digest(binary.read_bytes()) == pin, 'Changed actor input')
     env = {k: v for k, v in os.environ.items() if not k.startswith('TRACE7_')}
     env['TRACE7_POLICY_THREADS'] = str(threads)
     shared, passed = None, ()
     with ExitStack() as stack:
         if mode == 'shared':
-            fd, shared = channel(stack, env)
+            fd, shared = channel(stack, env, name=channel_name)
+            passed = (fd,)
+        elif mode == 'append':
+            fd, shared = retained
+            require(shared is pool and len(pool) == 2 << 30 and os.fstat(fd).st_size == len(pool),
+                    'Wrong retained allocation')
+            env['TRACE7_BODY_FD'] = str(fd)
             passed = (fd,)
         size = (1 << 20) if mode in ('large', 'direct') else 65536
         cpu, rust, start = thread_time(), child_time(), perf_counter()
-        with subprocess.Popen([BINARY, 'shadow-policy', run], env=env, pass_fds=passed,
+        with subprocess.Popen([binary, 'shadow-policy', run], env=env, pass_fds=passed,
                               pipesize=size, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
             try:
                 require(fcntl.fcntl(child.stdout, fcntl.F_GETPIPE_SZ) == size, 'Unexpected pipe size')
                 driver = Transport(mode, child.stdout, child.stdin,
-                                   pool if mode in ('direct', 'shared') else None, shared, delay/1000)
+                                   pool if mode in ('direct', 'shared', 'append') else None, shared, delay/1000)
                 signal.alarm(120)
                 actual = check(driver, driver, choices, outcomes, 384)
                 child.stdin.close()

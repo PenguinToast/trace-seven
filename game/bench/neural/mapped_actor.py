@@ -55,20 +55,22 @@ SEND = """            // The header publishes a complete body. The sole writer w
                 .write_all(packet)"""
 
 
-def sources():
-    files = linux.inputs(COMMIT)
-    linux.check(linux.stamp(files)['source'] == SOURCE, 'Wrong base actor')
+def sources(commit=COMMIT, source=SOURCE, channel=CHANNEL, send=SEND):
+    files = linux.inputs(commit)
+    linux.check(linux.stamp(files)['source'] == source, 'Wrong base actor')
     key = 'bench/rust/src/policy.rs'
-    for old, new in [('        let magic = MAGIC', CHANNEL), ('            output\n                .write_all(buf)', SEND)]:
+    for old, new in [('        let magic = MAGIC', channel), ('            output\n                .write_all(buf)', send)]:
         linux.check(files[key].count(old.encode()) == 1, 'Changed simulator interface')
         files[key] = files[key].replace(old.encode(), new.encode())
     return files
 
 
-def main(expected):
-    files = sources()
+def main(expected, *, files=None, study='map-e963'):
+    linux.check(study in ('map-e963', 'map-e974'), 'Unexpected actor study')
+    if files is None:
+        files = sources()
     root = Path('.neural').resolve(strict=True)
-    dest = root/'map-e963'
+    dest = root/study
     path = dest/'trace7-sim'
     receipt = dest/'sources.json'
     if expected:

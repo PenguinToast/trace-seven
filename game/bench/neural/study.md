@@ -36383,3 +36383,70 @@ recording 1.439 and 1.436. Approximately 1.39 and 1.35 GB went to
 the devices and 181 and 177 MB came back per update. Receive includes
 waiting for simulation. The 100k target allows 15.552 s between
 accepted 432-game saves.
+
+### E974. Append complete actor frames to retained storage
+
+Compare retained_replay.py --round 201 on the four clean Stride
+streams at generation 21. Ubuntu 24.04 WSL, CPUs 6–13, nice 12,
+four actor threads, CUDA hidden. Use retained_actor.py on E971,
+source digest `aaebcf071154337507e197259cac447372b2ff3f43df559de227cf2c69dab415`
+and Linux executable
+`8cb12a6ee73604240d5712ba0f997caa8733a3527ee54739c8ef118388111b38`.
+Recheck both the E963 and E974 builds. Run each mode once per tape
+in a balanced order, then reverse it with a 5 ms response floor.
+The direct, shared and append paths reuse one pre-touched 2 GiB
+pool (.811 s setup). Poison the entire pool between trials outside
+the timer. Frame ownership survives simulator exit in all arms.
+Append writes to successive ranges of a size-sealed memfd before
+publishing each header. The protocol distinguishes scratch and
+retained buffers and refuses overflow.
+
+The four tapes contain 1,728 games, 1,458,984 steps, 782,502 policy
+rows and 676,482 forced passes. Across all 32 runs each tape matched
+its recorded outcomes, complete reply stream and retained-body
+digest. A single pass covered 4,953 frames and 5,336,817,108 bytes.
+Compare the final hashes after timing. Private run log SHA-256
+`0eb9d9354053ab9b91dfa90a983497a8a4ef2c1372c4fc3a5ab606d32bbc922e`.
+
+| Four tapes, seconds | Wall | Wall, 5 ms | Combined CPU, 5 ms |
+| --- | ---: | ---: | ---: |
+| Ordinary 64 KiB pipe plus copy | 11.388 | 32.031 | 15.417 |
+| Direct 1 MiB pipe into retained pool | 7.638 | 29.902 | 12.296 |
+| Shared 16 MiB scratch plus copy | 7.065 | 29.342 | 11.113 |
+| Append to retained pool | 6.651 | 28.744 | 10.562 |
+
+Append was quickest on every tape with either response floor.
+With 5 ms it saved .822 s per update against ordinary and .149 s
+against shared scratch. The floor allows retention to overlap
+waiting for a reply. This CPU replay omits the model, real upload,
+concurrent learner, independent TS replay and saves. A size seal
+does not prevent an inherited writer from altering prior pages.
+Before live use, bind the final training data to the exact bytes
+consumed at inference and independently verified, including repairs.
+Consider direct pipe reads first for isolation. No change in E907.
+
+### E975. Retire historical copies and completed CPU fixtures
+
+Identify 37 old queue, overlay and preflight checkpoint copies
+matching 14 retained files by full SHA-256. Reconcile the overlaid
+weights to their historical input manifests. Protect E941 kept
+files and all active packages. Revalidate canonical paths, regular
+single links, file IDs, modification times, sizes, allocation and
+digests immediately before removal. Verify every retained peer
+and absence of each removed file. Freed 890,347,292 bytes.
+Private recovery map
+`45d50dc30606666031be3870bb48006f0c9eef9ae2bd3963cf730f65bb605662`
+records every old and remaining path.
+
+For E162 and E168, check 14 CPU logs against the published six
+four-game counts, including the exact per-block rollout hashes
+across arms, two PPO passes and completion timers. Remove the six
+remaining Base smoke checkpoints (188,783,526 bytes). Rehash every
+log. The original training parents and logs remain. Reproducing
+those specific intermediate weights now requires rerunning the
+smoke tests. Private inventory
+`e2dbd5f4adcdbb652d082e5c0d37f861fce020b6d1b23d7b9a3aa1dd8d9cce52`.
+The two retirements freed 1,079,130,818 bytes together. No active
+run, R2 object or unique evaluation rival was removed.
+
+The 124 focused Python tests passed with no skips.

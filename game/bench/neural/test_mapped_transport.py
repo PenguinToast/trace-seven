@@ -65,6 +65,25 @@ class Mapped(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, reason):
                 m.checker()(io, io, [[1]], expected, 1)
 
+    def test_append_has_its_own_protocol_and_retains_each_region(self):
+        raw, end, expected = self.game()
+        pool = bytearray(raw+end)
+        def wire(flag):
+            return BytesIO(m.HEADER.pack(m.MAGIC+flag, len(raw), 1, 0)
+                           + m.HEADER.pack(m.MAGIC+flag, len(end), 0, 1))
+
+        io = m.Transport('append', wire(2*m.FLAG), BytesIO(), pool, pool, 0)
+        m.checker()(io, io, [[1]], expected, 1)
+        self.assertEqual([bytes(r) for r in io.frames], [raw, end])
+        prior = io.proof()
+        pool[8] ^= 1
+        self.assertNotEqual(io.proof(), prior)
+        self.assertEqual(bytes(io.frames[1]), end)
+        with self.assertRaisesRegex(ValueError, 'transport header'):
+            m.Transport('append', wire(m.FLAG), BytesIO(), pool, pool, 0).read(16)
+        with self.assertRaisesRegex(ValueError, 'Bad transport'):
+            m.Transport('append', wire(2*m.FLAG), BytesIO(), pool, pool[:], 0)
+
     def test_cannot_publish_or_reuse_before_reply(self):
         raw, _, _ = self.game()
         io = m.Transport('ordinary', BytesIO(m.HEADER.pack(m.MAGIC, len(raw), 1, 0)+raw),
