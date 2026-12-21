@@ -3,6 +3,7 @@
 !game/package-lock.json
 !game/tsconfig.json
 !game/*.ts
+game/league.ts
 !game/*.tsx
 !game/build.mjs
 !game/rulingChecks.mjs
@@ -49,10 +50,25 @@
 !game/data/rebootTranslations.ts
 !game/data/rebootTranslations/*.json
 !game/data/languages/*.json
-!game/bench/*.ts
-!game/bench/neural/*.ts
-!game/bench/rust/*.ts
-!game/bench/worlds2026/*.json
+# Only the helpers and fixtures imported by the AI tests and log audit.
+!game/bench/rebootMetadata.ts
+!game/bench/worlds2026.ts
+!game/bench/worlds2026/cut.json
+!game/bench/worlds2026/swiss.json
+!game/bench/neural/curriculum.ts
+!game/bench/neural/decks.ts
+!game/bench/neural/encode.ts
+!game/bench/neural/encode2.ts
+!game/bench/neural/families.ts
+!game/bench/neural/hypotheses.ts
+!game/bench/neural/milestones.ts
+!game/bench/neural/options.ts
+!game/bench/neural/planning.ts
+!game/bench/neural/refine.ts
+!game/bench/neural/resample.ts
+!game/bench/neural/runAudit.ts
+!game/bench/neural/stackMemory.ts
+!game/bench/neural/worlds.ts
 !game/index.html
 !game/public/privacy.html
 !game/public/join-alerts.js

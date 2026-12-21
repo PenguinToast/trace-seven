@@ -97,8 +97,7 @@ check('Delta decoder', at('handoff', 'media_handoff.py'), ['deploy/stream-media.
 check('Log audit', at('checked', 'npm run audit:log'), programPaths(scripts['audit:log']))
 check('Source checks', at('checked', 'npm run check'), [
   ...programPaths(scripts.check), recipe, ignore, 'tsconfig.json', 'tests/recovery/installation.mjs', 'deploy/test-stage-media.mjs',
-  // TypeScript checks these even when no browser or server entry imports them.
-  ...files.filter(f => /^bench\/neural\/[^/]+\.ts$/.test(f)),
+  ...files.filter(f => /^tests\/ai\/.*\.test\.ts$/.test(f)),
 ])
 check('Browser build', at('build', 'npm run build'), [
   ...programPaths(scripts.build), 'main.tsx', rulesAudit, ...rulesSuite(files),

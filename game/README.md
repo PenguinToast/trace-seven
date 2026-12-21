@@ -426,6 +426,8 @@ Registry cleanup runs after deployment in the branch-protected `trace7-registry-
 
 Each build job gets a fresh sparse checkout and Docker daemon. CI fetches the commit history and explicitly requests each historical version of the release notes by its Git object ID. This keeps the append-only check independent of which files the checkout already has.
 
+The Docker build includes only the benchmark helpers and fixtures imported by the AI tests and log audit. Run `npm run check` in a full checkout to also type-check the standalone benchmarks in [tsconfig.json](tsconfig.json). The production image excludes the benchmark directory.
+
 The release checkout omits translations, historical HD scans, voice clips, Heist art, the face archive and library art objects. Before building, [checkout_media.py](deploy/checkout_media.py) reads the exact paths and Git blob IDs from the release commit. It verifies each cached file before copying it, fetches missing or damaged blobs together from Git and removes obsolete objects from the cache. Keep the workflow's sparse rules and the script's directory list in sync. The release log reports reuse, downloads and elapsed time.
 
 Only the build runner mounts the separate 6 GiB SSD volume at `TRACE7_MEDIA_CACHE`. It stores raw files by Git blob ID. Losing it or running without the mount costs a cold download. The Git checkout, credentials, Docker daemon and deployment runner remain separate. Media export still verifies the release fingerprints.
