@@ -4,6 +4,7 @@ Run credit_deficits.py --previous or --mid SHA256 [--end SHA256] in
 the operator game directory with the pinned CPU scoring environment.
 No games, learning, policy selection or confirmation access. The only
 partition is fixed using the preceding course's terminal transfer panel.
+Add --rate-gains to a terminal E991 run for paired whole-cell intervals.
 """
 import argparse
 from dataclasses import replace
@@ -33,7 +34,7 @@ def saved(field, age, pin):
     return json.loads(raw)
 
 
-def archived(field, pin):
+def archived(field, pin, age=ROUNDS):
     """Verify a closed course even after E992 retired its duplicate weights."""
     report, = field.plan.TARGET.glob('attempt-*/'+field.receipt)
     with TemporaryDirectory(dir=Path('.neural').absolute()) as tmp:
@@ -46,7 +47,7 @@ def archived(field, pin):
             return grid(job, {k: paths[k] for k in points}, ref, False, source)
 
         with patch.object(panels, 'grid', local):
-            return read(field, ROUNDS, pin)
+            return read(field, age, pin)
 
 
 def histories(mid=None, end=None):
@@ -56,7 +57,10 @@ def histories(mid=None, end=None):
     new = panels.study(credit=True) if mid else panels.study(stride=True)
     old_report, earlier = archived(old, STRIDE if mid else RELAY)
     age, pin = (ROUNDS, end) if mid and end else (MID, None) if mid else (ROUNDS, STRIDE)
-    report, current = read(new, age, pin) if mid else archived(new, pin)
+    if pin or any(new.plan.TARGET.glob('attempt-*/'+new.receipt)):
+        report, current = archived(new, pin, age)
+    else:
+        report, current = read(new, age, pin)
     stages = [0, MID] if age == MID else [0, MID, ROUNDS]
     require(report['reference'] == old_report['reference'] == new.reference()
             and report['linux_reference'] == old_report['linux_reference'] == new.plan.REFERENCE
@@ -141,7 +145,42 @@ def contrasts(mask, current, control, select, draw):
     return results
 
 
-def report(mid=None, end=None):
+def rate_gains(data, proof):
+    """Keep both seats, all seeds, rates and rivals tied to one draw of registration cells."""
+    rng = np.random.default_rng(1037)
+    draw = rng.integers(144, size=(8000, 144))
+
+    def estimate(cells):
+        require(cells.shape == (144,), 'Incomplete paired estimate')
+        bounds = np.quantile(cells[draw].mean(1), [.025, .975])
+        return [float(100*x) for x in (cells.mean(), *bounds)]
+
+    out = {}
+    for seat in SIDES:
+        _, net, control = scores(data[seat])
+        require(net.shape == (4, 3, 144, 4), 'Require complete E991 panels')
+        summary = out[seat] = {}
+        for name, indices in [('transfer', [1, 2, 3]), *[(k, [i]) for i,k in enumerate(FINAL)]]:
+            panel = net[..., indices]
+            old, new = (panel[:, t].mean((0, 2)) for t in (0, -1))
+            rival = control[..., indices].mean((0, 2))
+            row = summary[name] = dict(change_pp=estimate(new-old), gap_pp=estimate(new-rival))
+            gains = []
+            for rate, positions in [('base', [0, 3]), ('fast', [1, 2])]:
+                subset = panel[positions]
+                expected = proof['growth']['240'][seat][name][rate]
+                wins = subset.sum((0, 2, 3)).tolist()
+                require(wins[0] == expected['start'] and wins[-1] == expected['end']
+                        and all(v['rate'] == (3e-6 if rate == 'base' else 6e-6)
+                                for v in expected['per_learner']), 'Wrong E991 rate group')
+                gains.append((subset[:, -1]-subset[:, 0]).mean((0, 2)))
+                row[rate] = dict(wins=wins, change_pp=estimate(gains[-1]))
+            row['interaction_pp'] = estimate(gains[1]-gains[0])
+    return out
+
+
+def report(mid=None, end=None, *, rates=False):
+    require(not rates or end, 'Rates require E991 endpoint')
     data, keys, proof = histories(mid, end)
     rng = np.random.default_rng(1018)
     results = {}
@@ -162,7 +201,10 @@ def report(mid=None, end=None):
         for i, label in enumerate(('corp','runner')):
             families = sorted({k[i] for k in keys})
             seat_rows[label+'_family'] = {f:int(delta[:, [k[i]==f for k in keys]].sum()) for f in families}
-    return dict(mid=mid, end=end, hours=proof['mean_gpu_hours_per_learner'], result=results)
+    report = dict(mid=mid, end=end, hours=proof['mean_gpu_hours_per_learner'], result=results)
+    if rates:
+        report['rates'] = rate_gains(data, proof)
+    return report
 
 
 if __name__ == '__main__':
@@ -171,5 +213,6 @@ if __name__ == '__main__':
     mode.add_argument('--previous', action='store_true')
     mode.add_argument('--mid')
     cli.add_argument('--end')
+    cli.add_argument('--rate-gains', action='store_true')
     args = cli.parse_args()
-    print(json.dumps(report(args.mid, args.end), allow_nan=False))
+    print(json.dumps(report(args.mid, args.end, rates=args.rate_gains), allow_nan=False))

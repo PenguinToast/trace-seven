@@ -10,7 +10,7 @@ import relay_rule as prior
 ENTROPY = prior.ENTROPY
 # Inherited high-rate slots, independent of the library used on this update.
 TREATMENT = {'cache-a': 1, 'cache-b': 0}
-PARENTS = None
+PARENTS = 'd86019964cd87a81f47f83046a488519ae6395cca6be0d85100fa29c7746049f'
 
 
 def rate(name, slot):

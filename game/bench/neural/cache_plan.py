@@ -31,8 +31,8 @@ TARGET = Path('.neural/cloud-cache-e1027')
 BINARY = Path('.neural/linux-e1007/trace7-sim')
 CACHED = Path('.neural/credit-cache-e1014/libcredit_stream.so')
 WORKERS = (*source.WORKERS[:2], *cloud_queue.CACHE_STAGE_WORKERS, *source.WORKERS[2:])
-PLAN = None
-LAUNCH = None
+PLAN = '7b0422c4fa7272275998d0625c196882c7ddea070ceb3cf8f914c5bcf0e4ded7'
+LAUNCH = 'c2aa8ac1686813d482cfb0471ff572e9a5776afc8d898769f5b5eac568843bf4'
 
 jobs = _bind(source.jobs, job=job, SEEDS=SEEDS, EXE=EXE)
 paths = _bind(source.paths, SEEDS=SEEDS)

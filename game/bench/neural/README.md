@@ -112,6 +112,18 @@ improvement and checks for regressions against other opponents.
 - E1028 replays 5,184 accepted games with the compact verifier. E1029
   tests faster CPU credit in isolation. E1030 measures overlap between
   training and development lists without reading scores.
+- E1033 fixes approach continuity in the Rust actor after a nested
+  sacrifice. Recheck the five paths with credit_approach.py.
+- E1034 measured 86,229 accepted games/h per GPU over 414,720 games.
+  Use peer_tail.py on completed attempts for E1038's comparison
+  of concurrent and solo execution. The solo samples are short.
+- E1035 and E1036 retained the terminal R2 backups and removed older
+  E991 generations and unscored E907 and E983 worker weights.
+- E1037 finished the E991 development panels. Against Hard, Corp won
+  323/576 and Runner 237/576. Pass --rate-gains to credit_deficits.py
+  with the two E1037 pins to compare the learning rates. E1039 verified
+  identical results after retiring the 12 scoring copies. The analysis
+  restores weights from the retained archives temporarily.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -5,10 +5,36 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gate_activity as gate
+import peer_tail
 from test_circuit_activity import crossover
 
 
 class Activity(unittest.TestCase):
+    def test_peer_finish_matching(self):
+        def sample(index, arm=False, compact=False):
+            return dict(index=index, start=index, end=index+1, arm=arm, compact=compact)
+
+        rows = [sample(1), sample(17), sample(33, True), sample(49, compact=True),
+                sample(50), sample(65), sample(81)]
+        pairs = peer_tail.match(rows, 50.5)
+        self.assertEqual([(a['index'], b['index']) for a, b in pairs], [(17, 65), (1, 81)])
+        # No reuse, no crossing intervals and no pooling different compact modes.
+        with self.assertRaisesRegex(ValueError, 'No earlier'):
+            peer_tail.match(rows+[sample(97)], 50.5)
+        self.assertEqual(peer_tail.match([sample(0), sample(1)], 1), [])
+
+    def test_whole_child_span_must_clear_the_other_job(self):
+        timing = dict(native_ex_wait=7, recovery=0, audit_tail=2, credit=.1,
+                      staging_ex_wait=1, ppo=4, save=.3)
+        base = dict(index=40, start=10, end=20, previous=0, choices=1500,
+                    polls=5, active=5, metrics=timing, both=True)
+        tail = dict(base, index=72, previous=29, start=40, end=50, solo=True)
+        pairs = [(base, tail), (base, dict(tail, previous=31)),
+                 (base, dict(tail, previous=31, solo=False))]
+        result = peer_tail.phases(pairs, 30)
+        self.assertEqual(result['count'], 1)
+        self.assertEqual(result['tail']['per_update'], timing)
+
     def test_save_windows(self):
         for slot in range(2):
             files, clock = crossover(slot)

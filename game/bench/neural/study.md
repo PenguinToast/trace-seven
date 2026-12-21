@@ -38528,8 +38528,9 @@ small receipts. Neither touched an active package, model or R2 object.
 Use the E1007 actor and E1021's independent chance streams and
 registrations, including all 613 printings. Take each learner from
 its own verified E991 endpoint with its own AdamW state. Keep A0
-and B1 at 3e−6 and A1 and B0 at 6e−6. Require initial optimizer
-ages A0 523904, A1 533760, B0 526130 and B1 518102. Continue each
+and B1 at 3e−6 and A1 and B0 at 6e−6. E991 started at optimizer
+ages A0 523904, A1 533760, B0 526130 and B1 518102. Start E1027 at
+619008, 633770, 625602 and 613074 respectively. Continue each
 for 240 updates of 432 games with both PPO passes. Keep one whole
 update in flight with E964 or E1014 on every primary. Charge the
 entire repair and discarded work to the original assignment. A
@@ -38734,3 +38735,308 @@ the accepted training game. Leave the signed experiment actors intact.
 
 Rust passed 1,254 default and 1,257 listener-audit tests, formatting
 and both all-target Clippy checks with warnings denied.
+
+Linux follow-up. Build linux_actor.py e1033 --commit
+`b6dd3c21306c8ffc802f7695ca399fca652d3366` and repeat with --check.
+All 134 inputs agreed, source SHA-256
+`dfd92ef5ff6c1084835eeba124fbf96989f2b96905fe88c840911067d90f19f5`.
+The 4,259,440-byte musl actor
+`95f25aede005eff4c7f847cdb15f6c9b7e75f136f91a4255303be4d1754bdee9`
+also matched all five paths with credit_approach.py E991_ATTEMPT
+--exe ACTOR --sha256 PIN --bun BUN under Ubuntu 24.04.
+
+### E1034. Measure all 14 E991 pairs on uninterrupted training clocks
+
+Both devices completed 480 updates. Match both generation 21 markers,
+sizes, ETags and local archive hashes to the complete terminal result.
+The controller restarted during transfer. Neither trainer restarted.
+The two repairs occurred on the ordinary path. All 448 background
+updates joined successfully. No rejected game entered the learner.
+
+| Quantity | A | B |
+| --- | ---: | ---: |
+| Accepted games | 207,360 | 207,360 |
+| Voluntary decisions | 85,811,033 | 85,454,661 |
+| Training seconds | 8,741.06 | 8,573.24 |
+| Games per GPU-hour | 85,401 | 87,073 |
+| Decisions per GPU-second | 9,817 | 9,968 |
+| Mean primary batch | 148.94 | 154.03 |
+| GPU busy samples, mean | 64.0% | 60.5% |
+| Sample count | 4,371 | 4,287 |
+
+Pool 414,720 accepted games and 171,265,694 voluntary decisions over
+17,314.30 GPU seconds. Including startup, verification, both passes,
+repairs and saves, this is 86,229 games/h and 9,892 decisions/s per
+GPU. Independent strength panels and the gap between campaigns are
+outside this clock. The total wall throughput of the project also
+depends on those gaps.
+
+Compare 193,536 games per arm after warm-up. Ordinary to background
+staging gave 86,494 to 87,740 games/h (+1.44%) and 9,929 to 10,046
+decisions/s (+1.18%). Trimmed rates rose 1.04% and .64% respectively.
+A gained 1.19% and B gained 1.69%. The background arm was faster
+in 12 of 14 paired windows. The last pair lost 10.87%, reducing
+the initial 13-pair estimate of +2.41%. Keep this observation.
+A t interval on the 14 paired log ratios with 13 degrees of freedom
+gives +1.40% [−.98, +3.85] or +.99% [−1.70, +3.75] after trimming.
+These are descriptive. Both arms share one host, and progress through
+the same block only overlapped for 54.19% of the measured GPU time.
+
+Run gate_activity.py E991_ATTEMPT --capacity --frontier. Against
+ordinary staging, summed child staging time excluding waits fell
+from 1,634.66 to 203.57 seconds, while the native phase excluding
+waits rose from 7,834.37 to 8,705.21 seconds. These timers overlap.
+On the background arm both devices averaged 86.2% GPU activity
+during simultaneous play and PPO, falling to 33.4% and 28.3% during
+play alone. GPU activity measures sampled busy time. It says little
+about the fraction of peak compute achieved.
+
+Steady container CPU use averaged 22.63 cores against a 30.72 quota.
+At .472 CPU seconds/game a combined 200,000 games/h would need 26.24
+cores if cost per game held. Replaying the overlapping schedules,
+removing staging entirely in the background arm models just 87,420
+and 89,358 games/h. Cutting all actor work by 23% and 21% respectively
+is the modeled threshold to clear 100k in both the full and trimmed
+windows. These are sensitivities at fixed contention. Prioritize the
+actor and inference path and test whether reducing CPU competition in
+the E1027 factorial actually improves throughput.
+
+Extend E1030 to the remaining 51,600 physical pairs at indices
+120–239. Of the 120 development identity pairs, 119 appeared in
+this half, covering 143 of 144 cells. Neither seat had a title-set
+or exact-list match. Minimum individual distance 15 for both seats.
+Over all 309,600 physical pairs the same non-overlap holds.
+Second-half report digest
+`668d91c9f7700416feb0ed7a9cd0f55b5af5de904b162aa5a480f8d948622f62`.
+
+| Verified item | SHA-256 |
+| --- | --- |
+| E991 terminal A | `024c9046a7d2780595ed3465b185f091872398eadb4bc0d5baaa16b8472407cd` |
+| E991 terminal B | `997f42b6d020eaf4550fcd76d4b114efc92e25bbc2cda82a3dd432f672f7ac8b` |
+| E991 monitor | `6311eda3a2bd522a2f7a238156c94ebb2eea8b1e1a97afe7d88d5b2657402a41` |
+| E991 report | `9dafe8f373c111f80556babeed973ae754159430163c2cc1bc47ff3f48650b21` |
+| E1027 origins | `d86019964cd87a81f47f83046a488519ae6395cca6be0d85100fa29c7746049f` |
+| E1027 plan | `7b0422c4fa7272275998d0625c196882c7ddea070ceb3cf8f914c5bcf0e4ded7` |
+| E1027 launch | `c2aa8ac1686813d482cfb0471ff572e9a5776afc8d898769f5b5eac568843bf4` |
+| E1027 input archive | `55e47265be2d5354a4bd04939e3b50f6c98df53fb6a953c30eea7bea81538487` |
+
+The final E1027 package matched the independent preview, 1,182 files
+and a 204,558,049-byte archive. The --deals check regenerated all
+four schedules. Continue the four corresponding E991 optimizers.
+
+### E1035. Keep only the final R2 backups for the completed E991 jobs
+
+After E1010 deployed on both original devices, use closed_generations.py
+on the trusted operator with the dedicated Scratch archive. Pin the E991
+report in E1034. Check both selections, handoff, lease identity, devices,
+terminal report recomputation, local payload hashes and all 42 journal
+entries against the campaign. Match both job inventories exactly by
+LIST, marker, HEAD, size, ETag and time. The two locks protect the
+local publication records. No worker or active upload window changes.
+
+Run preview and apply separately. Recompute the reviewed inventory,
+protect both terminal pairs and condition every delete on the original
+ETag. Check all four older payloads for 404 before removing their
+publication markers. Recheck the complete remaining inventories.
+
+| Job | Generation 19 bytes | Generation 20 bytes | Retained generation 21 bytes |
+| --- | ---: | ---: | ---: |
+| credit-a | 283,987,021 | 292,124,095 | 296,216,623 |
+| credit-b | 286,744,025 | 294,605,200 | 295,732,074 |
+
+The four retired markers added 1,224 bytes to the removed payloads.
+Verified reduction 1,157,461,565 bytes. Both final payloads and their
+305-byte markers remained. Preserve the active pilot's rolling window.
+Eight offline cases covered the retention checks. A partial set calls
+for inspection before any further deletion.
+
+- Reviewed SHA-256 `bed542c5f781ca5433c0dfad53dc6459cd95f453022e17c82b0e11da4dc8c4ec`
+- Completion SHA-256 `cdef49e8f6fbbec8baf689dc63554175cf57a5dd7abcd879af696791e5102efd`
+
+### E1036. Reclaim worker storage and hand off both GPUs
+
+The E1010 preflight found 8,401,649,664 free bytes. The trainers
+need a 7 GB reserve plus 2 GB for pending immutable snapshots.
+Keep both reserves. Before deployment, hold the original idle claim
+and worker locks. Confirm the same two devices, drained publications,
+local terminal hashes and fresh full R2 readbacks. Extend the existing
+40-round retire_rounds.window_reader mapping to E983 and E907.
+
+On each attempt review and revalidate every individual target under
+its own preview digest. Remove the 37 unscored weights per lane,
+four lanes per attempt. Keep the initial state and updates 16, 20 and
+40, verification markers, tapes, reports and terminal backups. The
+intermediate weights omitted from the sparse archives are gone.
+
+| Completed trial | Weights removed | Bytes removed | Free bytes after |
+| --- | ---: | ---: | ---: |
+| E983 | 148 | 4,631,678,944 | 13,033,680,896 |
+| E907 | 148 | 4,675,921,472 | 17,709,969,408 |
+
+Total worker reduction 9,307,600,416 bytes. The initial read at
+retirement was 8,401,645,568 free bytes. The free-space change also
+includes filesystem allocation. Reviewed digests in table order
+`d8cb861b47f9acdd9bc8c7dd50577a32f3b774d17a3b0581d113895fa96dce9a`
+and `aae8e66c9738a767c45eec95a41a2a32713a32ee2edd2ae09881d8bd0c1e89d7`.
+
+Reattach E1010 on the same lease and stage 3,155,601 delta bytes
+for a 146,173,718-byte package. Verify the first backup of both
+workers against local SHA-256 and the R2 marker, HEAD size and ETag.
+This pilot compares historical policy KL at .03 with zero at equal
+replay cost, using the two lower-rate E900 parents for 69,120 games.
+Queue E1027 behind it. The successor uses the four E991 optimizer
+states at 619,008, 633,770, 625,602 and 613,074 Adam steps.
+Selection SHA-256
+`c0644a44cdc27a4fa154df33c475fd5e2af8cc15fe04f630e4015681b85ccef0`.
+
+### E1037. Final E991 development strength and recurring deficits
+
+Score the four Scratch learners on the two fresh grids from E1018.
+Each added 103,680 games and used a mean 1.2024 GPU hours. Use
+credit_deficits.py with the E1018 --mid pin and --end
+`9c5707fbcad8a9613e86e4d87b4d2fde0f633f37ef420483185f25f74356aad6`.
+Use --rate-gains for the additional intervals below. Resample all
+144 registration cells with replacement 8,000 times using seed 1037.
+Hold all opponents, deals, siblings and timepoints together per cell.
+The percentile intervals condition on these learners. They omit
+training-seed and unseen-family uncertainty. Each same-seat Hard
+control is counted once, shared by both siblings. No confirmation.
+
+| Seat | Rival | Start | 120 | 240 | Hard control | Change in points [95%] |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 306 | 293 | 323/576 | 167/288 | +2.95 [−1.22, +7.29] |
+| Corp | Medium | 400 | 414 | 417/576 | 224/288 | +2.95 [−1.91, +7.64] |
+| Corp | Guarded | 499 | 500 | 500/576 | 253/288 | +.17 [−3.99, +4.17] |
+| Corp | Past | 437 | 465 | 457/576 | 216/288 | +3.47 [−.52, +7.47] |
+| Corp | Three combined | 1,336 | 1,379 | 1,374/1,728 | 693/864 | +2.20 [−.46, +4.80] |
+| Runner | Hard | 233 | 229 | 237/576 | 121/288 | +.69 [−3.99, +5.38] |
+| Runner | Medium | 334 | 314 | 331/576 | 173/288 | −.52 [−5.03, +3.99] |
+| Runner | Guarded | 369 | 385 | 385/576 | 209/288 | +2.78 [−1.22, +6.77] |
+| Runner | Past | 451 | 427 | 456/576 | 225/288 | +.87 [−2.95, +4.86] |
+| Runner | Three combined | 1,154 | 1,126 | 1,172/1,728 | 607/864 | +1.04 [−1.45, +3.59] |
+
+At 3e-6 the two Corp learners rose from 150 to 152/288 against
+Hard and 656 to 690/864 against the other three. At 6e-6 these
+figures were 156 to 171 and 680 to 684. For Runner the corresponding
+changes were 115 to 119 and 587 to 588 at 3e-6, 118 to 118 and 567
+to 584 at 6e-6. Faster minus slower gains against Hard were +4.51
+points [−4.86, +13.89] and −1.39 [−9.72, +6.94]. For the other three
+they were −3.47 [−7.99, +.93] and +1.85 [−2.89, +6.71].
+Different starting weights limit causal interpretation of rate.
+Keep the rate assignments intact for the next timing study.
+
+On the 74 Runner cells previously behind, transfer went 569, 569,
+568 out of 888. The endpoint is 8.33 points below the same-seat
+Hard control. Runner wins against Hard there were 120, 110, 120 of
+296. All 18 net additional transfer wins came from a gain of 19 on
+the other 70 cells offset by one loss in this group. On the 72 Corp
+cells previously behind, transfer went 644, 653, 651 of 864, versus
+692, 726, 723 on the remaining 72. The endpoint gaps between the
+learner and control across all cells were −.69 points as Corp and
+−2.43 as Runner. Own-family net changes ranged from −8 to +15 wins
+for Corp and −6 to +13 for Runner, with 144 games per family.
+Evaluate general learning changes against the same recurring deficits
+on fresh deals. Keep the split out of training. No promotion.
+
+### E1038. Measure the end of each run after the second learner finishes
+
+The final E991 block on A took 231.95 seconds for 2,845,717 decisions.
+The preceding block took 294.55 seconds for 2,853,182. B finished
+164.76 seconds before A's last save. Only 44 of 116 polls in A's last
+block saw both devices active. The last 12 complete save intervals
+after B finished ran at 116,016 games/h. Excluding the crossing
+interval, the earlier three ran at 86,449 games/h. Keep the entire
+block in E1034, including the unusually fast portion.
+
+To match the timing more closely, run peer_tail.py with the completed
+E851, E859, E900 and E991 attempt directories. Recompute the terminal
+reports and validate the two original archives, monitor and crossover
+timings. Use training end on B as the boundary. Pair each full save
+interval after that boundary to the nearest unused earlier interval
+on A with the same arm and position in the 16-save block. This holds
+the lane fixed and balances update position. For E1027 require the
+same verifier as well. Results below use the original measured games.
+
+| Study | Pairs | Both training, games/h | A alone, games/h | Both, decisions/s on A | A alone, decisions/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| E851 | 24 | 73,307 | 117,752 | 8,323 | 13,166 |
+| E859 | 12 | 70,067 | 116,933 | 7,886 | 13,267 |
+| E900 | 14 | 70,249 | 111,996 | 7,896 | 12,974 |
+| E991 | 12 | 87,951 | 116,016 | 10,018 | 13,309 |
+
+A lane can start before the other lane saves. For the timing breakdown
+require the whole child update from its own previous save through
+completion to fall after B finishes. Keep only pairs with polls present
+and every poll indicating both active for the shared window and only
+A active for the later window. Reuse the four verified report hashes,
+read the archives again and match the original monitor digests. Each
+entry is mean seconds per accepted 432-game update with both trainers
+active, then with A alone. Subtract measured gate waits from the
+native and staging clocks. The columns overlap in wall time.
+
+| Study | Pairs | Native rollout | Audit tail | Credit | Staging | Two PPO passes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| E851 | 22 | 19.17 → 12.10 | 2.74 → .03 | 3.42 → 1.57 | 6.57 → 2.60 | 9.99 → 9.85 |
+| E859 | 10 | 20.40 → 12.35 | 3.43 → .12 | 3.41 → 1.62 | 5.75 → 2.09 | 10.20 → 9.93 |
+| E900 | 11 | 20.56 → 13.08 | 2.88 → .17 | 3.06 → 1.71 | 5.09 → 2.22 | 10.12 → 9.87 |
+| E991 | 9 | 16.88 → 12.53 | .46 → .01 | 2.72 → 1.26 | 3.38 → 2.17 | 10.67 → 10.13 |
+
+The same slot finished last on the same host every time. The later
+intervals are selected and short. Games and weights change between
+updates and the clock alignment depends on the host. These observations
+cannot establish causality, partition CPU versus memory effects, or
+demonstrate sustained 100k games/h. Across all four runs the biggest
+change is in native rollout, which includes inference. Keep both GPUs
+active for higher total throughput. Test the E1027 cache and verifier
+on shared intervals. Focus the next CPU work on reducing the cost of
+running both actors and independent verifiers together.
+
+### E1039. Remove the last E991 scoring extractions and test recovery
+
+Under the finished scorer's lock, inventory only the 12 regular,
+single-link weights in credit-field-e991/weights. Check through-240,
+the terminal result and the three original archives against their
+receipts. Read the four initial weights and eight midpoint and final
+weights from those archives, verifying every extracted length, path
+and SHA-256. Repeat the inventory, write the private recovery map
+exclusively, then recheck each file before removing it. Verify the
+12 absences and all five retained hashes. This removed 375,541,536
+logical bytes. No E1027 files, controls or permanent recovery
+archives changed.
+
+The local map retired-field-copies-e1039.json has SHA-256
+`4bdf6de2c0e76a608df92d377f9dda92ee216c1b61642cb209ba0152a82a59c3`.
+The retained E991 input archive has SHA-256
+`90698ce8c4f6bdf80683e4b3f3e27170d05a996d4f20c58b1aa310348e044f70`.
+For a full permanent re-extraction use circuit_panels.py E991_ATTEMPT
+--credit --through 240 without --play. The E1037 analysis now uses
+temporary extraction automatically for completed courses.
+
+After cleanup, rerun the full E1037 development comparison from the
+archives. The report matched its original digest exactly and the
+permanent weights directory stayed empty. Report SHA-256 excluding
+the additional rate table
+`3455b34854e673b8c5fa9b3b16781c96ca9903890b4ffd97a2c64ade0bd202c4`.
+Rate table SHA-256
+`43b9ad8c045ce70009c34b5a0667c5abf7352631b7d5b2e26f34a1930c27e56c`.
+
+### E1040. Verify replay pressure in the first 20,736 E1010 games
+
+Compare both second-generation R2 marker and payload identities with
+the two local archives and published receipts. Run published_window.read
+and anchor_rule.check_history on all 24 alternating updates per job.
+Each of the four learners has 12 updates, 5,184 verified games and two
+PPO passes per update. Both controls pay for the same replay operation.
+The coefficient is zero on A0 and B1 and .03 on A1 and B0.
+
+| Lane | Refreshes | Mean historical policy KL | Largest history bytes |
+| --- | ---: | ---: | ---: |
+| A0 | 284 | .0017784 | 965,706 |
+| A1 | 286 | .0008751 | 1,008,036 |
+| B0 | 284 | .0008975 | 965,134 |
+| B1 | 284 | .0020790 | 977,311 |
+
+The expected decrease occurred in both comparisons. This measures
+how much the policy moved on replayed examples. Wait for the full
+40 updates per learner and the paired development panels to assess
+playing strength. No change to the signed experiment or successor.

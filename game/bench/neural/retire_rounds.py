@@ -119,6 +119,12 @@ def window_reader(root):
     if root == 'cloud-group-e549':
         import group_results
         return group_results
+    if root == 'cloud-tempo-e983':
+        import tempo_results
+        return tempo_results
+    if root == 'cloud-forecast-e907':
+        import forecast_results
+        return forecast_results
     if root == 'cloud-frontier-e849':
         import frontier_results
         return frontier_results
