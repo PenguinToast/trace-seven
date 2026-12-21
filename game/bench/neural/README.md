@@ -555,6 +555,12 @@ improvement and checks for regressions against other opponents.
   from variation in opposing play. Use `turn_script.py` to complete
   the crossing and `turn_script_score.py` to compare with choosing
   only the first click and with randomizing the later policy.
+- E1219's joint choice gained 1.79 points over planning just the
+  opening, mostly through the continuation. The family interval
+  included zero. E1222 repeats the comparison on fresh development
+  deals with `turn_replication.py`. E1221 verified all 69,120
+  specialist games. The specialist screen failed, and the matched
+  E1205 mixed controls remain scheduled after Grow.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

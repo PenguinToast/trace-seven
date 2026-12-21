@@ -58,7 +58,7 @@ def sensitivity(data):
     for group,foes in [('all',FIELD),('transfer',FIELD[:2]),('hard',FIELD[-1:])]:
         positions = [r for r in data if r['corp'] in foes]
         effects = {}
-        for a,b in [('joint','first'),('joint','same'),('joint','sample')]:
+        for a,b in [('joint','first'),('joint','same'),('same','first'),('joint','sample')]:
             x = [r['scores'][a]['win']-r['scores'][b]['win'] for r in positions]
             effects[a+'_vs_'+b] = np.bincount([r['index'] for r in positions],weights=x)/(2*len(foes))
         panels[group] = _summaries(keys,draws,effects)
@@ -143,7 +143,7 @@ def panel(rows):
     picks = [row['choice'] for row in rows if row['choice']]
     weights = np.random.default_rng(1219).multinomial(N,np.full(N,1./N),10000)
     effects = {}
-    for a,b in [('joint','first'),('joint','same'),('joint','sample'),('first','sample')]:
+    for a,b in [('joint','first'),('joint','same'),('same','first'),('joint','sample'),('first','sample')]:
         def diff(row,k):
             return row['scores'][a][k]-row['scores'][b][k]
         deltas = np.array([diff(row,'win') for row in rows])
@@ -181,15 +181,15 @@ def cells(path, grid, role, refs):
     return result,pin,meta['rows' if old else 'counts']
 
 
-def report(path):
+def report(path, *, reference=proof, source=cells):
     data, evidence = [], {}
     for g in 'ab':
-        refs,_ = proof(path,g,'runner')
+        refs,_ = reference(path,g,'runner')
         require([(r['index'],r['corp'],r['turn']) for r in refs] ==
                 [(i,f,TURNS[(i+int(g=='b'))%2]) for i in range(N) for f in FIELD], 'Different schedule')
         evidence[g] = {}
         def load(role):
-            rows,pin,counts = cells(path,g,role,refs)
+            rows,pin,counts = source(path,g,role,refs)
             evidence[g][role] = dict(sha256=pin,counts=counts)
             return rows
         simulations = [refs,load('both'),load('runner'),load('corp')]

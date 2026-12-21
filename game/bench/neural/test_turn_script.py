@@ -99,3 +99,13 @@ class ScriptTest(unittest.TestCase):
         result=panel(rows)
         self.assertEqual(result['effects']['joint_vs_first']['interval95'],[25.,25.])
         self.assertEqual((result['games'],result['roots']),(288,144))
+
+    def test_joint_gain_can_hide_a_worse_opening(self):
+        pick = dict(joint=1,stream=1,first=0,values=[[.3,.3],[-.8,.8]])
+        outcomes = [outcome(True,False),outcome(True,True)]
+        values = score(ROOT,pick,outcomes)
+        rows = [dict(index=i,root=True,choice=pick,scores=values) for i in range(144)]
+        effects = panel(rows)['effects']
+        self.assertEqual(effects['joint_vs_first']['points'],0.)
+        self.assertEqual(effects['joint_vs_same']['points'],50.)
+        self.assertEqual(effects['same_vs_first']['points'],-50.)

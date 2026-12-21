@@ -46102,3 +46102,172 @@ one family. The development grid is indexed by registration,
 independent of shuffle seed. The reader validates all 144 positions.
 Run `turn_script_score.py .neural` on the CPU operator with the eight
 completed E1219 receipts and the original E1202 and E1204 records.
+
+#### E1220 forecast results
+
+Recovered all 16 scored paths at each of 817 eligible roots.
+The other 47 games remain in the denominator. Each row shows the
+change in predicted Runner win probability in percentage points.
+First-only chooses the best opening averaged over both follow-ups.
+Random continuation uses the joint winner's opening.
+
+| Change from the selection cell | Joint vs first-only [95%] | Joint vs random continuation [95%] | First-only vs sample [95%] |
+|---|---:|---:|---:|
+| None | +2.228 [2.065, 2.396] | +2.494 [2.311, 2.685] | +2.190 [1.932, 2.459] |
+| Corp draws | +1.090 [0.913, 1.272] | +1.262 [1.083, 1.449] | +1.211 [0.948, 1.481] |
+| Sampled world | +0.028 [−0.198, 0.252] | +0.030 [−0.152, 0.210] | +0.033 [−0.207, 0.274] |
+| Both | +0.016 [−0.210, 0.241] | +0.065 [−0.102, 0.228] | 0.000 [−0.245, 0.248] |
+
+Much of the forecast gain survived changing how the opposing
+policy sampled moves. Almost none survived changing the sampled
+world while retaining both policies' random streams. This also
+affected the first move by itself. The change of world can affect
+unseen cards in either deck, later observations and the mapping
+of a fixed stream to actions. This test does not isolate a particular
+zone or prove that the world model is wrong. The first row reuses
+the selection cell, so its magnitude is optimistic by construction.
+The actual comparison below selects on all four cells per candidate.
+
+#### E1219 actual games
+
+The full crossing covered all 817 eligible games, with 13,072
+synthetic paths and 751,890 simulated observation rows. Measured
+3,268 real continuations. Kept the other 47 games as identical
+outcomes across arms. Combined both E1202 development grids and
+counted a random continuation as the average outcome of the two
+policies. This explains the half wins. The joint choice took the
+alternative opening 387 times and stream one 400 times, and played
+5,449 additional voluntary main decisions before the cutoff.
+
+| Rival | Games | Joint | First only | Joint opening, random follow-up | Unaided sample | Joint vs first, points [paired 95%] |
+|---|---:|---:|---:|---:|---:|---:|
+| Medium | 288 | 184 | 175 | 176.5 | 172 | +3.12 [+0.35, +5.90] |
+| Guarded | 288 | 203 | 201.5 | 202 | 200 | +0.52 [−2.26, +3.30] |
+| Hard | 288 | 124 | 119 | 117.5 | 120 | +1.74 [−1.39, +5.03] |
+| All | 864 | 511 | 495.5 | 496 | 492 | +1.79 [+0.17, +3.47] |
+
+The primary comparison changed by +1.39 points on A and +2.20 on
+B. The crossed family interval was [−0.93, +4.51] overall. Leaving
+out any one family gave +1.20 to +2.34 points. Against Medium and
+Guarded together the estimate was +1.82 [−0.09, +3.73]. Against
+the unaided sample the overall change was +2.20 [−0.06, +4.51].
+All intervals are conditional on the frozen parents.
+
+**Where did it come from?** The first action differed between
+the two planning rules in 98 games. With a random continuation
+for either opening, the change was only +0.06 [−0.46, +0.64].
+Holding the joint choice's opening fixed, selecting the follow-up
+contributed +1.74 [+0.23, +3.24]. These two differences add to
+the primary effect before rounding. The latter crossed interval
+was [−0.75, +4.17]. The only cap, A vs Medium at index 103, move
+7 stream zero, carried zero weight in both primary arms. Even as
+a Runner win it leaves the follow-up estimate at +1.68 points.
+
+Recomputed the four win totals with a separate direct join on
+action, world and stream, and reproduced the original sorted JSON
+bytes. Report SHA-256
+`74cf96cd2e241b88b3e25f82cfca4f878a8c59a69308f79e82a05af3a103f9b6`.
+
+The result merits a fresh-deal test. There is no evidence yet of
+a reliable gain against Hard or across deck families. The policies
+represent different ways to sample from the same network. The
+measurement does not establish deliberate reasoning over multiple
+turns. It also does not justify paying for 16 simulated paths in
+ordinary self-play or changing training rewards.
+
+### E1221. Complete the four equal-length specialist fits
+
+Both Corp parents finished both assignments in E1189. The trusted
+operator read all four terminal archives and verified 40 updates
+of 432 games per learner. Across 69,120 games the receipts show
+7,750,877 decisions, no disputes and no recovery replays. All four
+final snapshots were published before Grow started on the same two
+GPUs. The specialist outputs are evaluation inputs only.
+
+| GPU | Parent vs fixed Runner | Games | Decisions | Reported seconds |
+|---|---|---:|---:|---:|
+| 0 | A0 vs A1 | 17,280 | 1,985,246 | 920.61 |
+| 0 | A0 vs B0 | 17,280 | 1,941,048 | 946.75 |
+| 1 | B1 vs B0 | 17,280 | 1,889,725 | 877.29 |
+| 1 | B1 vs A1 | 17,280 | 1,934,858 | 956.04 |
+
+The first GPU assignment through the last published snapshot spanned
+1,933.51 seconds in the campaign log, or 64,347 games/hour per GPU
+averaging both devices. Excludes deployment, the external verification
+report and development play. This workload freezes the opposing Runner
+and learns only as Corp. Use Grow for the unchanged self-play rate.
+
+Terminal E1189 report SHA-256
+`0709d9be89c0ded6de22db2c577be6a91746c400db3eca4a2dff4f9c6ae37b10`.
+
+**Development measurement.** The E1213 controller evaluated twelve
+new cells and reused the six authenticated parent cells. The 2,592
+outcomes cover 144 physical registrations per cell. A second read
+with `response_grid.py` from the manifest reproduced the canonical
+result. Counts are Corp wins out of 144. R1 and R2 are the two
+training opponents, R3 was reserved.
+
+| Parent | Corp evaluated | R1 | R2 | R3 |
+|---|---|---:|---:|---:|
+| A0 | Parent | 79 | 83 | 76 |
+| A0 | Trained vs R1 | 81 | 83 | 74 |
+| A0 | Trained vs R2 | 79 | 87 | 79 |
+| B1 | Parent | 85 | 82 | 77 |
+| B1 | Trained vs R1 | 84 | 88 | 91 |
+| B1 | Trained vs R2 | 83 | 86 | 83 |
+
+Differences below are Corp win percentage points. Give each origin
+equal weight. Use 8,000 resamples, keeping all policies together on
+a registration for the paired interval and resampling both family
+axes for the crossed interval.
+
+| Effect | A0 | B1 | Pooled [paired 95%] | Crossed 95% |
+|---|---:|---:|---:|---:|
+| Trained opponent vs parent | +2.08 | +1.04 | +1.56 [−2.26, +5.56] | [−3.65, +6.94] |
+| Opposite opponent vs parent | 0.00 | +1.39 | +0.69 [−3.47, +4.86] | [−5.90, +6.94] |
+| Trained minus opposite effect | +2.08 | −0.35 | +0.87 [−3.65, +5.38] | [−5.21, +7.29] |
+| Reserved R3 vs parent | +0.35 | +6.94 | +3.65 [−1.56, +8.68] | [−2.95, +10.76] |
+
+**Decision.** The predeclared screen failed. A0 did not improve
+against the opposite opponent and the lower bound for R3 was
+negative. Most of the observed R3 gain came from B1. No evidence
+here that training with specialists would produce stronger Runners.
+The parent had 40 fewer updates. Preserve the E1205 controls
+already queued after Grow and compare fixed against mixed before
+any claim about the value of specialization. Keep the held R3
+independent of the training field.
+
+- Manifest SHA-256 `eca38c094ec36938194116a8723c866e5710c67dd89093ae60415d4f659f7172`
+- Score SHA-256 `876e803d04e95ca8d735c12327817ab608a99e697c14cb16ad57363f006c0f1f`
+
+**Grow handoff.** Both GPUs started E1201 with the frozen Sustain
+parents on the retained worker. The trusted `grow_results.py
+ATTEMPT --progress` reader verified the second snapshots. Device A
+had 10,368 games in 488.70 s (76,376 games/h), B had 10,800 in
+485.23 s (80,127 games/h). No disputes or replays among 21,168 games.
+These are early concurrent training rates including startup, before
+the planned midpoint or final measurement. They exclude local
+strength panels and the tail of asynchronous publication. Do not
+use this partial sample to claim the 100,000 games/h goal.
+
+### E1222. Repeat joint selection on fresh development shuffles
+
+Keep the same 144 registrations, two grids, three live rivals and
+turn assignments. Change the development seeds to
+`turn-joint-e1222-a` and `turn-joint-e1222-b`. Keep the E1219
+network pins, full 16-path crossing per eligible game, two-turn
+cutoff, frozen ranking, four real continuations, cap handling,
+denominators and resampling. Unlike E1219, all simulated paths
+must be newly generated. Run `turn_replication.py .neural --run
+GRID ROLE` for both grids and each of `diagonal`, `both`,
+`runner`, `corp`, `zero` and `one`. The collector uses the original
+batch file names in a separate directory. Require all six jobs to
+reproduce the same complete root records before scoring.
+
+Run `turn_replication.py .neural` to compare the joint choice with
+the marginal first choice plus random continuation. Keep the same
+diagnostics. Report the replication separately. Any combined result
+must cluster both shuffles of each deck pairing together. Positive
+evidence would motivate testing a more structured follow-up policy
+or distilling decisions in a matched training trial. No action
+overrides, reward change or training on these development results.
