@@ -14,6 +14,7 @@ import { hostChanges, hostedOwner } from './hosted.ts'
 import { sides } from '../../protocol.ts'
 import type { ActionLink, Advancement, BoardEvent, ClickChange, Face, RunOutcome, Server, Side, StatChange, SubroutineBreak, View, VirusRemoval } from '../../types.ts'
 import { counterOn } from '../../cardCounters.ts'
+import { tokenKind } from '../cards/cardStats.ts'
 import { canonicalSpelling, originalIdentityName, titleMessage } from '../cards/names.ts'
 import { extraPile, type extraPiles, pileName } from './piles.ts'
 import { subroutineChange, type SubroutineChange } from './subroutineChanges.ts'
@@ -35,7 +36,9 @@ export type BoardChange = {
   side: Side
   target: Target
   uid?: string
-  hosted?: boolean
+  // The outer board surface is uid. Keep the exact hosted copy until
+  // the animation can choose between the visible fan and its shared tab.
+  hosted?: string
   server?: string
   label?: string
   compactLabel?: string
@@ -233,35 +236,19 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
   })
   for (const e of events) if (e.kind === 'purge') for (const victim of e.removed ?? [])
     record(victim.uid, { kind: 'virus', amount: -victim.amount, at: e.at, covered: false })
-  const sockets = new Map<string, BoardChange>()
   function pulse({ side, area, surface, site, face }: Spot, label?: Message, moved = false, counters?: CounterDelta[]) {
     const card: BoardChange = { side, target: 'card', uid: surface, ...(label && labeled(label)) }
-    if (surface !== face.uid) {
-      card.hosted = true
-      // One tab per host. Docking shows the initial count. For subsequent
-      // changes, combine like deltas, never net a spend against a gain.
-      // Mixed changes keep their individual receipts and a plain pulse.
-      if (!moved && counters?.length) {
-        const tab = sockets.get(surface)
-        if (!tab) {
-          sockets.set(surface, card)
-          if (counters.length === 1) card.counters = counters
-        } else {
-          const first = tab.counters?.[0], next = counters[0]
-          if (first && counters.length === 1 && first.kind === next.kind && first.amount * next.amount > 0)
-            first.amount += next.amount
-          else delete tab.counters
-        }
-      }
-    } else if (counters?.length) {
-      card.counters = counters
+    if (surface !== face.uid) card.hosted = face.uid
+    // Docking already shows the initial count on an attachment.
+    if (counters?.length && !(moved && card.hosted)) {
+      card.counters = counters.map(({ kind, amount }) => ({ kind: tokenKind(face, kind), amount }))
       const delta = counters.find(c => c.kind === 'advancement' && c.amount > 0)
       // The net change can span several effects or a missed decision.
       // Draw a link only when one placement accounts for the entire gain.
-      const placed = consecutive && delta ? current.advancements?.filter(a => a.uid === surface) : undefined
+      const placed = consecutive && delta ? current.advancements?.filter(a => a.uid === face.uid) : undefined
       if (placed?.length === 1 && placed[0].amount === delta?.amount) {
         const source = placed[0].source
-        if (source === 'pool' || (source && source.uid !== surface)) card.advanceFrom = source
+        if (source === 'pool' || (source && source.uid !== face.uid)) card.advanceFrom = source
       }
     }
     changes.push(card)

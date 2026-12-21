@@ -3,6 +3,7 @@ import { cardAlias, cardName, joinMessages, msg } from '../../engine/messages.ts
 import * as L from '../../engine/logMessages.ts'
 import { Match } from '../../engine.ts'
 import { packBoard } from '../../engine/playback.ts'
+import { checkStoredBoard } from '../../engine/replayBoard.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 import { sample } from '../../puzzles/starters.ts'
 import { checkActionLinks } from '../audit/paymentAudit.ts'
@@ -274,6 +275,35 @@ test('Paying Funhouse from three accounts identifies the ice, the bank and GameN
   ])
   assert.ok(g.project('runner').log.includes('corp gains 1 credit · ' + id.card.title))
   assert.equal(g.runner.tags, 1)
+  const empty = packBoard(view).rig.find(card => card.uid === bank.uid)!
+  assert.equal(empty.counters?.credit, 0)
+  assert.equal(empty.recurringCredit, true)
+})
+
+test('Recurring credit markers follow the visible bank, including variable and borrowed abilities', () => {
+  const g = fixture(true)
+  identity(g, 'whizzard_master_gamer')
+  exercise(g.play(add(g, 'net_celebrity')))
+  const fenris = add(g, 'dj_fenris')
+  exercise(g.install(fenris, undefined, Infinity), d => idx(d, /Smoke/))
+  const savings = install(g, 'telework_contract')
+  const studio = live(g, 'full_immersion_recstudio')
+  const police = install(g, 'net_police', 'host/' + studio.uid)
+  const seats = ['corp', 'runner', 'omni', 'spectator'] as const
+  const hosted = (v: View) => v.servers.flatMap(s => s.root).find(f => f.uid === studio.uid)!.hosted![0]
+  for (const seat of seats) assert.equal(hosted(g.project(seat)).recurringCredit, undefined)
+  exercise(g.rez(police, Infinity))
+  for (const seat of seats) {
+    const v = g.project(seat)
+    assert.equal(hosted(v).recurringCredit, true)
+    assert.equal(v.runner.identity.recurringCredit, true)
+    assert.equal(v.runner.other.find(f => f.id === 'net_celebrity')!.recurringCredit, true)
+    const host = v.rig.find(f => f.uid === fenris.uid)!
+    assert.equal(host.recurringCredit, true)
+    assert.equal(host.hosted![0].recurringCredit, undefined)
+    assert.equal(v.rig.find(f => f.uid === savings.uid)!.recurringCredit, undefined)
+    checkStoredBoard({ ...packBoard(v), actions: [] })
+  }
 })
 
 test('Whitespace only reports credits actually lost, separately from unused run credits expiring', () => {

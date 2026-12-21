@@ -80,6 +80,30 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Recurring credits and hosted cards · December 21, 2026
+
+On the [80 responsive profiles](#responsive-ui-checks), both seats and both hand settings passed 960 split payments and refills on the board, in the fan and on a closed tab. The Runner installed Mimic using Sahasrara. The Corp rezzed Enigma using Mumba Temple. Each spent one or two recurring credits and paid the rest from the pool. Seventeen early ribbon checks needed a retry after the board finished scrolling. All 320 open-fan receipts fit without covering a card or Close. Fourteen used the fan title. This walkthrough used two sources. Longer names and more sources may still need ellipses.
+
+On 16 profiles, 96 opposing-seat checks kept the draft private, 96 reduced-motion checks skipped the effects and 32 German receipts fit. Both browsers preserved the open fan and draft through a language switch and a resize from 382×580 to 669×867 and back. Enter confirmed the payment. The checks used simulated, hit-tested input, with browser taps and keyboard input during the resize.
+
+Another 1,280 checks across the 80 profiles covered repeated hosted advancement, a hidden agenda and a purge on two copies hosted on one ice. Closing the fan during an effect left no orphaned trail or tally. These used programmatic clicks. The checks used emulation without a physical phone or screen reader.
+
+Five paired cold loads used the same English Standard Corp opening hand in Chromium 149 at 390×844, 3× scale, 4× CPU slowdown, 150 ms latency and 1.6 Mbps with caching disabled. The median time until Keep was tappable rose from 8.861 to 8.916 s. All five card faces decoded at 11.807 and 11.836 s respectively. Keep succeeded in all ten runs. Opening JavaScript and CSS grew from 1,452,807 to 1,453,932 bytes gzipped with no extra requests. The comparison used `6eb7a98ad` with concurrent ability badge styles matched to within 5 compressed bytes. Host load varied.
+
+For warm updates, compare the same placements and automatic payments with art decoded. The Runner had the fan pinned. The Corp source was directly in the server root. Headless Chromium 149 on an M3 Max used Metal compositing and rasterization. After warmup, four alternating pairs per action and viewport gave 64 traces at Steady speed. The table shows medians before and after, counting layouts and cumulative paint in the 1.8 s following each update.
+
+| Metric | 1440×900 | 390×844 touch |
+| --- | --- | --- |
+| Synchronous board update across both actions and seats | 7.05 → 7.35 ms | 6.95 → 7.65 ms |
+| Layouts on fan payment | 28 → 28 | 27 → 27 |
+| Layouts on fan refill | 8 → 6 | 8 → 6 |
+| Paint on fan refill | 2.95 → 1.08 ms | 4.44 → 2.67 ms |
+| Layouts on root payment | 20 → 21 | 20 → 20 |
+
+Both builds stayed at or below 16.7 ms for the 95th percentile of active compositor intervals in each run. On phone fan refills that percentile rose from 8.3 to 16.7 ms with fewer active intervals and no dropped or partial frames. No active gap reached 50 ms. All stamps and ribbons cleared. These are offscreen measurements with phone geometry. They do not measure display delivery or phone hardware.
+
+The phone root payment initially took more main-thread task time (103 → 131 ms). Four more pairs with reversed tab creation and starting order went the other way (156 → 124 ms). Across eight pairs the medians were 130 and 127 ms. Every run took 20 layouts. The 165 focused projection, receipt, counter and replay tests passed.
+
 ### Cost and effect on one card · December 21, 2026
 
 - [Ability badges](tests/audit/abilityBadges.mjs) passed on all 80 Chromium and WebKit profiles in all 13 languages, including both input modes and the folding and safe-area overrides. The check reads 20,800 visible offers on single and duplicate cards and sends 2,080 simulated commands, alternating which side is pressed. It checks the whole caption and glyph bounds for clipping. Hit samples stay inside WebKit's overlay scrollbar. The override group finished on retry after a browser stall.

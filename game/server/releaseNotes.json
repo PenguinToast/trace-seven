@@ -1977,5 +1977,12 @@
       "With one-click plays on, tap a program to spend a virus counter for a credit or buy a power counter when that’s its only available ability.",
       "With one-click plays on, the board shows the cost of more card abilities. One tap can pay that cost, even if it means trashing the card or forfeiting an agenda."
     ]
+  },
+  {
+    "id": "recurring-credit-counters",
+    "title": "Recurring credits",
+    "changes": [
+      "On the board, recurring credits now have their own symbol and the count stays visible at zero. Each hosted card in an open fan lights up when its credits are spent or refilled."
+    ]
   }
 ]

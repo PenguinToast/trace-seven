@@ -162,7 +162,8 @@ export function useChangeFeedback({ snap, review, editor, boundary }: TableProps
       // are in place the remaining surfaces can pulse without a reflow.
       const batch = preparePulses(targets, rows, pulses.current)
       const clocks = view.winner ? [] : targets.map(t => t.clicks && prepareClicks(t.side, t.clicks))
-      counters.show(targets, view.corp.discard)
+      if (batch) counters.show(batch.targets, view.corp.discard)
+      else counters.clear()
       // The mat and opponent fan finish measuring after synchronous
       // refits. Add decorative layers after those reads, before paint.
       let stale = false

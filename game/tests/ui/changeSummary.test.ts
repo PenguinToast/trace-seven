@@ -217,8 +217,8 @@ test('Both seats can account for a split Funhouse payment, including two Cezves'
       total: 4,
       shares: [
         { name: 'Run', message: msg('Run'), amount: 1 },
-        { name: 'Cezve #1', message: msg('{0} #{1}', cardAlias('Cezve'), 1), amount: 1 },
-        { name: 'Cezve #2', message: msg('{0} #{1}', cardAlias('Cezve'), 2), amount: 1 },
+        { name: 'Cezve #1', message: msg('{0} #{1}', cardAlias('Cezve'), 1), amount: 1, recurringCredit: true },
+        { name: 'Cezve #2', message: msg('{0} #{1}', cardAlias('Cezve'), 2), amount: 1, recurringCredit: true },
         { name: 'Pool', message: msg('Pool'), amount: 1 },
       ],
     })

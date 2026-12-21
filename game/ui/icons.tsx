@@ -1,4 +1,4 @@
-import { clickFace, clickHands, printedGlyphs } from './printedGlyphs.ts'
+import { clickFace, clickHands, printedGlyphs, recurringGem } from './printedGlyphs.ts'
 import { memo, type CSSProperties } from 'react'
 
 // Inline glyphs share a 24-unit grid with the larger control icons.
@@ -79,7 +79,7 @@ export type IconName = keyof typeof paths
 
 function Shape({ name }: { name: IconName }) {
   if (name === 'recurringCredit') return <>
-    <path d={printedGlyphs.credits} transform="translate(2 4) scale(.83)" fill="currentColor" stroke="none" />
+    <path {...recurringGem} />
     <path d={paths.recurringCredit} />
   </>
   return name === 'credits' || name === 'memory'

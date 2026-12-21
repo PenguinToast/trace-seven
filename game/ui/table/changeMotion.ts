@@ -2,7 +2,8 @@ import { type Artwork } from '../cards/artwork.ts'
 import type { Face, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { turnFace } from './faceTurn.ts'
-import { boardFlash, cancelCardFlip, previousFace } from './motionElements.ts'
+import { motionTargets } from './motionTargets.ts'
+import { boardFlash, cancelCardFlip, previousFace, visibleFanCard } from './motionElements.ts'
 import { showRootPower } from './rootPower.ts'
 import type { CardAnimations } from '../../cardAnimations.ts'
 import { showStrengthChange } from './strengthSync.ts'
@@ -46,10 +47,11 @@ function muteSweep(el: Element, direction: 'on' | 'off') {
 
 // A single resolution can change a card, its host, a pile and both
 // balances. Pulse each visible surface once, without moving hit targets.
-export function preparePulses(targets: BoardChange[], rows: ChangeRow[], active: Map<Element, Animation>) {
+export function preparePulses(changes: BoardChange[], rows: ChangeRow[], active: Map<Element, Animation>) {
   if (document.documentElement.classList.contains('still')) return
   const mat = document.querySelector('.table')
   if (!mat) return
+  const targets = motionTargets(changes, visibleFanCard)
   const elements = new Map<Element, string>()
   const cardEffects = new Map<string, BoardChange>()
   const add = (root: Element | null, selector: string, color = '#91e2ff') => {
@@ -75,14 +77,15 @@ export function preparePulses(targets: BoardChange[], rows: ChangeRow[], active:
     }
     if (awards.some(a => (target === 'score' && side === a.side) || (uid && uid === a.award!.uid))) continue
     if (target === 'card' && uid) {
-      if (change.rootPower || change.strength || change.suppression) cardEffects.set(uid, change)
+      if (!hosted && (change.rootPower || change.strength || change.suppression)) cardEffects.set(uid, change)
       if (change.turnFrom) {
         const { uid: copy } = change.turnFrom
         cardEffects.set(copy, change)
         if (hosted) add(mat, '.arena [data-hosted-uid="' + CSS.escape(copy) + '"]')
       }
       const face = '[data-uid="' + CSS.escape(uid) + '"]'
-      add(mat, hosted ? face + ', ' + face + ' ~ .hostTab' : face)
+      if (change.fan) elements.set(change.fan, '#91e2ff')
+      else add(mat, hosted ? face + ' ~ .hostTab' : face)
     } else if (target === 'server' && server) add(mat, '[data-site="' + CSS.escape(server) + '"] .sitename')
     else if (target === 'run' || target === 'purge') add(mat, '.divider > small')
     else if (target === 'mission') add(mat, '.objectiveTrack:not(:has(.objectiveRoute))')
@@ -117,7 +120,7 @@ export function preparePulses(targets: BoardChange[], rows: ChangeRow[], active:
   // Compact and expanded boards share a snapshot but hide different
   // readouts. Check the whole batch before adding any animation layers.
   const visible = [...elements].filter(([el]) => el.checkVisibility?.() !== false)
-  return { active, mat, seat, totals, visible, memory, cardEffects }
+  return { active, mat, seat, totals, visible, memory, cardEffects, targets }
 }
 
 export function pulseChanges(batch: ReturnType<typeof preparePulses>, cardArt: Artwork, deposits: CardPayout[], corp?: CardAnimations) {
@@ -140,7 +143,7 @@ export function pulseChanges(batch: ReturnType<typeof preparePulses>, cardArt: A
   for (const [el, color] of visible) {
     active.get(el)?.cancel()
     const effect = cardEffects.size ? cardEffects.get(el.getAttribute('data-uid') ?? el.getAttribute('data-hosted-uid') ?? '') : undefined
-    if (effect?.turnFrom && !mat.hasAttribute('data-seek') && el.matches('.arena :is(.face, .hostArt), .currentDock')) {
+    if (effect?.turnFrom && !mat.hasAttribute('data-seek') && el.matches('.arena :is(.face, .hostArt), .hostFan .face, .currentDock')) {
       const front = el.firstElementChild
       if (front && !el.hasAttribute('data-preparing')) {
         const ice = el.matches('.icebank .face')
@@ -154,14 +157,14 @@ export function pulseChanges(batch: ReturnType<typeof preparePulses>, cardArt: A
       if (pulse) track(el, pulse)
       continue
     }
-    if (effect?.strength && el.matches('.arena .face')) {
+    if (effect?.strength && el.matches('.arena .face, .hostFan .face')) {
       const pulse = showStrengthChange(el, effect.strength)
       if (pulse) {
         track(el, pulse)
         continue
       }
     }
-    if (effect?.suppression && el.matches('.ident, .arena .face')) {
+    if (effect?.suppression && el.matches('.ident, .arena .face, .hostFan .face')) {
       if (!mat.hasAttribute('data-seek')) track(el, muteSweep(el, effect.suppression))
       continue
     }

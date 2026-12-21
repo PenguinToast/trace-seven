@@ -37,7 +37,17 @@
 /* Keep the copy number or server location at the end of a long name.
    The isolated title inside the clipping box keeps its own direction. */
 .paymentTally > span > span { min-width: 0; direction: rtl; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.paymentTally b { font: 21px/1 cond; color: #ffda8e; }
+.paymentTally b { font: 21px/1 cond; color: #ffda8e; white-space: nowrap; }
+.paymentTally b svg {
+  width: .95em;
+  height: .95em;
+  vertical-align: -.12em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
 @container tally (max-width: 595px) {
   .paymentTally > span {
     flex-direction: column;
@@ -48,6 +58,9 @@
   }
   .paymentTally > span > span { max-width: 100%; }
   .paymentTally b { font-size: 17px; }
+}
+@container tally (max-width: 145px) {
+  .paymentTally > span { padding-inline: 2px; font-size: 14px; }
 }
 /* Keep four to six contributions within the same ribbon height. */
 .paymentTally.dense {
@@ -67,4 +80,12 @@
 .paymentTally.dense:has(> :nth-child(5)) > span:nth-child(-n+3),
 .paymentTally.dense:has(> :nth-child(6)) > span { grid-column: span 2; }
 .paymentTally.dense b { font-size: 16px; }
+.paymentTally.fanTitle {
+  inset: 1px 40px auto 1px;
+  height: 35px;
+  background: #14273a;
+  border-top-left-radius: 8px;
+}
+.paymentTally.fanTitle > span { height: 35px; padding-inline: 3px; font-size: 14px; }
+.paymentTally.fanTitle.dense > span { height: 17px; }
 .still .paymentTally, .divider:has(.outcomeCaption) > .paymentTally { display: none; }

@@ -23,7 +23,7 @@ export type ChangeRow = {
   compactLabel?: string
   logMessage?: BoardChange['logMessage']
   compactMessage?: BoardChange['compactMessage']
-  deltas: ResourceChange[]
+  deltas: (ResourceChange & { recurringCredit?: true })[]
   price?: import('./logPrice.ts').LogPrice
   privateCost?: true
   inferred?: boolean
@@ -170,6 +170,9 @@ function resourceRows(previous: View | undefined, current: View, targets: BoardC
       if (bank) {
         d.bankMessage = bank
         d.bank = english(bank)
+        // Use the public copy at payment time, including one that left
+        // play. Older or anonymous receipts keep the ordinary credit gem.
+        if (d.reason === 'paid' && places.get(uid)?.face.recurringCredit) d.recurringCredit = true
       }
     }
   }
@@ -355,7 +358,7 @@ export function signedResource({ kind, amount, bank, reason }: Pick<ResourceChan
   return value + unit
 }
 
-type PaymentShare = { name: string; amount: number; message: Message }
+type PaymentShare = { name: string; amount: number; message: Message; recurringCredit?: true }
 export type PaymentTally = { side: Side; shares: PaymentShare[] }
 
 // Only consecutive, settled payments share a total. A refund, loss
@@ -369,7 +372,8 @@ export function paymentReceipt({ deltas }: ChangeRow) {
     const name = d.bank ?? (d.kind === 'runCredits' ? 'Run' : 'Pool')
     const key = d.bankUid ?? name
     const message = d.bankMessage ?? (d.bank ? cardAlias(d.bank) : msg(d.kind === 'runCredits' ? 'Run' : 'Pool'))
-    const share = shares.get(key) ?? { name, message, amount: 0 }
+    const share: PaymentShare = shares.get(key) ?? { name, message, amount: 0 }
+    if (d.recurringCredit) share.recurringCredit = true
     share.amount -= d.amount
     total -= d.amount
     shares.set(key, share)

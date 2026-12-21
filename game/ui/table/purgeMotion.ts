@@ -3,7 +3,7 @@ import { motionText } from './motionText.ts'
 import type { VirusRemoval } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { counterStamp } from '../cards/CardTokens.tsx'
-import { boardFlash, installedSelector, midX, midY, visibleBox } from './motionElements.ts'
+import { boardFlash, installedSelector, midX, midY, visibleBox, visibleFanCard } from './motionElements.ts'
 import { afterBoardScroll, clearFlight } from './motionLifecycle.ts'
 import './purgeMotion.css'
 
@@ -15,7 +15,7 @@ const travel = 505
 function targets(mat: Element, removed: VirusRemoval[]) {
   const hits = new Map<Element, Hit>()
   for (const { uid, amount } of removed) {
-    const el = mat.querySelector('.arena ' + installedSelector(uid))
+    const el = visibleFanCard(uid) ?? mat.querySelector('.arena ' + installedSelector(uid))
     if (!el || !amount) continue
     const hit = hits.get(el)
     if (hit) hit.amount += amount
@@ -85,7 +85,8 @@ export function showPurge(removed: VirusRemoval[]) {
   return afterBoardScroll(arena, () => {
     const hits = targets(mat, removed)
     const rig = hits.filter(h => h.el.closest('.rig'))
-    const servers = hits.filter(h => !h.el.closest('.rig'))
+    const servers = hits.filter(h => !h.el.closest('.rig, .hostFan'))
+    const fan = hits.filter(h => h.el.closest('.hostFan'))
     // Cross the whole rig, including unaffected cards, but only light up
     // the counters that were actually removed.
     const row = rig.length ? [...mat.querySelectorAll('.rig .face')].flatMap(el => visibleBox(el) ?? []) : []
@@ -95,7 +96,16 @@ export function showPurge(removed: VirusRemoval[]) {
     layer.className = 'purgeSweep'
     layer.setAttribute('aria-hidden', 'true')
     mat.append(layer)
+    const layers = [layer]
     const moves: Animation[] = []
+    if (fan.length) {
+      // Keep this part of the sweep inside the portal. Closing the fan
+      // removes it without hiding the sweep on the rest of the board.
+      const overlay = layer.cloneNode() as HTMLDivElement
+      fan[0].el.closest('.hostFan')!.append(overlay)
+      layers.push(overlay)
+      sweep(overlay, fan, fan.map(h => h.box), moves)
+    }
     sweep(layer, rig, row.concat(rig.map(h => h.box)), moves)
     sweep(layer, servers, servers.map(h => h.box), moves)
     if (turn) {
@@ -107,6 +117,6 @@ export function showPurge(removed: VirusRemoval[]) {
         { opacity: 1, scale: 1, offset: .81 }, { opacity: 0, scale: .94 },
       ], { delay: duration(travel - 42), duration: duration(620) }))
     }
-    return clearFlight(layer, moves)
+    return clearFlight(layers, moves)
   })
 }

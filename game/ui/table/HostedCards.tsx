@@ -108,7 +108,9 @@ export function HostButton({ face, controls, inline }: { face: Face; controls: B
         <span className="hostBadge" data-stat="hosted"><StatGlyph kind="hosted" />
           {faceup === undefined ? rows.length : faceup + '/' + rows.length}
         </span> : stat ?
-        <span className="hostBadge" data-stat={stat.kind}><StatGlyph kind={stat.kind} />{stat.count}</span>
+        <span className="hostBadge" data-stat={stat.kind} data-empty={stat.count === 0 || undefined}>
+          <StatGlyph kind={stat.kind} />{stat.count}
+        </span>
         : front.hostedState === 'held' && <span className="hostBadge held">{tr('Held')}</span>}
     </>}
   </button>

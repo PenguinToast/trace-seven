@@ -4,15 +4,17 @@ import { counterStamp } from '../cards/CardTokens.tsx'
 import { showPurge } from './purgeMotion.ts'
 import { rootRevealAt } from './rootPower.ts'
 import type { BoardChange, CounterDelta } from './boardChanges.ts'
-import { boardSource, midX, midY, svgNS, visibleBox } from './motionElements.ts'
+import type { MotionTarget } from './motionTargets.ts'
+import { boardFlash, boardSource, midX, midY, svgNS, visibleBox, visibleFanCard } from './motionElements.ts'
 import { beam } from './beam.ts'
 import { appendEffect, finishDeparture, groupFlights } from './motionLifecycle.ts'
 import { pileAnchor } from './pileAnchor.ts'
 import './counterCircuit.css'
 
 type Stamp = { amount: number; repeats: number; at: number; el: HTMLElement; rise: Animation }
-type Circuit = { layer: HTMLElement; stamps: Map<string, Stamp>; trails?: ReturnType<typeof groupFlights> }
+type Circuit = { layer: HTMLElement; stamps: Map<string, Stamp>; glint?: Animation; trails?: ReturnType<typeof groupFlights> }
 const rapidMs = 550
+const rimMs = 315
 
 function signed(amount: number, repeats: number) {
   const value = (amount > 0 ? '+' : '−') + Math.abs(amount)
@@ -36,7 +38,7 @@ function edges(layer: HTMLElement, kind: string, delay = 0) {
   const pulse = svg.animate([
     { opacity: 0 }, { opacity: 1, offset: .09 },
     { opacity: 1, offset: .65 }, { opacity: 0 },
-  ], { delay: duration(delay), duration: duration(315), easing: 'ease-out' })
+  ], { delay: duration(delay), duration: duration(rimMs), easing: 'ease-out' })
   pulse.id = 'boardMotion'
   pulse.onfinish = pulse.oncancel = () => svg.remove()
 }
@@ -61,11 +63,13 @@ function advanceTrail(circuit: Circuit, source: Source, archives: Face[]) {
   trails.advance()
   const frame = requestAnimationFrame(() => {
     const { layer } = circuit
-    const table = layer.closest('.table')
+    const table = layer.closest('.table') ?? document.querySelector('.table')
     const card = layer.parentElement
     const to = visibleBox(card)
     if (!table || !to || !card || document.documentElement.classList.contains('still')) return
-    const from = sourceBox(table, source, archives)
+    if (card.closest('.hostFan[data-yield]')) return
+    const origin = source === 'pool' ? undefined : visibleFanCard(source.uid)
+    const from = origin?.getBoundingClientRect() ?? sourceBox(table, source, archives)
     if (!from) return edges(layer, 'advancement')
 
     // Join the nearest edge clear of the inspect button, lower on ice.
@@ -77,7 +81,9 @@ function advanceTrail(circuit: Circuit, source: Source, archives: Face[]) {
     const moves: Animation[] = []
     const route = beam('advanceTrail', moves, Math.abs(x - sx) > Math.abs(y - sy)
       ? [[sx, sy], [elbow, y], [x, y]] : [[sx, sy], [x, y]], 0, 207)
-    appendEffect(table, route)
+    const fan = (origin ?? card).closest('.hostFan')
+    if (fan) fan.append(route)
+    else appendEffect(table, route)
     trails.add(finishDeparture(route, moves))
     edges(layer, 'advancement', 136)
   })
@@ -89,6 +95,12 @@ function remove(el: Element) {
   el.remove()
 }
 
+function retire({ layer, trails, glint }: Circuit) {
+  trails?.()
+  glint?.cancel()
+  remove(layer)
+}
+
 // Only one value per kind. Three quick +1s read as +1 ×3, distinct
 // from placing three at once. Never net an increase against a payment.
 export class CounterMotion {
@@ -98,10 +110,7 @@ export class CounterMotion {
   clear() {
     this.stopPurge?.()
     this.stopPurge = undefined
-    for (const { layer, trails } of this.active.values()) {
-      trails?.()
-      remove(layer)
-    }
+    for (const circuit of this.active.values()) retire(circuit)
     this.active.clear()
   }
 
@@ -111,21 +120,23 @@ export class CounterMotion {
       return signed(stamp.amount, stamp.repeats)
   }
 
-  show(targets: BoardChange[], archives: Face[]) {
+  show(targets: MotionTarget[], archives: Face[]) {
     if (targets.length) {
       this.stopPurge?.()
       this.stopPurge = undefined
     }
-    for (const [uid, { layer, trails }] of this.active) {
-      if (!layer.isConnected) {
-        trails?.()
-        remove(layer)
+    for (const [uid, circuit] of this.active) {
+      if (!circuit.layer.isConnected) {
+        retire(circuit)
         this.active.delete(uid)
       }
     }
     if (document.documentElement.classList.contains('still')) return
     if (targets.some(t => t.purge?.length)) this.stopPurge = showPurge(targets.flatMap(t => t.purge ?? []))
-    for (const { counters, uid: surface, hosted, advanceFrom, rootPower } of targets) {
+    // A turn can refill many banks at once. Read visibility across the
+    // whole batch before mounting any stamps. Fan visibility is known.
+    const hits = []
+    for (const { counters, uid: surface, hosted, fan, advanceFrom, rootPower } of targets) {
       if (!surface || !counters?.length) continue
       const key = CSS.escape(surface)
       // Attachments share a tab, independent of the host's own counters.
@@ -133,18 +144,20 @@ export class CounterMotion {
       // A resolving run event has a portrait on the ribbon instead
       // of a slot in the rig. Show its credit changes there.
       const card = hosted ? document.querySelector('.table .arena .face[data-uid="' + key + '"] ~ .hostTab')
-        : document.querySelector('.table :is(.arena, .pilot) [data-uid="' + key + '"]') ??
+        : fan ?? document.querySelector('.table :is(.arena, .pilot) [data-uid="' + key + '"]') ??
           document.querySelector('.table [data-run-source="' + key + '"] .relayArt')
+      // The last click can pan a short mat. A live tally follows its
+      // card through the pan, even if its center briefly leaves view.
+      if (card && (fan || this.active.get(uid)?.layer.parentElement === card || visibleBox(card)))
+        hits.push({ card, uid, counters, advanceFrom, rootPower })
+    }
+    for (const { card, uid, counters, advanceFrom, rootPower } of hits) {
       let circuit = this.active.get(uid)
       if (circuit && circuit.layer.parentElement !== card) {
-        circuit.trails?.()
-        remove(circuit.layer)
+        retire(circuit)
         this.active.delete(uid)
         circuit = undefined
       }
-      // The last click can pan a short mat. A live tally follows its
-      // card through the pan, even if its center briefly leaves view.
-      if (!card || (!circuit && !visibleBox(card))) continue
       if (!circuit) {
         const layer = document.createElement('span')
         layer.className = 'counterCircuit'
@@ -156,6 +169,17 @@ export class CounterMotion {
       const delay = rootPower && !rootPower.from.rezzed ? rootRevealAt : 0
       // Sample a continuing rise before adding the light that surrounds it.
       for (const delta of counters) this.stamp(uid, circuit, delta, advanceFrom ? 175 : delay + 94)
+      const recurring = counters.find(c => c.kind === 'recurringCredit')
+      if (recurring) {
+        circuit.glint?.cancel()
+        const badge = recurring.amount > 0 && card.querySelector(':is(.token, .hostBadge)[data-stat=recurringCredit]')
+        if (badge) {
+          // Finish with the rim so both layers retire in the same frame.
+          const lag = 64
+          circuit.glint = boardFlash(badge, { color: '#fff0b2', style: 'ring', ms: rimMs - lag, delay: delay + lag, peak: .24 })
+          circuit.glint.id = 'boardMotion'
+        }
+      }
       if (advanceFrom) advanceTrail(circuit, advanceFrom, archives)
       else edges(circuit.layer, counters[0].kind, delay)
     }

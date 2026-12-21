@@ -18,6 +18,8 @@ Decision-local `statChanges` record the target, previous value, new value and ca
 
 These fields are optional when reading v3 recordings. Continue from the recorded facts, including any open prompt. Never fill gaps by matching neighboring entries or counter changes. The live rules tests and `npm run audit:log` check new causes, local references, explicit sources, private handles and the costs and results declared by grouped actions.
 
+A public card that holds recurring credits carries `recurringCredit: true` even when its balance is zero. The amount remains in `counters.credit`, and payment receipts identify the card by `bankUid`. Older boards without the marker keep the ordinary credit display.
+
 A hidden attachment can carry `hostedSide` so its sleeve matches its owner even on the other player's card. This adds no printing or title. For older boards without the field, the viewer falls back to the immediate host's side. An encounter during access uses the temporary public handle for subroutine breaks and replay captions. Keep the original pile handle private.
 
 When a Corp deck card enters Archives, the Corp and full-information trash receipts record its orientation at that moment. Ordinary trash events carry an optional `facedown` flag. Sabotage already records the private names in HQ then R&D order, with all R&D losses facedown. The Corp animation uses only those receipts. Later Archives reveals can change the pile, so a recording without orientation keeps the original trash animation. The Runner and public spectator receive no private printing or deck handle.

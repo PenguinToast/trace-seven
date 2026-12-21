@@ -99,7 +99,8 @@ type Props = {
 }
 
 export function IdentityMasthead({ side, timeline, identity, choice, match, active, ready, prepared, hasActionRow, expanded, toggle, select }: Props) {
-  const { title, t } = useLanguage()
+  const language = useLanguage()
+  const { title, t } = language
   const faceArt = useFaceArt()
   const { self, presence, name, role } = playerSeat(match, side, t)
   const { chapter } = match
@@ -114,7 +115,7 @@ export function IdentityMasthead({ side, timeline, identity, choice, match, acti
     (original === display || display.includes(translated) || (alias !== 'Restoring' && translated !== alias) ? translated : undefined))
   const cue = identityReminder(identity)
   const ownerReminder = hasActionRow ? cue?.owner : undefined
-  const stats = cardStats(identity, { hosted: true })
+  const stats = cardStats(identity, { hosted: true, language })
   const limitNote = abilityLimitNote(identity, t)
   const label = [role, name === role ? undefined : name, presence && t(catalogKey(presence)), printed].filter(Boolean).join(' · ')
   const note = t(ready ? 'Review identity abilities' : 'Inspect identity')
@@ -156,7 +157,7 @@ export function IdentityMasthead({ side, timeline, identity, choice, match, acti
         data-prepared={prepared || undefined}
         onClick={() => select(identity)}
         aria-label={label + ' · ' + note}
-        aria-description={[choice, ...stats.map(s => t(catalogKey(s.description))), cue?.wide && t(catalogKey(cue.wide)), limitNote].filter(Boolean).join('. ') || undefined}
+        aria-description={[choice, ...stats.map(s => s.description), cue?.wide && t(catalogKey(cue.wide)), limitNote].filter(Boolean).join('. ') || undefined}
         title={label}
       >
         <div className="identityFace" key={key} ref={strip}>

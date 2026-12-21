@@ -8,8 +8,16 @@
 [data-stat='virus'] {
   --accent: #a3f77c;
 }
-[data-stat='credit'] {
+[data-stat='credit'], [data-stat='recurringCredit'] {
   --accent: #ffd36d;
+}
+[data-stat='recurringCredit'][data-empty] {
+  --accent: #93aabd;
+  color: #cad8e3;
+}
+[data-stat='recurringCredit'] > svg[data-icon] {
+  color: var(--accent);
+  stroke-width: 2.3;
 }
 [data-stat='credit'] > svg path {
   fill: var(--accent);

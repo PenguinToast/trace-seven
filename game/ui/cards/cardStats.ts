@@ -5,8 +5,15 @@ import { opaque, english, joinMessages, msg, named } from '../../engine/messages
 import { cards } from '../../catalog.ts'
 import type { Face } from '../../types.ts'
 import { titleMessage } from './names.ts'
+import { text } from '../symbols.ts'
 
 export type CardStat = { kind: string; count: number | undefined; description: string }
+
+// Both kinds spend the same credit counter. Only the projected source
+// determines which symbol to show on the card and its signed changes.
+export function tokenKind(face: Face, kind: string) {
+  return kind === 'credit' && face.recurringCredit ? 'recurringCredit' : kind
+}
 
 // Only readers and previews can substitute this printing. The board and
 // its actions must continue to use the original, unidentified face.
@@ -66,9 +73,15 @@ export function cardStats(
     ) })
   else if (!seen && opts.unrezzed && !face.rezzed)
     stats.push({ kind: 'unrezzed', count: undefined, description: render(msg('Unrezzed')) })
-  const counters: Face['counters'] = face.counters ?? (opts.inspected?.stores ? {} : undefined)
+  const counters: Face['counters'] = face.counters ?? (face.recurringCredit || opts.inspected?.stores ? {} : undefined)
   if (counters) {
     for (const kind of cardCounterKinds) {
+      const display = tokenKind(face, kind)
+      if (display === 'recurringCredit') {
+        const count = counterOn(face, kind)
+        stats.push({ kind: display, count, description: (opts.language?.text ?? text)(count + '[recurring-credit]') })
+        continue
+      }
       // Show the balance before the first deposit and after the last
       // payment without moving the controls. On the board, an installed
       // attachment needs a zero beside copies that can still break.

@@ -76,6 +76,8 @@ export type Face = {
   // An ongoing effect in this score area, even outside a paid window.
   scoreEffect?: boolean
   counters?: Record<string, number>
+  /** This public card's credit counters recur. An absent balance means zero. */
+  recurringCredit?: true
   hosted?: Face[]
   /** Visible sleeve of a hidden attachment, independent of its host. */
   hostedSide?: Side

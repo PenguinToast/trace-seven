@@ -51,6 +51,20 @@ export function publicCard(p?: Piece): p is Piece {
   return !!p && p.zone !== 'deck' && p.zone !== 'hand' && isVisible('spectator', p)
 }
 
+// Counter kind survives depletion and suppression. A borrowed identity
+// grants its text to the host, which holds the credits.
+function recurringBank(p: Piece, hosted?: readonly Piece[]) {
+  if (p.zone !== 'identity' && p.zone !== 'installed' && !(p.zone === 'other' && p.marks.resolving)) return false
+  if (!publicCard(p)) return false
+  let rule = registry[p.id]
+  if (rule.hostsIdentity) {
+    const guest = hosted?.find(q => q.marks.guestIdentity && publicCard(q))
+    if (!guest) return false
+    rule = registry[guest.id]
+  }
+  return !!(rule.recurring || rule.recurringAmount)
+}
+
 // Root and Archives choices name the card only when visible to the Runner.
 export function accessCardDisplay(g: Game, p: Piece) {
   return isVisible('runner', p) ? { ...labeled(cardName(p)), id: p.id } : labeled(g.hiddenMessage(p))
@@ -126,17 +140,18 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
     if (p.host && (p.zone === 'installed' || p.zone === 'hosted'))
       f.hostedState = p.zone === 'installed' ? 'installed' : 'held'
     if (Object.keys(p.counters).length) f.counters = { ...p.counters }
-    if (p.zone === 'installed' || p.zone === 'identity') {
+    const hosted = p.zone === 'installed' || p.zone === 'identity' ? g.hosted(p) : undefined
+    if (hosted) {
       if (p.zone === 'installed' && viewer === p.owner && g.serial > 0 && p.installed === g.serial) f.installedThisTurn = true
-      const h = g.hosted(p)
-      if (h.length) f.hosted = h.map((q) => face(q))
+      if (hosted.length) f.hosted = hosted.map((q) => face(q))
       if (p.marks.suppressHost && isVisible(viewer, p)) {
-        const source = h.find(q => def(q).suppressHost && isVisible(viewer, q))
+        const source = hosted.find(q => def(q).suppressHost && isVisible(viewer, q))
         if (source) suppressed.set(p, attachmentSuppression(cardName(source)))
       }
     }
     if (force || isVisible(viewer, p)) {
       f.id = p.id
+      if (recurringBank(p, hosted)) f.recurringCredit = true
       // Seeing an unrezzed, held or suppressed card doesn't activate its text.
       if (g.serial && (p.zone === 'identity' || p.zone === 'installed' || p.zone === 'scored' || p.marks.resolving)) {
         const { turnLimits, runLimits, programUse } = def(p)

@@ -167,7 +167,7 @@ async function duplicates(width) {
     const remaining = hosted(runner, one)
     assert.match(await remaining.getAttribute('aria-label'), /#1/)
     assert.match(await remaining.innerText(), /Break all/i)
-    assert.equal(await hosted(runner, two).locator('[data-stat="virus"]').innerText(), '0')
+    assert.equal(await hosted(runner, two).locator('.token[data-stat="virus"]').innerText(), '0')
     await runner.click(remaining)
     assert.equal(one.counters.virus, 0)
     assert.ok(g.run.subs.every(s => s.broken))

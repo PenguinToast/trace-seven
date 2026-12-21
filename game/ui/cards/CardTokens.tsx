@@ -8,14 +8,16 @@ import { useLanguage } from '../i18n/language.tsx'
 import { definitionText, glossaryEntry } from '../table/lessonTerms.ts'
 import { Readout } from '../table/Readout.tsx'
 import type { CardStat } from './cardStats.ts'
-import creditPath from '../../data/creditPath.json' with { type: 'json' }
+import { printedGlyphs, recurringGem } from '../printedGlyphs.ts'
+import { Icon } from '../icons.tsx'
 
 // Use the same silhouettes on the miniature and its full-text summary.
 const glyphs: Record<string, string> = {
   strength: 'M12 2 21 5v6q0 7-9 11-9-4-9-11V5Z',
   power: 'M14 2 4 14h7l-1 8 10-13h-7Z',
   virus: 'M12 6 17 9v6l-5 3-5-3V9Z M12 6V2m0 16v4M7 9 3 6m14 9 4 3M7 15l-4 3M17 9l4-3',
-  credit: creditPath,
+  credit: printedGlyphs.credits,
+  recurringCredit: printedGlyphs.recurringCredit,
   advancement: 'm4 12 8-8 8 8M4 20l8-8 8 8',
   agenda: 'M5 21V4h15l-4 5 4 5H5',
   badPub: 'M12 3 2 20h20ZM12 9v4m0 3v.2',
@@ -32,6 +34,12 @@ const pathFor = (kind: string) => glyphs[kind] ?? 'M12 3 21 12l-9 9-9-9Z'
 export function counterIcon(kind: string) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   svg.setAttribute('viewBox', '0 0 24 24')
+  if (kind === 'recurringCredit') {
+    const gem = document.createElementNS(svg.namespaceURI, 'path')
+    for (const [key, value] of Object.entries(recurringGem)) gem.setAttribute(key, value)
+    svg.append(gem)
+    svg.dataset.icon = kind
+  }
   const path = document.createElementNS(svg.namespaceURI, 'path')
   path.setAttribute('d', pathFor(kind))
   svg.append(path)
@@ -47,6 +55,7 @@ export function counterStamp(kind: string, text: string) {
 }
 
 export function StatGlyph({ kind }: { kind: string }) {
+  if (kind === 'recurringCredit') return <Icon name={kind} />
   return (
     <svg
       viewBox="0 0 24 24"
@@ -70,7 +79,8 @@ export const CardTokens = memo(function CardTokens({ stats }: { stats: CardStat[
   return (
     <span className="tokens" aria-hidden="true">
       {stats.map(({ kind, count, description }) => (
-        <span className="token" key={kind} data-stat={kind} data-description={description}>
+        <span className="token" key={kind} data-stat={kind} data-description={description}
+          data-empty={count === 0 || undefined}>
           <StatGlyph kind={kind} />
           {/* Update text in place. The circuit shows changes on the board. */}
           {count != null && <span>{count}</span>}

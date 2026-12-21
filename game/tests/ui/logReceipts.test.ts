@@ -604,7 +604,7 @@ test('A full break owns its gross costs and the first-break gain stays visible a
     const rows = summarizeChanges(previous, view).rows
     assert.equal(view.runner.credits, previous.runner.credits)
     assert.deepEqual(paymentTally(rows), {
-      side: 'runner', shares: [{ name: 'Cezve', message: cardAlias('Cezve'), amount: 2 }, { name: 'Pool', message: msg('Pool'), amount: 2 }],
+      side: 'runner', shares: [{ name: 'Cezve', message: cardAlias('Cezve'), amount: 2, recurringCredit: true }, { name: 'Pool', message: msg('Pool'), amount: 2 }],
     })
     const { gains, deposits } = cardPayouts(rows)
     assert.deepEqual(gains.map(d => d.amount), [2])

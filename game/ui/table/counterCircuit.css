@@ -1,4 +1,4 @@
-.ident:has(.counterCircuit) { position: relative; }
+.ident:has(.counterCircuit), .hostFan .token[data-stat=recurringCredit] { position: relative; }
 /* The card fixes both dimensions. Replacing a running tally must
    not relayout the stack. Its glow can still paint past the edge. */
 .counterCircuit { contain: size layout; }
@@ -92,8 +92,8 @@
 /* A compact card can have its action immediately above the permanent
    badge. Use the free upper corner, away from the inspect button. */
 @media (max-width: 850px), (max-height: 720px) {
-  :is(.roots, .rig) .face:has(.cardChip):not(:has(.token:nth-child(2))) .counterCircuit,
-  :is(.roots, .rig) .face:has(.token:nth-child(3)) .counterCircuit {
+  :is(.roots, .rig, .hostFan) .face:has(.cardChip):not(:has(.token:nth-child(2))) .counterCircuit,
+  :is(.roots, .rig, .hostFan) .face:has(.token:nth-child(3)) .counterCircuit {
     justify-content: start;
     align-items: start;
   }

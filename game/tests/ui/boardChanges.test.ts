@@ -7,6 +7,7 @@ import { checkStats } from '../audit/boardAudit.ts'
 import { derez } from '../../engine/cards/shared/extras.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { tableSounds } from '../../ui/audio/table.ts'
+import { motionTargets } from '../../ui/table/motionTargets.ts'
 import { boardChanges } from '../../ui/table/boardChanges.ts'
 import { summarizeChanges } from '../../ui/table/changeSummary.ts'
 import { add, activate, exercise, fixture, install, live, pass, run, start, step } from '../rulings/corpRulingsHelpers.ts'
@@ -432,7 +433,7 @@ test('Virus spending on Botulus pulses its socket, separately from the ice', () 
     const changes = boardChanges(before[side], g.project(side))
     assert.ok(changes.some(c => c.side === 'runner' && c.uid === ice.uid && c.label === 'Botulus · −1 virus'))
     assert.deepEqual(changes.filter(c => c.uid === ice.uid && c.counters).map(c => [c.hosted, c.counters]),
-      [[true, [{ kind: 'virus', amount: -1 }]]])
+      [[botulus.uid, [{ kind: 'virus', amount: -1 }]]])
     assert.ok(changes.some(c => c.label === 'Broke #1 · 1 live · Botulus → Karunā'))
   }
 })
@@ -451,12 +452,18 @@ test('A shared socket combines parallel gains but keeps distinct receipts and ne
   const mixed = g.frame()
   for (const side of ['corp', 'runner'] as const) {
     const changes = boardChanges(before[side], gained[side]).filter(c => c.uid === ice.uid)
-    assert.deepEqual(changes.filter(c => c.hosted).flatMap(c => c.counters ?? []), [{ kind: 'virus', amount: 2 }])
+    const closed = motionTargets(changes, () => undefined)
+    assert.deepEqual(closed.filter(c => c.hosted).flatMap(c => c.counters ?? []), [{ kind: 'virus', amount: 2 }])
     assert.deepEqual(changes.find(c => !c.hosted)?.counters, [{ kind: 'advancement', amount: 1 }])
     assert.equal(changes.filter(c => c.label === 'Botulus · +1 virus').length, 2)
     const both = boardChanges(gained[side], mixed[side]).filter(c => c.hosted)
     assert.deepEqual(both.map(c => c.label).sort(), ['Botulus · +1 virus', 'Botulus · −1 virus'])
-    assert.ok(!both.some(c => c.counters))
+    assert.ok(!motionTargets(both, () => undefined).some(c => c.counters))
+    const open = motionTargets(both, uid => uid)
+    assert.deepEqual(open.map(c => [c.fan, c.counters?.[0].amount]), [[a.uid, 1], [b.uid, -1]])
+    const clipped = motionTargets(changes, uid => uid === a.uid ? uid : undefined)
+    assert.deepEqual(clipped.filter(c => c.fan || c.hosted).map(c => [c.uid, c.counters?.[0].amount]),
+      [[a.uid, 1], [ice.uid, 1]])
   }
 })
 

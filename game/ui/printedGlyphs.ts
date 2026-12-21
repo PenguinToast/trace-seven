@@ -1,6 +1,8 @@
 import creditPath from '../data/creditPath.json' with { type: 'json' }
 export const clickFace = 'M4.2 19.8a11 8 -45 1 1 15.6-15.6 11 8 -45 1 1-15.6 15.6Z'
 export const clickHands = 'M14 5l-2 7-5 4'
+// Leave room for the return arrow above the recurring credit gem.
+export const recurringGem = { d: creditPath, transform: 'translate(2 4) scale(.83)', fill: 'currentColor', stroke: 'none' }
 
 export const printedGlyphs = {
   credits: creditPath,

@@ -76,7 +76,7 @@ export function visibleBox(el: Element | null | undefined, box = el?.getBounding
   const inside = (r: DOMRect) => midX(box) >= r.left && midX(box) < r.right &&
     midY(box) >= r.top && midY(box) < r.bottom
   if (!box.width || !inside(new DOMRect(0, 0, innerWidth, innerHeight))) return
-  for (const selector of ['.rig, .serverrow, .task, .recapScroll, .panel, .pilot', '.arena, .desk, .players']) {
+  for (const selector of ['.rig, .serverrow, .task, .recapScroll, .panel, .pilot, .hostFanScroll', '.arena, .desk, .players']) {
     const parent = el.closest(selector)
     // A desktop fan can occupy the gap in the navigation bar, beyond
     // the mat's top edge. On scrolling mats keep the usual clip test.
@@ -85,6 +85,13 @@ export function visibleBox(el: Element | null | undefined, box = el?.getBounding
     if (parent && !inside(dock ?? (settled ? settledBox(parent) : parent.getBoundingClientRect()))) return
   }
   return box
+}
+
+// The fan is a portal. Only the exact copy inside its scrollport can
+// replace the shared tab, and a fan hidden by a decision can't take a hit.
+export function visibleFanCard(uid: string) {
+  const card = document.querySelector('.hostFan:not([data-yield]) .face[data-uid="' + CSS.escape(uid) + '"]')
+  return card && visibleBox(card) ? card : undefined
 }
 
 export function trace(svg: SVGSVGElement, moves: Animation[], d: string, delay: number, ms: number) {
