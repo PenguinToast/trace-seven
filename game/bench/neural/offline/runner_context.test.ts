@@ -7,10 +7,10 @@ import { context, titles } from './runner_context.ts'
 const sample = () => [...matchups('standard', 0), ...matchups('varied', 0)]
 const breakers = (deck: Deck) => Object.entries(deck.cards).filter(([id]) => cards[id].subtypes.includes('icebreaker'))
 
-function exposure(pairs: ReturnType<typeof sample>) {
+function exposure(pairs: ReturnType<typeof sample>, sameIdentity = false) {
   const counts = new Map<string, number>()
   for (const [, d] of pairs) for (const [id, n] of Object.entries(d.cards)) {
-    const k = [d.format, cards[d.identity].faction, id].join('/')
+    const k = [d.format, sameIdentity ? d.identity : cards[d.identity].faction, id].join('/')
     counts.set(k, (counts.get(k) ?? 0) + n)
   }
   return counts
@@ -45,6 +45,16 @@ test('Runner swaps conserve exposure, breakers, registration slots and both less
     formats.add(deck.format)
   }
   assert.deepEqual(formats, new Set(['open', 'standard']))
+})
+
+test('same-identity exchanges change combinations while holding all title exposures fixed per identity', () => {
+  const base = sample()
+  const revised = context(false, true)(base, 2232)
+  assert.deepEqual(exposure(revised, true), exposure(base, true))
+  const changed = revised.filter(([, deck], i) => titles(deck) !== titles(base[i][1]))
+  assert.ok(changed.length > 0)
+  for (const [, deck] of changed) assert.deepEqual(validate(deck), [])
+  assert.deepEqual(revised.slice(430), base.slice(430))
 })
 
 test('a malformed round cannot move a lesson or swap a title across formats', () => {

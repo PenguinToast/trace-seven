@@ -73,11 +73,12 @@ class Closed(unittest.TestCase):
         spec = closed._scope(self.run_name)
         reader = spec.reader
         self.spec = spec
-        anchor = reader is closed.anchor
+        short = self.run_name in ('cloud-anchor-e1010', 'cloud-context-e1047')
         earlier, following = {
             'cloud-credit-e991': ((space, 'CREDIT_SELECTION'), (space, 'ANCHOR_SELECTION')),
             'cloud-anchor-e1010': ((space, 'ANCHOR_SELECTION'), (closed, 'CACHE_SELECTION')),
             'cloud-cache-e1027': ((closed, 'CACHE_SELECTION'), (space, 'CONTEXT_SELECTION')),
+            'cloud-context-e1047': ((space, 'CONTEXT_SELECTION'), (closed, 'PLACEMENT_SELECTION')),
         }[self.run_name]
         tmp = Path(self.enterContext(TemporaryDirectory())).resolve()
         for plan in (reader.plan, spec.following):
@@ -111,7 +112,7 @@ class Closed(unittest.TestCase):
             for step in range(1, spec.final+1):
                 done = step == spec.final
                 raw = f'{job} gen {step}'.encode()
-                count = min(step*(16 if anchor else 24), spec.updates)
+                count = min(step*(16 if short else 24), spec.updates)
                 item = dict(plan=reader.plan.LAUNCH, job=job, step=step, slot=slot, name=closed.filename(job, step),
                             digest=_hash(raw), size=len(raw), terminal=done, metadata=dict(
                                 count=count, attempt=a.name, md5=md5(raw, usedforsecurity=False).hexdigest()))
@@ -127,7 +128,7 @@ class Closed(unittest.TestCase):
                 (self.keep if done else self.retire).update([payload, marker])
             (a/(job+'.tar.gz')).write_bytes(raw)
             row = dict(slot=slot, job=job, archive=_hash(raw))
-            if anchor:
+            if short:
                 row.update(totals=dict(games=34560))
             else:
                 row.update(games=207360)
@@ -266,10 +267,25 @@ class ClosedReplay(Closed):
 
     def test_reject_wrong_final_count_or_unreviewed_successor(self):
         with self.assertRaisesRegex(ValueError, 'scope'):
-            closed._scope('cloud-context-e1047')
+            closed._scope('cloud-placement-e1056')
         self.journal[-1]['item']['metadata']['count'] = 480
         self.persist()
         with self.assertRaisesRegex(ValueError, 'misassigned'):
+            self.preview()
+        self.assertFalse(self.storage.actions)
+
+
+class Context(ClosedReplay):
+    run_name = 'cloud-context-e1047'
+
+    def test_require_matching_placement_deployment_before_retirement(self):
+        self.assertEqual(self.spec.older, (4, 5))
+        self.assertEqual(self.next.parent.name, 'cloud-placement-e1056')
+        deployed = self.next/'deployed.json'
+        record = json.loads(deployed.read_bytes())
+        record['devices'].reverse()
+        deployed.write_bytes(_encode(record))
+        with self.assertRaisesRegex(ValueError, 'deployed devices'):
             self.preview()
         self.assertFalse(self.storage.actions)
 

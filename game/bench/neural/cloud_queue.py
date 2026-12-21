@@ -242,15 +242,23 @@ def window_validator(job):
     return window_archive
 
 
-def window_manifest(path, job, terminal=None):
-    if harness_for(job) not in ('queue_window_curve.py', 'queue_tail.py', 'queue_mix.py', 'queue_warm.py',
-                                'queue_soft.py', 'queue_pairing.py', 'queue_trace.py', 'queue_order.py',
-                                'queue_peer.py', 'queue_span.py', 'queue_range.py', 'queue_switch.py', 'queue_group.py',
-                                'queue_phase.py', 'queue_baseline.py', 'queue_tiling.py', 'queue_shared.py',
-                                'queue_mechanics.py', 'queue_balance.py', 'queue_menu_cost.py', 'queue_interaction.py',
-                                'queue_late.py', 'queue_stream.py', 'queue_frontier.py', 'queue_circuit.py',
-                                'queue_relay.py', 'queue_stride.py', 'queue_credit_stage.py', 'queue_cache_stage.py', 'queue_forecast.py', 'queue_tempo.py', 'queue_anchor.py', 'queue_context.py'):
+def window_harness(job):
+    """Require recovery support for every sparse training harness before deployment."""
+    harness = harness_for(job)
+    if harness not in ('queue_window_curve.py', 'queue_tail.py', 'queue_mix.py', 'queue_warm.py',
+                       'queue_soft.py', 'queue_pairing.py', 'queue_trace.py', 'queue_order.py',
+                       'queue_peer.py', 'queue_span.py', 'queue_range.py', 'queue_switch.py', 'queue_group.py',
+                       'queue_phase.py', 'queue_baseline.py', 'queue_tiling.py', 'queue_shared.py',
+                       'queue_mechanics.py', 'queue_balance.py', 'queue_menu_cost.py', 'queue_interaction.py',
+                       'queue_late.py', 'queue_stream.py', 'queue_frontier.py', 'queue_circuit.py',
+                       'queue_relay.py', 'queue_stride.py', 'queue_credit_stage.py', 'queue_cache_stage.py',
+                       'queue_forecast.py', 'queue_tempo.py', 'queue_anchor.py', 'queue_context.py', 'queue_placement.py'):
         raise ValueError('Invalid sparse recovery job')
+    return harness
+
+
+def window_manifest(path, job, terminal=None):
+    window_harness(job)
     window_archive = window_validator(job)
     manifest = window_archive.validate(path, job, terminal=terminal)
     return manifest['count'], hashlib.sha256(window_archive.encode(manifest)).hexdigest()
@@ -682,7 +690,7 @@ def plan_inputs(root):
         raise ValueError('Queue inputs have changed')
     here = Path(__file__).resolve().parent
     payload = [root / 'inputs.tar.gz', path, here / 'queue_pack.py']
-    harnesses = {harness_for(job) for job in plan['jobs']}
+    harnesses = {window_harness(job) if window_job(job) else harness_for(job) for job in plan['jobs']}
     if 'queue_shared.py' in harnesses or root.name in ('cloud-shared-e721', 'cloud-shared-e763'):
         if (harnesses != {'queue_shared.py'} or tuple(j['name'] for j in plan['jobs']) != SHARED
                 or any(j['args'][-1] != '.neural/progress-e599' for j in plan['jobs'])):

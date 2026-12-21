@@ -101,6 +101,34 @@ class PlacementOperator(unittest.TestCase):
                 self.assertIs(peer.admit('placement', self.receipt, self.lease), ok)
             reserve.assert_called_once_with(self.receipt.parent.parent.parent, 100, 300, 1, gpus=2)
 
+    def test_queue_admission_rejects_a_new_window_without_recovery_support(self):
+        import cloud_queue
+        root = self.folder.parent
+        (root/'inputs.tar.gz').write_bytes(b'fixture')
+        doc = dict(version=1, jobs=plan.jobs(), image=cloud_queue.IMAGE,
+                   inputs=cloud_queue.digest(root/'inputs.tar.gz'))
+        (root/'jobs.json').write_text(json.dumps(doc))
+        with patch.object(cloud_queue, 'harness_for', return_value='unregistered.py'):
+            with self.assertRaisesRegex(ValueError, 'Invalid sparse recovery job'):
+                cloud_queue.plan_inputs(root)
+
+    def test_operator_validates_placement_windows_before_publication(self):
+        import cloud_queue
+        import window_archive
+        for job in plan.jobs():
+            with self.subTest(job=job['name']):
+                self.assertTrue(cloud_queue.window_job(job))
+                sample = Path('frozen.tar.gz')
+                with patch.object(window_archive, 'validate', return_value={'count': 1}) as validate:
+                    digest = cloud_queue.check_snapshot(sample, job, False, 1)
+                    validate.assert_called_once_with(sample, job, terminal=False)
+                    self.assertEqual(len(digest), 64)
+                    with self.assertRaisesRegex(ValueError, 'marker count'):
+                        cloud_queue.check_snapshot(sample, job, False, 2)
+                with patch.object(window_archive, 'validate', side_effect=ValueError('damaged contents')):
+                    with self.assertRaisesRegex(ValueError, 'damaged contents'):
+                        cloud_queue.check_snapshot(sample, job, True, 80)
+
     def test_snapshot_bounds_cannot_cross_launch_or_device_assignments(self):
         specs = plan.jobs()
         for slot, spec in enumerate(specs):

@@ -40,7 +40,7 @@ function substitute(d: Deck, outgoing: string, incoming: string): Deck {
     [id === outgoing ? incoming : id, n])) }
 }
 
-export function context(distinct = false) {
+export function context(distinct = false, sameIdentity = false) {
   const allowed = eligibility()
   const stock = new Set<string>()
   for (let i = 0; i < 3; i++)
@@ -81,7 +81,8 @@ export function context(distinct = false) {
         const b = candidates[(j + offset) % candidates.length]
         if (b.game === a.game || used.has(b.game) || left.cards[b.id]) continue
         const right = pairs[b.game][1]
-        if (right.cards[a.id]) continue
+        // E1091 also holds exposure fixed within each Runner identity.
+        if (right.cards[a.id] || (sameIdentity && left.identity !== right.identity)) continue
         const l = substitute(left, a.id, b.id), r = substitute(right, b.id, a.id)
         const x = titles(l), y = titles(r)
         if (x === y || stock.has(x) || stock.has(y) || seen.has(x) || seen.has(y)) continue
@@ -103,8 +104,8 @@ export function context(distinct = false) {
   }
 }
 
-export function rotation(start: number, count: number, distinct = false) {
-  const base = diverseRotation(start, count), change = context(distinct)
+export function rotation(start: number, count: number, distinct = false, sameIdentity = false) {
+  const base = diverseRotation(start, count), change = context(distinct, sameIdentity)
   const decks: Deck[] = [], lookup = new Map<string, number>(), physical = new Set<string>()
   function register(d: Deck) {
     const key = JSON.stringify(d)
@@ -137,8 +138,10 @@ export function rotation(start: number, count: number, distinct = false) {
 if (import.meta.main) {
   const { values } = parseArgs({ options: {
     start: { type: 'string' }, count: { type: 'string' }, check: { type: 'boolean' }, distinct: { type: 'boolean' },
+    'same-identity': { type: 'boolean' },
   } })
-  const { report, decks, registrations } = rotation(Number(values.start), Number(values.count), values.distinct)
+  const { report, decks, registrations } = rotation(Number(values.start), Number(values.count), values.distinct,
+    values['same-identity'])
   console.error(JSON.stringify(report))
   if (!values.check) process.stdout.write(JSON.stringify({ decks, registrations }) + '\n')
 }

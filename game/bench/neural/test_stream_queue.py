@@ -559,6 +559,29 @@ class StreamTests(unittest.TestCase):
         self.assertEqual([c.args[2:] for c in self.freeze.call_args_list],
                          [(1, 0, False), (1, 0, False), (2, 1, True)])
 
+    def test_failed_intermediate_surfaces_on_poll_before_next_freeze(self):
+        schedule = self.schedule()
+        # The upload fails just after an intermediate snapshot. A long
+        # period must not hide the error while the detached worker trains.
+        with self.assertRaises(UploadFailed), \
+                UploadQueue(self.journal, Mock(side_effect=ValueError('bad archive'))) as schedule.queue, \
+                patch.object(stream.time, 'monotonic', side_effect=[0, 11, 12, 13]), \
+                patch.object(stream, 'state', side_effect=['running', 'running']) as state, \
+                patch.object(stream, 'launch') as launch:
+            submit = schedule.submit
+
+            def failed(item):
+                future = submit(item)
+                self.assertIsInstance(future.exception(timeout=5), UploadFailed)
+                return future
+
+            with patch.object(schedule, 'submit', failed), self.assertRaises(UploadFailed):
+                schedule.run_job(self.job, False)
+        state.assert_called_once()
+        launch.assert_not_called()
+        self.freeze.assert_called_once()
+        self.assertEqual([(x.step, x.terminal) for x in schedule.queue.items()], [(1, False)])
+
     def test_terminal_failed_upload_retries_only_publication_on_restart(self):
         old, new = self.schedule(), self.schedule()
         with self.assertRaises(UploadFailed), \

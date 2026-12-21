@@ -40923,3 +40923,326 @@ a project reservation of $28.80/day. No additional rental.
 
 - E1047 A generation four SHA-256 `c5009f8ce7073a633646bc1760eef48255acb9d1fb4eae5e6875f310236b9406`
 - E1047 B generation four SHA-256 `28a209139e33c2337cdbf600d8e4c5d565ebbb58aa36f1dcc27d2cf14ca6701f`
+
+### E1086. Test inherited momentum over twelve consecutive AdamW steps
+
+Run trajectory_transfer.py E983_ATTEMPT on CPU with CUDA hidden.
+Reuse the E1075 fit and held halves in both directions. At the first
+step only, compare the ordinary first moment with 25% retained. Use
+the same archived behavior and batches, recomputing gradients after
+each step. None of the 96 steps hit the clipping threshold.
+
+The entries below are changes per million voluntary decisions in
+the importance-weighted advantage and terminal residual scores.
+Match the final displacement separately to the ordinary legal policy
+KL for each held seat. The ratios ranged from 0.999544 to 1.000924.
+Charge losses on Corp against Runner, with no credit for Corp gains.
+
+| Fold | Direction cosine | Matched Runner | Matched Corp | After charging Corp losses |
+| --- | ---: | ---: | ---: | ---: |
+| A0 | .884 | −2.27 / −39.16 | −6.91 / +21.40 | −9.18 / −39.16 |
+| A1 | .937 | +0.09 / +23.19 | +1.38 / −4.81 | +0.09 / +18.38 |
+| B0 | .891 | +4.78 / +27.82 | −0.30 / −132.14 | +4.49 / −104.32 |
+| B1 | .924 | +0.52 / +24.75 | −5.86 / −24.39 | −5.33 / +0.36 |
+
+Across 35,349 Runner decisions, unscaled changes were −0.058 / +8.481
+and matched changes +0.764 / +9.174. Across 34,014 Corp decisions
+these were −4.428 / −41.972 and −2.916 / −34.203. Only A1 cleared
+both matched scores after the penalty. No unscaled fold did. These
+are diagnostics from archived self-play. A seat-specific rescaling
+does not describe one deployable network. Keep ordinary AdamW.
+
+### E1087. Match the actor's graph before timing packed boards
+
+E1084 called the training GRU without beliefs. In actor_graph.py
+use eval and inference mode, the complete belief head, separate
+catalogs for both captures, and the production dummy legal action
+and zero memory on padded rows. Keep the original Policy.forward on
+the dense path. Change only the packed layout admission guard in an
+isolated copy. Check disjoint output storage, finite values, masks,
+memory refresh and restoration of both poisoned device route buffers.
+This affects only the offline benchmark.
+
+Using the E1084 checkpoint all six frames matched in CPU FP32 and
+in BF16 autocast, including beliefs, masks, scores and updated state
+across 1,456 decisions. Use the GPU test for CUDA conclusions.
+
+### E1088. Price construction of the route on the host
+
+Run actor_route.py E1027_ATTEMPT --repeats 24 --tape on the CPU
+operator. The borrowed buffer Rust interface reproduced all six
+E1084 maps and the frame 400 fallback. Median microseconds over
+48 samples per shape include publication of the full padded maps.
+
+| Frame | E1082 unpadded | FFI and publication | Existing descriptor decode |
+| ---: | ---: | ---: | ---: |
+| 0 | 226.15 | 517.00 | 149.35 |
+| 56 | 304.15 | 655.70 | 169.95 |
+| 200 | 372.30 | 730.80 | 201.45 |
+| 560 | 189.80 | 386.05 | 108.95 |
+| 680 | 106.75 | 227.25 | 66.80 |
+| 760 | 74.10 | 154.35 | 46.40 |
+
+E1027 A0 update 120 had 432 audited games, 386,203 steps, 209,471
+voluntary choices and 176,732 forced passes. Of 848 calls above
+32 rows, 837 fit and 11 used dense fallback. Route traffic was
+286,720,000 bytes. Across three replays, construction and publication
+took 501.69, 520.37 and 494.18 ms. The separate descriptor decode
+took 143.49, 137.20 and 138.09 ms. The live path already pays for
+the latter once. Use the descriptors before rebasing body offsets.
+
+### E1089. Measure the board graph on one retained RTX 4090
+
+Run the E1087 bench with --repeats 6 in the isolated handoff after
+E1047's panels. Use the E1084 sample and E1027 A0 checkpoint pins,
+the sealed E1027 model, Torch 2.9.1+cu128, deterministic algorithms,
+BF16 autocast and high FP32 matmul precision. Alternate ABBA and
+BAAB for eight cycles. Charge the pinned route copies, gather,
+projection and restoration to the packed graph. Keep dense observations
+resident. GPU report SHA-256
+`0b4de70c945331ba3fd678813aca9a4a382527823da0491022026162c2834f4c`.
+
+| Frame | Rows | Bucket (batch × board × actions) | Dense ms | Packed ms |
+| ---: | ---: | --- | ---: | ---: |
+| 0 | 384 | 384 × 160 × 32 | 6.006 | 3.164 |
+| 56 | 384 | 384 × 160 × 32 | 6.004 | 3.171 |
+| 200 | 384 | 384 × 192 × 64 | 7.992 | 4.165 |
+| 560 | 157 | 192 × 192 × 64 | 3.553 | 2.243 |
+| 680 | 88 | 128 × 192 × 64 | 2.387 | 1.724 |
+| 760 | 59 | 64 × 192 × 64 | 1.558 | 1.260 |
+
+All masks and top choices agreed at both memory seeds. On frame 200
+the maximum absolute differences for logits, value, memory and
+belief were 0.03125, 0.00390625, 0.001953125 and 0.03125. The other
+five frames matched exactly. Greedy agreement leaves stochastic
+actions and subsequent memory open. Keep training on the dense path.
+
+Weight medians by the 213, 214, 100, 132 and 97 calls of each
+represented bucket, averaging the first two frames within their
+bucket. The resulting 3,811 ms dense and 2,140 ms packed cover 756
+calls. Subtracting another 444 ms of median per-bucket Windows CPU
+route cost leaves a projected 1,227 ms saving per 432 games on that
+subset. Excluding the frame 200 bucket leaves 584 ms on 542 calls.
+The projection combines two hosts, excludes the 256-row buckets and
+fallbacks, and assumes no overlap. Verify with complete rollouts
+and measured training wall time before drawing a throughput conclusion.
+
+### E1090. Separate new title combinations from identity exposure
+
+Run context_exposure.py on the pinned E1047 inputs. Count each
+title once per ordinary registration, alongside its Runner identity.
+Count unordered pairs and triples the same way. Use squared total
+occurrences divided by the sum of squared individual counts for
+effective support. Check coverage on the 24 development lists without
+using their outcomes. The training generator never reads this field.
+
+| Subset | Occurrences | Distinct stock → exchange | Gained / lost | Effective stock → exchange | Development occurrences covered |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Single | 361,863 | 1,428 → 1,554 | 128 / 2 | 310 → 321 | 439 → 454 of 518 |
+| Pair | 3,748,921 | 24,087 → 30,801 | 6,798 / 84 | 4,230 → 4,548 | 2,830 → 3,274 of 5,386 |
+| Triple | 25,529,215 | 221,365 → 318,127 | 97,915 / 1,153 | 36,254 → 40,644 | 10,222 → 13,062 of 35,942 |
+
+Across 17,200 ordinary games all three development subsets had
+zero coverage losses. The E1047 exchange held faction exposure fixed
+while changing which identities saw individual titles. The design
+cannot attribute strength changes solely to recombining known cards.
+
+### E1091. Qualify a stricter exchange without training on it
+
+From research game/ run
+`bun bench/neural/offline/runner_context.ts --start 2232 --count 40 --same-identity --check`.
+Run identity_combinations.py from the operator game directory to
+reproduce the original E1047 default and check the proposed course.
+This is an unused window. Do not advance the schedule for a dry run.
+
+For each round and format preserve the histogram of identity, title
+and copy count. Keep the Corp list, breaker suite, card costs and
+80 fixed lessons. The four 16,583,806-byte chance schedules passed
+the independent checks for 69,120 assignments and all 613 prints.
+The exchange changed 1,172/6,440 Standard and 2,632/10,760 Open
+lists, adding 693 new sets with peak frequency 40.
+
+| Subset | Distinct stock → exchange | Gained / lost | Occurrences new / total |
+| --- | ---: | ---: | ---: |
+| Single | 1,428 → 1,428 | 0 / 0 | 0 / 361,395 |
+| Pair | 24,087 → 25,434 | 1,424 / 77 | 27,381 / 3,737,377 |
+| Triple | 221,365 → 244,791 | 24,466 / 1,040 | 408,126 / 25,379,978 |
+
+The intervention is narrower than E1047. It remains an option if
+the evidence warrants a replication. No GPU assignment or weight
+promotion follows from registration coverage alone.
+
+### E1092. Restrict the E1047 rolling window after the E1056 handoff
+
+Use closed_generations.py on the trusted operator. Require matching
+claims, both pinned selections, identical ordered devices, the new
+deployment and the prior terminal report rebuilt from local files.
+Reconcile the twelve journal rows, receipt lines and archive hashes.
+Keep the final pair at generation six. Recheck the reviewed inventory
+under both locks before any conditional object retirement.
+
+### E1093. Close the E1047 Runner exchange comparison
+
+Read context_results.py E1047_ATTEMPT. The verified report SHA-256 is
+`48f375c809c16e4d5e28f715fec34df74ecf2f79977424878db87daf99d7a8a2`.
+Use two independent 144-opening development grids and count matched
+Hard controls once per grid. Transfer combines Medium, Guarded and
+Past on the same opening. Pair by opening within each grid for the
+95% intervals. These are conditional on the four trained policies.
+The exploratory subgroup comparisons do not adjust for multiplicity.
+
+| Seat | Rival | Parent | Hard control | Stock | Exchange | Net by grid | Exchange minus stock, pp (95%) |
+| --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| Corp | Medium | 216 | 222 | 200 | 219 | +11 / +8 | +6.60 [+0.81, +12.38] |
+| Corp | Guarded | 250 | 251 | 249 | 251 | +6 / −4 | +0.69 [−3.50, +4.88] |
+| Corp | Past | 221 | 218 | 211 | 224 | +3 / +10 | +4.51 [−1.45, +10.48] |
+| Corp | Transfer | 687 | 691 | 660 | 694 | +20 / +14 | +3.94 [+0.58, +7.30] |
+| Corp | Hard | 153 | 166 | 138 | 146 | −2 / +10 | +2.78 [−4.16, +9.72] |
+| Runner | Medium | 150 | 188 | 171 | 163 | −5 / −3 | −2.78 [−9.18, +3.62] |
+| Runner | Guarded | 197 | 222 | 187 | 179 | −8 / 0 | −2.78 [−8.39, +2.84] |
+| Runner | Past | 213 | 216 | 215 | 226 | +1 / +10 | +3.82 [−1.91, +9.55] |
+| Runner | Transfer | 560 | 626 | 573 | 568 | −12 / +7 | −0.58 [−3.92, +2.76] |
+| Runner | Hard | 112 | 122 | 120 | 109 | −6 / −5 | −3.82 [−10.39, +2.75] |
+
+Each rival has 288 games per arm and seat. Transfer has 864. At 16
+updates the Corp and Runner transfer differences were +0.46 and +1.04
+points and Hard differences +3.12 and +2.08. At 40 updates the Corp
+transfer advantage mostly reflects a drop of 27 stock wins from the
+parent. The exchange gained seven wins over the parent, interval
+−2.16 to +3.78 points. The Runner result points in different directions
+against Past and the other three rivals. Keep ordinary registrations.
+The independent E1056 rate and placement trial uses the same E991
+parents as E1047. Its learners inherit no E1047 games.
+
+Each arm added 17,280 games per learner. Mean training time was
+0.2002 GPU hours per learner. The exchange contrasts per mean GPU
+hour were +19.66 and −2.89 points on transfer and +13.88 and −19.08
+on Hard (Corp, Runner). These short-run differences cannot forecast
+a full hour's gain.
+
+Both GPUs completed all 69,120 games with two PPO passes, independent
+verification, one replay on B and zero unresolved disputes.
+Count 27,446,225 voluntary choices and 2,882.81 GPU seconds, or
+86,316 games/h and 9,521 decisions/s per GPU. A reached 85,806 games/h
+and B 86,832. Including panels gives 58,127 games/h and 6,411 decisions/s.
+The activity samples averaged 62.5% and 59.5% in training, about 14.8%
+on panels and 46.8% and 44.9% overall. The evaluation cost favors
+concurrent CPU scoring when the same evidence can be recovered.
+
+### E1094. Test whether a score difference can change the sampled move
+
+Use actor_drift.py IN.npz CHECKPOINT --frame 200 with E1089's
+sealed model and benchmark in an isolated GPU window. Omit --frame
+for the full sample. Keep self-play at temperature one with the
+ordinary uniform 24-bit draw. Entropy .003 enters the optimizer.
+Temperature .6 is a separate sensitivity check.
+
+Invert the original float32 cumulative sum, rounded product and
+nextafter cap at each boundary by integer binary search. Intersect
+the intervals picking the same legal move. Report the exact fraction
+of shared draws changing the action, the total variation of the
+marginals, an example draw and both choices. Keep drift in memory,
+value and beliefs visible even on a forced move. Check the sampler
+source pin and test every edge and its predecessor on synthetic
+rows. With probabilities (.25, .5, .25) and (.125, .5, .375)
+the most likely move stays fixed, total variation is .125 and
+one quarter of common draws differ. This is a fixture. E1089 saved
+maxima only, so measuring the real coupling needs a fresh replay.
+
+### E1095. Compress older phase and replay reports on NTFS
+
+Hash 33 old operator JSON files including event-a, two E37 replay
+reports and CPU and GPU phase A reports. Pin exact paths, regular
+single-link identity, length, time and content before compression.
+Use compact.exe without recursion. Recheck all hashes and identities
+and read compressed sizes twice. Storage fell from 146,173,545 to
+45,555,712 bytes. All paths still open normally. Keep the operator
+inventory and completion receipt.
+
+- Inventory SHA-256 `fc434db19dd86aa3d9409c150294bddc0ce4ea16827fd55b3de33a5db124618d`
+- Completion SHA-256 `28202f60b002a765dd0af26c3cc9eefb521e463fea3610a53de9080c9f505a01`
+
+### E1096. Retire obsolete simulator traces and four CPU rehearsal weights
+
+Verify the three E410 manifests against the actual files, retaining
+the extra older-0017 provisional case. Keep compact inputs, replay
+reports, case generators and sources. Check the four E849 local
+recovery fixtures against the pins in circuit_rehearsal.py. None
+were among the retired E834 or E844 test weights.
+
+Remove only the 370 E410 choice and audit dumps, 15 E358 raw JSONL
+files, seven old E358 executables and four rehearsal weights. Each
+file must match the reviewed single-link path, file identity, length,
+timestamp and digest at removal. Verify all 396 absences and all
+391 retained files again. The retired files held 370,134,067 logical
+bytes and 295,102,668 bytes after accounting for compression. Repeating
+the historical raw replay and early CPU checks requires regeneration.
+
+- Inventory SHA-256 `79bd9bab6cb28c75c68e723f428bc166f4340bea364d01a3c53b1b7e30abf256`
+- Completion SHA-256 `20086627c7908218acbdb5f34b7c71cadb3f50ccba15f76fd079845bc6e1a3ff`
+
+### E1097. Verify the worker handoff and complete E1092
+
+The E1056 controller checked the E1047 result and the original
+worker, retired 74 unneeded checkpoints on each device with none
+missing (4,631,678,944 bytes), then reconstructed the 146,152,741-byte
+package from a 3,132,785-byte delta. Both placement jobs started on
+the original GPUs, preserving the experiment's crossed assignments.
+No second lease. The project reservation was $28.80/day.
+
+After deployment, reproduce E1047 and compare the inventory again.
+Use the observed ETags to remove four generation 4 and 5 payloads,
+verify absence, then remove their four markers. Verify all eight
+absences and the exact four protected objects. This reclaimed
+672,085,575 bytes on R2. Retain both local and remote generation 6
+archives.
+
+- Review SHA-256 `39557f40c0f886611550c7194bc9e5855bd1255a42deb982c49b55d45a78cbcf`
+- Inventory SHA-256 `e069f84c0734aec11fde1c5f4d5421594e61a45bbf478db5dc5960f3f70d51bb`
+- Completion SHA-256 `d8a3138823af7b8cbd5bf12997b8e4397acfaff4a0518876d9a7fd7dff05d246`
+- A endpoint SHA-256 `7a222fc5245251b5134ca0d104f266fcb43674c247310e161db4e0578d24f771`
+- B endpoint SHA-256 `4e75a24fc6cc8fdf7ca094ede9441c9d2c050c941c6167f59d146fa61583a1af`
+
+### E1098. Require checkpoint support before admitting a new experiment
+
+E1056 could run and upload while the operator's second list of
+accepted recovery jobs omitted queue_placement.py. Reproduced the
+rejection for both real jobs before any contents were read. Use the
+same window_harness check for plan admission and snapshot validation.
+Keep the original manifest, count and archive validation. In the
+detached coordinator, report exhausted upload errors on the next
+status poll instead of waiting up to a snapshot period.
+
+Read both pending first-generation objects independently into temporary
+storage. Full SHA-256 and the corrected archive verifier agreed on one
+completed update per device. A payload without its marker still
+needs verified publication. Keep the original outbox and claim, and resume
+only the controller after the old process exits.
+
+### E1099. Reattach E1056 and verify the second backup cycle
+
+The original coordinator exited with Invalid sparse recovery job
+and UploadFailed. Wait for its lock to release. Check the original
+deployment, expected pending hashes, lease owner, spending limit and
+watchdog. Use stream_follow.py on the same selection with quoted
+bandwidth. Confirm one original launch per job. Both first-generation
+payloads passed full validation and publication. Neither learner was
+restarted. On the next cycle verify all four markers, payload sizes
+and ETags, journal receipts and campaign entries, and rehash both
+new local archives. Recheck their contents and counts. Together the
+latest two snapshots cover 57 updates, or 24,624 training games.
+The reservation at readback remained $28.80/day for the project.
+
+| Device | Generation | Updates | Bytes | SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| A | 1 | 1 | 63,526,765 | 79cd102cc2611df2115697a4e1c5f96beea21fd6a42b7550356f8bb15110230e |
+| B | 1 | 1 | 63,524,851 | 8301eb6b9dbe1d63273191d1b0f5946c2e8c0cec7f39f19a1e3c3005caf8620e |
+| A | 2 | 28 | 98,722,759 | 521ecde6cb309790ad49aadfed2330cc5eb77889da120ebf6ee22ecd4f145958 |
+| B | 2 | 29 | 98,956,477 | be9cafe860b38323a0f114272916c8f730661e12cfcb10b0250dc983deadcfd3 |
+
+A separate operator process waits for both completed E1056 studies
+and two idle devices under this same claim. It can run E1094 once
+before handoff. If ownership changes or the window closes, skip it.
+The compressed probe package has 956,871 bytes and SHA-256
+`a0724ff6a179993c2d090605b1ec7d2c884918cca5cb19d9119b32672fed7503`.
+No training job uses its output.

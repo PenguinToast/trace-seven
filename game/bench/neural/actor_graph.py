@@ -7,7 +7,10 @@ expansion and memory traffic. The baseline and candidate share resident
 dense inputs. Simulator and Python overhead are outside CUDA event time.
 """
 import argparse
+from functools import cache
 from hashlib import file_digest
+from inspect import getsource
+from textwrap import dedent
 import json
 import os
 from pathlib import Path
@@ -100,8 +103,77 @@ def read(path, pin):
             yield k, n, frame
 
 
+@cache
+def _packed():
+    """Permit the existing layout branch only in this frozen inference probe.
+
+    Stock PPO packs without beliefs. The stock non-lean actor instead reads
+    the full belief head after restoring all original slots. Keep its GRU,
+    mode and precision unchanged. Do not install this function on Policy.
+    """
+    original = model.Policy.forward
+    code = dedent(getsource(original))
+    guard = """if (registered or compute_belief or not self.linked or not self.training
+                or not torch.is_grad_enabled() or mode not in ('dense', 'padding')):"""
+    replacement = """if (registered or not compute_belief or not self.linked or self.training
+                or not torch.is_inference_mode_enabled() or mode != 'dense'):"""
+    require(code.count(guard) == 1, 'Changed packed board contract')
+    namespace = {}
+    exec(compile(code.replace(guard, replacement), '<actor_graph>', 'exec'), original.__globals__, namespace)
+    return namespace['forward']
+
+
+def forward(net, inputs, layout=None):
+    """Each capture computes its own catalog, including after warmup."""
+    require(not net.training and torch.is_inference_mode_enabled() and net._catalog is None,
+            'Expected uncached actor inference')
+    try:
+        output = net(*inputs) if layout is None else _packed()(net, *inputs, board_layout=layout)
+        require(net._catalog is not None and output[2] is not None, 'Missing actor catalog or belief')
+        return output
+    finally:
+        net._catalog = None
+
+
+def observation(n, frame):
+    """Match compact_packet.SCATTER on padded lanes without changing the archive."""
+    state, board, actions = frame[:3]
+    require(0 < n <= len(board) and not any(t[n:].any() for t in (state, board, actions)),
+            'Unexpected actor padding')
+    actions = actions.clone()
+    actions[n:, 0, 1] = 1
+    return state, board, actions
+
+
+def memory(n, size, width, seed):
+    hidden = torch.zeros(size, width)
+    hidden[:n] = torch.randn((n, width), generator=torch.Generator().manual_seed(seed))
+    return hidden
+
+
+def compare(outputs, actions, n):
+    dense, packed = outputs
+    # Graph results are compared after replaying both graphs. A shared
+    # output allocation could silently turn this into a self-comparison.
+    def buffers(result):
+        return {t.untyped_storage().data_ptr() for t in result}
+
+    require(buffers(dense).isdisjoint(buffers(packed)), 'Overlapping actor outputs')
+    legal = actions[:, :, 1] != 0
+    for row in outputs:
+        require(len(row) == 4 and all(t.dtype == torch.float32 for t in row)
+                and torch.equal(row[0].isfinite(), legal)
+                and row[0][~legal].isneginf().all()
+                and all(t.isfinite().all() for t in row[1:]), 'Changed actor mask or invalid output')
+    x, y = dense[0][:n], packed[0][:n]
+    delta = [(x[legal[:n]]-y[legal[:n]]).abs().max().item()]
+    delta += [(dense[i][:n]-packed[i][:n]).abs().max().item() for i in (1, 3)]
+    return dict(max_abs=delta, changed_top=int((x.argmax(1) != y.argmax(1)).sum()),
+                belief_max_abs=(dense[2][:n]-packed[2][:n]).abs().max().item())
+
+
 def benchmark(net, n, frame, stream, repeats):
-    state, board, actions = [t.cuda() for t in frame[:3]]
+    state, board, actions = [t.cuda() for t in observation(n, frame)]
     hidden = torch.zeros(len(board), net.width, device=board.device)
     pinned = [t.pin_memory() for t in frame[3:]]
     maps = [torch.empty_like(t, device=board.device) for t in pinned]
@@ -112,38 +184,42 @@ def benchmark(net, n, frame, stream, repeats):
             for dest, source in zip(maps, pinned, strict=True):
                 dest.copy_(source, non_blocking=True)
             layout = gather(board, *maps)
-        return net(state, board, actions, hidden, board_layout=layout, compute_belief=False)
+        return forward(net, (state, board, actions, hidden), layout)
 
     # Both use frozen weights, the same catalogue computation and the
     # identical attention/GRU/readout. Only the packed layout changes.
-    graphs, outputs, memory = [], [], []
+    graphs, outputs, allocations = [], [], []
     for compact in (False, True):
-        for _ in range(4):
-            call(compact)
+        with torch.inference_mode():
+            for _ in range(4):
+                call(compact)
         stream.synchronize()
         before = torch.cuda.memory_allocated()
         graph = torch.cuda.CUDAGraph()
-        with torch.cuda.graph(graph, stream=stream):
+        with torch.inference_mode(False), torch.cuda.graph(graph, stream=stream), torch.inference_mode():
             out = call(compact)
         graphs.append(graph)
         outputs.append(out)
-        memory.append(torch.cuda.memory_allocated()-before)
+        allocations.append(torch.cuda.memory_allocated()-before)
     timers = [torch.cuda.Event(enable_timing=True) for _ in range(2)]
     for event in timers:
         event.record(stream)
     checks = []
+    prior = None
     for seed in (1084, 1085):
-        hidden.copy_(torch.randn(hidden.shape, generator=torch.Generator().manual_seed(seed)))
+        hidden.copy_(memory(n, len(board), net.width, seed))
+        # Force the captured host-to-device transfers to restore real routes.
         for t in maps:
             t.zero_()
-        for graph in graphs:
+        for graph in (graphs if prior is None else reversed(graphs)):
             graph.replay()
-        legal = actions[:n, :, 1] != 0
-        require(all(torch.equal(out[0][:n].isfinite(), legal) for out in outputs), 'Changed legal mask')
-        x, y = [row[0][:n] for row in outputs]
-        delta = [(x[legal]-y[legal]).abs().max().item()]
-        delta += [(outputs[0][i][:n]-outputs[1][i][:n]).abs().max().item() for i in (1, 3)]
-        checks.append(dict(max_abs=delta, changed_top=int((x.argmax(1) != y.argmax(1)).sum())))
+        require(all(torch.equal(t.cpu(), p) for t, p in zip(maps, pinned, strict=True)),
+                'Captured route copy failed')
+        checks.append(compare(outputs, actions, n))
+        current = [out[3][:n].clone() for out in outputs]
+        require(prior is None or all(not torch.equal(a, b) for a, b in zip(current, prior, strict=True)),
+                'Replayed stale actor memory')
+        prior = current
     times = [[], []]
     for k in range(8):
         for i in ((0, 1, 1, 0) if k % 2 == 0 else (1, 0, 0, 1)):
@@ -154,18 +230,21 @@ def benchmark(net, n, frame, stream, repeats):
             timers[1].synchronize()
             times[i].append(timers[0].elapsed_time(timers[1])/repeats)
     return dict(rows=n, checks=checks, median_ms=list(map(median, times)), ms=times,
-                graph_allocated_bytes=memory, route_bytes=sum(t.numel()*t.element_size() for t in pinned))
+                graph_allocated_bytes=allocations, route_bytes=sum(t.numel()*t.element_size() for t in pinned))
 
 
 def bench(path, pin, checkpoint, repeats):
     require(digest(checkpoint) == WEIGHT and 1 <= repeats <= 100, 'Wrong weight or replay count')
+    os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
+    torch.use_deterministic_algorithms(True)
+    torch.set_float32_matmul_precision('high')
     spec = torch.load(checkpoint, map_location='cpu', weights_only=True)['schema']
     net, _ = model.load(checkpoint, spec, 'cuda')
-    net.train().requires_grad_(False)
+    net.eval().requires_grad_(False)
     require(net.width == 192 and net._index_mode == 'dense' and net.relation is None, 'Different backbone')
     stream = torch.cuda.Stream()
     stream.wait_stream(torch.cuda.current_stream())
-    with torch.cuda.stream(stream), torch.enable_grad(), torch.autocast('cuda', torch.bfloat16, cache_enabled=False):
+    with torch.cuda.stream(stream), torch.autocast('cuda', torch.bfloat16, cache_enabled=False):
         result = {k: benchmark(net, n, frame, stream, repeats) for k, n, frame in read(path, pin)}
     return dict(device=torch.cuda.get_device_name(), version=torch.__version__, frames=result)
 

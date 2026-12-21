@@ -1519,6 +1519,23 @@ checks its own files and the reconstructed archive, with the existing
 full-transfer fallback on a miss. An endpoint file alone never
 authorizes training.
 
+An admitted sparse run must have a supported recovery validator.
+`cloud_queue.window_harness` checks this during plan admission and
+again when validating an archive. Exercise both checks for a new job.
+After an exhausted publication failure, the coordinator reports the
+error on its next poll. Detached trainers can continue. A payload of
+the right size still needs full verification and a matching marker.
+
+For E1056, preserve the existing lease, selection, claim, deployed
+files, outbox and pending payloads. After the old controller exits,
+validate `stream_follow.py PLACEMENT_ATTEMPT --after CONTEXT_ATTEMPT
+--receipt LEASE --instance ID --plan LAUNCH --ssm-tools SSM_TOOLS
+--quoted-bandwidth` with the original arguments. Add `--run` once
+for the same attempt. The durable journal keeps the original step and
+digest. Verify each local archive, R2 marker and payload identity,
+and confirm further periodic saves. Do not restage, start another
+learner or retire the prior window a second time.
+
 Keep running an existing lease from the original operator data directory.
 When changing Git worktrees, run the new branch's scripts by absolute
 path from the original game directory for reattachment. Verify both

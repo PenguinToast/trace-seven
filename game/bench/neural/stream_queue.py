@@ -295,6 +295,10 @@ class Schedule:
                 with self.connection() as ssh:
                     while True:
                         self.guard()
+                        # An exhausted upload fails the coordinator, while
+                        # the detached trainers and durable outbox survive.
+                        # Report it at the next poll even between saves.
+                        self.queue.check()
                         # If a freeze lost its acknowledgement, first recover
                         # the exact same step and kind, even on subsequent exit.
                         if pending is None:

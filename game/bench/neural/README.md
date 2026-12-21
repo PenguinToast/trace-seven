@@ -237,9 +237,29 @@ improvement and checks for regressions against other opponents.
   versus Hard. E1080 and E1081 retire duplicate scoring and R2
   copies. Use the local archives to recheck historical scores.
 - E1078 and E1082 compare seat-local and within-batch board reuse.
-  E1083 matches six complete CPU frames. For the pending GPU test
+  E1083 matches six complete CPU frames. To replay the GPU test
   use `actor_graph.py export` and `bench` as described in E1084.
   The 74.69% projected slot reduction is limited to eligible boards.
+- E1086 checks twelve successive optimizer steps with
+  `trajectory_transfer.py E983_ATTEMPT`. Preserve the inherited
+  AdamW state. The Runner gains rarely survived the cost to Corp.
+- E1087–E1089 price board reuse on a 4090. Run `actor_route.py
+  E1027_ATTEMPT --tape` for the Rust host cost. Five sampled GPU
+  frames were exact. One had BF16 drift despite identical top choices.
+  Keep the ordinary actor until sampling and full training are checked.
+  E1094 adds `actor_drift.py IN.npz CHECKPOINT --frame 200` to count
+  differing shared draws with the pinned E1089 inputs.
+- E1090 and E1091 measure Runner identity exposure and qualify
+  `--same-identity` in the offline list generator. E1093 closes E1047
+  at 86,316 games/h per GPU. The exchanged lists improved Corp transfer
+  by 3.94 points versus stock. Runner won 109/288 versus Hard compared
+  to 120/288 for stock. Keep the ordinary course.
+- E1092 and E1095–E1097 cover local compression, historical traces
+  and the E1047 handoff. Retain both endpoint archives and the E849
+  CPU fixtures. The earlier E358, E410, E834 and E844 CPU replays
+  need their retired binaries, traces or weights regenerated.
+- E1098 verifies recovery support before scheduling. See the
+  [operator instructions](CLOUD.md) for interrupted publications.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
