@@ -221,6 +221,10 @@ improvement and checks for regressions against other opponents.
   E1027_ATTEMPT --capacity --frontier`. Read `by_configuration` per
   device. E1071 checked offline kernel compilation for both GPU
   generations. GPU equivalence and timings remain unmeasured.
+- E1072 reports 88,476 accepted games/h per GPU over E1027. Keep
+  the ordinary builder. Compact verification needs replication.
+  E1073 records E1047's deployment and both verified E1027 terminal
+  archives. The earlier E1027 rolling snapshots have been retired.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

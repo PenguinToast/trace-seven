@@ -40416,3 +40416,135 @@ header and numeric_lookup entry. The two compilations produced
 Source SHA-256
 `5b590785c94360bbd9033abd9842a8669d779bf9bcae84f76ffe83e758a96136`.
 Runtime capture, accelerator parity and measured speed remain open.
+
+### E1072. Close the E1027 two-factor throughput trial
+
+The verified report covers 414,720 accepted games and 172,256,569
+voluntary decisions across two uninterrupted training clocks. Include
+startup, verification, recovery, two PPO passes and saves. The 16,874.50
+GPU seconds give 88,476 games/h and 10,208 decisions/s per GPU. Separate
+development panels, final archive upload and deployment between
+experiments fall outside this clock.
+
+| GPU | Games | Voluntary decisions | Repaired games | Seconds | Games/h | Decisions/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 207,360 | 86,668,196 | 0 | 8,467.09 | 88,164 | 10,236 |
+| B | 207,360 | 85,588,373 | 2 | 8,407.40 | 88,790 | 10,180 |
+
+Measure each combination on 96,768 games after warm-up. Each trimmed
+cell retains 72,576 games. Every repair stays with its assigned arm.
+
+| Board builder and verifier | Games/h | Decisions/s | Trimmed games/h | Repairs |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary, standard | 88,521 | 10,245 | 88,567 | 0 |
+| Cached, standard | 88,603 | 10,220 | 88,450 | 1 |
+| Ordinary, compact | 90,003 | 10,360 | 89,642 | 1 |
+| Cached, compact | 89,872 | 10,364 | 89,717 | 0 |
+
+E1031 pairs the log rate ratios within seven periods and averages
+the two devices at each position. Percent gains with approximate
+95% t intervals and the range after leaving out one period follow.
+
+| Comparison | Games/h change | Leave one out | Decisions/s change | Trimmed games/h change |
+| --- | ---: | ---: | ---: | ---: |
+| Cache under standard | +0.09 [−1.44, +1.65] | −0.40 to +0.37 | −0.25 [−1.72, +1.25] | −0.13 |
+| Cache under compact | −0.17 [−2.34, +2.05] | −0.74 to +0.51 | +0.02 [−1.87, +1.95] | +0.08 |
+| Compact under ordinary | +1.73 [−0.65, +4.17] | +1.17 to +2.21 | +1.18 [−0.57, +2.97] | +1.25 |
+| Compact under cached | +1.47 [−1.01, +4.01] | +0.75 to +2.06 | +1.45 [−1.13, +4.11] | +1.47 |
+| Cache | −0.04 [−1.08, +1.02] | −0.36 to +0.18 | −0.11 [−1.02, +0.80] | −0.03 |
+| Compact | +1.60 [−0.24, +3.48] | +0.99 to +2.02 | +1.32 [−0.35, +3.02] | +1.36 |
+| Interaction | −0.26 [−3.37, +2.95] | −1.08 to +0.66 | +0.27 [−2.60, +3.21] | +0.21 |
+| Both versus original | +1.56 [−0.18, +3.34] | +0.95 to +1.91 | +1.20 [−0.40, +2.83] | +1.33 |
+
+Cache effects were −0.39% and +0.32% on A and B. Compact verification
+gave −0.58% and +3.83% respectively. The combination gave −0.97% and
++4.16%. Keep the ordinary builder. Compact verification is worth a
+replication on different deals with reversed assignments. Keep the
+current reference as the default. Shared CPU load, clock drift and
+deterministic order limit inference. This comparison measures speed
+only. Both factors varied within each learner's trajectory.
+
+- Verified report SHA-256 `144c3f735f5cbdf1fa975965cdfe4086cf173e25e7b677698e9bcc8d9567f01f`
+- A SHA-256 `342459ab3cf330e2b154bae0eac73f073b414cd54619f7f66cb2fab0b5e57572`
+- B SHA-256 `6aa3d8f03865383e9981c77f17bfb17863b8e883d6382ae47d1bd49b3a99a25e`
+
+#### Where the two clocks differ
+
+Across all 4,234 and 4,204 samples respectively, A averaged 66.69%
+GPU activity and B averaged 62.43%. These are point samples of the
+device's busy percentage. There were 25 and 49 zero readings.
+After warm-up, calculate each phase on nonoverlapping wall intervals.
+The play row includes rollout while other tasks can be active, with
+no concurrent PPO and excluding uncertain periods.
+
+| Device and phase | Seconds | Wall share | Activity | Samples |
+| --- | ---: | ---: | ---: | ---: |
+| A play | 2,970.06 | 37.90% | 35.19% | 1,498 |
+| A PPO and play | 4,811.73 | 61.41% | 87.19% | 2,394 |
+| B play | 3,137.07 | 40.33% | 28.81% | 1,569 |
+| B PPO and play | 4,504.31 | 57.91% | 87.02% | 2,249 |
+
+On B the standard and compact verifiers occupied 3,961.0 and
+3,817.5 seconds for equal game counts. Play without concurrent PPO
+fell by 136.05 s, from 1,636.56 to 1,500.51. On A those intervals
+grew by 22.20 s. This locates the difference. It does not establish
+that verification alone caused it. The cache reduced builder worker
+CPU time from 578.76 to 485.86 seconds on A and 779.18 to 670.61
+on B. Most of this work overlaps other activity. Waiting to join the
+builder fell by only 3.64 s and 3.24 s respectively.
+
+The shared host used about 21.78 CPU cores during training against
+a 30.72-core quota. At fixed work per game, two 100k games/h learners
+would need about 24.7 cores on average. Bursts and synchronization
+can still prevent reaching this rate. Replay the E876 scheduling model
+with other costs held fixed. Even a zero-duration learner gives
+89,223 and 93,718 games/h. On the E1070 cached-builder intervals the
+E973 stage_frontier model needs 18% and 19% shorter primary
+actor time across full and trimmed estimates to reach the target.
+Reducing inference alone would require 41% and 45%. Treat these
+figures as scheduling sensitivities. Prioritize the path from simulator
+output to the next action, including host reads and GPU dispatch.
+Keep both passes and the independent referee.
+
+- Monitor SHA-256 `bdac35bb3a9e73955fac3eb93106f78851d1643eb877dfbe850595bd4bd3fa28`
+- Sorted compact JSON activity report with trailing LF, SHA-256
+  `dab62b6d8527f0752dac5add75ce456cd61b4c3d99de199acc690b5eb0171f55`
+
+### E1073. Verify the handoff and measure checkpoint retention
+
+All 42 E1027 publications completed. The online controller reported
+952 superseded worker weights removed across the two jobs, totaling
+29,792,961,856 logical bytes over the run. This includes weights
+created during the run and does not measure free space at the end.
+
+E1047 obtained the exclusive claim on the same two devices. Its
+space check retired 74 unscored E1010 intermediates per device.
+Check the completed record against the reviewed intent, accounting
+for 2,415,380,784 and 2,415,649,712 bytes. Retain the scored weights,
+initial weights, recovery inputs, experiments and reports. Total
+4,831,030,496 bytes. Completion record SHA-256
+`19ad2988b74913cdef4805d7de2b4059c355160295dea9e090e738a4f336fdb7`.
+
+Deploy the shared 147,622,943-byte package with a 4,601,056-byte
+delta. Both lanes started with zero restored markers. From the last
+E1027 terminal publication to the first E1047 launch took about 344 s.
+This gap is outside the E1072 training clocks. The completed terminal
+verification, successor review, disk preparation, staging and startup
+all cost rental time.
+
+After deployment, use E1069 to preview and separately reverify the
+four E1027 terminal objects and eight obsolete objects. Retire only
+generations 19 and 20 from each job. Confirm absence of all eight,
+then recheck both generation 21 pairs. The reduction was 1,173,258,400
+bytes, bringing the E1068 and E1073 R2 total to 3,325,991,071 bytes.
+The private reviewed inventory and completion records are
+r2-cache-e1069.json and r2-cache-e1069.done.json.
+
+- Review SHA-256 `b6df886defaba5fa2df1f54a6528b0a39646925a235984a720fea3bf49928e97`
+- Completion SHA-256 `94d8963973f1b81d0c5630fff99ed49ea36cd268d79046ce8368648f4f7d3df9`
+
+Verify the first E1047 generation per GPU against the local SHA-256,
+journal slot, published marker, R2 size and ETag. The 63,569,544 and
+63,573,943 byte archives each contain one completed update. E1056
+has the reviewed predecessor and remains unclaimed. E1027 endpoint
+development scoring started separately on the CPU operator.
