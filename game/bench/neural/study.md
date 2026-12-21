@@ -46923,3 +46923,107 @@ changes in learning over tuning another move-selection rule on
 these same histories.
 
 - E1231 report SHA-256 `cfb64b182c219f75eadcb8b8eed085287262a8f850c8fedc5ebe80652016c0af`
+
+### E1232. Learn a shared preference across two Runner turns
+
+E1127 held a random direction fixed. E1231 changed which checkpoint
+played out the turn. Here **train a direction** that makes some
+sequences more likely without changing the initial distribution.
+Freeze the four Scratch learners at the start of Sustain and use
+only the 1,720 ordinary training trajectories from E1168. No Hard
+games, demonstrations, search, private labels or development
+outcomes enter this training step. The base network keeps its
+recurrent memory and sees the two registrations as usual.
+
+At each Runner main menu with multiple legal actions take the
+192-dimensional features before the final linear move readout.
+Subtract the menu mean weighted by clean policy probabilities p.
+Divide each centered vector by the square root of its mean square
+plus .001. Project these features onto one learned 192-vector and
+apply .45 tanh. Center the resulting scalars again using p to
+obtain d. A fair hidden sign s selects p(a)(1 + s d(a)). These
+two distributions average to p. Neither can suppress a legal
+move with positive probability.
+
+Hold the sign fixed over rounds 1–2, 3–4 and so on. Marginalize
+it exactly. At a decision the conditional probability is
+p(a)(1 + m d(a)), where m is tanh of the sum of atanh d over
+**previous** selected moves in this window. This sum is half the
+log odds of the sign. Given the observed actions and game history,
+chance and opponents have no other dependence on the sign. It
+never uses any future information. A new fair sign on each choice
+is exactly the unmodified policy. Reactions and forced decisions
+still enter ordinary memory. The extra state persists across
+16-row training cuts and resets for each game and pair of turns.
+This can represent compatible actions through their joint
+probability. It cannot enumerate or value every possible plan.
+
+**Learning.** Extract menu features and the audit-matched behavior
+draws with `plan_features.py SLOT` for slots 0–3. Retain the exact
+integer probability mass of each partition of the 24-bit uniform
+under the CPU reconstruction. Use the bin of the actual draw for
+the tilt. GPU rounding sometimes chose a different action in the
+original game. This fits a shift of draw probabilities on those
+histories. It does not claim exact recovery of BF16 behavior logits.
+
+Train only on deal positions with index modulo three nonzero, shared
+across all four policies. Hold the other indices for a diagnostic.
+Initialize from seed 1232 with independent normal coordinates of
+variance 1/192. Use 16 full-batch Adam updates at .015, ordinary .8
+Runner advantages, conditional likelihood ratios clipped in the PPO
+objective at .8 and 1.2, and no selection by the held-out score.
+Propagate gradients through the full prefix in each window.
+This is a frozen-data surrogate. Only real games test win effects.
+
+**Playing test.** Use ordinary fresh development shuffles on both
+grids, the four corresponding Runner parents, 144 registrations and
+Medium, Guarded and Hard. Compare the unmodified parent, two turns
+with the untrained direction, one turn with the trained direction,
+and two turns with the trained direction. Temperature .6 for the
+parent in every arm. Use common draw streams and full games without
+root selection. No forecasts or training on those games. Primary
+comparison is trained two turns minus unmodified, across all rivals.
+Check the other two contrasts, individual opponents and training
+histories separately. Cluster 10,000 paired bootstrap draws by
+registration, including the crossed-family check. No deployment
+decision based on a single positive screen.
+
+#### Replay and fitted policy
+
+Replayed 430 games per archived parent through each seat's masked
+inputs. The original five Torch threads reproduced every E1168
+statistic exactly. A three-thread attempt failed that check and was
+excluded. The old model had no separate Runner projection. Verify
+the last linear readout against each captured menu before retaining
+half-precision move features. No base policy weights are updated.
+
+The four archives covered 101,816 Runner main decisions across 13,961
+two-round windows. The fitted 192 parameters used 68,420 choices in
+9,320 windows from 286 registration indices. Check on 33,396 choices
+in 4,641 windows from the remaining 144 indices. Individual decks
+can recur. This is a test on held pairs.
+
+| Mean clipped objective × 1,000,000 | Initial | Fitted |
+|---|---:|---:|
+| Fit choices | −47.11 | +65.55 |
+| Held choices | −49.06 | −49.14 |
+| Held, substitute earlier executed actions | −53.41 | −53.26 |
+| Held, substitute all executed actions | −57.47 | −52.97 |
+
+The objective is the clipped improvement term, with the clean
+contribution subtracted. On the held pairs mean total variation
+from the clean policy fell from 2.03% to 1.60%. Mean KL from the
+conditional policy to the clean distribution fell from .00281 to
+.00212. The training improvement did not carry across pairs.
+
+Run `plan_fit.py .neural` followed by `plan_sensitivity.py .neural`
+on single-threaded CPU Torch, with CUDA hidden throughout. The CPU
+bins differed from the logged GPU moves at 1,330 choices in 1,272
+windows. A previous mismatch in the same window affected 4,502
+subsequent histories. Replacing earlier bins with earlier executed
+actions changed the fitted probabilities by 0.073% mean total
+variation on the held sample. The live test always commits the
+executed move. No replay score is a win estimate.
+
+- Fit record SHA-256 `4d60900f28226866cdfe9e6109bc588b0eb16a1dc30e1d03a5795c43e8b8a801`
+- E1168 evidence `7c1317f67ef11e0c454ffd1d7db3cd2d03116ea4d4e41a44239f8f3e7aaf1ad4`

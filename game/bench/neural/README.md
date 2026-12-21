@@ -597,6 +597,12 @@ improvement and checks for regressions against other opponents.
   opening change with one and two rounds of later-policy play.
   The estimated two-round interaction was +0.04 points across
   864 games, with a 95% interval of −0.75 to +0.83.
+- E1232 learns a two-turn preference on archived Scratch play.
+  Its first decision has the unmodified actor distribution. Later
+  choices depend on the actual earlier sequence in that window.
+  Use `plan_features.py`, `plan_fit.py` and `plan_sensitivity.py`
+  to replay and fit the training data. `plan_field.py` evaluates
+  real games. `plan_field_score.py` checks the paired results.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
