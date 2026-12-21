@@ -248,6 +248,14 @@ pub(crate) fn end(g: &mut Game, w: &mut Window) -> Result<(), &'static str> {
             w.push(Source::corp_score(g, slot)?, "turnEnd", resolve_end);
         }
     }
+    // Delayed abilities follow the live sources in activation order.
+    for (index, effect) in g.identity.agendas.lab_end.iter().enumerate() {
+        w.push(
+            Source::delayed_derez(effect.id, index),
+            "turnEnd",
+            resolve_end,
+        );
+    }
     Ok(())
 }
 

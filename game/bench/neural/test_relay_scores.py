@@ -14,9 +14,18 @@ PIN = history.PINS['relay.verified.json'][2]
 
 class RelayScores(unittest.TestCase):
     def test_reject_unknown_report_before_reading_scores(self):
-        with patch.object(history, '_relay_files') as outcomes, self.assertRaisesRegex(ValueError, 'Unknown'):
+        with patch.object(history, '_outcome_files') as outcomes, self.assertRaisesRegex(ValueError, 'Unknown'):
             history.relay_scores('0'*64)
         outcomes.assert_not_called()
+
+    def test_outcome_digests_are_course_specific_and_bound_to_the_report(self):
+        for name in ('stride', 'credit', 'cache'):
+            field = history.panels.study(**{name: True})
+            with self.subTest(name=name), patch.object(history, '_outcome_files') as outcomes:
+                with self.assertRaisesRegex(ValueError, 'Unknown terminal scores'):
+                    history.scores_only(field, PIN)
+                outcomes.assert_not_called()
+        self.assertEqual(len(set(history.OUTCOMES.values()) | {history.RELAY_OUTCOMES}), 4)
 
     def test_compare_only_shared_results_but_require_the_entire_grid(self):
         games = [SimpleNamespace(families=divmod(i, 12), identities=('x', 'y'), lists=(i, i),

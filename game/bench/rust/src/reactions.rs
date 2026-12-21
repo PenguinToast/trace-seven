@@ -149,6 +149,7 @@ enum Origin {
     Retained,
     Persistent(usize),
     CorpScore(usize),
+    DelayedDerez(usize),
     RunnerScore(usize),
     // Intrinsics matched outside the active board follow a returned card.
     RetainedScore(usize),
@@ -239,6 +240,13 @@ impl Source {
         Self {
             id,
             origin: Origin::Lockdown,
+        }
+    }
+
+    pub(crate) fn delayed_derez(id: CardId, index: usize) -> Self {
+        Self {
+            id,
+            origin: Origin::DelayedDerez(index),
         }
     }
 
@@ -353,6 +361,24 @@ impl Source {
                     return None;
                 }
                 a.corp_score = Some(i);
+            }
+            Origin::DelayedDerez(index) => {
+                use crate::corp::agendas::AgendaPath;
+                let effect = g.identity.agendas.lab_end.get(index)?;
+                match effect.path {
+                    AgendaPath::Score(i) => {
+                        if g.scored[0].get(i) != Some(&self.id) {
+                            return None;
+                        }
+                        a.corp_score = Some(i);
+                    }
+                    AgendaPath::Other(i) => {
+                        if crate::run::other_cards(g, Side::Corp).nth(i) != Some(self.id) {
+                            return None;
+                        }
+                        a.corp_other = Some(i);
+                    }
+                }
             }
             Origin::Event => {
                 if g.resolving != Some(self.id) {
@@ -1537,6 +1563,16 @@ pub(crate) fn running_corp_score(g: &Game) -> Option<CardId> {
     g.scored[0].get(running_corp_score_slot(g)?).copied()
 }
 
+pub(crate) fn delayed_derez(g: &Game) -> Option<crate::corp::agendas::DelayedDerez> {
+    let FrameState::Resolving(s) = g.reactions.0.last()?.state else {
+        return None;
+    };
+    let Origin::DelayedDerez(index) = s.origin else {
+        return None;
+    };
+    g.identity.agendas.lab_end.get(index).copied()
+}
+
 /// Physical origin of the selected listener, for prompts that focus that
 /// listener itself. Never borrow the origin of an interrupted parent.
 pub(crate) fn running_source(g: &Game) -> Option<crate::tensor::focus::Source> {
@@ -1552,6 +1588,13 @@ pub(crate) fn running_source(g: &Game) -> Option<crate::tensor::focus::Source> {
         Origin::Heap(i) => Some(Focus::Heap(i)),
         Origin::Hq(i) if g.side.is_corp() => Some(Focus::Hq(i)),
         Origin::CorpScore(i) => Some(Focus::Score(i)),
+        Origin::DelayedDerez(index) => {
+            use crate::corp::agendas::AgendaPath;
+            match g.identity.agendas.lab_end.get(index)?.path {
+                AgendaPath::Score(i) => Some(Focus::Score(i)),
+                AgendaPath::Other(i) => Some(Focus::OtherCorp(i)),
+            }
+        }
         Origin::RunnerScore(i) | Origin::RetainedScore(i) => Some(Focus::RunnerScore(i)),
         Origin::Persistent(i) => {
             let grid = g.run.as_ref()?.persistent.get(i)?;

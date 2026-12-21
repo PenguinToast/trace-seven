@@ -19,6 +19,7 @@ pub(crate) enum Source {
     Deck,
     RunnerRemoved,
     Removed,
+    OtherCorp(usize),
     PendingProgram,
     Held,
     Site(Site),
@@ -159,6 +160,7 @@ impl Encoder {
                 zone_slot(11, action.corp_other?)?
             }
             Source::Score(i) => zone_slot(9, i)?,
+            Source::OtherCorp(i) => zone_slot(11, i)?,
             Source::RunnerScore(i) => zone_slot(10, i)?,
             Source::Access => self.access_face(g, &self.board)?,
             Source::PendingProgram if g.side == Side::Runner => {

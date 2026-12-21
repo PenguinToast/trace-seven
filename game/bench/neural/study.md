@@ -42232,3 +42232,196 @@ plan reproduced all 1,181 files and its registered package digest.
 
 - A SHA-256 `3360bdc356136977b53538208a87e48b3dc844359f838ce43376b1e8ea999653`
 - B SHA-256 `0f4f16e53abbb1ad497ad2fa8492b83ce8b7608b0502efaa3aecbd30d4bed8d5`
+
+### E1125. Carry delayed reactions through a change of zone
+
+Modern Lightning Laboratory now registers the accepted run-start
+effect in activation order. After matching live cards at turn end,
+the trigger machinery uses the recorded server and the public source
+location, even if the agenda was forfeited. Track which physical card
+moved rather than resolving by title. The frozen engine retains its
+old ordering and score-area requirement.
+
+In the TypeScript ruling fixture, score copies 0 and 1. Spend 1 on
+R&D and 0 on HQ. Compare keeping both with forfeiting 0 to rez
+Plutus. In v8 the initial order is 1, 0 in both cases and choosing
+HQ first affects HQ then R&D. In v6 both live agendas give order
+0, 1. After forfeiture only R&D is affected. Rust agrees. Check
+the exact removed copy with a duplicate, an earlier Runner card and
+a later removal. This is a two-source check in the 613-print pool.
+
+Run the listener-audit subset (59 passed) and cargo test --locked
+--offline (1,272 passed). Replay E1112 against the E1121 wire hashes
+and E1123 against both pinned main receipts using the new release
+build. The unchanged 864 frozen games cover 750,994 steps. All 864
+modern replays match the independent digests across 741,912 steps.
+These are regression games reused from earlier comparisons. No live
+worker, training trajectory or production rule changed. Remove both
+temporary Cargo targets after checking the binaries and byte counts.
+
+### E1126. Price the uncaptured PPO batches before adding a graph
+
+Run `ppo_frontier.py E1100_ATTEMPT`. Check the same [0,222) marker
+hashes after each archive rotation. Measure updates [4,222) on each
+GPU. Each update uses 432 accepted games and two PPO passes. There
+are three captures per update throughout, with three warm-up
+backwards per capture. Host setup includes synchronization. Treat
+it as time inside PPO and measure any saving separately.
+
+| Measured | A | B |
+| --- | ---: | ---: |
+| PPO seconds per update | 10.793 | 10.376 |
+| Host capture seconds per update | 0.572 | 0.616 |
+| Full eager batches | 12,503 | 11,790 |
+| Distinct full eager shapes | 12,442 | 11,739 |
+| Captured fraction | 85.39% | 86.23% |
+| Live fraction of padded readout | 23.26% | 23.37% |
+
+Fit a single additional graph on A using the E629 historical
+contrast of 12.848 ms per converted call and a padding cost proxy.
+Freeze 240 pieces, 112 options, 320 links and 32 actions. On B
+this would cover another 5,440 calls and reach 92.36% coverage.
+It adds 2.51% readout slots, 1.25% grouped forward multiply-adds
+and one 48 MiB BF16 hidden activation before other graph costs.
+Break-even is 11.46 and 13.09 ms per conversion. The scenario saves
+0.038 s per update on A and costs 0.006 s on B. Halving the assumed
+benefit costs 0.139 and 0.166 s. Skip a standalone fourth graph.
+
+A different option is to reuse the three existing graphs. Size the
+source tables from A's first 32 warm updates only. The exact maxima
+use 277.88 MiB per learner and overflow four A updates. Adding 10%
+per dimension fits all 436 measured updates at 305.67 MiB per lane
+or 611.34 MiB per GPU with two learners. Mean live tables occupy
+251.31 and 250.81 MiB per lane. This excludes allocator slack,
+staging copies, graph-private pools and temporary activations.
+
+### E1127. Can matched per-choice exploration carry across turns?
+
+Use [Plappert et al., Parameter Space Noise for Exploration](https://arxiv.org/abs/1706.01905)
+as motivation for game-long randomness. Here the policy stays frozen.
+At a voluntary Runner choice take the hidden vector immediately
+before the last linear action score. Project onto one of eight
+orthonormal directions drawn independently of the policies and
+deals. Let u be this projection minus its legal minimum, divided
+by max(legal range, 0.0001). For clean probability p, sample with
+q = p (1 + 0.45 sign (u - E_p u)). Both signs preserve support
+and average to p on any fixed menu. A fresh sign at each choice
+preserves the conditional distribution. Persistent preferences
+can change which states are reached.
+
+Run `direction_trial.py JOB .neural/direction-e1127` with CUDA hidden
+for each E1112 lane-zero Scratch policy. Play ordinary, redraw and
+persistent arms in opposite orders across jobs. Share categorical
+draw streams and the first direction between perturbed arms. Each
+arm uses the same disjoint 48 Standard and 48 Open list pairs per
+job with fresh deal streams. Run the independent TS check on every
+game. Score with `direction_results.py DIRECTORY A_SHA B_SHA`.
+The 576 games cover 472,416 steps. No training, teachers, tactical
+rewards, development opponents or confirmation deals enter.
+
+For the first 40 voluntary main decisions outside runs, subtract
+the clean policy's mass on each action kind from the indicator
+of the chosen kind. Sum residual dot products over unordered pairs
+from distinct turns. Include short games without dividing by their
+realized length. Under fresh independent signs the expected residual
+is zero conditional on the past. Bootstrap 12,000 times by list pair
+within format, retaining both jobs. The screen requires positive
+effects in both jobs and positive lower 95% bounds against both
+controls, at least 90% of the larger control mean on distinct kinds
+and titles, and KL between 0.002 and 0.03 for both perturbed policies.
+
+| Arm | Alignment | Main choices | Kinds | Titles played | Steps | KL/choice | TV/choice | Runner wins /192 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Clean | −0.002 | 36.66 | 4.76 | 8.56 | 835 | 0 | 0 | 92 |
+| Redraw | 0.037 | 36.73 | 4.71 | 8.54 | 837 | 0.00341 | 0.01831 | 87 |
+| Persistent | 0.910 | 36.51 | 4.81 | 8.26 | 789 | 0.00328 | 0.01778 | 101 |
+
+Persistent minus redraw is +0.873 [−0.402, +2.128], with +1.976
+and −0.230 by job. Persistent minus clean is +0.912 [−0.142,
++1.969], with +1.424 and +0.400 by job. Leaving any single pair
+out keeps the pooled means positive. Title counts span the full
+game and can vary with game length. All three arms saw similar
+numbers of main choices. Breadth and KL passed. Coherence failed.
+The exploratory win differences were +7.29 pp [+0.52, +14.06]
+against redraw and +4.69 pp [−2.60, +11.98] against clean, each
+against the same self-play Corp. Keep this out of training. The
+screen concerns repeated choices. It cannot establish planning,
+general strength or faster learning.
+
+- A SHA-256 `24aa973f9815058366314c5bcc6f0c174a4761a2a3862dc4babd21490aab0674`
+- B SHA-256 `c83a32a04f6ab033618f89fabef99cf0226daa26c2a265bcb90c577ad0132a88`
+- Report SHA-256 `e0273719d9ade7020a2791b060376eb44b0c8f413618dfec3bad8ff809e0c078`
+
+### E1128. Refresh grouped PPO inputs at fixed addresses
+
+`ppo_slots.py` prototypes E1126's larger input bounds. Each learner
+owns one set of fifteen variable source tensors and constant axes.
+Copy independently staged tables before each update. Do not retain
+a host sequence, activation or previous target. For overflow route
+the entire update to the original plan. Use the live table's menu
+width for eligibility and keep the original eager tail.
+
+A graph captures the terminal comparison in Resident._gather as a
+constant. A variable-length view changes that comparison silently.
+Remap each seat's last next-state index to the fixed final row and
+copy the current terminal sentinel. The actual reader still sees
+the same next state and the same validity mask, including partial
+histories. Test all three shapes with 64 IDs, growing and shrinking
+tables, no partial writes on overflow and two block orders.
+Using E807 native staging on CPU, two successive synthetic updates
+with two passes each matched every FP32 metric, model tensor and
+AdamW state exactly. This validates the input layer only.
+
+Before using CUDA replay, keep the parameters, buffers, gradients,
+indices, IDs and captured objective stable per learner. Restore each
+graph's own gradients after eager calls and zeroing. Count newly
+captured and reused graphs separately. Require exact two-pass state
+comparisons on real updates, concurrent peak memory and end-to-end
+timing including copies. E1100 and E1115 retain fresh capture.
+
+### E1129. Retain Stride scores and three regressions without the training state
+
+Run `course_trend.py E1027_END_SHA --scores-only` with CUDA hidden.
+First establish the trend using E859's game logs and physical
+verification of E900, E991 and E1027. Then reconstruct from four
+pinned training reports, four terminal development reports and
+192 raw result files. Check the jobs, registration and identity
+order, control grid, rival, checkpoint IDs, policy continuity and
+growth estimates. The default archive reader never substitutes scores
+when physical models are missing. The score reader is for historical
+analysis only. It grants no training admission or restore authority.
+
+For E971 and E979 retain the exact archived prefixes, repaired paths,
+registered pairs in original card order, deal indices, seeds and
+receipt identities with `repair_replay.py ATTEMPT --export-fixtures NEW_DIR`
+before retirement. In fixture mode reconstruct just the relevant
+deal inside the original workload shape. Reject any changed byte.
+From operator game/ use `repair_replay.py --fixtures .neural/repair-e1129
+--exe .neural/actor-e1054.exe --sha256 ACTOR_SHA --bun BUN`. Verify
+both TS oracle modes, three prefixes, three accepted games and all
+five memory continuations. The 9,214-byte fixture reproduces all
+11 traces, 9,670 overlapping steps and 3,350 samples. It also works
+with model, archive and original experiment access denied.
+
+E1081 previously retired the two R2 copies. Under the attempt,
+publication and field locks verify the final two local archives,
+46 journal entries and nine protected files including active Sweep
+and queued Age inputs. Match paths, single links, identities, sizes,
+modification times and SHA-256 before removing only stride-a.tar.gz
+and stride-b.tar.gz. Retire 589,817,206 local bytes. Recheck both
+absences and all nine retained files. After retirement repeat the
+score reconstruction and the eleven traces. Both reports still
+match their original hashes. Verify the same 1,181 Age files and
+launch. Keep Placement until the Sweep handoff is complete.
+
+Direct E900 restoration, arbitrary E900 training replays and rebuilding
+the E991 parents from those archives now require regeneration. The
+already sealed E991 package remains. The four-course analysis uses
+the same development games as E1077.
+
+- E1054 actor SHA-256 `1aa65ed990c7126c707e2cdb174a8303e4ec1f2750ba43155943eb7aade80980`
+- Fixture SHA-256 `6853141e8589f9c5c579b97347d1c356ff7d71873bd5dcf5daf4a184f89550e4`
+- Canonical traces SHA-256 `3dbedfdc158f05d42b55dbd989bfe50708681420cc4fabc8b669bbcdb3ee98e8`
+- Sorted trend JSON with final newline SHA-256 `5ffa9a25cd0d7d556828810ac787efecd809359227c5cd32222ef69c9dbd0ad9`
+- Inventory SHA-256 `5beea24c1d00a892a95c7fd54dc23edb17ed28f7e8700c9a48ceef69693e24e0`
+- Completion SHA-256 `335220f721aa3d8b5b28fbdf80699ca29111412edb78ff96870c8384c74e9242`

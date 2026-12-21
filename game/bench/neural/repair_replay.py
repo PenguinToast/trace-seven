@@ -4,6 +4,11 @@ From the operator game/ run python -IB PATH/repair_replay.py ATTEMPT
 --exe ACTOR --sha256 PIN --bun BUN. Uses this checkout's TS oracle and keeps
 the expanded tapes in memory. Add --terminal for the last recovery and its
 five continuations. Prefixes are diagnostics, never training inputs.
+
+E1129: add --export-fixtures NEW_DIR to authenticate both terminal archives,
+run all three cases and save just their registered pairs and decisions.
+Replace ATTEMPT with --fixtures DIR to repeat that check without archives.
+Neither mode can certify an update or reconstruct the original workload.
 """
 import argparse
 import json
@@ -101,6 +106,61 @@ def verify(command, tape, steps, complete):
     return dict(sha256=digest(tape), steps=steps, samples=out['checkedSamples'], complete=complete)
 
 
+# The input pin binds both archive hashes, the original marker IDs and the
+# exact repaired and rejected choices. The output pin is the canonical
+# repairs object from E979, excluding the actor binary being tested.
+FIXTURES = '6853141e8589f9c5c579b97347d1c356ff7d71873bd5dcf5daf4a184f89550e4'
+REPAIR_PROOF = '3dbedfdc158f05d42b55dbd989bfe50708681420cc4fabc8b669bbcdb3ee98e8'
+
+
+def archived_cases(attempt, terminal):
+    jobs, course, scripts = stride._inputs(attempt)
+    cases = {}
+    for job in jobs:
+        name = job['name']
+        files, window, archive = actor.published_window.read(attempt, job)
+        stride._review(files, window, job, course, scripts)
+        cases[name] = archive, load(name, files, window, CASES[name])
+        if terminal and name == 'stride-a':
+            cases['memory'] = archive, load(name, files, window, MEMORY)
+        del files
+    return cases
+
+
+def encode_fixtures(cases):
+    rows = {}
+    for key, (archive, case) in cases.items():
+        spec = MEMORY if key == 'memory' else CASES[key]
+        work = case['work'].copy()
+        pair = work.pop('pairs')[case['deal']]
+        rows[key] = dict(archive=archive, stem=spec[0], marker=spec[-1], pair=pair, case=dict(case, work=work))
+    # Registration key order is significant to the game. Never sort it.
+    return (json.dumps(rows, separators=(',', ':'), allow_nan=False)+'\n').encode()
+
+
+def decode_fixtures(data):
+    require(digest(data) == FIXTURES, 'Changed E900 repair fixtures')
+    cases = {}
+    for key, row in json.loads(data).items():
+        spec = MEMORY if key == 'memory' else CASES[key]
+        case = row['case']
+        require((row['stem'], case['deal'], case['steps'], row['marker']) ==
+                (spec[0], spec[1], spec[3], spec[-1]), 'Changed E900 repair identity')
+        # The oracle uses only this deal. Preserve its RNG index while
+        # satisfying replay's one-pair-per-game workload shape.
+        work = case['work']
+        work['pairs'] = [row['pair']] * work['games']
+        cases[key] = row['archive'], case
+    return cases
+
+
+def read_fixtures(folder):
+    path = folder/'repairs.json'
+    require(path.is_file() and not path.is_symlink() and path.stat().st_size < 16384,
+            'Expected a small E900 repair fixture')
+    return decode_fixtures(path.read_bytes())
+
+
 def main(args):
     exe = args.exe.resolve(strict=True)
     actor.pinned(exe, args.sha256)
@@ -109,39 +169,52 @@ def main(args):
         command = ['wsl.exe', '--distribution', 'Ubuntu-24.04', '--exec', '/usr/bin/nice', '-n', '19',
                    '/usr/bin/taskset', '-c', args.cpus, '/usr/bin/env', 'CUDA_VISIBLE_DEVICES=-1',
                    '/mnt/'+exe.drive[0].lower()+exe.as_posix()[2:]]
-    jobs, course, scripts = stride._inputs(args.attempt)
+    terminal = args.terminal or bool(args.fixtures or args.export_fixtures)
+    if args.fixtures:
+        cases = read_fixtures(args.fixtures)
+    else:
+        cases = archived_cases(args.attempt, terminal)
+        if args.export_fixtures:
+            data = encode_fixtures(cases)
+            cases = decode_fixtures(data)
     reports = {}
-    for job in jobs:
-        name = job['name']
-        files, window, archive = actor.published_window.read(args.attempt, job)
-        stride._review(files, window, job, course, scripts)
-        cases = {name: CASES[name]}
-        if args.terminal and name == 'stride-a':
-            cases['memory'] = MEMORY
-        for key, spec in cases.items():
-            case = load(name, files, window, spec)
-            raw = subprocess.check_output([args.bun.resolve(strict=True), '--no-env-file', '--no-install',
-                                           '--eval', ORACLE], cwd=ROOT, input=json.dumps(case).encode())
-            prefix, game, *branches = (json.loads(line).encode() for line in raw.splitlines())
-            expected = BRANCHES if key == 'memory' else ()
-            require(tuple(map(digest, branches)) == expected, 'Changed TS memory choices or continuations')
-            record = reports[key] = dict(archive=archive, deal=case['deal'],
-                                         prefix=verify(command, prefix, case['steps'], False),
-                                         accepted=verify(command, game, case['checked']['steps'], True))
-            if branches:
-                record['paths'] = [verify(command, tape, 1004, False) for tape in branches]
-        del files
-    require(reports.keys() == (CASES.keys() | ({'memory'} if args.terminal else set())), 'Missing repair')
+    for key, (archive, case) in cases.items():
+        raw = subprocess.check_output([args.bun.resolve(strict=True), '--no-env-file', '--no-install',
+                                       '--eval', ORACLE], cwd=ROOT, input=json.dumps(case).encode())
+        prefix, game, *branches = (json.loads(line).encode() for line in raw.splitlines())
+        expected = BRANCHES if key == 'memory' else ()
+        require(tuple(map(digest, branches)) == expected, 'Changed TS memory choices or continuations')
+        record = reports[key] = dict(archive=archive, deal=case['deal'],
+                                     prefix=verify(command, prefix, case['steps'], False),
+                                     accepted=verify(command, game, case['checked']['steps'], True))
+        if branches:
+            record['paths'] = [verify(command, tape, 1004, False) for tape in branches]
+    require(reports.keys() == (CASES.keys() | ({'memory'} if terminal else set())), 'Missing repair')
+    if args.fixtures or args.export_fixtures:
+        proof = json.dumps(reports, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
+        require(digest(proof) == REPAIR_PROOF, 'Different E979 traces or verifier counts')
     actor.pinned(exe, args.sha256)
+    if args.export_fixtures:
+        folder = args.export_fixtures
+        folder.mkdir(mode=0o700)
+        with (folder/'repairs.json').open('xb') as out:
+            out.write(data)
+        require(read_fixtures(folder) == cases, 'Repair fixture readback failed')
     print(json.dumps(dict(actor=args.sha256, repairs=reports)))
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('attempt', type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument('attempt', type=Path, nargs='?')
+    source.add_argument('--fixtures', type=Path, metavar='DIR')
+    parser.add_argument('--export-fixtures', type=Path, metavar='NEW_DIR')
     parser.add_argument('--terminal', action='store_true')
     parser.add_argument('--exe', type=Path, required=True)
     parser.add_argument('--sha256', required=True)
     parser.add_argument('--bun', type=Path, required=True)
     parser.add_argument('--cpus', default='4-15', help='WSL taskset CPU list')
-    main(parser.parse_args())
+    args = parser.parse_args()
+    if args.fixtures and args.export_fixtures:
+        parser.error('--export-fixtures requires the original attempt')
+    main(args)

@@ -631,6 +631,7 @@ impl Game {
     }
 
     pub(crate) fn finish_turn(&mut self) {
+        self.identity.agendas.lab_end.clear();
         crate::identity::turn_end(self);
         self.start(self.active.other());
     }

@@ -11,6 +11,25 @@ import repair_replay as replay
 
 
 class RepairReplay(unittest.TestCase):
+    def test_compact_fixture_keeps_registration_order_and_deal_index(self):
+        cases = {}
+        for key, spec in {**replay.CASES, 'memory': replay.MEMORY}.items():
+            _, deal, _, steps, _ = spec
+            work = dict(games=432, seed=key, pairs=[None]*432)
+            work['pairs'][deal] = [{'cards': {'z': 2, 'a': 1}}, {'cards': {'q': 3}}]
+            cases[key] = ('a'*64, dict(deal=deal, steps=steps, work=work))
+        raw = replay.encode_fixtures(cases)
+        with patch.object(replay, 'FIXTURES', replay.digest(raw)):
+            restored = replay.decode_fixtures(raw)
+            self.assertEqual(replay.encode_fixtures(restored), raw)
+            for name, (_, case) in restored.items():
+                self.assertEqual(case['deal'], cases[name][1]['deal'])
+                pairs = case['work']['pairs']
+                self.assertEqual(len(pairs), 432)
+                self.assertEqual(list(pairs[case['deal']][0]['cards']), ['z', 'a'])
+            with self.assertRaisesRegex(ValueError, 'Changed E900 repair'):
+                replay.decode_fixtures(raw.replace(b'"z":2', b'"z":3'))
+
     def verify(self, complete=False, **changes):
         # E1033 returns status 1 for every truncated path, even a clean one.
         report = dict(passed=complete, complete=int(complete), truncated=int(not complete),

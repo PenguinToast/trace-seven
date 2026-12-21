@@ -8,9 +8,25 @@ pub(crate) mod order;
 pub(crate) mod research;
 pub(super) mod search;
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum AgendaPath {
+    Score(usize),
+    Other(usize),
+}
+
+// Modern delayed rezzes are independent occurrences. Their indices stay
+// stable while turn-end choices or child reactions suspend the window.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DelayedDerez {
+    pub(crate) id: CardId,
+    pub(crate) path: AgendaPath,
+    pub(crate) server: &'static str,
+}
+
 #[derive(Debug, Default, Clone)]
 pub(crate) struct State {
     pub(crate) lab: Vec<(usize, Option<&'static str>)>,
+    pub(crate) lab_end: Vec<DelayedDerez>,
     // Physical score slots. None is matched but still waiting in the
     // current pass window, Some(serial) has resolved this turn.
     // Only the per-copy turn limit lives here. The reaction stack owns
@@ -402,6 +418,24 @@ pub(crate) fn removed(g: &mut Game, side: Side, i: usize) {
             *slot -= usize::from(*slot > i);
             true
         });
+        for effect in &mut g.identity.agendas.lab_end {
+            if let AgendaPath::Score(slot) = effect.path {
+                effect.path = if slot == i {
+                    // Forfeiting a Laboratory to rez Biawak or Plutus
+                    // appends it to the public Corp play area immediately
+                    // after this removal. Later cards may have the same ID.
+                    AgendaPath::Other(
+                        g.servers
+                            .removed
+                            .iter()
+                            .filter(|&&id| card(id).side.is_corp())
+                            .count(),
+                    )
+                } else {
+                    AgendaPath::Score(slot - usize::from(slot > i))
+                };
+            }
+        }
         g.identity.agendas.lab.retain_mut(|(slot, _)| {
             if *slot == i {
                 return false;

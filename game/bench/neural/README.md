@@ -268,9 +268,8 @@ improvement and checks for regressions against other opponents.
 - E1101 retires 2.15 GB of local E834, E844, E849, E851 and E859
   training archives. Keep the reports, scorer and current checkpoints.
   Exact restoration of those historical runs requires regeneration.
-  E1102 reproduces the four-course trend from the E859 reports and
-  development logs with `course_trend.py E1027_END_SHA --relay-scores-only`.
-  The three later courses keep the physical checkpoint checks.
+  E1102 introduced score-only analysis for E859. After the E900
+  retirement use the E1129 option below for the four-course trend.
 - E1103 protects both current placement archives until the E1100
   deployment is verified. E1106 retires duplicate remote E1010 and
   E1047 copies. Restore those pilots from their local archives.
@@ -323,6 +322,20 @@ improvement and checks for regressions against other opponents.
 - E1124 streams both compressed Heads B/C tapes for the optional
   `test_turn_memory.py --archive` regression. Keep the gzip copies
   and the frozen Scratch parent.
+- E1125 follows delayed derez triggers through forfeiture in the
+  current Rust menu. The frozen referee keeps its original behavior.
+- E1126 prices a fourth CUDA graph on actual two-pass PPO shapes
+  with `ppo_frontier.py E1100_ATTEMPT`. Keep three. E1128 tests
+  fixed-address source tables on CPU with `test_ppo_slots.py`.
+  CUDA parity, throughput and peak memory remain open.
+- E1127 runs `direction_trial.py JOB DIRECTORY` and scores paired
+  self-play with `direction_results.py DIRECTORY A_SHA B_SHA`.
+  Persistent action preferences failed the cross-turn screen.
+- E1129 retires both E900 terminal training archives (590 MB).
+  Use `course_trend.py E1027_END_SHA --scores-only` for the
+  four-course analysis. Use `repair_replay.py --fixtures
+  .neural/repair-e1129 --exe EXE --sha256 PIN --bun BUN` for
+  the three retained regressions. E900 can no longer be restored.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

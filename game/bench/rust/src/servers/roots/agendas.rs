@@ -61,7 +61,7 @@ fn targets<'a>(
         })
 }
 
-pub(super) fn end(g: &mut Game, a: Action) -> Result<(), &'static str> {
+fn legacy_derez(g: &mut Game, a: Action) -> Result<&'static str, &'static str> {
     let slot = a
         .corp_score
         .ok_or("Missing Lightning Laboratory score slot")?;
@@ -73,13 +73,23 @@ pub(super) fn end(g: &mut Game, a: Action) -> Result<(), &'static str> {
         .position(|(i, s)| *i == slot && s.is_some())
         .ok_or("Missing Laboratory turn-end match")?;
     let (_, site) = g.identity.agendas.lab.remove(n);
-    let server = site.unwrap();
+    Ok(site.unwrap())
+}
+
+pub(super) fn end(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let server = if g.menu_pool.is_some() {
+        crate::reactions::delayed_derez(g)
+            .ok_or("Missing Laboratory snapshot")?
+            .server
+    } else {
+        legacy_derez(g, a)?
+    };
     if targets(g, server, true, None).next().is_none() {
         return crate::reactions::resume(g);
     }
     ask(
         g,
-        g.scored[0][slot],
+        a.id.ok_or("Missing Laboratory source")?,
         Phase::End,
         Choice::Ice(server, true, None),
     );
@@ -196,14 +206,23 @@ impl Choice {
                     let slot = crate::reactions::running_corp_score_slot(g)
                         .filter(|&i| g.scored[0].get(i) == Some(&p.id))
                         .ok_or("Missing Lightning Laboratory run-start source")?;
-                    let lab = g
-                        .identity
-                        .agendas
+                    let state = &mut g.identity.agendas;
+                    let index = state
                         .lab
-                        .iter_mut()
-                        .find(|(i, s)| *i == slot && s.is_none())
+                        .iter()
+                        .position(|&pair| pair == (slot, None))
                         .ok_or("Missing Laboratory counter")?;
-                    lab.1 = Some(server);
+                    if g.menu_pool.is_some() {
+                        use crate::corp::agendas::{AgendaPath, DelayedDerez};
+                        state.lab.remove(index);
+                        state.lab_end.push(DelayedDerez {
+                            id: p.id,
+                            path: AgendaPath::Score(slot),
+                            server,
+                        });
+                    } else {
+                        state.lab[index].1 = Some(server);
+                    }
                     if targets(g, server, false, None).next().is_some() {
                         ask(g, p.id, p.resume, Self::Ice(server, false, None));
                     }
@@ -1150,6 +1169,105 @@ mod tests {
                 (branch.side, branch.phase),
                 (Side::Runner, Phase::Initiation)
             );
+        }
+    }
+
+    #[test]
+    fn laboratory_turn_end_tracks_activation_order_and_forfeited_sources() {
+        use crate::menu_pool::Pool;
+        use crate::tensor::focus::Source as Focus;
+
+        for pool in [None, Some(Pool::Open)] {
+            let mut g = ready("lightning_laboratory", "palisade", true);
+            g.menu_pool = pool;
+            let lab = g.scored[0][0];
+            g.scored[0].push(lab);
+            g.identity.agendas.lab.extend([(0, None), (1, None)]);
+            g.points[0] = 2 * i16::from(card(lab).points.unwrap());
+            let mut ice = g.servers.sites[0].ice[0].clone();
+            ice.instance = 2;
+            g.servers.sites[1].ice.push(ice);
+
+            // Use the second scored copy first, on a different server.
+            play(&mut g, |a| a.kind == "run" && a.server == Some("rd"));
+            play(&mut g, |a| a.corp_score == Some(1));
+            play(&mut g, |a| a.answer == Some(true));
+            play(&mut g, |a| a.answer == Some(false));
+            g.run = None;
+            g.phase = Phase::Action;
+            play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+            play(&mut g, |a| a.answer == Some(true));
+            g.run = None;
+            g.phase = Phase::End;
+
+            let mut kept = g.clone();
+            kept.turn_end_reactions().unwrap();
+            let mut menu = Vec::new();
+            kept.actions(&mut menu);
+            let order: Vec<_> = menu.iter().map(|a| a.corp_score.unwrap()).collect();
+            assert_eq!(order, if pool.is_some() { [1, 0] } else { [0, 1] });
+            play(&mut kept, |a| a.corp_score == Some(1));
+            play(&mut kept, |a| a.site == Some(("rd", true, 0)));
+            play(&mut kept, |a| a.site == Some(("hq", true, 0)));
+
+            // Removing slot 0 rebases the other physical copy. A second
+            // removed card must not steal the pending agenda's address.
+            g.servers.removed.extend([id("mayfly").unwrap(), lab]);
+            let mut plutus = g.servers.sites[0].ice[0].clone();
+            plutus.instance = 3;
+            plutus.id = id("plutus").unwrap();
+            plutus.rezzed = false;
+            g.servers.sites.push(crate::servers::Server {
+                id: "remote1",
+                root: vec![plutus],
+                ice: vec![],
+            });
+            g.servers.last_remote = 1;
+            g.servers.installed_count = 3;
+            crate::corp::forfeit_for_rez(
+                &mut g,
+                0,
+                crate::corp::AfterForfeit::Plutus(("remote1", false, 0)),
+            )
+            .unwrap();
+            g.servers.removed.push(id("spin_doctor").unwrap());
+            g.turn_end_reactions().unwrap();
+            if pool.is_some() {
+                menu.clear();
+                g.actions(&mut menu);
+                assert_eq!(menu.len(), 2);
+                assert_eq!((menu[0].corp_score, menu[1].corp_other), (Some(0), Some(1)));
+                play(&mut g, |a| a.corp_other == Some(1));
+                menu.clear();
+                g.actions(&mut menu);
+                let mut encoder = crate::tensor::Encoder::default();
+                let mut words = Vec::new();
+                encoder.encode(&g, &[], &menu, None, &mut words);
+                encoder.current_links(&g, &menu, &mut words).unwrap();
+                let board = &words[52..52 + 32 * words[0] as usize];
+                let markers: Vec<_> = board
+                    .chunks_exact(32)
+                    .filter(|row| row[1] == 11)
+                    .map(|row| (row[0], row[15]))
+                    .collect();
+                assert_eq!(
+                    markers,
+                    [
+                        (lab as i16, 0),
+                        (lab as i16, 1),
+                        (id("spin_doctor").unwrap() as i16, 0)
+                    ]
+                );
+                play(&mut g, |a| a.site == Some(("hq", true, 0)));
+            }
+            assert_eq!(
+                g.servers.prompt.unwrap().focus_source(&g),
+                Some(Focus::Score(0))
+            );
+            play(&mut g, |a| a.site == Some(("rd", true, 0)));
+            assert_eq!(g.servers.sites[0].ice[0].rezzed, pool.is_none());
+            assert!(!g.servers.sites[1].ice[0].rezzed);
+            assert!(g.identity.agendas.lab_end.is_empty());
         }
     }
 
