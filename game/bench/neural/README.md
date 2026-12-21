@@ -388,6 +388,11 @@ improvement and checks for regressions against other opponents.
 - E1151 reports 313/576 Corp and 238/576 Runner against Hard
   across the four endpoints. Runner declined against the other
   three opponents combined. Keep confirmation sealed.
+- E1152 removed another 2.81 GB of duplicate per-device runtimes
+  from four closed studies. Keep shared packages and all four
+  Sweep endpoints for Sustain. Across the six recent cleanup
+  steps, verified removals totaled 6.08 GB on Vast and 2.45 GB
+  locally. See the study for historical replay limits.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

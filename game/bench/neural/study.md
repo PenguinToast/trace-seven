@@ -43155,3 +43155,50 @@ temperature and judge the E1115 intervention on its registered
 transfer endpoint. No confirmation games.
 
 - Paired trend SHA-256 `c0b5b4a1981a926e35b56cd536d70d2bf9abef309c1b33ef0ff1eabb70b36d70`
+
+### E1152. Remove redundant runtime files from eight closed GPU jobs
+
+After E1150, Age started on the same two 4090s and both jobs
+published their first backups. Retain the previous generation
+of shared packages and the exact four Sweep weights required
+by Sustain. Before and after each cleanup, hash the shared
+package against the original operator archive. For Sweep also
+check all four endpoint digests against the Sustain input
+manifest. Exclude both live Age workspaces.
+
+Use `retire_sequence.closed_inputs` with `seed=False` on each
+completed pair. Pin the lease, host, devices, attempt, launch
+and preview digest. Under the upload locks, recheck the
+terminal archives and R2 publication state. Restrict the
+targets to per-device package archives, sources, Bun,
+simulator binaries and frozen rival copies. Retain the
+canonical rival, staged parents and learned outputs. Require
+the same files and digests at removal and an empty readback.
+
+| Study | Files | Logical bytes |
+| --- | ---: | ---: |
+| Placement E1056 | 1,338 | 607,797,354 |
+| Credit E991 | 1,330 | 742,357,796 |
+| Cache E1027 | 1,330 | 730,872,474 |
+| Sweep E1100 | 1,330 | 730,991,106 |
+
+The 5,328 duplicates accounted for 2,812,018,730 bytes.
+Including E1150, the two worker cleanups released
+6,084,823,139 logical bytes. Free space varies with training
+and snapshot publication. Restage the retired runtimes from
+the retained packages for a historical rerun.
+Both devices continued writing checkpoints. After the last
+readback the active worker had 10,878,349,312 bytes free.
+
+Separately, E1116, E1118, E1129 and E1146 retired 2,445,937,825
+local bytes. This brings the combined total for these six steps
+to 8,530,760,964 bytes, excluding earlier R2 cleanup and temporary
+builds. Keep the signed results and regression fixtures. Exact
+replay of the retired Stride, Tempo and earlier pilot outputs
+requires regeneration. Use the scores-only reader for historical
+comparisons and the active snapshots for recovery.
+
+- Placement completion SHA-256 `c9aa81eb50fc97bc824f951c7e38b72febc29942ff66d3c58af17078faa79f39`
+- Credit completion SHA-256 `387746b777c4279a38cc3b6a36213f28bc6aa6d4d811458b89dcd6a3fbaffe97`
+- Cache completion SHA-256 `c449f4fe0a4a2fbb14eb28c32b0c00a2511bb1396625b8b94ed32850c88d43af`
+- Sweep completion SHA-256 `265f2de62a22025b5c1310072684c7cb2c215b4ccf22a3de6e61d1c0323a503d`
