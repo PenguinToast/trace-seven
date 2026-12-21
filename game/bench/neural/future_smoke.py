@@ -29,7 +29,7 @@ PARENT = '0d5143abcb66cae006811be2fb07ee753fe60945220d92aa80038fc2f245a14d'
 ENCODER = 'dfa4fae8c40b55e9763434f2160f041de6912a9d51c4737e49d09deb499122d5'
 
 
-def modules(treatment):
+def modules(treatment, *, render=future_overlay.render):
     """Compile only reviewed code, never arbitrary archive members."""
     loaded = {}
     for name in ('learning', 'encoder_pack', 'ppo_graph', 'encoder_graph'):
@@ -40,7 +40,7 @@ def modules(treatment):
         pin = ENCODER if name == 'encoder_graph' else future_overlay.ORIGINAL[path.name]
         require(sha256(data).hexdigest() == pin, 'Changed E859 module')
         if treatment and name != 'encoder_graph':
-            data = future_overlay.render(path.name, data)
+            data = render(path.name, data)
         with patch.dict(sys.modules, loaded):
             exec(compile(data, path.name, 'exec'), vars(module))
         loaded[name] = module
@@ -82,9 +82,9 @@ def fingerprint(state):
     return digest.hexdigest()
 
 
-def run(layout, mode, initial):
+def run(layout, mode, initial, *, render=future_overlay.render, blocks=1):
     from model import Policy
-    learned, graph = modules(mode is not None)
+    learned, graph = modules(mode is not None, render=render)
     torch.manual_seed(902)
     rng = np.random.default_rng(902)
     model = Policy(initial['schema'], **initial['config'])
@@ -94,7 +94,7 @@ def run(layout, mode, initial):
     opt.load_state_dict(deepcopy(initial['optimizer']))
     cache = layout.cache
     if mode:
-        cache.forecast = Forecast(model.width, mode, 'cpu')
+        cache.forecast = Forecast(blocks*model.width, mode, 'cpu')
     args = SimpleNamespace(queued_ppo=True, bucket=True, profile=True, length=16, batch=1024,
                            kl_penalty=.2, entropy=.003, bf16=False, audit_workers=12)
     plan = graph.Plan(layout, args, capture=False)

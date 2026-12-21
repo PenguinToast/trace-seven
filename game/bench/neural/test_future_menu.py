@@ -75,6 +75,11 @@ class FutureMenuTest(unittest.TestCase):
         expected[15, [3, 4, 7, 127]] = torch.tensor([-164., 225., 244., 64.])/369
         # The unchanged Corp menu is an eligible all-zero target.
         torch.testing.assert_close(delta, expected, atol=1e-7, rtol=0)
+        # The independent offline forecast diagnostic uses whole seat histories.
+        from future_capture import targets
+        index, labels = targets(cache.sequences[1].rows)
+        self.assertEqual(index.tolist(), [0, 15])
+        torch.testing.assert_close(torch.from_numpy(labels).float()/future.TOTAL, delta[index])
         # CUDA replay changes the existing IDs in place. A cached gather
         # would put row 15 back into this batch even though it is absent.
         group.ids.copy_(batch(cache, (0, 1, 16), (1, 0, 0)).ids)

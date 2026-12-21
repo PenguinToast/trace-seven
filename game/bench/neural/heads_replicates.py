@@ -151,6 +151,7 @@ def read_archive(path, job, expected, *, cache_hashes=None, extended=False, stam
                                                        'cost-a', 'cost-b',
                                                        'interaction-a', 'interaction-b',
                                                        'stream-a', 'stream-b',
+                                                       'forecast-a', 'forecast-b',
                                                        'frontier-a', 'frontier-b',
                                                        'soft-a', 'soft-b', 'pairing-a', 'pairing-b')),
             'Unexpected curve archive')

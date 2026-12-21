@@ -33995,3 +33995,177 @@ The instrumented library passed 1,210 including the listener cases.
 The current E859 run and the prepared E900 comparison retain the
 previously pinned actor. Before a subsequent actor promotion,
 rebuild on Linux and check the package and performance separately.
+
+### E905. Qualify the nested rez fix on Linux
+
+Build the Rust actor from 4d146e03 with the production musl toolchain
+(Rust 1.97.0). The 134 normalized source files hashed to
+`d6590d71c68af65d49dfc63e61c808e6863cdc759c4e3c37ea3d74098536c823`.
+The 4,247,280-byte binary in `.neural/actor-e905/trace7-sim` hashed to
+`90430acc6a8190a8daa22fbebfc1c2a12bcc625aa4f90762ef3c062bfbde9036`.
+
+On Linux, replay the accepted E859 actions for both A learners at
+update 79, B lane 0 at 49, and both B learners at 82. E869 and E905
+both matched the independent TS evidence for all 2,160 games,
+including one recovery. That covers 1,834,970 steps, 983,642 choices
+and 851,328 forced passes. Corp won 1,214, Runner 946. On the original
+disputed B lane 0 game 24 in update 49, E869 diverged at 858.
+E905 matched all 922 states and 921 menus and tensors in that
+prefix. Exclude the incomplete prefix from game totals.
+
+The five batches took 13.583 s on E869 and 13.289 s on E905.
+The median paired speed ratio was 1.002. Use the fix on both
+sides of the next learning comparison for correctness. These short
+fixed-action replays do not demonstrate a training speed gain.
+E859 and E900 retain their original E869 binary.
+
+### E906. Measure the forecast signal on current policies
+
+Run `future_capture.py --capture RELAY_ATTEMPT` and `future_signal.py`
+with CUDA hidden, from the operator game directory. The captures use
+update zero of E859 A lane 0 and B lane 1, the two lower-rate Scratch
+parents. Validate the accepted traces with independent TS commitments
+before recomputing the frozen policy's FP32 readouts on CPU. Carry
+memory separately per game and seat. Neither parent saw a future label
+in action selection. Capture requires the original archives and weights.
+
+Use the E899 labels on 430 ordinary games per parent. Hold out all 86
+games whose index modulo five is four, including both seats. Train on
+137,245 eligible rows for A and 141,215 for B. Shuffle within-seat
+blocks of up to 16 rows using seed 906. Use two passes of at most
+1,024 rows and independent, zero-initialized heads, with 280 and 286
+steps respectively. Compare summed squared error over 128 kinds,
+averaged per eligible decision. Mean refers to an average of action
+readouts weighted by the frozen policy. Substitute uses that mean
+with the chosen-action head's weights. Fitted mean learns its own head.
+
+| Parent and seat | Held rows | No change | Chosen | Substitute | Fitted mean | Chosen minus fitted, 95% interval |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A Corp | 8,878 | 1.98970 | .97328 | .94452 | .94421 | +.02907 [.02370, .03436] |
+| A Runner | 25,436 | 1.39704 | .44049 | .43046 | .42702 | +.01347 [.01107, .01615] |
+| B Corp | 10,273 | 1.97881 | .98772 | .95390 | .95774 | +.02998 [.02308, .03705] |
+| B Runner | 28,546 | 1.37332 | .44174 | .42896 | .42280 | +.01894 [.01620, .02189] |
+
+The chosen readout improves substantially on predicting no change.
+It incurs 3.1–4.5% more error than the separately fitted mean. Both
+tests use the same held-out games within each parent. Intervals use
+10,000 paired whole-game resamples, seed 907, conditional on each fit.
+These are exploratory development comparisons. There are only two
+parents and no estimate here of policy improvement.
+
+### E907. Prepare the matched test of forecast gradients
+
+This is a proposed pilot. Neither real E900 endpoints nor a qualified
+launch exist yet. Use `forecast_plan.py` with the sealed E900 results.
+The two devices inherit Stride A lane 0 and B lane 1, respectively,
+including both AdamW moments and their ages. Each pair starts with
+identical policy and optimizer state and shares the same chance stream.
+Both use E905, the original E859 referee and two PPO passes at 3 × 10⁻⁶.
+Keep the E899 sampled readout fixed to isolate the effect of propagating
+forecast gradients. On device A, lane 0 detaches and lane 1 propagates.
+Reverse that assignment on B. No auxiliary outputs enter the policy.
+
+Use seeds 1481 and 1483. Generate rounds 1552–1591 after reserving
+646,947 earlier pairs. Only the first 40 of the 240 generated rounds
+belong to this pilot. Each round covers all 613 prints, 430 ordinary
+games and two repeated lessons. Each of four learners would play
+17,280 games, 69,120 total. The raw chance workloads are 16,589,288
+bytes each. The separate expanded-pair verifier uses JSON escapes
+for Unicode names. Match the original verifier's serialization.
+
+Score the starting checkpoint and both arms at 16 and 40 updates,
+using 144 new paired openings per device. Compare with parent and
+detached control separately for Corp and Runner. Report frozen Hard
+separately from Medium, Guarded and Past. Use within-device paired
+intervals and retain family effects. Score gains per game and per
+concurrent GPU-hour. Exclude resumed clocks. Leave confirmation sealed.
+
+A temporary package with CPU weights rebuilt all 670 files from an
+E900 fixture plus 60,367,885 bytes, reusing 654 files. The rebuilt
+136,379,755-byte archive matched its SHA-256. Keep the generic
+verified delta path. The E900 private verifier tree requires a
+larger compression dictionary for retirement. The full 1,173-file
+allowlist fit in a 47,242-character fixture command with LZMA.
+Keep the hard limit at 60,000 and the handoff closed until the
+actual package, device inventories and completed attempts are verified.
+
+### E908. Separate action and menu information
+
+E906's average can remove information about which move was actually
+taken. Use `future_split.py` on the same development tables. Give one
+linear head two 192-dimensional blocks, the policy mean and the chosen
+readout minus that mean. Give the other the same mean and 192 zeros.
+Keep the optimizer, update order, loss and games identical to E906.
+Also evaluate the fitted split head after zeroing the second block.
+
+| Parent and seat | Split | Mean only | Residual removed | Reduction vs mean, 95% interval |
+| --- | ---: | ---: | ---: | ---: |
+| A Corp | .93059 | .94421 | .94494 | .01361 [.01018, .01705] |
+| A Runner | .42024 | .42702 | .42672 | .00678 [.00565, .00800] |
+| B Corp | .94372 | .95774 | .95779 | .01402 [.01030, .01808] |
+| B Runner | .41757 | .42280 | .42293 | .00523 [.00417, .00634] |
+
+The split reduced error by 1.24–1.59% relative to the mean alone.
+Removing the second block hurt the very same head in all four cells.
+The move carries information once the model has a separate way to
+represent the state. This follow-up used the same openings after
+examining E906. It also has more usable coefficients. Test any effect
+on play independently before adopting this representation. Preserve
+the original planned E907 comparison so the two changes stay separable.
+
+### E909. Close a second set of local artifacts
+
+Match every listed job in an old deployment to the completed E896
+inventories, recheck their signed-off inventory hashes and verify each
+input archive against its own jobs file. Retire 19 obsolete input
+copies from E115–E181, totaling 2,847,926,240 bytes. The two E906
+captures added 635,684,604 bytes. All 21 files were checked for
+identity, size, links and SHA-256 before removal and confirmed absent.
+Keep the private plan and completion receipt in the operator workspace.
+No live deployment, reserved opponent, recovery generation or
+unmatched upload was removed in this pass.
+
+### E910. Check how action and menu forecasts affect learning
+
+`future_residual.py` reuses E902's compact PPO harness. Average the
+legal action readouts with detached probabilities. Only the features
+receive the auxiliary gradient. Supply either the centered chosen
+action or zeros in the same second block as E908. Keep invalid slots
+out of the mean and make an all-padding row finite. There is no
+change to the policy forward pass or to E907.
+
+On CPU the 199,966-row replay supplied 1,791 eligible labels in the
+first eight games. Run two passes with three optimizer steps each.
+In both representations, detaching the head reproduced the policy,
+AdamW state and ordinary metrics of the no-head run exactly. With
+shared gradients each representation produced different parameters
+from the baseline and from the other representation. The second-pass
+summed error was 2,768.51 for the shared mean and 2,725.04 for the
+shared split. This miniature integration test uses synthetic behavior
+scores and memory. It checks optimizer isolation and signal flow.
+The result cannot establish effects on playing strength or GPU cost.
+
+### E911. Midcourse measurement of preparation overlap
+
+E859 publication 13 held 242 updates on A and 249 on B. The two
+verified windows covered 212,112 games. Including warmup, the marker
+clocks imply 71,461 and 72,607 games per GPU-hour, or 8,001 and 8,067
+voluntary decisions per second. CPU scoring of update 120 began once
+both devices had published it. See E898 for the procedure.
+
+Six adjacent pairs through update 112 are available. Each treatment
+covered 82,944 games. All six comparisons favored overlap.
+
+| Preparation | Games/GPU-hour | Voluntary decisions/s | Staging s/update | Rollout s/update |
+| --- | ---: | ---: | ---: | ---: |
+| Carry | 71,710 | 8,001 | 5.16 | 24.36 |
+| Overlap | 74,416 | 8,276 | .74 | 27.14 |
+
+The gain is 3.77% for games and 3.44% for decisions, or 3.16%
+and 2.84% after trimming block edges. Games improved 3.99% on A
+and 3.56% on B. Overlap prepared 82,726 of 82,944 games by rollout
+end. There was one fallback update per treatment. Only B lane 0
+update 49 had a disagreement with the independent referee. B lane 1
+update 90 used a simulator retry. Include both in timing. As in E898
+the complete coordinator clocks take precedence over these interim
+estimates. Keep the 100,000-game target per device.

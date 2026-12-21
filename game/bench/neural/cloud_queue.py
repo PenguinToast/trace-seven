@@ -51,7 +51,7 @@ def build(root, jobs, extra, bun):
     compact = [dict(name=j['name'], args=j['args'], outputs=j['outputs']) for j in jobs]
     review(compact)
     names_at_start = tuple(j['name'] for j in compact)
-    stream = names_at_start in (STREAM, FRONTIER, CIRCUIT, RELAY, STRIDE)
+    stream = names_at_start in (STREAM, FRONTIER, CIRCUIT, RELAY, STRIDE, FORECAST)
     names = set(extra)
     for job in jobs:
         if job['args'][0] not in job['inputs']:
@@ -78,7 +78,7 @@ def build(root, jobs, extra, bun):
                     or name in ('.neural/libframe_pack.so', '.neural/libboard_pack.so', '.neural/libactor_guard.so',
                                 '.neural/libunion_pack.so') or exe
                     or (stream and name in ('.neural/libframe_offsets.so', '.neural/libcompact_stream.so'))
-                    or (names_at_start in (RELAY, STRIDE) and name == '.neural/libcompleted_stream.so')):
+                    or (names_at_start in (RELAY, STRIDE, FORECAST) and name == '.neural/libcompleted_stream.so')):
                     raise ValueError('Disallowed file: ' + name)
                 elif not file.exists():
                     file = Path(name)
@@ -117,6 +117,8 @@ FRONTIER = ('frontier-a', 'frontier-b')
 CIRCUIT = ('circuit-a', 'circuit-b')
 RELAY = ('relay-a', 'relay-b')
 STRIDE = ('stride-a', 'stride-b')
+FORECAST = ('forecast-a', 'forecast-b')
+FORECAST_WORKERS = ('queue_forecast.py', 'forecast_rule.py', 'forecast_parents.py', 'forecast_registration.py')
 STRIDE_WORKERS = ('queue_stride.py', 'stride_rule.py', 'stride_parents.py', 'stride_registration.py',
                   'stride_window.py', 'stride_gate.py')
 RELAY_WORKERS = ('queue_relay.py', 'relay_rule.py', 'relay_parents.py', 'relay_registration.py',
@@ -216,7 +218,7 @@ def window_manifest(path, job, terminal=None):
                                 'queue_phase.py', 'queue_baseline.py', 'queue_tiling.py', 'queue_shared.py',
                                 'queue_mechanics.py', 'queue_balance.py', 'queue_menu_cost.py', 'queue_interaction.py',
                                 'queue_late.py', 'queue_stream.py', 'queue_frontier.py', 'queue_circuit.py',
-                                'queue_relay.py', 'queue_stride.py'):
+                                'queue_relay.py', 'queue_stride.py', 'queue_forecast.py'):
         raise ValueError('Invalid sparse recovery job')
     window_archive = window_validator(job)
     manifest = window_archive.validate(path, job, terminal=terminal)
@@ -273,19 +275,21 @@ def harness_for(job):
                 or job['outputs'] != [args[1], args[1]+'-controls']):
             raise ValueError('Mismatched E834 delayed-switch learner')
         return 'queue_late.py'
-    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-', 'frontier-', 'circuit-', 'relay-', 'stride-')
+    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-', 'frontier-', 'circuit-', 'relay-', 'stride-', 'forecast-')
     paths = tuple('.neural/'+prefix for prefix in prefixes)
     if (name or '').startswith(prefixes) or any(
             p.startswith(paths) for p in [*args[1:2], *job.get('outputs', ())]):
         # The CPU rehearsal substitutes the local simulator after checking the sealed pair.
         length = '240' if name in CIRCUIT + RELAY + STRIDE else '40'
-        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM + FRONTIER + CIRCUIT + RELAY + STRIDE
+        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM + FRONTIER + CIRCUIT + RELAY + STRIDE + FORECAST
                 or len(args) != 10
                 or args[:9] != ['.neural/bounded-ab-source/bench/neural/native_trial.py', '.neural/'+name,
                                 '--window-curve', length, '--scratch', f'.neural/study/{name}/parent.pt',
                                 '--past', '.neural/long-d/horizon-past.pt', '--exe']
                 or job['outputs'] != [args[1], args[1]+'-controls']):
             raise ValueError('Mismatched shared learner job')
+        if name in FORECAST:
+            return 'queue_forecast.py'
         if name in STRIDE:
             return 'queue_stride.py'
         if name in RELAY:
@@ -646,6 +650,7 @@ def plan_inputs(root):
         'cloud-circuit-e851': ('queue_circuit.py', CIRCUIT, '.neural/progress-e850'),
         'cloud-relay-e859': ('queue_relay.py', RELAY, '.neural/progress-e869'),
         'cloud-stride-e900': ('queue_stride.py', STRIDE, '.neural/progress-e869'),
+        'cloud-forecast-e907': ('queue_forecast.py', FORECAST, '.neural/progress-e905'),
     }
     if root.name in courses or harnesses.intersection(runner for runner, _, _ in courses.values()):
         runner, pair, actor = courses.get(root.name, (None, None, None))
@@ -654,7 +659,9 @@ def plan_inputs(root):
             raise ValueError('Expected the fixed sustained pair and simulator')
         if pair == STRIDE:
             payload.extend(here / name for name in STRIDE_WORKERS)
-        if pair in (RELAY, STRIDE):
+        if pair == FORECAST:
+            payload.extend(here / name for name in FORECAST_WORKERS)
+        if pair in (RELAY, STRIDE, FORECAST):
             payload.extend(here / name for name in RELAY_WORKERS)
         payload.extend(here / name for name in (
             'queue_circuit.py', 'circuit_gate.py', 'queue_span.py', 'span_window.py', 'circuit_window.py',

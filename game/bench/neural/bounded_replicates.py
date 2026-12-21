@@ -301,7 +301,9 @@ def sustained_rate(root):
 
 def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
     if protocol.root in group_clock.ROOTS:
-        if protocol.root == group_clock.FRONTIER:
+        if protocol.root == group_clock.FORECAST:
+            assignment = protocol.course.assignment
+        elif protocol.root == group_clock.FRONTIER:
             from frontier_rule import assignment
         elif protocol.root == group_clock.STREAM:
             from stream_rule import assignment

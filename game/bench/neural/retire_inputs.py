@@ -74,8 +74,10 @@ def _training_inputs(root, launch, jobs, lanes, files):
         # E834 uses the same two canonical parent paths. Rebuild both
         # commands through queue_late.job without needing the E449 archive.
         expected = phase_weight_plan.jobs(study)
-    elif root.name in ('cloud-circuit-e851', 'cloud-relay-e859'):
-        if root.name == 'cloud-relay-e859':
+    elif root.name in ('cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900'):
+        if root.name == 'cloud-stride-e900':
+            import stride_plan as study
+        elif root.name == 'cloud-relay-e859':
             import relay_plan as study
         else:
             import circuit_plan as study
@@ -180,6 +182,12 @@ def _inputs(root, launch):
             outputs.add(args[args.index('--control-cache') + 1])
     # members() has already checked canonical paths, type, suffix and every hash.
     allow = _training_inputs(root, launch, plan['jobs'], lanes, files)
+    if root.name == 'cloud-stride-e900':
+        # This second copy of the verifier is specific to the E901 crossover.
+        # Assert the entire tree identity before including any of its members.
+        import stride_referee
+        stride_referee.verify(files)
+        sources.add(stride_referee.PRIVATE.rstrip('/'))
     for path, sha in files.items():
         directory = '/'.join(path.split('/')[:2])
         if directory in outputs:
@@ -200,8 +208,15 @@ def make(root: Path, launch: str, *, seed=False, commit=None) -> str:
 
 
 def _command(payload):
-    encoded = base64.b64encode(zlib.compress(json.dumps(payload, separators=(',', ':')).encode())).decode()
+    raw = json.dumps(payload, separators=(',', ':')).encode()
+    encoded = base64.b64encode(zlib.compress(raw)).decode()
     cmd = 'python -IBc ' + shlex.quote(_WORKER + '\nmain(' + repr(encoded) + ')\n')
+    if len(cmd) > 60000:
+        # The private E901 tree repeats hashes beyond DEFLATE's dictionary.
+        # Keep every path and full digest, even when both trees are identical.
+        import lzma
+        encoded = base64.b64encode(lzma.compress(raw)).decode()
+        cmd = 'python -IBc ' + shlex.quote(_WORKER + '\nimport lzma\nmain(' + repr(encoded) + ', lzma.decompress)\n')
     if len(cmd) > 60000:
         raise ValueError('Manifest too large for a single SSH request')
     return cmd
@@ -275,8 +290,8 @@ def idle(roots):
         canonical(fd, base)
         check(not any(p.startswith('active') for p in os.listdir(fd)), 'Active worker')
 
-def main(encoded):
-    launch, lanes, files, archive, seed, commit, *strict = json.loads(zlib.decompress(base64.b64decode(encoded)))
+def main(encoded, unpack=zlib.decompress):
+    launch, lanes, files, archive, seed, commit, *strict = json.loads(unpack(base64.b64decode(encoded)))
     rejected = bool(strict and archive is not None)
     if rejected:
         # E593 and E721 only. Pin the launch, slots, input allowlist,

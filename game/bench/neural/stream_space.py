@@ -30,7 +30,11 @@ SIGNED = '81482a6ff87218f8048ddadaef415416c17fcad26b8879fb795ce7de73676cb5'
 LIVE_BYTES = 7_000_000_000
 UPLOAD_BYTES = 4_000_000_000
 MINIMUM = LIVE_BYTES + UPLOAD_BYTES
+FORECAST = 'cloud-forecast-e907'
 STRIDE = 'cloud-stride-e900'
+# Locked only after staging Stride and measuring its authenticated package.
+# A successor preview or an operator-supplied count cannot open this gate.
+STRIDE_ATTEMPT = STRIDE_SELECTION = STRIDE_INPUT_BYTES = None
 RELAY = 'cloud-relay-e859'
 RELAY_ATTEMPT = 'attempt-e9aff00db0bd4ba1bd1aa98cc5b76553'
 RELAY_SELECTION = '65bde2d44717b0cb10d749c1bffc0081399ff769f85343ccb4f650bc3d5630e8'
@@ -43,15 +47,25 @@ def upload_limit(root):
     # sooner while old terminal backups and their delta bases stay intact.
     # E851 publishes and retires during training. Preserve the same space
     # for both trainers and bound concurrent frozen copies separately.
-    if root in ('cloud-circuit-e851', RELAY, STRIDE):
+    if root in ('cloud-circuit-e851', RELAY, STRIDE, FORECAST):
         return 2_000_000_000
     check(root in ('cloud-stream-e844', 'cloud-frontier-e849'), 'Unknown streamed workspace')
     return UPLOAD_BYTES if root == 'cloud-stream-e844' else 3_000_000_000
 
 
 def scope(folder, key, after, receipt, instance, *, verify_archive=True):
-    if folder.parent.name in (RELAY, STRIDE):
-        if folder.parent.name == STRIDE:
+    if folder.parent.name in (RELAY, STRIDE, FORECAST):
+        if folder.parent.name == FORECAST:
+            import stride_plan as source
+            import stride_results as reader
+            import forecast_plan as target
+            check(re.fullmatch('attempt-[0-9a-f]{32}', STRIDE_ATTEMPT or '')
+                  and re.fullmatch('[0-9a-f]{64}', STRIDE_SELECTION or '')
+                  and type(STRIDE_INPUT_BYTES) is int and STRIDE_INPUT_BYTES > 0,
+                  'Missing checked E900 inventory')
+            prior, selection = source.TARGET/STRIDE_ATTEMPT, STRIDE_SELECTION
+            report, reason = 'stride.verified.json', 'Expected sealed forecast and online E900 retirement'
+        elif folder.parent.name == STRIDE:
             import relay_plan as source
             import relay_results as reader
             import stride_plan as target
@@ -103,14 +117,14 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
         result = reader.report(after)
         check(owner._read(after/report) == json.loads(json.dumps(result, allow_nan=False)),
               'Changed streaming predecessor result')
-        if folder.parent.name == STRIDE:
+        if folder.parent.name in (STRIDE, FORECAST):
             # The new package must bind the very report authorizing this
             # retirement. Never derive future pins from a preview or a prefix.
             signed_plan, _, _ = target._sealed(folder.parent)
             raw = (folder.parent/'origins.json').read_bytes()
             check(target.parents.digest(raw) == signed_plan['origins']
                   and json.loads(raw)['report'] == target.parents.digest(target.parents.canonical(result)),
-                  'Changed Stride predecessor proof')
+                  'Changed Stride predecessor proof' if folder.parent.name == STRIDE else 'Changed forecast predecessor proof')
     elif signed is not None:
         check(d.digest(after/report) == signed, 'Changed predecessor report')
     return source, report
@@ -118,10 +132,15 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
 
 def inventory(previews, source=late_plan):
     t, i = previews['tapes'], previews['inputs']
-    if source.TARGET.name in ('cloud-circuit-e851', RELAY):
+    if source.TARGET.name in ('cloud-circuit-e851', RELAY, STRIDE):
         # Each device has one private inputs.tar.gz in addition to the
         # authorized deployed files. The shared staging archive is excluded.
-        if source.TARGET.name == RELAY:
+        if source.TARGET.name == STRIDE:
+            import stride_plan as expected
+            check(type(STRIDE_INPUT_BYTES) is int and STRIDE_INPUT_BYTES > 0
+                  and re.fullmatch('[0-9a-f]{64}', source.LAUNCH or ''), 'Unsealed E900 inventory')
+            lane = dict(files=1174, bytes=STRIDE_INPUT_BYTES, missing=0)
+        elif source.TARGET.name == RELAY:
             import relay_plan as expected
             lane = dict(files=664, bytes=480_070_098, missing=0)
         else:
@@ -175,12 +194,12 @@ def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budg
                 *(after/(job+'.tar.gz') for job in source.SEEDS)]
     # The E851 and E859 publishers already retired unmeasured checkpoints after each
     # verified generation. Never schedule another pass over those weights.
-    online = folder.parent.name in (RELAY, STRIDE)
+    online = folder.parent.name in (RELAY, STRIDE, FORECAST)
     copies = [tuple(folder/f'{source.TARGET.name}.{label}.{stage}.json' for stage in ('preview', 'done'))
               for label in ('tapes', 'inputs')]
     receipts = copies if online else [(after/'retire-window.intent.json', after/'retire-window.done.json'), *copies]
 
-    if folder.parent.name == STRIDE:
+    if folder.parent.name in (STRIDE, FORECAST):
         evidence.extend(folder.parent/name for name in ('origins.json', 'jobs.json', 'files.json', 'lanes.json'))
 
     def proof():

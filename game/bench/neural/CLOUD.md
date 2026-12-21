@@ -1478,6 +1478,35 @@ Before retiring E900 itself, review the new private referee tree
 and the next consumer's dependencies. The E859 retirement list is
 specific to E859 and cannot be applied to that larger package.
 
+For E907 use the linked operator directory as above. The candidate
+uses the E859 frozen package, the E905 Linux actor and two authenticated
+E900 endpoints. Retain all three until the new package is verified.
+Keep the E849 test fixtures for `forecast_rehearsal.py --fixture --deals
+--count 5 --exe .neural/listener-e869/debug/trace7-sim.exe`. Hide CUDA
+and use the training Python with `-IB` for the rehearsal. The CPU
+fixtures cannot provide a live plan or authorize cleanup.
+
+* After E900 closes, check its two final archives against both
+  completion receipts and recompute `stride.verified.json`. Review
+  `forecast_plan.py STRIDE_ATTEMPT --preview --deals` against that
+  report. Only then set the two launch pins and build again without
+  `--preview`. Check the result with `forecast_plan.py --check --deals`.
+* The source attempt, selection digest and measured byte count for
+  the private input inventory in `stream_space.py` are intentionally
+  unset. Verify all 507 private referee members and the rest of the
+  launch before recording those values. Each device must have exactly
+  1,173 authorized duplicate files and its input tar. Keep the shared
+  staging archive and four shared libraries. Never substitute sizes or
+  identity hashes from a fixture. The full manifest uses LZMA when
+  necessary to fit the existing 60,000-character transport limit.
+* Use the retained worker via `peer_follow.py` with the forecast
+  group. Keep the existing lease, watchdog, daily budget and transfer
+  gates. Reserve 7 GB live and 2 GB for uploads, up to 512 MiB per
+  scoped frozen snapshot. Recheck the signed plan on reattachment.
+  Compare the paired opening, midpoint and final panels with
+  `forecast_results.py FORECAST_ATTEMPT`. Only a complete result
+  can produce `forecast.verified.json`.
+
 E889 reuses the most recently verified terminal pair in the same operator
 process. Every caller still checks the sealed package, parents, worker
 pins, campaign, both full compressed archive hashes and the physical

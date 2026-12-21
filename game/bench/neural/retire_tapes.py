@@ -35,6 +35,9 @@ def _training_reader(root):
     if root == 'cloud-circuit-e851':
         import circuit_results as reader
         return reader, 'circuit.verified.json'
+    if root == 'cloud-stride-e900':
+        import stride_results as reader
+        return reader, 'stride.verified.json'
     if root == 'cloud-relay-e859':
         import relay_results as reader
         return reader, 'relay.verified.json'
@@ -62,9 +65,11 @@ def _protocol(root, launch):
 
 def _archive(path, job, sha, device, rounds):
     """Derive paths from fixed indices, never from an archive member or marker key."""
-    training = job['name'] in ('circuit-a', 'circuit-b', 'relay-a', 'relay-b')
+    training = job['name'] in ('circuit-a', 'circuit-b', 'relay-a', 'relay-b', 'stride-a', 'stride-b')
     if training:
-        if job['name'] in ('relay-a', 'relay-b'):
+        if job['name'] in ('stride-a', 'stride-b'):
+            import stride_plan as plan
+        elif job['name'] in ('relay-a', 'relay-b'):
             import relay_plan as plan
         else:
             import circuit_plan as plan

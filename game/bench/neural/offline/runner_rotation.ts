@@ -166,6 +166,7 @@ export function runnerRotation(arm: 'a' | 'b', scatter = false, offsets = false,
   const history = [
     '326a53405d5afbcce773e6120638e07ca4260e90ea58cc5d07b5cf4553c08cb2', // E851
     '9176f6ea1469666df4cfd46e339ddda4e81acaf393ffe8fde08335642eb073c8', // E859
+    'c2291c7f718fde4e088b7430dd157f579db4f9120006d91c2e9e3f1fb3d47603', // E900
   ]
   for (let n = 0; n < relay; n++) reserve(length, continuationSeed(n), history[n])
   const seed = circuit ? continuationSeed(relay) : frontier ? 'frontier-e849-' : offsets ? 'offsets-e825-' : scatter ? 'scatter-e769-' : 'runner-e726-'

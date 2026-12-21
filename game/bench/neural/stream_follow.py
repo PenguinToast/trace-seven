@@ -57,6 +57,12 @@ def wait_for_space(ssh, guard, schedule, *, minimum=12_000_000_000):
 
 
 def _layout(root, key):
+    if root.name == 'cloud-forecast-e907':
+        import forecast_results
+        spec = forecast_results.protocol()
+        plan = forecast_results.plan
+        check(key == spec.launch and plan.fingerprint(list(plan.read_plan(root))) == spec.manifest,
+              'Expected the sealed forecast assignment')
     groups, signature, payload = d.plan(root)
     check(key == signature and len(groups) == 2 and all(groups), 'Expected two pinned, nonempty lanes')
     # d.plan validates dependencies and cache ownership. Recover the original
@@ -369,7 +375,8 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
         import after_interaction_space
         check(quoted and not then and retire_window is None and after is not None, 'Unexpected E834 chain')
         after_interaction_space.scope(folder, key, after, receipt, instance)
-    streamed_roots = ('cloud-stream-e844', 'cloud-frontier-e849', 'cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900')
+    streamed_roots = ('cloud-stream-e844', 'cloud-frontier-e849', 'cloud-circuit-e851', 'cloud-relay-e859',
+                      'cloud-stride-e900', 'cloud-forecast-e907')
     streamed = folder.parent.name in streamed_roots
     if streamed or any(p.parent.name in streamed_roots for p, _ in then):
         import stream_space
@@ -622,8 +629,11 @@ if __name__ == '__main__':
             run(target, path, args.plan, args.instance, args.ssm_tools, after=after, then=then,
                 quoted=args.quoted_bandwidth, retire_window=args.retire_window)
         # A reattached operator must publish the same proof as the original launcher.
-        if target.parent.name in ('cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900'):
-            if target.parent.name == 'cloud-stride-e900':
+        if target.parent.name in ('cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900', 'cloud-forecast-e907'):
+            if target.parent.name == 'cloud-forecast-e907':
+                import forecast_results as reader
+                group = 'forecast'
+            elif target.parent.name == 'cloud-stride-e900':
                 import stride_results as reader
                 group = 'stride'
             elif target.parent.name == 'cloud-relay-e859':
