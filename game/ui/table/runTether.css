@@ -1,16 +1,16 @@
 /* Leave the title, inspect button and counter row exposed. Ice and
    stacked roots use their usual exposed edge instead of the rig layout. */
-.table .rig .face[data-run-play] .cardChip.activation {
+.table .rig .face[data-run-play] .cardChip.activation:where(:not([data-priced])) {
   top: auto;
   bottom: 0;
   translate: -50%;
   text-wrap: balance;
   padding: 4px;
 }
-.table .rig .face[data-run-play]:has(.tokens) .cardChip.activation {
+.table .rig .face[data-run-play]:has(.tokens) .cardChip.activation:where(:not([data-priced])) {
   bottom: clamp(20px, calc(var(--h) * .2), 29px);
 }
-.table .rig .face[data-run-play]:has(.token:nth-child(3)) .cardChip.activation {
+.table .rig .face[data-run-play]:has(.token:nth-child(3)) .cardChip.activation:where(:not([data-priced])) {
   bottom: auto;
   top: 37%;
 }

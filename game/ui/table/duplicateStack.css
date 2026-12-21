@@ -121,11 +121,27 @@
   background: #102331;
   box-shadow: inset 0 0 0 1px #9fb6bf, 0 1px 2px #051326;
 }
-.rig [data-rig-stack] .peek { top: 6px; }
-.table :is(.rig [data-rig-stack="strip"], .site[data-copy-strip] .roots) .face .cardChip {
+.rig [data-rig-stack] { --stack-inspect-top: clamp(0px, var(--h) - 75px, 6px); }
+.rig [data-rig-stack] .peek { top: var(--stack-inspect-top); }
+/* Clear Inspect even on the shortest cards. The compact counter row
+   below the badge sits slightly below the edge of stacked copies. */
+.rig [data-rig-stack] .cardChip.activation[data-priced] {
+  top: max(72%, calc(var(--stack-inspect-top) + var(--peek-size) + 2.16em + 4px));
+}
+.table :is(.rig [data-rig-stack="strip"], .site[data-copy-strip] .roots) .face .cardChip:where(:not([data-priced])) {
   left: calc(.5 * var(--copy-art));
   width: max-content;
   max-width: calc(var(--copy-art) + 6px);
+}
+/* Only a visible, lifted badge can extend beyond the button. Keep its
+   overhang clickable on that copy, never on the card behind it. */
+.rig [data-rig-stack="strip"] .cardChip.activation[data-priced] {
+  left: calc(.5 * var(--copy-art));
+  &:not([data-inline]) { max-width: var(--copy-art); }
+}
+.arena[data-lift=hover] .rig [data-rig-stack="strip"]:hover .cardChip[data-priced],
+.arena[data-lift=focus] .rig [data-rig-stack="strip"]:has(:focus-visible) .cardChip[data-priced] {
+  pointer-events: auto;
 }
 
 .rigCopy {

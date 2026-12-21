@@ -187,7 +187,7 @@ export const lunarRunner: Record<string, Definition> = {
   box_e: { mod: { mu: () => 2, handSize: () => 2 } },
   the_supplier: {
     hosts: { side: R, installed: false, accepts: t => t.type === 'resource' || t.type === 'hardware' },
-    abilities: click(msg('Choose a card to host'), undefined, (g, p) => supply({ g, p })),
+    abilities: click(msg('Choose a card to host'), msg('Host'), (g, p) => supply({ g, p })),
     ...turn((g, p) => supplier({ g, p })),
   },
   order_of_sol: { poolEmptyReward: 1,

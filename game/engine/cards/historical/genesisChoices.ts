@@ -186,7 +186,7 @@ export const genesisChoices: Record<string, Definition> = {
     play: (g, p) => kraken({ g, p }) },
   mr_li: {
     runnerPayoff: { draw: true },
-    abilities: click(joinMessages([msg('Draw 2 cards'), msg('Return to stack bottom')]), undefined,
+    abilities: click(joinMessages([msg('Draw 2 cards'), msg('Return to stack bottom')]), msg('Draw {0}', 2),
       (g, p) => li.resolve({ g, p, drawn: [] }, g.draw(R, 2))),
   },
 }

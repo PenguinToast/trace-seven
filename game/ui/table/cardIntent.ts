@@ -2,7 +2,7 @@ import { runIce } from '../../decisionLabels.ts'
 import { english, joinMessages, msg, named, type Message } from '../../engine/messages.ts'
 import { termsOffer, type BoardPrice } from '../../engine/actionTerms.ts'
 import { titleMessage } from '../cards/names.ts'
-import type { Action, BreakQuote, CounterCost, Face, View } from '../../types.ts'
+import type { Action, BreakQuote, Face, View } from '../../types.ts'
 import { text } from '../symbols.ts'
 import { abilityMessage, corpShortcut, isMovementDecision, isCardPick } from './board.ts'
 import { isTrashPick, pickVerbMessage, priorityCardLabel } from './choiceLabels.ts'
@@ -32,7 +32,6 @@ type Intent = {
   alternatives?: boolean
   partial?: boolean
   trash?: boolean
-  spend?: CounterCost
   boardPrice?: BoardPrice
   clicks?: number
 }
@@ -185,9 +184,13 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
   }
   if (only?.kind === 'ability') {
     const direct = !taught && !picked && quickAbility(v, only)
+    // Some encounter abilities quote a counter directly. Normalize their
+    // badges and plain clicks here, without changing shortcut eligibility.
+    const boardPrice = only.terms?.boardPrice ?? (direct && direct.spend
+      ? { counter: direct.spend, clicks: only.clickCost }
+      : only.singleClick ? { clicks: 1 } : undefined)
     if (direct) return shortcut(only, abilityMessage(only), actionMessage(only), {
-      spend: direct.spend, clicks: only.singleClick ? 1 : only.clickCost,
-      ...(only.terms?.boardPrice && { boardPrice: only.terms.boardPrice }),
+      boardPrice, clicks: only.clickCost,
     })
     // Scored abilities without counters can forfeit or return the agenda.
     if (scored && f.counters?.agenda) return shortcut(only, abilityMessage(only), actionMessage(only))
@@ -195,7 +198,7 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
     // menu, including secondary actions, before spending a click.
     if (!scored && only.singleClick && v.phase === 'action' && only.card === f.uid && !only.secondary &&
         !v.actions.some(a => a !== only && a.card === only.card))
-      return shortcut(only, abilityMessage(only), actionMessage(only), { clicks: 1 })
+      return shortcut(only, abilityMessage(only), actionMessage(only), { boardPrice })
   }
   return menuIntent(plays, scored)
 }

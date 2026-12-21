@@ -169,6 +169,29 @@ async function walk({ touch, hand }) {
   }
 }
 
+// Hover reveals the rear copy's full quote above the next button. Use a
+// real mouse to verify both halves, then the same spot with no card lifted.
+async function raisedCopy(p) {
+  const { view, ability } = frames[0]
+  const rear = p.locator('.rig [data-rig-stack="strip"] .face')
+  const payout = view.actions.find(a => a.card === view.rig[0].uid)
+  let x, y
+  for (const part of ['.badgeCost', '.badgeResult', null]) {
+    await p.mouse.move(1, 1)
+    await p.evaluate(id => window.show(window.fixture.frames[0].view, id), 'lift' + part)
+    if (part) {
+      await rear.hover()
+      const bounds = await rear.boundingBox(), badge = await rear.locator(part).boundingBox()
+      x = badge.x + badge.width / 2
+      y = badge.y + badge.height / 2
+      if (part === '.badgeResult') assert.ok(x > bounds.x + bounds.width, 'missing overhang')
+    }
+    await p.mouse.click(x, y)
+    assert.deepEqual(await p.evaluate(() => window.moved.map(a => a.key)), [part ? payout.key : ability.key])
+  }
+  await p.mouse.move(1, 1)
+}
+
 let count = 0
 await walkTableGroups('Counter payouts', async profiles => {
   const first = profiles[0]
@@ -185,6 +208,7 @@ await walkTableGroups('Counter payouts', async profiles => {
             await checkLayout(p, layout)
           }
           await p.evaluate(walk, { touch: touch || mixedPrimary === 'touch', hand: (index + i) % 2 ? 'left' : 'right' })
+          if (!i && !touch && mixedPrimary !== 'touch') await raisedCopy(p)
           assert.deepEqual(errors, [])
           count++
         } catch (error) {

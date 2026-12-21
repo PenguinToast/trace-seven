@@ -723,7 +723,7 @@ export const breakersKitara: Record<string, Definition> = {
     ...breaker('sentry', 1, 1, 2, 1),
     extraMemory: p => p.counters.power || 0,
     strength: (_g, p) => p.counters.power || 0,
-    abilities: spendClick({ effect: msg('Power counters') }, undefined, (g, p) => puffer({ g, p })),
+    abilities: spendClick({ effect: msg('Power counters') }, msg('Counter'), (g, p) => puffer({ g, p })),
   },
   laamb: painter(breaker('barrier', 2, 999, 3, 6), 'barrier'),
   engolo: painter(breaker('code gate', 1, 1, 2, 4), 'code gate'),

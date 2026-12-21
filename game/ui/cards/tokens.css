@@ -146,7 +146,7 @@
   :is(.roots, .rig):where(:not(.rootStack)) .face:has(.token:nth-child(2)) .tokens {
     --unit: clamp(15px, .18 * var(--h), 22px);
   }
-  :is(.roots, .rig) .face:has(.token:nth-child(2)) .cardChip {
+  :is(.roots, .rig) .face:has(.token:nth-child(2)) .cardChip:where(:not([data-priced])) {
     top: max(32%, var(--peek-size));
     translate: -50%;
     padding-block: 2px;

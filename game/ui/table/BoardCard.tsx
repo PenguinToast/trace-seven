@@ -212,7 +212,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
     runHint: dest?.runHint, description: dest?.description ?? attachment?.description,
     pay: pay && { amount: pay.amount, full: pay.full },
     intent: intent && { badgeMessage: intent.badgeMessage, noteMessage: intent.noteMessage, alternatives: intent.alternatives,
-      trash: intent.trash, clicks: intent.clicks, spend: intent.spend, boardPrice: intent.boardPrice, partial: intent.partial },
+      trash: intent.trash, clicks: intent.clicks, boardPrice: intent.boardPrice, partial: intent.partial },
     selectedCount: selectedQuote ? count : undefined,
     button: {
       ...control(dest ? undefined : direct),

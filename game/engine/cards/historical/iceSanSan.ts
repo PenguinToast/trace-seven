@@ -119,7 +119,7 @@ const consoleTarget = ask({ card: 'enforcer_1_0', choose: 'installed-console' },
 export const iceSanSan: Record<string, Definition> = {
   wormhole: { ...spaceIce, subs: [copySub] },
   orion: { ...spaceIce, subs: [trashProgram, copySub, end] },
-  builder: { subs: [buildSub, buildSub], abilities: click({ effect: msg('Outermost') }, undefined, (g, p) => move({ g, p })) },
+  builder: { subs: [buildSub, buildSub], abilities: click({ effect: msg('Outermost') }, msg('Move'), (g, p) => move({ g, p })) },
   checkpoint: {
     ...atSuccess((g, p) => g.damage(3, 'meat', p)), rez: g => g.badPublicity(1),
     ...traced('checkpoint', {

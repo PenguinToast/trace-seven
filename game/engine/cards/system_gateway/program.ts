@@ -96,7 +96,7 @@ export const programCards: Record<string, Definition> = {
     ...virusCard(),
     abilities: click(
       publicQuote((g, p) => ({ ...gainCredits(fermenterPayout(g, p)), ...boardCosts.trash })),
-      msg('Cash out'),
+      undefined,
       function* (g, p) {
         return yield* fermenterRule.resolve({ g, amount: fermenterPayout(g, p) }, trashSelf.pay(g, p))
       },

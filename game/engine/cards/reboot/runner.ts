@@ -312,7 +312,7 @@ export const rebootRunner: Record<string, Definition> = {
     creditFor: duringRun,
     abilities: click(
       { effect: msg('Make a run'), detail: msg('Suffer 1 core damage') },
-      undefined,
+      msg('Run'),
       runOn('reboot_stim_graft'),
     ),
     when: { runStart: (g, p) => g.run!.source === p, runEnd: (g, p) => !!g.run?.deferred?.includes(p) },

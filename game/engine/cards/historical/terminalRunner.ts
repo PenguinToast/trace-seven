@@ -350,7 +350,7 @@ export const terminalRunner: Record<string, Definition> = {
     },
     abilities: click(
       msg('Add to grip'),
-      undefined,
+      msg('Hand'),
       (g, p) => collect({ g, p }),
       (g, p) => (g.hosted(p).some(t => !t.faceup) ? undefined : msg('No hosted cards')),
     ),

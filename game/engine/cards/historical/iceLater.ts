@@ -196,7 +196,7 @@ export const breakersLater: Record<string, Definition> = {
   },
   knight: {
     breaker: { ...breaker('all',2,1,0,0).breaker!, target: 'host' },
-    abilities: click({ effect: msg('Choose a new host') }, undefined, (g,p) => knightHost({g,p}),
+    abilities: click({ effect: msg('Choose a new host') }, msg('Host'), (g,p) => knightHost({g,p}),
       (g,p) => knightTargets(g,p).length ? undefined : msg('No eligible ice')),
   },
   sharpshooter: {

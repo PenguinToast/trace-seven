@@ -27,7 +27,7 @@ test('Counter exchanges quote the actual payment and keep the same offers and ou
     const count = p.counters[type] ?? 0
     if (delta > 0) {
       assert.equal(repeatLimit(v, action), count)
-      assert.deepEqual(shortcut(v, p.uid)?.spend, { type, count: 1 })
+      assert.deepEqual(shortcut(v, p.uid)?.boardPrice?.counter, { type, count: 1 })
       assert.equal(english(action.terms!.effect), 'Gain ' + delta + '₡')
     } else {
       assert.equal(english(action.terms!.cost!), '2₡')

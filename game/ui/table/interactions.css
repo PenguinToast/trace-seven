@@ -252,57 +252,121 @@ html:not(:lang(en)) :is(.hand, .hostFan, .icebank, [data-root-host]) .cardChip.a
   letter-spacing: 0;
   overflow-wrap: anywhere;
 }
-:is(.hand, .rig, .hostFan) .activation:not([data-menu]) {
+:is(.hand, .rig, .hostFan) .activation:not([data-menu], [data-priced]) {
   color: #061822;
   clip-path: var(--chip-clip);
   box-shadow: none;
 }
-:is(.hand, .rig, .hostFan) .activation[data-menu] {
+:is(.hand, .rig, .hostFan) .activation[data-menu]:where(:not([data-priced])) {
   color: #f3fbff;
   background: #102331;
   border-radius: 2px;
   box-shadow: inset 0 0 0 1px #9fb6bf, 0 1px 5px #0009;
 }
 :is(.hand, .rig, .hostFan) .activation[data-menu] :is(.breakChipPrice, .glyph) { color: var(--c); }
-.cardChip[data-trash] {
+.cardChip[data-trash]:where(:not([data-priced])) {
   --c: var(--ember);
   text-wrap: balance;
 }
-/* Move the whole price below a long effect. Only the effect may elide. */
-.cardChip[data-priced] { --clip: var(--chip-clip); }
-.cardChip.activation[data-priced], .chipPrice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0 .26em;
-}
-.chipEffect {
-  max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.chipPrice {
-  max-width: 100%;
-  column-gap: .16em;
-  letter-spacing: 0;
-}
-.chipPrice > span, .chipEffect[data-gain] { display: inline-flex; align-items: center; white-space: nowrap; }
-.chipEffect[data-gain] { flex-basis: 100%; justify-content: center; }
-.cardChip.activation :is(.chipPrice, .chipEffect) svg {
-  font-size: inherit;
-  flex: none;
-  width: .93em;
-  height: 1em;
-  margin: 0;
-}
-.cardChip[data-trash]:not([data-menu]) .chipPrice { color: #571b08; }
 .hostFan .cardChip.activation,
 .rig .cardChip.activation,
 .roots .cardChip.activation {
   top: 50%;
   translate: -50% -50%;
+}
+/* One surface, with a dark cost pointing to its result. Keep the natural
+   content widths independent of the direction chosen by fitBadge. */
+.cardChip.activation[data-priced] {
+  --cost-bg: #092331;
+  --cost-ink: #ddf5ff;
+  --result-bg: var(--c);
+  --result-ink: #061822;
+  --border: var(--result-bg);
+  top: 72%;
+  bottom: auto;
+  left: 50%;
+  translate: -50% -100%;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: 100%;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: var(--result-bg);
+  color: var(--result-ink);
+  font-size: clamp(12px, var(--h) * .132, 14px);
+  line-height: 1.08;
+  letter-spacing: 0;
+  --chip-clip: polygon(2px 0, 100% 0, 100% calc(100% - 2px), calc(100% - 2px) 100%, 0 100%, 0 2px);
+  clip-path: var(--chip-clip);
+  box-shadow: none;
+}
+.cardChip.activation[data-priced][data-menu] {
+  --result-bg: #223d51;
+  --result-ink: #fff;
+  --border: #b5cedb;
+}
+.cardChip.activation[data-priced][data-trash] {
+  --border: var(--ember);
+  --cost-bg: #492313;
+  --cost-ink: #ffb67d;
+}
+.badgeCost, .badgeResult {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 0;
+  padding: 0 1px;
+}
+.badgeCost {
+  position: relative;
+  background: var(--cost-bg);
+  color: var(--cost-ink);
+}
+.badgeCost::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 3px);
+  border: 3px solid transparent;
+  border-top: 2px solid var(--cost-bg);
+  border-bottom: none;
+}
+.badgeResult { padding-top: 1px; }
+.cardChip.activation[data-priced][data-inline] {
+  flex-direction: row;
+  max-width: none;
+}
+[data-inline] > .badgeCost { padding: 1px 2px 1px 3px; }
+[data-inline] > .badgeResult { padding: 1px 3px 1px 5px; }
+[data-inline] > .badgeCost::after {
+  inset: 0 auto 0 calc(100% - .5px);
+  border: 0;
+  width: 4px;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  background: var(--cost-bg);
+}
+.chipPrice, .chipPrice > span, .chipEffect {
+  display: inline-flex;
+  flex: none;
+  width: max-content;
+  align-items: center;
+  white-space: nowrap;
+}
+.chipPrice { column-gap: .1em; }
+.chipStored {
+  display: inline-flex;
+  margin-left: 1px;
+  background: #0b1725;
+  border-radius: 2px;
+}
+.cardChip.activation[data-priced] :is(.chipPrice, .chipEffect) svg {
+  flex: none;
+  font-size: inherit;
+  width: .84em;
+  height: 1em;
+  margin: 0;
+  color: inherit;
 }
 .icebank .cardChip {
   top: 50%;

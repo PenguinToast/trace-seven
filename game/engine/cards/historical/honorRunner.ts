@@ -177,7 +177,7 @@ export const honorRunner: Record<string, Definition> = {
   }]) },
   window: {
     runnerPayoff: { draw: true },
-    abilities: click(msg('Draw from the bottom of the stack'), undefined, function* (g) {
+    abilities: click(msg('Draw from the bottom of the stack'), msg('Draw {0}', 1), function* (g) {
       if (g.runner.deck.length && !g.flags.noRunnerDraw) g.runner.deck.unshift(g.runner.deck.pop()!)
       return yield* g.draw(R, 1)
     }),
@@ -210,7 +210,7 @@ export const honorRunner: Record<string, Definition> = {
     on: { trash: function* (g, p) { if (p.zone === 'installed') return yield* g.trash(p) } } },
   oracle_may: {
     runnerPayoff: { draw: true, credits: true },
-    abilities: click(msg('Choose a card type'), undefined, (g, p) => oracle({ g, p }), needUnused),
+    abilities: click(msg('Choose a card type'), msg('Type'), (g, p) => oracle({ g, p }), needUnused),
   },
   donut_taganes: { mod: { playCost: (_g, _p, t) => +(t?.card.type === 'event' || t?.card.type === 'operation') } },
 }

@@ -152,7 +152,7 @@ test('Leech spends exactly one virus on the encountered ice and keeps review ava
     const plays = menu.plays.get(face.uid)!
     const quick = cardIntent(v, face, plays, { quick: true })!
     assert.equal(quick.action, plays[0])
-    assert.deepEqual(quick.spend, { type: 'virus', count: 1 })
+    assert.deepEqual(quick.boardPrice?.counter, { type: 'virus', count: 1 })
     assert.equal(cardIntent(v, face, plays, { quick: false })!.action, undefined)
     assert.equal(cardIntent(v, face, plays, { quick: true, picked: 1 })!.action, undefined)
     const alternate = { ...v, actions: [...v.actions, { ...plays[0], key: 'another', secondary: true }] }
@@ -196,6 +196,7 @@ test('A Corp asset can gain or store credits directly when only a click is due',
     const plays = menu.plays.get(p.uid)!
     const intent = cardIntent(v, menu.cards.get(plays[0])!, plays, { quick: true })!
     assert.ok(intent.action?.singleClick, id)
+    assert.deepEqual(intent.boardPrice, { clicks: 1 }, id)
     g.apply('corp', intent.action.key)
     assert.equal(g.corp.clicks, v.corp.clicks - 1)
     assert.equal(g.corp.credits, v.corp.credits + (stored ? 0 : 2))

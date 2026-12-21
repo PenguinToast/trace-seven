@@ -27,7 +27,7 @@ function move(id: string) {
   const place = ask({ card: id, choose: 'host' },
     ({ g, p }: CardContext) => g.pick(R, msg('Choose a new host'), hosts(g, p), false, p),
     function* ({ g, p }, t) { if (t) g.rehost(t, p) })
-  return click(msg('Choose a new host'), undefined, (g, p) => place({ g, p }),
+  return click(msg('Choose a new host'), msg('Host'), (g, p) => place({ g, p }),
     (g, p) => hosts(g, p).length ? undefined : msg('No eligible ice'))
 }
 const freeMove = ask({ card: 'deep_red', choose: 'host' },

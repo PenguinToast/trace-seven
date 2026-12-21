@@ -46,7 +46,7 @@ export const hardwareCards: Record<string, Definition> = {
     ai: { economyAction: { clicks: 1, credits: 1, takeAll: true } },
     mod: { mu },
     on: { success: load(1) },
-    abilities: click(msg('Load 1 and take all credits'), msg('Cash out'), function* (g, p) {
+    abilities: click(msg('Load 1 and take all credits'), msg('Collect'), function* (g, p) {
       g.store(p, 1, 'click')
       yield* take(Infinity)(g, p)
     }),

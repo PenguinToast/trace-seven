@@ -281,7 +281,7 @@ export const spinRunner: Record<string, Definition> = {
   },
   capstone: {
     runnerPayoff: { draw: true },
-    abilities: click(msg('Choose cards to trash'), undefined, (g, p) => capstone({ g, p })),
+    abilities: click(msg('Choose cards to trash'), msg('Trash'), (g, p) => capstone({ g, p })),
   },
   starlight_crusade_funding: { ...turn(function* (g, p) { g.changeClicks(R, -1, p) }),
     mod: { playClicks: (g, _p, t) => t?.owner === R && g.subtype(t, 'double') ? -1 : 0 } },
@@ -327,6 +327,6 @@ export const spinRunner: Record<string, Definition> = {
     runnerPayoff: { credits: true },
     play: function* (g, p) { g.gain(R, 2 + g.runner.discard.filter(q => g.subtype(q, 'double')).length, p) },
   },
-  paintbrush: { abilities: click(msg('Choose ice'), undefined, (g, p) => paint({ g, p })) },
+  paintbrush: { abilities: click(msg('Choose ice'), msg('Subtype'), (g, p) => paint({ g, p })) },
   lucky_find: opMoney(9),
 }

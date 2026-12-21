@@ -575,7 +575,7 @@ export const kitaraRuns: Record<string, Definition> = {
     mod: { turnPump: (_g, p, t) => +(!!p.host && p.host === t) },
     abilities: click(
       msg('Choose a new host'),
-      undefined,
+      msg('Host'),
       (g, p) => geb({ g, p }),
       (g, p) => (hosts(g, p).length ? undefined : noTarget),
     ),

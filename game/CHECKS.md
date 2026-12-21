@@ -13,6 +13,7 @@ From the repository root, run `python3 -B game/deploy/check_release_notes.py` to
 | Change | What to run and check |
 | --- | --- |
 | Game code or translation | `npm run check` covers packaging, types, saved decisions, campaign audio, messages, card names and decision controls. Run the affected tests. |
+| Priced ability badges | Run `node --experimental-strip-types tests/audit/abilityBadges.mjs`. Check costs, amounts, translated effects, both sides of the tap target and the exposed copy in a stack. |
 | Card shortcuts and repeats | Run `node --experimental-strip-types --test tests/ui/{cardIntent,counterExchanges,repeatAction}.test.ts` and `node --experimental-strip-types tests/audit/counterPayouts.mjs`. Check the board, selected card and right-click menu before and after a receipt, including the last counter on a duplicate. |
 | Run controls | Run `node --experimental-strip-types tests/audit/runProgression.mjs` for both seats in every layout and language. Also run `node --experimental-strip-types tests/audit/runSequences.mjs` for deliberate clicks and taps during encounters. |
 | Release validation | `npm run build` checks card data, media and rulings, then builds the browser files. It rejects [optional code in the opening script](COLD_LOAD.md#keep-optional-work-off-the-opening-board). Follow with `npm test` for the Node suite, including the built files and Bun servers on disposable PostgreSQL schemas. |
@@ -78,6 +79,14 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
 ## Results since build 268
+
+### Cost and effect on one card · December 21, 2026
+
+- [Ability badges](tests/audit/abilityBadges.mjs) passed on all 80 Chromium and WebKit profiles in all 13 languages, including both input modes and the folding and safe-area overrides. The check reads 20,800 visible offers on single and duplicate cards and sends 2,080 simulated commands, alternating which side is pressed. It checks the whole caption and glyph bounds for clipping. Hit samples stay inside WebKit's overlay scrollbar. The override group finished on retry after a browser stall.
+- [Counter payouts](tests/audit/counterPayouts.mjs) also passed all 1,040 combinations. A mouse check on each desktop profile pressed both halves of the raised rear copy, then the same point after the copy lowered. All three commands went to the displayed card. Another 96 command checks passed on hosted Cache, stacked Corp assets and rotated ice in Japanese and Russian at 320×568, 568×320 and 1440×900.
+- The badge fits the translated effect and price into the available width. The cost points right when both fit and down when they stack. On a 390×844 WebKit board, Cache's badge covered 17% of the card, down from 37%. Japanese and Russian Install and Italian and Russian Derez showed the complete caption. The click, counter and sacrifice symbols share the same action as the effect.
+- A separate check of 57 single-click and 33 other priced offers on narrow cards found no clipped content in either browser, across all languages and both direct and review styles. The narrowest 44px Corp strip condensed Japanese Install to about 56% of its normal width. Full terms remain available on the card and in Inspect. These were emulated layouts, without physical device or screen reader testing.
+- 78 focused tests passed for card intent, counter exchanges, repeats, board controls, change summaries and receipts. The Corp's ability on Vipaka now says Trash. All 12 Reboot breaker tests passed. The opening JavaScript and CSS totalled 1,452,655 bytes gzipped, up 1,003 bytes from `089831564`.
 
 ### Card shortcuts, repeated uses and cost badges · December 21, 2026
 

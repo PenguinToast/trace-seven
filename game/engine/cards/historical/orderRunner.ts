@@ -169,7 +169,7 @@ export const orderRunner: Record<string, Definition> = {
     g.changeClicks(R, 1, p)
   }),
   virus_breeding_ground: { ...turn(place(1, 'virus')),
-    abilities: click(msg('Move virus counters'), undefined, (g, p) => breed({ g, p }), (_g, p) => needCounter(p, 'virus')) },
+    abilities: click(msg('Move virus counters'), msg('Move'), (g, p) => breed({ g, p }), (_g, p) => needCounter(p, 'virus')) },
   uninstall: { play: (g, p) => recover({ g, p }) },
   qianju_pt: { when: { turnStart: ownerTurn },
     on: { turnStart: function* (g, p) { if (g.runner.clicks) return yield* dodge({ g, p }) } } },

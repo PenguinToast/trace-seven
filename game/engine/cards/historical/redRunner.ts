@@ -541,7 +541,7 @@ export const redRunner: Record<string, Definition> = {
   severnius_stim_implant: {
     abilities: click(
       msg('Run HQ or R&D'),
-      undefined,
+      msg('Run'),
       // Only the click is a cost. With fewer than two cards, resolve the
       // trash instruction as far as possible, then run (CR 1.2.4, 1.15.2e).
       (g, p) => g.cardPoolVersion >= 7 && g.runner.hand.length < 2
@@ -592,7 +592,7 @@ export const redRunner: Record<string, Definition> = {
     },
     abilities: click(
       msg('Install a hosted program'),
-      undefined,
+      msg('Install'),
       (g, p) => hire({ g, p }),
       (g, p) => (g.hosted(p).some(t => g.canInstall(t)) ? undefined : missing),
     ),

@@ -4,7 +4,7 @@ import { isTagged } from '../../requirements.ts'
 import { viruses, useVirus } from '../shared/viruses.ts'
 import { abilityMode, duringRun, historicalModes, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { boardCosts, describe, preventDamage } from '../../actionTerms.ts'
+import { boardCosts, describe, preventDamage, trashOneBadge } from '../../actionTerms.ts'
 import { needEncounter, needUnused } from '../../activated.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -249,7 +249,7 @@ export const genesisRunner: Record<string, Definition> = {
   retrieval_run: replacement('archives', retrieve),
   data_leak_reversal: {
     playRestriction: g => ['rd', 'hq', 'archives'].some(s => g.flags['success:' + s]) ? undefined : msg('Successful run'),
-    abilities: click(msg('Trash a card from R&D'), undefined, mill,
+    abilities: click(msg('Trash a card from R&D'), trashOneBadge(msg('R&D')), mill,
       g => isTagged(g) ? undefined : msg('The Runner must be tagged.')),
   },
   indexing: replacement('rd', indexReplace),

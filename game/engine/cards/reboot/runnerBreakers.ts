@@ -169,6 +169,7 @@ export const runnerBreakers: Record<string, Definition> = {
       {
         kind: 'ability',
         ...removeVipaka,
+        pickVerbMessage: msg('Trash'),
         singleClick: true,
         exec: function* () {
           g.spendClicks('corp', 1, p)
