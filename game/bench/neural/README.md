@@ -90,6 +90,21 @@ improvement and checks for regressions against other opponents.
 - E1017 replays sparse actor batches with `actor_tail_build.py`
   and `actor_tail.py`. Keep the six-game cutoff. Fewer worker
   dispatches did not reliably reduce elapsed time.
+- E1018 checks whether Runner deficits recur across fresh deals.
+  At E991 update 120, Corp scored 293/576 and Runner 229/576
+  against Hard. On the 74 previously weaker Runner matchups the
+  combined score against Medium, Guarded and Past stayed at 569/888.
+  Use credit_deficits.py with the midpoint and terminal report hashes.
+- E1020 found no advantage to blending three snapshots after matching
+  policy displacement. E1023 matched 271,728 E991 games through the
+  fixed Linux Rust actor, including two repaired games.
+- E1019, E1021–1022 and E1024 prepare a separate cache comparison.
+  Run cache_update.py E849_ATTEMPT on CPU to check the Rust builders
+  through sampled optimizer steps. GPU performance remains unmeasured.
+- E1025 consolidates 131 historical translation sets into a private
+  archive. From the operator game directory use historical_languages.py
+  --list and --restore NAME before rerunning those old snapshots.
+  E1026 transparently compresses older schedules in place.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -38281,3 +38281,244 @@ on all four tapes. Keep six. The bench does not reproduce the
 GPU host's CPU pressure, real inference or concurrent learning.
 The round213-2ms.jsonl timing receipt has SHA-256
 `a320ce2dd2c0b4975055c2af19fab2c45b9cb1a7eee931d0848e0f4ab2209a02`.
+
+### E1018. Do the same registration pairs fall behind on fresh deals?
+
+Freeze a split separately in each seat using only the preceding
+course's terminal development grid. A cell is behind when the four
+learners together win fewer games against Medium, Guarded and Past
+than Hard playing the same seat against those three opponents.
+There are 12 candidate games and six distinct cached control games per
+cell. Both siblings share a control. Put ties with the remaining cells.
+No candidate game against Hard enters the split. Keep all 144 cells
+in training and evaluation and never pass this label to a policy.
+
+Read credit_deficits.py with --previous for E859 to E900 and
+--mid fe0d2ef8eea3cdc6846edc3fb941e614013b24f171273bc36cbbdeb25b878000
+for E900 to E991. Add --end with the verified terminal report hash
+when available. Recheck archive, list, weight, rate and control
+identities and redraws. Run with pinned Bun and CPU Python from the
+operator game directory. Historical weight copies are temporary.
+Report hashes in the same order are
+`453b44f70927abb506d10aac7ebaa6ebb38ab6653ebb1e1ad5a420bc78fd7eaf`
+and `756424e3f98d51ead6464e5c81ec703946e6d91e8343418c9364ba2bec80a41a`.
+
+The E991 midpoint adds 51,840 games per learner. Here are development
+wins and paired changes in percentage points. Keep both siblings and
+all selected opponents together within each opening in pooled_growth.
+The Hard control column counts each cached opening only once.
+
+| Seat | Opponent | Start | Update 120 | Hard control | Change [paired 95%] |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Corp | Hard | 306 | 293/576 | 167/288 | −2.26 [−6.91, +2.40] |
+| Corp | Medium | 400 | 414/576 | 224/288 | +2.43 [−1.93, +6.79] |
+| Corp | Guarded | 499 | 500/576 | 253/288 | +.17 [−3.28, +3.63] |
+| Corp | Past | 437 | 465/576 | 216/288 | +4.86 [+.69, +9.03] |
+| Corp | Three combined | 1,336 | 1,379/1,728 | 693/864 | +2.49 [+.04, +4.94] |
+| Runner | Hard | 233 | 229/576 | 121/288 | −.69 [−5.34, +3.95] |
+| Runner | Medium | 334 | 314/576 | 173/288 | −3.47 [−8.43, +1.48] |
+| Runner | Guarded | 369 | 385/576 | 209/288 | +2.78 [−1.63, +7.19] |
+| Runner | Past | 451 | 427/576 | 225/288 | −4.17 [−8.00, −.34] |
+| Runner | Three combined | 1,154 | 1,126/1,728 | 607/864 | −1.62 [−4.31, +1.07] |
+
+The two opening grids contributed +22 and +21 Corp wins and −12 and
+−16 Runner wins against the three opponents. Eight of 12 Corp deck
+families gained wins, as did five Runner families. The 3e-6 and 6e-6
+lineages added +41 and +2 Corp wins, −23 and −5 Runner wins. Against
+Hard those changes were 0 and −13 Corp and −2 and −2 Runner. These
+are continuing lineages with different parents. Use E983 for the
+controlled rate comparison.
+
+For each group subtract the Hard control win rate from the candidate
+rate on the new openings. The contrast is the gap in the previously
+behind group minus the gap in the rest. Draw 8,000 bootstrap samples
+of registration cells within each fixed stratum, seed 1018, retaining
+both grids, opponents, sibling learners and checkpoints together.
+Intervals condition on these trained weights and this classification.
+
+| Follow-up | Behind cells | Wins behind | Wins elsewhere | Opening contrast [95%] | Final contrast [95%] | Difference in gains [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| E900 Corp | 67 | 610→635/804 | 745→747/924 | −2.52 [−9.18, +4.30] | +.37 [−5.71, +6.59] | +2.89 [−1.76, +7.59] |
+| E900 Runner | 77 | 533→551/924 | 574→591/804 | −12.16 [−19.78, −4.62] | −12.32 [−20.17, −4.38] | −.17 [−5.46, +5.11] |
+| E991 Corp midway | 72 | 644→653/864 | 692→726/864 | −6.71 [−14.12, +.69] | −9.61 [−16.78, −2.55] | −2.89 [−7.29, +1.50] |
+| E991 Runner midway | 74 | 569→569/888 | 585→557/840 | −9.77 [−17.31, −2.33] | −6.44 [−14.40, +1.48] | +3.33 [−1.81, +8.47] |
+
+Prior Runner shortfalls predicted relative weakness on both fresh
+grids of comparisons. The E991 contrast narrowed entirely because
+the rest lost 28 wins. Runner gain on the previously behind cells
+was zero [−3.27, +3.15]. Neither course establishes catch-up. Check
+whether policy retention can reduce regressions in E1010. Keep
+confirmation sealed and avoid conditioning rollout selection on Hard.
+
+### E1019. Compare the two Rust staging libraries under the same verifier
+
+cache_gate.py binds E991 and E1014 by separate SHA-256 digests.
+Require both at setup. Use the same background Flight and direct
+independent verifier on both sides of the comparison, including
+warm-up. Start with 16 ordinary rounds per device. Use 28 blocks
+of eight rounds, ABBA on one device and BAAB on the other. Keep
+both learners on one device in the same block. Resolve the absolute
+assignment from the restored cursor. Charge every correction to its
+assigned arm and discard speculative packing on replacement.
+
+Verify every library, admission, repair, referee and two-pass decision
+count before scoring blocks. Reject a broken timing segment. CPU tests
+exercise all 960 assignments, actual descriptor and ownership logic,
+stub native functions and incorrect receipts. A smoke test does not
+load either native library. The faster isolated E1014 build has yet
+to demonstrate a training gain.
+
+### E1020. Control for policy displacement in snapshot averaging
+
+Run temporal_capture.py STRIDE_ATTEMPT CREDIT_ATTEMPT TABLE.npz on
+CPU and temporal_score.py TABLE.npz SHA256. Replay the four E991
+update-120 tapes against the archived TS evidence. All 1,728 games,
+1,510,707 steps and 809,098 visible rows matched with no repairs.
+Each of four lineages uses its own recurrent histories for A at E900
+update 120, B at E900 update 240 and C at E991 update 120.
+
+Fit only the scale of a legal-logit displacement on 16 registration
+pairs with 24,884 menus. Hold out 80 pairs with 41,327 Corp and
+95,800 Runner menus. These are self-play diagnostic data. Resample
+the held pairs together across policies 4,000 times with seed 1020.
+The scores below measure paired clipped policy objective differences
+per 1,000 menus. They cannot measure wins.
+
+Compare M = (A + 2B + 13C) / 16 with L = (B + 3C) / 4. Both have a
+mean age of 30 updates. L moved nearly twice as far in KL. Calibrate
+K = C + r(B − C) without outcomes or advantages to match M's KL.
+The fitted coefficients ranged from .172252 to .185926. Held K/M
+KL ratios were 1.018 and 1.024.
+
+| Contrast | Corp [95%] | Runner [95%] |
+| --- | ---: | ---: |
+| M minus L | +.1603 [+.1094, +.2154] | +.0307 [+.0201, +.0426] |
+| M minus K | −.00179 [−.03132, +.02721] | −.00315 [−.00995, +.00417] |
+| M minus C | −.15834 [−.24508, −.07344] | −.00964 [−.02796, +.00808] |
+
+The apparent three-snapshot advantage disappears after matching
+displacement. Both rate groups have negative point estimates against
+K. Skip this distillation trial. These mixtures leave weight averaging
+open. The table digest is
+`2b87e86006e69036f6ae372c4b3a3f52561a4092e96649ef855554d87586e4f1`.
+Two scores matched SHA-256
+`26c059a5c1ce0e69509947ac703dce447ffc36c4e38716892b5d2388c709e69a`.
+
+### E1021. Check proposed registrations after the E1010 window
+
+cache_registration.py begins at the next unused index 1912 and
+covers 240 rounds through 2151. Use seeds 1549 and 1553 on cache-a,
+1559 and 1567 on cache-b. Generate once in Python and independently
+expand with E859 Bun policy_probe.ts and span_plan.schedule. All four
+99,625,636-byte workloads matched the committed digests. Check the
+16,369 indexed decks and all 613 prints every round. Keep E978's
+runner_rotation and diverseRotation portions.
+
+The proposal adds 103,200 distinct physical pairs, 38,640 Standard
+and 64,560 Open, to 801,747 previously scheduled pairs. All four
+learners also receive the same 480 recurring lesson positions. The
+ordered UTF-8 pair digest is
+`eac9ec9aaef13554139714ddaa34c5353f9782a335a70b09a3f3d371f203cf9f`.
+A schedule is not evidence of a deployment or a completed game.
+
+### E1022. Check the independent referee for the proposed schedules
+
+Use cache_referee.py over the verified E859 and E991 overlays.
+Only the accepted seed namespace changes in the private Python
+client and TypeScript referee. Keep the full reference unchanged.
+Verify both sides of the overlay at setup and review. Tree SHA-256
+`c41b7cfff86a89d4ba0567e9cec5c0dcad3bb58539fd81e27254e73ea4b62d25`,
+client `acd75e1ab1bbbe5f9fd4b8e877cd1b875a7c31aad9ef65b4f27bc1b6717d1f55`.
+
+Run test_cache_referee.py with -IB from the Windows operator game
+directory. Use Bun 1.4.4 and the stock E852 Windows actor. Play one
+random legal trajectory on each schedule at rounds 0, 119, 120 and
+239 respectively. All four full and direct TS verdicts agreed on
+observations, ordered choices and results. Lengths were 363, 859,
+1,156 and 923 steps, including 2,317 forced skips and 984 decisions
+overall. Winners were Corp, Runner, Runner and Corp. Replacing the
+first choice with 999999 triggered exactly one independent correction
+on each tape. Reject malformed seeds, a different client or a changed
+tree. The eventual Linux worker still needs a separate rehearsal.
+
+### E1023. Replay new E991 evidence through the E1007 actor
+
+Run compiler_check.py CREDIT_ATTEMPT --access --workers 4 with CUDA
+hidden under Ubuntu 24.04. Use per-marker receipts to skip the 240
+previously checked updates. At generation 14 the two archives reached
+311 and 318 updates. The extra 389 updates brought cumulative coverage
+to 271,728 accepted games across all 613 prints, 233,318,207 steps,
+126,099,360 actor rows and 107,218,847 forced skips. Both recovered
+games matched the accepted replacement. The Linux executable digest is
+`0d7135daf37b8ef3b8a401af508ed96ddd58034705c451351d5eeb73d284af20`,
+the Windows replay log digest is
+`49975703bfe8423cecd1dedbb2d87d2469c37f8fbb96d7637f83aa1537ad9633`.
+Continue independent verification of every training trajectory.
+
+Generation 15 passed local SHA-256, remote marker, object identity
+and size checks at 336 and 343 updates. Across 293,328 accepted games
+and 121,106,339 voluntary decisions the full run averaged 85,704 games
+per GPU-hour, including warm-up, two repairs, two PPO passes and saves.
+The first nine complete paired comparisons of ordinary staging and
+overlap ran at 86,095 and 87,829 games per GPU-hour (+2.01%) and
+9,886 and 10,029 decisions/s respectively. These are interim E991
+timings. Both devices remain on the original E991 code.
+
+### E1024. Test cache equivalence through actual AdamW updates
+
+Run cache_update.py E849_ATTEMPT with -IB from the Windows operator
+game directory. Compile both libraries in a temporary folder. Replay
+the two E849 accepted primaries in opposing library orders. Use the
+original E854 synthetic behavior, check each tape's full rollout,
+GAE and table digests and both inbox maxima, then read each admitted
+layout after releasing its Rust owner. Stage 198,221 and 192,792
+policy rows respectively across the 864 games.
+
+Use a fresh optimizer at 3e-6 on one fixed E991 Scratch checkpoint.
+With seed 1024 generate two full shuffled minibatch orders and apply
+only the first, middle and last batch of each. Include the same
+capacity padding as the training plan. All 12 sampled updates matched
+in block IDs, shapes, loss statistics, model tensors and AdamW state,
+covering 372 and 330 recurrent blocks per builder. Step record hashes
+`236784231c08c3f1f1addbdd11e3ea7913bcb7d95dbbb7d2681f1899fa0a578b`
+and `3b370073cdfaea764be73cdf6f7ad026afdd1820458b1bd6d5bac88fb926dbcc`.
+The CPU check tests the grouped learner and cache interface. CUDA
+timing, GPU equivalence and full training remain open.
+
+### E1025. Consolidate obsolete language copies with an independent restore
+
+Start from the private E960 manifest. Require whole 12-language
+directories, no cloud roots and no top-level name referenced in
+the current bench scripts or documentation. Exclude game files and
+training packages in use. Recheck paths, links, file identity, times,
+sizes and content against the original inventory. Compare every unique
+hash with an additional surviving copy. The 131 sets contained 1,572
+files but only 36 distinct payloads.
+
+Store one local archive with an indexed restore map. From the Windows
+operator game directory run historical_languages.py with Python 3.12
+and -IB. Use --list for snapshot names and --restore NAME to recreate
+the missing files in one historical source before using that source.
+Each file gets its own independent contents and original modification
+time. Refuse unrelated targets, links and conflicting existing files.
+Rehearsals in temporary directories restored 12 and 36 files for two
+sources, passed byte and timestamp comparisons against originals,
+did nothing on repeat and refused conflicts and unknown names.
+
+After checking the archive and every original again, retire precisely
+the indexed copies. Verify their absence and read back the archive.
+Windows reported 1,699,598,336 bytes for the compressed originals and
+19,174,210 bytes for the archive. Net reduction 1,680,424,126 bytes.
+The archive and index hashes are pinned in historical_languages.py.
+
+### E1026. Compress old registration tables in place
+
+Apply transparent NTFS compression to 64 ordinary single-link a.json
+and b.json generated schedules from 26 closed local studies within
+E657–792. Check original path, size, identity, time and SHA-256 after
+compression. All matched, with 760,037,362 bytes reduced to 474,411,008.
+The two inventory digests are
+`1ad60a4cbfbb2bb49b0ef978220b30fcb314e610347fbbcd594ec87a7e8eb1b1`
+and `28dd64a984081fd7be80d8ee400aeba127ee7ac6694dbe0dfe12be3050ff2f72`.
+E1025 and E1026 together saved 1,966,050,480 bytes locally, excluding
+small receipts. Neither touched an active package, model or R2 object.
