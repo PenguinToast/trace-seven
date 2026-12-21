@@ -57,7 +57,9 @@ function pending(
 // whether a later zone change or derez invalidated this occurrence.
 function matchedEffect({ card, marks, trigger, intrinsic, trace }: Pending): Effect {
   if (trace) {
-    if (trigger !== 'successfulTrace' || !intrinsic || trace.margin <= 0 || !traceRule(trace.origin).success)
+    const rule = traceRule(trace.origin)
+    if (trigger !== 'successfulTrace' || !intrinsic || !Number.isSafeInteger(trace.margin) || trace.margin <= 0 ||
+        !rule.success || trace.bonus && rule.repeatAt === undefined)
       throw Error('Invalid pending trace result')
     return (g, p) => traceSuccess({ g, p, ...trace })
   }
@@ -858,14 +860,14 @@ export function directReactionEvent(child: Activity | undefined, { choice, selec
   }
 }
 
-function enterReaction(data: Trigger, card: Piece, owner: Side) {
+function enterReaction(data: Trigger, card: Piece, owner: Side, print = card.id) {
   const { g, concealed } = data
   const { event, ordered, turnOrder } = 'remaining' in data ? data.remaining : data
   const list = 'remaining' in data ? data.remaining.list : []
   // Damage and the cards it trashes share one simultaneous trash window
   // for nonrecursive triggers and grouping.
   g.resolving = {
-    event: event === 'damage' ? 'trash' : event, owner, source: concealed ? undefined : card.id, activeCard: card,
+    event: event === 'damage' ? 'trash' : event, owner, source: concealed ? undefined : print, activeCard: card,
     parent: g.resolving, pending: ordered ? list : undefined, turnOrder,
     remaining: 'remaining' in data ? data.remaining : undefined,
   }
@@ -878,7 +880,11 @@ export function restoreReaction({ owner, state, control }: Activity) {
   if (!source || typeof source === 'string' || !control.side || control.subroutine ||
       ('remaining' in data && data.remaining.side !== control.side))
     throw Error('Invalid active trigger')
-  enterReaction(data, source.card, control.side)
+  // The trigger may have flipped its own card before opening a question.
+  // Its action keeps the public print that began resolving.
+  const { action, card } = source
+  const print = action?.kind === 'ability' && action.uid === card.uid ? action.id : card.id
+  enterReaction(data, card, control.side, print)
 }
 
 const triggered = mechanic('trigger', function* (data: Trigger): Flow {

@@ -1078,7 +1078,6 @@ ibrahim_salem/type	operation	tests/engine/auditAssetOptional.test.ts	Ibrahim Sal
 ibrahim_salem/type	program	tests/engine/auditAssetOptional.test.ts	Ibrahim Salem can name any card type, even one with no possible match, before privately seeing the grip	event
 ibrahim_salem/type	resource	tests/engine/auditAssetOptional.test.ts	Ibrahim Salem can name any card type, even one with no possible match, before privately seeing the grip	event
 ibrahim_salem/type	upgrade	tests/engine/auditAssetOptional.test.ts	Ibrahim Salem can name any card type, even one with no possible match, before privately seeing the grip	event
-ice_wall/@ice/fire-copied-subroutine	#1	tests/engine/sansanCorp.test.ts	Batty resolves a chosen subroutine following unequal bids	omit effect
 ichi_1_0/@ice/trash-runner-card////program	#target	tests/engine/auditIceRows.test.ts	Ichi 1.0 #1 · Trash 1 installed program.	omit effect
 ichi_2_0/@ice/trash-runner-card////program	#target	tests/engine/auditIceRows.test.ts	Ichi 2.0 #1 · Trash 1 installed program.	omit effect
 idiosyncresis/trash-to-gain-and-drain-credits	no	tests/engine/auditAssetOptional.test.ts	idiosyncresis can decline its start-of-turn effects and preserve both players’ cards and counters	yes
@@ -1384,6 +1383,8 @@ manegarm_skunkworks/spend-clicks-pay-or-end-run	click	tests/engine/auditUpgradeC
 manegarm_skunkworks/spend-clicks-pay-or-end-run	end	tests/engine/runCostLog.test.ts	Manegarm names the actual stop or the interrupted effect, never both	click
 manegarm_skunkworks/spend-clicks-pay-or-end-run	pay	tests/engine/auditUpgradeChoices.test.ts	Cayambe and Mânegarm resolve at approach without an early answer	end
 marathon/run-server	#server	tests/engine/historicalKitara.test.ts	Run events choose among distinct legal servers and Marathon bars a repeat this turn	other target
+marcus_batty/@ice/fire-copied-subroutine	#1	tests/engine/sansanCorp.test.ts	Batty can fire either Tithe subroutine without resolving the other	#2
+marcus_batty/@ice/fire-copied-subroutine	#2	tests/engine/sansanCorp.test.ts	Batty can fire either Tithe subroutine without resolving the other	#1
 marcus_batty/ice	#target	tests/engine/sansanCorp.test.ts	Batty resolves a chosen subroutine following unequal bids	other target
 marilyn_campaign/shuffle	no	tests/engine/auditAssetOptional.test.ts	marilyn_campaign can be trashed on access without taking the optional Corp benefit	yes
 marilyn_campaign/shuffle	yes	tests/engine/rebootRunner.test.ts	Neutralizing Agent counts a trash even if the Corp shuffles the card into R&D after reopening	no

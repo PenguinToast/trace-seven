@@ -420,8 +420,8 @@ export function customBreak(
   const target = typeof ice === 'string' ? { type } : ice
   const { need, cost: payable } = typeof checks === 'function' ? { need: undefined, cost: checks } : checks
   const fees = (g: Game, p: Piece) => {
-    const fee = g.cardPoolVersion >= 9 ? customBreakFee(g, p) : g.mod('breakFee', p)
-    return typeof pay === 'object' && g.cardPoolVersion >= 9
+    const fee = g.quotesBreakFees ? customBreakFee(g, p) : g.mod('breakFee', p)
+    return typeof pay === 'object' && g.quotesBreakFees
       ? { fee: 0, stealth: pay.stealth + fee } : { fee, stealth: 0 }
   }
   const terms = (p: Piece, { fee, stealth }: ReturnType<typeof fees>, count?: number) => interfaceTerms(p, type,
@@ -462,8 +462,8 @@ export function customBreak(
         ...labeled(joinMessages([offer.effect, offer.cost!])),
         terms: offer,
         creditCost: stealth || (perSub ? count + fee : typeof cost === 'number' ? cost + fee
-          : g.cardPoolVersion >= 9 && fee ? fee : undefined),
-        [includesBreakFees]: g.cardPoolVersion >= 9,
+          : g.quotesBreakFees && fee ? fee : undefined),
+        [includesBreakFees]: g.quotesBreakFees,
         ...singleBreak(g, p, count, stealth ? offer.cost! : otherCost, payment, fixedBatch, fee, stealth),
       }
     })

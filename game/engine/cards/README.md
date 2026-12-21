@@ -36,6 +36,7 @@ A flipped card can keep the action that played its original face. A direct link 
 
 Run the [checks](../../CARD_AUDIT.md#reproduce-the-checks) from `game/`. Pick the relevant interactions as well.
 
+- Add scenarios in [tests/matches](../../tests/matches/) using [move](../../tests/matches/driver.ts) for each submission, including nested questions. The [match audit](../../CARD_AUDIT.md#live-match-tests) requires a checked match for each executable effect and reviewed answer.
 - Enter shared choices through each distinct action that can open them. For example, test a combined breaker below and at strength, with a choice of funding sources, subroutine selection and a reaction. A direct call to the printed effect omits the enclosing action. Use the current pool for gameplay evidence and keep earlier editions as separate compatibility tests.
 - Test the legal move, a blocked or unaffordable state and each distinct outcome, including declining. Assert the cards, counters, payments or winner. A test that only finds a button can still pass when the rule does nothing. Review the [printed instructions and required answers](../../CARD_AUDIT.md#how-to-verify-a-result).
 - For an interruptible effect, reopen the pending choice, spend or decline, and compare with uninterrupted play. For a changed menu, test with a different display order and verify the selected copy. Check for hidden information in both seats, the spectator view and replay.

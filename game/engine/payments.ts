@@ -392,7 +392,7 @@ export function validateAllocation(data: Allocation, owner?: Owner) {
   const purpose = data.payment.purpose
   const { g, payment } = data
   if ('trashCost' in payment && payment.trashCost) {
-    if (g.cardPoolVersion < 9 || payment.purpose !== 'ability' || payment.side !== 'runner' ||
+    if (!g.quotesBreakFees || payment.purpose !== 'ability' || payment.side !== 'runner' ||
         !owner || !('card' in owner) || !declaresRule(payment.target.id, owner.card) ||
         !def(payment.target).trashesForPayment || !g.installed('runner').includes(payment.trashCost))
       throw Error('Invalid installed card in funding cost')

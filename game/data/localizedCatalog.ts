@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { cards, rebootIds } from '../catalog.ts'
+import { cards, generatedIds } from '../catalog.ts'
 import { cardLanguage } from '../ui/i18n/cards.ts'
 import type { Locale } from '../ui/i18n/messages.ts'
 import { rebootTranslations } from './rebootTranslations.ts'
@@ -21,12 +21,12 @@ export function localizedCatalog(locale: Exclude<Locale, 'en'>) {
   // keys have priority, including when two cards share an instruction.
   const arrows = (text: string) => text.replaceAll('↳', '[subroutine]')
     .split('\n').map(line => line.trim()).filter(line => line.startsWith('[subroutine]'))
-  for (const id of rebootIds) {
+  for (const id of generatedIds) {
     const c = cards[id]
-    if (c.type !== 'ice') continue
-    const original = arrows(c.text)
+    if (c?.type !== 'ice') continue
+    const original = arrows(c.text).map(line => line.replace(/^\[subroutine\]\s*/, '[subroutine] '))
     if (original.every(key => catalog[key] || catalog[key.replace(/^\[subroutine\]\s*/, '')])) continue
-    const translated = arrows(catalog['local/' + c.code + '/text'])
+    const translated = arrows(catalog['local/' + c.code + '/text'] ?? base.printedText(c))
     if (translated.length !== original.length) throw Error('Missing printed arrow: ' + locale + '/' + id)
     original.forEach((key, i) => { catalog[key] ??= translated[i] })
   }

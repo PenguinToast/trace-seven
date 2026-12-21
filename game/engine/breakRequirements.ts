@@ -135,7 +135,7 @@ export function breakSurcharge(g: Game, p: Piece) {
 }
 
 // Older offers let the priority window charge Interrupt 0 separately.
-export const customBreakFee = (g: Game, p: Piece) => g.cardPoolVersion >= 9 ? breakSurcharge(g, p) : 0
+export const customBreakFee = (g: Game, p: Piece) => g.quotesBreakFees ? breakSurcharge(g, p) : 0
 
 export function printedBreak(g: Game, p: Piece, b: Breaker, phase: string) {
   if (b.breaks === 0) return // Card-owned modes supply their own costs and requirements.

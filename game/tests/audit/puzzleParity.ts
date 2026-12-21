@@ -10,8 +10,16 @@ import type { MovePlan, View } from '../../types.ts'
 
 // Every board button must have a unique portable address in the opponent
 // menu and in the solver menu (which can include public engine modes).
+let lastLargeMenu: string | undefined
 export function checkPuzzleOptions(view: View, lookup: (key: string) => string | undefined) {
-  const modes = view.actions.some(a => lookup(a.key) !== undefined) ? [undefined, lookup] : [undefined]
+  // Every variant round-trip reconstructs the whole menu. Authenticate each
+  // offered key once per projection. Broad menus (e.g. every subtype) can
+  // recur unchanged hundreds of times when a saved decision is branched.
+  const terms = new Map(view.actions.map(a => [a.key, lookup(a.key)]))
+  const signature = view.actions.length > 32 ? JSON.stringify([view, [...terms]]) : undefined
+  if (signature && signature === lastLargeMenu) return
+  const modes = view.actions.some(a => terms.get(a.key) !== undefined)
+    ? [undefined, (key: string) => terms.has(key) ? terms.get(key) : lookup(key)] : [undefined]
   for (const mode of modes) {
     const seen = new Set<string>()
     const options = puzzleOptions(view, mode)
@@ -46,6 +54,7 @@ export function checkPuzzleOptions(view: View, lookup: (key: string) => string |
       }
     }
   }
+  if (signature) lastLargeMenu = signature
 }
 
 // Check against plans that the real engine accepted. This also catches a

@@ -7,6 +7,7 @@ For implementation guidance, start with [Adding a card](engine/cards/README.md).
 | Is a printed instruction implemented? | [Paragraph map](bench/printed-rules.tsv) and [rule outcomes](bench/constructed-outcomes.tsv) | 2,014 FFG and NSG constructed designs through Vantage Point |
 | Would a different answer change a tested outcome? | [Required answers](bench/required-answers.tsv) and [answer outcomes](bench/choice-outcomes.tsv) | Registered questions from both pools and shared questions attributed to the original designs |
 | Can the acting seat reach the action? | [Menu audit](tests/audit/choiceOutcomes.mjs) and [browser walkthroughs](#reproduce-the-checks) | 2,014 original designs and 621 additional deck-eligible Reboot designs for the menu audit. Selected interactions for the browser checks. |
+| Does the card work through the match and after reopening? | [Live match tests](#live-match-tests) | Executable effects, reviewed answers and in-game properties |
 | Can a saved choice still resolve? | [Frozen positions](REPLAY.md#compatibility-fixtures) and [recovery tests](tests/server/frozenPositions.test.ts) | Reviewed decisions, branches and interruptions at their recorded coverage level |
 | Do the two sizes show the same printing? | [Static card files](#static-card-files) | Separate checks for stock, historical, Reboot and Heist art |
 
@@ -75,9 +76,28 @@ The [inventory](tests/audit/constructedRules.mjs) separates paid abilities, prin
 
 A row establishes that a named scenario depends on that part of the implementation. It does not prove every combination, threshold or timing order, and the number of rows need not equal the number of paragraphs on the cards. Changes to rules text still require comparison against the rules and review of the tests. The [earlier audits](#earlier-audits) covered a smaller catalog.
 
+### Live match tests
+
+Run `npm run check:matches` for the [match coverage check](tests/audit/matchCoverage.mjs). It also runs at the end of `npm run check:cards`. To find the suite and test for an ability, run `npm run check:matches -- /tmp/cards` and search these tab-separated files for the card's design ID.
+
+| Report | What must happen |
+| --- | --- |
+| `cards.tsv` | Each of the 2,890 reviewed categories is submitted with the acting seat's projected key. A decline and an acceptance each need their own move. |
+| `cards-additional.tsv` | Tests answer additional categories offered for those questions or discovered through shared ice, mode and optional reward choices. The [additional answers](bench/match-answers.tsv) remain required even if an option disappears. |
+| `cards-effects.tsv` | Each of the 2,977 executable effects runs during a checked submission. An opening stack effect runs in the deal that leads to the first checked move. Reading a subroutine declaration never counts as firing it. |
+| `cards-consulted.tsv` | Of the 1,555 other in-game properties, 1,553 must be read during submission. Harishchandra’s grip visibility and Transparency Initiative’s public subtype are checked between moves. This is a lookup check. The separate omission audit checks their consequences. |
+
+The 44 deckbuilding rules apply before the match. The whole-rule omission tests cover them separately. To inspect the earlier engine and ruling suites on their own, use `node --experimental-strip-types tests/audit/matchCoverage.mjs /tmp/units 'tests/(engine|rulings)/'`. In this diagnostic mode a match submission need not include a reopening. A missing row marked `direct` means there was no observed current-pool submission for that item in the selected suites.
+
+Prepare a position, then use the [match driver](tests/matches/driver.ts) to enter the ability through play. Before each move it saves the private engine image and packed boards to JSON, validates the stored boards, restores the pending decision and compares all seat views. Both matches receive the same key and plan. The driver compares the result, successor views and next private save, including pending parent effects. It compares immutable action references by value when a completed run still belongs to a second-run decision. Assert the expected payments, moved copies, counters, visibility or winner in the scenario itself.
+
+After checking uninterrupted play against reopening, the [match answer audit](tests/audit/matchAnswers.mjs) reruns scenarios with a different legal key. For each answer offered alongside a different category, at least one substitution must fail an assertion in the gameplay test file. A missing next button in the driver or an engine exception does not qualify. These trials omit the second engine so that a comparison against the unchanged answer cannot supply the failure.
+
+These tests cover individual effects and categories in chosen positions. An amount or target category can represent many legal options. Automatic resolutions have no separate player submission. The match tests complement the omission, answer substitution and frozen-save tests. They cannot establish every possible interaction or the visual behavior of the browser.
+
 ### Choices within an ability
 
-The [choice outcomes](bench/choice-outcomes.tsv) identify a test and the specific change that breaks a gameplay assertion for each required answer category. Look up a design in this table alongside its printed paragraphs and whole-rule outcomes. Even if two branches use the same test, each row must independently change an assertion. The 1,400 registered card-specific questions must all be reached. Shared ice choices, card modes and optional rewards are attributed to the original designs using them. Including shared questions, the suites must select and distinguish 2,889 required categories across 1,521 questions on 1,123 designs.
+The [choice outcomes](bench/choice-outcomes.tsv) identify a test and the specific change that breaks a gameplay assertion for each required answer category. Look up a design in this table alongside its printed paragraphs and whole-rule outcomes. Even if two branches use the same test, each row must independently change an assertion. The 1,400 registered card-specific questions must all be reached. Shared ice choices, card modes and optional rewards are attributed to the original designs using them. Including shared questions, the suites must select and distinguish 2,890 required categories across 1,521 questions on 1,122 designs.
 
 The [second pass of check:cards](tests/audit/choiceOutcomes.mjs) records actual options and answers from the gameplay suites. It changes one answer or its effect at exactly one occurrence during resolution. It requires an assertion failure inside the named suite, rejects exceptions, stalls and failures in external helpers, then reruns the unchanged scenario. A selector that cannot find its answer should throw an ordinary error. Where the substituted answer opens another legal menu, resolve it and assert the result. Use `node --experimental-strip-types tests/audit/choiceOutcomes.mjs --check --locations` to print the first failing assertion's file and line for each row. Use `--write` to update the table after reviewing a change. A newly offered alternative without an assertion blocks the update.
 
@@ -85,9 +105,9 @@ The [required answers](bench/required-answers.tsv) record which categories the s
 
 | Change in the test process | Answer categories |
 | --- | ---: |
-| Select another legal category in the same decision | 2,355 |
-| Select a different legal target within the same category | 374 |
-| Omit the effect when every observed offer has only one option | 159 |
+| Select another legal category in the same decision | 2,357 |
+| Select a different legal target within the same category | 375 |
+| Omit the effect when every observed offer has only one option | 157 |
 | Erroneously start a run when no destination is legal | 1 |
 
 For a picker with one category, the audit tries up to eight other legal options per occurrence. It requires an alternate-target assertion if any observed position offers another target. Examples include picking either of two agendas from Archives, leaving different cards in the grip after paying a cost, and moving the selected ice. An offer with just one option in the tested positions might have alternatives on another board.

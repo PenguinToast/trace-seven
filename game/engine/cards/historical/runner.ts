@@ -312,7 +312,7 @@ export const runner: Record<string, Definition> = {
   akamatsu_mem_chip: { mod: { mu: one } },
   rabbit_hole: { mod: { link: one }, install: function* (g, p) { return yield* searchRabbit({ g, p }) } },
   the_personal_touch: {
-    requiresRigHost: true, attachesTo: h => h.subtypes.includes('icebreaker'),
+    requiresRigHost: true, attachesTo: has => has('icebreaker'),
     mod: { strength: (_g, p, t) => +(p.host === t) },
   },
   net_shield: {

@@ -9,7 +9,7 @@ import type { Message } from '../engine/messages.ts'
 if (!process.env.NODE_V8_COVERAGE) enableCompileCache()
 
 // Audit real projections, including hidden information and generated costs.
-if (/[/\\]tests[/\\](?:engine|heist|rulings)[/\\]/.test(process.argv[1])) {
+if (/[/\\]tests[/\\](?:engine|heist|matches|rulings)[/\\]/.test(process.argv[1])) {
   const { Match } = await import('../engine.ts')
   const { checkPaymentClaims } = await import('./audit/paymentAudit.ts')
   const { checkPuzzleOptions, checkPuzzlePlan } = await import('./audit/puzzleParity.ts')

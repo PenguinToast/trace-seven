@@ -29,6 +29,8 @@ game/league.ts
 !game/story/**/*.ts
 !game/tests/**/*.ts
 !game/tests/audit/tsx.mjs
+!game/tests/audit/answerCategories.mjs
+!game/tests/audit/answerCategories.d.mts
 !game/tests/audit/repeatedChoices.mjs
 !game/tests/server/printIds.json
 !game/tests/recovery/continuation.mjs

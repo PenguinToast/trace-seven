@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { decks } from '../../catalog.ts'
 import { currentTimingVersion } from '../../engine/timing.ts'
+import { findPuzzle } from '../../puzzles/index.ts'
+import type { Puzzle } from '../../puzzles/types.ts'
+import { puzzleDecks } from '../../puzzles/setup.ts'
 import { step } from '../rulings/corpRulingsHelpers.ts'
 import { archiveStep, expandArchive, readStored } from '../../server/boardStorage.ts'
 import { positionEncoder } from '../../server/positionJSON.ts'
@@ -22,6 +25,81 @@ const match: Match = {
     runner: { owner: 'r', name: 'Runner', ready: true, deck: decks['starter-runner'] },
   },
 }
+
+function midway(pool: number, split = false) {
+  const base = findPuzzle('pressure-test')!
+  const puzzle: Puzzle & { replay: true } = {
+    ...base, clicks: 4, rig: [
+      { id: 'revolver', counters: { power: 3 } },
+      ...(split ? [{ id: 'ghost_runner', counters: { credit: 1 } }] : []),
+    ],
+    runner: { ...base.runner, credits: 2 },
+    servers: [{ id: 'hq', ice: ['rototurret'], root: [{ id: 'midway_station_grid', rezzed: true }] }],
+    replay: true as const, solutionPool: pool, solutionVersion: 10,
+  }
+  const decks = puzzleDecks(puzzle)
+  const m = { ...match, cardPoolVersion: pool, puzzle: puzzle.id, seats: {
+    corp: { ...match.seats.corp, deck: decks.corp },
+    runner: { ...match.seats.runner, deck: decks.runner },
+  } }
+  const game = deal(m, puzzle)
+  if (split) game.apply('runner', 'stop/payment/always')
+  const run = game.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!
+  game.apply('runner', run.key)
+  const quote = (g: typeof game) => g.project('runner').actions.find(a => a.dynamic === 'auto-pump-and-break')!
+  const archive = () => {
+    const { bytes } = archiveStep({ frame: game.frame(), menu: game.menu() }, { kind: 'opening' }, 0, undefined, game)
+    return { rev: 0, parent: -1, side: game.actingSeat, frame: bytes }
+  }
+  return { m, game, quote, archive }
+}
+
+test('an interrupted break finishes both original payments before a live rules upgrade', () => {
+  const { game, m, quote, archive } = midway(9, true)
+  const fund = (g: typeof game, mode: number) => {
+    assert.equal(g.decisionState().choice.choose, 'funding-source')
+    g.apply('runner', g.project('runner').actions.find(a => a.mode === mode)!.key)
+  }
+  game.apply('runner', quote(game).key)
+  fund(game, 0)
+  const { game: resumed } = restoreGame(m, [archive()])
+  assert.equal(resumed.timingVersion, 10)
+  assert.deepEqual(resumed.menu(), game.menu())
+  assert.equal(resumed.runner.credits, 1)
+  fund(resumed, 1)
+  assert.equal(resumed.runner.credits, 1)
+  assert.equal(resumed.rig[0].counters.power, 1)
+  assert.ok(resumed.runner.discard.some(p => p.id === 'ghost_runner'))
+  assert.ok(resumed.run!.subs.every(s => s.broken))
+  step(resumed, 'continue')
+  assert.equal(resumed.timingVersion, currentTimingVersion)
+  assert.equal(resumed.cardPoolVersion, 9)
+})
+
+test('resume and rewind refresh an unpaid break quote without changing the recorded board or naming pool', () => {
+  const { game, m, quote, archive } = midway(8)
+  const old = quote(game)
+  assert.equal(old.creditCost, 0)
+  const start = archive()
+  let previous: string | undefined
+  for (const branch of [0, 1]) {
+    const { game: live, base } = restoreGame({ ...m, branch }, [start])
+    const action = quote(live)
+    assert.equal(live.cardPoolVersion, 8)
+    assert.equal(live.timingVersion, currentTimingVersion)
+    assert.equal(action.creditCost, 2)
+    assert.throws(() => live.apply('runner', old.key))
+    if (previous) assert.throws(() => live.apply('runner', previous!))
+    previous = action.key
+    live.apply('runner', action.key)
+    assert.equal(live.runner.credits, 0)
+    assert.equal(live.rig[0].counters.power, 1)
+    const recorded = restorePosition(base, m)
+    assert.equal(recorded.timingVersion, 10)
+    assert.equal(quote(recorded).creditCost, 0)
+    assert.equal(recorded.runner.credits, 2)
+  }
+})
 
 test('archive checksums and picker sizes match the writer when deltas share multilingual facts', () => {
   const encode = positionEncoder()

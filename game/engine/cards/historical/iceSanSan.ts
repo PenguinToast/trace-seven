@@ -15,6 +15,7 @@ import { trashSelf } from '../shared/abilityRules.ts'
 import { addCounters } from '../shared/counters.ts'
 import { link, psi } from '../shared/events.ts'
 import { click } from '../shared/gateway.ts'
+import { iceAt } from '../shared/extras.ts'
 import {
   adv, advanceable, advanceToDiscount, alternatives, arrow, breaker, core, customBreak, defenses, eligible, end, gain, net,
   spendOr, tag, trashProgram, when
@@ -22,10 +23,23 @@ import {
 import { selectCards } from '../shared/selection.ts'
 import { traced } from './traced.ts'
 
+export const battyTargets = (g: Game) => iceAt(g, g.run?.server)
+  .filter(q => q.rezzed && g.subs(q).length)
+
 export const fireCopied = ask({ mechanic: 'ice', choose: 'fire-copied-subroutine' },
-  ({ g, p }: CardContext) => g.choose('corp', msg('Choose a subroutine to resolve now'),
-    g.subs(p).map((s, i) => ({ value: i, mode: i, ...describeSub(s) })), p, 'fireSub'),
-  function*({ g, p }, i): Flow { yield* g.fireSub(p, g.subs(p)[i]) })
+  ({ g, p, t }: CardContext & { t?: Piece }) => {
+    // A paid upgrade must retain its own source after it trashes itself.
+    // Ordinary copied arrows already record the selected ice in p.
+    if (t && (baseDesign(p.id) !== 'marcus_batty' || !battyTargets(g).includes(t)))
+      throw Error('Invalid ice for Marcus Batty')
+    const ice = t ?? p
+    return g.choose('corp', msg('Choose a subroutine to resolve now'),
+      g.subs(ice).map((s, i) => ({ value: i, mode: i, ...describeSub(s) })), ice, 'fireSub')
+  },
+  function*({ g, p, t }, i): Flow {
+    const ice = t ?? p
+    yield* g.fireSub(ice, g.subs(ice)[i])
+  })
 // Target restrictions are part of the subroutine. They survive Hush and
 // travel with the arrow when another piece of ice gains it.
 const copySubtype = (g: Game, p: Piece) =>

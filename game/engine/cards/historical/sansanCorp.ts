@@ -14,9 +14,9 @@ import { publicQuote } from '../shared/abilityDisplay.ts'
 import { encounterRez, threatened } from '../shared/corpTiming.ts'
 import { addCounters } from '../shared/counters.ts'
 import { central, psi } from '../shared/events.ts'
-import { derez, iceAt } from '../shared/extras.ts'
+import { derez } from '../shared/extras.ts'
 import { selectCards } from '../shared/selection.ts'
-import { fireCopied } from './iceSanSan.ts'
+import { battyTargets, fireCopied } from './iceSanSan.ts'
 
 type Target = CardContext & { t: Piece }
 type Amount = CardContext & { n: number }
@@ -68,8 +68,8 @@ const alleleHand = selectCards('allele_repression', ({ g, p, n }: Amount) => ({
 }), ({ g, p }, cards) => alleleArchives({ g, p, cards }), 'hq')
 const allele = cardRule('allele_repression', (data: Amount) => alleleHand(data), { owns: child => child.trash })
 const battyIce = ask({ card: 'marcus_batty', choose: 'ice' },
-  ({ g, p }: CardContext) => g.pick(C, msg('Choose ice'), iceAt(g, g.run?.server).filter(q => q.rezzed && g.subs(q).length), false, p),
-  function* ({ g }, t): Flow { if (t) return yield* fireCopied({ g, p: t }) })
+  ({ g, p }: CardContext) => g.pick(C, msg('Choose ice'), battyTargets(g), false, p),
+  function* ({ g, p }, t): Flow { if (t) return yield* fireCopied({ g, p, t }) })
 const battyPsi = psi('marcus_batty')
 const batty = cardRule('marcus_batty', ({ g, p }: CardContext) => battyPsi(g, p), { owns: child => child.trash })
 const expose = cardRule('expose', function* ({ g, n }: Amount): Flow { g.removeBadPublicity(n) }, { owns: child => child.trash })

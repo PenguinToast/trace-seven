@@ -6,8 +6,7 @@ import type { RestoreContext } from '../../engine/restore/position.ts'
 
 // Fixtures create boards directly, outside the match store. Supply the
 // original deal metadata that the server would load alongside the position.
-export function save(game: Match) {
-  const frame = game.frame()
+export function save(game: Match, frame = game.frame()) {
   const boards = {
     corp: packBoard(frame.corp), runner: packBoard(frame.runner),
     ...(frame.omni && { omni: packBoard(frame.omni) }),

@@ -49,10 +49,12 @@ export function restorePosition(base: ArchiveBase, m: Match): Game {
 export function restoreOffer(base: ArchiveBase, m: Match, stored: Archived, choiceKey?: string) {
   const game = restorePosition(base, m)
   checkPlayable(game)
-  const current = offerFingerprint(game.project(game.actingSeat, false, !!m.room), game.menu())
+  const fingerprint = () => offerFingerprint(game.project(game.actingSeat, false, !!m.room), game.menu())
+  const previous = fingerprint()
+  if (stored.offer !== previous) check(stored.build !== version)
+  const current = !m.pendingTiming && game.refreshCardOffer() ? fingerprint() : previous
   game.upgradeMenu(m.id, m.branch, choiceKey)
   if (stored.offer !== current) {
-    check(stored.build !== version)
     // Reopening the same old position after a wording-only update must
     // produce the same replacement keys. Use the terms, never the build.
     game.reissueMenu(current)

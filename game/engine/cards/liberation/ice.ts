@@ -1,5 +1,5 @@
 import { affordableSite } from '../../installPlan.ts'
-import { isTagged, tagCount } from '../../requirements.ts'
+import { isTagged, needRemovableTag, tagCount } from '../../requirements.ts'
 import { def } from '../../pieces.ts'
 import { activated } from '../../activated.ts'
 import { clickAmount, describe, termsOffer } from '../../actionTerms.ts'
@@ -53,7 +53,9 @@ import {
 const knightThreat = 4
 const phoneutriaPass = { tagAtGrip: 4 }
 const liability: Definition['additionalRezCost'] = function* (g, p) {
-  if (!isTagged(g)) return publishRez({ kind: 'bad-publicity' })
+  // Counting as tagged does not supply a counter to remove as a cost.
+  const canRemove = g.timingVersion < 11 ? isTagged(g) : !needRemovableTag(g)
+  if (!canRemove) return publishRez({ kind: 'bad-publicity' })
   return yield* onLiabilityChoice({ g, p })
 }
 

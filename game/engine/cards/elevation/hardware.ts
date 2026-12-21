@@ -5,8 +5,7 @@ import { ask, cardRule } from '../../effects.ts'
 import { cardAlias, cardName, msg } from '../../messages.ts'
 import { abilityOffer, describe } from '../../actionTerms.ts'
 import { selectCards } from '../shared/selection.ts'
-import { hostedInstallChoices, hostedInstallOffer, hostedInstallTerms } from '../../installPlan.ts'
-import { printed } from '../../pieces.ts'
+import { attachmentHost, hostedInstallChoices, hostedInstallOffer, hostedInstallTerms } from '../../installPlan.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { abilityMode, optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
@@ -15,15 +14,14 @@ import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const detenteReturn = 2, detenteClicks = 1
 const returnToHQ = msg('Return {0} hosted cards to HQ', detenteReturn)
-const dragonHost = (card?: Piece['card']) => !!card && card.subtypes.includes('icebreaker') && !card.subtypes.includes('ai')
-const newHost = (p: Piece, t: Piece) => t !== p.host && dragonHost(printed(t))
+const newHost = (g: Game, p: Piece, t: Piece) => t !== p.host && attachmentHost(g, p, t)
 const hostBreaker = publicQuestion({ card: 'gamedragon_pro', choose: 'icebreaker-host' }, {
   publicTargets: true,
-  order: (g, p) => g.rig.some(t => newHost(p, t)) ? 'assignment' : 'unavailable',
+  order: (g, p) => g.rig.some(t => newHost(g, p, t)) ? 'assignment' : 'unavailable',
   offer: ({ g, p }) => g.pick(
     'runner',
     msg('Give a non-AI icebreaker +1 strength and keep its boosts for the run?'),
-    g.rig.filter(t => newHost(p, t)),
+    g.rig.filter(t => newHost(g, p, t)),
     true,
     p,
     { verb: 'Host here', declineLabel: p.host ? msg('Keep on {0}', cardName(p.host)) : 'Decline' },
@@ -87,7 +85,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   gamedragon_pro: {
-    attachesTo: dragonHost,
+    attachesTo: has => has('icebreaker') && !has('ai'),
     install: hostBreaker,
     mod: {
       strength: (g, p, t) => Number(!!t && t === p.host),

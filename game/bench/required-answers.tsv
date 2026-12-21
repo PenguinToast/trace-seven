@@ -576,7 +576,6 @@ hyperdriver/remove-for-clicks	no | yes
 ibrahim_salem/forfeit-agenda	#target
 ibrahim_salem/target	#target
 ibrahim_salem/type	agenda | asset | event | hardware | ice | identity | operation | program | resource | upgrade
-ice_wall/@ice/fire-copied-subroutine	#1
 ichi_1_0/@ice/trash-runner-card////program	#target
 ichi_2_0/@ice/trash-runner-card////program	#target
 idiosyncresis/trash-to-gain-and-drain-credits	no | yes
@@ -749,6 +748,7 @@ mandatory_seed_replacement/swap-ice	#target | decline
 mandatory_seed_replacement/swap-with	#target | decline
 manegarm_skunkworks/spend-clicks-pay-or-end-run	click | end | pay
 marathon/run-server	#server
+marcus_batty/@ice/fire-copied-subroutine	#1 | #2
 marcus_batty/ice	#target
 marilyn_campaign/shuffle	no | yes
 mark_yale/spend	#target

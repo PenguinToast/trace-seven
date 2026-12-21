@@ -51,7 +51,7 @@ import type {
 } from './api.ts'
 import {
   type Ability, type Offer, type Position, abilityFlow, mechanic, answerQuestion, ask,
-  domainQuestion, publish, isolatedPhase, isolatedSeat, offer, positionAt, reply,
+  domainQuestion, publish, isolatedPhase, isolatedSeat, offer, positionAt, reply, reprojectDecision,
 } from './effects.ts'
 import {
   actionKind, repeatRestriction, addExpiringPumps, basics, cardAbilities, clickWindow, priorityCardWindow, responseWindow,
@@ -124,12 +124,14 @@ type AgendaResolution =
   | CardEffect & { ignoreCosts: boolean; claiming: 'beforeScore' }
   | Agenda & { claiming: 'cost' }
   | Agenda & { source?: string; previous: number; claiming: 'score-area' }
+  | CardEffect & { claiming: 'unblanked' }
   | CardEffect & { claiming: 'heist' }
 type QuotedPlay = Operation & { origin: string; price?: Price }
 type PlayResolution =
   | QuotedPlay & { x?: number; playing: 'credits' }
   | QuotedPlay & { playing: 'additional-cost' }
   | QuotedPlay & { playing: 'payment' }
+  | Operation & { playing: 'unblanked' }
   | Operation & { playing: 'played' }
   | Operation & { playing: 'ability' }
   | CardEffect & { playing: 'discard' }
@@ -325,7 +327,22 @@ export class Match implements Game {
     this.pendingTimingUpgrade = version
     return true
   }
-  private upgradeTimingAt(boundary: 'window' | 'play') {
+  // Live heads and rewind branches can refresh an uncommitted menu.
+  // Earlier timing formats and interruptions still upgrade at a boundary.
+  // Playback never calls this and the original archived board stays intact.
+  refreshCardOffer() {
+    if (this.timingVersion !== 10 || this.windowDepth > 1 || this.priorityIntent ||
+        this.prepared || this.pendingApproach || this.responseRequest) return false
+    const position = this.decisionState()
+    const { choice } = position
+    if (choice.card || choice.mechanic || (choice.choose !== 'action' && choice.choose !== 'paid-ability')) return false
+    if (position.active.some(({ owner }) => !('mechanic' in owner) ||
+        !['encounter', 'run', 'action-phase'].includes(owner.mechanic))) return false
+    this.timingVersion = 11
+    this.current = reprojectDecision(position)
+    return true
+  }
+  private upgradeTimingAt(boundary: 'window' | 'play', committedOffer = false) {
     const version = this.pendingTimingUpgrade
     if (!version) return
     if (boundary === 'play') {
@@ -333,6 +350,12 @@ export class Match implements Game {
       // and effects, even inside a paid window. Earlier recorded upgrades
       // waited for a new window and must still replay that way.
       if (version < 10) return
+      // An old paid activation or install can already carry a signed
+      // price or host. Finish it before changing either requirement.
+      if (committedOffer && version >= 11 && this.timingVersion < 11) {
+        this.timingVersion = 10
+        return
+      }
     } else if (this.windowDepth || this.priorityIntent || this.prepared ||
                this.pendingApproach || this.responseRequest) return
     this.timingVersion = version
@@ -348,6 +371,14 @@ export class Match implements Game {
   private prepared?: Prepared
   private turnPasses?: TurnPasses
   private windowDepth = 0
+  // Recorded pool 9 positions already include the extra costs. Live
+  // upgrades extend those rules without changing the naming pool.
+  get quotesBreakFees() { return this.cardPoolVersion >= 9 || this.timingVersion >= 11 }
+  get afterOperation() {
+    if (this.timingVersion < 11) return this.flags.lastOperation === (this.flags.actions || 0)
+    // A combined response/action menu represents the first paid window.
+    return this.flags.operationWindow === (this.windowDepth || 1)
+  }
   readonly installs: InstallState = { lastRemote: 0, pending: new Set() }
   // An explicit flow drives opening deals and isolated rule sequences.
   // Between live decisions only the pending domain effects remain.
@@ -2158,6 +2189,8 @@ export class Match implements Game {
         const { claiming: _, ...data } = progress
         return yield* data.g.awardAgenda(data)
       }
+      case 'unblanked':
+        return yield* progress.g.agendaReactions(progress.p, 'score')
       case 'heist': {
         const { g, p } = progress
         return yield* g.agendaReactions(p, 'steal')
@@ -2165,6 +2198,7 @@ export class Match implements Game {
     }
   }, (child, state) =>
     state.claiming === 'beforeScore' ? child.event === 'beforeScore' :
+    state.claiming === 'unblanked' ? child.event === 'unblanked' :
     state.claiming === 'cost' ? child.ability :
     state.claiming === 'heist' ? !!state.g.heistEffects?.collecting(child) : child.uninstall)
   private *agendaCost(p: Piece, side: Side, ignoreCosts: boolean, origin?: ActionOrigin): Flow {
@@ -2198,7 +2232,7 @@ export class Match implements Game {
   private *awardAgenda({ p, side, source, origin, previous, excess, lastAdvance, counters }: Agenda & { source?: string; previous: number }): Flow {
     const score = side === 'corp'
     const event = score ? 'score' : 'steal'
-    this.expireCurrent(other(side))
+    const unblanked = this.expireCurrent(other(side))
     if (score) origin ??= this.resources.grantingAction(p.uid)
     this.resources.publish(p, score ? 'score' : 'access')
     if (source) p.marks['from:' + source] = 1
@@ -2224,6 +2258,8 @@ export class Match implements Game {
     this.scoredCounters(p, entry)
     this.check({ side, action: originAction(origin), receipt: { source: p.id, from: source, previous, entry } })
     if (score) this.heist?.checkAudit(this, p, entry)
+    if (score && unblanked)
+      return yield* Match.agendaResolution.resolve({ g: this, p, claiming: 'unblanked' }, this.emit('unblanked'))
     if (!score && this.heist?.effects)
       return yield* Match.agendaResolution.resolve({ g: this, p, claiming: 'heist' }, this.heist.effects.collected(this, true))
     return yield* this.agendaReactions(p, event)
@@ -2384,6 +2420,10 @@ export class Match implements Game {
       case 'payment': {
         return yield* progress.g.announceOperation(progress)
       }
+      case 'unblanked': {
+        const { g, p } = progress
+        return yield* Match.playResolution.resolve({ ...progress, playing: 'played' }, g.emit('played', p))
+      }
       case 'played': {
         const { playing: _, ...data } = progress
         const { g, p } = data
@@ -2404,7 +2444,10 @@ export class Match implements Game {
       }
       case 'play': {
         const { g, p } = progress
-        if (p.card.type === 'operation') g.flags.lastOperation = g.flags.actions || 0
+        if (p.card.type === 'operation') {
+          if (g.timingVersion < 11) g.flags.lastOperation = g.flags.actions || 0
+          else g.flags.operationWindow = g.windowDepth + 1
+        }
         if (sub(p, 'terminal') && p.owner === g.active && g.flags.actionPhase !== 0) {
           g.flags.terminal = 1
           g.changeClicks(p.owner, -g[p.owner].clicks, p)
@@ -2425,13 +2468,18 @@ export class Match implements Game {
     const current = this[side].other.find(p => p.marks.resolving && sub(p, 'current'))
     if (current?.marks.removeOnExpiry) this.removeFromGame(current)
     else if (current) this.move(current, 'discard')
+    // Restore the Corp identity's remote limit before resolving score or
+    // play triggers. Older matches already have their next decision pinned.
+    return this.timingVersion >= 11 && side === 'runner' && !!current && !!def(current).blanksOpponent
+      && !!def(this.corp.identity).on?.unblanked
   }
 
   private *announceOperation({ p, origin, removeAfter, price }: QuotedPlay): Flow {
     const d = def(p)
+    let unblanked = false
     if (sub(p, 'current')) {
       this.expireCurrent('corp')
-      this.expireCurrent('runner')
+      unblanked = this.expireCurrent('runner') && !(p.owner === 'runner' && d.blanksOpponent)
       if (removeAfter) p.marks.removeOnExpiry = 1
     }
     p.marks.resolving = 1
@@ -2449,6 +2497,8 @@ export class Match implements Game {
     this.resources.anchor(p, 'play', entry)
     if (sub(p, 'double')) this.flags.double = 1
     this.flags['played:' + p.card.type] = (this.flags['played:' + p.card.type] || 0) + 1
+    if (unblanked)
+      return yield* Match.playResolution.resolve({ g: this, p, removeAfter, playing: 'unblanked' }, this.emit('unblanked'))
     return yield* Match.playResolution.resolve({ g: this, p, removeAfter, playing: 'played' }, this.emit('played', p))
   }
 
@@ -2675,6 +2725,8 @@ export class Match implements Game {
     if (this.flags.hqWindow && !this.run) delete this.flags.hqWindow
     if (this.flags.damageWindow === this.windowDepth) delete this.flags.damageWindow
     else if (this.flags.damageWindow > this.windowDepth) this.flags.damageWindow--
+    if (this.flags.operationWindow === this.windowDepth && result !== 'combine') delete this.flags.operationWindow
+    else if (this.flags.operationWindow > this.windowDepth) this.flags.operationWindow--
     this.windowDepth--
     if (this.prepared?.window === window) this.prepared = undefined
     this.check()
@@ -2941,7 +2993,7 @@ export class Match implements Game {
       this.rememberPass(side, window, options.filter(action => action.kind !== 'continue'))
     else if (window === 'response' && side !== this.active) this.responsePass = ''
     if (!o.exec) return
-    this.upgradeTimingAt('play')
+    this.upgradeTimingAt('play', true)
     if (window === 'response') this.responsePlayed = true
     // Preserve the chance to respond after the active player acts,
     // but never play the queued card against a changed board.
@@ -3291,13 +3343,14 @@ export class Match implements Game {
       if (!paidOptions.has(o)) {
         delete g.flags.hqWindow
         delete g.flags.damageWindow
+        delete g.flags.operationWindow
       }
       if (o.kind === 'end-turn') return yield* g.finishActions()
       if (o.earlyAnswer) {
         queueEarlyAnswer(g, decision, o)
         return yield* g.finishActions()
       }
-      g.upgradeTimingAt('play')
+      g.upgradeTimingAt('play', paidOptions.has(o) || o.kind === 'install')
       const side = decision.side, pl = g[side]
       // Keep the selected copy through a suspended action, even when it
       // starts on a host or in the discard pile and changes zones.

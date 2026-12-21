@@ -10,7 +10,7 @@ From the repository root, run `python3 -B game/deploy/check_release_notes.py` to
 | --- | --- |
 | Any game change | `npm run check` covers packaging, types, saved decisions, campaign audio, messages, card names and decision controls. Run the affected tests. |
 | Release or browser bundle | `npm run build` checks card data, media and rulings, then builds the browser files. It rejects [optional code in the opening script](COLD_LOAD.md#keep-optional-work-off-the-opening-board). Follow with `npm test` for the Node suite, including the built files and Bun servers on disposable PostgreSQL schemas. |
-| Card or choice | Follow the [card checklist](engine/cards/README.md#before-merging-a-card-change). Run `npm run check:cards`. Exercise acceptance, refusal, payment, hidden information and recovery for each affected branch. Inspect every change in the reviewed outcomes before regenerating evidence. |
+| Card or choice | Follow the [card checklist](engine/cards/README.md#before-merging-a-card-change). Run `npm run check:cards`. To isolate the [save and resume scenarios](CARD_AUDIT.md#live-match-tests), run `npm run check:matches`. Exercise acceptance, refusal, payment, hidden information and recovery for each affected branch. Inspect every change in the reviewed outcomes before regenerating evidence. |
 | Recovery or replay | Compare uninterrupted play with a [restored decision](REPLAY.md#resuming-a-live-match). For example, run `CHECK_CONTINUATIONS=1 REORDER_MENU=1 node --experimental-strip-types fuzz.ts 1 555531`. A signed answer must still pick the same action after the restored menu is reversed. Check rewind and playback from both seats. |
 | Language or card names | Use [the translation guide](README.md#card-translations). Switch languages mid-decision. Compare the card, linked log entry, hint and accessible name. Check both faces, duplicate translated titles, hidden cards and a blocked action. Run `npm run audit:log` for log changes. |
 | Interface or motion | Run the affected interactions on [all profiles](#responsive-ui-checks). Check interruption, repeated input and reduced motion. For performance changes, compare [first playable frame](COLD_LOAD.md#reproduce) and [board layout and paint](ui/table/MOTION.md#profile-changes) under matched conditions. |
@@ -64,6 +64,15 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 ## Results since build 268
 
 Each report is a snapshot of a particular change. Counts of unpublished entries, card coverage, profiles and timings can differ between reports in the same release. Use the newest relevant result and retain its limitations.
+
+### Playing card abilities across save and resume · December 21, 2026
+
+- At `b26a2a357` the 5,302 engine and ruling tests reached 468 of 2,977 executable effects and submitted 288 of 2,889 reviewed answers through a current-pool match. This comparison excludes other suites. Automatic resolutions have no submitted answer.
+- The [live match audit](CARD_AUDIT.md#live-match-tests) checked 20,147 moves in 2,443 scenarios. It reached all 2,977 effects, 2,890 reviewed answers, 10 additional answers and 1,555 in-game properties. Marcus Batty now owns its subroutine question. Choosing either of Tithe's two rows replaces the old single-row witness attributed to Ice Wall.
+- For all 2,342 answer categories offered with a distinct alternative, substituting a legal alternative failed an assertion in the match test file. The separate omission and answer audits still check 4,576 rules and 2,890 answers.
+- [Archive tests](tests/server/position.test.ts) refreshed an old unpaid encounter on resume and rewind, rejected stale keys and finished a split payment without double-charging. Local preflight checked 82 games with zero blocked. Reversing restored menus in four games from seed 555531 checked 841 decisions and 845 playback frames without errors. All 54 bundled solutions passed the timing migration comparison before their version changed.
+- Checked the seat projections, generated messages and all 12 translation catalogs. No board component or layout changed. This pass did not repeat browser walkthroughs of each card.
+- The build and full test suite passed with 10,402 tests and no skips. The full run used five concurrent workers. The local server served the rebuilt JavaScript, styles and manifest on port 4310.
 
 ### Checking card decisions before answering · December 21, 2026
 

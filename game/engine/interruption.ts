@@ -72,7 +72,12 @@ export class Interruption {
     return !this.child && !!this.position.choice.card && !!this.source && declaresRule(this.source.id, this.position.choice.card)
   }
   get paying() { return !!this.funding || this.event === 'payment' }
-  get trash() { return this.event === 'trash' || this.choice === 'replace-heap-trash' || this.choice === 'prevent-rig-trash' || this.mechanic === 'rig-protection' }
+  get trash() {
+    // Choosing how to pay for protection still interrupts the original
+    // trash. Only when payment begins does rig-protection take ownership.
+    return this.event === 'trash' || this.mechanic === 'rig-protection' ||
+      this.choosing('replace-heap-trash', 'prevent-rig-trash', 'grip-protection', 'hardware-protection')
+  }
   get damage() { return this.mechanic === 'damage' || this.event === 'damage' }
   // Once prevention ends, takeTags resolves either the received or fully
   // avoided tag reactions directly under the ability that gave the tags.

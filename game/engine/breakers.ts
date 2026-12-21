@@ -256,7 +256,7 @@ const breaker = mechanic('breaker', function* (state: BreakProgress): Flow {
         const cost = child.selection as BreakProgress
         return def(state.p).counterBreak?.amount === state.breaks && cost.kind === 'single' && !cost.cost &&
           cost.p === state.p && cost.ice === state.ice && cost.per === state.breaks &&
-          (state.g.cardPoolVersion < 9 || cost.price + (cost.fee ?? 0) === state.breakCost) &&
+          (!state.g.quotesBreakFees || cost.price + (cost.fee ?? 0) === state.breakCost) &&
           cost.batch?.length === state.breaks && new Set(cost.batch).size === state.breaks &&
           cost.batch.every(s => !state.pending.includes(s))
       }
@@ -407,7 +407,7 @@ function* plannedActivation(data: PlannedBreak, first = false): Flow {
       .find(o => o.breakCount && o.abilityMode === rule.mode)
     const count = Math.min(breaks, pending.length)
     if (!option?.breakSelected || option.breakCount! < count || rule.amount !== breaks) return
-    if (g.cardPoolVersion >= 9 && (option.breakQuote?.price !== breakCost ||
+    if (g.quotesBreakFees && (option.breakQuote?.price !== breakCost ||
         (g.run!.flags.breakTax && g.subtype(p, 'icebreaker')))) return
     const selected = pending.splice(0, count).map(s => g.run!.subs.indexOf(s))
     if (!first) g.resources.repeatActivation(p)
@@ -432,10 +432,10 @@ const customBreakTax = mechanic('break-tax', function* ({ g, p, position }: { g:
 export function taxedInterface(g: Game, p: Piece, option: Option, position: number) {
   const tax = g.run?.flags.breakTax
   if (!tax || !g.subtype(p, 'icebreaker')) return true
-  const total = tax + (option.creditCost ?? (g.cardPoolVersion >= 9 ? option.breakQuote?.price : undefined) ?? 0)
+  const total = tax + (option.creditCost ?? (g.quotesBreakFees ? option.breakQuote?.price : undefined) ?? 0)
   if (g.money('runner', 'ability', p) < total) return false
   option.creditCost = total
-  if (g.cardPoolVersion >= 9 && option.labelMessage) appendLabel(option, msg('{0}₡', tax), ' + ')
+  if (g.quotesBreakFees && option.labelMessage) appendLabel(option, msg('{0}₡', tax), ' + ')
   if (option.terms) option.terms = { ...option.terms, cost: option.terms.cost
     ? joinMessages([option.terms.cost, msg('{0}₡', tax)], ' + ') : msg('{0}₡', tax) }
   option.breakQuote = undefined
@@ -487,7 +487,7 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
     const boost = b && printedPump(g, p, b, 'encounter-ice')
     const pump = boost?.amount ?? 0, pumpCost = boost?.price ?? 0
     const breaks = rule?.amount ?? preferred?.count ?? 0
-    const counterFee = rule && g.cardPoolVersion >= 9 ? g.mod('breakFee', p) : 0
+    const counterFee = rule && g.quotesBreakFees ? g.mod('breakFee', p) : 0
     const breakCost = preferred?.price ?? counterFee
     // A legal manual interface already met any strength or hosting test.
     const diff = manual ? 0 : g.strength(ice) - g.strength(p)

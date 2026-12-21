@@ -500,7 +500,7 @@ export const redCorp: Record<string, Definition> = {
       msg('Install'),
       0,
       (g, p) => work.resolve({ g, p }, g.trashAsCost(p)),
-      g => (g.flags.lastOperation === (g.flags.actions || 0) ? undefined : msg('Requires an operation.')),
+      g => (g.afterOperation ? undefined : msg('Requires an operation.')),
     ),
   },
   aginfusion_new_miracles_for_a_new_world: {

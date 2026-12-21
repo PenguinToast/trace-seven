@@ -705,7 +705,7 @@ export type Definition = {
     accepts?: (card: Card, host: Card) => boolean
   }
   // An installed card that can attach itself to a different card.
-  attachesTo?: (host: Card) => boolean
+  attachesTo?: (hasSubtype: (name: string) => boolean) => boolean
   iceSlot?: string
   printedSubs?: Definition['subs']
   // Representative subroutines after rez for ice with a variable list.
@@ -926,6 +926,9 @@ export type Definition = {
 export interface Game {
   readonly legacyChoices: boolean
   readonly cardPoolVersion: number
+  readonly timingVersion: number
+  readonly quotesBreakFees: boolean
+  readonly afterOperation: boolean
   /** Public format for card choices and Smart bluff coverage. */
   readonly publicFormat?: string
   readonly goal: number

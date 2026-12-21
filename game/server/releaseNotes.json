@@ -1923,5 +1923,14 @@
       "During a run, you can now resume a break that pauses to ask how to pay for the next batch of subroutines.",
       "The game now saves your place when you repeat an agenda’s scoring ability or install several copies of hardware in a chain."
     ]
+  },
+  {
+    "id": "card-timing-resuming-runs",
+    "title": "Timing and interrupted runs",
+    "changes": [
+      "In new and resumed games, you can use Bioroid Work Crew in the first paid ability window after an operation resolves.",
+      "In new and resumed games, the Corp must bring its remote servers back within its identity’s limit when Employee Strike wears off.",
+      "You can now resume a run while choosing a subroutine to fire, ordering trace effects or paying to prevent a card from being trashed."
+    ]
   }
 ]

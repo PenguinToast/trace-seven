@@ -22,7 +22,7 @@ export function hostingData(cards: Record<string, Card>, definitions: Record<str
   }
   for (const [id, { attachesTo }] of Object.entries(definitions)) {
     if (!attachesTo) continue
-    for (const host of prints.filter(attachesTo)) {
+    for (const host of prints.filter(c => attachesTo(type => c.subtypes.includes(type)))) {
       const rule = hosts[host.id] ??= { side: cards[id].side, installed: true, cards: [] }
       // The puzzle editor supports one child zone per host. Retain storage
       // for cards with their own uninstalled contents; live installs are separate.

@@ -130,6 +130,18 @@ test('Batty resolves a chosen subroutine following unequal bids', () => {
   assert.ok(r.ended)
 })
 
+test('Batty can fire either Tithe subroutine without resolving the other', () => {
+  for (const index of [0, 1]) {
+    const g = fixture(), batty = live(g, 'marcus_batty', 'rd')
+    const ice = live(g, 'tithe', 'rd')
+    run(g)
+    const credits = g.corp.credits
+    use(g, batty, d => d.prompt?.startsWith('Choose a subroutine') ? index :
+      pick(d, ice, d.side === 'corp' ? /^1/ : /^0/))
+    assert.deepEqual([g.runner.hand.length, g.corp.credits], [4 + index, credits - 1 + index])
+  }
+})
+
 test('Early Premiere completes Contract Killer and Ronald Five punishes his own trash', () => {
   const g = fixture()
   const t = live(g, 'contract_killer')

@@ -387,12 +387,13 @@ const chooseOrder = domainQuestion({ choose: 'access-order' }, (order: AccessOrd
 // from the breach cursor on restore, including prior accesses and exclusions.
 const chooseHQ = ask({choose:'select-hq-access'},
   ({breach}:BreachStep) => breach.g.pick('corp',msg('Corp chooses the HQ cards'),accessCandidates(breach).hidden),
-  function* (step,p):Flow {
-    if(!p)return
-    const {breach}=step
+  function* ({ breach, index, total, automaticCount, countOther }, p): Flow {
+    if (!p) return
     breach.remaining--
-    breach.visited.add(p.uid+':'+p.zone)
-    return yield* breach.g.access(p,step)
+    breach.visited.add(p.uid + ':' + p.zone)
+    // A reopened question has an implicit game reference at its root.
+    // Only the breach cursor belongs in the next access transaction.
+    return yield* breach.g.access(p, { breach, index, total, automaticCount, countOther })
   })
 
 function* takeAccess({ breach, visible, hidden, limited, accessed, total, automatic }: ReturnType<typeof accessCandidates>, i: number): Flow {

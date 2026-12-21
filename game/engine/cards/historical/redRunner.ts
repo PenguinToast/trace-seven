@@ -628,13 +628,13 @@ export const redRunner: Record<string, Definition> = {
   },
   adjusted_matrix: {
     requiresRigHost: true,
-    attachesTo: t => t.subtypes.includes('icebreaker'),
+    attachesTo: has => has('icebreaker'),
     mod: { 'subtype:ai': (_g, p, t) => +(!!t && p.host === t) },
     grantHost: matrix,
   },
   dedicated_processor: {
     requiresRigHost: true,
-    attachesTo: t => t.subtypes.includes('icebreaker') && !t.subtypes.includes('ai'),
+    attachesTo: has => has('icebreaker') && !has('ai'),
     grantHost: paid(
       { effect: msg('+{0} strength', 4), cost: msg('{0}₡', 2) },
       (g, p) => processor.resolve({ g, p, t: p }, pay(g, p, 2)),

@@ -26,7 +26,7 @@ const auxiliary = new Set(
   ).split(' '),
 )
 
-export function instrument(visit) {
+export function instrument(visit, inspect) {
   const keys = new Set()
   const index = ruleIndex()
   const dynamicRows = new WeakMap()
@@ -46,11 +46,14 @@ export function instrument(visit) {
       keys.add(k)
       return k
     }
-    const effect = (k, fn) =>
-      Object.assign(function* (...args) {
+    const effect = (k, fn) => {
+      inspect?.effects.add(k)
+      return Object.assign(function* (...args) {
         if (visit(k)) return 0
-        return yield* fn(...args)
+        const flow = fn(...args)
+        return yield* (inspect ? inspect.observe(k, flow, args[0]) : flow)
       }, fn)
+    }
     const prop = (obj, name, path = name, replacement) => {
       const k = key(path),
         value = obj[name]
@@ -101,6 +104,7 @@ export function instrument(visit) {
       } else if (name === 'modes') {
         const build = value.build
         const keys = Object.fromEntries(Object.keys(build(example, add(example, id))).map(m => [m, key('mode.' + m)]))
+        for (const k of Object.values(keys)) inspect?.effects.add(k)
         value.build = (...args) =>
           Object.fromEntries(
             Object.entries(build(...args)).map(([m, choice]) => {
@@ -112,6 +116,7 @@ export function instrument(visit) {
         const parts = Array.from({ length: value.abilityCount ?? 1 }, (_, i) =>
           key(value.abilityCount > 1 ? name + '.' + (i + 1) : name),
         )
+        for (const k of parts) inspect?.effects.add(k)
         d[name] = Object.assign(
           (...args) =>
             value(...args).map(o => {
@@ -124,6 +129,7 @@ export function instrument(visit) {
       } else if (name === 'subs' && Array.isArray(value)) {
         for (const [i, fn] of value.entries()) {
           const path = 'sub.' + (i + 1)
+          inspect?.effects.add(id + '/' + path)
           const e = Object.assign(function* () {
             return 0
           }, fn)
@@ -136,13 +142,19 @@ export function instrument(visit) {
         }
       } else if (name === 'subs') {
         const parts = dynamic[id]
-        for (const part of parts ?? ['']) key('dynamicSub' + (part && '.' + part))
+        for (const part of parts ?? ['']) {
+          const k = key('dynamicSub' + (part && '.' + part))
+          inspect?.effects.add(k)
+        }
         d.subs = (...args) => {
           const rows = value(...args)
+          const supplied = inspect && new Map()
+          if (supplied && args[1]) inspect.dynamicRows.set(args[1], supplied)
           for (const row of rows) {
             const part = parts && index.subroutines.get(row).ref[1]
             if (part && !parts.includes(part)) throw Error('Unknown dynamic row ' + id + '/' + part)
             const k = id + '/dynamicSub' + (part ? '.' + part : '')
+            supplied?.set(row, k)
             const fn = dynamicRows.get(row) ?? row.effect
             dynamicRows.set(row, fn)
             row.effect = visit(k)

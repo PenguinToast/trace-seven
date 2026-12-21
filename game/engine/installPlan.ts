@@ -150,12 +150,23 @@ export function affordableSite(g: Game, p: Piece, id: string, discount = 0, fee?
     g.money('corp', 'install', p.snapshot({ marks: { ...p.marks, ['installing:' + id]: 1 } }))
 }
 
+// A host can gain a subtype from another installed card. The condition
+// applies when choosing the host, including when moving an attachment.
+// Earlier games offered hosts according to their printed subtypes alone.
+export function attachmentHost(g: Game, p: Piece, h: Piece) {
+  if (!h.faceup) return false
+  const accepts = def(p).attachesTo
+  return !!accepts && accepts(type => g.timingVersion < 11
+    ? h.card.subtypes.includes(type)
+    : g.subtype(h, type))
+}
+
 function installHosts(g: Game, p: Piece) {
   if (p.host && p.zone !== 'hosted') return []
   const d = def(p)
   if (d.hostIce) return []
   return g.rig.filter(h => h.faceup && h !== p && (d.requiresRigHost
-    ? d.attachesTo?.(h.card)
+    ? attachmentHost(g, p, h)
     : def(h).programHost?.(g, h, p) || (def(h).hostDiscount?.(g, h, p) ?? 0) > 0))
 }
 
