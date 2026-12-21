@@ -195,7 +195,17 @@ def _clock(files, runs, study):
         return duplex_clock.verify(clock, files, runs, rounds=ROUNDS, early=True)
 
 
-def _device(attempt, job, sha, slot, course, scripts):
+def _trial(gate, name, files, study, compare):
+    """Verify every tape once, including on a restart. Only score uninterrupted clocks."""
+    evidence = gate.verify_archive(name, files)
+    blocks = None
+    if compare and not study['resumed']:
+        blocks = gate.score_blocks(name, files, study['clock'], evidence)
+        require(blocks, 'Missing crossover evidence')
+    return evidence, blocks
+
+
+def _device(attempt, job, sha, slot, course, scripts, *, compare=False):
     name = job['name']
     path = attempt/(name+'.tar.gz')
     parents = tuple(course.parents[name][k]['checkpoint'] for k in LANES)
@@ -206,13 +216,14 @@ def _device(attempt, job, sha, slot, course, scripts):
     summary = _review(files, manifest, job, course, scripts)
     runs = summary['training']
     totals = _clock(files, runs, study)
-    worker.CROSSOVER.verify_archive(name, files)
+    _, blocks = _trial(worker.CROSSOVER, name, files, study, compare)
     _training(files, hashes | manifest['omitted'], name, runs, study)
     weights = [v for k, v in hashes.items() if k.endswith('.pt')]
     require(len(weights) == 5 and len(set(weights + [parents[1], plan.PAST_SHA] +
             list(manifest['omitted'].values()))) == 2*ROUNDS+3, 'Repeated checkpoint or reference')
     return dict(slot=slot, job=name, archive=sha, window=dict(manifest=hashes['window.json']),
                 resumed=study['resumed'], totals=totals, training=runs,
+                **(dict(blocks=blocks) if compare else {}),
                 midpoints={lane: hashes[f'{lane}/{MID-1:04d}.pt'] for lane in LANES},
                 endpoints={lane: hashes[f'{lane}/{ROUNDS-1:04d}.pt'] for lane in LANES},
                 **{k: summary[k] for k in ('disputes', 'replays', 'games', 'decisions', 'uploads')})

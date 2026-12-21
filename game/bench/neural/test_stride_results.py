@@ -42,24 +42,70 @@ def terminal(job, device, *, resumed=False):
     return files, circuit_activity._blocks(clock, device, decisions)
 
 
+def trial(job, files):
+    return results.prior._trial(results.worker.CROSSOVER, job, files, json.loads(files['study.json']), True)
+
+
 class StrideResults(unittest.TestCase):
+    def test_relay_scores_unchanged_without_reopening_the_tapes(self):
+        import completed_gate
+        import relay_results as relay
+        devices, groups = [], []
+        for device, job in enumerate(relay.SEEDS):
+            files, _ = terminal('stride-'+job[-1], device)
+            for j in range(480):
+                i, slot = divmod(j, 2)
+                key = f'lane{slot}/{i:04d}.ready.json'
+                row = json.loads(files[key])
+                row['upload']['job'] = job
+                row.pop('referee')
+                if completed_gate.overlap(device, i):
+                    fallback = row['stage']['fallback']
+                    row['completed'] = dict(library=completed_gate.PIN, submitted=432-int(fallback),
+                                            ready=420, joined=not fallback)
+                files[key] = json.dumps(row).encode()
+            gate = relay.worker.CROSSOVER
+            study = json.loads(files['study.json'])
+            # The original reader reopened just the marker files after checking tapes.
+            old = {2*i+slot: gate.verify_marker(json.loads(files[f'lane{slot}/{i:04d}.ready.json']),
+                                               job, f'lane{slot}', i)
+                   for i in range(240) for slot in range(2)}
+            groups.append(gate.score_blocks(job, files, study['clock'], old))
+            _, blocks = relay.prior._trial(gate, job, files, study, True)
+            self.assertEqual(blocks, groups[-1])
+            devices.append(dict(job=job, blocks=blocks))
+            files['lane1/0239.choices.json'] = b'[]'
+            with self.assertRaisesRegex(ValueError, 'Wrong primary tape'):
+                relay.prior._trial(gate, job, files, study, True)
+        with patch.object(relay, '_checked', return_value=dict(devices=devices, pooled={})), \
+                patch.object(circuit_activity, '_markers', side_effect=AssertionError('Second scan')):
+            report = relay.report(Path('synthetic'))
+        self.assertEqual(report['packing'], relay.compare(groups))
+        for device, group in zip(devices, groups, strict=True):
+            self.assertEqual(device['packing'], relay.compare([group]))
+            self.assertNotIn('blocks', device)
+        interrupted = dict(pooled=None, devices=[dict(blocks=None), dict(blocks=groups[0])])
+        with patch.object(relay, '_checked', return_value=interrupted):
+            report = relay.report(Path('synthetic'))
+        self.assertIsNone(report['packing'])
+        self.assertEqual(report['devices'], [{}, {}])
+
     def test_real_gate_scores_the_same_complete_saves_and_interiors(self):
         groups, devices = [], []
         for device, job in enumerate(results.SEEDS):
             files, expected = terminal(job, device)
-            trial = results._Trial()
-            evidence = trial.verify_archive(job, files)
+            evidence, blocks = trial(job, files)
             self.assertEqual(set(evidence), set(range(480)))
             self.assertEqual(evidence[0]['referee']['seed'], f'{job}-0/0/0')
             self.assertEqual(evidence[479]['referee']['seed'], f'{job}-1/239/0')
-            self.assertEqual(sum(b['repairs'] for b in trial.blocks), 1)  # Exclude warmup.
-            for block, original in zip(trial.blocks, expected, strict=True):
+            self.assertEqual(sum(b['repairs'] for b in blocks), 1)  # Exclude warmup.
+            for block, original in zip(blocks, expected, strict=True):
                 fields = dict(block)
                 fields['large'] = fields.pop('direct')
                 fields.pop('repairs')
                 self.assertEqual(fields, original)
             groups.append(expected)
-            devices.append(dict(job=job, referee_blocks=trial.blocks))
+            devices.append(dict(job=job, blocks=blocks))
         expected = circuit_activity._contrast(groups)
         with patch.object(results, '_checked', return_value=dict(devices=devices, pooled={})):
             result = results.report(Path('synthetic'))
@@ -70,21 +116,20 @@ class StrideResults(unittest.TestCase):
         for k in expected.keys()-{'standard', 'large', 'large_faster_pairs'}:
             self.assertEqual(score[k], expected[k])
         for device in result['devices']:
-            self.assertNotIn('referee_blocks', device)
+            self.assertNotIn('blocks', device)
             self.assertEqual(device['referee']['direct']['games'], 14*16*432)
 
     def test_restart_still_checks_first_and_last_verdict_without_comparing_clocks(self):
         job = 'stride-a'
         files, _ = terminal(job, 0, resumed=True)
-        trial = results._Trial()
-        trial.verify_archive(job, files)
-        self.assertIsNone(trial.blocks)
+        _, blocks = trial(job, files)
+        self.assertIsNone(blocks)
         for key in ('lane0/0000.ready.json', 'lane1/0239.ready.json'):
             bad = json.loads(files[key])
             bad['referee']['direct'] = not bad['referee']['direct']
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'verifier assignment'):
-                trial.verify_archive(job, files | {key: json.dumps(bad).encode()})
-        checked = dict(pooled=None, devices=[dict(referee_blocks=None), dict(referee_blocks=[{}])])
+                trial(job, files | {key: json.dumps(bad).encode()})
+        checked = dict(pooled=None, devices=[dict(blocks=None), dict(blocks=[{}])])
         with patch.object(results, '_checked', return_value=checked):
             result = results.report(Path('synthetic'))
         self.assertIsNone(result['referee'])

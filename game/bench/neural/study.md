@@ -34484,3 +34484,91 @@ efficiency or recoverable seconds. The live optimization question is
 how to feed inference during play. Increasing pipe size alone did
 little. Compare the completed-game packing and direct referee paths
 on their own clocks before changing the number of learners.
+
+### E921. Eliminate the second scan for packing statistics
+
+The previous E859 reader parsed and verified every tape and timing
+marker, then decompressed both archives again for the 28 timing
+blocks on each device. Reuse the verified marker evidence from the
+same read, as for E900. Both courses now use the same function.
+Only the small blocks enter the process-local E889 cache alongside
+the existing report. A caller gets the same public report fields.
+Full file hashes and signed launch, ancestry and campaign checks
+still run on every hit. Interrupted pairs keep all tape checks and
+omit the timing comparison.
+
+The synthetic two-device comparison matched the original independent
+marker calculation for all 56 blocks and the pooled and device
+reports. It rejected an invalid final tape, excluded a resumed pair
+and did not call the second archive reader. The change affects only
+the operator. No game, rollout, training or referee recipe changed.
+
+### E922. E859 midpoint against the same opening grids
+
+The operator verified both panels per seat and learner through update
+120. Each of four Scratch learners added 51,840 games. The fresh
+development grids have 144 deals each and are shared by both rates.
+Pool the two rates within each opening, then weight the two grids
+equally. Conditional on these four learners, obtain the variance of
+the average gain from half the sum of the two variances minus one
+quarter the variance of their paired difference. Use the same normal
+critical value as `circuit_growth.py`. This keeps the two learner
+observations on one opening together. The control is frozen Hard
+in the same seat against the named rival. Counts are wins.
+
+| Seat | Rival | Games | Start | Midpoint | Control | Change in pp [paired 95%] |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 576 | 297 | 316 | 356 | +3.30 [−1.48, +8.07] |
+| Corp | Medium | 576 | 408 | 387 | 452 | −3.65 [−8.19, +.90] |
+| Corp | Guarded | 576 | 480 | 500 | 518 | +3.47 [+.13, +6.81] |
+| Corp | Past | 576 | 446 | 434 | 446 | −2.08 [−6.11, +1.94] |
+| Corp | Three rivals | 1,728 | 1,334 | 1,321 | 1,416 | −.75 [−3.14, +1.64] |
+| Runner | Hard | 576 | 209 | 216 | 220 | +1.22 [−3.34, +5.77] |
+| Runner | Medium | 576 | 310 | 318 | 356 | +1.39 [−3.52, +6.30] |
+| Runner | Guarded | 576 | 386 | 373 | 440 | −2.26 [−6.55, +2.04] |
+| Runner | Past | 576 | 438 | 432 | 452 | −1.04 [−5.02, +2.94] |
+| Runner | Three rivals | 1,728 | 1,134 | 1,123 | 1,248 | −.64 [−3.02, +1.75] |
+
+Against Hard the .000003 learners reached 154/288 and 106/288.
+The .000006 learners reached 162/288 and 110/288. The faster rate
+gained an additional .35 pp [−9.25, +9.95] and 3.82 pp [−4.83,
++12.47] respectively. Across Medium, Guarded and Past the differences
+in gain were +2.20 [−2.71, +7.10] and +.81 [−4.17, +5.79]. Every
+between-rate interval includes zero. Each rate started from two
+different parents. The Hard mirror's 61.8% Corp share illustrates
+the seat imbalance. Across 12 own families, each with 48 games
+against Hard, Corp changes ranged from −8 wins to +9, Runner from
+−6 to +9. These descriptions are exploratory and unadjusted for
+multiple comparisons. Keep both schedules fixed. The 70% goal is
+unmet and confirmation remains sealed.
+
+Midpoint report SHA-256
+`3ac672e60ab2545f4511d7a3754dab08a2dd967d8c360d928460b8e710e3dc62`.
+
+#### E916 policy movement on subsequent decisions
+
+All 1,728 games passed the replay checks with no recoveries.
+The systematic sample covered 86 common registrations per learner,
+32 Standard and 54 Open. The 344 games contained 38,883 voluntary
+Corp and 100,455 voluntary Runner decisions. The CPU reconstruction
+approximates BF16. Use the paired resampling procedure above.
+
+| Seat | RMS change at lower / higher rate | Uniform scaling share | Actor plus entropy [95%] | Terminal [95%] |
+| --- | ---: | ---: | ---: | ---: |
+| Corp | .301 / .411 | .29% | −.169 [−.664, +.330] | −.229 [−2.997, +2.562] |
+| Runner | .226 / .278 | .45% | −.055 [−.189, +.071] | −.676 [−1.863, +.495] |
+
+At the higher rate the policy moved more in both seats. A uniform
+confidence change explained less than 1% of the squared movement
+on average in either seat. Subtracting that component left actor
+slopes of −.176 [−.665, +.321] for Corp and −.053 [−.187, +.075]
+for Runner. Lower-rate Runner had a negative raw actor slope of
+−.198 [−.395, −.011]. Its interval reached zero after adding the
+entropy term, and its terminal slope was −.031 [−1.520, +1.435].
+The observed changes in preference give little evidence that simply
+continuing in the same direction would improve future play.
+The slopes describe local self-play signals per 1,000 decisions.
+They do not estimate a win-rate change against external opponents.
+
+E916 table SHA-256
+`5bec94fcf1426a7ef2e4e5d99a81d4e44eef475e31a024b73eb68f09e11c4bf4`.

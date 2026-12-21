@@ -1,6 +1,7 @@
 """E859. Authenticate every paired save and compare realized staging paths."""
 import argparse
 from dataclasses import replace
+from functools import partial
 import json
 from pathlib import Path
 import sys
@@ -29,7 +30,8 @@ _inputs = _bind(prior._inputs, plan=plan, protocol=protocol)
 _review = _bind(prior._review, plan=plan, WORKLOADS=WORKLOADS, SEEDS=SEEDS, worker=worker)
 progress = _bind(prior.progress, _inputs=_inputs, _review=_review)
 _training = _bind(prior._training, protocol=protocol)
-_device = _bind(prior._device, window=window, _review=_review, worker=worker, _training=_training, plan=plan)
+_device = partial(_bind(prior._device, window=window, _review=_review, worker=worker, _training=_training, plan=plan),
+                  compare=True)
 _checked = _bind(prior.report, _inputs=_inputs, protocol=protocol, _device=_device)
 
 
@@ -48,21 +50,14 @@ def compare(groups):
 
 def report(attempt, controller=None):
     result = _checked(attempt, controller)
-    # The full check above has authenticated the primary tapes. Do not
-    # decompress all archives again for the small timing records.
-    groups = []
+    devices = result['devices']
+    groups = [device.pop('blocks') for device in devices]
+    result['packing'] = None
     if result['pooled'] is not None:
-        jobs = plan.jobs()
-        for job, device in zip(jobs, result['devices'], strict=True):
-            files = circuit_activity._markers(attempt/(job['name']+'.tar.gz'), device['archive'], job, ROUNDS)
-            clock = json.loads(files['study.json'])['clock']
-            evidence = {2*i+slot: worker.CROSSOVER.verify_marker(
-                json.loads(files[f'{lane}/{i:04d}.ready.json']), job['name'], lane, i)
-                for slot, lane in enumerate(LANES) for i in range(ROUNDS)}
-            blocks = worker.CROSSOVER.score_blocks(job['name'], files, clock, evidence)
-            groups.append(blocks)
-            device['packing'] = compare([blocks])
-    result['packing'] = compare(groups) if groups else None
+        require(len(groups) == 2 and all(groups), 'Expected both packing clocks')
+        result['packing'] = compare(groups)
+        for device, group in zip(devices, groups, strict=True):
+            device['packing'] = compare([group])
     return result
 
 

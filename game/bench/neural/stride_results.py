@@ -6,10 +6,10 @@ published windows without scoring a partial trial.
 """
 import argparse
 from dataclasses import replace
+from functools import partial
 import json
 from pathlib import Path
 import sys
-from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import circuit_activity
@@ -35,31 +35,8 @@ _inputs = _bind(prior._inputs, plan=plan, protocol=protocol)
 _review = _bind(prior._review, plan=plan, WORKLOADS=WORKLOADS, SEEDS=SEEDS, worker=worker)
 progress = _bind(prior.progress, _inputs=_inputs, _review=_review)
 _training = _bind(prior._training, protocol=protocol)
-
-
-class _Trial:
-    """Capture scores during the normal tape check, after the clock check."""
-    blocks = None
-
-    def verify_archive(self, name, files):
-        evidence = worker.CROSSOVER.verify_archive(name, files)
-        study = json.loads(files['study.json'])
-        if not study['resumed']:
-            self.blocks = worker.CROSSOVER.score_blocks(name, files, study['clock'], evidence)
-        return evidence
-
-
-def _device(attempt, job, sha, slot, course, scripts):
-    # Use a private reader per invocation. Only compact scores enter the
-    # verified terminal cache. No second archive scan or global gate patch.
-    trial = _Trial()
-    read = _bind(prior._device, window=window, _review=_review, worker=SimpleNamespace(CROSSOVER=trial),
-                 _training=_training, plan=plan)
-    result = read(attempt, job, sha, slot, course, scripts)
-    require(result['resumed'] is (trial.blocks is None), 'Missing verifier comparison')
-    return dict(result, referee_blocks=trial.blocks)
-
-
+_device = partial(_bind(prior._device, window=window, _review=_review, worker=worker, _training=_training, plan=plan),
+                  compare=True)
 _checked = _bind(prior.report, _inputs=_inputs, protocol=protocol, _device=_device)
 
 
@@ -78,7 +55,7 @@ def compare(groups):
 def report(attempt, controller=None):
     result = _checked(attempt, controller)
     devices = result['devices']
-    groups = [device.pop('referee_blocks') for device in devices]
+    groups = [device.pop('blocks') for device in devices]
     result['referee'] = None
     if result['pooled'] is not None:
         require(len(groups) == 2 and all(groups), 'Expected both verifier clocks')
