@@ -34603,3 +34603,27 @@ new E859 generations 23 and 22 matched their respective local
 hashes and live object metadata at 381,024 backed-up games.
 The bucket then contained 99 objects totaling 7,452,560,444 bytes.
 Its size changes with live snapshot rotation.
+
+### E925. Resolve the six historical recovery transfers
+
+The six files excluded from E923 were separate recovery transfers
+with their own records. All were under the original plan prefixes
+of the three verified closed jobs. Check the job, launch, size,
+ETag and original transfer inventory for each file. Match the three
+rescue hashes against the transfer logs and local copies, then
+reproduce their private manifests with `endpoint_rescue.verify`.
+The Rate C resume copy matched the transfer stamp, bridge receipt
+and log. Read and hash the two smaller Rate C transfers. All three
+endpoint members and all 25 score members matched the corresponding
+files in the verified rescue archive byte for byte.
+
+After verifying this separate inventory, remove the six conditional
+R2 objects and confirm absence. Remove the three corresponding
+local rescue payloads, 248,766,504 bytes. Keep the small records.
+Across E923–925 the reduction was 8,150,480,626 bytes in R2 and
+921,814,193 bytes locally. The remaining 93 R2 objects totaled
+6,522,341,512 bytes, in cloud-a and E834, E844, E849, E851 and
+E859. Both E859 generation 23 receipts matched their local files
+and remote object metadata at 390,096 games. Every other retained
+object still matched the earlier inventory. The historical fallback
+archives and their full experiment outputs are now retired.
