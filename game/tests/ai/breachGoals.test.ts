@@ -1,10 +1,53 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { context } from '../../ai/context.ts'
-import { breachGoal, knownRoots } from '../../ai/runner/breachGoals.ts'
+import { launch } from '../../ai/runner/passage.ts'
+import { runBoundary } from '../../ai/runner/boundary.ts'
+import { finishBreach } from '../../ai/runner/finishBreach.ts'
+import { breachGoal, knownBoard } from '../../ai/runner/breachGoals.ts'
 import { add, fixture, put, rez } from '../rulings/rigCases.ts'
 
 const access = { credits: 0, hand: 2, clicks: 0, runCredits: 0, afterRun: 4 }
+
+test('Removing a score-area penalty can win when an exposed two-point agenda cannot', () => {
+  for (const board of ['the_board', 'reboot_the_board']) {
+    const g = fixture()
+    const tax = rez(g, board, 'new')
+    g.addToScore(add(g, 'project_atlas'), 'runner')
+    const target = put(g, 'project_atlas', 'new')
+    target.faceup = true
+    g.runner.extraPoints = g.goal - 3
+    g.check()
+    const x = context(g.project('runner'), 'hard', {}, { project_atlas: 2, [board]: 1, hedge_fund: 8 })
+    assert.equal(x.v.runner.goal - x.v.runner.points, 2)
+    const run = (id: string, credits: number) => breachGoal(x, x.server(id)!)!.evaluate(x, { ...access, credits })
+    assert.equal(run(target.server!, 10).win, 0)
+    assert.equal(run(tax.server!, 10).win, 1)
+    assert.equal(run(tax.server!, 0).win, 0)
+  }
+})
+
+test('Points from trashing the revealed R&D top or the only card in HQ still require payment', () => {
+  for (const id of ['hq', 'rd']) {
+    const g = fixture()
+    const prize = 'chairman_hiro'
+    add(g, prize, id === 'hq' ? 'hand' : 'deck')
+    g.runner.extraPoints = g.goal - 2
+    g.check()
+    const x = context(g.project('runner'), 'hard', {}, { [prize]: 1, hedge_fund: 8 })
+    if (id === 'hq') x.opponent!.held = [prize]
+    else x.rd = [prize]
+    const goal = breachGoal(x, x.server(id)!)!
+    assert.equal(goal.evaluate(x, access).win, 0)
+    assert.equal(goal.evaluate(x, { ...access, credits: 10 }).win, 1)
+    if (id === 'hq') {
+      x.v.corp.deck--
+      x.v.corp.hand.push({ uid: 'unknown' })
+      const partial = breachGoal(x, x.server(id)!)!
+      assert.ok(partial.evaluate(x, { ...access, credits: 10 }).win < 1)
+    }
+  }
+})
 
 test('Access damage and payments precede a winning steal. Personal Evolution comes too late', () => {
   const g = fixture('jinteki_personal_evolution')
@@ -66,12 +109,13 @@ test('A previously exposed agenda stays in its remote, outside the hidden centra
   const g = fixture()
   const a = put(g, 'bellona', 'new')
   a.marks.runnerSeen = 1
-  const x = context(g.project('runner'), 'hard', {}, { hedge_fund: 8, bellona: 1, project_junebug: 1 })
-  const publicView = knownRoots(x)
+  const v = g.project('runner')
+  const x = context(v, 'hard', {}, { hedge_fund: 8, bellona: 1, project_junebug: 1 })
+  const publicView = knownBoard(x)
   assert.equal(publicView.opponent!.possible('bellona'), 0)
   assert.equal(breachGoal(x, x.server(a.server!)!)!.agenda, 1)
   assert.equal(breachGoal(x, x.server('rd')!)!.agenda, 0)
-  assert.equal(x.server(a.server!)!.root[0].id, undefined)
+  assert.equal(v.servers.find(s => s.id === a.server)!.root[0].id, undefined)
 })
 
 test('A discarded operation can be a safe stepping stone only once identified', () => {
@@ -88,20 +132,23 @@ test('A discarded operation can be a safe stepping stone only once identified', 
   assert.equal(evaluate().continue, true)
 })
 
-test('Continuing past a blind central reserves steal payments and damage but never borrows the possible points', () => {
+test('Only the branch that actually steals carries those points and payments to the next run', () => {
   const g = fixture('weyland_consortium_building_a_better_world')
+  for (let i = 0; i < 2; i++) add(g, 'sure_gamble')
   add(g, 'hedge_fund', 'deck')
-  const budget = { ...access, credits: 6, clicks: 2, runCredits: 1 }
-  const next = (agenda: string) => {
-    const x = context(g.project('runner'), 'hard', {}, { hedge_fund: 9, [agenda]: 1 })
-    return breachGoal(x, x.server('rd')!)!.evaluate(x, budget).through
-  }
-  // Either card may be on top. A temporary credit helps to pay, but
-  // the unseen Fetal cannot contribute points to a later winning line.
-  assert.deepEqual(next('fetal_ai'), { ...budget, hand: 0, runCredits: 0, credits: 5 })
-  assert.equal(next('hyperloop_extension'), undefined)
+  add(g, 'fetal_ai', 'deck')
   put(g, 'neutralize_all_threats')
-  assert.equal(next('fetal_ai'), undefined)
+  g.runner.credits = 6
+  g.corp.badPub = 1
+  const x = context(g.project('runner'), 'hard', {}, { hedge_fund: 9, fetal_ai: 1 })
+  const s = x.server('rd')!, goal = breachGoal(x, s)!
+  const b = runBoundary(launch(x, s)!).find(t => t.kind === 'access')!
+  const after = Array.from(goal.samples(b.budget), sample => {
+    const result = finishBreach(b, sample!.cards, goal)!
+    const r = result.x.v.runner
+    return [sample!.cards[0].id, [r.points, r.credits, r.hand.length]]
+  })
+  assert.deepEqual(Object.fromEntries(after), { fetal_ai: [2, 5, 0], hedge_fund: [0, 6, 2] })
 })
 
 test('A known winning collection in Archives needs one shared budget', () => {
@@ -109,13 +156,14 @@ test('A known winning collection in Archives needs one shared budget', () => {
   for (let i = 0; i < 2; i++) add(g, 'bellona', 'discard').faceup = true
   g.runner.extraPoints = g.goal - 4
   g.check()
-  const x = context(g.project('runner'), 'hard', {}, { hedge_fund: 8, bellona: 2 })
+  const v = g.project('runner')
+  const x = context(v, 'hard', {}, { hedge_fund: 8, bellona: 2 })
   const goal = breachGoal(x, x.server('archives')!)!
   assert.equal(goal.evaluate(x, { ...access, runCredits: 5 }).win, 0)
   assert.equal(goal.evaluate(x, { ...access, runCredits: 5, credits: 5 }).win, 1)
 })
 
-test('A possible earlier steal can enable retaliation but cannot supply the winning points', () => {
+test('Already stolen points can enable retaliation after a second breach', () => {
   const g = fixture()
   put(g, 'send_a_message', 'new').faceup = true
   const list = { send_a_message: 2, measured_response: 1 }
@@ -123,9 +171,11 @@ test('A possible earlier steal can enable retaliation but cannot supply the winn
   const goal = breachGoal(x, x.v.servers.at(-1)!)!
   const b = { credits: 0, hand: 3, clicks: 0, runCredits: 8, afterRun: 0 }
   assert.ok(goal.evaluate(x, b).value > 0)
-  assert.equal(goal.evaluate(x, b, true).value, 0)
-  assert.ok(goal.evaluate(x, { ...b, afterRun: 8 }, true).value > 0)
-  const recovery = goal.evaluate(x, { ...b, clicks: 2 }, true)
+  const ahead = { ...x, v: { ...x.v, runner: { ...x.v.runner, points: 2 } } }
+  const later = breachGoal(ahead, ahead.v.servers.at(-1)!)!
+  assert.equal(later.evaluate(ahead, b).value, 0)
+  assert.ok(later.evaluate(ahead, { ...b, afterRun: 8 }).value > 0)
+  const recovery = later.evaluate(ahead, { ...b, clicks: 2 })
   assert.ok(recovery.value > 0)
   assert.equal(recovery.win, 0)
 })
@@ -164,7 +214,7 @@ test('An optional steal cost can be declined but cannot consume cards needed for
   assert.equal(goal.evaluate(x, { ...access, hand: 4 }).steal, 1)
 })
 
-test('Revealed R&D points justify a higher investment than the same blind central access', () => {
+test('A blind central access earns the winning payoff only on the chance of hitting', () => {
   const g = fixture()
   add(g, 'offworld_office', 'deck')
   g.runner.extraPoints = g.goal - 1
@@ -175,5 +225,6 @@ test('Revealed R&D points justify a higher investment than the same blind centra
   const seen = breachGoal(revealed, site)!.evaluate(revealed, access)
   assert.ok(blind.win > 0 && blind.win < 1)
   assert.equal(seen.win, 1)
-  assert.ok(blind.value < seen.value * blind.win)
+  assert.equal(blind.value, seen.value * blind.win)
+  assert.equal(blind.receipts.find(t => !t.win)!.value, 0)
 })

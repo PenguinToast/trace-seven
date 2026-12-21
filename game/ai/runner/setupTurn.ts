@@ -157,7 +157,7 @@ export function updateTurn(x: Context, s: State, next: Context): Context {
     ...(pass && { phase: 'action' as const, window: undefined }),
     actions: !used.size && !pass ? next.v.actions :
       next.v.actions.filter(a => !used.has(a.card ?? '') && (!pass || a.kind === 'ability')) }
-  const turnSetup = { basic: s.basic, futureMenu: pass || x.turnSetup?.futureMenu,
+  const turnSetup = { ...x.turnSetup, basic: s.basic, futureMenu: pass || x.turnSetup?.futureMenu,
     installed: x.turnSetup?.installed || s.installed.length > 0,
     programTrashed: x.turnSetup?.programTrashed || spent.some(f => spec(f).type === 'program') }
   return { ...next, v, turnSetup, breakers: rig === next.v.rig ? next.breakers : activeBreakers(v),

@@ -183,7 +183,7 @@ export const sansanCorp: Record<string, Definition> = {
   early_premiere: atStart(function* (g, p) { if (g.money(C)) return yield* premiere({ g, p }) }),
   casting_call: { hostedCondition: true, play: (g, p) => casting({ g, p }),
     when: { access: (_g, p, t) => !!t && t === p.host }, on: { access: (g, p) => g.tag(2, false, p) } },
-  old_hollywood_grid: { persistent: { mod: ['noSteal'] }, smartRez: threatened, mod: {
+  old_hollywood_grid: { ai: { stealRequiresCopy: true }, persistent: { mod: ['noSteal'] }, smartRez: threatened, mod: {
     noSteal: (g, p, t) => +(!!t && accessOrigin(t) === p.server && !g.runner.scored.some(q => q.id === t.id)) } },
   back_channels: { play: (g, p) => channels({ g, p }) },
   cybernetics_court: { mod: { handSize: () => 4 } },

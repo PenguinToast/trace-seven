@@ -86,7 +86,16 @@ type PublicHints = CardHints & Pick<Definition, 'approachCost' | 'front' | 'stea
   accessEffect?: true
   stealEffect?: true
   accessListener?: true
+  boundaryListener?: true
   stealListener?: true
+  leaveListener?: true
+  damageListener?: true
+  archivesListener?: true
+  trashListener?: true
+  alternateTrash?: true
+  mandatoryAccessTrash?: true
+  trashEffect?: true
+  persistentTrash?: true
   hostRezzedIce?: true
   clickLossOnly?: boolean[]
   conditionalPlay?: boolean
@@ -124,7 +133,18 @@ export const cardHints: Partial<Record<string, PublicHints>> = Object.fromEntrie
       ...(d.access && { accessEffect: true }),
       ...((d.steal || d.beforeSteal) && { stealEffect: true }),
       ...(d.on?.access && { accessListener: true }),
+      ...((d.on?.success || d.on?.replaceBreach || d.on?.breach || d.on?.accessCount ||
+        d.on?.afterAttackedBreach || d.on?.cleanBreach || d.on?.runEnd || d.on?.jackOut ||
+        d.on?.jackedOut || d.on?.unsuccessful) && { boundaryListener: true }),
       ...(d.on?.steal && { stealListener: true }),
+      ...(d.on?.accessEnd && { leaveListener: true }),
+      ...(d.on?.damage && { damageListener: true }),
+      ...(d.on?.beforeArchivesAccess && { archivesListener: true }),
+      ...((d.on?.trash || d.on?.accessTrash) && { trashListener: true }),
+      ...(d.accessAbilities && { alternateTrash: true }),
+      ...(d.mandatoryAccessTrash && { mandatoryAccessTrash: true }),
+      ...(d.trash && { trashEffect: true }),
+      ...(d.persistent && { persistentTrash: true }),
       ...(d.approachCost && { approachCost: d.approachCost }),
       ...(d.mod?.jackProgram && { jackProgram: true }),
       ...(d.additionalRezCost && { additionalRezCost: true }),

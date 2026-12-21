@@ -223,6 +223,7 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
         : {
             tags: p.tags, ...(g.mod('removeTagCredits') && { tagPrice: 2 + g.mod('removeTagCredits') }), memory: g.memory(), maxMemory, ...(memorySources && { memorySources }),
             ...(viewer === s && g.active === s && g.flags.playedRunEvent ? { playedRunEvent: true } : {}),
+            ...(viewer === s && g.active === s && g.flags.trashableAccess ? { trashableAccess: true } : {}),
           }),
     }
   }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { context } from '../../ai/context.ts'
+import { accountForReveals, breachGoal } from '../../ai/runner/breachGoals.ts'
 import { launch, projectRun, iceReplies, type Passage } from '../../ai/runner/passage.ts'
 import { routeOdds } from '../../ai/runner/runs.ts'
 import { rezReplies } from '../../ai/runner/remoteOdds.ts'
@@ -97,6 +98,36 @@ test('Bypassing an ice leaves all three Corp choices on rez', () => {
   assert.equal(hit.ahead, 0)
   assert.equal(run.budget.hand, 2)
   assert.equal(run.x.v.corp.hand.length, 1)
+})
+
+test('Paying from hidden HQ cannot turn a known agenda into a certain steal', () => {
+  const g = fixture()
+  put(g, 'anemone', 'hq')
+  add(g, 'project_atlas')
+  add(g, 'hedge_fund')
+  add(g, 'inside_job')
+  add(g, 'sure_gamble')
+  add(g, 'sure_gamble')
+  g.runner.extraPoints = g.goal - 2
+  g.check()
+  const v = decisionView(g, { side: 'runner', phase: 'action', options: [...g['clickActions']('runner')] })
+  const x = context(v, 'hard', {}, { anemone: 1, project_atlas: 1, hedge_fund: 9 })
+  x.opponent!.held = ['project_atlas']
+  const run = launch(x, x.server('hq')!, 'inside_job')!
+  const fire = Array.from(rezReplies(run, new Map([['anemone', 1]]))).find(t => t && !t.keepHand)
+  assert.ok(fire)
+  const p = stepIce(run, fire)!, y = accountForReveals(p.x)
+  assert.equal(y.v.corp.hand.length, 1)
+  assert.equal(y.v.corp.discard.length, 1)
+  for (const id of ['hq', 'archives', 'rd']) {
+    const target = breachGoal(y, y.server(id)!)!
+    assert.equal(target.evaluate(y, p.budget).win, 0)
+    assert.deepEqual(Array.from(target.samples(p.budget)), [undefined])
+  }
+  const read = { ...y, rd: ['hedge_fund'] }
+  const [top] = breachGoal(read, read.server('rd')!)!.samples(p.budget)
+  assert.equal(top?.cards[0].id, 'hedge_fund')
+  assert.deepEqual(x.opponent!.held, ['project_atlas'])
 })
 
 test('Pichação gives back the click on two passes and returns to grip before a third', () => {

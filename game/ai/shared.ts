@@ -34,7 +34,7 @@ export type Pick = Plan & {
   distinctMode?: 'action' | 'gain'
   sequence?: string[]
   /** Payoff after all payments, and maximum visits needed on a reply. */
-  itinerary?: { server: string; value: number; visits: number; changed: boolean; goals: string[]; resources: string[] }
+  itinerary?: { server: string; value: number; visits: number; changed: boolean; goals: string[]; resources: string[]; guide?: string[] }
   objective?: 'reset'
   /** Internal continuation evidence. Source UIDs distinguish physical copies. */
   sources?: string[]

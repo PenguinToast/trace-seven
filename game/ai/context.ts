@@ -39,14 +39,6 @@ export function context(v: View, difficulty: Difficulty | number, m: Readonly<Me
   // actual timing. Answer the card separately once both players pass.
   if (!m.legacyPriority && v.earlyChoice && v.phase === 'choice' && v.window && v.pause)
     v = { ...v, phase: priorityPhase(v.window), focus: undefined, actions: v.actions.filter(a => !a.earlyAnswer) }
-  // A root keeps its opaque handle while it stays installed. Restore just
-  // its identity in this seat's working copy, retaining today's counters.
-  if (v.side === 'runner' && m.knownRoots && Object.keys(m.knownRoots).length) {
-    const known = m.knownRoots
-    v = { ...v, servers: v.servers.map(s => ({
-      ...s, root: s.root.map(f => !f.id && known[f.uid] ? { ...f, id: known[f.uid], facedown: true } : f),
-    })) }
-  }
   // Empty Archives can resolve between decisions. Jeitinho tracks all
   // successful centrals this turn, including runs that replaced the breach.
   const successes = v.heist?.centralRuns
@@ -68,6 +60,17 @@ export function context(v: View, difficulty: Difficulty | number, m: Readonly<Me
   // inherit the practice bot's planning or its opponent list.
   const skirmish = practice && !v.mission && !v.heist
   const list = skirmish && tier === 2 ? opponentList : undefined
+  // A root keeps its opaque handle while installed. The Hard Runner
+  // can recognize a card from the seat view even without a past access.
+  // Knowing its identity doesn't rez it or turn it faceup.
+  if (v.side === 'runner' && (list || m.knownRoots)) {
+    const name = (f: Face) => (list && f.seenId) ?? m.knownRoots?.[f.uid]
+    const seen = (f: Face) => !f.id && !!name(f)
+    if (v.servers.some(s => s.root.some(seen)))
+      v = { ...v, servers: v.servers.map(s => !s.root.some(seen) ? s : {
+        ...s, root: s.root.map(f => seen(f) ? { ...f, id: name(f), facedown: true } : f),
+      }) }
+  }
   const revealed = list ? knownCards(v, m) : undefined
   const opponent = depth === 2 ? scout(v, m.shown, list, revealed?.hand) : undefined
   const rd = revealed?.top
@@ -102,7 +105,11 @@ export function context(v: View, difficulty: Difficulty | number, m: Readonly<Me
   }
 }
 export type Context = ReturnType<typeof context> & {
-  turnSetup?: { basic?: boolean; futureMenu?: boolean; installed?: boolean; programTrashed?: boolean }
+  turnSetup?: {
+    basic?: boolean; futureMenu?: boolean; installed?: boolean; programTrashed?: boolean; taken?: 'ordinary' | 'archives'
+    /** The Corp chose a hidden discard. These known copies lie in HQ or Archives. */
+    displacedHQ?: readonly string[]
+  }
   /** Cards drawn in hypothetical steps since the last seat observation. */
   projectedDraws?: number
   installBoost?: Record<string, number>

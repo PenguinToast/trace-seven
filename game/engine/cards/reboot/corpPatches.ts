@@ -138,7 +138,7 @@ export const corpPatches: Record<string, Definition> = {
   reboot_successful_demonstration: { ...corp.successful_demonstration, ...opMoney(8) },
   reboot_director_haas: { ...corp.director_haas, ai: { pointsOnAccessTrash: 1 }, trash: onePoint },
   reboot_victoria_jenkins: { ...corp.victoria_jenkins, ai: { pointsOnAccessTrash: 1 }, trash: onePoint },
-  reboot_the_board: { ...corp.the_board, ai: { pointsOnAccessTrash: 1 }, trash: onePoint },
+  reboot_the_board: { ...corp.the_board, ai: { pointsOnAccessTrash: 1, runnerPointTax: 1 }, trash: onePoint },
   reboot_character_assassination: { score: (g, p) => assassinate({ g, p }) },
   reboot_geothermal_fracking: fracking(9),
   reboot_the_cleaners: cleaners(2),

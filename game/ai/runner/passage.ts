@@ -281,9 +281,17 @@ function rezLayer(p: Passage, site: Server, face: Face, id: string, fee: number,
     p = { ...p, carry: { ...p.carry, pool: { ...pool, tools: pool.tools.filter(t => !removed.has(t.uid)) } } }
   }
   const m = cardHints[runner.id!]?.firstIceTax ? { ...x.m, usedTools: [...x.m.usedTools ?? [], runner.uid] } : x.m
-  const next = projectRun(x, { ...v,
-    corp: { ...v.corp, credits: p.corp - fee, hand: v.corp.hand.slice(trash) },
-    runner: lose(x, p.budget.hand - damage, tag, damage) }, m)
+  const corp = { ...v.corp, credits: p.corp - fee }
+  if (trash) {
+    corp.hand = corp.hand.slice(trash)
+    corp.discard = [...corp.discard, ...Array.from({ length: trash }, (_, i) => ({ uid: ice.uid + '-discard-' + i }))]
+  }
+  const next = projectRun(x, { ...v, corp, runner: lose(x, p.budget.hand - damage, tag, damage) }, m)
+  if (trash) {
+    const displacedHQ = [...x.turnSetup?.displacedHQ ?? [], ...x.opponent?.held ?? []]
+    next.turnSetup = { ...next.turnSetup, displacedHQ }
+    if (next.opponent) next.opponent = { ...next.opponent, held: undefined }
+  }
   return balance({ ...p, damage: p.damage + damage, tags: p.tags + tag, iceRezzes: (p.iceRezzes ?? 0) + 1,
     phase: stopsOnRez(x, { ...face, id }) ? 'stopped' : p.phase }, next)
 }

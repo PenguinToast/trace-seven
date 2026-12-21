@@ -37,7 +37,7 @@ import { missionRun } from './mission.ts'
 import { pinholeTarget } from './pinhole.ts'
 import { canRecharge, coreCost } from './core.ts'
 import {
-  accessDamage, ambushBuffer, trashCredits, bypassCount, secondBypassClicks, canPayDamageToll, canRecover, centralBonus, centralRisk, clicksToClear, exposedAgenda, facingBangun, magistrateCost, stealFee,
+  accessDamage, ambushBuffer, trashCredits, trashPoints, trashPrice, bypassCount, secondBypassClicks, canPayDamageToll, canRecover, centralBonus, centralRisk, clicksToClear, exposedAgenda, facingBangun, magistrateCost, stealFee,
   type StealBudget, payToll, possibleStealThreat, responseRisk, runBonus, runClicks, runFunding, runShield, scoreExposure, successDraw, suitable, tagDamage, fundedSteals, valuable, winningArchives,
 } from './targets.ts'
 import { bank, counters, has, iceBlank, isAgenda, plan, type Pick, type Plan, remote, skip, spec, threat } from '../shared.ts'
@@ -216,12 +216,9 @@ function targetValue(x: Context, s: Server, via: string, drain = false) {
     !has(v.rig, 'carnivore') && !v.rig.some(t => !t.suppressed && !t.facedown &&
       counters(t, 'virus') >= (cardHints[t.id!]?.trashOnAccessVirus ?? Infinity)) ? spec(lone)?.trash : undefined
   const fee = contract && !has(v.rig, 'gourmand') ? spec(contract).trash! : knownTrash ?? evidenceCost
-  const perCard = !c.identity.suppressed && cardHints[c.identity.id!]?.trashPerFacedown
-  let surcharge = knownTrash !== undefined && perCard ? perCard * c.discard.filter(t => !t.id).length : 0
-  if (knownTrash !== undefined) for (const t of x.roots)
-    if (t.rezzed && !t.suppressed) surcharge += cardHints[t.id!]?.installedTrashCost ?? 0
-  const trashCost = fee || surcharge
-    ? Math.max(0, fee + surcharge - trashCredits(v, lone) - (systemReady(v, 'salvage') ? salvageDiscount : 0))
+  const price = knownTrash != null && lone ? trashPrice(x, lone, s) : fee
+  const trashCost = price
+    ? Math.max(0, price - trashCredits(v, lone) - (systemReady(v, 'salvage') ? salvageDiscount : 0))
     : 0
   let reward: number,
     reason: string | Message,
@@ -1007,12 +1004,9 @@ function runOutcome(x: Context, s: Server, via: string, drain: boolean): Plan {
   }
   const asset = remote(s) && !cardHints[via]?.skipsCentralAccess
     ? s.root.find(f => !f.suppressed && cardHints[f.id!]?.pointsOnAccessTrash) : undefined
-  const assetPoints = asset && cardHints[asset.id!]!.pointsOnAccessTrash! +
-    (asset.rezzed && baseDesign(asset.id!) === 'the_board' ? r.scored.length : 0)
-  const rootTax = asset ? s.root.reduce((n, t) => n +
-    (t.rezzed && !t.suppressed ? cardHints[t.id!]?.rootTrash ?? 0 : 0), 0) : 0
+  const assetPoints = asset && trashPoints(x, asset)
   const assetPrize = asset && assetPoints && budget.credits + budget.runCredits >=
-    Math.max(target.trashCost, (spec(asset).trash ?? 0) + rootTax - trashCredits(v, asset))
+    Math.max(target.trashCost, trashPrice(x, asset, s) - trashCredits(v, asset))
     ? { ...plan(assetPoints >= r.goal - r.points ? 100 : 15, 'Add an agenda to your score area'), prize: assetPoints }
     : undefined
   const steal = pinhole ? undefined : installed ? exposedAgenda(x, s, installed, budget)

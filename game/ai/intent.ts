@@ -57,8 +57,8 @@ export function completedVisits(x: Context) {
 
 export function rememberIntent(x: Context, pick: Pick, m: Memory) {
   if (pick.itinerary) {
-    const { goals, resources, visits } = pick.itinerary
-    m.runGoal = { goals, resources, byVisit: completedVisits(x) + visits }
+    const { goals, resources, guide, visits } = pick.itinerary
+    m.runGoal = { goals, resources, guide, byVisit: completedVisits(x) + visits }
   } else if (m.runGoal && x.v.phase === 'action' && !x.v.run) delete m.runGoal
   const { v } = x
   if (pick.boundaryChoices?.length && v.run && v.eventCount !== undefined)

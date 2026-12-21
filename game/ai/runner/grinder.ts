@@ -1,4 +1,4 @@
-import { accessDamage, installedTrashDamage, responseRisk, stealDamage } from './targets.ts'
+import { accessDamage, installedTrashDamage, responseRisk, stealDamage, trashPoints } from './targets.ts'
 import { accessWidth } from './closing.ts'
 import { remainingFee } from './prizes.ts'
 import { baseDesign } from '../../reboot.ts'
@@ -191,7 +191,7 @@ export function grinderTrash(x: Context, a: Action) {
   }
   const site = v.servers.find(s => s.root.some(f => f.uid === focus.uid))
   const hit = selfHit + p.trashDamage + (site ? installedTrashDamage(x) : 0) + (cardHints[a.accessSource ?? '']?.trashWithGrip ?? 0)
-  if (prize && r.points + effect!.pointsOnAccessTrash! >= r.goal) return prize
+  if (prize && r.points + trashPoints(x, focus) >= r.goal) return prize
   // Every copy triggers even on its own trash, including on central
   // accesses. Trashing Bio-Ethics or Ronin can cancel a future hit.
   const stopped = !site ? 0 : effect?.turnStartNetIfOpen && !site.ice.length ? effect.turnStartNetIfOpen :

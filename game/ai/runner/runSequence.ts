@@ -4,9 +4,11 @@ import type { Context } from '../context.ts'
 import { classes } from '../breakerClasses.ts'
 import { replySearch, type ReplyMove } from '../replySearch.ts'
 import { remote, runServer, type Pick } from '../shared.ts'
-import { closeRun, dominatesJack, runBoundary } from './boundary.ts'
-import { breachGoal, knownRoots } from './breachGoals.ts'
-import { chooseItinerary, matches, type Step, type Scope } from './itinerary.ts'
+import { closeRun, dominatesJack, runBoundary, type Boundary } from './boundary.ts'
+import { freeAccess } from './freeAccess.ts'
+import { finishBreach, firstSuccessLook } from './finishBreach.ts'
+import { breachGoal, knownBoard, accountForReveals, survivesReply, type BreachValue, type Receipt } from './breachGoals.ts'
+import { chooseItinerary, matches, type Step } from './itinerary.ts'
 import { icePool } from './ice.ts'
 import { launch, iceReplies, type Inventory, type Passage } from './passage.ts'
 import { rezReplies } from './remoteOdds.ts'
@@ -22,7 +24,10 @@ type Position = {
   carry?: Inventory
   run?: Passage
   entry?: Context
-  unresolved?: string[]
+  collected?: { last: string; benefit: number; incentive: number }
+  belief?: Context
+  reached?: Boundary
+  looked?: string[]
 }
 // Include the whole projected view. Two trips with identical budgets
 // can still have different legal continuations. Unchanged zones and
@@ -56,12 +61,33 @@ function positionKey({ v, m }: Context) {
     ids.set(o, n)
     return n
   }
-  return ({ x, hidden, visits, carry, run, unresolved }: Position) => {
+  return ({ x, hidden, visits, carry, run, collected }: Position) => {
     // Merge alternative orders of runs and setup. Within one
     // traversal we can just walk the ice in order until we leave it.
     if (run) return
     return [visits, id(x.v), id(x.m), id(hidden), id(x.turnSetup), id(x.installBoost), x.projectedDraws,
-      id(x.runBoost), id(carry), id(unresolved)].join('/')
+      id(x.runBoost), id(carry), id(collected), id(x.rd), id(x.opponent?.held)].join('/')
+  }
+}
+
+// The fast pass, the joint search and the comparison with the current
+// recommendation ask about the same physical moves. Replay their
+// consequences lazily, only within this decision.
+type Edge = ReplyMove<Position, Step> & { needs?: number; mode?: 'joint' | 'direct' | 'prep' }
+function remember<T>(replies: () => Generator<T>) {
+  const known: T[] = []
+  let rest: Generator<T> | undefined, done = false
+  return function* () {
+    for (let i = 0; ; i++) {
+      if (i === known.length) {
+        if (done) return
+        rest ??= replies()
+        const result = rest.next()
+        if (result.done) { done = true; return }
+        known.push(result.value)
+      }
+      yield known[i]
+    }
   }
 }
 
@@ -80,20 +106,22 @@ function countersIncreased(f: Face, x: Context) {
     .some(([k, n]) => n > (f.counters?.[k] ?? 0))
 }
 
-export function runSequence(x: Context, best: Pick): Pick {
+export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
   const { phase, run } = x.v
   const choosing = phase === 'choice' && !run && x.m.runGoal && x.v.focus?.id && !x.v.funding &&
     x.v.actions.some(a => a.pickPurpose === 'run' && !a.earlyAnswer)
   if (!x.opponent?.list || x.v.side !== 'runner' || x.v.active !== 'runner' ||
       (!choosing && (run ? phase !== 'movement' : !x.v.runner.clicks ||
         phase !== 'start-window' && phase !== 'action'))) return best
-  x = knownRoots(x)
+  x = knownBoard(x)
   const { v } = x, r = v.runner
 
-  const goals = new Map<string, ReturnType<typeof breachGoal>>()
-  function goal(id: string, via = '') {
+  const beliefs = new WeakMap<Context, Map<string, ReturnType<typeof breachGoal>>>()
+  function goal(id: string, via = '', from = x) {
+    let goals = beliefs.get(from)
+    if (!goals) beliefs.set(from, goals = new Map())
     const key = id + '/' + via
-    if (!goals.has(key)) goals.set(key, breachGoal(x, x.server(id)!, via))
+    if (!goals.has(key)) goals.set(key, breachGoal(from, from.server(id)!, via))
     return goals.get(key)
   }
   let ceiling = 0, urgency = 0
@@ -123,18 +151,16 @@ export function runSequence(x: Context, best: Pick): Pick {
     }
     return Math.max(n, need)
   }, 0)
-  const exposure = new Map(v.servers.map(s =>
-    [s.id, Math.max(0, ...[...threats].map(([id, p]) => id === s.id ? 0 : p))]))
   const coverage = [...new Set(x.breakers.map(f => classes[f.id!]).filter(Boolean))]
 
   // Price all clicks in the line, including setup. Temporary credits
   // expire. An income loop can't make a low-value access arbitrarily
   // valuable. Long-term rig development remains with the normal policy.
-  function cost(node: Position) {
+  function cost(node: Position, left?: Receipt['left']) {
     const a = node.x.v
-    return Math.max(0, 0.7 * (r.clicks - a.runner.clicks) + 0.38 * (r.credits - a.runner.credits) +
-      0.45 * (r.hand.length - a.runner.hand.length) + 0.55 * (v.rig.length - a.rig.length) +
-      2 * ((a.runner.tags ?? 0) - (r.tags ?? 0))) + 0.5 * node.visits +
+    return Math.max(0, 0.7 * (r.clicks - (left?.clicks ?? a.runner.clicks)) + 0.38 * (r.credits - (left?.cash ?? a.runner.credits)) +
+      0.45 * (r.hand.length - (left?.hand ?? a.runner.hand.length)) + 0.55 * (v.rig.length - a.rig.length) +
+      2 * ((a.runner.tags ?? 0) - (r.tags ?? 0))) + 0.5 * (node.visits - root.visits) +
       (node.x.breakers === x.breakers ? 0 :
         2 * coverage.filter(k => !node.x.breakers.some(f => classes[f.id!] === k)).length)
   }
@@ -151,7 +177,58 @@ export function runSequence(x: Context, best: Pick): Pick {
     return bonus - 0.4 * cost(t) + (t.run ? 2 + target(t.x.v.run!.server, t.run.via) : 0)
   }
 
-  function* moves(t: Position, { immediate, visits = maxVisits, resources }: Scope): Generator<ReplyMove<Position, Step>> {
+  function terminal(t: Position, site: string, move: Step, take?: BreachValue) {
+    const points = t.x.v.runner.points, won = points >= r.goal
+    const outcomes: Receipt[] = take?.receipts ?? [{ p: 1, win: won, value: 0 }]
+    let other = 0
+    for (const [id, p] of threats) if (!take || id !== site) {
+      const now = t.belief ? goal(id, '', t.belief)?.denial ?? p : p
+      if (now > other) other = now
+    }
+    function progress(hit: Receipt) {
+      if (hit.win) return 48
+      if (!t.collected) return hit.value
+      // Points and denied scores accumulate. Pay only one strategic
+      // bonus for taking the initiative, even across several sites.
+      const extra = Math.max(0, t.collected.incentive - (hit.incentive ?? 0))
+      return Math.min(40, hit.value + t.collected.benefit + points - r.points + extra)
+    }
+    function score(hit: Receipt) {
+      if (hit.win) return 48 - 0.25 * t.visits
+      // If they score out, points short of a win and cash left for
+      // next turn both lose their value.
+      const danger = Math.max(other, hit.uncontested ?? 0)
+      return (progress(hit) - cost(t, hit.left)) * (1 - danger) - 20 * danger
+    }
+    // Keep this on the same absolute scale as a move recommended
+    // outside the search. "Better than conceding" would give every
+    // blind run a bonus whenever the Corp threatened to score out.
+    let value = 0, payoff = 0
+    for (const hit of outcomes) {
+      value += hit.p * score(hit)
+      payoff += hit.p * progress(hit)
+    }
+    const win = take?.win ?? Number(won)
+    return { value, move: { ...move, access: { server: site, visits: t.visits, win, payoff } } }
+  }
+
+  function* afterAccess(t: Position, b: Boundary) {
+    // At this point the Runner has seen the rezzes and costs on the
+    // way in. A revealed or already located copy cannot turn up here.
+    const g = goal(b.site, b.via, accountForReveals(b.x))
+    if (!g || cardHints[b.via]?.alternateAccess) return
+    for (const sample of g.samples(b.budget)) {
+      const done = sample && finishBreach(b, sample.cards, g)
+      if (!done) { yield { state: undefined, probability: sample?.probability ?? 1 }; return }
+      const { x: next, benefit, incentive } = done, prior = t.collected
+      const state: Position = { visits: t.visits, x: next, belief: next, hidden: icePool(next), carry: b.carry,
+        collected: { last: b.site, benefit: benefit + (prior?.benefit ?? 0),
+          incentive: Math.max(incentive, prior?.incentive ?? 0) } }
+      yield { state, probability: sample.probability }
+    }
+  }
+
+  function* moves(t: Position): Generator<Edge> {
     const live = t === root, { x: board, run: p } = t
     if (p) {
       const forward = live ? v.actions.find(a => !a.secondary && a.kind === 'continue') : undefined
@@ -178,39 +255,62 @@ export function runSequence(x: Context, best: Pick): Pick {
           },
         }
       }
-      const exits = runBoundary(p).map(b => ({
-        b, paid: b.kind === 'access' ? goal(b.site, p.via)?.evaluate(b.x, b.budget, !!t.unresolved?.length) : undefined,
+      const exits = (t.reached ? [t.reached] : runBoundary(p)).map(b => ({
+        b, paid: b.kind === 'access' ? goal(b.site, p.via, t.belief)?.evaluate(b.x, b.budget) : undefined,
       }))
       for (const { b, paid } of exits) {
-        if (t.unresolved?.includes(b.site)) continue
         if (b.kind === 'jack' && exits.some(({ b: other, paid: access }) => {
-          const keep = access?.continue ? other.budget : access?.through
+          const keep = access?.continue && other.budget
           return access?.safe && keep && dominatesJack(b, other, keep)
         })) continue
         const action = b.kind === 'jack' && live ? v.actions.find(a => a.kind === 'jack-out') : forward
         if (live && !action) continue
         const offer = action && { action, boundaryChoices: b.choices }
         const label = b.kind + ' ' + b.site
+        if (t.visits < maxVisits && b.budget.clicks && (b.kind === 'access' || b.kind === 'reward')) {
+          const pile = firstSuccessLook(b.x, t.looked)
+          if (pile) yield {
+            mode: 'joint', needs: t.visits + 1, move: { label: 'look at ' + pile, offer },
+            *chance() {
+              const from = accountForReveals(b.x), g = goal(pile, '', from)
+              if (!g) return
+              for (const o of g.samples(b.budget, true)) {
+                const id = o?.cards[0]?.id
+                if (!id) { yield { probability: 1, state: undefined }; return }
+                const hand = from.opponent?.held ?? []
+                const next = pile === 'rd' ? { ...from, rd: [id, ...from.rd?.slice(1) ?? []] } :
+                  accountForReveals(from, hand.includes(id) ? hand : [...hand, id])
+                yield { probability: o!.probability, state: {
+                  ...t, x: next, belief: next, hidden: icePool(next), reached: { ...b, x: next },
+                  looked: [...t.looked ?? [], pile] } }
+              }
+            },
+          }
+        }
         if (b.kind === 'access') {
           // Compare to the actual consequences of going straight in.
           // If an obstacle is unpriced this comparison remains open.
-          if (immediate && paid && (!paid.safe || paid.value === 0)) {
-            yield { move: { label, offer, access: { server: b.site, visits: t.visits, win: 0, payoff: 0 } }, value: 0 }
-            continue
+          if (paid && (!paid.safe || paid.value === 0)) {
+            yield { mode: 'direct', move: { label, offer, access: { server: b.site, visits: t.visits, win: 0, payoff: 0 } }, value: 0 }
           }
-          if (!paid?.safe) continue
-          if (paid.value > 0) yield {
-            move: { label, offer, access: { server: b.site, visits: t.visits, win: paid.win, payoff: paid.value } },
-            // No value in saving (or farming) resources after winning.
-            value: paid.value - 0.25 * t.visits * paid.win -
-              (cost({ ...t, x: b.x }) + 20 * (exposure.get(b.site) ?? 0)) * (1 - paid.win),
+          if (paid?.safe && paid.value > 0)
+            yield terminal({ ...t, x: b.x }, b.site, { label, offer }, paid)
+          if (t.visits < maxVisits && b.budget.clicks && !paid?.continue) {
+            const prize = { mode: 'joint' as const, needs: t.visits + 1, move: { label, offer }, priority: target(b.site, b.via) }
+            // With a chosen facedown discard, don't rely on the Corp
+            // to have discarded an average sample of its deck.
+            if (b.site === 'archives') yield { ...prize, *observations() {
+              for (const o of afterAccess(t, b)) yield o.state
+            } }
+            else yield { ...prize, chance: () => afterAccess(t, b) }
           }
-          if (!paid.continue && !paid.through) continue
+          if (!paid?.safe || !paid.continue) continue
         }
-        if (!immediate && t.visits < visits) yield {
+        if (t.visits < maxVisits) yield {
+          mode: 'prep', needs: t.visits + 1,
           move: { label, offer },
           *observations() {
-            const x = closeRun(b, paid?.through)
+            const x = closeRun(b)
             if (!x || !x.v.runner.clicks) return
             // A free jack-out may still unlock a remote by visiting a
             // central. Otherwise skip exits with no persistent gain.
@@ -223,24 +323,27 @@ export function runSequence(x: Context, best: Pick): Pick {
                   from.runner.hand.length >= to.runner.hand.length && from.runner.clicks >= to.runner.clicks &&
                   !from.rig.some(f => countersIncreased(f, x))) return
             }
-            yield { ...t, x, carry: b.carry, run: undefined, entry: undefined,
-              unresolved: paid?.through ? [...t.unresolved ?? [], b.site] : t.unresolved }
+            yield { ...t, x, carry: b.carry, run: undefined, entry: undefined, reached: undefined }
           },
         }
       }
       return
     }
 
+    if (t.collected) {
+      const { runner } = board.v, win = runner.points >= runner.goal
+      if (win || survivesReply(board, runner.hand.length, runner.credits, runner.clicks, runner.points))
+        yield terminal(t, t.collected.last, { label: win ? 'win' : 'finish' })
+      if (win || t.visits >= maxVisits || !runner.clicks) return
+    }
     const offers = live && choosing ? v.actions.flatMap(a => {
       const site = a.pickPurpose === 'run' && !a.earlyAnswer && x.server(runServer(a))
       return site ? [{ site, via: v.focus!.id!, action: a }] : []
     }) : runOffers(board, live)
     for (const { site, via, action } of offers) {
-      if (resources && !resources.has('visit/' + site.id)) continue
-      if (t.unresolved?.includes(site.id)) continue
-      const g = goal(site.id, via), payoff = hostPayoff(site)
-      if (t.visits + 1 === visits && !g?.max) continue
+      const g = goal(site.id, via, t.belief), payoff = hostPayoff(site)
       yield {
+        needs: t.visits + (g?.max ? 1 : 2),
         move: { label: (via || 'run') + ' ' + site.id, resource: 'visit/' + site.id,
           offer: action && { action, breachServer: site.id } },
         priority: 1 + target(site.id, via) + payoff + (live && g?.max ? 10 : 0),
@@ -250,7 +353,7 @@ export function runSequence(x: Context, best: Pick): Pick {
         },
       }
     }
-    if (immediate || live && choosing || board.v.runner.clicks <= 0 && board.v.phase !== 'start-window') return
+    if (live && choosing || board.v.runner.clicks <= 0 && board.v.phase !== 'start-window') return
     const start = opening(board)
     for (const move of setup(board, 'turn')) {
       const { action } = move
@@ -262,11 +365,11 @@ export function runSequence(x: Context, best: Pick): Pick {
         const choice = s.bindings?.[action?.card!]
         const f = board.face(choice?.target ?? s.installed[0])
         const resource = action?.id ?? board.face(move.source)?.id ?? f?.id
-        if (resource && resources && !resources.has(resource)) continue
         const h = cardHints[f?.id!]
         const site = choice?.server ?? (choice?.card &&
           board.v.servers.find(t => t.ice.some(i => i.uid === choice.card))?.id)
         yield {
+          mode: 'prep', needs: t.visits + 1,
           move: { label: [move.label, choice?.target && f?.id, site].filter(Boolean).join(' '), resource,
             offer: action && { action, installChoice: choice } },
           priority: (h?.passHost || h?.jackIncome || h?.breakerBankOnSuccess ? 3 : 0) +
@@ -277,15 +380,62 @@ export function runSequence(x: Context, best: Pick): Pick {
       }
     }
   }
-  const key = positionKey(x)
-  return chooseItinerary(x, best, (scope, limit, sufficient) => {
-    const options = { ...scope, visits: Math.min(maxVisits, scope.visits ?? maxVisits) }
+  const key = positionKey(x), cache = new WeakMap<Position, Edge[]>()
+  function edges(t: Position) {
+    let list = cache.get(t)
+    if (list) return list
+    list = []
+    cache.set(t, list)
+    const { runner, rig, run } = t.x.v
+    const situation = (run ? run.server + '/' + t.run?.ahead : t.visits) + '/' +
+      runner.clicks + '/' + rig.length + '/' + runner.hand.length
+    for (const edge of moves(t)) {
+      edge.move.situation = situation
+      if ('observations' in edge) edge.observations = remember(edge.observations)
+      if ('chance' in edge) edge.chance = remember(edge.chance)
+      list.push(edge)
+    }
+    return list
+  }
+
+  let joint = false
+  const chosen = chooseItinerary(x, best, (scope, limit, sufficient) => {
+    const visits = Math.min(maxVisits, scope.visits ?? maxVisits)
+    if (scope.explore && !scope.incumbent && !joint) return { pops: 0 }
     function* constrained(t: Position) {
-      if (!scope.incumbent || t !== root) yield* moves(t, options)
-      // The incumbent may start with a source outside the witness.
-      else for (const edge of moves(t, { ...options, resources: undefined }))
-        if (matches(edge.move.offer, best)) yield edge
+      const live = t === root, resources = live && scope.incumbent ? undefined : scope.resources
+      for (const edge of edges(t)) {
+        if (edge.needs && edge.needs > visits) continue
+        if (edge.mode === 'joint') {
+          joint = true
+          if (!scope.explore || scope.immediate) continue
+        }
+        if (scope.immediate ? edge.mode === 'prep' : edge.mode === 'direct') continue
+        if (live && scope.first && edge.move.offer?.action !== scope.first) continue
+        if (live && scope.incumbent && !matches(edge.move.offer, best)) continue
+        const { resource, label, situation } = edge.move
+        if (resource && resources && !resources.has(resource)) continue
+        if (!live && scope.guide?.has(label)) {
+          const boost = scope.guide.has(situation + '/' + label) ? 100 : 20
+          yield { ...edge, priority: (edge.priority ?? 0) + boost }
+        } else yield edge
+      }
     }
     return replySearch(root, { key, moves: constrained, priority, limit, sufficient })
-  }, ceiling, urgency >= 0.6 ? 384 : urgency >= 0.15 || x.m.runGoal ? 96 : 32)
+  }, 48, urgency >= 0.6 ? 384 : urgency >= 0.15 || x.m.runGoal ? 96 : 32, options)
+
+  if (moving && !moving.ahead && chosen.action.kind === 'jack-out') {
+    // A large pile can exceed the enumeration budget. If outcomes
+    // can only reveal cards or win, ignorance has no strategic value.
+    const exits = runBoundary(moving), jack = exits.find(b => b.kind === 'jack')
+    const forward = v.actions.find(a => a.kind === 'continue' && !a.secondary)
+    if (forward && jack && exits.some(b => freeAccess(jack, b))) {
+      const itinerary = chosen.itinerary
+      return { action: forward, score: chosen.score,
+        reason: 'You can check this server without giving up the next run.',
+        itinerary: itinerary && { ...itinerary, changed: forward.key !== best.action.key },
+        sequence: itinerary && ['access ' + jack.site, ...chosen.sequence!.slice(1)] }
+    }
+  }
+  return chosen
 }

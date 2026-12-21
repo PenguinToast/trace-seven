@@ -6,15 +6,16 @@ import type { Action, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { has, isAgenda, plan, type Plan, remote, spec, stealValue, visitRig } from '../shared.ts'
 import { accessWidth } from './closing.ts'
-import { accessDamage, afterSteal, exposedAgenda, limitedSteals, matchingDepth, paySteal, scoreDamage, stealDamage, stealFee, type StealBudget } from './targets.ts'
+import { accessDamage, afterSteal, exposedAgenda, limitedSteals, matchingDepth, paySteal, runnerPointTax, scoreDamage, stealDamage, stealFee, type StealBudget } from './targets.ts'
 
 export function pointsInReach(x: Context, s: Server) {
-  if (s.id === 'rd') return x.rd?.reduce((n, id) => n + (cards[id]?.type === 'agenda' ? stealValue(id) : 0), 0) ?? 0
+  const tax = runnerPointTax(x)
+  if (s.id === 'rd') return x.rd?.reduce((n, id) => n + (cards[id]?.type === 'agenda' ? stealValue(id) - tax : 0), 0) ?? 0
   if (s.id === 'hq') return x.opponent?.held?.reduce((n, id) =>
-    cards[id].type === 'agenda' ? Math.max(n, stealValue(id)) : n, 0) ?? 0
+    cards[id].type === 'agenda' ? Math.max(n, stealValue(id) - tax) : n, 0) ?? 0
   const archives = s.id === 'archives'
   return (archives ? x.v.corp.discard : s.root).reduce((n, f) =>
-    n + (isAgenda(f) ? stealValue(f.id!, archives) : 0), 0)
+    n + (isAgenda(f) ? stealValue(f.id!, archives) - tax : 0), 0)
 }
 
 // HQ accesses are unordered. Price a known steal as certain only when
@@ -49,7 +50,8 @@ export function centralPrizes(x: Context, s: Server, via: string, budget: StealB
   if (archives) {
     if (!x.v.corp.discard.some(isAgenda)) return
     // Choose a safe steal first and leave damage for the winning steal.
-    const priority = (id: string) => stealValue(id, true) >= need ? 30 :
+    const tax = runnerPointTax(x)
+    const priority = (id: string) => stealValue(id, true) - tax >= need ? 30 :
       stealValue(id, true) - 4 * stealDamage(x, id) - (cardHints[id]?.stealCost?.credits ?? 0)
     ids = x.v.corp.discard.filter(isAgenda).sort((a, b) =>
       Number(b.uid === first) - Number(a.uid === first) || priority(b.id!) - priority(a.id!)).map(f => f.id!)
@@ -72,7 +74,7 @@ export function centralPrizes(x: Context, s: Server, via: string, budget: StealB
 
 function orderedPrizes(x: Context, site: Server, ids: readonly string[], count: number, budget: StealBudget): Prizes | undefined {
   const archives = site.id === 'archives', r = x.v.runner, need = r.goal - r.points
-  const paid = { ...budget }, fee = stealFee(x, 0, site)
+  const paid = { ...budget }, fee = stealFee(x, 0, site), tax = runnerPointTax(x)
   let points = 0, programs = -1, firstSteal = true, trash = 0, extraRuns = 0, bonus = 0
   for (const id of ids) {
     if (!id) break
@@ -113,7 +115,7 @@ function orderedPrizes(x: Context, site: Server, ids: readonly string[], count: 
       continue
     }
     if (cost?.trashProgram) programs--
-    points += stealValue(id, archives)
+    points += stealValue(id, archives) - tax
     if (points >= need)
       return { ...plan(48 - extraRuns, 'Take the known winning points before the Corp draws or shuffles.'), prize: points }
     // A nonwinning steal must survive retaliation before any later
@@ -165,11 +167,12 @@ export function remainingFee(x: Context) {
   const fee = stealFee(x)
   if (!x.rd || !cursor || read?.from !== 'rd' || !read.total) return fee
   const ids = x.rd.slice(cursor.retained, cursor.retained + read.total - read.index)
+  const tax = runnerPointTax(x)
   let reserve = 0, points = x.v.runner.points
   for (const id of ids) {
     if (cards[id]?.type !== 'agenda') continue
     reserve += fee + (cardHints[id]?.stealCost?.credits ?? 0)
-    points += stealValue(id)
+    points += stealValue(id) - tax
     if (points >= x.v.runner.goal) break
   }
   return Math.max(fee, reserve)

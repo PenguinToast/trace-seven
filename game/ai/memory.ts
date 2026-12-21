@@ -61,7 +61,7 @@ export interface Memory {
   marks?: Record<string, string>
   bankhar?: string
   /** Reevaluate this turn's objective after leaving and entering runs. */
-  runGoal?: { goals: string[]; resources: string[]; byVisit: number }
+  runGoal?: { goals: string[]; resources: string[]; guide?: string[]; byVisit: number }
   installedHQ?: boolean
   lostRooms?: string[]
   hqFlood?: { turn: number; count: number; points: number }

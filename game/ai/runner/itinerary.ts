@@ -1,11 +1,12 @@
 import type { Action } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { completedVisits } from '../intent.ts'
-import type { Proof } from '../replySearch.ts'
+import { replyValue, type Proof } from '../replySearch.ts'
 import type { Pick } from '../shared.ts'
 
 type Payoff = { server: string; visits: number; win: number; payoff: number }
 export type Step = {
+  situation?: string
   label: string
   resource?: string
   offer?: { action: Action } & Partial<Pick>
@@ -13,6 +14,9 @@ export type Step = {
 }
 export type Scope = {
   visits?: number
+  explore?: boolean
+  guide?: Set<string>
+  first?: Action
   resources?: Set<string>
   /** Constrain the first decision to the strategic pilot's offer. */
   incumbent?: boolean
@@ -34,13 +38,13 @@ function summaries() {
     if (known) return known
     const goals = new Set<string>(), resources = new Set<string>(resource && [resource] || [])
     let representative: Branch | undefined
-    let floor = Infinity, win = 1, payoff = Infinity
+    let floor = Infinity
+    const branches: Branch[] = []
     for (const child of proof.replies) {
       const branch = summarize(child)
       for (const g of branch.goals) goals.add(g)
       for (const f of branch.resources) resources.add(f)
-      win = Math.min(win, branch.win)
-      payoff = Math.min(payoff, branch.payoff)
+      branches.push(branch)
       // Show the branch needing the most trips. On other replies
       // we can finish sooner, possibly at a different server.
       if (!representative || branch.visits > representative.visits ||
@@ -50,10 +54,27 @@ function summaries() {
       }
     }
     const row = { ...representative!, path: [label, ...representative!.path],
-      goals: [...goals], resources: [...resources], win, payoff }
+      goals: [...goals], resources: [...resources],
+      win: replyValue(branches, b => b.win, proof.probabilities),
+      payoff: replyValue(branches, b => b.payoff, proof.probabilities) }
     cache.set(proof, row)
     return row
   }
+}
+
+// Moves that worked in a cheaper search get priority in each new
+// observation. They must still be legal and payable there.
+function guidance(plan: Policy) {
+  const labels = new Set<string>(), seen = new Set<Policy>()
+  function read(p: Policy) {
+    if (seen.has(p)) return
+    seen.add(p)
+    labels.add(p.move.label)
+    labels.add(p.move.situation + '/' + p.move.label)
+    p.replies.forEach(read)
+  }
+  read(plan)
+  return labels
 }
 
 export function matches(offer: Step['offer'], best: Pick) {
@@ -66,29 +87,49 @@ export function matches(offer: Step['offer'], best: Pick) {
 }
 
 export function chooseItinerary(x: Context, best: Pick, solve: Solve,
-    ceiling: number, work: number): Pick {
+    ceiling: number, work: number, options?: Pick[]): Pick {
   const summarize = summaries(), prior = x.m.runGoal
   const enough = (p: Policy) => p.value >= ceiling - 1 && summarize(p).visits === 1
   const budget = Math.min(work, 96)
 
-  // Remember only what the previous plan needed. Search every
-  // ordering afresh, including skipping steps after an easier rez.
+  // Retry promising moves early. No ordering or target is binding.
   const left = prior ? prior.byVisit - completedVisits(x) : 0
   const warm = prior && left > 0 ?
-    solve({ visits: left, resources: new Set(prior.resources) }, budget, enough).best : undefined
+    solve({ visits: left, resources: new Set(prior.resources), guide: prior.guide && new Set(prior.guide) },
+      x.v.run ? budget : Math.max(work, 192), enough).best : undefined
   let found = warm
   if (!found || !enough(found)) {
     const full = solve({}, found ? budget : work, enough).best
     if (full && full.value > (found?.value ?? -Infinity)) found = full
   }
+  if (!found || !enough(found)) {
+    const first = found?.move.offer?.action.kind === 'jack-out'
+      ? x.v.actions.find(a => a.kind === 'continue') : undefined
+    const guide = found && guidance(found)
+    const jack = first && found
+    const beatsJack = (p: Policy) => !!jack && p.value >= jack.value
+    const through = solve({ explore: true, guide, first }, first ? 768 : work, first ? beatsJack : enough).best
+    if (through && through.value >= (found?.value ?? -Infinity)) found = through
+  }
   if (!found || found.value < 6) return best
+
+  // Before overturning the ordinary recommendation, try its actual
+  // first move with the same information, payments and lookahead.
+  if (!matches(found.move.offer, best) && summarize(found).win < 1) {
+    const tie = found.value - 0.01
+    const keep = solve({ incumbent: true, explore: true, guide: guidance(found) },
+      Math.max(96, work), p => p.value >= tie).best
+    if (keep && keep.value >= tie) found = keep
+  }
 
   // A bounded search can find the goal via a detour before even
   // quoting the same setup with the detour omitted. Try removing
   // whole visits. All Corp replies must still be accounted for.
+  let shorter: Policy | undefined
   while (summarize(found).visits > 1) {
     const { visits, resources } = summarize(found)
     const short = solve({ visits: visits - 1, resources: new Set(resources) }, budget, enough).best
+    shorter = short
     if (!short || short.value < found.value) break
     found = short
   }
@@ -117,8 +158,26 @@ export function chooseItinerary(x: Context, best: Pick, solve: Solve,
     if (!direct.best || direct.pops >= budget || direct.best.value >= found.value ||
         summarize(direct.best).payoff >= payoff) return best
   }
-  if (!(same || finishing) && found.value <= best.score + 0.25) return best
+  // Developing the rig or bank can already be preferable to this
+  // opening run. Count how much the extra visit adds over making
+  // that same opening once. A marginal chance of a second look
+  // needn't justify giving up a better setup turn.
+  if (shorter && win < 1 && !finishing && !best.window && !best.breachServer && !best.action.server &&
+      (offer.breachServer || offer.action.server) && shorter.move.offer?.action === offer.action) {
+    const ordinary = options?.find(t => t.action === offer.action)
+    if (ordinary && found.value - shorter.value < best.score - ordinary.score) return best
+  }
+  if (!(same || finishing) && found.value <= best.score + 0.25) {
+    // A strategic score for opening a server needn't mean we can
+    // pay when we get there. If we could win this turn, price both
+    // opening moves through access on the same scale before deciding.
+    if (!win || !(x.v.run || best.breachServer || best.action.server || best.window)) return best
+    const value = found.value
+    const rival = solve({ incumbent: true, explore: true }, work, p => p.value >= value)
+    if (!rival.best || rival.best.value >= found.value ||
+        summarize(rival.best).win >= win) return best
+  }
   return { ...offer, score: found.value,
     reason: 'Keep enough credits, cards and clicks for the next run.',
-    sequence: path, itinerary }
+    sequence: path, itinerary: { ...itinerary, guide: Array.from(guidance(found)).slice(0, 48) } }
 }

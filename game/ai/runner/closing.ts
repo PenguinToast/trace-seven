@@ -103,9 +103,7 @@ function unknownHit(x: Context, site: Server, slots: number, prizes: number, wid
 // An agenda likely to be on the table is less likely to be on a
 // central. Condition on one root so two reads can't reserve the
 // same copy twice. Use the most likely location of a payable prize.
-function centralHit(x: Context, site: Server, pool: ReturnType<typeof unknownPrizes>, width: number) {
-  const { slots, prizes } = pool
-  if (!width || !prizes) return 0
+function placement(x: Context, pool: ReturnType<typeof unknownPrizes>) {
   let placed: number | undefined
   for (const s of x.v.servers) {
     if (!remote(s) || !s.root.some(f => !f.id)) continue
@@ -118,9 +116,23 @@ function centralHit(x: Context, site: Server, pool: ReturnType<typeof unknownPri
     }
     placed = Math.max(placed ?? 0, total ? read.agenda * n / total : 0)
   }
+  return placed
+}
+
+function centralHit(x: Context, site: Server, pool: ReturnType<typeof unknownPrizes>, width: number) {
+  const { slots, prizes } = pool
+  if (!width || !prizes) return 0
+  const placed = placement(x, pool)
   if (placed === undefined) return unknownHit(x, site, slots, prizes, width)
   return (1 - placed) * unknownHit(x, site, slots - 1, prizes, width) +
     placed * unknownHit(x, site, slots - 1, prizes - 1, width)
+}
+
+// Ordered accesses condition on the same possible missing prize as
+// the calculation for at least one hit across the whole breach.
+export function unknownAgendaPool(x: Context) {
+  const pool = unknownPrizes(x, id => cards[id].type === 'agenda')
+  return { slots: pool.slots, prizes: pool.prizes, placed: placement(x, pool) }
 }
 
 // Freeze the unknown part of a central breach before following any

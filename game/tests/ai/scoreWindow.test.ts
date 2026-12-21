@@ -40,6 +40,22 @@ test('A visible discount and campaign payout can fund a next-turn score, but onl
   assert.equal(scoreWindow(x, x.server(b.server)!).ready, 0)
 })
 
+test('An identified facedown asset is no agenda and stays unrezzed in the Runner forecast', () => {
+  const g = fixture()
+  const asset = put(g, 'spin_doctor', 'new')
+  const other = put(g, 'project_atlas', 'new')
+  const v = decisionView(g, { side: 'runner', phase: 'action', options: [] })
+  const exposed = v.servers.find(s => s.id === asset.server)!.root[0]
+  exposed.seenId = 'spin_doctor'
+  const x = context(v, 'hard', {}, { spin_doctor: 1, project_atlas: 1 })
+  const seen = x.server(asset.server)!
+  assert.equal(scoreWindow(x, seen).agenda, 0)
+  assert.equal(seen.root[0].facedown, true)
+  assert.ok(!seen.root[0].rezzed)
+  assert.equal(exposed.id, undefined)
+  assert.ok(scoreWindow(x, x.server(other.server)!).agenda > 0)
+})
+
 test('A possible accelerator must be payable and more credible in the next draw than below it', () => {
   const g = fixture('haas_bioroid_engineering_the_future')
   const prize = put(g, 'napd_contract', 'new')

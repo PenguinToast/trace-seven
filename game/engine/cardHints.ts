@@ -481,6 +481,7 @@ export type CardHints = {
   rescueOnSuccess?: true
   /** Runner gains these points when trashing this card on access. */
   pointsOnAccessTrash?: number
+  runnerPointTax?: number
   /** Trigger on trash by the Runner, even if installed but unrezzed. */
   installedTrashNet?: number
   /** Agendas with these printed points must spend a turn installed. */
@@ -509,6 +510,15 @@ export type CardHints = {
   lastClickCore?: number
   locksRemoteUntilHQ?: true
   installedTrashCost?: number
+  rootAssetTrash?: number
+  trashDiscount?: number
+  trashPerHosted?: number
+  forcedFirstTrash?: true
+  millOnAccess?: number
+  stealRequiresCopy?: true
+  localGripFee?: number
+  trashRefund?: number
+  stealNet?: number
   repeatEventCost?: number
   scoreOnAgendaAccess?: number
   recurringForIceRez?: true

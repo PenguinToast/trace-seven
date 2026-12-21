@@ -4,12 +4,15 @@ import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { iceEffects, openIce, planBreak } from '../encounters.ts'
 import { advancedDamage } from '../iceConditions.ts'
-import { flatlineBlocked } from '../historicalDamage.ts'
+import { flatlineBlocked, meatShield } from '../historicalDamage.ts'
 import { afterRunIncome } from '../runEconomy.ts'
 import { counters, has, isAgenda, plan, type Plan, remote, stealValue, threat } from '../shared.ts'
 import { accessWidth } from './closing.ts'
+import { trashQuote } from './accessResult.ts'
+import { endDamage, runBoundary } from './boundary.ts'
+import { launch } from './passage.ts'
 import { centralPrizes } from './prizes.ts'
-import { ambushBuffer, bypassCount, canRecover, centralRisk, encounterBudget, paySteal, possibleStealThreat,
+import { ambushBuffer, bypassCount, canRecover, centralRisk, encounterBudget, exposedAgenda, installedTrashDamage, paySteal, possibleStealThreat,
   runShield, stealFee, type StealBudget, successDraw, successHitRisk } from './targets.ts'
 
 // A redirect or a trashed program can invalidate the original route.
@@ -61,6 +64,39 @@ function possibleWin(x: Context, s: Server, via: string, budget: StealBudget) {
     .reduce((n, points) => n + points, 0) >= need
 }
 
+// Damage when a successful run ends comes before the next click. Even
+// after another successful run, jacking out here can still avoid it.
+function lethalSuccess(x: Context, s: Server, hand: number, via: string) {
+  const { v } = x
+  if (!v.runner.tags || endDamage(x, '') <= hand || flatlineBlocked(v)) return false
+  const run = launch(x, s, via)
+  if (!run) return false
+  const arrivals = runBoundary(run).filter(b => b.kind === 'access' || b.kind === 'reward')
+  return arrivals.length > 0 && arrivals.every(b => {
+    const budget = { ...b.budget, hand: b.budget.hand + hand - v.runner.hand.length }
+    const short = endDamage(b.x, '') - meatShield(b.x.v) - budget.hand
+    if (short <= 0) return false
+    if (b.kind !== 'access' || v.run?.noAccess) return true
+    const site = b.x.server(cardHints[via]?.alternateAccess?.breach ?? s.id)!
+    const needed = v.runner.goal - v.runner.points
+    // The usual R&D quote can include a second run. Only the current
+    // breach can win before this damage.
+    const now = site.id === 'rd' && b.x.rd
+      ? { ...b.x, rd: b.x.rd.slice(0, accessWidth(b.x, s, via, budget, true)) } : b.x
+    if (!v.run?.noSteal && (centralPrizes(now, s, via, budget)?.prize ?? 0) >= needed) return false
+    for (const root of site.root) {
+      const f = root.id ? root : { ...root, id: root.seenId }
+      if (!v.run?.noSteal && isAgenda(f) && (exposedAgenda(b.x, site, f, budget)?.prize ?? 0) >= needed) return false
+      const hit = f.rezzed && !f.suppressed && cardHints[f.id!]?.taggedSuccessMeat
+      if (hit) {
+        const trash = trashQuote(b.x, f, budget)
+        if (trash && hit >= short + installedTrashDamage(b.x) + trash.gripCost) return false
+      }
+    }
+    return true
+  })
+}
+
 function reconsiderRun(x: Context, s: Server, hand: number, ahead: number): Plan | undefined {
   const { v, m } = x, { runner: r, corp: c, run } = v
   const via = v.runSource?.id ?? m.runCard ?? ''
@@ -73,6 +109,8 @@ function reconsiderRun(x: Context, s: Server, hand: number, ahead: number): Plan
       return plan(15, 'Jack out before the next ice deals more damage than you can survive.')
     return
   }
+  if (lethalSuccess(x, s, hand, via))
+    return plan(30, 'Jack out and rebuild before a successful run enables lethal damage.')
   const bonus = via === 'bahia_bands' ? 2 : Number(via === 'jailbreak')
   const drawn = Math.min(r.deck, bonus + successDraw(x))
   const grip = hand + drawn

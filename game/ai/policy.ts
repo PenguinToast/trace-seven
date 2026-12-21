@@ -194,7 +194,7 @@ export function rank(x: Context, scores?: Map<string, number>, roll?: number, re
       prepared = record(review, 'funding', efficientClick(x, prepared, options, true))
   }
   if (x.opponent?.list && x.v.side === 'runner')
-    prepared = record(review, 'run sequence', runSequence(x, prepared))
+    prepared = record(review, 'run sequence', runSequence(x, prepared, options))
   if (prepared !== best) scores?.set(prepared.action.key, prepared.score)
   return prepared
 }

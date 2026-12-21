@@ -1801,5 +1801,12 @@
       "In Hard Skirmish, the Runner bot can fetch an icebreaker mid-run or bait you into rezzing ice, jack out and attack again.",
       "Adaptive difficulty is no longer available in solo play. Unfinished games and saved settings that used it switch to Medium."
     ]
+  },
+  {
+    "id": "hard-runner-budgets-for-access",
+    "title": "The cost of access",
+    "changes": [
+      "In Hard Skirmish, the Runner bot can plan to pay for two agenda steals in one turn. It may jack out before access if damage or a mandatory trash cost would leave too few cards or credits for the next run."
+    ]
   }
 ]

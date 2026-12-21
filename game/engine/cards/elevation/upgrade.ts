@@ -35,6 +35,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   mahkota_langit_grid: {
+    ai: { rootAssetTrash: 2 },
     persistent: { mod: ['trashCost'] },
     recurring: 2,
     creditFor: (_g, p, k, t) =>

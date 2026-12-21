@@ -267,14 +267,53 @@ export function accessDamage(x: Context, id: string, installed?: Face, from = x.
 // These pools pay the trash cost itself, never the cost to reach or
 // access the card. Paricia is restricted to assets.
 export function trashCredits(v: View, card?: Face) {
-  const id = v.runner.identity
-  let total = !id.suppressed && cardHints[id.id!]?.trashCreditPool ? counters(id, 'credit') : 0
-  for (const f of v.rig) {
-    if (f.suppressed || f.facedown) continue
-    if (f.id === 'azimat' || f.id === 'scrubber' || f.id === 'paricia' && card && spec(card)?.type === 'asset')
-      total += counters(f, 'credit')
+  return v.rig.reduce((n, f) => n + trashPool(f, card), trashPool(v.runner.identity, card))
+}
+
+export function trashPool(f: Face, card?: Face) {
+  if (f.suppressed || f.facedown) return 0
+  return cardHints[f.id!]?.trashCreditPool || f.id === 'azimat' || f.id === 'scrubber' ||
+    f.id === 'paricia' && card && spec(card)?.type === 'asset' ? counters(f, 'credit') : 0
+}
+
+export function runnerPointTax(x: Context, except?: Face) {
+  return x.roots.reduce((n, f) => n + (f.rezzed && !f.suppressed && f.uid !== except?.uid
+    ? cardHints[f.id!]?.runnerPointTax ?? 0 : 0), 0)
+}
+
+export function trashPoints(x: Context, f: Face) {
+  const rule = cardHints[f.id!]
+  if (f.suppressed || !rule?.pointsOnAccessTrash) return 0
+  const restored = f.rezzed ? (rule.runnerPointTax ?? 0) * x.v.runner.scored.length : 0
+  return restored + rule.pointsOnAccessTrash - runnerPointTax(x, f)
+}
+
+export function localGripFee(site?: Server, anticipateRez = false) {
+  return site?.root.reduce((n, f) =>
+    n + ((f.rezzed || anticipateRez) && !f.suppressed ? cardHints[f.id!]?.localGripFee ?? 0 : 0), 0) ?? 0
+}
+
+export function stealClicks(id: string, site?: Server) {
+  const boxes = site?.root.filter(f => baseDesign(f.id!) === 'strongbox' && f.rezzed && !f.suppressed).length ?? 0
+  return (cardHints[id]?.stealCost?.clicks ?? 0) + boxes
+}
+
+export function trashPrice(x: Context, card: Face, installed?: Server) {
+  const { corp, rig } = x.v, rule = spec(card)
+  let price = rule.trash ?? Infinity
+  const secret = !corp.identity.suppressed && cardHints[corp.identity.id!]?.trashPerFacedown
+  if (secret) price += secret * corp.discard.filter(f => !f.id).length
+  if (installed) {
+    for (const f of x.roots) if (f.rezzed && !f.suppressed) price += cardHints[f.id!]?.installedTrashCost ?? 0
+    for (const f of installed.root) if (f.rezzed && !f.suppressed) {
+      const h = cardHints[f.id!]
+      price += h?.rootTrash ?? 0
+      if (rule.type === 'asset') price += h?.rootAssetTrash ?? 0
+      if (f.uid === card.uid) price += (h?.trashPerHosted ?? 0) * (f.hosted?.length ?? 0)
+    }
   }
-  return total
+  for (const f of rig) if (!f.facedown && !f.suppressed) price -= cardHints[f.id!]?.trashDiscount ?? 0
+  return Math.max(0, price)
 }
 
 export function installedTrashDamage(x: Context) {
@@ -293,7 +332,8 @@ export function stealDamage(x: Context, id: string) {
 export function afterSteal(x: Context, clicks: number, cash: number) {
   if (!x.v.runner.identity.suppressed && cardHints[x.v.runner.identity.id!]?.stealDrainsPool) cash = 0
   const id = x.v.corp.identity
-  if (baseDesign(id.id!) === 'jinteki_personal_evolution' && !id.suppressed) return { clicks, cash, damage: 1 }
+  const damage = !id.suppressed && cardHints[id.id!]?.stealNet
+  if (damage) return { clicks, cash, damage }
   const cost = x.opponent?.list && !id.suppressed && cardHints[id.id!]?.eachSteal
   if (!cost) return { clicks, cash, damage: 0 }
   if (clicks >= cost.clicks && cash >= cost.credits)
@@ -738,13 +778,15 @@ export function paySteal(x: Context, budget: StealBudget, id: string, fee: numbe
   if (limited || canLock) {
     const history = turnSteals(x.v, x.m)
     if (history?.denied?.includes(id)) return
-    if (limited && history?.taken && (limited === 'all' || history.taken !== 'archives')) return
+    const taken = history?.taken === 'ordinary' ? 'ordinary' : x.turnSetup?.taken ?? history?.taken
+    if (limited && taken && (limited === 'all' || taken !== 'archives')) return
   }
   const cost = cardHints[id]?.stealCost
   if (cost?.trashProgram && !installedProgram(x.v)) return
-  if (budget.hand < stealGrip(id, site) || !canPayHistoricalSteal(x.v, id, budget.hand)) return
-  const boxes = site?.root.filter(f => baseDesign(f.id!) === 'strongbox' && f.rezzed && !f.suppressed).length ?? 0
-  const clicks = budget.clicks - (cost?.clicks ?? 0) - boxes
+  if (site?.root.some(f => f.rezzed && !f.suppressed && cardHints[f.id!]?.stealRequiresCopy) &&
+      !x.v.runner.scored.some(f => f.id === id)) return
+  if (budget.hand < stealGrip(id, site) + localGripFee(site) || !canPayHistoricalSteal(x.v, id, budget.hand)) return
+  const clicks = budget.clicks - stealClicks(id, site)
   const cash = budget.credits - Math.max(0, fee + (cost?.credits ?? 0) - budget.runCredits)
   if (clicks >= 0 && cash >= 0) return { clicks, cash }
 }
@@ -802,10 +844,10 @@ export function exposedAgenda(x: Context, s: Server, agenda: Face, budget: Steal
   const payment = paySteal(x, budget, agenda.id!, stealFee(x, counters(agenda), s), s)
   if (!payment) return
   const access = remote(s) ? ambushBuffer(x, s, budget) : s.id !== 'archives' ? accessDamage(x, agenda.id!) : 0
-  let hand = budget.hand - access - stealGrip(agenda.id!, s) - (has(s.root, 'daniela_jorge_inacio') ? 2 : 0)
+  let hand = budget.hand - access - stealGrip(agenda.id!, s) - localGripFee(s, true)
   if (hand < 0) return
 
-  const points = stealValue(agenda.id!, s.id === 'archives')
+  const points = stealValue(agenda.id!, s.id === 'archives') - runnerPointTax(x)
   const total = r.points + points
   if (total >= r.goal) return { ...plan(48, 'Take the winning points before the Corp has another turn.'), prize: points }
   const { clicks, cash, damage } = afterSteal(x, payment.clicks, payment.cash)

@@ -66,6 +66,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   daniela_jorge_inacio: {
+    ai: { localGripFee: 2 },
     persistent: { mod: ['stealGrip'] },
     mod: {
       trashGrip: (_g, p, t) => (p === t ? 2 : 0),

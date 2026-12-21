@@ -101,7 +101,7 @@ const player = shape({
   handSizeSources: opt(list(shape({ id: card, uid: token, amount: integer }))),
   memorySources: opt(list(shape({ uid: token, amount: integer }))),
   memory: opt(integer), maxMemory: opt(integer), tagPrice: opt(integer), tags: opt(integer), badPub: opt(integer),
-  playedDouble: opt(bool), playedRunEvent: opt(bool),
+  playedDouble: opt(bool), playedRunEvent: opt(bool), trashableAccess: opt(bool),
 } satisfies Fields<Player>)
 // Structured captions must match the original projected text. The content
 // checks run after shape validation, when both fields are available.

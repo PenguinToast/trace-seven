@@ -34,7 +34,7 @@ const basic: Tool = { clicks: 0, cost: 0, amount: 0 }
 function inventory(x: Context) {
   const { v, opponent: o } = x
   const held = o?.held ?? [], top = x.rd ?? []
-  const known = [...held, ...top.filter(Boolean)]
+  const known = [...held, ...top.filter(Boolean), ...x.turnSetup?.displacedHQ ?? []]
   const draws = v.corp.hand.length - held.length + Number(!!v.corp.deck && !top[0])
   const unseen = v.corp.deck + v.corp.hand.length + v.corp.discard.filter(f => !f.id).length - known.length
   const agendas: [string, number][] = [], central: [string, number][] = [], tools: Tool[] = [basic]

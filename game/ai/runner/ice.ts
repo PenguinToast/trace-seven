@@ -103,7 +103,7 @@ export function icePool(x: Context) {
   for (const id in o.list) {
     if (cards[id].type === 'ice' && o.possible(id)) unseen.set(id, o.possible(id))
   }
-  const located = [...o.held ?? [], ...x.rd ?? []]
+  const located = [...o.held ?? [], ...x.rd ?? [], ...x.turnSetup?.displacedHQ ?? []]
   for (const site of x.v.servers)
     for (const f of site.ice) if (!f.id && f.seenId) located.push(f.seenId)
   for (const id of located) {

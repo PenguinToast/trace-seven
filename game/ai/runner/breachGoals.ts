@@ -2,7 +2,11 @@ import { cards } from '../../catalog.ts'
 import { baseDesign } from '../../reboot.ts'
 import { advanceable, cardHints } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
-import { context, type Context } from '../context.ts'
+import { scout } from '../opponent.ts'
+import { accessObservations, uncertainPile } from './accessObservations.ts'
+import { trashQuote } from './accessResult.ts'
+import { projectRun } from './passage.ts'
+import type { Context } from '../context.ts'
 import { stealGrip } from '../historicalDamage.ts'
 import { counters, isAgenda, remote, stealValue } from '../shared.ts'
 import { endDamage } from './boundary.ts'
@@ -13,33 +17,42 @@ import { archiveHazard, archivesDamage, availableDraws } from './grinder.ts'
 import { centralPrizes } from './prizes.ts'
 import { scoreWindow } from './scoreWindow.ts'
 import {
-  accessDamage, afterSteal, ambushBuffer, canRecover, clicksToClear, facingBangun, installedTrashDamage, limitedSteals,
-  paySteal, responseRisk, scoreDamage, stealDamage, stealFee, tagDamage, trashCredits, upgradeDamage, valuable, type StealBudget,
+  accessDamage, afterSteal, ambushBuffer, canRecover, clicksToClear, facingBangun, installedTrashDamage, limitedSteals, localGripFee,
+  paySteal, responseRisk, runnerPointTax, scoreDamage, stealDamage, stealFee, tagDamage, trashPoints, upgradeDamage, valuable, type StealBudget,
 } from './targets.ts'
 
+export type Receipt = {
+  p: number; value: number; win?: boolean; steal?: boolean
+  uncontested?: number; incentive?: number
+  /** Available after this access and known remaining damage. */
+  left?: { cash: number; hand: number; clicks: number }
+}
+
 export type BreachValue = {
+  receipts: Receipt[]
   value: number; steal: number; win: number; deny: number; fatal: number
   /** No possible lethal access identified, even on a low-probability miss. */
   safe: boolean
   /** Nothing at access needs to be resolved before forecasting another run. */
   continue: boolean
-  /** A budget available regardless of which single central card turns up.
-   * Revisit neither the sampled pile nor its prize in this projection. */
-  through?: StealBudget
+
 }
 export type BreachGoal = {
   ready: number; agenda: number; denial: number; max: number
   /** Grip reserve before paying for one of the possible steals. */
   buffer: number
-  evaluate: (arrival: Context, budget: StealBudget, priorSteal?: boolean) => BreachValue
+  samples: (budget: StealBudget, look?: boolean) => ReturnType<typeof accessObservations>
+  prevents: (id: string) => number
+  evaluate: (arrival: Context, budget: StealBudget) => BreachValue
 }
 
 type Prize = { blind: boolean; id: string; p: number; wins: boolean; deny: number; value: number }
-const zero: BreachValue = { value: 0, steal: 0, win: 0, deny: 0, fatal: 0, safe: true, continue: false }
+const miss: Receipt = { p: 1, value: 0 }
+const zero: BreachValue = { receipts: [miss], value: 0, steal: 0, win: 0, deny: 0, fatal: 0, safe: true, continue: false }
 
 // A safe breach may still be a bad place to finish the line. Temporary
 // money expires before retaliation and stolen points can enable it.
-function survivesReply(a: Context, hand: number, cash: number, clicks: number, points: number) {
+export function survivesReply(a: Context, hand: number, cash: number, clicks: number, points: number) {
   if (hand < 0) return false
   const { runner, corp } = a.v
   const level = Math.max(corp.points, points)
@@ -63,21 +76,26 @@ function survivesReply(a: Context, hand: number, cash: number, clicks: number, p
     clicks > 0 && canRecover(a, hand, cash, clicks, Math.min(runner.deck, availableDraws(a)) - drawn, level)
 }
 
-// An exposed card remains facedown. Its name is public to this seat,
-// and that copy can no longer be drawn from the unknown inventory.
-export function knownRoots(x: Context): Context {
+export function accountForReveals(x: Context, held = x.opponent?.held): Context {
+  return { ...x, opponent: scout(x.v, x.m.shown, x.opponent?.list, held) }
+}
+
+// An exposed card remains facedown. That copy can no longer be
+// drawn from the unknown inventory.
+export function knownBoard(x: Context): Context {
   const exposed = (f: Face) => !f.id && !!f.seenId
-  if (!x.roots.some(exposed)) return x
-  const servers = x.v.servers.map(s => s.root.some(exposed) ?
-    { ...s, root: s.root.map(f => exposed(f) ? { ...f, id: f.seenId } : f) } : s)
-  const publicView = context({ ...x.v, servers }, 'hard', x.m, x.opponent?.list, x.skirmish)
-  return { ...x, ...publicView, rd: x.rd }
+  const has = (s: Server) => s.root.some(exposed) || s.ice.some(exposed)
+  if (!x.v.servers.some(has) && !x.v.corp.discard.some(exposed)) return x
+  const name = (f: Face) => exposed(f) ? { ...f, id: f.seenId } : f
+  const servers = x.v.servers.map(s => has(s) ? { ...s, root: s.root.map(name), ice: s.ice.map(name) } : s)
+  const corp = { ...x.v.corp, discard: x.v.corp.discard.map(name) }
+  return accountForReveals(projectRun(x, { ...x.v, servers, corp }))
 }
 
 // Establish location priors once, from the acting seat. In particular,
 // a world that gets through the ice doesn't get to select its own prize.
 export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | undefined {
-  const knownPosition = knownRoots(x)
+  const knownPosition = knownBoard(x)
   if (knownPosition !== x) {
     x = knownPosition
     entry = x.server(entry.id)!
@@ -90,7 +108,7 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
   const hidden = s.root.filter(f => !f.id && !f.seenId)
   const slot = s.root.find(isAgenda) ?? hidden.find(f => counters(f)) ?? hidden[0]
   const placed = room ? counters(slot) : 0
-  const known = [...o.held ?? [], ...x.rd ?? []]
+  const known = [...o.held ?? [], ...x.rd ?? [], ...x.turnSetup?.displacedHQ ?? []]
   const available = Object.keys(o.list!).map(id =>
     ({ id, n: o.possible(id) - known.filter(t => t === id).length })).filter(t => t.n > 0)
   const other = available.filter(t => cards[t.id].type !== 'agenda' && (!room ||
@@ -108,9 +126,21 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
   // Unknown discards are often selected by the Corp rather than
   // sampled from R&D. Leave speculative Archives checks to ordinary play.
   const hit = !room && !archives && total ? unknownAgendaHit(x, s) : undefined
+  const pointTax = runnerPointTax(x)
   const trash = s.root.filter(f => f.id && ['asset', 'upgrade'].includes(cards[f.id].type))
-    .map(f => ({ f, cost: cards[f.id!].trash ?? Infinity, value: valuable(f.id!, true) + remoteDenial(x, s, f) }))
+    .map(f => {
+      const points = trashPoints(x, f), wins = runner.points + points >= runner.goal
+      return { f, points, wins, value: wins ? 48 : valuable(f.id!, true) + remoteDenial(x, s, f) }
+    })
     .filter(t => t.value >= 7)
+  // A revealed top (or a singleton HQ) can yield points on trash
+  // without an install. Larger HQs still sample the hand randomly.
+  const top = s.id === 'rd' || s.id === 'hq' && size === 1 ? exposed[0] : undefined
+  const pilePrize = top && cardHints[top]?.pointsOnAccessTrash ? { uid: s.id + '-access', id: top } : undefined
+  if (pilePrize) {
+    const points = trashPoints(x, pilePrize), wins = runner.points + points >= runner.goal
+    if (points > 0) trash.push({ f: pilePrize, points, wins, value: wins ? 48 : 13 + points })
+  }
   const grades = new Map<number, Prize[]>()
   function prizes(width: number) {
     const prev = grades.get(width)
@@ -118,12 +148,9 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
     const rows: Prize[] = []
     function add(id: string, p: number, blind: boolean, points = 0, deny = 0) {
       if (!p) return
-      const prize = stealValue(id, archives), wins = prize + runner.points >= runner.goal
-      const value = wins ? 48 : prize ? 13 + prize : 0
-      // Closing a game on a random single is a weaker reason to spend
-      // the bank than reaching known points or widening the breach.
-      const weight = blind && !room && width === 1 ? 12.5 / 48 : 1
-      rows.push({ id, p, blind, wins, deny, value: weight * p * value + (wins ? 0 : urgency(points, deny)) })
+      const prize = stealValue(id, archives) - pointTax, wins = prize + runner.points >= runner.goal
+      const value = wins ? 48 : prize > 0 ? 13 + prize : 0
+      rows.push({ id, p, blind, wins, deny, value: p * value + (wins ? 0 : urgency(points, 0)) })
     }
     if (room) {
       const uncertain = inventory.map(([id, n]) => {
@@ -192,18 +219,25 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
     return endDamage(x, via) + Math.max(fixed + combined, room ? ambushBuffer(x, upgrades) : 0)
   }
   const buffer = reserve(opening)
-  let carryCards: string[] | undefined
   return {
     buffer, ready: forecast.ready, denial: forecast.wins,
     agenda: Math.min(1, initial.reduce((n, t) => n + t.p, 0)),
     max: Math.max(max, ...trash.map(t => t.value)),
-    evaluate(a, b, priorSteal) {
+    samples: (b, look) => accessObservations(x, s, look ? 1 : count(x, b), prizes(1),
+      inventory.map(([id, n]) => ({ id, n })), other, look),
+    prevents(id) {
+      if (!room) return 0
+      const t = forecast.candidates.find(c => c.id === id), mass = prizes(1).find(r => r.id === id)?.p
+      return t && mass ? urgency(t.ready * t.points, 0) / mass : 0
+    },
+    evaluate(a, b) {
       // A facedown discard could remove the known card from HQ or
       // add a hazard to Archives. Wait for a new seat observation.
       if ((s.id === 'hq' || archives) && a.v.corp.hand.length !== corp.hand.length)
         return { ...zero, safe: false }
-      const out = { ...zero }
+      const out: BreachValue = { ...zero, receipts: [] }
       const width = count(a, b)
+      if (uncertainPile(a, s, width)) return { ...zero, safe: false }
       // Only the bank and the tools at access change. Never use a
       // speculative reveal from a world as an observed root.
       const site = readyUpgrades(s, a)
@@ -215,12 +249,27 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
         width * (1 - seen.length / Math.max(1, size)) : width - seen.filter(Boolean).length
       out.continue = !site.root.length && (room || !width || !blind && seen.every(id => id &&
         !cardHints[id]?.accessEffect && cards[id].type !== 'agenda' && (archives || cards[id].trash == null)))
+      if (width && out.continue) {
+        // Even an already discarded asset can consume a first-access
+        // trigger. Resolve an actual card before forecasting the next run.
+        const { runner, corp } = a.v
+        const listens = (f: Face) => !f.suppressed && !f.facedown &&
+          (cardHints[f.id!]?.accessListener || archives && cardHints[f.id!]?.archivesListener)
+        if (listens(runner.identity) || listens(corp.identity) ||
+            [a.v.rig, runner.scored, corp.scored, corp.other, runner.other, a.roots].some(zone => zone.some(listens)))
+          out.continue = false
+      }
       const end = endDamage(a, via)
       // Unresolved steals cannot supply certain winning points, but
       // can enable a response. This also applies to unordered samples.
       const points = (prize: number, uncertain = false) =>
-        priorSteal || uncertain ? runner.goal - 1 : runner.points + prize
+        uncertain ? runner.goal - 1 : runner.points + prize
       const upgrades = upgradeDamage(a, site, b.clicks), hazards = archives ? archivesDamage(x) : 0
+      // The game ends on the first card, before a later reveal or
+      // end-of-run trigger. Confirm payment from the access budget.
+      if (pilePrize && width > 0 && runner.points + trashPoints(a, pilePrize) >= runner.goal &&
+          trashQuote(a, pilePrize, b, width - 1, s.id))
+        return { ...zero, win: 1, value: 48, receipts: [{ p: 1, win: true, value: 48 }] }
       let grip = b.hand
       if (room) for (const f of site.root) {
         if (f.id && cards[f.id].type === 'asset') grip -= accessDamage(a, f.id, f, s.id)
@@ -238,8 +287,10 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
         if (take?.prize) {
           const win = Number(runner.points + take.prize >= runner.goal)
           const left = take.remaining
-          if (!win && left && !survivesReply(a, left.hand, left.credits + left.afterRun, left.clicks, points(take.prize))) return out
-          return { ...zero, steal: 1, win, value: win ? 48 : 13 + take.prize }
+          if (!win && left && !survivesReply(a, left.hand, left.credits + left.afterRun, left.clicks, points(take.prize))) return zero
+          const value = win ? 48 : 13 + take.prize
+          return { ...zero, steal: 1, win, value, receipts: [{ p: 1, steal: true, win: !!win, value, incentive: win ? 0 : 13,
+            left: left && { cash: left.credits + left.afterRun, hand: left.hand, clicks: left.clicks } }] }
         }
       }
       // A fully revealed HQ is still unordered. Budget the whole
@@ -255,13 +306,15 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
         if (lock || blocked(a, site, t.id)) continue
         const paid = paySteal(a, { ...b, hand: left }, t.id, fee, site)
         if (!paid) continue
-        const gripFee = stealGrip(t.id, site) + (site.root.some(f => f.id === 'daniela_jorge_inacio') ? 2 : 0)
+        const gripFee = stealGrip(t.id, site) + localGripFee(site)
         const leave = left - upgrades - hazards - end
+        let remaining: Receipt['left']
         left -= gripFee
         if (left < 0) { if (leave < 0) out.fatal += t.p; continue }
         if (!t.wins) {
           const after = afterSteal(a, paid.clicks, paid.cash)
           left -= after.damage + stealDamage(a, t.id) + scoreDamage(a) + upgradeDamage(a, site, after.clicks) + hazards + end
+          remaining = { cash: after.cash + b.afterRun, hand: left, clicks: after.clicks }
           if (left < 0) {
             // An extra steal cost may be declined. The other cards in
             // the root still have to be accessed either way.
@@ -271,7 +324,7 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
           }
           if (!(t.deny && forecast.wins >= 0.5) &&
               !survivesReply(a, Math.min(left, minimum), after.cash + b.afterRun, after.clicks,
-                points(stealValue(t.id, archives), multiple))) continue
+                points(stealValue(t.id, archives) - pointTax, multiple))) continue
         }
         let w = t.p
         // Sampling without replacement can hit several revealed cards
@@ -285,7 +338,8 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
         }
         w = Math.min(w, 1 - out.steal)
         out.steal += w
-        out.value += w * t.value / t.p
+        if (w) out.receipts.push({ p: w, steal: true, win: t.wins, value: t.value / t.p,
+          incentive: t.wins || stealValue(t.id, archives) <= pointTax ? 0 : 13, left: remaining })
         if (t.wins) out.win += w
         out.deny += t.deny
       }
@@ -310,57 +364,29 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
       if (grip < hazards + upgrades + end) out.fatal = Math.max(out.fatal, 1 - out.win)
       out.fatal = Math.min(1, out.fatal)
       out.safe &&= !out.fatal
+      if (out.steal < 1) out.receipts.push({ ...miss, p: 1 - out.steal,
+        uncontested: Math.min(1, Math.max(0, forecast.wins - out.deny) / (1 - out.steal)),
+        left: { cash: b.credits + b.afterRun, hand: minimum, clicks: b.clicks } })
+      out.value = out.receipts.reduce((n, t) => n + t.p * t.value, 0)
       if (out.safe && trash.length) {
-        const left = Math.min(minimum, grip - upgrades - hazards - end) - installedTrashDamage(a)
-        if (left >= 0) for (const { f, cost, value } of trash) {
-          const cash = b.credits - Math.max(0, cost - b.runCredits - trashCredits(a.v, f))
-          if (cash >= 0 && survivesReply(a, left, cash + b.afterRun, b.clicks, points(0)))
-            out.value = Math.max(out.value, value - 0.6 * cost)
+        const after = Math.min(minimum, grip - upgrades - hazards - end)
+        for (const { f, points: gain, wins } of trash) {
+          const left = f === pilePrize ? after : after - installedTrashDamage(a)
+          if (left < 0 || f === pilePrize && (!width || wins)) continue
+          const q = trashQuote(a, f, { ...b, hand: grip - upgrades - hazards }, 0, s.id)
+          if (!q) continue
+          if (wins) return { ...zero, win: 1, value: 48, receipts: [{ p: 1, win: true, value: 48 }] }
+          if (!out.steal && q.value > out.value &&
+              survivesReply(a, left - q.gripCost, q.cash + b.afterRun, b.clicks, points(gain))) {
+            out.value = q.value
+            out.receipts = [{ p: 1, value: q.value, incentive: Math.max(0, q.value - gain),
+              left: { cash: q.cash + b.afterRun, hand: left - q.gripCost, clicks: b.clicks } }]
+          }
         }
-      }
-      if (out.safe && !out.continue && out.win < 1 && !room && !archives &&
-          !site.root.length && width === 1 && s === entry && (!blind || available.length)) {
-        carryCards ??= [...seen.filter((id): id is string => !!id),
-          ...(blind ? available.map(t => t.id) : [])]
-        out.through = afterSingle(a, site, b, fee, carryCards)
       }
       return out
     },
   }
-}
-
-// Decline optional trash. Bound all resources independently, including
-// any paid non-winning steal. No guessed points, draws or future reveals.
-// Unpriced reactions, forced trashes and per-turn steal locks stop here.
-function afterSingle(a: Context, site: Server, b: StealBudget, fee: number, ids: string[]) {
-  const v = a.v, r = v.runner, c = v.corp
-  const active = [r.identity, c.identity, ...c.scored, ...c.other, ...r.other,
-    ...v.rig.filter(f => !f.facedown), ...a.roots,
-    ...v.servers.flatMap(s => s.ice.filter(f => f.rezzed))]
-    .filter(f => !f.suppressed)
-  if (active.some(f => cardHints[f.id!]?.accessListener)) return
-  const changes = limitedSteals(a, site) || active.some(f => cardHints[f.id!]?.stealListener)
-  const left = { ...b }
-  for (const id of ids) {
-    const h = cardHints[id]
-    const damage = accessDamage(a, id, undefined, site.id)
-    // Ambushes can also tag the Runner or trash cards from the stack.
-    // A damage estimate alone does not price those changes to a later run.
-    if (h?.accessEffect && (!h.accessDamage || damage && (h.accessDamage.core || cards[id].type !== 'agenda'))) return
-    const hand = b.hand - damage
-    left.hand = Math.min(left.hand, hand)
-    if (cards[id].type !== 'agenda') continue
-    if (h?.denyCentralSteal !== undefined || h?.psiToStealUninstalled) return
-    if (r.points + stealValue(id) >= r.goal) continue
-    if (changes || h?.stealEffect || h?.stealCost?.trashProgram) return
-    const paid = paySteal(a, { ...b, hand }, id, fee, site)
-    if (!paid) continue
-    left.hand = Math.min(left.hand, hand - stealGrip(id, site))
-    left.clicks = Math.min(left.clicks, paid.clicks)
-    left.credits = Math.min(left.credits, paid.cash)
-    left.runCredits = Math.min(left.runCredits, Math.max(0, b.runCredits - fee - (h?.stealCost?.credits ?? 0)))
-  }
-  return left.hand >= 0 ? left : undefined
 }
 
 // A previously identified defense can rez before the Runner accesses.

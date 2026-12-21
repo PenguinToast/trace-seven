@@ -5,7 +5,7 @@ import { baseDesign } from '../../reboot.ts'
 import { damageEngine, exposedAfterSteal, grinderTrash, resetPriority, resetStack } from './grinder.ts'
 import { breakerChoice } from './encounter.ts'
 import { virusPriority } from '../breakDiscounts.ts'
-import { meatShield, stealGrip } from '../historicalDamage.ts'
+import { flatlineBlocked, meatShield, stealGrip } from '../historicalDamage.ts'
 import { cardHints } from '../../registry.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
@@ -22,10 +22,12 @@ import { canRecharge, coreCost, lethalCore, padma } from './core.ts'
 import { centralPrizes, opensWinningRun, remainingFee } from './prizes.ts'
 import { followupReach, run } from './runs.ts'
 import { escapeRun } from './escape.ts'
+import { endDamage } from './boundary.ts'
 import { saveForWinningRun } from './plans.ts'
 import { decoderPassTag, fundedDecoder, saveBypass } from './ice.ts'
 import { pinholePick } from './pinhole.ts'
 import { remoteDenial } from './denial.ts'
+import { localGripFee, runnerPointTax, stealClicks } from './targets.ts'
 import { afterSteal, clicksToClear, trashCredits, ambushBuffer, paySteal, stealFee, canPayDamageToll, canRecover, centralRisk, encounterBudget, exposedAgenda, installedTrashDamage, lethalTagOperation, matchingDepth, payToll, possibleStealThreat, responseRisk, runShield, scoreDamage, scoreExposure, stealDamage, successHitRisk, tagDamage, upgradeDamage, valuable, winningArchives } from './targets.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, stealValue, strength, threat } from '../shared.ts'
 
@@ -71,17 +73,17 @@ function passSkunkworks(x: Context, a: Action) {
   )
 }
 
-function accessChoice(x: Context, a: Action, source: string) {
+export function accessChoice(x: Context, a: Action, source: string) {
   const { v } = x, r = v.runner
   const more = v.accessing && (v.accessing.total ?? 0) > v.accessing.index
   if (a.access === 'steal') {
     if ((x.opponent?.list || stealGrip(source) || baseDesign(v.corp.identity.id!) === 'jinteki_personal_evolution') &&
-        r.points + stealValue(source, v.accessing?.from === 'archives') < r.goal &&
+        r.points + stealValue(source, v.accessing?.from === 'archives') - runnerPointTax(x) < r.goal &&
         v.actions.some(t => t.access === 'leave')) {
       const cash = a.poolAfter ?? r.credits - Math.max(0, (a.creditCost ?? 0) - (v.run?.credits ?? 0))
-      const after = afterSteal(x, r.clicks - (cardHints[source]?.stealCost?.clicks ?? 0), cash)
       const site = x.server(v.accessing?.from)
-      const hand = r.hand.length - stealGrip(source, site) - (site && has(site.root, 'daniela_jorge_inacio') ? 2 : 0)
+      const after = afterSteal(x, r.clicks - stealClicks(source, site), cash)
+      const hand = r.hand.length - stealGrip(source, site) - localGripFee(site)
       const remaining = site && more ? upgradeDamage(x, site, after.clicks) : 0
       const survives = hand - stealDamage(x, source) - scoreDamage(x) - after.damage - remaining
       if (survives < 0 || exposedAfterSteal(x, survives, after.clicks))
@@ -109,15 +111,25 @@ function accessChoice(x: Context, a: Action, source: string) {
   if (a.access === 'trash') {
     const danger = grinderTrash(x, a)
     if (danger) return danger
+    const hit = cardHints[source]?.taggedSuccessMeat
+    if (hit && r.tags && v.run && v.focus?.rezzed && !v.focus.suppressed &&
+        !a.accessSource && !flatlineBlocked(v)) {
+      const short = endDamage(x, '') - meatShield(v) - r.hand.length
+      // Prefer surviving an access already in progress. A small margin
+      // over leaving avoids rewarding a new run for creating this risk.
+      if (short > 0 && hit >= short + installedTrashDamage(x))
+        return plan(leaveValue + 1, 'Deny the Corp a useful card and make progress with trash abilities.')
+    }
     const gripCost = cardHints[a.accessSource ?? '']?.trashWithGrip ?? 0
     if ((x.opponent?.list || (x.hard && v.heist?.job === 'hq' && v.heist.systems)) &&
         x.roots.some(f => f.uid === v.focus?.uid)) {
       const damage = x.opponent?.list ? installedTrashDamage(x)
         : x.roots.filter(f => f.id === 'hostile_architecture' && f.rezzed).length * 2
-      if (x.opponent?.list && source === 'daniela_jorge_inacio' && !a.accessSource) {
+      const selfFee = v.focus?.rezzed && !v.focus.suppressed && cardHints[source]?.localGripFee
+      if (x.opponent?.list && selfFee && !a.accessSource) {
         const site = x.server(v.accessing?.from)
         const remaining = site && more ? upgradeDamage(x, site, r.clicks) : 0
-        if (r.hand.length - 2 < damage + remaining)
+        if (r.hand.length - selfFee < damage + remaining)
           return plan(-50, 'Keep the two cards needed to survive the rest of the breach.')
       }
       if (r.hand.length - gripCost + backupDraw(v) < damage)

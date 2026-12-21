@@ -112,6 +112,7 @@ export type Player = {
   badPub?: number
   playedDouble?: boolean
   playedRunEvent?: boolean
+  trashableAccess?: boolean
   other: Face[]
 }
 export type Server = { marked?: boolean; id: string; label: string; ice: Face[]; root: Face[] }
