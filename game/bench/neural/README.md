@@ -68,6 +68,15 @@ improvement and checks for regressions against other opponents.
 - E1003 times Linux packet ownership. E1007 replays the corrected
   set-aside access on seven paths with `credit_repair.py`. E1009
   records two staging comparisons, pending the full E991 result.
+- E1010 compares historical policy replay to a zero-weight control at
+  the same learning rate. From the operator game directory run
+  `anchor_plan.py --check --deals` for the sealed package or
+  `anchor_rehearsal.py --exe WINDOWS_ACTOR --deals --count 3` for
+  a disposable CPU interruption test. Use `anchor_results.py ATTEMPT`
+  on completed paired runs. Both use independent E900 base parents.
+  E991 supplies the retained worker after verification.
+- E1011 measures how BF16 targets affect the replay gradient on CPU.
+  E1012 records four interim E991 staging pairs.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

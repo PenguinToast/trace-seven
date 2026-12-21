@@ -79,6 +79,12 @@ class ReplayTests(unittest.TestCase):
                 self.assertTrue(all(0 < b-a <= 16 for a,b in zip(limits, limits[1:])))
                 self.assertTrue(all(assigned.values()))
 
+    def test_long_first_update_uses_every_chunk_before_repeating(self):
+        pool = tuple(range(16))
+        assigned = partitions(pool, 257)
+        self.assertEqual(sum(assigned.values(), ()), (*pool, 0))
+        self.assertEqual(max(b-a for a, b in zip(assigned, [*assigned, 257][1:])), 16)
+
     def test_unpopulated_buffer_and_wrong_delivery(self):
         run = Replay(Memory(**CONFIG), 0, 1, 1, .3)
         run.apply(self.net)

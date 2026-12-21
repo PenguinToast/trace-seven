@@ -37834,3 +37834,209 @@ were 9,857 and 10,197 decisions/s. Trimming the outer updates as above
 gives +3.11% in games/h. Exclude the unmatched fifth block. Only two
 of 14 planned pairs have been summarized here. Do not extrapolate
 the first pair's gain to the campaign.
+
+### E1010. Test historical self-play on fresh paired continuations
+
+Compare a zero-weight arm with a .03 historical KL arm. Reverse
+their order on B. Use exactly the two lower-rate E900 endpoints used
+by E983 with their own AdamW histories. No imitation weights, teacher
+moves, Hard features, tactical rewards or confirmation deals. E991
+is the scheduling predecessor only. Leave both learning rates at
+3e-6, entropy .003, KL penalty .2, recurrent length 16, batch 1,024,
+two PPO passes and the direct streamed TS referee with repair.
+Use E1007 for both arms. Keep ordinary E983 staging in both arms.
+
+Make the schedule with anchor_registration.table(). Rounds 1,872
+through 1,911 follow E991 without a gap. Validate against the physical
+deck-pair history from runner_rotation.ts, ignoring labels, key order
+and format. The 6,440 Standard and 10,760 Open nonlesson pairs are
+unique. The distinct count rose from 784,547 to 801,747. Two fixed
+lessons repeat per round. Every round covers all 613 prints.
+The ordered UTF-8 pair digest is
+`0055c16eafa12bb507b953651d39414cfdcfb50fd768b9a4cd3e03d2aa275128`.
+Independently expand through the signed policy probe with Bun and
+verify both 16,590,926-byte chance workloads. Use training seeds
+1,531 and 1,543. Both learners on a device use the same seed,
+registrations and lane-zero chance stream. Require matching opening
+actions, behavior, history, PPO batches and shuffle state.
+
+Each arm computes the same extra policy backward, including the
+zero arm. This isolates the effect of applying its gradient. A
+separate ordinary run is needed to establish the overhead of
+retention itself. Collect 16 eligible chunks after the final referee
+decision and use up to eight previous generations. Take the original
+pre-action memory and legal distribution, strip all answers, labels
+and returns, and choose by a deterministic rank independent of wins.
+The current batch never trains against itself. Keep the optimizer
+and global clip after the additional gradient. Refresh at least every
+16 steps. If more refreshes than blocks are required, use all distinct
+chunks before repeating the fixed order. Multiply the coefficient by
+min(1, previous generations / 8). The first update has no replay.
+
+The causal comparison is between two complete training paths starting
+at the same point. Later decisions and old memories will differ.
+Score at 0, 16 and 40 updates on two independent 144-opening
+development grids. Each arm gets 6,912 and then 17,280 training
+games per seed. The full trial costs 69,120 accepted games.
+Use the paired development curves, shifts from the same parent
+and matched Hard controls. Report each seat against Hard, Medium,
+Guarded and Past separately, plus deck families and transfer.
+Keep all rivals on one opening together when computing intervals.
+The two training seeds cannot establish a population effect.
+Retain only as a candidate for replication if transfer improves
+without a consistent loss in either seat. Inspect each grid and
+Hard separately. Include efficiency per game and per training GPU-hour.
+Omit interrupted clocks. Playing strength takes precedence over an
+improvement in historical KL alone.
+
+#### Integrity and storage
+
+Use anchor_plan.py STRIDE_ATTEMPT --preview --deals from the operator
+game directory, verify and pin the digests, then repeat without
+--preview. Use --check --deals for readback. The staged archive matched
+the preview on all 1,187 files and the following commitments.
+
+| Item | SHA-256 |
+| --- | --- |
+| Plan | `30e682ae4c21761594671c0465a2cb83f5b9c607ad5329b8ea7b64a506b1c598` |
+| Launch | `0790e8ec436afc9bd75ec4ffb2d47aaa5bb216b8c0aab67d7336c2a881742e25` |
+| 146,173,718-byte input | `09749c2270a5608b1e1733d1093b561169fb1ad78ff862bb95ee7dc7fdfafee4` |
+| E900 origins | `46f47c97a1e19a509a17e85386f5c800b1dc74ee1a9e88767b6deeec92871b25` |
+
+Verify the new worker separately from the parent worker. Tie each
+historical digest to its ready marker, the prior weight hash and the
+complete list of accepted TS deal records, including replacements.
+Require both the compressed checksum and the original uncompressed
+digest. Limit decoded memory to 96 MiB, compressed memory to less
+than 32 MiB and the actual serialized checkpoint to 64 MiB. Reject
+trailing data. A 128-block sample using real E983 observations but
+synthetic targets and recurrent memories shrank from 18,015,446
+to 990,800 bytes at zlib level 1. Torch's protocol-2 serialization
+can expand binary payloads. Check the final file independently.
+
+Keep the 512 MiB per-job snapshot cap including recovery, the 7 GB
+working space and 2 GB upload reserve. The preflight for peer_follow.py
+anchor verified 52,870,472,206 bytes of transfer headroom. Require
+the signed E991 result, unchanged lease and original optimizer records
+before deployment. Do not retire E991 inputs at this handoff.
+
+#### Recovery rehearsals
+
+Run anchor_rehearsal.py --deals --exe WINDOWS_ACTOR with CUDA
+hidden. The initial rehearsal used the E869 Windows fixture actor
+and --count 5. Restoring five updates omitted one old weight and
+recomputed three updates on each device. Replayed 2,380 and 2,776
+steps. Add the digest chain, actual file size, restored metadata
+checks and the long first-generation fallback. Rebuild the Windows
+actor from baf3cbc4 with Cargo offline and use --count 3 for the
+final rehearsal. From three restored updates, recompute five on
+each device including both treatment orders. This earlier cutoff
+omitted no weights. The checks covered 4,021 and 5,034 steps and
+five evaluation panels per device. Each pair reproduced both
+learners' committed parameters, optimizer clocks and panel outcomes.
+The fixtures use two games per update, four updates per lane and
+no CUDA graphs. These are recovery tests only.
+
+The final Windows actor SHA-256 was
+`97fc0382e45dd1afab26326f2770427a221b8af08ca0c28d869a32a7975d0836`.
+Remove the temporary 866,279,294-byte build after both final runs.
+Keep the Linux release and signed package. A 232-test CPU run passed.
+The retained lease's E1010 waiter was verified against its signed
+selection and the active E991 predecessor. It had no training claim
+at verification. Do not create a second waiter.
+
+### E1011. Precision of the stored historical policy
+
+At the E983 midpoint, reconstruct the first 32 games from each
+base learner's next published rollout on CPU. Authenticate all
+432 accepted trajectories per stream. Reserve the first two games
+per learner. Select eight complete recurrent blocks per seat and
+learner with at least one voluntary choice. Keep each block's same
+FP32 initial memory and visible inputs. Re-evaluate all 16 steps
+with FP32 or CPU BF16 autocast and normalize in FP32. No answers
+or reward enter these forwards. Reconstruct the original optimizer
+and train with no replay loss on the other 30 games using 64-block
+batches. Traverse the same batch list twice as needed to reach
+16 optimizer steps. Compare the two historical gradients at the
+same points on this one ordinary path.
+
+The KL column compares the original FP32 policy to the same weights
+with BF16 autocast. Scale by one million per voluntary menu. Cosines
+compare the gradients of current FP32 policy KL to each of these
+two fixed sets of targets after the indicated optimizer step.
+The last column is the norm of the gradient difference divided by
+the norm of the gradient toward the FP32 reference at step 16.
+
+| Learner | Seat | Menus | Initial KL × 1e6 | Step 1 | Step 4 | Step 8 | Step 16 | Relative change |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | Corp | 109 | 61.68 | .354 | .790 | .986 | .996 | .090 |
+| A | Runner | 113 | 50.25 | −.246 | .366 | .801 | .975 | .380 |
+| B | Corp | 105 | 79.61 | .408 | .607 | .892 | .967 | .338 |
+| B | Runner | 117 | 16.88 | .502 | .941 | .981 | .978 | .235 |
+
+All 444 top choices agreed. The FP32 self-check produced zero KL
+and gradient norms below 1.1e-6. After one PPO step the gradient
+difference was 1.63 to 10.78 times the FP32-reference gradient.
+At step 16 all four gradient cosines exceeded .96, while magnitude
+differences could still matter. This is a small sample from four
+training games. CPU kernels, dense replay and the fixed starting
+memories differ from the deployed rollout graphs. No inference
+about winning rates. Preserve the matched trial. Measure actual
+CUDA precision before interpreting small KL shifts as forgetting.
+Run anchor_precision.py E983_ATTEMPT with CUDA hidden. Output log
+SHA-256
+`c0003afb3895bd268dc33ae51197e41116f7fe09142065161ad3cd072bb88e83`.
+
+### E1012. Fourth E991 staging pair
+
+The eighth recovery archives on A and B matched their local SHA-256,
+R2 receipts, lengths and ETags. Through 165 and 172 updates the
+four learners had accepted 145,584 games and 60,114,422 voluntary
+decisions. All 140 asynchronous staging submissions joined. The
+one original dispute and replay remained on B. Both workers had
+a single continuous segment. Including startup, the aggregate
+rate per GPU was 84,841 games/h and 9,731 voluntary decisions/s
+across 6,177.47 GPU seconds.
+
+Repeat E1009's adjacent-pair calculation through index 79. Each
+cell includes 13,824 games over both devices.
+
+| Starting index | Ordinary games/h | Overlap games/h | Change |
+| ---: | ---: | ---: | ---: |
+| 16 | 84,944 | 90,079 | +6.04% |
+| 32 | 86,497 | 87,582 | +1.25% |
+| 48 | 85,775 | 88,467 | +3.14% |
+| 64 | 87,323 | 87,192 | −.15% |
+| Pooled | 86,126 | 88,316 | +2.54% |
+
+The pooled voluntary rate was 9,881 versus 10,093 decisions/s.
+Trimming the first and last update pair per block yielded a 2.38%
+increase in games/h. Only four of 14 paired windows were complete
+on both devices. Keep collecting the remaining windows. No change
+to the production engine or to the ongoing comparison.
+
+For the same indices select 128 ready markers per arm from the two
+generation-nine archives and average seconds per learner update.
+
+| Phase | Ordinary | Overlap |
+| --- | ---: | ---: |
+| Rollout and remaining verification | 18.504 | 20.745 |
+| Credit | 3.024 | 3.239 |
+| Staging | 3.997 | .490 |
+| Two PPO epochs | 10.244 | 10.434 |
+| Save | .135 | .156 |
+| Total | 35.905 | 35.063 |
+
+Individual learner clocks include concurrent work. Use the paired
+GPU wall clocks above for throughput. Of the apparent 3.51 s staging
+saving, 2.24 s coincided with a longer rollout. Primary simulation
+receive time rose from 6.636 to 7.161 s and inference including sync
+from 6.967 to 7.771 s. Voluntary decisions and arena rows differ.
+Mean primary policy rows fell from 200,549 to 199,897. This does not
+prove resource contention. Profile competing work and CPU scheduling
+before adding more parallel staging. Progress through all 386 published
+updates including warm-up and incomplete blocks reached 166,752
+accepted games and 68,842,051 voluntary decisions. The recovery points
+matched local SHA-256 and R2 markers. The combined rate was 85,093
+games/h per GPU across 7,054.70 GPU seconds. Both GPUs continued on
+the E991 package, with the original one repair and no restarts.

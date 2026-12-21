@@ -304,7 +304,7 @@ def sustained_rate(root):
 
 def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
     if protocol.root in group_clock.ROOTS:
-        if protocol.root in (group_clock.FORECAST, group_clock.TEMPO):
+        if protocol.root in (group_clock.FORECAST, group_clock.TEMPO, group_clock.ANCHOR):
             assignment = protocol.course.assignment
         elif protocol.root == group_clock.FRONTIER:
             from frontier_rule import assignment
@@ -329,6 +329,9 @@ def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
         else:
             from group_entropy import assignment
         expected = assignment(seed, arm, workload)
+        if protocol.root == group_clock.ANCHOR:
+            import anchor_rule
+            anchor_rule.check_history(timer, anchor_rule._job(seed), anchor_rule.LANES.index(arm), i)
         rate = expected['rate'] if protocol.root == group_clock.TEMPO else 3e-6
         require(protocol.key == 'sample' and protocol.arms[arm] == {}
                 and timer.get('warm_rate') == expected and timer.get('effective_lr') == rate

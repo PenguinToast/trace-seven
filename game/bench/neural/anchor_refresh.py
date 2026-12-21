@@ -46,12 +46,14 @@ class Penalty:
 
 
 def partitions(pool, steps):
-    """Keep disjoint draws evenly spread, with a maximum lag of 16 steps."""
+    """Use all distinct chunks before repeating any. Limit lag to 16 steps."""
     count = max(min(steps, 2), (steps+15)//16)
     if not pool:
         return {}
     if len(pool) < count:
-        raise ValueError('Insufficient history for requested step count')
+        # Exceptionally long games can require over 16 refreshes while
+        # only one generation is available. Cycle in the fixed draw order.
+        return {i*steps//count: pool[i % len(pool):i % len(pool)+1] for i in range(count)}
     return {i*steps//count: pool[i*len(pool)//count:(i+1)*len(pool)//count][:64]
             for i in range(count)}
 

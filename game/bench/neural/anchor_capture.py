@@ -15,24 +15,10 @@ extra sampler draw, tensor transfer, per-step menu copy or second forward.
 Like PPO this trusts the recorder for policy outputs. The independent audit
 attests wire rows, order, actions and outcomes, not network probabilities.
 """
-from hashlib import sha256
-
 import numpy as np
 
 from anchor_memory import LENGTH, Memory, _check, _logs
-
-
-NATIVE_SHA256 = 'e310e30ed00312bedadc3110fd779c4e5bbda9e8c0e7660d8bf1d418267c1b67'
-ARENA_SHA256 = 'f074ad15e6cab1585301b8f424f8412d2fe3bc076454efc6d681746f1c3792ed'
-
-
-def enable_order(native_bytes, arena_bytes):
-    """Pure source transform for sealed packages. Fail closed on recorder drift."""
-    original = b'record_order=paired_actor is not None,'
-    _check(sha256(native_bytes).hexdigest() == NATIVE_SHA256
-           and sha256(arena_bytes).hexdigest() == ARENA_SHA256
-           and native_bytes.count(original) == 2, 'Expected sealed E900/E991 worker')
-    return native_bytes.replace(original, b'record_order=True,')
+from anchor_overlay import ARENA_SHA256, NATIVE_SHA256, enable_order
 
 
 def _menu(step, behavior, width):

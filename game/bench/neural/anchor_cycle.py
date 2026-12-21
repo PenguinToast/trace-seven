@@ -10,7 +10,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 import anchor_capture
-from anchor_memory import Memory, _check, _hash
+import anchor_codec
+from anchor_memory import Memory, _check
+from anchor_overlay import source
 from anchor_refresh import Replay
 from model import state_width
 
@@ -18,39 +20,6 @@ from model import state_width
 def digest(path):
     with path.open('rb') as f:
         return file_digest(f, 'sha256').hexdigest()
-
-
-def source(native, arena, arms):
-    """Return source bytes for an isolated fork. Bind both arms before deployment."""
-    raw = anchor_capture.enable_order(native, arena)
-    _check(type(arms) is dict and len(arms) >= 2
-           and all(type(k) is tuple and len(k) == 2 and type(k[0]) is int and k[0] >= 0
-                   and k[1] in ('lane0', 'lane1') for k in arms)
-           and all(type(v) is tuple and len(v) == 2 and _hash(v[0]) and type(v[1]) is float
-                   and 0 <= v[1] <= .3 for v in arms.values()), 'Invalid replay assignment')
-    for seed in {k[0] for k in arms}:
-        pair = [v for k, v in arms.items() if k[0] == seed]
-        _check(len(pair) == 2 and pair[0][0] == pair[1][0]
-               and min(v[1] for v in pair) == 0. and max(v[1] for v in pair) > 0.,
-               'Expected a shared parent and paired coefficients')
-    def change(before, after):
-        nonlocal raw
-        _check(raw.count(before.encode()) == 1, 'Changed E991 delivery boundary')
-        raw = raw.replace(before.encode(), after.encode())
-    change('    del parent_state', '    from anchor_cycle import Cycle\n'
-           f'    history = Cycle.load(args, model, parent_state, {dict(sorted(arms.items()))!r})\n'
-           '    del parent_state')
-    change('        del prepared, trajectories',
-           '        history.admit(i, sequences, trajectories, sim, results, checked)\n'
-           '        del prepared, trajectories')
-    change('                    metrics = ordered.run(',
-           '                    with history.epoch(pass_index, model, opt):\n'
-           '                        metrics = ordered.run(')
-    change('            save(args.output /', '            extra["history"] = history.finish(i)\n'
-           '            save(args.output /')
-    change('dict(warm_rate=warm, shared=shared,', 'dict(warm_rate=warm, shared=shared, history=history.last,')
-    compile(raw, '<history-worker>', 'exec')
-    return raw
 
 
 class Cycle:
@@ -75,10 +44,13 @@ class Cycle:
             _check(type(cursor) is int and cursor > 0 and state['step'] == 2*cursor
                    and old['beta'] == coefficient and metadata['source'] == str(args.checkpoint)
                    and metadata['games'] == cursor*games, 'Changed replay treatment or cursor')
-            memory = anchor_capture.restore(old['payload'], old['sha256'], cursor=cursor, **expected)
+            _check(len(old['payload']) == old['size'], 'Changed replay size')
+            memory = anchor_capture.restore(anchor_codec.decode(old['payload']), old['sha256'],
+                                            cursor=cursor, **expected)
             _check(old['parent'] == memory.history[-1].policy and old['verdict'] == memory.history[-1].verdict,
                    'Changed behavior or verdict')
         else:
+            _check(metadata.get('source') != str(args.checkpoint), 'Missing historical payload on restart')
             memory = Memory(**expected)
         return cls(args.output, memory, coefficient)
 
@@ -128,7 +100,8 @@ class Cycle:
     def finish(self, i):
         _check(self.pending is not None and i == self.memory.cursor and len(self.passes) == 2
                and self.passes[0]['steps'] == self.passes[1]['steps'], 'Incomplete two-pass update')
-        payload, sha = self.pending.snapshot()
+        raw, sha = self.pending.snapshot()
+        payload = anchor_codec.encode(raw)
         generation = self.pending.history[-1]
         self.last = dict(cursor=i+1, beta=self.coefficient, sha256=sha, size=len(payload),
                          parent=generation.policy, verdict=generation.verdict, passes=self.passes)
