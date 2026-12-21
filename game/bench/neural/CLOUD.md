@@ -1712,6 +1712,12 @@ and actual bytes. Hash and stage all bytes in order. A changed or
 missing object, malformed range, short read or wrong SHA-256 prevents
 publication. No credential or extra download goes to the trainer.
 
+On either path, an interrupted botocore response now enters the
+controller's bounded transport retry. Discard the partial stage,
+recheck the existing upload and verify the whole archive again before
+publishing. A malformed response, wrong hash or invalid archive still
+stops publication. Keep the original claim and outbox on exhaustion.
+
 E383's 1.87 GB terminal archives took 27.30 and 24.72 seconds
 individually with a single GET, versus 13.72 and 20.42 seconds with
 ranges. Alternate which path runs first. For both objects together

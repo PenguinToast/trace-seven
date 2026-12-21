@@ -5,16 +5,36 @@ bytes and never extracts files or follows paths supplied by object storage.
 """
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, contextmanager
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import re
+import sys
 import tempfile
 import time
 
 from checkpoint_archive import MAX_BYTES, _code, _copy
+
+
+@contextmanager
+def _body(response):
+    """Route interrupted SDK reads through the controller's bounded retry.
+
+    Recognize only real botocore streaming errors while consuming an R2
+    response. Never retry a failed integrity check as a network outage.
+    The original writer owns the journal and starts a clean stage on retry.
+    """
+    try:
+        with closing(response['Body']) as stream:
+            yield stream
+    except Exception as exc:
+        sdk = sys.modules.get('botocore.exceptions')
+        if any(type(exc) is getattr(sdk, name, None) for name in
+               ('IncompleteReadError', 'ResponseStreamingError', 'ReadTimeoutError')):
+            raise ConnectionError('Interrupted R2 readback') from exc
+        raise
 
 
 def _publish_replacement(staged, path, source, previous):
@@ -72,7 +92,7 @@ def _ranges(client, bucket, key, record, target):
         stop = min(offset + _PART, size)
         span = f'{offset}-{stop-1}'
         response = client.get_object(Bucket=bucket, Key=key, Range='bytes='+span, IfMatch=etag)
-        with closing(response['Body']) as body:
+        with _body(response) as body:
             if (response.get('ContentRange') != f'bytes {span}/{size}' or response.get('ETag') != etag
                     or response.get('ContentLength') != stop-offset):
                 raise ValueError('Unexpected R2 snapshot range')
@@ -133,7 +153,7 @@ class QueueArchive:
 
     def _marker(self, step):
         response = self.client.get_object(Bucket=self.bucket, Key=self._key(step))
-        with closing(response['Body']) as body:
+        with _body(response) as body:
             raw = body.read(4097)
         if len(raw) > 4096:
             raise ValueError('Oversized queue marker')
@@ -177,7 +197,7 @@ class QueueArchive:
         if record['size'] >= _PARALLEL_MIN and os.getenv('TRACE7_R2_PARALLEL_READ') == '1':
             return _ranges(self.client, self.bucket, self._payload(record), record, target)
         response = self.client.get_object(Bucket=self.bucket, Key=self._payload(record))
-        with closing(response['Body']) as body:
+        with _body(response) as body:
             if _copy(body, target, record['size']) != {k: record[k] for k in ('size', 'sha256')}:
                 raise ValueError('Snapshot SHA-256 or size mismatch')
         return response.get('ETag') or ''

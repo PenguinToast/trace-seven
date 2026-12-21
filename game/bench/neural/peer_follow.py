@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'cache':
+        import anchor_plan
+        return anchor_plan.TARGET, anchor_plan.LAUNCH, 'anchor.verified.json'
     if group == 'anchor':
         import credit_live_plan
         return credit_live_plan.TARGET, credit_live_plan.LAUNCH, 'credit.verified.json'
@@ -193,8 +196,10 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         return False
     check(path.resolve(strict=True) == path and path.is_file(), 'Unexpected predecessor receipt')
     data = json.loads(path.read_bytes())
-    if group in ('relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor'):
-        if group == 'anchor':
+    if group in ('relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor', 'cache'):
+        if group == 'cache':
+            import anchor_results as previous
+        elif group == 'anchor':
             import credit_results as previous
         elif group == 'credit':
             import tempo_results as previous
@@ -316,7 +321,7 @@ def admit(group, receipt, lease):
     now = time.time()
     if vast.project_deadline(receipt, lease) <= now + 3900:
         return False
-    large = ('range', 'circuit', 'relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor')
+    large = ('range', 'circuit', 'relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor', 'cache')
     if group != 'span' and group not in large:
         return room(receipt) >= 1_750_000_000
     if room(receipt) < (10_000_000_000 if group in large else 8_500_000_000):
@@ -368,9 +373,14 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
     check(not retry_preflight or (not resume_wait and group in ('phase', 'baseline', 'streams', 'union')),
           'Only a reviewed, claimed paired study may retry retirement preflight')
     check(not resume_wait or group in ('group', 'streams', 'tiling', 'union', 'range', 'shared', 'interaction',
-                                       'late', 'stream', 'frontier', 'circuit', 'relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor'),
+                                       'late', 'stream', 'frontier', 'circuit', 'relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor', 'cache'),
           'Only reviewed, unclaimed waiters can reload their plans')
-    if group == 'anchor':
+    if group == 'cache':
+        # The lease follows E1010. Only the four E991 endpoints provide training state.
+        import cache_plan as plan
+        import cache_results as reader
+        protocol, build = reader.protocol, plan.build
+    elif group == 'anchor':
         # Use the retained lease after E991 and the signed E900 weights.
         import anchor_plan as plan
         import anchor_results as reader
@@ -514,7 +524,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
     check(prior['plan'] == previous, 'Wrong predecessor plan')
     # Catch a mismatched ancestor (including worker line endings on Windows)
     # before allocating the retained worker or retiring any old files.
-    if group in ('relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor'):
+    if group in ('relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor', 'cache'):
         follow.check_bases(folder, receipt, instance, after, prior)
     if group == 'shared-retry':
         check(signed_off(group, after, proof), 'Expected failed E721 handoff')
@@ -574,7 +584,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
                    retire_window=previous if group in ('cd', 'span', 'group', 'phase', 'baseline', 'streams', 'union') else None)
 
     result = reader.report(folder)
-    if group in ('circuit', 'relay', 'stride', 'credit'):
+    if group in ('circuit', 'relay', 'stride', 'credit', 'cache'):
         save(folder/(group+'.verified.json'), result)
         print('Verified four 240-update continuations. Score the retained checkpoints offline.', flush=True)
         return
@@ -588,7 +598,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
         return
     prefix = group if group in ('switch', 'span', 'group', 'phase', 'baseline', 'tiling', 'range',
                                 'shared', 'mechanics', 'balance', 'cost', 'interaction', 'stream', 'frontier', 'circuit',
-                                'forecast', 'tempo', 'credit', 'anchor') else 'peer'
+                                'forecast', 'tempo', 'credit', 'anchor', 'cache') else 'peer'
     if group == 'shared-retry':
         prefix = 'shared'
     save(folder/(prefix+'.verified.json'), result)
@@ -605,7 +615,7 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams',
                                      'readout', 'tiling', 'union', 'encoder', 'range', 'shared', 'shared-retry',
-                                     'mechanics', 'balance', 'cost', 'interaction', 'late', 'stream', 'frontier', 'circuit', 'relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor'))
+                                     'mechanics', 'balance', 'cost', 'interaction', 'late', 'stream', 'frontier', 'circuit', 'relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor', 'cache'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)

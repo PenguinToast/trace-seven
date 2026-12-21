@@ -105,6 +105,13 @@ improvement and checks for regressions against other opponents.
   archive. From the operator game directory use historical_languages.py
   --list and --restore NAME before rerunning those old snapshots.
   E1026 transparently compresses older schedules in place.
+- E1027 and E1031 prepare four Scratch continuations from E991. Compare
+  Rust board caching and compact Bun verification independently on
+  both GPUs. See cache_plan.py, cache_rehearsal.py, cache_results.py and
+  circuit_panels.py --cache. Preserve every verification and PPO pass.
+- E1028 replays 5,184 accepted games with the compact verifier. E1029
+  tests faster CPU credit in isolation. E1030 measures overlap between
+  training and development lists without reading scores.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

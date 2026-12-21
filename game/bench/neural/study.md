@@ -38522,3 +38522,188 @@ The two inventory digests are
 and `28dd64a984081fd7be80d8ee400aeba127ee7ac6694dbe0dfe12be3050ff2f72`.
 E1025 and E1026 together saved 1,966,050,480 bytes locally, excluding
 small receipts. Neither touched an active package, model or R2 object.
+
+### E1027. Continue all four learners while measuring the Rust board cache
+
+Use the E1007 actor and E1021's independent chance streams and
+registrations, including all 613 printings. Take each learner from
+its own verified E991 endpoint with its own AdamW state. Keep A0
+and B1 at 3e−6 and A1 and B0 at 6e−6. Require initial optimizer
+ages A0 523904, A1 533760, B0 526130 and B1 518102. Continue each
+for 240 updates of 432 games with both PPO passes. Keep one whole
+update in flight with E964 or E1014 on every primary. Charge the
+entire repair and discarded work to the original assignment. A
+failed verifier still prevents admission. See E1031 for the second
+factor and the analysis decided before launch.
+
+Use cache_plan.py E991_ATTEMPT --preview --deals to compute the
+pins after both terminal archives and credit.verified.json agree.
+Verify the resulting package and regenerate all four workloads
+before deployment. Only the E991 archive reader can admit the real
+parents. E1010 supplies the preceding lease claim, never training
+data or weights. Check both jobs, device assignments and E1010's
+separate shared-parent pilot before allowing a handoff. Ship only
+changed members after verifying the retained source on the worker.
+Require both native libraries at launch and check their assignments
+again for each restored update. Retire old saves only behind a
+verified R2 publication. Preserve the latest pair and future work.
+A seven-save Linux rehearsal retired five obsolete saves and left
+the two tips, two subsequent saves and all evidence intact. Repeating
+the same operation retired nothing.
+
+Use circuit_panels.py --cache for separate development openings at
+each saved comparison, with two 144-deal grids, both seats, Hard,
+Medium, Guarded and the frozen Past rival. Share the fixed controls.
+Keep confirmation sealed. Use cache_results.py on the completed
+attempt for the full clocks. A resumed run can yield valid training
+and evaluation data while being ineligible for the timing contrasts.
+
+### E1028. Replay accepted games through a cheaper independent verifier
+
+Run credit_compact.py E991_ATTEMPT 32 146 182 --workers 5 on Ubuntu
+24.04 under WSL, cores 4–15, nice 15, CUDA hidden and single-threaded
+BLAS. Use Bun 1.4.4 and two persistent five-worker pools. Source
+generation 18 from both devices, SHA-256
+`9c9491fce29d8d6301eef11c4723cb2080b45c8279470694ed9624de0c13d45b`
+and `1856d59102633eebf72619aaaa1c4194b1427bea00f3b6be303ba7975f4cd6c3`.
+Warm each arm on B1 update 182, then alternate which runs first
+in ABBA order. Keep the E991 tensor guard and open/seal protocol.
+Apply only E955's match.ts and audit_faces.ts optimizations to
+the private verifier. Avoid unused previews and impossible modifier
+scans and build only the required card views. Retain all current
+choices, timing windows and seat-visible evidence.
+
+| Twelve 432-game updates | E991 | Compact |
+| --- | ---: | ---: |
+| Wall seconds | 177.176 | 142.435 |
+| Worker CPU seconds | 945.18 | 766.77 |
+| Driver CPU seconds | 1.477 | 1.476 |
+
+Both paths matched all verdicts for 5,184 games, 4,454,586 steps,
+2,411,467 policy rows and 2,043,119 forced passes, including two
+recovered games. Compact finished faster in all 12 comparisons
+and used 19.61% less wall time and 18.88% less worker CPU. This
+isolates verification. Its contribution to training depends on
+concurrent work and how often the learner waits. Local output SHA-256
+`b8f7757407d344839899cf277b4c7bab8833350fd36ef929e4e2788d29557fdf`.
+
+### E1029. Reduce the CPU cost of recording and credit together
+
+Run fast_credit_bench.py E849_ATTEMPT with Python -IB, CUDA hidden,
+one Torch thread and affinity 0xf0000. Gather selected scores once
+per frame and traverse each seat's rows once to hash and mark
+voluntary decisions. Keep the recurrence in Python floats until the
+same f32 rounding point. Keep both evidence hashes, the forced-step
+clock and seat memory. Use synthetic scores on two accepted tapes
+with 864 games, 391,013 rows and 344,349 choices. All 40 replays
+matched the E854 evidence and PPO tables. Exclude warm-up, alternate
+ABBA then BAAB with reversed order on B and pool eight timed samples
+per arm and builder. Values are medians in seconds per 432 games.
+
+| Builder | Path | Record | Credit | Stage | Total | CPU |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| E991 | Original | .8644 | 1.7065 | .5690 | 3.1692 | 4.5313 |
+| E991 | New | .7792 | 1.3952 | .9044 | 3.1211 | 4.2188 |
+| E1014 | Original | .8656 | 1.6447 | .1639 | 2.6891 | 3.8438 |
+| E1014 | New | .7832 | 1.3799 | .2054 | 2.3507 | 3.5000 |
+
+With the ordinary builder the earlier join offset most savings,
+leaving 1.52% lower median time and five faster pairs out of eight.
+With the cached builder all eight pairs improved and the median
+fell 12.58%. A and B separately fell from 2.7269 to 2.4337 and
+2.6378 to 2.3425 seconds. This excludes live simulation, verification,
+GPU work, capture and evidence comparison. Keep this out of E1027
+to isolate its effect in a later cached-worker comparison.
+
+### E1030. Check development list overlap without reading outcomes
+
+Run registration_support.py on the Windows CPU operator. Reconstruct
+the two 24-list Standard development families and 144 evaluated
+pairings from the pinned E859 source and Bun. Their grid digest
+`524329421a78486b1cade4fe96839c3dfffd585ab4d47d9fa74ba2640ad0d123`
+agrees with the six earlier grids. Count each physical training
+pair once across learners. Omit the two recurring lessons per row.
+Compare 240 E859, 240 E900 and 120 E991 rounds, or 258,000 pairs.
+Condition on matching identity. For a paired comparison require both
+identities in one training game. Distinguish the 120 identity pairs
+from the 144 list pairs. One copy substitution, addition or removal
+costs one. Take the larger of the two seat distances within a game.
+
+No development list occurred in those training positions, even
+ignoring copy counts within a title set. The closest individual
+list still needed 15 changes. This measures distribution overlap.
+It cannot attribute losses to deck selection or predict how well a
+particular curriculum would transfer. Keep these lists and all
+confirmation data out of the generator. Report digest
+`9451dcdabc69e543ae1e42db3ff869fbbfe58672b744613cfcdcbbc376c28cff`.
+
+### E1031. Separate board caching from compact verification in E1027
+
+Based on E1028, add a second timing factor before sealing the new
+course. Keep the direct tensor path in all four conditions. Derive
+the compact flag independently from the signed seed in the Python
+client and the private Bun engine. Check every worker at open and
+seal and bind the finished stream to the learner, seed and update
+before publishing. Keep the full independent reference on recovery.
+The private change from E1022 touches engine/match.ts, engine/messages.ts,
+bench/rust/audit.ts, bench/rust/audit_faces.ts and native_audit.py.
+Verifier tree SHA-256
+`1b931c1ebdac58c6217bd02d449e041a933a4f37f3cbb10fb42c6bdea8ce8eec`
+and client
+`cd7bb89fa5e3fa838516e50a3a25af1b7583408dd3e4a21ad9b8ee361abb4294`.
+
+Use 16 warm-up rounds on the ordinary builder, alternating verifier
+mode. Then use 28 blocks of eight rounds per device. Each round is
+two independently trained learners, one save each. On A the builder
+follows ABBA repeatedly. The verifier follows AABB BBAA, holding
+steady for each adjacent builder comparison. B uses both complements.
+Each four-block period covers all four conditions on each GPU. Each
+condition spans 96,768 games pooled across devices, or 72,576 with
+the first and last round of each block excluded. Include startup in
+the separate full training rate.
+
+Report games per GPU-hour and voluntary decisions per second. Pool
+rates by GPU seconds. For paired effects, use log ratios within each
+period, average over devices, then form a t interval on seven period
+means with six degrees of freedom. Include leave-one-period-out
+ranges, the effect of each change with the other fixed, the interaction
+and the combination against the original. Require complete contiguous
+clocks. The two devices share CPUs, run different deals and can drift
+in progress. The deterministic order and seven periods limit inference.
+These are timing estimates. Use independent panels to assess strength.
+
+Run test_cache_referee.py --combined on the eight fixed paths and
+cache_rehearsal.py --deals --exe WINDOWS_ACTOR --count 5 with CUDA
+hidden. The first rehearsal found an import-order error. Install the
+receipt check after the base worker has created its subclass, while
+both seals still occur before publication. All eight paths and 83
+related CPU tests passed. The corrected rehearsal regenerated all four
+99,625,636-byte workloads and tested both worker slots with temporary
+fixture weights. On each slot, restore five interleaved saves and
+reproduce the remaining three. Optimizer step increments were 14/12
+and 12/10 respectively. No fixture enters a production package.
+
+### E1032. Recover an interrupted read without relaunching the learners
+
+The E991 A generation 19 upload finished on R2. The operator's
+single GET ended at 205,389,824 of 283,987,021 bytes. Botocore
+raised IncompleteReadError. The dispatcher stopped while both
+detached trainers continued. The marker stayed at generation 18.
+An independent read of all 283,987,021 bytes matched the journal
+SHA-256 `b4f9bdc855da42ca962ff8c5a550d0149a37b9fdbd5896a0653e073851785e7e`.
+
+After checking the existing lease, token, deployed pair and original
+selection, use stream_follow.py on that exact claim and outbox with
+TRACE7_R2_PARALLEL_READ=1. The operator verified the archive at update
+431 and retired 24 superseded worker saves. The next freezes reached
+464 and 476 on A and B. No second rental or repeated training.
+
+Classify only botocore's incomplete body, streaming and read timeout
+exceptions during response consumption as transport errors. Let
+the outbox apply its bounded retries with a new local stage. Preserve
+the last verified archive and reject incorrect ranges, hashes, lengths
+or archive contents. The new test interrupts a body after five bytes
+and verifies both preservation and same-step recovery. A local real
+botocore StreamingBody with three of four bytes exercised the actual
+retry policy and succeeded on the second dispatch. The archive, outbox,
+lease and stream test run passed 131 tests.

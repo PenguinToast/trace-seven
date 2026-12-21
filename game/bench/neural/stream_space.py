@@ -30,7 +30,10 @@ SIGNED = '81482a6ff87218f8048ddadaef415416c17fcad26b8879fb795ce7de73676cb5'
 LIVE_BYTES = 7_000_000_000
 UPLOAD_BYTES = 4_000_000_000
 MINIMUM = LIVE_BYTES + UPLOAD_BYTES
+CACHE = 'cloud-cache-e1027'
 ANCHOR = 'cloud-anchor-e1010'
+ANCHOR_ATTEMPT = 'attempt-afd906aaf881466e83f00237e554fdd0'
+ANCHOR_SELECTION = '78f203b771a2b56612f002c4a8b78848dba115db34250c32b1fc3055ef3a695b'
 CREDIT = 'cloud-credit-e991'
 CREDIT_ATTEMPT = 'attempt-959e0d37d25b49c6b0a8efaa39d04e4d'
 CREDIT_SELECTION = '8c2ab602fe9d2aec6dca39fbb1bd23f1bfec1a5501259e4c73810acc51e7489c'
@@ -58,15 +61,55 @@ def upload_limit(root):
     # sooner while old terminal backups and their delta bases stay intact.
     # E851 publishes and retires during training. Preserve the same space
     # for both trainers and bound concurrent frozen copies separately.
-    if root in ('cloud-circuit-e851', RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR):
+    if root in ('cloud-circuit-e851', RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE):
         return 2_000_000_000
     check(root in ('cloud-stream-e844', 'cloud-frontier-e849'), 'Unknown streamed workspace')
     return UPLOAD_BYTES if root == 'cloud-stream-e844' else 3_000_000_000
 
 
+def _cache_origins(root, target, handoff):
+    """E1010 supplies the lease. E991 alone supplies all four optimizers."""
+    import json
+    import credit_live_plan as credit
+    sealed, course, _ = target._sealed(root)
+    previous = credit.TARGET.absolute()/CREDIT_ATTEMPT
+    report = previous/'credit.verified.json'
+    check(shared_failed.regular(report) and shared_failed.regular(previous/'selection.json')
+          and d.digest(previous/'selection.json') == CREDIT_SELECTION,
+          'Wrong E991 training attempt')
+    raw = report.read_bytes()
+    parents = target.parents
+    check(parents.digest(raw) == parents.REPORT, 'Changed E991 terminal report')
+    result = json.loads(raw)
+    manifest = (root/'origins.json').read_bytes()
+    check(parents.digest(manifest) == sealed['origins']
+          and json.loads(manifest)['report'] == parents.digest(parents.canonical(result))
+          and result['games'] == 4*240*432, 'Changed E991 training proof')
+    devices = zip(target.SEEDS, handoff['devices'], result['devices'], strict=True)
+    for slot, (name, trial, device) in enumerate(devices):
+        pair = course.parents[name]
+        start = trial['detail']['parent']
+        original = pair[f'lane{slot}']
+        check(trial['job'] == 'anchor-'+name[-1] and device['job'] == 'credit-'+name[-1]
+              and original['initial'] == start['checkpoint'] and original['initial_steps'] == start['adam_steps'],
+              'Changed E900 baseline across E991 and E1010')
+        for lane in ('lane0', 'lane1'):
+            endpoint = pair[lane]
+            check(endpoint['job'] == device['job'] and endpoint['archive'] == device['archive']
+                  and endpoint['checkpoint'] == device['endpoints'][lane]
+                  and endpoint['adam_steps'] == device['training'][lane]['steps'],
+                  'Changed E991 optimizer endpoint')
+
+
 def scope(folder, key, after, receipt, instance, *, verify_archive=True):
-    if folder.parent.name in (RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR):
-        if folder.parent.name == ANCHOR:
+    if folder.parent.name in (RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE):
+        if folder.parent.name == CACHE:
+            import anchor_plan as source
+            import anchor_results as reader
+            import cache_plan as target
+            prior, selection = source.TARGET/ANCHOR_ATTEMPT, ANCHOR_SELECTION
+            report, reason = 'anchor.verified.json', 'Expected sealed E1027 after E1010'
+        elif folder.parent.name == ANCHOR:
             import credit_live_plan as source
             import credit_results as reader
             import anchor_plan as target
@@ -146,7 +189,9 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
         result = reader.report(after)
         check(owner._read(after/report) == json.loads(json.dumps(result, allow_nan=False)),
               'Changed streaming predecessor result')
-        if folder.parent.name == ANCHOR:
+        if folder.parent.name == CACHE:
+            _cache_origins(folder.parent, target, result)
+        elif folder.parent.name == ANCHOR:
             # E991 hands off its lease, never its newer optimizer weights. The
             # two E900 baseline parents are the originals used in E907/E983.
             _, course, _ = target._sealed(folder.parent)
@@ -241,7 +286,7 @@ def inventory(previews, source=late_plan):
 def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget):
     guard()
     source, report = scope(folder, key, after, receipt, lease['id'])
-    if folder.parent.name in (TEMPO, CREDIT, ANCHOR):
+    if folder.parent.name in (TEMPO, CREDIT, ANCHOR, CACHE):
         # No retirement authority for the preceding pilot. The caller requires
         # measured free space for both learners and uploads before staging.
         guard()

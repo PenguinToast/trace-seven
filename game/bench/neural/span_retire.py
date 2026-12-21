@@ -16,7 +16,9 @@ def retire(job, count, terminal, pin):
     import os
     from pathlib import Path
     import tempfile
-    if job['name'] in ('credit-a', 'credit-b'):
+    if job['name'] in ('cache-a', 'cache-b'):
+        import cache_window as span
+    elif job['name'] in ('credit-a', 'credit-b'):
         import credit_window as span
     elif job['name'] in ('stride-a', 'stride-b'):
         import stride_window as span

@@ -277,7 +277,7 @@ def report(attempt, controller=None):
     if prior is not None:
         return prior
     if key is not None and os.environ.get('TRACE7_VERIFY_PAIR') == '1' and attempt.parent.name in (
-            'cloud-relay-e859', 'cloud-stride-e900', 'cloud-credit-e991'):
+            'cloud-relay-e859', 'cloud-stride-e900', 'cloud-credit-e991', 'cloud-cache-e1027'):
         from terminal_pair import verify
         devices = verify(attempt, key, jobs, receipts, course, scripts)
     else:

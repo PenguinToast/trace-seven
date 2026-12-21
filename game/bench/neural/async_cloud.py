@@ -51,7 +51,7 @@ class Job:
     def check(self, item):
         if (self.name != item.job or item.plan != self.key or item.slot != self.slot
                 or item.name != filename(self.name, item.step) or item.size > MAX_BYTES
-                or (self.name in cloud_queue.ANCHOR and item.size > freeze_bound(self))
+                or (self.name in cloud_queue.ANCHOR + cloud_queue.CACHE_STAGE and item.size > freeze_bound(self))
                 or self.archive.scope != dict(job=self.name, plan_sha256=self.key,
                                               version=1, run=self.folder.parent.name)
                 or not isinstance(item.metadata, dict) or not re.fullmatch(
@@ -68,9 +68,11 @@ _FREEZE = """
 import fcntl, hashlib, json, os, runpy, shutil, subprocess, sys
 idx,job,step,name,final,count,packer,manifest,limit=sys.argv[1:]
 bound=int(limit)
+if job in ('cache-a','cache-b') and bound!=768<<20:
+    raise ValueError('Invalid cache limit')
 if job in ('anchor-a','anchor-b') and bound!=512<<20:
     raise ValueError('Invalid staging limit')
-if bound not in (512<<20,768<<20,4<<30) or (bound==768<<20 and job not in ('circuit-a','circuit-b','relay-a','relay-b','stride-a','stride-b','credit-a','credit-b')):
+if bound not in (512<<20,768<<20,4<<30) or (bound==768<<20 and job not in ('circuit-a','circuit-b','relay-a','relay-b','stride-a','stride-b','credit-a','credit-b','cache-a','cache-b')):
     raise ValueError('Invalid staging limit')
 if (hashlib.sha256(Path('queue_pack.py').read_bytes()).hexdigest()!=packer
     or hashlib.sha256(Path('jobs.json').read_bytes()).hexdigest()!=manifest
@@ -155,11 +157,16 @@ _PACK = Path(__file__).with_name('native_snapshot.py').read_text(encoding='utf8'
 
 def freeze_bound(job):
     """Limit the two concurrent long training archives to the reserved workspace."""
-    if job.name in cloud_queue.CREDIT_STAGE:
-        import credit_live_plan as plan
+    if job.name in cloud_queue.CREDIT_STAGE + cloud_queue.CACHE_STAGE:
+        if job.name in cloud_queue.CACHE_STAGE:
+            import cache_plan as plan
+            names = cloud_queue.CACHE_STAGE
+        else:
+            import credit_live_plan as plan
+            names = cloud_queue.CREDIT_STAGE
         if (all(re.fullmatch('[a-f0-9]{64}', key or '') for key in (plan.PLAN, plan.LAUNCH))
                 and job.key == plan.LAUNCH and cloud_queue.span_job(job.spec)
-                and job.spec == plan.jobs()[cloud_queue.CREDIT_STAGE.index(job.name)]):
+                and job.spec == plan.jobs()[names.index(job.name)]):
             return 768 << 20
         raise ValueError('Expected the sealed staging comparison')
     if job.name in cloud_queue.ANCHOR:

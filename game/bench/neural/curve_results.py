@@ -86,6 +86,9 @@ def study_for(root):
     if root.name == 'cloud-circuit-e851':
         import circuit_results
         return circuit_results.protocol()
+    if root.name == 'cloud-cache-e1027':
+        import cache_results
+        return cache_results.protocol()
     if root.name == 'cloud-anchor-e1010':
         import anchor_results
         return anchor_results.protocol()

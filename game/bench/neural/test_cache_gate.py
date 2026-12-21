@@ -1,4 +1,5 @@
 """E1019. Exercise absolute assignment, direct replay and the two host builders."""
+from contextlib import nullcontext
 import json
 from pathlib import Path
 import sys
@@ -24,7 +25,7 @@ def marker(device, slot, i, *, repair=False, smoke=False):
     job, lane = JOBS[device], f'lane{slot}'
     row = receipt(job, lane, i % 40, repair=repair)
     row['log'][1]['iteration'] = row['upload']['iteration'] = i
-    row.update(completed=None, credit_stage=None,
+    row.update(completed=None, credit_stage=None, compact_referee=gate.compact(device, i),
                referee=dict(direct=True, workers=2 if smoke else 12, seed=f'{job}-{slot}/{i}/0'))
     if smoke:
         row['upload'].update(indexed=False, primary=None, arena=dict(games=2, batches=1, neural_steps=2))
@@ -60,8 +61,38 @@ class Evidence(unittest.TestCase):
                     proof['library'] = gate.PIN if pins[-1] == gate.CACHE_PIN else gate.CACHE_PIN
                     with self.assertRaisesRegex(ValueError, 'credit stage'):
                         PLAN.verify_marker(row, job, lane, i)
+                    with patch.dict(row, compact_referee=not row['compact_referee']), self.assertRaisesRegex(
+                            ValueError, 'compact referee'):
+                        proof['library'] = pins[-1]
+                        PLAN.verify_marker(row, job, lane, i)
                 self.assertEqual(pins[:16], [gate.PIN]*16)
                 self.assertEqual(pins.count(gate.CACHE_PIN), 112)
+
+    def test_client_seal_binding_and_compact_switches(self):
+        class Audit:
+            def finish(self):
+                self._finished = True
+                return 'checked'
+
+        device, slot = 0, 1
+        lane = Path('cache-a/lane1')
+        q = SimpleNamespace(receipt=Mock())
+        captured = q.receipt
+        for event in ('wrong-mode', 'wrong-seed', 'skipped', 'normal'):
+            case = self.assertRaises(ValueError) if event != 'normal' else nullcontext()
+            with (case, patch.dict(sys.modules, native_audit=SimpleNamespace(StreamAudit=Audit)),
+                  patch.object(duplex_worker, '_Gate'), gate.attestation(slot, q, device)):
+                duplex_worker._Gate()
+                for i, expected in ((0, False), (1, True), (31, False), (32, True), (63, True), (64, False)):
+                    seed = f'cache-a-{slot}/{i}/0'
+                    obj = Audit()
+                    obj.compact = not expected if event == 'wrong-mode' else expected
+                    obj.raw = json.dumps(dict(seed=seed if event != 'wrong-seed' else 'cache-b-1/0/0'))
+                    if event != 'skipped':
+                        self.assertEqual(obj.finish(), 'checked')
+                    q.receipt(lane/f'{i:04d}.ready.json', {})
+                    self.assertIs(captured.call_args.args[1]['compact_referee'], expected)
+        self.assertEqual(captured.call_count, 6)
 
     def test_direct_smoke_and_corrupt_repair(self):
         job = JOBS[1]

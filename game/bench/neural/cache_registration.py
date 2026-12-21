@@ -28,3 +28,9 @@ def table(*, generate=False):
     if sha256(raw).hexdigest() != TABLE:
         raise ValueError('Changed E1021 registrations')
     return raw
+
+
+def fingerprint(*, generate=False):
+    from span_window import _bind
+    import credit_live_registration as previous
+    return _bind(previous.fingerprint, table=table)(generate=generate)

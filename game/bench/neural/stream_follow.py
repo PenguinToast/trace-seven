@@ -57,8 +57,10 @@ def wait_for_space(ssh, guard, schedule, *, minimum=12_000_000_000):
 
 
 def _layout(root, key):
-    if root.name in ('cloud-forecast-e907', 'cloud-tempo-e983', 'cloud-credit-e991', 'cloud-anchor-e1010'):
-        if root.name == 'cloud-anchor-e1010':
+    if root.name in ('cloud-forecast-e907', 'cloud-tempo-e983', 'cloud-credit-e991', 'cloud-anchor-e1010', 'cloud-cache-e1027'):
+        if root.name == 'cloud-cache-e1027':
+            import cache_results as reader
+        elif root.name == 'cloud-anchor-e1010':
             import anchor_results as reader
         elif root.name == 'cloud-credit-e991':
             import credit_results as reader
@@ -383,7 +385,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
         check(quoted and not then and retire_window is None and after is not None, 'Unexpected E834 chain')
         after_interaction_space.scope(folder, key, after, receipt, instance)
     streamed_roots = ('cloud-stream-e844', 'cloud-frontier-e849', 'cloud-circuit-e851', 'cloud-relay-e859',
-                      'cloud-stride-e900', 'cloud-forecast-e907', 'cloud-tempo-e983', 'cloud-credit-e991', 'cloud-anchor-e1010')
+                      'cloud-stride-e900', 'cloud-forecast-e907', 'cloud-tempo-e983', 'cloud-credit-e991', 'cloud-anchor-e1010', 'cloud-cache-e1027')
     streamed = folder.parent.name in streamed_roots
     if streamed or any(p.parent.name in streamed_roots for p, _ in then):
         import stream_space
@@ -607,7 +609,10 @@ def terminal_reporter(target):
     at shutdown could pair it with an earlier in-memory validator.
     """
     root = target.parent.name
-    if root == 'cloud-anchor-e1010':
+    if root == 'cloud-cache-e1027':
+        from cache_results import report
+        group = 'cache'
+    elif root == 'cloud-anchor-e1010':
         from anchor_results import report
         group = 'anchor'
     elif root == 'cloud-credit-e991':

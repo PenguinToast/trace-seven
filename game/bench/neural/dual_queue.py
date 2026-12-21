@@ -47,6 +47,8 @@ def partition(jobs, lanes):
         raise ValueError('Expected the fixed E844 parent and upload order')
     if any(j['name'] in queue.FRONTIER for j in jobs) and lanes != [[name] for name in queue.FRONTIER]:
         raise ValueError('Expected the fixed E849 parent and descriptor order')
+    if any(j['name'] in queue.CACHE_STAGE for j in jobs) and lanes != [[name] for name in queue.CACHE_STAGE]:
+        raise ValueError('Expected the E1027 staging order')
     if any(j['name'] in queue.CREDIT_STAGE for j in jobs) and lanes != [[name] for name in queue.CREDIT_STAGE]:
         raise ValueError('Expected the E991 staging order')
     if any(j['name'] in queue.ANCHOR for j in jobs) and lanes != [[name] for name in queue.ANCHOR]:

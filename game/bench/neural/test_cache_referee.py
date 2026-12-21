@@ -16,7 +16,9 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import cache_referee as trial
+import cache_referee
+import cache_dual_referee
+import cache_gate
 import cache_registration as registration
 from test_verified_referee import unpack
 from verified_referee import AUDIT, BASE, NATIVE, PRIVATE, digest, require
@@ -62,7 +64,8 @@ def tape(path, seed):
     return [result], [choices], [h.hexdigest()]
 
 
-def run(folder):
+def run(folder, *, combined=False):
+    trial = cache_dual_referee if combined else cache_referee
     original = unpack(Path('.neural/cloud-relay-e859').absolute(), folder)
     files = trial.stage(folder, original)
     checks = unittest.TestCase()
@@ -81,8 +84,9 @@ def run(folder):
     table = json.loads(registration.table())
     bun = str(BUN.absolute())
     with client.AuditWorkers() as pool:
-        for i, key in enumerate(registration.WORKLOADS):
-            number = (0, 119, 120, 239)[i]
+        numbers = (0, 119, 120, 239, 31, 32, 16, 64) if combined else (0, 119, 120, 239)
+        for i, number in enumerate(numbers):
+            key = list(registration.WORKLOADS)[i % 4]
             pair = table['registrations'][number][i+2]
             work = dict(seed=f'{key}/{number}/0', games=1, parallel=1,
                         pairs=[[table['decks'][j] for j in pair]], forced_passes=True,
@@ -102,6 +106,9 @@ def run(folder):
                     require(worker.command[-3] == folder/PRIVATE/AUDIT and worker.direct
                             and client._schedule(path, bun, 1)[3][-2] == folder/BASE/AUDIT,
                             'Unexpected reference or persistent client')
+                    if combined:
+                        mode = cache_gate.compact(int(key.startswith('cache-b-')), number)
+                        require(worker.compact is mode, 'Incorrect client projection')
                     worker.submit(0, moves[0])
                     verified = worker.finish(results, moves, hashes, repair=repair)
                 require(reference == verified and replacements == ([{0:dict(deal=0, mismatch=0)}] if bad else []),
@@ -111,4 +118,4 @@ def run(folder):
 
 if __name__ == '__main__':
     with TemporaryDirectory(dir=Path('.neural').absolute()) as temp:
-        run(Path(temp)/'overlay')
+        run(Path(temp)/'overlay', combined='--combined' in sys.argv)

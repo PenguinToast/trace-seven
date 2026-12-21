@@ -102,6 +102,34 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(sum(op == 'range' for op, _ in self.client.calls), (args[3]+15)//16)
         self.assertEqual(self.out.read_bytes(), self.path.read_bytes())
 
+    def test_interrupted_sdk_read_discards_stage_and_allows_same_step(self):
+        from types import SimpleNamespace
+
+        class BrokenBody(io.BytesIO):
+            def read(self, size):
+                if self.tell():
+                    raise interrupted
+                return super().read(5)
+
+        class IncompleteReadError(Exception):
+            pass
+
+        interrupted = IncompleteReadError()
+        sdk = SimpleNamespace(IncompleteReadError=IncompleteReadError)
+        args = self.uploaded(1)
+        stream = BrokenBody(self.path.read_bytes())
+        self.out.write_bytes(b'previous')
+        with (patch.dict(sys.modules, {'botocore.exceptions': sdk}),
+              patch.object(self.client, 'get_object', return_value={'Body': stream}),
+              self.assertRaisesRegex(ConnectionError, 'R2 readback') as caught):
+            self.archive.accept_external(*args, self.fail)
+        self.assertIs(caught.exception.__cause__, interrupted)
+        self.assertTrue(stream.closed)
+        self.assertEqual(self.out.read_bytes(), b'previous')
+        self.assertNotIn(self.archive._key(1), self.client.objects)
+        self.archive.accept_external(*args, self.validate)
+        self.assertEqual(self.out.read_bytes(), self.path.read_bytes())
+
     def test_accept_external_reads_payload_once_and_replaces_after_marker(self):
         for step in range(1, 5):
             args = self.uploaded(step, step == 4)
