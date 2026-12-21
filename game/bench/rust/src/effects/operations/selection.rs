@@ -13,6 +13,8 @@ enum UnleashRow {
     Immediate(row::Arrow),
     Packet(row::Packet),
     Trash(row::Trash),
+    #[cfg(feature = "catalog-probe")]
+    Bounce,
     Advance,
     DrawTwo,
     Semak,
@@ -27,6 +29,8 @@ impl UnleashRow {
             return Some(Self::Packet(packet));
         }
         match row::Prompt::printed(name, index) {
+            #[cfg(feature = "catalog-probe")]
+            Some(row::Prompt::Bounce) => Some(Self::Bounce),
             Some(row::Prompt::Advance) => Some(Self::Advance),
             Some(row::Prompt::Trash(target)) => Some(Self::Trash(target)),
             Some(row::Prompt::Draw(row::Draw::Optional(2))) => Some(Self::DrawTwo),
@@ -264,6 +268,8 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
         "unleash" if g.effect.unleash_trash.is_some() => {
             g.effect.unleash_trash.unwrap().options(g, out);
         }
+        #[cfg(feature = "catalog-probe")]
+        "unleash" if g.effect.mode == Some("bounce") => row::bounce_options(g, out),
         "unleash" if g.effect.mode == Some("advance") => {
             row::Advance::Optional.options(g, out);
         }
@@ -629,6 +635,13 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             if g.run.is_some() {
                 return Err("Unsupported Unleash during a run");
             }
+            #[cfg(feature = "catalog-probe")]
+            if g.effect.mode == Some("bounce") {
+                return row::standalone_bounce(g, a, |g| {
+                    finish(g);
+                    Ok(())
+                });
+            }
             if let Some(target) = g.effect.unleash_trash.take() {
                 match target.answer(a)? {
                     row::TrashAction::End => {}
@@ -690,6 +703,13 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                         if target.targets(g).next().is_some() {
                             g.effect.unleash_trash = Some(target);
                             g.side = target.side();
+                            return Ok(());
+                        }
+                    }
+                    #[cfg(feature = "catalog-probe")]
+                    UnleashRow::Bounce => {
+                        if !g.rig.pieces.is_empty() {
+                            g.effect.mode = Some("bounce");
                             return Ok(());
                         }
                     }

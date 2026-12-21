@@ -24,12 +24,31 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
-def source(bun, game, mode):
-    return subprocess.check_output([bun, '--no-env-file', '--no-install', HERE/'offline/catalog_subset.ts',
+VANILLA = '6544f977147d398466f80b6939486c44ed75caab9f027876742f9132a3a59974'
+
+
+def script(vanilla):
+    return HERE/'offline'/('catalog_vanilla.ts' if vanilla else 'catalog_subset.ts')
+
+
+def source(bun, game, mode, vanilla=False):
+    return subprocess.check_output([bun, '--no-env-file', '--no-install', script(vanilla),
                                     Path(game).resolve(strict=True), mode], timeout=180).strip()
 
 
-def replay(exe, path, data, parallel, count):
+def tables(bun, game, path, vanilla):
+    files = []
+    for extra, pin, filename in [(False, CATALOG, 'cards.json'), (True, VANILLA, 'vanilla.json')]:
+        if extra and not vanilla:
+            break
+        raw = source(bun, game, '--catalog', extra)
+        require(sha256(raw).hexdigest() == pin, 'Changed supplemental registry')
+        (path/filename).write_bytes(raw)
+        files.append(path/filename)
+    return files
+
+
+def replay(exe, path, data, parallel, count, files):
     spec = dict(data['workload'], parallel=parallel)
     choices, expected = data['choices'], data['checked']
     require(spec['games'] == len(spec['pairs']) == len(expected) == len(choices) == len(data['seeds']) == count
@@ -38,7 +57,7 @@ def replay(exe, path, data, parallel, count):
     jobs = [dict(index=i, corp='net', runner='net') for i in range(len(choices))]
     workload = path/'workload.json'
     workload.write_text(json.dumps(spec, allow_nan=False))
-    args = [exe, 'catalog-replay', workload, path/'seeds.json', path/'cards.json']
+    args = [exe, 'catalog-replay', workload, path/'seeds.json', *files]
     env = dict(os.environ, TRACE7_POLICY_THREADS=str(parallel))
     result = {}
     with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env) as proc:
@@ -65,27 +84,28 @@ def replay(exe, path, data, parallel, count):
     return [result[i] for i in range(len(choices))]
 
 
-def run(exe, game, bun, scenario=False):
-    catalog = source(bun, game, '--catalog')
-    require(sha256(catalog).hexdigest() == CATALOG, 'Changed interface table')
-    raw = source(bun, game, '--scenarios' if scenario else '--tapes')
-    count = 10 if scenario else 12
+def run(exe, game, bun, scenario=False, *, vanilla=False):
+    raw = source(bun, game, '--scenarios' if scenario else '--tapes', vanilla)
+    count = (5 if scenario else 15) if vanilla else (10 if scenario else 12)
     data = json.loads(raw)
     with TemporaryDirectory() as tmp:
         path = Path(tmp)
-        (path/'cards.json').write_bytes(catalog)
+        files = tables(bun, game, path, vanilla)
         (path/'seeds.json').write_text(json.dumps(data['seeds']))
-        rows = replay(exe, path, data, 1, count)
-        require(replay(exe, path, data, 4, count) == rows, 'Changed parallel results')
-        bad = catalog.replace(b'"fee":2', b'"fee":1', 1)
-        require(bad != catalog, 'Expected a two-credit interface')
-        (path/'cards.json').write_bytes(bad)
+        rows = replay(exe, path, data, 1, count, files)
+        require(replay(exe, path, data, 4, count, files) == rows, 'Changed parallel results')
+        catalog = files[-1].read_bytes()
+        before, after, message = ((b'"end_run"', b'"lose_click"', b'Unverified subroutine registry')
+                                  if vanilla else (b'"fee":2', b'"fee":1', b'Unverified breaker registry'))
+        bad = catalog.replace(before, after, 1)
+        require(bad != catalog, 'Missing test ability')
+        files[-1].write_bytes(bad)
         rejection = subprocess.run([exe, 'catalog-replay', path/'workload.json', path/'seeds.json',
-                                    path/'cards.json'], input=b'', capture_output=True, timeout=10)
-        require(rejection.returncode and not rejection.stdout and b'Unverified breaker registry' in rejection.stderr,
-                'Changed fee was accepted')
+                                    *files], input=b'', capture_output=True, timeout=10)
+        require(rejection.returncode and not rejection.stdout and message in rejection.stderr,
+                'Modified registry failed rejection check')
     return dict(synthetic=scenario, games=len(rows), steps=sum(r['steps'] for r in rows), passes=sum(r['passes'] for r in rows),
-                actor_rows=sum(map(len, data['choices'])), catalog=CATALOG, oracle=sha256(raw).hexdigest(),
+                actor_rows=sum(map(len, data['choices'])), catalog=VANILLA if vanilla else CATALOG, oracle=sha256(raw).hexdigest(),
                 transcripts=sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest())
 
 
@@ -95,5 +115,7 @@ if __name__ == '__main__':
     parser.add_argument('game', type=Path)
     parser.add_argument('--bun', default='bun')
     parser.add_argument('--scenarios', action='store_true', help='Synthetic Reboot mechanics only')
+    parser.add_argument('--vanilla', action='store_true', help='Probe the E1185 subroutines and blank definitions')
     args = parser.parse_args()
-    print(json.dumps(run(args.exe.resolve(strict=True), args.game, args.bun, args.scenarios), sort_keys=True))
+    print(json.dumps(run(args.exe.resolve(strict=True), args.game, args.bun, args.scenarios, vanilla=args.vanilla),
+                     sort_keys=True))

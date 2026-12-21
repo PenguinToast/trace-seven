@@ -12,14 +12,18 @@ from game/ with a listener-audit build for the 19 payment prefixes.
 
 ## Expanded catalogue probe
 
-For E1181–82 use a separate Cargo target directory and build with
+For E1181–82 and E1185 use a separate Cargo target directory and build with
 `cargo build --offline --locked --features catalog-probe`. Only the
-`catalog-replay WORKLOAD SEEDS CATALOG` subcommand opts in. It accepts
+`catalog-replay WORKLOAD SEEDS BREAKERS [VANILLA]` subcommand opts in. It accepts
 the pinned 22 fixed numeric breakers exported by
 `../neural/offline/catalog_subset.ts --catalog` (supply the expanded
 game directory before the flag). The Rust engine uses dense internal
 indices and translates the observation to the 2,653-print schema.
-The production training commands retain the original registry.
+The ordinary training commands retain the original registry.
+The optional final argument is the authenticated output from
+`../neural/offline/catalog_vanilla.ts EXPANDED_GAME --catalog`.
+This adds 14 ice prints with shared printed subroutines, one agenda
+and five identities without additional runtime abilities.
 
 From the operator game directory, run
 `python PATH_TO_NEURAL/catalog_replay.py EXE EXPANDED_GAME` with the
@@ -27,7 +31,10 @@ CPU training interpreter and Bun on PATH. Add `--scenarios` for ten
 synthetic Reboot fixtures kept out of learning. For fresh legal
 Unlimited self-play, set `CUDA_VISIBLE_DEVICES=-1` and run
 `python PATH_TO_NEURAL/catalog_rollout.py EXE EXPANDED_GAME`.
-This uses the local E1100 parent and checks every transcript against
+Add `--vanilla` to either harness to select the E1185 cohort. It
+includes 15 legal registrations and, with `--scenarios` in replay
+only, five synthetic Reboot cases. The rollout harness
+uses the local E1100 parent and checks every transcript against
 TypeScript before exercising the optimizer in memory. See the
 [study](../neural/study.md) for scope and prerequisites. An
 unregistered design still requires the TypeScript engine.

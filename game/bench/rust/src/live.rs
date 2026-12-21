@@ -41,7 +41,7 @@ static PREVIEW: LazyLock<Previews> = LazyLock::new(|| {
             p.details.get(name).map_or([0; 3], |rows| rows[index]),
         )
     };
-    let mut ice = vec![None; crate::catalog::count() + 1];
+    let mut ice: Vec<Option<Vec<Preview>>> = vec![None; crate::catalog::count() + 1];
     for (name, effects) in p.ice {
         let id = crate::catalog::id(&name).expect("printed ice preview");
         ice[id as usize] = Some(
@@ -51,6 +51,32 @@ static PREVIEW: LazyLock<Previews> = LazyLock::new(|| {
                 .map(|(i, fx)| preview(&name, i, fx))
                 .collect(),
         );
+    }
+    // The catalogue exporter requires object identity with these exact
+    // callbacks. Reuse their frozen public features, including sparse
+    // details. Dynamic replacements and suppression still apply below.
+    #[cfg(feature = "catalog-probe")]
+    for slot in crate::catalog::primary_count() + 1..ice.len() {
+        use crate::catalog_probe::{self, Sub};
+        let id = slot as crate::deal::CardId;
+        if catalog_probe::is_ice(id) {
+            let c = card(id);
+            ice[slot] = Some(
+                (0..c.printed.rows)
+                    .map(|i| {
+                        let (name, row) = match catalog_probe::sub(&c.id, i).expect("verified row")
+                        {
+                            Sub::EndRun => ("ablative_barrier", 0),
+                            Sub::LoseClick => ("m_i_c", 0),
+                            Sub::TrashProgram => ("bloop", 1),
+                            Sub::ReturnToGrip => ("f2p", 0),
+                        };
+                        let source = crate::catalog::id(name).expect("registered source");
+                        ice[source as usize].as_ref().expect("source preview")[row]
+                    })
+                    .collect(),
+            );
+        }
     }
     Previews {
         ice,

@@ -472,6 +472,9 @@ improvement and checks for regressions against other opponents.
   and run `catalog_replay.py` then `catalog_rollout.py` on CPU.
 - E1183 retires 11 old staging mirrors. E1184 records Sustain's
   midpoint, paired results by rival and E1179's transfer test.
+- E1185 reuses existing effects and public previews for 14 additional
+  ice prints, plus five identities and one agenda. Use `--vanilla`
+  with both catalogue harnesses. Synthetic cases remain replay-only.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

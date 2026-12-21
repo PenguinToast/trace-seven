@@ -651,6 +651,10 @@ pub(crate) fn trust_rez(g: &Game) -> bool {
 }
 
 pub(crate) fn supported_ice(id: CardId) -> Result<(), &'static str> {
+    #[cfg(feature = "catalog-probe")]
+    if crate::catalog_probe::is_ice(id) {
+        return Ok(());
+    }
     let c = card(id);
     if !matches!(
         c.id.as_str(),

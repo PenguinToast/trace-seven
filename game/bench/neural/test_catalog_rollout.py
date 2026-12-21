@@ -14,6 +14,12 @@ class Audit(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'registrations'):
             workload(b'{"games":12}', 'e1182')
 
+    def test_shorter_suite_cannot_replace_the_expanded_workload(self):
+        with self.assertRaisesRegex(ValueError, 'Unverified'):
+            verify(self.games, {'checked': self.games}, self.traces, vanilla=True)
+        games = [dict(self.games[0], deal=i) for i in range(15)]
+        verify(games, {'checked': games}, [[0, 1] for _ in games], vanilla=True)
+
     def test_disagreement_in_final_game(self):
         audit = deepcopy(self.games)
         verify(self.games, {'checked': audit}, self.traces)

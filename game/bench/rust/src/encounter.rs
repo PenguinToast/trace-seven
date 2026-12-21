@@ -117,7 +117,7 @@ enum Pending {
     Thunderbolt,
     Sorocaban(Kind),
     Biawak(Kind),
-    Bounce,
+    Bounce(Site),
     Drain,
     Boto,
     Recover(Site),
@@ -358,6 +358,7 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
         | Pending::Toll(site, _)
         | Pending::JackOut(site)
         | Pending::Recycle(site)
+        | Pending::Bounce(site)
         | Pending::Trash(site, _)
         | Pending::Install(site)
         | Pending::Recover(site)
@@ -420,6 +421,7 @@ pub fn focus(g: &Game) -> Value {
         | Pending::Toll(site, _)
         | Pending::JackOut(site)
         | Pending::Recycle(site)
+        | Pending::Bounce(site)
         | Pending::Trash(site, _)
         | Pending::Install(site)
         | Pending::Recover(site)
@@ -904,7 +906,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 | Pending::Colossus(_)
                 | Pending::Sorocaban(_)
                 | Pending::Biawak(_)
-                | Pending::Bounce
+                | Pending::Bounce(_)
                 | Pending::Recycle(_)
                 | Pending::Install(_)
                 | Pending::Destination { .. }
@@ -971,6 +973,14 @@ fn ask_program(g: &mut Game) -> Result<(), &'static str> {
     ask(g, Pending::Trash(current(g).site, row::Trash::Program))
 }
 
+fn bounce(g: &mut Game, site: Site) -> Result<bool, &'static str> {
+    if g.rig.pieces.is_empty() {
+        return Ok(false);
+    }
+    ask(g, Pending::Bounce(site))?;
+    Ok(true)
+}
+
 fn printed_options(g: &Game, out: &mut Vec<Action>) {
     let mut pick = Action {
         kind: "select",
@@ -986,10 +996,10 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
             }));
             return;
         }
+        Pending::Bounce(_) => return row::bounce_options(g, out),
         Pending::TrashAny { .. }
         | Pending::Thunderbolt
         | Pending::Colossus(_)
-        | Pending::Bounce
         | Pending::Sorocaban(_)
         | Pending::Biawak(_) => {
             out.extend(
@@ -1010,11 +1020,8 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
                     .map(|(i, p)| Action {
                         rig: Some(i),
                         id: Some(p.id),
-                        purpose: (!matches!(
-                            current(g).pending,
-                            Pending::Bounce | Pending::Thunderbolt
-                        ))
-                        .then_some("trash"),
+                        purpose: (!matches!(current(g).pending, Pending::Thunderbolt))
+                            .then_some("trash"),
                         ..pick
                     }),
             );
@@ -1226,7 +1233,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             let id = g.discard[0].remove(i);
             g.deal.corp.deck.insert(pos, id);
         }
-        Pending::Bounce => crate::rig::hosts::return_to_grip(g, a.rig.unwrap())?,
+        Pending::Bounce(_) => crate::rig::hosts::return_to_grip(g, a.rig.unwrap())?,
         Pending::InspectTop => {
             if a.answer == Some(true) {
                 g.deal.corp.deck.rotate_left(1);
@@ -1665,9 +1672,9 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::Lethe);
                 }
             }
-            ("lethe", 1) => {
-                if !g.rig.pieces.is_empty() {
-                    return ask(g, Pending::Bounce);
+            ("lethe", 1) | ("f2p", 0) => {
+                if bounce(g, current(g).site)? {
+                    return Ok(());
                 }
             }
             ("colossus", 0) if g.servers.get(current(g).site).unwrap().advancement >= 3 => {
@@ -1766,11 +1773,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 } else {
                     g.phase = Phase::EncounterChoice;
                     return Ok(());
-                }
-            }
-            ("f2p", 0) => {
-                if !g.rig.pieces.is_empty() {
-                    return ask(g, Pending::Bounce);
                 }
             }
             ("diviner", _) => {
@@ -2384,7 +2386,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
             | Pending::Colossus(_)
             | Pending::Sorocaban(_)
             | Pending::Biawak(_)
-            | Pending::Bounce
+            | Pending::Bounce(_)
             | Pending::Advance(..)
             | Pending::Install(_)
             | Pending::Destination { .. }
@@ -5304,6 +5306,45 @@ mod tests {
             }
             assert_eq!(g.credits[0], before + 3);
             assert!(g.run.is_none());
+        }
+    }
+
+    #[cfg(feature = "catalog-probe")]
+    #[test]
+    fn borrowed_return_uses_the_source_face_and_preserves_the_callers_cursor() {
+        use crate::tensor::focus::Source;
+        let mut g = equipped("mycoweb", &["hermes", "cleaver"]);
+        // Use the primary equivalent of Sandman's return instruction so the
+        // fixture does not install a process-wide supplemental catalogue.
+        for (server, name) in [(1, "f2p"), (2, "whitespace")] {
+            let mut ice = g.servers.sites[0].ice[0].clone();
+            ice.instance = server as u32 + 1;
+            ice.id = id(name).unwrap();
+            g.servers.sites[server].ice.push(ice);
+        }
+        g.servers.installed_count = 3;
+        let mut g = begin(g);
+        fire(&mut g);
+        let site = ("rd", true, 0);
+        select(&mut g, |a| a.site == Some(site));
+        select(&mut g, |a| a.contribution == Some(0));
+        assert_eq!(current(&g).fired, 0b0111);
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(focus_source(&g), Some(Source::Site(site)));
+        assert_eq!(focus(&g)["id"], "f2p");
+        let choices = menu(&g);
+        assert_eq!(choices.len(), 2);
+        assert!(choices.iter().enumerate().all(|(i, a)| {
+            a.rig == Some(i) && a.id == Some(g.rig.pieces[i].id) && a.purpose.is_none()
+        }));
+        for a in choices {
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            assert_eq!(branch.deal.runner.hand, [a.id.unwrap()]);
+            assert!(branch.discard[1].is_empty());
+            assert_eq!(current(&branch).fired, 0b1111);
+            assert_eq!(focus(&branch)["id"], "mycoweb");
+            assert_eq!(menu(&branch)[0].id, id("whitespace").ok());
         }
     }
 

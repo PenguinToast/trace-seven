@@ -74,6 +74,15 @@ pub(crate) enum Arrow {
 
 impl Arrow {
     pub(crate) fn printed(name: &str, row: u8) -> Option<Self> {
+        #[cfg(feature = "catalog-probe")]
+        if let Some(sub) = crate::catalog_probe::sub(name, row) {
+            use crate::catalog_probe::Sub;
+            return match sub {
+                Sub::EndRun => Some(Self::End),
+                Sub::LoseClick => Some(Self::LoseClick),
+                Sub::TrashProgram | Sub::ReturnToGrip => None,
+            };
+        }
         Some(match (name, row) {
             (
                 "palisade" | "ping" | "reverb" | "kessleroid" | "flyswatter" | "tatu_bola"
@@ -424,11 +433,24 @@ pub(crate) enum Prompt {
     Trace(u8),
     Toll(Toll),
     Recycle,
+    #[cfg(feature = "catalog-probe")]
+    Bounce,
 }
 
 impl Prompt {
     pub(crate) fn printed(name: &str, i: u8) -> Option<Self> {
+        #[cfg(feature = "catalog-probe")]
+        if let Some(sub) = crate::catalog_probe::sub(name, i) {
+            use crate::catalog_probe::Sub;
+            return match sub {
+                Sub::TrashProgram => Some(Self::Trash(Trash::Program)),
+                Sub::ReturnToGrip => Some(Self::Bounce),
+                Sub::EndRun | Sub::LoseClick => None,
+            };
+        }
         Some(match (name, i) {
+            #[cfg(feature = "catalog-probe")]
+            ("f2p", 0) | ("lethe", 1) => Self::Bounce,
             ("bran_1_0", 0) => Self::InstallInward,
             ("ansel_1_0" | "drafter", 1) | ("ansel_2_0", 2) => Self::Install,
             ("syailendra", 0) => Self::Advance,
@@ -451,6 +473,26 @@ impl Prompt {
             _ => return None,
         })
     }
+}
+
+/// The Corp chooses in installation order. A return carries no trash
+/// purpose and the target stays out of the heap.
+pub(crate) fn bounce_options(g: &Game, out: &mut Vec<Action>) {
+    out.extend(g.rig.pieces.iter().enumerate().map(|(i, p)| Action {
+        kind: "select",
+        rig: Some(i),
+        id: Some(p.id),
+        ..Default::default()
+    }));
+}
+
+#[cfg(feature = "catalog-probe")]
+pub(crate) fn standalone_bounce(g: &mut Game, a: Action, then: fn(&mut Game) -> Result) -> Result {
+    let slot = a.rig.ok_or("Missing return target")?;
+    crate::rig::hosts::return_to_grip(g, slot)?;
+    // Removing a host may trash hosted events or leave the Runner over MU.
+    let window = crate::reactions::Window::nested(g, "trash", Phase::Trigger, then);
+    crate::rig::resolve_removals(g, window)
 }
 
 pub(crate) fn can_advance(g: &Game) -> bool {
@@ -684,6 +726,8 @@ pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
     }
     if let Some(prompt) = Prompt::printed(name, index) {
         match prompt {
+            #[cfg(feature = "catalog-probe")]
+            Prompt::Bounce => return bounce(g, site),
             Prompt::Advance => ask(g, Pending::Advance(site, Advance::Optional))?,
             Prompt::Install if can_install(g) => ask(g, Pending::Install(site))?,
             Prompt::Install => return Ok(false),

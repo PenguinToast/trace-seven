@@ -19,6 +19,8 @@ pub(super) enum Choice {
     Recycle,
     Trace(Bid),
     Trash(Trash),
+    #[cfg(feature = "catalog-probe")]
+    Bounce,
     Toll(Toll),
     Funding(Toll),
 }
@@ -62,6 +64,13 @@ pub(crate) fn start(g: &mut Game, id: CardId, row: u8, resume: Phase) -> Result<
         Instruction::Install => return finish(g, resume),
         Instruction::Advance if row::can_advance(g) => Choice::Advance,
         Instruction::Advance => return finish(g, resume),
+        #[cfg(feature = "catalog-probe")]
+        Instruction::Bounce => {
+            if g.rig.pieces.is_empty() {
+                return finish(g, resume);
+            }
+            Choice::Bounce
+        }
         Instruction::Trash(target) if target.targets(g).next().is_some() => Choice::Trash(target),
         Instruction::Trash(Trash::ProgramOrEnd) => return stop(g, resume),
         Instruction::Trash(_) => return finish(g, resume),
@@ -158,6 +167,8 @@ impl Choice {
             Self::Install => row::install_options(g, &card(source).id, out),
             Self::Destination { id, .. } => row::install_destinations(g, &card(source).id, id, out),
             Self::Trace(bid) => bid.options(g, out),
+            #[cfg(feature = "catalog-probe")]
+            Self::Bounce => row::bounce_options(g, out),
             Self::Trash(target) => target.options(g, out),
             Self::Draw(draw) => draw.options(out),
             Self::Advance => row::Advance::Optional.options(g, out),
@@ -224,6 +235,8 @@ impl Choice {
                 };
                 return p.settle(g, receipts, AfterPayment::Toll);
             }
+            #[cfg(feature = "catalog-probe")]
+            Self::Bounce => return row::standalone_bounce(g, a, |g| finish(g, g.phase)),
             Self::Trash(target) => match target.answer(a)? {
                 row::TrashAction::End => return stop(g, p.resume),
                 row::TrashAction::Choose(next) => {

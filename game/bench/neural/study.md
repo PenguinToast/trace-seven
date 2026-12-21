@@ -44278,3 +44278,66 @@ This is training time and excludes separate evaluation and provisioning.
 
 - through-120.json SHA-256 `b52afe02beb4a0c9110fffa107033fcba4e0f1793b73c3e862e609203581752e`
 - Sorted report SHA-256 `12d6823e9ff2d4d4d7519e76f7e43ffd6b51644e8a410484d382aa37230140fa`
+
+### E1185. Extend the probe with shared printed instructions
+
+The E1180 inventory found 14 ice prints whose subroutines reference
+the same function objects as current rules, plus one agenda and five
+identities with no runtime effects. Export exact printed data and
+ordered effect names from `offline/catalog_vanilla.ts MAIN_GAME --catalog`.
+Validate identity with the registered callbacks for ending the run,
+losing a click, trashing a program and returning an installed card
+to grip. Require the printed and registered row counts to agree.
+This gives the optional replay build 655 prints, including the E1181
+breakers, on the original 2,653-print policy vocabulary. The active
+worker still uses its sealed 613-print registry.
+
+Reuse native arrow and target handling, including the source site
+when borrowing a return effect and the continuation after removal.
+A regression checks that the cursor returns to the original ice.
+Mark only the verified inert identities blankable. Do not allow
+unregistered ice through the rez check. Initial replay stopped on
+a missing public ice preview. Populate the public features from the
+four existing references once, before live overlays, retaining
+suppression, replacements and spent rows. The existing unsupported
+combinations of hosted-card returns remain out of scope.
+
+Use the isolated build in the Rust README. Pass `--vanilla` to
+`catalog_replay.py` and repeat with `--scenarios`. Each ice fixture
+rezzes the target, checks the fired subroutines and follows changes
+in credits, clicks and zones as applicable. Include a four-point
+agenda score and both returns to grip. Compare live and headless TS
+with one and four Rust threads. Reject an altered effect name.
+
+| Suite | Games | Steps | Sole passes | Compared rows |
+| --- | ---: | ---: | ---: | ---: |
+| Legal Unlimited | 15 | 5,963 | 4,019 | 1,944 |
+| Synthetic Reboot | 5 | 1,970 | 1,327 | 643 |
+
+The new Reboot identities still have no eligible agenda in the probe.
+Use single-print substitutions only as synthetic mechanics checks.
+The original 22 E1181 transcripts and all 64 puzzle checks reproduced.
+The new TS oracle also rejected hidden labels, reordered or missing
+deals, invalid or fractional actions, truncation and surplus actions.
+
+Run `catalog_rollout.py EXE MAIN_GAME --vanilla`, then add
+`--prefix e1185-b`. Start every rollout at E1100 A0. The second
+pass KL measures drift during a small diagnostic update.
+
+| Seed prefix | Steps | Sole passes | Rows | Decisions | Final Adam step | Pass 2 KL |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| e1185 | 12,058 | 6,019 | 6,039 | 5,383 | 811,756 | 0.007178 |
+| e1185-b | 13,495 | 6,581 | 6,914 | 6,145 | 811,768 | 0.008145 |
+
+All 30 fresh matches agreed with independent TS verification. Both
+runs had zero initial behavior KL and clipping. All 15 extra legal
+designs and three new text columns received updates in each run.
+No learning or strength claim follows from this small sample. Discarded
+the 378,939,567-byte temporary build and the in-memory optimizer forks.
+
+- Supplemental table SHA-256 `6544f977147d398466f80b6939486c44ed75caab9f027876742f9132a3a59974`
+- Legal decks SHA-256 `d7eb0d239af8896db19b0da59bf7f10db8569e82bbca6a90b6262da45f02cfff`
+- Legal scripted transcript `c2b0524ac35e1e45a1c88e558f851965840df1c08359b0addd404e0f419460d4`
+- Synthetic scripted transcript `8c67fad4c6b7aba0b5c08798727b1c83e02e30f37df4010e1516514d8edf6f71`
+- Fresh transcript `b38f7726326dd1f05fafca8ce16d015cad983e736b4fb99f78ccdb1418568420`
+- Second fresh transcript `404bd21ace8f93f57e5579ed87dd17a4b698a62b04e84edaf17149615386a49e`
