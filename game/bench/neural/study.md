@@ -41370,3 +41370,98 @@ operator and WSL, including the three filesystem tests specific to Linux.
 - E1027 score SHA-256 `cfad13d68ae7387027afb89fa7eaa94ca9e31309a17cc85ec3681a68dfb970e2`
 - E859 outcome digest `46ab7117eb9583f517e4cb5d2e52b7e5e76ea5f39063e8350b087b6ee31a4541`
 - Four-course report SHA-256 `5ffa9a25cd0d7d556828810ac787efecd809359227c5cd32222ef69c9dbd0ad9`
+
+### E1103. Require the E1100 deployment before retiring placement backups
+
+Bind closed_generations.py to the reviewed E1056 selection and the
+specific E1100 successor on the same pair of devices. Require all
+six generations per device, including the first publication rescued
+in E1099. Verify both 80-update journals and campaigns, two intact
+17,280-game lanes per GPU, the reproduced terminal report and the
+local and remote terminal identities. Reject a queued successor, a
+wrong deployment, a changed handoff or a missing archive. Only after
+these checks can the operator review generations four and five for
+retirement. Keep generation six in both locations. Test with an
+in-memory object store, temporary journals and the earlier four
+handoffs. The 68 closure and related operator tests passed.
+
+At generation five the two local recovery bundles passed the content
+validator at 80 updates each. Both R2 payloads and completion markers
+matched, giving 69,120 backed-up games before the terminal panels.
+The daily project reservation was $28.80.
+
+- A, 168,680,059 bytes, SHA-256 `6ab3d50e0ef35afd394bc48d2c95027c82b8ffd92cee55b4da8b27a742442711`
+- B, 168,613,058 bytes, SHA-256 `3688e0e9e7d06acdd866fe56b99cec3e5d3ed8bec9c080faf999aa9542a36836`
+
+### E1104. Trace the first numerical difference in the compact actor
+
+Run actor_stages.py IN.npz CHECKPOINT --frame 200 beside the frozen
+E1089 harness, E1027 model and E1094 sampler. Compare uninstrumented
+replay against a second capture retaining the intermediate activations.
+Reject any change to either branch's outputs under observation. Compare
+only valid slots across 19 stages, from the initial fields to the last
+latent block. Reconstruct dense coordinates from the inverse map. As a
+control, extend the packed plan with zero sentinels to 73,728 entries.
+Only the row count changes. Keep representative sharing, rewritten
+links and separate projections of board rows and legal moves. Compare
+both hidden states. Discard all instrumented timings.
+
+Frame 200 on CPU with BF16 matched across all 19 stages and the final
+outputs for the 18,432-row packed layout and the 73,728-row control.
+Eight alignment, sampling and replay tests passed. The GPU test uses
+the original E1084 inputs and model from E1089, after the E1094 probe
+returns within the same idle handoff. Skip on a claim change.
+
+### E1105. Compute the routing hashes while validating links
+
+Build actor_route.rs with --cfg actor_prehashed to compute the hash
+slots while checking fields and outgoing links. Use 384 bytes of
+stack space. Preserve the second traversal for incoming links and
+all decisions about isolation, equality, collisions, replacement,
+capacity and fallback. Keep the ordinary implementation available.
+No changes to E1100.
+
+Run actor_route.py E1027_ATTEMPT --paired --repeats 3 on the CPU
+operator. Replay the signed E1088 tape three times. Within each frame
+alternate ABBA and BAAB, comparing both results after each pair
+before either borrowed buffer is used again. Exclude comparisons from
+timing. Each pass covered 204,107 rows in 848 calls. All 837 maps
+agreed byte for byte, including 286,720,000 bytes of publication.
+The same four unsupported shapes and seven capacity misses took
+the ordinary fallback. Each build passed seven ABI cases. Also
+compare 200 generated batches and the six E1082 example frames
+plus the fallback.
+
+| 432-game replay | Descriptor decode ms | Ordinary route ms | Precomputed route ms |
+| --- | ---: | ---: | ---: |
+| 1 | 150.53 | 445.034 | 353.771 |
+| 2 | 156.06 | 450.401 | 360.224 |
+| 3 | 157.08 | 448.726 | 358.096 |
+
+Median paired saving was 90.630 ms or 20.20% of routing work. Across
+the 756 calls in the E1089 timing subset the CPU medians were
+402.847 and 321.720 ms. These repeats measure one Windows workload.
+They do not estimate the end-to-end training gain, which also depends
+on GPU scheduling, overlapping work and dense fallbacks.
+
+### E1106. Retire redundant remote pilot copies
+
+Before cleanup the private project prefix contained 2,928,348,160
+bytes in 61 objects. Active rolling recovery changes the total. Use
+the signed E1043 and E1093 reports for E1010 and E1047 respectively.
+Check each closed handoff and the six publications per device under
+the local journal locks. Verify the local terminal archives and the
+four exact jobs/v1 prefixes for the signed plans. Check marker,
+payload, listing, SHA-256, size, ETag and modification time. Rebuild
+the reviewed inventory with E1056 or E1100 as the only eligible active
+owner. Check all four local files before each remote deletion phase.
+
+Delete the four matching R2 payloads with If-Match, require HTTP 404,
+then remove the four markers under the same conditions. Confirm all
+eight absences, all four empty job prefixes and the four unchanged
+local archives. This retired 348,354,762 E1010 bytes and 339,026,001
+E1047 bytes on R2. These pilot restores now use the operator copies.
+E991 and E1027 training parents and both active studies were excluded.
+
+- Inventory SHA-256 `32b92e2ae67d88b95758952e5f953bccd43485f4a67b94a69c0efe77c75af73b`
+- Completion SHA-256 `751b45edf915c288062e4ca5b78abb0b3c6f0615c66c24835b3bf5d310e5c5eb`

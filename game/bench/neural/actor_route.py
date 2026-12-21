@@ -3,7 +3,9 @@
 On the CPU operator run python -IB PATH/actor_route.py E1027_ATTEMPT.
 This times the original E1082 planner and a synchronous Python FFI on
 the same E1083 inputs. Add --tape to measure routing on all wide calls
-of that dispatch. No checkpoint loading, CUDA, training or installs.
+of that dispatch. Alternatively --paired runs E1088 and the E1105
+prehashed variant on the same wide frames, alternating ABBA and BAAB.
+No checkpoint loading, CUDA, training or installs.
 """
 import argparse
 import ctypes as c
@@ -26,12 +28,13 @@ sys.path.insert(0, str(HERE))
 from inference import bucket
 
 
-def build(folder):
+def build(folder, *, prehashed=False):
     """Build in disposable storage. The library also exports frame_offsets_v1."""
     suffix = '.dll' if os.name == 'nt' else '.dylib' if sys.platform == 'darwin' else '.so'
-    lib = Path(folder).resolve()/('actor_route'+suffix)
+    lib = Path(folder).resolve()/(('actor_prehashed' if prehashed else 'actor_route')+suffix)
+    flags = ['--cfg', 'actor_prehashed'] if prehashed else []
     subprocess.run(['rustc', '--edition', '2024', '-O', '-C', 'codegen-units=1',
-                    '--crate-type', 'cdylib', HERE/'actor_route.rs', '-o', lib],
+                    '--crate-type', 'cdylib', *flags, HERE/'actor_route.rs', '-o', lib],
                    cwd=folder, check=True)
     return lib
 
@@ -171,7 +174,27 @@ def report(attempt, library, repeats):
     return dict(games=receipt['games'], decisions=receipt['rows'], calls_per_frame=2*repeats, frames=results)
 
 
-def tape(attempt, library):
+def _paired(routers, data, rows, reverse):
+    """Two matched pairs. Compare every result before recycling borrowed buffers."""
+    times = [[], []]
+    for first in (reverse, 1-reverse):
+        outputs = []
+        for i in (first, 1-first):
+            start = perf_counter_ns()
+            result = routers[i].route(data, rows)
+            times[i].append(perf_counter_ns()-start)
+            outputs.append(result)
+        a, b = outputs
+        if a is None or b is None:
+            if a is not b:
+                raise ValueError('Changed actor fallback')
+        elif a[0] != b[0] or any(x.dtype != y.dtype or not torch.equal(x, y)
+                                 for x, y in zip(a[1:], b[1:], strict=True)):
+            raise ValueError('Changed actor route')
+    return result, times
+
+
+def tape(attempt, library, *, candidate=None):
     """Total cost from a fresh planner. Only report after a complete TS match."""
     import actor_inbox as inbox
     from compact_packet import Index
@@ -184,7 +207,10 @@ def tape(attempt, library):
             sha256(inbox.EXE.read_bytes()).hexdigest() == inbox.PIN, 'Unexpected operator')
     task, arena = next(inbox.tasks(attempt, 120))
     router, index = Router(library), Index(library, 432, 384)
-    timings = []
+    timings, pairs = [], []
+    if candidate is not None:
+        torch.set_num_threads(1)
+        routers = router, Router(candidate)
 
     class Monitor:
         def __init__(self, reader):
@@ -201,12 +227,17 @@ def tape(attempt, library):
                     start = perf_counter_ns()
                     rows = index.rows(header, data)
                     decoded = perf_counter_ns()
-                    result = router.route(data, rows)
-                    after = perf_counter_ns()
+                    if candidate is None:
+                        result = router.route(data, rows)
+                        elapsed = perf_counter_ns()-decoded
+                    else:
+                        result, pair = _paired(routers, data, rows, len(pairs) % 2)
+                        pairs.append(pair)
+                        elapsed = sum(pair[0])/2
                     volume = sum(t.numel()*t.element_size() for t in result[1:]) if result else 0
                     key = result[0] if result else bucket(n, int(rows[:, 3].max()),
                                                           int(rows[:, 4].max()), compact=True)
-                    timings.append((key, n, decoded-start, after-decoded, volume))
+                    timings.append((key, n, decoded-start, elapsed, volume))
             return data
 
     def check(reader, *rest):
@@ -218,33 +249,51 @@ def tape(attempt, library):
     # Account for rejected plans separately. A dense fallback pays CPU
     # routing cost without ever uploading a map or using the packed graph.
     groups = {}
-    for key, n, _, elapsed, size in timings:
+    for i, (key, n, _, elapsed, size) in enumerate(timings):
         group = groups.setdefault((key, size == 0), dict(key=key, fallback=size == 0,
                                                          calls=0, rows=0, route_ns=0, route_bytes=0))
         group['calls'] += 1
         group['rows'] += n
         group['route_ns'] += elapsed
         group['route_bytes'] += size
+        if pairs:
+            group['prehashed_ns'] = group.get('prehashed_ns', 0) + sum(pairs[i][1])/2
     _, lanes, decode, route, volume = zip(*timings)
-    return dict(wide_calls=len(lanes), wide_rows=sum(lanes), fallback=volume.count(0),
-                route_bytes=sum(volume), decode_ms=sum(decode)/1e6, route_ms=sum(route)/1e6,
-                groups=list(groups.values()))
+    result = dict(wide_calls=len(lanes), wide_rows=sum(lanes), fallback=volume.count(0),
+                  route_bytes=sum(volume), decode_ms=sum(decode)/1e6, route_ms=sum(route)/1e6,
+                  groups=list(groups.values()))
+    if pairs:
+        result['prehashed_ms'] = sum(sum(pair[1]) for pair in pairs)/2e6
+        # In the first pair, each implementation gets the first read on
+        # alternating frames. The reverse pair gets another pass on warm data.
+        result['pairs_ms'] = [[sum(pair[i][j] for pair in pairs)/1e6 for i in (0, 1)] for j in (0, 1)]
+    return result
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('attempt', type=Path)
-    parser.add_argument('--repeats', type=int, default=10)
+    parser.add_argument('--repeats', type=int, choices=range(1, 101), metavar='N')
     parser.add_argument('--library', type=Path)
-    parser.add_argument('--tape', action='store_true')
+    parser.add_argument('--candidate', type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--tape', action='store_true')
+    mode.add_argument('--paired', action='store_true')
     args = parser.parse_args()
+    if bool(args.candidate) != bool(args.paired and args.library):
+        parser.error('Supply both libraries for a custom paired test')
     if args.library:
-        result = report(args.attempt, args.library, args.repeats)
-        if args.tape:
-            result['tape'] = [tape(args.attempt, args.library) for _ in range(3)]
+        if args.paired:
+            result = dict(paired=[tape(args.attempt, args.library, candidate=args.candidate)
+                                  for _ in range(args.repeats or 3)])
+        else:
+            result = report(args.attempt, args.library, args.repeats or 10)
+            if args.tape:
+                result['tape'] = [tape(args.attempt, args.library) for _ in range(3)]
         print(json.dumps(result, allow_nan=False))
     else:
         # Windows holds a loaded DLL open for the process lifetime.
         with tempfile.TemporaryDirectory() as tmp:
+            extra = ['--candidate', build(tmp, prehashed=True)] if args.paired else []
             subprocess.run([sys.executable, '-IB', __file__, *sys.argv[1:],
-                            '--library', build(tmp)], check=True)
+                            '--library', build(tmp), *extra], check=True)

@@ -31,6 +31,8 @@ import stream_space as space
 BUCKET = 'trace7-neural-checkpoints'
 PLACEMENT_ATTEMPT = 'attempt-63734758843440e6923ae805e6b6ee5e'
 PLACEMENT_SELECTION = '00d9044d3f512414da23f6b7c6d2e347e27edb3825f9557dae58eacbabc577f7'
+SWEEP_ATTEMPT = 'attempt-c804e8dbce1f407291d42e6d15e97081'
+SWEEP_SELECTION = '658167b2fcfa66699bfb86118e98a59803008a98cbf462a4c78e6f62e7f50bf3'
 CACHE_ATTEMPT = 'attempt-fa68ec0aeee54ab2837aef97c11e2dd2'
 CACHE_SELECTION = 'c0644a44cdc27a4fa154df33c475fd5e2af8cc15fe04f630e4015681b85ccef0'
 
@@ -75,6 +77,11 @@ def _scope(run):
         return Scope(run, context_results, space.CONTEXT_ATTEMPT, space.CONTEXT_SELECTION,
                      placement_plan, PLACEMENT_ATTEMPT, PLACEMENT_SELECTION,
                      ('context-a', 'context-b'), 80, 6)
+    if run == 'cloud-placement-e1056':
+        import placement_results
+        import sweep_plan
+        return Scope(run, placement_results, PLACEMENT_ATTEMPT, PLACEMENT_SELECTION,
+                     sweep_plan, SWEEP_ATTEMPT, SWEEP_SELECTION, ('placement-a', 'placement-b'), 80, 6)
     raise ValueError('Unknown retirement scope')
 
 
@@ -190,8 +197,8 @@ def _local(path, report_sha, spec):
         name = spec.jobs[slot]
         final = jobs[name][-1]
         archive = _regular(path/(name+'.tar.gz'))
-        games = row['totals']['games'] if spec.run in (space.ANCHOR, space.CONTEXT) else row['games']
-        if spec.run in (space.ANCHOR, space.CONTEXT, space.CACHE):
+        games = row['totals']['games'] if spec.run in (space.ANCHOR, space.CONTEXT, space.PLACEMENT) else row['games']
+        if spec.run in (space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.CACHE):
             require({k: v['games'] for k, v in row['training'].items()} ==
                     {lane: spec.updates//2*432 for lane in ('lane0', 'lane1')},
                     'Incomplete matched replay lanes')

@@ -271,6 +271,13 @@ improvement and checks for regressions against other opponents.
   E1102 reproduces the four-course trend from the E859 reports and
   development logs with `course_trend.py E1027_END_SHA --relay-scores-only`.
   The three later courses keep the physical checkpoint checks.
+- E1103 protects both current placement archives until the E1100
+  deployment is verified. E1106 retires duplicate remote E1010 and
+  E1047 copies. Restore those pilots from their local archives.
+- E1104 compares 19 stages with `actor_stages.py IN.npz CHECKPOINT`.
+  E1105 uses `actor_route.py E1027_ATTEMPT --paired` to compare CPU
+  routing on the same 432 games. The 20.2% saving applies to routing
+  alone. The running course keeps its existing actor.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

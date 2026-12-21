@@ -73,12 +73,13 @@ class Closed(unittest.TestCase):
         spec = closed._scope(self.run_name)
         reader = spec.reader
         self.spec = spec
-        short = self.run_name in ('cloud-anchor-e1010', 'cloud-context-e1047')
+        short = self.run_name in ('cloud-anchor-e1010', 'cloud-context-e1047', 'cloud-placement-e1056')
         earlier, following = {
             'cloud-credit-e991': ((space, 'CREDIT_SELECTION'), (space, 'ANCHOR_SELECTION')),
             'cloud-anchor-e1010': ((space, 'ANCHOR_SELECTION'), (closed, 'CACHE_SELECTION')),
             'cloud-cache-e1027': ((closed, 'CACHE_SELECTION'), (space, 'CONTEXT_SELECTION')),
             'cloud-context-e1047': ((space, 'CONTEXT_SELECTION'), (closed, 'PLACEMENT_SELECTION')),
+            'cloud-placement-e1056': ((closed, 'PLACEMENT_SELECTION'), (closed, 'SWEEP_SELECTION')),
         }[self.run_name]
         tmp = Path(self.enterContext(TemporaryDirectory())).resolve()
         for plan in (reader.plan, spec.following):
@@ -267,7 +268,7 @@ class ClosedReplay(Closed):
 
     def test_reject_wrong_final_count_or_unreviewed_successor(self):
         with self.assertRaisesRegex(ValueError, 'scope'):
-            closed._scope('cloud-placement-e1056')
+            closed._scope('cloud-sweep-e1100')
         self.journal[-1]['item']['metadata']['count'] = 480
         self.persist()
         with self.assertRaisesRegex(ValueError, 'misassigned'):
@@ -285,6 +286,23 @@ class Context(ClosedReplay):
         record = json.loads(deployed.read_bytes())
         record['devices'].reverse()
         deployed.write_bytes(_encode(record))
+        with self.assertRaisesRegex(ValueError, 'deployed devices'):
+            self.preview()
+        self.assertFalse(self.storage.actions)
+
+
+class Placement(ClosedReplay):
+    run_name = 'cloud-placement-e1056'
+
+    def test_scheduled_sweep_is_insufficient_until_same_devices_are_deployed(self):
+        self.assertEqual(self.spec.older, (4, 5))
+        self.assertEqual(self.next.parent.name, 'cloud-sweep-e1100')
+        proof = self.next/'deployed.json'
+        actual = json.loads(proof.read_bytes())
+        proof.unlink()
+        with self.assertRaises((FileNotFoundError, ValueError)):
+            self.preview()
+        proof.write_bytes(_encode(dict(actual, key=self.spec.reader.plan.LAUNCH)))
         with self.assertRaisesRegex(ValueError, 'deployed devices'):
             self.preview()
         self.assertFalse(self.storage.actions)

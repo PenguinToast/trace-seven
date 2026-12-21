@@ -107,9 +107,19 @@ impl Work {
                 pad = pad.min(base + board.len());
             }
             let mut isolated = [true; MAX];
+            // E1105. Compute independent hashes while checking links. Only
+            // the second pass can see all incoming edges. Its original order
+            // still decides every table lookup, collision and replacement.
+            #[cfg(actor_prehashed)]
+            let mut slots = [0u16; MAX];
             for (j, p) in board.iter().enumerate() {
                 if !(1..32).contains(&word(p, 1)) {
                     return Err(());
+                }
+                #[cfg(actor_prehashed)]
+                {
+                    const _: () = assert!(SLOTS - 1 <= u16::MAX as usize);
+                    slots[j] = slot(p) as u16;
                 }
                 for target in links(p) {
                     if target > board.len() {
@@ -123,7 +133,11 @@ impl Work {
             }
             for (j, p) in board.iter().enumerate() {
                 if isolated[j] {
-                    let cell = &mut self.table[slot(p)];
+                    #[cfg(actor_prehashed)]
+                    let at = slots[j] as usize;
+                    #[cfg(not(actor_prehashed))]
+                    let at = slot(p);
+                    let cell = &mut self.table[at];
                     if *cell != 0 {
                         let at = self.address[*cell as usize - 1] as usize;
                         if body[at..at + 64] == *p {
