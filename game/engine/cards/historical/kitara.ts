@@ -1,3 +1,4 @@
+import { boardCosts } from '../../actionTerms.ts'
 import { cardTypeLabels, chooseCardType } from '../shared/typeChoices.ts'
 import { preventsDamageCost } from '../../requirements.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
@@ -441,14 +442,14 @@ export const kitara: Record<string, Definition> = {
     when: { success: g => g.run?.server === 'rd' },
     on: { success: power },
     abilities: click(
-      { effect: msg('Gain {0} clicks', 2), cost: counter(3, 'power') },
+      { effect: msg('Gain {0} clicks', 2), ...boardCosts.counter(3, 'power') },
       undefined,
       function* (g, p) {
         addCounters(g, p, 'power', -3)
         g.changeClicks(R, 2, p)
       },
       (g, p) => needUnused(g, p) ?? needCounter(p, 'power', 3),
-      { markUsed: true, additionalCost: true },
+      { markUsed: true },
     ),
   },
   gene_splicer: { advanceable: true, access: (g, p) => g.damage(adv(p), 'net', p), abilities: scoreAs(1, 3, 1) },

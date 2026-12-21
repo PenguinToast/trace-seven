@@ -1,6 +1,6 @@
 import { type CardContext, type Definition, type Game, type Piece, type Flow, duringRun } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { preventDamage } from '../../actionTerms.ts'
+import { boardCosts, describe, preventDamage } from '../../actionTerms.ts'
 import { needUnused, needEncounter } from '../../activated.ts'
 import { cardName, joinMessages, labeled, msg, opaque, serverName } from '../../messages.ts'
 import { suggestAmount } from '../shared/amountSuggestions.ts'
@@ -557,7 +557,7 @@ export const redRunner: Record<string, Definition> = {
     ),
   },
   counter_surveillance: {
-    abilities: click({ cost: trash, effect: msg('Make a run') }, undefined, (g, p) =>
+    abilities: click({ ...boardCosts.trash, effect: msg('Make a run') }, msg('Run'), (g, p) =>
       counter.resolve({ g, p }, g.trashAsCost(p)),
     ),
     persistent: { on: ['replaceBreach'] },
@@ -606,7 +606,7 @@ export const redRunner: Record<string, Definition> = {
   rubicon_switch: {
     tracksRezTurn: true,
     abilities: click(
-      msg('Derez'),
+      describe(msg('Derez'), { effect: msg('Derez'), ...boardCosts.rez }),
       undefined,
       (g, p) => flip({ g, p }),
       (g, p) => needUnused(g, p) ?? (!candidates(g, p).length ? missing : undefined),
@@ -620,8 +620,8 @@ export const redRunner: Record<string, Definition> = {
   },
   rosetta_2_0: {
     abilities: click(
-      msg('Install a program'),
-      undefined,
+      describe(msg('Install a program'), { effect: msg('Install a program'), ...boardCosts.removeProgram }),
+      msg('Install'),
       (g, p) => swap({ g, p }),
       g => (programs(g).length ? undefined : missing),
     ),

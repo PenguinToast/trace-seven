@@ -1,7 +1,7 @@
 import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { encounterInstruction } from '../shared/zato.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
-import { preventDamage } from '../../actionTerms.ts'
+import { boardCosts, preventDamage } from '../../actionTerms.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
@@ -191,13 +191,12 @@ export const hardwareCards: Record<string, Definition> = {
     ai: { rdTop: 'order', clickBreach: 'rd' },
     install: place(2),
     abilities: click(
-      { effect: msg('Breach R&D'), cost: depletePower.cost, detail: msg('Trashed after the last power counter') },
+      { effect: msg('Breach R&D'), ...boardCosts.counter(depletePower.amount, 'power'), detail: msg('Trashed after the last power counter') },
       msg('Breach R&D'),
       function* (g, p) {
         return yield* cataloguerRule.resolve({ ability: 'breach', g }, depletePower.pay(g, p, 'breachRD'))
       },
       (g, p) => g.flags['success:rd'] ? depletePower.need(p) : msg('Requires a successful run on R&D this turn.'),
-      { additionalCost: true },
     ),
     when: { replaceBreach: (g, p) => at('rd')(g) && !g.run!.flags.noBreach && !depletePower.need(p) },
     on: {

@@ -72,7 +72,7 @@ export const upgradeCards: Record<string, Definition> = {
     runCost: (g, p, id) => coldSite.credits * runTax(g, p, id),
     runClicks: (g, p, id) => coldSite.clicks * runTax(g, p, id),
     ...onStart(loaded(0, 'power')),
-    abilities: click({ effect: msg('Add 1 power counter'), cue: 'charge' }, msg('+1 power'), earned),
+    abilities: click({ effect: msg('Add 1 power counter'), cue: 'charge', stores: 'power' }, msg('+1 power'), earned),
   },
   letheia_nisei: {
     couldReact: { approachServer: attacks },

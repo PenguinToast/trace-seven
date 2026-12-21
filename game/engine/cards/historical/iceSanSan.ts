@@ -1,3 +1,4 @@
+import { buyPower } from '../shared/counterExchanges.ts'
 import { baseDesign } from '../../../reboot.ts'
 import { activated, needCards } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
@@ -168,9 +169,9 @@ const types = ['barrier', 'code gate', 'sentry'] as const
 const chooseIce = ask({ card: 'chameleon', choose: 'ice-type' },
   ({ g, p }: CardContext) => g.choose('runner', msg('Choose ice subtypes'), types.map(t => ({ value: t, mode: t, ...labeled(msg(t)) })), p),
   function*({ p }, i): Flow { p.marks.iceType = i })
-const power = termsOffer({ effect: msg('Add 1 power counter'), cost: msg('{0}₡', 2) })
+const studyCost = 2
 const study = cardRule('study_guide', function*({ g, p }: CardContext): Flow { addCounters(g, p, 'power') },
-  (child, { p }) => child.pays('runner', p, 2, 'ability'))
+  (child, { p }) => child.pays('runner', p, studyCost, 'ability'))
 const grip = msg('Trash a card from the grip')
 const faust = cardRule('faust', function*({ g, p, boost }: CardContext & { boost: boolean }): Flow {
   if (boost) g.boost(p, 2)
@@ -204,9 +205,7 @@ export const breakersSanSan: Record<string, Definition> = {
   spike: disposable('barrier'), shiv: disposable('sentry'), crowbar: disposable('code gate'),
   study_guide: {
     ...breaker('code gate', 1, 1, 0, 0), strength: (_g, p) => p.counters.power || 0,
-    abilities: activated({ terms: power.terms, need: (g, p) => needPayment(g, 'runner', 2, 'ability', p) }, (g, p) => [
-      { kind: 'ability', ...power, creditCost: 2, exec: () => study.resolve({ g, p }, g.fund('runner', 2, { purpose: 'ability', target: p })) }
-    ])
+    ...buyPower(studyCost, (state, payment) => study.resolve(state, payment)),
   },
   faust: faustBreaker(1),
   chameleon: {

@@ -13,7 +13,25 @@ export type AbilityLabel = OfferLabel | ReturnType<typeof previewTerms> | Return
 const termsOf = (offer: ReturnType<typeof abilityOffer>) => offer.terms ?? { effect: offer.labelMessage }
 
 export function abilityDisplay(label: AbilityLabel, clicks: number, payment?: Message) {
-  const read = (display: OfferLabel) => abilityOffer(display, clicks, payment)
+  return display(label, clicks, raw => abilityOffer(raw, clicks, payment))
+}
+
+// Inspect the actual public or private quote before it is combined with
+// the click payment. Evaluate it only once, just like an ordinary offer.
+export function clickDisplay(label: AbilityLabel, additionalCost?: boolean) {
+  return display(label, 1, raw => {
+    const terms = 'terms' in raw ? raw.terms : 'effect' in raw ? raw : undefined
+    const offer = abilityOffer(raw, 1)
+    // A separate, unquoted cost invalidates even a partial board price.
+    if (additionalCost && offer.terms?.boardPrice) delete offer.terms.boardPrice
+    return {
+      ...offer,
+      ...(!additionalCost && !terms?.cost && !terms?.boardPrice && { singleClick: true as const }),
+    }
+  })
+}
+
+function display<T extends ReturnType<typeof abilityOffer>>(label: AbilityLabel, clicks: number, read: (raw: OfferLabel) => T) {
   const fixed = (printed: OfferLabel) => {
     const offer = read(printed)
     const terms = termsOf(offer)

@@ -32,9 +32,9 @@ import { useTableMotion } from './motion.tsx'
 import type { GameTipId } from '../../gameTips.ts'
 import { useBoardGestureTips } from './useBoardGestureTips.ts'
 import { optionalProgramReview } from './installIntent.ts'
-import { canBuffer, nextRepeat, repeatLimit } from './repeatAction.ts'
+import { canBuffer, canInspectAfter, nextInspection, nextRepeat, repeatLimit } from './repeatAction.ts'
 
-type Pending = { decision: string; repeat?: { from: Snapshot; action: Action }; accepted?: boolean }
+type Pending = { decision: string; play?: { from: Snapshot; action: Action; repeat: boolean }; accepted?: boolean }
 
 // Only the starting-position editor supplies write bindings. Preview and
 // recording use the usual seat projection and inspection/choice controls.
@@ -162,17 +162,21 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const preview = useActionPreview(menu, drag)
   const picks = useMemo(() => instruction ? undefined : cardChoices(v, actions), [v, actions, instruction])
   const buffer = live && !waiting && !editor && !planning && !snap.rewind
-  const repeat = buffer && pending?.repeat
+  const play = buffer && pending?.play
   const sameDecision = pending?.decision === decisionId
   // Keep the matching offer after the receipt too. A double click can
   // arrive on either side of a board update and must obey the same guard.
   const repeatOffer = useMemo(() => {
-    if (!repeat) return
-    if (sameDecision) return v === repeat.from.view ? repeat.action : undefined
-    return nextRepeat(repeat.from, repeat.action, snap)
-  }, [repeat, sameDecision, v, snap])
+    if (!play || !play.repeat) return
+    if (sameDecision) return v === play.from.view ? play.action : undefined
+    return nextRepeat(play.from, play.action, snap)
+  }, [play, sameDecision, v, snap])
+  const followed = useMemo(() => play && !sameDecision
+    ? nextInspection(play.from, play.action, snap) : undefined, [play, sameDecision, snap])
+  const followedCard = play && sameDecision && v === play.from.view && canInspectAfter(v, play.action)
+    ? play.action.card : followed?.uid
   const busy = sameDecision || (!!repeatOffer && (!pending?.accepted || queued.current > 0))
-  if (pending && (pending.repeat ? !repeatOffer : !sameDecision)) setPending(undefined)
+  if (pending && (pending.play ? !repeatOffer && !followedCard : !sameDecision)) setPending(undefined)
   // An install picker can request review for just this decision.
   const [editDecision, setEditDecision] = useState<string>()
   const editInstall = editDecision === decisionId
@@ -300,8 +304,10 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     // A queued press already has origins from the new board's layout effect.
     if (!planning && remaining === undefined) motion.rememberPlay(a, plan, drop)
     const request: Pending = { decision: decisionId }
-    if (buffer && a && canBuffer(v, a) && !Object.keys(plan).length)
-      request.repeat = { from: snap, action: a }
+    if (buffer && a && !Object.keys(plan).length) {
+      const repeat = canBuffer(v, a)
+      if (repeat || canInspectAfter(v, a)) request.play = { from: snap, action: a, repeat }
+    }
     queued.current = remaining ?? 0
     setPending(request)
     // Hold the selected destination layout until its replacement arrives.
@@ -310,7 +316,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     inspect(undefined)
     if (popup !== 'timing' || editor && puzzle?.position.side !== v.side) open('')
     const finish = (revision?: unknown) => setPending(current => current !== request ? current :
-      request.repeat && revision === b.revision + 1 ? { ...request, accepted: true } : undefined)
+      request.play && revision === b.revision + 1 ? { ...request, accepted: true } : undefined)
     command(key, plan).then(finish, error => { finish(); throw error })
   }
   // The board and our command receipt arrive separately. Never send ahead
@@ -426,6 +432,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     // or another tab can end play while a live match dialog is open.
     if (v.winner && (popup === 'timing' || popup === 'exit')) open('')
     cancel()
+    if (followed && followed.uid === selected?.uid) setSelected(followed)
     inspect(undefined)
   }
   const motion = useTableMotion(snap, review, stackCopies, groupRig, rigOrder)
@@ -640,7 +647,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
       preparedCard, nextAction, planning, turnPasses: live ? view.turnPasses : undefined,
       togglePlan: quoted ? panel.togglePlan : undefined,
       v, actions, responses, menu, installed, chosen, reading, links, lockdown, current, quick, stackCopies, groupRig, rigOrder, preview, timeline: motion.timeline, cardBacks,
-      discard, selection, handChoice, decisionId, repeatOffer, disabled: pendingRequest(!!(busy || waiting || snap.rewind)), drag, breaks, fullGrip,
+      discard, selection, handChoice, decisionId, repeatOffer, followedCard, disabled: pendingRequest(!!(busy || waiting || snap.rewind)), drag, breaks, fullGrip,
       guide, taught, guidedPile: zone ? undefined : guidedPile, control, runKey, siteRow,
       choosingArchives: zone?.discard === 'corp' && menu.piles.corp.size > 0,
       payCards, paymentDraft, editInstall, inspect, open, setDrag,

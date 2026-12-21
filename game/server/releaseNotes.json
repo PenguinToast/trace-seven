@@ -1968,5 +1968,14 @@
     "changes": [
       "When a match or puzzle attempt ends, you now have up to 30 minutes to rewind and resume play. In multiplayer, both players must agree before time runs out. Other rewind limits and replay expiry dates stay the same."
     ]
+  },
+  {
+    "id": "repeat-card-abilities",
+    "title": "Repeat card abilities",
+    "changes": [
+      "When you use an ability from Inspect or the card menu, the same card stays open so you can use it again.",
+      "With one-click plays on, tap a program to spend a virus counter for a credit or buy a power counter when that’s its only available ability.",
+      "With one-click plays on, the board shows the cost of more card abilities. One tap can pay that cost, even if it means trashing the card or forfeiting an agenda."
+    ]
   }
 ]

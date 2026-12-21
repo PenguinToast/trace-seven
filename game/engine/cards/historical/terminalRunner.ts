@@ -1,6 +1,6 @@
 import { type CardContext, type Definition, type Game, type Piece, type Flow, duringRun } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { preventDamage } from '../../actionTerms.ts'
+import { boardCosts, preventDamage } from '../../actionTerms.ts'
 import { activated, needUnused } from '../../activated.ts'
 import { cardName, joinMessages, msg } from '../../messages.ts'
 import { needPayment } from '../../requirements.ts'
@@ -409,8 +409,8 @@ export const terminalRunner: Record<string, Definition> = {
   },
   the_shadow_net: {
     abilities: click(
-      { cost: msg('Forfeit an agenda'), effect: msg('Play an event') },
-      undefined,
+      { ...boardCosts.forfeit, effect: msg('Play an event') },
+      msg('Play'),
       (g, p) => sacrifice({ g, p }),
       g => (g.runner.scored.length && events(g).length ? undefined : msg('No eligible cards')),
     ),

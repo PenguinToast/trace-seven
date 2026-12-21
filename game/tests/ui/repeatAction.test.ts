@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Snapshot } from '../../protocol.ts'
-import { canBuffer, nextRepeat, repeatLimit, retargeted, spillsIntoAction } from '../../ui/table/repeatAction.ts'
+import { canBuffer, nextInspection, nextRepeat, repeatLimit, retargeted, spillsIntoAction } from '../../ui/table/repeatAction.ts'
 import { agenda, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 import { Match } from '../../engine.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
@@ -32,6 +32,13 @@ test('rapid payouts follow the same copy through changed move keys and stop when
     assert.ok(!canBuffer(view, view.actions.find(a => a.kind === kind)!))
   g.apply('corp', payout.key)
   const second = snap(2)
+  assert.equal(nextInspection(first, payout, second)?.counters?.credit, 3)
+  for (const changed of [
+    { ...second, step: first.step },
+    { ...second, brief: { ...second.brief, branch: 1 } },
+    { ...second, lastDecisionBy: 'runner' as const },
+    { ...second, view: { ...second.view, prompt: 'Choose an ability' } },
+  ]) assert.equal(nextInspection(first, payout, changed), undefined)
   const next = nextRepeat(first, payout, second)!
   assert.equal(next.card, mine.uid)
   assert.notEqual(next.key, payout.key)
@@ -45,6 +52,7 @@ test('rapid payouts follow the same copy through changed move keys and stop when
   g.apply('corp', next.key)
   const third = snap(3)
   assert.ok(third.view.actions.some(a => a.card === other.uid))
+  assert.equal(nextInspection(second, next, third), undefined) // This copy trashes itself.
   assert.equal(nextRepeat(second, next, third), undefined)
 })
 
@@ -81,6 +89,7 @@ test('paid repeats can spend counters without clicks but cannot switch to differ
   g.apply('runner', weaken.key)
   const second = snap(2)
   const next = nextRepeat(first, weaken, second)!
+  assert.equal(nextInspection(first, weaken, second)?.uid, weaken.card)
   assert.equal(repeatLimit(second.view, next), 1)
   const press = { x: 120, y: 70, at: 100, repeat: weaken }
   const follow = { x: 124, y: 72, at: 160 }
@@ -96,6 +105,7 @@ test('paid repeats can spend counters without clicks but cannot switch to differ
   assert.equal(retargeted({ decision: '1' }, click, next), true)
   assert.equal(retargeted(down, { ...down, key: 'continue' }), true)
   second.view.run!.ice = 'other'
+  assert.equal(nextInspection(first, weaken, second), undefined)
   assert.equal(nextRepeat(first, weaken, second), undefined)
 })
 

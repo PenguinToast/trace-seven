@@ -1,5 +1,5 @@
-import { clicks } from './logMessages.ts'
-import type { DamageType } from '../types.ts'
+import { clicks, counter } from './logMessages.ts'
+import type { CounterCost, DamageType } from '../types.ts'
 import { creditMessage, joinMessages, labeled, msg, named, opaque, type Message } from './messages.ts'
 
 // A bit in the mask places that instruction in A. Keep printed order in both groups.
@@ -10,14 +10,29 @@ export function splitGroups(effects: Message[], mask: number) {
   ], ' — '))
 }
 
+// The complete, public payment for a deliberate tap on an installed card.
+// Payment eligibility and execution still belong to its printed rule.
+export type BoardPrice = {
+  clicks?: number
+  credits?: number | 'X'
+  counter?: CounterCost
+  trash?: true
+  remove?: 'self' | 'program'
+  forfeit?: true
+  grip?: number
+}
+
 // Only information visible before accepting the offer belongs here. The
 // canonical label and private choice value remain independent of these terms.
 export type ActionTerms = {
   effect: Message
   cost?: Message
+  boardPrice?: BoardPrice
   detail?: Message
   cue?: 'credits' | 'return' | 'tag' | 'draw' | 'charge' | 'trash' | 'remove' | 'run' | 'host' | 'install' | 'weaken' | 'move'
   creditGain?: true
+  // A counter this ability adds to its own source, even on the first use.
+  stores?: import('../cardCounters.ts').CardCounter
   // Some printed options avoid the whole hit before the damage window opens.
   prevention?: { amount: number; avoids?: DamageType; gain?: Message }
 }
@@ -31,6 +46,25 @@ export function preventDamage(amount: number,
 }
 
 export const combinedCost = (first: Message, second: Message) => named('{first} + {second}', { first, second })
+
+// Produce both payment representations from the same numbers. Extra costs
+// without a complete board price keep the ability in the review panel.
+const priced = (cost: Message, boardPrice: Omit<BoardPrice, 'clicks'>) => ({ cost, boardPrice })
+const trash = msg('Trash this card')
+export const boardCosts = {
+  trash: priced(trash, { trash: true }),
+  removeSelf: priced(msg('Remove from game'), { remove: 'self' }),
+  removeProgram: priced(msg('Remove an installed program from the game'), { remove: 'program' }),
+  forfeit: priced(msg('Forfeit an agenda'), { forfeit: true }),
+  rez: priced(msg('Pay the ice’s printed rez cost'), { credits: 'X' }),
+  credits: (credits: number) => priced(msg('{0}₡', credits), { credits }),
+  counter: (count: number, type: CounterCost['type']) => priced(counter(count, type), { counter: { count, type } }),
+  trashAndCredits: (credits: number) => priced(combinedCost(msg('Pay {0}₡', credits), trash), { trash: true, credits }),
+  trashAndCounter: (count: number, type: CounterCost['type']) =>
+    priced(joinMessages([trash, counter(count, type)]), { trash: true, counter: { count, type } }),
+  trashAndGrip: priced(joinMessages([trash, msg('Trash a card from the grip')]), { trash: true, grip: 1 }),
+}
+
 export const clickAmount = (n: number) => msg('{0}[click]', n)
 export const additionalCost = (amount: Message) => msg('Additional cost · {0}', amount)
 export const signedCost = (label: Message, amount: Message, sign: string) => joinMessages([label, amount], ' ' + sign)
@@ -40,6 +74,7 @@ export function paymentAmount(clicks: number, credits = 0) {
   return credits ? combinedCost(clickAmount(clicks), money) : clickAmount(clicks)
 }
 export const gainCredits = (amount: number): ActionTerms => ({ effect: msg('Gain {0}₡', amount), creditGain: true })
+export const trashOneBadge = (pile: Message) => joinMessages([pile, msg('{0}', opaque('−1'))], ' ')
 
 export const basicSources = {
   credit: 'Gain credit', 'remove-tag': 'Remove tag', advance: 'Advance', 'trash-resource': 'Trash resource', run: 'Run',
@@ -101,7 +136,11 @@ export type OfferLabel = Message | AbilityTerms | ReturnType<typeof describe>
 
 // Builders pass the costs they charge. A card supplies only its additional costs.
 function withPayment(terms: AbilityTerms, clicks: number, payment?: Message): ActionTerms {
-  const { regainClicks, ...result } = terms
+  const { regainClicks, boardPrice, ...rest } = terms
+  const result: ActionTerms = rest
+  // An extra unquoted payment or a refund invalidates a board shortcut.
+  if (boardPrice && terms.cost && !payment && !regainClicks)
+    result.boardPrice = clicks ? { ...boardPrice, clicks } : boardPrice
   if (payment) result.cost = result.cost ? combinedCost(payment, result.cost) : payment
   if (clicks) {
     const spend = msg(regainClicks ? 'Spend and regain {0}' : 'Spend {0}', clickAmount(clicks))

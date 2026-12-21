@@ -1,9 +1,8 @@
 import { type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { preventDamage } from '../../actionTerms.ts'
+import { boardCosts, preventDamage, trashOneBadge } from '../../actionTerms.ts'
 import { activated, needCounter } from '../../activated.ts'
 import { cardName, joinMessages, labeled, msg, opaque } from '../../messages.ts'
-import { counter } from '../../logMessages.ts'
 import { pointValue } from '../../playerStats.ts'
 import { unusedMemory } from '../../memory.ts'
 import { addCounters } from '../shared/counters.ts'
@@ -129,7 +128,7 @@ export const orderRunner: Record<string, Definition> = {
   spooned: cutlery('spooned', 'code gate'),
   gravedigger: {
     when: { trash: (_g, _p, t) => t?.owner === C && !!t.marks.fromInstalled }, on: { trash: place(1, 'virus') },
-    abilities: click({ effect: msg('Trash the top card of R&D'), cost: counter(1, 'virus') }, undefined,
+    abilities: click({ effect: msg('Trash the top card of R&D'), ...boardCosts.counter(1, 'virus') }, trashOneBadge(msg('R&D')),
       (g, p) => useVirus(g, p, 1), (g, p) => needVirus(g, p)),
     spentVirus: g => g.trashMany(g.corp.deck.slice(0, 1), C),
   },

@@ -37,7 +37,7 @@ export function suppressionNote(suppressed: NonNullable<Face['suppressed']>, lan
 // face.advancement is an agenda's requirement, never its current counter count.
 export function cardStats(
   face: Face,
-  opts: { strength?: boolean; unrezzed?: boolean; hosted?: boolean; language?: Language } = {},
+  opts: { strength?: boolean; unrezzed?: boolean; hosted?: boolean; inspected?: { stores?: CardCounter }; language?: Language } = {},
 ): CardStat[] {
   const stats: CardStat[] = []
   const seen = seenStatus(face, opts.language)
@@ -66,12 +66,14 @@ export function cardStats(
     ) })
   else if (!seen && opts.unrezzed && !face.rezzed)
     stats.push({ kind: 'unrezzed', count: undefined, description: render(msg('Unrezzed')) })
-  const counters = face.counters
+  const counters: Face['counters'] = face.counters ?? (opts.inspected?.stores ? {} : undefined)
   if (counters) {
     for (const kind of cardCounterKinds) {
-      // A spent attachment is still installed. Keep its zero visible
-      // beside another copy that can still break a subroutine.
-      const showZero = kind === 'virus' && counters.virus === 0 && face.hostedState === 'installed' && opts.hosted
+      // Show the balance before the first deposit and after the last
+      // payment without moving the controls. On the board, an installed
+      // attachment needs a zero beside copies that can still break.
+      const showZero = opts.inspected?.stores === kind || (counters[kind] === 0 &&
+        (!!opts.inspected || (kind === 'virus' && face.hostedState === 'installed' && opts.hosted)))
       add(kind, counterOn(face, kind), counterNames[kind], showZero)
     }
     for (const kind of Object.keys(counters).sort()) {

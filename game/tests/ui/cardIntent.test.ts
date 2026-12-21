@@ -7,6 +7,8 @@ import type { Action, BreakQuote } from '../../types.ts'
 
 import type { Slot } from '../../puzzles/types.ts'
 import { board } from '../../ui/table/board.ts'
+import { canBuffer } from '../../ui/table/repeatAction.ts'
+import { reopen } from '../engine/restore.ts'
 import { cardIntent } from '../../ui/table/cardIntent.ts'
 import { add, agenda, fixture, install, live, scored, start, step } from '../rulings/corpRulingsHelpers.ts'
 import { deal, run, until } from '../matches/resourceBoard.ts'
@@ -156,7 +158,9 @@ test('Leech spends exactly one virus on the encountered ice and keeps review ava
     const alternate = { ...v, actions: [...v.actions, { ...plays[0], key: 'another', secondary: true }] }
     assert.equal(cardIntent(alternate, face, plays, { quick: true })!.action, undefined)
     const smc = v.rig.find(f => f.uid === code.uid)!
-    assert.equal(cardIntent(v, smc, menu.plays.get(code.uid)!, { quick: true })!.action, undefined)
+    const search = cardIntent(v, smc, menu.plays.get(code.uid)!, { quick: true })!
+    assert(search.action && !canBuffer(v, search.action))
+    assert.deepEqual(search.boardPrice, { trash: true, credits: 2 })
     g.apply('runner', quick.action!.key)
     assert.equal(leech.counters.virus, left)
     assert.equal(g.strength(ice), 3 + left)
@@ -181,4 +185,67 @@ test('Revolver offers counters directly but never defaults to trash after the la
   const empty = intent()
   assert.equal(empty.action, undefined)
   assert.equal(empty.trash, true)
+})
+
+test('A Corp asset can gain or store credits directly when only a click is due', () => {
+  for (const [id, stored] of [['capital_investors', 0], ['marked_accounts', 3], ['reboot_marked_accounts', 4]] as const) {
+    const g = fixture()
+    const p = live(g, id)
+    start(g)
+    const v = g.project('corp'), menu = board(v, v.actions)
+    const plays = menu.plays.get(p.uid)!
+    const intent = cardIntent(v, menu.cards.get(plays[0])!, plays, { quick: true })!
+    assert.ok(intent.action?.singleClick, id)
+    g.apply('corp', intent.action.key)
+    assert.equal(g.corp.clicks, v.corp.clicks - 1)
+    assert.equal(g.corp.credits, v.corp.credits + (stored ? 0 : 2))
+    assert.equal(p.counters.credit ?? 0, stored)
+  }
+})
+
+test('Only fully priced compound abilities can shortcut a deliberate tap, never a queued repeat', () => {
+  for (const [id, price] of [
+    ['magnum_opus', 'simple'], ['zona_sul_shipping', 'simple'],
+    ['technical_writer', { clicks: 1, trash: true }], ['gorman_drip_v1', { clicks: 1, trash: true }],
+    ['hemorrhage', { clicks: 1, counter: { type: 'virus', count: 2 } }],
+    ['self_modifying_code', { credits: 2, trash: true }],
+    ['reclaim', { clicks: 1, trash: true, grip: 1 }],
+    ['kati_jones', 'review'], ['zer0', 'review'],
+  ] as const) {
+    const g = fixture()
+    g.active = 'runner'
+    const p = install(g, id)
+    if (['technical_writer', 'zona_sul_shipping', 'kati_jones'].includes(id)) p.counters.credit = 3
+    if (['gorman_drip_v1', 'hemorrhage'].includes(id)) p.counters.virus = 3
+    start(g)
+    const v = g.project('runner'), menu = board(v, v.actions)
+    const plays = menu.plays.get(p.uid)!
+    assert.equal(plays.length, id === 'kati_jones' ? 2 : 1, id)
+    const intent = cardIntent(v, menu.cards.get(plays[0])!, plays, { quick: true })!
+    assert.equal(plays.some(a => a.singleClick), price === 'simple', id)
+    assert.equal(canBuffer(v, plays[0]), price === 'simple', id)
+    assert.equal(intent.action, price === 'review' ? undefined : plays[0], id)
+    if (typeof price === 'object') assert.deepEqual(intent.boardPrice, price, id)
+    if (id === 'technical_writer') {
+      const match = reopen(g)
+      assert.deepEqual(match.project('runner').actions.find(a => a.key === plays[0].key), plays[0])
+      match.apply('runner', plays[0].key)
+      assert.equal(match.runner.clicks, v.runner.clicks - 1)
+      assert.equal(match.runner.credits, v.runner.credits + 3)
+      assert(match.runner.discard.some(t => t.uid === p.uid))
+    }
+  }
+})
+
+test('A compound counter price cannot authorize a shortcut when another card can pay', () => {
+  const g = fixture()
+  g.active = 'runner'
+  const p = install(g, 'hemorrhage')
+  p.counters.virus = 2
+  install(g, 'hivemind').counters.virus = 1
+  start(g)
+  const v = g.project('runner'), menu = board(v, v.actions)
+  const [play] = menu.plays.get(p.uid)!
+  assert(play.terms?.boardPrice && !play.quickAbility)
+  assert(!cardIntent(v, menu.cards.get(play)!, [play], { quick: true })!.action)
 })

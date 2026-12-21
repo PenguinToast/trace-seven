@@ -1,6 +1,7 @@
 import { sameJSON } from '../../engine/playbackDelta.ts'
+import { findCardCopy } from '../../decisionLabels.ts'
 import type { Snapshot } from '../../protocol.ts'
-import type { Action, View } from '../../types.ts'
+import type { Action, Face, View } from '../../types.ts'
 import { corpShortcut } from './board.ts'
 import { quickAbility } from './cardIntent.ts'
 
@@ -62,7 +63,7 @@ export function repeatLimit(v: View, a: Action) {
   if (cost) return Math.floor(v[v.side].clicks / cost)
   const spend = a.quickAbility?.spend
   if (spend) {
-    const balance = v.rig.find(f => f.uid === a.card)?.counters?.[spend.type]
+    const balance = a.card ? activeCopy(v, a.card)?.counters?.[spend.type] : undefined
     if (balance !== undefined) return Math.floor(balance / spend.count)
   }
   // Paid abilities can use several credit sources. Bound the burst and
@@ -70,16 +71,51 @@ export function repeatLimit(v: View, a: Action) {
   return 8
 }
 
-export function nextRepeat(from: Snapshot, action: Action, to: Snapshot) {
+function sameWindow(from: Snapshot, to: Snapshot) {
   const { view: v, brief: b } = to
   const old = from.view
-  if (!to.undo || to.rewind || b.id !== from.brief.id || b.branch !== from.brief.branch ||
-      b.revision !== from.brief.revision + 1 || to.step !== b.revision || to.lastDecisionBy !== v.side ||
-      v.side !== old.side || v.turn !== old.turn || v.active !== old.active ||
-      v.phase !== old.phase || v.window !== old.window || v.focus?.uid !== old.focus?.uid ||
-      v.run?.server !== old.run?.server || v.run?.ice !== old.run?.ice || v.run?.position !== old.run?.position ||
-      v[v.side].clicks !== old[v.side].clicks - clicks(action))
-    return
+  return !to.rewind && !to.spectator && !v.winner && b.id === from.brief.id && b.branch === from.brief.branch &&
+    b.revision === from.brief.revision + 1 && to.step === b.revision && to.lastDecisionBy === v.side &&
+    v.decision === v.side && v.side === old.side && v.turn === old.turn && v.active === old.active &&
+    v.phase === old.phase && v.window === old.window && v.focus?.uid === old.focus?.uid &&
+    v.run?.server === old.run?.server && v.run?.ice === old.run?.ice && v.run?.position === old.run?.position
+}
+
+function activeCopy(v: View, uid: string) {
+  const find = (roots: Face[]) => {
+    for (const root of roots) {
+      const f = findCardCopy(root, uid)
+      if (f && f.hostedState !== 'held') return f
+    }
+  }
+  const player = v[v.side]
+  const own = find(v.rig) ?? find(player.scored) ?? findCardCopy(player.identity, uid)
+  if (own) return own
+  for (const server of v.servers) {
+    const face = find(server.root) ?? find(server.ice)
+    if (face) return face
+  }
+}
+
+export function canInspectAfter(v: View, a: Action) {
+  return a.kind === 'ability' && !!a.card && !a.trigger && !a.playWarning && !a.replaces?.length &&
+    !a.runTargets && !a.breakQuote && !a.gripPump && !a.serverInstall && !a.cardPick &&
+    !v.prompt && v.phase !== 'choice' && v.decision === v.side
+}
+
+// Keeping an inspector visible never authorizes a second payment. Refresh
+// even a spent card from this seat's projection so its disabled reason shows.
+export function nextInspection(from: Snapshot, a: Action, to: Snapshot) {
+  const v = to.view
+  if (!a.card || !canInspectAfter(from.view, a) || !sameWindow(from, to) ||
+      v.prompt || v.funding || v.reaction || v.earlyChoice) return
+  const face = activeCopy(v, a.card)
+  return face?.id && face.id === activeCopy(from.view, a.card)?.id ? face : undefined
+}
+
+export function nextRepeat(from: Snapshot, action: Action, to: Snapshot) {
+  const v = to.view
+  if (!to.undo || !sameWindow(from, to) || v[v.side].clicks !== from.view[v.side].clicks - clicks(action)) return
   const next = v.actions.find(a => sameOffer(action, a))
   return next && canBuffer(v, next) ? next : undefined
 }

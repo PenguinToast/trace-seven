@@ -7,7 +7,7 @@ import type { Match } from '../../match.ts'
 import { gripForInstall, def } from '../../pieces.ts'
 import { type CardContext, type Definition, type Flow, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { gainCredits } from '../../actionTerms.ts'
+import { boardCosts, gainCredits, trashOneBadge } from '../../actionTerms.ts'
 import { counter } from '../../logMessages.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
 import { catalogKey, cardName, joinMessages, labeled, msg } from '../../messages.ts'
@@ -190,7 +190,7 @@ export const spinRunner: Record<string, Definition> = {
     tracksBasicDraw: true,
     when: { basicCredit: g => g.active === C, beforeDraw: (g, _p, t) => t?.owner === C && g.flags.basicCorpDraw === g.flags['draw:corp'] },
     on: { basicCredit: place(1, 'virus'), beforeDraw: place(1, 'virus') },
-    abilities: click(publicQuote((g, p) => ({ ...gainCredits(viruses(g, p)), cost: trash })), undefined,
+    abilities: click(publicQuote((g, p) => ({ ...gainCredits(viruses(g, p)), ...boardCosts.trash })), undefined,
       (g, p) => drip.resolve({ g, p, count: viruses(g, p) }, g.trashAsCost(p))),
   },
   lockpick: breakerCredit('decoder'),
@@ -289,7 +289,7 @@ export const spinRunner: Record<string, Definition> = {
     ? undefined : joinMessages([msg('Successful run'), msg('HQ'), msg('R&D'), msg('Archives')]), play: (g, p) => quest({ g, p }) },
   hemorrhage: { ai: { virus: { onSuccess: 'any' } },
     spentVirus: (g, p) => hemorrhage({ g, p }), on: { success: place(1, 'virus') },
-    abilities: click({ effect: msg('Trash from HQ'), cost: counter(2, 'virus') }, undefined,
+    abilities: click({ effect: msg('Trash from HQ'), ...boardCosts.counter(2, 'virus') }, trashOneBadge(msg('HQ')),
       (g, p) => useVirus(g, p, 2),
       (g, p) => needVirus(g, p, 2)) },
   tallie_perrault: {

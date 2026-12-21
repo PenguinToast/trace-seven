@@ -4,7 +4,7 @@ import { needHostIce, needIce } from '../../breakRequirements.ts'
 import { activated } from '../../activated.ts'
 import { addCounters } from '../shared/counters.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
-import { gainCredits } from '../../actionTerms.ts'
+import { boardCosts, gainCredits } from '../../actionTerms.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, msg } from '../../messages.ts'
 import { counter } from '../../logMessages.ts'
@@ -95,12 +95,11 @@ export const programCards: Record<string, Definition> = {
     orderText: { turnStart: msg('Place 1 virus counter here.') },
     ...virusCard(),
     abilities: click(
-      publicQuote((g, p) => ({ ...gainCredits(fermenterPayout(g, p)), cost: trashSelf.cost })),
+      publicQuote((g, p) => ({ ...gainCredits(fermenterPayout(g, p)), ...boardCosts.trash })),
       msg('Cash out'),
       function* (g, p) {
         return yield* fermenterRule.resolve({ g, amount: fermenterPayout(g, p) }, trashSelf.pay(g, p))
       },
-      undefined, { additionalCost: true },
     ),
   },
   leech: virusWeakener(false),

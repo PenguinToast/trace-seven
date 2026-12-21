@@ -18,7 +18,7 @@ import { addedCost, collectPrice, menuPrice, publicPart, quotePrice, recordPrice
 import { additionalCost, hqRequirement, trashFromHQ, trashResourceCredits, trashResourceMessage } from './actionTerms.ts'
 import { scoreCandidate, scoreReason } from './agenda.ts'
 import { advanceCost, poolAfter } from './payments.ts'
-import { purge } from './purge.ts'
+import { purge, sharedVirusPool } from './purge.ts'
 import { canPayRun, runCostExplanation, runCosts } from './run.ts'
 import { abilityKind } from './abilityIdentity.ts'
 import { semanticId } from './choices.ts'
@@ -349,7 +349,8 @@ export function cardAbilities(g: Match, side: Side, window: CardWindow): Option[
       ? g.rig.flatMap(t => t.host === p
         ? (g.abilitiesOf(t).grantHost?.(g, p, side, phase) ?? []).map(o => grantAbility(g, t, o))
         : []) : []
-    for (const a of [...d.abilities?.(g, p, side, phase) ?? [], ...granted]) {
+    const abilities = [...d.abilities?.(g, p, side, phase) ?? [], ...granted]
+    for (const a of abilities) {
       const option = { id: p.id, card: p.uid, ...a, [sourcePiece]: p }
       if (option.breakCount && g.run?.flags.breakTax) {
         const position = breakIndex++
@@ -357,12 +358,23 @@ export function cardAbilities(g: Match, side: Side, window: CardWindow): Option[
       }
       delete option[includesBreakFees]
       if (option.playWarningMessage) warn(option, option.playWarningMessage)
-      if (d.quickAbility && d.quickAbility.mode === a.abilityMode) {
-        const { mode, badge, whenBlockedAtIce, ...quick } = d.quickAbility
-        option.quickAbility = quick
-        if (badge) {
-          option.pickVerb = english(badge)
-          option.pickVerbMessage = badge
+      // A shortcut promises a specific printed ability and local spend.
+      // A grant or a live shared virus pool needs its own payment review.
+      const price = a.terms?.boardPrice
+      const shortcut = d.quickAbility?.mode === a.abilityMode ? d.quickAbility : undefined
+      const spend = price?.counter ?? shortcut?.spend
+      if (!a[grantedAbility] && !(spend?.type === 'virus' && sharedVirusPool(g, p))) {
+        if (shortcut) {
+          const { mode, badge, whenBlockedAtIce, ...quick } = shortcut
+          option.quickAbility = quick
+          if (badge) {
+            option.pickVerb = english(badge)
+            option.pickVerbMessage = badge
+          }
+        } else if (price && a.kind === 'ability' && abilities.length === 1 && !option.playWarning &&
+            a.abilityMode === undefined && a.abilityOrder === undefined) {
+          // A complete price authorizes a deliberate tap, never a repeat.
+          option.quickAbility = {}
         }
       }
       all.push(option)

@@ -10,6 +10,7 @@ import { accessOrigin, canAdvance, canDerez, printed } from '../../pieces.ts'
 import { rezReason } from '../../rez.ts'
 import { runCosts } from '../../run.ts'
 import { ability, adv, atStart, C, install, R } from '../shared/assets.ts'
+import { gainByClick } from '../shared/gateway.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
 import { encounterRez, threatened } from '../shared/corpTiming.ts'
 import { addCounters } from '../shared/counters.ts'
@@ -139,7 +140,7 @@ export const sansanCorp: Record<string, Definition> = {
   valley_grid: { ...encounterRez('root', () => true), when: { fullBreak: (g, p) => g.run?.ice?.server === p.server },
     on: { fullBreak: function* (g) { g.flags.handSizePenalty = (g.flags.handSizePenalty || 0) + 1 } } },
   predictive_algorithm: { mod: { stealCost: () => 2 } },
-  capital_investors: { ai: { economyAction: { clicks: 1, credits: 2 } }, abilities: ability({ effect: msg('Gain {0}₡', 2) }, msg('Gain {0}₡', 2), 1, (g, p) => g.gainFrom(p, 2)) },
+  capital_investors: { ai: { economyAction: { clicks: 1, credits: 2 } }, abilities: gainByClick(2) },
   tech_startup: atStart((g, p) => startupYes({ g, p })),
   recruiting_trip: {
     variableCost: (g, p, adjustment, waiveAdditional) => {

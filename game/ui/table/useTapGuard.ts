@@ -15,7 +15,8 @@ function target(element: EventTarget, board: BoardControls) {
   const third = button.matches('.basicCell:is([data-kind=purge], [data-kind=remove-tag])')
   const active = button.matches('button:not(:disabled):not([aria-disabled=true])')
   const action = active && key ? board.v.actions.find(a => a.key === key) : undefined
-  const ability = button.matches('.abilityUse, .windowPlay, .windowTools button, .hostFan .face, .hostFan .hostAction')
+  const ability = action?.kind === 'ability' ||
+    button.matches('.abilityUse, .windowPlay, .windowTools button, .hostFan .face, .hostFan .hostAction, .cardQuickMenu .quickMove')
   const executes = active && !!(key || sub !== undefined || batch || shortcutCommand)
   const press: PressTarget = {
     decision: board.decisionId,
@@ -72,7 +73,7 @@ export function useTapGuard(board: BoardControls, drawOnly: boolean) {
     // A root card, like a hosted one, can change from Advance to Score
     // while the pointer is still down, even beyond the double-tap interval.
     const watch = t && (t.press.progress || t.ability || t.batch || t.press.sub !== undefined ||
-      t.button.matches('.panelCommand, .basicCell, .serverrow .face'))
+      t.button.matches('.panelCommand, .basicCell, .serverrow .face, .rig .face'))
     down.current = { touch, press: watch ? t.press : undefined }
   }
 

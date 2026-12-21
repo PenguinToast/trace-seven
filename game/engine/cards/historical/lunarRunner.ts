@@ -1,9 +1,9 @@
+import { boardCosts } from '../../actionTerms.ts'
 import { stackSearch } from '../shared/stackSearch.ts'
 import { isTagged } from '../../requirements.ts'
-import { needVirus, useVirus } from '../shared/viruses.ts'
+import { counterIncome } from '../shared/counterExchanges.ts'
 import { duringRun, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { gainCredits } from '../../actionTerms.ts'
 import { activated, needCounter, needEncounter, needUnused } from '../../activated.ts'
 import { cardName, labeled, msg, serverName, type Message } from '../../messages.ts'
 import { counter } from '../../logMessages.ts'
@@ -175,8 +175,7 @@ export const lunarRunner: Record<string, Definition> = {
   three_steps_ahead: { runnerPayoff: { credits: true }, ...first, play: function* (_g, p) { p.marks.untilEndOfTurn = 1 },
     on: { turnEnd: function* (g, p) { g.gain(R, 2 * (g.flags.success || 0), p) } } },
   unscheduled_maintenance: { mod: { noIceInstall: g => +(g.flags['install:ice'] > 0) } },
-  cache: { runnerPayoff: { credits: true }, install: place(3, 'virus'), abilities: paid({ ...gainCredits(1), cost: counter(1, 'virus') },
-    (g, p) => useVirus(g, p, 1), (g, p) => needVirus(g, p)), spentVirus: gain(1) },
+  cache: { runnerPayoff: { credits: true }, install: place(3, 'virus'), ...counterIncome('virus', 1) },
   net_celebrity: { recurring: 1, play: function* (g, p) { g.store(p, 1) }, creditFor: g => duringRun(g) },
   llds_energy_regulator: { protectHardwareFor: 3 },
   ghost_runner: { install: function* (g, p) { g.store(p, 3, 'install') }, creditFor: g => duringRun(g), empty: discard },
@@ -237,7 +236,7 @@ export const lunarRunner: Record<string, Definition> = {
     abilities: click(publicQuote((_g, p) => ({ effect: msg('Take {0}₡', p.counters.credit || 0), creditGain: true })), undefined,
       function* (g, p) { g.withdraw(p, p.counters.credit || 0) }) },
   cybsoft_macrodrive: { recurring: 1, creditFor: (_g, _p, purpose, t) => purpose === 'install' && t?.card.type === 'program' },
-  incubator: { ...turn(place(1, 'virus')), abilities: click({ effect: msg('Move virus counters'), cost: trash }, undefined,
+  incubator: { ...turn(place(1, 'virus')), abilities: click({ effect: msg('Move virus counters'), ...boardCosts.trash }, msg('Move'),
     (g, p) => incubator.resolve({ g, p, count: p.counters.virus || 0 }, g.trashAsCost(p))) },
   ixodidae: { corpLossReward: 1, on: { purge: discard } },
   code_siphon: { play: runAt('rd'), when: { replaceBreach: (g, p) => source(g, p) && g.run!.server === 'rd' },

@@ -1,6 +1,6 @@
 import { runIce } from '../../decisionLabels.ts'
 import { english, joinMessages, msg, named, type Message } from '../../engine/messages.ts'
-import { termsOffer } from '../../engine/actionTerms.ts'
+import { termsOffer, type BoardPrice } from '../../engine/actionTerms.ts'
 import { titleMessage } from '../cards/names.ts'
 import type { Action, BreakQuote, CounterCost, Face, View } from '../../types.ts'
 import { text } from '../symbols.ts'
@@ -33,6 +33,7 @@ type Intent = {
   partial?: boolean
   trash?: boolean
   spend?: CounterCost
+  boardPrice?: BoardPrice
   clicks?: number
 }
 
@@ -184,7 +185,10 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
   }
   if (only?.kind === 'ability') {
     const direct = !taught && !picked && quickAbility(v, only)
-    if (direct) return shortcut(only, abilityMessage(only), actionMessage(only), { spend: direct.spend, clicks: only.singleClick ? 1 : only.clickCost })
+    if (direct) return shortcut(only, abilityMessage(only), actionMessage(only), {
+      spend: direct.spend, clicks: only.singleClick ? 1 : only.clickCost,
+      ...(only.terms?.boardPrice && { boardPrice: only.terms.boardPrice }),
+    })
     // Scored abilities without counters can forfeit or return the agenda.
     if (scored && f.counters?.agenda) return shortcut(only, abilityMessage(only), actionMessage(only))
     // A lesson can hide competing abilities. Check this copy's complete

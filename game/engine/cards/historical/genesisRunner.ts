@@ -4,7 +4,7 @@ import { isTagged } from '../../requirements.ts'
 import { viruses, useVirus } from '../shared/viruses.ts'
 import { abilityMode, duringRun, historicalModes, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { preventDamage } from '../../actionTerms.ts'
+import { boardCosts, describe, preventDamage } from '../../actionTerms.ts'
 import { needEncounter, needUnused } from '../../activated.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -224,8 +224,8 @@ export const genesisRunner: Record<string, Definition> = {
       g => needEncounter(g) ?? (g.run!.ice?.rezzed && g.run!.subs.length && g.run!.subs.every(s => s.broken)
         ? undefined : msg('Break all subroutines'))),
   },
-  all_nighter: { abilities: click(msg('Trash · gain 2 clicks'), undefined,
-    (g, p) => allNight.resolve({ g, p }, g.trashAsCost(p)), undefined, { additionalCost: true }) },
+  all_nighter: { abilities: click(describe(msg('Trash · gain 2 clicks'), { effect: msg('Gain {0} clicks', 2), ...boardCosts.trash }), undefined,
+    (g, p) => allNight.resolve({ g, p }, g.trashAsCost(p))) },
   andromeda_dispossessed_ristie: { mod: { openingHand: () => 4 } },
   networking: { play: (g, p) => networking.resolve({ g, p, network: 'remove' }, g.removeTags(1, p)) },
   pheromones: {

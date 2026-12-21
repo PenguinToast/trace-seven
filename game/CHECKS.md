@@ -13,6 +13,7 @@ From the repository root, run `python3 -B game/deploy/check_release_notes.py` to
 | Change | What to run and check |
 | --- | --- |
 | Game code or translation | `npm run check` covers packaging, types, saved decisions, campaign audio, messages, card names and decision controls. Run the affected tests. |
+| Card shortcuts and repeats | Run `node --experimental-strip-types --test tests/ui/{cardIntent,counterExchanges,repeatAction}.test.ts` and `node --experimental-strip-types tests/audit/counterPayouts.mjs`. Check the board, selected card and right-click menu before and after a receipt, including the last counter on a duplicate. |
 | Run controls | Run `node --experimental-strip-types tests/audit/runProgression.mjs` for both seats in every layout and language. Also run `node --experimental-strip-types tests/audit/runSequences.mjs` for deliberate clicks and taps during encounters. |
 | Release validation | `npm run build` checks card data, media and rulings, then builds the browser files. It rejects [optional code in the opening script](COLD_LOAD.md#keep-optional-work-off-the-opening-board). Follow with `npm test` for the Node suite, including the built files and Bun servers on disposable PostgreSQL schemas. |
 | Card rule or legal choice | Follow the [card checklist](engine/cards/README.md#before-merging-a-card-change). Select the affected ruling files and [save and resume scenarios](CARD_AUDIT.md#live-match-tests). Use `npm run check:cards` or `npm run check:matches` for changes spanning those suites. Exercise acceptance, refusal, payment, hidden information and recovery for each affected branch. Inspect every change in the reviewed outcomes before regenerating evidence. |
@@ -77,6 +78,17 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
 ## Results since build 268
+
+### Card shortcuts, repeated uses and cost badges · December 21, 2026
+
+- A separate sweep checked 9,360 badge previews across the same 80 profiles and 13 languages, rotating through nine sample abilities for 1,040 board presses. The amount, cost glyphs, accessible prices and signed command all matched. After switching to compact numeric payouts, the permanent payout check also passed its new amount and glyph checks on 15 profiles in English, German and Russian. Narrow cards can shorten Install in Japanese and Russian and Derez in Italian and Russian. Inspect shows the full wording.
+- The [counter payout check](tests/audit/counterPayouts.mjs) passed on all 80 emulated Chromium and WebKit profiles in all 13 languages. On the second of two Caches, it presses the card, the inspected ability and the right-click command through exhaustion. It checks a press queued before the receipt, fresh keys, the remaining balance, the disabled reason and a fourth press at the same point. On two equally funded Gorman Drips, a quick tap redirected to the other copy after the first trashes itself cannot fire. A later deliberate tap works.
+- Native clicks, taps and keyboard input passed 42 menu checks at 1440×900 in English, 390×844 in Japanese and 568×320 in French. Opening a new prompt, changing the deciding player, skipping a revision and pressing Escape before the receipt all dismissed the menu. Repeated Corp income and Runner power purchases kept the original tap point on seven sizes in both browsers in all languages. On short landscape in Polish, a singular counter label shifted the button center about four pixels.
+- 986 focused interface, engine, ruling, match and AI tests passed. All 4,576 constructed targets passed without changing the reviewed outcomes. Coverage includes saved decisions, shared counter sources, granted abilities, newly available breaks, extra payments and multiple modes. Browser checks used emulation. No physical devices or screen readers were tested.
+
+**Performance.** Compared the Pass and Continue panel and fixed balances at `dd14555a9` with `034ad193d` on an M3 Max in Chromium 149. Across ten actions on a busy 390×844 board, both builds needed 114 layouts. Warm runs dropped no frames. Gzipped opening JavaScript and CSS grew by 1,162 bytes (0.08%). Two English cold loads per build at 4× CPU slowdown, 150 ms latency and 200 kB/s gave median playable times of 10.01 and 9.37 seconds. Heavy concurrent load and small samples limit the timing comparison.
+
+Compared the priced shortcuts with `93f619494` under the same phone conditions. Three interleaved trials per build gave median playable times of 9.22 and 9.41 seconds. Five cards decoded by 12.12 and 12.32 seconds. The new runs ranged from 8.93 to 10.40 seconds to playable. Each of four three-payout desktop trials needed 24 layouts. Both builds had four frame gaps above 16.7 ms and a worst gap of 41.7 ms. Dropped frames rose from one to two. These runs preceded the numeric caption change. The final gzipped JavaScript and CSS totalled 1,451,652 bytes, up 1,339 (0.09%) from the baseline.
 
 ### Pass, Continue and balances · December 21, 2026
 

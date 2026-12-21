@@ -2,7 +2,7 @@ import { viruses, useVirus, needVirus } from '../shared/viruses.ts'
 import { needPayment } from '../../requirements.ts'
 import { needUnused, needEncounter, needCards } from '../../activated.ts'
 import { addCounters } from '../shared/counters.ts'
-import { combinedCost } from '../../actionTerms.ts'
+import { boardCosts } from '../../actionTerms.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
 import type { CardContext, Definition, Flow, Game, Piece, Site } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -232,14 +232,14 @@ export const programCards: Record<string, Definition> = {
 
     abilities: paid(
       {
-        cost: combinedCost(msg('Pay {0}₡', stackSearchCost), trashSelf.cost),
+        ...boardCosts.trashAndCredits(stackSearchCost),
         cue: 'install', effect: installFromStack, detail: msg('Pay the program’s install cost.'),
       },
       function* (g, p) {
         return yield* selfModifyingCodeRule.resolve({ cost: 'credits', g, p }, pay(g, p, stackSearchCost))
       },
       (g, p) => needPayment(g, 'runner', stackSearchCost, 'ability', p) ?? needCards(g.runner.deck, msg('Stack')),
-      'Find program',
+      'Install',
     ),
   },
 }

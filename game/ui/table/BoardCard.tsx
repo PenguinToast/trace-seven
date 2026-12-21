@@ -125,10 +125,16 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
   // Keep the existing inspector for reads, guided steps and decisions
   // with a draft (e.g. selected subroutines) that has its own controls.
   const unavailable = useUnavailable(f)
-  const quickMenu = f.id && (plays.length || unavailable.length || menu.warnedCards.has(f.uid)) && !pay && !controls.disabled && !controls.editor &&
+  const offersMenu = f.id && (plays.length || unavailable.length || menu.warnedCards.has(f.uid)) && !pay && !controls.editor &&
     !guide && !draft && !controls.breaks.picked.length && !controls.drag
-  const visible = point && quickMenu && point.view === v && point.face === f
+  const quickMenu = offersMenu && !controls.disabled
+  // Follow the same receipts as the inspector. Replace the decision
+  // and face together so even the last spend shows the current reason.
+  const follow = point?.face.uid === f.uid && controls.followedCard === f.uid
+  const current = point?.view === v && point.face === f
+  const visible = point && (quickMenu && current || offersMenu && follow)
   if (point && !visible) setPoint(undefined)
+  else if (visible && !current) setPoint({ ...point, view: v, face: f })
   const inspectCard = (e: MouseEvent) => {
     const anchor = e.currentTarget as HTMLElement
     inspectMenu(e, () => {
@@ -206,7 +212,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
     runHint: dest?.runHint, description: dest?.description ?? attachment?.description,
     pay: pay && { amount: pay.amount, full: pay.full },
     intent: intent && { badgeMessage: intent.badgeMessage, noteMessage: intent.noteMessage, alternatives: intent.alternatives,
-      trash: intent.trash, clicks: intent.clicks, spend: intent.spend, partial: intent.partial },
+      trash: intent.trash, clicks: intent.clicks, spend: intent.spend, boardPrice: intent.boardPrice, partial: intent.partial },
     selectedCount: selectedQuote ? count : undefined,
     button: {
       ...control(dest ? undefined : direct),

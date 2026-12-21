@@ -1,3 +1,4 @@
+import { counterIncome } from '../shared/counterExchanges.ts'
 import { viruses, useVirus, needVirus } from '../shared/viruses.ts'
 import { needHostIce, needIce, needIceType, needStrength, pumpTerms } from '../../breakRequirements.ts'
 import { needThreat } from '../shared/events.ts'
@@ -24,7 +25,7 @@ import {
   customBreak,
   threat,
 } from '../shared/ice.ts'
-import { accessBonus, once, earn, hostedIce, is, money, paid, pay, program, remove, place, spendPower } from '../shared/rig.ts'
+import { accessBonus, once, earn, hostedIce, is, money, pay, program, remove, place } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 import { poolAfter } from '../../payments.ts'
 
@@ -304,20 +305,10 @@ export const programCards: Record<string, Definition> = {
     },
   },
   coalescence: {
-    quickAbility: { repeat: true, spend: { type: 'power', count: 1 }, whenBlockedAtIce: (g, p) => !needOwnTurn(g, p) },
     ai: { powerIncome },
     smartStop: runnerTiming.emergencyCredits,
-
     install: place(powerIncome.initial),
-    abilities: paid(
-      msg('Spend 1 power counter to gain 2 credits'),
-      function* (g, p) {
-        spendPower(g, p, 1, 'gainCredits')
-        g.gain('runner', powerIncome.gain)
-      },
-      (g, p) => needOwnTurn(g, p) ?? needCounter(p, 'power'),
-      'Gain 2₡',
-    ),
+    ...counterIncome('power', powerIncome.gain, needOwnTurn, msg('Spend 1 power counter to gain 2 credits')),
   },
   lobisomem: {
     pumpTarget: (g, p, ice) =>

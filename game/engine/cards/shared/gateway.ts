@@ -89,6 +89,14 @@ export const load = (n: number, action?: 'install' | 'rez' | 'click'): Effect =>
     g.store(p, n, action)
   })
 
+export const loadByClick = (n: number, detail?: Message) =>
+  click({ effect: msg('Place {0}₡', n), stores: 'credit', ...(detail && { detail }) }, undefined, load(n, 'click'))
+
+export const gainByClick = (n: number) => {
+  const income = incomeFrom(n)
+  return click(income.terms, undefined, income.apply)
+}
+
 export const opClicks = (n: number): Definition => ({
   ai: { gainClicks: n }, play: function* (g, p) { g.changeClicks(p.owner, n, p) },
 })

@@ -1,3 +1,4 @@
+import { boardCosts } from '../../actionTerms.ts'
 import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { cardTypeLabels, chooseCardType } from '../shared/typeChoices.ts'
 import { type CardContext, type Definition, type Flow, type Piece, type Game, type Effect } from '../../api.ts'
@@ -466,14 +467,13 @@ export const kitaraEffects: Record<string, Definition> = {
     when: { success: g => g.run?.server === 'archives' },
     on: { success: mayGain('virus') },
     abilities: click(
-      { effect: msg('Install'), cost: joinMessages([trash, counter(3, 'virus')]) },
+      { effect: msg('Install'), ...boardCosts.trashAndCounter(3, 'virus') },
       undefined,
       function* (g, p) {
         addCounters(g, p, 'virus', -3)
         return yield* crypt.resolve({ g, p }, g.trashCosts([p]))
       },
       (_g, p) => needCounter(p, 'virus', 3),
-      { additionalCost: true },
     ),
   },
   no_one_home: {
@@ -591,11 +591,10 @@ export const kitaraEffects: Record<string, Definition> = {
   },
   reclaim: {
     abilities: click(
-      { effect: msg('Install'), cost: joinMessages([trash, msg('Trash a card from the grip')]) },
+      { effect: msg('Install'), ...boardCosts.trashAndGrip },
       undefined,
       (g, p) => reclaimPay({ g, p }),
       g => (g.runner.hand.length ? undefined : noCard),
-      { additionalCost: true },
     ),
   },
   black_hat: {

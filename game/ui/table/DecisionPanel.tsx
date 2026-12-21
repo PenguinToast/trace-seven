@@ -81,6 +81,7 @@ import { TurnJump } from './BoardJumps.tsx'
 import { ClickReadout, DiscardShortcuts } from './SeatResources.tsx'
 import { BasicActions } from './BasicActions.tsx'
 import { basicOffers } from './basicOffers.ts'
+import { canBuffer } from './repeatAction.ts'
 import { LessonReading } from './ReadingButton.tsx'
 import { Readout } from './Readout.tsx'
 import { Icon, richText, title as printedTitle } from '../shared.tsx'
@@ -323,8 +324,13 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     !commandsShown.some(a => a.terms && printedAbility(a) && a.kind !== 'expend') &&
     !unavailable.some(a => !a.kind))
   // Keep explanations reachable outside a disabled fieldset.
-  const separate = disabled || selecting
-  const commandsDisabled = disabled || visibleLimit(selecting, 'selection')
+  // Only a card showing one executable, bufferable ability may take
+  // another press while waiting. Leave its disabled siblings in place.
+  const only = chosen && commandsShown.length === 1 ? commandsShown[0] : undefined
+  const repeatable = only?.kind === 'ability' && only.card === chosen?.uid && canBuffer(v, only) ? only : undefined
+  const acceptingRepeat = repeatable && controls.board.repeatOffer === repeatable
+  const commandsDisabled = (!acceptingRepeat && disabled) || visibleLimit(selecting, 'selection')
+  const separate = !!commandsDisabled
   const inline = advance ? commandsShown.filter(a => a !== advance) : commandsShown
   const rows = chosen && !separate ? cardRows(inline, unavailable) : effectSlots(effects, inline)
   // Each quantity has a distinct number. Only the always-visible buttons
@@ -449,7 +455,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         .filter(Boolean).join(' · ')
       // Keep this button mounted between successive paid breaks. WebKit
       // clamps the rows' scroll offset if the footer briefly disappears.
-      const key = skipBreak ? 'skip:' + face.uid : a.key
+      const key = skipBreak ? 'skip:' + face.uid : a === repeatable ? 'ability:' + face.uid : a.key
       const use = <AbilityButton key={key} controls={controls.board} face={face} name={sourceName}
         {...context} count={context ? undefined : count} copy={number} shared={!!shared && shared.uid === face.uid}
         verb={first ? richText(language.label(first)) : row ? <EffectLabel row={row}>{richText(effect)}</EffectLabel> : richText(effect)}
@@ -707,7 +713,9 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
             {access ? (
               <AccessCard key={reveal?.ordinal ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />
             ) : !cascadeFocus && !cardHeading && focusLink()}
-            {chosen && <TokenSummary face={focus} stats={cardStats(focus, { strength: true, language })} />}
+            {chosen && <TokenSummary face={focus} stats={cardStats(focus, {
+              inspected: { stores: only?.card === focus.uid ? only.terms?.stores : undefined }, strength: true, language,
+            })} />}
             {chosen && <AbilityLimitDetails face={focus} />}
             {chosen && chosen.hostedState && <small>{hostedStatus(chosen, t)} · {zoneLabel(cardLocations(v).get(chosen.uid), language)}</small>}
             {chosen && !!focus.hosted?.length && <HostButton face={focus} controls={controls.board} inline />}

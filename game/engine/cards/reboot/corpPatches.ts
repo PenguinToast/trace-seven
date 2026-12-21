@@ -11,7 +11,7 @@ import { addCounters } from '../shared/counters.ts'
 import { placeOnDeck, searchToHQ } from '../shared/deck.ts'
 import { amounts, C, R, resolveTrace } from '../shared/events.ts'
 import { agendaTarget, count, paid } from '../shared/extras.ts'
-import { load, opMoney } from '../shared/gateway.ts'
+import { loadByClick, opMoney } from '../shared/gateway.ts'
 import { end, runnerGain, tag } from '../shared/ice.ts'
 import { selectCards } from '../shared/selection.ts'
 import { agendas, cleaners, fracking, retire, coverup } from '../historical/agendas.ts'
@@ -128,7 +128,7 @@ export const corpPatches: Record<string, Definition> = {
   reboot_big_brother: { ...corp.big_brother, ai: { giveTags: { base: 4, requiresTag: true } }, play: tag(4) },
   reboot_marked_accounts: { ...corp.marked_accounts,
     ai: { startIncome: { credits: 1, stored: true } },
-    abilities: ability({ effect: msg('Place {0}₡', 4) }, msg('Place {0}₡', 4), 1, load(4, 'click')) },
+    abilities: loadByClick(4) },
   reboot_government_contracts: contracts(5),
   reboot_nbn_the_world_is_yours: { mod: { handSize: () => 3 } },
   reboot_corporate_war: { ai: { scoreBankThreshold: 5 }, score: (g, p) => g.gainFrom(p, g.corp.credits >= 5 ? 7 : -g.corp.credits) },

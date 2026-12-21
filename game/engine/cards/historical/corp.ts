@@ -27,7 +27,7 @@ import { advanceRoot, encounterRez, endRunWindow, threatened } from '../shared/c
 import { advanceable, amounts, C, defineRDOrder, ice, link, needLastSteal, needLastSuccess, needTag, R, resolveTrace } from '../shared/events.ts'
 import { advance, agendaTarget, all, count, forfeit, free, iceAt, paid } from '../shared/extras.ts'
 import { advancesToScore } from '../shared/amountSuggestions.ts'
-import { campaignText, gain, ice as defenses, load, opClicks, opMoney, take, takeByClick } from '../shared/gateway.ts'
+import { campaignText, gain, ice as defenses, load, loadByClick, opClicks, opMoney, take, takeByClick } from '../shared/gateway.ts'
 import { end, tag, swapIce } from '../shared/ice.ts'
 import { pickGroup, selectCards, shuffleIntoRD } from '../shared/selection.ts'
 
@@ -458,7 +458,7 @@ const genesis: Record<string, Definition> = {
     ambush: (g, p) => g.damage(iceAt(g, p.server).length, 'core', p),
   },
   sunset: { play: (g, p) => sunset({ g, p }) },
-  marked_accounts: { ...atStart(take(1)), abilities: ability({ effect: msg('Place {0}₡', 3) }, msg('Place {0}₡', 3), 1, load(3, 'click')) },
+  marked_accounts: { ...atStart(take(1)), abilities: loadByClick(3) },
   commercialization: { play: (g, p) => commercialization({ g, p }) },
   private_contracts: { ai: { economyAction: { clicks: 1, credits: 2, fromCounters: true } }, rez: load(14, 'rez'), abilities: takeByClick(2) },
   green_level_clearance: {

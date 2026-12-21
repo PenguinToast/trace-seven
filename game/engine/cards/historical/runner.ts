@@ -18,7 +18,7 @@ import { genesisRunner } from './genesisRunner.ts'
 import { exposeChoice } from '../shared/expose.ts'
 import { duringRun, type CardContext, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { gainCredits, preventDamage } from '../../actionTerms.ts'
+import { boardCosts, gainCredits, preventDamage } from '../../actionTerms.ts'
 import { cardName, joinMessages, labeled, msg, opaque } from '../../messages.ts'
 import { needPayment } from '../../requirements.ts'
 import { encountersThisRun } from '../../runLimits.ts'
@@ -27,7 +27,7 @@ import { canRez, rezFee } from '../../rez.ts'
 import type { Match } from '../../match.ts'
 import { addCounters } from '../shared/counters.ts'
 import { defineInstall, draw, hwProg, link, R, searchAndInstall } from '../shared/events.ts'
-import { central, click, gain, ice, load, opMoney, source, takeByClick } from '../shared/gateway.ts'
+import { central, click, gain, gainByClick, ice, load, opMoney, source, takeByClick } from '../shared/gateway.ts'
 import { derez, firstHQ, place, turn } from '../shared/rig.ts'
 import { bypass, corpLossPreview, grantAccess, replaceBreach, runAt, runEvent, runOn } from '../shared/runs.ts'
 import { suggestAmount } from '../shared/amountSuggestions.ts'
@@ -252,9 +252,9 @@ export const runner: Record<string, Definition> = {
     hosts: { installed: true, side: R, accepts: t => t.type === 'program' && !t.subtypes.includes('icebreaker') },
     programHost: (g, p, t) => t.card.type === 'program' && !g.subtype(t, 'icebreaker') &&
       g.hosted(p).reduce((n, q) => n + (q.card.memory ?? 0), t.card.memory ?? 0) <= 3,
-    abilities: click({ effect: msg('Search your stack for a {0}', msg('Virus')), cost: msg('{0}₡', 1) }, undefined,
+    abilities: click({ effect: msg('Search your stack for a {0}', msg('Virus')), ...boardCosts.credits(1) }, msg('Virus'),
       function* (g, p) { return yield* djinnRule.resolve({ g, p }, g.fund(R, 1, { purpose: 'ability', target: p })) },
-      (g, p) => needPayment(g, R, 1, 'ability', p), { additionalCost: true }),
+      (g, p) => needPayment(g, R, 1, 'ability', p)),
   },
   parasite: {
     hostIce: true, hostRezzedIce: true,
@@ -287,9 +287,9 @@ export const runner: Record<string, Definition> = {
   },
   special_order: { ai: { searchToHand: { type: 'program', subtype: 'icebreaker' } }, play: search('special_order', 'icebreaker') },
   lemuria_codecracker: {
-    abilities: click({ effect: msg('Expose'), cost: msg('{0}₡', 1) }, undefined, function* (g, p) {
+    abilities: click({ effect: msg('Expose'), ...boardCosts.credits(1) }, undefined, function* (g, p) {
       return yield* codecracker.resolve({ g, p }, g.fund(R, 1, { purpose: 'ability', target: p }))
-    }, (g, p) => needHQ(g) ?? needPayment(g, R, 1, 'ability', p), { additionalCost: true }),
+    }, (g, p) => needHQ(g) ?? needPayment(g, R, 1, 'ability', p)),
   },
   desperado: { ai: { runIncome: desperadoIncome }, mod: { mu: one }, on: { success: gain(desperadoIncome.success) } },
   sneakdoor_beta: {
@@ -299,9 +299,9 @@ export const runner: Record<string, Definition> = {
   bank_job: { runnerPayoff: { credits: true }, install: load(8, 'install'),
     when: { replaceBreach: g => !central(g.run!.server) && !g.run!.flags.noBreach },
     on: { replaceBreach: function* (g, p) { if (!g.run!.flags.noBreach) return yield* bank({ g, p }) } } },
-  data_dealer: { runnerPayoff: { credits: true }, abilities: click({ ...gainCredits(9), cost: msg('Forfeit an agenda') }, undefined,
+  data_dealer: { runnerPayoff: { credits: true }, abilities: click({ ...gainCredits(9), ...boardCosts.forfeit }, undefined,
     function* (g, p) { return yield* sell({ g, p }) },
-    g => g.runner.scored.length ? undefined : msg('Forfeit an agenda'), { additionalCost: true }) },
+    g => g.runner.scored.length ? undefined : msg('Forfeit an agenda')) },
   decoy: { when: { beforeTag: g => g.flags.incomingTags > 0 },
     on: { beforeTag: function* (g, p) { if (g.flags.incomingTags) return yield* decoy({ g, p }) } } },
   kate_mac_mccaffrey_digital_tinker: { mod: {
@@ -329,7 +329,7 @@ export const runner: Record<string, Definition> = {
     on: { beforeDamage: function* (g, p) { return yield* crashSpace({ g, p }) } },
   },
   the_toolbox: { mod: { mu: two, link: two }, recurring: 2, creditFor: breakerCredits },
-  magnum_opus: { abilities: click(gainCredits(2), undefined, gain(2)) },
+  magnum_opus: { abilities: gainByClick(2) },
   sacrificial_construct: { protectRigByTrashingSelf: true },
   aesops_pawnshop: { runnerPayoff: { credits: true }, ...turn(function* (g, p) { return yield* pawn({ g, p }) }) },
   infiltration: { runnerPayoff: { credits: true }, play: function* (g, p) { return yield* infiltrate({ g, p }) } },

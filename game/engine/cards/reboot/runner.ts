@@ -1,3 +1,4 @@
+import { boardCosts } from '../../actionTerms.ts'
 import { cards } from '../../../catalog.ts'
 import { duringRun, type CardContext, type Definition, type Game, type Piece, type Flow } from '../../api.ts'
 import { nameCard } from '../../cardPool.ts'
@@ -486,14 +487,13 @@ export const rebootRunner: Record<string, Definition> = {
           ]
         : [],
     abilities: click(
-      { effect: named('{n} agenda point', { n: 1 }), cost: msg('{0} power', 3) },
+      { effect: named('{n} agenda point', { n: 1 }), ...boardCosts.counter(3, 'power'), cost: msg('{0} power', 3) },
       undefined,
       function* (g, p) {
         addCounters(g, p, 'power', -3)
         g.addToScore(p, R, 1)
       },
       (_g, p) => needCounter(p, 'power', 3),
-      { additionalCost: true },
     ),
   },
   reboot_snikr: { runnerPayoff: { draw: true }, when: { turnEnd: g => own(g) && !!g.flags.runnerTrash }, on: { turnEnd: oneCard } },

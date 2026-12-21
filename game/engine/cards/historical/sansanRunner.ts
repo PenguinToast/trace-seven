@@ -1,3 +1,4 @@
+import { boardCosts } from '../../actionTerms.ts'
 import { waiveInstallCost } from '../../installPlan.ts'
 import { gripForInstall, canDerez } from '../../pieces.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
@@ -17,7 +18,6 @@ import {
 import { ask, cardRule } from '../../effects.ts'
 import { activated, needCounter, needEncounter } from '../../activated.ts'
 import { cardName, labeled, msg, type Message } from '../../messages.ts'
-import { counter } from '../../logMessages.ts'
 import { canRez } from '../../rez.ts'
 import { needPayment } from '../../requirements.ts'
 import type { Match } from '../../match.ts'
@@ -459,8 +459,8 @@ export const sansanRunner: Record<string, Definition> = {
     mod: { preventTagCost: (g, p) => +source(g, p) },
     install: place(4),
     abilities: click(
-      { effect: msg('Run any server'), cost: counter(1, 'power') },
-      undefined,
+      { effect: msg('Run any server'), ...boardCosts.counter(1, 'power') },
+      msg('Run'),
       function* (g, p) {
         addCounters(g, p, 'power', -1)
         p.marks.noTagsRun = 1
@@ -604,7 +604,7 @@ export const sansanRunner: Record<string, Definition> = {
   hyperdriver: turn((g, p) => hyper({ g, p })),
   trope: {
     ...turn(place(1)),
-    abilities: click({ effect: msg('Shuffle into stack'), cost: remove }, undefined, function* (g, p) {
+    abilities: click({ effect: msg('Shuffle into stack'), ...boardCosts.removeSelf }, msg('Shuffle'), function* (g, p) {
       const count = p.counters.power || 0
       g.removeFromGame(p)
       return yield* replay({ g, p, count })

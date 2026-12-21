@@ -544,7 +544,7 @@ export const breakers: Record<string, Definition> = {
   pipeline: runPump(killer(1, 1, 2)),
   crypsis: {
     ...ai(),
-    abilities: spendClick({ effect: msg('Place 1 virus counter here.') }, undefined, function* (g, p) { addCounters(g, p, 'virus') }),
+    abilities: spendClick({ effect: msg('Place 1 virus counter here.'), stores: 'virus' }, undefined, function* (g, p) { addCounters(g, p, 'virus') }),
     when: { encounterEnd: broke },
     on: { encounterEnd: function* (g, p) {
       if (!viruses(g, p)) return yield* g.trash(p)

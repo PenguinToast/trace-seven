@@ -29,6 +29,8 @@ Use [runIce](../../decisionLabels.ts) to find the active face. It can be install
 
 Keep pointer handling in [useTapGuard](useTapGuard.ts). A press can begin on one offer and end after a receipt enables another under the same finger. [Repeat handling](repeatAction.ts) checks each extra command against the next acknowledged, undoable decision, including the copy, mode and quote. Retain the current data attributes on interactive rows so the guard can identify the target. Preserve keyboard activation, inspection and deliberate taps on distinct choices.
 
+Use `nextInspection` to refresh an open inspector or card menu after an ability. Resolve the same visible copy in the new seat view, even if its last counter is gone. A new prompt, priority change or departing card ends inspection. Only `nextRepeat` can authorize a queued press. Keep its button mounted through the update and replace its action key.
+
 ### Keep layout and paint local
 
 [Hosted fan placement](fanPlacement.ts) leaves room for a turn prompt and command row when opening. An advance can add both a scoring reminder and End turn. Keep the cards under the pointer while the decision changes, even if the host moves. Refit if the current bounds no longer clear the controls, or if the player scrolls the host or resizes the board. Use the same decision bounds when placing hover previews.

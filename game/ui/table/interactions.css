@@ -225,6 +225,7 @@ button.bare.timingHelp {
   translate: -50%;
 }
 .cardChip.activation {
+  --chip-clip: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
   width: max-content;
   max-width: calc(100% + 6px);
   font-size: clamp(12px, calc(var(--h) * 0.155), 0.95rem);
@@ -253,7 +254,7 @@ html:not(:lang(en)) :is(.hand, .hostFan, .icebank, [data-root-host]) .cardChip.a
 }
 :is(.hand, .rig, .hostFan) .activation:not([data-menu]) {
   color: #061822;
-  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+  clip-path: var(--chip-clip);
   box-shadow: none;
 }
 :is(.hand, .rig, .hostFan) .activation[data-menu] {
@@ -267,6 +268,36 @@ html:not(:lang(en)) :is(.hand, .hostFan, .icebank, [data-root-host]) .cardChip.a
   --c: var(--ember);
   text-wrap: balance;
 }
+/* Move the whole price below a long effect. Only the effect may elide. */
+.cardChip[data-priced] { --clip: var(--chip-clip); }
+.cardChip.activation[data-priced], .chipPrice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 .26em;
+}
+.chipEffect {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chipPrice {
+  max-width: 100%;
+  column-gap: .16em;
+  letter-spacing: 0;
+}
+.chipPrice > span, .chipEffect[data-gain] { display: inline-flex; align-items: center; white-space: nowrap; }
+.chipEffect[data-gain] { flex-basis: 100%; justify-content: center; }
+.cardChip.activation :is(.chipPrice, .chipEffect) svg {
+  font-size: inherit;
+  flex: none;
+  width: .93em;
+  height: 1em;
+  margin: 0;
+}
+.cardChip[data-trash]:not([data-menu]) .chipPrice { color: #571b08; }
 .hostFan .cardChip.activation,
 .rig .cardChip.activation,
 .roots .cardChip.activation {

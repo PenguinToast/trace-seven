@@ -1,7 +1,7 @@
 import { creditFund, depositCredits } from '../shared/creditFunds.ts'
 import { type CardContext, type Definition, type Flow, type Game, type Piece, duringRun } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { preventDamage } from '../../actionTerms.ts'
+import { boardCosts, preventDamage } from '../../actionTerms.ts'
 import { activated, needCounter, needUnused } from '../../activated.ts'
 import { cardName, labeled, msg, serverName, joinMessages } from '../../messages.ts'
 import { def, printed } from '../../pieces.ts'
@@ -551,7 +551,7 @@ export const flashpointRunner: Record<string, Definition> = {
     runnerPayoff: { credits: true },
     ...creditFund(invest),
     abilities: click(
-      publicQuote((_g, p) => ({ effect: msg('Take {0}₡', p.counters.credit || 0), cost: trash })),
+      publicQuote((_g, p) => ({ effect: msg('Take {0}₡', p.counters.credit || 0), ...boardCosts.trash })),
       undefined,
       (g, p) => trading.resolve({ g, p, n: p.counters.credit || 0 }, g.trashAsCost(p)),
     ),
@@ -724,8 +724,8 @@ export const flashpointRunner: Record<string, Definition> = {
   tracker: {
     ...turn((g, p) => track({ g, p })),
     abilities: click(
-      { effect: msg('Make a run'), cost: msg('{0}₡', 2) },
-      undefined,
+      { effect: msg('Make a run'), ...boardCosts.credits(2) },
+      msg('Run'),
       (g, p) => trackRun.resolve({ g, p }, pay(g, p, 2)),
       (g, p) => (tracked(g, p) ? paidTwo(g, p) : msg('Choose a server')),
     ),

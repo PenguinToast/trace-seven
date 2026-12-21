@@ -210,7 +210,8 @@ test('Conduit uses its own run, while trash costs and competing abilities stay e
   const quick = (p: typeof conduit) =>
     cardIntent(v, v.rig.find(f => f.uid === p.uid)!, activations(p), { quick: true })?.action
   assert.equal(quick(conduit), run)
-  assert.equal(quick(fermenter), undefined)
+  assert.equal(quick(fermenter), activations(fermenter)[0])
+  assert.deepEqual(quick(fermenter)?.terms?.boardPrice, { clicks: 1, trash: true })
   assert.equal(activations(artist).length, 2)
   assert.equal(quick(artist), undefined)
   const competing = { ...run, key: 'alternate', secondary: true }

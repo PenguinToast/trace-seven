@@ -1,3 +1,4 @@
+import { boardCosts } from '../../actionTerms.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
 import { cardPool } from '../../cardPool.ts'
 import { registry, type CardContext, type Game, type Piece, type Definition, type Effect } from '../../api.ts'
@@ -295,14 +296,13 @@ export const reverieRunner: Record<string, Definition> = {
     when: { trash: (g, _p, t) => !!t?.marks.trashBatch && g.flags['firstEquipment:' + t.uid] === t.marks.trashBatch },
     on: { trash: mayGain('power') },
     abilities: click(
-      { effect: msg('Grip'), cost: counter(3, 'power') },
+      { effect: msg('Grip'), ...boardCosts.counter(3, 'power') },
       undefined,
       function* (g, p) {
         addCounters(g, p, 'power', -3)
         return yield* district({ g, p })
       },
       (g, p) => three(g, p) ?? (districtCards(g).length ? undefined : msg('No eligible card')),
-      { additionalCost: true },
     ),
   },
   liza_talking_thunder_prominent_legislator: {
@@ -361,14 +361,13 @@ export const reverieRunner: Record<string, Definition> = {
     when: { success: g => g.run?.server === 'rd' },
     on: { success: mayGain('power') },
     abilities: click(
-      { effect: msg('Breach R&D'), cost: counter(3, 'power') },
+      { effect: msg('Breach R&D'), ...boardCosts.counter(3, 'power') },
       undefined,
       function* (g, p) {
         addCounters(g, p, 'power', -3)
         return yield* g.breach('rd', 'off-run', true)
       },
       three,
-      { additionalCost: true },
     ),
   },
   mache: {

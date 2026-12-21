@@ -1,5 +1,5 @@
 import { english, type Message } from '../../messages.ts'
-import { abilityDisplay, type AbilityLabel } from './abilityDisplay.ts'
+import { clickDisplay, type AbilityLabel } from './abilityDisplay.ts'
 import { activated, type Requirement } from '../../activated.ts'
 import type { Definition, Effect } from '../../api.ts'
 
@@ -13,7 +13,7 @@ export function click(
     dynamic?: 'resource-action'
   } = {},
 ): NonNullable<Definition['abilities']> {
-  const display = abilityDisplay(label, 1)
+  const display = clickDisplay(label, additionalCost)
   return activated({ ...display.action, need }, (g, p, side) => {
     const offer = display.offer(g, p)
     const verb = badge ?? offer.terms?.effect ?? offer.labelMessage
@@ -21,7 +21,6 @@ export function click(
       kind: 'ability',
       ...offer,
       pickVerb: english(verb), pickVerbMessage: verb,
-      ...(!additionalCost && { singleClick: true as const }),
       ...(dynamic && { dynamic }),
       ...effect.runQuote?.(g, 1),
       exec: function* () {

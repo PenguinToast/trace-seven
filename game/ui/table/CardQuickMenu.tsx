@@ -14,6 +14,7 @@ import { actionHelp, ActionWithTip } from './ActionReason.tsx'
 import { commandLabels, type OptionText } from './commandLabels.ts'
 import { InstallReviewButton } from './InstallPick.tsx'
 import { CardOption } from './CardOption.tsx'
+import { canBuffer, canInspectAfter } from './repeatAction.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './cardQuickMenu.css'
 
@@ -79,12 +80,18 @@ export function CardQuickMenu({ controls, point, name: title, copy, inspect, clo
   useLayoutEffect(() => {
     const el = dialog.current!
     el.showModal()
-    place(el, point)
     const events = new AbortController()
     const options = { signal: events.signal }
     window.addEventListener('blur', close, options)
     window.addEventListener('resize', close, options)
     return () => { events.abort(); el.close() }
+  }, [anchor])
+  useLayoutEffect(() => {
+    const el = dialog.current!
+    place(el, point)
+    // Exhaustion can replace the focused command with an explanation.
+    // Keep arrow keys and Escape in the dialog without arming a new move.
+    if (!el.contains(document.activeElement)) el.focus()
   }, [point])
 
   return createPortal(<dialog className="cardQuickMenu" data-side={view.side} ref={dialog} aria-label={name}
@@ -101,9 +108,10 @@ export function CardQuickMenu({ controls, point, name: title, copy, inspect, clo
       inspectMenu(e, () => { if (dialog.current?.open) same ? choose(inspect) : close() })
     }}
     onKeyDown={e => {
+      if (e.repeat && e.key === 'Enter') return e.preventDefault()
       if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
       e.preventDefault()
-      const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('.quickInspect, .quickMove, .actionWithTip > button'))
+      const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>(':is(.quickInspect, .quickMove, .actionWithTip > button):enabled'))
       const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
       buttons[e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1
         : (index + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length].focus()
@@ -112,7 +120,7 @@ export function CardQuickMenu({ controls, point, name: title, copy, inspect, clo
       onClick={() => choose(inspect)}>
       <strong>{title}</strong><span><Glyph name="info" /> {t('Inspect')}</span>
     </button>
-    {plays.some(server) && <button className="quickMove" onClick={() => choose(() => controls.select(face))}>
+    {plays.some(server) && <button className="quickMove" disabled={controls.disabled} onClick={() => choose(() => controls.select(face))}>
       {install}</button>}
     {rows.map((a, i) => {
       if ('reason' in a) {
@@ -125,18 +133,23 @@ export function CardQuickMenu({ controls, point, name: title, copy, inspect, clo
       const { spoken, option, label: caption } = label(a)
       const reveals = a.kind === 'rez' && ambushAsset(face.id)
       const help = actionHelp(language, a)
+      const follow = !controls.planning && canInspectAfter(view, a)
       const button = (
-        <button className="quickMove" data-kind={a.kind} data-caution={!!option?.warning || reveals || undefined}
+        <button className="quickMove" data-action={a.key} data-kind={a.kind} data-caution={!!option?.warning || reveals || undefined}
+          disabled={controls.repeatOffer !== a && controls.disabled}
           aria-description={help?.description}
           aria-haspopup={help?.warning ? 'dialog' : undefined}
-          aria-label={reveals ? undefined : text(spoken)} onClick={() => choose(() => controls.pressed(a.key))}>
+          aria-label={reveals ? undefined : text(spoken)} onClick={() => {
+            if (!follow) close()
+            controls.pressed(a.key)
+          }}>
           <Glyph name={moveIcon(option, a.kind)} />
           {option?.warning ? <CardOption option={option} /> :
             <QuickTerms option={option ?? { verb: caption }}
               warning={reveals ? t('This ambush works while facedown. Rezzing reveals it to the Runner.') : undefined} />}
         </button>
       )
-      return <div key={a.key}>
+      return <div key={follow && canBuffer(view, a) ? 'ability:' + face.uid : a.key}>
         {help ? <ActionWithTip help={help}>{button}</ActionWithTip> : button}
         <InstallReviewButton board={controls} action={a} choose={choose} quick />
       </div>

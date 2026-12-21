@@ -59,7 +59,7 @@ export function accessBonus(g: Game, n: number, credits?: L.Message) {
       : 'Runner spends {counter} for {n} extra {server} accesses', { counter: L.counter(n, 'power'), n, server })
 }
 
-type PowerEffect = { draw: number } | { sabotage: number } | 'gainCredits' | 'removeTag' | 'breachRD' | 'access'
+type PowerEffect = { draw: number } | { sabotage: number } | { credits: number } | 'removeTag' | 'breachRD' | 'access'
 export function spendPower(g: Game, p: Piece, n: number, purpose?: PowerEffect) {
   if (!n) return
   if (needCounter(p, 'power', n)) throw Error('Insufficient hosted counters')
@@ -71,8 +71,8 @@ export function spendPower(g: Game, p: Piece, n: number, purpose?: PowerEffect) 
   const counter = L.counter(n, 'power')
   const cost = purpose === 'access' ? accessBonus(g, n)
     : purpose === 'breachRD' ? L.text('Runner spends {counter} to breach {server}', { counter, server: L.msg('R&D') })
-    : purpose === 'gainCredits' ? L.text('Runner spends {counter} to gain {credits}', { counter, credits: L.credits(2) })
     : purpose === 'removeTag' ? L.text('Runner spends {counter} to remove {tags}', { counter, tags: L.tags(1) })
+    : 'credits' in purpose ? L.text('Runner spends {counter} to gain {credits}', { counter, credits: L.credits(purpose.credits) })
     : 'sabotage' in purpose ? L.text('Runner spends {counter} to sabotage {n}', { counter, n: purpose.sabotage })
     : L.text(purpose.draw === 1 ? 'Runner spends {counter} to draw {n} card' : 'Runner spends {counter} to draw {n} cards',
       { counter, n: purpose.draw })

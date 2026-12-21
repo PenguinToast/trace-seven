@@ -1,9 +1,7 @@
-import { needPayment } from '../../requirements.ts'
-import { canPumpToBreak } from '../../breakers.ts'
-import { activated, needCounter } from '../../activated.ts'
+import { buyPower } from '../shared/counterExchanges.ts'
+import { needCounter } from '../../activated.ts'
 import { abilityLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { describe } from '../../actionTerms.ts'
 import { cardAlias, cardName, joinMessages, msg } from '../../messages.ts'
 import { abilityMode, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -41,9 +39,6 @@ const hush: Effect = function* (g, p) {
 const begemotCore = 1
 const gripCopy = (g: Game, p: Piece) => g.runner.hand.find(t => t.id === p.id)
 const hyperbaricCost = 2
-const hyperbaricOffer = describe(msg('Pay 2 credits to place 1 power counter'), {
-  effect: msg('Add 1 power counter'), cost: msg('{0}₡', hyperbaricCost), cue: 'charge',
-})
 
 export const programCards: Record<string, Definition> = {
   begemot: {
@@ -82,8 +77,6 @@ export const programCards: Record<string, Definition> = {
     ),
   },
   hyperbaric: {
-    quickAbility: { badge: joinMessages([msg('+1 power'), hyperbaricOffer.terms.cost!]),
-      repeat: true, whenBlockedAtIce: canPumpToBreak },
     smartStop: ({ game, window }) => window === 'response' && game.active === 'runner',
     pumpBenefit: (g, p, ice) => !ice,
 
@@ -92,21 +85,8 @@ export const programCards: Record<string, Definition> = {
       g.loadCounters(p, 'power', 1, 'install')
     }),
     strength: (g, p) => p.counters.power ?? 0,
-    abilities: activated({
-      kind: 'pump', terms: hyperbaricOffer.terms,
-      need: (g, p, side) => needPayment(g, side, hyperbaricCost, 'ability', p),
-    }, (g, p, side, phase) => phase === 'outside-pump' ? [] : [
-      {
-        kind: 'ability',
-        card: p.uid,
-        ...hyperbaricOffer,
-        dynamic: 'pump',
-        creditCost: hyperbaricCost,
-        exec: function* () {
-          return yield* hyperbaricRule.resolve({ g, p }, g.fund(side, hyperbaricCost, { purpose: 'ability', target: p }))
-        },
-      },
-    ]),
+    ...buyPower(hyperbaricCost, (state, payment) => hyperbaricRule.resolve(state, payment),
+      { label: msg('Pay 2 credits to place 1 power counter') }),
   },
   propeller: { ...breaker('barrier', 1, 1, 0, 0), ...tokenPump('power', 4) },
   abaasy: {

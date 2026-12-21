@@ -2,7 +2,7 @@ import { cards, historicalFormat } from '../../../catalog.ts'
 import { cardPool } from '../../cardPool.ts'
 import { type CardContext, type Definition, type Game, type Piece, duringRun, choosePrints } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { preventDamage } from '../../actionTerms.ts'
+import { boardCosts, preventDamage } from '../../actionTerms.ts'
 import { needUnused } from '../../activated.ts'
 import { cardName, msg } from '../../messages.ts'
 import { needClicks } from '../../requirements.ts'
@@ -435,7 +435,7 @@ export const destinyRunner: Record<string, Definition> = {
       },
     },
     abilities: click(
-      publicQuote((_g, p) => ({ effect: msg('Take {0}₡', p.counters.credit || 0), cost: trash, creditGain: true })),
+      publicQuote((_g, p) => ({ effect: msg('Take {0}₡', p.counters.credit || 0), ...boardCosts.trash, creditGain: true })),
       undefined,
       (g, p) => writer.resolve({ g, p, n: p.counters.credit || 0 }, g.trashAsCost(p)),
     ),

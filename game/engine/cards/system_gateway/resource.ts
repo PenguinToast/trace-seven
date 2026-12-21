@@ -5,7 +5,7 @@ import { ask } from '../../effects.ts'
 import { cardName, joinMessages, msg } from '../../messages.ts'
 import { optionalWhen, type Definition, type Game, type Site, type Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { central, click, load, ownerTurn, source, take, takeByClick } from '../shared/gateway.ts'
+import { central, click, load, loadByClick, ownerTurn, source, take, takeByClick } from '../shared/gateway.ts'
 import { runEvent } from '../shared/runs.ts'
 
 const freshCentral = (s: Site, g: Game) => central(s.id) && !g.flags['ran:' + s.id]
@@ -47,10 +47,7 @@ export const resourceCards: Record<string, Definition> = {
   },
   smartware_distributor: {
     runnerPayoff: { credits: true },
-    abilities: click(
-      { effect: msg('Place {0}₡', smartwareDeposit), detail: msg('When your turn begins, take 1[credit] from this resource.') },
-      msg('Place {0}₡', smartwareDeposit), load(smartwareDeposit, 'click'),
-    ),
+    abilities: loadByClick(smartwareDeposit, msg('When your turn begins, take 1[credit] from this resource.')),
     when: { turnStart: (g, p) => ownerTurn(g, p) && !!p.counters.credit },
     on: { turnStart: take(1) },
   },
