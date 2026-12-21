@@ -95,6 +95,9 @@ def study_for(root):
     if root.name == 'cloud-cache-e1027':
         import cache_results
         return cache_results.protocol()
+    if root.name == 'cloud-route-e1174':
+        import route_results
+        return route_results.protocol()
     if root.name == 'cloud-lag-e1165':
         import lag_results
         return lag_results.protocol()
@@ -308,7 +311,8 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
         del rounds
         # E1047 exchanges Runner titles before the first action. Both tapes
         # must pass independent verification, but their actions may diverge.
-        if (warm and not independent and not context) or spec.root in ('cloud-soft-e484', 'cloud-order-e521') or pairing:
+        # Route uses matched openings but independent sampler and optimizer seeds.
+        if (warm and not independent and not context and spec.root != group_clock.ROUTE) or spec.root in ('cloud-soft-e484', 'cloud-order-e521') or pairing:
             # Includes ordered TS checks and repair hashes, excludes both
             # optimization passes and all worker timestamps.
             if i == 0:

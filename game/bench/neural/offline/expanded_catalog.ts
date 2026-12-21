@@ -114,7 +114,7 @@ export function registration(pair: unknown, catalog: Pick<Catalog, 'validate'>, 
 
 // Build private copies of just the compact encoders. Their normal imports
 // and all running training, reference and control processes stay intact.
-async function encoder(ext: Expansion): Promise<typeof import('../../rust/tensor.ts')> {
+export async function encoder(ext: Expansion): Promise<typeof import('../../rust/tensor.ts')> {
   const temp = mkdtempSync(resolve(tmpdir(), 'trace7-e1170-'))
   const files: string[] = []
   function write(name: string, data: string) {
@@ -154,7 +154,7 @@ async function encoder(ext: Expansion): Promise<typeof import('../../rust/tensor
   }
 }
 
-const profile = { forced_passes: true, live_ice: true, subroutines: true, captions: true,
+export const profile = { forced_passes: true, live_ice: true, subroutines: true, captions: true,
   run_history: true, access_links: true, current_links: true }
 
 export function checkFrame(packed: Int16Array, side: Side, choices: number) {

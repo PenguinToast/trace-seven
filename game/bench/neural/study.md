@@ -43865,3 +43865,175 @@ the retained sources and recovery map. This brings the cumulative
 E1166 count to 16,291,628,172 logical bytes across storage locations.
 
 - Recovery map SHA-256 `04ffb55832d759a361066c819e9268cbfd4e450c974ad7a4e8abcb66fb990d40`
+
+### E1173. Do within-turn changes in the Runner estimate add noise?
+
+Replayed four independent Scratch policies on the 430 ordinary
+registrations in E1168. Every game matched its saved statistics.
+Use `turn_capture.py capture DEVICE OUT` for devices 0 and 1,
+then `turn_capture.py report A SHA_A B SHA_B` on the operator with
+CUDA hidden. Keep the pre-action estimate, public turn number
+and active seat for each voluntary Runner decision. Use the final
+outcome only for scoring. The boundary is between observed choices,
+including choices separated by more than one turn.
+
+The candidate averages the current and previous estimates when both
+are in the same turn and keeps the ordinary estimate otherwise.
+Fit the controls on indices with a nonzero remainder modulo three
+(286 registrations, 349,622 choices). Freeze them and check the
+other 144 registrations (162,279 choices). Resample registrations
+4,000 times, keeping all four policies together. Exclude the first
+estimate per game from the forecast comparison.
+
+| Change since previous choice | Transitions | Slope | 95% interval |
+| --- | ---: | ---: | ---: |
+| Within turn | 147,953 | 1.043 | 0.955 to 1.132 |
+| Across turns | 13,750 | 1.152 | 0.706 to 1.573 |
+| Across turns into an active Runner turn | 8,983 | 1.252 | 0.853 to 1.624 |
+
+A slope of one gives the observed change full weight. The last
+row is part of the second. At equal mean squared correction on the
+fit set, constant shrinkage used 0.477865 of every change. Within-turn
+smoothing improved on that control by 0.00000765 Brier points
+(95% interval −0.00001277 to +0.00002784). The fitted constant was
+only 0.05498. Smoothing scored 0.132594, worse than the ordinary
+estimate by 0.00011691 (0.00008282 to 0.00015057). At decay 0.8,
+squared advantage error against the terminal residual rose from
+0.512703 to 0.513503. Keep the ordinary estimate. E1165 separately
+tests delaying a bootstrap during learning. No confirmation games
+or policy changes enter this analysis.
+
+- Device A SHA-256 `6d5d600fe0f657b70723f10c01d7a5ab02ef1aa9a79ad53cee6fda619b261e6a`
+- Device B SHA-256 `eba75c327bd679fc582aa70e76f9aa31c75a4522430923903b8dc768a3951523`
+- Report SHA-256 `0a2c3d1951238099e7e5614e250c22cd9539d6811d3773d4af617796e1fe7187`
+
+### E1174. Register a two-GPU crossover for routed inference during training
+
+Test whether the CPU index and routed CUDA graph from E1158 save
+time after paying for verification, corrections, credit, PPO and
+saves. This is a separate pilot. Require `route_admission.py` to
+rebuild the E1158 package and validate both raw GPU responses and
+the saved summary. Both devices must meet the original trajectory
+and warm speed criteria before dispatch. Do not qualify on an
+average across devices. The deployment step rechecks this evidence
+for each GPU, including retries, before changing its workspace.
+The pilot does not use the E1169 fusion.
+
+On the operator run `route_plan.py SWEEP_ATTEMPT --preview --deals`
+and `route_plan.py --check --deals` for the sealed package.
+Start each pair from one lower-rate Sweep parent (A0, B1), with
+its optimizer. Use 3e-6, entropy 0.003, the original 16-step
+sequences, both PPO passes and independent TypeScript checks.
+Use 40 updates of 432 games per stream, 69,120 games total. Begin
+at registration offset 2,792 after E1165. The pairs share 17,200
+ordinary matchups plus two repeated lessons per update.
+
+| GPU | Seeds | Four-update blocks after eight warmup updates |
+| --- | --- | --- |
+| A | 1697, 1699 | Dense, routed, routed, dense, routed, dense, dense, routed |
+| B | 1709, 1721 | Routed, dense, dense, routed, dense, routed, routed, dense |
+
+Each lane has its own action and training randomness. Require
+matching deal files, parents, the assigned seed on every marker
+and distinct first action transcripts. The inherited rate test
+required identical first actions across both learners and rejected
+the first rehearsal. Keep that check on the paired rate tests.
+The route-only change preserves the launch pins for E1148 and E1165.
+
+Check both initial routed updates against dense inference, including
+the first two after a restart. Compare each new graph shape before
+using its state. Bind graph storage to the same learner across PPO
+updates. Check dense fallback, warm replay and every capture count.
+Keep the recovery actor unchanged. Record committed primary rows,
+voluntary choices, bytes, captures, comparisons, recoveries and
+disputes. GPU memory headroom with both learners is an open question.
+
+Use `route_results.py ATTEMPT` for the joint coordinator clocks.
+Count all eight post-warmup blocks, including cold captures and
+repair time. Report an interior-only sensitivity analysis, full
+training totals and separate panel cost. Average the two device
+log ratios for each adjacent block pair, then report four period
+ratios with a descriptive t interval. Measure actual overlap by
+mode. Exclude interrupted runs from timing comparisons while
+retaining their evidence. Both learners alternate modes. This
+cannot establish dual routed throughput or assign a final win rate
+to an inference mode. For development, compare the two-seed mean
+with the parent on each opening, retaining seat and opponent,
+including Hard separately. Keep confirmation sealed.
+
+With CUDA hidden, `route_rehearsal.py` completed a full and
+restarted CPU worker per parent. Each restored five of eight
+markers with one superseded weight omitted. The three fresh
+updates, histories, optimizer ages and all five panels agreed
+with the uninterrupted case. AdamW advanced 12 and 8 steps on A,
+8 and 12 on B. Only the four existing control files were copied
+per resumed worker. Repeat the routing comparison on CUDA before
+using this package. No GPU result or additional job was claimed.
+
+- Plan SHA-256 `3883d0aa332e3d68f4e441fe5a90c04a95abe247dadb8770aca1f56d7491e3bb`
+- Launch SHA-256 `b8b35d519ab70e32c9653d2b279a7cdb71be3bd2d3c44c074f7290c38fb1cc3a`
+- Inputs SHA-256 `0de9d6b9464d7f629a44425aff1e6dad16acc30513c71f97b280889a444b94f3`
+- Parents SHA-256 `4436683b10b79d4cae665d2f5e7c819335074eb4db8e6ddad9bcd08cfe294c57`
+
+### E1175. Check combined breaker decisions across a restore
+
+From the research game directory, point the following command at a
+clean game export of a30574fbc. Use `--live-only` on d3c06c75e.
+
+```
+bun --no-env-file --no-install bench/neural/offline/combined_menu.ts MAIN_GAME
+```
+
+Run nine cases with full timing. With Black Orchestra, MKUltra or
+Paperclip, either stop before breaking or break and accept or
+decline Hippo. Check the order and distinct encodings of eligible
+actions, observable state, previous action, credits, subroutine
+attribution and ice destination. Compare normal play, headless
+play and restores during the sequence.
+
+The 36 compact observations and selected indices matched across
+both revisions in live and headless play. Six previous restore
+failures at the interruption now pass. The current engine and
+expanded TypeScript encoder support these examples. The pinned
+613-design learner excludes all seven historical designs. Rust
+rejected each unknown design and ran a supported starter control.
+Keep expanded games separate until the native implementation and
+the independent verifier cover them.
+
+- Compact trace SHA-256 `2f9676f560b663104863df64b64d40a748c8a3ee5c11307bbef9dab060f94245`
+
+### E1176. Compress remaining historical operator reports
+
+Selected 4,262 uncompressed JSON, JSONL and log files of at
+least 64 KiB in 398 older directories. Exclude cloud directories,
+recent work, private credentials, models and linked files. Use
+the E1059 cutoff and NTFS compression procedure. Check path,
+file identity, timestamp, size and SHA-256 before and after.
+Recheck reported storage independently. The sum returned by
+GetCompressedFileSizeW fell from 2,201,171,930 to 921,423,872
+bytes, saving 1,279,748,058 before the two small inventories.
+This figure is separate from deleted logical file sizes.
+
+- Inventory SHA-256 `9f975f286f4b73f8612fea6944fbce3a2bb5589ca8ff984fd2c32933378c4719`
+- Completion SHA-256 `97b56f6c3d9870d8b761ce90900a07d2ce73853bf949499864645a99fd32b121`
+
+### E1177. Retire the unused mixed E114 deployment
+
+The operator's cloud-rep-e114 queue never acquired an attempt.
+E115 replaced its Scratch jobs and paused Imitation. Verified all
+1,197 members against the original manifest. The replacement
+manifest has 1,188 identical entries. The seven Scratch jobs
+completed there. Retain the source inventories and findings,
+the four local Long D, E and F reference models and the matching
+Imitation v2 copy in both the E149 and E304 archives. The old
+bundle also included superseded intermediate checkpoints at
+129,024 and 243,712. Rerunning that abandoned queue would need
+those intermediate inputs again.
+
+Removed only cloud-rep-e114/inputs.tar.gz (307,839,223 logical
+bytes), checked its absence and rehashed all 14 retained files.
+Cumulative logical retirement through E1172 and this pass is
+16,599,467,395 bytes across locations. Exclude compression savings.
+
+- Retired archive SHA-256 `5b6f959996eed622805f95a64d5ba16ac4d85deafb6a54677f95d7d750704419`
+- Inventory SHA-256 `389ba6f5e5a96faf234ecb24ffd0a3e03dd424b254ee8e556f16bb80d784f0df`

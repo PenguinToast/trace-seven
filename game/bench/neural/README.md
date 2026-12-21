@@ -446,6 +446,20 @@ improvement and checks for regressions against other opponents.
   and fingerprints. Keep the expanded indices out of Rust.
 - E1172 retired the E770 staging directory. Regenerate the
   overlay from the E721 archive and E763 source fingerprint.
+- E1173 checks 511,901 voluntary Runner decisions. Within-turn
+  averaging worsened forecasts. Keep the ordinary estimates.
+- E1174 registers a two-GPU comparison of routed and dense
+  inference within four independent Scratch learners. Use
+  `route_plan.py --check --deals` and `route_rehearsal.py`.
+  Require `route_admission.py` to pass on both E1158 GPU results
+  before scheduling. CPU recovery passed. See study.md for the
+  design, timing limits and parent comparison.
+- E1175 checks nine historical breaker cases across live, headless
+  and restored play. Run `bun --no-env-file --no-install
+  bench/neural/offline/combined_menu.ts MAIN_GAME`.
+- E1176 compressed 4,262 old reports and E1177 retired the
+  superseded mixed E114 input package. Retained model locations
+  and inventory hashes are in study.md.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -51,7 +51,7 @@ def build(root, jobs, extra, bun):
     compact = [dict(name=j['name'], args=j['args'], outputs=j['outputs']) for j in jobs]
     review(compact)
     names_at_start = tuple(j['name'] for j in compact)
-    stream = names_at_start in (STREAM, FRONTIER, CIRCUIT, RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, LAG, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN)
+    stream = names_at_start in (STREAM, FRONTIER, CIRCUIT, RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, LAG, ROUTE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN)
     names = set(extra)
     for job in jobs:
         if job['args'][0] not in job['inputs']:
@@ -78,9 +78,10 @@ def build(root, jobs, extra, bun):
                     or name in ('.neural/libframe_pack.so', '.neural/libboard_pack.so', '.neural/libactor_guard.so',
                                 '.neural/libunion_pack.so') or exe
                     or (names_at_start in (CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN) and name == '.neural/libcredit_stream.so')
+                    or (names_at_start == ROUTE and name == '.neural/libactor_route.so')
                     or (names_at_start == CACHE_STAGE and name == '.neural/libcredit_cache.so')
                     or (stream and name in ('.neural/libframe_offsets.so', '.neural/libcompact_stream.so'))
-                    or (names_at_start in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, LAG, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN) and name == '.neural/libcompleted_stream.so')):
+                    or (names_at_start in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, LAG, ROUTE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN) and name == '.neural/libcompleted_stream.so')):
                     raise ValueError('Disallowed file: ' + name)
                 elif not file.exists():
                     file = Path(name)
@@ -137,6 +138,9 @@ FORECAST = ('forecast-a', 'forecast-b')
 TEMPO = ('tempo-a', 'tempo-b')
 TEMPO_WORKERS = ('queue_tempo.py', 'tempo_rule.py', 'tempo_parents.py', 'tempo_registration.py',
                  'forecast_parents.py', 'forecast_rule.py', 'forecast_registration.py', 'stride_gate.py')
+ROUTE = ('route-a', 'route-b')
+ROUTE_WORKERS = ('queue_route.py', 'route_rule.py', 'route_parents.py', 'route_registration.py', 'route_gate.py',
+                 *TEMPO_WORKERS)
 LAG = ('lag-a', 'lag-b')
 LAG_WORKERS = ('queue_lag.py', 'lag_rule.py', 'lag_parents.py', 'lag_registration.py', 'lag_gate.py',
                *TEMPO_WORKERS)
@@ -278,7 +282,8 @@ def window_harness(job):
                        'queue_late.py', 'queue_stream.py', 'queue_frontier.py', 'queue_circuit.py',
                        'queue_relay.py', 'queue_stride.py', 'queue_credit_stage.py', 'queue_cache_stage.py',
                        'queue_forecast.py', 'queue_tempo.py', 'queue_anchor.py', 'queue_context.py',
-                       'queue_placement.py', 'queue_sweep.py', 'queue_age.py', 'queue_sustain.py', 'queue_lag.py'):
+                       'queue_placement.py', 'queue_sweep.py', 'queue_age.py', 'queue_sustain.py', 'queue_lag.py',
+                       'queue_route.py'):
         raise ValueError('Invalid sparse recovery job')
     return harness
 
@@ -340,13 +345,13 @@ def harness_for(job):
                 or job['outputs'] != [args[1], args[1]+'-controls']):
             raise ValueError('Mismatched E834 delayed-switch learner')
         return 'queue_late.py'
-    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-', 'frontier-', 'circuit-', 'relay-', 'stride-', 'forecast-', 'tempo-', 'anchor-', 'context-', 'placement-', 'cache-', 'sweep-', 'age-', 'sustain-', 'lag-')
+    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-', 'frontier-', 'circuit-', 'relay-', 'stride-', 'forecast-', 'tempo-', 'anchor-', 'context-', 'placement-', 'cache-', 'sweep-', 'age-', 'sustain-', 'lag-', 'route-')
     paths = tuple('.neural/'+prefix for prefix in prefixes)
     if name in CREDIT_STAGE or (name or '').startswith(prefixes) or any(
             (p.startswith(paths) or p in {'.neural/'+job for job in CREDIT_STAGE}) for p in [*args[1:2], *job.get('outputs', ())]):
         # The CPU rehearsal substitutes the local simulator after checking the sealed pair.
         length = '240' if name in CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP + SUSTAIN else '40'
-        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM + FRONTIER + CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP + SUSTAIN + FORECAST + TEMPO + ANCHOR + CONTEXT + PLACEMENT + AGE + LAG
+        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM + FRONTIER + CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP + SUSTAIN + FORECAST + TEMPO + ANCHOR + CONTEXT + PLACEMENT + AGE + LAG + ROUTE
                 or len(args) != 10
                 or args[:9] != ['.neural/bounded-ab-source/bench/neural/native_trial.py', '.neural/'+name,
                                 '--window-curve', length, '--scratch', f'.neural/study/{name}/parent.pt',
@@ -361,6 +366,8 @@ def harness_for(job):
             return 'queue_cache_stage.py'
         if name in CREDIT_STAGE:
             return 'queue_credit_stage.py'
+        if name in ROUTE:
+            return 'queue_route.py'
         if name in LAG:
             return 'queue_lag.py'
         if name in AGE:
@@ -740,6 +747,7 @@ def plan_inputs(root):
         'cloud-credit-e991': ('queue_credit_stage.py', CREDIT_STAGE, '.neural/progress-e979'),
         'cloud-stride-e900': ('queue_stride.py', STRIDE, '.neural/progress-e869'),
         'cloud-age-e1115': ('queue_age.py', AGE, '.neural/progress-e1054'),
+        'cloud-route-e1174': ('queue_route.py', ROUTE, '.neural/progress-e1147'),
         'cloud-lag-e1165': ('queue_lag.py', LAG, '.neural/progress-e1147'),
         'cloud-placement-e1056': ('queue_placement.py', PLACEMENT, '.neural/progress-e1054'),
         'cloud-context-e1047': ('queue_context.py', CONTEXT, '.neural/progress-e1007'),
@@ -770,6 +778,8 @@ def plan_inputs(root):
             payload.extend(here / name for name in CREDIT_STAGE_WORKERS)
         if pair == STRIDE:
             payload.extend(here / name for name in STRIDE_WORKERS)
+        if pair == ROUTE:
+            payload.extend(here / name for name in ROUTE_WORKERS)
         if pair == LAG:
             payload.extend(here / name for name in LAG_WORKERS)
         if pair == AGE:
@@ -784,7 +794,7 @@ def plan_inputs(root):
             payload.extend(here / name for name in TEMPO_WORKERS)
         if pair == FORECAST:
             payload.extend(here / name for name in FORECAST_WORKERS)
-        if pair in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, LAG, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN):
+        if pair in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, LAG, ROUTE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN):
             payload.extend(here / name for name in RELAY_WORKERS)
         payload.extend(here / name for name in (
             'queue_circuit.py', 'circuit_gate.py', 'queue_span.py', 'span_window.py', 'circuit_window.py',
@@ -1159,6 +1169,13 @@ def stage_controls(connection, ssh, directory, inputs, budget):
 
 def deploy(connection, ssh, prefix, directory, folder, jobs, pending, payload, restored, reuse, repairs,
            *, budget=None, manifest='uploaded.sha256', seed=None):
+    # Recheck the actual two GPU traces on every route deployment, including
+    # re-entry. Packaging and CPU rehearsals can proceed before qualification.
+    if any(job['name'] in ROUTE for job in jobs):
+        if tuple(job['name'] for job in jobs) != ROUTE:
+            raise ValueError('Incomplete route deployment')
+        import route_admission
+        route_admission.admission()
     if seed:
         if (not all(re.fullmatch('/tmp/trace7-[a-f0-9]{24}', d) for d in (directory, seed.directory))
                 or seed.directory == directory
