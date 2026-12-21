@@ -35425,3 +35425,46 @@ All intervals crossed zero, including comparisons with the pooled
 vote. A shared weakness on certain families does not imply that
 switching between siblings by deck is useful. Keep a common player
 and continue general learning experiments. Confirmation stays sealed.
+
+### E947. Does the mulligan already depend on the opposing registration?
+
+Use `deck_response.py` with Python `-IB`, CPU only, one Torch thread
+and Bun 1.4.4 from the operator game directory. Pin the E859 summary
+from E946, the frozen scorer and all four teacher-free endpoint
+weights. Regenerate the first 430 ordinary games of each of the first
+four E900 registration rounds with seeds e947-0 through e947-3.
+Use the E864 opening extractor with the frozen imports. Corp always
+keeps before observing Runner. These 1,720 deals use training lists,
+no lessons or evaluation outcomes.
+
+For each seat replace just the opposing list with the most different
+available registration by physical copies, holding side, identity,
+format, deck size and number of distinct titles fixed. Four Standard
+games per seat have no such alternative. Regenerate each observation
+and compare every word. Only registered opponent card IDs and counts
+may change. Both actions, own hand, state and masked labels must match.
+Compare with fresh chance on the original registrations as a scale
+reference. Use zero recurrent state and temperature .6.
+
+Report mean absolute change in keep probability in percentage points
+with the range of the four model means, the pooled 90th percentile,
+the count of top action changes and mean absolute change in signed
+value. N is eligible deals per model. Each deal contributes to all
+four models. The final column changes the deal alone.
+
+| Seat | Format | N | Mean copies replaced | Keep pp [range] | P90 pp | Flips | Value | Fresh deal keep pp |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Corp | Standard | 640 | 5.99 | 1.80 [1.42, 2.22] | 2.38 | 47/2,560 | .061 | 48.48 |
+| Corp | Open | 1,076 | 7.72 | 1.36 [1.16, 1.47] | 2.01 | 52/4,304 | .051 | 48.54 |
+| Runner | Standard | 640 | 10.41 | 6.41 [5.45, 7.45] | 20.85 | 172/2,560 | .189 | 40.38 |
+| Runner | Open | 1,076 | 13.52 | 6.87 [6.13, 7.35] | 21.88 | 312/4,304 | .205 | 37.65 |
+
+On fresh deals mean absolute value changes in row order were .092,
+.091, .042 and .043. Runner values moved more with opposing list
+changes than with new deals. Both seats' choices moved more with
+new deals. The two seats have different replacement distances, and
+the largest available change overstates typical substitutions.
+This establishes sensitivity only. A useful next test is whether
+action-specific attention to registered cards improves play across
+independent opponents, measured on matched games and GPU time.
+Do not infer strength from larger logit shifts.
