@@ -2,9 +2,33 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { publicChoice, semanticId } from '../../engine/choices.ts'
 import { choiceValue, type Decision, type Option } from '../../engine/api.ts'
-import { english, labeled, msg } from '../../engine/messages.ts'
-import { moveMessage, playedMove, validPlaybackMove } from '../../engine/playbackMove.ts'
-import { fixture, install, live } from '../rulings/corpRulingsHelpers.ts'
+import { visibleMove } from '../../engine/playback.ts'
+import { english, labeled, msg, validMessageData } from '../../engine/messages.ts'
+import { moveMessage, playedMove, readPlaybackMove, validPlaybackMove } from '../../engine/playbackMove.ts'
+import { add, fixture, install, live } from '../rulings/corpRulingsHelpers.ts'
+
+test('a hosted Corp install records both cards and a readable destination', () => {
+  const g = fixture()
+  const host = live(g, 'full_immersion_recstudio')
+  const card = add(g, 'hostile_takeover')
+  for (const side of ['corp', 'runner'] as const)
+    g.apply(side, g.project(side).actions.find(a => a.kind === 'keep')!.key)
+  const v = g.project('corp')
+  const offer = v.actions.find(a => a.card === card.uid && a.server === 'host/' + host.uid)!
+  g.apply('corp', offer.key)
+  assert.equal(card.host, host)
+
+  const raw = JSON.parse(JSON.stringify(playedMove(v, offer.key, {})))
+  assert.ok(validPlaybackMove(raw))
+  const move = readPlaybackMove(raw)
+  assert.equal(move.kind, 'install')
+  assert.deepEqual(move.card, { id: card.id, uid: offer.card })
+  assert.deepEqual(move.host, { id: host.id, uid: host.uid })
+  assert.deepEqual(visibleMove(move, 'runner'), { kind: 'private', actor: 'corp' })
+  assert.ok(!validPlaybackMove({ ...move, server: 'hq' }))
+  assert.ok(validMessageData(moveMessage(move)))
+  assert.equal(english(moveMessage(move)), 'Install Hostile Takeover · Host · Full Immersion RecStudio · 0₡')
+})
 
 test('the same break has the same facts across menu wording, ordering, wire generations and shortcuts', () => {
   const game = fixture()

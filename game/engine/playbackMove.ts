@@ -83,7 +83,7 @@ const facts = {
   run: { actor, server, ...cost }, approach: { actor, server, ice: optional(ref) },
   play: cardAction, rez: cardAction, score: cardAction, advance: cardAction, expend: cardAction,
   trash: { ...cardAction, source }, steal: cardAction, leave: { actor, card: ref },
-  install: { ...cardAction, server: optional(server), removed: optional(targets) },
+  install: { ...cardAction, server: optional(server), host: optional(ref), removed: optional(targets) },
   ability: { actor, source, target: optional(ref), mode: optional(mode), index: optional(count), ...cost },
   subtypes: { actor, source, types: list(oneOf(...iceKinds2026)) },
   'stealth-pump': { actor, source, change: strength },
@@ -132,6 +132,7 @@ export function validPlaybackMove(value: unknown): value is PlaybackMove {
       !Object.hasOwn(facts, value.kind)) return false
   if (!exact(value, { kind: oneOf(value.kind), ...facts[value.kind as keyof typeof facts] })) return false
   const move = value as PlaybackMove
+  if (move.kind === 'install' && move.host && move.server) return false
   return move.kind !== 'timing' || !!parseStop('stop/' + move.window + '/' + move.policy, move.actor)
 }
 
@@ -265,7 +266,11 @@ export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: 
       quote.credits = emptyCost !== undefined && n === view.servers.find(s => s.id === destination)?.ice.length
         ? emptyCost : Math.max(emptyCost ?? 0, cost - n)
     }
-    return { kind: 'install', actor, card: a.card || a.id ? card : source ?? card, server: destination,
+    // The install picker encodes a host as "host/<uid>". Resolve it
+    // against the acting seat before writing a visible card reference.
+    const site = destination?.startsWith('host/')
+      ? { host: visible(view, destination.slice('host/'.length)) } : { server: destination }
+    return { kind: 'install', actor, card: a.card || a.id ? card : source ?? card, ...site,
       removed: plan.trashInstalled?.length ? plan.trashInstalled.map(id => visible(view, id)) : undefined, ...quote }
   }
   if (a.subIndex !== undefined || a.pickPurpose === 'fireSub' && typeof a.mode === 'number')
@@ -460,7 +465,8 @@ export function moveMessage(move: PlaybackMove): Message {
     case 'steal': return parts(msg('Steal {0}', name(move.card)), price)
     case 'leave': return parts(msg('Leave card'), name(move.card))
     case 'expend': return parts(msg('Expend'), name(move.card), price, clicks)
-    case 'install': return parts(msg('Install {0}', name(move.card)), move.server ? destination(move.server) : undefined,
+    case 'install': return parts(msg('Install {0}', name(move.card)),
+      move.host && parts(msg('Host'), name(move.host)), move.server ? destination(move.server) : undefined,
       move.removed && msg('Trash {0}', joinMessages(move.removed.map(name), ', ')), price, clicks)
     case 'ability': return parts(from, verb(move) ?? msg('Ability'),
       move.index === undefined ? undefined : msg('#{0}', move.index + 1), move.target && name(move.target), price, clicks)
