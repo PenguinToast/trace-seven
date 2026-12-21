@@ -58,6 +58,10 @@ improvement and checks for regressions against other opponents.
   reached 85,785 accepted games/h per GPU including both passes and
   the independent referee. E999 records the E991 handoff and opening
   scores. Compare on the E991 grids at updates 120 and 240.
+- E1000 retains each E900, E907 and E983 endpoint in R2. E1001 packs
+  900 private early diagnostics into two local archives. From the
+  operator game directory run `early_diagnostics.py` with Python 3.12
+  and zstandard to check both, or add `--restore NAME` for one file.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -37448,3 +37448,77 @@ compare raw percentages directly with E983 on different grids.
 At the first publication both devices are still in the ordinary
 opening. Check for a joined table or a documented repair once the
 overlap arm starts on each device. Keep confirmation untouched.
+
+### E1000. Keep the final R2 checkpoints from Stride, Forecast and Tempo
+
+The six closed jobs had three generations each. Match each signed
+selection, plan, local verified report, archive SHA-256 and publication
+receipt to the scoped queue marker. Check every object name, ETag,
+length and last modification time. Repeat the inventory and require
+SHA-256
+`99a21852f779f9e0a85dca690cf46bb281653661c5ff4a09def01c900de2b431`.
+E900 ended at generation 23 on each device and E907 and E983 at
+generation 6. Keep those six endpoint pairs and the local archives.
+
+Condition each removal on a matching ETag. For each job confirm both
+superseded payloads are absent before removing their two markers.
+Repeat all 24 absence checks. Verify each retained pair by HEAD,
+listing and the queue reader. The retained objects total 1,267,196,636
+bytes. Retired 2,491,765,371 bytes. The twelve older snapshots can no
+longer be restored from R2. The three-generation rolling window on
+the active E991 run is unchanged. Completion record SHA-256
+`e40fcaecab01189bc6763870cba2bd72eb4371fd420deaec312544bf378a61d1`.
+
+### E1001. Pack early simulator builds and short game traces
+
+Under the operator game directory, restrict the inventory to single
+regular files in .neural itself, below 10,000,000 bytes and no newer
+than archive_tensors.LAST_TRACE_NS. Exclude names and stems referenced
+by the research code and documentation. Check PE signatures and game
+identifiers for the builds. For recordings require the Rust game
+header and exclude targets, tensor fixtures and existing sidecars.
+Preserve the entire 429-file archive_tensors trace inventory. In particular
+c23-g and c23-h have matching contents but separate required receipts.
+
+Pin the name, file ID, length, modification time and SHA-256 of each
+original. Use two USTAR streams with Zstandard level 4, a 64 MiB
+window and frame checksum. Restore and hash every member before
+replacing the loose copies. Check every original again immediately
+before removal. Verify every absence, both complete compressed streams
+and the original 429-trace inventory afterwards.
+
+| Kind | Files | Original bytes | Compressed bytes | Archive SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| Builds | 418 | 2,196,088,832 | 309,859,639 | `87aa523acb98f4bd5f64a5bb610b788471a320e05be648b700b1377fb35e29d1` |
+| Traces | 482 | 2,152,510,381 | 16,848,357 | `66b041de496b4531dcf1296762102316a73ea20bcbc1206ca9b64fedf99a427d` |
+
+The manifest and check record cost 180,989 bytes. Net saving was
+4,021,710,228 logical bytes. Physical free space on F at first readback
+was 552.16 GiB. Counting the previous retirements, roughly 291 GiB
+of local files and 185 GiB of R2 objects have been retired or saved
+by repacking. Exclude the separate NTFS allocation change and any
+new data generated during training from those cumulative figures.
+
+Keep both early-diagnostics-e1001-*.tar.zst files and their two
+JSON records private. From the operator game directory run the
+research copy of early_diagnostics.py with Python 3.12 and zstandard
+to verify both sets. Add --restore NAME for one file, for example
+--restore branch-reveal.jsonl. Never extract an arbitrary archive path.
+Use the pinned inventory and verify the complete corresponding stream
+before publishing a single file. The restored copy has a new file ID
+and timestamp. The old values are in early-diagnostics-e1001.json.
+
+Verified all 900 entries with that command. In an isolated directory,
+restored pass-tensor-a.exe and branch-reveal.jsonl and matched the two
+original digests. Existing names, traversal, unknown members and a
+changed compressed archive were all rejected. Neither restored copy
+was added back to the operator inventory.
+
+The active E991 run reached its second R2 generation during cleanup.
+Validate both against their local archives, published markers, HEAD
+lengths and ETags. The 22 updates on A and 23 on B covered 19,440
+accepted games and 8,122,432 voluntary decisions. All had two passes
+and streamed verification, with zero disputes, repairs or restarts.
+The opening clock averaged 70,370 and 74,344 games/h respectively,
+72,346 pooled per GPU. These include startup. All four learners were
+still on ordinary staging at that publication.
