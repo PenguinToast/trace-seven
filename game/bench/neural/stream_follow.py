@@ -593,6 +593,40 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
     print('Verified transfers and returned retained worker', len(records), flush=True)
 
 
+def terminal_reporter(target):
+    """Bind the result reader and its shared validators before a long reattachment.
+
+    The operator checkout can advance during training. Importing a new reader
+    at shutdown could pair it with an earlier in-memory validator.
+    """
+    root = target.parent.name
+    if root == 'cloud-forecast-e907':
+        from forecast_results import report
+        group = 'forecast'
+    elif root == 'cloud-stride-e900':
+        from stride_results import report
+        group = 'stride'
+    elif root == 'cloud-relay-e859':
+        from relay_results import report
+        group = 'relay'
+    elif root == 'cloud-circuit-e851':
+        from circuit_results import report
+        group = 'circuit'
+    else:
+        return None
+    from peer_follow import save
+
+    def publish():
+        result = report(target)
+        proof = target/(group+'.verified.json')
+        save(proof, result, exclusive=True)
+        check(json.loads(proof.read_bytes()) == json.loads(json.dumps(result, allow_nan=False)),
+              'Changed '+group+' proof')
+        return result
+
+    return publish
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path)
@@ -622,30 +656,13 @@ if __name__ == '__main__':
         selection(extra, path, signature, args.instance)
     print('Validated retained dual plan', args.plan, *(k for _, k in then), flush=True)
     if args.run:
+        publish = terminal_reporter(target)
         with ExitStack() as locks:
             for attempt, _, _ in order:
                 attempt.mkdir(exist_ok=True)
                 locks.enter_context(_claim(attempt))
             run(target, path, args.plan, args.instance, args.ssm_tools, after=after, then=then,
                 quoted=args.quoted_bandwidth, retire_window=args.retire_window)
-        # A reattached operator must publish the same proof as the original launcher.
-        if target.parent.name in ('cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900', 'cloud-forecast-e907'):
-            if target.parent.name == 'cloud-forecast-e907':
-                import forecast_results as reader
-                group = 'forecast'
-            elif target.parent.name == 'cloud-stride-e900':
-                import stride_results as reader
-                group = 'stride'
-            elif target.parent.name == 'cloud-relay-e859':
-                import relay_results as reader
-                group = 'relay'
-            else:
-                import circuit_results as reader
-                group = 'circuit'
-            from peer_follow import save
-            result = reader.report(target)
-            proof = target/(group+'.verified.json')
-            save(proof, result, exclusive=True)
-            check(json.loads(proof.read_bytes()) == json.loads(json.dumps(result, allow_nan=False)),
-                  'Changed '+group+' proof')
-            print('Verified', result['games'], group, 'games', flush=True)
+        if publish is not None:
+            result = publish()
+            print('Verified', result['games'], target.parent.name, 'games', flush=True)

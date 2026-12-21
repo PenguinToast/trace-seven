@@ -1538,6 +1538,18 @@ fixtures cannot provide a live plan or authorize cleanup.
   `forecast_results.py FORECAST_ATTEMPT`. Only a complete result
   can produce `forecast.verified.json`.
 
+When reattaching, `stream_follow.py` selects the terminal reporter
+before the job starts. This keeps the reader and its shared validator
+from different checkouts or revisions from mixing at shutdown.
+If the worker has already returned idle with both completed uploads
+and only the local report failed, verify the final R2 receipts and
+local archive digests first. In a fresh trusted operator process,
+obtain `publish = stream_follow.terminal_reporter(attempt)` with the
+exact resolved attempt path. For the supported courses, `publish()`
+runs the full terminal verification, creates the missing receipt
+exclusively and reads it back. Any conflicting receipt fails the
+check. This recovery leaves the worker and all training jobs alone.
+
 E889 reuses the most recently verified terminal pair in the same operator
 process. Every caller still checks the sealed package, parents, worker
 pins, campaign, both full compressed archive hashes and the physical

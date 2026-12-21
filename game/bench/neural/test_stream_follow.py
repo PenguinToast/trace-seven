@@ -15,6 +15,29 @@ import stream_follow as follow
 from stream_follow import d
 
 
+class ReporterTest(unittest.TestCase):
+    def test_uses_startup_reader_only_after_completion_and_never_replaces_a_proof(self):
+        with TemporaryDirectory() as name:
+            for group, number in [('circuit', 851), ('relay', 859), ('stride', 900), ('forecast', 907)]:
+                attempt = Path(name)/f'cloud-{group}-e{number}'/'attempt-example'
+                attempt.mkdir(parents=True)
+                proof = attempt/(group+'.verified.json')
+                earlier = MagicMock(return_value={'games': 123})
+                reader = SimpleNamespace(report=earlier)
+                with patch.dict(sys.modules, {group+'_results': reader}):
+                    publish = follow.terminal_reporter(attempt)
+                    earlier.assert_not_called()
+                    self.assertFalse(proof.exists())
+                    reader.report = MagicMock(side_effect=AssertionError('Loaded a different reader at shutdown'))
+                    self.assertEqual(publish(), {'games': 123})
+                    earlier.assert_called_once_with(attempt)
+                    earlier.return_value = {'games': 124}
+                    with self.assertRaisesRegex(RuntimeError, 'Changed '+group+' proof'):
+                        publish()
+                    self.assertEqual(json.loads(proof.read_bytes()), {'games': 123})
+            self.assertIsNone(follow.terminal_reporter(Path(name)/'other'/'attempt-example'))
+
+
 class PreparationRetryTest(unittest.TestCase):
     def test_retry_stops_at_first_retirement_intent_or_sign_of_deployment(self):
         with TemporaryDirectory() as name:

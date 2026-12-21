@@ -34627,3 +34627,45 @@ E859. Both E859 generation 23 receipts matched their local files
 and remote object metadata at 390,096 games. Every other retained
 object still matched the earlier inventory. The historical fallback
 archives and their full experiment outputs are now retired.
+
+### E926. Terminal validation and the effect of packing during play
+
+Both E859 jobs completed without restarting training. Generation
+25 on A and 24 on B ended at 480 saves each. The operator checked
+the compressed SHA-256 hashes, full local training reports and final
+R2 records including size and ETag. Both passes, independent referee,
+repairs, staging and saves are included in the training clocks.
+Deployment, backup drain and separate CPU panels are outside them.
+
+| Device | Games | GPU seconds | Games per GPU-hour | Voluntary decisions per second |
+| --- | ---: | ---: | ---: | ---: |
+| A | 207,360 | 10,352.39 | 72,109 | 8,098 |
+| B | 207,360 | 10,182.97 | 73,308 | 8,101 |
+| Pooled | 414,720 | 20,535.36 | 72,703 | 8,100 |
+
+There were 166,326,251 voluntary decisions. The two recovered
+updates on B included one disagreement. See E904–905 for the first
+case and E911–913 for the second. No further updates required recovery.
+
+After warmup each treatment processed 193,536 games. Preparing
+completed games during play improved throughput from 72,492 to
+74,101 games per GPU-hour (+2.22%) and decisions per second from
+8,079 to 8,236 (+1.95%). The gain in games per hour was .70% on A
+and 3.79% on B. Overlap won 13/14 adjacent comparisons. Trimming
+one pair of saves at each edge gave +1.88%. The corresponding block
+positions overlapped for 68.8% of their combined GPU time. One
+update needed recovery in each treatment. During overlap 193,030
+games reached the ready queue by the end of play. The CPU replay
+gain in E919 was much larger than this measured training gain.
+
+The reattached controller had already loaded the earlier validator
+when the E921 operator changes landed. Importing a new report reader
+after returning the worker idle caused an incompatible keyword error.
+The independently checked archives were already saved. A clean local
+process verified both and published the previously missing report,
+SHA-256 `31e5fb567645c94354a808bf9a96ce097589e65a083cc8c877138d9b28227029`.
+No updates were rerun. `stream_follow.py` now binds each supported
+reader before reattachment and keeps verification after the upload
+drain. The four-course regression test replaces the reader during
+a simulated run and checks that a conflicting receipt cannot replace
+the original.
