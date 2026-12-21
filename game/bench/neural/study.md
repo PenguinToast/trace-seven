@@ -47027,3 +47027,120 @@ executed move. No replay score is a win estimate.
 
 - Fit record SHA-256 `4d60900f28226866cdfe9e6109bc588b0eb16a1dc30e1d03a5795c43e8b8a801`
 - E1168 evidence `7c1317f67ef11e0c454ffd1d7db3cd2d03116ea4d4e41a44239f8f3e7aaf1ad4`
+
+#### Full-game result
+
+Run `plan_field.py .neural ORIGIN SHARD` for origins a0, a1, b0
+and b1 and shards 0 through 2. Run `plan_field_score.py .neural`
+after completion. The 12 jobs finished in under ten minutes on the
+local CPU with 1,989,855 Runner observations. The compact main-menu
+test agreed with the TS phase, active seat, run, timing window and
+click test throughout. Every copy reached a winner. An independent
+count from the raw outcomes matched the win totals and all five
+point contrasts in each of nine panels.
+
+| Rival | Per arm | Original | Random, two turns | Learned, one turn | Learned, two turns | Two learned minus original, points [95%] |
+|---|---:|---:|---:|---:|---:|---:|
+| Medium | 576 | 348 | 353 | 345 | 340 | −1.39 [−4.17, +1.39] |
+| Guarded | 576 | 408 | 406 | 406 | 406 | −0.35 [−2.78, +2.26] |
+| Hard | 576 | 235 | 226 | 233 | 231 | −0.69 [−3.65, +2.26] |
+| Medium and Guarded | 1,152 | 756 | 759 | 751 | 746 | −0.87 [−2.78, +1.04] |
+| All | 1,728 | 991 | 985 | 984 | 977 | −0.81 [−2.49, +0.81] |
+
+The pooled interval widened to [−3.65, +2.03] under crossed deck
+family resampling. Omitting one family at a time gave −1.58 to
+−0.32. In A0, A1, B0 and B1 order, the two-turn policy changed
+wins by −1, 0, −11 and −2. Compared with a random direction it
+changed the pooled rate by −0.46 [−2.31, +1.39] points. Keeping
+the learned preference for a second turn gave −0.41 [−1.56, +0.75]
+compared with clearing it every turn.
+
+The learned two-turn arm moved 0.95% of main-action probability on
+average. Under coupled draws it changed 1,507 of its 88,765 main
+choices. Of the 1,728 paired games, 871 had an identical Runner
+trace and 190 changed winners. The learned policy converted 88 losses
+to wins and 102 wins to losses. The random and one-turn arms moved
+1.32% and 0.58% respectively. This was a weak intervention despite
+affecting many games. Do not adopt it or spend a long cloud course
+on this fit. It tests coordination conditional on the initial
+choice. It cannot improve the first choice of a window.
+
+- E1232 evaluation SHA-256 `8388e5127ae1751f76e13cd4ad93927051f5d68a81b0fd0afa7e3a9dc86fb4cb`
+
+### E1233. Can independent self-play pairs agree on which action sequences to reinforce?
+
+Use the E1232 features, earlier fit split and observed advantages.
+Compare the local signal in a single-action policy update with the
+leading term of a symmetric two-turn policy. Keep the 144 previously
+examined check indices out of direction selection. This is exploratory
+because E1232 motivated the test. Use no development games.
+
+For each sampled CPU bin take its menu-normalized move vector minus
+its expectation over the legal menu. Call the result x. For a direct
+linear tilt the local score is x. With a fair persistent sign,
+the first derivative at zero cancels. Along a unit direction w,
+the leading change to the next likelihood ratio is proportional to
+(w · x) times the sum of (w · x) at prior decisions in the same
+window. Use the symmetric outer product of x and that prefix sum.
+Weight both scores by the current .8 advantage. Keep only earlier
+moves in the prefix. Include all choices in the denominator.
+
+Select the normalized mean vector or the leading eigenvector of the
+fit matrix. Measure the signed average projection on separate pairs,
+pooled across learners. Also split the matrix by earlier decisions in
+this turn or in the preceding turn of this two-turn window. Verify the
+two matrices add to the unsplit one. Bootstrap check registrations
+10,000 times, with the fitted direction fixed. Use root mean squared
+fit projection per registration to put the statistics on comparable
+scales. Do not translate these scores into win-rate changes.
+
+#### Result and temperature check
+
+Run `plan_signal.py .neural` on the same operator before removing
+the four temporary feature files. The statistic is a mean per
+decision divided by the root mean square of the 286 per-registration
+fit means. The interval resamples the 144 check registrations only.
+
+| Direction | Fit | Check [95%] |
+|---|---:|---:|
+| Direct action | +0.503 | +0.336 [+0.172, +0.487] |
+| Earlier choices this turn | +0.141 | +0.001 [−0.162, +0.165] |
+| Previous turn of the window | +0.075 | −0.078 [−0.258, +0.089] |
+| Both | +0.092 | −0.096 [−0.300, +0.109] |
+
+The direct direction carried to other pairs. None of the sequence
+directions did so convincingly. This is a local expansion at the
+neutral policy. It need not describe a powerful learned planner.
+
+**Exploratory decomposition.** Project the direct score onto the
+centered log probabilities of the legal actions, weighting by their
+CPU draw probabilities. Adding a positive multiple to the logits
+sharpens the policy. Fit a single coefficient on training pairs
+(2.1951) and hold it fixed on the check pairs. The weighted cosine
+was 0.774 on fit and 0.775 on check. Multiply these directions by
+the .8 advantage and separately by the signed terminal result minus
+the pre-action value. The following means are multiplied by 1,000,
+without the earlier RMS scaling. Each row uses the same check sample
+and the same 10,000 resamples.
+
+| Component | Advantage [95%] | Terminal residual [95%] |
+|---|---:|---:|
+| Direct | +3.336 [+1.710, +4.832] | +7.910 [−8.323, +24.526] |
+| Temperature | +4.054 [+2.839, +5.225] | +2.678 [−11.182, +16.626] |
+| Remainder | −0.718 [−1.788, +0.284] | +5.232 [−5.376, +15.668] |
+
+The positive advantage projection is explained by making existing
+preferences stronger. Terminal outcomes leave much wider uncertainty.
+E1167 already failed to replicate an ordinary-game transfer gain
+from colder inference. Leave temperature unchanged. This analysis
+reuses one batch per learner and tests very few ways to represent a
+plan. It does not rule out useful sequence learning at larger scale
+or an approach that can improve the initial choice.
+
+Keep the four raw self-play sources, reproduction code, hashes,
+fitted direction and compact results. The four derived menu feature
+arrays are reproducible and occupy 361,028,657 bytes. Regenerate
+them with the original thread count before rerunning the fit or
+signal readers.
+
+- E1233 report SHA-256 `e1dc6b9a8f2547710cb7de74b55f5db31592384acf3d991682ed628de8eff445`

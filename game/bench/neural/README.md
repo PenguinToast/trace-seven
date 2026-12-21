@@ -603,6 +603,11 @@ improvement and checks for regressions against other opponents.
   Use `plan_features.py`, `plan_fit.py` and `plan_sensitivity.py`
   to replay and fit the training data. `plan_field.py` evaluates
   real games. `plan_field_score.py` checks the paired results.
+- The E1232 learned two-turn policy gave −0.81 points over the
+  original on 1,728 matched games per arm. E1233 checks whether
+  separate self-play samples agree on what to reinforce. Only
+  the single-action update carried to the other pairs, driven by
+  sharper policy preferences. See `plan_signal.py` for the test.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
