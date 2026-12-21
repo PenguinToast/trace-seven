@@ -42425,3 +42425,58 @@ the same development games as E1077.
 - Sorted trend JSON with final newline SHA-256 `5ffa9a25cd0d7d556828810ac787efecd809359227c5cd32222ef69c9dbd0ad9`
 - Inventory SHA-256 `5beea24c1d00a892a95c7fd54dc23edb17ed28f7e8700c9a48ceef69693e24e0`
 - Completion SHA-256 `335220f721aa3d8b5b28fbdf80699ca29111412edb78ff96870c8384c74e9242`
+
+### E1130. Compare Scratch to each parent at Sweep's midpoint
+
+Run `pooled_growth.py --sweep --through 120` from the operator and
+independently recompute the stored paired estimates for update 120.
+Each learner trained for 51,840 additional games. Each rate pools
+two learners, one per 144-opening grid. Use exactly the same candidate
+and control openings at entry and midpoint. Each rival column has
+288 games per seat and rate. Transfer averages Medium, Guarded and
+the frozen Past across 864 games. All counts are wins. Each change
+is relative to the corresponding E1027 parent on the same openings.
+
+| Seat and rate | Hard | Medium | Guarded | Past | Transfer | Hard change pp [paired 95%] | Transfer change pp [paired 95%] |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp 3e-6 | 155→146 | 204→197 | 251→252 | 235→235 | 690→684 | −3.13 [−10.23, +3.98] | −0.69 [−3.96, +2.57] |
+| Corp 6e-6 | 160→156 | 224→215 | 248→252 | 230→235 | 702→702 | −1.39 [−8.22, +5.44] | 0.00 [−2.97, +2.97] |
+| Runner 3e-6 | 115→111 | 163→148 | 192→196 | 229→218 | 584→562 | −1.39 [−8.25, +5.47] | −2.55 [−6.09, +0.99] |
+| Runner 6e-6 | 108→124 | 185→179 | 210→214 | 220→217 | 615→610 | +5.56 [−1.23, +12.34] | −0.58 [−4.17, +3.02] |
+| Hard Corp control | 173 | 221 | 253 | 227 | 701 | | |
+| Hard Runner control | 115 | 175 | 216 | 226 | 617 | | |
+
+At 6e-6 Runner improved against Hard on eight of twelve own deck
+families. Omitting one family at a time gives +4.55 to +6.44 pp.
+But grid A supplies 14 of the 16 wins gained. Transfer changed by
++13 and −18 wins on those grids, improving in five families and
+declining in six. At 3e-6 Runner transfer fell on both grids and
+eight families. Corp transfer stayed within a point at both rates.
+The 6e-6 minus 3e-6 change against Hard was +1.74 pp [−7.69, +11.16]
+as Corp and +6.94 [−2.68, +16.57] as Runner. Corresponding transfer
+changes were +0.69 [−3.71, +5.10] and +1.97 [−3.04, +6.98].
+
+These intervals condition on the four trained policies. The different
+initial states prevent attributing the contrasts to rate alone.
+All four players experienced both verifier modes. Keep the scheduled
+240-update endpoint. No recipe change, promotion or confirmation.
+The highest rate-level Hard scores are 54.17% and 43.06%, still
+well below 70% in each seat. Keep evaluating independent opponents.
+
+- Through 120 SHA-256 `d63a9c0df396fff70baa4ad26c5a6893f2348a9cf7b18e831d9a490d2f3a2d41`
+
+At publication 13 the operator verified the matching uploaded and
+local archives and all 296 and 300 update markers. The two GPUs had
+accepted 127,872 and 129,600 games, or 257,472 in all. No dispute
+or recovery occurred. Throughput including startup, independent
+verification, both training passes and saves was 87,417 and 88,377
+games/h. Voluntary decisions/s were 10,144 and 10,130. On equal
+warm indices [4,288) rates were 88,192 and 89,137 games/h. These
+exclude asynchronous development scoring and pending transfers.
+The 100k target is still open. At this publication cumulative
+automatic retirement on the worker reached 588 intermediate files
+and 18,401,535,264 bytes. The operator's daily reservation remained
+$28.80 for this research deployment.
+
+- A archive SHA-256 `1d85c7452465655cd0e2cf72708ca69e8a2f40811fccf17421dce890177d1505`
+- B archive SHA-256 `20b975b92036c448484d6c79d80d86ca096eccc18ed3ad64c73bedacfbfac15a`

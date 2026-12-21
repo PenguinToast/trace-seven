@@ -336,6 +336,9 @@ improvement and checks for regressions against other opponents.
   four-course analysis. Use `repair_replay.py --fixtures
   .neural/repair-e1129 --exe EXE --sha256 PIN --bun BUN` for
   the three retained regressions. E900 can no longer be restored.
+- E1130 checks the Sweep midpoint. At 6e-6 Runner gained 16/288
+  wins against Hard but lost 5/864 across Medium, Guarded and Past.
+  Keep the 240-update endpoint and hold confirmation closed.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
