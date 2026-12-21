@@ -59,7 +59,8 @@ def _update(row, device, slot, i):
     return dict(updates=1, games=432, decisions=choices, replayed=len(audit['replayed']),
                 disputed=len(audit['disputed']), rows=arena['neural_steps'], routed_rows=stats.get('rows', 0),
                 route_checks=stats.get('checked', 0), dense_captures=proof['dense_captures'],
-                route_captures=stats.get('captures', 0), timed=int(proof['timed']), learner_s=clocks)
+                route_captures=stats.get('captures', 0), timed=int(proof['timed']), learner_s=clocks,
+                memory=proof['memory'])
 
 
 def _totals(rows, seconds):
@@ -70,7 +71,15 @@ def _totals(rows, seconds):
         require(_number(seconds) and seconds > 0, 'Invalid training duration')
         pace.update(games_h=counts['games']*3600/seconds, voluntary_s=counts['decisions']/seconds,
                     seconds_per_432=seconds/counts['updates'])
-    return dict(counts, **pace, learner_s=clocks,
+    # These are retained and peak allocator bytes for one actor process.
+    # Overlapping lanes cannot be summed into a measured device peak.
+    memory = [r['memory'] for r in rows]
+    require(len({m['total'] for m in memory}) == 1, 'Changed actor device size')
+    reserved = max(m['peak_reserved'] for m in memory)
+    maxima = dict(total=memory[0]['total'], peak_reserved=reserved,
+                  peak_allocated=max(m['peak_allocated'] for m in memory),
+                  min_spare=int(.26*memory[0]['total'])-reserved)
+    return dict(counts, **pace, learner_s=clocks, memory=maxima,
                 learner_s_per_update={k: v/counts['updates'] for k, v in clocks.items()})
 
 

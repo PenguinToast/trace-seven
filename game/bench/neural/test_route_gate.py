@@ -12,9 +12,9 @@ import route_gate as gate
 import stock_gate
 
 
-KEY = (64, 160, 32)
-SIZE = 7*64*160
-RAW = 2*40*(4+48+32*5+36*6)
+KEY = (384, 160, 32)
+SIZE = 7*384*160
+RAW = 2*300*(4+48+32*5+36*6)
 
 
 def marker(device, slot, i, *, start=0, smoke=False, cold=False):
@@ -27,25 +27,49 @@ def marker(device, slot, i, *, start=0, smoke=False, cold=False):
     who = dict(job=gate.JOBS[device], lane=f'lane{slot}', iteration=i)
     stats = None
     if active:
-        stats = dict(calls=2, rows=78, captures=int(cold), checked=2 if full else int(cold),
-                     bytes=2*SIZE, route_ns=50000, dense_calls=1, dense_rows=40,
-                     shapes={'64x160x32': dict(calls=2, rows=78, cold=40 if cold else 0)})
+        stats = dict(calls=2, rows=578, captures=int(cold), checked=2 if full else int(cold),
+                     bytes=2*SIZE, route_ns=50000, dense_calls=1, dense_rows=300,
+                     shapes={'384x160x32': dict(calls=2, rows=578, cold=300 if cold else 0)})
     cold_dense = start == i and not smoke
     extra = RAW if cold_dense else 0
     payload = 140000+extra+(2*SIZE if active else 0)
-    raw = None if smoke else dict(frames=3, rows=118, cold=40 if cold_dense else 0,
-                                  dynamic=0, indexed=78 if cold_dense else 118,
+    raw = None if smoke else dict(frames=3, rows=878, cold=300 if cold_dense else 0,
+                                  dynamic=0, indexed=578 if cold_dense else 878,
                                   indexed_bytes=140000, upload_bytes=payload)
     upload = dict(**who, indexed=not smoke, arena=dict(upload_bytes=payload), primary=raw)
     proof = dict(**who, device=device, slot=slot, seed=77, start=start,
                  enabled=active, checked=full, router=gate.PIN if active else None,
                  dense_captures=int(cold_dense), unindexed_bytes=extra,
                  timed=i >= 8 and start == 0 and not cold_dense and not (active and (full or cold)),
+                 memory=None if smoke else dict(total=24 << 30, start=3 << 30, end=4 << 30,
+                                                peak_reserved=5 << 30, peak_allocated=4 << 30,
+                                                captures=[4 << 30] if cold and active else []),
                  stats=stats, **values)
     return proof, dict(log=log, upload=upload, slot=slot)
 
 
 class Cross(unittest.TestCase):
+    def test_small_batches_use_no_routing_storage(self):
+        class Router:
+            def route(self, body, rows):
+                return len(rows)
+        router = Router()
+        with gate.large_frames(Router):
+            self.assertIsNone(router.route(None, range(256)))
+            self.assertEqual(router.route(None, range(257)), 257)
+            self.assertEqual(router.route(None, range(384)), 384)
+        self.assertEqual(router.route(None, range(256)), 256)
+
+    def test_reject_excess_residency_and_unmeasured_recordings(self):
+        proof, opts = marker(1, 1, 8, cold=True)
+        for change in ({'peak_reserved': 7 << 30}, {'peak_allocated': 6 << 30},
+                       {'captures': []}, {'captures': [6 << 30]}, {'start': True}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                gate.verify(dict(proof, memory=dict(proof['memory'], **change)), 1, 8, False, **opts)
+        proof['stats']['shapes']['256x160x32'] = proof['stats']['shapes'].pop('384x160x32')
+        with self.assertRaisesRegex(ValueError, 'Unknown routed bucket'):
+            gate.verify(proof, 1, 8, False, **opts)
+
     def test_full_schedule_including_restored_shell(self):
         original = stock_gate.enabled
         with patch.object(stock_gate, 'enabled', return_value=True):
@@ -88,7 +112,7 @@ class Cross(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 gate.verify(damaged, 1, 8, False, **opts)
         bad = deepcopy(p)
-        bad['stats']['shapes']['64x160x32']['cold'] = 64
+        bad['stats']['shapes']['384x160x32']['cold'] = 64
         with self.assertRaises(ValueError):
             gate.verify(bad, 1, 8, False, **opts)
         proofs = [marker(1, 1, i, cold=i == 0)[0] for i in range(9)]
@@ -135,7 +159,11 @@ class Cross(unittest.TestCase):
             self.assertFalse(verify)
             yield dict(checked=0)
 
+        cuda = SimpleNamespace(get_device_properties=lambda _: SimpleNamespace(total_memory=24 << 30),
+                               memory_reserved=lambda: 3 << 30, max_memory_reserved=lambda: 4 << 30,
+                               max_memory_allocated=lambda: 3 << 30)
         module = SimpleNamespace(_Capture=Capture, install=install, _check=Mock(),
+                                 torch=SimpleNamespace(cuda=cuda), Router=SimpleNamespace(route=Mock()),
                                  stock=SimpleNamespace(Primary=Primary, bucket=lambda *a, **k: KEY))
         before = Primary.consume, Capture.replay
         for reject in (False, True):
@@ -145,18 +173,18 @@ class Cross(unittest.TestCase):
             module._check.side_effect = ValueError('cold drift') if reject else None
             context = self.assertRaisesRegex(ValueError, 'cold drift') if reject else nullcontext()
             with context, gate._observe(module, graphs, True, False) as result:
-                owner.consume((40, 5, 6))
+                owner.consume((300, 5, 6))
                 graphs.entries[KEY] = actor.static, dense, 'reference'
-                for n in (40, 38):
+                for n in (300, 278):
                     owner.consume((n, 5, 6))
                     actor.replay()
             self.assertEqual((Primary.consume, Capture.replay), before)
-            module._check.assert_called_once_with('reference', 'candidate', 'actions', 40)
+            module._check.assert_called_once_with('reference', 'candidate', 'actions', 300)
             if not reject:
                 self.assertEqual(result['unindexed_bytes'], RAW)
                 self.assertEqual(result['dense_captures'], 1)
                 self.assertEqual(result['stats']['checked'], 1)
-                self.assertEqual(result['stats']['shapes']['64x160x32'], dict(calls=2, rows=78, cold=40))
+                self.assertEqual(result['stats']['shapes']['384x160x32'], dict(calls=2, rows=578, cold=300))
 
     def test_resumed_worker_publishes_one_primary_and_bypasses_cpu(self):
         folder = Path('child')
@@ -173,7 +201,7 @@ class Cross(unittest.TestCase):
             queue = SimpleNamespace(read=read, receipt=Mock())
             target = queue.receipt
             p, opts = marker(device, 1, i, start=i, smoke=smoke, cold=True)
-            counts = {k: p[k] for k in ('dense_captures', 'stats', 'unindexed_bytes')}
+            counts = {k: p[k] for k in ('dense_captures', 'stats', 'unindexed_bytes', 'memory')}
             net = SimpleNamespace(device=SimpleNamespace(type='cuda'))
             args = (Mock(), dict(seed=f'{lane.parent.name}-0/{i}/0', bf16=True), [], dict(net=net))
             kwargs = dict(sample=True, record=True, graphs=dict(net=object()))

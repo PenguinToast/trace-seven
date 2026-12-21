@@ -460,6 +460,12 @@ improvement and checks for regressions against other opponents.
 - E1176 compressed 4,262 old reports and E1177 retired the
   superseded mixed E114 input package. Retained model locations
   and inventory hashes are in study.md.
+- E1178 limits the routed pilot to the largest two buckets and
+  verifies the 26% actor cap. Use the revised E1174 package only
+  after both E1158 checks pass under the existing lease.
+- E1179 tests whether gains on Hard carry over to another learner
+  on independent openings. Use `sustain_transfer.py --archived`
+  or `--mid SHA256` with the E1148 midpoint receipt.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

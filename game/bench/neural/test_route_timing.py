@@ -25,9 +25,9 @@ def trial(device, *, recapture=None, delayed=None):
         # even if all routed shapes were populated during warmup.
         if j == recapture:
             proof.update(timed=False, dense_captures=1, unindexed_bytes=20000)
-            record['upload']['primary'].update(cold=40, indexed=78, indexed_bytes=120000)
+            record['upload']['primary'].update(cold=300, indexed=578, indexed_bytes=120000)
         proof['seed'] = timing.SEEDS[device][slot]
-        record['upload']['arena'].update(games=432, neural_steps=118, batches=3, seconds=7.,
+        record['upload']['arena'].update(games=432, neural_steps=878, batches=3, seconds=7.,
                                          pack_s=1., inference_s=3., read_s=2., sample_record_s=.5,
                                          overlap_work_s=.25)
         log = record['log']
@@ -64,6 +64,7 @@ class RouteTiming(unittest.TestCase):
             self.assertEqual(item['totals']['decisions'], 80*10)
             self.assertEqual(item['totals']['replayed'], 1)
             self.assertEqual(item['totals']['route_checks'], 8)
+            self.assertEqual(item['totals']['memory']['min_spare'], int(.26*(24 << 30))-(5 << 30))
             self.assertEqual(item['warmup']['updates'], 16)
             self.assertEqual(item['drain_s'], 2)
             self.assertEqual(item['totals']['seconds'],

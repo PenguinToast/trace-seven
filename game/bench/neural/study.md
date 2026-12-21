@@ -44037,3 +44037,83 @@ Cumulative logical retirement through E1172 and this pass is
 
 - Retired archive SHA-256 `5b6f959996eed622805f95a64d5ba16ac4d85deafb6a54677f95d7d750704419`
 - Inventory SHA-256 `389ba6f5e5a96faf234ecb24ffd0a3e03dd424b254ee8e556f16bb80d784f0df`
+
+### E1178. Bound the routed actor's memory and prepare the handoff
+
+E1174 keeps the learner, registrations, deals and crossover order.
+The original unlaunched worker set would allow eleven additional
+graph pools per process. On 960 archived E1100 updates the median
+actor retained 4,694 MiB after clearing unused cache and the maximum
+was 4,778 MiB at learner entry. In 957 updates all 17 dense graphs
+were in use. At 24,564 MiB per GPU the 26% actor cap is 6,386.64 MiB.
+Estimated additional packed keys and values alone for eleven separate
+pools total 1,661 MiB plus 2.51 MiB for maps, before transient work.
+Do not share private pools between graphs with variable replay order.
+
+Restrict the extra graphs to 384-row buckets with 160 × 32 or
+192 × 64 inputs. Send frames of 256 rows or fewer straight to dense
+encoding. The estimate falls to 598 MiB plus 0.90 MiB for maps.
+On E1112 captures that admits 381/1,621 calls and 133,309/188,231
+rows for A, 441/1,288 and 158,339/215,580 for B. Combined, this
+keeps 72.2% of rows and 2,618/3,329 ms of the isolated potential
+CUDA savings. CPU routing, graph capture and the full learner could
+erase the gain. Check allocator reservations at entry, after captures
+and on exit, plus per-update peaks before learning on both paths.
+Reject any primary over 26%. Report the least spare space per actor.
+These counters cannot measure simultaneous device peaks.
+
+Use only the retained lease after E1165. Require the E1158 isolated
+checks on both GPUs at admission, handoff and deployment, including
+retries. Neither device is qualified by the CPU fixtures. The parents
+are the same E1100 A0 and B1 starts used by Lag (Adam steps 811,656
+and 801,834). Lag endpoints do not feed these learners. With four
+verified bases the deployment rehearsal reconstructed 146,443,830
+bytes from a 3,429,238-byte delta. Reserve 7 GB live and 2 GB queued,
+with 512 MiB per device snapshot. Once there is exclusive ownership
+and terminal evidence locally and remotely, retire 148 unscored Lag
+intermediates even above the free-space trigger. Retain scored and
+final states. Exercised the retirement on fixtures only.
+
+- Superseded E1174 launch `b8b35d519ab70e32c9653d2b279a7cdb71be3bd2d3c44c074f7290c38fb1cc3a`
+- Revised launch `3f848ee2bc51c716f662cbae89ffa188281684868601239a7c73ffbac5132051`
+
+Reran the full and interrupted CPU rehearsals on both revised worker
+sets. Each restored five of eight markers with one superseded weight
+omitted, continued for three fresh updates and matched the uninterrupted
+run on all five panels. A replayed 1,503 steps with optimizer advances
+of 12 and 8. B replayed 2,723 with advances of 8 and 12. These tests
+use the pinned CPU fixture. CUDA routing and concurrent memory use
+remain unmeasured on this package.
+
+### E1179. Do Hard improvements predict gains on another opening?
+
+Before seeing the E1148 midpoint panel, fixed the following analysis
+in sustain_transfer.py. For each of four learners, label the 144
+deck pairs as gained, lost or unchanged against Hard from the start
+to update 120. Measure how much the average result against Medium,
+Guarded and Past changed on each of these pairs for a second learner
+at the same rate on the other opening grid. Pair A0 with B1 and A1
+with B0 in both directions. Contrast gains against losses in percentage
+points and give each donor equal weight. The primary Runner result
+requires a positive lower paired bound and positive contrasts in
+both directions. Keep Corp, individual opponents, the original
+opening and leave-one-family-out effects as secondary checks.
+
+Use 8,000 paired resamples of registrations, keeping all opponents,
+learners and openings together. Also cross the two deck-family axes
+in a sensitivity check. Suppress an interval when a sampled donor has
+no observations in a required group. Results condition on these
+trained policies and the same registrations. An association here
+would establish neither causality nor transfer to unseen decks.
+
+Rehearsal with `sustain_transfer.py --archived` used existing E1027
+scores. Runner gained/lost/held counts were 99/94/383. Other-grid
+transfer was +3.08 pp [−6.24, +12.59], with +0.72 from A to B and
++5.43 from B to A. The same opening gave +9.95 [+0.45, +19.68].
+The paired difference was −6.88 [−21.08, +6.68]. Other-grid Hard was
++7.24 [−16.13, +31.07] and Corp transfer +0.88 [−7.50, +9.16].
+Removing one family ranged from +0.56 to +5.61 for Runner. Nine
+Runner draws and five Corp draws lost a stratum in the crossed
+resample. This archive does not establish recurrence.
+
+- Archived sorted JSON SHA-256 `b954409e42a4310e37c7922383556907cc7366a43ae20740565760f51084e376`

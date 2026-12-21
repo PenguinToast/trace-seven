@@ -18,8 +18,32 @@ JOBS = ('route-a', 'route-b')
 LIBRARY = Path('.neural/libactor_route.so')
 PIN = '4a693f4581cfe3b5902aeb84fd3510b3a797d9add22910a38bdc661decde4845'
 COUNTERS = {'calls', 'rows', 'bytes', 'captures', 'checked', 'dense_rows', 'dense_calls', 'route_ns'}
-SHAPES = {(n, b, a) for b, a in ((160, 32), (192, 64)) for n in (64, 96, 128, 192, 256, 384)
-          if n != 96 or b == 160}
+# E1178. Keep the two largest buckets. Smaller live frames retain their
+# original graph and need neither CPU routing nor a second private graph pool.
+SHAPES = {(384, 160, 32), (384, 192, 64)}
+MIN_ROWS = 257
+MEMORY = {'total', 'start', 'end', 'peak_reserved', 'peak_allocated', 'captures'}
+
+
+@contextmanager
+def large_frames(router):
+    original = router.route
+
+    def select(owner, body, rows):
+        return original(owner, body, rows) if len(rows) >= MIN_ROWS else None
+
+    with patch.object(router, 'route', select):
+        yield
+
+
+def _memory(record, captures):
+    require(type(record) is dict and set(record) == MEMORY and _counts(record, MEMORY-{'captures'})
+            and type(record['captures']) is list and len(record['captures']) == captures,
+            'Missing route memory counters')
+    values = [record['start'], record['end'], record['peak_allocated'], *record['captures']]
+    require(all(type(n) is int and 0 < n <= record['peak_reserved'] for n in values)
+            and record['peak_reserved'] <= .26*record['total'] <= .26*(24 << 30),
+            'Lost route actor memory headroom')
 
 
 def enabled(device, i):
@@ -54,9 +78,7 @@ def _stats(stats, full, raw):
         require((n, b, a) in SHAPES, 'Unknown routed bucket')
         cold = part['cold']  # Number of live rows at first capture, zero for all-warm.
         warm = part['calls'] - int(cold > 0)
-        # A wide frame always has at least 33 rows. Wider buckets only
-        # occur when the immediately smaller batch size cannot fit.
-        lower = max((m for m, w, _ in SHAPES if w == b and m < n), default=32) + 1
+        lower = MIN_ROWS
         require((cold == 0 or lower <= cold <= n) and
                 warm*lower <= part['rows']-cold <= warm*n, 'Wrong cold or warm row coverage')
         calls += part['calls']
@@ -78,7 +100,7 @@ def verify(proof, device, i, smoke, *, slot, log, upload):
             and type(smoke) is bool and type(i) is int and 0 <= i < (4 if smoke else 40)
             and type(proof) is dict and set(proof) == {
                 'job', 'lane', 'device', 'slot', 'iteration', 'start', 'seed', 'enabled', 'checked', 'timed',
-                'router', 'dense_captures', 'unindexed_bytes', 'stats', 'rollout_sha256', 'behavior_sha256'}
+                'router', 'dense_captures', 'unindexed_bytes', 'stats', 'memory', 'rollout_sha256', 'behavior_sha256'}
             and _counts(proof, ('device', 'slot', 'iteration', 'start', 'seed', 'dense_captures', 'unindexed_bytes'))
             and proof['start'] <= i, 'Malformed route receipt')
     job, lane, start = JOBS[device], f'lane{slot}', proof['start']
@@ -104,9 +126,10 @@ def verify(proof, device, i, smoke, *, slot, log, upload):
     else:
         require(stats is None, 'Routed a dense control')
     if smoke:
-        require(raw is None and not proof['dense_captures'] and not proof['unindexed_bytes'],
+        require(raw is None and proof['memory'] is None and not proof['dense_captures'] and not proof['unindexed_bytes'],
                 'Routed a CPU rehearsal')
     else:
+        _memory(proof['memory'], stats['captures'] if active else 0)
         total = raw['indexed_bytes'] + proof['unindexed_bytes'] + (stats['bytes'] if active else 0)
         require(total == raw['upload_bytes'] == upload['arena']['upload_bytes']
                 and 0 <= proof['dense_captures'] <= raw['cold']
@@ -165,7 +188,11 @@ def _observe(route, graphs, active, full):
     replay, consume = route._Capture.replay, stock.Primary.consume
     owner, checked_cold = None, 0
     shape = {}
-    counts = dict(dense_captures=0, unindexed_bytes=0, stats=None)
+    # The sealed worker resets peaks at the start of each iteration. Read
+    # them before credit and PPO without disturbing its existing counters.
+    cuda = route.torch.cuda
+    memory = dict(total=cuda.get_device_properties(0).total_memory, start=cuda.memory_reserved(), captures=[])
+    counts = dict(dense_captures=0, unindexed_bytes=0, stats=None, memory=memory)
 
     def frame(primary, batch):
         nonlocal owner
@@ -183,13 +210,16 @@ def _observe(route, graphs, active, full):
         key = owner.index.route[0]
         static, dense, reference = graphs.entries[key]
         n = owner.actor.shape[0]
-        require(graphs._routes[key] is actor and actor.static is static and n > 32, 'Wrong routed replay')
+        require(graphs._routes[key] is actor and actor.static is static
+                and key in SHAPES and MIN_ROWS <= n <= key[0], 'Wrong routed replay')
         cold = actor.capture is None
         part = shape.setdefault('x'.join(map(str, key)), dict(calls=0, rows=0, cold=0))
         if cold:
             require(not part['calls'], 'Repeated capture')
             part['cold'] = n
         result = replay(actor)
+        if cold:
+            memory['captures'].append(cuda.memory_reserved())
         if cold and not full:
             dense.replay()
             route._check(reference, result, static[2], n)
@@ -200,8 +230,11 @@ def _observe(route, graphs, active, full):
 
     before = len(graphs.entries)
     mode = route.install(LIBRARY, verify=full) if active else nullcontext()
-    with mode as stats, patch.object(stock.Primary, 'consume', frame), patch.object(route._Capture, 'replay', run):
+    limit = large_frames(route.Router) if active else nullcontext()
+    with limit, mode as stats, patch.object(stock.Primary, 'consume', frame), patch.object(route._Capture, 'replay', run):
         yield counts
+    memory.update(end=cuda.memory_reserved(), peak_reserved=cuda.max_memory_reserved(),
+                  peak_allocated=cuda.max_memory_allocated())
     require(owner is not None and len(graphs.entries)-before == counts['dense_captures'],
             'Lost dense graph or allocation failure')
     if active:
@@ -263,7 +296,7 @@ def install(folder, slot, queue, device):
         require(path == lane/f'{cursor:04d}.ready.json' and 'route' not in row and (pending is None) == smoke,
                 'Missing or repeated routing primary')
         active = not smoke and enabled(device, cursor)
-        counts = dict(dense_captures=0, unindexed_bytes=0, stats=None) if smoke else pending
+        counts = dict(dense_captures=0, unindexed_bytes=0, stats=None, memory=None) if smoke else pending
         proof = dict(job=JOBS[device], lane=lane.name, device=device, slot=slot, iteration=cursor, start=start,
                      seed=seed, enabled=active, checked=active and checked(device, cursor, start),
                      router=PIN if active else None, timed=_timed(cursor, start, counts['dense_captures'], counts['stats']),

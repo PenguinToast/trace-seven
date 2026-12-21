@@ -67,6 +67,11 @@ FORK_SOURCES = {
             f'{directory(slot, SWEEP_END)}/.neural/sweep-{arm}/lane{lane}/0239.pt'
         for slot, arm in enumerate('ab') for lane, name in enumerate(('parent', 'lane1'))
     },
+    'route': {
+        f'.neural/study/route-{arm}/parent.pt':
+            f'{directory(slot, SWEEP_END)}/.neural/sweep-{arm}/lane{slot}/0239.pt'
+        for slot, arm in enumerate('ab')
+    },
     'lag': {
         f'.neural/study/lag-{arm}/parent.pt':
             f'{directory(slot, SWEEP_END)}/.neural/sweep-{arm}/lane{slot}/0239.pt'
@@ -121,7 +126,8 @@ FORK_SOURCES = {
 FORKS = {'cloud-tempo-e983': 'tempo', 'cloud-forecast-e907': 'forecast', 'cloud-credit-e978': 'credit',
          'cloud-credit-e991': 'credit', 'cloud-anchor-e1010': 'anchor', 'cloud-cache-e1027': 'cache',
          'cloud-context-e1047': 'context', 'cloud-placement-e1056': 'placement', 'cloud-sweep-e1100': 'sweep',
-         'cloud-age-e1115': 'age', 'cloud-sustain-e1148': 'sustain', 'cloud-lag-e1165': 'lag'}
+         'cloud-age-e1115': 'age', 'cloud-sustain-e1148': 'sustain', 'cloud-lag-e1165': 'lag',
+         'cloud-route-e1174': 'route'}
 ENDPOINT_RUNS = frozenset({'cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900', *FORKS})
 
 
@@ -131,7 +137,7 @@ def _route(relay, stride, fork=None):
     if fork is not None:
         if relay or stride or type(fork) is not str or fork not in FORK_SOURCES:
             raise ValueError('Unknown or ambiguous endpoint fork')
-        if fork in ('sustain', 'lag'):
+        if fork in ('sustain', 'lag', 'route'):
             return SWEEP_END, SWEEP_BASE, FORK_SOURCES[fork]
         if fork in ('sweep', 'age'):
             return CACHE_END, CACHE_BASE, FORK_SOURCES[fork]

@@ -30,7 +30,7 @@ TARGET = Path('.neural/cloud-route-e1174')
 BINARY = Path('.neural/linux-e1147/trace7-sim')
 WORKERS = (*paired.source.WORKERS[:2], *cloud_queue.ROUTE_WORKERS, *paired.source.WORKERS[2:])
 PLAN = '3883d0aa332e3d68f4e441fe5a90c04a95abe247dadb8770aca1f56d7491e3bb'
-LAUNCH = 'b8b35d519ab70e32c9653d2b279a7cdb71be3bd2d3c44c074f7290c38fb1cc3a'
+LAUNCH = '3f848ee2bc51c716f662cbae89ffa188281684868601239a7c73ffbac5132051'
 
 paths = _bind(paired.paths, SEEDS=SEEDS)
 jobs = _bind(paired.jobs, paths=paths, job=job, EXE=EXE)

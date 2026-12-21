@@ -30,7 +30,10 @@ SIGNED = '81482a6ff87218f8048ddadaef415416c17fcad26b8879fb795ce7de73676cb5'
 LIVE_BYTES = 7_000_000_000
 UPLOAD_BYTES = 4_000_000_000
 MINIMUM = LIVE_BYTES + UPLOAD_BYTES
+ROUTE = 'cloud-route-e1174'
 LAG = 'cloud-lag-e1165'
+LAG_ATTEMPT = 'attempt-43c7cc3ab2654bb49ad6851670c66c44'
+LAG_SELECTION = '7dad0fc73539a05bb9509213a17836abf61f725cf427bf713d2f89a1c638f9ad'
 SUSTAIN = 'cloud-sustain-e1148'
 SUSTAIN_ATTEMPT = 'attempt-09035fdda6d7497986ba8fd92eb33604'
 SUSTAIN_SELECTION = '01c037295359be17a669f581b108523c6a646b8659490bad277cabbfc5330369'
@@ -79,7 +82,7 @@ def upload_limit(root):
     # sooner while old terminal backups and their delta bases stay intact.
     # E851 publishes and retires during training. Preserve the same space
     # for both trainers and bound concurrent frozen copies separately.
-    if root in ('cloud-circuit-e851', RELAY, STRIDE, LAG, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE, SUSTAIN):
+    if root in ('cloud-circuit-e851', RELAY, STRIDE, LAG, ROUTE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE, SUSTAIN):
         return 2_000_000_000
     check(root in ('cloud-stream-e844', 'cloud-frontier-e849'), 'Unknown streamed workspace')
     return UPLOAD_BYTES if root == 'cloud-stream-e844' else 3_000_000_000
@@ -174,8 +177,16 @@ def _sustain_origins(root, target):
 
 
 def scope(folder, key, after, receipt, instance, *, verify_archive=True):
-    if folder.parent.name in (RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE, SUSTAIN, LAG):
-        if folder.parent.name == LAG:
+    if folder.parent.name in (RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE, SUSTAIN, LAG, ROUTE):
+        if folder.parent.name == ROUTE:
+            import lag_plan as source
+            import lag_results as reader
+            import route_plan as target
+            import route_admission
+            route_admission.admission()
+            prior, selection = source.TARGET/LAG_ATTEMPT, LAG_SELECTION
+            report, reason = 'lag.verified.json', 'Expected sealed E1174 after E1165'
+        elif folder.parent.name == LAG:
             import sustain_plan as source
             import sustain_results as reader
             import lag_plan as target
@@ -260,7 +271,7 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
         signed = None
         check(all(re.fullmatch('[0-9a-f]{64}', pin or '') for pin in (target.PLAN, target.LAUNCH))
               and target.TARGET.name == folder.parent.name
-              and (folder.parent.name in (PLACEMENT, SWEEP, SUSTAIN) or not any(
+              and (folder.parent.name in (PLACEMENT, SWEEP, SUSTAIN, ROUTE) or not any(
                   os.path.lexists(after/f'retire-window.{stage}.json') for stage in ('intent', 'done'))),
               reason)
     elif folder.parent.name == 'cloud-circuit-e851':
@@ -291,7 +302,7 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
           and (after/report).resolve(strict=True) == after/report
           and not any(os.path.lexists(p/'sequence.json') for p in (after, folder)),
           'Wrong stream handoff')
-    if folder.parent.name in (PLACEMENT, SWEEP, SUSTAIN):
+    if folder.parent.name in (PLACEMENT, SWEEP, SUSTAIN, ROUTE):
         _pilot_retired(folder, after)
     if signed is None and verify_archive:
         # Recompute the complete predecessor report from the two committed
@@ -300,7 +311,17 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
         result = reader.report(after)
         check(owner._read(after/report) == json.loads(json.dumps(result, allow_nan=False)),
               'Changed streaming predecessor result')
-        if folder.parent.name == SUSTAIN:
+        if folder.parent.name == ROUTE:
+            # The labels differ. Require the exact starting Sweep weights,
+            # optimizer and history on both sides, irrespective of E1165 wins.
+            _, course, _ = target._sealed(folder.parent)
+            origins = source.parents.decode((after.parent/'origins.json').read_bytes(), source.adapter.PARENTS)
+            for slot, (name, row) in enumerate(zip(target.SEEDS, result['devices'], strict=True)):
+                job = 'lag-'+name[-1]
+                check((row['slot'], row['job']) == (slot, job)
+                      and row['detail']['parent'] == origins[job] == course.parents[name],
+                      'Changed E1100 route starting state')
+        elif folder.parent.name == SUSTAIN:
             _sustain_origins(folder.parent, target)
         elif folder.parent.name in (SWEEP, AGE):
             _sweep_origins(folder.parent, target)
@@ -468,6 +489,9 @@ def context_space(ssh, folder, after, devices, tools, guard, budget):
 
 def _pilot(folder):
     """Only these 40-round predecessors can retire under a successor's claim."""
+    if folder.parent.name == ROUTE:
+        import lag_plan
+        return lag_plan, LAG_ATTEMPT, LAG_SELECTION, 'lag', 'E1165'
     if folder.parent.name == SUSTAIN:
         import age_plan
         return age_plan, AGE_ATTEMPT, AGE_SELECTION, 'age', 'E1115'
@@ -511,6 +535,11 @@ def sweep_space(ssh, folder, after, devices, tools, guard, budget):
     _pilot_space(ssh, folder, after, devices, tools, guard, budget, SWEEP)
 
 
+def route_space(ssh, folder, after, devices, tools, guard, budget):
+    """Retire the verified E1165 intermediates, retaining scored weights and both parents."""
+    _pilot_space(ssh, folder, after, devices, tools, guard, budget, ROUTE)
+
+
 def sustain_space(ssh, folder, after, devices, tools, guard, budget):
     """Only E1115 intermediates qualify. Keep all Sweep inputs and endpoints."""
     _pilot_space(ssh, folder, after, devices, tools, guard, budget, SUSTAIN)
@@ -531,8 +560,9 @@ def _pilot_space(ssh, folder, after, devices, tools, guard, budget, successor):
     guard()
     free = int(d.execute(ssh, 'df -B1 --output=avail /tmp | tail -1'))
     needed = LIVE_BYTES + upload_limit(successor) - free
-    if needed <= 0:
+    if needed <= 0 and successor != ROUTE:
         return
+    needed = max(0, needed)
     paths = [folder/'selection.json', after/f'{name}.verified.json', after/'outbox/uploads.json',
              *(after/(job+'.tar.gz') for job in source.SEEDS)]
     stamps = {p: retire_tapes._stamp(closed._regular(p)) for p in paths}
@@ -563,8 +593,8 @@ def _pilot_space(ssh, folder, after, devices, tools, guard, budget, successor):
 def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget):
     guard()
     source, report = scope(folder, key, after, receipt, lease['id'])
-    if folder.parent.name in (TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE, SUSTAIN):
-        # No unconditional cleanup. Only the guarded low-space paths may act
+    if folder.parent.name in (TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE, SUSTAIN, ROUTE):
+        # Only the guarded pilot-specific paths may act
         # before the caller measures space for both learners and uploads.
         guard()
         return
