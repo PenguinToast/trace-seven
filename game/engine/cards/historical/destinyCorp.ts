@@ -128,7 +128,7 @@ const cycle = ask(
       p,
     ),
   function* ({ g }, t): Flow {
-    if (t) return yield* def(t).score!(g, t)
+    if (t) return yield* g.repeatScore(t)
   },
 )
 const surrender = ask(

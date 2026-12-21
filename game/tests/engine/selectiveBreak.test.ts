@@ -1,7 +1,10 @@
-import { reopen } from './restore.ts'
+import { reopen, save } from './restore.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
+import { context } from '../../ai/context.ts'
+import { breakCost as estimatedBreakCost } from '../../ai/encounters.ts'
+import { breakerChoice } from '../../ai/runner/encounter.ts'
 import { InvalidBreak } from '../../engine/breakers.ts'
 import { moveMessage, playedMove, validPlaybackMove } from '../../engine/playbackMove.ts'
 import { cardMention, cardName, english } from '../../engine/messages.ts'
@@ -12,19 +15,22 @@ import { puzzleDecks } from '../../puzzles/setup.ts'
 import type { Puzzle, Slot } from '../../puzzles/types.ts'
 import type { Action, Side } from '../../types.ts'
 
-function position(ice: string, rig: Slot[], { shackleton = false, credits = 10, duringRun = '' } = {}) {
+function position(ice: string, rig: Slot[], { shackleton = false, credits = 10, duringRun = '', interrupt = false, archived = false } = {}) {
   const start = findPuzzle('pressure-test')!
   const p: Puzzle = {
     ...start,
     clicks: 3,
     rig,
-    servers: [{ id: 'hq', ice: [ice], root: shackleton ? [{ id: 'shackleton_grid', rezzed: true }] : [] }],
+    servers: [{ id: 'hq', ice: interrupt ? [ice, 'interrupt_0'] : [ice],
+      root: shackleton ? [{ id: 'shackleton_grid', rezzed: true }]
+        : interrupt ? [{ id: 'midway_station_grid', rezzed: true }] : [] }],
     runner: { ...start.runner, credits, ...(duringRun && {
       identity: 'arissana_rocha_nahu_street_artist', hand: [duringRun],
     }) },
   }
   const { corp, runner } = puzzleDecks(p)
-  const g = new Match('selective-break', corp, runner, undefined, p)
+  const g = new Match('selective-break', corp, runner, undefined,
+    archived ? { ...p, replay: true, solutionPool: 8, solutionVersion: 10 } : p)
   if (shackleton) {
     g.apply('corp', 'stop/encounter-ice/able')
     g.apply('runner', key(g, (a) => a.kind === 'play' && a.id === 'overclock'))
@@ -34,6 +40,12 @@ function position(ice: string, rig: Slot[], { shackleton = false, credits = 10, 
     g.apply('runner', key(g, a => a.kind === 'continue'))
     g.apply('runner', key(g, a => a.id === p.runner.identity))
     g.apply('runner', key(g, a => a.id === duringRun))
+  }
+  if (interrupt) {
+    g.apply('runner', key(g, a => a.kind === 'continue'))
+    g.apply('runner', key(g, a => a.kind === 'continue'))
+    assert.equal(g.run!.ice!.id, ice)
+    assert.equal(g.run!.flags.breakTax, 2)
   }
   assert.equal(g.project('runner').phase, 'encounter-ice')
   return g
@@ -73,13 +85,16 @@ test('An icebreaker that gains enough strength mid-activation can resume its opt
     }
     const paid = before - (id === 'paperclip' ? 2 : 3)
     const done = key(g, a => a.mode === 'done')
-    const skip = reopen(g)
+    let resume!: ReturnType<typeof save>
+    assert.doesNotThrow(() => { resume = save(g) }, /Invalid priority progress at interruption/,
+      id + ' must be able to save the row choice after gaining strength')
+    const skip = resume()
     skip.apply('runner', done)
     assert.equal(skip.runner.credits, paid)
     assert.equal(breaks(skip, 'runner').length, 0)
 
     const row = key(g, a => a.subIndex === 0)
-    const restored = reopen(g)
+    const restored = resume()
     for (const game of [g, restored]) {
       game.apply('runner', row)
       assert.equal(game.runner.credits, paid)
@@ -94,6 +109,149 @@ test('An icebreaker that gains enough strength mid-activation can resume its opt
     g.apply('runner', trash)
     assert.deepEqual(reaction.frame(), g.frame())
   }
+})
+
+test('A combined breaker already at strength can spend its last credits once and resume the break', () => {
+  for (const [id, ice] of [['mkultra', 'rototurret'], ['black_orchestra', 'yagura'], ['paperclip', 'vanilla']]) {
+    const price = id === 'paperclip' ? 4 : 6
+    let g = position(ice, [id], { interrupt: true, credits: price })
+    g.apply('runner', key(g, a => a.id === id && !!a.breakCount && a.creditCost === price))
+    if (id === 'paperclip') {
+      g = reopen(g)
+      g.apply('runner', key(g, a => a.mode === 1))
+    }
+    assert.equal(g.runner.credits, 0)
+    g = reopen(g)
+    g.apply('runner', key(g, a => a.subIndex === 0))
+    const done = g.project('runner').actions.find(a => a.mode === 'done')
+    if (done) g.apply('runner', done.key)
+    assert.deepEqual(breaks(g, 'corp').at(-1)?.indices, [0])
+    assert.equal(g.runner.credits, 0)
+  }
+})
+
+test('MKUltra pays Interrupt 0 at either strength in one funding decision before breaking', () => {
+  let g = position('kamali_1_0', ['mkultra'], { interrupt: true, shackleton: true })
+  const x = context(g.project('runner'), 'hard', {}, {})
+  assert.equal(estimatedBreakCost(x, x.breakers[0], x.face(x.v.run!.ice!)!, x.server('hq')), 10)
+  const start = g.runner.credits
+  g.apply('runner', key(g, a => a.id === 'mkultra' && a.dynamic === 'pump' && a.creditCost === 5))
+  assert.equal(g.project('runner').funding?.cost, 5)
+  g = reopen(g)
+  spendOverclock(g, 2)
+  g = reopen(g)
+  g.apply('corp', key(g, a => a.answer === false, 'corp'))
+  assert.equal(g.runner.credits, start - 3)
+  const row = key(g, a => a.subIndex === 1)
+  g.apply('runner', row)
+  g = reopen(g)
+  assert.throws(() => g.apply('runner', row))
+  g.apply('runner', key(g, a => a.mode === 'done'))
+  assert.deepEqual(breaks(g, 'corp').at(-1)?.indices, [1])
+  const next = g.project('runner').actions.find(a => a.id === 'mkultra' && a.breakCount === 2)!
+  assert.equal(next.creditCost, 5)
+})
+
+test('Paperclip quotes X separately from stacked break costs and restores the amount at the saved price', () => {
+  for (const archived of [false, true]) {
+    const tax = archived ? 0 : 3
+    let g = position('eli_1_0', ['paperclip'], { interrupt: true, archived })
+    g.apply('runner', key(g, a => a.id === 'paperclip' && a.creditCost === 1 + tax))
+    const v = g.project('runner'), x = context(v, 'hard', {}, {})
+    const amount = v.actions.find(a => a.mode === 3)!
+    assert.equal(v.actions.length, 10 - tax)
+    assert.equal(amount.amountOffer?.pay, archived ? undefined : 6)
+    assert.equal(amount.amountOffer?.preferred, true)
+    assert.equal(estimatedBreakCost(x, x.breakers[0], x.face(v.run!.ice!)!, x.server('hq')), 3 + tax)
+    assert.equal(v.actions.reduce((best, a) =>
+      breakerChoice(x, a)!.score > breakerChoice(x, best)!.score ? a : best).mode, 3)
+    g = reopen(g)
+    g.apply('runner', amount.key)
+    assert.equal(g.runner.credits, 7 - tax)
+    assert.equal(g.strength(g.rig.find(p => p.id === 'paperclip')!), 4)
+    g.apply('runner', key(g, a => a.subIndex === 1))
+    g.apply('runner', key(g, a => a.subIndex === 0))
+    assert.deepEqual(breaks(g, 'runner').at(-1)?.indices, [1, 0])
+  }
+})
+
+test('Black Orchestra owes both taxes even if the boost falls short or the Runner declines every row', () => {
+  const g = position('viktor_2_0', ['black_orchestra'], { interrupt: true, credits: 17 })
+  const p = g.rig.find(p => p.id === 'black_orchestra')!
+  for (const strength of [4, 6]) {
+    g.apply('runner', key(g, a => a.card === p.uid && a.creditCost === 6))
+    assert.equal(g.strength(p), strength)
+  }
+  g.apply('runner', key(g, a => a.mode === 'done'))
+  assert.equal(g.runner.credits, 5)
+  assert.equal(breaks(g, 'runner').length, 0)
+  const v = g.project('runner')
+  assert.ok(!v.actions.some(a => a.card === p.uid))
+  assert.equal(english(v.unavailable![p.uid][0].terms.cost!), '6₡')
+})
+
+test('Dai V and Switchblade must pay the entire stacked break cost from stealth cards', () => {
+  for (const [id, ice, price] of [['dai_v', 'cobra', 5], ['switchblade', 'rototurret', 4]] as const) {
+    const start = (credit: number) => position(ice,
+      [id, { id: 'ghost_runner', counters: { credit } }, { id: 'cloak', counters: { credit: 1 } }], { interrupt: true })
+    const poor = start(price - 2).project('runner')
+    assert.ok(!poor.actions.some(a => a.id === id && a.breakCount))
+    assert.equal(poor.actions.find(a => a.id === id && a.dynamic === 'pump')!.creditCost, 1)
+
+    let g = start(price)
+    g.apply('runner', 'stop/payment/always')
+    const a = g.project('runner').actions.find(a => a.id === id && a.breakCount)!
+    assert.equal(a.creditCost, price)
+    if (id === 'switchblade') {
+      assert.equal(a.breakQuote!.price, price)
+      g.apply('runner', a.key, { breakPlan: { ice: a.breakQuote!.ice, subs: [1] } })
+    } else g.apply('runner', a.key)
+    g = reopen(g)
+    const funding = g.project('runner').funding!
+    assert.equal(funding.cost, price)
+    assert.ok(funding.sources.every(s => s.kind === 'card' && s.stealth))
+    g.apply('runner', key(g, a => a.mode === price - 1))
+    assert.equal(g.runner.credits, 10)
+    assert.equal(g.rig.find(p => p.id === 'ghost_runner')!.counters.credit, 1)
+    assert.deepEqual(breaks(g, 'corp').at(-1)?.indices, id === 'switchblade' ? [1] : [0, 1])
+  }
+})
+
+test('Blackat counts stealth spent anywhere in the combined cost without taxing its strength boost', () => {
+  const g = position('hive', ['blackat', { id: 'ghost_runner', counters: { credit: 2 } }], { interrupt: true })
+  const menu = g.project('runner').actions
+  assert.equal(menu.find(a => a.id === 'blackat' && a.dynamic === 'pump')!.creditCost, 2)
+  g.apply('runner', key(g, a => a.id === 'blackat' && a.breakCount === 1 && a.creditCost === 4))
+  for (const stealth of [0, 1]) {
+    const h = reopen(g)
+    assert.equal(h.project('runner').funding?.cost, 4)
+    h.apply('runner', key(h, a => a.mode === stealth))
+    const indices = stealth ? [0, 2, 3] : [1]
+    for (const i of indices) h.apply('runner', key(h, a => a.subIndex === i))
+    assert.deepEqual(breaks(h, 'runner').at(-1)?.indices, indices)
+    assert.equal(h.runner.credits, 6 + stealth)
+  }
+})
+
+test('Endless Hunger can spend the last credits on its trash target and rejects a forged target on reload', () => {
+  const start = (credit: number) => position('eli_1_0',
+    ['endless_hunger', { id: 'ghost_runner', counters: { credit } }], { interrupt: true, credits: 1 })
+  assert.ok(!start(1).project('runner').actions.some(a => a.id === 'endless_hunger'))
+  let g = start(3)
+  g.apply('runner', 'stop/payment/always')
+  g.apply('runner', key(g, a => a.id === 'endless_hunger' && a.creditCost === 3))
+  g.apply('runner', key(g, a => a.id === 'ghost_runner'))
+  const bad = reopen(g)
+  const { payment } = bad.decisionState().selection as { payment: { trashCost: unknown } }
+  payment.trashCost = bad.run!.ice
+  assert.throws(() => reopen(bad), /Invalid installed card/)
+  g = reopen(g)
+  g.apply('runner', key(g, a => a.mode === 3))
+  assert.equal(g.runner.credits, 1)
+  assert.ok(g.runner.discard.some(p => p.id === 'ghost_runner'))
+  g = reopen(g)
+  g.apply('runner', key(g, a => a.subIndex === 1))
+  assert.deepEqual(g.run!.subs.map(s => s.by?.id), [undefined, 'endless_hunger'])
 })
 
 // These shortcuts pay for each activation separately, even when the

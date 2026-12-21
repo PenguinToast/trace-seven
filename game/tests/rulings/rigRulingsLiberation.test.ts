@@ -1,6 +1,3 @@
-import { ask } from '../../engine/effects.ts'
-import type { Game, Piece } from '../../engine/api.ts'
-import { msg } from '../../engine/messages.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { registry } from '../../registry.ts'
@@ -153,9 +150,6 @@ test('NRDB 858 · Audrey can trash Strike Fund outside a run and its boost expir
   assert.equal(m.runner.credits, 32)
   assert.equal(m.strength(b), b.card.strength)
 })
-const bannerToll = ask({ choose: 'banner-toll' }, ({ g, p }: { g: Game; p: Piece }) => g.yes('runner', msg('Pay 1?'), p),
-  function* (_, paid) { return paid })
-
 test('NRDB 859 865 1074 · Banner stops only end-the-run instructions, leaving unless costs, Corp gains and HQ trashes intact (fixture)', () => {
   const m = F(),
     b = put(m, 'banner'),
@@ -169,26 +163,32 @@ test('NRDB 859 865 1074 · Banner stops only end-the-run instructions, leaving u
   play(m.fireSub(ice, r.subs[2]))
   assert.equal(m.corp.discard.length, 2)
   assert.ok(!r.ended)
-  const unless = mock('palisade', {
-    subs: [
-      function* (g, p) {
-        if (yield* bannerToll({ g, p })) yield* g.fund('runner', 1)
-        else {
-          g.gain('corp', 4)
-          g.endRun()
-        }
-      },
-    ],
-  })
-  const e = rez(m, unless)
+  const e = rez(m, 'endless_eula')
   const second = run(m, e)
   second.phase = 'encounter-ice'
   use(m, b, second.phase)
   play(m.fireSub(e, second.subs[0]), () => 1)
-  play(m.fireSub(e, second.subs[0]))
+  assert.equal(m.runner.credits, 26)
+  play(m.fireSub(e, second.subs[1]), () => 0)
   assert.equal(m.runner.credits, 25)
-  assert.equal(m.corp.credits, 34)
   assert.ok(!second.ended)
+
+  const tree = rez(m, 'tree_line')
+  const third = run(m, tree)
+  third.phase = 'encounter-ice'
+  use(m, b, third.phase)
+  play(m.fireSub(tree, third.subs[0]))
+  assert.equal(m.corp.credits, 31)
+  assert.ok(!third.ended)
+
+  const meridian = rez(m, 'meridian')
+  const fourth = run(m, meridian)
+  fourth.phase = 'encounter-ice'
+  use(m, b, fourth.phase)
+  play(m.fireSub(meridian, fourth.subs[0]), () => 1)
+  assert.equal(m.corp.credits, 35)
+  assert.equal(meridian.zone, 'installed')
+  assert.ok(!fourth.ended)
 })
 test('NRDB 885 886 · M.I.C. can interrupt after the end-the-run breaks before Envelopment trashes itself', () => {
   const m = F(),

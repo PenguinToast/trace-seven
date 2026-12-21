@@ -816,13 +816,23 @@ function* resolveAbility(reactions: Reactions, entry: Pending, copies?: number):
   const occurrence: Trigger = list.length || reactions.opposing.length
     ? { g, concealed, remaining: reactions }
     : { g, concealed, event, ordered, turnOrder }
+  if (event === 'install' && def(card).tracksGripHardware) occurrence.hardware = target
   enterReaction(occurrence, card, card.owner)
   return yield* triggered.resolve(occurrence, ability)
 }
 
+// Only the chosen agenda resolves. Don't score it again or notify observers
+// of a new score. It owns any printed choices nested under the copying card.
+export function repeatScore(g: Match, card: Piece): Flow {
+  return startReactions({
+    g, event: 'scoreAbility', batch: false, learnOrder: false, changed: false,
+    queue: [pending(card, 'score', card, false, true)],
+  })
+}
+
 // When siblings remain, the shared reaction window owns their order and
 // event. The last ability needs only the facts still visible while it resolves.
-type Trigger = { g: Match; concealed?: true } & (
+type Trigger = { g: Match; concealed?: true; hardware?: Piece } & (
   | { remaining: Reactions }
   | { event: string; ordered: boolean; turnOrder?: TurnOrder }
 )
@@ -881,8 +891,16 @@ const triggered = mechanic('trigger', function* (data: Trigger): Flow {
   if ('remaining' in data) return yield* nextReaction(data.remaining)
 }, (child, state) => {
   const side = child.parent.control?.side
-  return !!side && child.source?.owner === side && child.ability &&
-    (!('remaining' in state) || state.remaining.side === side)
+  if (!side || child.source?.owner !== side || !child.ability ||
+      ('remaining' in state && state.remaining.side !== side)) return false
+  // The printed install question already stores its subject, including
+  // in older positions. Keep it when the next install opens its own window.
+  if (child.trigger === 'install' && def(child.source).tracksGripHardware && child.ownChoice) {
+    const hardware = (child.selection as { t?: Piece }).t
+    return hardware?.card.type === 'hardware' && { hardware }
+  }
+  return !state.hardware || (child.trigger === 'install' && !!def(child.source).tracksGripHardware &&
+    state.hardware.card.type === 'hardware')
 }, ({ g }) => { g.resolving = g.resolving!.parent })
 
 type InterruptedWindow = { g: Match } & ({ remaining: Reactions } | { event: string })

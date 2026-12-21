@@ -65,6 +65,16 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 Each report is a snapshot of a particular change. Counts of unpublished entries, card coverage, profiles and timings can differ between reports in the same release. Use the newest relevant result and retain its limitations.
 
+### Checking card decisions before answering · December 21, 2026
+
+- On `d3c06c75e`, the MKUltra encounter fixture broke both Caduceus rows for 3 credits. All four rule mutations were detected, yet saving at the first row choice failed. Restoring the old priority guard in a temporary run now makes that same fixture fail at the pause. The [shared driver and card audit](CARD_AUDIT.md) check the chain of resolving rules before it unwinds.
+- Five archived movement witnesses for MKUltra, Black Orchestra and Paperclip now use a current match that reopens the boost, optional break and reaction. Kept the archived movement test. The Otoroshi access witness now checks that the Runner avoids paying 3 credits and can independently decline or pay the remote access and steal costs. Kept the earlier access ruling test and frozen recordings.
+- Reopened nested subroutine choices, prevented tags, secret bids, repeated agenda abilities and chained hardware installs. Checked declines, both seats, costs, duplicate hardware triggers and a forged trash target. Used real subroutine sources in the fixtures that previously omitted them. Reopened multi-batch counter payments and checked that an unexpected cost or duplicate row cannot continue the plan.
+- [Pool 9](REPLAY.md#an-update-while-someone-is-choosing) prices an activation that can boost and break before the Runner chooses any rows. This interpretation of Midway Station Grid and Interrupt 0 follows the card text and [Comprehensive Rules](https://rules.nullsignal.games/) 1.16.10b, 9.5.6a and 9.5.7b. Rule 9.11.4a covers a restriction on the source of credits. Tested unaffordable offers, restricted and split payments, Paperclip's X and the old pool 8 prices.
+- All 7,956 tests, the build, the release catalog and 12 translation packs passed. The card audit retained all 4,576 rule checks and exercised 2,355 answer branches. It checked 13,841 pauses with 19,937 enclosing rule checks and routed 19,136 decisions across 2,635 designs. Repeated interactions count each time. Other chains can still go untested.
+- All 82 local save preflights passed. With continuation checks and reordered menus, seeds 555531 and 555532 made 473 decisions and replayed 475 frames without errors. The restarted local server served the built script, stylesheet and manifest.
+- Checked prices for Revolver, Audrey v2, Paperclip, Blackat, Switchblade, Dai V and Endless Hunger across 80 Chromium and WebKit profiles, all 13 display languages and both hand layouts. English taps and clicks submitted the signed choices and charged the displayed amounts in the corresponding matches. Used emulated boards. Physical devices, keyboard navigation and network delays were outside this pricing check.
+
 ### Combined icebreaker abilities · December 21, 2026
 
 - Reproduced a save failure when an icebreaker started below strength and reached a subroutine choice during the same activation. Replayed both affected positions locally and verified that either answer could be saved and reopened.

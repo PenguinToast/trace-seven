@@ -8,7 +8,7 @@ import { allocate, breakPool, breakerStrength, suppressesHosted, type BreakPool,
 import { breakerRates, cardHints, icePreview } from '../registry.ts'
 import type { Face, Server, SubEffect, View } from '../types.ts'
 import type { Context } from './context.ts'
-import { disposableBypass, heapBreakers, limitedUses, specialCost, stealth, unusedMemory, usesNeeded } from './specialBreakers.ts'
+import { disposableBypass, heapBreakers, limitedUses, localBreakCost, specialCost, stealth, unusedMemory, usesNeeded } from './specialBreakers.ts'
 import { programFits, programPrice } from './runner/programs.ts'
 import { coreCost, sufferedCore } from './runner/core.ts'
 import { counters, fracterOnly, iceBlank, remote, spec, strength, subtypes, threat, visitRig } from './shared.ts'
@@ -423,7 +423,7 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
     if (power && payment !== 'credits') return diff ? Math.ceil(diff / rates.boost!) * rates.fee! : 0
     if (payment === 'power' || !iceTypes(ice).includes(classes[id])) return Infinity
   }
-  const special = hint?.powerBreakTypes ? undefined : specialCost(v, b, n, diff)
+  const special = hint?.powerBreakTypes ? undefined : specialCost(v, b, n, diff, s)
   if (special !== undefined) return special
   const emblems = counters(b, 'power')
   const virus = counters(b, 'virus')
@@ -518,7 +518,7 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
   if (pump && ['penrose', 'afterimage', 'corsair'].includes(id) && stealth(v, b) < pump) return Infinity
   const paint = (id === 'laamb' || id === 'engolo') && !iceTypes(ice).includes(classes[id])
   const attach = id === 'ika' && !ice.hosted?.some(t => t.uid === b.uid)
-  if (s) for (const f of s.root) if (f.rezzed && !f.suppressed) cost += cardHints[f.id!]?.localBreakCost ?? 0
+  cost += localBreakCost(s)
   return mark + (paint || attach ? 2 : 0) + pump + Math.ceil(n / batch) * cost
 }
 function iceBreakFee(v: View, ice: Face, n: number) {

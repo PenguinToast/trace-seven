@@ -22,7 +22,7 @@ const auxiliary = new Set(
     'changesTurnStartAdvancements readsStackAtTurnStart readsStackOnSuccess iceRemoval damageThreat emergencyGain ' +
     'installBefore needsEncounterCredits pumpTarget pumpBenefit accessBonus stealLabel rezMarkPrefix scoreEffect overadvanceBenefit ' +
     'previewSubs quickAbility couldReact declineRest identityAbility tagsBeforeAccess lockdown creditUpkeep hosts firstDamage remembersRuns remembersRunnerTurn ' +
-    'remembersScore remembersClickBreak hostedCondition'
+    'remembersScore remembersClickBreak hostedCondition trashesForPayment'
   ).split(' '),
 )
 

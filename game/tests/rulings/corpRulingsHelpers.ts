@@ -4,6 +4,8 @@ import { cards, decks } from '../../catalog.ts'
 import { discardEvents, registry } from '../../registry.ts'
 import { Piece, type Decision, type Flow } from '../../engine/api.ts'
 import { createRun } from '../../engine/state.ts'
+import { positionAt } from '../../engine/effects.ts'
+import { checkPause } from '../audit/pause.ts'
 
 const fixture = (spectators = false) => new Match('rules', decks['starter-corp'], decks['starter-runner'], undefined, undefined, spectators)
 function add(g: Match, id: string, zone: 'hand' | 'deck' | 'discard' = 'hand') {
@@ -27,6 +29,7 @@ function exercise<T>(flow: Flow<T>, answer: (d: Decision) => number = () => 0): 
   for (let n = 0; !step.done; n++) {
     const d = step.value
     assert.ok(n < 100, 'Stalled at ' + (d.prompt ?? d.phase))
+    checkPause(positionAt(d))
     const i = answer(d)
     if (!d.options[i]) assert.fail((d.prompt ?? d.phase) + ' · ' + d.options.map(o => o.label).join(', '))
     step = flow.next(i)

@@ -53,9 +53,10 @@ const resolveOther = (kind: 'sentry' | 'code gate') => arrow(
   (g, p) => mycowebChooseSubroutineTarget({ g, p, kind }),
   (child, ice) => {
     if (child.choice === 'ice-for-subroutine') return Reflect.get(child.selection, 'kind') === kind
-    if (child.choice === 'subroutine-to-fire') return true
-    const other = Reflect.get(child.selection, 'standaloneIce')
-    return child.mechanic === 'subroutine' && !!other && other !== ice
+    const target = child.choice === 'subroutine-to-fire' ? Reflect.get(child.selection, 'q')
+      : child.mechanic === 'subroutine' && Reflect.get(child.selection, 'standaloneIce')
+    // Only the code gate instruction requires another piece of ice.
+    return !!target && (kind === 'sentry' || target !== ice)
   },
 )
 

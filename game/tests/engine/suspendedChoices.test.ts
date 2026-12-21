@@ -3,6 +3,7 @@ import test from 'node:test'
 import type { Match } from '../../engine.ts'
 import type { Action } from '../../types.ts'
 import { add, fixture, identity, install, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { reopen } from './restore.ts'
 
 function choose(g: Match, matches: (a: Action) => boolean) {
   const action = g.project('corp').actions.find(matches)
@@ -53,4 +54,43 @@ test('Predictive Planogram remembers its second effect during The Zwicky Groupâ€
   for (const game of [gain, both]) choose(game, a => a.pickPurpose === 'draw' && a.answer === false)
   assert.equal(gain.corp.hand.length, before)
   assert.equal(both.corp.hand.length, before + 3)
+})
+
+test('Psi operations can reopen at either bid without revealing the first or paying twice', () => {
+  for (const id of ['cerebral_cast', 'voter_intimidation']) {
+    const g = fixture(true)
+    const op = add(g, id)
+    const target = install(g, 'kati_jones')
+    install(g, 'daily_casts')
+    g.addToScore(add(g, 'hostile_takeover'), 'runner')
+    start(g)
+    g.flags.lastSuccess = 1
+    step(g, 'credit')
+    step(g, 'play', op)
+    const corp = g.corp.credits, runner = g.runner.credits
+    assert.equal(g.project('corp').psiBid?.id, op.id)
+    const match = reopen(g)
+    choose(match, o => o.mode === 1)
+    choose(g, o => o.mode === 2)
+    const differ = reopen(g)
+    for (const viewer of ['runner', 'spectator'] as const)
+      assert.deepEqual(differ.project(viewer), match.project(viewer))
+    for (const game of [match, g, differ]) {
+      const matched = game === match
+      assert.equal(game.corp.credits, corp)
+      game.apply('runner', game.project('runner').actions.find(o => o.mode === 1)!.key)
+      if (!matched) {
+        assert.equal(game.decisionState().choice.card, id)
+        if (id === 'cerebral_cast')
+          game.apply('runner', game.project('runner').actions.find(o => o.label === 'Take 1 tag')!.key)
+        else choose(game, o => o.card === target.uid)
+      }
+      assert.equal(game.corp.credits, corp - (matched ? 1 : 2))
+      assert.equal(game.runner.credits, runner - 1)
+      assert.equal(game.runner.tags, !matched && id === 'cerebral_cast' ? 1 : 0)
+      assert.equal(game.runner.discard.some(p => p.uid === target.uid), !matched && id === 'voter_intimidation')
+      assert.ok(game.corp.discard.some(p => p.uid === op.uid))
+    }
+    assert.deepEqual(differ.frame(), g.frame())
+  }
 })

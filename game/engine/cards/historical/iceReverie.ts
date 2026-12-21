@@ -288,7 +288,7 @@ export const iceReverie: Record<string, Definition> = {
         child =>
           ['root-card', 'advancements', 'pay-or-access'].includes(child.choice ?? '') ||
           child.paying ||
-          child.mechanic === 'access-card',
+          (child.access && !child.selection.step),
       ),
     ],
   },

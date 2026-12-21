@@ -74,7 +74,12 @@ export class Interruption {
   get paying() { return !!this.funding || this.event === 'payment' }
   get trash() { return this.event === 'trash' || this.choice === 'replace-heap-trash' || this.choice === 'prevent-rig-trash' || this.mechanic === 'rig-protection' }
   get damage() { return this.mechanic === 'damage' || this.event === 'damage' }
-  get tag() { return this.mechanic === 'tag' || this.mechanic === 'mission' || this.event === 'tag' }
+  // Once prevention ends, takeTags resolves either the received or fully
+  // avoided tag reactions directly under the ability that gave the tags.
+  get tag() {
+    return this.mechanic === 'tag' || this.mechanic === 'mission' ||
+      this.event === 'tag' || this.event === 'avoidedTag'
+  }
   get draw() { return this.mechanic === 'draw' || this.event === 'draw' }
   get uninstall() { return this.mechanic === 'uninstall' || this.event === 'payment' }
   get memory() { return this.choice === 'free-memory' || this.trash }
@@ -138,12 +143,28 @@ export class Interruption {
           // emitting another break. Each nested offer needs a distinct row
           // broken by this physical copy in the current encounter.
           const p = source.card
-          if (this.event !== 'break' || !this.game.abilitiesOf(p).conditionalBreak) return false
-          const nested = this.position.active.slice(0, this.index + 1).filter(step =>
-            typeof step.control?.source === 'object' && step.control.source.card === p &&
-            directReactionEvent(step, this.position) === 'break')
-          const rows = this.game.run?.subs.filter(s => s.broken && s.by === p)
-          if (!rows || nested.length > rows.length) return false
+          if (this.event === 'break' && this.game.abilitiesOf(p).conditionalBreak) {
+            const nested = this.position.active.slice(0, this.index + 1).filter(step =>
+              typeof step.control?.source === 'object' && step.control.source.card === p &&
+              directReactionEvent(step, this.position) === 'break')
+            const rows = this.game.run?.subs.filter(s => s.broken && s.by === p)
+            if (!rows || nested.length > rows.length) return false
+          } else if (this.event === 'install' && this.game.abilitiesOf(p).tracksGripHardware) {
+            const next = (this.child!.state as { hardware?: Piece }).hardware
+            if (!next) return false
+            // Each link of an uninterrupted chain must install a different
+            // copy of the same hardware. Older root installs lack the field
+            // during secondary reactions, but still store the click target.
+            for (let i = this.index; i >= 0; --i) {
+              const step = this.position.active[i], owner = step.control?.source
+              if (typeof owner !== 'object' || owner.card !== p ||
+                  directReactionEvent(step, this.position) !== 'install') break
+              const action = this.game.actionInProgress
+              const hardware = (step.state as { hardware?: Piece }).hardware ??
+                (i === 0 && action?.kind === 'install' ? action.target : undefined)
+              if (!hardware || hardware === next || hardware.id !== next.id) return false
+            }
+          } else return false
         }
       } else if (this.mechanic === 'play') {
         if (this.source === this.selection.p) return false

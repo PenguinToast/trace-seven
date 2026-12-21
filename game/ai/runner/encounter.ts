@@ -52,7 +52,7 @@ export function breakerChoice(x: Context, a: Action, f?: Face): Plan | undefined
   }
   if (ice && (id === 'paperclip' || id === 'fawkes') && typeof mode === 'number') {
     const amount = id === 'paperclip' ? breakCost(x, b, ice, s) : strength(ice) - strength(b)
-    return plan(-Math.abs(mode - amount), pumpReason)
+    return plan(-Math.abs((a.amountOffer?.pay ?? mode) - amount), pumpReason)
   }
   if (id === 'crypsis' && mode === 'virus') return plan(10, protection)
   if (id === 'mammon' && typeof mode === 'number') {

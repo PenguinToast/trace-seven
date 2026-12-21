@@ -2,8 +2,8 @@ import { isTagged, tagCount } from '../../requirements.ts'
 import { unusedMemory } from '../../memory.ts'
 import { activated, needCounter, needRun } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
-import { duringRun, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
-import { breakTargetReason, needStrength } from '../../breakRequirements.ts'
+import { duringRun, includesBreakFees, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
+import { breakTargetReason, customBreakFee, needStrength } from '../../breakRequirements.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { risk } from '../../encounterData.ts'
 import { namedSub } from '../../encounterSubs.ts'
@@ -161,23 +161,28 @@ const blackatPaid = cardRule('blackat', function*({ g, p, pump }: CardContext & 
   const stealth = !!p.marks.stealthPaid
   if (pump) g.boost(p, stealth ? 2 : 1)
   else yield* g.breakSubs(p, stealth ? 3 : 1)
-}, (child, { p, pump }) => child.pays('runner', p, pump ? 2 : 1, 'ability'))
+}, (child, { g, p, pump }) => child.pays('runner', p, pump ? 2 : 1 + customBreakFee(g, p), 'ability'))
 function blackatMode(pump: boolean) {
-  const price = pump ? 2 : 1
-  const terms = {
+  const cost = (g: Game, p: Piece) => pump ? 2 : 1 + customBreakFee(g, p)
+  const terms = (price: number) => ({
     effect: pump ? msg('+{0} strength', 1) : msg('Break {0}', 1), cost: msg('{0}₡', price),
     detail: joinMessages([msg('stealth'), pump ? msg('+{0} strength', 2) : msg('Break up to {0}', 3)])
-  }
+  })
   return activated({
-    terms, kind: pump ? 'pump' : 'break',
-    need: (g, p, _s, phase) => pump ? needPayment(g, 'runner', price, 'ability', p)
+    publicTerms: (g, p) => terms(cost(g, p)), kind: pump ? 'pump' : 'break',
+    need: (g, p, _s, phase) => pump ? needPayment(g, 'runner', 2, 'ability', p)
       : breakTargetReason(g, p, { type: 'barrier' }, phase),
-    breakCost: pump ? undefined : (g, p) => needStrength(g, p) ?? needPayment(g, 'runner', price, 'ability', p),
+    breakCost: pump ? undefined : (g, p) => needStrength(g, p) ?? needPayment(g, 'runner', cost(g, p), 'ability', p),
   },
-    (g, p, _s, phase) => pump && phase !== 'encounter-ice' && phase !== 'outside-pump' ? [] : [{
-      kind: 'ability', ...termsOffer(terms), creditCost: price, ...(pump ? { dynamic: 'pump' as const } : { breakCount: 1 }),
-      exec: () => blackatPaid.resolve({ g, p, pump }, g.fund('runner', price, { purpose: 'ability', target: p })),
-    }])
+    (g, p, _s, phase) => {
+      if (pump && phase !== 'encounter-ice' && phase !== 'outside-pump') return []
+      const price = cost(g, p)
+      return [{
+        kind: 'ability', ...termsOffer(terms(price)), creditCost: price,
+        ...(pump ? { dynamic: 'pump' as const } : { breakCount: 1, [includesBreakFees]: price > 1 }),
+        exec: () => blackatPaid.resolve({ g, p, pump }, g.fund('runner', price, { purpose: 'ability', target: p })),
+      }]
+    })
 }
 export const breakersLunar: Record<string, Definition> = {
   overmind: powerBreak('all', 1, unused),
@@ -187,8 +192,7 @@ export const breakersLunar: Record<string, Definition> = {
   refractor: { ...breaker('code gate', 1, 1, 0, 0), ...stealthPump('code gate', 3) },
   switchblade: {
     ...breaker('sentry', 0, 0, 0, 0), ...stealthPump('sentry', 7,
-      customBreak('sentry', 999, (g, p) => needPayment(g, 'runner', 1, 'stealth', p), L.credits(1, true),
-        (g, p) => g.fund('runner', 1, { purpose: 'stealth', target: p })))
+      customBreak('sentry', 999, (g, p) => needPayment(g, 'runner', 1, 'stealth', p), L.credits(1, true), { stealth: 1 }))
   },
   blackat: { ...breaker('barrier', 0, 0, 0, 0), tracksStealth: true, stealthCost: true, abilities: alternatives(blackatMode(false), blackatMode(true)) },
   sage: alternate('code gate', 'barrier'),

@@ -250,6 +250,16 @@ const breaker = mechanic('breaker', function* (state: BreakProgress): Flow {
       return state.self < 0 ? child.event === 'iceBreakClick' : child.pays('runner', undefined, state.self)
     case 'plan':
       if (state.id !== state.p.id || !state.pending.length || new Set(state.pending).size !== state.pending.length) return false
+      // A repeated counter break still owes its current batch while
+      // the Runner chooses a virus or a credit source for a surcharge.
+      if (!state.payment && child.mechanic === 'breaker') {
+        const cost = child.selection as BreakProgress
+        return def(state.p).counterBreak?.amount === state.breaks && cost.kind === 'single' && !cost.cost &&
+          cost.p === state.p && cost.ice === state.ice && cost.per === state.breaks &&
+          (state.g.cardPoolVersion < 9 || cost.price + (cost.fee ?? 0) === state.breakCost) &&
+          cost.batch?.length === state.breaks && new Set(cost.batch).size === state.breaks &&
+          cost.batch.every(s => !state.pending.includes(s))
+      }
       if (!state.payment) return breaking
       return child.pays('runner', state.p, state.payment === 'pump' ? state.pumpCost : state.breakCost, 'ability')
   }
@@ -258,11 +268,11 @@ const breaker = mechanic('breaker', function* (state: BreakProgress): Flow {
 // The caller has checked the card's requirements. Both paths use its normal
 // payment, including trash effects and delayed abilities, exactly once.
 export function singleBreak(
-  g: Game, p: Piece, per: number, otherCost: Message, pay: Effect | PerSubCost, fixedBatch = false,
+  g: Game, p: Piece, per: number, otherCost: Message, pay: Effect | PerSubCost,
+  fixedBatch = false, fee = g.mod('breakFee', p), stealthPrice = 0,
 ): Pick<Option, 'exec' | 'breakCount' | 'breakQuote' | 'breakSelected'> {
   const r = g.run!, ice = r.ice!
   const perSub = typeof pay === 'string'
-  const fee = g.mod('breakFee', p)
   const use = function* (subs?: number[]): Flow {
     const batch = subs?.map((i) => r.subs[i])
     if (perSub) {
@@ -271,7 +281,7 @@ export function singleBreak(
     }
     return yield* breaker.resolve({ kind: 'single', g, p, ice, per, batch, price: 0, ...(fixedBatch && { fixedBatch: true }), ...(fee ? { fee } : {}) }, pay(g, p))
   }
-  const breakQuote = quote(g, p, 1, 0, fee + (perSub ? per : 0), per)
+  const breakQuote = quote(g, p, 1, 0, fee + (perSub ? per : stealthPrice), per)
   if (perSub) breakQuote.exact = per
   if (fixedBatch) breakQuote.fixedBatch = true
   breakQuote.otherCostMessage = perSub || fee ? msg('{0}₡ + {1}', breakQuote.price, otherCost) : otherCost
@@ -397,6 +407,8 @@ function* plannedActivation(data: PlannedBreak, first = false): Flow {
       .find(o => o.breakCount && o.abilityMode === rule.mode)
     const count = Math.min(breaks, pending.length)
     if (!option?.breakSelected || option.breakCount! < count || rule.amount !== breaks) return
+    if (g.cardPoolVersion >= 9 && (option.breakQuote?.price !== breakCost ||
+        (g.run!.flags.breakTax && g.subtype(p, 'icebreaker')))) return
     const selected = pending.splice(0, count).map(s => g.run!.subs.indexOf(s))
     if (!first) g.resources.repeatActivation(p)
     const breaking = option.breakSelected(selected)
@@ -420,9 +432,10 @@ const customBreakTax = mechanic('break-tax', function* ({ g, p, position }: { g:
 export function taxedInterface(g: Game, p: Piece, option: Option, position: number) {
   const tax = g.run?.flags.breakTax
   if (!tax || !g.subtype(p, 'icebreaker')) return true
-  const total = tax + (option.creditCost ?? 0)
+  const total = tax + (option.creditCost ?? (g.cardPoolVersion >= 9 ? option.breakQuote?.price : undefined) ?? 0)
   if (g.money('runner', 'ability', p) < total) return false
   option.creditCost = total
+  if (g.cardPoolVersion >= 9 && option.labelMessage) appendLabel(option, msg('{0}₡', tax), ' + ')
   if (option.terms) option.terms = { ...option.terms, cost: option.terms.cost
     ? joinMessages([option.terms.cost, msg('{0}₡', tax)], ' + ') : msg('{0}₡', tax) }
   option.breakQuote = undefined
@@ -473,9 +486,17 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
     const preferred = alternate ? printedBreak(g, p, alternate, 'encounter-ice') : ordinary
     const boost = b && printedPump(g, p, b, 'encounter-ice')
     const pump = boost?.amount ?? 0, pumpCost = boost?.price ?? 0
-    const breaks = rule?.amount ?? preferred?.count ?? 0, breakCost = preferred?.price ?? 0
+    const breaks = rule?.amount ?? preferred?.count ?? 0
+    const counterFee = rule && g.cardPoolVersion >= 9 ? g.mod('breakFee', p) : 0
+    const breakCost = preferred?.price ?? counterFee
     // A legal manual interface already met any strength or hosting test.
     const diff = manual ? 0 : g.strength(ice) - g.strength(p)
+    // Strength-plus-counter and grip shortcuts can't quote a third
+    // payment. Offer the boost separately, then price each counter batch.
+    if (counterFee && diff > 0) {
+      if (boost && !boost.reason) opts.push(pumpOption(g, p, boost))
+      continue
+    }
     const charges = rule ? Math.floor((rule.counter === 'virus' ? viruses(g, p) : p.counters[rule.counter] ?? 0) / rule.cost) : Infinity
     // This is a preview on the ordinary pump. Trashing each chosen card
     // can open a reaction before the counter-funded break is available.
@@ -526,7 +547,10 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
       selective = { breakSelected: quick, breakQuote }
       if (special?.mode) selective.breakMode = special.mode
       if (token) Object.assign(token, selective)
-      if (manual) Object.assign(manual, selective)
+      if (manual) {
+        Object.assign(manual, selective)
+        if (counterFee) manual.creditCost = counterFee
+      }
       const total = spend + Math.ceil(left / breaks) * breakCost
       if (left <= max && left <= afford * breaks && money >= total) {
         const full = action('dynamic-ability', msg('Fully break {0}', cardName(ice)), p, quick)

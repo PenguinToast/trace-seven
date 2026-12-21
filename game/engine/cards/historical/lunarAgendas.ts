@@ -36,7 +36,7 @@ const bifrost = ask({ card: 'bifrost_array', choose: 'repeat-score' },
   ({ g, p }: CardContext) => g.pick(C, msg('Choose an agenda'), g.corp.scored.filter(t =>
     t.id !== p.id && !!registry[t.id]?.score), true, p),
   function* ({ g }, t): Flow {
-    if (t) return yield* registry[t.id].score!(g, t)
+    if (t) return yield* g.repeatScore(t)
   })
 const nextLicense = cardRule('reboot_license_acquisition', function* (data: CardContext & { last?: true }): Flow {
   if (!data.last) return yield* licensed({ ...data, last: true })

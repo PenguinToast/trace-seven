@@ -75,7 +75,7 @@ import {
   clearIntent, deferredChoices, intentView, interruptIntent, openMovement, queueEarlyAnswer, queueMovement, withEarlyQuestion,
   type EarlyQuestion,
 } from './earlyChoice.ts'
-import { earlyQuestion, observes, reactionAnswers, reactionView, suspendedOrder, resolveReactions, staticCondition, type ReactionWindow, type Resolving } from './reactions.ts'
+import { earlyQuestion, observes, reactionAnswers, reactionView, repeatScore, suspendedOrder, resolveReactions, staticCondition, type ReactionWindow, type Resolving } from './reactions.ts'
 import { install, installAndRez, planProgramInstall, swapCorpCard } from './install.ts'
 import {
   InvalidInstall, type InstallState, canInstall, destinations, installServers, installDestination,
@@ -2288,6 +2288,10 @@ export class Match implements Game {
   canScore(p: Piece): boolean {
     return scoreCandidate(p) && !scoreReason(this, p)
   }
+  repeatScore(p: Piece): Flow {
+    return repeatScore(this, p)
+  }
+
   *score(p: Piece): Flow {
     if (this.canScore(p)) return yield* this.agenda(p, 'corp')
   }

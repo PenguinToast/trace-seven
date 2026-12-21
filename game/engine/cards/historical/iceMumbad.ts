@@ -2,8 +2,8 @@ import { devaFinish } from '../shared/swapProgram.ts'
 import * as L from '../../logMessages.ts'
 import { activated, needCards } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
-import { duringRun, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
-import { needStrength, breakTargetReason } from '../../breakRequirements.ts'
+import { duringRun, includesBreakFees, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
+import { needStrength, breakTargetReason, customBreakFee } from '../../breakRequirements.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { risk } from '../../encounterData.ts'
 import { namedSub } from '../../encounterSubs.ts'
@@ -106,22 +106,35 @@ const deva = (allows: (g: Game, ice: Piece) => boolean): Definition => ({
   abilities: activated({ terms: swap.terms, need: (g, p) => needCards(devaGrip(g), msg('Grip')) ?? needPayment(g, 'runner', 2, 'ability', p) },
     (g, p) => [{ kind: 'ability', ...swap, creditCost: 2, exec: () => devaTarget({ g, p }) }]),
 })
-const hungry = cardRule('endless_hunger', function*({ g, p }: CardContext): Flow { yield* g.breakSubs(p, 1) }, child => child.trash)
+const hungry = cardRule('endless_hunger', function*({ g, p }: CardContext): Flow { yield* g.breakSubs(p, 1) },
+  (child, { g, p }) => child.trash || !!(child.funding?.purpose === 'ability' && child.funding.trashCost &&
+    child.pays('runner', p, customBreakFee(g, p), 'ability')))
 const food = ask({ card: 'endless_hunger', choose: 'installed-card' },
   ({ g, p }: CardContext) => g.pick('runner', msg('Trash an installed Runner card'), g.installed('runner'), false, p, { purpose: 'trash' }),
-  function*(data, q): Flow { if (q) yield* hungry.resolve(data, data.g.trashAsCost(q)) })
-const hunger = termsOffer({ effect: msg('Break {0}', 1), cost: msg('Trash an installed Runner card'), detail: msg('End the run.') })
+  function*(data, q): Flow {
+    if (!q) return
+    const { g, p } = data, fee = customBreakFee(g, p)
+    yield* hungry.resolve(data, fee ? g.fund('runner', fee, { purpose: 'ability', target: p, trashCost: q }) : g.trashAsCost(q))
+  })
+const hunger = (fee: number) => {
+  const trash = msg('Trash an installed Runner card')
+  return termsOffer({ effect: msg('Break {0}', 1), cost: fee ? msg('{0}₡ + {1}', fee, trash) : trash, detail: msg('End the run.') })
+}
 export const breakersMumbad: Record<string, Definition> = {
   gs_striker_m1: cloud('code gate'), gs_shrike_m2: cloud('sentry'), gs_sherman_m3: cloud('barrier'),
   endless_hunger: {
-    onlyEndSub: true,
+    onlyEndSub: true, trashesForPayment: true,
     abilities: activated({
-      terms: hunger.terms, kind: 'break', need: (g, p, _s, phase) =>
+      publicTerms: (g, p) => hunger(customBreakFee(g, p)).terms, kind: 'break', need: (g, p, _s, phase) =>
         breakTargetReason(g, p, { type: 'all' }, phase) ??
         (g.run!.subs.some(s => s.effect === end && !s.broken && !s.fired) ? undefined : msg('No subroutines left to break.')),
-      breakCost: (g, p) => needStrength(g, p),
+      breakCost: (g, p) => needStrength(g, p) ?? needPayment(g, 'runner', customBreakFee(g, p), 'ability', p),
     },
-      (g, p) => [{ kind: 'ability', ...hunger, breakCount: 1, exec: () => food({ g, p }) }])
+      (g, p) => {
+        const fee = customBreakFee(g, p)
+        return [{ kind: 'ability', ...hunger(fee), ...(fee && { creditCost: fee, [includesBreakFees]: true }),
+          breakCount: 1, exec: () => food({ g, p }) }]
+      })
   },
   mongoose: {
     breakTarget: (g, p, t) => g.run?.flags[p.uid] && !g.run.flags[p.uid + t.uid] ? msg('Breaking is prevented.') : undefined,

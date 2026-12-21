@@ -3,6 +3,7 @@ import { registry } from '../../registry.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { Decision } from '../../engine/api.ts'
+import { reopen } from '../engine/restore.ts'
 import { add, exercise, fixture, identity, install, live, pass, pick, run, start, step, use } from './corpRulingsHelpers.ts'
 
 function runner() {
@@ -539,6 +540,47 @@ test('NRDB 593 · After Forger avoids the tag, a new Network interrupts Snare bu
     }
     assert.equal(f.zone, 'discard')
     assert.equal(g.runner.tags, 0)
+  }
+})
+
+test('NRDB 593 · Saving after avoiding Snare’s tag preserves the Gallery choice and pending net damage', () => {
+  for (const accept of [true, false]) {
+    const g = fixture(true)
+    g.active = 'runner'
+    const forger = install(g, 'forger')
+    install(g, 'thunder_art_gallery')
+    start(g)
+    for (const p of [...g.corp.hand, ...g.runner.hand]) g.move(p, 'deck')
+    add(g, 'snare')
+    const network = add(g, 'bio_modeled_network')
+    add(g, 'sure_gamble')
+    const credits = g.corp.credits
+    g.apply('runner', g.project('runner').actions.find(o => o.label === 'Run HQ')!.key)
+    for (let n = 0; n < 10 && g.decisionState().choice.card !== 'snare'; n++) step(g, 'continue')
+    for (const card of ['snare', 'forger']) {
+      assert.equal(g.decisionState().choice.card, card)
+      g.apply(g.actingSeat, g.project(g.actingSeat).actions.find(o => o.answer)!.key)
+    }
+    assert.equal(forger.zone, 'discard')
+    assert.equal(g.decisionState().choice.card, 'thunder_art_gallery')
+    const restored = reopen(g)
+    const key = g.project('runner').actions.find(o => accept ? o.card === network.uid : o.kind === 'choice')!.key
+    for (const game of [g, restored]) {
+      game.apply('runner', key)
+      if (accept) {
+        assert.equal(game.decisionState().choice.card, 'bio_modeled_network')
+        game.apply('runner', game.project('runner').actions.find(o => o.answer)!.key)
+        assert.equal(game.runner.hand.length, 0)
+        assert.ok(game.runner.discard.some(p => p.uid === network.uid))
+        assert.equal(game.winner, undefined)
+        assert.equal(game.decisionState().choice.choose, 'access-card')
+      } else {
+        assert.equal(game.winCondition, 'flatline')
+      }
+      assert.equal(game.runner.tags, 0)
+      assert.equal(game.corp.credits, credits - 4)
+    }
+    assert.deepEqual(restored.frame(), g.frame())
   }
 })
 

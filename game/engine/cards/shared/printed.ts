@@ -30,7 +30,9 @@ export function validatePrintedRules(game: Match, position: Position) {
   const bid = choice.choose === 'bid' && choice.contest === 'psi'
     ? selection as { p?: Piece; copiedFrom?: string } : undefined
   if (bid) {
-    const source = active.findLast(a => a.control?.side)?.control?.source
+    // Match.enterAbility changes the source even when a nested operation
+    // inherits its controller. Use that same innermost scope on restore.
+    const source = active.findLast(a => a.control)?.control?.source
     const card = bid.p ?? (typeof source === 'object' ? source.card : undefined)
     requireRule(card, 'psi source')
     psiRule(bid.copiedFrom ?? card.id)

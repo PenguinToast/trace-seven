@@ -2,7 +2,7 @@ import { resolveTrace, type TraceOrigin } from './events.ts'
 import { activated, needCounter } from '../../activated.ts'
 import { needPayment, preventsDamageCost } from '../../requirements.ts'
 import { runChoice } from '../../persistentChoices.ts'
-import { breakLabel, breakTargetReason, interfaceTerms, needIce, needIceType, needStrength, pumpTerms, type BreakCheck } from '../../breakRequirements.ts'
+import { breakLabel, breakTargetReason, customBreakFee, interfaceTerms, needIce, needIceType, needStrength, pumpTerms, type BreakCheck } from '../../breakRequirements.ts'
 import { publicCondition } from '../../publicQuestion.ts'
 import { payCredits, spendClicks, termsOffer } from '../../actionTerms.ts'
 import { EncounterRow, namedSub } from '../../encounterSubs.ts'
@@ -12,7 +12,7 @@ import { cardName, creditMessage, joinMessages, labeled, msg, type Message } fro
 import { choiceLabel, counterStrength, type StealthChange, type PumpCounter } from '../../gameplayMessages.ts'
 import { def, canAdvance, hasPrintedType as is } from '../../pieces.ts'
 import { combined, conditional, plainStop, risk } from '../../encounterData.ts'
-import { Piece, choiceValue, combineAbilities, duringRun, orderAs, registry, wrapEffect } from '../../api.ts'
+import { Piece, choiceValue, combineAbilities, duringRun, includesBreakFees, orderAs, registry, wrapEffect } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, TraceRule, Value } from '../../api.ts'
 import { boostWithCounter, singleBreak, type PerSubCost } from '../../breakers.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -412,44 +412,59 @@ export const switchPump = (type: string, cost: number, n: number) => breaker(typ
 // Non-credit and mixed costs are deliberately paid one activation at a time.
 export function customBreak(
   ice: string | BreakCheck, n: number, checks: BreakCheck | { need: BreakCheck; cost?: BreakCheck },
-  cost: number | Message, pay: Effect | PerSubCost, fixedBatch = false,
+  cost: number | Message, pay: Effect | PerSubCost | { stealth: number }, fixedBatch = false,
 ): NonNullable<Definition['abilities']> {
   const perSub = typeof pay === 'string'
   const otherCost = breakCostLabel(cost)
   const type = typeof ice === 'string' ? ice : ''
   const target = typeof ice === 'string' ? { type } : ice
   const { need, cost: payable } = typeof checks === 'function' ? { need: undefined, cost: checks } : checks
-  const terms = (g: Game, p: Piece, count?: number) => interfaceTerms(p, type,
+  const fees = (g: Game, p: Piece) => {
+    const fee = g.cardPoolVersion >= 9 ? customBreakFee(g, p) : g.mod('breakFee', p)
+    return typeof pay === 'object' && g.cardPoolVersion >= 9
+      ? { fee: 0, stealth: pay.stealth + fee } : { fee, stealth: 0 }
+  }
+  const terms = (p: Piece, { fee, stealth }: ReturnType<typeof fees>, count?: number) => interfaceTerms(p, type,
     (perSub || fixedBatch) && count ? msg('Break {0}', count) : breakLabel(count ?? n),
-    perSub ? msg('{0}₡ + {1}', count ? count + g.mod('breakFee', p) : 'X', otherCost)
-      : g.mod('breakFee', p) ? msg('{0}₡ + {1}', g.mod('breakFee', p), otherCost) : otherCost,
+    stealth ? L.credits(stealth, true)
+      : perSub ? msg('{0}₡ + {1}', count ? count + fee : 'X', otherCost)
+      : fee ? msg('{0}₡ + {1}', fee, otherCost) : otherCost,
   )
   return activated({
-    side: 'runner', kind: 'break', publicTerms: (g, p) => terms(g, p),
+    side: 'runner', kind: 'break', publicTerms: (g, p) => terms(p, fees(g, p)),
     need: (g, p, _side, phase) => breakTargetReason(g, p, target, phase) ?? need?.(g, p),
-    breakCost: (g, p) => payable?.(g, p) ?? needStrength(g, p)
-      ?? ((perSub || g.mod('breakFee', p)) ? needPayment(g, 'runner',
-        (perSub ? 1 : typeof cost === 'number' ? cost : 0) + g.mod('breakFee', p), 'ability', p) : undefined),
+    breakCost: (g, p) => {
+      const { fee, stealth } = fees(g, p)
+      if (stealth) return needPayment(g, 'runner', stealth, 'stealth', p) ?? needStrength(g, p)
+      return payable?.(g, p) ?? needStrength(g, p) ?? ((perSub || fee)
+        ? needPayment(g, 'runner', (perSub ? 1 : typeof cost === 'number' ? cost : 0) + fee, 'ability', p)
+        : undefined)
+    },
   }, (g, p) => {
     const r = g.run!, t = r.ice!
+    const charges = fees(g, p), { fee, stealth } = charges
     const max = Math.min(
       n,
       g.breakLimit(t, p),
       r.subs.filter((s) => !s.broken && !s.fired).length,
-      perSub ? g.money('runner', 'ability', p) - g.mod('breakFee', p) : Infinity,
+      perSub ? g.money('runner', 'ability', p) - fee : Infinity,
     )
     if (!max) return []
     const options = perSub ? Array.from({ length: max }, (_, i) => i + 1) : [max]
     return options.map((count) => {
-      const offer = terms(g, p, count)
+      const offer = terms(p, charges, count)
+      const payment = typeof pay !== 'object' ? pay
+        : () => g.fund('runner', stealth || pay.stealth, { purpose: 'stealth', target: p })
       return {
         kind: 'ability',
         [choiceValue]: 'custom-break/' + count,
         card: p.uid,
         ...labeled(joinMessages([offer.effect, offer.cost!])),
         terms: offer,
-        creditCost: perSub ? count + g.mod('breakFee', p) : typeof cost === 'number' ? cost + g.mod('breakFee', p) : undefined,
-        ...singleBreak(g, p, count, otherCost, pay, fixedBatch),
+        creditCost: stealth || (perSub ? count + fee : typeof cost === 'number' ? cost + fee
+          : g.cardPoolVersion >= 9 && fee ? fee : undefined),
+        [includesBreakFees]: g.cardPoolVersion >= 9,
+        ...singleBreak(g, p, count, stealth ? offer.cost! : otherCost, payment, fixedBatch, fee, stealth),
       }
     })
   })

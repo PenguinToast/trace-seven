@@ -117,7 +117,7 @@ export type LookOptions = { side?: Side; text?: L.StructuredLog; revealed?: true
 export type CostReason = 'removeTag' | 'trash' | 'expend' | 'avoidTag' | 'avoidCore' | 'giveTags' | 'removeClick' | 'gainClick' | 'shuffle'
 export type FundingOptions =
   | { purpose?: 'cost'; clicks?: number; reason?: CostReason; receipt?: 'included' }
-  | { purpose: 'ability' | 'stealth'; target: Piece; reason?: { strength: number }; receipt?: 'included' }
+  | { purpose: 'ability' | 'stealth'; target: Piece; reason?: { strength: number }; receipt?: 'included'; trashCost?: Piece }
   | { purpose: 'install' | 'rez' | 'play' | 'trash'; target: Piece }
   | { purpose: 'psi' | 'trace' }
 export type Subroutine = { label: string; labelMessage?: Message; native?: boolean; origin?: 'run' | 'before' | 'warden'; effect: Effect }
@@ -263,6 +263,8 @@ export const sourcePiece = Symbol('sourcePiece')
 // Private rule identity, stripped alongside sourcePiece during projection.
 export const choiceValue = Symbol('choiceValue')
 export const grantedAbility = Symbol('grantedAbility')
+// The card priced all credit costs itself, including run-long break taxes.
+export const includesBreakFees = Symbol('includesBreakFees')
 // Naming a public design is a rule distinction. A card-pick tile can
 // represent either a design or a specific copy and is purely visual.
 export const publicDesign = Symbol('publicDesign')
@@ -284,6 +286,7 @@ export type Option = Omit<Action, 'key'> & {
   [sourcePiece]?: Piece
   [choiceValue]?: string | number
   [grantedAbility]?: { value: string; mode?: string | number }
+  [includesBreakFees]?: boolean
   [publicDesign]?: string
 }
 // A completed click action can matter even after the same offer disappears.
@@ -723,6 +726,8 @@ export type Definition = {
   creditFor?: (g: Game, p: Piece, purpose: string, target?: Piece) => boolean
   /** An ability requires credits from Stealth cards. */
   stealthCost?: true
+  /** An ability can pay credits and trash an installed card together. */
+  trashesForPayment?: true
   /** Holding this many credits at turn end incurs a penalty. */
   creditUpkeep?: number
   /** Clicks gained on playing the first Run event each turn, before it resolves. */
@@ -1055,6 +1060,7 @@ export interface Game {
   rez(p: Piece, discount?: number): Flow
   rezFreeGroup(group: Piece[]): Flow
   score(p: Piece): Flow
+  repeatScore(p: Piece): Flow
   agenda(p: Piece, side: Side, ignoreCosts?: boolean): Flow
   addToScore(p: Piece, side?: Side, bonusPoints?: number): void
   canScore(p: Piece): boolean

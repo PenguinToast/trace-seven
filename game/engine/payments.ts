@@ -1,3 +1,4 @@
+import { declaresRule } from '../reboot.ts'
 import type { GainReceipt } from './transcript.ts'
 import { reply, mechanic, domainQuestion, positionAt, publish, type Owner } from './effects.ts'
 import { InvalidPick } from './errors.ts'
@@ -389,6 +390,13 @@ const paymentOwner: Partial<Record<NonNullable<Payment['purpose']>, string>> = {
 
 export function validateAllocation(data: Allocation, owner?: Owner) {
   const purpose = data.payment.purpose
+  const { g, payment } = data
+  if ('trashCost' in payment && payment.trashCost) {
+    if (g.cardPoolVersion < 9 || payment.purpose !== 'ability' || payment.side !== 'runner' ||
+        !owner || !('card' in owner) || !declaresRule(payment.target.id, owner.card) ||
+        !def(payment.target).trashesForPayment || !g.installed('runner').includes(payment.trashCost))
+      throw Error('Invalid installed card in funding cost')
+  }
   const required = purpose && paymentOwner[purpose]
   if (required && (!owner || !('mechanic' in owner) || owner.mechanic !== required))
     throw Error('Invalid ' + purpose + ' funding owner')
@@ -686,6 +694,12 @@ export class Payments {
     const clicks = Payments.deferredClicks(g, payment)
     g.payments.spend(g, payment, accounts)
     if (clicks) g.changeClicks('runner', -clicks, undefined, 'included')
+    // CR 1.16.10b. The same installed card may provide credits and be
+    // trashed for the ability. Both costs precede either set of reactions.
+    if (payment.purpose === 'ability' && payment.trashCost) {
+      if (g.payments.pending) g.payments.playCost = g.payments.outcomes()
+      return yield* g.trashAsCost(payment.trashCost)
+    }
     const demand = payment.purpose === 'steal' && !corpEffect
     if (g.payments.pending) {
       if (payment.purpose === 'play' && def(payment.target).payExtra) g.payments.playCost = g.payments.outcomes()

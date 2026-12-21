@@ -128,12 +128,21 @@ export function breakLabel(count: number) {
   return count === 1 ? msg('Break {0}', 1) : count >= 999 ? msg('Break any number') : msg('Break up to {0}', count)
 }
 
+// Interrupt 0 lasts for the run. Midway Station Grid checks the server
+// and the source each time an ability is used.
+export function breakSurcharge(g: Game, p: Piece) {
+  return (hasPrintedType(p, 'icebreaker') ? g.run?.flags.breakTax ?? 0 : 0) + g.mod('breakFee', p)
+}
+
+// Older offers let the priority window charge Interrupt 0 separately.
+export const customBreakFee = (g: Game, p: Piece) => g.cardPoolVersion >= 9 ? breakSurcharge(g, p) : 0
+
 export function printedBreak(g: Game, p: Piece, b: Breaker, phase: string) {
   if (b.breaks === 0) return // Card-owned modes supply their own costs and requirements.
   const ice = phase === 'encounter-ice' ? g.run?.ice : undefined
   // A dynamic price can depend on ice the Runner hasn't seen.
   const count = b.breaks
-  const price = ice || typeof b.breakCost === 'number' ? Math.max(0, breakerValue(g, p, ice, b.breakCost)) + (hasPrintedType(p, 'icebreaker') ? (g.run?.flags.breakTax ?? 0) : 0) + g.mod('breakFee', p) : undefined
+  const price = ice || typeof b.breakCost === 'number' ? Math.max(0, breakerValue(g, p, ice, b.breakCost)) + breakSurcharge(g, p) : undefined
   const targetReason = breakTargetReason(g, p, b, phase)
   const reason = targetReason ?? needStrength(g, p) ?? needPayment(g, 'runner', price!, 'ability', p)
   const fixedBatch = g.cardPoolVersion >= 6 && !!b.fixedBatch && count > 1

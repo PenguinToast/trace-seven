@@ -1,7 +1,7 @@
 import { baseDesign } from '../reboot.ts'
 import { cards } from '../catalog.ts'
 import { cardHints } from '../registry.ts'
-import type { Face, View } from '../types.ts'
+import type { Face, Server, View } from '../types.ts'
 import { counters, spec, visitRig } from './shared.ts'
 
 export const heapBreakers = new Set(['paperclip', 'black_orchestra', 'mkultra'])
@@ -69,18 +69,38 @@ export function stealth(v: View, b: Face) {
   return available
 }
 
+export function localBreakCost(s?: Server) {
+  let cost = 0
+  if (s) for (const f of s.root) if (f.rezzed && !f.suppressed) cost += cardHints[f.id!]?.localBreakCost ?? 0
+  return cost
+}
+
+// A live quote includes run effects such as Interrupt 0. Elsewhere the
+// visible server upgrades are all we can price. X is separate from tax.
+function combinedCost(v: View, b: Face, minimum: number, s?: Server) {
+  const ice = v.run?.ice
+  if (ice && v.run?.server === s?.id) {
+    const quote = v.actions.find(a => a.card === b.uid && a.encounterBreak === ice && a.creditCost != null)
+    if (quote?.creditCost != null) return quote.creditCost
+    const amount = v.actions[0]
+    if (minimum === 1 && v.focus?.uid === b.uid && typeof amount?.mode === 'number' && !v.funding)
+      return minimum + (amount.amountOffer?.pay ?? amount.mode) - amount.mode
+  }
+  return minimum + localBreakCost(s)
+}
+
 // Prices for abilities that combine pumping and breaking or use a
 // different currency. Return undefined for ordinary printed rates.
-export function specialCost(v: View, b: Face, rows: number, gap: number) {
+export function specialCost(v: View, b: Face, rows: number, gap: number, s?: Server) {
   const id = baseDesign(b.id!)
   const limit = limitedUses(v, b)
   if (limit !== undefined && usesNeeded(b.id!, rows, gap) > limit) return Infinity
   if (cardHints[b.id!]?.virus?.sharedBreak) return 0
   if (dogs.has(id)) return gap
   switch (id) {
-    case 'paperclip': return Math.max(rows, gap)
+    case 'paperclip': return Math.max(rows, gap) + combinedCost(v, b, 1, s) - 1
     case 'black_orchestra':
-    case 'mkultra': return 3 * (Math.max(0, Math.ceil(gap / 2) - 1) + Math.ceil(rows / 2))
+    case 'mkultra': return combinedCost(v, b, 3, s) * (Math.max(0, Math.ceil(gap / 2) - 1) + Math.ceil(rows / 2))
     case 'overmind': return gap
     case 'god_of_war': return 2 * gap
     case 'mammon': return 2 * Math.ceil(gap / 2)

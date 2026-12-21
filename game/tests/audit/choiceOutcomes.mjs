@@ -1,5 +1,5 @@
-// Interpose only at the boundary where a live or restored decision receives
-// its answer. All fixtures, costs, nested effects, and assertions run normally.
+// Inspect live pauses before a fixture answers or abandons them. Substitute
+// answers separately, at the live and restored decision boundaries.
 import { registerHooks } from 'node:module'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -16,6 +16,7 @@ registerHooks({
     if (!url.endsWith('/engine/effects.ts')) return next(url, context)
     let source = readFileSync(new URL(url), 'utf8')
     for (const [old, replacement] of [
+      ['const index = yield decision', 'globalThis.checkPause?.(positionAt(decision))\n    const index = yield decision'],
       [
         'return yield* answer(data, offer.take(index, decision))',
         `const i = globalThis.choiceTrial(choice, data, decision, index)
@@ -63,6 +64,19 @@ const { isVisible } = await import('../../engine/projection.ts')
 const { choiceValue } = await import('../../engine/api.ts')
 const { semanticIds } = await import('../../engine/choices.ts')
 const routeErrors = new Set()
+const { checkPause } = await import('./pause.ts')
+let pauses = 0, edges = 0
+if (routeAudit) globalThis.checkPause = position => {
+  const { choice, active } = position
+  if (!active.length) return
+  try {
+    checkPause(position)
+    pauses++
+    edges += active.length
+  } catch (error) {
+    routeErrors.add([test.name, selectionKey(choice), error.message].join('\t'))
+  }
+}
 const amountPolicies = new Map(routeAudit ? readFileSync('bench/amount-pickers.tsv', 'utf8').trim().split('\n')
   .slice(1).map(row => row.split('\t').slice(0, 2)) : [])
 const amountMenus = new Set()
@@ -223,6 +237,7 @@ if (routeAudit || catalogOnly) {
   }
   console.log(inspected, 'Unlimited and Reboot designs checked in action menus')
   if (routeAudit) {
+    console.log(pauses, 'paused decisions checked across', edges, 'interruptions')
     for (const key of amountPolicies.keys())
       if (!amountMenus.has(key)) routeErrors.add('No gameplay example of the starting amount for ' + key)
     console.log(amountMenus.size, 'amount picker policies exercised')

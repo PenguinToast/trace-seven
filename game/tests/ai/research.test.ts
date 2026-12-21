@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Match } from '../../engine.ts'
 import { library } from '../../lists.ts'
-import { fire, play, run } from '../rulings/rigCases.ts'
+import { play, run } from '../rulings/rigCases.ts'
 import { hardPilot } from './pilot.ts'
 
 // Draw the position from registered copies so both lists and the unseen counts agree.
@@ -84,7 +84,7 @@ test('Knowledge Seeker puts both agendas below the two accesses on an R&D run', 
   const attack = run(g, ice)
   attack.phase = 'encounter-ice'
   attack.extra = 1
-  fire(g, ice, 1, pilot)
+  play(g.fireSub(ice, attack.subs[1]), pilot)
   assert.deepEqual(g.corp.deck.slice(0, 2).map(t => t.id).sort(), ['hedge_fund', 'palisade'])
 })
 

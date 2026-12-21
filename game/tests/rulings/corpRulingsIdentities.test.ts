@@ -474,18 +474,12 @@ test('NRDB 707 709 · installation and uniqueness never trigger Ob', () => {
   assert.ok(b.rezzed)
   assert.notEqual(id.marks.used, g.serial)
 })
-test('NRDB 711 · ice replaced mid-encounter is outside the Runner (fixture)', (t) => {
+test('NRDB 711 · ice replaced mid-encounter is outside the Runner (fixture)', () => {
   const g = fixture()
   identity(g, ob)
   const a = live(g, 'envelopment', 'rd'),
     q = add(g, 'f2p', 'deck')
-  standIn(t, a, {
-    subs: [
-      function* (g, p) {
-        yield* g.trash(p)
-      },
-    ],
-  })
+  a.counters.power = 0
   g.active = 'runner'
   exercise(g.makeRun('rd'), (d) =>
     pick(d, q, 'Yes', 'R&D', 'Leave card', 'Pass priority', /^Resolve remaining/),
@@ -511,7 +505,8 @@ test('NRDB 713 715 716 · targets of an ability paid for by trashing can include
           .filter((c) => continuation !== 'same root' || (c.server === site && c.card.type !== 'ice')),
       )
       const menu = choice.open()
-      const t = choice.take(yield menu, menu)
+      // This synthetic post-cost target list isn't a registered decision.
+      const t = choice.take(pick(menu, target), menu)
       assert.equal(t, target)
       if (continuation === 'swap') g.servers.find((s) => s.id === site)!.ice.reverse()
       else t!.counters.advancement = 1

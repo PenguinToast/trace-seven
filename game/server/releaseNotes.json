@@ -1914,5 +1914,14 @@
     "changes": [
       "Icebreaker abilities that boost strength and break subroutines now work even when you need to choose which subroutines to break."
     ]
+  },
+  {
+    "id": "icebreaker-costs-follow-up-choices",
+    "title": "Icebreaker costs and follow-up choices",
+    "changes": [
+      "In new games, icebreaker prices include extra credits even when you spend counters or boost and break in one activation.",
+      "During a run, you can now resume a break that pauses to ask how to pay for the next batch of subroutines.",
+      "The game now saves your place when you repeat an agenda’s scoring ability or install several copies of hardware in a chain."
+    ]
   }
 ]

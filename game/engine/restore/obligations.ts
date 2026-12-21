@@ -34,19 +34,19 @@ function names(row: Data, saving: boolean) {
   return row
 }
 
-export function validateBoundary(game: Match, position: Position, loading = false) {
-  const { choice, selection, active } = position
-  validateSelection(choice, selection)
+function validateEdges(game: Match, position: Position, loading: boolean) {
   const implied: string[][] = []
-  // Recover derived fields inside out, before checking the complete types.
-  function checkEdges() {
-    for (let i = active.length - 1; i >= 0; i--)
-      implied[i] = checkInterruption(new Interruption(game, position, i), loading)
-  }
-  if (loading) checkEdges()
+  for (let i = position.active.length - 1; i >= 0; i--)
+    implied[i] = checkInterruption(new Interruption(game, position, i), loading)
+  return implied
+}
+
+// Partial rules fixtures can check the same ownership and interruption
+// contracts without claiming that their synthetic boards are saved matches.
+export function validateInterruption(game: Match, position: Position, restored?: string[][]) {
+  const { choice, selection, active } = position
   let plannedBreak = false
   for (const { owner, state, control } of active) {
-    validateProgress(owner, state)
     if ('mechanic' in owner) {
       const facts = state as Data
       if (owner.mechanic === 'priority' && facts.interrupt === 'planned-break') plannedBreak = true
@@ -61,9 +61,17 @@ export function validateBoundary(game: Match, position: Position, loading = fals
   expect(game.hasBreakPlan === plannedBreak, 'break plan')
   validatePrintedRules(game, position)
   if (choice.choose === 'funding-source') validateAllocation(selection as Allocation, active.at(-1)?.owner)
-  if (!loading) checkEdges()
+  const implied = restored ?? validateEdges(game, position, false)
   validateFiredParents(game, position)
   return implied
+}
+
+export function validateBoundary(game: Match, position: Position, loading = false) {
+  validateSelection(position.choice, position.selection)
+  // Recover derived fields inside out, before checking the complete types.
+  const restored = loading ? validateEdges(game, position, true) : undefined
+  for (const { owner, state } of position.active) validateProgress(owner, state)
+  return validateInterruption(game, position, restored)
 }
 
 export function saveResolution(game: Match, encode: (value: object) => Data): ResolutionState {

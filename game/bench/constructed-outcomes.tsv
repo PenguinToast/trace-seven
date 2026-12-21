@@ -430,8 +430,8 @@ bishop	mod.strength	tests/engine/spinRunner.test.ts	NRDB 1122 1126 · Rook and B
 black_hat	play	tests/engine/historicalKitara.test.ts	Black Hat gives persistent multiaccess on an evaded trace. An agenda accessed under Kill Switch triggers core damage	b01e6369185eb4dec882be7220899e4bb0e45ae2366ff0530e6349065f42b2cd
 black_hat	trace.play.failure	tests/engine/historicalKitara.test.ts	Black Hat gives persistent multiaccess on an evaded trace. An agenda accessed under Kill Switch triggers core damage	-
 black_level_clearance	on.success	tests/engine/redCorp.test.ts	NRDB 218 · Jacking out to one Black Level Clearance leaves a second copy installed without another reward	da018e5139dfd2c4a1e01bebf564dc206c98619e0af039cedd884bd1576e0d8d
-black_orchestra	abilities	tests/engine/auditProgramBreakers.test.ts	Archived combined breakers can still resolve an earlier movement-window strength purchase	2f8f7f9d13af67bd7554a6c4f15f489b3919ed6e4dd49c60e3ed5da80b2b7442
-black_orchestra	breaker	tests/engine/auditProgramBreakers.test.ts	Archived combined breakers can still resolve an earlier movement-window strength purchase	-
+black_orchestra	abilities	tests/engine/selectiveBreak.test.ts	An icebreaker that gains enough strength mid-activation can resume its optional break and full-break reaction	2f8f7f9d13af67bd7554a6c4f15f489b3919ed6e4dd49c60e3ed5da80b2b7442
+black_orchestra	breaker	tests/engine/selectiveBreak.test.ts	An icebreaker that gains enough strength mid-activation can resume its optional break and full-break reaction	-
 black_orchestra	discardTriggers	tests/engine/auditProgramEffects.test.ts	Heap breakers only install on the matching encounter, paying the install cost before the combined ability	-
 black_orchestra	on.encounter	tests/engine/auditProgramEffects.test.ts	Heap breakers only install on the matching encounter, paying the install cost before the combined ability	-
 blackat	abilities.1	tests/engine/historicalIce.test.ts	BlacKat breaks one normally or three when the credit came from a stealth card	6b034c22a54e9b51bb1d9e1e8ab59ed24d9578859aab7bf72d7bc063dd378190
@@ -2600,8 +2600,8 @@ mitosis	playWarning	tests/engine/outcomesSharedLegality.test.ts	No target does n
 mitosis	shared.double	tests/engine/auditOperationCosts.test.ts	mitosis requires its full additional click cost even when played without a basic action	-
 mitra_aman	on.approachIce	tests/rulings/actionRulingsElevation.test.ts	NRDB 1183 1184 1185 · Mitra may pay out alone or swap from Archives with no trash or installation of other ice	6bfda87a4b5c80ba0ba6621ddb2d091fcc1f508a71ac306fc82867bd6028d74a
 mitra_aman	questions	tests/engine/earlyChoice.test.ts	Mitra can be interrupted before the first ice and used at the next, without exposing the swap early	-
-mkultra	abilities	tests/engine/auditProgramBreakers.test.ts	Archived combined breakers can still resolve an earlier movement-window strength purchase	2b406df79d468477f07c4c36303a698778de085eefe627cbaf05da25ee7f803f
-mkultra	breaker	tests/engine/auditProgramBreakers.test.ts	Archived combined breakers can still resolve an earlier movement-window strength purchase	-
+mkultra	abilities	tests/engine/selectiveBreak.test.ts	An icebreaker that gains enough strength mid-activation can resume its optional break and full-break reaction	2b406df79d468477f07c4c36303a698778de085eefe627cbaf05da25ee7f803f
+mkultra	breaker	tests/engine/selectiveBreak.test.ts	An icebreaker that gains enough strength mid-activation can resume its optional break and full-break reaction	-
 mkultra	discardTriggers	tests/engine/auditProgramEffects.test.ts	Heap breakers only install on the matching encounter, paying the install cost before the combined ability	-
 mkultra	on.encounter	tests/engine/auditProgramEffects.test.ts	Heap breakers only install on the matching encounter, paying the install cost before the combined ability	-
 mlinzi	sub.1	tests/engine/auditIceChoices.test.ts	Mlinzi costs two, three or four cards from the stack and cannot accept partial payment	b9eef63d28609ac09da91c7f32191b188c0c62cc03b0eb7e6ef35a5d15b3769d
@@ -2995,7 +2995,7 @@ paper_tripping	playRestriction	tests/engine/auditEventCosts.test.ts	paper_trippi
 paper_wall	on.fullBreak	tests/rulings/historicalIceRulings.test.ts	NRDB 191 · the active side resolves Ankusa or Paper Wall first	948a49c87c140e43285ca89652af981d0a16c5769c3f0d3bf9273611524f4fb4
 paper_wall	sub.1	tests/engine/auditIceRows.test.ts	Paper Wall #1 · End the run.	-
 paperclip	abilities	tests/engine/historicalIce.test.ts	Paperclip installs itself from the heap and its chosen boost also bounds the break count	735ac54b442b57b1773d28460bac86b3e6463d4622e709cb8432a342e32f8e34
-paperclip	breaker	tests/engine/auditProgramBreakers.test.ts	Archived combined breakers can still resolve an earlier movement-window strength purchase	-
+paperclip	breaker	tests/engine/selectiveBreak.test.ts	An icebreaker that gains enough strength mid-activation can resume its optional break and full-break reaction	-
 paperclip	discardTriggers	tests/engine/historicalIce.test.ts	Paperclip installs itself from the heap and its chosen boost also bounds the break count	-
 paperclip	on.encounter	tests/engine/historicalIce.test.ts	Paperclip installs itself from the heap and its chosen boost also bounds the break count	-
 paragon	mod.mu	tests/engine/outcomesSharedValues.test.ts	Hardware grants its printed memory only while installed	cca2a46442692ca64391ab68012d0c34d84a2c90a4b309fdf1d6d7001fe73857

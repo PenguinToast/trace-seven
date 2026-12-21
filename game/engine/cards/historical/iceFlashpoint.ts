@@ -1,8 +1,8 @@
 import { isTagged, tagCount } from '../../requirements.ts'
-import { breakTargetReason, needStrength } from '../../breakRequirements.ts'
+import { breakTargetReason, customBreakFee, needStrength } from '../../breakRequirements.ts'
 import { activated } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
-import { duringRun, type Piece, type CardContext, type Definition, type Effect, type Flow, type Game } from '../../api.ts'
+import { duringRun, includesBreakFees, type Piece, type CardContext, type Definition, type Effect, type Flow, type Game } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { risk } from '../../encounterData.ts'
 import * as L from '../../logMessages.ts'
@@ -139,8 +139,11 @@ const charged = (type: string, price: number): Definition => ({
   ...breaker(type, price, 1, 0, 0), strength: (_g, p) => p.counters.power || 0, when: { fullBreak: (_g, p, t) => p === t },
   on: { fullBreak: function*(g, p) { addCounters(g, p, 'power') } },
 })
-const daiPaid = cardRule('dai_v', function*({ g, p }: CardContext): Flow { yield* g.breakSubs(p, 999, true) }, (child, { p }) => child.pays('runner', p, 2, 'stealth'))
-const dai = termsOffer({ effect: msg('Break all subroutines'), cost: L.credits(2, true) })
+// CR 9.11.4a. The stealth restriction covers the entire activation.
+const daiCost = (g: Game, p: Piece) => 2 + customBreakFee(g, p)
+const daiPaid = cardRule('dai_v', function*({ g, p }: CardContext): Flow { yield* g.breakSubs(p, 999, true) },
+  (child, { g, p }) => child.pays('runner', p, daiCost(g, p), 'stealth'))
+const dai = (price: number) => termsOffer({ effect: msg('Break all subroutines'), cost: L.credits(price, true) })
 export const breakersFlashpoint: Record<string, Definition> = {
   nfr: charged('barrier', 1), sunya: charged('sentry', 2),
   golden: hawk('sentry', 2, 2, 2, 4), saker: hawk('barrier', 1, 1, 2, 2), peregrine: hawk('code gate', 1, 1, 3, 3),
@@ -148,10 +151,14 @@ export const breakersFlashpoint: Record<string, Definition> = {
   paperclip: combinedBreaker('barrier', 0), mkultra: combinedBreaker('sentry', 3), black_orchestra: combinedBreaker('code gate', 3),
   dai_v: {
     ...breaker('all', 0, 0, 1, 1), stealthCost: true, abilities: activated({
-      terms: dai.terms, kind: 'break', need: (g, p, _s, phase) =>
+      publicTerms: (g, p) => dai(daiCost(g, p)).terms, kind: 'break', need: (g, p, _s, phase) =>
         breakTargetReason(g, p, { type: 'all' }, phase),
-      breakCost: (g, p) => needStrength(g, p) ?? needPayment(g, 'runner', 2, 'stealth', p),
+      breakCost: (g, p) => needStrength(g, p) ?? needPayment(g, 'runner', daiCost(g, p), 'stealth', p),
     },
-      (g, p) => [{ kind: 'ability', ...dai, breakCount: 999, creditCost: 2, exec: () => daiPaid.resolve({ g, p }, g.fund('runner', 2, { purpose: 'stealth', target: p })) }])
+      (g, p) => {
+        const price = daiCost(g, p)
+        return [{ kind: 'ability', ...dai(price), breakCount: 999, creditCost: price, [includesBreakFees]: price > 2,
+          exec: () => daiPaid.resolve({ g, p }, g.fund('runner', price, { purpose: 'stealth', target: p })) }]
+      })
   },
 }

@@ -1,7 +1,7 @@
 import { activated, type Requirement } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
-import type { CardContext, Definition, Flow, Game, Piece, RuleChoice } from '../../api.ts'
-import { breakTargetReason, needIce, needIceType, needStrength, pumpTerms } from '../../breakRequirements.ts'
+import { includesBreakFees, type CardContext, type Definition, type Flow, type Game, type Piece, type RuleChoice } from '../../api.ts'
+import { customBreakFee, breakTargetReason, needIce, needIceType, needStrength, pumpTerms } from '../../breakRequirements.ts'
 import { ask, mechanic } from '../../effects.ts'
 import { cardName, joinMessages, msg } from '../../messages.ts'
 import { def } from '../../pieces.ts'
@@ -41,8 +41,16 @@ const mixedPaid = mechanic('mixed-stealth-boost', function*({ g, p, n, boost, re
 function payMixed(g: Game, p: Piece, n: number, boost: number) {
   return mixedPaid.resolve({ g, p, n, boost }, g.fund('runner', 1, { purpose: 'stealth', target: p }))
 }
+// CR 1.16.10b, 9.5.6a and 9.5.7b: a combined activation can break
+// subroutines. Its additional costs are due before the strength check.
 function boostAmounts(g: Game, p: Piece, combined: boolean) {
-  const choices: RuleChoice[] = amounts(g.money('runner', 'ability', p), '₡').slice(1)
+  const extra = combined ? customBreakFee(g, p) : 0
+  const choices: RuleChoice[] = amounts(g.money('runner', 'ability', p) - extra, '₡').slice(1)
+  if (extra) for (const choice of choices) {
+    const value = Number(choice.mode)
+    choice.creditCost = value + extra
+    choice.amountOffer = { value, pay: choice.creditCost }
+  }
   const r = g.run, breaker = def(p).breaker
   if (!breaker || !r?.ice?.rezzed || r.ended || breakTargetReason(g, p, breaker, r.phase)) return choices
   const gap = g.strength(r.ice) - g.strength(p)
@@ -51,7 +59,7 @@ function boostAmounts(g: Game, p: Piece, combined: boolean) {
   // strength for the run and pays separately to break each subroutine.
   const rows = combined ? Math.min(g.breakLimit(r.ice, p), r.subs.filter(s => !s.broken && !s.fired).length) : 0
   const value = Math.min(choices.length, Math.max(gap, rows))
-  if (value > 0) choices[value - 1].amountOffer = { value, preferred: true }
+  if (value > 0) choices[value - 1].amountOffer = { ...choices[value - 1].amountOffer, value, preferred: true }
   return choices
 }
 const mixedVariable = ask({ mechanic: 'ice', choose: 'mixed-boost-amount' },
@@ -84,11 +92,17 @@ const combinedPaid = mechanic('boost-and-break', function*({ g, p, boost, type, 
 const payCombined = (data: Combined) => combinedPaid.resolve(data, data.g.fund('runner', data.fee, { purpose: 'ability', target: data.p }))
 const variable = ask({ mechanic: 'ice', choose: 'boost-and-break-amount' },
   ({ g, p }: CardContext & { type: string; phase: string }) => g.choose('runner', cardName(p), boostAmounts(g, p, true), p),
-  (data, i) => payCombined({ ...data, fee: i + 1, boost: i + 1 }))
+  (data, i) => payCombined({ ...data, fee: i + 1 + customBreakFee(data.g, data.p), boost: i + 1 }))
 export function combinedBreaker(type: string, fee: number): Definition {
   const amount = fee ? 2 : 'X'
   const breakTarget: Requirement = (g, p, _s, phase) => breakTargetReason(g, p, { type }, phase)
-  const terms = pumpTerms({ effect: joinMessages([msg('+{0} strength', amount), msg('Break up to {0}', amount)]), cost: msg('{0}₡', fee || 'X') })
+  const baseTerms = pumpTerms({ effect: joinMessages([msg('+{0} strength', amount), msg('Break up to {0}', amount)]), cost: msg('{0}₡', fee || 'X') })
+  const terms = (g: Game, p: Piece, phase: string, extra = customBreakFee(g, p)) => {
+    const base = baseTerms(g, p, phase)
+    if (!extra) return base
+    const cost = fee ? msg('{0}₡', fee + extra) : joinMessages([base.cost!, msg('{0}₡', extra)], ' + ')
+    return { ...base, cost }
+  }
   return {
     breaker: { ...breaker(type, 0, 0, 0, 0).breaker!, boostAndBreak: true },
     declineRest: { timing: 'encounter', since: 6 },
@@ -100,15 +114,17 @@ export function combinedBreaker(type: string, fee: number): Definition {
     abilities: activated({
       kind: 'pump', publicTerms: terms, breakTarget,
       need: (g, _p, _s, phase) => g.cardPoolVersion >= 6 ? needIce(g, phase) ?? needIceType(g, type) : undefined,
-      breakCost: (g, p) => needPayment(g, 'runner', fee || 1, 'ability', p),
+      breakCost: (g, p) => needPayment(g, 'runner', (fee || 1) + customBreakFee(g, p), 'ability', p),
     }, (g, p, side, phase) => {
       if (phase !== 'encounter-ice' && phase !== 'outside-pump') return []
       const ice = !breakTarget(g, p, side, phase) && g.run?.ice
+      const extra = customBreakFee(g, p)
+      const price = (fee || 1) + extra
       return [{
-        kind: 'ability', ...termsOffer(terms(g, p, phase)), creditCost: fee || 1,
+        kind: 'ability', ...termsOffer(terms(g, p, phase, extra)), creditCost: price, [includesBreakFees]: !!extra,
         ...(ice && { encounterBreak: ice.uid }),
         ...(ice && !needStrength(g, p) ? { breakCount: fee ? 2 : 1 } : { dynamic: 'pump' as const }),
-        exec: () => fee ? payCombined({ g, p, fee, boost: 2, type, phase }) : variable({ g, p, type, phase })
+        exec: () => fee ? payCombined({ g, p, fee: price, boost: 2, type, phase }) : variable({ g, p, type, phase })
       }]
     })
   }

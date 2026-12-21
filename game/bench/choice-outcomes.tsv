@@ -1673,7 +1673,7 @@ otoroshi/advancements	#0	tests/engine/auditIceOptional.test.ts	Otoroshi distingu
 otoroshi/advancements	#1	tests/engine/auditIceOptional.test.ts	Otoroshi distinguishes skipping the remote card from advancing it zero times	#0
 otoroshi/advancements	#2	tests/engine/auditIceOptional.test.ts	Otoroshi distinguishes skipping the remote card from advancing it zero times	#0
 otoroshi/advancements	#3	tests/engine/auditIceOptional.test.ts	Otoroshi distinguishes skipping the remote card from advancing it zero times	#0
-otoroshi/pay-or-access	access	tests/rulings/historicalProgramRulings.test.ts	NRDB 347 467 · Zahya counts a zero-counter Otoroshi access even on a failed HQ run	pay
+otoroshi/pay-or-access	access	tests/engine/iceNestedRecovery.test.ts	Otoroshi resumes a direct remote access at both the Gagarin fee and the Bellona steal cost	pay
 otoroshi/pay-or-access	pay	tests/engine/auditIceOptional.test.ts	Otoroshi distinguishes skipping the remote card from advancing it zero times	access
 otoroshi/root-card	#target	tests/engine/auditIceOptional.test.ts	Otoroshi distinguishes skipping the remote card from advancing it zero times	decline
 otoroshi/root-card	decline	tests/engine/auditIceOptional.test.ts	Otoroshi distinguishes skipping the remote card from advancing it zero times	#target

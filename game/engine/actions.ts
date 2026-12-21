@@ -4,7 +4,7 @@ import { appendLabel, cardName, english, msg, named, serverName } from './messag
 import * as L from './logMessages.ts'
 import { cards } from '../catalog.ts'
 import type { Side } from '../types.ts'
-import { choiceValue, grantAbility, grantedAbility, sourcePiece, type CardWindow, type Flow, type ModifierObserver, type Piece, type Option } from './api.ts'
+import { choiceValue, grantAbility, grantedAbility, includesBreakFees, sourcePiece, type CardWindow, type Flow, type ModifierObserver, type Piece, type Option } from './api.ts'
 import type { Interruption } from './interruption.ts'
 import { taxedInterface, breakers, outsidePumps, rankPumps, checkBreakerActivation } from './breakers.ts'
 import { handReason, isEventOrOperation, playQuote } from './playPlan.ts'
@@ -351,7 +351,11 @@ export function cardAbilities(g: Match, side: Side, window: CardWindow): Option[
         : []) : []
     for (const a of [...d.abilities?.(g, p, side, phase) ?? [], ...granted]) {
       const option = { id: p.id, card: p.uid, ...a, [sourcePiece]: p }
-      if (option.breakCount && g.run?.flags.breakTax && !taxedInterface(g, p, option, breakIndex++)) continue
+      if (option.breakCount && g.run?.flags.breakTax) {
+        const position = breakIndex++
+        if (!option[includesBreakFees] && !taxedInterface(g, p, option, position)) continue
+      }
+      delete option[includesBreakFees]
       if (option.playWarningMessage) warn(option, option.playWarningMessage)
       if (d.quickAbility && d.quickAbility.mode === a.abilityMode) {
         const { mode, badge, whenBlockedAtIce, ...quick } = d.quickAbility
