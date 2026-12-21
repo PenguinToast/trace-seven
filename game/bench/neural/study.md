@@ -35045,3 +35045,54 @@ desktop load. The generated audit tree typechecked. The 27 tests
 included expiration of revealed HQ handles and seen unrezzed ice.
 Keep this as a candidate for an isolated Linux comparison. It does
 not measure an integrated GPU or training speedup.
+
+#### E936. Second complete pair on each GPU
+
+E900 generation six covered 109 updates on A and 112 on B. The
+local archive hashes, R2 completion records, object lengths and ETags
+matched. The authenticated prefix comprised 95,472 accepted games,
+38,522,974 voluntary decisions and no disputes or replays. Including
+warmup, the two GPU clocks reached 76,492 and 78,637 games/h.
+
+Use the common prefix only for the comparison. The first two pairs
+include the first E936 measurement above. There are 27,648 games per
+method, two PPO passes and full independent verification throughout.
+
+| Method | A games/h | B games/h | Games per GPU-hour | Decisions/s | Native play s/update | Residual audit s/update |
+|---|---:|---:|---:|---:|---:|---:|
+| Ordinary | 78,019 | 79,580 | 78,792 | 8,772 | 18.114 | 2.947 |
+| Direct | 81,673 | 83,168 | 82,414 | 9,259 | 19.216 | .671 |
+
+The pooled gain was 4.60% (A 4.68%, B 4.51%). Interior blocks
+gave 3.42%. Native play took longer while the verifier overlapped
+more of the work. This comparison tests E901, independent of the
+Windows projection benchmark above. Twelve pairs remain per GPU.
+
+### E940. Check the replacement Linux simulator against Stride
+
+From the primary operator directory run the linked `linux_actor.py`
+as in [CLOUD.md](CLOUD.md). Require the shared Git directory and
+pass commit `b6f59d96efdba90b42cabc1f7f7a93d135a9b92e`
+to both the offline build and the independent manifest check.
+Rust 1.97.0 used 134 normalized sources with digest
+`0102675924f3d23e0c06666735afe07ed24540fa591db86b1573c3b3ff1e31da`.
+The stripped musl binary has 4,248,688 bytes and SHA-256
+`5b819f26ee4233a1fbce13deba9d86cf50fd9e803f8d2ecdb82bd0837a08fe2c`.
+It includes the E931 and E939 interrupted effect changes.
+
+Extend `actor_promotion.py` to E900. Authenticate both parent
+assignments per device, script pins, registrations, seeds, timing
+flags, accepted choices and independent verdicts. Check every
+ordered observation and chosen index through the trajectory digest,
+winner, pass count and step count. Store one small local proof per
+432-game update with the marker, checker and actor digests. Only
+reuse an exact proof after rechecking its archive and assignment.
+
+Under Ubuntu 24.04 one low-priority verifier and two Rust threads
+matched A lane 0 updates 0 through 17. Windows independently checked
+the 18 distinct proof file hashes, markers, simulator and checker
+identities and totals. This prefix has 7,776 games, 6,712,249 steps,
+3,567,034 policy rows and 3,145,215 forced passes. Winners were
+4,411 Corp and 3,365 Runner. These are self-play results. The
+remaining replay is in progress. Keep the active E900 and proposed
+E907 binaries unchanged pending complete qualification.

@@ -3,6 +3,8 @@
 From game/ on Windows use python -IB bench/neural/linux_actor.py e550.
 By default snapshot the working tree. Supply --commit FULL_SHA for an
 archived tree. --check verifies both the normalized source and artifact.
+From the primary operator game directory, a linked script requires
+TRACE7_OPERATOR_GAME, a shared repository, and an explicit commit.
 """
 import argparse
 from hashlib import sha256
@@ -13,6 +15,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 
@@ -39,7 +42,8 @@ def inputs(commit):
     """Use Cargo inputs only. Do not copy credentials, developer config, caches or profiles."""
     if commit:
         check(re.fullmatch('[0-9a-f]{40}', commit), 'Expected a full Git commit')
-        tar = subprocess.check_output(['git', 'archive', '--format=tar', commit, '--', SOURCE, *FIXED])
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith('GIT_')}
+        tar = subprocess.check_output(['git', 'archive', '--format=tar', commit, '--', SOURCE, *FIXED], env=env)
         raw = {}
         with tarfile.open(fileobj=BytesIO(tar), mode='r:') as archive:
             for item in archive:
@@ -101,8 +105,13 @@ def compile_actor(folder, files, audit):
 
 
 def run(study, *, commit=None, audit=False, verify=False, expected=None):
-    check(Path.cwd() == Path(__file__).resolve().parents[2] and re.fullmatch('e[0-9]+[a-z]*', study),
-          'Use game/ and a study name such as e550')
+    source = Path(__file__).resolve()
+    if Path.cwd() != source.parents[2]:
+        sys.path.insert(0, str(source.parent))
+        from relay_plan import operator_directory
+        check(commit and operator_directory(source.parents[2], Path.cwd()),
+              'A linked build requires the authorized operator and an explicit commit')
+    check(re.fullmatch('e[0-9]+[a-z]*', study), 'Use a study name such as e550')
     root = Path('.neural').absolute()
     dest = root/('linux-'+study)
     check(root.resolve(strict=True) == root and dest.resolve() == dest, 'Expected local study path')

@@ -1,4 +1,4 @@
-"""Replay a replacement Rust actor against accepted E844, E849, E851 or E859 observations.
+"""Replay a replacement Rust actor against accepted E844, E849, E851, E859 or E900 observations.
 
 From game/ on Ubuntu 24.04 use python3 -IB bench/neural/actor_promotion.py
 ATTEMPT --receipts .neural/replay-e850/verified. Rerun on later publications
@@ -180,16 +180,18 @@ def verify(attempt, receipts, binary=EXE, pin=PIN, *, workers=1):
     import circuit_plan
     import frontier_plan
     import relay_plan
+    import stride_plan
     root = attempt.resolve(strict=True).parent
     require(1 <= workers <= 4, 'Invalid replay concurrency')
     require(Path('.neural').resolve() in receipts.resolve().parents, 'Use private local evidence')
-    plans = {p.TARGET.resolve(): p for p in (stream_plan, frontier_plan, circuit_plan, relay_plan)}
-    require(root in plans, 'Expected a published E844, E849, E851 or E859 attempt')
+    plans = {p.TARGET.resolve(): p for p in (stream_plan, frontier_plan, circuit_plan, relay_plan, stride_plan)}
+    require(root in plans, 'Expected a published E844, E849, E851, E859 or E900 attempt')
     plan, circuit = plans[root], None
-    if plan in (circuit_plan, relay_plan):
+    if plan in (circuit_plan, relay_plan, stride_plan):
         import circuit_results
         import relay_results
-        reader = circuit_results if plan is circuit_plan else relay_results
+        import stride_results
+        reader = {circuit_plan: circuit_results, relay_plan: relay_results, stride_plan: stride_results}[plan]
         jobs, course, scripts = reader._inputs(attempt)
         circuit = reader, course, scripts
     else:

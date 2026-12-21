@@ -98,6 +98,36 @@ only for a separate instrumented build. Check actual trajectories
 with `curve_replay.py` before changing the simulator for new studies.
 Keep each running study on its original simulator.
 
+For linked research code, run the script by its absolute path from
+the primary operator's `game/`. Set `TRACE7_OPERATOR_GAME` to that
+directory's absolute path. Both worktrees must have the same Git
+common directory. Pass the full commit to both commands. The
+toolchain, temporary files and binaries stay on the primary operator.
+For example, in PowerShell with `$src` pointing at the linked
+`game/bench/neural` directory and `$sha` the reviewed commit,
+
+```powershell
+$env:TRACE7_OPERATOR_GAME = (Get-Location).Path
+python -IB "$src/linux_actor.py" e940 --commit $sha
+python -IB "$src/linux_actor.py" e940 --commit $sha --check
+```
+
+On Ubuntu, run the linked `actor_promotion.py` from the operator's
+`game/` against a published E900 attempt. Select the new binary and
+its reviewed digest explicitly. Use a separate private directory for
+each replay campaign.
+
+```sh
+python3 -IB "$src/actor_promotion.py" "$attempt" \
+  --receipts .neural/replay-e940/verified \
+  --exe .neural/linux-e940/trace7-sim --sha256 "$pin" --workers 1
+```
+
+A repeat authenticates the published archives again and skips exact
+proofs already present. The two device snapshots may cover different
+prefixes during training. Require both complete streams before using
+this as terminal evidence. The check does not deploy the binary.
+
 Create a fresh `.neural/RUN/` with the Linux executables `bun` and
 `trace7-sim`. Each of `scratch/` and `imitation/` needs its own
 `initial.pt` and `workload.json`. Use compact 6 with forced passes and
