@@ -1517,6 +1517,11 @@ Keep the E849 test fixtures for `forecast_rehearsal.py --fixture --deals
 and use the training Python with `-IB` for the rehearsal. The CPU
 fixtures cannot provide a live plan or authorize cleanup.
 
+* For provisional paired verifier timing only, run
+  `relay_activity.py STRIDE_ATTEMPT --stride`. It needs a continuous
+  clock and 64 published updates per GPU for the first contrast.
+  Always use the coordinator clocks and both complete receipts for
+  the terminal decision.
 * After E900 closes, check its two final archives against both
   completion receipts and recompute `stride.verified.json`. Review
   `forecast_plan.py STRIDE_ATTEMPT --preview --deals` against that

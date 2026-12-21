@@ -57,6 +57,49 @@ class PartialActivity(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'assignment'):
             activity.packing(devices)
 
+    def test_verifier_prefix_uses_measured_path_and_ignores_unmatched_tail(self):
+        import stride_results as stride
+        from stride_gate import direct
+
+        devices, terminal = {}, []
+        for slot, (name, source) in enumerate(zip(stride.SEEDS, sample(480).values(), strict=True)):
+            files, evidence = {}, {}
+            clock = dict(start=0., unix_start=0., runs=[
+                dict(start_iteration=0, end_iteration=240, events=[]) for _ in range(2)])
+            for j, row in enumerate(source):
+                clock['runs'][j%2]['events'].append(dict(index=j, event='saved', clock=row['wall']))
+                enabled = direct(slot, j//2)
+                evidence[j] = dict(referee=dict(direct=enabled), fallback=row['repaired'])
+                n = row['choices']
+                audit = dict(verified=432, streamed=True, native_s=5., audit_s=.25 if enabled else 2.,
+                             recovery_s=.1 if row['repaired'] else 0.)
+                marker = dict(segment=row['segment'], wall_s=row['wall'], completed=None,
+                              referee=evidence[j]['referee'], stage=dict(fallback=row['repaired']),
+                              log=[audit, dict(decisions=n), dict(ppo=dict(choices=n)),
+                                   dict(ppo=dict(choices=n)), dict(rollout_s=8., staging_s=1.)])
+                files[f'lane{j%2}/{j//2:04d}.ready.json'] = json.dumps(marker)
+            devices[name] = activity.commits(files, 480, stride=True)
+            terminal.append(stride.worker.CROSSOVER.score_blocks(name, files, clock, evidence))
+            marker['log'][0]['audit_s'] = -1
+            files['lane1/0239.ready.json'] = json.dumps(marker)
+            with self.assertRaisesRegex(ValueError, 'verifier receipt'):
+                activity.commits(files, 480, stride=True)
+
+        actual = activity.packing(devices, stride=True)['contrast']
+        expected = stride.compare(terminal)
+        for mode, tail in (('ordinary', 2.), ('direct', .25)):
+            for key, value in expected[mode].items():
+                self.assertEqual(actual[mode][key], value)
+            self.assertEqual(actual[mode]['audit_s_per_update'], tail)
+            self.assertNotIn('games_ready_at_rollout_end', actual[mode])
+        self.assertEqual(actual['direct_faster_pairs'], expected['direct_faster_pairs'])
+        self.assertEqual(actual['games_h_ratio'], expected['games_h_ratio'])
+        del devices['stride-b'][65:]
+        self.assertEqual(activity.packing(devices, stride=True)['pairs'], 1)
+        devices['stride-a'][39]['direct'] = not devices['stride-a'][39]['direct']
+        with self.assertRaisesRegex(ValueError, 'assignment'):
+            activity.packing(devices, stride=True)
+
     def test_full_prefix_agrees_with_terminal_formula_for_identical_timestamps(self):
         devices = sample(480)
         groups = []

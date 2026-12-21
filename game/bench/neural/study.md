@@ -34854,3 +34854,52 @@ unchanged scorer. Keep confirmation sealed.
 |E851 240|`b113e6ddecde833bcb4c35ca01191f9355e949e1672349f07f0b4773e80a1e9a`|
 |E859 0|`b879661f44f55067ac7cd08146ed3e99a256c33c870aad356aa0dc2017c0bdf7`|
 |E859 120|`3ac672e60ab2545f4511d7a3754dab08a2dd967d8c360d928460b8e710e3dc62`|
+
+### E933. Identify the Stride copies for the next storage handoff
+
+Check the actual deployment against the sealed plan, selection and
+archive. Of 1,177 files, 1,173 are on the private allowlist including
+all 507 referee files. The four excluded libraries total 1,374,856
+bytes. Adding a private copy of the input tar to each slot gives
+518,174,457 bytes per slot. The potential cleanup command for the
+measured inventory fits the transport in 47,246 characters.
+[The operator procedure](CLOUD.md) still requires a terminal E900
+report bound to the new launch, exclusive claim and matching worker
+preview. No active input has been retired by this measurement.
+
+### E934. Compare time waiting for the independent referee
+
+`relay_activity.py STRIDE_ATTEMPT --stride` authenticates each E900
+publication through the course reader. Compare the realized referee
+setting across complete adjacent eight-iteration blocks. Require the
+same complete prefix on both devices. Ignore warmup, suppress
+comparisons after restarts and test the interior after removing an
+iteration at each edge. Report average native time, residual audit
+time and recovery alongside rollout and staging. The residual
+excludes early credit and staging. Overlapping child timers cannot
+be added to obtain GPU seconds. The synthetic 480-save comparison
+matches the terminal formulas given identical clocks.
+
+Generation 3 reached 43 and 44 alternating saves, 18,576 and 19,008
+accepted games. The provisional rates were 73,048 and 73,863 games
+per GPU-hour (8,322 and 8,229 voluntary decisions per second).
+Both local hashes matched R2 marker hashes, sizes and object ETags.
+Fewer than 64 saves per GPU means no paired effect yet. Use the
+terminal coordinator clocks and completed audit for any adoption.
+
+### E935. Clear orphaned local Rust build outputs
+
+The earlier removal of fingerprint directories left five debug
+libraries and eight symbol files outside the ordinary cache scan.
+Check 13 exact paths under the private research directory against
+Cargo markers, active build processes, age, canonical path, links,
+size, timestamp and SHA-256. Save the reviewed inventory and recheck
+each file just before removal. All 13 were confirmed absent, totaling
+1,217,708,132 bytes. Preserve the executables, test traces and inputs.
+
+Across E896, E909, E915, E923–925 and this pass, about 278.1 GiB of
+logical file data was retired locally and 178.8 GiB in R2. These are
+cumulative removals, independent of concurrent writes and filesystem
+allocation. They exclude separate cleanup on the retained worker.
+Keep the findings here and the small private receipts. The old
+bulk experiments whose inputs were retired require new data to replay.
