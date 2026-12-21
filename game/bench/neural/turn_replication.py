@@ -69,11 +69,26 @@ def run(path,grid,role):
     worker(path,grid,role)
 
 
+# First run at 78fd80553. Its synthetic reference omitted the expected
+# action keys when *reading* real records. The collector is unchanged.
+INITIAL_COLLECTOR = '84bfe02818933878e3f7e9168bcd27fdf8cc169f95ac0a11e6a2050cfd920840'
+
+
+def reference_keys(row):
+    # No real outcomes in the simulated reference. The verifier compares
+    # only the scheduled keys for a fork, and the entire event otherwise.
+    if row['root']:
+        return {str(m): None for m in row['root']['moves']}
+    return {'-1':row['live']}
+
+
 def files(path,grid,role,refs):
     jobs,spec = schedule(path,grid,role)
     folder = path/f'turn-script-e1219-{grid}-{role}'
     raw = regular(folder/'complete.json').read_bytes()
     info = json.loads(raw)
+    if info['spec']['code']['turn_replication.py']==INITIAL_COLLECTOR:
+        spec['code']['turn_replication.py'] = INITIAL_COLLECTOR
     names = [f'{i}.json' for i in range(0,144,16)]
     require(info['spec']==spec and set(info['files'])==set(names), 'Stale or incomplete data')
     result = []
@@ -82,7 +97,7 @@ def files(path,grid,role,refs):
         check_jobs(rows,jobs[48*j:48*j+48],role in ROLES[:4])
         if role == 'diagonal':
             for r in rows:
-                r['actual'] = {} if r['root'] else {'-1':r['live']}
+                r['actual'] = reference_keys(r)
             reference = rows
         else:
             reference = refs[48*j:48*j+48]

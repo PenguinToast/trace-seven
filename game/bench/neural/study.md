@@ -46271,3 +46271,99 @@ must cluster both shuffles of each deck pairing together. Positive
 evidence would motivate testing a more structured follow-up policy
 or distilling decisions in a matched training trial. No action
 overrides, reward change or training on these development results.
+
+#### Fresh-deal result
+
+All twelve workers finished. Of 864 games, 827 reached the decision.
+One reconstruction failed on both synthetic worlds (B, Hard, index
+63). All arms used the prescribed fallback. There were 826 complete
+crossings, 747,364 simulated rows, 3,308 actual continuations and
+no actual timeouts. The joint rule made 5,563 subsequent voluntary
+main choices before the cutoff. None of the paired root observation
+digests repeated across the two shuffle sets.
+
+The initial reader at `78fd80553` expected actual keys on a synthetic
+reference with an empty result map. Restored the two keys from the
+scheduled actions before verifying the actual outcomes. The reader
+continues to require exact no-root results and both legal responses
+at every fork. Verified the original collector hash against Git,
+then checked all 12 receipts. No games changed. Reproduced the
+sorted report bytes twice, SHA-256
+`cafebac00786eb8e28f477dd0c8a2f86e88725fc5dd660aa865a7598bf2d35cf`.
+
+| Rival | Games | Joint | First only | Joint opening, random follow-up | Unaided sample | Joint vs first, points [paired 95%] |
+|---|---:|---:|---:|---:|---:|---:|
+| Medium | 288 | 174 | 168.5 | 165.5 | 170 | +1.91 [−1.56, +5.38] |
+| Guarded | 288 | 190 | 187 | 184 | 187.5 | +1.04 [−1.74, +3.82] |
+| Hard | 288 | 122 | 113 | 116 | 113 | +3.12 [0.00, +6.25] |
+| All | 864 | 486 | 468.5 | 465.5 | 470.5 | +2.03 [+0.17, +3.76] |
+
+The joint advantage was +2.43 points on A, +1.62 on B and
++1.48 [−0.61, +3.47] on Medium and Guarded together. The overall
+crossed family interval was [−0.64, +4.69]. Dropping one family
+gave +1.52 to +2.40. The opening changed in 111 cases, accounting
+for −0.35 [−1.27, +0.58] points under random follow-up. Choosing
+the follow-up added +2.37 [+0.81, +3.94] at the same opening.
+
+The E1220 single-cell forecast test also repeated. Joint vs first
+gave +2.277 [2.072, 2.481] predicted points on the cell used to
+select, +1.102 [0.881, 1.320] with other Corp draws, −0.081
+[−0.317, +0.163] with the other sampled world and −0.144
+[−0.363, +0.073] with both changed. Picking from one simulated
+environment is sensitive to that environment. The actual joint
+policy averages all four environments before making its choice.
+
+### E1223. Separate opening choice, follow-up and scoring depth
+
+Run `turn_joint_pool.py .neural`. Independently rejoin the
+forecasts by move, Runner draw, sampled world and Corp draw.
+Check the four original win totals separately for each opponent
+in each study. First average both shuffles, grids and applicable
+rivals **within each registration**. Then resample 144 registrations
+or cross the two family axes, 10,000 times. Treat the pooled analysis
+and the extra alternatives below as exploratory. Neither shuffles
+nor the repeated games increase the number of independent deck pairs.
+
+| Contrast over 1,728 games | Points [paired 95%] | Crossed 95% |
+|---|---:|---:|
+| Joint vs first only | +1.91 [+0.64, +3.21] | [−0.26, +4.05] |
+| Joint vs random follow-up at its own opening | +2.05 [+0.95, +3.18] | [+0.03, +4.11] |
+| Change to opening alone | −0.14 [−0.67, +0.41] | [−0.98, +0.78] |
+| Joint vs unaided | +2.00 [+0.32, +3.73] | [−1.16, +4.98] |
+| Joint vs scoring at one turn | +1.27 [−0.46, +2.95] | [−1.33, +3.99] |
+| Pick follow-up only vs unaided | +1.88 [+0.75, +3.01] | [−0.14, +4.05] |
+| Joint vs picking follow-up only | +0.12 [−1.56, +1.85] | [−2.49, +2.95] |
+
+Joint won 997/1,728 vs 964 first-only. Against Hard this was
+246/576 (42.71%) vs 232/576 (40.28%), a change of +2.43 points
+[+0.26, +4.60] with a crossed interval of [−1.22, +5.99].
+Against Medium and Guarded it was 751/1,152 vs 732/1,152,
++1.65 [+0.17, +3.17] with a crossed interval of [−0.65, +3.86].
+The unaided control had 233/576 against Hard. The joint advantage
+over that control on Hard was +2.26 [−0.61, +5.12]. This is
+development evidence about Runner choices on these registrations,
+well short of the 70% target. Confirmation remains sealed.
+
+**Does scoring further help?** Rank the four policies at the first
+turn landmark instead, preserving any earlier terminal and using
+the same actual policy streams through the second turn. This changes
+the scoring horizon only. The shorter ranking won 497 then 478,
+against 511 then 486. Both point estimates favor the second turn.
+The uncertainty still allows no gain. This readout cannot tell
+whether committing through a second turn helps.
+
+**Where to spend simulations.** Hold the original sampled action
+fixed and choose only its follow-up using the two-turn forecasts.
+This won 504 then 491, or 995 combined. On Hard it won 240/576.
+This comparison consumes only eight of the sixteen forecasts in
+the ranking. All were generated, so there is no measured speedup.
+It suggests a cheaper test of planning after a move. Test that
+prospectively, with identical simulation budgets and independent
+openings, against a policy that revisits its plan after new evidence.
+Require broad transfer before any change to training. The data support
+investigating how later clicks fit together. They do not establish
+that the network itself learned multi-turn planning. Grow remains
+an unchanged scaling comparison. No confirmation games were used.
+
+E1223 report SHA-256
+`2db57fa7df969e21c095f0347554875033785768f2c619cc8ad4c988a1a45467`.

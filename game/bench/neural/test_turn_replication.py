@@ -15,6 +15,20 @@ class TrialTest(TestCase):
             with self.assertRaisesRegex(ValueError,'synthetic'):
                 rep.simulate(None,None,dict(role='one'),True)
 
+    def test_diagonal_requires_real_results_for_both_proposals(self):
+        ref = dict(index=1,corp='guarded',turn=6,root=dict(moves=[7,3]),live=None)
+        ref['actual'] = rep.reference_keys(ref)
+        self.assertEqual(ref['actual'],{'7':None, '3':None})
+        both = {str(m): dict(i=0,branch='actual',candidate=m,kind='terminal',
+                             world=-1,winner='runner',steps=14) for m in [7,3]}
+        record = dict(ref,actual=both,later_main={'7':1,'3':2})
+        rep.play.validate([record],[ref],False)
+        del both['3']
+        with self.assertRaisesRegex(ValueError,'Missing continuation'):
+            rep.play.validate([record],[ref],False)
+        end = dict(kind='terminal',winner='corp')
+        self.assertEqual(rep.reference_keys(dict(root=None,live=end)),{'-1':end})
+
     def test_fresh_schedule_rejects_unmatched_root_or_lost_terminal(self):
         job = dict(index=1,corp='guarded',turn=6)
         root = dict(turn=6,step=100,moves=[2,1],count=3,greedy=1)

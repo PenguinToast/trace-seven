@@ -561,6 +561,11 @@ improvement and checks for regressions against other opponents.
   deals with `turn_replication.py`. E1221 verified all 69,120
   specialist games. The specialist screen failed, and the matched
   E1205 mixed controls remain scheduled after Grow.
+- E1222 replicated the gain on fresh shuffles. Across both panels,
+  joint planning won 997/1,728 vs 964 first-only. On Hard it won
+  246/576. E1223 attributes most of the gain to selecting follow-ups.
+  Run `turn_joint_pool.py .neural` for the paired, family and
+  scoring-depth comparisons before changing the self-play baseline.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
