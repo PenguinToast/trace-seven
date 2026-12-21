@@ -45158,3 +45158,44 @@ longer-horizon play emerges with scale alone.
 - B1 SHA-256 `6dd4649c9136f248ec43fcef18f08244604b0b1714fffdb2f03b3e4c9eb9f812`
 - Combined sorted JSON SHA-256 `d55e095c9def6418e47b93834a4253813aacbfc65435ba49c5b81ae65fb58750`
 - Extended 48-game batch SHA-256 `2fa4149ce83e951e3278d605ac43e3230bb286402bba4ce1152ed0af03a63187`. The roots, forecasts and all other outcomes reproduced exactly.
+
+### E1203. Delaying the first Runner bootstrap fails the replication screen
+
+E1165 finished both devices without restart. Each 3e−6 arm had
+34,560 accepted games across the two E1100 origins. This changes
+one bootstrap in training. It does not simulate a whole turn or
+use the E1199 search. Both final archives are verified through
+update 80, with 40 updates per arm per device and no development
+step caps. See `lag_results.py` for the preserved screen.
+
+| Seat and rival | Standard | Delayed | Delayed minus standard in points [paired 95%] |
+|---|---:|---:|---:|
+| Runner vs Medium | 155 | 170 | +5.21 [−1.42, +11.83] |
+| Runner vs Guarded | 184 | 185 | +0.35 [−5.63, +6.33] |
+| Runner vs Past | 233 | 215 | −6.25 [−11.99, −0.51] |
+| Runner transfer | 572 | 570 | −0.23 [−3.53, +3.07] |
+| Runner vs Hard | 106 | 110 | +1.39 [−4.94, +7.72] |
+| Corp vs Medium | 214 | 214 | 0.00 [−6.04, +6.04] |
+| Corp vs Guarded | 254 | 255 | +0.35 [−4.19, +4.89] |
+| Corp vs Past | 227 | 226 | −0.35 [−6.18, +5.48] |
+| Corp transfer | 695 | 695 | 0.00 [−3.19, +3.19] |
+| Corp vs Hard | 155 | 161 | +2.08 [−4.36, +8.53] |
+
+Each rival has 288 openings and transfer combines the three non-Hard
+rivals for 864 games. Runner transfer moved from +3.36 points at
+update 16 [−0.16, +6.88] to −0.23 at 40, with net wins by grid
+of +2 and −4 at the endpoint. Two rivals improved and the Corp
+guard passed. The Runner lower bound and agreement across origins
+failed. Keep ordinary credit in Grow. A single-step delay leaves
+the full-turn credit question open.
+
+69,120 accepted games, 27,864,806 voluntary decisions and 2,926.53
+GPU-seconds give 85,026 games per GPU-hour
+and 9,521 voluntary decisions per GPU-second. Including the strength panels, 4,395.34
+GPU-seconds give 56,613 games per GPU-hour. The panels account for
+33.4% of the combined measurement. Keep separate CPU scoring for Grow.
+Do not use the training-only figure as an all-in throughput claim.
+
+- Terminal report SHA-256 `1d4481888eeb0fd785aaad552f1e3e10d5e6e26041d97609f218c27c2d4e804e`
+- A archive SHA-256 `41c001c3353c842a0d8be8ea9045ceef72665556c54c6ea31153e9eab3327389`
+- B archive SHA-256 `ec4bb44340902a767f55084575e8461ebee0a958e3e25d4c6b83259d3861ac02`

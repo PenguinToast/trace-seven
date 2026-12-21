@@ -513,6 +513,9 @@ improvement and checks for regressions against other opponents.
 - E1202 repeats the horizon test on 864 fresh games. The two-turn
   estimate is +0.46 points [−1.50, +2.43]. Keep the scaling baseline.
   Use `turn_paired.py A B repeat --votes` for the agreement breakdown.
+- E1203 closes the 69,120-game E1165 delayed-credit comparison.
+  Runner transfer ends −0.23 points [−3.53, +3.07] after a positive
+  midpoint. The ordinary training rule remains the baseline.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
