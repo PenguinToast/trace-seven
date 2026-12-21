@@ -80,14 +80,17 @@ fn take_draw(g: &mut Game) -> Result<Option<Source>, &'static str> {
     }
 }
 
-// Replacement can send a hosted event to the heap. Match its trash listener
-// before checking MU, then resolve it before the suspended install listeners
-// or their parent instruction can ask another question.
-pub(super) fn after_conflict(g: &mut Game) -> Result<(), &'static str> {
+// Removing a host can send an event to the heap, even when the host itself
+// returns to hand. Match before checking MU and finish the trash window
+// before any remaining cost, parent instruction or install listeners.
+pub(super) fn after_removals(
+    g: &mut Game,
+    then: fn(&mut Game) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
     let Some(source) = take_draw(g)? else {
-        return super::effect_memory(g, reactions::removals_done);
+        return super::effect_memory(g, then);
     };
-    let mut w = Window::nested(g, "trash", Phase::Trigger, reactions::removals_done);
+    let mut w = Window::nested(g, "trash", Phase::Trigger, then);
     w.push(source, "trash", aniccam);
     if g.rig.memory() > g.rig.max_memory() {
         w.wait_for_removals(g)?;

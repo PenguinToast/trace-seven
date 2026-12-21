@@ -1247,12 +1247,21 @@ pub fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Err("Invalid program replacement");
     }
 
-    let mut pending = g.rig.pending.take().unwrap();
-    trash_programs(g, &mut pending.trash);
+    // The incoming card remains set aside and unpaid until the selected
+    // programs and all their hosted cards have finished leaving play.
+    let mut selected = std::mem::take(&mut g.rig.pending.as_mut().unwrap().trash);
+    if selected.is_empty() {
+        return pay_replacement(g);
+    }
+    trash_programs(g, &mut selected);
+    trash::after_removals(g, pay_replacement)
+}
+
+fn pay_replacement(g: &mut Game) -> Result<(), &'static str> {
+    let mut pending = g.rig.pending.take().ok_or("Missing program after trash")?;
     if card(pending.id).id == "principia" {
         pending.cost = (price(g, pending.id) - pending.discount).max(0);
     }
-    pending.trash.clear();
     pending.resume = Phase::Response;
     fund_install(g, pending, None)
 }
@@ -3165,6 +3174,13 @@ pub fn choice_phase(g: &Game) -> &'static str {
         if g.run.as_ref().is_some_and(|r| r.ended) {
             return "run-end";
         }
+        // A cost can interrupt a paid ability with a trash-triggered draw.
+        // The draw owns the prompt, the original offer owns the run timing.
+        if let Some(offer) = g.rig.offer
+            && crate::reactions::resolving(g, "trash")
+        {
+            return offer.run_phase();
+        }
         return draw::run_phase(g, selection);
     }
     if crate::reactions::resolving(g, "steal") {
@@ -3206,10 +3222,7 @@ pub fn choice_phase(g: &Game) -> &'static str {
         return tag.phase(g);
     }
     if let Some(offer) = g.rig.offer {
-        if offer.resume == Phase::Agenda {
-            return "breach";
-        }
-        return offer.resume.name();
+        return offer.run_phase();
     }
     g.rig
         .charge

@@ -1125,6 +1125,82 @@ mod tests {
         assert_eq!((g.side, g.phase), (Side::Corp, Phase::Response));
     }
 
+    fn loaded_share(g: &mut Game) {
+        g.deal.runner.hand.clear();
+        for name in ["read_write_share", "aniccam", "the_class_act"] {
+            place(g, id(name).unwrap(), 0, None).unwrap();
+        }
+        let held = id("in_the_groove").unwrap();
+        g.rig.nested.held.push((0, vec![held]));
+        g.deal.runner.deck = vec![id("illumination").unwrap(), id("sure_gamble").unwrap()];
+    }
+
+    #[test]
+    fn hosted_event_interrupts_the_first_cost_before_paying_for_a_heap_install() {
+        let mut g = test_game(Side::Runner, &[], 4, 5);
+        loaded_share(&mut g);
+        let chip = id("simulchip").unwrap();
+        place(&mut g, chip, 0, None).unwrap();
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        pick(&mut g, |a| a.kind == "ability" && a.id == Some(chip));
+        pick(&mut g, |a| a.purpose == Some("trash") && a.rig == Some(0));
+
+        assert_eq!(crate::rig::focus_id(&g), id("the_class_act").ok());
+        assert_eq!(focus_source(&g), Some(Focus::Rig(1)));
+        assert_eq!(choice_phase(&g), "initiation");
+        assert_eq!(g.rig.pieces[2].id, chip);
+        assert_eq!(g.discard[RUNNER].len(), 2);
+        assert_eq!(menu(&g).len(), 2);
+        pick(&mut g, |a| a.deck_position == Some(1));
+        assert_eq!(g.deal.runner.hand, [id("sure_gamble").unwrap()]);
+        assert_eq!(focus_source(&g), Some(Focus::Heap(2)));
+        assert_eq!(g.discard[RUNNER][2], chip);
+        pick(&mut g, |a| {
+            a.purpose == Some("install") && a.heap == Some(0)
+        });
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::Initiation));
+        assert_eq!(g.rig.pieces[2].id, id("read_write_share").unwrap());
+    }
+
+    #[test]
+    fn hosted_event_draws_before_paying_for_a_program_replacement() {
+        let mut g = test_game(Side::Runner, &[], 4, 5);
+        loaded_share(&mut g);
+        let program = id("propeller").unwrap();
+        g.deal.runner.hand.push(program);
+        install_first(&mut g);
+        pick(&mut g, |a| a.purpose == Some("replace") && a.rig == Some(0));
+        assert_eq!(crate::rig::focus_id(&g), id("the_class_act").ok());
+        assert_eq!(g.rig.program_id(), Some(program));
+        assert_eq!(g.credits[RUNNER], 5);
+        assert_eq!(g.rig.memory(), 0);
+        pick(&mut g, |a| a.deck_position == Some(1));
+        assert_eq!(g.rig.program_id(), None);
+        assert_eq!(g.credits[RUNNER], 4);
+        assert_eq!(g.rig.memory(), 1);
+        assert_eq!(g.rig.pieces[2].power, Some(4));
+        assert_eq!(g.phase, Phase::Response);
+    }
+
+    #[test]
+    fn hosted_event_draws_before_the_corp_shuffles_its_returned_host() {
+        let mut g = test_game(Side::Corp, &["scapegoat"], 3, 5);
+        loaded_share(&mut g);
+        install_first(&mut g);
+        pick(&mut g, |a| a.first_option == Some(false));
+        g.samples = Some(vec![]);
+        pick(&mut g, |a| a.rig == Some(0));
+        assert_eq!(g.side, Side::Runner);
+        assert_eq!(crate::rig::focus_id(&g), id("the_class_act").ok());
+        assert!(g.samples.as_ref().unwrap().is_empty());
+        assert_eq!(g.deal.runner.deck[0], id("read_write_share").unwrap());
+        pick(&mut g, |a| a.deck_position == Some(2));
+        assert_eq!(g.deal.runner.hand, [id("read_write_share").unwrap()]);
+        assert_eq!(g.samples.as_ref().unwrap().len(), 1);
+        assert_eq!((g.side, g.phase), (Side::Corp, Phase::Response));
+    }
+
     #[test]
     fn uninstall_waits_for_memory_before_shuffling_or_offering_a_reinstall() {
         let mut runner = test_game(

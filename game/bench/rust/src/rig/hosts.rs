@@ -273,7 +273,7 @@ pub(crate) fn return_from_effect(
     if usize::from(g.core) > g.rig.hand_limit(g.serial) {
         return Err("Unsupported Runner hand limit change on return");
     }
-    super::nested::effect_memory(g, resume)
+    super::trash::after_removals(g, resume)
 }
 
 /// The encounter caller enforces memory before firing another subroutine.

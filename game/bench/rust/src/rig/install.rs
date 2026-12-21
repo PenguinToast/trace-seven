@@ -224,7 +224,7 @@ fn collect(
     if let Some(i) = conflict {
         w.wait_for_removals(g)?;
         forced_trash(g, i);
-        return trash::after_conflict(g);
+        return trash::after_removals(g, reactions::removals_done);
     }
     w.start(g)
 }

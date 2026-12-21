@@ -223,6 +223,14 @@ impl Offer {
         }
     }
 
+    pub(super) fn run_phase(self) -> &'static str {
+        if self.resume == Phase::Agenda {
+            "breach"
+        } else {
+            self.resume.name()
+        }
+    }
+
     pub(super) fn connection(self) -> bool {
         matches!(self.zone, Source::Connection)
     }
@@ -364,15 +372,21 @@ impl Offer {
         if g.side != Side::Runner || !menu.contains(&a) {
             return Err("Invalid Runner installation choice");
         }
-        if let Source::TrashProgram(target) = self.zone {
-            let i = a.rig.unwrap();
-            // The cost can remove a host and its children in one action.
-            super::trash_source(g, i);
-            let hardware = target
-                .slot(g)
-                .ok_or("Missing Simulchip after program trash")?;
-            self.pay_hardware(g, hardware);
-            return Ok(());
+        if matches!(self.zone, Source::TrashProgram(_)) {
+            // The hardware is still installed while the first cost resolves.
+            // Its physical target survives both the slot shift and a draw.
+            super::trash_source(g, a.rig.unwrap());
+            return super::trash::after_removals(g, |g| {
+                let offer = g.rig.offer.ok_or("Missing Simulchip offer")?;
+                let Source::TrashProgram(target) = offer.zone else {
+                    return Err("Missing Simulchip cost");
+                };
+                let hardware = target
+                    .slot(g)
+                    .ok_or("Missing Simulchip after program trash")?;
+                offer.pay_hardware(g, hardware);
+                Ok(())
+            });
         }
         if a.mode == Some("decline") {
             if matches!(

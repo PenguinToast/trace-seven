@@ -35193,3 +35193,28 @@ The second-half Corp result is exploratory across multiple contrasts.
 Check it on E859 before drawing a conclusion about generalization.
 Keep both seats, independent opponents and separate clocks in any
 decision to scale.
+
+### E944. Resolve hosted trash before paying or resuming a cost
+
+On Open seed `e944-503/0` the previous actor rejected Rejig
+returning Read-Write Share with In the Groove at step 63 and
+Simulchip trashing the same host for its first cost at step 64.
+A separate program replacement exposed Propeller and its four
+counters too early. Rust showed one credit and one MU used while
+TypeScript still showed two credits and zero used.
+
+Use the same removal continuation for a forced conflict, a host
+returned by an effect, a Simulchip cost and selected program trash.
+Match Aniccam before resolving memory requirements, then complete
+the trash window before continuing the parent effect. Keep an
+incoming program set aside and unpaid during the draw. During a run
+preserve the interrupted ability's timing while The Class Act owns
+the choice. Keep the fallback for unsupported interrupts.
+
+Nine full branches with deck variations matched both independent
+TS readers and Rust on 11,567 ordered choices and input tensors
+and 11,576 states. The checks included declining, replacing and
+installing after a draw. All 1,244 default Rust tests passed,
+including three new regressions. Encounter bounce, forced memory
+cleanup inside other effects and direct Corp trash still need
+coverage. E940 predates these changes. No deployed actor changed.
