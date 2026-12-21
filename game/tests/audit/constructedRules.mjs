@@ -20,7 +20,7 @@ const auxiliary = new Set(
     'carryFromDiscard carryFromStart responseInstall installCostResets demandsRunnerClicks approachTargets breachPreview ' +
     'extraOnMultiAccess boostsAdvancedIce chargeBefore threatensTurnStartDamage usesAdvancementsAtTurnStart ' +
     'changesTurnStartAdvancements readsStackAtTurnStart readsStackOnSuccess iceRemoval damageThreat emergencyGain ' +
-    'installBefore needsEncounterCredits pumpTarget pumpBenefit accessBonus stealLabel rezMarkPrefix scoreEffect ' +
+    'installBefore needsEncounterCredits pumpTarget pumpBenefit accessBonus stealLabel rezMarkPrefix scoreEffect overadvanceBenefit ' +
     'previewSubs quickAbility couldReact declineRest identityAbility tagsBeforeAccess lockdown creditUpkeep hosts firstDamage remembersRuns remembersRunnerTurn ' +
     'remembersScore remembersClickBreak hostedCondition'
   ).split(' '),

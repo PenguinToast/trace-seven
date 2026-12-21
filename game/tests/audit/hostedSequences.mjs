@@ -106,6 +106,11 @@ async function corpHost(width) {
     assert.equal(await hidden.count(), 1)
     assert.match(await hosted(runner, asset).getAttribute('aria-label'), /PAD Campaign/)
     assert.doesNotMatch(await fan(runner).innerHTML(), /hostile.takeover/i)
+    assert(corp.view().actions.some(a => a.card === agenda.uid && a.kind === 'advance'))
+    await corp.click(hosted(corp, agenda))
+    assert.equal(agenda.zone, 'scored')
+    assert.equal(g.corp.clicks, clicks - 2)
+    assert.equal(await hidden.count(), 0)
   })
 }
 

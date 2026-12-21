@@ -85,6 +85,8 @@ export type Face = {
   strengthSources?: ModifierPart[]
   iceTypes?: string[]
   advancement?: number
+  // More advancement can improve this installed agenda. Corp shortcut hint only.
+  overadvanceBenefit?: true
   subs?: { label: string; labelMessage?: Message; broken: boolean; fired: boolean; granted?: true; subEffect?: SubEffect }[]
   selected?: boolean
   face?: number

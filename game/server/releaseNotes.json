@@ -1863,5 +1863,12 @@
     "changes": [
       "Both players can now fan out hosted cards on the board and use them repeatedly without reopening the fan. Select ⓘ to inspect a card or right-click it to see its actions."
     ]
+  },
+  {
+    "id": "scoring-ready-agendas",
+    "title": "Scoring ready agendas",
+    "changes": [
+      "With one-click plays on, clicking or tapping a ready agenda now scores it unless the card rewards extra advancement. You can still choose Advance from its menu when allowed."
+    ]
   }
 ]

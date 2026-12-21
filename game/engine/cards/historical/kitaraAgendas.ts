@@ -283,6 +283,7 @@ export const kitaraAgendas: Record<string, Definition> = {
   },
   armed_intimidation: { score: (g, p) => armed({ g, p }) },
   city_works_project: {
+    overadvanceBenefit: true,
     faceup: true,
     access: function* (g, p) {
       if (p.zone === 'installed') return yield* g.damage(2 + (p.counters.advancement || 0), 'meat', p)

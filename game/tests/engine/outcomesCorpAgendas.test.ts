@@ -1,8 +1,35 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { playbackBoard } from '../../engine/playbackBoard.ts'
 import {
   add, agenda, exercise, fixture, install, live, pick, run, start, step, use,
 } from '../rulings/corpRulingsHelpers.ts'
+
+test('only the Corp gets an installed agenda’s overadvancement hint, including rewards several advances away', () => {
+  for (const id of ['hostile_takeover', 'remastered_edition', 'embedded_reporting', 'project_yagi_uda',
+    'project_beale', 'reboot_braintrust', 'oaktown_renovation', 'city_works_project']) {
+    const g = fixture(true), p = agenda(g, id)
+    const benefits = id !== 'hostile_takeover' && id !== 'remastered_edition'
+    for (const viewer of ['corp', 'runner', 'spectator'] as const) {
+      const card = g.project(viewer).servers.flatMap(s => s.root).find(f => f.uid === p.uid)!
+      assert.equal(card.overadvanceBenefit, viewer === 'corp' && benefits ? true : undefined, id)
+    }
+    const recorded = playbackBoard(g.project('corp')).servers.flatMap(s => s.root).find(f => f.uid === p.uid)!
+    assert.equal(recorded.overadvanceBenefit, undefined)
+  }
+})
+
+test('the overadvancement hint on both printings of Ares is independent of available targets', () => {
+  for (const id of ['project_ares', 'reboot_project_ares']) {
+    const g = fixture(), p = agenda(g, id)
+    const benefit = () => g.project('corp').servers.flatMap(s => s.root).find(f => f.uid === p.uid)!.overadvanceBenefit
+    assert.equal(benefit(), true)
+    for (const card of ['corroder', 'clone_chip', 'daily_casts']) install(g, card)
+    assert.equal(benefit(), true)
+    p.counters.advancement += 3
+    assert.equal(benefit(), true)
+  }
+})
 
 test('agendas with fixed charges enter the score area with their printed supply even when overadvanced', () => {
   for (const [id, counters] of Object.entries({

@@ -13,7 +13,7 @@ function memoize<T extends object, U extends object>(read: (input: T) => U) {
 
 // Keep one field allowlist for live views, downloads and compact archives.
 function projection(reuse: typeof memoize) {
-  const card: (input: Face) => Face = reuse(({ selected, hosted, ...face }: Face): Face =>
+  const card: (input: Face) => Face = reuse(({ selected, overadvanceBenefit, hosted, ...face }: Face): Face =>
     hosted ? { ...face, hosted: cards(hosted) } : face)
   const cards = reuse((input: Face[]) => input.map(card))
   const player = reuse(({ identityAbility, identity, hand, discard, scored, other, ...state }: Player) =>

@@ -287,8 +287,10 @@ const core: Record<string, Definition> = {
   pad_campaign: { ...atStart(gain(1)), ai: { deferredIncome: true } },
 }
 
-export const overadvance = (step: number): Effect => (g, p) =>
-  count(Math.floor(Math.max(0, (p.marks.advanced || 0) - 3) / step))(g, p)
+export const overadvance = (step: number): Pick<Definition, 'overadvanceBenefit' | 'score'> => ({
+  overadvanceBenefit: true,
+  score: (g, p) => count(Math.floor(Math.max(0, (p.marks.advanced || 0) - 3) / step))(g, p),
+})
 const onServer = (g: Game, p: Piece) => g.run?.server === p.server
 const traceTag: TraceRule = { consequenceMessage: msg('Give {0} tag', 1), success: tag() }
 const traceOperation = (print: string, base: number, result: TraceRule): Definition => ({
@@ -401,13 +403,13 @@ const genesis: Record<string, Definition> = {
       g.run!.flags['only:' + p.uid] = 1
     },
   }),
-  braintrust: { score: overadvance(2), mod: { rezCost: (_g, p, t) => t && ice(t) ? -(p.counters.agenda || 0) : 0 } },
+  braintrust: { ...overadvance(2), mod: { rezCost: (_g, p, t) => t && ice(t) ? -(p.counters.agenda || 0) : 0 } },
   restructured_datapool: {
     traces: { play: traceTag },
     abilities: ability({ effect: msg('Trace {0}', 2), detail: traceTag.consequenceMessage }, msg('Trace {0}', 2), 1,
       resolveTrace({ print: 'restructured_datapool' }, 2)),
   },
-  project_atlas: { ai: { searchToHand: { ability: { clicks: 0, credits: 0, counter: 'agenda' } } }, score: overadvance(1), abilities: paid({ effect: msg('Search for a card to reveal') }, msg('Search R&D?'),
+  project_atlas: { ai: { searchToHand: { ability: { clicks: 0, credits: 0, counter: 'agenda' } } }, ...overadvance(1), abilities: paid({ effect: msg('Search for a card to reveal') }, msg('Search R&D?'),
     (g, p) => atlas({ g, p }), agendaTarget(g => g.corp.deck.length > 0, msg('No eligible cards'))) },
   encryption_protocol: { mod: { trashCost: (_g, _p, t) => +(t?.zone === 'installed') } },
   jinteki_replicating_perfection: {
@@ -446,7 +448,7 @@ const genesis: Record<string, Definition> = {
   },
   freelancer: { playRestriction: needTag, play: (g, p) => freelancer({ g, p }) },
   project_vitruvius: {
-    score: overadvance(1), abilities: paid({ effect: msg('Return an Archives card to HQ') }, msg('Add a card to HQ'),
+    ...overadvance(1), abilities: paid({ effect: msg('Return an Archives card to HQ') }, msg('Add a card to HQ'),
       (g, p) => recoverVitruvius(g, p), agendaTarget(g => g.corp.discard.length > 0, msg('No eligible cards'))),
   },
   edge_of_world: {
@@ -491,7 +493,7 @@ const genesis: Record<string, Definition> = {
     on: { approachIce: (g, p, t) => midoriSwap({ g, p, t: t! }) },
   },
   nbn_the_world_is_yours: { mod: { handSize: () => 1 } },
-  project_beale: { ai: { overadvancePoints: 2 }, score: overadvance(2), legacyStolenActive: true, mod: { points: (_g, p, t) => t === p ? p.counters.agenda || 0 : 0 } },
+  project_beale: { ai: { overadvancePoints: 2 }, ...overadvance(2), legacyStolenActive: true, mod: { points: (_g, p, t) => t === p ? p.counters.agenda || 0 : 0 } },
   midseason_replacements: {
     ai: { traceMarginTags: 6 },
     playRestriction: needLastSteal, ...traceOperation('midseason_replacements', 6, {

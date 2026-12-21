@@ -12,14 +12,18 @@ export function ambushAsset(id?: string) {
   return !!card && card.type === 'asset' && card.subtypes.includes('ambush')
 }
 
-// For one installed copy, let the Corp repeat Advance without revealing it.
-// Never turn the next tap on an ambush into a rez when clicks run out.
-export function corpShortcut(plays: readonly Action[]) {
+// Score takes precedence unless the agenda rewards extra advancement.
+// Keep this consistent across board states. The repeat guard checks
+// Advance without a face. A legal Score always ends that burst.
+export function corpShortcut(plays: readonly Action[], face?: Face) {
+  const score = plays.find(a => a.kind === 'score')
+  if (score) return face && !face.overadvanceBenefit ? score : undefined
+  // Never turn the next tap on an ambush into a rez when clicks run out.
   if (plays.length === 2 && plays.some(a => a.kind === 'rez'))
     return plays.find(a => a.kind === 'advance')
   if (plays.length !== 1) return
   const [a] = plays
-  if (a.kind === 'advance' || a.kind === 'score' || (a.kind === 'rez' && !ambushAsset(a.id))) return a
+  if (a.kind === 'advance' || (a.kind === 'rez' && !ambushAsset(a.id))) return a
 }
 
 // The badge and the full action have different space budgets. Keep both

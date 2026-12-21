@@ -27,6 +27,8 @@ Keep pointer handling in [useTapGuard](useTapGuard.ts). A press can begin on one
 
 ### Keep layout and paint local
 
+[Hosted fan placement](fanPlacement.ts) leaves room for a turn prompt and command row when opening. An advance can add both a scoring reminder and End turn. Keep the cards under the pointer while the decision changes, even if the host moves. Refit if the current bounds no longer clear the controls, or if the player scrolls the host or resizes the board. Use the same decision bounds when placing hover previews.
+
 Keep the desktop grid row explicit. An implicit auto row makes the browser measure the hand to size the table even when only a balance changes. Scope relational CSS selectors to the part that needs to change. A selector that checks the entire table before styling a descendant can make adding or removing a single badge invalidate hundreds of styles. Use the existing board state when it already answers the question.
 
 Resolve a shared card size on the row inside its sizing container. [`--card-height`](board.css) is an inherited CSS length. This lets Chrome resolve container units and clamps there and pass the result to each card, counter and hit area. Keep the inputs on the row or its ancestors. Check both seats after resizing and changing the number of servers, ice or rig cards. Compare the layout and style cost of the same decision when changing these rules.

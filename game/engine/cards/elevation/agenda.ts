@@ -34,6 +34,7 @@ function dividends(id: DividendAgenda, n: number, benefit: Message, grant: Effec
   })
   return {
     declineRest: { timing: 'turnEnd' },
+    overadvanceBenefit: true,
     score: orderAs((_g, p) => p.marks.excess ? 'fixed' : 'inert', function* (g, p) {
       setCounters(g, p, 'agenda', p.marks.excess * n)
     }),

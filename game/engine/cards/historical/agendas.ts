@@ -89,7 +89,7 @@ export const agendas: Record<string, Definition> = {
     when: { damage: g => !!g.flags.coreDamage }, on: { damage: (g, p) => g.damage(1, 'net', p) },
   },
   gila_hands_arcology: { abilities: ability({ effect: msg('Gain {0}₡', 3), creditGain: true }, msg('Gain {0}₡', 3), 2, gain(3)) },
-  project_ares: { score: (g, p) => ares({ g, p }) },
+  project_ares: { overadvanceBenefit: true, score: (g, p) => ares({ g, p }) },
   character_assassination: { score: (g, p) => assassinate({ g, p }) },
   geothermal_fracking: fracking(7),
   clone_retirement: { ...retire('clone_retirement', 1), steal: publicity },

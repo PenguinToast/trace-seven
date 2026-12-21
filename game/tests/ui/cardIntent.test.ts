@@ -33,7 +33,7 @@ test('Cohort Guidance Program distinguishes trashing from HQ from revealing the 
   assert.equal(asset.counters.advancement, 1)
 })
 
-test('A ready agenda keeps overadvancement available, even when a lesson only shows Score', () => {
+test('A ready agenda without an overadvancement bonus shortcuts Score and keeps Advance in review', () => {
   const g = fixture()
   const card = agenda(g, 'luminal_transubstantiation')
   start(g)
@@ -43,7 +43,28 @@ test('A ready agenda keeps overadvancement available, even when a lesson only sh
   const score = plays.find(a => a.kind === 'score')!
   const advance = plays.find(a => a.kind === 'advance')!
   const face = menu.cards.get(score)!
+  const quick = cardIntent(v, face, plays, { quick: true })!
+  assert.equal(quick.action, score)
+  assert.equal(quick.alternatives, true)
+  assert.equal(cardIntent(v, face, plays, { quick: false })!.action, undefined)
+  assert.equal(cardIntent(v, face, [advance], { quick: true, taught: advance })!.action, undefined)
+  assert.ok(board(v, v.actions, face).primary.includes(advance))
+  g.apply('corp', quick.action!.key)
+  assert.equal(card.zone, 'scored')
+})
+
+test('Agendas that reward extra advancement always review Score, even when it is the only play', () => {
+  const g = fixture()
+  const card = agenda(g, 'project_atlas')
+  start(g)
+  const v = g.project('corp')
+  const menu = board(v, v.actions)
+  const plays = menu.plays.get(card.uid)!
+  const score = plays.find(a => a.kind === 'score')!
+  const advance = plays.find(a => a.kind === 'advance')!
+  const face = menu.cards.get(score)!
   assert.equal(cardIntent(v, face, plays, { quick: true })!.action, undefined)
+  assert.equal(cardIntent(v, face, [score], { quick: true })!.action, undefined)
   assert.equal(cardIntent(v, face, [score], { quick: true, taught: score })!.action, undefined)
   const options = board(v, v.actions, face)
   assert.ok(options.primary.includes(score) && options.primary.includes(advance))

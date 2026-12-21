@@ -122,7 +122,7 @@ export const corpPatches: Record<string, Definition> = {
   reboot_aggressive_negotiation: { ...corp.aggressive_negotiation, ai: { pairedSearch: true }, play: (g, p) => negotiate({ g, p }) },
   reboot_the_future_is_now: { ai: { pairedSearch: true }, score: (g, p) => future({ g, p }) },
   reboot_priority_requisition: { score: (g, p) => priority({ g, p }) },
-  reboot_braintrust: { ...corp.braintrust, score: overadvance(1) },
+  reboot_braintrust: { ...corp.braintrust, ...overadvance(1) },
   reboot_green_level_clearance: { ...corp.green_level_clearance, ai: { refill: { credits: 3, draw: 2 } } },
   reboot_blue_level_clearance: { ...corp.blue_level_clearance, ai: { refill: { credits: 6, draw: 2 } } },
   reboot_big_brother: { ...corp.big_brother, ai: { giveTags: { base: 4, requiresTag: true } }, play: tag(4) },

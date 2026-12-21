@@ -53,6 +53,7 @@ export const agendaCards: Record<string, Definition> = {
     },
   },
   project_yagi_uda: {
+    overadvanceBenefit: true,
     smartStop: ({ window }) => window === 'approach-ice' || window === 'approach-server',
     smartBluff: (g, p, window) =>
       (window === 'approach-ice' || window === 'approach-server') && duringRun(g) &&

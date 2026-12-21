@@ -759,6 +759,8 @@ export type Definition = {
   beforeSteal?: Effect
   beforeScore?: Effect
   addedToScore?: (g: Game, p: Piece, side: Side, origin: string) => void
+  /** The printed agenda rewards extra counters. Advance triggers also qualify. */
+  overadvanceBenefit?: true
   score?: Effect
   steal?: Effect
   access?: Effect

@@ -167,6 +167,7 @@ export const mumbadAgendas: Record<string, Definition> = {
     on: { turnStart: (g, p) => g.damage(1, 'meat', p) },
   },
   project_kusanagi: {
+    overadvanceBenefit: true,
     score: function* (g, p) {
       addCounters(g, p, 'agenda', Math.max(0, (p.marks.advanced ?? 0) - 2))
     },

@@ -29,8 +29,10 @@ export function useTapGuard(board: BoardControls, drawOnly: boolean) {
     // center despite consecutive touches at the same screen position.
     const touch = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : undefined
     const t = !drawOnly && target(e.target, board)
+    // A root card, like a hosted one, can change from Advance to Score
+    // while the pointer is still down, even beyond the double-tap interval.
     const watch = t && (t.ability || t.batch || t.press.sub !== undefined ||
-      t.button.matches('.panelCommand, .basicCell'))
+      t.button.matches('.panelCommand, .basicCell, .serverrow .face'))
     down.current = { touch, press: watch ? t.press : undefined }
   }
 

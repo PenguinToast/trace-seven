@@ -89,7 +89,7 @@ const faceShape = shape({
   suppressed: opt(shape({ source: card, until: oneOf('event', 'run', 'corpTurn', 'nextCorpTurn') })),
   subs: opt(list(shape({ label: caption, labelMessage: opt(object), broken: bool, fired: bool, granted: opt(bool), subEffect: opt(subEffect) }))),
   selected: legacyControl(bool), face: opt(count), title: opt(text),
-} satisfies Fields<Face>)
+} satisfies Fields<Omit<Face, 'overadvanceBenefit'>>)
 const face: Rule = (v, budget) => faceShape(v, budget) && object(v) &&
   (v.seenId === undefined || (v.id === undefined && !v.rezzed)) &&
   (v.strengthSources === undefined || (v.id !== undefined && v.strength !== undefined))

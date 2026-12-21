@@ -159,11 +159,11 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
   }
   if (full.length) return { badge: 'Break', badgeMessage: msg('Break'), ...describe(msg('Review break options')) }
 
-  const corp = corpShortcut(normal)
+  const corp = corpShortcut(normal, f)
   if (corp && plays.includes(corp) && (quick || only)) {
     const alternatives = plays.length > 1
-    return shortcut(corp, cardActionMessage(corp), alternatives ? msg('Advance facedown · Inspect for Rez') : actionMessage(corp),
-      { alternatives })
+    const note = alternatives && corp.kind === 'advance' ? msg('Advance facedown · Inspect for Rez') : actionMessage(corp)
+    return shortcut(corp, cardActionMessage(corp), note, { alternatives })
   }
   if (only?.kind === 'trash-resource') return {
     badge: english(cardActionMessage(only)), badgeMessage: cardActionMessage(only), trash: true, ...describe(msg('{0} · Review before paying', joinMessages([

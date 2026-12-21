@@ -5,7 +5,7 @@ import { describeSub, displayedIce, displayedSubs, replacementSub } from './enco
 import { hasPurgeEffect } from './purge.ts'
 import { winGoal } from './playerStats.ts'
 import type { Action, Face, Player, RunTraversal, Side, View } from '../types.ts'
-import { choiceValue, grantedAbility, publicDesign, duringRun, sourcePiece, type AbilityLimit, type Decision, type Game, type Option, type Piece, type Run } from './api.ts'
+import { choiceValue, grantedAbility, publicDesign, registry, duringRun, sourcePiece, type AbilityLimit, type Decision, type Game, type Option, type Piece, type Run } from './api.ts'
 
 export type Viewer = Side | 'omni' | 'spectator'
 
@@ -158,7 +158,16 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
             (f.strengthSources ??= []).push({ label: label ?? cardName(source), amount, ...(until && { until }) })
         })
       }
-      if (p.card.type === 'agenda') f.advancement = g.advancement(p)
+      if (p.card.type === 'agenda') {
+        f.advancement = g.advancement(p)
+        if (p.zone === 'installed' && (viewer === 'corp' || viewer === 'omni') &&
+            (p.counters.advancement ?? 0) >= f.advancement) {
+          // Use the printed rule so the shortcut stays predictable regardless
+          // of available targets, other active cards or temporary suppression.
+          const d = registry[p.id]
+          if (d.overadvanceBenefit || d.on?.advance) f.overadvanceBenefit = true
+        }
+      }
       if (p.card.type === 'ice' && inPlay) {
         if (showsIceTypes(g, p))
           f.iceTypes = displayedIceTypes.filter(type => g.subtype(p, type))
