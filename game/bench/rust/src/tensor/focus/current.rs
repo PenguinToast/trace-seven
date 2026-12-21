@@ -200,17 +200,28 @@ impl Encoder {
             return Err("Misaligned current link frame");
         }
         let board = words[START..actions].as_chunks::<WIDTH>().0;
-        let prefix = self.board.iter().take_while(|b| b[1] <= 17).count();
+        // The encoder recorded the first history or access position
+        // before live strength, captions or subroutine rows were added.
+        // Recheck the actual wire prefix and every link against that
+        // boundary, including facts appended after the base board.
+        let prefix = self.installed.end;
         let synthetic = usize::from(board.get(prefix).is_some_and(|b| b[1] == 18));
         let tail = prefix + synthetic;
         // Only an optional zone 18 can move. In particular, facts and
         // hosted cards must never be retargeted to a different instance.
         if prefix == 0
             || tail > n
+            || self.board.len() < prefix
             || self.board.len() > n
-            || self.board.iter().zip(board).any(|(a, b)| a[..4] != b[..4])
+            || self.board[..prefix].iter().zip(board).any(|(a, b)| {
+                a[..4] != b[..4] || b[1] > 17 || b[20] as usize > prefix || b[21] as usize > prefix
+            })
+            || self.board[prefix..]
+                .iter()
+                .zip(&board[prefix..])
+                .any(|(a, b)| a[..4] != b[..4])
             || board[tail..].iter().any(|b| b[1] <= 18)
-            || board
+            || board[prefix..]
                 .iter()
                 .any(|b| b[20] as usize > prefix || b[21] as usize > prefix)
         {

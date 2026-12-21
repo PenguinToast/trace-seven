@@ -221,6 +221,9 @@ pub fn registrations(lists: &[Deck; 2]) -> Vec<[i16; 32]> {
 pub struct Encoder {
     legacy_replay: bool,
     board: Vec<Face>,
+    // Half-open span of rig and server rows in this projection. Every
+    // address still counts the registrations and both players' piles.
+    installed: std::ops::Range<usize>,
     facts: Vec<Face>,
     rig_rows: Vec<i16>,
     servers: Vec<(&'static str, i16)>,
@@ -268,11 +271,26 @@ impl Encoder {
         if self.legacy_replay || self.choices.len() != menu.len() {
             return Err("Incompatible live action rows");
         }
-        crate::live::append_subroutines(game, menu, words, &mut self.facts)?;
+        crate::live::append_subroutines(
+            game,
+            menu,
+            words,
+            &mut self.facts,
+            Some(self.installed.clone()),
+        )?;
         if captions {
             crate::captions::captions(game, menu, words)?;
         }
         self.remember(menu, words)
+    }
+
+    pub fn observe_history(
+        &self,
+        history: &mut RunHistory,
+        g: &Game,
+        words: &mut [i16],
+    ) -> Result<(), &'static str> {
+        history.observe_rows(g, words, Some(self.installed.clone()))
     }
 
     pub fn corp_text(
@@ -400,6 +418,7 @@ impl Encoder {
         state[20] = g.tags as i16;
         state[21] = g.rig.memory() as i16;
         state[22] = g.rig.max_memory() as i16;
+        self.installed.start = board.len();
         self.rig_rows.clear();
         self.rig_rows.resize(g.rig.pieces.len(), 0);
         let mut hosted = g.rig.pending_host().is_some();
@@ -516,6 +535,7 @@ impl Encoder {
             }
             board[slot] = summary;
         }
+        self.installed.end = board.len();
         state[23] = self.servers.len() as i16;
         let mut access = 0;
         if let Some(r) = &g.run {
@@ -1088,6 +1108,45 @@ mod tests {
             serial: 1,
             seen: false,
         });
+    }
+
+    #[test]
+    fn installed_span_tracks_pile_changes_and_preserves_all_link_checks() {
+        let mut g = test_game(Side::Corp, &["regolith_mining_license"], 1, 8);
+        pick(&mut g, |a| a.kind == "play" && a.server == Some("new"));
+        pass(&mut g, 2);
+        pick(&mut g, |a| a.kind == "end-turn");
+        pass(&mut g, 6);
+        protect_hq(&mut g, "palisade", true);
+        let mut e = Encoder::default();
+        let mut full = RunHistory::default();
+        let mut limited = RunHistory::default();
+        for n in [3, 8, 0] {
+            let mut menu = vec![];
+            g.actions(&mut menu);
+            let mut fast = vec![];
+            let deck = vec![face(Some(id("palisade").unwrap()), 1); n];
+            e.encode(&g, &deck, &menu, Some([0; ACTION]), &mut fast);
+            let mut expected = fast.clone();
+            crate::live::with_subroutines(&g, &menu, &mut expected).unwrap();
+            full.observe(&g, &mut expected).unwrap();
+            e.with_subroutines(&g, &menu, &mut fast, false).unwrap();
+            e.observe_history(&mut limited, &g, &mut fast).unwrap();
+            assert_eq!(fast, expected);
+            let last = fast[0] as usize - 1;
+            assert_eq!(fast[52 + 32 * last + 1], 24);
+            for i in [0, e.installed.end, last] {
+                let mut bad = fast.clone();
+                bad[52 + 32 * i + 20] = fast[0];
+                assert_eq!(
+                    e.current_links(&g, &menu, &mut bad),
+                    Err("Invalid current link board")
+                );
+            }
+            e.current_links(&g, &menu, &mut fast).unwrap();
+            g.discard[1].push(id("propeller").unwrap());
+            g.turn += 2;
+        }
     }
 
     #[test]

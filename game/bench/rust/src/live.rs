@@ -261,7 +261,7 @@ fn ice(
 /// Apply after compact encoding and before caching this seat's selected row.
 /// Public deckPosition is an explicit offer. Never read a private stack slot.
 pub fn enrich(game: &Game, menu: &[Action], words: &mut [i16]) -> Result<(), &'static str> {
-    fill(game, menu, words, None)
+    fill(game, menu, words, None, None)
 }
 
 const START: usize = 4 + 48;
@@ -273,7 +273,7 @@ pub fn with_subroutines(
     menu: &[Action],
     words: &mut Vec<i16>,
 ) -> Result<(), &'static str> {
-    append_subroutines(game, menu, words, &mut Vec::new())
+    append_subroutines(game, menu, words, &mut Vec::new(), None)
 }
 
 pub(crate) fn append_subroutines(
@@ -281,9 +281,10 @@ pub(crate) fn append_subroutines(
     menu: &[Action],
     words: &mut Vec<i16>,
     facts: &mut Vec<Face>,
+    installed: Option<std::ops::Range<usize>>,
 ) -> Result<(), &'static str> {
     facts.clear();
-    fill(game, menu, words, Some(facts))?;
+    fill(game, menu, words, Some(facts), installed)?;
     if !facts.is_empty() {
         let n = words[0] as usize;
         words[0] = i16::try_from(n + facts.len()).map_err(|_| "Too many subroutine facts")?;
@@ -303,6 +304,7 @@ fn fill(
     menu: &[Action],
     words: &mut [i16],
     mut facts: Option<&mut Vec<Face>>,
+    installed: Option<std::ops::Range<usize>>,
 ) -> Result<(), &'static str> {
     if words.len() < START || words[0] < 0 || words[1] as usize != menu.len() {
         return Err("Invalid compact header");
@@ -323,7 +325,11 @@ fn fill(
         .enumerate()
         .filter(|(i, p)| p.host.is_none() && game.rig.nested.parent(*i).is_none());
     let mut current = None;
-    for i in 0..n {
+    let installed = installed.unwrap_or(0..n);
+    if installed.start > installed.end || installed.end > n {
+        return Err("Invalid live span");
+    }
+    for i in installed {
         match board[i][1] {
             13 => {
                 let (slot, _) = roots.next().ok_or("Missing compact rig piece")?;

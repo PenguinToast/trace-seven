@@ -409,7 +409,7 @@ impl<'a> Session<'a> {
             encoder.corp_text(g, &row.menu, &mut row.words)?;
         }
         if let Some(history) = &mut row.history {
-            history.observe(g, &mut row.words)?;
+            encoder.observe_history(history, g, &mut row.words)?;
         }
         if self.spec.access_links {
             encoder.access_links(g, &row.menu, &mut row.words)?;

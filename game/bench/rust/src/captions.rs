@@ -25,7 +25,55 @@ fn hash(text: impl Display) -> u32 {
     caption.0
 }
 
+// The print and its compact title never change during a run. Cache
+// only public text prefixes. The destination and quoted price come from
+// the acting seat's current menu, including changed costs and new remotes.
+struct Printed {
+    play: u32,
+    rez: u32,
+    advance: u32,
+    title: u32,
+}
+
+static PRINTED: std::sync::LazyLock<Vec<Printed>> = std::sync::LazyLock::new(|| {
+    (1..=crate::catalog::count())
+        .map(|i| {
+            let p = card(i as u16);
+            let title = &p.compact_title;
+            let verb = if matches!(p.kind, Kind::Operation | Kind::Event) {
+                "Play"
+            } else {
+                "Install"
+            };
+            Printed {
+                play: hash(format_args!("{verb} {title}")),
+                rez: hash(format_args!("Rez {title}")),
+                advance: hash(format_args!("Advance {title}")),
+                title: hash(title),
+            }
+        })
+        .collect()
+});
+
 struct Price(i16);
+
+impl Price {
+    fn append(&self, prefix: u32) -> u32 {
+        // h(prefix + suffix) = h(prefix) * 31^len(suffix) + h(suffix).
+        static SMALL: std::sync::LazyLock<[(u32, u32); 16]> = std::sync::LazyLock::new(|| {
+            std::array::from_fn(|i| {
+                let s = Price(i as i16).to_string();
+                (31u32.wrapping_pow(s.encode_utf16().count() as u32), hash(s))
+            })
+        });
+        if let Some(&(scale, code)) = SMALL.get(self.0 as usize) {
+            return prefix.wrapping_mul(scale).wrapping_add(code);
+        }
+        let mut caption = Caption(prefix);
+        write!(caption, "{self}").unwrap();
+        caption.0
+    }
+}
 
 impl Display for Price {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -108,7 +156,7 @@ fn pass(g: &Game, board: &[[i16; 32]]) -> u32 {
 }
 
 fn label(g: &Game, board: &[[i16; 32]], a: &Action, row: &[i16; ACTION]) -> Option<u32> {
-    let print = a.id.map(card);
+    let printed = || a.id.map(|id| &PRINTED[id as usize - 1]);
     let fee = Price(row[5]);
     Some(match a.kind {
         "keep" => hash("Keep hand"),
@@ -120,26 +168,16 @@ fn label(g: &Game, board: &[[i16; 32]], a: &Action, row: &[i16; ACTION]) -> Opti
         "continue" => pass(g, board),
         "purge" => hash("Purge virus counters · 3 clicks"),
         "remove-tag" => hash(format_args!("Remove a tag{fee}")),
-        "trash-resource" => hash(format_args!("Trash {}{fee}", print?.compact_title)),
-        "advance" => hash(format_args!("Advance {}{fee}", print?.compact_title)),
-        "score" => hash(format_args!("Score {}", print?.compact_title)),
-        "rez" => hash(format_args!("Rez {}{fee}", print?.compact_title)),
+        "trash-resource" => hash(format_args!("Trash {}{fee}", card(a.id?).compact_title)),
+        "advance" => fee.append(printed()?.advance),
+        "score" => hash(format_args!("Score {}", card(a.id?).compact_title)),
+        "rez" => fee.append(printed()?.rez),
         "play" => {
-            let p = print?;
-            let verb = if matches!(p.kind, Kind::Operation | Kind::Event) {
-                "Play"
-            } else {
-                "Install"
-            };
+            let mut caption = Caption(printed()?.play);
             if let Some(s) = a.server {
-                hash(format_args!(
-                    "{verb} {} → {}{fee}",
-                    p.compact_title,
-                    Server(s)
-                ))
-            } else {
-                hash(format_args!("{verb} {}{fee}", p.compact_title))
+                write!(caption, " → {}", Server(s)).unwrap();
             }
+            fee.append(caption.0)
         }
         "run" => {
             let mut caption = Caption(0);
@@ -152,7 +190,7 @@ fn label(g: &Game, board: &[[i16; 32]], a: &Action, row: &[i16; ACTION]) -> Opti
             }
             caption.0
         }
-        "select" => hash(&print?.compact_title),
+        "select" => printed()?.title,
         "choice" => match a.access {
             Some("leave") => hash("Leave card"),
             Some("steal") => {
@@ -181,7 +219,7 @@ fn label(g: &Game, board: &[[i16; 32]], a: &Action, row: &[i16; ACTION]) -> Opti
             None if let Some(yes) = a.answer => hash(if yes { "Yes" } else { "No" }),
             None if let Some(s) = a.server => hash(Server(s)),
             None if a.purpose == Some("psiBid") => hash(format_args!("{}₡", a.contribution?)),
-            None => hash(&print?.compact_title),
+            None => printed()?.title,
         },
         _ => return None,
     })
@@ -265,6 +303,42 @@ mod tests {
         assert_eq!(pair("play", None), &[-23, 25]);
         assert_eq!(pair("credit", None), &[9, 20]);
         assert_eq!(hash("a🃏ℵé"), 1_793_278_344);
+    }
+
+    #[test]
+    fn cached_prefixes_keep_every_print_and_the_current_quote() {
+        let g = test_game(Side::Corp, &[], 3, 5);
+        for id in 1..=crate::catalog::count() as u16 {
+            let print = card(id);
+            let title = &print.compact_title;
+            let verb = if matches!(print.kind, Kind::Operation | Kind::Event) {
+                "Play"
+            } else {
+                "Install"
+            };
+            let mut a = Action {
+                id: Some(id),
+                ..Action::default()
+            };
+            for cost in [-1, 0, 9, 10, 15, 16, i16::MAX] {
+                let mut row = [0; ACTION];
+                row[5] = cost;
+                let fee = Price(cost);
+                for (kind, expected) in [
+                    ("advance", hash(format_args!("Advance {title}{fee}"))),
+                    ("rez", hash(format_args!("Rez {title}{fee}"))),
+                    ("select", hash(title)),
+                    ("play", hash(format_args!("{verb} {title}{fee}"))),
+                ] {
+                    a.kind = kind;
+                    a.server = None;
+                    assert_eq!(label(&g, &[], &a, &row), Some(expected));
+                }
+                a.server = Some("remote13");
+                let expected = hash(format_args!("{verb} {title} → Server 13{fee}"));
+                assert_eq!(label(&g, &[], &a, &row), Some(expected));
+            }
+        }
     }
 
     #[test]

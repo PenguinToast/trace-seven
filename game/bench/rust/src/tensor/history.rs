@@ -60,6 +60,15 @@ impl RunHistory {
     /// Apply once to a complete compact-5 frame, before sending or comparing
     /// it. The previous action belongs to the unmodified menu in both profiles.
     pub fn observe(&mut self, g: &Game, words: &mut [i16]) -> Result<(), &'static str> {
+        self.observe_rows(g, words, None)
+    }
+
+    pub(super) fn observe_rows(
+        &mut self,
+        g: &Game,
+        words: &mut [i16],
+        installed: Option<std::ops::Range<usize>>,
+    ) -> Result<(), &'static str> {
         if g.side != Side::Runner {
             return Ok(());
         }
@@ -84,7 +93,11 @@ impl RunHistory {
             self.visit(server, g.turn, state[24])?;
         }
         let action = g.phase == Phase::Action;
-        for row in board.chunks_exact_mut(32) {
+        let board = board.as_chunks_mut::<32>().0;
+        for row in board
+            .get_mut(installed.unwrap_or(0..rows))
+            .ok_or("Invalid history span")?
+        {
             if !matches!(row[1], 14 | 16) {
                 continue;
             }
