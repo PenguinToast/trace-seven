@@ -28,7 +28,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         return phase.name();
     }
     if let Some(phase) = crate::reactions::swap_phase(g) {
-        return phase.name();
+        return phase;
     }
     if run.redirected {
         return "movement";

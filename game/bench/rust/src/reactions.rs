@@ -1234,14 +1234,14 @@ pub(crate) fn suspended_access(g: &Game) -> bool {
 
 /// An install produced by a swap can itself cause another install. The
 /// initiating run window remains visible throughout the whole chain.
-pub(crate) fn swap_phase(g: &Game) -> Option<Phase> {
+pub(crate) fn swap_phase(g: &Game) -> Option<&'static str> {
     g.reactions
         .0
         .iter()
         .rev()
         .find_map(|f| match f.window.after {
             Continuation::Install(parent @ crate::servers::AfterInstall::Swap(_)) => {
-                Some(parent.phase())
+                Some(parent.run_phase())
             }
             _ => None,
         })

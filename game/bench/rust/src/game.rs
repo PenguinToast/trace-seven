@@ -545,6 +545,9 @@ impl Game {
     }
 
     pub(crate) fn turn_end_reactions(&mut self) -> Result<(), &'static str> {
+        // A Terminal can still earn a click refund. Match.turnEndResolution
+        // keeps it through end-window priority, then clears it before turnEnd.
+        self.clicks[self.active as usize] = 0;
         let mut w = crate::reactions::Window::new("turnEnd", self.turn_phase(), |g| {
             g.finish_turn();
             Ok(())

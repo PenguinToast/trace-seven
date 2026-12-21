@@ -420,7 +420,7 @@ mod tests {
             let grid = id("tranquility_home_grid").unwrap();
             select(&mut g, |a| (a.id == Some(grid)) == grid_first);
             for resolve_grid in [grid_first, !grid_first] {
-                assert_eq!(crate::reactions::swap_phase(&g), Some(Phase::Initiation));
+                assert_eq!(crate::reactions::swap_phase(&g), Some("initiation"));
                 if resolve_grid {
                     select(&mut g, |a| a.first_option == Some(true));
                 } else {
@@ -438,6 +438,50 @@ mod tests {
             assert_eq!(g.phase, Phase::Initiation);
             assert!(g.deal.corp.hand.is_empty());
             assert_eq!(g.servers.sites[4].root.len(), 2);
+        }
+    }
+
+    #[test]
+    fn yagi_install_preserves_the_timing_of_the_paid_window_after_an_ice_trash() {
+        for vacated in [false, true] {
+            let mut g = scored(4);
+            g.servers.sites.push(Server {
+                id: "remote2",
+                root: vec![
+                    installed("tranquility_home_grid", 2),
+                    installed("nico_campaign", 3),
+                ],
+                ice: vec![installed("palisade", 4)],
+            });
+            g.servers.installed_count = 4;
+            g.deal.corp.hand = vec![id("greenmail").unwrap()];
+            run(&mut g, "remote2");
+            for _ in 0..4 {
+                select(&mut g, |a| a.kind == "continue");
+            }
+            assert_eq!((g.phase, g.side), (Phase::EncounterIce, Side::Corp));
+            if vacated {
+                let site = ("remote2", true, 0);
+                crate::encounter::outer_install(&mut g, site.0, &[site.2]);
+                g.run.as_mut().unwrap().vacated = true;
+                crate::servers::roots::trash_installed(&mut g, site);
+            }
+            let expected = if vacated { "movement" } else { "encounter-ice" };
+            let visible = |g: &Game| crate::tensor::run_phase(g, g.run.as_ref().unwrap());
+            assert_eq!(visible(&g), expected);
+            select(&mut g, |a| a.corp_score == Some(0));
+            select(&mut g, |a| a.site == Some(("remote2", false, 1)));
+            select(&mut g, |a| a.hand == Some(0));
+            assert_eq!(
+                g.servers.prompt.unwrap().id,
+                id("tranquility_home_grid").unwrap()
+            );
+            assert_eq!(visible(&g), expected);
+            select(&mut g, |a| a.first_option == Some(true));
+            assert_eq!(visible(&g), expected);
+            select(&mut g, |a| a.answer == Some(false));
+            assert_eq!((g.phase, g.side), (Phase::EncounterIce, Side::Corp));
+            assert_eq!(visible(&g), expected);
         }
     }
 

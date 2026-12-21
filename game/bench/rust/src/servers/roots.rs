@@ -2115,6 +2115,9 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         Step::Paying(_) => return crate::rig::credits::resolve_outside(g, a),
         Step::Yagi(left, choice) => {
             p.restore(g);
+            // A swap can end the encounter itself. Capture timing before
+            // moving either copy, including any earlier loss of this ice.
+            let timing = WindowTiming::capture(g);
             match choice.resolve(g, a)? {
                 yagi::Next::Choose(next) => {
                     let prompt = Prompt {
@@ -2122,7 +2125,8 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                         ..p
                     };
                     if let yagi::Choice::Replace(site) = choice {
-                        return super::after_swap(g, site, true, super::AfterSwap::Yagi(prompt));
+                        let after = super::AfterSwap::Yagi(prompt, timing);
+                        return super::after_swap(g, site, true, after);
                     }
                     prompt.open(g);
                 }
@@ -4833,6 +4837,27 @@ mod tests {
             pick(&mut g, "continue");
             assert_eq!(g.clicks[0], expected);
         }
+    }
+
+    #[test]
+    fn terminal_refund_lasts_through_both_end_window_passes() {
+        let mut g = remote(&["wage_workers", "hedge_fund", "hedge_fund", "big_deal"]);
+        g.clicks[0] = 3;
+        g.credits[0] = 20;
+        for _ in 0..3 {
+            pick(&mut g, "continue");
+            pick(&mut g, "continue");
+            answer(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+        }
+        answer(&mut g, |a| a.purpose == Some("advance"));
+        for side in [Side::Corp, Side::Runner] {
+            assert_eq!((g.phase, g.side, g.clicks[0]), (Phase::End, side, 1));
+            pick(&mut g, "continue");
+        }
+        assert_eq!(
+            (g.phase, g.side, g.clicks[0]),
+            (Phase::Start, Side::Runner, 0)
+        );
     }
 
     #[test]

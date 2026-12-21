@@ -1682,7 +1682,7 @@ pub(crate) fn teia_eligible(id: CardId, server: &str) -> bool {
 pub(crate) enum AfterSwap {
     Mitra,
     Tatu,
-    Yagi(roots::Prompt),
+    Yagi(roots::Prompt, crate::game::WindowTiming),
 }
 
 impl AfterSwap {
@@ -1690,7 +1690,7 @@ impl AfterSwap {
         match self {
             Self::Mitra => Phase::ApproachIce,
             Self::Tatu => Phase::Movement,
-            Self::Yagi(p) => p.resume,
+            Self::Yagi(_, timing) => timing.resume,
         }
     }
 
@@ -1703,7 +1703,7 @@ impl AfterSwap {
                 g.credits[0] += 4;
                 return crate::reactions::resume(g);
             }
-            Self::Yagi(p) => {
+            Self::Yagi(p, _) => {
                 g.servers.prompt = Some(p);
                 g.phase = Phase::RootChoice;
             }

@@ -110,6 +110,7 @@ impl AfterInstall {
     pub(crate) fn run_phase(self) -> &'static str {
         match self {
             Self::Ob(offer, _) => offer.run_phase(),
+            Self::Swap(AfterSwap::Yagi(_, timing)) => timing.run_phase(),
             Self::Synapse(resume) => resume.run_phase(),
             // Within a run an agenda placement interrupts access. Response
             // is the internal return phase, not a run timing point.
