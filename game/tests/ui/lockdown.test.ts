@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { english } from '../../engine/messages.ts'
-import { activeLockdown } from '../../ui/table/lockdown.ts'
+import { cards } from '../../catalog.ts'
+import { currentRule } from '../../ui/table/currentRules.ts'
+import { activeCurrent, activeLockdown } from '../../ui/table/lockdown.ts'
 import { add, exercise, fixture, install, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 test('SYNC covers new servers, lasts through the Runner turn and clears when the operation leaves play', () => {
@@ -59,4 +61,20 @@ test('NAPD warns about the steal cost without marking the location of agendas in
   const lockdown = activeLockdown(g.project('runner'))!
   assert.equal(lockdown.servers.size, 0)
   assert.deepEqual(activeLockdown(g.project('corp')), lockdown)
+})
+
+test('Each Current has a reminder and both seats see the steal tax for the active printing', () => {
+  for (const card of Object.values(cards)) {
+    if (card.subtypes.includes('current')) assert.ok(currentRule(card.id), card.id)
+  }
+  const g = fixture()
+  for (const id of ['predictive_algorithm', 'reboot_predictive_algorithm']) {
+    const current = add(g, id)
+    exercise(g.operation(current, 0))
+    for (const seat of ['corp', 'runner'] as const) {
+      const shown = activeCurrent(g.project(seat))!
+      assert.equal(shown.uid, current.uid)
+      assert.equal(currentRule(shown.id!)[1].args?.[0], g.mod('stealCost'))
+    }
+  }
 })

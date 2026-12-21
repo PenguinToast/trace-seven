@@ -3,7 +3,7 @@ import { cardName, english, msg, type Message } from './messages.ts'
 import { subtypeName } from './gameplayMessages.ts'
 import type { CardAction, PersistentChoice } from '../types.ts'
 import { registry, type Game, type Piece, type Run } from './api.ts'
-import { def } from './pieces.ts'
+import { copiedAgenda, def } from './pieces.ts'
 import { publicCard, type Viewer } from './projection.ts'
 import { namedReason } from './requirements.ts'
 
@@ -161,6 +161,13 @@ export function iceAbilityLock(g: Game, ice: Piece) {
 export function choiceView(g: Game, viewer: Viewer, active: readonly Piece[]) {
   const result: PersistentChoice[] = []
   for (const p of active) {
+    // def(p) describes the copied abilities. Keep their public printing
+    // separate from any further target those abilities may declare.
+    const copy = copiedAgenda(p)
+    if (copy) {
+      const choice = describe(p, { value: cardName(cards[copy]), effect: msg('Copy agenda text') })
+      if (choice) result.push(choice)
+    }
     const target = def(p).choice?.(g, p)
     if (!target || (target.secret && viewer !== p.owner && viewer !== 'omni')) continue
     const choice = describe(p, target)

@@ -763,24 +763,28 @@ export class Match implements Game {
   }
   host(host: Piece, p: Piece, faceup = true) {
     if (this.heapLocked(p)) return
+    const caption = this.placeOnHost(host, p, faceup, 'hosted')
+    this.logBoard({ kind: 'move', uid: p.uid, host: host.uid }, caption, host)
+  }
+  placeOnHost(host: Piece, p: Piece, faceup: boolean, zone: 'hosted' | 'installed') {
     this.move(p, 'other')
-    p.zone = 'hosted'
+    p.zone = zone
     p.faceup = faceup
     p.host = host
     if (!faceup) p.uid = this.uid()
-    this.logHost(host, p, host)
+    return this.hostCaption(host, p, host)
   }
   rehost(host: Piece, p: Piece, source = p) {
     attachInstalled(p, host)
-    this.logHost(host, p, source)
+    this.logBoard({ kind: 'move', uid: p.uid, host: host.uid }, this.hostCaption(host, p, source), source)
   }
-  private logHost(host: Piece, p: Piece, source: Piece) {
+  private hostCaption(host: Piece, p: Piece, source: Piece) {
     const card = isVisible('spectator', host) ? L.card(host)
       : host.card.type === 'ice' && host.server ? L.msg('ice on {0}', serverName(serverLabel(host.server))) : L.msg('Facedown card')
     const message = publicCard(p) ? L.text('{card} hosts {card2}', { card, card2: L.card(p) })
       : L.text('{card} hosts a facedown card', { card })
     const via = source !== p && source !== host && publicCard(source) ? [L.card(source)] : []
-    this.logBoard({ kind: 'move', uid: p.uid, host: host.uid }, L.line(source.owner, 'other', message, ...via), source)
+    return L.line(source.owner, 'other', message, ...via)
   }
   movedDuringAccess(p: Piece) {
     return this.accessing?.piece === p && this.accessing.access.from !== accessOrigin(p)

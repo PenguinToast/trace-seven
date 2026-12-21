@@ -1848,5 +1848,13 @@
       "In Reboot, flipping Jinteki Biotech to The Greenhouse now places all 5 advancement counters.",
       "Both players can see the active Current’s name and artwork above the board. Select it to read the card."
     ]
+  },
+  {
+    "id": "currents-and-hosted-cards",
+    "title": "Currents and hosted cards",
+    "changes": [
+      "The active Current’s banner now reminds both players what the card does.",
+      "When you host a card from HQ, the heap or another host, you can watch it move from there to its new host."
+    ]
   }
 ]

@@ -31,6 +31,13 @@ export function settledCenter(el: Element, box: DOMRect) {
   return { x, y }
 }
 
+// A row and its surviving cards may both be gliding. Save the destination
+// of each slot for the next move, not the first frame of either animation.
+export function settledBox(el: Element, box = el.getBoundingClientRect()) {
+  const { x, y } = settledCenter(el, box)
+  return new DOMRect(x - box.width / 2, y - box.height / 2, box.width, box.height)
+}
+
 // Offset from the new layout slot, including the eased remainder of
 // an earlier move when a player acts again before it has settled.
 export function glide(

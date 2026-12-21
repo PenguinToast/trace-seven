@@ -37,21 +37,21 @@ export function dockActivePlay(tile: HTMLElement, card: HTMLElement, title: HTML
   function move(el: Element, frames: Keyframe[], delay: number, ms: number, fill: FillMode = 'both') {
     moves.push(el.animate(frames, { delay: duration(delay), duration: duration(ms), easing: 'ease-in-out', fill }))
   }
-  if (!current) {
-    tile.dataset.lockdown = ''
-    const brackets = document.createElement('span')
-    brackets.className = 'lockdownBrackets'
-    const badge = document.createElement('span')
-    badge.className = 'lockdownStamp'
-    badge.append(dock.querySelector('.glyph')!.cloneNode(true), motionText(msg('lockdown')))
-    // The dock is still hidden during the hold. Borrow its space above
-    // a short mat so the stamp never covers the printed title or cost.
-    if (start.top - end.top < 48) badge.dataset.small = ''
-    brackets.append(badge)
-    card.append(brackets)
-    move(brackets, [{ opacity: 0, transform: 'scale(1.12)' }, { opacity: 1, transform: 'none' }], 240, 145)
-    move(brackets, [{ opacity: 1 }, { opacity: 0 }], hold - 45, 95, 'forwards')
-  }
+  if (current) tile.dataset.currentReveal = dock.dataset.current
+  else tile.dataset.lockdown = ''
+  const brackets = document.createElement('span')
+  brackets.className = 'lockdownBrackets'
+  brackets.setAttribute('aria-hidden', 'true')
+  const badge = document.createElement('span')
+  badge.className = 'lockdownStamp'
+  if (!current) badge.append(dock.querySelector('.glyph')!.cloneNode(true))
+  badge.append(motionText(current ? msg('current') : msg('lockdown')))
+  // Borrow the hidden dock's space above the mat, clear of the printed title.
+  if (current || start.top - end.top < 48) badge.dataset.small = ''
+  brackets.append(badge)
+  card.append(brackets)
+  move(brackets, [{ opacity: 0, transform: 'scale(1.12)' }, { opacity: 1, transform: 'none' }], 240, 145)
+  move(brackets, [{ opacity: 1 }, { opacity: 0 }], hold - 45, 95, 'forwards')
   move(title, [{ opacity: 1 }, { opacity: 0 }], hold, 110, 'forwards')
   move(card, [
     { transform: 'none' },
@@ -62,12 +62,15 @@ export function dockActivePlay(tile: HTMLElement, card: HTMLElement, title: HTML
     clipPath: `inset(${cropped * focal / scale}px 0 ${cropped * (1 - focal) / scale}px 0)`,
   }], arrival - 105, 105, 'forwards')
   move(card, [{ opacity: 1 }, { opacity: 0 }], arrival, 38, 'forwards')
-  move(dock, current ? [{ opacity: 0, transform: 'translateY(-5px)' }, { opacity: 1, transform: 'none' }]
-    : [{ opacity: 0, clipPath: 'inset(0 100% 0 0)' }, { opacity: 1, clipPath: 'inset(0)' }],
-    arrival - 240, 190, 'backwards')
+  // Grow the empty band on the compositor. Changing its clip on every
+  // frame repaints the whole dock. Reveal the contents at their full width.
+  move(dock, [
+    { opacity: 0, transformOrigin: 'left center', transform: 'scaleX(0)' },
+    { opacity: 1, transformOrigin: 'left center', transform: 'scaleX(1)' },
+  ], arrival - 240, 190, 'backwards')
   move(art, [{ opacity: 0 }, { opacity: 1 }], arrival - 16, 16, 'backwards')
-  for (const label of dock.querySelectorAll('span')) {
-    move(label, [{ opacity: 0 }, { opacity: 1 }], arrival - 53, 95, 'backwards')
+  for (const label of dock.querySelectorAll(':scope > span, :scope > .glyph')) {
+    move(label, [{ opacity: 0 }, { opacity: 1 }], arrival - 50, 95, 'backwards')
   }
   if (current) return true
   for (const pin of table.querySelectorAll('.lockdownPin')) {

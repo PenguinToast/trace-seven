@@ -35,7 +35,7 @@ import { rdLosses, type CardLoss } from './cardLoss.ts'
 import { animateTrash } from './trashFlight.ts'
 import { animateInstall } from './installMotion.ts'
 import { hostChanges } from './hosted.ts'
-import { hostedPositions, hostArrivals } from './hostMotion.ts'
+import { hostedPositions, hostArrivals, rememberHost } from './hostMotion.ts'
 import { useStepChanges } from './ChangeFeedback.tsx'
 import { RunMotion } from './runMotion.ts'
 import { useIceMotion } from './iceMotion.ts'
@@ -47,11 +47,11 @@ import type { Review } from './Review.tsx'
 import { animateDepartures } from './changeMotion.ts'
 import { CardRows } from './cardRows.ts'
 import { useOpponentMotion } from './opponentMotion.ts'
-import { dockedHandBounds, flightTile, installedSelector, visibleBox } from './motionElements.ts'
+import { dockedHandBounds, flightTile, hostedSelector, installedSelector, visibleBox } from './motionElements.ts'
 import { holdGlides } from './glide.ts'
 import type { SleevePlan } from './sleeveMotion.ts'
 import { departingAccess } from './hqReturn.ts'
-import { handOrigin, prepareSleeves, previousHandSlot, rememberArrivals, rememberHandCard, rememberHands, takeHandSlot, type HandSlot } from './handOrigins.ts'
+import { droppedHandSlot, handOrigin, prepareSleeves, previousHandSlot, rememberArrivals, rememberHandCard, rememberHands, takeHandSlot, type HandSlot } from './handOrigins.ts'
 
 // A click and its resulting frame arrive separately. Preserve the originating
 // card rectangle across both steps so installs can fly from their actual seat.
@@ -131,9 +131,11 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       if (previousHandSlot(positions.current, uid)) continue
       const el = document.querySelector('.arena [data-uid="' + CSS.escape(uid) + '"]')
       if (el) positions.current.set(uid, flightTile(el).getBoundingClientRect())
+      rememberHost(positions.current, el ? el.nextElementSibling : document.querySelector('.arena ' + hostedSelector(uid)))
     }
     if (a?.kind === 'play' && a.card && positions.current.has(a.card)) {
-      flight.current = { uid: a.card, box: drop ?? positions.current.get(a.card)!, drop, slot: previousHandSlot(positions.current, a.card) }
+      const slot = drop ? droppedHandSlot(table.current!, a.card, drop) : previousHandSlot(positions.current, a.card)
+      flight.current = { uid: a.card, box: drop ?? positions.current.get(a.card)!, drop, slot }
     } else if (v.phase === 'action') flight.current = undefined
   }
 
@@ -317,7 +319,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const arena = table.current!.querySelector<HTMLElement>('.arena')!
     const elements = [...arena.querySelectorAll<HTMLElement>('[data-uid]')]
     const m = rows.origins(arena, elements)
-    hostedPositions(m)
+    hostedPositions(m, v, rewound ? undefined : positions.current)
     if (v.corp.other.length || v.runner.other.length) rememberActivePlays(table.current!, m)
     const handled = rows.update(elements, !rewound)
     if (rewound) {
@@ -351,17 +353,16 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const landings: (() => void)[] = []
     function installOrigin(uid: string, old?: DOMRect) {
       const install = arriving.get(uid)
-      if (!install) return { box: positions.current.get(uid) }
+      if (!install) return { box: positions.current.get(uid), slot: previousHandSlot(positions.current, uid) }
       const hand = install.handUid
       const held = hand && pending?.uid === hand ? pending : undefined
       const box = install.zone === 'hand' && install.side !== v.side ? handOrigin(positions.current, install.side, hand)
         : hand ? held?.box ?? positions.current.get(hand)
         : install.zone === 'hosted' ? old ?? positions.current.get(uid) : undefined
       if (held) flight.current = undefined
-      const source = install.zone === 'hand' ? takeHandSlot(positions.current, install.side, hand) ?? held?.slot : undefined
-      const drop = held?.drop
-      const slot = drop && source ? { ...source, box: drop, width: drop.width, strip: drop.height, angle: 0, clip: 'inset(0px)' } : source
-      return { box, slot }
+      const slot = install.zone === 'hand'
+        ? (held?.drop && held.slot) ?? takeHandSlot(positions.current, install.side, hand) ?? held?.slot : undefined
+      return { box, slot, install }
     }
     if (v !== p && showPile && step > previousStep)
       landings.push(...hostArrivals(hostChanges(p, v, events, step === previousStep + 1), cardArt, installOrigin))
@@ -464,6 +465,14 @@ export function useHandMotion(motion: ReturnType<typeof useTableMotion>, board: 
   const { table, timeline, hands: { change, positions, atHand, watchHand, reduce, cardArt } } = motion
   const { v, menu, reading, drag, stackCopies, groupRig, rigOrder } = board
   useOpponentMotion(table, timeline, v, change, fit, reduce)
+
+  // Fitting the upper fan can shift the rig after the board was measured.
+  // A remote install or replay has no local click to refresh its host.
+  const footprint = useRef(fit?.footprint)
+  useLayoutEffect(() => {
+    if (!reduce && footprint.current !== fit?.footprint) hostedPositions(positions.current, v)
+    footprint.current = fit?.footprint
+  }, [fit?.footprint, positions, v, reduce])
 
   // Auto can mount, resize or collapse the fan between game revisions.
   // Snapshot it after layout, and drop origins as the player scrolls away.

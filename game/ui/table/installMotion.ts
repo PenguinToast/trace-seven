@@ -14,7 +14,12 @@ import './installMotion.css'
 // a return. A private swap can omit its source pile altogether.
 type Origin = { x: number; y: number; width?: number }
 
-function origin(table: Element, event: InstallEvent, hand?: DOMRect): Origin | undefined {
+export function installStart(table: Element, event?: InstallEvent, hand?: DOMRect, slot?: HandSlot): Origin | undefined {
+  if (slot) return { x: midX(slot.box), y: midY(slot.box), width: slot.width }
+  if (!event) {
+    if (hand && visibleBox(table, hand)) return { x: midX(hand), y: midY(hand), width: hand.width }
+    return
+  }
   const mat = table.querySelector('.arena')!.getBoundingClientRect()
   if (hand?.width && midX(hand) >= mat.left && midX(hand) <= mat.right &&
       (midY(hand) >= mat.top || !table.classList.contains(event.side) && event.zone === 'hand') &&
@@ -42,7 +47,7 @@ export function animateInstall(card: HTMLElement, event: InstallEvent, hand?: DO
     if (!visibleBox(target, end))
       return exitHand(card, end, event.side, () => art.cloneNode(true) as HTMLElement, slot)
     const table = card.closest('.table')!
-    const start = slot ? { x: midX(slot.box), y: midY(slot.box), width: slot.width } : origin(table, event, hand)
+    const start = installStart(table, event, hand, slot)
     return land(card, art, event, end, start, slot, design)
   }, undefined, slot && holdHand([slot]))
 }

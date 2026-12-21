@@ -9,7 +9,7 @@ import { moveMessage, playedMove, readPlaybackMove, validPlaybackMove } from '..
 import { add, fixture, install, live } from '../rulings/corpRulingsHelpers.ts'
 
 test('a hosted Corp install records both cards and a readable destination', () => {
-  const g = fixture()
+  const g = fixture(true)
   const host = live(g, 'full_immersion_recstudio')
   const card = add(g, 'hostile_takeover')
   for (const side of ['corp', 'runner'] as const)
@@ -18,6 +18,22 @@ test('a hosted Corp install records both cards and a readable destination', () =
   const offer = v.actions.find(a => a.card === card.uid && a.server === 'host/' + host.uid)!
   g.apply('corp', offer.key)
   assert.equal(card.host, host)
+  assert.notEqual(card.uid, offer.card)
+  for (const seat of ['corp', 'omni', 'runner', 'spectator'] as const) {
+    const view = g.project(seat)
+    const owner = seat === 'corp' || seat === 'omni'
+    const event = view.events!.findLast(e => e.kind === 'install')!
+    assert.equal(event.uid, card.uid)
+    assert.equal(event.host, host.uid)
+    assert.equal(event.zone, 'hand')
+    assert.equal(event.handUid, owner ? offer.card : undefined)
+    assert.equal(event.id, owner ? card.id : undefined)
+    if (!owner) {
+      const wire = JSON.stringify(view)
+      assert.ok(!wire.includes(offer.card!))
+      assert.ok(!wire.includes(card.id))
+    }
+  }
   const recording = packBoard(g.project('runner'))
   checkStoredBoard({ ...recording, actions: [] })
   const hidden = recording.servers.flatMap(s => s.root).find(f => f.uid === host.uid)!.hosted![0]

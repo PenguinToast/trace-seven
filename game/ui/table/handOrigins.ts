@@ -1,6 +1,6 @@
 import type { Side, View } from '../../types.ts'
 import { rival } from '../../protocol.ts'
-import { settledCenter } from './glide.ts'
+import { settledBox } from './glide.ts'
 import { dockedHandBounds, midX, visibleBox } from './motionElements.ts'
 import { planSleeves } from './sleeveMotion.ts'
 import { paintedPose, smallCard } from './cardPose.ts'
@@ -11,13 +11,6 @@ export function opponentAnchor(table: Element, side: Side) {
   const el = fan?.querySelector('.opponentFan') ?? fan
   const box = visibleBox(el)
   if (el && box) return { el, box }
-}
-
-// A row and its surviving cards may both be gliding. Save the destination
-// of each slot for the next move, not the first frame of either animation.
-function settledBox(el: Element, box: DOMRect) {
-  const { x, y } = settledCenter(el, box)
-  return new DOMRect(x - box.width / 2, y - box.height / 2, box.width, box.height)
 }
 
 const fanKey = (side: Side) => 'opponent-hand/' + side
@@ -46,6 +39,13 @@ export function handPose(card: HTMLElement) {
 export function previousHandSlot(positions: Map<string, DOMRect>, uid: string) {
   const box = positions.get(uid)
   return box && fanPose.get(box)
+}
+
+// A drag can scroll the hand completely off a short mat. Its face is
+// still painted at the drop, even when no original fan slot is visible.
+export function droppedHandSlot(table: Element, uid: string, box: DOMRect): HandSlot | undefined {
+  const surface = table.querySelector<HTMLElement>('.hand [data-uid="' + CSS.escape(uid) + '"] img.cardart')
+  if (surface) return { surface, box, back: false, width: box.width, strip: box.height, angle: 0, clip: 'inset(0px)' }
 }
 
 export function rememberPose(positions: Map<string, DOMRect>, uid: string, slot: HandSlot) {

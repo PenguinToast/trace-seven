@@ -79,6 +79,8 @@ Use a rectangular clip for the sweep inside each resolving subroutine. In hardwa
 
 [CardRows](cardRows.ts) records installed cards' screen rectangles at each decision. React can remove a card before an effect learns that it departed. Keep its previous origin for the flight. [Server motion](serverMotion.ts) tracks layout offsets for glides independently of hover and rotation. Returning hand cards get their departure poses once the fan has been fitted. Only a new arrival or a card crossing rows needs the earlier destination. Opponent sleeves and hosted tabs have separate visibility rules.
 
+[Hosted arrivals](hostMotion.ts) use the same install receipt and [departure position](installMotion.ts) as other installs. Only the owning seat and an omniscient replay can follow a changed hand handle. Use an anonymous sleeve or the visible pile for a public zone. An unknown origin can appear at the host. Keep a departing tab or hand slot through a choice while the same handle is resolving. Clear it on a change of perspective or timeline. Check the resting destination against the resting bounds of its scrolling row.
+
 Batch the reads. Chrome can answer many of them from one layout. Compare the time spent reading an already laid-out board with the cost of any cache lookup, invalidation and animation checks. Benchmark real decisions and frame delivery separately. When checking saved positions, compare individual cards against fresh rectangles during a slide or a pan. Chips, choice badges and stacked copies can change the spacing even when the outer box stays the same.
 
 ### Profile changes
@@ -233,7 +235,9 @@ Keep the public artwork paintable under the opaque sleeve and hide the sleeve wh
 
 Use [turnFace](faceTurn.ts) for in-place changes of printing or public face. Animate the old and new surfaces in two halves, leaving the button and counters in place. Only the temporary back gets a layer hint. Keep the previous seat-visible artwork or sleeve, and reveal strength with the incoming print. For an identity, reuse the outgoing portrait and fitted reminder within the same seat and timeline. Repeated turns retire the previous pair. Seeking and reduced motion show the settled face. Keep spent clicks by the clocks and leave the identity clear of the compact opponent recap.
 
-[Active plays](activePlayMotion.ts) share the normal reveal, the flight into the thumbnail and the discard origin. The Current and Lockdown have separate public handles and can coexist. Use the thumbnail's crop for the landing. An interrupted flight uncovers the real control. On a crowded board the compact reveal can flash the Current in place. [Encounter effects](iceSignal.ts) land on the installed copy, its hosted strip or the temporary encounter portrait. The portrait is the only public target for ice accessed from a hidden pile.
+[Active plays](activePlayMotion.ts) share the bracketed reveal, flight into the thumbnail, banner wipe and discard origin. The Current and Lockdown have separate public handles and can coexist. [Current reminders](currentRules.ts) share short translated trigger and effect messages across printings when the rule is the same. Use a public choice link for a named card or copied agenda. Keep the reminder inside the Current banner and reserve server pins for Lockdowns. Use the thumbnail's crop for the landing. An interrupted flight uncovers the real control. On a crowded board the compact reveal can flash the Current in place.
+
+[Encounter effects](iceSignal.ts) land on the installed copy, its hosted strip or the temporary encounter portrait. The portrait is the only public target for ice accessed from a hidden pile.
 
 During the reading pause, use a flat copy at the final size so enlarging a small moving texture doesn’t soften the print. Start its clock with the flight so the two surfaces meet at the same pose.
 

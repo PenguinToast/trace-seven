@@ -154,8 +154,11 @@ test('Media Blitz inherits a stolen agenda’s static abilities only while activ
   const c = add(g, 'media_blitz')
   exercise(g.play(c), d => pick(d, a))
   assert.equal(g.mod('clicks', g.corp.identity, 'corp'), 1)
+  for (const side of ['corp', 'runner'] as const)
+    assert.equal(g.project(side).choices?.find(choice => choice.source === c.uid)?.value, 'Mandatory Upgrades')
   exercise(g.trash(c))
   assert.equal(g.mod('clicks', g.corp.identity, 'corp'), 0)
+  assert.ok(!g.project('runner').choices?.some(choice => choice.source === c.uid))
 })
 
 test('Media Blitz resolves stolen Jumon text with its own source through a saved order and target prompt', () => {

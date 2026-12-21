@@ -1,25 +1,41 @@
 import { type Artwork } from '../cards/artwork.ts'
-import type { Face, Side } from '../../types.ts'
+import type { Face, InstallEvent, Side, View } from '../../types.ts'
 import { cardFlight } from './cardFlight.ts'
 import { hostedOwner, type hostChanges } from './hosted.ts'
 import { boardFlash, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
 import { appendEffect, prepareFlight, trackFlight } from './motionLifecycle.ts'
 import { smallCard } from './cardPose.ts'
-import { type HandSlot } from './handOrigins.ts'
+import { previousHandSlot, type HandSlot } from './handOrigins.ts'
 import { holdHand } from './handPickup.ts'
-import { exitHand, installPrint } from './installMotion.ts'
-import { settledCenter } from './glide.ts'
+import { exitHand, installPrint, installStart } from './installMotion.ts'
+import { settledBox, settledCenter } from './glide.ts'
+
+const hostSlots = new WeakSet<DOMRect>()
+
+export function rememberHost(positions: Map<string, DOMRect>, tab: Element | null, settled = false) {
+  const ids = tab?.getAttribute('data-hosting')
+  if (!ids || !tab) return
+  const box = smallCard(settled ? settledBox(tab) : tab.getBoundingClientRect())
+  hostSlots.add(box)
+  for (const uid of ids.split(' ')) positions.set(uid, box)
+}
 
 // A nested card has no separate slot on the mat. Its install or
 // trash flight starts at the contents tab on the outermost host.
-export function hostedPositions(positions: Map<string, DOMRect>) {
-  for (const tab of document.querySelectorAll<HTMLElement>('.arena .hostTab')) {
-    const box = smallCard(tab.getBoundingClientRect())
-    for (const uid of tab.dataset.hosting!.split(' ')) positions.set(uid, box)
+export function hostedPositions(positions: Map<string, DOMRect>, view: View, previous?: Map<string, DOMRect>) {
+  // An install can lift a card from its host or hand before the player
+  // chooses its destination. Even in replay, keep that exact slot while
+  // the same handle is resolving. Never match by title or anonymous back.
+  if (previous) for (const seat of [view.corp, view.runner]) for (const face of seat.other) {
+    const box = previous.get(face.uid)
+    if (box && (hostSlots.has(box) || previousHandSlot(previous, face.uid))) positions.set(face.uid, box)
   }
+  for (const tab of document.querySelectorAll('.arena .hostTab')) rememberHost(positions, tab, true)
 }
 
-export function hostArrivals(moves: ReturnType<typeof hostChanges>, cardArt: Artwork, from: (uid: string) => { box?: DOMRect; slot?: HandSlot }) {
+type Departure = { box?: DOMRect; slot?: HandSlot; install?: InstallEvent }
+
+export function hostArrivals(moves: ReturnType<typeof hostChanges>, cardArt: Artwork, from: (uid: string) => Departure) {
   // One flight per tab. Keep the latest explicit arrival ahead of any
   // position-only changes and retain every copy in the log.
   const tabs: typeof moves = new Map()
@@ -32,19 +48,19 @@ export function hostArrivals(moves: ReturnType<typeof hostChanges>, cardArt: Art
   for (const { root, face, parent } of tabs.values()) {
     const tab = document.querySelector<HTMLElement>('.arena .face[data-uid="' + CSS.escape(root.uid) + '"] ~ .hostTab')
     if (!tab) continue
-    const { box, slot } = from(face.uid)
+    const source = from(face.uid)
     const side = hostedOwner(face, parent)
-    const stop = prepareFlight(tab, () => dock(tab, face, side, cardArt, box, slot), undefined, slot && holdHand([slot]))
+    const stop = prepareFlight(tab, () => dock(tab, face, side, cardArt, source), undefined, source.slot && holdHand([source.slot]))
     if (stop) stops.push(stop)
   }
   return stops
 }
 
-function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, origin?: DOMRect, slot?: HandSlot) {
+function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, { box, slot, install }: Departure) {
   const tuck = tab.dataset.kind === 'tuck'
   const rig = tuck && tab.closest<HTMLElement>('.rig')
   const wrap = tab.parentElement!
-  const end = tab.getBoundingClientRect()
+  const end = settledBox(tab)
   // The first tuck nudges every card down. Aim at its resting position
   // even while the row is gliding or the player has just scrolled it.
   if (rig && wrap.offsetParent === rig) {
@@ -54,13 +70,9 @@ function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, origin
     end.y = center.y - mat.height / 2 + wrap.offsetTop + tab.offsetTop - rig.scrollTop
     end.width = tab.offsetWidth
     end.height = tab.offsetHeight
-  } else {
-    const center = settledCenter(tab, end)
-    end.x = center.x - end.width / 2
-    end.y = center.y - end.height / 2
   }
   const destination = () => previousFace(side, face, cardArt)
-  if (!visibleBox(tab, end)) return exitHand(tab, end, side, destination, slot)
+  if (!visibleBox(tab, end, true)) return exitHand(tab, end, side, destination, slot)
   const table = tab.closest('.table')!
   const batch = cardFlight('installFlight hostFlight ' + side, { fill: 'backwards', easing: 'ease-out' })
   const { layer, moves, fx: animate } = batch
@@ -69,9 +81,7 @@ function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, origin
   const height = width / .715
   const pose = (a: number, b: number, scale = 1, degrees = 0) =>
     `translate(${a}px, ${b}px) translate(-50%, -50%) rotate(${degrees}deg) scale(${scale})`
-  // A concealed hand slot can change handles. Only fly in from a
-  // known source, otherwise reveal the seat-visible tile locally.
-  const start = slot?.box ?? (origin && visibleBox(table, origin))
+  const start = installStart(table, install, box, slot)
   const glow = (delay: number) => moves.push(boardFlash(tab, {
     style: 'ring', color: side === 'corp' ? 'var(--ember)' : 'var(--mint)', ms: 200, delay, peak: .26,
   }))
@@ -86,14 +96,14 @@ function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, origin
     return trackFlight(moves, () => {}, [tab], { input: 'finish' })
   }
   const tile = installPrint(batch, destination, width, height, slot)
-  const scale = slot ? slot.width / width : start ? Math.min(2.2, start.width / width) : .8
-  const takeoff = start ? { transform: pose(midX(start), midY(start), scale, slot?.angle ?? 5), opacity: 1 }
+  const scale = slot ? slot.width / width : start?.width ? Math.min(2.2, start.width / width) : .45
+  const takeoff = start ? { transform: pose(start.x, start.y, scale, slot?.angle ?? 5), opacity: 1 }
     : { transform: pose(x, y - 16, .8), opacity: 0 }
   if (tuck) {
     // Slide the bottom of the incoming card behind the lip of the host.
     // Clip the flying copy so it can cross the hand and rig scrollports.
     const host = tab.previousElementSibling!
-    const sign = start && midX(start) < x ? -1 : 1
+    const sign = start && start.x < x ? -1 : 1
     animate(host, [{}, { translate: -5 * sign + 'px 6px', rotate: -3 * sign + 'deg', offset: .46 },
       { translate: '0 2px', rotate: sign + 'deg', offset: .81 }, {}], 402, 0, 'ease-in-out')
     animate(tile, [
@@ -109,7 +119,7 @@ function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, origin
     if (start) {
       const svg = document.createElementNS(svgNS, 'svg')
       layer.prepend(svg)
-      trace(svg, moves, `M${midX(start)} ${midY(start)} Q${x - 28} ${(midY(start) + y) / 2} ${x} ${y}`, 22, 375)
+      trace(svg, moves, `M${start.x} ${start.y} Q${x - 28} ${(start.y + y) / 2} ${x} ${y}`, 22, 375)
     }
     animate(tile, [takeoff,
       { transform: pose(x - 28, y + 44, 1.04, -4), opacity: 1, offset: .49 },

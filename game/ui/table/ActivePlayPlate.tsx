@@ -9,15 +9,17 @@ import { useFaceArt } from './presentation.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
 import { Details, Modal, richText } from '../shared.tsx'
+import { currentRule } from './currentRules.ts'
+import type { ChoiceLink } from './choiceLinks.ts'
 import type { ActiveLockdown } from './lockdown.ts'
 import './lockdown.css'
 
 // Both ends open the same public card without changing a pending selection.
 type Plate = { covered?: boolean } & (
-  { lockdown: ActiveLockdown; warning?: boolean; current?: never } |
-  { current: Face; lockdown?: never; warning?: never }
+  { lockdown: ActiveLockdown; warning?: boolean; current?: never; links?: never } |
+  { current: Face; links: ChoiceLink[]; lockdown?: never; warning?: never }
 )
-export function ActivePlayPlate({ lockdown, current, warning, covered }: Plate) {
+export function ActivePlayPlate({ lockdown, current, warning, covered, links }: Plate) {
   const language = useLanguage()
   const { t, translate, text, card: localize, title } = language
   const faceArt = useFaceArt()
@@ -26,12 +28,16 @@ export function ActivePlayPlate({ lockdown, current, warning, covered }: Plate) 
   const card = localize(cards[face.id!])
   const name = title(face)
   const art = faceArt(face)
-  const trigger = lockdown && translate(lockdown.trigger)
-  const effect = lockdown && translate(lockdown.warning)
+  const rule = current && currentRule(current.id!)
+  const trigger = lockdown ? translate(lockdown.trigger) : rule && translate(rule[0])
+  const effect = lockdown ? translate(lockdown.warning) : rule && translate(rule[1])
+  const target = current && (current.id === 'targeted_marketing' || current.id === 'media_blitz')
+    ? links?.find(link => link.from.key === current.uid)?.to.face : undefined
+  const named = target && title(target)
   const status = lockdown ? t('Until next Corp turn') : t(card.side === 'corp' ? 'Corp' : 'Runner') + ' · ' + t('Active current')
   const stats = current && cardStats(current, { language })
-  const note = effect ? [trigger, text(effect), status].join(' · ')
-    : [status, ...stats?.map(stat => stat.description) ?? []].join(' · ')
+  const note = [trigger && text(trigger), named ?? (effect && text(effect)), status,
+    ...stats?.map(stat => stat.description) ?? []].filter(Boolean).join(' · ')
   return <>
     <button type="button" className={warning ? 'lockdownWarning' : current ? 'activePlayDock currentDock' : 'activePlayDock lockdownDock'}
       inert={covered} data-play-source={warning ? undefined : face.uid}
@@ -46,14 +52,26 @@ export function ActivePlayPlate({ lockdown, current, warning, covered }: Plate) 
       </span> : <>
         <img className="activePlayArt" src={art} alt="" draggable={false} />
         {stats && <CardTokens stats={stats} />}
-        {lockdown && <Glyph name="lock" />}
-        <span className="activePlayName">{cardLabel(name)}</span>
-        <span className="activePlayStatus">{status}</span>
-        {current && <Glyph name="info" />}
+        {current ? <>
+          <span className="currentTitle">
+            <span className="activePlayStatus">{t(card.side === 'corp' ? 'Corp' : 'Runner')} · {t('current')}</span>
+            <span className="activePlayName">{cardLabel(name)}</span>
+          </span>
+          {trigger && effect && <span className="currentRule">
+            <span className="activePlayStatus">{richText(trigger)}</span>
+            <span className="currentEffect">{named ? cardLabel(named) : richText(effect)}</span>
+          </span>}
+          <Glyph name="info" />
+        </> : <>
+          <Glyph name="lock" />
+          <span className="activePlayName">{cardLabel(name)}</span>
+          <span className="activePlayStatus">{status}</span>
+        </>}
       </>}
     </button>
     {reading && createPortal(<Modal label={cardLabel(name)} wide close={() => read(false)}>
-      <Details card={card} face={face} />
+      <Details card={card} face={face} actions={named &&
+        <p>{t('Chosen card')} · <bdi>{cardLabel(named)}</bdi></p>} />
     </Modal>, document.body)}
   </>
 }

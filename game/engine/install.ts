@@ -18,6 +18,14 @@ const installOrigin = (g: Match, p: Piece) => ({
   zone: p.zone, handUid: p.zone === 'hand' ? p.uid : undefined, source: g.resources.grantedBy(p)?.id,
 })
 
+function recordInstall(g: Match, p: Piece, caption: L.StructuredLog, origin: ReturnType<typeof installOrigin> & { clickCost?: number }, price?: Price) {
+  const entry = g.transcript.install(caption, p, origin)
+  if (price) recordPrice(g, entry, price)
+  g.transcript.resolving(entry, g.resources.publicOrigin())
+  g.resources.claim(entry, 'install', p)
+  g.resources.anchor(p, 'install', entry)
+}
+
 type Install = { g: Match; p: Piece }
 type RezOffer = Install & { source?: 'agenda' }
 type InstallAndRez = RezOffer & { free: boolean }
@@ -90,8 +98,9 @@ function* reserveSite(data: CorpInstall, server: string): Flow {
   if (p.zone === 'hand') g.flags.installedHQ = 1
   const host = iceHost(g, server)
   if (host) {
-    g.host(host, p, data.faceup)
-    p.zone = 'installed'
+    const origin = { ...installOrigin(g, p), clickCost: g.takeCardClicks(p) }
+    const caption = g.placeOnHost(host, p, data.faceup, 'installed')
+    recordInstall(g, p, caption, origin)
     if (data.split) p.marks.rezAllowance = data.discount
     return yield* finishInstall(g, p)
   }
@@ -273,12 +282,8 @@ function* placeCorpCard({ g, p, site, position, faceup, nested, revealed, price 
   // (outermost) install is outside even that empty position.
   if (ice && position !== undefined && g.run?.server === site.id && position < g.run.position)
     g.run.position++
-  const entry = g.transcript.install(L.line('corp', ice ? 'ice' : 'other', L.text(ice ? 'Corp installs ice protecting {server}'
-    : 'Corp installs a card in {server}', { server: L.server(site) }), ...g.attribution(p)), p, origin)
-  if (price) recordPrice(g, entry, price)
-  g.transcript.resolving(entry, g.resources.publicOrigin())
-  g.resources.claim(entry, 'install', p)
-  g.resources.anchor(p, 'install', entry)
+  recordInstall(g, p, L.line('corp', ice ? 'ice' : 'other', L.text(ice ? 'Corp installs ice protecting {server}'
+    : 'Corp installs a card in {server}', { server: L.server(site) }), ...g.attribution(p)), origin, price)
   return yield* finishInstall(g, p)
 }
 
@@ -477,12 +482,8 @@ function* placeRunnerCard({ g, p, fee, recurring, origin, price }: RunnerPlaceme
     p.marks.gripProgram = g.flags.gripPrograms = (g.flags.gripPrograms || 0) + 1
   if (origin.zone === 'discard' && (def(p).tracksHeapInstall || g.abilitiesOf(g.runner.identity).tracksHeapInstall || g.corp.scored.some(t => def(t).tracksHeapInstall)))
     p.marks.heapInstall = 1
-  const entry = g.transcript.install(L.runner(L.text('Runner installs {card}', { card: L.card(p) }), ...g.attribution(p)), p,
-    { ...origin, clickCost: g.takeCardClicks(p) })
-  if (price) recordPrice(g, entry, price)
-  g.transcript.resolving(entry, g.resources.publicOrigin())
-  g.resources.claim(entry, 'install', p)
-  g.resources.anchor(p, 'install', entry)
+  recordInstall(g, p, L.runner(L.text('Runner installs {card}', { card: L.card(p) }), ...g.attribution(p)),
+    { ...origin, clickCost: g.takeCardClicks(p) }, price)
   recurring = def(p).recurringAmount?.(g, p) ?? recurring
   if (recurring) g.store(p, recurring - (p.counters.credit || 0), 'install')
   return yield* finishInstall(g, p, replacing)

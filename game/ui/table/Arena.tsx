@@ -368,7 +368,7 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
     </div>
   )
   return <>
-    {current && <ActivePlayPlate key={current.uid} current={current} covered={covered} />}
+    {current && <ActivePlayPlate key={current.uid} current={current} covered={covered} links={controls.links.links} />}
     {lockdown && <ActivePlayPlate key={lockdown.face.uid} lockdown={lockdown} covered={covered} />}
     <main
       className="arena"

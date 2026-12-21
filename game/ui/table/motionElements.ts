@@ -1,6 +1,7 @@
 import { originalArt, type Artwork } from '../cards/artwork.ts'
 import { duration } from '../animationSpeed.ts'
 import type { Face, Side } from '../../types.ts'
+import { settledBox } from './glide.ts'
 import { faceArt } from './presentation.ts'
 
 export const svgNS = 'http://www.w3.org/2000/svg'
@@ -70,7 +71,7 @@ export function dockedHandBounds(hand: Element | null) {
 
 // On small boards either end can be in a scrolled-away part of the
 // rig, server or decision panel. Never draw a line to a different card.
-export function visibleBox(el: Element | null | undefined, box = el?.getBoundingClientRect()) {
+export function visibleBox(el: Element | null | undefined, box = el?.getBoundingClientRect(), settled = false) {
   if (!el || !box) return
   const inside = (r: DOMRect) => midX(box) >= r.left && midX(box) < r.right &&
     midY(box) >= r.top && midY(box) < r.bottom
@@ -81,7 +82,7 @@ export function visibleBox(el: Element | null | undefined, box = el?.getBounding
     // the mat's top edge. On scrolling mats keep the usual clip test.
     if (parent?.matches('.arena') && el.closest('.table[data-hand-grid] .opponentHand')) continue
     const dock = parent?.matches('.arena') ? dockedHandBounds(el.closest('.hand')) : undefined
-    if (parent && !inside(dock ?? parent.getBoundingClientRect())) return
+    if (parent && !inside(dock ?? (settled ? settledBox(parent) : parent.getBoundingClientRect()))) return
   }
   return box
 }
