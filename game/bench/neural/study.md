@@ -45796,3 +45796,240 @@ for the histogram of choices per game.
 - E1214 control A and B SHA-256 `1d4892ae63e4ff2b9cd63da533c8d983dfcd75559b7fe287ca06d01e4385a0ce`, `11075eef948fd9e497b5b1f23f4135f08dec9d1b82e5ce84594cf8b6c7fb165e`
 - Combined SHA-256 `ce807377c906ba06caca1f2200f2cad4276efbf8b05d15362aa8fc8b57822489`
 - Extended live Runner trace SHA-256 `68be66d0d134085aacb780d13f76675db2f0537c6f8e5635ef41d1731853a860`
+
+### E1216. Does the next Runner turn improve credit for this click?
+
+E1215 tested planning at play time. Here ask whether the value
+target used to reinforce a move during **training** distinguishes
+the better of two moves. E581 and E745 tested binary menus with
+older policies and short tapes. E1203 changed the first bootstrap
+by one decision. In this diagnostic, follow the two actions from
+each E1206 root through complete games. Vary only where the return
+begins incorporating future value estimates.
+
+**Frozen observations.** Run `turn_returns.py .neural GRID REPLICA`
+for A and B (lowercase) and repetitions 1–3 on single-threaded CPU
+Torch with Bun and CUDA hidden. Collect the missing pre-action critic
+values from the Runner network by a temporary forward hook. Its
+outputs never influence play. Keep the worker, seeds, 48-game batch,
+model hashes, recurrent histories, ordered pair, engine chance and
+post-root draws as in E1206. Check each root record, both candidates,
+winner, terminal step and observation counts against pinned evidence.
+The original records did not keep every post-root action, so those
+checks cannot establish byte identity of the entire continuation.
+No self-play training, teacher update, search, reward or opponent
+change. Keep all 47 games without a first comparison as zeros.
+
+**Targets.** Use only Runner observations with multiple legal
+actions to count time. Singleton observations still advance memory.
+For pre-action signed critic v and signed terminal outcome, work
+backwards from that outcome. Each voluntary row replaces the running target
+G with v + 0.8(G − v), as in `learning.credit`. Subtracting the
+same root value from both targets cancels in their difference.
+
+- Ordinary uses every voluntary observation after the chosen move.
+- Skip one drops the first such value, as in E1165.
+- Main starts at the next voluntary Runner main choice, possibly
+  during the current turn.
+- Turn starts at the first voluntary Runner main choice at least
+  one turn ahead. Two requires at least two turns. Include the
+  landmark value in the recurrence. Fall forward on skipped turns
+  and use the terminal sign if the landmark is never reached.
+- Blend adds 20% of the turn correction to ordinary. This fixed
+  diagnostic avoids fitting a coefficient on development outcomes.
+
+**Duration control.** For each grid, designated turn, rival and
+repetition, take the two action-specific delays from every *other*
+eligible pairing, one donor at a time. Match sampled to sampled and
+alternative to alternative. On missing landmarks the delay is the
+number of voluntary rows before the terminal. Use the recipient's
+terminal if the delay exceeds its tape. This preserves the marginal
+delay distribution across the stratum. Average losses over donors,
+so the control does not get an ensemble advantage.
+
+**Scoring.** Run `turn_credit_study.py .neural`. Each draw i gives
+a forecast tᵢ equal to half the signed target difference between the
+alternative and the sample, and a Runner win indicator difference zᵢ.
+Score each draw against both other draws at the same position. The
+mean of tᵢ² − 2 tᵢ zⱼ over i ≠ j estimates the excess squared error
+relative to predicting equal win probabilities. Negative favors
+the forecast. Primary comparison is Turn minus Ordinary. Compare
+also with matched delays, other horizons and Blend. Delete each
+of 144 physical deck pairings jointly across policies, repetitions
+and rivals, removing that pairing as both recipient and donor.
+Use normal intervals from the delete-one jackknife standard error.
+
+Under conditionally independent streams, replacing tᵢ² by tᵢ tⱼ
+estimates the excess error of a mean over unlimited draws. The
+difference estimates single-draw variance. This separates the cost
+of sampling from a persistently wrong forecast. It does not remove
+the dependence on the private deal or measure calibration across
+hidden hands. The curve for a blend of weight a is exactly quadratic
+in a. With d = Turn − Ordinary, its slope at zero is twice the
+mean of dᵢ(Ordinaryᵢ − zⱼ) and its quadratic coefficient is the
+mean of dᵢ². Substituting Ordinaryⱼ in the slope isolates the
+persistent part in expectation.
+
+**Findings.** Recovered all 4,902 terminal paths from 817 roots on
+864 games across two grids and three opponents. No caps in these
+replicas. Delay counts exclude the starting choice and the landmark.
+When there is no landmark use the number of remaining voluntary
+Runner decisions. The last column measures the total ordinary
+coefficient still available to the landmark and everything after it,
+or to the terminal alone if it came first.
+
+| Start incorporating values at | Delay p10 / median / p90 | Terminal first | Mean remaining weight |
+|---|---:|---:|---:|
+| Next main choice | 0 / 1 / 6 | 45 | 70.03% |
+| Next Runner turn | 4 / 16 / 29 | 150 | 13.32% |
+| Two turns ahead | 11 / 35 / 57 | 299 | 3.12% |
+
+At the median delays, 0.8¹⁶ leaves 2.81% and 0.8³⁵ leaves 0.041%.
+Earlier estimates can themselves encode the consequences of much
+later actions. These weights describe explicit credit propagation.
+They do not bound what the policy can learn to anticipate.
+
+| Forecast | Excess squared error vs equal win probability [95%] |
+|---|---:|
+| Ordinary | −0.000389 [−0.001631, +0.000854] |
+| Skip one | −0.000056 [−0.001541, +0.001429] |
+| Next main | +0.000659 [−0.001200, +0.002519] |
+| Turn | +0.003256 [+0.000225, +0.006287] |
+| Two | +0.009263 [+0.005308, +0.013218] |
+| Blend | −0.000314 [−0.001751, +0.001123] |
+| Other pairing's turn delay | +0.005097 [+0.002644, +0.007549] |
+
+Turn was worse than Ordinary by +0.00364 [+0.00118, +0.00611].
+Against Medium and Guarded alone the change was +0.00458
+[+0.00134, +0.00781] and against Hard +0.00178 [−0.00172, +0.00527].
+The exploratory comparisons favor the real turn boundary over a
+shuffled delay by −0.00184 [−0.00356, −0.00012], but favor Next main
+over Turn by −0.00260 [−0.00506, −0.00013]. Blend minus Ordinary
+gave +0.00007 [−0.00033, +0.00048]. No multiplicity adjustment.
+
+Single-draw variance increased from 0.000279 to 0.003279, about
+82% of the Turn penalty. Estimated limiting excess error was
+−0.000668 [−0.001903, +0.000567] for Ordinary and −0.000023
+[−0.002520, +0.002474] for Turn. This leaves little evidence for
+a better forecast even if repeated continuations were free.
+
+### E1217. How the longer return would change one local actor update
+
+Run `turn_credit_direction.py .neural` on the E1216 records. Freeze
+the candidate pair from earlier play. Let p₀ and p₁ be its two
+probabilities on the original menu at temperature 0.6, s their sum
+and q = p₁/s. Perturb temperature-scaled logits by −q for the
+sample, 1−q for the alternative and zero elsewhere. The mean of
+this direction under the **entire menu** is zero. The expected
+signed update along it is p₀p₁/s times the difference between the two returns.
+
+For a fresh action draw, integrate the squared score times squared
+advantage exactly using both probabilities and the remaining mass
+at zero contribution. Retain the shared root baseline. Compare the
+projected gradient against p₀p₁/s times the signed outcome difference
+on another continuation. The target square cancels in differences.
+Report changes as a percentage of ordinary mean squared gradient
+along this direction. Use 10,000 paired bootstrap samples, retaining
+all draws, policies and opponents at each physical pairing. The
+paired diagnostic removes action sampling by evaluating both moves.
+The infinite-draw estimate additionally removes continuation sampling
+in expectation. Neither is as cheap as an ordinary policy update.
+
+This tests a local direction at a frozen policy before clipping,
+normalization, optimizer steps or sharing features with other
+positions. The pair itself was chosen using a previous draw. The
+opponents here are scripted, the temperature is the development
+temperature and all positions are conditional on their existing
+deal. The results cannot substitute for an on-policy training trial.
+
+The pair covered 91.87% of the probability mass on average. At 379
+of 817 roots both moves had probability at least 0.1. Concentration
+was high. The squared sum of ordinary energy across 144 registrations
+divided by the sum of squared contributions was just 20.42.
+
+Ordinary energy split into 84.17% [78.09, 88.70] from sampling the
+action, 3.02% [1.93, 4.58] from varying future streams after averaging
+over actions, and 12.82% [8.63, 18.22] from the product of different
+draws. E745 saw a similar pattern at older binary menus.
+
+| Change in squared error vs same estimator with Ordinary | One action [95%] | Both actions [95%] | Both, unlimited streams [95%] |
+|---|---:|---:|---:|
+| Skip one | +41.96 [34.62, 47.47] | +2.23 [−2.67, 8.01] | — |
+| Next main | +97.22 [61.07, 136.94] | +8.50 [−12.54, 30.85] | — |
+| Turn | +445.71 [365.00, 573.75] | +31.81 [5.47, 69.44] | +6.20 [−20.93, 39.03] |
+| Two | +970.63 [751.22, 1329.11] | +71.21 [27.31, 134.03] | — |
+| Blend | +42.77 [33.74, 52.75] | −0.52 [−8.40, 6.40] | −2.60 [−10.84, 4.15] |
+
+All entries use the same single-action Ordinary energy denominator.
+For Turn, +413.91 [344.86, 522.63] came from extra action sampling
+variance alone. The +41.96 for Skip one is close to the earlier
++41.46 in E745. E1203 separately tested a delayed update during
+training and did not establish a transfer benefit.
+
+### E1218. At two continuations per root, what did comparing moves buy?
+
+Run `turn_credit_budget.py .neural`. Use the E1217 direction and
+units. For the control average **two** independent ordinary policy
+samples on the same deal, each with its own future. This can repeat
+a move or sample another legal action. Integrate over that possibility
+exactly. With one-draw energy E and cross-draw product R, the energy
+of the mean is (E + R)/2. For the challenger evaluate each proposed
+move once, weighting by its original probability and score. The two
+moves use shared random streams within each replica. For a separate
+comparison, cross their streams over all six distinct ordered pairs.
+In expectation the alignment with an independent terminal gradient
+is unchanged by this coupling.
+
+As a sensitivity check, rescale each challenger by the square root
+of comparator energy divided by challenger energy. Recompute this
+ratio in each of 10,000 bootstrap samples of registered pairings.
+This asks whether alignment survives at equal overall projected
+magnitude. It does not reproduce whole-model PPO normalization.
+
+| Paired rule | vs two Ordinary draws [95%] | vs paired Ordinary [95%] | vs paired Ordinary at matched energy [95%] |
+|---|---:|---:|---:|
+| Ordinary | −40.58 [−43.10, −37.06] | 0 | 0 |
+| Skip one | −38.34 [−43.92, −30.80] | +2.23 [−2.91, +8.04] | +0.29 [−1.56, +2.31] |
+| Next main | −32.07 [−52.65, −8.10] | +8.50 [−12.29, +31.52] | −0.51 [−12.35, +9.99] |
+| Turn | −8.77 [−36.38, +28.70] | +31.81 [+4.83, +67.65] | +1.76 [−13.10, +15.94] |
+| Two | +30.63 [−13.37, +91.21] | +71.21 [+27.00, +130.99] | +5.08 [−12.43, +19.26] |
+| Blend | −41.10 [−48.98, −32.76] | −0.52 [−8.34, +6.39] | −1.33 [−7.95, +4.04] |
+
+The second column of comparisons repeats E1217 with bootstrap seed
+1218. The advantage of paired Ordinary vs two Ordinary draws was
+−40.14 [−43.04, −36.19] on Medium and Guarded, −42.32 [−46.50,
+−35.60] on Hard, −40.07 on A and −40.96 on B. Omitting one physical
+pairing at a time gave −41.10 to −39.88 overall. Sharing random
+streams contributed −1.95 [−4.12, −0.73] compared with separate
+streams. At equal energy the overall difference vs two draws was
+−24.66 [−41.37, −6.14], with a wide Hard interval of [−63.08, +46.41].
+
+**One-action diagnostic.** How much could a scalar baseline recover?
+At each fixed deal, write T₀ and T₁ for returns and a = p₀p₁/s.
+Completing the square gives the conditional energy for baseline b as
+the squared paired score divided by s plus
+a times (qT₀ + (1−q)T₁ − b)². For one sampled action, estimate the
+best baseline from the other two paired streams. This reduced
+Ordinary error by 68.60 [56.48, 76.87] relative to the original
+one-action estimator, or 25.01 [14.05, 32.24] relative to two
+independent draws. Correcting for estimation noise with cross-draw
+products gives a 73.48 [64.02, 80.11] reduction vs one action in
+the ideal limit. Both require access to other futures on this
+particular hidden deal. Neither is a free, player-visible baseline.
+E746 and E754 found much less benefit with practical approximations.
+
+**Decision.** The result supports comparing moves for diagnostics.
+Extending the return to another turn failed to improve on comparing
+the same moves with Ordinary. These are fractions of a reference
+squared gradient, not win-rate points or measured savings. Equal path
+count need not mean equal wall time. A fixed pair omits gradients in
+other directions, and spending two paths on one root costs experience
+at other roots. E753 measured how little of a game one such decision
+can account for. Keep Grow unchanged. No use of confirmation.
+
+Reports use sorted JSON without a trailing newline. These SHA-256
+digests matched on a second independent read.
+
+- E1216 `19dfa6b9ed042f573128eeb74b0d00daf55860dda21204b9c4bc2bd467f31e91`
+- E1217 `56b6d5eb5de8b8258961bff93318ca18d413cf1443fe0c3d749ab9289ab06e07`
+- E1218 `94af26bfdc8e6d6d03321941c7219cf16a55c3bdd91c6b4d08dd084fbef4c6ad`

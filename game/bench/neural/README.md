@@ -543,6 +543,13 @@ improvement and checks for regressions against other opponents.
   first plan. The random later-click control won 481. No convincing
   gain justified the added inference. `turn_robust.py .neural`
   verifies the four arms and estimates deck-family sensitivity.
+- E1216–1218 recovered all 4,902 Runner continuations and measured
+  credit reaching later turns. Comparing both moves reduced noise
+  in the selected direction. Waiting until the next turn did not
+  improve on ordinary paired credit. Run `turn_credit_study.py`,
+  `turn_credit_direction.py` and `turn_credit_budget.py` on the
+  E1216 data. The [study](study.md#e1216-does-the-next-runner-turn-improve-credit-for-this-click)
+  records the decision to keep the longer self-play baseline.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
