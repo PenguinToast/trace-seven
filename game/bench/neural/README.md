@@ -87,6 +87,9 @@ improvement and checks for regressions against other opponents.
 - E1016 removed 16 duplicate local checkpoints. The operator's
   `duplicate-weights-e1016.json` maps every old name to a retained
   byte-identical source. The earlier R2 cleanup remains sufficient.
+- E1017 replays sparse actor batches with `actor_tail_build.py`
+  and `actor_tail.py`. Keep the six-game cutoff. Fewer worker
+  dispatches did not reliably reduce elapsed time.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

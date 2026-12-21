@@ -38232,3 +38232,52 @@ were lost. To reconstruct an old path, copy the corresponding keep
 file from duplicate-weights-e1016.json after verifying its SHA-256.
 The path mapping's SHA-256 is
 `d076fd56ad8d712a4938035dda8430522d4e99ebee3ce4347c95ffaaea220f4f`.
+
+### E1017. Dispatch fewer workers on sparse policy frames
+
+E1013 suggested that a ready actor could wait for a CPU even when
+its own execution time was small. Keep the six-thread Rust actor.
+On frames with few live games, run every shard on the coordinator
+instead of submitting work to the other five threads. E979 already
+does this through six games. Test raising that limit to 24 or 48.
+
+Build with actor_tail_build.py from the operator game directory
+with TRACE7_OPERATOR_GAME set to that path and CUDA hidden.
+Verify with --check. The source is the E979
+archive at 7e047162 with only that cutoff changed. Both use
+rustc 1.97.0. Under Ubuntu 24.04 WSL with CUDA hidden run
+`nice -n 15 taskset -c 12-18 python3 -IB SCRIPT E900_ATTEMPT --pins SHA24 SHA48`
+with actor_tail.py and the two build digests below.
+
+- 24 games, `b61a497320ca93579562d139573b55705b300c41f0db87f5a02d8e80af1d2c66`
+- 48 games, `df82c843188c527412cdaea17a4c0f5eb4b85e638ed2c6dc20c7e4f05719bf40`
+
+Use E900 round 213 on both learners of both devices. For each tape
+rotate the starting variant and reverse the order for the second
+comparison. Require the previous E993 proof over all responses and
+length-prefixed bodies, exact matching wire bytes by digest, batch
+counts and stored TS verdicts. Attribute header wait to the prior
+tick, which determined worker dispatch. Use a minimum two-millisecond
+reply gap after frame arrival to approximate inference delays.
+Dispatches count requests to the five worker threads. The number of
+kernel wakeups can differ.
+
+All 24 runs matched. The four original tapes cover 1,728 games,
+792,060 policy rows and 5,127 nonterminal frames. In the ranges
+1–6, 7–24, 25–48 and above 48 there were 1,204, 595, 317 and
+3,011 frames respectively. Means over eight runs per build,
+per 432 games with ordinary pipes and writable frame retention
+
+| Cut | Wall s | Rust CPU s | Reader CPU s | Dispatches | Voluntary switches | Header wait after 7–48 rows, ms |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 6 | 5.820 | 3.442 | 3.049 | 4,903.75 | 34,503 | 90.1 |
+| 24 | 5.833 | 3.383 | 3.027 | 4,160.00 | 33,710 | 93.3 |
+| 48 | 5.805 | 3.326 | 3.038 | 3,763.75 | 33,029 | 114.3 |
+
+The highest cutoff avoided 23.25% of sends and reduced Rust CPU
+time by 3.39%. Elapsed time fell only .26% and only two of the
+four tapes ran faster. Header waits on the affected frames rose
+on all four tapes. Keep six. The bench does not reproduce the
+GPU host's CPU pressure, real inference or concurrent learning.
+The round213-2ms.jsonl timing receipt has SHA-256
+`a320ce2dd2c0b4975055c2af19fab2c45b9cb1a7eee931d0848e0f4ab2209a02`.
