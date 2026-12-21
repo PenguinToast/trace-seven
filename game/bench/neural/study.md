@@ -46367,3 +46367,47 @@ an unchanged scaling comparison. No confirmation games were used.
 
 E1223 report SHA-256
 `2db57fa7df969e21c095f0347554875033785768f2c619cc8ad4c988a1a45467`.
+
+### E1224. Is the follow-up gain one better action or a sustained plan?
+
+Use fresh deals `fork-dev-1224-a` and `fork-dev-1224-b`, frozen E1219
+parents, the same 144 registrations, turns three and six and three live
+rivals. Keep the sampled first click in every arm. The new worker
+`offline/turn_follow.ts` advances only that action. At the root
+synthetic jobs abandon the live board. Only the legal seat evidence,
+two registered lists and policy memory initialize continuations.
+Use explicit separate random streams for Runner policies, simulated
+Corp replies, real suffixes and prefix play. The policy draws do not
+depend on the opponent name or the deal seed.
+
+**Primary test.** Rank two Runner continuations through two turns
+on two sampled worlds crossed with two Corp reply streams, eight
+simulated paths per eligible position. Against the three real
+opponents, compare the selected continuation with the exact average
+of the two candidates. This prospectively tests the E1223 follow-up
+only result. Compare the gain with the gain from playing the chosen
+stream only until the first Runner action where the streams disagree,
+inclusive, then returning both to a shared fresh sampling stream.
+Use an independent suffix from the same distribution after the full
+horizon. The truncated and full policy pairs must see identical
+histories and proposals at that disagreement. Games where they never
+disagree must have the same realized outcome. As a diagnostic, prefer
+the higher-probability proposal at this first disagreement. No
+additional inference on hypothetical real states enters selection.
+
+**Budget comparisons.** At fixed eight paths compare the crossed
+design with four worlds using an independent Corp stream on each.
+Use the same first two worlds and matching Corp streams for the
+four-path alternative. Include one world and one Corp draw per
+Runner as a two-path diagnostic. Compare both actual win differences
+and observation row counts. Time complete jobs, remembering that
+the smaller budgets are nested and parallel jobs share CPU resources.
+No extrapolation from forecast rows to wall speed.
+
+For each rule, average the two real candidates on a forecast tie or
+any unusable required path. Keep all untriggered games. Count a live
+cap as no Runner win and bound its effect. Use 10,000 paired and
+crossed-family resamples, keeping each physical registration together
+across both grids and rivals. Report Hard separately from transfer.
+The primary readout is development evidence. Smaller budgets and
+mechanism tests are exploratory. No change to Grow or confirmation.

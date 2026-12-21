@@ -566,6 +566,11 @@ improvement and checks for regressions against other opponents.
   246/576. E1223 attributes most of the gain to selecting follow-ups.
   Run `turn_joint_pool.py .neural` for the paired, family and
   scoring-depth comparisons before changing the self-play baseline.
+- E1224 fixes the sampled Runner opening, compares two to eight
+  simulated paths and tests stopping the selected policy after its
+  first different action. Use `turn_follow.py .neural GRID ROLE`
+  for grids a and b and roles wide, cross, full and cut suffixed
+  with 0 and 1. Use single-threaded CPU Torch with CUDA hidden.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
