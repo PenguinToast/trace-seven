@@ -123,10 +123,13 @@
 }
 .rig [data-rig-stack] { --stack-inspect-top: clamp(0px, var(--h) - 75px, 6px); }
 .rig [data-rig-stack] .peek { top: var(--stack-inspect-top); }
-/* Clear Inspect even on the shortest cards. The compact counter row
-   below the badge sits slightly below the edge of stacked copies. */
-.rig [data-rig-stack] .cardChip.activation[data-priced] {
-  top: max(72%, calc(var(--stack-inspect-top) + var(--peek-size) + 2.16em + 4px));
+/* Stacked tokens hang 3px below the card edge. */
+.table :is(.rig [data-rig-stack], .site[data-copy-group] .roots) .face:has(> .tokens) .cardChip[data-priced] {
+  bottom: 1px;
+}
+/* A raised rear label can also cross a funded neighbor's counter. */
+.rigStack [data-rig-stack="strip"]:has(~ .cardWrap .tokens) .face:not(:has(.tokens)) > .cardChip[data-priced] {
+  bottom: 18px;
 }
 .table :is(.rig [data-rig-stack="strip"], .site[data-copy-strip] .roots) .face .cardChip:where(:not([data-priced])) {
   left: calc(.5 * var(--copy-art));

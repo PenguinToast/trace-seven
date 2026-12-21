@@ -17,7 +17,7 @@ const cases = {
   rubicon_switch: { price: { clicks: '', credits: 'X' } },
   hemorrhage: { price: { clicks: '', counter: '−2' }, counters: ['virus', 2] },
   cache: { price: { counter: '−1' }, gain: 1, counters: ['virus', 3] },
-  study_guide: { price: { credits: '2' }, gain: 1, counters: ['power', 1] },
+  study_guide: { price: { credits: '2' }, gain: 1, counters: ['virus', 1] },
   reclaim: { price: { clicks: '', trash: '', grip: '−1' } },
   magnum_opus: { price: { clicks: '' }, gain: 2 },
 }
@@ -27,6 +27,8 @@ function fixture(stacked) {
   if (stacked) rig.push(...Array(3).fill('cybersolutions_mem_chip'), 'akamatsu_mem_chip')
   for (const [id, test] of Object.entries(cases)) {
     const slot = test.counters ? counters(id, ...test.counters) : id
+    // Strength, power and virus need two rows on smaller cards.
+    if (stacked && id === 'study_guide') slot.counters.power = 1
     rig.push(slot)
     if (stacked && id !== 'rubicon_switch') rig.push(slot)
   }
@@ -37,10 +39,12 @@ function fixture(stacked) {
   const view = privateBoard(match.project('runner'), 'runner')
   for (const face of view.rig.filter(f => cases[f.id]))
     assert(view.actions.some(a => a.card === face.uid && (a.terms?.boardPrice || a.singleClick)), face.id)
-  return view
+  if (stacked) return { view }
+  match.apply('runner', view.actions.find(a => a.id === 'study_guide' && a.kind === 'ability').key)
+  return { view, charged: privateBoard(match.project('runner'), 'runner') }
 }
 
-async function walk({ touch, sample }) {
+async function walk({ touch, sample, deposit }) {
   const { board, cases } = window.fixtures
   const rect = el => el.getBoundingClientRect()
   const center = r => ({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })
@@ -61,12 +65,30 @@ async function walk({ touch, sample }) {
     check(face.contains(target), 'target covered by ' + target?.className)
     return target
   }
+  function placement(face, chip) {
+    const tile = rect(face), badge = rect(chip)
+    check(fits(badge, tile), 'badge outside tap target')
+    // Include the shield drawn outside the strength token. Compare the
+    // whole colored badge, even where its text and icons leave empty space.
+    let edge = tile.bottom
+    for (const token of face.querySelectorAll('.token')) {
+      const overhang = token.dataset.stat === 'strength' ? parseFloat(getComputedStyle(token, '::before').top) || 0 : 0
+      edge = Math.min(edge, rect(token).top + overhang)
+    }
+    const gap = edge - badge.bottom
+    check(gap >= 0.5 && gap <= 5, 'gap to counters or bottom is ' + gap + 'px')
+    const inspect = rect(face.parentElement.querySelector('.peek'))
+    const { clientX: x, clientY: y } = center(inspect)
+    const distance = Math.hypot(Math.max(badge.left - x, 0, x - badge.right),
+      Math.max(badge.top - y, 0, y - badge.bottom))
+    check(distance >= inspect.width / 2 - 1, 'badge covers Inspect')
+  }
 
   document.documentElement.dataset.actionHand = sample % 2 ? 'left' : 'right'
   // Reverse the order between profiles so the last board stays mounted
   // across the next resize or language switch.
   for (const stacked of sample % 2 ? [1, 0] : [0, 1]) {
-    const view = board[stacked]
+    const { view, charged } = board[stacked]
     window.show(view, 'badges-' + stacked, 100 + sample)
     document.body.getBoundingClientRect()
     await document.fonts.ready
@@ -93,7 +115,7 @@ async function walk({ touch, sample }) {
       chip.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       const p = rect(price), e = rect(effect), badge = rect(chip), tile = rect(face)
       const inline = p.right <= e.left + 1
-      check(fits(badge, tile), 'badge outside tap target')
+      placement(face, chip)
       check(inline || p.bottom <= e.top + 1, 'price must precede effect')
       if (a.id === 'magnum_opus' || (a.id === 'cache' && tile.width >= 58))
         check(inline, 'short price and gain should share a row')
@@ -138,7 +160,9 @@ async function walk({ touch, sample }) {
     }
     // Rotate both the card and the side of its badge. A miniature is one
     // command, regardless of which part of the offer received the press.
-    const { a, face, chip, price, effect } = offers[sample % offers.length]
+    const charge = deposit && charged
+    const { a, face, chip, price, effect } = charge
+      ? offers.find(o => o.a.id === 'study_guide') : offers[sample % offers.length]
     stage = a.id
     chip.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     const r = rect(Math.floor(sample / offers.length) % 2 ? price : effect), target = hit(face, r)
@@ -153,6 +177,26 @@ async function walk({ touch, sample }) {
     })
     check(window.moved.length === 1 && window.moved[0].key === a.key &&
       !Object.keys(window.moved[0].plan).length, 'wrong command')
+    if (charge) {
+      stage = 'first power counter'
+      check(!face.querySelector('[data-stat=power]'), 'power already visible')
+      const tile = rect(face)
+      window.show(charged, 'badges-0', 101 + sample)
+      await settle()
+      for (const stat of ['strength', 'power', 'virus']) {
+        const token = face.querySelector('.token[data-stat="' + stat + '"]')
+        check(token?.textContent === '1' && rect(token).height > 0, 'missing ' + stat)
+      }
+      check(Math.abs(rect(face).height - tile.height) < 1 && Math.abs(rect(face).width - tile.width) < 1,
+        'counter changed card dimensions')
+      const next = charged.actions.find(o => o.card === a.card && o.kind === a.kind)
+      check(next && face.dataset.action === next.key, 'missing updated shortcut')
+      const badge = face.querySelector('.activation[data-priced]')
+      badge.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      placement(face, badge)
+      hit(face, rect(badge.querySelector('.chipPrice')))
+      hit(face, rect(badge.querySelector('.chipEffect')))
+    }
   }
 }
 
@@ -165,14 +209,15 @@ await walkTableGroups('Ability badges', async profiles => {
     await p.evaluate(data => { window.fixtures = data }, fixtures)
     for (const locale of locales) {
       await setLocale(p, locale)
-      for (const { layout, label, mixedPrimary } of profiles) {
+      for (const { layout, label, mixedPrimary, index } of profiles) {
         try {
           if (profiles.length > 1) {
             const [width, height] = layout
             await p.setViewportSize({ width, height })
             await checkLayout(p, layout)
           }
-          await p.evaluate(walk, { touch: touch || mixedPrimary === 'touch', sample: count++ })
+          await p.evaluate(walk, { touch: touch || mixedPrimary === 'touch', sample: count++,
+            deposit: locale === locales[index % locales.length] })
           assert.deepEqual(errors, [])
         } catch (error) {
           console.error(label, locale)

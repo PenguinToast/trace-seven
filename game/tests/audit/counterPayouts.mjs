@@ -205,6 +205,8 @@ await walkTableGroups('Counter payouts', async profiles => {
           if (profiles.length > 1) {
             const [width, height] = layout
             await p.setViewportSize({ width, height })
+            // A resize closes the context menu. Deliver it before the next walk.
+            await p.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)))
             await checkLayout(p, layout)
           }
           await p.evaluate(walk, { touch: touch || mixedPrimary === 'touch', hand: (index + i) % 2 ? 'left' : 'right' })
