@@ -164,6 +164,17 @@ improvement and checks for regressions against other opponents.
   gradient score trailed matched substitutions on both deck splits.
   Keep the current policy with both registered lists. See
   `list_gradient.py` and `list_report.py` for the local CPU study.
+- E1051 tests lossless per-seat board compression in a private actor.
+  Run `delta_actor.py`, `delta_build.py` and `delta_bench.py` as in
+  study.md. The pipe carried 76.5% fewer bytes. Replay with a simulated
+  inference delay took 1.9% less time over 3,456 training games.
+- E1052 compares kind-level and flat exploration at matched KL.
+  `kind_capture.py` and `kind_calibration.py` replay frozen Runner menus.
+  Extra kind coverage was small and fewer distinct Play designs were
+  sampled in expectation. Keep the existing learner.
+- E1053 retired 3.30 GB of closed local artifacts. Keep the E97
+  toolchain, E541 AB inputs and historical reports. Regenerate the
+  E547 activations before repeating follow-up analyses.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

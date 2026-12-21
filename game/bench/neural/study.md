@@ -39682,3 +39682,147 @@ The ninth local archive hashes agreed with R2 markers and remote
 payload sizes and ETags. With 196 and 198 saves A and B reached
 86,662 and 87,643 accepted games/h on the respective training
 clocks, 170,208 games together. No additional recovery.
+
+### E1051. Send only changed board spans through the policy pipe
+
+Each deal and seat has its own previous observation. Compare whole
+32-word board records from both ends without overlapping the matches.
+Send the intervening records, full global state and complete legal menu.
+Require blank targets. Cold and switched seats have independent caches.
+The decoder reads its earlier board from the retained trajectory.
+It constructs the full compact-9 frame in the new append-only region.
+Action and credit edits touch only the row header. Reject duplicates,
+missing prior records, excessive overlaps and truncated payloads.
+Publish new offsets only on exact consumption of both buffers. Stock
+frame validation and hashing run on the reconstructed bytes.
+
+Compare with E995 owned input on four parallel E1027 Scratch streams.
+Use the Linux E1048 build and the same source with only the experimental
+transport, three Rust threads, 64 KiB pipes and four low-priority WSL
+CPUs. Replay all accepted actions from two separate updates per stream.
+Alternate transport order across the four tapes and reverse it when
+adding a simulated 5 ms minimum after routing each frame. Both paths
+hash the retained input, route the original draws and verify each
+decision sequence and terminal against prior independent TS evidence.
+Measure actor process wall time through child exit. Exclude prescreen,
+pool prefault and the final retained digest. No CUDA or PPO.
+
+| Round | Decisions | Live frames | Body GB, owned → delta | No floor, seconds | 5 ms floor, seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 61 | 802,513 | 5,433 | 5.486 → 1.291 | 12.519 → 11.256 | 37.855 → 36.729 |
+| 94 | 796,034 | 5,020 | 5.471 → 1.286 | 11.545 → 10.737 | 35.047 → 34.812 |
+
+Across 3,456 distinct games, the packet, per-seat draws, fallback
+counts, edited histories and all referee verdicts matched. Live body
+bytes fell 76.5%. Combined wall time fell 8.6% at zero floor (8/8
+pairs faster), 1.9% with the floor (6/8). At 5 ms the aggregate body
+read including decode fell from 7.372 to 3.062 seconds, but the time
+waiting for headers rose from 2.723 to 5.796. Host load varied between
+the two samples. No speed credit for the live trainer until measured
+with real inference and simultaneous verification. Keep the pinned
+actor in both queued comparisons. Investigate CPU contention between
+the two learner and verifier groups before deploying another transport.
+
+From operator game/ use the linked delta_actor.py with Windows
+Python -IB, then --check with the resulting SHA. Build the E1048
+baseline using E1048's recipe. Use the installed Linux GNU compiler
+via delta_build.py for the separate decoder, which runs the two Rust
+tests and compares two builds. On Ubuntu 24.04 run CUDA_VISIBLE_DEVICES=-1
+nice -n 15 taskset -c 12-15 python3 -IB delta_bench.py E1027_ATTEMPT
+--round 61, then --round 94. Use absolute paths to the linked scripts.
+Only ignored private outputs are created. Actor and decoder SHA-256
+
+- `0ace6733e89335f335d35d2e8fdaedcc82bd8d94475c63a3f92beb3c0e1289db`
+- `99fd543ffc644856b92a513281f7754df5b2686c2d40ad9e15857a36c293f627`
+
+The two summary SHA-256 values below hash the final proofs object
+including its outer key and ordered source markers as a two-element
+JSON array, sorted keys and compact separators. This avoids depending
+on later publication hashes for the same immutable rounds.
+
+- `b6ef913de3ee43924e6ac1ee90dc6aa2ec27533acddd9aec04dce4d304591f2e`
+- `69a98d807d3ed570ffc52665f91942d9a8eb3826e86d843abd655d88ade0ddce`
+
+The tenth E1027 publications matched both local archives and the R2
+markers, object sizes and ETags. With 221 and 223 updates, both passes
+and two recoveries, 191,808 games were accepted across the two devices.
+Training clocks measured 87,049 and 87,925 games/h. Each learner stayed
+in one segment. The second disagreement concerns a Runner installation
+during an encounter.
+
+### E1052. Does exploring action kinds increase Runner coverage?
+
+On the four E1050 Scratch parents, replay all four initial E1027 updates
+with the E1048 Windows actor. Check every trajectory against the archived
+TS verdict. Keep 430 ordinary games per learner. Evaluate the policy at
+every Runner observation including forced choices. Limit the experiment
+to voluntary main menus and measure policy movement over all 498,236
+voluntary Runner decisions. Only public registrations, counters, legal
+action kinds and print IDs, logits and receipts enter the private record.
+
+Compare ordinary play, the E734 +1.205 Play offset, a single temperature
+across actions and a single temperature across kinds. The last raises
+each kind's probability mass to the power 1/T before normalizing, leaving
+relative odds within a kind alone. Fit both temperatures on 215 paired
+registrations, 52,261 main menus, matching the offset's forward KL of
+.010029 per voluntary decision. Flat T was 1.482618 and kind T 1.621701.
+Keep connected exact lists together. The remaining 215 registrations
+across four learners gave 860 games, 50,281 main menus, 241,146 voluntary
+decisions and 189 independent resampling groups.
+
+| Fixed menus | KL | Expected distinct kinds/game | Distinct Play designs/game | Expected choices originally below .1%/game |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary | 0 | 4.784 | 6.889 | .0373 |
+| Play offset | .010053 | 4.744 | 8.020 | .0549 |
+| Flat | .010220 | 4.835 | 7.098 | .3700 |
+| Kind | .010275 | 4.869 | 6.878 | .2360 |
+
+Assume independent draws at the recorded visits. No alternative move
+generates a new history. Use 4,000 paired cluster resamples conditional
+on the fit. Kind minus flat gives +.03377 [.02967, .03813] kinds and
+−.22030 [−.23892, −.20142] distinct Play designs. Tag removal accounts
+for .01596 of the extra kinds. Compared with ordinary play, kind gives
++.08543 [.07318, .09797] kinds and −.01088 [−.03436, .01306] designs.
+
+Skip the GPU fork. The gain in action variety is small and fails to
+extend to more card designs. Win rate is unmeasured. FP32 probabilities
+matched the FP64 reference within 2.76e−7. In a CPU microbenchmark of
+384 main rows including log softmax, median times over 160 warm calls
+were 12, 53, 17 and 535 μs in table order. No GPU timing inference.
+
+Use CPU-only Python -IB from the operator game directory. Run
+kind_capture.py E1027_ATTEMPT --exe WINDOWS_E1048 --out .neural/NEW.npz
+then kind_calibration.py .neural/NEW.npz SHA256 --attempt E1027_ATTEMPT
+--clock. The private 4,512,925-byte capture had SHA-256
+`951db3da70984f7251926cf56f36fed8134dee9a88f0ece0f5aaf840292a7164`.
+Five tests cover the transform and coverage calculations.
+
+### E1053. Retire obsolete replay data, packages and private builds
+
+Retired 39,156 local files totaling 3,301,204,817 logical bytes. Removed
+only empty build directories after the individually verified files.
+Rehashed 801 retained files after removal. Disk space at the final read
+was 594,452,078,592 bytes. Both manifests and completion receipts stay
+under the private operator directory. Logical totals exclude the new
+manifests and do not measure physical space gained.
+
+- `retired-local-e1053.json`, SHA-256
+  `592b67aa94029eedf1d7080080794a32ed6113398f4cf4aba882fd62ac4a97aa`,
+  covered 9,113 files and 2,721,267,219 bytes. Verified all members of the
+  superseded E280 and E284 inputs, both unclaimed, and both canonical
+  weights. E541 CD had exactly the same 644 member digests as the retained
+  AB bundle, including the reserved models. Kept both manifests and
+  peer.combined.json. Removed four byte-identical schedule copies,
+  229 historical parity traces, two E547 activation arrays, ten PDBs and
+  35 private Cargo builds with byte-identical executables retained.
+  Preserve the E547 probe, direction and sensitivity results. To repeat
+  older follow-ups, regenerate the captures. Rebuilding the retired
+  uploads requires historical paths and sources.
+- `retired-registry-e1053.json`, SHA-256
+  `b6d4d6e7cc4b3e42987f290e226a2346541c3942914b1b01fd3e7a386ebe8021`,
+  covered 30,043 files and 579,937,598 bytes. All 41 historical Cargo
+  registries matched the E97 toolchain file by file. Kept all nine
+  reports from runner-check-kjkfiagg and removed 31 preflight binaries.
+
+The cleanup did not touch either running learner, the upcoming E1047
+course, recovery generations or any remote object.
