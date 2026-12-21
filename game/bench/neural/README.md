@@ -475,6 +475,11 @@ improvement and checks for regressions against other opponents.
 - E1185 reuses existing effects and public previews for 14 additional
   ice prints, plus five identities and one agenda. Use `--vanilla`
   with both catalogue harnesses. Synthetic cases remain replay-only.
+- E1186–88 test whether a Corp trained against one frozen Scratch
+  Runner exposes weaknesses in other Runners. Use `response_plan.py`
+  and `response_package.py` on CPU. `response_controls.py` reuses
+  the six locked parent cells. See study.md for the training and
+  scoring contract. Full responses still require a scheduled GPU run.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

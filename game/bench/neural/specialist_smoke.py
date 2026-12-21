@@ -12,7 +12,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import specialist_trial as trial
-from specialist_trial import native, source, digest, require
+from specialist_trial import native, digest, require
 
 
 def equal(x, y):
@@ -31,6 +31,7 @@ def equal(x, y):
 
 
 def check(root):
+    import e769_inputs as source
     arm = 'a'
     raw = (source.ROOT/'a.json').read_bytes()
     require(not torch.cuda.is_available() and trial.sha256(raw).hexdigest() == source.PINS[arm],

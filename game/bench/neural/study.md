@@ -44341,3 +44341,136 @@ the 378,939,567-byte temporary build and the in-memory optimizer forks.
 - Synthetic scripted transcript `8c67fad4c6b7aba0b5c08798727b1c83e02e30f37df4010e1516514d8edf6f71`
 - Fresh transcript `b38f7726326dd1f05fafca8ce16d015cad983e736b4fb99f78ccdb1418568420`
 - Second fresh transcript `404bd21ace8f93f57e5579ed87dd17a4b698a62b04e84edaf17149615386a49e`
+
+### E1186. Learn a Corp response to one frozen Scratch Runner
+
+Earlier rotation of historical opponents (E586), current peer play
+(E719) and loss-weighted selection among similar peers (E892) gave
+little evidence of broad Runner improvement. A different question
+is whether an opponent that actively learns to exploit a particular
+Runner becomes a useful source of difficulty for other Runners.
+Screen the opponent before giving it any regular self-play budget.
+Keep the ordinary joint policy for play and the frozen Hard and Past
+rivals for evaluation only.
+
+Use the four authenticated E1100 Scratch endpoints in the E1148
+input archive. Start two Corp forks at A0 and two at B1 with their
+AdamW states. Each origin gets one fork against A1 and one against
+B0. Keep that opposing policy frozen throughout the rollout and any
+TS repairs. E842 supplies the paired actor and complete joint audit.
+Only the Corp's own accepted sequences enter PPO. This treatment
+does not train a new Runner. The Runner in each training game comes
+from an independent checkpoint with no optimizer.
+
+| Corp origin | Initial Adam step | R1 | R2 | Reserved R3 | Training seed | Evaluation seed |
+| --- | ---: | --- | --- | --- | ---: | ---: |
+| A0 | 811,656 | A1 | B0 | B1 | 1723 | 1741 |
+| B1 | 801,834 | A1 | B0 | A0 | 1733 | 1747 |
+
+R3 is the other unchanged parent. Neither R3 is a training Runner for
+any of the four responses. The two origins are related through prior
+self-play. The holdout concerns exposure during this intervention.
+
+Use `response_plan.py` with Bun on the operator to regenerate the
+schedule. Rounds 2,832–2,871 follow E1174. The 40 rounds per learner
+have 430 ordinary registrations and two repeated lessons each,
+covering the 613-print pool in every round. Verify 17,280 matches
+per learner, 69,120 total. Within each origin both forks match deals
+and seeds. Between origins the ordered registrations match while
+the seeds differ. Keep two PPO passes, rate 3e-6, entropy .003,
+KL penalty .2, recurrent length 16 and 1,024-row batches.
+
+- Study SHA-256 `c923cbe8c0b1cecd84e356cf26d335d9317455999791183a052bcc032fae1e1f`
+- Registration table `8747d227262dc0dfb76d4e249e117fae76e4bc082d243ede59d8643cff1982ca`
+- Physical pair sequence `2051b783a3214ccce62b5a28e7cd836cd12045ffa7c42cd21e80f1f4485c596b`
+- A0 workload `f421cc831d67adadebf7c862c4186f599fe85a6be3d9c1a39bf00bea5b2309c4`
+- B1 workload `4ebcd0a305323cebe530c95245c1aa082f658598ca2e5c844c5d1259bbd82c57`
+
+### E1187. Measure targeted exploitation and broader difficulty separately
+
+For each origin use 144 fresh paired development openings on the
+12 by 12 registration grid. Play the original Corp and both response
+Corps against the two training Runners and the reserved third Runner.
+Use the same signed TS evaluator and .6 temperature on both seats.
+Validate every row, physical list, ordering, seed, runtime and
+checkpoint identity. Keep the same registration together across
+the nine cells and both origins when resampling. Average origins
+equally. Use 8,000 draws and report paired intervals, crossed family
+sensitivity and single-family omissions. These intervals condition
+on the fitted policies.
+
+For response C1 trained against R1 and C2 against R2, the primary
+measure of specialization is mean Corp win rate on C1/R1 and C2/R2
+less that on C2/R1 and C1/R2. Report matched, opposite and R3 gains
+relative to the unchanged Corp on the corresponding openings.
+A positive matched advantage alone might mean overfitting. Before
+testing regular sparring require positive mean improvements against
+both opposite and reserved Runners in both origins and a positive
+pooled lower paired bound against R3. Even then require a subsequent
+matched joint learning experiment with separate Hard and transfer
+panels before adoption. Keep confirmation sealed.
+
+`response_controls.py` played all six unchanged cells once. A second
+invocation reused all six and the output hashes agreed. Rows are Corp
+wins for the unchanged baseline policies out of 144 games.
+
+| Parent | R1 | R2 | R3 |
+| --- | ---: | ---: | ---: |
+| A0 | 79 | 83 | 76 |
+| B1 | 85 | 82 | 77 |
+
+The remaining 12 cells require completed training. No target-specific
+effect is known. `response_field.py RUN CONTROLS_SHA256` verifies the
+four chains and uses the same control files. Run `response_grid.py
+ROOT GRID_SHA256` for score-only verification of the complete field.
+
+- Control manifest `56c3ab666956011df08b51049671f00a5ccda119ab693b6d0d06bfd334c2f038`
+
+### E1188. Verify isolated response execution and recovery
+
+`response_package.py` stages the selected sources, both schedules,
+four authenticated parents, origins, and the simulator and layout
+library in a fresh directory. Keep the active operator and GPU
+programs unchanged. Use the isolated CPU interpreter with CUDA hidden
+and the pinned Bun on PATH. E842 now loads its old job setup and
+local device lock only on the paths that need them.
+
+The first CPU comparison caught a changed tensor after restart.
+Constructing the frozen opponent allocates random initial parameters
+before loading its weights. Preserve the learner's CPU random state
+across that operation. Reran all four forks in isolation, two updates
+of two training games per fork and a restart after the first.
+Uninterrupted and resumed policies, optimizer states, recorded
+probabilities, traces, and random states matched exactly. Each A0
+fork ended at step 811,660 and B1 at 801,838. These are worker
+rehearsals only. They are ineligible for scoring.
+
+Record a rolling hash over the previous commitment and checkpoint,
+assignment, seat proofs, audit and exact trace. Keep clocks outside
+this deterministic record. Publish the marker after its matching
+weights. Use the trusted marker digest for resume. On the operator
+check every schedule, two-pass coverage, receipt and checkpoint
+link, plus the final checkpoint's complete commitment and optimizer
+age. An altered choice in the first update failed validation even
+with the original trace length and untouched second update.
+
+The Linux inventory preview contained 682 files and 199,325,477
+bytes. 29 files (40,381,083 bytes) were absent by content hash from
+the E1148 package. This counts uncompressed bytes before transfer
+and assumes the corresponding inputs are available for reuse. Use
+`response_package.stage(root, smoke=False)` and check the inventory
+before deployment. On an allocated worker run `response_worker.py
+ORIGIN RUNNER --output SEGMENT` from the staged source directory
+with one assigned device and the actor executable. For restart
+supply `--resume MARKER --receipt-sha DIGEST` and a fresh segment.
+Recover one contiguous ledger under RUN/ORIGIN-RUNNER for the
+operator. This package has no lease or backup controller of its
+own. It has not qualified on CUDA or acquired a GPU slot.
+
+Through E1148 backup 16 the concurrent jobs verified 163,296 and
+164,592 games at 88,873 and 90,109 games/hour, respectively.
+No disputes or recovery replays. These rates describe the existing joint learner. The cost of the
+second frozen actor still needs to be measured.
+
+- CPU worker inventory `43e20f21c71e22529665cbcfcd59a013aa8b349b5fb172bf27b99998d3e1bf77`
+- Linux worker inventory `a9c555716c680114374f3beb9010921053661ecdb5d9f4c8fedc097f3dc8ebc8`

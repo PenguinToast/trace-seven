@@ -17,10 +17,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from actor_exchange import device_lock
-import e769_inputs as source
 import encoder_live
-import encoder_matched
 from lagged_actors import use_opponent
 from lagged_credit import identify, local_roles
 import native
@@ -44,6 +41,8 @@ def checkpoint(folder, side, i):
 
 
 def arguments(arm, folder):
+    import e769_inputs as source
+    import encoder_matched
     argv = encoder_matched.command(source.ROOT, arm+'-graph', folder,
                                    seeds=source.plan().seeds, iterations=COUNT)
     argv[argv.index('--exe')+1] = str(source.EXE)
@@ -128,6 +127,7 @@ class Specialists:
         self.active = None
 
     def begin(self, args, model, opt, rng, graphs, boundary, rounds, teacher_free, treatment, library):
+        import e769_inputs as source
         require(teacher_free is True and treatment == RECIPE and library and boundary
                 and boundary.initial == source.HASHES[self.arm] and boundary.workload == source.PINS[self.arm]
                 and all(r['games'] == GAMES for r in rounds) and len(rounds) == COUNT
@@ -216,6 +216,8 @@ class Specialists:
 
 
 def run(arm, *, resume=None, sha=None, output=None):
+    import e769_inputs as source
+    from actor_exchange import device_lock
     folder = output or ROOT/'fit'/arm
     require(folder.resolve().is_relative_to(ROOT.resolve()) and folder.resolve() == folder.absolute()
             and not folder.exists() and all(not checkpoint(folder, s, 0).parent.exists() for s in SEATS),
