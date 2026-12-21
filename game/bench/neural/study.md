@@ -36939,3 +36939,102 @@ and unrelated objects were untouched. All ten completed jobs remain
 recoverable at their endpoints. Their two older intermediate states
 are no longer available through R2. Preserve the three-generation
 window for ongoing work.
+
+### E989. Better forecasts did not yield a reliable playing gain
+
+E907 closed both matched teacher-free pairs. A fresh replay of the
+terminal report matched forecast.verified.json, SHA-256
+`3ac8fe96832889adbaf86e90fd981b54e746037abea59e3dbdf63b19e7e3060a`.
+Both generation six completion receipts matched local archives,
+R2 markers, lengths and ETags. The two backups sent 953,169,128 bytes
+in total across six generations each. Keep E900 as the source of
+both E907 and E983. Neither inherits learning from the other.
+
+Run group_intervals.py on the E907 verified JSON. Probe is the
+separately optimized, detached readout of subsequent legal choices.
+Shared also propagates forecast gradients into the policy backbone.
+Each arm trained on 17,280 verified games per parent. For each
+parent use the same 144 development openings for the original policy,
+both arms and frozen Hard. Pool the two grids with paired intervals
+clustered by opening, conditional on these two fits. The final column
+is shared minus probe. Transfer pools Medium, Guarded and Past.
+There were no training disputes, replays or panel caps. The four
+follow-up panels on each grid reused 1,008 controls per panel.
+
+| Seat | Rival | Games | Parent | Probe | Shared | Hard control | Difference in points [95%] |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 288 | 136 | 147 | 152 | 178 | +1.74 [−4.98, +8.45] |
+| Corp | Medium | 288 | 214 | 209 | 211 | 222 | +.69 [−5.33, +6.72] |
+| Corp | Guarded | 288 | 249 | 251 | 250 | 254 | −.35 [−4.72, +4.03] |
+| Corp | Past | 288 | 226 | 224 | 226 | 223 | +.69 [−5.17, +6.55] |
+| Corp | Transfer | 864 | 689 | 684 | 687 | 699 | +.35 [−2.56, +3.25] |
+| Runner | Hard | 288 | 105 | 122 | 108 | 110 | −4.86 [−11.53, +1.81] |
+| Runner | Medium | 288 | 170 | 168 | 170 | 175 | +.69 [−5.56, +6.95] |
+| Runner | Guarded | 288 | 186 | 201 | 189 | 207 | −4.17 [−9.94, +1.61] |
+| Runner | Past | 288 | 215 | 218 | 219 | 216 | +.35 [−4.90, +5.59] |
+| Runner | Transfer | 864 | 571 | 587 | 578 | 598 | −1.04 [−4.44, +2.36] |
+
+Use scorecard.paired on each verified 40-update panel, combining
+the two equal grids with the same interval rule as group_intervals.
+Against Hard, shared minus the matched Hard control was −9.03
+points [−16.23, −1.82] on Corp and −.69 [−8.36, +6.97] on Runner.
+Transfer gaps were −1.39 [−5.20, +2.42] and −2.31 [−6.23, +1.61].
+
+At update 16, shared minus probe was −1.74 Corp and −.46 Runner
+points on transfer and −.35 Corp and +3.13 Runner against Hard.
+All four intervals included zero. At 40, Runner transfer lost five
+wins on A and four on B. Both lost six to Guarded. On Hard, Runner
+lost eight and six. Ten of 12 Runner families lost Hard wins.
+Corp gained on six families, tied one and lost on five against Hard.
+The shared arm's 52.78% Corp and 37.50% Runner against Hard and
+the probe's 51.04% and 42.36% remain below the 70% target.
+
+Over updates 17–40 the mean second-pass forecast squared error was
+.5893 for probe across 8,197,431 eligible decisions and .4507 for
+shared across 8,099,722, down 23.5%. These are on-policy training
+errors with different trajectories. Mean behavior KL was .000502
+and .000497 respectively. The training diagnostic improved on both
+devices without a clear paired win-rate benefit. Do not add the
+forecast loss to the default learner. Keep confirmation sealed.
+
+| Concurrent GPU | Training seconds | Games/h | Voluntary choices/s | Training active | Panel seconds | Panel active |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1,775.15 | 70,088 | 7,906 | 49.3% | 714.20 | 14.5% |
+| B | 1,769.99 | 70,292 | 7,756 | 47.5% | 701.73 | 13.7% |
+
+Across 69,120 games there were 27,762,897 voluntary decisions.
+The complete training rate including independent verification, both
+PPO passes and saves was 70,190 games per GPU-hour. Charging the
+five panels per GPU reduced it to 50,048. The training arms shared
+one GPU per pair. Divide the transfer gain from the direct parent by
+1.728 for points per 10,000 games, or by .4924 for points per mean
+paired training GPU-hour. For Corp these rates were −.33 and −1.18
+for probe, −.13 and −.47 for shared. Runner gained +1.07 and +3.76
+for probe and +.47 and +1.65 for shared.
+
+The two devices spent 485 and 459 seconds in collection alone
+with 23.8% and 26.0% activity. Training plus panels averaged 39.2%
+and 37.8%. These are sampled busy fractions. A long continuation
+can amortize panel costs, but it must also reduce time per rollout
+to approach 100k accepted games per hour. Compare E983's direct
+referee independently of the E907 forecast treatment.
+
+### E990. Reuse the retained worker for the matched rate comparison
+
+Both E983 devices match the E907 deployment and the two signed
+E900 optimizer records match across forks. Check the plan against
+E983 above and stream_space.scope against the closed pilot. The
+staged delta was 3,063,559 bytes against a 146,102,755-byte package.
+The first E983 job began 156.84 seconds after the later E907
+completion receipt. This includes verification and staging. The
+earlier 679-second handoff also included retirements and local
+preparation, so the difference cannot all be credited to compression.
+
+Both devices reported RTX 4090, Bun 1.4.4 and Torch 2.9.1+cu128.
+Both started with zero restored markers. The first private recovery
+points match the campaign SHA-256 receipts, local bytes, R2 markers,
+payload lengths and ETags. A holds 63,319,404 bytes and B 63,309,242.
+Each has one accepted 432-game update, 864 games covered in total.
+Wait for both lane markers per device before judging opening parity
+with forecast_progress.py --tempo. These receipts do not measure
+steady-state throughput or playing strength.

@@ -23,12 +23,17 @@ improvement and checks for regressions against other opponents.
 - E907 compares a shared next-menu forecast with a detached probe.
   Read a terminal report with `group_intervals.py FORECAST_VERIFIED_JSON`
   to pool paired outcomes by seat while keeping opponents clustered.
+  E989 found 23.5% lower late training forecast error with shared
+  gradients, but no reliable strength gain. Against Hard the shared
+  arm scored 152/288 Corp and 108/288 Runner, compared with 147/288
+  and 122/288 detached. Keep ordinary PPO as the default.
 - E983 tests 3e-6 vs 6e-6 from identical E900 weights and AdamW
   state on each device. Use `forecast_progress.py ATTEMPT --tempo`
   for the first paired rollout and `tempo_results.py ATTEMPT` for the
   terminal comparison. E907 precedes it in the queue. Both experiments
   fork E900 directly. Count only one arm toward each learner's age.
   The first 40 rounds of the proposed E978 schedule belong to E983.
+  E990 verifies the worker handoff and first two recovery points.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
