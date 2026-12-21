@@ -55,7 +55,9 @@ fn batch(g: &mut Game, slots: &[usize], public: bool, from_rd: usize, finish: Fi
         }
         run.leave_hq(slots);
         run.add_archives(first..g.discard[0].len());
-        if from_rd > 0 {
+        // Set-aside slots are already outside R&D. Sabotage during an
+        // access reaction cannot move or renumber the card in that pile.
+        if from_rd > 0 && !g.effect.aside_access {
             run.leave_top_rd(from_rd);
         }
     }

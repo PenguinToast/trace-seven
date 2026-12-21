@@ -366,17 +366,19 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return ganked(g, a);
     }
     if name == "nightmare_archive" {
-        // A flatline ends the game before the empty remote is cleaned up.
-        let lethal = a.mode == Some("damage") && g.deal.runner.hand.is_empty();
-        super::remove_accessed(g, lethal)?;
         match a.mode {
             Some("score") => {
+                super::remove_accessed(g, false)?;
                 g.points[1] -= 1;
                 g.scored[1].push(id);
                 return super::next(g);
             }
             Some("damage") => {
-                g.servers.removed.push(id);
+                // A flatline ends the game before the empty remote is cleaned up.
+                if super::remove_accessed_from_game(g, g.deal.runner.hand.is_empty())? {
+                    g.phase = Phase::Access;
+                    return ambush(g, 1, true);
+                }
                 g.run.as_mut().unwrap().stolen_focus = Some(id);
                 if crate::encounter::take(g, 1, true, Side::Corp, crate::encounter::Resume::Access)?
                 {

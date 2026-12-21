@@ -692,7 +692,10 @@ fn sabotage(g: &mut Game, picked: Vec<usize>, mut state: Reaction) -> Result<(),
     ) {
         let run = g.run.as_ref().ok_or("Missing sabotage breach")?;
         if run.flagship.is_some()
-            || (matches!(resume, Resume::Ambush) && !run.root && run.access_server() != "archives")
+            || (matches!(resume, Resume::Ambush)
+                && !run.root
+                && !g.effect.aside_access
+                && run.access_server() != "archives")
         {
             return Err("Unsupported sabotage during a restricted or unresolved access");
         }

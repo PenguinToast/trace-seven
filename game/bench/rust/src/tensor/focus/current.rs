@@ -622,7 +622,7 @@ mod tests {
         g.resolving = Some(id("khusyuk").unwrap());
         g.phase = Phase::Access;
         g.servers.removed.push(asset);
-        g.effect.aside = vec![asset, asset];
+        g.effect.set_aside([asset, asset]);
         g.effect.aside_access = true;
         g.revealed = Some(asset);
         let r = g.run.get_or_insert_default();

@@ -55,6 +55,14 @@ impl EventToll {
     }
 }
 
+/// The public play area can reorder cards during access. Keep their
+/// original set order too, so shuffle-back uses the right physical copies.
+#[derive(Clone, Debug)]
+pub(crate) struct AsideCard {
+    pub(crate) id: CardId,
+    order: usize,
+}
+
 /// Private continuation state for the single public resolving card. Slot
 /// numbers only refer to a zone that cannot change before the next choice.
 #[derive(Clone, Debug, Default)]
@@ -68,7 +76,7 @@ pub(crate) struct Pending {
     payment: Option<(usize, CardId)>,
     pub(crate) recovered: Option<CardId>,
     pub(crate) event_toll: Option<EventToll>,
-    pub(crate) aside: Vec<CardId>,
+    pub(crate) aside: Vec<AsideCard>,
     pub(crate) aside_access: bool,
     pub(crate) eye: bool,
     pub(crate) success_tag: Option<SuccessTag>,
@@ -91,6 +99,16 @@ pub(crate) struct Pending {
     pub(crate) power: u8,
     pub(crate) pending_fire: u8,
     unleash_trash: Option<crate::encounter::row::Trash>,
+}
+
+impl Pending {
+    pub(crate) fn set_aside(&mut self, cards: impl IntoIterator<Item = CardId>) {
+        self.aside = cards
+            .into_iter()
+            .enumerate()
+            .map(|(order, id)| AsideCard { id, order })
+            .collect();
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -2359,6 +2377,120 @@ mod tests {
         assert_eq!(g.phase, Phase::Access);
         assert!(!menu(&g).iter().any(|a| a.access_event));
         pick(&mut g, |a| a.access == Some("leave"));
+        assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn khusyuk_nightmare_damage_keeps_the_access_until_leave_or_trash() {
+        let mut g = test_game(
+            Side::Runner,
+            &["daily_casts", "khusyuk", "sure_gamble"],
+            3,
+            12,
+        );
+        let asset = id("nightmare_archive").unwrap();
+        g.deal.corp.deck = vec![asset];
+        play_first(&mut g);
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        play_first(&mut g);
+        to_breach(&mut g);
+        pick(&mut g, |a| a.contribution == Some(3));
+        pick(&mut g, |a| a.corp_other == Some(0));
+
+        let mut score = g.clone();
+        pick(&mut score, |a| a.mode == Some("score"));
+        assert_eq!(score.scored[1], [asset]);
+        assert_eq!(score.points[1], -1);
+        assert!(score.run.is_none() && score.deal.corp.deck.is_empty());
+
+        pick(&mut g, |a| a.mode == Some("damage"));
+        assert_eq!(g.core, 1);
+        assert_eq!((g.phase, g.side), (Phase::Access, Side::Runner));
+        assert_eq!(g.run.as_ref().unwrap().focused(&g), Some(asset));
+        assert_eq!(
+            menu(&g)
+                .iter()
+                .map(|a| (a.access, a.credit_cost))
+                .collect::<Vec<_>>(),
+            [(Some("leave"), None), (Some("trash"), Some(0))]
+        );
+        let mut leave = g.clone();
+        pick(&mut leave, |a| a.access == Some("leave"));
+        assert_eq!(leave.deal.corp.deck, [asset]);
+        assert!(leave.run.is_none() && leave.servers.removed.is_empty());
+        pick(&mut g, |a| a.access == Some("trash"));
+        assert_eq!(g.discard[0], [asset]);
+        assert!(g.run.is_none() && g.servers.removed.is_empty() && g.deal.corp.deck.is_empty());
+    }
+
+    #[test]
+    fn esa_sabotage_during_set_aside_damage_keeps_the_same_copy_in_access() {
+        let mut g = test_game(Side::Runner, &["deep_dive", "sure_gamble"], 1, 5);
+        g.identities[1] = id("esa_afontov_eco_insurrectionist").unwrap();
+        g.rig.successful_centrals = 7;
+        let asset = id("nightmare_archive").unwrap();
+        let ice = id("palisade").unwrap();
+        let op = id("hedge_fund").unwrap();
+        g.deal.corp.deck = vec![ice; 8];
+        g.deal.corp.deck[0] = asset;
+        g.deal.corp.deck.extend([op, op]);
+        play_first(&mut g);
+        pick(&mut g, |a| a.corp_other == Some(0));
+        pick(&mut g, |a| a.mode == Some("damage"));
+        pick(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.side, Side::Corp);
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!((g.phase, g.side), (Phase::Access, Side::Runner));
+        assert_eq!(g.run.as_ref().unwrap().focused(&g), Some(asset));
+        assert_eq!(g.discard[0], [op, op]);
+        pick(&mut g, |a| a.access == Some("trash"));
+        assert_eq!(g.discard[0], [op, op, asset]);
+        assert_eq!(g.deal.corp.deck, [ice; 7]);
+        assert!(g.run.is_none() && g.damage.is_none());
+    }
+
+    #[test]
+    fn deep_dive_tracks_reordered_copies_but_shuffles_back_in_original_set_order() {
+        let mut g = test_game(
+            Side::Runner,
+            &["deep_dive", "sure_gamble", "sure_gamble"],
+            2,
+            8,
+        );
+        g.rig.successful_centrals = 7;
+        let asset = id("nightmare_archive").unwrap();
+        let ice = id("palisade").unwrap();
+        let op = id("hedge_fund").unwrap();
+        g.servers.removed.push(op);
+        g.deal.corp.deck = vec![asset, ice, asset, op];
+        play_first(&mut g);
+        pick(&mut g, |a| a.corp_other == Some(1));
+        pick(&mut g, |a| a.mode == Some("damage"));
+        assert_eq!(
+            crate::run::other_cards(&g, Side::Corp).collect::<Vec<_>>(),
+            [op, ice, asset, op, asset]
+        );
+        assert_eq!(g.run.as_ref().unwrap().slot, Some(3));
+        pick(&mut g, |a| a.access == Some("leave"));
+        assert_eq!(
+            menu(&g).iter().map(|a| a.corp_other).collect::<Vec<_>>(),
+            [Some(1), Some(2), Some(3), None]
+        );
+        pick(&mut g, |a| a.corp_other == Some(2));
+        pick(&mut g, |a| a.mode == Some("damage"));
+        assert_eq!(g.core, 2);
+        assert_eq!(
+            crate::run::other_cards(&g, Side::Corp).collect::<Vec<_>>(),
+            [op, ice, op, asset, asset]
+        );
+        let mut expected = g.clone();
+        expected.deal.corp.deck = vec![op, asset, ice, asset];
+        operations::shuffle(&mut expected);
+        pick(&mut g, |a| a.access == Some("leave"));
+        assert_eq!(g.deal.corp.deck, expected.deal.corp.deck);
+        assert_eq!(g.servers.removed, [op]);
         assert!(g.run.is_none());
     }
 

@@ -502,7 +502,7 @@ impl Run {
         }
         let i = self.slot?;
         if g.effect.aside_access {
-            return g.effect.aside.get(i).copied();
+            return g.effect.aside.get(i).map(|p| p.id);
         }
         if self.root {
             return g.servers.get((self.root_server(), false, i)).map(|p| p.id);
@@ -637,7 +637,7 @@ pub(crate) fn other_cards(g: &Game, side: Side) -> impl Iterator<Item = CardId> 
             g.effect
                 .aside
                 .iter()
-                .copied()
+                .map(|p| p.id)
                 .filter(move |_| side.is_corp()),
         )
 }
@@ -1568,13 +1568,28 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
     }
 }
 
+/// Removal moves the card to the end of the Corp's public 'other' pile.
+/// Access continues if this is the same zone, including either set-aside event.
+fn remove_accessed_from_game(g: &mut Game, terminal: bool) -> Result<bool, &'static str> {
+    if g.effect.aside_access {
+        let r = g.run.as_mut().unwrap();
+        let i = r.slot.ok_or("Missing set-aside access")?;
+        g.effect.aside[i..].rotate_left(1);
+        r.slot = Some(g.effect.aside.len() - 1);
+        return Ok(true);
+    }
+    let id = remove_accessed(g, terminal)?;
+    g.servers.removed.push(id);
+    Ok(false)
+}
+
 // Remove exactly the selected copy and rebase remaining access indices.
 // Mandatory interrupts such as Nightmare Archive also move the copy.
 fn remove_accessed(g: &mut Game, terminal: bool) -> Result<CardId, &'static str> {
     let r = g.run.as_mut().unwrap();
     let i = r.slot.take().ok_or("Missing access")?;
     if g.effect.aside_access {
-        return Ok(g.effect.aside.remove(i));
+        return Ok(g.effect.aside.remove(i).id);
     }
     if r.root {
         let server = r.root_server();

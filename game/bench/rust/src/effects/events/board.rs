@@ -130,7 +130,12 @@ fn dive(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if let Some(slot) = a.corp_other {
         let offset = crate::run::other_cards(g, Side::Corp).count() - g.effect.aside.len();
         let i = slot.checked_sub(offset).ok_or("Missing set-aside card")?;
-        let id = *g.effect.aside.get(i).ok_or("Invalid Deep Dive position")?;
+        let id = g
+            .effect
+            .aside
+            .get(i)
+            .ok_or("Invalid Deep Dive position")?
+            .id;
         if a.id != Some(id) || g.effect.selected.contains(&slot) {
             return Err("Invalid Deep Dive choice");
         }
@@ -156,8 +161,8 @@ pub(crate) fn finish_dive(g: &mut Game, remaining: Option<usize>) {
         && g.effect.aside.len() > usize::from(remaining.is_some())
     {
         g.effect.dive_second = true;
-        // A stolen or trashed copy already left the set. Only an unmoved
-        // copy needs exclusion. Its offset can change during reactions.
+        // Exclude the first copy only if it remains in the play area.
+        // Its slot may have changed during the access.
         if let Some(i) = remaining {
             let offset = crate::run::other_cards(g, Side::Corp).count() - g.effect.aside.len();
             g.effect.selected.push(offset + i);
@@ -169,11 +174,6 @@ pub(crate) fn finish_dive(g: &mut Game, remaining: Option<usize>) {
 }
 
 fn shuffle_back(g: &mut Game) {
-    if !g.effect.aside.is_empty() {
-        for id in g.effect.aside.drain(..) {
-            g.deal.corp.deck.insert(0, id);
-        }
-        operations::shuffle(g);
-    }
+    return_aside(g);
     finish(g);
 }

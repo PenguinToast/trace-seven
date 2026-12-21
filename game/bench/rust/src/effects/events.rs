@@ -16,6 +16,16 @@ const DRAW: &str = "draw-2-cards";
 const TAG: &str = "remove-1-tag";
 const TRASH: &str = "get-4-credits-for-trashing";
 
+fn return_aside(g: &mut Game) {
+    if !g.effect.aside.is_empty() {
+        g.effect.aside.sort_unstable_by_key(|p| p.order);
+        for p in g.effect.aside.drain(..) {
+            g.deal.corp.deck.insert(0, p.id);
+        }
+        operations::shuffle(g);
+    }
+}
+
 pub(super) fn supported(name: &str) -> bool {
     matches!(
         name,
@@ -171,7 +181,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             if n == 0 {
                 finish(g);
             } else {
-                g.effect.aside = g.deal.corp.deck.drain(..n).collect();
+                g.effect.set_aside(g.deal.corp.deck.drain(..n));
             }
         }
         "trick_shot" => {

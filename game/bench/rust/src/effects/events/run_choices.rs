@@ -43,10 +43,10 @@ pub(super) fn second(g: &mut Game, a: Action) -> Result<(), &'static str> {
 pub(super) fn costs(g: &Game, out: &mut Vec<Action>) {
     if !g.effect.aside.is_empty() {
         let offset = crate::run::other_cards(g, Side::Corp).count() - g.effect.aside.len();
-        for (i, &id) in g.effect.aside.iter().enumerate() {
+        for (i, p) in g.effect.aside.iter().enumerate() {
             out.push(Action {
                 kind: "select",
-                id: Some(id),
+                id: Some(p.id),
                 corp_other: Some(offset + i),
                 ..Default::default()
             });
@@ -88,7 +88,7 @@ pub(super) fn aside(g: &mut Game, a: Action) -> Result<(), &'static str> {
             .min(6)
             .min(g.deal.corp.deck.len());
         if count > 0 {
-            g.effect.aside = g.deal.corp.deck.drain(..count).collect();
+            g.effect.set_aside(g.deal.corp.deck.drain(..count));
             return Ok(());
         }
     } else if a.corp_other.is_some() {
@@ -100,7 +100,7 @@ pub(super) fn aside(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.effect.aside_access = true;
         g.identity.accessed = true;
         g.phase = Phase::Access;
-        return crate::run::breach_cards::on_access(g, g.effect.aside[i]);
+        return crate::run::breach_cards::on_access(g, g.effect.aside[i].id);
     }
     crate::run::finish(g);
     Ok(())
@@ -108,12 +108,7 @@ pub(super) fn aside(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 pub(crate) fn finish_aside(g: &mut Game) {
     g.effect.aside_access = false;
-    if !g.effect.aside.is_empty() {
-        for id in g.effect.aside.drain(..) {
-            g.deal.corp.deck.insert(0, id);
-        }
-        operations::shuffle(g);
-    }
+    return_aside(g);
     crate::run::finish(g);
 }
 
