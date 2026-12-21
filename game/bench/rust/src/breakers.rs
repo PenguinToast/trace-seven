@@ -697,8 +697,9 @@ fn mark_break(g: &mut Game, slot: Option<usize>, i: u8) {
         e.sole_breaker = if e.broken == 0 { source } else { None };
     }
     let printed = card(e.ice).printed.rows;
-    if i >= e.before && i - e.before < printed {
-        let prior = (e.broken >> e.before) & first_rows(printed);
+    let start = e.printed_start();
+    if i >= start && i - start < printed {
+        let prior = (e.broken >> start) & first_rows(printed);
         if prior == 0 || e.printed_breaker != source {
             e.printed_breaker = if prior == 0 { source } else { None };
         }
@@ -1312,6 +1313,27 @@ mod tests {
             other.listener_tape.unwrap(),
             ["match", "iceBreakClick:tyr", "fire:iceBreakClick:tyr"]
         );
+    }
+
+    #[test]
+    fn hush_preserves_envelopments_trailing_printed_break_and_its_source() {
+        let site = ("hq", true, 0);
+        let mut g = encounter("envelopment", &["cleaver", "curupira"]);
+        g.servers.get_mut(site).unwrap().power = 4;
+        current_mut(&mut g).count = 5;
+        mark_break(&mut g, Some(0), 0);
+        mark_break(&mut g, Some(1), 4);
+        let source = g.rig.pieces[1].target();
+        crate::rig::place(&mut g, id("hush").unwrap(), 0, Some(site)).unwrap();
+
+        // Matching a new reaction also refreshes rows, before the next paid window.
+        crate::rig::place(&mut g, id("gachapon").unwrap(), 0, None).unwrap();
+        assert_eq!((current(&g).count, current(&g).broken), (1, 1));
+        assert_eq!(current(&g).sole_breaker, Some(source));
+        crate::rig::remove_source(&mut g, 2);
+        encounter::check_priority(&mut g).unwrap();
+        assert_eq!((current(&g).count, current(&g).broken), (5, 0b10000));
+        assert_eq!(current(&g).sole_breaker, Some(source));
     }
 
     #[test]

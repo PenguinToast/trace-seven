@@ -1,8 +1,9 @@
-"""E1048. Replay the E1027 interrupted encounter and alternative replacements.
+"""E1048 and E1054. Replay the E1027 interrupted encounters and alternatives.
 
 From the operator game directory, use cache_encounter.py ATTEMPT --exe ACTOR
 --sha256 PIN --bun BUN with a native host executable. Read published evidence
 only. Prefixes share a long opening and never count as extra training games.
+Use --suppression to select the E1054 recovery with unchanged choices.
 """
 import argparse
 import json
@@ -25,7 +26,13 @@ TRACES = {
 }
 GRID = 'ba0b7a1f582f9969ddee807329400dcc1e81d3761ac3f316611fe6199b3734e7'
 
-ORACLE = r"""
+SUPPRESSION = ('lane1/0108', 318, '.disputed.json', 476,
+               '73b1dd631891d6eea69a608f6be61e0b0f6ac963f671ec6f6d42c5870976e758')
+SUPPRESSION_TRACE = 'c1e8560cda8bc17c87e2cc0ec667680eb65eea2dca6b0c54af4f55df694dde4c'
+
+SUPPRESSION_GRID = 'f871b068df962b5a8ef65c6644390c79fb28556a6afda37f6ffa603ab43a10f2'
+
+FULL = r"""
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { auditor } from './bench/rust/audit.ts'
@@ -44,6 +51,22 @@ for (const judge of judges) {
 }
 const retired = expand(original)
 emit('original',retired)
+"""
+
+HOST_CHOICES = FULL + r"""
+const start = compact(retired.filter(r => r.step < 78))
+for (const plan of [[1],[0,0,0],[0,0,1],[0,1,0],[0,1,1]]) {
+  const rows = expand([...start, ...plan, ...Array(42).fill(0)], 89)
+  const moves = compact(rows)
+  assert.deepEqual(moves.slice(start.length, start.length + plan.length), plan)
+  const verdicts = judges.map(judge => judge({deal,choices:moves,complete:false}))
+  assert.deepEqual(verdicts[0], verdicts[1])
+  assert.ok(verdicts[0].steps >= 89)
+  emit(plan.join('-'), rows)
+}
+"""
+
+ORACLE = FULL + r"""
 emit('accepted',expand(choices))
 const step = (rows,n) => rows.find(row => row.step === n)
 assert.deepEqual(step(retired,545).actions.map(a => a.card ?? a.mode), ['hq.ice.0','hq.ice.1','rd.ice.2','decline'])
@@ -126,9 +149,50 @@ def expanded(exe, bun, case):
     return dict(full=full, branches=len(grid), steps=558*len(grid), samples=samples, grid=GRID)
 
 
+def suppression(exe, bun, attempt):
+    """E1054. An audit disagreement can leave the entire action tape unchanged."""
+    jobs, course, scripts = cache._inputs(attempt)
+    job, = (j for j in jobs if j['name'] == 'cache-b')
+    files, window, archive = actor.published_window.read(attempt, job)
+    cache._review(files, window, job, course, scripts)
+    case = _bind(prior.load, stride=cache)(job['name'], files, window, SUPPRESSION)
+    stem, deal, suffix, steps, _ = SUPPRESSION
+    dispute = json.loads(files[stem+'.disputes.json'])[str(deal)]
+    case['disputed'] = dispute['referee']
+    audit = json.loads(files[stem+'.audit.json'])
+    choices = json.loads(files[stem+'.choices.json'])
+    require(case['checked'] == case['disputed'] and case['checked']['steps'] == steps
+            and dispute['digest'] != case['checked']['digest'] and audit['replayed'] == [deal]
+            and len(choices) == 432 and json.loads(files[stem+suffix]) == choices,
+            'Expected unchanged actions after recovery')
+    raw = subprocess.check_output([bun, '--no-env-file', '--no-install', '--eval', HOST_CHOICES],
+                                  cwd=prior.ROOT, input=json.dumps(case).encode())
+    (label, text), *branches = (json.loads(line) for line in raw.splitlines())
+    tape = text.encode()
+    require(label == 'original' and digest(tape) == SUPPRESSION_TRACE, 'Changed encounter replay')
+    result = prior.verify([exe], tape, steps, True)
+    grid = {}
+    samples = 0
+    for key, branch in branches:
+        require(key not in grid, 'Duplicate suppression branch')
+        checked = prior.verify([exe], branch.encode(), 89, False)
+        grid[key] = checked['sha256']
+        samples += checked['samples']
+    require(len(grid) == 5 and digest(json.dumps(grid, sort_keys=True).encode()) == SUPPRESSION_GRID,
+            'Changed host choices')
+    group = actor.replay(exe, files[stem+'.json'], choices, audit['checked'])
+    return dict(archive=archive, deal=deal, full=result, group=group, grid=SUPPRESSION_GRID,
+                branches=len(grid), samples=samples)
+
+
 def main(args):
     exe = args.exe.resolve(strict=True)
     actor.pinned(exe, args.sha256)
+    if args.suppression:
+        result = suppression(exe, args.bun.resolve(strict=True), args.attempt)
+        actor.pinned(exe, args.sha256)
+        print(json.dumps(dict(actor=args.sha256, **result)))
+        return
     archive, case, data, batches = inputs(args.attempt)
     groups = {name: actor.replay(exe, data, *batch) for name, batch in batches.items()}
     expanded_paths = expanded(exe, args.bun.resolve(strict=True), case)
@@ -142,4 +206,5 @@ if __name__ == '__main__':
     parser.add_argument('--exe', type=Path, required=True)
     parser.add_argument('--sha256', required=True)
     parser.add_argument('--bun', type=Path, required=True)
+    parser.add_argument('--suppression', action='store_true')
     main(parser.parse_args())

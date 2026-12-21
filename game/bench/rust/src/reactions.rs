@@ -803,6 +803,7 @@ impl Window {
     }
 
     fn matched(mut self, g: &mut Game) -> Result<Frame> {
+        crate::encounter::refresh_rows(g)?;
         if ordering(g) {
             return Err("Unanswered reaction order");
         }

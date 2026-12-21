@@ -39826,3 +39826,66 @@ manifests and do not measure physical space gained.
 
 The cleanup did not touch either running learner, the upcoming E1047
 course, recovery generations or any remote object.
+
+### E1054. Reconcile encounter instructions at rules boundaries
+
+In E1027 cache-b lane1/0108, deal 318, the independent verifier
+recovered the original action sequence with a different observation
+digest. The old actor reduced Envelopment from five subroutines to
+one as soon as Gachapon installed Hush. TS kept all five during the
+three remaining choices at steps 81–83. Both views must change when
+priority returns at step 84.
+
+Apply host strength changes immediately. Reconcile subroutines when
+matching a new reaction window, returning encounter priority or
+resolving the next instruction. Retain the status and source of a
+surviving printed row even if its index changes. For Envelopment
+the printed trash instruction follows the variable end-the-run
+instructions. New tests cover both views during the interrupted
+install and attribution to the correct breaker after suppression
+and restoration.
+
+From operator game/ run cache_encounter.py E1027_ATTEMPT --exe ACTOR
+--sha256 PIN --bun BUN --suppression. Both TS modes agreed on the
+476-step game and five 89-step shared-prefix continuations varying
+the install, host and replacement. Strict replay checked 378 samples
+on the full path and 1,075 across the alternatives. Replaying the
+whole update matched 432 games, 375,209 steps, 195,671 policy rows
+and 179,538 automatic passes. Removing --suppression also rechecks
+the E1048 interrupted encounter, both updates and 44 alternatives.
+
+Windows release SHA-256
+`1aa65ed990c7126c707e2cdb174a8303e4ec1f2750ba43155943eb7aade80980`.
+All 1,257 Rust tests passed, including both new regressions. Keep
+E1027 and E1047 on their sealed builds with independent recovery.
+
+### E1055. Measure CPU sharing before changing learner placement
+
+The current dual device host exposes 32 logical CPUs in 16 sibling
+pairs, one NUMA node and two last-level cache groups of 16 threads.
+Both GPU PCI locality masks cover CPUs 0–31. The cgroup allows 30.72
+CPU seconds per second. In a 25.084 second sample with both trainers
+active the entire container used 515.404 CPU seconds (20.55 cores on
+average). One of 251 quota periods throttled for 1.929 ms. CPU
+pressure stalled at least one runnable task for .559 s and all tasks
+for .038 s. This window provides little evidence of a sustained
+quota limit. It cannot isolate cache competition or phase-specific
+contention. In 25 one-second samples per device GPU activity averaged
+69.2% and 68.4%, power 180 and 174 W, and VRAM use 13,348 and 13,373 MiB.
+
+Reproduce the survey with sched_getaffinity, physical_package_id,
+thread_siblings_list, index3/id, PCI local_cpulist and cgroup v2
+cpu.max, cpu.stat and cpu.pressure deltas across the same nvidia-smi
+samples. Use whole sibling pairs for a placement test. Compare normal
+scheduling against one learner group per last-level cache, including
+its simulator and independent verifiers. Balance device assignments
+and placement order with both devices training. Hold worker counts,
+games per update, both passes and marker checks fixed. Use paired
+voluntary decisions/s, accepted games/h and the slower device's
+completion time. Leave affinity unchanged in both active comparisons.
+
+Both eleventh archives agreed with R2 recovery markers, sizes and
+ETags. All four E1027 learners crossed 120 updates. The two training
+clocks reached 87,424 and 88,211 games/h, 10,112 and 10,037 voluntary
+decisions/s, with 213,840 games and two recoveries across devices.
+Separate local development scoring started on the midpoint saves.

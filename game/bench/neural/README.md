@@ -175,6 +175,10 @@ improvement and checks for regressions against other opponents.
 - E1053 retired 3.30 GB of closed local artifacts. Keep the E97
   toolchain, E541 AB inputs and historical reports. Regenerate the
   E547 activations before repeating follow-up analyses.
+- E1054 defers encounter row updates to the correct rules boundaries.
+  Use `cache_encounter.py --suppression` with the E1027 attempt, actor,
+  digest and Bun runtime. E1055 reports the paired training clocks
+  and CPU layout for the next placement comparison.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

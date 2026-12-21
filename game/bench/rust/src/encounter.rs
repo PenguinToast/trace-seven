@@ -54,6 +54,7 @@ pub struct Encounter {
     pub(crate) before: u8,
     // Before-rows still belong to this encounter when temporarily hidden.
     hidden_before: u8,
+    pending_suppression: Option<bool>,
     pub(crate) after: u8,
     pub(crate) first_by_decoder: bool,
     bankhar: bool,
@@ -159,6 +160,16 @@ pub fn strength(e: &Encounter) -> i16 {
 }
 
 impl Encounter {
+    /// Envelopment prepends variable end-the-run rows to its printed trash.
+    /// Other variable and granted rows follow the printed instructions.
+    pub(crate) fn printed_start(&self) -> u8 {
+        if card(self.ice).id == "envelopment" {
+            self.count - self.after - 1
+        } else {
+            self.before
+        }
+    }
+
     /// Counter changes follow the physical ice across repeated encounters.
     pub(crate) fn adjust_ice_bonus(&mut self, delta: i16) {
         let instance = self.instance;
@@ -228,6 +239,7 @@ fn current_mut(g: &mut Game) -> &mut Encounter {
 /// the last unbroken row. Wait for the actual paid window, after entry,
 /// payments and install interrupts have all returned.
 pub(crate) fn check_priority(g: &mut Game) -> Result<(), &'static str> {
+    refresh_rows(g)?;
     let Some(r) = &g.run else { return Ok(()) };
     let Some(e) = &r.encounter else { return Ok(()) };
     if !e.fully_broken
@@ -517,9 +529,8 @@ fn printed_limit(p: &Installed, suppressed: bool, restricted: bool, count: u8) -
     }
 }
 
-/// Mirror refreshSubs for the first or last resolved suppression on a host.
-/// The surviving printed rows keep their status, even if their public index
-/// changes. Restored variable rows are new instructions.
+/// The first or last resolved Hush changes strength immediately. The current
+/// encounter keeps its instructions through any remaining choices in this effect.
 pub(crate) fn suppression_changed(
     g: &mut Game,
     site: Site,
@@ -541,20 +552,47 @@ pub(crate) fn suppression_changed(
     let Some(e) = run.encounter.as_ref().filter(|e| e.site == site) else {
         return Ok(());
     };
-    let Some(p) = g
+    if !g
         .servers
         .get(site)
-        .filter(|p| p.rezzed && p.instance == e.instance)
-    else {
+        .is_some_and(|p| p.rezzed && p.instance == e.instance)
+    {
         return Ok(());
-    };
+    }
     let server = g
         .servers
         .iter()
         .find(|s| s.id == site.0)
         .ok_or("Missing host server")?;
     let bonus = server.host_bonus(g, site.2);
-    let (rows, after) = installed_rows(g, site, p, suppressed)?;
+    let e = current_mut(g);
+    e.bonus += if suppressed { -bonus } else { bonus };
+    // Opposite transitions before a refresh leave all original rows intact.
+    e.pending_suppression = (e.pending_suppression != Some(!suppressed)).then_some(suppressed);
+    Ok(())
+}
+
+/// Like refreshSubs, reconcile at reaction matching, encounter priority or
+/// the next instruction. A surviving printed row keeps its status and source.
+pub(crate) fn refresh_rows(g: &mut Game) -> Result<(), &'static str> {
+    let Some(run) = &g.run else { return Ok(()) };
+    let Some(e) = &run.encounter else {
+        return Ok(());
+    };
+    let Some(suppressed) = e.pending_suppression else {
+        return Ok(());
+    };
+    if e.ended || e.bypassed || run.ended || run.redirected {
+        return Ok(());
+    }
+    let Some(p) = g
+        .servers
+        .get(e.site)
+        .filter(|p| p.rezzed && p.instance == e.instance)
+    else {
+        return Ok(());
+    };
+    let (rows, after) = installed_rows(g, e.site, p, suppressed)?;
     let limit = printed_limit(
         p,
         suppressed,
@@ -568,8 +606,16 @@ pub(crate) fn suppression_changed(
         .ok_or("Too many restored subroutines")?;
     let printed = card(p.id).printed.rows.min(rows).min(e.count - e.before);
     let keep = first_rows(printed);
+    let from = e.printed_start();
     let e = current_mut(g);
-    e.bonus += if suppressed { -bonus } else { bonus };
+    e.pending_suppression = None;
+    e.hidden_before = e.before;
+    e.sole_breaker = e.printed_breaker;
+    e.before = before;
+    e.count = count;
+    e.after = after;
+    e.printed_limit = limit;
+    let to = e.printed_start();
     for mask in [
         &mut e.broken,
         &mut e.fired,
@@ -579,15 +625,9 @@ pub(crate) fn suppression_changed(
         *mask = if printed == 0 {
             0
         } else {
-            ((*mask >> e.before) & keep) << before
+            ((*mask >> from) & keep) << to
         };
     }
-    e.hidden_before = e.before;
-    e.sole_breaker = e.printed_breaker;
-    e.before = before;
-    e.count = count;
-    e.after = after;
-    e.printed_limit = limit;
     Ok(())
 }
 
@@ -612,6 +652,7 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
         count,
         before: 0,
         hidden_before: 0,
+        pending_suppression: None,
         after,
         first_by_decoder: false,
         bankhar,
@@ -1449,6 +1490,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
         return crate::reactions::resume(g);
     }
     complete_fire(g)?;
+    refresh_rows(g)?;
     let name = card(current(g).ice).id.as_str();
     for i in 0..current(g).count {
         let e = current(g);
@@ -5481,6 +5523,37 @@ mod tests {
         let original = strength(current(&g));
         crate::servers::roots::corp_trash(&mut g, 0).unwrap();
         assert_eq!(strength(current(&g)), original + 1);
+    }
+
+    #[test]
+    fn gachapon_hush_keeps_the_encounter_rows_until_priority_returns() {
+        let mut g = equipped("envelopment", &["gachapon", "cleaver"]);
+        let site = ("hq", true, 0);
+        g.servers.get_mut(site).unwrap().power = 4;
+        g.deal.runner.deck = vec![id("sure_gamble").unwrap(); 6];
+        g.deal.runner.deck[0] = id("hush").unwrap();
+        let mut g = begin(g);
+        select(&mut g, |a| {
+            a.kind == "ability" && a.id == id("gachapon").ok()
+        });
+        select(&mut g, |a| a.id == id("hush").ok());
+        select(&mut g, |a| a.site == Some(site));
+        select(&mut g, |a| a.mode == Some("decline"));
+
+        // The install has resolved but the paid ability still has three choices.
+        assert!(crate::rig::hosts::suppressed(&g, site));
+        for _ in 0..3 {
+            for viewer in [Side::Runner, Side::Corp] {
+                let mut servers = g.servers.projection(&g, Some(viewer));
+                projection(&g, &mut servers);
+                assert_eq!(servers[0]["ice"][0]["subs"], json!(vec![[0, 0]; 5]));
+            }
+            select(&mut g, |a| a.other.is_some());
+        }
+        assert_eq!((g.phase, current(&g).count), (Phase::EncounterIce, 1));
+        fire(&mut g);
+        assert_eq!(g.phase, Phase::Movement);
+        assert!(g.servers.get(site).is_none());
     }
 
     #[test]
