@@ -43202,3 +43202,101 @@ comparisons and the active snapshots for recovery.
 - Credit completion SHA-256 `387746b777c4279a38cc3b6a36213f28bc6aa6d4d811458b89dcd6a3fbaffe97`
 - Cache completion SHA-256 `c449f4fe0a4a2fbb14eb28c32b0c00a2511bb1396625b8b94ed32850c88d43af`
 - Sweep completion SHA-256 `265f2de62a22025b5c1310072684c7cb2c215b4ccf22a3de6e61d1c0323a503d`
+
+### E1153. Opt into routed inference around a single primary rollout
+
+Use `routed_upload.install(library, verify=True)` around one
+`stock_gate.primary` and record the separate counters only after
+successful exit. The ordinary upload receipt still accounts for
+live frames. Cold and narrow frames and those without enough graph
+capacity keep the dense path. The sampler, per-seat histories and
+recovery logic stay in the original actor. Check the frozen model,
+graph and Linux router hashes. Require identical outputs in the
+same dtype on all live rows before advancing recurrent state.
+A later timing arm may explicitly disable the second execution.
+
+On CPU, the real Rust decoder and router processed synthetic frame
+tails with the 192-wide frozen model. Compared 68 routed rows,
+history isolation, descriptor bytes, a weight change with a reused
+graph, retirements and both size fallbacks. CPU tests emulated CUDA
+capture and scatter. This qualifies the adapter for an isolated
+measurement. It gives no integrated speed or strength result.
+
+### E1154. Shift weight between pairings at fixed deck exposure
+
+Use `matchup_weights.py --replay` on the E1134 CPU operator.
+For the exploratory replay, fit 120 early Sweep rounds, then
+score three later 40-round blocks separately. Average the four
+audited self-play labels per pair. Use the earlier data to estimate
+the E1133 additive logit, within-list correction, and cross-list
+correction. These are time splits. Identities may recur. No physical
+pair repeats between fit and score. Exclude the two supplemental
+positions from fitting and leave their weights at one.
+
+Remove the effects of each physical deck, each round by format and
+both control risk estimates from the cross-list logit correction.
+The initial attempt at a constrained nonlinear fit did not converge
+and produced no scores. Instead apply tanh to the residual divided
+by its RMS and project out the same effects again. Contract the
+result uniformly to a maximum absolute shift of 0.5. Add one and
+verify the float32 marginal totals. This balances games. Longer
+games may still contribute more decisions.
+
+| Later rounds | Weight moved | Effective fraction | Extra Runner losses under weighting, pp [95%] | Loss gap on moved mass, pp |
+| --- | ---: | ---: | ---: | ---: |
+| 120–159 | 4.14% | 98.48% | +0.449 [0.385, 0.512] | 10.85 |
+| 160–199 | 4.04% | 98.53% | +0.400 [0.344, 0.457] | 9.90 |
+| 200–239 | 4.12% | 98.46% | +0.393 [0.329, 0.459] | 9.53 |
+
+These are 206,400 earlier games reused from Sweep, conditional on
+the fitted scores. Resample 40 whole rounds with both jobs and
+all their siblings jointly, 5,000 draws, seed 1154. The final column
+divides the fourth by the fraction shifted. The full weighted
+difference stays below half a point. Both jobs and both formats
+gave positive differences in every block. The test measures which
+games receive extra weight. It cannot demonstrate better play.
+
+Use `matchup_weights.py --freeze .neural/weights-e1154` once on
+a fresh operator. Fit the last 120 Sweep rounds and write the exact
+40 × 432 multipliers for the following Age schedule. The Age run
+was already active. Freeze before measuring this comparison. No
+new outcomes enter the model or balancing. The 17,200 ordinary
+pairs have 10,040 changed weights. They shift 4.217% of the mass
+versus 1.995% under linear scaling. Effective fraction is 98.36%.
+The largest float32 imbalance is 0.00000299.
+
+- Replay SHA-256 `9d61aa7b5c6600141681ff30a79f0d01b605cd455c3f69b6c48a045f53d7f639`
+- Design SHA-256 `88d45e866c252341cc612227fdf0847783dc0d34128b35eff6d0525f860a1244`
+- Table SHA-256 `d61430f5a870bd4d8639ae0e116980c3c8dfc06c6364589a7707f50bf0b8dda3`
+
+### E1155. Repeat the Sweep comparison on new openings
+
+Run `redraw.py --through-zero SHA256 --play --cpu-mask 65520`
+using CPU PyTorch and pinned Bun. Omit the play and placement
+options for readback. Reuse the E1148 age-zero scores for the four
+E1100 terminal policies. Verify checkpoint, optimizer and scorer
+continuity. Replay only their E1100 parents, on the same 144 deck
+pairs per grid and the same fresh deals as those endpoints.
+Make isolated copies of the eight E1148 control entries. Require
+an exact match to all 2,016 recorded controls, including steps.
+Reject a cache miss before any control simulation.
+
+The paired diagnostic asks whether the Runner decline vs Medium,
+Guarded and Past recurs on both grids with a negative upper 95%
+bound and a positive Hard-minus-transfer contrast. Condition on the
+same trained learners and cluster both siblings and all opponents
+by opening. This repeats the deals experiment without introducing
+new learning seeds. No confirmation games.
+
+- E1148 opening SHA-256 `64675cc608ada25610d0909387b97fe27041abd5821a590ade02aa6dc54e1d98`
+
+### E1156. Check the frozen difficulty weights on subsequent games
+
+After E1115 sign-off run `matchup_forward.py`. Require the design,
+registered pairs in order, chance seeds, agent assignment, terminal
+receipts and verified training outputs. The primary comparison uses
+the two ordinary optimizers. Report the two clock arms separately
+because they reuse the chance streams. Require a positive paired
+lower 95% bound on the extra Runner loss mass and positive changes
+on both jobs and formats. Also measure effective weight at the
+voluntary decision level. The new table does not affect Age training.

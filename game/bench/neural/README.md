@@ -393,6 +393,13 @@ improvement and checks for regressions against other opponents.
   Sweep endpoints for Sustain. Across the six recent cleanup
   steps, verified removals totaled 6.08 GB on Vast and 2.45 GB
   locally. See the study for historical replay limits.
+- E1153 adds a separate routed inference adapter for a future
+  end-to-end test. The current cloud learner keeps its dense actor.
+- E1154 matched hard and easy pairings at equal deck exposure.
+  The frozen weights move 4.22% of the game mass in the next
+  40 rounds. E1156 checks the direction on ordinary self-play.
+- E1155 rechecks the Sweep change on fresh development openings.
+  Use `redraw.py` with the E1148 opening digest in the study.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
