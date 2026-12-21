@@ -1,38 +1,54 @@
 """E873. Estimate progress across both rates on already scored development grids.
 
 Read the verified E851 panels with --through 120 or --through 240.
-Use --relay for the E859 grids. Never run a candidate or read confirmation.
+Use --relay for E859 or --stride for E900. With --through 240 add
+--trend SHA256 to verify the published terminal report and estimate
+both halves and opponent contrasts. Run the latter with CUDA hidden,
+the pinned Bun and -IB. Never run a candidate or read confirmation.
 """
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import circuit_panels as panels
-from circuit_growth import FINAL, SIDES, TRANSFER, estimate, series
+from circuit_growth import FINAL, SIDES, TRANSFER, estimate, report as growth, series
 from circuit_rule import LANES, MID, ROUNDS, require
 
 
-def pool(arms, rivals):
+def paired_changes(arms):
     """Both learners on a grid reuse each opening and all its control outcomes."""
     paired = []
     for base, fast in zip(arms['base'], arms['fast'], strict=True):
         require(base['job'] == fast['job'] and base['hard'] == fast['hard'], 'Changed grid or controls')
         paired.append([x+y for x, y in zip(base['gains'], fast['gains'], strict=True)])
+    return paired
+
+
+def pool(arms, rivals):
+    paired = paired_changes(arms)
     gain = estimate(paired, 2*len(rivals))
     totals = {k: sum(row[k] for group in arms.values() for row in group) for k in ('start', 'end')}
     require(sum(gain['net_by_grid']) == totals['end']-totals['start'], 'Inconsistent gains')
     return dict(games=2*len(rivals)*sum(map(len, paired)), **totals, gain=gain)
 
 
-def report(field, age):
-    prior = json.loads((field.root/f'through-{age}.json').read_bytes())
+def read(field, age, pin=None):
+    raw = (field.root/f'through-{age}.json').read_bytes()
+    if pin is not None:
+        require(age == ROUNDS and sha256(raw).hexdigest() == pin, 'Expected pinned terminal report')
+    prior = json.loads(raw)
+    ages = (0, MID, ROUNDS) if pin is not None else (0, age)
+    if pin is not None:
+        require(field.reference() == prior['reference'] and field.plan.REFERENCE == prior['linux_reference'],
+                'Changed scoring reference')
     rows = {}
     for job in field.rule.SEEDS:
         points = {}
         for lane in LANES:
-            for when in (0, age):
+            for when in ages:
                 sha = prior['panels'][job][f'{lane}-{when}']['sha']
                 require(len(sha) == 64 and all(c in '0123456789abcdef' for c in sha), 'Invalid checkpoint')
                 points[job, lane, when] = field.root/'weights'/(sha+'.pt'), sha
@@ -40,6 +56,22 @@ def report(field, age):
         require(controls == prior['controls'][job], 'Changed controls')
     require(len({v for controls in prior['controls'].values() for v in controls.values()}) == 8,
             'Control overlap between grids')
+    if pin is not None:
+        for group in rows.values():
+            require(len({entry['sha'] for entry in group.values()}) == len(LANES)*len(ages),
+                    'Missing or repeated weights')
+            opening = group[LANES[0], 0]['games']
+            for entry in group.values():
+                for first, game in zip(opening, entry['games'], strict=True):
+                    require(not game.capped and (first.identities, first.lists, first.labels)
+                            == (game.identities, game.lists, game.labels), 'Unpaired or capped game')
+        result = growth(rows, ages, prior['mean_gpu_hours_per_learner'], rule=field.rule)
+        require(json.loads(json.dumps(result, allow_nan=False)) == prior['growth'], 'Changed paired estimates')
+    return prior, rows
+
+
+def report(field, age):
+    prior, rows = read(field, age)
     groups = {r: (r,) for r in FINAL} | {'transfer': TRANSFER, 'scripted': ('medium', 'guarded')}
     results = {}
     for seat in SIDES:
@@ -55,9 +87,53 @@ def report(field, age):
     return results
 
 
+def difference(left, right, multiplier=1):
+    """Subtract on each opening before estimating variability across openings."""
+    return [[x-multiplier*y for x, y in zip(a, b, strict=True)] for a, b in zip(left, right, strict=True)]
+
+
+def periods(midpoint, endpoint, denominator):
+    """Changes share the same initial sample. The midpoint enters acceleration twice."""
+    return dict(first=estimate(midpoint, denominator), full=estimate(endpoint, denominator),
+                second=estimate(difference(endpoint, midpoint), denominator),
+                second_minus_first=estimate(difference(endpoint, midpoint, 2), denominator))
+
+
+def trend(field, age, pin):
+    prior, rows = read(field, age, pin)
+    hours = prior['mean_gpu_hours_per_learner']
+    groups = {r: (r,) for r in FINAL} | {'transfer': TRANSFER}
+    output, changes = {}, {}
+    for seat in SIDES:
+        out = output[seat] = {}
+        for label, rivals in groups.items():
+            mid, end = [series(rows, seat, rivals, when, field.rule) for when in (MID, ROUNDS)]
+            both = changes[seat, label] = (paired_changes(mid), paired_changes(end))
+            scores = periods(*both, 2*len(rivals))
+            totals = pool(end, rivals)
+            hard = sum(d['hard'] for group in end.values() for d in group)
+            out[label] = dict(games=totals['games'], start=totals['start'], mid=pool(mid, rivals)['end'],
+                              end=totals['end'], control=hard, **scores)
+            if hours:
+                out[label]['full_pp_per_gpu_hour'] = scores['full']['pp']/hours
+        # Each opening has two Hard games and six transfer games across both learners.
+        gaps = [difference([[3*v for v in grid] for grid in hard], others)
+                for hard, others in zip(changes[seat, 'hard'], changes[seat, 'transfer'], strict=True)]
+        out['hard_minus_transfer'] = periods(*gaps, 6)
+    for label in ('hard', 'transfer'):
+        gaps = [difference(c, r) for c, r in zip(changes['corp', label], changes['runner', label], strict=True)]
+        output.setdefault('corp_minus_runner', {})[label] = periods(*gaps, 2*len(groups[label]))
+    return dict(published=pin, mean_gpu_hours_per_learner=hours, results=output)
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--through', type=int, choices=(MID, ROUNDS), required=True)
-    cli.add_argument('--relay', action='store_true')
+    group = cli.add_mutually_exclusive_group()
+    group.add_argument('--relay', action='store_true')
+    group.add_argument('--stride', action='store_true')
+    cli.add_argument('--trend', metavar='SHA256')
     args = cli.parse_args()
-    print(json.dumps(report(panels.study(args.relay), args.through), allow_nan=False))
+    field = panels.study(args.relay, stride=args.stride)
+    result = trend(field, args.through, args.trend) if args.trend is not None else report(field, args.through)
+    print(json.dumps(result, allow_nan=False))

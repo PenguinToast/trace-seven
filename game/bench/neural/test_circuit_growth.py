@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from circuit_growth import compare, estimate
 from circuit_rule import LANES, SEEDS
 from scorecard import Deal
-from pooled_growth import pool
+from pooled_growth import periods, pool
 
 
 def games(results):
@@ -16,6 +16,19 @@ def games(results):
 
 
 class Gains(unittest.TestCase):
+    def test_halves_keep_the_joint_midpoint_and_within_opening_covariance(self):
+        # Reversing all the first-half gains makes second minus first exactly -2 times first.
+        first = [[2, 0, -2, 1], [1, 1, 0, 2]]
+        reversal = periods(first, [[0]*4]*2, 2)
+        self.assertEqual(reversal['second'], estimate([[-x for x in g] for g in first], 2))
+        self.assertEqual(reversal['second_minus_first'], estimate([[-2*x for x in g] for g in first], 2))
+        steady = periods(first, [[x*2 for x in g] for g in first], 2)
+        self.assertEqual(steady['first'], steady['second'])
+        self.assertEqual(steady['second_minus_first']['pp'], 0)
+        self.assertIsNone(steady['second_minus_first']['paired95_pp'])
+        with self.assertRaises(ValueError):
+            periods(first, [g[:-1] for g in first], 2)
+
     def test_pooling_two_identical_changes_keeps_the_same_opening_uncertainty(self):
         def group():
             return [dict(job=j, hard=2, start=1, end=3, gains=[0, 1, 0, 1]) for j in SEEDS]

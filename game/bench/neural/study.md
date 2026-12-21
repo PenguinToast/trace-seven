@@ -35154,3 +35154,42 @@ rows and 18,885,449 forced passes. The self-play split was 26,603
 Corp and 20,485 Runner wins. The registration union contained all
 613 prints. That does not establish that every ability fired.
 This snapshot is a prefix of training on A. B is checked separately.
+
+### E942. Does progress against Hard carry over to the other opponents?
+
+Run the linked `pooled_growth.py --through 240 --trend SHA256`
+from the operator with CUDA hidden, the frozen Bun and `-IB`.
+Use the E851 terminal summary from E932. Add `--relay` for E859 or
+`--stride` for E900 with the corresponding completed summary.
+Require the original scorer, all three checkpoints per learner,
+uncapped paired games, identical controls within a grid, distinct
+controls between grids and exact reproduction of the reported growth.
+
+Average the two learners sharing each opening. For transfer average
+Medium, Guarded and Past on that same opening. Subtract the transfer
+change from the Hard change before taking the variance. For the
+change between halves, use final minus twice midpoint plus initial
+on the same games. Use the E873 equal weighting and paired 95%
+intervals across two 144-opening grids. Intervals condition on the
+trained policies. No new games enter these development estimates.
+
+| E851 seat | Opponent | Wins at 0 / 120 / 240 | First half pp | Second half pp [95%] | Change between halves pp [95%] |
+|---|---|---:|---:|---:|---:|
+| Corp | Hard | 265 / 263 / 300 | −.35 | +6.42 [+2.00, +10.85] | +6.77 [−1.25, +14.79] |
+| Corp | Transfer | 1,292 / 1,324 / 1,327 | +1.85 | +.17 [−1.99, +2.34] | −1.68 [−5.57, +2.21] |
+| Runner | Hard | 189 / 198 / 199 | +1.56 | +.17 [−4.53, +4.88] | −1.39 [−9.16, +6.38] |
+| Runner | Transfer | 1,057 / 1,110 / 1,121 | +3.07 | +.64 [−2.00, +3.28] | −2.43 [−7.09, +2.23] |
+
+Each Hard cell has 576 games and transfer has 1,728. Each half adds
+51,840 training games per learner. Over the full 1.430 GPU-hours per
+learner, gains per GPU-hour on Hard and transfer were +4.25 and +1.42
+pp on Corp, +1.21 and +2.59 on Runner. They use training time only.
+
+The second-half Corp gain on Hard exceeded transfer by 6.25 points
+[1.49, 11.01]. Over the full interval this gap was 4.05 [−.95, 9.05].
+For Runner the corresponding gaps were −.46 [−5.70, 4.77] and −1.97
+[−7.47, 3.54]. No change between halves in the table excludes zero.
+The second-half Corp result is exploratory across multiple contrasts.
+Check it on E859 before drawing a conclusion about generalization.
+Keep both seats, independent opponents and separate clocks in any
+decision to scale.
