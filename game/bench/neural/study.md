@@ -35218,3 +35218,75 @@ installing after a draw. All 1,244 default Rust tests passed,
 including three new regressions. Encounter bounce, forced memory
 cleanup inside other effects and direct Corp trash still need
 coverage. E940 predates these changes. No deployed actor changed.
+
+### E943. Move CPU development scoring onto the performance cores
+
+Use `score_clock.py` from the operator game directory for the original
+clock windows. Exclude cold controls from arena timing. Inference per
+neural decision rose from 1.096 ms at the E859 start to 4.456 ms at
+midpoint. Before the E900 overlap the next six arenas averaged
+3.058 ms. The ten overlapping arenas, 2,880 challenger games, averaged
+7.827 ms with 84.77% of elapsed arena time in inference. Four samples
+of four seconds each showed the four efficiency CPUs fully occupied.
+Only 1.14–2.46 of the 16 performance threads were busy. The Python
+and Bun processes had normal priority and all 20 CPUs available.
+These aggregate readings do not identify individual thread residency.
+
+Windows reported that logical CPUs 0–15 cover eight performance cores
+on this i7-12700KF. Use this machine's mask only on this topology.
+Run the linked `placement_trial.py .neural/placement-e943 --mask 0xffff`
+with the original CPU environment, CUDA hidden, `-IB` and pinned Bun.
+This runs Guarded on both E859 grids concurrently. Use
+`.neural/placement-other-e943 --mask 0xffff --others` for Hard,
+Medium and Past in sequence on A. The new processes inherit the
+requested mask. Read the original lane 0 update 240 weights, frozen
+rules and identical evaluation settings. Copy the warm controls into
+a separate private directory. Check time, steps, neural decisions,
+batch counts, control hashes and **all** ordered JSONL bytes.
+`score_clock.py --replicas .neural/placement-e943` rereads Guarded.
+
+| Rival and grid | Decisions | Original arena s | New arena s | Ratio | Identical rows |
+|---|---:|---:|---:|---:|---:|
+| Guarded A | 58,788 | 268.115 | 82.328 | 3.26× | 576 |
+| Guarded B | 55,581 | 264.985 | 80.360 | 3.30× | 576 |
+| Hard A | 62,346 | 715.051 | 128.655 | 5.56× | 432 |
+| Medium A | 53,462 | 235.123 | 91.413 | 2.57× | 576 |
+| Past A | 160,523 | 560.433 | 183.287 | 3.06× | 576 |
+
+The 2,736 identical rows include 1,440 challenger games and 1,296
+controls. Hard against itself needs one control per opening. The
+original measurements were historical. Load and startup timing
+differ, so these ratios cannot isolate the effect of placement.
+No replica supplies a new strength result.
+
+After the Guarded check, restrict the two active CPU controllers,
+four panels and their 24 Bun children to those 16 threads. Verify
+all 30 process masks. No system setting, GPU job, policy, cache
+identity or thread count changed. E859 lane 1 Medium and E900 lane 0
+Medium span the switch. The next E900 lane 1 Guarded runs completed
+in 95.87 and 93.30 seconds, Past in 187.86 and 177.89 seconds.
+Use performance cores for subsequent CPU scoring on this host.
+
+#### E940 and E944. Distinguish broad replay and targeted verification
+
+E940 finished B generation seven, archive
+`aaafb203b60e99cc6c2654d6a7c187afe126a2c481d01a04e3576c38bba3abf1`.
+Together with A generation six the 243 distinct rechecked receipts
+cover 104,976 games, 90,323,992 steps, 47,750,568 policy decisions
+and 42,573,424 forced passes. All matched with no recovery. Each
+device's registration union covers all 613 prints. These are two
+different training prefixes. Count A once.
+
+Build and check E944 separately at commit
+`1d7961dd164c664d13509db5b8d129f144d5949a`.
+The 134 normalized sources hashed to
+`bdac120921811abf0cb9d520b71f531f00d0f4de2b8c9c226d4dcfa5499ec53a`.
+The 4,248,528-byte musl actor SHA-256 was
+`e748e5afe36d34c4476a83631b2b8a3c8fb10ca11acf14d011c0ab86cb5af983`.
+Windows and Ubuntu verified this binary before and after replay.
+All nine E944 traces matched the original TS hashes, including 816
+chance samples. The nine concatenated inputs hashed to
+`8da6b476ae511eaed603be5657ae37215815b9cc23cc5506c4a931617dfd78e1`.
+Keep the four MiB compressed cache and small private qualification
+record. Run E940's broader check in a fresh E944 receipt directory.
+Keep both candidate builds separate from the active worker.
