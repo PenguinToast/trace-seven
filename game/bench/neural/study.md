@@ -36450,3 +36450,96 @@ The two retirements freed 1,079,130,818 bytes together. No active
 run, R2 object or unique evaluation rival was removed.
 
 The 124 focused Python tests passed with no skips.
+
+### E976. Stride terminal training, independent referee and GPU activity
+
+E900 completed all four teacher-free 103,680-game continuations.
+No restarts. The full 414,720 games and 168,649,340 voluntary decisions
+cost 18,829.525 GPU-seconds of training (79,290 games/hour and 8,957
+decisions/s per GPU). A sustained 78,443 and B 80,155 including startup
+and both verifier implementations. This includes independent checks,
+repairs, both PPO passes and saves. Separate CPU development panels
+and the final operator handoff are outside the coordinator clocks.
+Three games needed recovery, one involving a dispute. Count each
+accepted game once. Keep all repairs in the original time windows.
+
+Both complete generation 23 receipts matched the R2 completion
+markers, object sizes and ETags. The local SHA-256 values were
+`a6464a41e773a98f9308a9164c19ad916df91254c93b2cd748e8bb005802d7b5`
+(A, 295,481,246 bytes) and
+`5ff5b2bec0170dfe70d68ccae6e0983d1abaf8158637055293c046ac820f48f9`
+(B, 294,335,960 bytes). Recompute the full report. Its stored SHA-256 is
+`e4462260266a833117b116baf5d502e365edbdbc63c012a12b7076524539eafd`.
+
+| Full matched windows | Ordinary games/h | Direct games/h | Direct wins | Mean GPU activity, ordinary → direct |
+| --- | ---: | ---: | ---: | ---: |
+| A | 76,314 | 82,010 | 13/14 | 55.5% → 60.4% |
+| B | 77,687 | 84,386 | 14/14 | 53.7% → 57.4% |
+| Per GPU, pooled by time | 76,995 | 83,181 | 13/14 | |
+
+Here a win means a faster adjacent pair. Each implementation
+accounted for 193,536 post-warmup games, two ordinary and one direct
+repair. Gain +8.03%, with voluntary decisions/s rising from 8,683
+to 9,410. The interior 145,152 games per arm rose from 77,138 to
+83,035 (+7.64%). Exposure to the same block index overlapped only
+51.1% of the time. Both devices ran a complementary schedule under
+contention. This measures throughput. The same policies alternated
+verifiers, so there is no separately trained policy for each verifier.
+
+Run gate_activity.py --frontier --capacity. Private report SHA-256
+`b504c31f909e5432418ae572225c81290c9c139c3302d8e0cb1bf47d2be39712`.
+Under direct verification, play alone averaged 35.6% / 31.0% active
+(911 / 956 samples) and simultaneous PPO and play averaged 80.2% /
+80.8% (1,044 / 937). Activity is the reported kernel-busy fraction.
+Direct average GPU memory was 13,382 / 13,216 MiB. Across the full
+mixed experiment the host averaged 23.0 CPU cores out of a quota
+of 30.72. At the same CPU cost per game the 200k combined goal needs
+29.31 cores. This leaves little room for extra CPU work.
+
+For the direct windows the E973 schedule replay agreed within .076 s
+on each device. Contrast with the earlier E859 sensitivity.
+
+| Hypothetical change on E900 direct | A games/h | B games/h |
+| --- | ---: | ---: |
+| Free learner | 95,916 | 98,656 |
+| 80% less lower-bound post-gate staging plus .25 s cost | 88,820 | 91,710 |
+| Same staging plus 10% less actor time | 94,040 | 97,512 |
+| Same staging plus 20% less actor time | 99,927 | 103,952 |
+
+The staging change now has enough headroom to test alongside the
+faster verifier. At fixed contention it would still need 21% and
+15% shorter actor times to clear 100k in both full and interior
+windows. These figures are sensitivities. No measured 100k result.
+Direct verification is the candidate baseline for the next throughput
+comparison. Keep the frozen E907 learner comparison unchanged.
+
+### E977. Seal the E907 forecast pilot on the retained dual worker
+
+Recompute the E900 report, reconstruct the two terminal parents and
+preview the entire deal schedule. Then pin the plan and launch hashes
+in forecast_plan.py. Use peer_follow.py forecast --prepare --run for
+the sole claim. The active watchdog, transfer limits, original lease
+and $30 daily project budget apply. The operator rebuilt and checked
+670 files and 136,312,096 input bytes including the fresh deals.
+Read back the package and verify both parent archives, checkpoints
+and AdamW ages against the original terminal evidence.
+
+| Item | SHA-256 |
+| --- | --- |
+| Inputs | `7d8be0624438f2b83a5f2641e2ea59c9018fc03ea28dae6abf34746acdae8d89` |
+| Origins | `11ff3f047275a3f31966325465bfc0a55e0afaaba0096fec8d8704c63fbd63ee` |
+| A0, 523,904 steps | `9aaa79ef1ebece9ec4d97691e05a98b98fcac56b239eaaecc00ed2e05be9f3a3` |
+| B1, 518,102 steps | `9b74ff77128d0d9b58fa88d0f47ef59fd5a39a467575afab769303d285ba0624` |
+
+Both retirement completions matched their previews on both devices.
+The old worker copies contained 1,082,102,063 tape bytes and
+1,036,348,914 input bytes. The latter matched exactly 1,174 files
+and 518,174,457 bytes per device, none missing. The worker reported
+24,131,391,488 bytes free afterward. Keep both authenticated E900
+archives on the operator and in R2. The new pilot compares shared
+against detached forecast gradients within each parent, with the
+assignment reversed across GPUs. Both forecast heads learn the same
+targets. Only the shared arm updates the policy representation
+from this loss. No prediction
+or future label is visible at decision time. This comparison does
+not change the policy's reward, opponent information or timing rights.

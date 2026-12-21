@@ -35,8 +35,8 @@ from warm_plan import parent_file
 TARGET = Path('.neural/cloud-forecast-e907')
 BINARY = Path('.neural/actor-e905/trace7-sim')
 WORKERS = (*source.WORKERS[:2], *cloud_queue.FORECAST_WORKERS, *source.WORKERS[2:])
-PLAN = None
-LAUNCH = None
+PLAN = 'fdaeb029937dfb148e12aade077bf50d11f3d1dbdb11a075e1201a67561046a5'
+LAUNCH = '47f972af47c07e001b6dd36c48073d6e68b4b5cda183437c77ffcc7f7da21352'
 
 
 def paths():
