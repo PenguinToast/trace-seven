@@ -36274,3 +36274,112 @@ games to fall from 18.798 to 15.552 s, another 3.246 s. The provisional
 timings use update markers. Wait for final save clocks and paired
 strength before promotion. No new learner treatment, GPU deployment
 or confirmation games in E961–968.
+
+### E969. Rehearse the next handoff without changing Stride
+
+On the original Windows operator, check the E900, E859, E851 and
+E849 package chain, the 44 forecast worker inputs and the E905
+binary. No new rental. Keep the same watchdog, receipt, $30 daily
+ceiling and independent bandwidth gate. The preflight can check
+eligibility but cannot authorize a launch. Only complete archives
+and a recomputed terminal report can supply the new parent hashes.
+
+### E970. Check whether transfer lasts beyond the midpoint
+
+Run stride_trajectory.py from the operator game directory with
+the training Python, -IB, Bun 1.4.4 and CUDA hidden. Match every
+registration, evaluator and shared control within course, including
+the exact E859 endpoint weights at the E900 start. Pair outcomes
+inside each of 144 registration cells across two grids and three
+independent rivals (Medium, Guarded and Past). Add the two
+within-course changes to avoid counting a redraw as improvement.
+The intervals condition on these learners and openings. The base
+and fast learners started from different parents.
+
+Before reading the endpoint, prefer more unchanged training only
+if all four transfer effects (two seats × two rates) have positive
+one-sided 95% lower bounds, each sign survives dropping either grid
+or any one own or opposing family, and neither seat loses ground
+on aggregate in the second half. Treat Hard only as a separate
+benchmark. This screen allocates new research time. It cannot
+establish which rate caused an improvement.
+
+At midpoint the base and fast Corp transfer changes were −1.16 and
+−1.27 percentage points. Runner was −0.93 and +4.86. Only the last
+had a positive lower bound (+2.13), with +3.70 and +6.02 by grid
+and at least +3.91 after any one family omission. Its two-course
+gain was +6.60 [1.12, 12.07]. Hard results pooled across the four
+learners were 304/576 Corp and 215/576 Runner. No endpoint decision
+at midpoint. Use --endpoint with the verified through-240 SHA-256.
+
+### E971. Locate uniqueness in installed cards, including blank copies
+
+Replay Stride A0 update 0174 deal 382. At step 749 the Corp rezzed
+a second Manegarm Skunkworks in R&D while Light the Fire! blanked
+the earlier rezzed copy in remote 1. Looking up active abilities
+missed the old card. The discarded cards and installed roots first
+differed at step 750, before the rejected action at 777. Consult the
+printed uniqueness flag and physical rezzed cards across servers.
+Resolve removal and its effects and refresh the shifted index before
+deciding whether a blank card receives counters or resolves text.
+Cover the older blank copy, a newly blank copy and same-server
+replacement. The registry has 21 unique assets, 18 upgrades and six
+pieces of ice.
+
+Run repair_replay.py against both recovered E900 deals, including
+B1 update 0135 deal 121. Verify rejected prefixes and full corrected
+tapes independently. Only the corrected games enter learning. Across
+the four archived cases and three focused traces, Windows and Linux
+each matched TS on 2,977 states, 2,970 menus and tensors and 875
+chance samples. Five checks intentionally stop at a prefix. The
+previous E961 binary reproduced the discard difference. Rust fmt,
+Clippy and 1,248 tests passed. Offline Linux build of e00e7c13
+SHA-256 `047c8866abd4ce98706c04a0d8bafdd3ca68792ece7e582ddf426d1829e31d1b`.
+Aggregate replay digest
+`15b3da2ec2e67e806b3082ef1c5489d1992608d1b4c7ad9ce9ae9e3b3020441e`.
+No change to a sealed simulator.
+
+### E972. Run the two full terminal validators concurrently
+
+On a trusted operator with spare memory, opt into terminal_pair.py
+for Relay and Stride only. The second process reopens the signed
+course, checks the same inputs and receipts and runs the original
+validator for the other slot. Bind both ordered outputs, game counts
+and digests. Keep the existing process-local cache. Do not use a
+saved report as evidence for skipping verification.
+
+With the operator Python on CPUs 0–15, one Relay trial of parallel
+then serial validation took 27.438 vs 51.938 s cold and .927 vs
+.953 s warm. Both reproduced the normalized original report
+`df59fd874e7b5e5c4e06b7e92a024a85fea9ddfbf49bbc2f8be641b7125589dc`.
+This measures the operator delay at handoff, outside training.
+
+### E973. Separate the actor and learner limits on accepted games
+
+Use gate_activity.py --capacity --frontier on a completed pair.
+Replay both lanes and their shared resources across 480 updates
+per device. Keep the original save boundaries and exclude any
+staging gain on repairs. On E859, 14 selected blocks per device
+retain 96,768 games per arm (72,576 interior). The schedule model
+reproduced more than 4,600 s within .73 s. Sensitivities hold
+contention fixed. A zero-cost learner is an optimistic limit.
+
+| E859 second arm, games/hour | Device A | Device B |
+| --- | ---: | ---: |
+| Measured | 72,900 | 75,343 |
+| Free learner | 73,416 | 76,429 |
+| 80% cut in lower-bound post-gate staging, .25 s overhead | 72,991 | 75,697 |
+
+Even with that staging change the model needs roughly 43% and 39%
+less actor time to clear 100k on both full and interior windows,
+or 66% and 59% if only the host portion changes.
+
+Separately inspect E900 through generation 21. On 196 and 208
+unrepaired direct updates after warmup the average 432-game actor
+took 18.325 and 17.917 s across 1,311 and 1,285 batches. Receive
+took 7.318 and 7.361 s, packing 1.078 and 1.080, inference 7.067
+and 6.625 (including about 2.2 s of overlapped work), sampling and
+recording 1.439 and 1.436. Approximately 1.39 and 1.35 GB went to
+the devices and 181 and 177 MB came back per update. Receive includes
+waiting for simulation. The 100k target allows 15.552 s between
+accepted 432-game saves.

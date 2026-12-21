@@ -123,7 +123,7 @@ def blocks_for(reader, group, files, device, clock):
     return gate.score_blocks(name, files, clock, evidence)
 
 
-def report(attempt, *, capacity=False):
+def report(attempt, *, capacity=False, frontier=False):
     require(attempt.resolve(strict=True) == attempt, 'Unexpected deployment path')
     reader, group, arms = course(attempt.parent.name)
     raw = regular(attempt/(group+'.verified.json')).read_bytes()
@@ -154,6 +154,10 @@ def report(attempt, *, capacity=False):
         blocks = blocks_for(reader, group, files, device, clock)
         assignments.append([b[arms[1]] for b in blocks])
         result = devices[device['job']] = dict(slot=slot, overall=overall['training'])
+        if frontier:
+            import stage_frontier
+            require(group in ('relay', 'stride'), 'Descriptor timing evidence required')
+            result['frontier'] = stage_frontier.report(clock, files, rows, blocks, arms[1])
         for trim, label in ((False, 'matched'), (True, 'interior')):
             spans = windows(clock, blocks, arms[1], arms, trim)
             result[label] = {name: profile(polls, readings, parts, segments) for name, segments in spans.items()}
@@ -177,5 +181,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('attempt', type=Path)
     parser.add_argument('--capacity', action='store_true')
+    parser.add_argument('--frontier', action='store_true', help='Model the second arm on matched save intervals')
     args = parser.parse_args()
-    print(json.dumps(report(args.attempt.absolute(), capacity=args.capacity), allow_nan=False))
+    print(json.dumps(report(args.attempt.absolute(), capacity=args.capacity, frontier=args.frontier), allow_nan=False))

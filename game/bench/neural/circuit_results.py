@@ -276,7 +276,12 @@ def report(attempt, controller=None):
     prior = _verified.lookup(key, attempt, receipts)
     if prior is not None:
         return prior
-    devices = [_device(attempt, job, receipts[job['name']], i, course, scripts) for i, job in enumerate(jobs)]
+    if key is not None and os.environ.get('TRACE7_VERIFY_PAIR') == '1' and attempt.parent.name in (
+            'cloud-relay-e859', 'cloud-stride-e900'):
+        from terminal_pair import verify
+        devices = verify(attempt, key, jobs, receipts, course, scripts)
+    else:
+        devices = [_device(attempt, job, receipts[job['name']], i, course, scripts) for i, job in enumerate(jobs)]
     games = sum(d['games'] for d in devices)
     require(games == 414720 and len({v for d in devices for k in ('midpoints', 'endpoints')
                                    for v in d[k].values()}) == 8, 'Missing or repeated training stream')

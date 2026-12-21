@@ -1559,6 +1559,14 @@ fixtures cannot provide a live plan or authorize cleanup.
   clock and 64 published updates per GPU for the first contrast.
   Always use the coordinator clocks and both complete receipts for
   the terminal decision.
+* On the trusted Windows operator with memory for two expanded
+  archives, set `TRACE7_VERIFY_PAIR=1` for a script invocation of
+  `peer_follow.py` or `gate_activity.py` to check a terminal E859
+  or E900 pair concurrently. Use a real script file so Windows
+  can spawn the second validator. Omit the variable to run serially.
+  Both paths require the same signed inputs and complete receipts.
+  Time the actor and learner separately with `gate_activity.py
+  STRIDE_ATTEMPT --capacity --frontier` on a complete monitor.
 * After E900 closes, check its two final archives against both
   completion receipts and recompute `stride.verified.json`. Review
   `forecast_plan.py STRIDE_ATTEMPT --preview --deals` against that
