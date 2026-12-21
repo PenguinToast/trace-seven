@@ -170,6 +170,7 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
     } else if (viewer === 'runner' && p.owner === 'corp' && p.zone === 'installed' && p.server && p.marks.runnerSeen) {
       f.seenId = p.id
     }
+    if (f.hostedState && !f.id) f.hostedSide = p.owner
     if (p.owner === viewer && f.suppressed) suppressed.set(p, suppressionMessage(f.suppressed))
     return f
   }

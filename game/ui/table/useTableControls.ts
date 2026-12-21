@@ -8,7 +8,7 @@ import type { StructuredLog } from '../../engine/logMessages.ts'
 import { canBreak } from '../../engine/breakPlan.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { choiceLinks } from './choiceLinks.ts'
-import { activeLockdown } from './lockdown.ts'
+import { activeCurrent, activeLockdown } from './lockdown.ts'
 import { pickDraft } from '../cards/pickDraft.ts'
 import { identityChoice } from './choiceLabels.ts'
 import { board, canKeepAll, cardChoices, cardOffers, discardPrompt, isCardPick, nextActionView, runConfirmation } from './board.ts'
@@ -157,7 +157,8 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const installed = useMemo(() => new Set(v.servers.flatMap(s => [...s.ice, ...s.root])), [v.servers])
   const menu = useMemo(() => board(v, actions, chosen, !!instruction, offers), [v, actions, chosen, !!instruction, offers])
   const lockdown = useMemo(() => activeLockdown(v), [v])
-  const links = useMemo(() => choiceLinks(v, language, lockdown?.face), [v, language, lockdown])
+  const current = useMemo(() => activeCurrent(v), [v.corp.other, v.runner.other])
+  const links = useMemo(() => choiceLinks(v, language, lockdown?.face, current), [v, language, lockdown, current])
   const preview = useActionPreview(menu, drag)
   const picks = useMemo(() => instruction ? undefined : cardChoices(v, actions), [v, actions, instruction])
   const buffer = live && !waiting && !editor && !planning && !snap.rewind
@@ -235,7 +236,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     setHintStatus(undefined)
   }
   const back = () => {
-    if (chosen && !returnZone && menu.targets.size && v[side].hand.includes(chosen)) {
+    if (chosen && !returnZone && (menu.targets.size || menu.rootHosts.size) && v[side].hand.includes(chosen)) {
       returnToHand.current = chosen
     } else if (keyboardMove.current && selected) {
       const s = sides.find((s) => v[s].discard.includes(selected))
@@ -638,7 +639,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
       editor: editor?.position,
       preparedCard, nextAction, planning, turnPasses: live ? view.turnPasses : undefined,
       togglePlan: quoted ? panel.togglePlan : undefined,
-      v, actions, responses, menu, installed, chosen, reading, links, lockdown, quick, stackCopies, groupRig, rigOrder, preview, timeline: motion.timeline, cardBacks,
+      v, actions, responses, menu, installed, chosen, reading, links, lockdown, current, quick, stackCopies, groupRig, rigOrder, preview, timeline: motion.timeline, cardBacks,
       discard, selection, handChoice, decisionId, repeatOffer, disabled: pendingRequest(!!(busy || waiting || snap.rewind)), drag, breaks, fullGrip,
       guide, taught, guidedPile: zone ? undefined : guidedPile, control, runKey, siteRow,
       choosingArchives: zone?.discard === 'corp' && menu.piles.corp.size > 0,

@@ -1,6 +1,7 @@
 import { useCardArt } from '../cards/artwork.ts'
 import { useLayoutEffect, useRef } from 'react'
 import type { View } from '../../types.ts'
+import { runIce } from '../../decisionLabels.ts'
 import { boardEvents, eventRewind } from '../../engine/eventWindow.ts'
 import { playBreakSound } from '../audio.ts'
 import { groupBreaks } from './breakFeedback.ts'
@@ -57,10 +58,11 @@ export function useIceMotion(view: View, timeline: string) {
       stopSignal.current?.()
     }
     if (changed) animateIceFaces(p, view, rez, cardArt)
-    if (ice && after.has(ice) && !hits.length) {
-      if (!before.has(ice)) lightSubs(ice, 128, rez)
+    if (ice && !hits.length) {
+      if (after.has(ice) && !before.has(ice)) lightSubs(ice, 128, rez)
       else if (view.run?.phase === 'encounter-ice' &&
-          (ice !== p.run?.ice || p.run?.phase !== 'encounter-ice')) lightSubs(ice, 0, signal)
+          (ice !== p.run?.ice || p.run?.phase !== 'encounter-ice') &&
+          (after.has(ice) || runIce(view)?.rezzed)) lightSubs(ice, 0, signal)
     }
     // The decision panel can resize and scroll the mat when a selection
     // clears. Measure the endpoints after those layout effects run.

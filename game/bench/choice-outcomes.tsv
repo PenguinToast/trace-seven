@@ -1156,7 +1156,7 @@ jeitinho/score-as-agenda	yes	tests/engine/achievements.test.ts	Hat trick needs t
 jemison_astronautics_sacrifice_audacity_success/place-advancement	#target	tests/engine/redCorp.test.ts	Quarantine forfeits an agenda, Jemison advances one target, then the Corp rezzes discounted ice	other target
 jinja_city_grid/install	no	tests/engine/auditUpgradeChoices.test.ts	Declining an install keeps HQ hidden and does not move the upgrade	yes
 jinja_city_grid/install	yes	tests/engine/historicalKitara.test.ts	419 and Asa Group both see the first installation. Jinja can install drawn ice protecting its server	no
-jinteki_biotech_life_imagined/greenhouse-target	#target	tests/engine/historicalAgendas.test.ts	Biotech privately chooses one of three sites after redraw and reveals it only on activation	omit effect
+jinteki_biotech_life_imagined/greenhouse-target	#target	tests/engine/rebootCorpSpecial.test.ts	The Reboot Greenhouse stays private until flipped and places five counters on the selected copy after recovery	other target
 jinteki_biotech_life_imagined/secret-facility	#0	tests/engine/historicalAgendas.test.ts	Biotech privately chooses one of three sites after redraw and reveals it only on activation	#1
 jinteki_biotech_life_imagined/secret-facility	#1	tests/engine/historicalAgendas.test.ts	Biotech privately chooses one of three sites after redraw and reveals it only on activation	#0
 jinteki_biotech_life_imagined/secret-facility	#2	tests/engine/historicalAgendas.test.ts	Biotech privately chooses one of three sites after redraw and reveals it only on activation	#0

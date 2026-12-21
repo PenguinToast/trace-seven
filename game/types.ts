@@ -73,6 +73,8 @@ export type Face = {
   scoreEffect?: boolean
   counters?: Record<string, number>
   hosted?: Face[]
+  /** Visible sleeve of a hidden attachment, independent of its host. */
+  hostedSide?: Side
   hostedState?: 'installed' | 'held'
   suppressesHost?: true
   /** Public source of the loss of all abilities, even on an unrevealed target. */

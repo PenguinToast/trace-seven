@@ -38,10 +38,14 @@ function receipts(layer: HTMLElement, row: HTMLElement, steps: ClickChange[], cu
   return badges.map((badge, i) => {
     if (!badge) return
     const { width, height } = sizes[i]!
-    const card = steps[i].amount < 0 && cues[i]?.point
-    const x = card ? card.x : beside ? arena.left + 6 + width / 2 : midX(pip)
-    const y = card ? card.y + 22 : beside ? midY(pip) : arena.top + height / 2 + 4
-    const right = card ? innerWidth : arena.right
+    const cue = cues[i]
+    const card = steps[i].amount < 0 && cue?.point
+    // Keep the trail to the portrait. Settle the cost on the spent clocks
+    // below it, clear of the new face's reminder and the ability button.
+    const identity = card && cue?.el.matches('.ident')
+    const x = identity ? midX(pip) : card ? card.x : beside ? arena.left + 6 + width / 2 : midX(pip)
+    const y = identity ? midY(pip) : card ? card.y + 22 : beside ? midY(pip) : arena.top + height / 2 + 4
+    const right = identity ? seat.right : card ? innerWidth : arena.right
     const left = Math.max(4, Math.min(right - width - 4, x - width / 2))
     const edge = !card && hit && left < hit.right + 4 && left + width > hit.left - 4 ? hit.bottom + 5 : 4
     const top = Math.max(4, Math.min(innerHeight - height - 4, Math.max(edge, y - height / 2)))

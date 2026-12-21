@@ -188,7 +188,7 @@ function motionOnly(record: MutationRecord) {
     .every(node => node instanceof Element && node.hasAttribute('data-motion-layer'))
 }
 
-export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chosen, lockdown }: BoardControls) {
+export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chosen, lockdown, current: activeCurrent }: BoardControls) {
   const last = useRef<Mat | undefined>(undefined)
   useLayoutEffect(() => {
     const row = siteRow.current!
@@ -253,9 +253,9 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
       const mobile = !pinned && !row.closest('[data-lesson], .replay, [data-viewing]') && getComputedStyle(arena).overflowY === 'auto'
       const bottom = mobile ? matBottom(arena) : arena.scrollHeight - arena.clientHeight
       if (mobile) clampPan(arena, bottom)
-      // If the whole mat fit before a lockdown, keep the Runner's
+      // If the whole mat fit before a lasting play, keep the Runner's
       // server names in view when the dock takes space above them.
-      const keepServers = lockdown && !corp && previous?.scrollTop === 0
+      const keepServers = (lockdown || activeCurrent) && !corp && previous?.scrollTop === 0
       // Hand offsets round to whole pixels. Chasing that last pixel
       // dispatches a scroll that can cancel a flight on a stationary mat.
       if (mobile && previous && !keepServers && previous.scrollTop >= previous.bottom - 2 && !chosen && !v.run &&

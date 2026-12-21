@@ -1,7 +1,7 @@
 import { cardAbilities } from '../../engine/actions.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { priorityStep } from '../../decisionLabels.ts'
+import { priorityStep, runIce } from '../../decisionLabels.ts'
 import { registry } from '../../registry.ts'
 import { EncounterRow } from '../../engine/encounterSubs.ts'
 import { InvalidBreak } from '../../engine/errors.ts'
@@ -601,6 +601,35 @@ test('Archangel springs from R&D and resumes its trace inside the interrupted ac
     assert.equal(result?.action?.uid, encounter)
   }
   assert.ok(g.runner.hand.some(p => p.id === 'corroder'))
+  assert.ok(!g.run)
+})
+
+test('a hosted bioroid exposes its live subroutines after rez and warns before they fire', () => {
+  let g = fixture(true)
+  g.active = 'runner'
+  start(g)
+  const host = live(g, 'awakening_center', 'rd')
+  const ice = install(g, 'viktor_1_0', 'host/' + host.uid)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  assert.equal(runIce(g.project('runner'), ice.uid), undefined)
+  step(g, 'select', ice)
+  const v = g.project('runner')
+  assert.equal(priorityStep(v)?.label, 'Let 2 subroutines fire')
+  const offer = v.actions.find(a => a.breakQuote)!
+  const plan = { breakPlan: { ice: ice.uid, subs: [0] } }
+  const move = playedMove(v, offer.key, plan)
+  assert.ok(move.kind === 'break')
+  assert.deepEqual(move.ice, { id: ice.id, uid: ice.uid })
+  g.apply('runner', offer.key, plan)
+  g = reopen(g)
+  for (const viewer of ['runner', 'corp', 'spectator'] as const) {
+    const after = g.project(viewer)
+    assert.equal(after.runner.clicks, v.runner.clicks - 1)
+    assert.deepEqual(runIce(after)?.subs?.map(s => s.broken), [true, false])
+  }
+  assert.equal(priorityStep(g.project('runner'))?.fires, true)
+  step(g, 'continue')
+  assert.equal(g.runner.core, 0)
   assert.ok(!g.run)
 })
 

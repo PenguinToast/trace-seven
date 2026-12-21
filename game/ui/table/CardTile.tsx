@@ -59,7 +59,9 @@ export const CardTile = memo(function CardTile({ display, events, peekMouse, bad
       data-rig-stack={stack}
       data-rig-host={quote?.uid}
       data-program-drop={!quote && !!programDrop || undefined}
-      data-drop={rigDrop}
+      data-root-host={display.rootHost}
+      data-drop={rigDrop ?? display.rootDrop}
+      data-drop-label={display.rootDrop ? actionHint : undefined}
       data-alternatives={intent?.alternatives || undefined}
       style={
         hand

@@ -117,7 +117,7 @@ export function Players({ controls, match, covered, hitRevision, hitType }: Prop
   const scores = useScoreSpace(controls)
   const [expanded, expand] = useState(false)
   const toggle = useCallback(() => expand(show => !show), [])
-  const resources = useShallowStable({ v, open, inspect: controls.inspect, editor: controls.editor, lockdown: controls.lockdown })
+  const resources = useShallowStable({ v, open, inspect: controls.inspect, editor: controls.editor, lockdown: controls.lockdown, current: controls.current })
   const piles = useSeatPiles(resources, scores.piles)
   const memory = useShallowStable({ open, armed: v.reviewPrograms, always: alwaysReviewPrograms(v) })
   const side = v.side
@@ -137,7 +137,7 @@ export function Players({ controls, match, covered, hitRevision, hitType }: Prop
       <section className={'pilot ' + s + (active ? ' active' : '')}>
         {runner && hitRevision !== undefined && <i className="hitPulse" data-damage={hitType} key={hitRevision} aria-hidden="true" />}
         {intro ? <div className="introSeat">{t(s === 'corp' ? 'Corp' : 'Runner')} · {player ? t('You') : t('Opponent')}</div> : <div className="seatHead">
-          <Masthead side={s} identity={p.identity} match={match} prepared={controls.preparedCard === p.identity.uid}
+          <Masthead side={s} timeline={controls.timeline} identity={p.identity} match={match} prepared={controls.preparedCard === p.identity.uid}
             choice={controls.links.groups.get(p.identity.uid)?.note} hasActionRow={showAbility || !!passiveRow}
             active={active} ready={ready} expanded={expanded} toggle={toggle} select={select} />
           {showAbility && <IdentityAbility controls={controls} player={p} />}

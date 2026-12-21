@@ -200,6 +200,24 @@ test('Rezzing a second Nico keeps its prior face private and its loaded credits 
   assert.ok(!later.some(c => c.rootPower || c.label?.includes(nico.card.title)))
 })
 
+test('A hosted rez turns only the selected copy and starts with what that seat could see', () => {
+  const g = fixture()
+  const host = live(g, 'full_immersion_recstudio')
+  const site = 'host/' + host.uid
+  install(g, 'hostile_takeover', site)
+  const empty = g.frame()
+  const pad = install(g, 'pad_campaign', site)
+  const hidden = g.frame()
+  activate(g, pad)
+  const shown = g.frame()
+  for (const side of ['corp', 'runner'] as const) {
+    const turns = boardChanges(hidden[side], shown[side]).filter(c => c.turnFrom)
+    assert.deepEqual(turns.map(c => [c.uid, c.side, c.turnFrom?.uid, c.turnFrom?.id]),
+      [[host.uid, 'corp', pad.uid, side === 'corp' ? pad.id : undefined]])
+    assert.ok(!boardChanges(empty[side], shown[side]).some(c => c.turnFrom))
+  }
+})
+
 test('Leech weakens the ice once, while a pump and the end of the encounter keep their own feedback', () => {
   const g = fixture(true)
   g.active = 'runner'

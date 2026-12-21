@@ -6,7 +6,8 @@ import type { Action, BreakQuote, CounterCost, Face, View } from '../../types.ts
 import { text } from '../symbols.ts'
 import { abilityMessage, corpShortcut, isMovementDecision, isCardPick } from './board.ts'
 import { isTrashPick, pickVerbMessage, priorityCardLabel } from './choiceLabels.ts'
-import { installIntent, optionalProgramReview, optionalServerReview, pickIntent } from './installIntent.ts'
+import { hostInstall, installIntent, optionalProgramReview, optionalServerReview, pickIntent } from './installIntent.ts'
+import { installHostUid } from '../../engine/installLocation.ts'
 import { breakPrice, cardActionMessage, fullBreakPrice, priceLabel } from './presentation.ts'
 
 type Context = {
@@ -58,7 +59,8 @@ function menuIntent(plays: readonly Action[], scored?: boolean, priority?: View)
       default: return { verb: msg('Review'), message }
     }
   })
-  if (choices.length < plays.length) choices.unshift({ verb: msg('Install'), message: msg('Choose a server to install') })
+  if (choices.length < plays.length) choices.unshift({ verb: msg('Install'),
+    message: plays.some(a => installHostUid(a.server)) ? msg('Choose a highlighted server or host') : msg('Choose a server to install') })
   choices.sort((a, b) => (a.rank ?? 2) - (b.rank ?? 2))
   const count = choices.length
   const distinct = count === 1 || (count === 2 && !scored && english(choices[0].verb) !== english(choices[1].verb))
@@ -89,6 +91,9 @@ export function quickAbility(v: View, a: Action, target: 'card' | 'ability' = 'c
 export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Context): Intent | undefined {
   const { quick, taught, destination, picked, sources, scored } = ctx
   if (destination) {
+    const host = hostInstall(v, destination)
+    if (host) return { action: destination, badge: host.label, badgeMessage: host.labelMessage,
+      note: host.hint, noteMessage: host.hintMessage }
     const install = installIntent(v, destination)
     return { action: destination, dialog: install?.dialog, ...(install ? { note: install.hint, noteMessage: install.hintMessage } : describe(actionMessage(destination))) }
   }

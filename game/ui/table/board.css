@@ -596,29 +596,31 @@ button[data-aimed] {
 }
 /* Slide, rez and derez each own the incoming ice surface. */
 .arena .icebank :is(.cardart, .cardback),
-.icebank .iceReverse {
+.arena .face > .faceReverse {
   animation: none;
 }
 /* Leave the button in place but move its lighting onto the turning art. */
-.arena .icebank .face:has(.iceReverse) {
+.arena .icebank .face:has(.faceReverse) {
   background: none;
   --card-shade: none;
   box-shadow: none;
   transition: none;
 }
-.icebank .face:has(.iceReverse):not(:focus-visible) {
+.icebank .face:has(.faceReverse):not(:focus-visible) {
   outline-color: transparent !important;
 }
-.icebank .face:has(.iceReverse) > .cardart {
+.icebank .face:has(.faceReverse) > .cardart {
   box-shadow: 0 0 0 2px #ffbf8b88, 0 0 13px #ff984038;
 }
-.iceReverse,
+.faceReverse,
 .iceHalo {
   position: absolute;
   inset: 0;
   pointer-events: none;
   opacity: 0;
 }
+/* Only the temporary back. Keep its layer through the edge-on handoff. */
+.faceReverse { will-change: transform; }
 .iceHalo {
   border-radius: inherit;
   box-shadow: 0 0 0 2px currentColor, 0 0 17px currentColor;
@@ -647,7 +649,7 @@ button[data-aimed] {
     gap: 4px;
   }
   .sites:where([data-iced]) {
-    --card-height: clamp(var(--min-ice, 80px), calc((100cqh - 72px - 2 * var(--tab-reach) - var(--choice-space, 0px)) / var(--depth)), var(--slot));
+    --card-height: clamp(var(--min-ice, 80px), calc((100cqh - 72px - var(--host-space, 0px) - 2 * var(--tab-reach) - var(--choice-space, 0px)) / var(--depth)), var(--slot));
   }
   .sites .site {
     --h: var(--card-height);

@@ -72,8 +72,15 @@ div.splitGroup { background: #091923; }
   width: 14px;
   height: 14px;
   color: var(--c);
+  /* Keep the transform context when the arrow reverses on landing. */
+  scale: 1;
 }
 .splitGroup[data-group=B] .splitTile > svg { order: -1; transform: rotate(180deg); }
+.splitGroup > [data-travelling] .splitTile {
+  border-color: var(--c);
+  box-shadow: 0 4px 12px #0009;
+}
+.splitGroup > [data-travelling] .splitTile > svg { scale: -1 1; }
 .table .task .splitConfirm > button { min-height: 44px; width: 100%; }
 .table .task button.splitGroup {
   align-items: stretch;

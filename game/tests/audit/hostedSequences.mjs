@@ -106,8 +106,11 @@ async function duplicates(width) {
     await runner.pick(a => a.kind === 'run' && a.server === 'hq')
     for (const seat of [runner, corp]) {
       await seat.press(tab(ice))
-      assert.match(await tray(seat).innerText(), /Botulus #1/)
-      assert.match(await tray(seat).innerText(), /Botulus #2/)
+      for (const [card, label] of [[one, '#1'], [two, '#2']]) {
+        const row = tray(seat).locator(face(card))
+        assert.match(await row.innerText(), /Botulus/)
+        assert.equal(await row.locator('.abilityCopy').innerText(), label)
+      }
       assert.equal(await tray(seat).locator('.hostAction').count(), seat === runner ? 2 : 0)
     }
     await close(corp)
@@ -118,7 +121,7 @@ async function duplicates(width) {
     await runner.press(tab(ice))
     // With only one copy left, the card itself offers the full break.
     const remaining = tray(runner).locator(face(one))
-    assert.match(await remaining.innerText(), /Botulus #1/)
+    assert.equal(await remaining.locator('.abilityCopy').innerText(), '#1')
     assert.match(await remaining.innerText(), /Break all/i)
     assert.equal(await tray(runner).locator(face(two) + ' [data-stat="virus"]').innerText(), '0')
     await runner.click(remaining)

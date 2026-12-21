@@ -1,4 +1,5 @@
 import { titleMessage } from '../cards/names.ts'
+import { installHostUid } from '../../engine/installLocation.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { ChoiceBadge } from './ChoiceBadge.tsx'
 import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
@@ -57,6 +58,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
   const reviewPlay = (!!destination || !!inspectIce) && plays.some(a => menu.cards.has(a))
   const readIce = !!inspectIce && !plays.length
   const dest = reviewPlay ? undefined : destination
+  const rootHost = installHostUid(dest?.action.server)
   const picked = (chosen ?? controls.reading)?.uid === f.uid && !zone
   const inHand = i !== undefined || (!!zone && our.hand.includes(f))
   const scored = scoreRow || (!!zone && (v.corp.scored.includes(f) || v.runner.scored.includes(f)))
@@ -86,6 +88,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
   const dragHint = canDrag && (runDrag ? 'Drag to a server to run'
     : host?.iceHosts ? 'Drag onto ice to install'
     : host?.rigHosts ? 'Drag onto a host to install'
+    : plays.some(a => installHostUid(a.server)) ? 'Drag to a highlighted server or host'
     : !drop ? 'Drag to a highlighted server'
     : v.side === 'corp' ? 'Drag to the server row' : 'Drag to your rig')
   const angle = i === undefined ? 0 : handAngle(i, our.hand.length)
@@ -191,7 +194,8 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
     committed: !!v.pickProgress?.picked.includes(f.uid),
     unrezzed: !f.rezzed && card?.type !== 'agenda' && (f.facedown || !canRez) && controls.installed.has(f),
     group: group?.key, inZone,
-    quote, rigDrop: quote && rigDrop?.key, programDrop: programDrop?.key,
+    quote, rigDrop: quote && rigDrop?.key, programDrop: programDrop?.key, rootHost,
+    rootDrop: rootHost && controls.drag && controls.drag === direct?.card ? direct.key : undefined,
     runHint: dest?.runHint, description: dest?.description,
     pay: pay && { amount: pay.amount, full: pay.full },
     intent: intent && { badgeMessage: intent.badgeMessage, noteMessage: intent.noteMessage, alternatives: intent.alternatives,
@@ -208,7 +212,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
       'data-opened-window': v.pause?.key && plays.some(a => a.key === v.pause!.key) || undefined,
       'data-draggable': canDrag || undefined,
       className: 'face ' +
-        (pay || plays.length && !dest ? 'available ' : '') +
+        (pay || rootHost || plays.length && !dest ? 'available ' : '') +
         (f.uid === v.run?.ice && (v.run.phase === 'approach-ice' || v.run.phase === 'encounter-ice') ? 'encounter ' : '') +
         (picked ? 'lit' : ''),
     },

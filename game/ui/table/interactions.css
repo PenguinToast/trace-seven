@@ -240,7 +240,7 @@ button.bare.timingHelp {
   padding-inline: clamp(1px, var(--exposed) * .07 - 2px, 5px);
   letter-spacing: -.01em;
 }
-html:not(:lang(en)) :is(.hand, .icebank) .cardChip.activation {
+html:not(:lang(en)) :is(.hand, .icebank, [data-root-host]) .cardChip.activation {
   overflow-wrap: anywhere;
   hyphens: auto;
 }

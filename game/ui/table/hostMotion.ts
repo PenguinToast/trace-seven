@@ -1,9 +1,8 @@
 import { type Artwork } from '../cards/artwork.ts'
 import type { Face, Side } from '../../types.ts'
-import { cards } from '../../catalog.ts'
 import { cardFlight } from './cardFlight.ts'
-import type { hostChanges } from './hosted.ts'
-import { midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
+import { hostedOwner, type hostChanges } from './hosted.ts'
+import { boardFlash, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
 import { appendEffect, prepareFlight, trackFlight } from './motionLifecycle.ts'
 import { smallCard } from './cardPose.ts'
 import { type HandSlot } from './handOrigins.ts'
@@ -30,11 +29,11 @@ export function hostArrivals(moves: ReturnType<typeof hostChanges>, cardArt: Art
       tabs.set(move.root.uid, move)
   }
   const stops: (() => void)[] = []
-  for (const { root, face } of tabs.values()) {
+  for (const { root, face, parent } of tabs.values()) {
     const tab = document.querySelector<HTMLElement>('.arena .face[data-uid="' + CSS.escape(root.uid) + '"] ~ .hostTab')
     if (!tab) continue
     const { box, slot } = from(face.uid)
-    const side = face.id ? cards[face.id].side : 'runner'
+    const side = hostedOwner(face, parent)
     const stop = prepareFlight(tab, () => dock(tab, face, side, cardArt, box, slot), undefined, slot && holdHand([slot]))
     if (stop) stops.push(stop)
   }
@@ -68,12 +67,25 @@ function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, origin
   const x = midX(end), y = midY(end)
   const width = tuck ? end.width : Math.min(106, end.width * 2.4)
   const height = width / .715
-  const tile = installPrint(batch, destination, width, height, slot)
   const pose = (a: number, b: number, scale = 1, degrees = 0) =>
     `translate(${a}px, ${b}px) translate(-50%, -50%) rotate(${degrees}deg) scale(${scale})`
   // A concealed hand slot can change handles. Only fly in from a
   // known source, otherwise reveal the seat-visible tile locally.
   const start = slot?.box ?? (origin && visibleBox(table, origin))
+  const glow = (delay: number) => moves.push(boardFlash(tab, {
+    style: 'ring', color: side === 'corp' ? 'var(--ember)' : 'var(--mint)', ms: 200, delay, peak: .26,
+  }))
+  if (tuck && !start) {
+    // The new handle of a concealed card can't identify its source.
+    // Raise only the artwork from behind the host. Keep the hit area still.
+    const art = tab.querySelector('.hostArt:not(.hostRear)')!
+    animate(tab, [{ opacity: 0 }, { opacity: 1 }], 115)
+    animate(art, [{ transform: 'translateY(72%)' }, { transform: 'translateY(-2px)', offset: .78 },
+      { transform: 'none' }], 230)
+    glow(130)
+    return trackFlight(moves, () => {}, [tab], { input: 'finish' })
+  }
+  const tile = installPrint(batch, destination, width, height, slot)
   const scale = slot ? slot.width / width : start ? Math.min(2.2, start.width / width) : .8
   const takeoff = start ? { transform: pose(midX(start), midY(start), scale, slot?.angle ?? 5), opacity: 1 }
     : { transform: pose(x, y - 16, .8), opacity: 0 }
@@ -83,16 +95,16 @@ function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, origin
     const host = tab.previousElementSibling!
     const sign = start && midX(start) < x ? -1 : 1
     animate(host, [{}, { translate: -5 * sign + 'px 6px', rotate: -3 * sign + 'deg', offset: .46 },
-      { translate: '0 2px', rotate: sign + 'deg', offset: .81 }, {}], 530, 0, 'ease-in-out')
+      { translate: '0 2px', rotate: sign + 'deg', offset: .81 }, {}], 402, 0, 'ease-in-out')
     animate(tile, [
       takeoff,
-      { transform: pose(x + sign * width * .6, y + height * .25, 1.07, 10 * sign), opacity: 1, offset: .4 },
+      { transform: pose(x + sign * width * .56, y, 1, 10 * sign), opacity: 1, offset: .4 },
       { transform: pose(x + 7 * sign, y - 3, 1.02, -3 * sign), opacity: 1, offset: .65 },
       { transform: pose(x, end.top + height / 2), opacity: 1 },
-    ], 535, 0, 'cubic-bezier(.35,.08,.24,1)')
+    ], 402, 0, 'cubic-bezier(.35,.08,.24,1)')
     animate(tile, [{ clipPath: 'inset(0 0 0% 0)' },
-      { clipPath: 'inset(0 0 ' + 100 * (1 - end.height / height) + '% 0)' }], 248, 287, 'ease-in-out')
-    animate(tab, [{ opacity: 0 }, { opacity: 1 }], 55, 480)
+      { clipPath: 'inset(0 0 ' + 100 * (1 - end.height / height) + '% 0)' }], 262, 140, 'ease-in-out')
+    animate(tab, [{ opacity: 0 }, { opacity: 1 }], 55, 347)
   } else {
     if (start) {
       const svg = document.createElementNS(svgNS, 'svg')
@@ -109,8 +121,7 @@ function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, origin
     const label = tab.querySelector('.hostName')
     if (label) animate(label, [{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0)' }], 138, 453)
   }
-  animate(tab, [{}, { boxShadow: '0 0 0 2px white, 0 0 17px #73f5d7', offset: .26 }, {}],
-    232, tuck ? 482 : 387)
+  glow(tuck ? 350 : 387)
   appendEffect(table, layer)
   return trackFlight(moves, () => layer.remove(), [tab], { input: 'finish' })
 }

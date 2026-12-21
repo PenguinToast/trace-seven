@@ -1,4 +1,4 @@
-import type { LogPage } from '../../protocol.ts'
+import { rival, type LogPage } from '../../protocol.ts'
 import type { StructuredLog } from '../../engine/logMessages.ts'
 import { applyBoard, type Board } from '../../engine/playbackDelta.ts'
 import { restoreView } from '../../engine/recordedMessages.ts'
@@ -49,6 +49,12 @@ function opponentPreview(previous: View, view: View, batch: ChangeStep, lines: S
     const clipped = (view.logCount ?? 0) - (previous.logCount ?? 0) > lines.length
     return clipped || lines.some(l => l.turn === undefined && l.side !== view.side) ? [] : undefined
   }
+  // On compact boards the recap sits over the seats. Leave an opponent's
+  // new identity face readable, including with motion disabled. The dot and
+  // full transcript still report the move.
+  const opponent = rival(view.side)
+  const before = previous[opponent].identity, after = view[opponent].identity
+  if (before.uid === after.uid && (before.id !== after.id || (before.face ?? 0) !== (after.face ?? 0))) return []
   const captions = breakCaptions(batch.breaks ?? [])
   const priced = clickCaptions([batch])
   const preview = lines.flatMap((line, i) => {

@@ -16,7 +16,7 @@ import { landCards, pulseDiscard } from './playLanding.ts'
 import type { PublicPileBatch } from './publicPileBatches.ts'
 import { isAward } from './agendaFeedback.ts'
 import { relayArrival, relayBox } from './runUplink.ts'
-import { dockLockdown } from './lockdownMotion.ts'
+import { dockActivePlay } from './activePlayMotion.ts'
 import { drawAccent, type PlayAccent } from './playAccent.ts'
 import { playDesign } from './playDesigns.ts'
 import { diveTiming } from './undertow.ts'
@@ -197,7 +197,7 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
   const rise = (relayArrival + 80) * .55
   const holdTime = relay ? relayArrival + 80 + pause : cardReveal.release
   if (pause) tile.dataset.relay = String(pause)
-  const docked = !relay && play.side === 'corp' && dockLockdown(tile, card, title, moves, holdTime)
+  const docked = !relay && (play.side === 'corp' || cards[play.id].subtypes.includes('current')) && dockActivePlay(tile, card, title, moves, holdTime)
   if (lifted) {
     liftHand(flight, lifted, 0).append(tile)
     table.append(layer)

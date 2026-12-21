@@ -24,7 +24,7 @@ function declaration(m?: Message) {
 
 // Locate a physical card in this seat's projection. Store neither the printed
 // name of hidden ice nor its position at the moment the choice was made.
-export function choiceLinks(v: View, language: Language, docked?: Face) {
+export function choiceLinks(v: View, language: Language, ...docked: (Face | undefined)[]) {
   const { title, t, translate, text } = language
   const groups = new Map<string, LinkGroup>()
   const separate: string[] = []
@@ -42,7 +42,7 @@ export function choiceLinks(v: View, language: Language, docked?: Face) {
       add(child, translate(msg('Hosted on {0}', face.id ? titleMessage(face) : msg(hidden))))
     }
   }
-  if (docked) add(docked)
+  for (const face of docked) if (face) add(face)
   const copies = rigCopies(v.rig)
   for (const f of v.rig) {
     const copy = copies.get(f.uid)

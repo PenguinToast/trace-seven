@@ -57,7 +57,10 @@ export function EffectSplit({ menu, board }: {
       moves.push(tile.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'translate(0)' }],
         { duration: 210, easing: 'cubic-bezier(.22,.66,.24,1)' }))
     }
-    return trackFlight(moves, () => {}, [panel])
+    // The target already offers the return trip. Keep its painted
+    // arrow pointing forward until landing or interrupted input.
+    button?.setAttribute('data-travelling', '')
+    return trackFlight(moves, () => button?.removeAttribute('data-travelling'), [panel])
   }, [first])
   return <div className="effectSplit" data-count={menu.effects.length} ref={root}>
     {!menu.groups && <div className="splitHelp" id={id} role="status" data-empty={!choice || undefined}>

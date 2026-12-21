@@ -6,6 +6,27 @@ import { basicOffers } from '../../ui/table/basicOffers.ts'
 import { fixture, add, agenda, install, start, step, live, scored } from '../rulings/corpRulingsHelpers.ts'
 import { recommend } from '../../ai.ts'
 
+test('placing a Corp card offers the exact host separately from replacing that host', () => {
+  const g = fixture()
+  const first = live(g, 'full_immersion_recstudio')
+  const second = live(g, 'full_immersion_recstudio')
+  const child = add(g, 'pad_campaign')
+  start(g)
+  const v = g.project('corp')
+  const chosen = v.corp.hand.find(f => f.uid === child.uid)!
+  const menu = board(v, v.actions, chosen)
+  assert.deepEqual(menu.targets.get(first.server!)?.serverInstall?.required, [first.uid])
+  assert.deepEqual(menu.targets.get(second.server!)?.serverInstall?.required, [second.uid])
+  const host = menu.rootHosts.get(second.uid)!
+  assert.notEqual(host, menu.rootHosts.get(first.uid))
+  assert.ok(menu.primary.includes(host))
+  assert.equal(board(v, v.actions).rootHosts.size, 0)
+  g.apply('corp', host.key)
+  assert.equal(child.host, second)
+  assert.equal(first.zone, 'installed')
+  assert.ok(!JSON.stringify(g.project('runner').servers).includes(child.id))
+})
+
 test('A tag stays visible until removed, even when the Runner cannot afford to clear it', () => {
   const g = fixture()
   g.active = 'runner'

@@ -15,6 +15,8 @@ type Reminder = {
 const cue = (short: string, wide = short, action?: Pick<Reminder, 'owner' | 'ownerShort' | 'passiveRow'>): Reminder =>
   ({ short, wide, ...action })
 
+const facility = (effect: string) => cue(effect, effect, { passiveRow: 'Flipped' })
+
 const campus = (server: string) => cue(
   `Recover on ${server}`,
   `Flip on ${server} to recover a card`,
@@ -55,7 +57,7 @@ const reminders: Record<string, Reminder[]> = {
   sync_everything_everywhere: ['Remove tag +1₡','Trash resource up to −2₡'].map(s => cue(s, s, { owner: s, ownerShort: s })),
   jinteki_biotech_life_imagined: [
     cue('Flip identity', 'Flip identity', { owner: 'Once per game', ownerShort: 'Once per game' }),
-    cue('2 net damage'), cue('Shuffle Archives into R&D'), cue('Advancement counters'),
+    facility('2 net damage'), facility('Shuffle Archives into R&D'), facility('+4 advancement counters'),
   ],
   haas_bioroid_engineering_the_future: [cue('First install +1₡')],
   jinteki_personal_evolution: [cue('Score or steal → 1 net')],
@@ -347,7 +349,7 @@ const reminders: Record<string, Reminder[]> = {
 }
 
 reminders.reboot_jinteki_biotech_life_imagined = [
-  ...reminders.jinteki_biotech_life_imagined.slice(0, 3), cue('5 advancement counters'),
+  ...reminders.jinteki_biotech_life_imagined.slice(0, 3), facility('+5 advancement counters'),
 ]
 
 export function identityReminder({ id, face = 0 }: Pick<Face, 'id' | 'face'>): Reminder | undefined {

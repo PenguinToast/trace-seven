@@ -165,7 +165,7 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
         next.above === prev.above && next.slots === prev.slots && next.extra === prev.extra && next.hqClearance === prev.hqClearance &&
         next.grid === prev.grid && next.tuckLog === prev.tuckLog ? prev : next)
     }, arena, ...rows, ...arena.querySelectorAll('.sites, .rigGroups, .rig > small'), ...replay, ...(gap ? [gap] : []))
-  }, [table, count, open, privateHQ, mode, hosted, !!v.rig.length, !!discard, !!lockdown, !!reading, controls.timeline, v.phase === 'access', stackedRun])
+  }, [table, count, open, privateHQ, mode, hosted, !!v.rig.length, !!discard, !!lockdown, !!controls.current, !!reading, controls.timeline, v.phase === 'access', stackedRun])
   return useMemo(() => {
     if (!count || !fit) return
     const access = privateHQ && fit.slots > 0

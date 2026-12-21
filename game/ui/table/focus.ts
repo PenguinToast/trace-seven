@@ -52,7 +52,7 @@ export function handChoiceTarget(table: HTMLElement) {
 // Keyboard navigation starts at the first legal destination as usual.
 export function serverChoice(row: HTMLElement | null, keyboard: boolean) {
   if (!row) return
-  const choices = row.querySelectorAll<HTMLElement>('[data-action].sitename, .siteRun, .addSite')
+  const choices = row.querySelectorAll<HTMLElement>('.site:not(:has([data-root-host])) [data-action].sitename, [data-root-host] .face, .siteRun, .addSite')
   if (!keyboard && row.scrollLeft > 0) {
     const bounds = row.getBoundingClientRect()
     for (const choice of choices) {

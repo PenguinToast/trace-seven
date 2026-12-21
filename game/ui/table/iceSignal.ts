@@ -1,7 +1,7 @@
 import type { SubroutineBreak } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { animateHalo } from './iceRez.ts'
-import { tether } from './runTether.ts'
+import { encounterTarget, tether } from './runTether.ts'
 import { installedSelector, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import { appendEffect, clearOnInteraction } from './motionLifecycle.ts'
 
@@ -48,7 +48,7 @@ function brokenRows(panel: Element, indices: readonly number[]) {
 }
 
 export function animateBreak(hit: SubroutineBreak, moves: Animation[], delay: number) {
-  const ice = document.querySelector('.arena .icebank .face[data-uid="' + CSS.escape(hit.ice.uid) + '"]')
+  const ice = encounterTarget(hit.ice.uid)
   // Hosted breakers fire from their tab. A trojan on this very ice
   // already lights its socket and needs no trail back onto its own host.
   const tool = hit.ice.uid !== hit.source.uid

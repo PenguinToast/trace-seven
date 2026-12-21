@@ -81,7 +81,7 @@ const strengthSource: Rule = (v, budget) => {
 const faceShape = shape({
   uid: token, id: opt(card), seenId: opt(card), otherZone: opt(oneOf('resolving', 'removed', 'aside')),
   rezzed: opt(bool), facedown: opt(bool), installedThisTurn: opt(bool), counters: opt(dictionary(token, integer)),
-  hosted: opt(faces), strength: opt(integer), iceTypes: opt(list(text)), advancement: opt(integer),
+  hosted: opt(faces), hostedSide: opt(side), strength: opt(integer), iceTypes: opt(list(text)), advancement: opt(integer),
   strengthSources: opt(list(strengthSource)),
   hostedState: opt(oneOf('installed', 'held')), suppressesHost: opt(v => v === true), scoreEffect: opt(bool),
   turnLimits: abilityLimits, runLimits: abilityLimits,

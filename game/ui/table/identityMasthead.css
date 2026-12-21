@@ -18,13 +18,18 @@
   position: relative;
   isolation: isolate;
   width: 100%;
-  padding: 8px var(--ident-inset);
+  padding: 0;
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
   background: linear-gradient(105deg, #12293b, #0c1e2c);
   text-align: left;
   outline-offset: -3px;
+}
+.seatRibbon .identityFace {
+  padding: 8px var(--ident-inset);
+  background: inherit;
+  isolation: isolate;
 }
 .pilot.active .seatRibbon .ident {
   border-bottom-color: color-mix(in srgb, var(--c) 45%, var(--line));
@@ -227,7 +232,7 @@ dialog:has(> div > .seatPortraitDetail) {
 @media (max-height: 800px) {
   .seatRibbon { --portrait-size: 38px; }
   .seatRibbon .seatPortrait.bare { top: 1px; }
-  .seatRibbon .ident.bare { padding-block: 5px; }
+  .seatRibbon .identityFace { padding-block: 5px; }
   .seatCopy { grid-template-rows: 14px 20px; }
   .players .pilot .seatRibbon h3 { font: 18px/20px cond; }
   .seatRibbon .identityReminder { margin-top: 1px; font: 14px/16px cond; }
@@ -240,7 +245,7 @@ dialog:has(> div > .seatPortraitDetail) {
   .table .players .pilot:has(> .seatHead) { --seat-edge: 5px; }
   .seatRibbon { --ident-inset: 7px; --portrait-size: 31px; --name-extension: 0; }
   .seatRibbon .seatPortrait.bare { top: 1px; }
-  .seatRibbon .ident.bare { padding: 4px 7px 2px; }
+  .seatRibbon .identityFace { padding: 4px 7px 2px; }
   .seatRibbon .seatCopy { grid-template-rows: 12px 17px; padding-right: 33px; }
   @container masthead (width < 175px) {
     .seatRibbon:has(> .seatPortrait) .seatCopy { margin-left: 29px; }

@@ -40,7 +40,7 @@ function pan(el: HTMLElement, p: PointerEvent, horizontal: boolean, limit?: DOMR
   // A strip of ice can be smaller than the edge scroll zone. Once a host
   // is under the pointer, finish sliding it into view horizontally, but
   // never scroll a different copy under a finger waiting to release.
-  const host = hit?.closest('[data-ice-host], [data-rig-host], [data-program-target]')
+  const host = hit?.closest('[data-ice-host], [data-rig-host], [data-root-host], [data-program-target]')
   if (host) {
     if (!horizontal) return false
     const b = host.getBoundingClientRect()
@@ -134,7 +134,7 @@ export function useCardDrag(controls: BoardControls, arrange: (preview?: RigPrev
         if (caption) {
           if (!label) {
             label = document.createElement('span')
-            label.className = 'programDropLabel runner'
+            label.className = 'programDropLabel ' + v.side
             label.setAttribute('aria-hidden', 'true')
             document.body.append(label)
           }
@@ -163,7 +163,7 @@ export function useCardDrag(controls: BoardControls, arrange: (preview?: RigPrev
       over = target
       over?.classList.add('dragOver')
       const site = over?.closest<HTMLElement>('.site')
-      if (site) preview.show({ currentTarget: site })
+      if (site && !over?.dataset.rootHost) preview.show({ currentTarget: site })
       else preview.clear()
     }
     function track() {

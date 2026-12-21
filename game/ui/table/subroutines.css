@@ -269,6 +269,8 @@ button.subNumber {
 }
 .task .inlineIce .bare.pickContext:has(.pickPortrait) { flex: 1 1 auto; max-width: 100%; }
 .task .inlineIce .pickPortrait { width: 36px; }
+/* This portrait clips the art, so keep the encounter flash inside it. */
+.inlineIce .pickPortrait .iceHalo { inset: 3px; }
 .task .inlineIce > small { font: .94rem cond; text-transform: none; }
 .task .breakOffers + .commands:not(:empty) { margin-top: 6px; }
 .quoteSlot { display: grid; grid-template-columns: minmax(0, 1fr); }

@@ -5,10 +5,35 @@ import { Match } from '../../engine.ts'
 import { reopen } from './restore.ts'
 import { derez } from '../../engine/cards/shared/extras.ts'
 import { rezFee } from '../../engine/rez.ts'
-import { add, agenda, exercise, fixture, live, pass, pick, run, start, step, use } from '../rulings/corpRulingsHelpers.ts'
+import { add, agenda, exercise, fixture, install, live, pass, pick, run, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 
 const patent = 'reboot_patent_acquisition'
 const genesis = 'reboot_project_genesis'
+
+test('The Reboot Greenhouse stays private until flipped and places five counters on the selected copy after recovery', () => {
+  const identity = 'reboot_jinteki_biotech_life_imagined'
+  const format = 'history:reboot-new_normal:'
+  const g = new Match('biotech', { ...decks['starter-corp'], format, identity },
+    { ...decks['starter-runner'], format }, undefined, undefined, true)
+  step(g, 'keep')
+  step(g, 'keep')
+  const facility = g.project('corp').actions.find(a => a.label.includes('The Greenhouse'))!
+  g.apply('corp', facility.key)
+  assert.equal(g.project('corp').choices?.find(c => c.id === identity)?.effect, 'Place 5 advancement counters')
+  for (const view of [g.project('runner'), g.frame().spectator!])
+    assert.ok(!view.choices?.some(c => c.id === identity))
+  const first = install(g, 'ice_wall', 'rd')
+  const second = install(g, 'ice_wall', 'hq')
+  step(g, 'ability', g.corp.identity)
+  const target = g.project('corp').actions.find(a => a.card === first.uid)!
+  const restored = reopen(g)
+  for (const table of [g, restored]) table.apply('corp', target.key)
+  assert.equal(first.counters.advancement, 5)
+  assert.ok(!second.counters.advancement)
+  assert.equal(g.corp.clicks, 0)
+  assert.equal(g.project('runner').corp.identity.face, 3)
+  assert.deepEqual(restored.project('corp'), g.project('corp'))
+})
 
 test('Scoring Patent Acquisition installs Injunction. Derez retains the reverse, and its click returns the point without scoring again.', () => {
   const g = fixture()

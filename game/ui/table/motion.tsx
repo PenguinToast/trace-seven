@@ -15,7 +15,7 @@ import { rival } from '../../protocol.ts'
 import { handPicks } from '../cards/pickMotion.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { PlayMotion } from './playMotion.ts'
-import { rememberLockdown } from './lockdownMotion.ts'
+import { rememberActivePlays } from './activePlayMotion.ts'
 import { departingHQ, isAward } from './agendaFeedback.ts'
 import { holdHand } from './handPickup.ts'
 import { animateAgendas, animatePointChange } from './agendaArc.ts'
@@ -318,7 +318,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const elements = [...arena.querySelectorAll<HTMLElement>('[data-uid]')]
     const m = rows.origins(arena, elements)
     hostedPositions(m)
-    if (v.corp.other.length) rememberLockdown(table.current!, m)
+    if (v.corp.other.length || v.runner.other.length) rememberActivePlays(table.current!, m)
     const handled = rows.update(elements, !rewound)
     if (rewound) {
       positions.current = m

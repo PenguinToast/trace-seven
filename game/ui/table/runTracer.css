@@ -82,14 +82,14 @@
 .cardWrap:where(.iceStack :has(.iceHalo)) { z-index: 2; }
 /* A forced encounter can be with ice behind the marker. */
 .cardWrap:where(:has(.encounter)) { z-index: 3; }
-.icebank [data-run-ice=current] .face:not(.lit, [data-guide], [data-aimed-card], :has(.iceReverse)) {
+.icebank [data-run-ice=current] .face:not(.lit, [data-guide], [data-aimed-card], :has(.faceReverse)) {
   --card-shade: none;
   box-shadow: 0 0 0 1px #73f5d7;
 }
 /* The narrow rim changes with the action. Fade a brighter edge and
    halo outside the print. Stacked rig copies light their own raised
    artwork, and a turning ice card keeps the light on the moving face. */
-:where(.icebank, .rig .cardWrap:not([data-rig-stack])) .face:not(.lit, [data-guide], [data-aimed-card], :has(.iceReverse))::after {
+:where(.icebank, .rig .cardWrap:not([data-rig-stack])) .face:not(.lit, [data-guide], [data-aimed-card], :has(.faceReverse))::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -109,7 +109,7 @@
 .icebank [data-run-ice=current] .face:not([data-guide])::after { opacity: 1; }
 /* A bypass or quick break can pass the ice while it is still turning.
    Dim the live surface and leave the outgoing back hidden after its turn. */
-[data-run-ice=behind] .cardWrap:not(:hover, :focus-within) .face:not(.encounter, .available) > :is(.cardart, .cardback):where(:not(.iceReverse)) {
+[data-run-ice=behind] .cardWrap:not(:hover, :focus-within) .face:not(.encounter, .available) > :is(.cardart, .cardback):where(:not(.faceReverse)) {
   opacity: .66;
 }
 .site:has(.runTracer[data-reached]) .roots {

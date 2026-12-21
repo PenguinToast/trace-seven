@@ -10,7 +10,7 @@ import { cards } from '../../catalog.ts'
 import { boardEvents, boardReceipts, eventMessage } from '../../logEvents.ts'
 import { eventByNumber, eventNumber, eventRewind } from '../../engine/eventWindow.ts'
 import { movementOwner, resourceBank, trashOwner } from '../../engine/recordedLinks.ts'
-import { hostChanges } from './hosted.ts'
+import { hostChanges, hostedOwner } from './hosted.ts'
 import { sides } from '../../protocol.ts'
 import type { ActionLink, Advancement, BoardEvent, ClickChange, Face, RunOutcome, Server, Side, StatChange, SubroutineBreak, View, VirusRemoval } from '../../types.ts'
 import { counterOn } from '../../cardCounters.ts'
@@ -62,6 +62,7 @@ export type BoardChange = {
   revealed?: readonly string[]
   counters?: CounterDelta[]
   rootPower?: RootPower
+  turnFrom?: Face
   strength?: StrengthChange
   subroutines?: SubroutineChange
   suppression?: 'off' | 'on'
@@ -114,7 +115,7 @@ function locations(v: View) {
   function put(spot: Spot) {
     spots.set(spot.face.uid, spot)
     for (const child of spot.face.hosted ?? []) {
-      const side = child.id ? cards[child.id].side : spot.side
+      const side = hostedOwner(child, spot.face, spot.side)
       put({ ...spot, side, host: spot.face, face: child })
     }
   }
@@ -413,6 +414,14 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       if (!moved && !host && area === 'root' && a && (poweredUp || poweredDown) && !!a.rezzed !== !!face.rezzed)
         card.rootPower = { from: a, viewer: current.side,
           rezzedId: rez !== undefined && poweredUp && !face.facedown ? face.id : undefined }
+      // Only turn a physical copy in place. Installations, moves and
+      // root/ice power changes already own the incoming print.
+      if (a && !moved && (host || area === 'rig' || area === 'ice' || area === 'root' || area === 'resolving')) {
+        const publicFlip = a.id && face.id && !a.facedown && !face.facedown &&
+          !!a.rezzed === !!face.rezzed && (a.id !== face.id || (a.face ?? 0) !== (face.face ?? 0))
+        const hostedRez = host && !a.rezzed && poweredUp && face.id
+        if (publicFlip || hostedRez) card.turnFrom = a
+      }
       if (swept && !remaining.length && details.length === 1 && !moved && !subsChanged) card.swept = true
       if (site && !face.id && details.length === 1 && counters[0]?.kind === 'advancement') {
         const amount = counters[0].amount

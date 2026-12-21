@@ -8,7 +8,7 @@ import { identityName, originalIdentityName, title, titleMessage } from '../card
 import { cardMenu, identityOffers, isCardPick, runWarning } from './board.ts'
 import { choiceLabels, pickCompletion, pickVerbMessage, priorityCardOption } from './choiceLabels.ts'
 import { actionCaption, type ActionCaption } from './actionCaptions.ts'
-import { installIntent } from './installIntent.ts'
+import { hostInstall, installIntent } from './installIntent.ts'
 import { fullBreakPrice, priceLabel } from './presentation.ts'
 
 const clicks = (n: number) => named(n === 1 ? '{n} click' : '{n} clicks', { n })
@@ -100,7 +100,8 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
       const label = chosen ? effect : name + ' · ' + effect
       return { label, spoken: label }
     }
-    const short = shortLabel(a)
+    const host = (chosen || !a.card) && hostInstall(v, a)
+    const short = host ? host.hintMessage : shortLabel(a)
     const source = !chosen && a.id && ['ability', 'dynamic-ability'].includes(a.kind) &&
       !cardMention(a.labelMessage, cards[a.id])
       ? a.card === owner.identity.uid ? titleMessage(owner.identity) : cardName(cards[a.id]) : undefined
@@ -134,7 +135,7 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
     const spoken = a.accessSource ? [render(full(a)), detail].filter(Boolean).join(' · ')
       : (a.kind === 'expend' || a.answer !== undefined) && short ? render(short) : a.kind === 'trash-resource' && chosen && a.card === chosen.uid
       ? render(line(msg('Trash {0}', titleMessage(chosen)), clicks(1), msg('{0}', priceLabel(a))))
-      : short && !detail && a.mode !== 'decline' ? render(line(isCardPick(a) && short, full(a), cost,
+      : short && !detail && !host && a.mode !== 'decline' ? render(line(isCardPick(a) && short, full(a), cost,
         !!a.programInstall && !!installIntent(v, a, editInstall) && msg('Choose programs to trash'))) : label
     if (a.trigger) return { label, spoken, trigger: { context: move, place: detail } }
     return { label, spoken }

@@ -1,6 +1,6 @@
 import { installHostUid } from './installLocation.ts'
 import { cards, printedFace } from '../catalog.ts'
-import { runIce } from '../decisionLabels.ts'
+import { findCardCopy, runIce } from '../decisionLabels.ts'
 import { raidChoices } from '../heist/playback.ts'
 import { printedMode, recordedMode } from './cards/modeLabels.ts'
 import type { Action, CounterCost, Face, MovePlan, Side, View } from '../types.ts'
@@ -171,7 +171,7 @@ function visible(view: View, key?: string, id?: string): CardRef {
   if (key) {
     const ice = view.run?.temporaryIce
     if (ice?.id && ice.uid === key) return { id: ice.id, uid: ice.uid }
-    const find = (card: Face): Face | undefined => card.uid === key ? card : card.hosted?.map(find).find(Boolean)
+    const find = (card: Face) => findCardCopy(card, key)
     for (const site of view.servers) for (const zone of serverZones) {
       for (const [i, face] of site[zone].entries()) {
         const card = find(face)

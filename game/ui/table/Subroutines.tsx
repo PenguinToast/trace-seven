@@ -47,8 +47,10 @@ class EncounterPicker extends Component<PickerProps> {
   }
 
   render() {
-    return <fieldset ref={this.rows} className="breakPicker" disabled={this.props.disabled} aria-label={this.props.label}>
-      {this.props.children}
+    // Keep the grid off the fieldset's anonymous layout box. Chromium can
+    // otherwise collapse a container-sized offer when a row changes.
+    return <fieldset ref={this.rows} disabled={this.props.disabled} aria-label={this.props.label}>
+      <div className="breakPicker">{this.props.children}</div>
     </fieldset>
   }
 }
@@ -111,7 +113,9 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
   const prices = useBreakPrices(controls, actions, live, full)
   const batches = n && !actions.length ? offers.filter(a => a.breakQuote.fixedBatch && canBreak(a.breakQuote, picked, true)) : []
   const missing = Math.min(...batches.map(({ breakQuote: q }) => Math.min(q.max - n, q.per - n % q.per)))
+  const sharedVerb = !blocked?.length && sharesBreakVerb(prices, other)
   const heading = batches.length ? missing === 1 ? msg('Select one more subroutine') : msg('Select {0} more', missing)
+    : !n && full.length && offers.length && !markAll && !sharedVerb ? msg('Select subroutines to break')
     : full.length || prices.entries.length > 1 ? prices.effect
     : n ? joinMessages([msg('{0} selected', n), ...(n < live ? [msg('Leave {0}', live - n)] : [])])
     : max < live ? msg('Select up to {0} to break', max)
@@ -130,8 +134,8 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
   }, [paid?.ice])
   // Put guidance beside the payment it describes. A lone full-break
   // button already names the sole target; its row can also toggle it off.
-  const showHeading = (!statusOnly && (!full.length || live > 1 && (n > 0 || markAll))) ||
-    (!blocked?.length && sharesBreakVerb(prices, other))
+  // Keep the payment target in place when selecting a partial break.
+  const showHeading = (!statusOnly && (!full.length || live > 1 && offers.length > 0)) || sharedVerb
   const picker = (
     <EncounterPicker key={ice.uid} decision={controls.decisionId} disabled={!controls.repeatOffer && disabled} label={tr("Ice subroutines")}>
       {ice.subs!.map((sub, i) => {

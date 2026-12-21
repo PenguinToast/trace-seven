@@ -29,7 +29,7 @@
         &[data-trace-bid] {
           grid-template-areas: 'players' 'arena' 'desk';
           grid-template-rows: minmax(0, auto) minmax(min(130px, 24dvh), 1fr) max-content;
-          > .arena { visibility: hidden; }
+          > .arena, > .activePlayDock { visibility: hidden; }
           > .choiceReader { grid-area: arena; max-height: none; }
         }
       }

@@ -1,4 +1,5 @@
 import type { Action, View } from '../../types.ts'
+import { installHostUid } from '../../engine/installLocation.ts'
 import { alwaysReviewPrograms } from '../../engine/timing.ts'
 import { titleMessage } from '../cards/names.ts'
 import { cardAlias, creditMessage, english, joinMessages, labeled, msg, serverName as serverMessage, type Message } from '../../engine/messages.ts'
@@ -32,6 +33,23 @@ function intent(labelMessage: Message, hintMessage: Message, dialog: boolean, se
     ...labeled(labelMessage), hint: english(hintMessage), hintMessage, dialog,
     ...(secondaryMessage && { secondary: english(secondaryMessage), secondaryMessage }),
     ...(manageMessage && { manage: english(manageMessage), manageMessage }),
+  }
+}
+
+// The panel and the host tile name the same public destination. Several
+// copies of an upgrade can occupy one root, so distinguish their slots.
+export function hostInstall(view: View, action: Action) {
+  const uid = installHostUid(action.server)
+  if (!uid) return
+  for (const site of view.servers) {
+    const host = site.root.find(f => f.uid === uid)
+    if (!host?.id) continue
+    const cost = action.installCost ?? action.creditCost
+    const parts = [msg('Host on {0}', titleMessage(host)), serverMessage(site.label)]
+    if (site.root.some(f => f !== host && f.id === host.id))
+      parts.push(msg('root {0}', site.root.indexOf(host) + 1))
+    if (cost != null) parts.push(msg('{0}₡', cost))
+    return intent(cost == null ? msg('Host') : msg('Host · {0}₡', cost), joinMessages(parts), false)
   }
 }
 

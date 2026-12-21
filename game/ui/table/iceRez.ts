@@ -1,6 +1,7 @@
 import { type Artwork } from '../cards/artwork.ts'
 import type { View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
+import { showStrength, turnFace } from './faceTurn.ts'
 import { previousFace } from './motionElements.ts'
 import { onMotionEnd } from './motionLifecycle.ts'
 import { showBlackout } from './cardBlackout.ts'
@@ -32,34 +33,6 @@ function unlockIce(front: Element, back: Element, hadEye: boolean) {
   return opening
 }
 
-function flip(front: Element, back: Element, moves: Animation[]) {
-  back.classList.add('iceReverse')
-  back.setAttribute('aria-hidden', 'true')
-  front.after(back)
-
-  // The button is already sideways. Turn its art about the local X
-  // axis to flip left to right without moving the hitbox or counters.
-  const turn = (angle: number) => 'perspective(600px) rotateX(' + angle + 'deg)'
-  const away = back.animate([
-    { opacity: 1, transform: turn(0) },
-    { opacity: 1, transform: turn(-90) },
-  ], { duration: duration(85), easing: 'ease-in' })
-  const reveal = front.animate([
-    { transform: turn(90) },
-    { transform: turn(-5), offset: 0.73 },
-    { transform: turn(0) },
-  ], { delay: duration(85), duration: duration(155), easing: 'ease-out', fill: 'backwards' })
-  onMotionEnd(reveal, () => back.remove())
-  moves.push(away, reveal)
-}
-
-function showStrength(el: Element, moves: Animation[]) {
-  const strength = el.querySelector('.tokens [data-stat="strength"]')
-  if (strength) moves.push(strength.animate([
-    { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1 },
-  ], { delay: duration(116), duration: duration(100), easing: 'ease-out', fill: 'backwards' }))
-}
-
 export function animateIceFaces(previous: View, current: View, moves: Animation[], cardArt: Artwork) {
   const before = new Map(previous.servers.flatMap(site => site.ice).map(f => [f.uid, f]))
   for (const site of current.servers) {
@@ -67,7 +40,7 @@ export function animateIceFaces(previous: View, current: View, moves: Animation[
       const old = before.get(ice.uid)
       if (!!ice.rezzed === !!old?.rezzed) continue
       const el = document.querySelector('.arena .icebank .face[data-uid="' + CSS.escape(ice.uid) + '"]')
-      const surface = el?.querySelector(':scope > :is(.cardart, .cardback):not(.iceReverse)')
+      const surface = el?.querySelector(':scope > :is(.cardart, .cardback):not(.faceReverse)')
       if (!el || !surface) continue
       if (!ice.rezzed) {
         if (old?.id) moves.push(showBlackout(el, surface, old, cardArt, 'ice'))
@@ -76,9 +49,10 @@ export function animateIceFaces(previous: View, current: View, moves: Animation[
       // Ice installed rezzed enters faceup with the regular install motion.
       if (old) {
         const back = previousFace('corp', old, cardArt)
-        if (current.side === 'corp') moves.push(unlockIce(surface, back, !!old.facedown))
-        else flip(surface, back, moves)
-        showStrength(el, moves)
+        if (current.side === 'corp') {
+          moves.push(unlockIce(surface, back, !!old.facedown))
+          showStrength(el, moves)
+        } else turnFace(surface, back, 'X', moves)
       }
       animateHalo(el, 'var(--ember)', 155, moves)
     }

@@ -20,13 +20,14 @@ import { useShallowStable } from './useTableEvents.ts'
 import type { RigPreview } from './rigDrag.ts'
 import { rigRows } from './rigOrder.ts'
 import { typeLabel } from '../cards/labels.ts'
+import { titleMessage } from '../cards/names.ts'
 import type { Action } from '../../types.ts'
 import { installIntent } from './installIntent.ts'
 import { DiscardHand } from './DiscardHand.tsx'
 import { Hand } from './Hand.tsx'
 import { RunTracer } from './RunTracer.tsx'
 import { ServerMark } from './ServerMark.tsx'
-import { LockdownPlate } from './LockdownPlate.tsx'
+import { ActivePlayPlate } from './ActivePlayPlate.tsx'
 import { useServerMotion } from './serverMotion.ts'
 import { ServerFlights } from './serverFlights.ts'
 import { ServerTabs, destinationLabel, serverStatus } from './ServerTabs.tsx'
@@ -84,6 +85,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
       {side === 'corp' && play && <PlayTarget action={play} />}
       {/* Keep row-wide layout selectors independent of changes inside a card. */}
       <div className="sites" style={layout} data-iced={layers > 0 || undefined}
+        data-hosted-root={sites.some(({ item }) => item.root.some(f => f.hosted?.length)) || undefined}
         data-roots={sites.some(({ item }) => item.root.length) || undefined}
         data-crowded={sites.length > 3 || undefined} data-drag={!!drag || undefined}>
         {sites.map(({ item: s, index, size }) => {
@@ -95,6 +97,10 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
           const confirm = !!dest && !!runConfirmation(dest, controls.actions.length)
           const install = installIntent(v, dest)
           const installHint = install && translate(install.hintMessage)
+          const required = dest?.serverInstall?.required
+          const replaceHost = required?.length === 1 && menu.rootHosts.has(required[0])
+            ? s.root.find(f => f.uid === required[0]) : undefined
+          const replaceLabel = replaceHost && translate(msg('Replace {0}…', titleMessage(replaceHost)))
           const siteName = serverName(s.label)
           const name = translate(siteName)
           const runHint = dest?.runTargets || dest?.pickPurpose === 'run'
@@ -146,6 +152,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
               data-copy-group={size > 1 ? (index === 0 ? 'first' : index + 1 === size ? 'last' : 'middle') : undefined}
               data-copy-strip={index + 1 < size || undefined}
               data-drop={drag && drag === dest?.card ? dest.key : undefined}
+              data-drop-label={replaceLabel}
               data-central={central ? s.id : undefined}
               data-replacement={status?.role}
               data-server-install={dest?.serverInstall?.zone}
@@ -177,7 +184,8 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                 aria-details={affected ? 'lockdown-effect' : undefined}
                 {...here((!run && guide?.server === s.id) || (available && guidedPile === 'corp'))}
                 aria-label={
-                  dest && !run
+                  replaceLabel ? replaceLabel + ' · ' + name
+                    : dest && !run
                     ? runHint ?? (dest.kind === 'choice' ? t('Select') + ' ' : '') + text(actionLabel(dest))
                     : available
                     ? translate(msg('Open Archives, {0} available', menu.piles.corp.size))
@@ -195,7 +203,11 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
               {!!s.root.length && <ChoiceBadge group={group} controls={controls} />}
               <div className={s.root.length > 1 ? 'roots rootStack' : 'roots'}>
                 {s.root.length ? (
-                  s.root.map((f) => <BoardCard key={f.uid} face={f} controls={controls} destination={destination} />)
+                  s.root.map(f => {
+                    const host = menu.rootHosts.get(f.uid)
+                    return <BoardCard key={f.uid} face={f} controls={controls}
+                      destination={host ? { action: host, site: host.server! } : destination} />
+                  })
                 ) : (
                   <div className="node">
                     <span aria-hidden="true">
@@ -224,7 +236,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                 )}
               </div>
               {progress && <RunTracer progress={progress} count={ice.length} fromTop={side === 'corp'} />}
-              <ServerTabs controls={controls} name={s.label} dest={dest} install={install} compact={size > 1}
+              <ServerTabs controls={controls} name={s.label} dest={dest} install={install} replaceHost={replaceHost} compact={size > 1}
                 run={run ? { label: runHint ?? text(actionLabel(dest)), confirm, guided: guide?.server === s.id } : undefined}
                 pile={available} status={status} help={help} prohibited={prohibited} />
               {affected && <i className="lockdownPin" aria-hidden />}
@@ -313,8 +325,8 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
   const reorder = !intro && rows.flatMap(row => row.flatMap(section => section.stacks)).length > 1
   const servers = useShallowStable(serverControls(controls))
   const corp = useMemo(() => <Servers controls={servers} intro={intro} play={play} />, [servers, intro, play])
-  const { lockdown } = controls
-  const warning = lockdown && <LockdownPlate key={lockdown.face.uid} lockdown={lockdown} warning />
+  const { lockdown, current } = controls
+  const warning = lockdown && <ActivePlayPlate key={lockdown.face.uid} lockdown={lockdown} warning />
   const rig = (!intro || v.rig.length > 0 || (side === 'runner' && drag)) && (
     <div className="rig" data-dense={!intro && (v.rig.length > 6 || settledRows.length > 1) || undefined}
       data-arranging={!!arranging || undefined} data-rows={rows.length > 1 || undefined}>
@@ -356,7 +368,8 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
     </div>
   )
   return <>
-    {lockdown && <LockdownPlate key={lockdown.face.uid} lockdown={lockdown} covered={covered} />}
+    {current && <ActivePlayPlate key={current.uid} current={current} covered={covered} />}
+    {lockdown && <ActivePlayPlate key={lockdown.face.uid} lockdown={lockdown} covered={covered} />}
     <main
       className="arena"
       inert={covered}

@@ -1,7 +1,8 @@
 import { msg, serverName, type Message } from '../../engine/messages.ts'
 import type { Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import type { Action, View } from '../../types.ts'
+import type { Action, Face, View } from '../../types.ts'
+import { cardLabel } from '../cards/names.ts'
 import { Glyph } from '../icons.tsx'
 import { ActionReason, ActionTip, type ActionHelp } from './ActionReason.tsx'
 import { installFollowup, runDestination } from './board.ts'
@@ -53,6 +54,7 @@ type Props = {
   help?: ActionHelp
   prohibited?: Message
   install: ReturnType<typeof installIntent>
+  replaceHost?: Face
   pile: boolean
   status?: Status
   compact?: boolean
@@ -61,15 +63,17 @@ type Props = {
 // The section handles primary clicks and drops. Its name button provides
 // non-run actions to keyboard users. During runs the title opens the
 // inspector and the tab owns the shortcut. Tooltip taps never select the site.
-export function ServerTabs({ controls, name, dest, run, install, pile, status, compact, help, prohibited }: Props) {
-  const { t, translate } = useLanguage()
+export function ServerTabs({ controls, name, dest, run, install, replaceHost, pile, status, compact, help, prohibited }: Props) {
+  const { t, translate, title } = useLanguage()
   const { chooseInstall, choosingArchives, v } = controls
   if (dest && install) {
     const manage = install.manageMessage && translate(install.manageMessage)
     const secondary = install.secondaryMessage && translate(install.secondaryMessage)
     const shortInstall = compact && !dest.serverInstall && dest.installCost === 0
     return <div className="siteEdge installActions" title={translate(install.hintMessage)}>
-      <span className="siteVerb" aria-hidden="true">{shortInstall ? t('Install') : translate(install.labelMessage)}</span>
+      <span className="siteVerb" aria-hidden="true">{replaceHost
+        ? <>{t('Replace…')}<span className="replaceHost">{cardLabel(title(replaceHost))}</span></>
+        : shortInstall ? t('Install') : translate(install.labelMessage)}</span>
       {secondary && (
         <button
           className="manageInstall"

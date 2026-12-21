@@ -1,4 +1,5 @@
 import { serverName, type Message } from '../../engine/messages.ts'
+import { cards } from '../../catalog.ts'
 import { lockdowns } from '../../registry.ts'
 import type { Face, View } from '../../types.ts'
 
@@ -26,5 +27,15 @@ export function activeLockdown(v: View): ActiveLockdown | undefined {
       }
     }
     return { face, trigger, warning: rule.warning, servers }
+  }
+}
+
+// Playing a Current replaces either seat's previous one. A Lockdown
+// can coexist with it. Only a resolving, public face belongs on the mat.
+export function activeCurrent(v: View) {
+  for (const side of ['corp', 'runner'] as const) {
+    const face = v[side].other.find(f => f.otherZone === 'resolving' && !f.facedown && f.id &&
+      cards[f.id]?.subtypes.includes('current'))
+    if (face) return face
   }
 }

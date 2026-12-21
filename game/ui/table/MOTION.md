@@ -231,6 +231,10 @@ On narrow mats, split public discards into pages so names stay legible. On shall
 
 Keep the public artwork paintable under the opaque sleeve and hide the sleeve when it turns edge-on. Check both sides of a flip in Chromium and WebKit. An animation that relies on backface culling can look correct at rest while showing a mirrored surface in flight. A hidden HQ discard should never have a face under its sleeve.
 
+Use [turnFace](faceTurn.ts) for in-place changes of printing or public face. Animate the old and new surfaces in two halves, leaving the button and counters in place. Only the temporary back gets a layer hint. Keep the previous seat-visible artwork or sleeve, and reveal strength with the incoming print. For an identity, reuse the outgoing portrait and fitted reminder within the same seat and timeline. Repeated turns retire the previous pair. Seeking and reduced motion show the settled face. Keep spent clicks by the clocks and leave the identity clear of the compact opponent recap.
+
+[Active plays](activePlayMotion.ts) share the normal reveal, the flight into the thumbnail and the discard origin. The Current and Lockdown have separate public handles and can coexist. Use the thumbnail's crop for the landing. An interrupted flight uncovers the real control. On a crowded board the compact reveal can flash the Current in place. [Encounter effects](iceSignal.ts) land on the installed copy, its hosted strip or the temporary encounter portrait. The portrait is the only public target for ice accessed from a hidden pile.
+
 During the reading pause, use a flat copy at the final size so enlarging a small moving texture doesn’t soften the print. Start its clock with the flight so the two surfaces meet at the same pose.
 
 See the [discard checks and frame measurements](../../bench/discard-results.md) for how the spread fits on short boards and what to compare when changing its timing or rendering.

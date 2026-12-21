@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, type SyntheticEvent } from 'react'
 import type { board } from './board.ts'
+import { installHostUid } from '../../engine/installLocation.ts'
 import { installedSelector, midX, visibleBox } from './motionElements.ts'
 
 // Only the card marker needs :has() to lift an overlapping card. Sharing
@@ -61,12 +62,16 @@ export function useActionPreview(menu: ReturnType<typeof board>, drag: string) {
   useLayoutEffect(() => {
     if (active.current && !active.current.source.isConnected) clear()
   })
-  const link = (site?: string, card?: string) => site || card ? {
-    'data-aim-site': site,
-    'data-aim-card': card,
-    onPointerEnter: show, onPointerLeave: leave,
-    onFocus: show, onBlur: leave,
-  } : undefined
+  const link = (site?: string, card?: string) => {
+    if (!site && !card) return
+    const host = installHostUid(site)
+    return {
+      'data-aim-site': host ? undefined : site,
+      'data-aim-card': host ?? card,
+      onPointerEnter: show, onPointerLeave: leave,
+      onFocus: show, onBlur: leave,
+    }
+  }
   // All three handlers close over only the active DOM marker.
   return useMemo(() => ({ link, show, clear }), [])
 }

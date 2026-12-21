@@ -162,7 +162,7 @@ dialog[open] > div:has(> .hostedTray) > h2 {
   dialog[open]:has(> div > .hostedTray) { --host-pad: 10px; width: min(94%, 420px); }
   dialog[open] > div:has(> .hostedTray) > h2 { margin: 0 0 8px; }
   .hostedTray { gap: 8px; }
-  .hostRows .cardWrap > .face { padding: 3px 0; grid-template-columns: 50px minmax(0, 1fr) auto; }
+  .hostRows .cardWrap > .face { padding: 3px 0; }
   .hostRows { --host-art-height: 40px; }
   .hostCaption strong { font-size: 15px; }
   .hostCaption small { font-size: 12px; line-height: 1; margin-top: 1px; }

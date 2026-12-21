@@ -3,14 +3,28 @@ import { stops } from './engine/timing.ts'
 import { cards } from './catalog.ts'
 import type { Action, Face, View } from './types.ts'
 
-// Ice encountered on access has a public face for this encounter only.
-// A forced encounter can also name installed ice at a different server.
+export function findCardCopy(card: Face, uid: string): Face | undefined {
+  if (card.uid === uid) return card
+  if (card.hosted) for (const child of card.hosted) {
+    const found = findCardCopy(child, uid)
+    if (found) return found
+  }
+}
+
+// Ice encountered on access has a public handle for this encounter only.
+// Other forced encounters can name ice on a host or at a different server.
 export function runIce(v: Pick<View, 'run' | 'servers'>, uid = v.run?.ice) {
   if (!uid) return
   if (v.run?.temporaryIce?.uid === uid) return v.run.temporaryIce
   for (const server of v.servers) {
     const ice = server.ice.find(f => f.uid === uid)
     if (ice) return ice
+  }
+  for (const server of v.servers) for (const row of [server.root, server.ice]) {
+    for (const host of row) if (host.hosted) {
+      const ice = findCardCopy(host, uid)
+      if (ice?.id && cards[ice.id]?.type === 'ice') return ice
+    }
   }
 }
 

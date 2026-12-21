@@ -6,6 +6,13 @@ import { afterBoardScroll, appendEffect, clearFlight } from './motionLifecycle.t
 import { type Curve, runCurve, runTrail } from './runTrail.ts'
 import './runTether.css'
 
+// An accessed card has a public encounter portrait but no installed tile.
+// Never aim at the hidden source in HQ or R&D.
+export function encounterTarget(uid: string) {
+  return document.querySelector<HTMLElement>('.arena ' + installedSelector(uid)) ??
+    document.querySelector<HTMLElement>('.task[data-ice="' + CSS.escape(uid) + '"] .inlineIce .pickPortrait')
+}
+
 // Meet the facing edges. Both seats see the light travel from tool to ice.
 // Signal continues from there to the subroutines that actually broke.
 function route(from: DOMRect, to: DOMRect): Curve {
@@ -41,7 +48,7 @@ export function useRunTether(source: string | undefined, ice: string | undefined
   useLayoutEffect(() => {
     if (!source || !ice || source === ice || document.documentElement.classList.contains('still')) return
     const card = document.querySelector<HTMLElement>('.arena .rig ' + installedSelector(source))
-    const target = document.querySelector<HTMLElement>('.icebank .face.encounter[data-uid="' + CSS.escape(ice) + '"]')
+    const target = encounterTarget(ice)
     if (!card || !target) return
     // A compact board pans to the encounter and can move both rows.
     // Sample once after they settle, so the first scroll doesn't cut

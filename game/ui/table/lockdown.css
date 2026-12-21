@@ -1,52 +1,75 @@
-.table:where(:has(> .lockdownDock)) {
+.table:where(:has(> .activePlayDock)) {
   grid-template-areas: 'players arena desk';
-  --lock-ink: #ff91a3;
-  --lock-height: 38px;
+  --dock-ink: #ff91a3;
+  --dock-height: 38px;
 }
 /* Share the mat's grid cell, outside its scrollport. A tall ice stack
    can scroll beneath the dock without hiding a control behind it. */
-.table .lockdownDock {
+.table .activePlayDock {
   grid-area: arena;
+  position: relative;
   align-self: start;
   justify-self: center;
   container-type: inline-size;
-  height: var(--lock-height);
+  height: var(--dock-height);
   width: min(100%, 520px);
   padding: 0 12px 0 0;
   gap: 8px;
   justify-content: start;
   background: linear-gradient(105deg, #502337, #211b2b 80%);
 }
-.table .lockdownDock + .arena {
+.table .activePlayDock + .arena {
   grid-area: arena;
-  margin-top: var(--lock-height);
+  margin-top: var(--dock-height);
+}
+.table .currentDock + .lockdownDock { margin-top: var(--dock-height); }
+.table .currentDock + .lockdownDock + .arena { margin-top: calc(2 * var(--dock-height)); }
+.table .lockdownDock + .arena {
   justify-content: start;
   grid-template-rows: 1.7fr auto auto .91fr 1.22fr;
 }
 .table.corp .lockdownDock + .arena { grid-template-rows: .91fr auto auto 1.7fr 1.22fr; }
-.table :is(.lockdownDock, .lockdownWarning) {
+.table :is(.activePlayDock, .lockdownWarning) {
   min-height: 0;
   color: #fff4f5;
   font: 18px/1.08 cond;
   border: 0;
   clip-path: var(--clip);
-  box-shadow: inset 0 -1px var(--lock-ink);
+  box-shadow: inset 0 -1px var(--dock-ink);
 }
-.table :is(.lockdownDock, .lockdownWarning):is(:hover, :focus-visible) {
+.table :is(.activePlayDock, .lockdownWarning):is(:hover, :focus-visible) {
   color: white;
   background: #59263b;
-  box-shadow: inset 0 0 0 2px var(--lock-ink);
+  box-shadow: inset 0 0 0 2px var(--dock-ink);
 }
-.lockdownArt {
+.table .currentDock {
+  --dock-ink: var(--ember);
+  --dock-shade: #432b21;
+  color: #fff;
+  background: linear-gradient(102deg, var(--dock-shade), #102230 90%);
+}
+.table .currentDock[data-current=runner] { --dock-ink: var(--mint); --dock-shade: #124039; }
+.table .currentDock:is(:hover, :focus-visible) { background: var(--dock-shade); }
+.currentDock .activePlayStatus { color: var(--dock-ink); }
+.currentDock .activePlayName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.currentDock .tokens { position: absolute; bottom: 2px; left: 4px; --unit: 20px; }
+.activePlayArt, .currentDock > .faceReverse {
   width: 72px;
   height: 100%;
   flex: none;
   object-fit: cover;
   object-position: 50% 19%;
 }
-.lockdownDock .glyph { color: var(--lock-ink); flex: none; }
-.lockdownName { text-align: left; font-size: calc(var(--lock-height) / 2 - 1px); line-height: 1; }
-.lockdownUntil {
+.activePlayDock .glyph { color: var(--dock-ink); flex: none; }
+.activePlayName { text-align: left; font-size: calc(var(--dock-height) / 2 - 1px); line-height: 1; }
+.activePlayStatus {
   margin-left: auto;
   color: #ded3df;
   font: 14px/1.05 cond;
@@ -54,7 +77,7 @@
   text-align: right;
   max-width: 41%;
 }
-.lockdownUntil:lang(ru) { text-transform: none; }
+.activePlayStatus:lang(ru) { text-transform: none; }
 .table .lockdownWarning {
   align-self: center;
   justify-self: center;
@@ -64,7 +87,7 @@
   padding: 5px 16px;
   min-height: 34px;
   background: linear-gradient(110deg, #481d2c, #311622);
-  box-shadow: inset 0 1px var(--lock-ink), inset 0 -1px var(--lock-ink);
+  box-shadow: inset 0 1px var(--dock-ink), inset 0 -1px var(--dock-ink);
 }
 .lockdownWarning > span { text-wrap: balance; }
 .lockdownTrigger {
@@ -87,7 +110,7 @@
   left: calc(50% - 1px);
   height: calc(var(--tab-reach) + 14px);
   width: 2px;
-  background: var(--lock-ink);
+  background: var(--dock-ink);
 }
 .table.corp .lockdownPin { top: auto; bottom: 100%; rotate: 180deg; }
 .lockdownPin::after {
@@ -108,16 +131,16 @@
   left: -18px;
   width: 38px;
   height: 1px;
-  background: linear-gradient(90deg, transparent, var(--lock-ink), transparent);
+  background: linear-gradient(90deg, transparent, var(--dock-ink), transparent);
 }
-.table .site[data-lockdown] .runOffer::after { content: ' ◆'; color: var(--lock-ink); }
+.table .site[data-lockdown] .runOffer::after { content: ' ◆'; color: var(--dock-ink); }
 
-.flash[data-lockdown] strong { text-shadow: 0 0 12px var(--lock-ink); }
+.flash[data-lockdown] strong { text-shadow: 0 0 12px var(--dock-ink); }
 .flash[data-lockdown] .playFace > img { box-shadow: 0 12px 36px #030714dd, 0 0 38px #ff748978; }
 .lockdownBrackets {
   position: absolute;
   inset: -5px;
-  --edge: linear-gradient(var(--lock-ink) 0 0);
+  --edge: linear-gradient(var(--dock-ink) 0 0);
   background: var(--edge) left top, var(--edge) right top, var(--edge) left bottom, var(--edge) right bottom,
     var(--edge) left top, var(--edge) right top, var(--edge) left bottom, var(--edge) right bottom;
   background-size: 17px 2px, 17px 2px, 17px 2px, 17px 2px, 2px 17px, 2px 17px, 2px 17px, 2px 17px;
@@ -133,7 +156,7 @@
   gap: 6px;
   padding: 7px 15px;
   color: #25121e;
-  background: var(--lock-ink);
+  background: var(--dock-ink);
   font: 16px/1 cond;
   letter-spacing: .1em;
   text-transform: uppercase;
@@ -142,19 +165,19 @@
 }
 .lockdownStamp[data-small] { bottom: 100%; padding-block: 3px; font-size: 13px; }
 @container (max-width: 390px) {
-  .lockdownName { font-size: 16px; line-height: 1; }
-  .lockdownUntil { font-size: 13px; max-width: 35%; }
-  .lockdownArt { width: 62px; }
+  .activePlayName { font-size: 16px; line-height: 1; }
+  .activePlayStatus { font-size: 13px; max-width: 35%; }
+  .activePlayArt, .currentDock > .faceReverse { width: 62px; }
 }
 @container (max-width: 340px) {
-  .lockdownDock .glyph { display: none; }
-  .lockdownName { font-size: 14px; }
-  .lockdownUntil { font-size: 12px; }
+  .activePlayDock .glyph { display: none; }
+  .activePlayName { font-size: 14px; }
+  .activePlayStatus { font-size: 12px; }
 }
 @media (max-width: 1080px), (max-height: 650px), (orientation: portrait),
        (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
-  .table { --lock-height: 34px; }
-  .table .lockdownDock { gap: 6px; padding-right: 9px; }
+  .table { --dock-height: 34px; }
+  .table .activePlayDock { gap: 6px; padding-right: 9px; }
   .table .lockdownWarning { font-size: 16px; padding-inline: 10px; }
   .lockdownDock + .arena > .rig { margin-block: auto; }
 }

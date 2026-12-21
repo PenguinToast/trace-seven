@@ -1837,5 +1837,16 @@
     "changes": [
       "In Skirmish, the Runner can now finish accessing cards when the Corp bot keeps reinstalling an upgrade that forces repeated encounters with the same ice."
     ]
+  },
+  {
+    "id": "hosted-cards-and-encounters",
+    "title": "Hosted cards and encounters",
+    "changes": [
+      "When you encounter hosted ice or ice during access, the panel shows the remaining subroutines and the cost to break the ones you select.",
+      "As the Corp, select a highlighted host in a server’s root to install a card on it. Hosted cards tuck behind their host as they do on the Runner’s rig.",
+      "On the board, you can now watch identities and installed cards flip to their other face.",
+      "In Reboot, flipping Jinteki Biotech to The Greenhouse now places all 5 advancement counters.",
+      "Both players can see the active Current’s name and artwork above the board. Select it to read the card."
+    ]
   }
 ]

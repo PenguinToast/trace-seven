@@ -15,6 +15,7 @@ import { identityName, originalIdentityName, title as printedTitle } from '../ca
 import { useFaceArt } from './presentation.ts'
 import { identityReminder } from './identityReminders.ts'
 import { playerSeat, type SeatMatch } from './playerSeat.ts'
+import { turnFace } from './faceTurn.ts'
 import './identityMasthead.css'
 
 // These are familiar names for cramped seats only. The picker, log and
@@ -47,7 +48,8 @@ const FittedLabel = memo(function FittedLabel({ wide, short }: { wide: string; s
     const full = line?.firstElementChild
     if (!line || !full || !short || short === wide) return
     return observeLayout(() => {
-      line.toggleAttribute('data-short', full.getBoundingClientRect().width > line.clientWidth)
+      // Fit the resting text even when a portrait is turning in perspective.
+      line.toggleAttribute('data-short', parseFloat(getComputedStyle(full).width) > line.clientWidth)
     }, line, full)
   }, [wide, short])
   if (!short || short === wide) return <>{wide}</>
@@ -83,6 +85,7 @@ const SeatPortrait = memo(function SeatPortrait({ portrait, name, role, identity
 
 type Props = {
   side: Side
+  timeline: string
   identity: Face
   choice?: string
   match: SeatMatch
@@ -95,7 +98,7 @@ type Props = {
   select: (identity: Face) => void
 }
 
-export function IdentityMasthead({ side, identity, choice, match, active, ready, prepared, hasActionRow, expanded, toggle, select }: Props) {
+export function IdentityMasthead({ side, timeline, identity, choice, match, active, ready, prepared, hasActionRow, expanded, toggle, select }: Props) {
   const { title, t } = useLanguage()
   const faceArt = useFaceArt()
   const { self, presence, name, role } = playerSeat(match, side, t)
@@ -119,6 +122,25 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
   const portrait = match.snap.portraits?.[side]
   const usePortrait = chapter && (self || chapter.opponentPortrait)
   const art = faceArt(identity)
+  // Key just the paint, never the button. On a public face change the
+  // outgoing strip already has the correct art, locale and fitted text.
+  const key = identity.id + '/' + (identity.face ?? 0)
+  const strip = useRef<HTMLDivElement>(null)
+  const previous = useRef<{ scope: string; strip: HTMLDivElement }>(undefined)
+  const scope = timeline + '/' + identity.uid
+  useLayoutEffect(() => {
+    const front = strip.current!
+    const old = previous.current
+    previous.current = { scope, strip: front }
+    if (old?.scope !== scope || old.strip === front || front.closest('.still, [data-seek]')) return
+    let stop: (() => void) | undefined
+    // Measure the resting portrait for ability trails before turning it.
+    queueMicrotask(() => {
+      if (strip.current === front && previous.current?.scope === scope)
+        stop = turnFace(front, old.strip, 'X')
+    })
+    return () => stop?.()
+  }, [scope, key])
   return (
     <div className="seatRibbon">
       <button
@@ -137,28 +159,30 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
         aria-description={[choice, ...stats.map(s => t(catalogKey(s.description))), cue?.wide && t(catalogKey(cue.wide)), limitNote].filter(Boolean).join('. ') || undefined}
         title={label}
       >
-        <span className={'avatar ' + side}
-          data-voice={self ? undefined : chapter?.opponentPortrait}
-          data-portrait={usePortrait || undefined}
-          style={!usePortrait && art ? { backgroundImage: 'url(' + art + ')' } : undefined}
-          aria-hidden="true"
-        />
-        <div className="seatCopy">
-          <small className="seatByline">
-            {name !== role && name.length <= 16 && <span className="seatRole">{role} · </span>}
-            {presence && <i className="seatPresence" data-status={presence} />}
-            {presence === 'Offline' && <span>{t('Offline ·')} </span>}
-            <bdi>{name}</bdi>
-          </small>
-          <CardTokens stats={stats} />
-          {limitNote && <AbilityNotches face={identity} />}
-          <h3><FittedLabel wide={display} short={short} /></h3>
-          {side === 'runner' && !!match.snap.view.runner.tags &&
-            <span className="tagMarker" aria-hidden="true"><Icon name="tags" /></span>}
+        <div className="identityFace" key={key} ref={strip}>
+          <span className={'avatar ' + side}
+            data-voice={self ? undefined : chapter?.opponentPortrait}
+            data-portrait={usePortrait || undefined}
+            style={!usePortrait && art ? { backgroundImage: 'url(' + art + ')' } : undefined}
+            aria-hidden="true"
+          />
+          <div className="seatCopy">
+            <small className="seatByline">
+              {name !== role && name.length <= 16 && <span className="seatRole">{role} · </span>}
+              {presence && <i className="seatPresence" data-status={presence} />}
+              {presence === 'Offline' && <span>{t('Offline ·')} </span>}
+              <bdi>{name}</bdi>
+            </small>
+            <CardTokens stats={stats} />
+            {limitNote && <AbilityNotches face={identity} />}
+            <h3><FittedLabel wide={display} short={short} /></h3>
+            {side === 'runner' && !!match.snap.view.runner.tags &&
+              <span className="tagMarker" aria-hidden="true"><Icon name="tags" /></span>}
+          </div>
+          {cue && <span className="identityReminder">
+            <FittedLabel wide={t(catalogKey(ownerReminder ?? cue.wide))} short={ownerReminder ? cue.ownerShort && t(catalogKey(cue.ownerShort)) : t(catalogKey(cue.short))} />
+          </span>}
         </div>
-        {cue && <span className="identityReminder">
-          <FittedLabel wide={t(catalogKey(ownerReminder ?? cue.wide))} short={ownerReminder ? cue.ownerShort && t(catalogKey(cue.ownerShort)) : t(catalogKey(cue.short))} />
-        </span>}
       </button>
       {isPortrait(portrait) && <SeatPortrait key={side}
         portrait={portrait} name={name} role={role} identity={printed} />}

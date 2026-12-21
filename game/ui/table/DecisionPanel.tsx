@@ -268,11 +268,11 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     commands.every(a => a.card === chosen.uid && a.exceptSub !== undefined && a.terms?.cost && picker.subs?.[a.exceptSub])
   const damageIce = incoming && cascade && !cascade.complete && cascade.ice.id === incoming.source &&
     cascade.rows.some(r => r.status === 'resolving') ? cascade.ice : undefined
-  // During an access there is no installed ice to inspect on the mat.
+  // Accessed and hosted ice have no tile of their own on the mat.
   // Keep the public face available to the waiting seat and spectators.
   const waitingIce = opponentMove && !v.prompt && !focus && encountered?.id &&
     (damageIce ? encountered.uid === damageIce.uid && encountered.id === damageIce.id
-      : encountered === v.run?.temporaryIce && v.phase === 'encounter-ice') ? encountered : undefined
+      : (encountered === v.run?.temporaryIce || encountered.hostedState) && v.phase === 'encounter-ice') ? encountered : undefined
   const damageHeading = !!damageIce && (!!prevention || !!waitingIce)
   const firing = damageIce && encountered?.uid === damageIce.uid && cascade && !cascade.standalone
     ? encountered.subs?.[cascade.rows.findIndex(r => r.status === 'resolving')] : undefined

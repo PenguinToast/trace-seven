@@ -157,17 +157,18 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
     ready.find((a) => a.kind === 'rez' && a.card === v.run?.ice) ||
     ready.find((a) => isCardPick(a) || a.dynamic === 'auto-pump-and-break') ||
     (priority && !opportunity?.cue ? ready[0] : undefined)
-  const choosingSite = menu.targets.size > 0 && (chosen || v.phase === 'choice')
+  const choosingSite = (menu.targets.size > 0 || menu.rootHosts.size > 0) && (chosen || v.phase === 'choice')
+  const chooseSite = () => msg(menu.rootHosts.size ? 'Choose a highlighted server or host' : 'Choose a highlighted server')
   const pileCues = chosen || choosingSite ? [] : sides.filter(s => menu.piles[s].size)
   const onlyPiles = ready.length && ready.every((a) => !!pileOf(menu, a))
   const attentionCard = () => titleMessage(menu.cards.get(attention!)!)
   const pointer = !chosen && earlyChoicePass(v)
-    ? choosingSite ? msg('Choose a highlighted server') : ready.length ? msg('Abilities on highlighted cards') : undefined
+    ? choosingSite ? chooseSite() : ready.length ? msg('Abilities on highlighted cards') : undefined
     : opportunity?.cue ?? (choosingSite
     ? chosen || !v.prompt
-      ? chosen && menu.primary.some(a => a.kind === 'expend')
+      ? chosen && !menu.rootHosts.size && menu.primary.some(a => a.kind === 'expend')
         ? msg('Install at a server or expend from HQ.')
-        : msg('Choose a highlighted server')
+        : chooseSite()
       : undefined
     : attention?.kind === 'score'
     ? msg('Ready to score · {0}', attentionCard())

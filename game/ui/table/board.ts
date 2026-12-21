@@ -1,4 +1,5 @@
 import { runIce } from '../../decisionLabels.ts'
+import { installHostUid } from '../../engine/installLocation.ts'
 import { english, msg, type Message } from '../../engine/messages.ts'
 import { cardLocations } from './choiceLabels.ts'
 import { isTraceSpend } from './traceBids.ts'
@@ -119,19 +120,32 @@ export function installFollowup(detail: number, target: Action | undefined, chos
 function serverTargets(v: View, actions: Action[], chosen?: Face, guided = false) {
   // Check the *whole* legal menu for ambiguity, even during a guided match.
   const targets = new Map<string, Action>()
-  if (!actions.length) return targets
-  for (const s of [...v.servers, { id: 'new' }]) {
+  const rootHosts = new Map<string, Action>()
+  if (!actions.length) return { targets, rootHosts }
+  const sites = new Set([...v.servers.map(s => s.id), 'new'])
+  if (v.side === 'corp' && (chosen || v.phase === 'choice')) {
+    for (const a of actions) {
+      if (!a.server || a.card !== chosen?.uid) continue
+      const host = installHostUid(a.server)
+      if (host && v.servers.some(s => s.root.some(f => f.uid === host && f.id))) sites.add(a.server)
+    }
+  }
+  for (const site of sites) {
     const matches = v.actions.filter((a) =>
       chosen
-        ? a.card === chosen.uid && ((a.kind === 'play' && a.server === s.id) ||
-          (a.runTargets?.includes(s.id) && (!guided || a.runTargets.length === 1)))
-        : (a.kind === 'run' && a.server === s.id && s.id !== 'new') ||
-          (v.phase === 'choice' && a.kind === 'choice' && !a.card && targetSite(a) === s.id),
+        ? a.card === chosen.uid && ((a.kind === 'play' && a.server === site) ||
+          (a.runTargets?.includes(site) && (!guided || a.runTargets.length === 1)))
+        : (a.kind === 'run' && a.server === site && site !== 'new') ||
+          (v.phase === 'choice' && a.kind === 'choice' && !a.card && targetSite(a) === site),
     )
     if (matches.length !== 1 || !actions.includes(matches[0])) continue
-    targets.set(s.id, matches[0])
+    // Keep the named panel button for a host in a crowded root. Only
+    // the host tile selects it. The server still owns replacement review.
+    const host = installHostUid(site)
+    if (host) rootHosts.set(host, matches[0])
+    else targets.set(site, matches[0])
   }
-  return targets
+  return { targets, rootHosts }
 }
 
 // Dropping on the rig plays or installs from hand. Never infer an ability
@@ -194,7 +208,7 @@ export function cardOffers(actions: Action[]) {
 }
 
 export function board(v: View, actions: Action[], chosen?: Face, guided = false, offers = cardOffers(actions)) {
-  const targets = serverTargets(v, actions, chosen, guided)
+  const { targets, rootHosts } = serverTargets(v, actions, chosen, guided)
   const routed = new Set(targets.values())
   // Keep a combined prompt focused on the decision. Inspecting the
   // identity still opens its full menu, including with Quick Play off.
@@ -232,7 +246,7 @@ export function board(v: View, actions: Action[], chosen?: Face, guided = false,
       primary.push(a)
     }
   }
-  return { targets, cards, plays, warnedCards, piles, primary, extra, emptyPurge }
+  return { targets, rootHosts, cards, plays, warnedCards, piles, primary, extra, emptyPurge }
 }
 
 export const isCardPick = (a: Action) => a.kind === 'select' || !!a.cardPick

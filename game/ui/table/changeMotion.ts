@@ -1,7 +1,8 @@
 import { type Artwork } from '../cards/artwork.ts'
 import type { Face, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { boardFlash } from './motionElements.ts'
+import { turnFace } from './faceTurn.ts'
+import { boardFlash, cancelCardFlip, previousFace } from './motionElements.ts'
 import { showRootPower } from './rootPower.ts'
 import type { CardAnimations } from '../../cardAnimations.ts'
 import { showStrengthChange } from './strengthSync.ts'
@@ -75,6 +76,11 @@ export function preparePulses(targets: BoardChange[], rows: ChangeRow[], active:
     if (awards.some(a => (target === 'score' && side === a.side) || (uid && uid === a.award!.uid))) continue
     if (target === 'card' && uid) {
       if (change.rootPower || change.strength || change.suppression) cardEffects.set(uid, change)
+      if (change.turnFrom) {
+        const { uid: copy } = change.turnFrom
+        cardEffects.set(copy, change)
+        if (hosted) add(mat, '.arena [data-hosted-uid="' + CSS.escape(copy) + '"]')
+      }
       const face = '[data-uid="' + CSS.escape(uid) + '"]'
       add(mat, hosted ? face + ', ' + face + ' ~ .hostTab' : face)
     } else if (target === 'server' && server) add(mat, '[data-site="' + CSS.escape(server) + '"] .sitename')
@@ -133,7 +139,16 @@ export function pulseChanges(batch: ReturnType<typeof preparePulses>, cardArt: A
   }
   for (const [el, color] of visible) {
     active.get(el)?.cancel()
-    const effect = cardEffects.size ? cardEffects.get(el.getAttribute('data-uid') ?? '') : undefined
+    const effect = cardEffects.size ? cardEffects.get(el.getAttribute('data-uid') ?? el.getAttribute('data-hosted-uid') ?? '') : undefined
+    if (effect?.turnFrom && !mat.hasAttribute('data-seek') && el.matches('.arena :is(.face, .hostArt), .currentDock')) {
+      const front = el.firstElementChild
+      if (front && !el.hasAttribute('data-preparing')) {
+        const ice = el.matches('.icebank .face')
+        if (!ice && !effect.hosted) cancelCardFlip(front)
+        turnFace(front, previousFace(effect.side, effect.turnFrom, cardArt), ice ? 'X' : 'Y')
+      }
+      continue
+    }
     if (effect?.rootPower && el.matches('.arena .roots .face')) {
       const pulse = showRootPower(el, effect.rootPower, cardArt, corp)
       if (pulse) track(el, pulse)

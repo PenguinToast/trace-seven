@@ -158,6 +158,14 @@
   letter-spacing: 0;
 }
 .installActions .siteVerb:not(:only-child) { flex: 0 0 clamp(30px, 32%, 48px); }
+.siteVerb .replaceHost {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
 .table .site .installActions .siteVerb:only-child {
   width: min(100%, 128px);
   color: #ffc3c8;

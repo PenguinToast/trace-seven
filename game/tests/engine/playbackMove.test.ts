@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { publicChoice, semanticId } from '../../engine/choices.ts'
 import { choiceValue, type Decision, type Option } from '../../engine/api.ts'
-import { visibleMove } from '../../engine/playback.ts'
+import { checkStoredBoard } from '../../engine/replayBoard.ts'
+import { packBoard, visibleMove } from '../../engine/playback.ts'
 import { english, labeled, msg, validMessageData } from '../../engine/messages.ts'
 import { moveMessage, playedMove, readPlaybackMove, validPlaybackMove } from '../../engine/playbackMove.ts'
 import { add, fixture, install, live } from '../rulings/corpRulingsHelpers.ts'
@@ -17,6 +18,12 @@ test('a hosted Corp install records both cards and a readable destination', () =
   const offer = v.actions.find(a => a.card === card.uid && a.server === 'host/' + host.uid)!
   g.apply('corp', offer.key)
   assert.equal(card.host, host)
+  const recording = packBoard(g.project('runner'))
+  checkStoredBoard({ ...recording, actions: [] })
+  const hidden = recording.servers.flatMap(s => s.root).find(f => f.uid === host.uid)!.hosted![0]
+  assert.equal(hidden.hostedSide, 'corp')
+  assert.equal(hidden.id, undefined)
+  assert.equal(hidden.seenId, undefined)
 
   const raw = JSON.parse(JSON.stringify(playedMove(v, offer.key, {})))
   assert.ok(validPlaybackMove(raw))
