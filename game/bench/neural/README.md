@@ -498,6 +498,9 @@ improvement and checks for regressions against other opponents.
   archives. The study gives exact restore instructions and hashes.
 - E1196 closes both retired Sustain B0 replay failures in the local
   Rust build. E1197 retires 6.48 GB of closed worker inputs.
+- E1198 completes the four Sustain curves and measures the old setup
+  credit on ordinary games. Only four of 1,152 paired games changed
+  action, with no winner flips. The full-turn study uses broader roots.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

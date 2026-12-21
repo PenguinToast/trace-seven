@@ -44810,3 +44810,83 @@ published results and recent staging bases intact.
 
 - Preview SHA-256 `5ddb29795d0750cbe62dd01bfd1422f8155a6b2f5050a54f582fea54d6134a17`
 - Completion SHA-256 `b44473f77f6a1f122ff0b4a4ac20d46ea5903335af41a0830da72cc0519a60a4`
+
+### E1198. Does one setup credit change ordinary games?
+
+**Sustain endpoint.** Four independent Scratch continuations reached update
+240, or 103,680 additional games per learner at a mean 1.158 training
+GPU-hours each. Fixed rates, no selection. Two 144-opening development
+grids each carry both rate lanes and a shared same-seat Hard control.
+The counts below are out of 576 per opponent, or 1,728 for transfer.
+Paired intervals cluster the two policies on an opening and include all
+three non-Hard rivals in its transfer contribution. They describe variation
+over deals, with only four policies and multiple outcomes examined.
+
+| Seat and rival | Start | 120 | 240 | Full change in points [paired 95%] |
+|---|---:|---:|---:|---:|
+| Corp vs Hard | 326 | 330 | 315 | −1.91 [−6.60, +2.78] |
+| Corp vs Medium | 404 | 418 | 428 | +4.17 [+0.07, +8.26] |
+| Corp vs Guarded | 509 | 514 | 518 | +1.56 [−1.42, +4.55] |
+| Corp vs Past | 443 | 453 | 457 | +2.43 [−1.98, +6.84] |
+| Corp transfer | 1,356 | 1,385 | 1,403 | +2.72 [+0.58, +4.86] |
+| Runner vs Hard | 242 | 228 | 243 | +0.17 [−4.62, +4.96] |
+| Runner vs Medium | 350 | 340 | 313 | −6.42 [−11.13, −1.72] |
+| Runner vs Guarded | 398 | 381 | 389 | −1.56 [−5.88, +1.76] |
+| Runner vs Past | 424 | 441 | 450 | +4.51 [+0.34, +8.69] |
+| Runner transfer | 1,172 | 1,162 | 1,152 | −1.16 [−3.68, +1.36] |
+
+Hard won as Corp on 163/288 and as Runner on 125/288 of its own
+mirror deals. Against the corresponding Hard opponent, the final
+policies scored 54.69% and 42.19%. Differences from the control
+were −1.91 [−8.53, +4.71] and −1.22 [−7.79, +5.36] points.
+Leaving out any one own deck family kept the full transfer change
+positive for Corp (+1.96 to +3.22) and negative for Runner (−1.70
+to −0.25). Keep scaling as a comparator. The two non-Hard Runner
+results moving in opposite directions make Past alone a poor proxy.
+
+- Through-240 SHA-256 `679cc11f31e2f1926e079d8d02ccdf0cf5b06afb930e4817d52a3e01cbb92ef6`
+- `pooled_growth.py --sustain --through 240 --trend` with that pin gave sorted JSON SHA-256 `2f819a7df8d6f5885f877a5f9284d1f3ab509e5904fea61bd07e7fec0fdd2445`.
+
+**Single-change test.** Select the two continuing 3e−6 policies
+(A0 and B1) by schedule. For each run `turn_field.py a OUTPUT` or
+`turn_field.py b OUTPUT` once. New seeded shuffles on development
+registrations only. Both arms sample at 0.6, including at the root.
+Check identities, observed rows and chosen actions through the first
+eligible Runner decision. Check complete trace and outcome equality
+whenever no action changes. In the other games force one credit on
+that decision, then immediately return control. No future attack,
+hidden ice, hidden content, value estimate or eventual result selects
+the position.
+
+Eligibility requires two clicks, a legal basic run at a single rezzed
+ice and a visible breaker from eight supported ice and breaker pairings.
+Include centrals, visible run fees, bad publicity and recognized
+spendable counters. This is nominal pricing. Suppression, special
+funding, other breakers, multi-ice routes and the value of what is
+behind the ice can all change the decision.
+
+| Opponent | Pairs | Eligible games | Changed clicks | Runner wins ordinary → credit |
+|---|---:|---:|---:|---:|
+| Medium | 288 | 3 | 1 | 152 → 152 |
+| Guarded | 288 | 2 | 2 | 200 → 200 |
+| Past | 288 | 4 | 1 | 218 → 218 |
+| Hard | 288 | 1 | 0 | 99 → 99 |
+| All | 1,152 | 10 | 4 | 669 → 669 |
+
+All 2,304 games ended naturally. In 46,296 qualifying baseline
+main menus, 726 routes could be priced and 22 were one short.
+Repeated opportunities collapsed to ten first hits. Six already
+took the credit. Of the four overrides, the next main click ran
+the priced server once, another server twice and did something
+else once. All paired winners agreed. Even flipping all four games
+in one direction could move this sample by at most 0.35 points.
+This is a sample bound for this detector. With only four actual
+interventions we cannot estimate a reliable conditional effect.
+
+The old constructed 187 → 394/432 result does not justify teaching
+a credit heuristic. Spend the next diagnostic budget on decisions
+chosen independently of the desired plan, including delayed rewards
+and opponent replies. Leave the actor and training reward unchanged.
+
+- A0 result SHA-256 `f722d13e8c477882ca82f10237fc400d6112c7fa81668eabaa3d6e3754ba3ac4`
+- B1 result SHA-256 `36a505d75ab11b360b0a06a16f0ef4d7dd7a39e00b430247847bf30acc6a8091`
