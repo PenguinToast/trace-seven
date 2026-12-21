@@ -30,7 +30,10 @@ SIGNED = '81482a6ff87218f8048ddadaef415416c17fcad26b8879fb795ce7de73676cb5'
 LIVE_BYTES = 7_000_000_000
 UPLOAD_BYTES = 4_000_000_000
 MINIMUM = LIVE_BYTES + UPLOAD_BYTES
+RESPONSE = 'cloud-response-e1189'
 ROUTE = 'cloud-route-e1174'
+ROUTE_ATTEMPT = 'attempt-f7a6d66e932b40a9942500422782542e'
+ROUTE_SELECTION = 'e008bbaae08d0384d5be102b5265003ce4b72484f6fa8598ab077fbd8d0c6d9c'
 LAG = 'cloud-lag-e1165'
 LAG_ATTEMPT = 'attempt-43c7cc3ab2654bb49ad6851670c66c44'
 LAG_SELECTION = '7dad0fc73539a05bb9509213a17836abf61f725cf427bf713d2f89a1c638f9ad'
@@ -78,6 +81,9 @@ CIRCUIT_SELECTION = '924eb00366a6e4a70816346f367d3372c31f8f38ac2a95578b818f5de41
 
 
 def upload_limit(root):
+    if root == RESPONSE:
+        # Eight outstanding snapshots, each capped by async_cloud.freeze.
+        return 8 * (256 << 20)
     # Keep the full 7 GB training reserve. E849 backpressures the uploader
     # sooner while old terminal backups and their delta bases stay intact.
     # E851 publishes and retires during training. Preserve the same space
@@ -489,6 +495,9 @@ def context_space(ssh, folder, after, devices, tools, guard, budget):
 
 def _pilot(folder):
     """Only these 40-round predecessors can retire under a successor's claim."""
+    if folder.parent.name == RESPONSE:
+        import route_plan
+        return route_plan, ROUTE_ATTEMPT, ROUTE_SELECTION, 'route', 'E1174'
     if folder.parent.name == ROUTE:
         import lag_plan
         return lag_plan, LAG_ATTEMPT, LAG_SELECTION, 'lag', 'E1165'
@@ -535,6 +544,11 @@ def sweep_space(ssh, folder, after, devices, tools, guard, budget):
     _pilot_space(ssh, folder, after, devices, tools, guard, budget, SWEEP)
 
 
+def response_space(ssh, folder, after, devices, tools, guard, budget):
+    """Only E1174 unscored intermediates qualify under the new claim."""
+    _pilot_space(ssh, folder, after, devices, tools, guard, budget, RESPONSE)
+
+
 def route_space(ssh, folder, after, devices, tools, guard, budget):
     """Retire the verified E1165 intermediates, retaining scored weights and both parents."""
     _pilot_space(ssh, folder, after, devices, tools, guard, budget, ROUTE)
@@ -560,7 +574,7 @@ def _pilot_space(ssh, folder, after, devices, tools, guard, budget, successor):
     guard()
     free = int(d.execute(ssh, 'df -B1 --output=avail /tmp | tail -1'))
     needed = LIVE_BYTES + upload_limit(successor) - free
-    if needed <= 0 and successor != ROUTE:
+    if needed <= 0 and successor not in (ROUTE, RESPONSE):
         return
     needed = max(0, needed)
     paths = [folder/'selection.json', after/f'{name}.verified.json', after/'outbox/uploads.json',

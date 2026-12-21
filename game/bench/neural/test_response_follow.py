@@ -150,6 +150,25 @@ class ResponseHandoff(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'routed successor'):
                 controller.contract(*args)
 
+    def test_route_identity_and_staging_receipt(self):
+        import route_results
+        route = self.after.parent.parent/space.ROUTE/space.ROUTE_ATTEMPT
+        route.mkdir(parents=True)
+        (route/'selection.json').write_bytes(canonical(dict(after=dict(sha256=space.LAG_SELECTION))))
+        prior = dict(sha256=space.ROUTE_SELECTION, plan=route_results.protocol().launch)
+        self.assertEqual(space._pilot(self.folder)[:3], (route_results.plan, route.name, space.ROUTE_SELECTION))
+        self.assertEqual(space.upload_limit(self.folder.parent.name), 8 * (256 << 20))
+        with patch.object(follow, 'predecessor', return_value=prior), patch.object(follow, 'check_bases'):
+            args = self.folder, self.receipt, self.instance, route
+            self.assertEqual(controller.contract(*args)[0], route/'route.verified.json')
+            (self.folder/'staging.json').write_bytes(b'{}')
+            with patch.object(controller, 'check_inputs'), patch.object(controller, 'verify_prior'):
+                with self.assertRaisesRegex(ValueError, 'Missing Route retirement'):
+                    controller.gate(self.folder, self.receipt, plan.LAUNCH, self.instance, route)
+            prior['sha256'] = 'a'*64
+            with self.assertRaisesRegex(ValueError, 'E1174'):
+                controller.contract(*args)
+
     def test_unavailable_bandwidth_or_changed_evidence_prevents_a_claim(self):
         proof = self.after/'lag.verified.json'
         proof.write_bytes(canonical(dict(games=1)))

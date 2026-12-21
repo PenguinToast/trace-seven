@@ -44976,3 +44976,54 @@ Keep confirmation closed. Require a reproducible advantage over the
 cheap controls before pursuing distillation. Any eventual change
 to learning must beat equal-cost unchanged self-play in unaided
 games on fresh development deals while preserving Corp strength.
+
+### E1200. Match the training budget in the frozen-Runner experiment
+
+E1187's matched and opposite columns can measure specialization.
+The untrained parent has 40 fewer updates than either child, so a
+positive parent contrast alone cannot establish the value of
+specialist opponents. Keep that original readout for continuity.
+Add a separate equal-training comparison before making a decision.
+
+**Assignment.** From each same A0 and B1 state including AdamW, train
+two further Corps with both A1 and B0 Runners frozen. Assign 216
+games to each rival within each 432-game update, stratified across
+161 Standard, 269 Open and the two lessons. Alternate odd assignments
+and reverse every deal in replicate 1. Preserve original deal ordinals,
+seeds, two passes, Corp-only learning and recovery verification.
+Every retired game keeps the same opposing network on retry with
+fresh seat memories. The selector never enters an observation.
+
+The fixed and mixed studies each budget four jobs of 40 updates,
+69,120 games per study. The mixed package keeps all 682 original
+Linux files and adds the dispatch, trial, entry point and binding
+manifest. `mixed_control_package.py` stages and verifies the inventory
+locally. `--smoke` rehearses CPU starts and restarts. All four tiny
+cross-process restarts reproduced model, optimizer, RNG and metadata
+with one OpenMP thread. Two threads gave maximum absolute model drift
+of 2.98e−8 with identical rollout and audit histories.
+
+**Scoring.** `mixed_grid.py` combines separately pinned grids.
+Reuse six immutable parent cells. Add twelve mixed cells (1,728
+development games) against the same R1, R2 and held R3. Report
+unselected mean fixed minus mean mixed against R1/R2 and R3
+separately. Keep targeted and opposite-rival effects separate.
+Resample the same physical pair across all policies and origins,
+include crossed family intervals and omit one family at a time.
+Do not select the best child. Any claim about stronger Runners
+requires a subsequent equal-cost Runner training comparison and
+unaided fresh transfer. This entry contains no treatment result.
+
+**Operations.** The E1189 specialist study is queued behind the
+qualified E1174 run. Pin the exact E1174 attempt, require its signed
+terminal report and remote publication before retirement, and retain
+rounds 16, 20 and 40 of each lane. Use the guarded handoff to remove
+only the 148 unscored worker checkpoints. A resumed deployment checks
+its retirement receipts again. Preserve the 7 GB live training reserve
+and budget all eight potential 256 MiB snapshots independently.
+The 10 GB network headroom check, lease and watchdog are unchanged.
+The mixed package still needs its own cloud dispatch and run.
+
+- Linux mixed inventory SHA-256 `125d986324f465fc1e9ba73c72a56d73cf697641cd5b7311770c6d6300e85ada`
+- CPU mixed inventory SHA-256 `b5596aab4c2c248b7f41298476ae679796e06c9a5a20a1f35d80ce946780a856`
+- E1189 selection SHA-256 `51693796cde1a49dff23ea32ee95437725d08191cb94ec2890321ecfe9ee7c40`

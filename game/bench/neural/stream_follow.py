@@ -424,6 +424,12 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                       'cloud-anchor-e1010', 'cloud-cache-e1027', 'cloud-context-e1047', 'cloud-placement-e1056', 'cloud-sweep-e1100', 'cloud-age-e1115',
                       'cloud-sustain-e1148', 'cloud-lag-e1165', 'cloud-route-e1174')
     streamed = folder.parent.name in streamed_roots
+    # The standalone frozen-Runner study has its own predecessor gate and
+    # archive format. Share only the disk budget and guarded pilot cleanup.
+    response_route = (folder.parent.name == 'cloud-response-e1189' and after.parent.name == 'cloud-route-e1174')
+    if response_route:
+        import stream_space
+        upload_limit = stream_space.upload_limit(folder.parent.name)
     if streamed or any(p.parent.name in streamed_roots for p, _ in then):
         import stream_space
         check(streamed and quoted and not then and retire_window is None and after is not None,
@@ -567,17 +573,18 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                 check(quoted and not then and cleanup is None and after is not None, 'Unexpected E803 chain')
                 after_mechanics_space.release(ssh, folder, key, after, receipt, lease, devices, tools,
                                               guard, budget, successor=menu_cost_plan)
-            if streamed:
+            if streamed or response_route:
                 check(schedule.upload_bytes == upload_limit, 'Unexpected snapshot budget')
                 pilots = {stream_space.CONTEXT: stream_space.context_space,
                           stream_space.PLACEMENT: stream_space.placement_space,
                           stream_space.SWEEP: stream_space.sweep_space,
                           stream_space.SUSTAIN: stream_space.sustain_space,
-                          stream_space.ROUTE: stream_space.route_space}
+                          stream_space.ROUTE: stream_space.route_space,
+                          stream_space.RESPONSE: stream_space.response_space}
                 if root.name in pilots and not os.path.lexists(folder/'staging.json'):
                     def check_pilot():
                         guard()
-                        if root.name in (stream_space.PLACEMENT, stream_space.SWEEP, stream_space.SUSTAIN, stream_space.ROUTE):
+                        if root.name != stream_space.CONTEXT:
                             stream_space.owner._owner(receipt, token, folder)
                         check(d.v.watching(receipt) and time.time()+420 < d.v.project_deadline(receipt, lease)
                               and ssh.get_transport().get_remote_server_key().fingerprint == host
@@ -678,7 +685,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
     schedule = Schedule(plans, devices, folder / 'outbox', session, guard, budget, prepare, finish,
                         poll=10, period=240 if folder.parent.name == 'cloud-response-e1189' else 420,
                         paired=bool(then),
-                        **({'upload_bytes': upload_limit} if streamed else {}))
+                        **({'upload_bytes': upload_limit} if streamed or response_route else {}))
     records = schedule.run()
     guard()
     d.lease.check(vast, receipt, lease)

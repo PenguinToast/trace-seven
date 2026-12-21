@@ -98,7 +98,8 @@ def contract(folder, receipt, instance, after):
         result = 'lag.verified.json'
     else:
         import route_results as previous
-        require(after.parent.name == space.ROUTE
+        require(after.parent.name == space.ROUTE and after.name == space.ROUTE_ATTEMPT
+                and prior['sha256'] == space.ROUTE_SELECTION
                 and json.loads(regular(after/'selection.json').read_bytes())['after']['sha256']
                 == space.LAG_SELECTION, 'Expected E1174 after E1165')
         result = 'route.verified.json'
@@ -136,6 +137,10 @@ def gate(folder, receipt, key, instance, after):
     check_inputs()
     proof, reader = contract(folder, receipt, instance, after)
     verify_prior(proof, reader)
+    if after.parent.name == space.ROUTE:
+        retired = space._pilot_retired(folder, after)
+        require(retired or not any(os.path.lexists(folder/name) for name in ('staging.json', 'deployed.json')),
+                'Missing Route retirement before response staging')
     lease = json.loads(regular(receipt).read_bytes())
     safe(receipt, lease, instance)
     if not (folder/'claimed.json').exists():
