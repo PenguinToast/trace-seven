@@ -43410,3 +43410,152 @@ panels, with independent confirmation still sealed.
 
 - E1155 redraw SHA-256 `1d49cb21232715476492dec348c479a84d51fa286d68de08a86ca4b68b5e1cff`
 - E1159 effect SHA-256 `cbe5f12fd9d8def1a454249f3f02baadd9edf7cc6f99fd3658b8da8f2967a674`
+
+### E1160. Keep the simulator findings and discard the two historical tape sets
+
+Recheck the 44 E871 tensor recordings against the original name
+pattern, byte count and compression window. Require the pinned
+E879 inventory for all 429 earlier game recordings. Exclude
+turn-memory fixtures, checkpoints, sources and subdirectories.
+Stream all 73,406,045,698 uncompressed bytes through the size
+and SHA-256 checks. Record each compressed file's identity, size,
+mtime, digest and original receipt. Recheck all identities, paths,
+single-link regular files, hashes and receipts before removal and
+again for each file at deletion.
+
+Verified all 473 compressed files absent and all 473 individual
+receipts unchanged. Retired 428,749,186 and 275,086,973 local
+bytes respectively. Count only the 703,836,159 compressed bytes,
+before the small inventories. The raw sizes were already accounted
+for in E871 and E879. Preserve the findings and inputs needed by
+current tests. Exact old trace replay requires regeneration.
+
+- Tensor inventory SHA-256 `84116ac6799a253d16aa68f2f9e28d081ea8b3a5810a3655caddb72b604fa4ac`
+- Game inventory SHA-256 `285530662c5bf828879f537625182db4594c19671d6b82f9ecf039c69099f10f`
+
+### E1161. Runner decision weighting reduced transfer in E1115
+
+Reconstruct `age.verified.json` from the two terminal publications
+with `age_results.report`. All four 40-update learners passed the
+opening checks. The clock gave earlier voluntary Runner choices
+more weight and later choices less. Each used 17,280 independently checked games with
+two PPO passes per update. One replay, zero disputed games, no
+resumed training clocks and no capped panel games. The mean Runner
+multipliers were 0.983 and 0.976 with effective fractions 95.61%
+and 95.54%. These two grids share a design and differ in chance
+and optimizer origin.
+
+| Seat | Opponent | Parent | Hard control | Ordinary | Clock | Clock − ordinary, pp [95%] |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Medium | 217 | 226 | 229 | 217 | −4.17 [−9.90, 1.56] |
+| Corp | Guarded | 255 | 247 | 259 | 251 | −2.78 [−6.94, 1.38] |
+| Corp | Past | 235 | 214 | 220 | 229 | +3.13 [−2.28, 8.53] |
+| Corp | Transfer | 707 | 687 | 708 | 697 | −1.27 [−4.43, 1.88] |
+| Corp | Hard | 161 | 170 | 158 | 157 | −0.35 [−7.21, 6.52] |
+| Runner | Medium | 160 | 176 | 153 | 158 | +1.74 [−4.55, 8.02] |
+| Runner | Guarded | 190 | 208 | 197 | 189 | −2.78 [−8.31, 2.76] |
+| Runner | Past | 227 | 231 | 229 | 205 | −8.33 [−14.13, −2.54] |
+| Runner | Transfer | 577 | 615 | 579 | 552 | −3.13 [−6.14, −0.11] |
+| Runner | Hard | 103 | 118 | 124 | 114 | −3.47 [−9.72, 2.77] |
+
+Endpoint wins out of 288 against each opponent or 864 across
+Medium, Guarded and Past. Use one copy of each control and pair
+by opening within each grid. These intervals condition on the
+learners. Runner transfer went from −8 wins at update 16 to −27
+at 40 (−21 and −6 across grids). Only Medium improved. Past
+accounted for 24 of the 27 lost wins. Against Medium and Guarded
+together the estimate was −0.52 pp [−4.54, 3.50]. Corp transfer
+also trailed at both updates. Reject the change under E1115.
+Ordinary scored 54.86% Corp and 43.06% Runner against Hard on
+these development openings. Both are below the 70% goal.
+
+The two RTX 4090s sustained 84,490 and 84,408 accepted games per
+training GPU-hour including verification and saves. Pooled across
+69,120 games and 28,249,917 voluntary decisions, that is 84,449
+games/h and 9,588 decisions/s per GPU. Including panels reduces
+this to 56,769 games/h and 6,445 decisions/s before deployment
+and final backup overhead. Align `curve_activity.report` to the
+verified clocks. Mean sampled activity on A and B was 61.68%
+and 59.76% during training, 29.05% and 28.36% in collection
+without learning, 15.14% and 13.75% during panels. Panels
+occupied 717.83 and 708.90 seconds in total. Activity measures
+kernel use. Achieved compute throughput remains unmeasured.
+Keep E1148 scoring off the worker and benchmark E1158 separately.
+
+- E1115 signed report SHA-256 `51704e8b7312f535f7c2c57c4dd728805126cc5c70fea95946629d59839d5ea9`
+- Activity SHA-256 `39002b1fe70ef7b4dfb5f3b45a7dd876b4c2d234be9db508e01492fd31304986`
+
+### E1162. The E1154 difficulty estimate transferred to later self-play
+
+Run `matchup_forward.py` against both signed E1115 archives.
+All 160 updates matched the frozen schedule and audit records.
+Each comparison uses 34,400 ordinary registrations. The two
+supplemental positions per update enter only the choice totals.
+No learner used these matchup weights.
+
+| Arms | Extra weighted Runner losses, pp [95%] | Grid A / B, pp | Standard / Open, pp | Loss gap on moved mass, pp |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary | +0.416 [0.333, 0.497] | +0.379 / +0.453 | +0.610 / +0.300 | 9.87 |
+| Clock | +0.361 [0.286, 0.434] | +0.401 / +0.322 | +0.631 / +0.200 | 8.57 |
+
+The ordinary arms pass E1156. Mean weight on 9,904,314 Runner
+choices was 0.99873 with 98.38% effective exposure. The clock
+arms reuse the chance streams and are a sensitivity check only.
+The estimator can identify harder games. In E1157 the
+matched gradient check favored shuffled weights on all four
+Runner advantage splits. Keep ordinary
+training, use difficulty for analysis and leave confirmation sealed.
+
+- E1156 forward check SHA-256 `66e267ee8c886ca52dceb9e1fc0d94751ac1b45b5910815a37c0387c2b453ab7`
+
+### E1163. Reproduce Sweep without permanent scoring copies
+
+Under the Sweep scoring lock, bind the training report and input
+archive from `sustain_parents`, the E1151 scores and trend, and
+the E1155 and E1159 reports. Use the three source archives in
+`scored_history.sources` with those pins. Compare every checkpoint
+restored to a temporary directory with its extracted copy by size
+and digest. Recompute the full E1151 trend from the temporary
+weights. Require exact agreement and record the checked archive,
+member, digest and stable single-link file identity for each copy.
+
+Removed the 12 extracted weights at updates 0, 120 and 240
+(375,541,536 local bytes). Confirmed all 12 absences and all
+eight surviving files. Restored to temporary storage a second
+time after retirement and reproduced the exact E1151 report.
+To recreate the loose files for E1151 or E1155, run
+`circuit_panels.py SWEEP_ATTEMPT --sweep --through 240` from
+the operator game directory without `--play`. This uses the
+archived weights and existing game records. Keep the active
+Sustain scoring directory separate.
+
+- Recovery map SHA-256 `359c4dce46aeb380fb372f8f97992e6d427c2d38623fb8a380a885c545877450`
+
+### E1164. Recover worker space after Age and start Sustain
+
+Both sixth-generation E1115 archives closed with all 80 updates
+per GPU and final scores. Verify the complete reports and local
+and R2 publications under the exclusive E1148 successor claim.
+The worker had 6,249,766,912 free bytes during evaluation, below
+the 9 GB staging requirement. The preview and committed window
+matched. Retired 74 intermediate checkpoints per GPU with none
+missing, a total of 4,631,678,944 bytes. Keep scored checkpoints
+and terminal archives. No replacement rental or change to the
+spending guard.
+
+The E1148 launcher staged 4,103,111 delta bytes for the
+204,519,445-byte package. Both devices started once with zero
+restored updates. The local CPU scorer had already verified
+both starting seats. The plan calls for 414,720 more accepted
+games from the four E1100 endpoints with unchanged objectives
+and the E1147 simulator. No E1115 weights enter this work.
+
+E1160, E1163 and this handoff removed 5,711,056,639 logical
+bytes in total. Together with the six E1116 through E1152
+passes (E1116, E1118, E1129, E1146, E1150 and E1152), the
+respective local and worker totals are 3,525,315,520 and
+10,716,502,083 bytes. Exclude R2 retention, earlier cleanup
+and automatic checkpoint rotation from these figures.
+
+- E1115 window receipt SHA-256 `041f12f69b2cafac274f0e4a5686365a4d319d96934ed013c3b49fe40b7c1fbf`
+- E1148 handoff receipt SHA-256 `d5857f29701a7a59c8d076a6b6d9e2bc2ba64faaf99bafb18f89795acffb932a`

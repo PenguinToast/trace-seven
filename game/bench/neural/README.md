@@ -409,6 +409,16 @@ improvement and checks for regressions against other opponents.
   against the three transfer rivals did not repeat. On the same four
   policies the change went from −3.07 to +0.52 points. The paired
   results on both sets remain inconclusive.
+- E1161 rejected the E1115 Runner weighting on two matched grids.
+  Ordinary training gained 27 wins over the weighted arm in 864
+  Runner games across Medium, Guarded and Past. E1162 verified
+  that difficulty estimates transfer to later games. Keep them
+  for analysis. Neither rule enters E1148 training.
+- E1163 reproduced Sweep E1151 from archived checkpoints and
+  removed the 12 scoring copies. Use the E1163 restore steps
+  before running E1151 or E1155 directly. E1164 verified the
+  two Age terminals and retired 148 worker intermediates for
+  Sustain. The four learners continue from Sweep.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
@@ -484,9 +494,9 @@ along its own ancestry.
   out of the E859 packing comparison. Neither has a measured gain in
   training games per hour yet.
 
-- E871 packed the 44 retired simulator tapes. To restore one, use
-  `python -IB bench/neural/archive_tensors.py --restore NAME.jsonl`
-  with the exact filename. The archives and receipts stay in `.neural/`.
+- E871 packed 44 simulator tapes. E1160 retired their compressed
+  payloads after verification. Keep the digests and findings.
+  Regenerate the old recordings for raw replay.
 
 - E872 checks whether the four policies move in the same direction.
   The higher-rate group changed favorites more often in each seat.
@@ -512,9 +522,9 @@ along its own ancestry.
 - E878 built only the compact board used by the independent TS
   referee. This cut replay time by 8.74% on 864 games compared with
   E868. The live workers still use their frozen verification paths.
-- E879 packed 429 additional early simulator traces. Restore one with
-  `python -IB bench/neural/archive_tensors.py --retired --restore NAME.jsonl`.
-  Use `--retired --check` to verify the whole group.
+- E879 packed 429 more early game traces. E1160 checked the entire
+  group and removed the compressed payloads. The active turn-memory
+  fixtures are separate.
 - E880 kept structured messages while skipping English action labels.
   E882 combined this with the two earlier optimizations under Linux.
   All 864 archived E851 verdicts matched at 22.82% higher verifier
