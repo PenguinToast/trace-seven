@@ -2,7 +2,9 @@
 
 Run course_trend.py E1027_END_SHA on the CPU operator with the pinned Bun.
 Read the development grids only. Recover retired scoring copies into a
-temporary directory per course. No rollouts or confirmation access.
+temporary directory per course. Add --relay-scores-only after E859 archive
+retirement to use the pinned development records for that course only.
+No rollouts or confirmation access.
 """
 import argparse
 import json
@@ -16,10 +18,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cache_strength import (FIELDS, FINAL, LANES, MID, PREVIOUS, ROUNDS, SIDES,
                             align, interval, panels, require, resample)
 from credit_deficits import RELAY, STRIDE
-from scored_history import archived
+from scored_history import archived, relay_scores
 
 
-def collect(end):
+def collect(end, *, relay_scores_only=False):
     course = [(panels.study(**{k: True}), pin)
               for k, pin in zip(('relay', 'stride', 'credit', 'cache'),
                                 (RELAY, STRIDE, PREVIOUS, end), strict=True)]
@@ -27,7 +29,10 @@ def collect(end):
     seen, controls, hours = set(), set(), []
     series = {s: [] for s in SIDES}
     for field, pin in course:
-        proof, rows = archived(field, pin)
+        if relay_scores_only and field.receipt == 'relay.verified.json':
+            proof, rows = relay_scores(pin)
+        else:
+            proof, rows = archived(field, pin)
         indices, scores = align(rows, [0, MID, ROUNDS])
         current = (proof['reference'], proof['linux_reference'], field.plan.PAST_SHA)
         require((keys is None or (indices == keys and ref == current))
@@ -101,10 +106,10 @@ def trend(table, draws):
     return result
 
 
-def report(end):
+def report(end, *, relay_scores_only=False):
     require(os.environ.get('CUDA_VISIBLE_DEVICES') == '-1' and len(end) == 64
             and all(c in '0123456789abcdef' for c in end), 'Expected CPU and terminal SHA-256')
-    keys, hours, data = collect(end)
+    keys, hours, data = collect(end, relay_scores_only=relay_scores_only)
     draws = resample(keys, draws=8000)
     return dict(hours=hours, opponents=FINAL,
                 seats={s: trend(table, draws) for s, table in data.items()})
@@ -113,4 +118,9 @@ def report(end):
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('end')
-    print(json.dumps(report(cli.parse_args().end), allow_nan=False))
+    cli.add_argument('--relay-scores-only', action='store_true',
+                     help='Recompute E859 from pinned game outcomes without checking E859 model bytes')
+    args = cli.parse_args()
+    if args.relay_scores_only:
+        print('E859 scores only. Physical E859 checkpoints are outside this analysis.', file=sys.stderr)
+    print(json.dumps(report(**vars(args)), allow_nan=False))

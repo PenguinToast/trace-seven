@@ -41346,3 +41346,27 @@ from E859 terminal files require those retired archives.
 
 - Inventory SHA-256 `689373bc999a4d7f7fe2e686c3fcdc42c073a4c75ac92bf287c6553bc2414e66`
 - Receipt SHA-256 `5a6e31062b341a5d88490c06088b6c6fff5cfa7ae408df472b5f65c58053a5b8`
+
+### E1102. Reproduce the four-course analysis after E859 retirement
+
+Run course_trend.py with the E1027 terminal score SHA-256 and
+--relay-scores-only. This explicit option reads two pinned E859 reports
+and 48 raw development files. Reconcile all 25,920 outcomes including
+the repeated control rows. Check every checkpoint ID against the
+retained training report. Require unchanged opening order, settings,
+rival and controls, no capped games and the exact original paired
+growth report. The E859 readback passed with model, archive and write
+access blocked. The three subsequent courses still use ordinary
+physical checkpoint validation. Keep the pinned outcome logs.
+
+The four-course result matched E1077 byte for byte after sorting JSON
+keys and including one newline. The fitted Corp and Runner changes
+were +5.33 and +3.45 points on transfer and +3.21 and +3.43 points
+on Hard. These are the same development games. No additional evidence
+of strength. This analysis cannot restore weights, authorize a handoff
+or certify training. All 310 E1100 regression cases passed across the
+operator and WSL, including the three filesystem tests specific to Linux.
+
+- E1027 score SHA-256 `cfad13d68ae7387027afb89fa7eaa94ca9e31309a17cc85ec3681a68dfb970e2`
+- E859 outcome digest `46ab7117eb9583f517e4cb5d2e52b7e5e76ea5f39063e8350b087b6ee31a4541`
+- Four-course report SHA-256 `5ffa9a25cd0d7d556828810ac787efecd809359227c5cd32222ef69c9dbd0ad9`

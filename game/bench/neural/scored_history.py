@@ -1,9 +1,10 @@
 """Reopen four closed development panels using their signed-off local results.
 
 CPU analysis only. Do not use this reader to admit a training update, release
-a successor, choose a deployment or certify a new campaign. Verify previously
+a successor, choose a deployment or certify a new campaign. archived() verifies previously
 checked result hashes and all twelve physical checkpoints, then rebuild the
-paired scores from raw game outcomes. Scratch files live only during read().
+paired scores from raw game outcomes. relay_scores() checks historical scores
+only. It cannot validate physical checkpoint bytes.
 """
 from hashlib import file_digest, sha256
 import json
@@ -51,18 +52,24 @@ def recover(path, digest, members, root):
     require(found == members.keys(), 'Missing historical weight')
 
 
-def sources(field, end):
-    stamp, inputs, expected = PINS[field.receipt]
+def _reports(field, end):
+    stamp, _, expected = PINS[field.receipt]
     require(end == expected, 'Unknown terminal scores')
     result, = field.plan.TARGET.glob('attempt-*/'+field.receipt)
     raw = regular(result).read_bytes()
     scores = regular(field.root/f'through-{ROUNDS}.json').read_bytes()
     require(sha256(raw).hexdigest() == stamp and sha256(scores).hexdigest() == expected,
             'Historical reports changed')
-    table = json.loads(scores)['panels']
+    return result, json.loads(raw), json.loads(scores)
+
+
+def sources(field, end):
+    result, trained, scores = _reports(field, end)
+    inputs = PINS[field.receipt][1]
+    table = scores['panels']
     base = {path: table[job][lane+'-0']['sha'] for job, lane, path in field.plan.paths()}
     archives = {field.plan.TARGET/'inputs.tar.gz': (inputs, base)}
-    for device, name in zip(json.loads(raw)['devices'], field.rule.SEEDS, strict=True):
+    for device, name in zip(trained['devices'], field.rule.SEEDS, strict=True):
         require(device['job'] == name and device['games'] == 207360, 'Wrong closed course')
         members = {}
         for age, key in [(MID, 'midpoints'), (ROUNDS, 'endpoints')]:
@@ -84,3 +91,73 @@ def archived(field, end, *, age=ROUNDS):
         for path, (digest, members) in sources(field, end).items():
             recover(path, digest, members, root)
         return read(field, age, end if age == ROUNDS else None, weights=root)
+
+
+# E1102. Relative paths and SHA-256 of the 48 original E859 outcome files,
+# in device, age, lane and scorecard opponent order. No checkpoint recovery.
+RELAY_OUTCOMES = '46ab7117eb9583f517e4cb5d2e52b7e5e76ea5f39063e8350b087b6ee31a4541'
+
+
+def _relay_files(field):
+    from scorecard import FINAL
+    digest = sha256()
+    records_by_panel = {}
+    for job in field.rule.SEEDS:
+        for age in (0, MID, ROUNDS):
+            for lane in LANES:
+                folder = field.root/job/f'{lane}-{age}'
+                records = records_by_panel[job, lane, age] = []
+                for rival in FINAL:
+                    path = regular(folder/(rival+'.jsonl'))
+                    require(0 < path.stat().st_size <= 1 << 20, 'Unexpected E859 score file size')
+                    raw = path.read_bytes()
+                    digest.update(path.relative_to(field.root).as_posix().encode()+b'\0'+sha256(raw).digest())
+                    records.append(raw)
+    require(digest.hexdigest() == RELAY_OUTCOMES, 'Changed E859 game records')
+    return records_by_panel
+
+
+def _paired(games):
+    """One control result per opening and opponent, reused by both policies and all ages."""
+    require(len(games) == len({g.families for g in games}) == 144 and not any(g.capped for g in games),
+            'Incomplete or capped E859 grid')
+    return [(g.families, g.identities, g.lists, g.labels,
+             {k: v for k, v in g.winners.items() if 'net' not in k}) for g in games]
+
+
+def relay_scores(end):
+    """Analysis only. Rebuild E859 outcomes without claiming any archive or model is recoverable."""
+    from circuit_growth import report
+    from scorecard import FINAL, load
+    field = panels.study(relay=True)
+    require(field.receipt == 'relay.verified.json' and tuple(field.rule.SEEDS) == ('relay-a', 'relay-b'),
+            'Expected the E859 field')
+    _, trained, proof = _reports(field, end)
+    require(proof['linux_reference'] == field.plan.REFERENCE
+            and len({v for c in proof['controls'].values() for v in c.values()}) == 8,
+            'Changed E859 reference or control grids')
+    records = _relay_files(field)
+    rows = {}
+    for device, name in zip(trained['devices'], field.rule.SEEDS, strict=True):
+        require(device['job'] == name and device['games'] == 207360, 'Wrong E859 job')
+        group = rows[name] = {}
+        for age in (0, MID, ROUNDS):
+            for lane in LANES:
+                sha = proof['panels'][name][f'{lane}-{age}']['sha']
+                expected = (device['training'][lane]['parent'] if not age else
+                            device['midpoints' if age == MID else 'endpoints'][lane])
+                require(sha == expected, 'Different E859 policy')
+                data = records[name, lane, age]
+                settings, games, rivals = load((json.loads(line) for raw in data for line in raw.splitlines()),
+                                              0, 144, False)
+                if not group:
+                    baseline, paired = settings, _paired(games)
+                require(settings == dict(baseline, checkpoint=sha) and set(rivals) == set(FINAL)
+                        and settings['pool'] == 'dev' and settings['deals'] == name+'-dev'
+                        and settings['reference'] == proof['reference'] and settings['past'] == field.plan.PAST_SHA
+                        and settings['controls'] == proof['controls'][name] and _paired(games) == paired,
+                        'Changed E859 settings, openings or controls')
+                group[lane, age] = dict(sha=sha, games=games)
+    result = report(rows, (0, MID, ROUNDS), proof['mean_gpu_hours_per_learner'], rule=field.rule)
+    require(json.loads(json.dumps(result, allow_nan=False)) == proof['growth'], 'E859 growth mismatch')
+    return proof, rows
