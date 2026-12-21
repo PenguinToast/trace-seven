@@ -34809,3 +34809,48 @@ to the sealed Linux executable or the current rate comparisons.
 
 Rust formatting and 1,240 tests passed including ordinary and
 memory-constrained draw resumption and the nested install window.
+
+### E932. Does one learner have a repeatable advantage on a deck?
+
+Use `identity_transfer.py relay AGE SOURCE_SHA TARGET_SHA`. In each
+of the two E851 grids, choose between the two endpoint policies by
+the sign of their paired win difference on Medium, Guarded and Past.
+Exclude every row with the target enemy identity. For the identity
+test also exclude the same friendly list and restrict to the same
+friendly identity. As a secondary check allow only the exact friendly
+list. Split ties equally. Compare with a fair coin between the same
+two complete policies and with a pooled vote without the friendly
+identity or list restriction on the same eligible rows. No Hard
+outcome enters a vote.
+
+Read the two E859 grids of 144 fresh openings, checking all four
+weight links, control identities, scoring settings and published
+paired growth totals. The handoff uses the very same checkpoints
+across a scorer revision. The midpoint uses the fixed votes again
+after 51,840 additional games per learner on the same target grids.
+Each identity vote saw only 5–6 source openings for Corp and 6–17
+for Runner. List votes saw 4–5 and 5 respectively.
+
+|Age and selection|Corp transfer vs coin, pp|Runner transfer vs coin, pp|Corp vs Hard, pp|Runner vs Hard, pp|
+|---|---:|---:|---:|---:|
+|0 identity|−1.16 [−2.92, +.60]|+.35 [−1.37, +2.06]|−2.78|−3.65|
+|0 list|−.23 [−1.95, +1.49]|−1.16 [−2.82, +.51]|−.87|+3.12|
+|120 identity|+.35 [−1.32, +2.02]|−.41 [−2.12, +1.31]|−.17|−.87|
+|120 list|+.12 [−1.50, +1.73]|+1.27 [−.29, +2.83]|−2.08|+1.39|
+
+The paired 95% intervals condition on the earlier votes and these
+learners, cluster rivals by opening and weight each grid equally.
+All transfer comparisons with the pooled vote also crossed zero.
+At age zero the Runner list vote gained 3.12 points on Hard [.29,
+5.96] but lost 1.39, .17 and 1.91 on the independent rivals.
+The identity vote instead lost 3.65 on Hard [−6.57, −.72]. Multiple
+exploratory contrasts, two fixed grids and an unreplicated scorer
+transition limit interpretation. No deployment or training change.
+A clean replication can use E859 endpoints and E900 starts on an
+unchanged scorer. Keep confirmation sealed.
+
+|Panel|SHA-256 of published summary|
+|---|---|
+|E851 240|`b113e6ddecde833bcb4c35ca01191f9355e949e1672349f07f0b4773e80a1e9a`|
+|E859 0|`b879661f44f55067ac7cd08146ed3e99a256c33c870aad356aa0dc2017c0bdf7`|
+|E859 120|`3ac672e60ab2545f4511d7a3754dab08a2dd967d8c360d928460b8e710e3dc62`|
