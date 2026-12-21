@@ -35,6 +35,32 @@ class Activity(unittest.TestCase):
         self.assertEqual(result['count'], 1)
         self.assertEqual(result['tail']['per_update'], timing)
 
+    def test_cache_verifier_cells_follow_progress_and_charge_boundary_polls_once(self):
+        from test_cache_factorial import series
+        groups = series(lambda slot, period, cache, compact, pos: (1, 100))
+        for slot, blocks in enumerate(groups):
+            runs = [dict(events=[dict(event='saved', index=i, clock=32000+i-31 if i >= 32 else (i+1)*1000)
+                                 for i in range(j, 480, 2)]) for j in (0, 1)]
+            clock = dict(start=0, end=32448, runs=runs)
+            ticks = []
+            for i in range(448):
+                b = blocks[i//16]
+                util = 10 + 20*b['cache'] + 40*b['compact']
+                ticks.append((i, dict(t=32000+i, gpu=dict(d=dict(util_pct=util)))))
+            polls = gate.activity.Polls(ticks, 'd', 0, 1)
+            readings = [dict(memory_util_pct=20, memory_mib=5000, power_w=155)]*448
+            parts = [(32000, 32242, 'wide'), (32242, 32448, 'ppo')]
+            for trim in (False, True):
+                spans = gate.windows(clock, blocks, 'cache', ('control', 'cache'), trim)
+                totals = {k: gate.profile(polls, readings, parts, v) for k, v in spans.items()}
+                cells = gate.cache_profiles(slot, blocks, spans, totals, polls, readings, parts)
+                for name, frac in dict(control=.1, cache=.3, compact=.5, both=.7).items():
+                    self.assertEqual(cells[name]['total']['samples'], 84 if trim else 112)
+                    self.assertEqual(cells[name]['total']['busy_fraction'], frac)
+                totals['cache']['total']['samples'] += 1
+                with self.assertRaisesRegex(ValueError, 'Lost save interval'):
+                    gate.cache_profiles(slot, blocks, spans, totals, polls, readings, parts)
+
     def test_save_windows(self):
         for slot in range(2):
             files, clock = crossover(slot)

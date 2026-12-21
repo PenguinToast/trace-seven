@@ -61,6 +61,12 @@ def _scope(run):
     if run == 'cloud-anchor-e1010':
         return Scope(run, anchor, space.ANCHOR_ATTEMPT, space.ANCHOR_SELECTION,
                      cache_plan, CACHE_ATTEMPT, CACHE_SELECTION, ('anchor-a', 'anchor-b'), 80, 6)
+    if run == 'cloud-cache-e1027':
+        import cache_results
+        import context_plan
+        return Scope(run, cache_results, CACHE_ATTEMPT, CACHE_SELECTION,
+                     context_plan, space.CONTEXT_ATTEMPT, space.CONTEXT_SELECTION,
+                     ('cache-a', 'cache-b'), 480, 21)
     raise ValueError('Unknown retirement scope')
 
 
@@ -176,12 +182,11 @@ def _local(path, report_sha, spec):
         name = spec.jobs[slot]
         final = jobs[name][-1]
         archive = _regular(path/(name+'.tar.gz'))
-        if spec.reader is anchor:
-            games = row['totals']['games']
+        games = row['totals']['games'] if spec.reader is anchor else row['games']
+        if spec.reader is anchor or spec.run == 'cloud-cache-e1027':
             require({k: v['games'] for k, v in row['training'].items()} ==
-                    {'lane0': 17280, 'lane1': 17280}, 'Incomplete matched replay lanes')
-        else:
-            games = row['games']
+                    {lane: spec.updates//2*432 for lane in ('lane0', 'lane1')},
+                    'Incomplete matched replay lanes')
         with archive.open('rb') as f:
             require(row['slot'] == slot and row['job'] == name and games == spec.updates*432
                     and row['archive'] == final.digest and archive.stat().st_size == final.size

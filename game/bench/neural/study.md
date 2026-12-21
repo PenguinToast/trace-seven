@@ -40340,3 +40340,79 @@ captures after verifying their digests. Together these temporary
 files had 2,932,651,923 logical bytes including hard links. Exclude
 them from historical savings. No remote checkpoints or active course
 inputs changed.
+
+### E1068. Retire duplicate R2 endpoints after E988
+
+E988 left one final R2 archive per job in E834, E844, E849, E851
+and E859. These five closed courses have local final archives and
+reports. Verify the E988 inventory and completion hashes. For each
+job match the local SHA-256 and size to its selection, verified
+device report, complete upload journal, campaign line and R2 marker.
+Reconcile all twenty names, ETags, sizes and modification times
+against fresh LIST and HEAD responses.
+
+Recompute the reviewed inventory with both local locks per course.
+Require the active owner to be outside these five runs. Use an
+If-Match condition for each delete. Verify ten payloads absent with
+HTTP 404 before removing the ten markers. Check all twenty absences
+and five empty prefixes afterwards, then hash all ten retained
+archives again. The two latest matched follow-ups and the running
+recovery window were outside these prefixes.
+
+| Closed course | R2 bytes removed, including markers |
+| --- | ---: |
+| E834 | 298,856,004 |
+| E844 | 337,113,242 |
+| E849 | 339,054,706 |
+| E851 | 589,552,376 |
+| E859 | 588,156,343 |
+| Total | 2,152,732,671 |
+
+These endpoints now require their private local archives to restore.
+The R2 receipts from E988 document history and cannot restore them.
+The E1068 preview and final record remain on the operator.
+
+- Inventory SHA-256 `f6ecf7ced9f636f5a09c77f45d01061c22ec7b193164160b3b0da70b79331ae8`
+- Receipt SHA-256 `4cc7b5d574e8e65ca3e79c33b8d28a6403ca601a16087c8a92f706522cfe7b71`
+
+### E1069. Keep both final Scratch recovery points after the E1027 handoff
+
+Extend closed_generations.py to the signed E1027 to E1047 transition.
+Require the fixed attempt, matching selections, the same two devices,
+a completed deployment and both publication locks. Require a fresh
+reproduction of cache.verified.json and verify all 42 journal entries.
+Check 103,680 games per learner. A failed handoff or partial journal
+must keep the live recovery window untouched. This code is called
+separately on the trusted operator. It does not run in an uploader.
+
+Use preview, then supply its reviewed digest to apply in a separate
+process. Only the two older snapshots and matching markers per job
+are eligible. Preserve both generation 21 endpoints and all local
+archives. The 27 offline retention tests include missing deployments,
+uneven learner totals, changed object identities and incomplete deletes.
+
+### E1070. Measure GPU activity in each E1027 configuration
+
+Use `gate_activity.py E1027_ATTEMPT --capacity --frontier` after
+terminal validation. Keep the existing warm-up, all original save
+boundaries and the E1031 assignment. Map each of the 28 blocks per
+device by progress to its builder and verifier. For each device and
+each combination, measure seven windows, both complete and with
+one round trimmed from each end. Reconcile wall time, sample count,
+zero activity and unbracketed seconds with the two builder totals.
+Assign a boundary sample to the following half-open interval. Check
+the same accounting across disjoint phases including simultaneous
+PPO and rollout. No extrapolation from busy fraction to achieved
+compute throughput or memory bandwidth.
+
+### E1071. Compile the numerical lookup for both GPU generations
+
+With CUDA devices hidden, compile the exact E1061 kernel using
+NVRTC 13.0, C++17 and `--gpu-architecture=sm_89` or `sm_120`
+on the Windows operator. Load the matching NVRTC builtins alongside
+the compiler library. Inspect each in-memory CUBIN for the ELF
+header and numeric_lookup entry. The two compilations produced
+4,648 and 7,360 bytes. No device was acquired and no binary retained.
+Source SHA-256
+`5b590785c94360bbd9033abd9842a8669d779bf9bcae84f76ffe83e758a96136`.
+Runtime capture, accelerator parity and measured speed remain open.

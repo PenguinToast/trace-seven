@@ -213,6 +213,14 @@ improvement and checks for regressions against other opponents.
 - E1067 retired 739 old build outputs and replay dumps. Regenerate
   affected E334, E343, E350 and E392 traces from the retained inputs
   before repeating those comparisons.
+- E1068 removed the duplicate E834, E844, E849, E851 and E859 final
+  archives from R2. Restore those jobs from the operator copies.
+  E1069 allows the E1027 rolling window to shrink only after a
+  verified handoff to E1047. Keep both new terminal pairs.
+- E1070 adds four-way activity accounting to `gate_activity.py
+  E1027_ATTEMPT --capacity --frontier`. Read `by_configuration` per
+  device. E1071 checked offline kernel compilation for both GPU
+  generations. GPU equivalence and timings remain unmeasured.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

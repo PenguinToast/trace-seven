@@ -5,6 +5,7 @@ TERMINAL_ATTEMPT. Requires the verified E851, E859, E900, E991 or E1027 terminal
 receipts, both original archives and the completed device monitor.
 With --capacity reuse the same gates to measure joint CPU demand and
 the E876 critical path. The CPU counter belongs to the whole container.
+For E1027 also report all four builder and verifier combinations.
 """
 import argparse
 from bisect import bisect_left
@@ -117,6 +118,31 @@ def profile(polls, readings, parts, spans):
     return dict(total=whole, phases=by_phase)
 
 
+def cache_profiles(slot, blocks, grouped, aggregate, polls, readings, parts):
+    """Split exact save windows by verifier, reconciling with each builder total."""
+    import cache_factorial
+    quartets = cache_factorial._index(slot, blocks)
+    profiles = {}
+    for cached, builder in enumerate(('control', 'cache')):
+        keys = cache_factorial.CELLS[cached::2]
+        # The two verifier assignments change order across consecutive
+        # periods. Match each span by its original block start, never by
+        # elapsed time, utilization, decision count or a fixed alternation.
+        starts = {q[k]['start']: k for q in quartets for k in keys}
+        order = [starts[b['start']] for b in blocks if b['cache'] == cached]
+        by_mode = {k: [] for k in keys}
+        for name, span in zip(order, grouped[builder], strict=True):
+            by_mode[name].append(span)
+        for name, spans in by_mode.items():
+            require(len(spans) == 7, 'Unbalanced cache and verifier cells')
+            profiles[name] = profile(polls, readings, parts, spans)
+        for field in ('samples', 'seconds', 'zero_util_samples', 'unbracketed_s'):
+            require(isclose(fsum(profiles[k]['total'][field] for k in keys),
+                            aggregate[builder]['total'][field], abs_tol=1e-5),
+                    'Lost save interval or poll across verifier cells')
+    return profiles
+
+
 def blocks_for(reader, group, files, device, clock):
     if group == 'circuit':
         result = activity.pipe(files, device['slot'], 480, clock, False)
@@ -169,6 +195,9 @@ def report(attempt, *, capacity=False, frontier=False):
         for trim, label in ((False, 'matched'), (True, 'interior')):
             spans = windows(clock, blocks, arms[1], arms, trim)
             result[label] = {name: profile(polls, readings, parts, segments) for name, segments in spans.items()}
+            if group == 'cache':
+                result.setdefault('by_configuration', {})[label] = cache_profiles(
+                    slot, blocks, spans, result[label], polls, readings, parts)
     require(len(assignments) == 2 and all(a != b for a, b in zip(*assignments, strict=True)),
             'Devices do not have complementary assignments')
     result = dict(devices=devices, monitor=sha256(data).hexdigest(), verified=sha256(raw).hexdigest(),

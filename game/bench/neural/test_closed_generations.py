@@ -73,9 +73,12 @@ class Closed(unittest.TestCase):
         spec = closed._scope(self.run_name)
         reader = spec.reader
         self.spec = spec
-        cache = reader is closed.anchor
-        earlier, following = ((space, 'ANCHOR_SELECTION'), (closed, 'CACHE_SELECTION')) if cache else (
-            (space, 'CREDIT_SELECTION'), (space, 'ANCHOR_SELECTION'))
+        anchor = reader is closed.anchor
+        earlier, following = {
+            'cloud-credit-e991': ((space, 'CREDIT_SELECTION'), (space, 'ANCHOR_SELECTION')),
+            'cloud-anchor-e1010': ((space, 'ANCHOR_SELECTION'), (closed, 'CACHE_SELECTION')),
+            'cloud-cache-e1027': ((closed, 'CACHE_SELECTION'), (space, 'CONTEXT_SELECTION')),
+        }[self.run_name]
         tmp = Path(self.enterContext(TemporaryDirectory())).resolve()
         for plan in (reader.plan, spec.following):
             self.enterContext(patch.object(plan, 'TARGET', tmp/plan.TARGET.name))
@@ -108,7 +111,7 @@ class Closed(unittest.TestCase):
             for step in range(1, spec.final+1):
                 done = step == spec.final
                 raw = f'{job} gen {step}'.encode()
-                count = min(step*(16 if cache else 24), spec.updates)
+                count = min(step*(16 if anchor else 24), spec.updates)
                 item = dict(plan=reader.plan.LAUNCH, job=job, step=step, slot=slot, name=closed.filename(job, step),
                             digest=_hash(raw), size=len(raw), terminal=done, metadata=dict(
                                 count=count, attempt=a.name, md5=md5(raw, usedforsecurity=False).hexdigest()))
@@ -124,17 +127,18 @@ class Closed(unittest.TestCase):
                 (self.keep if done else self.retire).update([payload, marker])
             (a/(job+'.tar.gz')).write_bytes(raw)
             row = dict(slot=slot, job=job, archive=_hash(raw))
-            if cache:
-                row.update(totals=dict(games=34560), training={f'lane{i}': dict(games=17280) for i in (0, 1)})
+            if anchor:
+                row.update(totals=dict(games=34560))
             else:
                 row.update(games=207360)
+            row.update(training={f'lane{i}': dict(games=spec.updates//2*432) for i in (0, 1)})
             devices.append(row)
         self.persist()
         (a/'campaign.log').write_text('\n'.join(lines)+'\n')
         report = dict(games=864*spec.updates, devices=devices)
         self.verify = self.enterContext(patch.object(reader, 'report', return_value=report))
         self.report = _hash(_encode(report))
-        self.proof = a/('anchor.verified.json' if cache else 'credit.verified.json')
+        self.proof = a/(spec.jobs[0].removesuffix('-a')+'.verified.json')
         self.proof.write_bytes(_encode(report))
 
     def persist(self):
@@ -262,10 +266,33 @@ class ClosedReplay(Closed):
 
     def test_reject_wrong_final_count_or_unreviewed_successor(self):
         with self.assertRaisesRegex(ValueError, 'scope'):
-            closed._scope('cloud-cache-e1027')
+            closed._scope('cloud-context-e1047')
         self.journal[-1]['item']['metadata']['count'] = 480
         self.persist()
         with self.assertRaisesRegex(ValueError, 'misassigned'):
+            self.preview()
+        self.assertFalse(self.storage.actions)
+
+
+class Cache(Closed):
+    run_name = 'cloud-cache-e1027'
+
+    def test_preserve_rolling_window_until_both_lanes_and_the_next_deployment_are_verified(self):
+        self.assertEqual(self.spec.older, (19, 20))
+        self.assertEqual(self.next.parent.name, 'cloud-context-e1047')
+        ready = self.next/'deployed.json'
+        saved = ready.read_bytes()
+        ready.unlink()
+        with self.assertRaises((FileNotFoundError, ValueError)):
+            self.preview()
+        ready.write_bytes(saved)
+        data = self.verify.return_value
+        lanes = data['devices'][1]['training']
+        lanes['lane1']['games'] -= 432
+        lanes['lane0']['games'] += 432
+        self.proof.write_bytes(_encode(data))
+        self.report = _hash(_encode(data))
+        with self.assertRaisesRegex(ValueError, 'Incomplete matched replay lanes'):
             self.preview()
         self.assertFalse(self.storage.actions)
 
