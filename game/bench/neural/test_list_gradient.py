@@ -29,6 +29,24 @@ def games(n):
 
 
 class RegistrationProbe(unittest.TestCase):
+    def test_rolling_reader_requires_a_fully_published_window(self):
+        from unittest.mock import patch
+        from list_gradient import publication
+        expected = ({}, {'count': 171}, 'published')
+        with patch('list_gradient.sleep') as wait, patch('list_gradient.actor.published_window.read') as read:
+            read.side_effect = [ValueError('Unpublished snapshot'), ValueError('Snapshot changed while reading'),
+                                expected]
+            self.assertIs(publication(None, None), expected)
+            self.assertEqual(wait.call_count, 2)
+            read.side_effect = ValueError('Different parent')
+            with self.assertRaisesRegex(ValueError, 'Different parent'):
+                publication(None, None)
+            self.assertEqual(wait.call_count, 2)
+            read.side_effect = ValueError('Unpublished snapshot')
+            with self.assertRaisesRegex(ValueError, 'Unpublished snapshot'):
+                publication(None, None)
+            self.assertEqual(wait.call_count, 6)
+
     def test_public_corp_counts_only_even_with_hidden_or_invalid_nonmembers(self):
         board = torch.zeros(2, 5, 32, dtype=torch.int32)
         board[:, :, 0] = torch.tensor([1, 2, 4000, -10, 0])

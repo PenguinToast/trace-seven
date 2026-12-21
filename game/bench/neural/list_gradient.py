@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tarfile
 from tempfile import TemporaryDirectory
-from time import perf_counter
+from time import perf_counter, sleep
 
 import numpy as np
 import torch
@@ -155,6 +155,18 @@ def capture(model, learning, net, histories, evidence):
     return result
 
 
+def publication(attempt, job):
+    """The local rename can precede the journal entry. Never accept an uncommitted window."""
+    for delay in (0, 2, 4, 8, 16):
+        if delay:
+            sleep(delay)
+        try:
+            return actor.published_window.read(attempt, job)
+        except ValueError as exc:
+            if delay == 16 or str(exc) not in ('Unpublished snapshot', 'Snapshot changed while reading'):
+                raise
+
+
 def sources(attempt, *, count=ORDINARY, slots=range(4)):
     """Read immutable round-zero evidence before either rolling archive changes."""
     require(attempt.parent == cache.plan.TARGET.absolute() and attempt.resolve(strict=True) == attempt,
@@ -166,7 +178,7 @@ def sources(attempt, *, count=ORDINARY, slots=range(4)):
         if not any(2*device+j in slots for j in (0, 1)):
             continue
         name = job['name']
-        files, window, archive = actor.published_window.read(attempt, job)
+        files, window, archive = publication(attempt, job)
         cache._review(files, window, job, course, scripts)
         for slot, lane in enumerate(('lane0', 'lane1')):
             if 2*device+slot not in slots:

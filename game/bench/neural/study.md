@@ -39669,3 +39669,16 @@ two passes of PPO and saving was 86,503 and 86,592 games/h per GPU,
 remained in one segment. One recovery in 147,744 games. Independent
 development panels and staging are outside this clock. Keep the
 full paired timing analysis for the scheduled endpoint.
+
+After both ninth publications, recheck all four immutable markers,
+the original weight digests and the ordered registrations against
+the E1050 capture. The same 449,038 eligible decisions and summary
+values survived both archive replacements. The reader retries only
+unpublished or changing snapshots up to four times, fully checking
+each new read. Other integrity failures propagate immediately. A
+persistent publication failure still rejects the input.
+
+The ninth local archive hashes agreed with R2 markers and remote
+payload sizes and ETags. With 196 and 198 saves A and B reached
+86,662 and 87,643 accepted games/h on the respective training
+clocks, 170,208 games together. No additional recovery.
