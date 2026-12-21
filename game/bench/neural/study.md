@@ -37522,3 +37522,315 @@ and streamed verification, with zero disputes, repairs or restarts.
 The opening clock averaged 70,370 and 74,344 games/h respectively,
 72,346 pooled per GPU. These include startup. All four learners were
 still on ordinary staging at that publication.
+
+### E1002. Sample old menus from the original score frames
+
+The E991 compact policy already returns full log probabilities, value
+and incoming GRU state together. The per-action hidden state is a view
+into that frame. anchor_capture.py enables action order on the pinned
+primary and retry paths, then recovers only the requested legal menus
+from that same frame. Check strides, ownership, chosen probability,
+value, invalid padding and loop order. Reject detached storage.
+Keep the final referee check and chronological digest on every deal.
+A repaired game contributes only its accepted trajectory.
+
+Run test_anchor_capture.py on the checkout and with the sealed E900
+and E991 modules first on the import path. In the packed, ordinary and
+pinned CPU fixtures the sparse snapshots matched full recording byte
+for byte. The five tests include rejected and repaired trajectories,
+recurrent policy reconstruction and restart. On the synthetic 432-game
+fixture with 224 observations per seat, read 256 of 193,536 menus.
+Median admission time including validation was 1.11 s across four CPU
+runs, excluding rollout, referee and publication. The fixture has four
+board tokens and one to three choices. Measure time and size again on
+the actual learner before counting any savings.
+
+### E1003. Direct reads into Linux actor packets
+
+Use owned_linux.py E900_ATTEMPT --round 201 with Python 3.12 under
+Ubuntu 24.04, nice 15, CPUs 12–15, CUDA hidden. Use the E979 binary,
+E829 frame decoder, 64 KiB pipes and three Rust threads. Compare
+ordinary copies, delayed routing, private reads as in E995 and direct
+reads into a reusable upload packet. The last path moves retention
+under the inference delay. Use the four E963 orders and reverse them
+at 5 ms. All 32 runs matched the per-game TS verdicts and the packet,
+draw, shape and retained action and reward commitments. Four distinct
+tapes covered 1,728 games, 782,502 policy rows and 4,949 nonterminal
+frames, including 7,925 fallback rows.
+
+Mean seconds per 432 games. Exclude the .608 s initial allocation
+touch and final retained-buffer rehash. Timed packet verification
+after the reply can overlap the next Rust step.
+
+| Minimum wait | Path | Wall | Python CPU | Rust CPU |
+| --- | --- | ---: | ---: | ---: |
+| 0 | Ordinary | 2.899 | 2.343 | 1.755 |
+| 0 | Delayed | 2.850 | 2.295 | 1.742 |
+| 0 | Private | 2.797 | 2.238 | 1.783 |
+| 0 | Packet | 2.694 | 2.140 | 1.702 |
+| 5 ms | Ordinary | 8.897 | 2.662 | 2.156 |
+| 5 ms | Delayed | 8.660 | 2.517 | 2.073 |
+| 5 ms | Private | 8.629 | 2.381 | 2.023 |
+| 5 ms | Packet | 8.562 | 2.409 | 2.093 |
+
+At 5 ms, packet receive, packing and routing took 1.049 s versus
+1.342 s ordinary. Relative to private reads the extra change saved
+only .78% wall time, split the four tapes evenly and used 2.23% more
+total CPU. Test private reads first with real inference. This proxy
+uses an unpinned packet and stdlib buffers. It omits CUDA, live TS
+workers and learning. All three decoder and ownership tests passed
+under Linux.
+
+### E1004. How to scale the historical policy penalty
+
+Use anchor_sensitivity.py E983_ATTEMPT with CUDA hidden and the
+verified E859 model and learning code. From each E983 base learner
+at update 16 take the actual AdamW state and 3e-6 rate. Check all
+432 trajectories from the opening and next fresh update against
+their separate TS commitments. Reconstruct the first eight games
+on each tape using float32 on CPU. Estimate old targets and initial
+memories from the parent. Hold out old deals 4–7. Choose 64 complete
+or padded recurrent chunks from old deals 0–3. Use the full PPO
+objective including value, mechanics, entropy and behavior penalty
+on the fresh deals. Keep 64-block batches and two passes, dropping
+the partial batch in this diagnostic only.
+
+For every fresh gradient, compare inherited AdamW steps from exactly
+the same point after adding a multiple of one fixed KL gradient
+before global clipping. Verify a repeated zero-weight step gives
+bit-identical parameters. Continue only the ordinary path. The
+last row scales .03 by the original number of minibatches, 204 on
+A and 191 on B, to test the size of a single concentrated adjustment.
+Every tested batch gets its own counterfactual. This does not simulate
+a full pass containing one pulse.
+
+| Coefficient | Weight change relative to ordinary step | Clips / 18 | Projected old KL on other Corp menus × 1e6 | Runner × 1e6 |
+| --- | ---: | ---: | ---: | ---: |
+| .03 | 3.47% | 0 | −10.06 | −6.45 |
+| .10 | 11.47% | 0 | −33.53 | −21.50 |
+| .30 | 34.26% | 0 | −100.39 | −64.33 |
+| Concentrated | 146.06% | 18 | −405.27 | −256.27 |
+
+Relative change is the norm of the difference between the two
+steps divided by the ordinary step norm, averaged over ten batches
+on A and eight on B. The projections use derivatives at the start
+of the diagnostic. Mean cosine with the full fresh PPO gradient
+was −.029. Prefer a small addition at every real backward. Test .03
+first. These are older histories than the proposed eight-update
+buffer. No strength inference follows from matching old policies.
+Output SHA-256
+`e3ab37e8a88438a30480d54b515950dfbd4cb1ad562855965e98d077387a8e1d`.
+
+### E1005. Test the half-pass refresh interval
+
+Run anchor_halfpass.py E983_ATTEMPT --device 0 and then 1 on CPU.
+These select the training lineages. Keep E1004's old evidence but
+reconstruct the first 248 games on each fresh tape. Reserve the last
+eight for diagnostics. Each pair gets the same 100 full, distinct
+minibatches from the first 240 games, 6,400 blocks per learner.
+Run two copies from the same optimizer with zero and .03 coefficients,
+holding the initial historical gradient fixed. Check AdamW clocks.
+Recompute the gradient at each measurement for diagnosis only.
+
+| Fresh steps | A cosine, ordinary | A cosine, .03 | B cosine, ordinary | B cosine, .03 |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | .98 | .97 | .98 | .98 |
+| 16 | .98 | .97 | .97 | .98 |
+| 32 | .98 | .93 | .97 | .94 |
+| 64 | .97 | .37 | .96 | .59 |
+| 100 | .97 | .07 | .98 | .47 |
+
+Each cosine compares the derivative now to the one at the start.
+Reusing the gradient changes how quickly it goes stale. On the
+treated arm its current norm was already only .62 and .60 of the
+cached norm at step 32. At 16 the ratios were .85 and .90. Reject
+a half-pass interval despite the reduction in old KL. E1008 tests a
+shorter one. FP32 reductions in these logs gave 1.0004 on identical
+vectors. Round the table to two decimals and use FP64 reductions
+for subsequent diagnostics. The original log SHA-256 values are
+`a143fb0b590402b60823143554ff5954705378bfffda7ab616b56eb1a3dc09dc`
+and `2d130ff005fc921e8012aa44b493c7667db936e4ce9a1d512b2c543f58587824`.
+
+### E1006. Bind replay memory to the learner checkpoint
+
+anchor_cycle.py produces an isolated overlay for the archived E991
+source. Bind a coefficient to the same parent and training seed in
+each lane, one zero and one positive. The existing queue marker binds
+the checkpoint and RNG states. Save the next memory inside that same
+checkpoint only after the two verified passes. On restart validate
+the lineage, seed, policy, final verdict, digest, step and game count.
+The current batch never enters either of its own draws.
+
+Apply the extra gradients after Plan.update returns and before the
+existing global clip. Leave graph warmups and the optimizer outside
+the hook. Test in-place buffer ownership and actual AdamW equivalence
+to the combined loss at refresh. The CPU tests use a real eager PPO
+backward in place of CUDA graph delivery. An interrupted replacement
+left the last published checkpoint intact. Restoring and repeating
+the update reproduced the uninterrupted model parameters, AdamW
+moments, step and historical payload exactly. At zero coefficient
+parameters also matched ordinary PPO.
+
+A separate check used the archived 192-wide three-block model, the
+E627 CPU layout library, shared_epoch._Shared and the real Plan.update.
+Both passes ran one step on three synthetic games of 48 observations per
+seat. The zero arm matched ordinary parameters bit for bit. The .03
+arm at one-eighth strength changed them by 6.46e-7 in L2 norm. Check
+CUDA memory peak, application after repairs and sparse upload envelope
+before deployment. The active E991 package remains unchanged.
+
+### E1007. Preserve set-aside access across an interrupted damage reaction
+
+E991 B lane 0 update 32, deal 9. Ready marker SHA-256
+`f2213e05e2c987d9f256a290e8d52fd1545dff3017731ea3fec6ac59e8c1a33b`.
+The original 644 choices and 415 forced passes gave a Corp win.
+Both TS modes rejected that path at rule step 144. The expanded
+replay locates the first wrong menu at step 135. During Khusyuk,
+Nightmare Archive took the damage branch. Rust finished the run and
+offered a response pass. The production rule kept access open for
+leave or trash. The complete independently repaired game had 548
+choices, 361 forced passes and a Runner win. Only the replacement
+entered PPO. The divergent outcomes do not isolate a causal win
+effect for this specific menu.
+
+In baf3cbc4 track original set order separately from the order in
+the public play area. A move to the end of that same area keeps the
+physical copy in access. Resume through the ambush interruption,
+including damage-triggered sabotage. Changes to R&D cannot rebase
+the separate pile. Return surviving copies in the original set order
+before shuffling. Test the score path, both damage continuations,
+duplicate copies with Deep Dive, and Esa's intervening sabotage.
+
+Run credit_repair.py E991_ATTEMPT --exe ACTOR --sha256 PIN --bun BUN.
+Verify both the published prefix and replacement, then check the
+five 151-step branches through both TS modes. Before the patch the
+two damage branches failed while score and both other reveal modes
+agreed. The corrected Windows actor matched 1,808 menus and tensors,
+1,815 states and 1,406 chance samples over all seven paths. Six
+prefixes intentionally truncate. The full 909-step game completed.
+Default Rust tests passed (1,253), as did listener-audit (1,256),
+formatting and both all-target Clippy runs with warnings denied.
+
+Build with linux_actor.py e1007 --commit
+`baf3cbc469752fecde996149f72b4e792d30769f`. Verify the 134 source
+files and the release using --check. Source digest
+`5c98f04ba42382daaab42072425e9903ec6beb38ed8decd06c4906b82cc65d21`.
+The 4,259,504-byte Linux actor
+`0d7135daf37b8ef3b8a401af508ed96ddd58034705c451351d5eeb73d284af20`
+also matched all seven paths. Run compiler_check.py E991_ATTEMPT
+--access --workers 4 on CPU. Check the published update receipts and
+replay each accepted trajectory against the TS record. The fifth
+publication matched 82,512 games and 70,954,520 rule steps, including
+the one repaired game. Keep the running E991 actor on E979 and the
+independent TS checks in place for the entire locked comparison.
+
+At generation six the verifier accepted the previous 191 receipts.
+It executed just the 49 new updates (21,168 games). Across both
+checks all 103,680 games matched, with 89,154,093 steps, 48,268,126
+policy rows and 40,885,967 forced passes. The 613-print catalogue
+was enabled. This comparison covers the actual trajectories, not
+every possible interaction. The final receipt log SHA-256 is
+`50a25bfe368c87547db4b225862dcc7f9ff9ceec18cb1df616045a661c83edb5`.
+
+Retain the checked Linux release and receipts. Removed the local
+1,208,401,290-byte temporary compilation target and three regenerable
+damage traces totaling 11,544,822 bytes after checking the originals.
+The active training archives, including the original dispute, remain
+available.
+
+### E1008. Refresh the replay gradient using the same total number of blocks
+
+Repeat anchor_halfpass.py with --refresh for both device indices.
+Use the same 64 historical blocks, this time splitting their original
+order into seven groups of nine or ten. Apply .03 to every step.
+Recompute for each group and use its gradient for 14 or 15 fresh steps.
+Reuse the saved E1005 ordinary and long-interval controls. Require the
+same initial old loss and per-seat diagnostics on both the old and new
+held games. Those starting values matched exactly.
+
+The table reports KL to the old policy on **other** old histories,
+multiplied by 1,000, after 100 optimizer steps. The last column is the
+change versus ordinary PPO in the clipped policy surrogate on the
+eight reserved fresh training games, excluding the entropy term and
+multiplied by one million. Larger surrogate values are favorable.
+
+| Study | Seat | Ordinary | One gradient | Seven gradients | Seven minus ordinary, fresh surrogate × 1e6 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| A | Corp | 7.574 | 7.070 | 7.100 | +20.30 |
+| A | Runner | 2.950 | 2.326 | 2.316 | +16.09 |
+| B | Corp | 16.613 | 13.892 | 14.855 | +74.43 |
+| B | Runner | 5.256 | 4.270 | 4.402 | −78.49 |
+
+Both treatments retained more of the earlier policy on all four
+held samples. The shorter interval had mixed effects on fresh data
+and retained less on B. The two arms also differ in how many blocks
+inform a single gradient. Prefer bounded reuse for a trial given
+the drift in E1005, without claiming a strength gain. Output SHA-256
+`e7af71e781f7527ef2caa3a5a5e08999084225bfc57f43dbd4df864709773c09`
+and `c94cce9b7696d8ba9ca68ebf7d1d64130750cd317204dad13ea160dc5072fc7a`.
+
+anchor_refresh.py now partitions up to 128 ranked chunks per pass.
+Limit each gradient to 16 consecutive optimizer steps. Ramp the
+coefficient linearly with the number of populated generations to
+reduce the weight on small early samples. Test this warm-up separately
+in a future matched trial. The offline comparison used full strength
+on one old checkpoint and did not include the warm-up. Keep E991 and
+the confirmation deals independent.
+
+### E1009. First E991 crossover and repair accounting
+
+Generation five was verified against the running assignment, lease
+guard and R2 payload lengths, ETags and local SHA-256 on both devices.
+A published 93 updates and B published 98. This is an interim result
+with all four optimizer lineages still running. Each update has 432
+verified games and two PPO passes. Across 82,512 games there were
+34,189,191 voluntary decisions, one E1007 dispute, one repair and
+zero restarts. All 66 staged updates joined. The repair belonged to
+ordinary staging on B. Wall clocks including startup were 1,781.12 s
+and 1,792.94 s. Pooled training pace was 83,111 games/h per GPU
+and 9,566 voluntary decisions/s.
+
+Estimate the first complementary pair from differences of lane 1
+wall clocks at the last markers of each eight-update block in both
+lanes. Retain the original order and both devices. Each cell covers
+6,912 games and 16 saves. The simultaneous arms switched at the
+same indices on each device with no cross-device barrier.
+
+| Device | Start index | Overlap | Seconds | Accepted games/h | Voluntary decisions/s |
+| --- | ---: | --- | ---: | ---: | ---: |
+| A | 16 | No | 304.016 | 81,848 | 9,599 |
+| A | 24 | Yes | 279.608 | 88,993 | 10,244 |
+| B | 16 | Yes | 272.867 | 91,192 | 10,448 |
+| B | 24 | No | 281.856 | 88,283 | 10,071 |
+
+Pooling equal game counts, training increased from 84,944 to 90,079
+games/h per GPU (+6.04%). The rate excluding the first and last pair
+of each block increased 6.42%. Voluntary decisions/s rose from 9,826
+to 10,345. This is only the first adjacent pair. Individual windows
+have different deals and trajectory lengths. The dispute occurred
+in the following block and must remain in its assigned arm. Wait for
+the predeclared full crossover and validated worker event clocks to
+judge throughput. No change to the live deployment or confirmation.
+
+Generation six covered 117 updates on A and 123 on B, 103,680 games,
+42,928,735 voluntary decisions and 85 successful asynchronous joins.
+No additional disputes or restarts. The same checks passed on both
+R2 generations. The respective overall rates were 81,860 and 85,940
+games/h. Pooling all 4,448.64 GPU seconds gave 83,902 games/h and
+9,650 voluntary decisions/s per GPU. The operator guard reserved
+$28.04 for this project under the $30 daily cap.
+
+| Device | Start index | Overlap | Seconds | Accepted games/h | Voluntary decisions/s |
+| --- | ---: | --- | ---: | ---: | ---: |
+| A | 32 | Yes | 286.480 | 86,858 | 10,128 |
+| A | 40 | No | 287.644 | 86,507 | 10,012 |
+| B | 32 | No | 287.708 | 86,488 | 9,764 |
+| B | 40 | Yes | 281.745 | 88,318 | 9,979 |
+
+The second adjacent pair gained 1.25%, including B's repair.
+Combining the two pairs gives 27,648 games per arm and 85,714 versus
+88,813 games/h per GPU (+3.62%). The corresponding voluntary rates
+were 9,857 and 10,197 decisions/s. Trimming the outer updates as above
+gives +3.11% in games/h. Exclude the unmatched fifth block. Only two
+of 14 planned pairs have been summarized here. Do not extrapolate
+the first pair's gain to the campaign.

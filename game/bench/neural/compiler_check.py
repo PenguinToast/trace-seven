@@ -1,6 +1,6 @@
 """E997. Check a candidate Linux build on new, audited Scratch trajectories.
 
-Use compiler_check.py ATTEMPT --workers 2. Reuse only per-marker matching
+Use compiler_check.py ATTEMPT --workers 2. Add --access for the E1007 build. Reuse only per-marker matching
 receipts. No GPU, learner, policy, or active deployment is modified.
 """
 import argparse
@@ -22,8 +22,16 @@ import tempo_results
 PROFILED = '1fbdf9a63098217988ecefab06f4bf47eaf81dad2e26b37dda25dafd692fdf43'
 
 
-def check(attempt, workers):
-    exe, pin = actors(PROFILED)['pgo']
+ACCESS = '0d7135daf37b8ef3b8a401af508ed96ddd58034705c451351d5eeb73d284af20'
+
+
+def check(attempt, workers, *, access=False):
+    if access:
+        exe, pin = Path('.neural/linux-e1007/trace7-sim'), ACCESS
+        require(exe.resolve(strict=True) == exe.absolute(), 'Unexpected access actor path')
+        replay.pinned(exe, pin)
+    else:
+        exe, pin = actors(PROFILED)['pgo']
     require(1 <= workers <= 4 and attempt.resolve(strict=True) == attempt.absolute(), 'Invalid replay scope')
     if attempt.parent.absolute() == tempo_results.plan.TARGET.absolute():
         plan = tempo_results.plan
@@ -66,5 +74,6 @@ if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('attempt', type=Path)
     cli.add_argument('--workers', type=int, choices=range(1, 5), default=2)
+    cli.add_argument('--access', action='store_true', help='Verify the E1007 set-aside actor')
     args = cli.parse_args()
-    print(json.dumps(check(args.attempt, args.workers)), flush=True)
+    print(json.dumps(check(args.attempt, args.workers, access=args.access)), flush=True)

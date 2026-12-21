@@ -62,6 +62,12 @@ improvement and checks for regressions against other opponents.
   900 private early diagnostics into two local archives. From the
   operator game directory run `early_diagnostics.py` with Python 3.12
   and zstandard to check both, or add `--restore NAME` for one file.
+- E1002, E1004–1006 and E1008 test a small memory of previous policy targets.
+  E1005 shows that holding a historical gradient for half a PPO pass
+  can make it stale. Keep the shorter refresh schedule experimental.
+- E1003 times Linux packet ownership. E1007 replays the corrected
+  set-aside access on seven paths with `credit_repair.py`. E1009
+  records two staging comparisons, pending the full E991 result.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
