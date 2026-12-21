@@ -1578,6 +1578,12 @@ fixtures cannot provide a live plan or authorize cleanup.
   group. Keep the existing lease, watchdog, daily budget and transfer
   gates. Reserve 7 GB live and 2 GB for uploads, up to 512 MiB per
   scoped frozen snapshot. Recheck the signed plan on reattachment.
+  Once the operator has published snapshots, run
+  `forecast_progress.py FORECAST_ATTEMPT` for E953. Each job reports
+  waiting until its first two markers arrive. Check for matched
+  openings on both devices. Investigate any mismatch before using
+  the experiment. This check reads local receipts and never changes
+  a job. Repeat the complete review when training ends.
   Compare the paired opening, midpoint and final panels with
   `forecast_results.py FORECAST_ATTEMPT`. Only a complete result
   can produce `forecast.verified.json`.

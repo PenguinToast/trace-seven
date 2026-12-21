@@ -35615,3 +35615,311 @@ outcomes. Both registration unions included all 613 prints. These
 games overlap the older actor check and are already counted in E900.
 Reuse the private E944 receipts on the next publication. Keep the
 locked training binary in place.
+
+### E951. Resolve direct and forced program removals in their own windows
+
+Two failures on legal deal `e951-277/0` had different causes. At
+step 93 a Corp trash took a host and its attached event. The direct
+effect needs both players' listeners ordered by active player before
+the interrupted effect resumes. On this turn Storgotic Resonator
+precedes Aniccam, then The Class Act. On the Runner turn the order
+reverses. At step 136 losing DZMZ Optimizer forced a separate removal
+to fit memory. Aniccam in that child window precedes Storgotic in the
+parent. Share removal handling and wait for the child to finish.
+Keep immediate encounter trash, bounce and memory continuations
+outside `AfterMemory::Effect` separate pending evidence.
+
+Eight branches cover the two bottom choices, an unrezzed case and
+alternate hosts. Windows and Ubuntu 24.04 independently matched the
+same 10,300 TS states, 10,292 steps, ordered menus and tensors, and
+666 chance samples. No unsupported, truncated or mismatched case.
+Three instrumented branches also matched 3,855 listener rows and 18
+windows, with unchanged ordinary tapes. All 1,245 default and 1,248
+listener-audit Rust tests passed. These branches share one seed.
+
+* Source commit `3126567b0ded07decf5dc28f722766837d451d42`.
+  The independently checked Linux release has SHA-256
+  `7e97f5e7e09efbf322a92af844be603fed4f03be6895b837fbb8acfb085494ff`.
+* The normalized 134-file source hash is
+  `67b01fe62aa328bd46ab331fc742bdae6b94d53b36f3c4b0e2daea49ad5e978e`.
+  Aggregate tape SHA-256
+  `7a02f5dd2fffbf639bcff81a386a5fc17f3d09813607ca78da481e5689899d8d`.
+  Private Linux replay report SHA-256
+  `a88f47da33efcb74f02b940002bdc8b85f83fa391e57cde21dbaa4b3b604074e`.
+
+### E952. Skip modifier scans only when the source cannot exist
+
+`audit_modifiers.py` extends the private E936 verifier. Collect
+possible keys from the registry as pieces are constructed. Skip the
+source scan only for a key absent from that conservative set. Never
+cache an active modifier or its value. Keep ordinary rendering and
+scenario processing outside the experiment.
+
+Use E859 round 136, width 96 and CPU mask `0x50` on Windows with
+Bun 1.4.4. Recheck every one of 218,371 negative scans on four
+untimed games per learner, then warm up. In 384 timed pairs all
+verdicts, reply order, counts and winners matched. The input had
+331,303 steps, 173,677 voluntary decisions and 157,626 forced passes.
+Skip 4,727,247 of 5,753,186 scans (82.17%). Modifier call and compact
+board counts agree across arms.
+
+| Stream | Original wall seconds | Trial seconds | Faster trials of 96 |
+|---|---:|---:|---:|
+| A0 | 7.546 | 7.117 | 76 |
+| A1 | 8.197 | 7.800 | 73 |
+| B0 | 7.962 | 7.340 | 79 |
+| B1 | 8.743 | 8.140 | 77 |
+
+Elapsed time fell from 32.448 to 30.397 seconds (6.32%). Splitting
+by run order gave 7.23% and 5.42%. Process CPU fell from 35.009 to
+33.036 seconds (5.64%). E955 tests the combined effect on Linux.
+
+### E953. Check paired openings at first publication
+
+E907 compares shared future supervision against a detached head
+with independent optimizer and clipping. The complete review would
+first detect a mismatched first update after 34,560 games per GPU.
+Run [the operator check](CLOUD.md) on each first joint publication
+to compare the 432 starting games per arm as soon as both markers
+are available. Check both treatment orientations, schedule and
+experiment identity, normalized rollout, moves, TS verdicts,
+recovery files, behavior, credit, eligible labels, head steps and
+shuffles. Post-gradient measurements and weights may differ.
+
+Three automated tests and two in-memory publications exercised the
+reader, including rejection of stale campaign hashes. This is a
+read-only early warning. Keep the complete review and paired field
+scoring. There are no E907 training results yet.
+
+### E954. Do the registered lists help predict ordinary self-play outcomes?
+
+Use `registration_capture.py` and `registration_report.py` on the
+operator with CUDA hidden and the frozen scorer. Score four E900
+starting networks on 48 accepted updates each. Retain the 430 ordinary
+games per update (82,560 games). No lessons, field or confirmation
+games. Labels are audited wins of the changing early descendants.
+Replay the first Corp decision before extracting the Runner view.
+Use zero memory, FP32, identical batch positions, keep temperature
+.6 and win estimate (1 + signed value) / 2.
+
+Within each round and seat permute opposing lists by a random cycle
+inside each E947 group. Match format, identity, side, list size and
+distinct title count. Seed NumPy with [954, round, seat]. This
+preserves the list frequencies in the pool. Substitute only opposing
+card IDs and counts. Omit singletons and repeated identical lists from
+the contrast. Unchanged inputs must give identical predictions. Check
+all 192 markers and labels against a newer publication. Regenerate
+1,720 alternative rows directly with TS for A0 round 0 and B1 round
+47, both seats. Every input word matched. The private capture SHA-256
+was `f6d6c55abd6896763fd73829da3a3c6aa0b1343bbf8dbe57c1ed4182c10cc637`.
+
+A positive gain is the substituted forecast's squared error minus
+the real one. Resample 48 whole rounds, retaining all four streams
+and paired changes together (4,000 draws, seed 954). The nominal
+95% intervals describe this training sample. Streams share the
+registration schedule and sequential learning can correlate rounds.
+
+| Seat | Pool | Changed | Brier gain with actual list [95%] |
+|---|---|---:|---:|
+| Corp | Standard | 28,816 | .00637 [.00536, .00742] |
+| Corp | Open | 47,456 | .00393 [.00339, .00448] |
+| Corp | Both | 76,272 | .00485 [.00430, .00544] |
+| Runner | Standard | 28,800 | .02163 [.01932, .02391] |
+| Runner | Open | 47,872 | .01744 [.01607, .01877] |
+| Runner | Both | 76,672 | .01901 [.01772, .02041] |
+
+Every learner improved in both formats and seats. Corp Brier fell
+from .19737 to .19251, Runner from .21117 to .19216. Average copies
+changed were 4.47 and 7.33 respectively. Mean absolute keep movement
+was 1.40 and 4.51 points. Estimated win probabilities moved by 2.49
+and 6.40 points. The two seats faced different substitutions.
+
+A half blend with the substitute worsened Brier by .00136 and
+.00453. Fit the share on rounds 0–23 on one device and freeze for
+rounds 24–47 on the other, then reverse devices. Both Corp fits
+gave 1. Runner fits gave .9944 and .9938, improving late Brier by
+just .000009. Retain actual registrations. This tests the opening
+forecasts against recorded outcomes. There were no new actions or
+games to establish a playing-strength effect.
+
+### E955. Combine the three verifier changes under persistent Linux load
+
+`compact_verifier.py` overlays E914, E936 and E952 on E890, removes
+measurement switches and counters, and uses the existing rendering
+gate for the private compact verifier. The only edited original is
+`engine/match.ts`, plus the new `bench/rust/audit_faces.ts`.
+The generated 508-file source passed TypeScript checking. Hashes
+
+* E890 `b2b5f334beccf07b58736e138dfe268cd2e5d53982cefcd0ad0830d95f77001c`
+* E955 `f053ea55ba7987c94fd51c22993aae4322d2ced9efe70a2381e480ac999118d9`
+
+Run E859 `--round 157 --workers 3` under Ubuntu 24.04 WSL, nice
+14, Bun 1.4.4, during CPU field scoring. Keep a separate pool of
+three workers per arm. Warm both with A0, then alternate which arm
+runs first in an ABBA order. Check persistent worker identities,
+generations, authenticated markers and every verdict. Measure driver
+wall time through final verification and sum user and system CPU
+for each worker group.
+
+| Stream | E890 seconds | Combined seconds | E890 CPU s | Combined CPU s |
+|---|---:|---:|---:|---:|
+| A1 | 26.719 | 22.241 | 89.30 | 76.11 |
+| B0 | 25.859 | 20.935 | 83.78 | 68.73 |
+| B1 | 25.732 | 23.597 | 82.61 | 77.58 |
+| A0 | 27.612 | 23.201 | 87.41 | 74.45 |
+| Total | 105.921 | 89.974 | 343.10 | 296.87 |
+
+The four timed updates covered 1,728 games, 1,465,937 steps,
+772,675 voluntary decisions and 693,262 forced passes. No recovery
+or discrepancy. Driver CPU was .56 and .59 seconds. Elapsed time
+fell 15.06% and worker CPU 13.47%. The gain is relative to E890
+on this replay sample. Training already overlaps most verification
+with rollout. Measure the critical path on both GPUs before changing
+the training verifier. Preserve the E900 and E907 comparisons.
+
+### E956. Transfer the same network's list response between two hands
+
+Run `registration_capture.py --cross` on the same games with each
+sibling's starting weights. Use `registration_transfer.py` to check
+all marker identities and realign by predictor. Capture SHA-256
+`a1e837b50c754497da80687c83d95e49ab49f2676833f59a341317ca005b1af4`.
+For each model, both actual lists and the substitute are fixed.
+Only the deal changes. Runner may also see a different Corp decision.
+
+Call the real minus substituted probability D and the same difference
+on the other deal D'. Replace D with D' on this opening, clipping to
+[0,1] in 59 Corp and 44 Runner cases. The donor supplies no result.
+For each output compute sum((D−D')²) / sum(D²+D'²). With independent
+draws from the same population this estimates the share of squared
+response varying across deals. Different Corp policies and limited
+samples make it descriptive. Repeat on log odds with a .00001 floor
+on both tails. Score on probabilities in both cases.
+
+| Seat | Scale | Value share | Keep share | Mean absolute forecast shift, pp |
+|---|---|---:|---:|---:|
+| Corp | Probability | 1.75% | 83.53% | .458 |
+| Corp | Log odds | 1.80% | 57.31% | .456 |
+| Runner | Probability | .22% | 70.22% | .421 |
+| Runner | Log odds | .20% | 42.72% | .372 |
+
+True minus transferred forecast quality in Brier units was +.000095
+[.000006, .000183] on Corp and +.000090 [.000038, .000138] on
+Runner for additive probability shifts. This is tiny compared with
+E954. The donor itself adds sampling noise. Against the average of
+the two forecasts the advantage shrank to +.000012 [−.000033,
++.000056] and +.000023 [−.000003, +.000048]. On log odds even the
+direct comparison crossed zero in both seats. The opening value
+largely reflects the matchup. The keep response varies more with
+the particular situation. Neither result tells us if the preferred
+action improves returns.
+
+### E957. Measure the return to favoring the preferred opening action
+
+`opening_draws.py` reconstructs the first uniform draw in the
+per-seat policy stream from the verified training seed, deal seed,
+global index and side. This uses independent policy sampling in
+the 82,560 E954 games. All inputs precede the corresponding choice.
+The first 24 bits determine the draw. Lower draws encourage keeping.
+Compare round zero to frozen FP32 scores after undoing temperature
+.6. Five of 3,440 choices differed from the batched training actions,
+all within .024 of the threshold. This is a consistency check on
+draw alignment. No exact FP32 propensities are assumed.
+
+Let Z be +1 below .5 and −1 above or at .5. Let P be +1 if the frozen
+network favors keep and −1 if it favors mulligan, zero on a tie.
+Changing only this seat's first draw to the preferred half gives
+a likelihood ratio of 1 + ZP. Estimate the change in win probability
+by averaging ZP times (win − frozen value), using the pre-choice
+value to reduce variance. Keep the descendant's actual sampling law
+elsewhere. This asks about encouraging a move at the available level
+of exploration. It does not force the move or change training. The
+interpretation depends on an independent first draw and no direct
+effect of that draw beyond the sampled action. As in E954, resample
+complete rounds and interpret intervals as exploratory.
+
+| Seat | Keep rate, low / high half | Favor preferred vs ordinary, pp | Real preference vs substitute, pp |
+|---|---:|---:|---:|
+| Corp | 58.37 / 48.10% | −.045 [−.328, +.247] | −.021 [−.096, +.055] |
+| Runner | 55.12 / 29.33% | −.155 [−.389, +.076] | −.035 [−.144, +.076] |
+
+The list substitution reversed or tied the preference on only
+1,090/76,272 Corp and 3,501/76,672 Runner decisions. A constant
+.5 baseline gave +.015 [−.342, +.371] and −.305 [−.546, −.071]
+against ordinary sampling. The negative Runner estimate is sensitive
+to baseline adjustment. The experiment gives no robust evidence that
+sharpening the preference helps. Keep the sampling policy unchanged
+and evaluate general learning changes on the independent field.
+
+### E958. Check the E900 midpoint and eight verifier comparisons
+
+Recheck both development grids, all eight control cache hashes,
+unchanged openings and distinct checkpoints with `pooled_growth.py
+--stride --through 120`. Recompute the per-rate report and compare
+it to the saved panel. No capped games. Midpoint report SHA-256
+`0b127f8302514fa7ac25e14b632ee0cab2f53f197a6598aea69b5c71043177be`.
+Each of four teacher-free learners completed 51,840 games. Each
+device's two learners share 144 openings. Account for this pairing
+and the two distinct grids when estimating changes. Transfer pools
+Medium, Guarded and Past. Intervals are nominal and conditional on
+these opponents, deals and learners.
+
+| Seat | Rival | Opening to midpoint wins | Games per panel | Paired change, pp [95%] |
+|---|---|---:|---:|---:|
+| Corp | Hard | 282 → 304 | 576 | +3.82 [−.99, +8.63] |
+| Corp | Medium | 407 → 401 | 576 | −1.04 [−5.37, +3.29] |
+| Corp | Guarded | 498 → 503 | 576 | +.87 [−2.66, +4.39] |
+| Corp | Past | 450 → 430 | 576 | −3.47 [−7.38, +.43] |
+| Corp | Transfer | 1,355 → 1,334 | 1,728 | −1.22 [−3.67, +1.24] |
+| Runner | Hard | 209 → 215 | 576 | +1.04 [−3.69, +5.77] |
+| Runner | Medium | 319 → 323 | 576 | +.69 [−4.14, +5.53] |
+| Runner | Guarded | 359 → 376 | 576 | +2.95 [−1.45, +7.35] |
+| Runner | Past | 429 → 442 | 576 | +2.26 [−1.97, +6.49] |
+| Runner | Transfer | 1,107 → 1,141 | 1,728 | +1.97 [−.47, +4.41] |
+
+Hard itself scored 172/288 Corp and 116/288 Runner in the matched
+Hard mirrors. The separate transfer controls scored 711 and 629
+of 864. Count these controls once. Runner transfer at the base
+rate fell by eight wins and rose by 42 at the higher rate. These
+groups continue different parents. Do not select a rate, combine
+players or open confirmation on this interim evidence.
+
+At generation 15 the signed schedule, local hashes and R2 markers,
+sizes and ETags agreed. A had 304 updates and B had 316. Across
+267,840 accepted games, 108,653,121 decisions, one replay and no
+disputes, A ran at 77,129 and B at 80,023 games/h including warmup
+and both assignments. The private recovery archive hashes were
+
+* A `1c20261b24eee88570d9ba0a6f02594e3fd6d21b43bc72aeadd68cd20f32aa72`
+* B `881b3ddf9fa24211c6ecb40a95e7daf5733dcb086fd3f888dc36c47c5642bb4c`
+
+| Eight complete comparisons per GPU | Ordinary | E890 direct |
+|---|---:|---:|
+| Accepted games | 110,592 | 110,592 |
+| Games per GPU-hour | 77,140 | 82,718 |
+| A games/h | 75,167 | 81,969 |
+| B games/h | 79,219 | 83,480 |
+| Voluntary decisions/s | 8,677 | 9,332 |
+| Native seconds/update | 18.573 | 19.000 |
+| Residual audit seconds/update | 3.113 | .636 |
+
+The prefix includes the earlier six comparisons. Direct was 7.23%
+faster overall and 6.32% faster in the interior. Six pairs per GPU
+remain. The native portion alone took 19 seconds against a budget
+of 15.552 seconds for a complete 432-game update at 100k games/h.
+Even eliminating the remaining audit wait would leave substantial
+work on simulation, inference and learning. Use terminal coordinator
+clocks for final throughput. E955 has had no exposure in this run.
+
+#### E951. Test ordinary trajectories beyond the triggering seed
+
+Select rounds 0, 28, 56, 84, 112 and 140 on each E900 lane. Run
+the checked Linux actor against the archived choices and TS digests
+using the E944 comparator, one verifier with two Rust threads.
+Use generation 14, then reauthenticate all 24 markers and tape hashes
+against generation 15. All 10,368 games matched in 8,963,714 steps
+(4,753,016 policy rows and 4,210,698 forced passes). No recovery or
+truncation in the sample. Each lane's registrations included all 613
+prints and 50 identities. This does not exercise every printed effect.
+Private summary SHA-256
+`810e0d7a991d2fd1227b775cc38ee643f4a00f6b0ea022d06613b4e4ce2b2ea3`.
+Keep promotion separate.
