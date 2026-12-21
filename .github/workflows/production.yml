@@ -442,11 +442,12 @@ jobs:
     if: needs.registry-retention.outputs.media_authority == 'ready'
     runs-on: netrunner-k3s
     environment: trace7-production
-    timeout-minutes: 35
+    timeout-minutes: 55
     permissions: {}
     steps:
       - name: Archive assets unused by the live release and pending deployments
         env:
+          TRACE7_MEDIA_RETENTION_MINUTES: "50"
           RELEASE_DIGEST: ${{ needs.release.outputs.digest }}
           MEDIA_LIVE_RUN: ${{ needs.registry-retention.outputs.media_live_run }}
           MEDIA_LIVE_DIGEST: ${{ needs.registry-retention.outputs.media_live_digest }}

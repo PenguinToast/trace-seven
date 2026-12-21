@@ -354,6 +354,8 @@ CI uploads missing files and checks the candidate through both public domains be
 
 The [recovery workflow](../.github/workflows/media-recovery.yml) reconciles assets after failed, cancelled or timed-out releases. It uses the same deployment lock and checks live intent before archiving unused files. A retained container image alone does not guarantee its media is available. To restore an earlier game, publish and verify its assets through the release pipeline before directing players to it.
 
+The normal and recovery media jobs request a 50-minute archive budget inside a 55-minute job. This leaves five minutes for startup and shutdown during large asset replacements. Only the media steps opt in. Older workflow attempts retain the runner’s 32-minute default. If a job stops partway through, the next reconciliation checks the remaining public files against the protected releases and verifies each archived copy before removing its public copy.
+
 ### Search and public guides
 
 The [browser build](build.mjs) renders the [connecting screen](ui/entryPages.ts) and three [public guides](ui/publicGuides/page.ts) into HTML. Home and game bookmarks keep the title **Trace Seven**. Each guide uses its heading and the game name for the page title, and its introduction for the description. Its text and links work without JavaScript. The [translation script](ui/guideLanguage.ts) localizes the page and its metadata using the same language preference as the game. The guides have their own stylesheet and need no game bundle or lobby connection. The [guide copy](ui/publicGuides/copy.ts) stays out of the game’s language packs.

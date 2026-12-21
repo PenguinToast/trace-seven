@@ -52,11 +52,12 @@ jobs:
     if: needs.authority.outputs.media_authority == 'ready'
     runs-on: netrunner-k3s
     environment: trace7-production
-    timeout-minutes: 35
+    timeout-minutes: 55
     permissions: {}
     steps:
       - name: Reconcile media from the verified terminal attempt
         env:
+          TRACE7_MEDIA_RETENTION_MINUTES: "50"
           MEDIA_LIVE_RUN: ${{ needs.authority.outputs.media_live_run }}
           MEDIA_LIVE_DIGEST: ${{ needs.authority.outputs.media_live_digest }}
           MEDIA_TERMINAL_RUN: ${{ needs.authority.outputs.media_terminal_run }}
