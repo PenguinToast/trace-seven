@@ -16,11 +16,11 @@ function pattern(glob) {
   return new RegExp('^' + re + '(?:/|$)')
 }
 
-function contextFiles(files, ignore) {
+export function contextFilter(ignore) {
   const rules = lines(ignore).reverse().map(rule => ({
     include: rule.startsWith('!'), test: pattern(rule.replace(/^!?\/?/, '').replace(/\/$/, '')),
   }))
-  return new Set(files.filter(file => rules.find(rule => rule.test.test('game/' + file))?.include ?? true))
+  return file => rules.find(rule => rule.test.test(file))?.include ?? true
 }
 
 function copy(args, stage, stages, context) {
@@ -59,7 +59,8 @@ function copy(args, stage, stages, context) {
 }
 
 export function stageFiles(files, dockerfile, ignore) {
-  const context = contextFiles(files, ignore)
+  const includes = contextFilter(ignore)
+  const context = new Set(files.filter(file => includes('game/' + file)))
   const stages = new Map()
   let stage
   for (const line of lines(dockerfile)) {

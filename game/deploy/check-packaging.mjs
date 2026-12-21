@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { posix as path } from 'node:path'
 import ts from 'typescript'
 import { rulesAudit, rulesSuite } from '../rulingChecks.mjs'
-import { stageFiles } from './stage-files.mjs'
+import { contextFilter, stageFiles } from './stage-files.mjs'
 
 const read = file => readFileSync(file, 'utf8')
 function* sources(dir = '.') {
@@ -109,4 +109,15 @@ const mounted = at('integration-ci', 'bun test ')
 check('Bun integration tests', mounted, programPaths(mounted.command).filter(f => f !== './tests/media/*.test.ts'))
 check('Offline media tests', mounted, files.filter(f => /^tests\/media\/[^/]+\.test\.ts$/.test(f)))
 check('Server integration tests', stages.get('integration-ci'), files.filter(f => /^tests\/server\/[^/]+\.test\.ts$/.test(f)))
-if (!process.exitCode) console.log('Verified Docker source imports for ' + imports.size + ' files.')
+if (!process.exitCode) {
+  // The checked stage has the catalog but only mounts voice clips. Validate
+  // the paths the exporter will need without copying the media into it.
+  const { mediaPaths } = await import('./media-paths.mjs')
+  const includes = contextFilter(read(ignore))
+  for (const route of mediaPaths()) {
+    if (route.startsWith('/historical/')) continue // generated from the face archive
+    const file = (route.startsWith('/art/') ? 'library' : 'game/public') + route
+    if (!includes(file)) throw Error('Media export needs ' + file + ' but ' + ignore + ' excludes it')
+  }
+  console.log('Verified Docker media paths and source imports for ' + imports.size + ' files.')
+}

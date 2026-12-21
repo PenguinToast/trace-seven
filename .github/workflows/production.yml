@@ -77,7 +77,11 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /game/
-            /library/art/objects/
+            !/game/public/translations/
+            !/game/public/historical-hd/
+            !/game/public/voice/
+            !/game/public/heist-art/
+            !/game/data/faceArchive/
             /library/raw/netrunnerdb-cards.json
             /library/raw/netrunnerdb-rulings.json
             /reference/rulings-index.json
@@ -86,6 +90,11 @@ jobs:
         env:
           GH_RELEASE_SOURCE_TOKEN: ${{ github.token }}
         run: python3 -B game/deploy/check_release_notes.py
+
+      - name: Restore verified media for this commit
+        env:
+          GH_RELEASE_SOURCE_TOKEN: ${{ github.token }}
+        run: python3 -B game/deploy/checkout_media.py
 
       - name: Test Kubernetes release client
         run: python3 -B -m unittest discover -s game/deploy -p 'test_*.py'

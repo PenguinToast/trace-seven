@@ -37,14 +37,20 @@ def catalog(data):
     return entries
 
 
-def history():
-    token = os.environ.pop("GH_RELEASE_SOURCE_TOKEN", None)
+def source_env(token):
     env = os.environ.copy()
     if token:
         auth = base64.b64encode(("x-access-token:" + token).encode()).decode()
         n = int(env.get("GIT_CONFIG_COUNT", 0))
         env.update({"GIT_CONFIG_COUNT": str(n + 1), f"GIT_CONFIG_KEY_{n}": "http.https://github.com/.extraheader",
                     f"GIT_CONFIG_VALUE_{n}": "AUTHORIZATION: basic " + auth, "GIT_TERMINAL_PROMPT": "0"})
+
+    return env
+
+
+def history():
+    token = os.environ.pop("GH_RELEASE_SOURCE_TOKEN", None)
+    env = source_env(token)
 
     def git(*args, data=None):
         return subprocess.check_output(["git", *args], env=env, input=data)

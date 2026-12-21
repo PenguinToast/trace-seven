@@ -1,4 +1,5 @@
 import hashlib
+import io
 import json
 import unittest
 from unittest.mock import Mock, patch
@@ -29,7 +30,8 @@ class MediaLimitTest(unittest.TestCase):
         with self.assertRaisesRegex(BundleError, "manifest size"):
             manifest(b" " * (MAX_MANIFEST + 1))
 
-    def test_overlap_counts_only_new_objects_against_capacity(self):
+    @patch("sys.stdout", new_callable=io.StringIO)
+    def test_overlap_counts_only_new_objects_against_capacity(self, output):
         pin, etag = hashlib.sha256(b"x").hexdigest(), fingerprint(b"x")
         keys = [pin + "." + ext for ext in ("png", "svg")]
         assets = {k: {"size": 1, "sha256": pin} for k in keys}
@@ -43,6 +45,7 @@ class MediaLimitTest(unittest.TestCase):
         store.get.assert_not_called()
         with patch("publish_media.MAX_PUBLIC_OBJECTS", 3):
             self.assertEqual(inspect(store, assets, index, []), [keys[1]])
+        self.assertIn("::warning::Static public objects after upload uses 3 of 3", output.getvalue())
 
     def test_short_pages_have_separate_request_and_object_limits(self):
         def page(i, more):
