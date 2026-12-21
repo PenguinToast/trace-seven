@@ -63,6 +63,13 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 Each report is a snapshot of a particular change. Counts of unpublished entries, card coverage, profiles and timings can differ between reports in the same release. Use the newest relevant result and retain its limitations.
 
+### Combined icebreaker abilities · December 21, 2026
+
+- Reproduced a save failure when an icebreaker started below strength and reached a subroutine choice during the same activation. Replayed both affected positions locally and verified that either answer could be saved and reopened.
+- Exercised MKUltra, Black Orchestra and Paperclip through payment, declining and accepting the break, and reopening Hippo’s reaction. Checked both seats and the spectator view, a single payment, the discarded ice and identical final frames with and without reloads. Ordinary boosts and choices attributed to the wrong card still failed validation.
+- All 7,937 tests passed. The card audit covered 4,576 constructed cases and all 2,355 choice branches. Investigated a change in which test exercised Hippo’s decline. The new regression now verifies that accepting the reaction trashes the ice, preserving the existing evidence for declining.
+- The route audit checked 18,983 decisions across 2,635 designs with no errors. The build, release catalog, all 12 language packs and a seeded game with continuation checks and reordered menus passed.
+
 ### Release notes, hosted cards and repeated encounters · December 21, 2026
 
 - Checked the release catalog against live build 268. Rehearsed publication and restart in disposable PostgreSQL tables with the 241 published IDs. The 55 pending IDs produced one 19-bullet entry without changing earlier builds. Checked the title and every bullet in all 12 translations.

@@ -1907,5 +1907,12 @@
       "Skirmish bots can now break out of loops that forced the Runner to encounter the same ice over and over.",
       "Adaptive difficulty is no longer available in solo play. Unfinished games and saved settings that used it switch to Medium."
     ]
+  },
+  {
+    "id": "icebreaker-subroutine-choices",
+    "title": "Icebreaker abilities",
+    "changes": [
+      "Icebreaker abilities that boost strength and break subroutines now work even when you need to choose which subroutines to break."
+    ]
   }
 ]

@@ -61,6 +61,41 @@ const breaks = (g: Match, side: Side) =>
 const boosts = (g: Match, side: Side) =>
   g.project(side).events?.flatMap(e => e.kind === 'run' && e.boost ? [e.boost] : []) ?? []
 
+test('An icebreaker that gains enough strength mid-activation can resume its optional break and full-break reaction', () => {
+  for (const [id, ice] of [['mkultra', 'neural_katana'], ['black_orchestra', 'lotus_field'], ['paperclip', 'wall_of_static']]) {
+    let g = position(ice, [id, 'hippo'])
+    const before = g.runner.credits
+    g.apply('runner', key(g, a => a.id === id && a.dynamic === 'pump'))
+    if (id === 'paperclip') {
+      const amount = key(g, a => a.mode === 2)
+      g = reopen(g)
+      g.apply('runner', amount)
+    }
+    const paid = before - (id === 'paperclip' ? 2 : 3)
+    const done = key(g, a => a.mode === 'done')
+    const skip = reopen(g)
+    skip.apply('runner', done)
+    assert.equal(skip.runner.credits, paid)
+    assert.equal(breaks(skip, 'runner').length, 0)
+
+    const row = key(g, a => a.subIndex === 0)
+    const restored = reopen(g)
+    for (const game of [g, restored]) {
+      game.apply('runner', row)
+      assert.equal(game.runner.credits, paid)
+      assert.equal(game.run!.subs[0].by?.id, id)
+      assert.deepEqual(breaks(game, 'corp').at(-1)?.indices, [0])
+    }
+    const trash = key(g, a => a.answer === true)
+    const reaction = reopen(restored)
+    const target = reaction.run!.ice!
+    reaction.apply('runner', trash)
+    assert.equal(target.zone, 'discard')
+    g.apply('runner', trash)
+    assert.deepEqual(reaction.frame(), g.frame())
+  }
+})
+
 // These shortcuts pay for each activation separately, even when the
 // individual boost only records a silent event pointing to its payment.
 function checkActivations(g: Match, id: string, count: number) {

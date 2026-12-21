@@ -90,7 +90,7 @@ export function combinedBreaker(type: string, fee: number): Definition {
   const breakTarget: Requirement = (g, p, _s, phase) => breakTargetReason(g, p, { type }, phase)
   const terms = pumpTerms({ effect: joinMessages([msg('+{0} strength', amount), msg('Break up to {0}', amount)]), cost: msg('{0}₡', fee || 'X') })
   return {
-    ...breaker(type, 0, 0, 0, 0),
+    breaker: { ...breaker(type, 0, 0, 0, 0).breaker!, boostAndBreak: true },
     declineRest: { timing: 'encounter', since: 6 },
     discardTriggers: ['encounter'],
     when: { encounter: (g, p, t) => p.zone === 'discard' && !!t && g.subtype(t, type) && g.canInstall(p) },

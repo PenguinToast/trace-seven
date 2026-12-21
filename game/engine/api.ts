@@ -868,6 +868,7 @@ export type Definition = {
   breaker?: {
     type: string
     pumpRun?: true
+    boostAndBreak?: true
     pumpCost: number | Value
     pump: number | Value
     breakCost: number | Value

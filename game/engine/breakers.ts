@@ -168,7 +168,9 @@ export function checkBreakerActivation(child: Interruption, origin: 'pump' | 'st
     origin === 'pump' && (mechanic === 'mixed-stealth-boost' || child.choice === 'mixed-boost-amount') ||
     def(source).stealthCost && printedRule && !def(source).tracksStealth))
     return true
-  if (origin === 'pump')
+  // A combined ability starts as a pump when below strength. Once paid,
+  // its row choices and reactions belong directly to that same activation.
+  if (origin === 'pump' && !(source && def(source).breaker?.boostAndBreak))
     return !!source && (!!child.card || child.ownChoice) && child.ability
   if (source && def(source).tracksStealth && printedRule && selection.p === source)
     return Reflect.get(selection, 'pump') === false
