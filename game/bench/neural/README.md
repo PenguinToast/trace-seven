@@ -39,6 +39,11 @@ improvement and checks for regressions against other opponents.
   A 4,800-round dry run verified 2,064,000 distinct ordinary pairs.
 - E986 removed 11 obsolete upload bundles after verifying all members
   and remaining checkpoint copies. Keep the manifests and study notes.
+- For the next unplayed block, start at 1632 with
+  `fresh_registration.table(start, rounds)`. E987 verified the boundary
+  between the 200 remaining E978 rounds and the new E985 lists using
+  four independent chance streams. Advance by the number of unique
+  rounds allocated to each study.
 
 Use the recorded runs in [the study](study.md) before scheduling new
 work. Separate **different games** from **advancing the same learners**.

@@ -36880,3 +36880,34 @@ These archives accounted for 1,656,252,237 bytes, bringing the E984
 and E986 total to 2,675,871,784 bytes locally. Exact reconstruction
 of old uploads would also require the historical source revisions.
 No active training inputs or remote objects were removed.
+
+### E987. Join the unused E978 rounds to E985 without replaying E983
+
+Use `fresh_registration.table(1632, 240)` to reproduce this offline
+example from game/. Reindex only the requested decks in first-use
+order, preserving their serialized fields. Keep all 200 unconsumed
+E978 rounds before taking the first 40 from E985. After the boundary
+at 1832 the old table is unnecessary. Reject starts inside E983,
+missing rows, negative indices and incomplete rounds.
+
+Verify the first 200 rounds against the full expanded E978 suffix,
+the excluded 40 against E983 and all 120,400 ordinary pairs across
+the combined 280 rounds for uniqueness. Run the sealed E859 probe in
+a temporary copy of E983 with only range.json replaced. Use 240
+rounds, one shard, --seed from the table below. Independently check
+the ordered decklists and chance labels in each 99,427,026-byte
+workload with span_plan.schedule. Both boundary tests passed.
+
+| Example input | SHA-256 |
+| --- | --- |
+| 26,389 serialized decks and indices, 14,382,258 bytes | `a896b7a975538482cf44d3a1385b7aaeafc7be7f68b5caeb98226f956e633688` |
+| Expanded registrations | `0d324f5d067fd4e9f261fb09cad15178fe321be2f804148cb48a9d17f83aeff7` |
+| credit-a-0 | `80a3eed4065ee02a6b08d01b2ffccbe68ae13f9a7cbd59dbf99892aacbd1417c` |
+| credit-a-1 | `487492027876a6f2f40dd3e498aed7d97189ce7b0d5e85b31f2e1b440d72ec0d` |
+| credit-b-0 | `c1ea21088b0d631314af8d60d2c7e7258370946e736f72621a2ada8f759aedab` |
+| credit-b-1 | `b251eb335a79f9cfcdabb8e9d134385730b4d19a6b98f41718d27b222a3808b6` |
+
+No new rounds were consumed. Pin the appropriate slice, workloads
+and independent verification for any real trial. E978's existing
+pins still describe its original overlapping proposal and remain
+necessary for the E983 handoff.
