@@ -1,8 +1,8 @@
-"""E851, E859, E900, E991 and E1027. CPU development panels for the four continuing policies.
+"""E851, E859, E900, E991, E1027 and E1100. CPU development panels for the four continuing policies.
 
 Run with the pinned Bun on PATH and CUDA disabled. Recreate the evaluator
 once with --stage. Use --relay for E859, --stride for E900, --credit for E991
-or --cache for E1027. All subsequent courses reuse the E859 scorer and Past.
+--cache for E1027 or --sweep for E1100. All subsequent courses reuse the E859 scorer and Past.
 Each course has two fresh grids with independent control caches. Each
 grid scores six checkpoints on 144 openings, both seats and four opponents.
 """
@@ -74,10 +74,15 @@ class Field:
         return self.scorer or self.root
 
 
-def study(relay=False, *, stride=False, credit=False, cache=False):
-    require(sum((relay, stride, credit, cache)) <= 1, 'Expected a single course')
-    if stride or credit or cache:
-        if cache:
+def study(relay=False, *, stride=False, credit=False, cache=False, sweep=False):
+    require(sum((relay, stride, credit, cache, sweep)) <= 1, 'Expected a single course')
+    if stride or credit or cache or sweep:
+        if sweep:
+            import sweep_plan as course
+            import sweep_results as results
+            import sweep_rule as rule
+            name, number = 'sweep', 'e1100'
+        elif cache:
             import cache_plan as course
             import cache_results as results
             import cache_rule as rule
@@ -415,6 +420,7 @@ if __name__ == '__main__':
     course = cli.add_mutually_exclusive_group()
     course.add_argument('--relay', action='store_true', help='Use E859 sources, receipts and fresh deals')
     course.add_argument('--stride', action='store_true', help='Use E900 receipts and fresh deals')
+    course.add_argument('--sweep', action='store_true', help='Use E1100 receipts and fresh deals')
     course.add_argument('--cache', action='store_true', help='Use E1027 receipts and fresh deals')
     course.add_argument('--credit', action='store_true', help='Use E991 receipts and fresh deals')
     mode = cli.add_mutually_exclusive_group()
@@ -428,7 +434,7 @@ if __name__ == '__main__':
         if args.attempt is None or not (args.play or args.follow):
             cli.error('--cpu-mask requires an attempt and --play or --follow')
         print(json.dumps(place_scorer(args.cpu_mask)), file=sys.stderr, flush=True)
-    selected = study(args.relay, stride=args.stride, credit=args.credit, cache=args.cache)
+    selected = study(args.relay, stride=args.stride, credit=args.credit, cache=args.cache, sweep=args.sweep)
     if args.stage:
         print(selected.reference(stage=True))
     elif args.attempt is None:

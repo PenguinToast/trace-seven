@@ -28,6 +28,16 @@ class Frontier(unittest.TestCase):
         with self.assertRaises(ValueError):
             saves([replace(r, high=10., repair=False)], stage=1., upper=True)
 
+    def test_sweep_frontier_counts_the_second_half_and_trims_one_round_per_end(self):
+        step = Step(0., 20., 1., 1., 1., 5.)
+        rows = [Cost(step, 1., 1., .3, .4, i in (62, 64)) for i in range(480)]
+        blocks = [dict(start=i, seconds=640., interior_s=560.) for i in range(16, 240, 32)]
+        result = profile(rows, blocks, rounds=16)
+        self.assertEqual(result['games'], [96768, 84672])
+        self.assertEqual(result['repairs'], 1)
+        self.assertEqual(result['replay_s'], [7*640, 7*560])
+        self.assertEqual(result['games_h']['measured'], [77760., 77760.])
+
     def test_trim_and_target_keep_every_selected_window(self):
         s = Step(0., 20., 1., 1., 1., 5.)
         r = Cost(s, 1., 1., .3, .4, False)

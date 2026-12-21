@@ -58,8 +58,10 @@ def wait_for_space(ssh, guard, schedule, *, minimum=12_000_000_000):
 
 def _layout(root, key):
     if root.name in ('cloud-forecast-e907', 'cloud-tempo-e983', 'cloud-credit-e991', 'cloud-anchor-e1010',
-                     'cloud-cache-e1027', 'cloud-context-e1047', 'cloud-placement-e1056'):
-        if root.name == 'cloud-placement-e1056':
+                     'cloud-cache-e1027', 'cloud-context-e1047', 'cloud-placement-e1056', 'cloud-sweep-e1100'):
+        if root.name == 'cloud-sweep-e1100':
+            import sweep_results as reader
+        elif root.name == 'cloud-placement-e1056':
             import placement_results as reader
         elif root.name == 'cloud-context-e1047':
             import context_results as reader
@@ -293,6 +295,8 @@ def retirement_plan(after, then, launch):
     import retire_rounds
     check(after is not None and not then and not (after/'sequence.json').exists(),
           'Window retirement requires one independent predecessor')
+    check(after.parent.name != 'cloud-placement-e1056',
+          'E1056 intermediates require the guarded E1100 space check')
     check(after.parent.name != 'cloud-context-e1047',
           'E1047 intermediates require the guarded E1056 space check')
     spec = retire_rounds.window_reader(after.parent.name).protocol()
@@ -393,7 +397,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
         after_interaction_space.scope(folder, key, after, receipt, instance)
     streamed_roots = ('cloud-stream-e844', 'cloud-frontier-e849', 'cloud-circuit-e851', 'cloud-relay-e859',
                       'cloud-stride-e900', 'cloud-forecast-e907', 'cloud-tempo-e983', 'cloud-credit-e991',
-                      'cloud-anchor-e1010', 'cloud-cache-e1027', 'cloud-context-e1047', 'cloud-placement-e1056')
+                      'cloud-anchor-e1010', 'cloud-cache-e1027', 'cloud-context-e1047', 'cloud-placement-e1056', 'cloud-sweep-e1100')
     streamed = folder.parent.name in streamed_roots
     if streamed or any(p.parent.name in streamed_roots for p, _ in then):
         import stream_space
@@ -540,11 +544,12 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
             if streamed:
                 check(schedule.upload_bytes == upload_limit, 'Unexpected snapshot budget')
                 pilots = {stream_space.CONTEXT: stream_space.context_space,
-                          stream_space.PLACEMENT: stream_space.placement_space}
+                          stream_space.PLACEMENT: stream_space.placement_space,
+                          stream_space.SWEEP: stream_space.sweep_space}
                 if root.name in pilots and not os.path.lexists(folder/'staging.json'):
                     def check_pilot():
                         guard()
-                        if root.name == stream_space.PLACEMENT:
+                        if root.name in (stream_space.PLACEMENT, stream_space.SWEEP):
                             stream_space.owner._owner(receipt, token, folder)
                         check(d.v.watching(receipt) and time.time()+420 < d.v.project_deadline(receipt, lease)
                               and ssh.get_transport().get_remote_server_key().fingerprint == host
@@ -633,7 +638,10 @@ def terminal_reporter(target):
     at shutdown could pair it with an earlier in-memory validator.
     """
     root = target.parent.name
-    if root == 'cloud-placement-e1056':
+    if root == 'cloud-sweep-e1100':
+        from sweep_results import report
+        group = 'sweep'
+    elif root == 'cloud-placement-e1056':
         from placement_results import report
         group = 'placement'
     elif root == 'cloud-context-e1047':

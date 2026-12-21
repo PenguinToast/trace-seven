@@ -15,7 +15,8 @@ from heads_replicates import receipts, require
 
 
 READERS = {'cloud-relay-e859': 'relay_results', 'cloud-stride-e900': 'stride_results',
-           'cloud-credit-e991': 'credit_results', 'cloud-cache-e1027': 'cache_results'}
+           'cloud-credit-e991': 'credit_results', 'cloud-cache-e1027': 'cache_results',
+           'cloud-sweep-e1100': 'sweep_results'}
 
 
 def _reader(attempt):

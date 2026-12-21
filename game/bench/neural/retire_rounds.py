@@ -119,6 +119,9 @@ def window_reader(root):
     if root == 'cloud-group-e549':
         import group_results
         return group_results
+    if root == 'cloud-placement-e1056':
+        import placement_results
+        return placement_results
     if root == 'cloud-context-e1047':
         import context_results
         return context_results

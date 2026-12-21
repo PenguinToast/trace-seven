@@ -22,6 +22,9 @@ class Activity(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'No earlier'):
             peer_tail.match(rows+[sample(97)], 50.5)
         self.assertEqual(peer_tail.match([sample(0), sample(1)], 1), [])
+        # E1100 position 17 is a different round than position 1.
+        pairs = peer_tail.match([sample(1), sample(17), sample(33)], 20, updates=32)
+        self.assertEqual(pairs, [(sample(1), sample(33))])
 
     def test_whole_child_span_must_clear_the_other_job(self):
         timing = dict(native_ex_wait=7, recovery=0, audit_tail=2, credit=.1,
@@ -60,6 +63,48 @@ class Activity(unittest.TestCase):
                 totals['cache']['total']['samples'] += 1
                 with self.assertRaisesRegex(ValueError, 'Lost save interval'):
                     gate.cache_profiles(slot, blocks, spans, totals, polls, readings, parts)
+
+    def test_sweep_pairs_keep_both_lanes_and_trim_only_outer_rounds(self):
+        from test_sweep_results import clocks
+        reader, group, arms = gate.course('cloud-sweep-e1100')
+        self.assertEqual((reader.__name__, group, arms), ('sweep_results', 'sweep', ('standard', 'compact')))
+        clock = dict(start=0, end=480,
+                     runs=[dict(events=[dict(event='saved', index=i, clock=i+1)
+                                        for i in range(j, 480, 2)]) for j in (0, 1)])
+        for slot, blocks in enumerate(clocks()):
+            for i, block in enumerate(blocks):
+                block.update(unix_start=32+32*i, seconds=32, interior_s=28)
+            ticks = [(t, dict(t=t, gpu=dict(d=dict(util_pct=80 if b['compact'] else 20))))
+                     for b in blocks for t in range(2*b['start'], 2*b['start']+32)]
+            ticks.append((480, dict(t=480, gpu=dict(d=dict(util_pct=0)))))
+            readings = [dict(memory_util_pct=20, memory_mib=5000, power_w=155)]*len(ticks)
+            polls = gate.activity.Polls(ticks, 'd', 0, 1)
+            parts = [(32, 48, 'wide'), (48, 480, 'ppo+wide')]
+            for trim, width in ((False, 32), (True, 28)):
+                spans = gate.windows(clock, blocks, 'compact', arms, trim)
+                totals = {k: gate.profile(polls, readings, parts, v) for k, v in spans.items()}
+                pairs = gate.sweep_profiles(slot, blocks, spans, totals, polls, readings, parts)
+                self.assertEqual([p['start'] for p in pairs], list(range(16, 240, 32)))
+                first = 'standard' if slot else 'compact'
+                self.assertEqual(pairs[0][first]['phases']['play']['samples'], width//2)
+                for p in pairs:
+                    self.assertAlmostEqual(p['busy_delta_pp'], 60.)
+                    for name in arms:
+                        self.assertEqual(p[name]['total']['samples'], width)
+                        self.assertEqual(p[name]['total']['seconds'], width)
+                        self.assertEqual(blocks[p[name]['start']//16-1]['compact'], name == 'compact')
+                with self.assertRaisesRegex(ValueError, 'Unexpected verifier'):
+                    gate.sweep_profiles(1-slot, blocks, spans, totals, polls, readings, parts)
+            # A monitoring gap covering a whole verifier block cannot be
+            # interpreted as zero activity or as an observed difference.
+            gap = gate.activity.Polls(ticks[32:], 'd', 0, 1)
+            totals = {k: gate.profile(gap, readings[32:], parts, v) for k, v in spans.items()}
+            pairs = gate.sweep_profiles(slot, blocks, spans, totals, gap, readings[32:], parts)
+            self.assertIsNone(pairs[0]['busy_delta_pp'])
+            self.assertEqual(pairs[0][first]['total']['unbracketed_s'], 28)
+            blocks[0]['interior_s'] = 24
+            with self.assertRaisesRegex(ValueError, 'Clock'):
+                gate.windows(clock, blocks, 'compact', arms, True)
 
     def test_save_windows(self):
         for slot in range(2):

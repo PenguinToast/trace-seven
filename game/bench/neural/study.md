@@ -41246,3 +41246,103 @@ before handoff. If ownership changes or the window closes, skip it.
 The compressed probe package has 956,871 bytes and SHA-256
 `a0724ff6a179993c2d090605b1ec7d2c884918cca5cb19d9119b32672fed7503`.
 No training job uses its output.
+
+### E1100. Continue four Scratch streams and repeat the verifier comparison
+
+E1072 left the compact verifier unresolved. Replicate on the ordinary
+builder alone. Reverse E1027's verifier order on both devices and use
+the E1054 actor throughout. Compare within this course. A difference
+between courses could also reflect different policies and workloads.
+
+Resume A0, A1, B0 and B1 from their corresponding E1027 endpoints.
+E1056 supplies the lease only. On CPU, compare the parameters and all
+400 AdamW slots including the four step counts 715162, 734182, 726252
+and 706976. Retain the existing .000003, .000006, .000006 and .000003
+rates with seeds 1601, 1607, 1609 and 1613 respectively. Keep two PPO
+passes, learner-specific recurrent state, ordinary credit staging and
+an independent TS check on every game. No teacher, overrides, new
+reward terms or Hard training.
+
+Generate the ordinary schedule [2232, 2472) from the indexed deck pool.
+E1091 used this boundary as a generation check only. Each learner gets
+240 rounds of 432 games. The 103,200 ordinary pairs include 38,640
+Standard and 64,560 Open. None repeats within the schedule or intersects
+E1027, either E1047 assignment or E1056. Retain 480 shared lesson
+positions per learner. Each round covers the 613 printed cards in this
+training pool. Independent Python and Bun expansion agreed for all four
+99,433,759-byte workloads. Total planned training is 414,720 games.
+
+From the operator game directory with the linked research scripts,
+run sweep_plan.py E1027_ATTEMPT --preview --deals, build once without
+--preview, then use --check. Run sweep_rehearsal.py --exe WINDOWS_ACTOR
+--deals on CPU with synthetic E849 parents. Both devices restored five
+updates, omitted one old weight and reproduced three updates, including
+the optimizer ages. The independent verifier accepted 12 legal games
+and caught and recovered all 12 deliberately illegal replies. An
+isolated worker reproduced the 43 source pins. The operator now keeps
+the observed LF checkout bytes for 42 previously unpinned worker files.
+
+Use peer_follow.py sweep ATTEMPT --after E1056_ATTEMPT with the retained
+lease. The controller must verify the selected E1056 report, both GPUs
+and the E1027 parent proofs. Reserve 7 GB live and 2 GB for concurrent
+uploads. Only if necessary, retire verified E1056 intermediates while
+preserving both ends and the scored checkpoints. Keep each E1100 archive
+within 768 MiB. Local reconstruction from the E1027 inputs and four
+terminal checkpoints used 3,978,244 bytes of delta, or 4,002,042 with
+the tools. This rehearsal does not establish bytes sent to the worker.
+
+For timing use sweep_results.py ATTEMPT after both archives close.
+Separate the first 16 rounds, then compare fourteen blocks of 16 rounds
+per GPU. The A sequence repeats compact, ordinary, ordinary, compact.
+B uses the opposite order. Close a round at the second lane save. Count
+repairs and the full wall interval including verification, both passes
+and saving. Trim one round at each edge as a sensitivity check. Each
+mode has 193,536 measured games, or 169,344 inside the trimmed windows.
+Average the two device log rate ratios per pair of adjacent blocks.
+Report seven effects, their geometric mean, descriptive paired t interval
+and leave-one-period-out range for games/h and voluntary choices/s.
+A restart drops the clock contrast for both devices while retaining
+strength results. Compare activity per period and stage with
+gate_activity.py ATTEMPT --capacity --frontier. Align all 32 saves per
+block. The historical fixture matched both devices across 960 saves.
+
+Run circuit_panels.py --sweep --stage once, then circuit_panels.py
+ATTEMPT --sweep --follow on CPU. Reuse the frozen E859 scoring engine,
+Past and controls within each new 144-opening grid. Score each learner
+at 0, 120 and 240 updates. Rebuild paired development estimates with
+pooled_growth.py --sweep --through 120 and --through 240, adding --trend
+with the verified terminal score SHA-256. Report Hard separately from
+Medium, Guarded and Past in both seats. As each policy experiences both
+verifier modes these panels measure learning over the course. They
+cannot identify a verifier effect on strength. Keep confirmation sealed.
+
+The waiter and CPU scorer started during E1056. These are admission
+and measurement checks only.
+
+- Plan SHA-256 `a65f115f465b36ad124e2a6718f0cdada398fef14b7c7f1b417487bc06e5edc6`
+- Launch SHA-256 `cbae0dfb3d256cf90ee5d7a536973dbfcb726d09cf8c724ad61c0d22842d2c2f`
+- Selection SHA-256 `658167b2fcfa66699bfb86118e98a59803008a98cbf462a4c78e6f62e7f50bf3`
+- Inputs SHA-256 `3bf810bf80a4b5150c7a0dd5bef5536258d93f4868e179409dc7243eb7afb013`
+- E1027 parent manifest SHA-256 `1b29fd4f8158070d0f6d0e078bc8adf0515a1cdaea72ab8bcba1066f2f466d34`
+
+### E1101. Retire ten historical local training archives
+
+E1068 already retired these remote copies. Verify its two receipts,
+the ten final upload records, the selected plans, archive SHA-256s,
+sizes and device reports. Lock both publication journals for each of
+E834, E844, E849, E851 and E859. Check the E1056 claim and the E1100
+selection and inputs. Restrict removal to the ten named terminal files
+after checking single links, exact paths, file identities, modification
+times and hashes. Recheck all ten absences and the 41 retained inputs,
+reports, scores, journals and manifests. Keep E849 rehearsal fixtures,
+the frozen E859 scorer, Past, current recovery points and original
+registered training inputs.
+
+Removed 2,152,729,627 local bytes. Direct restoration and physical
+checkpoint replay for these five courses now require regeneration.
+The summaries and development records remain available. In particular,
+the original E859 checkpoint audit and rebuilding the E900 parents
+from E859 terminal files require those retired archives.
+
+- Inventory SHA-256 `689373bc999a4d7f7fe2e686c3fcdc42c073a4c75ac92bf287c6553bc2414e66`
+- Receipt SHA-256 `5a6e31062b341a5d88490c06088b6c6fff5cfa7ae408df472b5f65c58053a5b8`

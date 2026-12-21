@@ -2,7 +2,7 @@
 
 Run peer_tail.py ATTEMPT... from the operator game directory with -IB.
 Compare save intervals to the nearest earlier intervals from the same
-job, lane, arm, verifier and position in a 16-save block. Exclude any interval
+job, lane, arm, verifier and position in the crossover block. Exclude any interval
 touching the other job's finish. This is a post hoc sensitivity check
 on a selected tail. Never replace the full paired throughput estimate.
 """
@@ -17,12 +17,12 @@ import gate_activity as gate
 from checkpoint_window import regular, require
 
 
-def match(samples, peer_end):
+def match(samples, peer_end, *, updates=16):
     """Pair without replacement. Require a complete earlier comparison."""
     pools = {}
     pairs = []
     for row in samples:
-        key = row['arm'], row['compact'], row['index'] % 16
+        key = row['arm'], row['compact'], row['index'] % updates
         if row['end'] < peer_end:
             pools.setdefault(key, []).append(row)
         elif row['start'] > peer_end:
@@ -55,6 +55,7 @@ def phases(pairs, peer_end):
 def report(attempt):
     require(attempt.resolve(strict=True) == attempt, 'Invalid deployment')
     reader, group, arms = gate.course(attempt.parent.name)
+    updates = 2*gate.block_rounds(arms[1])
     raw = regular(attempt/(group+'.verified.json')).read_bytes()
     proof = json.loads(raw)
     require(proof['games'] == 414720 and proof['pooled']
@@ -80,7 +81,7 @@ def report(attempt):
         samples = []
         for block in blocks:
             j = 2*block['start']
-            for k in range(j, j+16):
+            for k in range(j, j+updates):
                 log = json.loads(files[f'lane{k%2}/{k//2:04d}.ready.json'])['log']
                 update, = [e for e in log if 'iteration' in e]
                 require(update['iteration'] == k//2 and update['games'] == 432, 'Changed update')
@@ -95,11 +96,11 @@ def report(attempt):
                                     solo=bool(span) and all(v == alone for v in span),
                                     compact=block.get('compact'), choices=update['decisions'], polls=len(polls),
                                     active=polls.count([True, True])))
-            require(sum(r['choices'] for r in samples[-16:]) == block['decisions'], 'Changed choices')
+            require(sum(r['choices'] for r in samples[-updates:]) == block['decisions'], 'Changed choices')
         jobs.append((finish, device['job'], samples))
     (early, _, a), (late, name, b) = sorted(jobs)
     require(all(x['arm'] != y['arm'] for x, y in zip(a, b, strict=True)), 'Inconsistent arms')
-    pairs = match(b, early)
+    pairs = match(b, early, updates=updates)
     result = dict(group=group, report=sha256(raw).hexdigest(), load=sha256(trace).hexdigest(),
                   last=name, difference_s=late-early, pairs=len(pairs), phases=phases(pairs, early))
     if pairs:

@@ -260,6 +260,14 @@ improvement and checks for regressions against other opponents.
   need their retired binaries, traces or weights regenerated.
 - E1098 verifies recovery support before scheduling. See the
   [operator instructions](CLOUD.md) for interrupted publications.
+- E1100 continues the four E1027 Scratch optimizers on fresh ordinary
+  registrations. Use `sweep_results.py ATTEMPT` for the standard and
+  compact verifier comparison, `gate_activity.py ATTEMPT --capacity
+  --frontier` for phase timing and `circuit_panels.py --sweep` with
+  `pooled_growth.py --sweep` for paired development results.
+- E1101 retires 2.15 GB of local E834, E844, E849, E851 and E859
+  training archives. Keep the reports, scorer and current checkpoints.
+  Exact restoration of those historical runs requires regeneration.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

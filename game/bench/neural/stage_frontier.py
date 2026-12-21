@@ -50,23 +50,25 @@ def saves(rows, *, stage=0., upper=False, submit=0., phase='all', cut=0.):
     return out
 
 
-def time_in(stamps, blocks, trim):
-    return fsum(stamps[2*b['start']+(13 if trim else 15)] -
+def time_in(stamps, blocks, trim, *, rounds=8):
+    end = 2*rounds - (3 if trim else 1)
+    return fsum(stamps[2*b['start']+end] -
                 stamps[2*b['start']+(1 if trim else -1)] for b in blocks)
 
 
-def profile(rows, blocks):
+def profile(rows, blocks, *, rounds=8):
     """Anchor changes at observed times to retain subsecond event skew."""
+    require(rounds in (8, 16), 'Unknown crossover width')
     ordinary = saves(rows)
-    base = [time_in(ordinary, blocks, t) for t in (False, True)]
+    base = [time_in(ordinary, blocks, t, rounds=rounds) for t in (False, True)]
     actual = [fsum(b[k] for b in blocks) for k in ('seconds', 'interior_s')]
-    games = [len(blocks)*n*432 for n in (16, 12)]
-    require(len(blocks) == 14 and max(abs(x-y) for x, y in zip(base, actual)) < 2.,
+    games = [len(blocks)*n*432 for n in (2*rounds, 2*rounds-4)]
+    require(len(blocks)*rounds == 112 and max(abs(x-y) for x, y in zip(base, actual)) < 2.,
             'Save replay does not reproduce crossover')
 
     def rate(**kw):
         stamps = saves(rows, **kw)
-        times = [observed + time_in(stamps, blocks, t) - raw
+        times = [observed + time_in(stamps, blocks, t, rounds=rounds) - raw
                  for t, (observed, raw) in enumerate(zip(actual, base))]
         require(min(times) > 0, 'Nonpositive save span')
         return [n*3600/s for n, s in zip(games, times)]
@@ -80,7 +82,7 @@ def profile(rows, blocks):
                                  if min(rate(phase=what, cut=pct/100, **kw)) >= 100_000), None)
         return values
 
-    indices = [2*b['start']+i for b in blocks for i in range(16)]
+    indices = [2*b['start']+i for b in blocks for i in range(2*rounds)]
     stage = dict(stage=.8, submit=.25)
     return dict(games=games, actual_s=actual, replay_s=base,
                 repairs=sum(rows[i].repair for i in indices),
@@ -92,10 +94,10 @@ def profile(rows, blocks):
                 needed_cut_pct=dict(now=thresholds(), reduced_stage=thresholds(**stage)))
 
 
-def report(clock, files, phases, blocks, arm):
+def report(clock, files, phases, blocks, arm, *, rounds=8):
     steps, shutdown = gates.extract(clock)
-    require(len(steps) == len(phases) == 480 and len(blocks) == 28
-            and [r['start'] for r in blocks] == list(range(16, 240, 8)), 'Incomplete phase trial')
+    require(len(steps) == len(phases) == 480 and rounds in (8, 16)
+            and [r['start'] for r in blocks] == list(range(16, 240, rounds)), 'Incomplete phase trial')
     rows = []
     for i, step in enumerate(steps):
         row = phases[(i % 2)*240+i//2]
@@ -113,4 +115,4 @@ def report(clock, files, phases, blocks, arm):
     require(abs(max(t+s for t, s in zip(baseline[-2:], shutdown)) - gates.elapsed(steps, shutdown)) < 1e-5,
             'Different refill or learner schedule')
     selected = [b for b in blocks if b[arm] is True]
-    return profile(rows, selected)
+    return profile(rows, selected, rounds=rounds)

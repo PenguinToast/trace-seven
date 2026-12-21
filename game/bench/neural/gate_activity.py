@@ -1,11 +1,12 @@
 """E920. Locate sampled GPU activity on the wall clock of each crossover.
 
 From the operator game directory run -IB bench/neural/gate_activity.py
-TERMINAL_ATTEMPT. Requires the verified E851, E859, E900, E991 or E1027 terminal
+TERMINAL_ATTEMPT. Requires the verified E851, E859, E900, E991, E1027 or E1100 terminal
 receipts, both original archives and the completed device monitor.
 With --capacity reuse the same gates to measure joint CPU demand and
 the E876 critical path. The CPU counter belongs to the whole container.
 For E1027 also report all four builder and verifier combinations.
+For E1100 report verifier activity in seven paired 32-round periods.
 """
 import argparse
 from bisect import bisect_left
@@ -36,10 +37,18 @@ def course(root):
     if root == 'cloud-cache-e1027':
         import cache_results as reader
         return reader, 'cache', ('control', 'cache')
+    if root == 'cloud-sweep-e1100':
+        import sweep_results as reader
+        return reader, 'sweep', ('standard', 'compact')
     if root == 'cloud-credit-e991':
         import credit_results as reader
         return reader, 'credit', ('control', 'overlap')
     raise ValueError('Expected a sustained dual learner crossover')
+
+
+def block_rounds(flag):
+    # Only E1100 treats the verifier as the primary crossover.
+    return 16 if flag == 'compact' else 8
 
 
 def windows(clock, blocks, flag, arms, trim):
@@ -49,15 +58,17 @@ def windows(clock, blocks, flag, arms, trim):
     require(len(events) == 480 and saved.keys() == set(range(480))
             and clock['start'] < saved[0] and saved[479] <= clock['end']
             and all(saved[i] < saved[i+1] for i in range(479)), 'Invalid coordinator times')
-    require([b['start'] for b in blocks] == list(range(16, 240, 8)), 'Missing crossover rows')
+    rounds = block_rounds(flag)
+    require([b['start'] for b in blocks] == list(range(16, 240, rounds)), 'Missing crossover rows')
     spans = {k: [] for k in arms}
     for b in blocks:
         j = 2*b['start']
-        a, z = (saved[j+1], saved[j+13]) if trim else (saved[j-1], saved[j+15])
+        end = j + 2*rounds - 1
+        a, z = (saved[j+1], saved[end-2]) if trim else (saved[j-1], saved[end])
         require(type(b[flag]) is bool and isclose(z-a, b['interior_s' if trim else 'seconds'], abs_tol=1e-6),
                 'Clock and treatment disagree')
         spans[arms[int(b[flag])]].append((a, z))
-    require(all(len(v) == 14 for v in spans.values()), 'Unbalanced post-warmup treatment')
+    require(all(len(v) == len(blocks)//2 for v in spans.values()), 'Unbalanced post-warmup treatment')
     return spans
 
 
@@ -143,6 +154,28 @@ def cache_profiles(slot, blocks, grouped, aggregate, polls, readings, parts):
     return profiles
 
 
+def sweep_profiles(slot, blocks, grouped, aggregate, polls, readings, parts):
+    """Compare the two verifier windows within each matched progress period."""
+    import sweep_compare
+    periods = []
+    for i, pair in enumerate(sweep_compare._index(slot, blocks)):
+        # _index enforces one span per mode per period, including the
+        # reversed periods. Both span lists are in save order.
+        row = dict(start=min(b['start'] for b in pair.values()))
+        for mode, block in pair.items():
+            span = grouped[mode][i]
+            row[mode] = dict(start=block['start'], **profile(polls, readings, parts, [span]))
+        a, b = (row[mode]['total']['busy_fraction'] for mode in ('standard', 'compact'))
+        row['busy_delta_pp'] = None if a is None or b is None else 100*(b-a)
+        periods.append(row)
+    for mode, stats in aggregate.items():
+        for field in ('samples', 'seconds', 'zero_util_samples', 'unbracketed_s'):
+            require(isclose(fsum(row[mode]['total'][field] for row in periods),
+                            stats['total'][field], abs_tol=1e-5),
+                    'Lost save interval or poll across verifier periods')
+    return periods
+
+
 def blocks_for(reader, group, files, device, clock):
     if group == 'circuit':
         result = activity.pipe(files, device['slot'], 480, clock, False)
@@ -190,11 +223,15 @@ def report(attempt, *, capacity=False, frontier=False):
             result['staging'] = reader.stage_profile(files, rows, blocks)
         if frontier:
             import stage_frontier
-            require(group in ('relay', 'stride', 'credit', 'cache'), 'Descriptor timing evidence required')
-            result['frontier'] = stage_frontier.report(clock, files, rows, blocks, arms[1])
+            require(group in ('relay', 'stride', 'credit', 'cache', 'sweep'), 'Descriptor timing evidence required')
+            result['frontier'] = stage_frontier.report(clock, files, rows, blocks, arms[1],
+                                                       rounds=block_rounds(arms[1]))
         for trim, label in ((False, 'matched'), (True, 'interior')):
             spans = windows(clock, blocks, arms[1], arms, trim)
             result[label] = {name: profile(polls, readings, parts, segments) for name, segments in spans.items()}
+            if group == 'sweep':
+                result.setdefault('by_period', {})[label] = sweep_profiles(
+                    slot, blocks, spans, result[label], polls, readings, parts)
             if group == 'cache':
                 result.setdefault('by_configuration', {})[label] = cache_profiles(
                     slot, blocks, spans, result[label], polls, readings, parts)
