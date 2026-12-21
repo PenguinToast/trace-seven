@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+from threading import Lock
 
 import async_snapshot
 from dual_report import digest, require
@@ -24,6 +25,16 @@ SUFFIXES = ('.json', '.choices.json', '.audit.json')
 CIRCUIT_REPAIRS = ('.provisional.json', '.disputed.json', '.disputes.json')
 BATCH = 24
 
+# The frozen circuit verifier temporarily installs a study-specific
+# shared_epoch.verify in this interpreter. Even different job folders
+# must take turns during that check. Network checks remain independent.
+_report_lock = Lock()
+
+
+def _verified_report(reader, folder):
+    with _report_lock:
+        return json.loads(json.dumps(reader.report(folder), allow_nan=False))
+
 
 def _stamp(path):
     require(path.resolve(strict=True) == path and path.is_file(), 'Unsafe terminal archive')
@@ -32,6 +43,17 @@ def _stamp(path):
 
 
 def _training_reader(root):
+    # Closed four-lane successors share the E851 sparse format. Resolve
+    # the reader from the study, then check both the exact job and root.
+    if root == 'cloud-credit-e991':
+        import credit_results as reader
+        return reader, 'credit.verified.json'
+    if root == 'cloud-cache-e1027':
+        import cache_results as reader
+        return reader, 'cache.verified.json'
+    if root == 'cloud-sweep-e1100':
+        import sweep_results as reader
+        return reader, 'sweep.verified.json'
     if root == 'cloud-circuit-e851':
         import circuit_results as reader
         return reader, 'circuit.verified.json'
@@ -65,14 +87,9 @@ def _protocol(root, launch):
 
 def _archive(path, job, sha, device, rounds):
     """Derive paths from fixed indices, never from an archive member or marker key."""
-    training = job['name'] in ('circuit-a', 'circuit-b', 'relay-a', 'relay-b', 'stride-a', 'stride-b')
+    training = _training_reader(path.parent.parent.name) if isinstance(path, Path) else None
     if training:
-        if job['name'] in ('stride-a', 'stride-b'):
-            import stride_plan as plan
-        elif job['name'] in ('relay-a', 'relay-b'):
-            import relay_plan as plan
-        else:
-            import circuit_plan as plan
+        plan = training[0].plan
         require(rounds == plan.ROUNDS and job in plan.jobs() and isinstance(path, Path)
                 and path.parent.parent.name == plan.TARGET.name, 'Unexpected training deployment')
     if rounds == 240:
@@ -224,7 +241,7 @@ def retire(ssh, folder, launch, store, *, devices, guard, report, preview=None):
             # This checks the independent referee's repair evidence as well
             # as the original two-pass learner receipts. No game is replayed.
             require(report == folder/filename
-                    and result == json.loads(json.dumps(reader.report(folder), allow_nan=False)),
+                    and result == _verified_report(reader, folder),
                     'Changed terminal training report')
             guard()
         verified = result['devices']

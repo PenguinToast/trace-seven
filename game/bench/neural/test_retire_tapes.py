@@ -14,6 +14,36 @@ import window_results
 
 
 class RangeTapeTests(unittest.TestCase):
+    def test_verification_releases_the_shared_hook_after_a_failed_report(self):
+        def check_hook(folder):
+            self.assertTrue(tapes._report_lock.locked())
+            if folder == 'bad':
+                raise ValueError('invalid receipt')
+            return dict(source=folder)
+
+        reader = Mock()
+        reader.report.side_effect = check_hook
+        with self.assertRaisesRegex(ValueError, 'invalid receipt'):
+            tapes._verified_report(reader, 'bad')
+        self.assertFalse(tapes._report_lock.locked())
+        self.assertEqual(tapes._verified_report(reader, 'next'), dict(source='next'))
+
+    def test_four_lane_reports_and_archives_are_study_specific(self):
+        import credit_live_plan
+        import cache_plan
+        import sweep_plan
+        pairs = [(credit_live_plan, 'credit'), (cache_plan, 'cache'), (sweep_plan, 'sweep')]
+        for i, (plan, label) in enumerate(pairs):
+            other = pairs[i-1][0]
+            reader, filename = tapes._training_reader(plan.TARGET.name)
+            self.assertIs(reader.plan, plan)
+            self.assertEqual(filename, label+'.verified.json')
+            self.assertEqual(tapes._protocol(plan.TARGET.name, plan.LAUNCH).seeds, plan.SEEDS)
+            with self.assertRaisesRegex(ValueError, 'Unknown launch'):
+                tapes._protocol(plan.TARGET.name, other.LAUNCH)
+            with self.assertRaisesRegex(ValueError, 'training deployment'):
+                tapes._archive(plan.TARGET/'attempt'/'job.tar.gz', other.jobs()[0], None, {}, 240)
+
     def test_long_studies_cannot_borrow_each_others_launch_or_jobs(self):
         import range_plan
         import span_plan

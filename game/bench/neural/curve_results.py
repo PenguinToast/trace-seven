@@ -86,6 +86,9 @@ def study_for(root):
     if root.name == 'cloud-circuit-e851':
         import circuit_results
         return circuit_results.protocol()
+    if root.name == 'cloud-sustain-e1148':
+        import sustain_results
+        return sustain_results.protocol()
     if root.name == 'cloud-sweep-e1100':
         import sweep_results
         return sweep_results.protocol()

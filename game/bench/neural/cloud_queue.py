@@ -51,7 +51,7 @@ def build(root, jobs, extra, bun):
     compact = [dict(name=j['name'], args=j['args'], outputs=j['outputs']) for j in jobs]
     review(compact)
     names_at_start = tuple(j['name'] for j in compact)
-    stream = names_at_start in (STREAM, FRONTIER, CIRCUIT, RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, CREDIT_STAGE, CACHE_STAGE, SWEEP)
+    stream = names_at_start in (STREAM, FRONTIER, CIRCUIT, RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN)
     names = set(extra)
     for job in jobs:
         if job['args'][0] not in job['inputs']:
@@ -77,10 +77,10 @@ def build(root, jobs, extra, bun):
                     re.fullmatch(r'\.neural/(?:long-[def]|study|native-b|native-c2)/[\w./-]+\.(?:pt|json|jsonl)', name)
                     or name in ('.neural/libframe_pack.so', '.neural/libboard_pack.so', '.neural/libactor_guard.so',
                                 '.neural/libunion_pack.so') or exe
-                    or (names_at_start in (CREDIT_STAGE, CACHE_STAGE, SWEEP) and name == '.neural/libcredit_stream.so')
+                    or (names_at_start in (CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN) and name == '.neural/libcredit_stream.so')
                     or (names_at_start == CACHE_STAGE and name == '.neural/libcredit_cache.so')
                     or (stream and name in ('.neural/libframe_offsets.so', '.neural/libcompact_stream.so'))
-                    or (names_at_start in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, CREDIT_STAGE, CACHE_STAGE, SWEEP) and name == '.neural/libcompleted_stream.so')):
+                    or (names_at_start in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN) and name == '.neural/libcompleted_stream.so')):
                     raise ValueError('Disallowed file: ' + name)
                 elif not file.exists():
                     file = Path(name)
@@ -119,6 +119,10 @@ FRONTIER = ('frontier-a', 'frontier-b')
 CIRCUIT = ('circuit-a', 'circuit-b')
 RELAY = ('relay-a', 'relay-b')
 STRIDE = ('stride-a', 'stride-b')
+SUSTAIN = ('sustain-a', 'sustain-b')
+SUSTAIN_WORKERS = ('queue_sustain.py', 'sustain_rule.py', 'sustain_parents.py', 'sustain_registration.py',
+                   'sustained_fork.py', 'sustain_window.py', 'stride_gate.py', 'credit_gate.py', 'cache_gate.py',
+                   'sweep_gate.py')
 SWEEP = ('sweep-a', 'sweep-b')
 SWEEP_WORKERS = ('queue_sweep.py', 'sweep_rule.py', 'sweep_parents.py', 'sweep_registration.py',
                  'sustained_fork.py', 'sweep_window.py', 'stride_gate.py', 'credit_gate.py', 'cache_gate.py',
@@ -159,7 +163,7 @@ def window_loader(job=None):
     modules = ['checkpoint_window', 'window_archive']
     if job is not None and span_job(job):
         modules.append('span_window')
-        if job['name'] in CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP:
+        if job['name'] in CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP + SUSTAIN:
             modules.append('circuit_window')
         if job['name'] in RELAY:
             modules.append('relay_window')
@@ -171,6 +175,8 @@ def window_loader(job=None):
             modules.append('cache_window')
         if job['name'] in SWEEP:
             modules.append('sweep_window')
+        if job['name'] in SUSTAIN:
+            modules.append('sustain_window')
     pins = {name: digest(here/(name+'.py')) for name in modules}
     loader = f"""
 import hashlib, json, runpy, sys, types
@@ -210,9 +216,9 @@ print(json.dumps(native_snapshot(job,{mode == 'complete'!r},{count!r},runpy.run_
 
 
 def span_job(job):
-    return (job.get('name') in ('span-a', 'span-b', *RANGE, *CIRCUIT, *RELAY, *STRIDE, *CREDIT_STAGE, *CACHE_STAGE, *SWEEP)
+    return (job.get('name') in ('span-a', 'span-b', *RANGE, *CIRCUIT, *RELAY, *STRIDE, *CREDIT_STAGE, *CACHE_STAGE, *SWEEP, *SUSTAIN)
             and harness_for(job) in ('queue_span.py', 'queue_range.py', 'queue_circuit.py', 'queue_relay.py', 'queue_stride.py', 'queue_credit_stage.py',
-                                      'queue_cache_stage.py', 'queue_sweep.py'))
+                                      'queue_cache_stage.py', 'queue_sweep.py', 'queue_sustain.py'))
 
 
 @cache
@@ -239,6 +245,9 @@ def window_validator(job):
         if job['name'] in CREDIT_STAGE:
             import credit_window
             return credit_window
+        if job['name'] in SUSTAIN:
+            import sustain_window
+            return sustain_window
         if job['name'] in SWEEP:
             import sweep_window
             return sweep_window
@@ -266,7 +275,7 @@ def window_harness(job):
                        'queue_late.py', 'queue_stream.py', 'queue_frontier.py', 'queue_circuit.py',
                        'queue_relay.py', 'queue_stride.py', 'queue_credit_stage.py', 'queue_cache_stage.py',
                        'queue_forecast.py', 'queue_tempo.py', 'queue_anchor.py', 'queue_context.py',
-                       'queue_placement.py', 'queue_sweep.py', 'queue_age.py'):
+                       'queue_placement.py', 'queue_sweep.py', 'queue_age.py', 'queue_sustain.py'):
         raise ValueError('Invalid sparse recovery job')
     return harness
 
@@ -328,19 +337,21 @@ def harness_for(job):
                 or job['outputs'] != [args[1], args[1]+'-controls']):
             raise ValueError('Mismatched E834 delayed-switch learner')
         return 'queue_late.py'
-    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-', 'frontier-', 'circuit-', 'relay-', 'stride-', 'forecast-', 'tempo-', 'anchor-', 'context-', 'placement-', 'cache-', 'sweep-', 'age-')
+    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-', 'frontier-', 'circuit-', 'relay-', 'stride-', 'forecast-', 'tempo-', 'anchor-', 'context-', 'placement-', 'cache-', 'sweep-', 'age-', 'sustain-')
     paths = tuple('.neural/'+prefix for prefix in prefixes)
     if name in CREDIT_STAGE or (name or '').startswith(prefixes) or any(
             (p.startswith(paths) or p in {'.neural/'+job for job in CREDIT_STAGE}) for p in [*args[1:2], *job.get('outputs', ())]):
         # The CPU rehearsal substitutes the local simulator after checking the sealed pair.
-        length = '240' if name in CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP else '40'
-        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM + FRONTIER + CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP + FORECAST + TEMPO + ANCHOR + CONTEXT + PLACEMENT + AGE
+        length = '240' if name in CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP + SUSTAIN else '40'
+        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM + FRONTIER + CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP + SUSTAIN + FORECAST + TEMPO + ANCHOR + CONTEXT + PLACEMENT + AGE
                 or len(args) != 10
                 or args[:9] != ['.neural/bounded-ab-source/bench/neural/native_trial.py', '.neural/'+name,
                                 '--window-curve', length, '--scratch', f'.neural/study/{name}/parent.pt',
                                 '--past', '.neural/long-d/horizon-past.pt', '--exe']
                 or job['outputs'] != [args[1], args[1]+'-controls']):
             raise ValueError('Mismatched shared learner job')
+        if name in SUSTAIN:
+            return 'queue_sustain.py'
         if name in SWEEP:
             return 'queue_sweep.py'
         if name in CACHE_STAGE:
@@ -718,6 +729,7 @@ def plan_inputs(root):
     courses = {
         'cloud-circuit-e851': ('queue_circuit.py', CIRCUIT, '.neural/progress-e850'),
         'cloud-relay-e859': ('queue_relay.py', RELAY, '.neural/progress-e869'),
+        'cloud-sustain-e1148': ('queue_sustain.py', SUSTAIN, '.neural/progress-e1147'),
         'cloud-sweep-e1100': ('queue_sweep.py', SWEEP, '.neural/progress-e1054'),
         'cloud-cache-e1027': ('queue_cache_stage.py', CACHE_STAGE, '.neural/progress-e1007'),
         'cloud-credit-e991': ('queue_credit_stage.py', CREDIT_STAGE, '.neural/progress-e979'),
@@ -742,6 +754,8 @@ def plan_inputs(root):
             if (tuple(schedule.SEEDS) != pair or not set(pair) <= set(group_clock.PILOT_JOBS)
                     or set(schedule.WORKLOADS) != {f'{job}-{slot}' for job in pair for slot in (0, 1)}):
                 raise ValueError('Incomplete paired pilot verification schedule')
+        if pair == SUSTAIN:
+            payload.extend(here / name for name in SUSTAIN_WORKERS)
         if pair == SWEEP:
             payload.extend(here / name for name in SWEEP_WORKERS)
         if pair == CACHE_STAGE:
@@ -762,7 +776,7 @@ def plan_inputs(root):
             payload.extend(here / name for name in TEMPO_WORKERS)
         if pair == FORECAST:
             payload.extend(here / name for name in FORECAST_WORKERS)
-        if pair in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, CREDIT_STAGE, CACHE_STAGE, SWEEP):
+        if pair in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN):
             payload.extend(here / name for name in RELAY_WORKERS)
         payload.extend(here / name for name in (
             'queue_circuit.py', 'circuit_gate.py', 'queue_span.py', 'span_window.py', 'circuit_window.py',

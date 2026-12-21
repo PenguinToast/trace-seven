@@ -42932,3 +42932,226 @@ and queued input packages. Retired 453,420,046 bytes.
 
 - Plan SHA-256 `406e0944fe6eb855117f4353485ba39d7481514fbba2b713affed7becf82ecdb`
 - Receipt SHA-256 `ed7eabfd92a0fca8d9a3afbf36e60fd9f1d317c49ceaf62d63846f0284659de0`
+
+### E1147. Verify the corrected Linux worker and close Sweep
+
+Build the 135 Rust inputs at a937e0077cd8fa848be440e6492cd8e2bc8265d9
+with the pinned 1.97.0 toolchain. Recheck via `linux_actor.py e1147
+--commit a937e0077cd8fa848be440e6492cd8e2bc8265d9 --check --expected PIN`.
+Run the E1136 and E1144 fixtures on the static musl executable in
+Ubuntu 24.04. All six TS audit and reference histories matched
+through 6,233 steps and 1,206 samples. This revision is for the
+next course. Preserve the previously trained weights.
+
+- Linux SHA-256 `85b3447f9f49ef01891d233492e1980c42bf79a7bea975b085b2dc45e4f70bd8`
+- Receipt SHA-256 `8b0d4d33157d078872049c596ed5c777a26eee94e8d66bcd41788da279762a70`
+
+The original E1100 worker finished four 103,680-game continuations.
+All 960 updates had the independent check, recovery when required,
+both PPO passes and saves. The per-device clocks include startup
+and exclude asynchronous publication, handoff and offline scoring.
+
+| GPU | Seconds | Games | Voluntary decisions | Recovered games | Games/h | Decisions/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 8,433.86 | 207,360 | 87,298,254 | 1 | 88,512 | 10,351 |
+| B | 8,338.26 | 207,360 | 85,058,035 | 2 | 89,527 | 10,201 |
+
+Pooled over GPU hours, 89,016 accepted games/h and 10,276
+decisions/s. In the matched comparison after startup there were
+193,536 games each with standard and compact verification.
+The seven paired periods gave +1.73% [−0.58, 4.10] in games/h
+and +1.95% [0.08, 3.86] in decisions/s. All three disputed games
+fell on standard. This few cases cannot diagnose a difference in
+detection. Retain the independent checks.
+
+- A terminal SHA-256 `9339ae2c509c1d92c55df1771ed1b19d0c2e2936a8ddb4bcbac3f362d90ed790`
+- B terminal SHA-256 `e68879ec4c8df0f9fd88310d6a847a9544414dcce27970e28fe110ce6e0dc35f`
+- Verified report SHA-256 `dab24697d825e3fa2573a494052a2d3ce3aac8054ecf05c02de706abb5ca4d61`
+
+After both terminal receipts, score the previously recorded E1134
+protocol on the 206,400 later ordinary games. The balanced contrast
+in Runner losses replicated at +3.63 points [2.49, 4.82], +3.33
+from A to B and +3.92 from B to A. In Standard the two contrasts
+were +4.02 and +3.71. In Open they were +2.54 and +4.17. All four
+effective counts exceeded 5,290. Cross-list terms improved held-back
+log loss by .00129 nats over additive, .00097 over within-list.
+The ranking criterion passed. This supports testing cross-list
+encoding in the learner. These are temporally later games of the
+same lineages. The test measures predictive information, with no
+claim of a policy improvement or independent ancestry.
+
+- Replication SHA-256 `c808dc36b1b8fdb83f69aeef3cee48502df20f029933461c5cc6d511b79f7eca`
+
+### E1148. Advance four continuing optimizers beyond Sweep
+
+Keep each learner's own history. Slots A0 and B1 continue at 3e−6,
+A1 and B0 at 6e−6. Age hands over the worker and contributes no
+weights. The planned 240 rotations per learner add 103,680 accepted games
+each, with the ordinary two-pass objective, independent verification,
+E1100 auditor assignment, replay recovery and stage layout. Change
+the Rust binary to E1147. No speed treatment from the CUDA replays
+enters this run.
+
+Use `sustain_parents.review` only after both E1100 terminals close.
+Check the eight signed starting and endpoint identities including
+the original AdamW counters. Require the full new manifest on GPU.
+Check `sustain_plan.py SWEEP_ATTEMPT --preview --deals` before
+building. Rebuild from the pinned inputs and verify the same launch,
+plan, all 1,181 files, 204,519,445 bytes and independent Bun workloads.
+The installed package can be read via `sustain_plan.py --check`.
+
+Two synthetic CPU workers were interrupted at marker five in
+`sustain_rehearsal.py`. Each restored five, omitted one superseded
+weight and reproduced the remaining three markers. The four AdamW
+increments were 14, 10, 8 and 8. Independently replayed 12 new deals
+across both verification modes and four streams, including 0, 15,
+16, 119, 120, 238 and 239. Every intentionally invalid choice required
+and obtained the original TS verdict after a corrected replay. Both
+rehearsals used a temporary Windows build of the same Rust revision.
+
+Stage `circuit_panels.py --sustain --stage` and use `--follow` on the
+new attempt. Keep both new 144-deal development grids independent
+and share only their own isolated controls. Read `sustain_results.py`
+and `pooled_growth.py --sustain` for training and strength respectively.
+
+- Plan SHA-256 `7a2309354c7111093e8ab460770eebd5cd023cf342fdd9422909facd3dd59dfb`
+- Launch SHA-256 `b5fce631bb810e76dcbc350856ed1ba0affb67d6640dfc4c784ad56488b557b6`
+- Origins SHA-256 `e8d45d4333b7e5c4a056025a2c750b59e92438d46710bc76a189ddbf0e7073fe`
+- Inputs SHA-256 `97992327e8da14397c609fc7e009a9285c6cbb2d5e4c21fe795be0f57fb483c8`
+
+### E1149. GPU results for routed inference and retained PPO graphs
+
+The two bounded handoff measurements both returned before staging
+Age. No lost channels or repeated launches. The first replay uses
+E1114's fixed histories, alternating actor order, both memories,
+BF16 scores and the original sampler. Both devices had zero drift
+and no action changes on either path.
+
+| GPU | Warm calls | Original ms | Routed ms | GPU time saved | Host routing s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 1,599 | 4,805.78 | 3,238.16 | 32.62% | 0.216 |
+| B | 1,260 | 4,551.02 | 2,789.34 | 38.71% | 0.243 |
+
+Recheck the receipts with `actor_ceiling.py SWEEP_ATTEMPT --gpu
+.neural/dispatch-e1112/gpu.json`. Isolate the actually packed calls.
+After charging routing the candidate saved 1.352 and 1.518 s per
+tape, both beyond fallback variation. The screen passes for a live
+integrated timing experiment. The E1120 model by wide call count
+projects 89,600 and 89,443 games/h if waits stay fixed, or 93,331
+and 93,379 if each saved second reaches the critical path. Those
+figures are scenarios on the measured prefix. A further cut of
+about 12–13% to read plus packing time would still be needed for
+100k under the favorable scenario.
+
+The second measurement replays the first two verified 432-game
+updates of two 3e−6 learners with the same shuffle, live tables,
+weights and AdamW states. Check both post-pass hashes. All matched,
+including reported PPO metrics. Only the second update can reuse
+graphs. The exact times include the learner work, excluding rollout
+and verification.
+
+| GPU | First fresh / retained s | Second fresh / retained s | Peak bytes |
+| --- | ---: | ---: | ---: |
+| A | 8.0977 / 7.8797 | 8.1719 / 7.7663 | 3,026,403,840 |
+| B | 8.0605 / 8.3114 | 8.2259 / 8.0312 | 3,144,342,528 |
+
+The two warm savings were 0.406 and 0.195 s. Both initial calls
+needed new captures, and their times varied by 0.218 and 0.251 s.
+Two warm observations justify a longer test. Do not extrapolate
+these gains to the full training loop or add the two effects.
+
+- Actor SHA-256 `e9d3bd5d0e268c1375a3c57ae779bd799eed5088e07a46caf95db707e92593ae`
+- Host estimate SHA-256 `0c6cc4c5500be7160807d753c12f8dcacfa93c27b818ef58d2261c0277edb4f4`
+- Learner SHA-256 `4844c039e6efa1633f45d908767df9e20f4777c5606760f0e012e06bc0fa1496`
+
+### E1150. Recover a stopped launch without replacing the worker
+
+After both handoff measurements the E1115 operator observed
+6,431,510,528 bytes free and stopped before staging. Preserve
+the 7 GB live allowance and 2 GB publication allowance. The
+claimed machine was healthy, both GPUs were idle and neither
+training lane had started. Keep the attempts, claim and budget.
+
+Extend the existing sparse tape reader for E991, E1027 and E1100.
+On the trusted operator recheck each full signed report, launch,
+job, lease, placement, terminal manifest, surviving parents and
+weights, local outputs, R2 terminal markers and payload metadata.
+Under each attempt and journal lock, reconstruct allowlists from
+the original archive and marker digests. Protect every ready
+marker and both exit receipts. Preview in 24-round batches, pin
+the inventory and require the same identities and content on
+commit. Verify zero remaining targeted bytes after each batch.
+Keep all markers, measured weights, shared staging bases and
+both local and R2 terminal sets. The worker directories of these
+closed studies cannot be resumed in place.
+
+The initial concurrent check completed Credit. Two other readers
+could see each other's temporary shared_epoch verifier, causing
+rejection before their removal. Rechecked the remaining studies
+sequentially and protected the in-process report check with a
+lock. The checked worker removals were as follows.
+
+| Course | Files | Bytes |
+| --- | ---: | ---: |
+| Credit | 2,884 | 1,088,917,850 |
+| Cache | 2,884 | 1,092,285,424 |
+| Sweep | 2,886 | 1,091,601,135 |
+
+Rechecked 8,654 absences. The 3,272,804,409 logical bytes released
+left 9,719,316,480 bytes available. Confirmed the SHA-256 of each
+preview and required identical completion records with just the
+committed flag changed. Re-enter the original stream on the
+pinned Age launch and Sweep predecessor with quoted bandwidth,
+the original supervisor and no benchmark flag.
+
+- Credit SHA-256 `ae051cbbfacc8ab2f26ef6e7997c2133a0665d212d43705862438e5ed80baa93`
+- Cache SHA-256 `fb137cd3fd7575cf5d43f8e880ed7b63362ffd6f8bf2e4a817085e6addc943d4`
+- Sweep SHA-256 `bc7538273e422323f9e2a51f20cf1c16f3883e9750cefb3d8279c6f9469ab5b2`
+
+As a separate baseline for the next performance work, read the
+E1100 monitor after 60 seconds, selecting rows with both workers
+busy. Across 4,156 two-second readings, A and B averaged 67.01%
+and 62.42% GPU activity and 186 W and 170 W. Peak allocation
+observed on the devices was 19,987 and 19,401 MiB. The cgroup
+averaged 21.86 CPU cores of 30.72. These percentages measure
+activity, without attributing achieved compute or bandwidth.
+
+### E1151. Assess four Sweep endpoints after all 414,720 games
+
+Use `pooled_growth.py --sweep --through 240 --trend
+ed2a13e2a9c03fa08d9362e08c035113c1922a008ade46bb42ad4db679e42e4a`.
+Recheck all 12 checkpoint hashes, both grids, fixed controls,
+deck lists, labels and complete games. No caps. Each rival has
+576 games per seat at each checkpoint, or 1,728 across the other
+three rivals. Shared controls are counted once per opening in
+comparisons. The mean training cost was 1.165 GPU hours per
+learner. Intervals cluster siblings within opening and condition
+on the actual development fields and policies.
+
+| Seat | Rival | Start | Mid | End | Gain in points (paired 95%) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Corp | Hard | 315 | 302 | 313 | −0.35 [−4.61, 3.92] |
+| Corp | Medium | 428 | 412 | 433 | +0.87 [−3.52, 5.25] |
+| Corp | Guarded | 499 | 504 | 509 | +1.74 [−1.23, 4.70] |
+| Corp | Past | 465 | 470 | 455 | −1.74 [−5.33, 1.85] |
+| Corp | Transfer | 1,392 | 1,386 | 1,397 | +0.29 [−1.87, 2.45] |
+| Runner | Hard | 223 | 235 | 238 | +2.60 [−2.13, 7.34] |
+| Runner | Medium | 348 | 327 | 317 | −5.38 [−10.13, −0.63] |
+| Runner | Guarded | 402 | 410 | 387 | −2.60 [−6.49, 1.28] |
+| Runner | Past | 449 | 435 | 442 | −1.22 [−4.78, 2.35] |
+| Runner | Transfer | 1,199 | 1,172 | 1,146 | −3.07 [−5.54, −0.60] |
+
+The endpoint averages against Hard were 54.34% Corp and 41.32%
+Runner. Own family totals ranged from 12 to 43 of 48 as Corp,
+13 to 30 of 48 as Runner. The matched Hard policy itself scored
+173/288 and 115/288. The Runner change against Hard exceeded the
+transfer change by 5.67 points [0.17, 11.17]. Runner transfer
+fell on both grids (−18 and −35), across 11 of 12 own families
+and nine opposing families. The 3e−6 group lost 10 wins and the
+6e−6 group lost 43. The difference between changes was −3.82
+[−8.81, 1.18] on different starting policies. These results do
+not establish a causal learning-rate effect. Keep the common
+temperature and judge the E1115 intervention on its registered
+transfer endpoint. No confirmation games.
+
+- Paired trend SHA-256 `c0b5b4a1981a926e35b56cd536d70d2bf9abef309c1b33ef0ff1eabb70b36d70`

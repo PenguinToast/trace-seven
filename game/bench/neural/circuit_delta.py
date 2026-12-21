@@ -58,7 +58,15 @@ CREDIT_END = 'c084e494cc3b5da4565a67b08cdc9833cee6298fb9279d6509a48248dd460e7e'
 CREDIT_BASE = '90698ce8c4f6bdf80683e4b3f3e27170d05a996d4f20c58b1aa310348e044f70'
 CACHE_END = 'c2aa8ac1686813d482cfb0471ff572e9a5776afc8d898769f5b5eac568843bf4'
 CACHE_BASE = '55e47265be2d5354a4bd04939e3b50f6c98df53fb6a953c30eea7bea81538487'
+SWEEP_END = 'cbae0dfb3d256cf90ee5d7a536973dbfcb726d09cf8c724ad61c0d22842d2c2f'
+SWEEP_BASE = '3bf810bf80a4b5150c7a0dd5bef5536258d93f4868e179409dc7243eb7afb013'
 FORK_SOURCES = {
+    # Age hands over the worker. All four optimizer states come from Sweep.
+    'sustain': {
+        f'.neural/study/sustain-{arm}/{name}.pt':
+            f'{directory(slot, SWEEP_END)}/.neural/sweep-{arm}/lane{lane}/0239.pt'
+        for slot, arm in enumerate('ab') for lane, name in enumerate(('parent', 'lane1'))
+    },
     'age': {
         f'.neural/study/age-{arm}/parent.pt':
             f'{directory(slot, CACHE_END)}/.neural/cache-{arm}/lane{slot}/0239.pt'
@@ -108,7 +116,7 @@ FORK_SOURCES = {
 FORKS = {'cloud-tempo-e983': 'tempo', 'cloud-forecast-e907': 'forecast', 'cloud-credit-e978': 'credit',
          'cloud-credit-e991': 'credit', 'cloud-anchor-e1010': 'anchor', 'cloud-cache-e1027': 'cache',
          'cloud-context-e1047': 'context', 'cloud-placement-e1056': 'placement', 'cloud-sweep-e1100': 'sweep',
-         'cloud-age-e1115': 'age'}
+         'cloud-age-e1115': 'age', 'cloud-sustain-e1148': 'sustain'}
 ENDPOINT_RUNS = frozenset({'cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900', *FORKS})
 
 
@@ -118,6 +126,8 @@ def _route(relay, stride, fork=None):
     if fork is not None:
         if relay or stride or type(fork) is not str or fork not in FORK_SOURCES:
             raise ValueError('Unknown or ambiguous endpoint fork')
+        if fork == 'sustain':
+            return SWEEP_END, SWEEP_BASE, FORK_SOURCES[fork]
         if fork in ('sweep', 'age'):
             return CACHE_END, CACHE_BASE, FORK_SOURCES[fork]
         if fork in ('cache', 'context', 'placement'):

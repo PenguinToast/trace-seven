@@ -52,7 +52,8 @@ def report(folders):
     attempts = set()
     for folder in folders:
         root = folder.parent.name
-        sustained = root in ('cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900', 'cloud-credit-e991', 'cloud-cache-e1027', 'cloud-sweep-e1100')
+        sustained = root in ('cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900', 'cloud-credit-e991', 'cloud-cache-e1027', 'cloud-sweep-e1100',
+                             'cloud-sustain-e1148')
         require((sustained or root in group_clock.EARLY_ROOTS) and root not in attempts,
                 'Expected distinct paired trials')
         attempts.add(root)
@@ -88,6 +89,9 @@ def study(root):
     if root == 'cloud-circuit-e851':
         import circuit_results
         return circuit_results
+    if root == 'cloud-sustain-e1148':
+        import sustain_results
+        return sustain_results
     if root == 'cloud-sweep-e1100':
         import sweep_results
         return sweep_results

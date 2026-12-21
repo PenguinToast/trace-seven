@@ -30,7 +30,10 @@ SIGNED = '81482a6ff87218f8048ddadaef415416c17fcad26b8879fb795ce7de73676cb5'
 LIVE_BYTES = 7_000_000_000
 UPLOAD_BYTES = 4_000_000_000
 MINIMUM = LIVE_BYTES + UPLOAD_BYTES
+SUSTAIN = 'cloud-sustain-e1148'
 AGE = 'cloud-age-e1115'
+AGE_ATTEMPT = 'attempt-285881b847ed40ecae8390f650c23caa'
+AGE_SELECTION = 'd83f0aa443c79cfe66eec6323f5c56a8da32cc16cb55e98a8b1c9ef597e50932'
 SWEEP = 'cloud-sweep-e1100'
 SWEEP_ATTEMPT = 'attempt-c804e8dbce1f407291d42e6d15e97081'
 SWEEP_SELECTION = '658167b2fcfa66699bfb86118e98a59803008a98cbf462a4c78e6f62e7f50bf3'
@@ -73,7 +76,7 @@ def upload_limit(root):
     # sooner while old terminal backups and their delta bases stay intact.
     # E851 publishes and retires during training. Preserve the same space
     # for both trainers and bound concurrent frozen copies separately.
-    if root in ('cloud-circuit-e851', RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE):
+    if root in ('cloud-circuit-e851', RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE, SUSTAIN):
         return 2_000_000_000
     check(root in ('cloud-stream-e844', 'cloud-frontier-e849'), 'Unknown streamed workspace')
     return UPLOAD_BYTES if root == 'cloud-stream-e844' else 3_000_000_000
@@ -150,9 +153,32 @@ def _sweep_origins(root, target):
                   'Changed E1027 optimizer endpoint')
 
 
+def _sustain_origins(root, target):
+    """Age releases the lease. Reproduce the four original Sweep endpoints."""
+    import sweep_plan
+    prior = sweep_plan.TARGET.absolute()/SWEEP_ATTEMPT
+    check(shared_failed.regular(prior/'selection.json') and d.digest(prior/'selection.json') == SWEEP_SELECTION
+          and (target.parents.PLAN, target.parents.LAUNCH) == (sweep_plan.PLAN, sweep_plan.LAUNCH)
+          and tuple(target.SEEDS) == ('sustain-a', 'sustain-b'), 'Wrong E1100 training attempt')
+    # Reuse the operator's full report, lane, age, terminal archive and weight
+    # checks. A partial publication or a report from another attempt cannot pass.
+    manifest = target.parents.seal(prior)[0]
+    sealed, course, _ = target._sealed(root)
+    check(shared_failed.regular(root/'origins.json') and (root/'origins.json').read_bytes() == manifest
+          and target.parents.digest(manifest) == sealed['origins']
+          and target.parents.decode(manifest, sealed['origins']) == course.parents,
+          'Changed E1100 optimizer endpoints')
+
+
 def scope(folder, key, after, receipt, instance, *, verify_archive=True):
-    if folder.parent.name in (RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE):
-        if folder.parent.name == AGE:
+    if folder.parent.name in (RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE, SUSTAIN):
+        if folder.parent.name == SUSTAIN:
+            import age_plan as source
+            import age_results as reader
+            import sustain_plan as target
+            prior, selection = source.TARGET/AGE_ATTEMPT, AGE_SELECTION
+            report, reason = 'age.verified.json', 'Expected sealed E1148 after E1115'
+        elif folder.parent.name == AGE:
             import sweep_plan as source
             import sweep_results as reader
             import age_plan as target
@@ -225,7 +251,7 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
         signed = None
         check(all(re.fullmatch('[0-9a-f]{64}', pin or '') for pin in (target.PLAN, target.LAUNCH))
               and target.TARGET.name == folder.parent.name
-              and (folder.parent.name in (PLACEMENT, SWEEP) or not any(
+              and (folder.parent.name in (PLACEMENT, SWEEP, SUSTAIN) or not any(
                   os.path.lexists(after/f'retire-window.{stage}.json') for stage in ('intent', 'done'))),
               reason)
     elif folder.parent.name == 'cloud-circuit-e851':
@@ -256,7 +282,7 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
           and (after/report).resolve(strict=True) == after/report
           and not any(os.path.lexists(p/'sequence.json') for p in (after, folder)),
           'Wrong stream handoff')
-    if folder.parent.name in (PLACEMENT, SWEEP):
+    if folder.parent.name in (PLACEMENT, SWEEP, SUSTAIN):
         _pilot_retired(folder, after)
     if signed is None and verify_archive:
         # Recompute the complete predecessor report from the two committed
@@ -265,7 +291,9 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
         result = reader.report(after)
         check(owner._read(after/report) == json.loads(json.dumps(result, allow_nan=False)),
               'Changed streaming predecessor result')
-        if folder.parent.name in (SWEEP, AGE):
+        if folder.parent.name == SUSTAIN:
+            _sustain_origins(folder.parent, target)
+        elif folder.parent.name in (SWEEP, AGE):
             _sweep_origins(folder.parent, target)
         elif folder.parent.name == PLACEMENT:
             # The same optimizer must start both pilots. E1047's final policy
@@ -425,6 +453,9 @@ def context_space(ssh, folder, after, devices, tools, guard, budget):
 
 def _pilot(folder):
     """Only these 40-round predecessors can retire under a successor's claim."""
+    if folder.parent.name == SUSTAIN:
+        import age_plan
+        return age_plan, AGE_ATTEMPT, AGE_SELECTION, 'age', 'E1115'
     if folder.parent.name == PLACEMENT:
         import context_plan
         return context_plan, CONTEXT_ATTEMPT, CONTEXT_SELECTION, 'context', 'E1047'
@@ -463,6 +494,11 @@ def placement_space(ssh, folder, after, devices, tools, guard, budget):
 def sweep_space(ssh, folder, after, devices, tools, guard, budget):
     """Keep E1027 staging inputs and every endpoint. Only E1056 intermediates qualify."""
     _pilot_space(ssh, folder, after, devices, tools, guard, budget, SWEEP)
+
+
+def sustain_space(ssh, folder, after, devices, tools, guard, budget):
+    """Only E1115 intermediates qualify. Keep all Sweep inputs and endpoints."""
+    _pilot_space(ssh, folder, after, devices, tools, guard, budget, SUSTAIN)
 
 
 def _pilot_space(ssh, folder, after, devices, tools, guard, budget, successor):
@@ -512,7 +548,7 @@ def _pilot_space(ssh, folder, after, devices, tools, guard, budget, successor):
 def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget):
     guard()
     source, report = scope(folder, key, after, receipt, lease['id'])
-    if folder.parent.name in (TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE):
+    if folder.parent.name in (TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE, SUSTAIN):
         # No unconditional cleanup. Only the guarded low-space paths may act
         # before the caller measures space for both learners and uploads.
         guard()

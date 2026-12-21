@@ -23,10 +23,9 @@ from verified_referee import AUDIT, BASE, NATIVE, PRIVATE, digest, require
 
 EXE = Path('.neural/actor-e1054.exe')
 PIN = '1aa65ed990c7126c707e2cdb174a8303e4ec1f2750ba43155943eb7aade80980'
-tape = _bind(prior.tape, EXE=EXE)
 
 
-def run(folder):
+def run(folder, *, group='sweep', trial=trial, registration=registration, actor=EXE, pin=PIN):
     initial = unpack(Path('.neural/cloud-relay-e859').absolute(), folder)
     files = trial.stage(folder, initial)
     checks = unittest.TestCase()
@@ -34,13 +33,14 @@ def run(folder):
         with checks.assertRaises(ValueError):
             trial.verify(files | {key: 'changed'})
     bun = str(prior.BUN.absolute())
-    require(digest(EXE.read_bytes()) == PIN and subprocess.check_output([bun, '--version']).strip() == b'1.4.4',
-            'Changed E1054 test actor or runtime')
+    make_tape = _bind(prior.tape, EXE=actor)
+    require(digest(actor.read_bytes()) == pin and subprocess.check_output([bun, '--version']).strip() == b'1.4.4',
+            'Changed test actor or runtime')
     sys.path.insert(0, str((folder/NATIVE).parent))
     import native_audit as client
     require(Path(client.__file__) == folder/NATIVE and Path(sys.modules['collect'].__file__)
             == (folder/NATIVE).with_name('collect.py'), 'Unpinned sweep test client')
-    for seed in ('cache-a-0/0/0', 'sweep-a-1/240/0', 'sweep-b-0/01/0', 'sweep-b-0/1/0\n'):
+    for seed in ('cache-a-0/0/0', f'{group}-a-1/240/0', f'{group}-b-0/01/0', f'{group}-b-0/1/0\n'):
         with checks.assertRaises(ValueError):
             client.projection(seed)
     table = json.loads(registration.table())
@@ -57,7 +57,7 @@ def run(folder):
                         current_links=True, run_history=True, mode='policy', warmup=0)
             path = folder/f'{key}.json'
             path.write_text(json.dumps(work), encoding='utf8')
-            results, moves, hashes = tape(path, 1100+j)
+            results, moves, hashes = make_tape(path, 1100+j)
             baseline = client.audit_games(path, bun, 1, results, moves, hashes)
             for invalid in (False, True):
                 replies = [[999999]] if invalid else moves.copy()

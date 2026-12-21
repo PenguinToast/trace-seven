@@ -16,7 +16,9 @@ def retire(job, count, terminal, pin):
     import os
     from pathlib import Path
     import tempfile
-    if job['name'] in ('sweep-a', 'sweep-b'):
+    if job['name'] in ('sustain-a', 'sustain-b'):
+        import sustain_window as span
+    elif job['name'] in ('sweep-a', 'sweep-b'):
         import sweep_window as span
     elif job['name'] in ('cache-a', 'cache-b'):
         import cache_window as span

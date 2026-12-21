@@ -51,7 +51,7 @@ class Job:
     def check(self, item):
         if (self.name != item.job or item.plan != self.key or item.slot != self.slot
                 or item.name != filename(self.name, item.step) or item.size > MAX_BYTES
-                or (self.name in cloud_queue.ANCHOR + cloud_queue.CONTEXT + cloud_queue.PLACEMENT + cloud_queue.AGE + cloud_queue.CACHE_STAGE + cloud_queue.SWEEP and item.size > freeze_bound(self))
+                or (self.name in cloud_queue.ANCHOR + cloud_queue.CONTEXT + cloud_queue.PLACEMENT + cloud_queue.AGE + cloud_queue.CACHE_STAGE + cloud_queue.SWEEP + cloud_queue.SUSTAIN and item.size > freeze_bound(self))
                 or self.archive.scope != dict(job=self.name, plan_sha256=self.key,
                                               version=1, run=self.folder.parent.name)
                 or not isinstance(item.metadata, dict) or not re.fullmatch(
@@ -68,11 +68,11 @@ _FREEZE = """
 import fcntl, hashlib, json, os, runpy, shutil, subprocess, sys
 idx,job,step,name,final,count,packer,manifest,limit=sys.argv[1:]
 bound=int(limit)
-if job in ('cache-a','cache-b','sweep-a','sweep-b') and bound!=768<<20:
+if job in ('cache-a','cache-b','sweep-a','sweep-b','sustain-a','sustain-b') and bound!=768<<20:
     raise ValueError('Invalid cache limit')
 if job in ('anchor-a','anchor-b','context-a','context-b','placement-a','placement-b','age-a','age-b') and bound!=512<<20:
     raise ValueError('Invalid staging limit')
-if bound not in (512<<20,768<<20,4<<30) or (bound==768<<20 and job not in ('circuit-a','circuit-b','relay-a','relay-b','stride-a','stride-b','credit-a','credit-b','cache-a','cache-b','sweep-a','sweep-b')):
+if bound not in (512<<20,768<<20,4<<30) or (bound==768<<20 and job not in ('circuit-a','circuit-b','relay-a','relay-b','stride-a','stride-b','credit-a','credit-b','cache-a','cache-b','sweep-a','sweep-b','sustain-a','sustain-b')):
     raise ValueError('Invalid staging limit')
 if (hashlib.sha256(Path('queue_pack.py').read_bytes()).hexdigest()!=packer
     or hashlib.sha256(Path('jobs.json').read_bytes()).hexdigest()!=manifest
@@ -157,8 +157,11 @@ _PACK = Path(__file__).with_name('native_snapshot.py').read_text(encoding='utf8'
 
 def freeze_bound(job):
     """Limit the two concurrent long training archives to the reserved workspace."""
-    if job.name in cloud_queue.CREDIT_STAGE + cloud_queue.CACHE_STAGE + cloud_queue.SWEEP:
-        if job.name in cloud_queue.SWEEP:
+    if job.name in cloud_queue.CREDIT_STAGE + cloud_queue.CACHE_STAGE + cloud_queue.SWEEP + cloud_queue.SUSTAIN:
+        if job.name in cloud_queue.SUSTAIN:
+            import sustain_plan as plan
+            names = cloud_queue.SUSTAIN
+        elif job.name in cloud_queue.SWEEP:
             import sweep_plan as plan
             names = cloud_queue.SWEEP
         elif job.name in cloud_queue.CACHE_STAGE:

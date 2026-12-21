@@ -370,6 +370,24 @@ improvement and checks for regressions against other opponents.
   --audit` on the operator.
 - E1146 retired 453 MB of Tempo outputs, early reproducibility weights
   and redundant Past copies. Keep the results and the E1115 package.
+- E1147 closed all 414,720 Sweep games at 89,016 accepted games
+  per GPU-hour. The later matchup ranking test passed in both
+  formats. The updated Linux actor passed all six full replays.
+- E1148 prepares the next four-lane continuation. Its learning
+  states come exclusively from the four Sweep endpoints. Age
+  supplies the lease. Verify with `sustain_plan.py --check`.
+  Use `circuit_panels.py --sustain` for its new development grids.
+- E1149 measured exact action replay on both GPUs with warm
+  inference time down 33% and 39%. Time the whole training loop
+  before adopting the routing change. Graph reuse also matched
+  the original PPO states in two updates per GPU.
+- E1150 extends `retire_tapes.py` to verified Credit E991, Cache
+  E1027 and Sweep E1100 campaigns. Keep local evidence and R2
+  terminals. Remove only byte-matched closed worker tapes under
+  the active successor claim. Keep all measured checkpoints.
+- E1151 reports 313/576 Corp and 238/576 Runner against Hard
+  across the four endpoints. Runner declined against the other
+  three opponents combined. Keep confirmation sealed.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
