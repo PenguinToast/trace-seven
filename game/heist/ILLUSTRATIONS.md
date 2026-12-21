@@ -1,10 +1,10 @@
 # Heist illustrations
 
-The fourteen system paintings in [public/heist-art](../public/heist-art/) were generated with the built-in image generation tool. Each system uses one painting across its agenda, contract, upgrade and hardware forms. The SVG renderer reads the title, stats and rules from the scenario catalog. The two Corp upgrades have different rules, so each gets its own face and set number. No text or frame is baked into the paintings.
+The fourteen system paintings in [public/heist-art](../public/heist-art/) were generated with the built-in image generation tool. Each system uses one painting across its agenda, contract, upgrade and hardware forms. The SVG renderer reads titles, stats and rules from the [scenario printings](physical.ts). A raid contract and a finale upgrade have different rules, so each gets its own face and set number. No text or frame is baked into the paintings.
 
-The filenames and original prompts below retain the system IDs. Reserve Cell uses `capacitor.webp`, Echo Loop uses `afterimage.webp`, Tailwind uses `slipstream.webp` and Scrap Yard uses `salvage.webp`.
+Keep the original [system IDs](systems.ts) in filenames and saved games. Ghost Probe uses `probe.webp`. Reserve Cell uses `capacitor.webp`, Echo Loop uses `afterimage.webp`, Tailwind uses `slipstream.webp` and Scrap Yard uses `salvage.webp`.
 
-Original illustrations were encoded as 960-pixel-wide WebP at quality 86. After changing a painting or printed text, run `node --experimental-strip-types data/authoring/heist-faces.mjs` from `game/`. Review and commit the finished standard, Overdrive and animated SVG faces. Builds and games read the finished files. Keep source PNGs and proofs out of Git.
+Original illustrations were encoded as 960-pixel-wide WebP at quality 86. After changing a painting, printed text or the renderer, run `node --experimental-strip-types data/authoring/heist-faces.mjs` from `game/`. Review `git diff -- public/heist-art` and commit the affected SVGs. The 56 faces each have Classic, still Overdrive and animated Overdrive versions. Builds read all 168 finished files. Rebuild with `npm run build` and verify that reduced motion selects the still art. Keep source PNGs and proofs out of Git.
 
 ## New Angeles
 

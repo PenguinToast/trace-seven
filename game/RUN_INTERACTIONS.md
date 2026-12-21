@@ -1,22 +1,14 @@
 # Using cards during a run
 
-December 8, 2026
+[Following a run from both seats](RUN_AUDIT.md) covers timing, Smart stops, bluffing and information shown to the waiting player. This guide covers the actions available at a stop. See [Adding a card](engine/cards/README.md#shared-board-controls) for the authoring and test checklist.
 
-[Following a run from both seats](RUN_AUDIT.md) covers timing, Smart stops, bluffing and information shown to the waiting player. This review covers what the acting player can do when the game stops. In particular, Quick play now lets the Runner use Leech directly at the encounter. Inspecting a card still opens its full menu.
+## Building the encounter panel
 
-## Scope
+1. Find the exact ice with [`runIce`](decisionLabels.ts). A forced encounter can use ice at a different server, or a temporary public face during access. Never search by title or expose the private copy ID from HQ or R&D. [Puzzle recordings](tests/server/puzzleShortcuts.test.ts) use an encounter slot for temporary ice.
+2. Read the acting player’s offers. [`encounterOffers`](ui/table/encounterOffers.ts) merges the panel and Quick play commands. Keep distinct copies and modes, including ice and hosted abilities. When a full break replaces an activation, remove only the matching activation. Use `blockedEncounterOffers` for disabled actions and their reasons. Show only the information the engine sent to this seat.
+3. Use `arrangeEncounter` to keep the same copy and mode mounted across price and funding changes. Send the latest signed command on activation. Reuse the [subroutine picker](ui/table/Subroutines.tsx) so broken and fired rows keep their original numbers. [Encounter tests](tests/ui/encounterOffers.test.ts) check two copies on one host and Revolver’s modes as its counters run out.
 
-I checked the [registry](registry.ts) for all 613 catalog cards and 56 Heist system printings. The following counts include overlapping groups. They describe the rules reviewed in code, including abilities that are restricted to a turn action. They are not counts of games played.
-
-| Entry point | Definitions | What controls the interaction |
-| --- | ---: | --- |
-| Activated abilities | 105 | The card supplies legal modes. The paid window and Quick play determine which can appear on the board. |
-| Icebreakers | 39 | Strength, subtype, boost and break costs, eligible rows and limits determine the quote. |
-| Ice with its own break ability | 8 | Týr, F2P, Ansel 1.0 and 2.0, Brân 1.0, Hákarl 1.0, Bumi 1.0 and N-Pot keep their own credit or click payments. |
-| Hand and discard abilities | 6 and 1 | Slash and Burn Agriculture, Eminent Domain, Tree Line, Descent, Angelique Garza Correa, Tocsin and Petty Cash use their zone and timing rules. |
-| Access abilities | 5 | Carnivore, Eye for an Eye, Cupellation, Gourmand and Lampades stay alongside the current access and its other choices. |
-
-I also traced the shared controls for starting and redirecting runs, passing priority, rezzing, jacking out, firing subs, paying from multiple sources, ordering triggers, choosing targets, bidding, breaching and resolving access. These keep their own timing and prompts. A shortcut submits an existing legal action or a checked list of subroutine indices. It cannot choose a hidden card, answer a bid, pick a payment source or pass a later window.
+A shortcut can submit an existing legal action and the player’s selections. Leave bids, target choices, credit splits and later priority windows to their own prompts. Stop if a reaction changes the decision or makes the remaining plan invalid.
 
 ## Which cards take one tap?
 
@@ -41,10 +33,12 @@ The [quote](engine/breakPlan.ts) includes any boost once and pays the break cost
 | --- | --- |
 | Revolver | Buy +3 strength for 2₡ as needed, then spend one power per sentry subroutine. With one power and two live rows, select either row. Trashing Revolver stays a separate, labeled choice even when empty. |
 | Botulus | Spend one virus per subroutine on the host ice. |
-| Endurance, Audrey v2 | Pay two power or one virus per group of up to two rows. Three rows cost four power or two viruses. Audrey needs sufficient strength first. Trashing a card from the grip for strength stays manual. |
+| Endurance, Audrey v2 | Pay two power or one virus per group of up to two rows. Three rows cost four power or two viruses. If Audrey needs strength, the [grip picker](ui/table/GripPayment.tsx) lets the Runner choose which cards to trash before spending viruses. |
 | Propeller, Hantu | Spend only the power or virus counters needed to reach strength, then pay the ordinary credit price for the chosen rows. |
 | Ordinary credit breakers and ice abilities | Keep existing per-activation prices, strength checks, printed-subroutine limits, click costs and reactions. |
 
 Specialty costs stay explicit. Boomerang trashes itself. Poison Vial requires a prior break and trashes itself when empty. Slap Vandal has a limited use. Utae, Matryoshka and Lobisomem have additional costs tied to the chosen activation. Stealth, alternate and optional boosts on Afterimage, Penrose, Corsair, Odore, Euler and Pressure Spike remain available individually.
+
+For a [grip payment](gripBreak.ts), recheck the breaker, the ice, every selected card and the original rows as the plan resolves. If a reaction interrupts the plan, preserve completed costs and let the player respond. [Grip tests](tests/server/gripBreak.test.ts) cover manual boosts, interruptions and selective breaks.
 
 [Selection and recovery tests](tests/engine/selectiveBreak.test.ts) check exact payments, insufficient counters, selected rows, recorded prices and interruptions. [Card interaction tests](tests/ui/cardIntent.test.ts) check repeat use, manual review, competing modes and Revolver’s separate trash action.

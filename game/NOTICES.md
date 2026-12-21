@@ -4,11 +4,18 @@ The [lockfile](package-lock.json) records the version, integrity digest and decl
 
 | Packages | License | Files in the package directory |
 | --- | --- | --- |
-| `@opentelemetry/*` | Apache-2.0 | `LICENSE` |
+| `@opentelemetry/*`, `ecdsa-sig-formatter` | Apache-2.0 | `LICENSE` |
 | `typescript` | Apache-2.0 | `LICENSE.txt`, `ThirdPartyNoticeText.txt` |
-| `pg-int8`, `split2` | ISC | `LICENSE` |
+| `@webgpu/types` | BSD-3-Clause | `LICENSE` |
+| `buffer-equal-constant-time` | BSD-3-Clause | `LICENSE.txt` |
+| `inherits`, `minimalistic-assert`, `pg-int8`, `split2` | ISC | `LICENSE` |
 | `@types/*`, `aws4fetch`, `csstype`, `react`, `react-dom`, `scheduler`, `undici-types`, `ws`, `xtend` | MIT | `LICENSE` |
+| `agent-base`, `asn1.js`, `bn.js`, `debug`, `https-proxy-agent`, `jwa`, `jws`, `safe-buffer`, `safer-buffer` | MIT | `LICENSE` |
 | `esbuild-wasm`, `jose` | MIT | `LICENSE.md` |
+| `ms` | MIT | `license.md` |
 | `pg`, `pg-cloudflare`, `pg-connection-string`, `pg-pool`, `pg-protocol` | MIT | `LICENSE` |
 | `postgres-array`, `postgres-bytea`, `postgres-date`, `postgres-interval` | MIT | `license` |
-| `pg-types`, `pgpass` | MIT | License declared in `package.json`, no separate file included |
+| `http_ece`, `pg-types`, `pgpass`, `proxy-agent-negotiate` | MIT | License declared in `package.json`, no separate file included |
+| `web-push` | MPL-2.0 | `LICENSE` |
+
+When updating dependencies, compare every package in the lockfile, including development and transitive dependencies, with the installed notice files. Keep the filename capitalization from each package.

@@ -1,8 +1,6 @@
 # How Trace Seven serves a game
 
-This guide describes the Docker `runtime` target in this checkout. The earlier build at `11c045eef` defined 9,425 media URLs, including the notification icon, and zero historical card URLs. The historical redirects were introduced with the new card catalog so the browser can show a selected printing before its art pack arrives.
-
-The browser uses one origin. Cloudflare serves fingerprinted media and the main JavaScript and CSS from its cache or R2. Bun serves pages, optional browser code and data, accounts and live games. PostgreSQL holds player and match state.
+In the [production image](deploy/Dockerfile), the browser uses the game origin for assets and play. Cloudflare serves fingerprinted media and the main JavaScript and CSS from its cache or R2. Bun serves pages, optional code and data, accounts and live games. PostgreSQL holds player and match state. The workshop can also request [public decklists](SECURITY.md#netrunnerdb-and-retekidb-links) directly from their providers.
 
 ## Request paths
 
@@ -33,30 +31,23 @@ In the `runtime` image, `media-redirects.sqlite` maps each exact public path to 
 
 Only local and packed servers load the full media JSON and build lookup maps in memory. Local play reconstructs historical SVGs from the checked-in archive and reads other media from disk. In offline CI the test client stages only the requested files in memory and the packed server reads them by digest.
 
-See the [HTML build](build.mjs), [pack loader](browserData.ts), [print selection](ui/cards/printings.ts) and [HTTP file handler](server/files.ts).
+### Optional downloads
+
+Use the shared loaders. Both reuse pending and successful downloads, verify SHA-256 and let a later call retry after failure.
+
+- The [browser build](ui/bundle.ts) pins JSON pack hashes in the main script. [`loadPack`](browserData.ts) fetches each pack with a 30-second timeout.
+- The [HTML build](build.mjs) pins the `pages`, `ai` and `importReplay` module hashes. [`loadModule`](ui/loadModule.ts) loads a module with subresource integrity before importing its exports. It adds a numbered `?retry=` on subsequent attempts to avoid reusing a failed module request.
+
+The [HTTP handler](server/files.ts) accepts that query only for modules. When an old tab requests a hash the serving pod no longer has, the handler returns 404. Reloading the page gets a matching set of hashes. Keep the integrity check on retries.
 
 ### What a translated game downloads
 
-The shared script includes English UI strings, stock card text and image fingerprints. This saves English players a separate request. The script contains no card images. A French game waits for `locale-fr` and `art-fr` before showing the first hand. If that download fails, [Settings](ui/i18n/language.tsx) offers a retry. The previous language stays active, or English on a first visit.
+The shared script includes English UI strings, stock card text and image fingerprints. This saves English players a separate request. The script contains no card images. A French game waits for `locale-fr` and `art-fr` before showing the first hand. The [language provider](ui/i18n/language.tsx) keeps the game mounted and the previous language active during a switch. If the download fails, Settings offers a retry. A first visit falls back to English. A late response cannot override a newer selection.
 
-- **Historical images.** The first historical printing asks for `historical-fr` in the background. No English historical URL list or English copy of the image is needed. A named request costs an extra round trip to the game origin. If the list fails, redirects still work and a later lookup can retry the list after one minute. Other languages and the Settings retry are independent.
-- **Historical text.** A historical match, inspection or rules search loads `rules-fr` and `rules-en`. The English source supports [bilingual search](ui/workshop/search.ts), original wording and [glossary links](ui/cards/PrintedRules.tsx). A Standard opening hand needs neither text pack. Looking up rulings separately loads the English ruling records and their translations.
+- **Historical images.** The first [historical printing](ui/cards/printings.ts) outside the stock art pack asks for `historical-fr` in the background. No English historical URL list or English copy of the image is needed. A named request costs an extra round trip to the game origin. If the list fails, redirects still work and a later lookup can retry the list after one minute. Other languages and the Settings retry are independent.
+- **Historical text.** A French historical match, inspection or rules search loads `rules-fr` and [`rules-en`](ui/cards/historicalRules.ts). The provider requests text for the displayed language even while another language is pending. The English source supports [bilingual search](ui/workshop/search.ts), original wording and [glossary links](ui/cards/PrintedRules.tsx). A Standard opening hand needs neither text pack. Looking up rulings separately loads the English ruling records and their translations.
 
-With the December 19 catalog, the SQLite file takes 6.06 MB on disk. A local prototype embedded English historical URLs in the main script and merged translated URLs into each stock art pack. Compared with `56a0e78bd`, it added 103,200 bytes to every cold load and another 177,998 bytes for French before any historical card appeared. The lazy French image list is 177,867 bytes and the shared historical English text is 73,497 bytes. These are gzip level 9 body sizes. See the [Standard board measurements](COLD_LOAD.md) for browser timings.
-
-The [browser build](browserPrintings.ts) now uses short, published historical paths as lookup keys for 1,925 older faces. The first visible card still goes through the same printing and language selection, with no wait for the URL list. The 137 older identity fronts keep direct URLs because profile portraits crop the original image. Another 36 workshop-only faces have only a scan. The server catalog, replay fingerprints and standalone walkthroughs keep their original references.
-
-Compared with `fd1432486`, the shared script shrank from 1,282,899 to 1,216,885 bytes at gzip level 9 and from 970,967 to 909,461 bytes at Brotli quality 11. The language and art packs are unchanged. Replacing matching hashes or string literals with a single character and recompressing gives the following estimates in gzip bytes. Short historical paths are excluded from the fingerprint counts.
-
-| Embedded metadata | Before | After |
-| --- | ---: | ---: |
-| 620 stock English thumbnail and zoom pairs | 48,711 | 48,353 |
-| Older catalog base image fingerprints | 80,123 | 8,848 |
-| Card titles and stock rules text | 43,772 | 42,245 |
-| **All three masked together** | **171,235** | **99,258** |
-| **Including English UI and gameplay strings** | **324,859** | **253,300** |
-
-The last line also masks literals matching authored UI keys or translation keys in `locale-fr`, excluding the `local/` and `print/` identifiers. Some matching strings double as program identifiers. Compression shares repeated text across categories, so the estimates do not add up exactly. Moving strings to a pack would still require references in the script.
+The [browser catalog](browserPrintings.ts) uses short, published historical paths as lookup keys where possible. Older identity fronts keep direct image references for portrait cropping. Keep the server catalog, replay fingerprints and standalone walkthroughs independent of this optimization. Follow the [cold load checks](COLD_LOAD.md) when changing entry points or packs.
 
 ### Playing a turn
 
@@ -64,11 +55,13 @@ Account operations such as `/api/profile` use HTTP. The [game client](ui/client.
 
 See [transport](server/transport.ts), [command dispatch](server/commands.ts), [transactions](server.ts), [replica notifications](server/clusterEvents.ts) and [replay storage](REPLAY.md).
 
-## Why one release has almost 79,000 media URLs
+## Media inventory
 
 Each **logical route** is a row in `media-manifest.json` with a path, size and SHA-256. A **stored object** is identified by its digest and extension. Many paths use the same HTTP handler, and aliases share one object. These counts describe the available library. They exclude application endpoints, optional modules and packs, and say nothing about the number of requests during a game.
 
-Local build at `baa3a659c`, counted from the [export inventory](deploy/media-paths.mjs) and manifest.
+### Example from build `baa3a659c`
+
+The [export inventory](deploy/media-paths.mjs) and manifest gave these counts for one local build. Count the candidate manifest again when planning a release.
 
 | Media family | Logical routes | Unique objects |
 | --- | ---: | ---: |
@@ -87,7 +80,7 @@ Local build at `baa3a659c`, counted from the [export inventory](deploy/media-pat
 
 ## What crosses the release boundary
 
-The unique media bodies total 11.96 GB before compression, including 9.98 GB of historical SVGs. The full media manifest is 10.29 MB. A code-only deployment with all media present transfers the manifest and checksum index between CI runners with zero generated image bodies. The deployment runner obtains changed bundles from the pinned image and missing tracked files from the release commit. A first seed or changed artwork can still require a large transfer.
+In the [example build](#example-from-build-baa3a659c), the unique media bodies totaled 11.96 GB before compression, including 9.98 GB of historical SVGs. The full media manifest was 10.29 MB. A code-only deployment with all media present transfers the manifest and checksum index between CI runners with zero generated image bodies. The deployment runner obtains changed bundles from the pinned image and missing tracked files from the release commit. A first seed or changed artwork can still require a large transfer.
 
 The [handoff](deploy/media_handoff.py) uses a public inventory to select missing generated files. The digest-pinned production image omits `media-manifest.json`. Its `media-manifest.sha256` contains 64 hexadecimal digits followed by a newline. The [publisher](deploy/publish_media.py) compares that value with the SHA-256 of the raw handoff manifest, rechecks the bucket, verifies sources and SHA-256 readbacks, and checks the final inventory. A previously admitted object with matching size and ETag can be reused. A missing required body stops promotion.
 

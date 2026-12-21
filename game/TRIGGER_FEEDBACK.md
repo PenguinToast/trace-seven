@@ -8,7 +8,7 @@ Use the normal `gain` or `gainFrom` engine helpers for card effects. The ledger 
 
 Use `g.withdraw` for payouts from a card. It links the decrease on the card and the increase in the pool to the same event. If a combined reward already announces the gain, pass its public event reference to `g.gain` along with the source. Each viewer’s ledger points to their own event number. Private observations and extra captions cannot change which event receives the payout.
 
-An installed, public source gets an optional `ResourceChange.sourceUid` for payouts and withdrawals. The engine captures the slot and visibility when the ability starts so a zone change cannot identify a new hidden copy. A payment's `bankUid` still identifies the account that funded it. Older replays without a source slot retain their receipts and never guess the copy from the title.
+For a payout or withdrawal, [the ledger](engine/resources.ts) can supply `ResourceChange.sourceUid` for a public installation, ice encountered during access or a scored agenda. It captures the public slot and visibility when the ability starts. A rezzed card reacting to its own trash can keep its original slot [across a save](tests/server/continuations.test.ts). Never substitute the handle of a card that moved to a hidden zone. A payment's `bankUid` still identifies the account that funded it. Older replays without a source slot retain their receipts and never guess the copy from the title.
 
 ## What players see
 

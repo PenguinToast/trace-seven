@@ -217,7 +217,14 @@ npm run --silent puzzles:export -- pocket-change > /tmp/new-puzzle.json
 
 Each file contains one [puzzle object](puzzles/types.ts), including the full starting position, any opponent plans and their winning moves. Player attempts, decisions and solve dates stay private.
 
-For a new line in JSON, copy `solutionVersion` from a fresh export or use [the current timing version](engine/timing.ts). The board editor sets this when you record from the opening position. Version 2 added early choices on approach and breaker boosts in open paid ability windows. Version 3 added certain turn prompts. Version 4 recognizes public questions from shared card effects. Version 5 includes picking a card on the board when the eligible targets are public. Version 6 offers install review even for a single free program. Version 7 changes when the Runner chooses how much Stealth to spend. Version 8 asks how to pay for a Runner install when spending from an installed card would forfeit the new card’s bonus this turn and another payment could preserve it. Version 9 keeps the usual suggested split for those installs and makes **Stop at all windows** ask about flexible payments. Version 10 applies a pending timing update when a player takes a new action or uses a paid ability, before paying its cost. Older recordings retain their payment choices and priorities. New attempts start with current timing.
+For a new solution, use both version fields from a [new editor position](puzzles/starters.ts). An export of an older official puzzle can omit either field.
+
+| Field | Controls | For a new JSON solution |
+| --- | --- | --- |
+| `solutionPool` | Available designs, public choices and rule variants for every recorded line | Use [`currentCardPool`](engine/poolVersion.ts) |
+| `solutionVersion` | Timing of decisions, including payment and priority prompts | Use [`currentTimingVersion`](engine/timing.ts) |
+
+Keep the original values when editing a recording. Even one opponent reply on an alternative line counts. An omitted pool on a recording selects the original pool. An unrecorded draft with no pin adopts the current pool when opened. A client that omits the field on a later save preserves the existing pin. The [validator](server/puzzleValidation.ts) accepts explicit pool numbers from 4 through the current pool. Leave an original unversioned recording unpinned. The pins apply to rehearsing the solution. Players starting a new attempt get the current pool and timing.
 
 The checker verifies older files at their recorded timing. At import, when opening a saved draft, or when loading an older demonstration, the [server](server/puzzleSolution.ts) tries the same moves and opponent plans under current timing. It accepts the new version only if every line preserves both players’ decisions and ends on the same board. An unfinished draft must also preserve the open prompt, any private answer already given and any opponent prompts the author can still be editing. This conversion leaves all moves intact, including explicit pauses and passes. It preserves share links and published editions without a database rewrite. Subsequent draft edits save the upgraded version.
 
@@ -234,13 +241,13 @@ npm run puzzles:import -- /tmp/new-puzzle.json
 
 - **Check** needs no database. It checks fields, cards and placements, replays every solution to a win and verifies the replies on every defense. With no filename it checks all the positions bundled for the initial migration. To build a solution, start with `"moves": []`. At each missing or unmatched move, the checker lists legal choices with an English caption and a JSON object. Copy just the object into the array and check again.
 - **Import** runs the same checks and publishes one puzzle. Reimporting an identical puzzle is safe. A different puzzle requires a new ID. Reload the browser to see newly published positions. No build or server restart is needed. Daily picks rotate through the current catalog, so adding a position can change today's picks after a reload. Solves stay attached to their puzzle IDs.
-- **Database selection** follows the checkout's `./postgres` helper. Setting `DATABASE_URL` directs export and import to that database. Import requires a trusted author with write access. Public game replicas can only read the catalog. Clients can start a puzzle by ID and cannot submit positions.
+- **Database selection** follows the checkout's `./postgres` helper. Setting `DATABASE_URL` directs export and import to that database. Import requires a trusted author with write access. Public game replicas can only read the catalog. Players start official puzzles by ID. Signed-in authors can submit [private drafts](#build-and-share-a-puzzle) separately.
 
 Check and import list and ignore unknown fields, including extra fields on targets, installed cards, intel, moves and card references. Review that list for typos before publishing. Only supported fields are published and exported, so keep the original file if your editor stores extra data. Unsupported target or move kinds, invalid values and lines that fail verification still prevent publication.
 
 ## Designing a position
 
-Use the [original positions](puzzles/catalog.json) and [expansion](puzzles/expansion.json) as examples. Choose a permanent lowercase hyphenated ID. The ID also seeds the game, so check the final ID before publication.
+Use the [original positions](puzzles/catalog.json) and [expansion](puzzles/expansion.json) as examples. Choose a permanent lowercase hyphenated ID. Use the final ID before checking the solution. It can affect the seed. The [catalog importer](server/puzzleCatalog.ts) reserves IDs of the form `user-<UUID>` for community puzzles.
 
 - Use card IDs for the inventory and artwork. List decks from the top and ice from innermost to outermost. Ice defaults to rezzed, root cards to unrezzed. Give cards their starting counters explicitly. Starting cards do not trigger install or score effects. Inventories need no constructed deck size or ban list.
 - `side` identifies the solver (`"corp"` or `"runner"`). `active` identifies the side whose action phase opens the puzzle, after any mandatory draw. Omit it to start on the solver’s turn. `clicks` is the active side’s remaining clicks.

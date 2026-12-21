@@ -1,6 +1,6 @@
 # Hosted cards and credit payments
 
-December 10, 2026 · [Results](CHECKS.md) · [Turn-start triggers](REACTION_AUDIT.md)
+December 10, 2026 · [Hosting checks](CHECKS-archive.md#busy-turns-hosting-and-credit-sources--november-29-2026) · [Payment checks](CHECKS-268.md#runner-payments-quick-breaks-and-hosted-cards--december-10-2026) · [Turn-start triggers](REACTION_AUDIT.md)
 
 On the rig, a hosted card slides behind its host with its top edge exposed. On ice, the card folds into a round portrait. This socket stays on the exposed edge when ice overlaps. The active encounter gets extra clearance when raising the ice would cover a later attachment. Hover or hold the strip or portrait to read the visible card. Tap to open the list without activating the host or running its server. Opponents see card backs for hidden cards.
 
@@ -13,6 +13,8 @@ In a compact search for two different titles, the first card stays in its slot m
 A play or install from a host keeps the original card as its target even after it leaves the host. A choice, payment or reconnect during that action keeps the same copy. Actions from the discard pile follow the same rule.
 
 ## Credit sources
+
+Use [the payment rules](engine/payments.ts) to determine eligibility and suggest sources. Name each account in the submission. The engine, playback and puzzle recorder use [orderedFundingPlan](engine/fundingPlan.ts) to validate the split in the saved payment order.
 
 Eligibility comes first. Stealth costs can only use stealth, and a locked pool cannot contribute. For ordinary costs the suggested order is run credits, event credits, companion credits above the safe end-of-turn balance, recurring credits, other hosted credits and the pool. When the Runner has an ability with a Stealth cost in their starting deck or on the board, the suggestion saves Stealth during runs and nonrecurring Stealth outside runs. Otherwise Stealth sources use the ordinary priorities, with first-use bonuses still offered. Within stealth, expiring and recurring credits come first. The last credit on a card that trashes itself is a last resort.
 

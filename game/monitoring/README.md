@@ -77,11 +77,18 @@ Use `{ resource.service.name = "trace7" && name = "game.expand" && span.verified
 
 For a complete, successful trace, sum `verify_us` across batches and divide by their combined elapsed time in microseconds to estimate the share of expansion spent verifying. Include batches with zero checks. The counters omit failed checks, and `truncated=1` means some batches may be absent. Older releases can lack the fields entirely.
 
-On a seat's `replay` command, `scorecard=1` means the browser requested stats with the recording. With saved totals, the browser requests the recording only for Economy or playback. For a cold finish or older match, `matchTotals` reads or reconstructs the totals on the archive worker. Inspect its `game.expand` spans for verification time. An older client or server may still load the replay automatically. Other seat replay requests, including exports, have `scorecard=0`. The flag identifies the request type without exposing a player, match or URL. On table entry the browser requests `watch` before starting new archive reads, even when it already has a board to show. The result dialog defers the board's log read until the player opens Final board. Earlier commands already on the socket still run in order. A wait on the archive queue with `blocked_by=maintenance` indicates a scorecard being rebuilt in the background. This work counts toward archive occupancy without adding a player command. A failed rebuild increments `trace7_queue_errors_total{work="archive"}`. An already saved or expired match is skipped.
+#### Opening results
+
+1. On table entry the [client](../ui/table/Review.tsx) sends `watch` before starting new archive reads. Previously queued frames on that socket still run in order. The result dialog defers the board’s log until the player opens Final board.
+2. **Totals** can come directly from the finished match. If missing, [`matchTotals`](../server/archiveCommands.ts) checks the branch and returns the requesting seat’s saved totals or reconstructs them on the archive reader. Inspect `game.expand` for verification time. A recording already in flight can supply those counts too.
+3. **Economy** and playback can fetch a recording even when totals were available. On the seat’s `replay` span, `scorecard=1` means the client requested stats with the current recording format. Other requests, including exports, have `scorecard=0`. Older clients or servers can load the recording automatically.
+4. An archive wait with `blocked_by=maintenance` can indicate a background [scorecard rebuild](../server/scorecards.ts). It adds occupancy without a player command. A failed rebuild increments `trace7_queue_errors_total{work="archive"}`. Already saved or expired results are skipped.
+
+Keep [running totals](../REPLAY.md#saving-totals) in the live cache. Store only complete branch totals on a finish. A cold rebuild scans verified positions on the archive connection. The [writer](../server.ts) takes only a short lock and skips changed or busy rows. Keep scans out of the game queue and counters out of individual history frames. The separate [shared match metadata](../SECURITY.md#shared-match-metadata) supports lists and retention.
+
+#### Queue occupancy
 
 To investigate stalls on the main thread, inspect `game.recover` inside `game.restore`, then `game.encode`, `game.apply` and `ws.reply`. Synchronous spans report `thread_cpu_us` when the runtime supports it. Compare it with elapsed time and the separate database spans. The archive's `ws.encode` runs on the selected executor. Its CPU time is already included in the worker total.
-
-Each operation, including `matchTotals`, adds 17 histogram samples per replica. Splitting the wait histogram and adding archive backlog, busy time and errors adds 18 Prometheus samples per replica. These reuse the collector's existing `work` label.
 
 - Each replica serializes gameplay, bots, cluster updates, presence and maintenance on one connection. It uses one additional read-only PostgreSQL connection for logs, rewind pickers, replays and the admin directory. Directory reads check admin membership and presence on the read connection. They can delay other archive reads. The inline reader yields between slices of reconstruction. A later frame from the same socket waits for its predecessor before entering either queue. At most 64 of the 128 outstanding frames can be archive reads or frames queued behind them.
 - The rate of `trace7_queue_busy_seconds_total` includes in-flight work and database waits. Exclude `work="archive"` when totaling game occupancy. The archive queue can independently reach 100%. A bot's pacing timer runs outside the queue. `trace7_queue_waiting` and `trace7_websocket_queue_wait_seconds` split by `work="game"` or `"archive"` and include waiting for socket order. Service health pools both. Commands shows them separately and labels older data as shared. Sampled waiting counts can miss short bursts.
@@ -217,11 +224,13 @@ Every five minutes after cleanup, each instrumented game replica still reads dat
 
 [Gameplay and AI](https://grafana.home.penguintoast.net/d/trace7-game) opens on the last day across all releases. **Release** filters by the build that emitted the event. A match can start on one build and finish on another. Use the table filters and sort by sample size before comparing results.
 
+The [gameplay counters](../server/gameplayTelemetry.ts) group starts by mode alone. First finishes use the difficulty at the finish. [Unfinished Adaptive games](../server/model.ts) resume at Medium, so their finishes can count toward Medium on a later build. Previously completed results retain their original difficulty.
+
 | Measure | What counts |
 | --- | --- |
 | Starts and finishes | New tables and first finishes within the window. A finish can come from an earlier start. Reopening a finished game preserves its original result in telemetry. Lesson free play remains a lesson. |
 | AI win rate | Bot wins divided by non-conceded skirmish finishes for each AI seat and selected difficulty. Concessions appear separately. A cohort with only concessions has no win rate. |
-| Faction win rate | Corp wins divided by non-conceded finishes with both factions known. Skirmish pools difficulties and AI seats. Multiplayer has its own rows. |
+| Faction win rate | Corp wins divided by non-conceded finishes with both factions known. Skirmish pools difficulties and AI seats. Multiplayer has its own rows. Both pool deck formats and card pool versions. |
 | Decisions and runs | Committed choices and run outcomes, including branches later rewound. Multiple choices can belong to a single click action. Remotes share one category. |
 | Match time and rounds | Wall time through first finish, including time offline, and Corp turns begun. Both include concessions. |
 | AI workload | `trace7_ai_attempts_total` counts unscripted choices, including attempts that never commit. The separate think-time histogram excludes pacing, queue wait and storage. Pauses can also come from quota or database failures. |
@@ -235,7 +244,13 @@ The game starts a best-effort OTLP export before opening the listener, then expo
 
 Histogram queries use [anchored range selectors](https://prometheus.io/docs/prometheus/latest/querying/basics/#anchored) on each series before combining replicas. They use observed endpoint differences with counter reset handling, so the bucket, sum and count changes share the same sampling convention. The endpoints are scrape observations, not exact request timestamps. Other counters using ordinary [increase](https://prometheus.io/docs/prometheus/latest/querying/functions/#increase) can still have fractional estimates because Prometheus extrapolates to the window edges. Displayed counts are rounded. Medians and p95 use bucket interpolation.
 
-HTTP latency groups by route and status class. Use `trace7_http_requests_total` for counts by method, route and status class. Keeping method off the buckets bounds the cost of exporting idle histograms. The commit histogram adds 12 samples per replica and the rejection counter adds 27, including session failures on solo starts. With all seeded metrics and storage series, the SDK projects 2,930 samples per game replica. Two replicas plus 38 worker and disk samples come to 5,898. Recheck both the 6,000-sample and 2 MiB limits before adding labels, buckets or replicas. A third process identity during the collector’s 90-second expiry interval can exceed the current budget.
+### Scrape budget
+
+The [exporter](../server/telemetry.ts) groups HTTP latency by route and status class. Use `trace7_http_requests_total` for counts by method. Keep command outcomes on the coarse histogram. The operation histogram uses only [allowlisted command names](../server/commands.ts), `hello` and `invalid`. Keep raw URLs, player and match IDs, card names and error messages out of metric labels.
+
+Before adding a command, label, bucket or replica, repeat the [mock exporter check](../tests/server/telemetry.test.ts) with a value for every [storage component](../server/storageUsage.ts). Count each counter or gauge series once. For each histogram series, count the finite buckets, the overflow bucket, the sum and the count. One more WebSocket operation currently costs 17 samples per replica.
+
+A local SDK export with all seeded metrics and storage series yielded an estimate of 2,946 samples per replica. With two replicas and an allowance of 38 worker and disk samples, that is 5,930 of the 6,000 samples budgeted for a rolling update. Check the collector’s actual series and the 2 MiB response limit separately. A third process identity during the collector’s 90-second expiry interval can exceed the sample budget.
 
 ## Verify after rollout
 

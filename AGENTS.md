@@ -1,5 +1,7 @@
 Work on the game in `game/`. Keep the project documentation current, run the relevant checks, and commit completed changes. Only add tests for meaningful business logic. Leave saves, secrets and generated builds out of Git.
 
+Before changing a rule, control or message, follow the [shared implementation paths](game/README.md#shared-implementation-paths) and [checks by area](game/CHECKS.md#choose-checks). Extend the shared helpers for missing cases. Preserve stable choices, seat visibility and localized card names. For performance work, compare first load and board updates under the same conditions. Investigate changed audit results before refreshing reviewed evidence.
+
 For every UI change, exercise all affected interactions across the [responsive UI checks](game/CHECKS.md#responsive-ui-checks), including short landscape phones and every iPhone Duo layout. Record what passed and any gaps.
 
 Before committing, decide whether a returning player needs to know what changed. Reserve [What’s new](game/server/releaseNotes.json) for features worth trying, changes to how people play and fixes for problems players would recognize. Skip minor polish, routine wording or translation edits and maintenance. If nothing qualifies, leave the catalog alone.

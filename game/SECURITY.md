@@ -1,4 +1,4 @@
-# Hosting Netrunner securely
+# Hosting Trace Seven securely
 
 The default game is for one trusted computer. Keep port 4310 and PostgreSQL off the internet. For remote play, use a dedicated, patched server and a separate database. Treat the proxy, other processes on the host, and the database operator as trusted. Do not run a public copy under a developer account or on a machine with work credentials.
 
@@ -6,7 +6,7 @@ The default game is for one trusted computer. Keep port 4310 and PostgreSQL off 
 
 1. Build a clean release with patched, supported Node and Bun runtimes. Run `npm ci --ignore-scripts`, `npm audit`, `npm run check`, `npm run build`, then `npm test` against a disposable database in `game`. For Trace Seven production, use the Dockerfile's `runtime` target. The protected job checks the raw CI media manifest against `media-manifest.sha256` in the digest-pinned image and verifies the public R2 assets before deploying. The runtime omits the full media manifest. Its read-only `media-redirects.sqlite` maps approved public paths to SHA-256 digests. Query it only after request validation and rate limits, and redirect only to same-origin fingerprinted URLs. Keep deployment manifests and candidate records in the separate private bucket. Only approved public assets belong under the CDN path. Keep R2 credentials off the game pods. Local and packed servers require the JSON manifest and approved media. Leave saves, dumps, unused recordings, development tools, secrets and Git metadata out of the release.
 2. Use a dedicated PostgreSQL database over a private Unix socket or an internal database Service. Run `bun --no-env-file --no-install server/initDatabase.ts` from the built release with the schema owner's `DATABASE_URL` and the runtime login name in `GAME_RUNTIME_ROLE`. Start the game with the runtime login's own `DATABASE_URL`. Keep database storage and credentials outside the release tree.
-3. For a standalone host, use the [Linux service example](deploy/netrunner.service) with a dedicated OS user named `netrunner`, peer authentication to PostgreSQL, and no inherited API keys, SSH agent or cloud credentials. Install a root-owned Bun executable at `/usr/local/bin/bun`. Adjust both `ExecStart` and `ExecPaths` if it lives elsewhere. Restrict outbound traffic at the firewall as well.
+3. For a standalone host, use the [Linux service example](deploy/netrunner.service) with a dedicated OS user named `netrunner`, peer authentication to PostgreSQL, and no inherited API keys, SSH agent or cloud credentials. Install a root-owned Bun executable at `/usr/local/bin/bun`. Adjust both `ExecStart` and `ExecPaths` if it lives elsewhere. The example permits only loopback IP traffic. For email, Google sign-in or Web Push, arrange a restricted egress path and [allow only the required destinations](#player-and-service-limits) at the firewall.
 4. Set `PUBLIC_ORIGIN` to the exact HTTPS origin, for example `https://table.example.org`, without a path or trailing slash. Use the [nginx example](deploy/nginx.conf) inside the proxy’s HTTP configuration. Replace the domain and certificate paths. To serve the same game at additional names, list their exact HTTPS origins in `PUBLIC_ORIGIN_ALIASES`, separated by commas. Configure the proxy and certificate for each name and forward the browser’s original Host. Enable certificate renewal. The app sends one year of HSTS on each public hostname.
 5. Expose only the TLS listener. Keep the game server on loopback. The proxy must preserve the external Host and browser Origin, handle [WebSocket upgrades](https://nginx.org/en/docs/http/websocket.html), and **overwrite** `X-Real-IP` with the actual peer IP and `X-Forwarded-Proto` with the actual scheme. The example assumes a single directly connected proxy. Revisit the trust and rate-limit configuration before adding a CDN or another hop. Never forward raw TCP to the local game or rewrite an external Host to localhost.
 6. Guests can play solo at the public origin. Multiplayer, spectating and bug reports require a session. Their browser holds the credential that lets them return to their seats. Set `PUBLIC_REGISTRATION=1` to let guests create an account for use across browsers. Closing registration still allows guest play and existing account sign-in. To limit who can play on a self-hosted deployment, restrict access at the proxy.
@@ -22,31 +22,18 @@ Bun's built-in WebSocket receiver enforces the 64 KiB message limit. The game se
 
 ### Database permissions
 
-For an initialized, dedicated database and an ordinary login named `netrunner`, the following is an example for the database owner to apply there. Do not apply these changes to a shared database. Use a separate migration identity for schema upgrades.
+Create a dedicated database, a schema owner and a separate runtime login. Use the [production initializer](server/initDatabase.ts) in the release image to install both the schema and the exact runtime grants. Set the owner’s `DATABASE_URL` and the login name in `GAME_RUNTIME_ROLE` for this process only. The [standalone service example](deploy/netrunner.service) uses `netrunner` for both the database name and the runtime login.
+
+On a fresh **dedicated** database with those names, the owner can restrict the default access before initialization. Confirm the database and the owner’s access first. Do not apply these changes to a shared database.
 
 ```sql
 REVOKE ALL ON DATABASE netrunner FROM PUBLIC;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-GRANT CONNECT ON DATABASE netrunner TO netrunner;
-GRANT USAGE ON SCHEMA public TO netrunner;
-GRANT SELECT, INSERT, UPDATE, DELETE
-  ON public.rooms, public.matches, public.steps, public.decisions,
-     public.receipts, public.accounts, public.sessions, public.account_attempts,
-     public.email_verifications, public.puzzle_drafts TO netrunner;
-GRANT SELECT, INSERT, UPDATE (privacy, revision, link_key) ON public.player_cards TO netrunner;
-GRANT SELECT, INSERT ON public.player_rewards TO netrunner;
-GRANT SELECT ON public.netrunner_migrations, public.puzzle_catalog, public.choice_signing TO netrunner;
-GRANT EXECUTE ON FUNCTION public.match_summary_for(text,text,text,text) TO netrunner;
-GRANT SELECT, INSERT ON public.game_releases, public.game_release_changes TO netrunner;
-GRANT SELECT, INSERT, DELETE ON public.lobby_messages, public.puzzle_snapshots, public.game_start_guards TO netrunner;
-GRANT INSERT, SELECT (reporter, created_at) ON public.bug_reports TO netrunner;
-GRANT SELECT, INSERT, DELETE, UPDATE (attempts, next_attempt, uncertain_since)
-  ON public.bug_report_mail TO netrunner;
-GRANT SELECT, UPDATE (resolved_at) ON public.admin_reports TO netrunner;
-GRANT SELECT ON public.admin_accounts TO netrunner;
 ```
 
-Public mode refuses root on Unix and PostgreSQL roles with selected administrative or server file privileges. Review [role memberships](https://www.postgresql.org/docs/current/predefined-roles.html) and grants manually as well. Before committing migrations the production initializer checks the runtime login and its memberships, including roles it could switch to, for administrative rights, ownership, CREATE and excessive grants on sensitive tables. Revoke public CREATE on older databases before rollout. The runtime needs no DDL after initialization. Do not give it ownership of the database, schema or tables. The local launcher is for development.
+Run the initializer again after restoring a backup or changing roles. [The grant checks and statements](server/initialize.ts) cover database connection, schema usage, individual tables, columns and functions, including puzzle statistics and push notifications. Leave the migration ledger, official puzzle catalog and choice signing key read-only for the game. The runtime needs no ownership or DDL. Use its own `DATABASE_URL` to start the game. Set `GAME_MULTI_ACTIVE=1` for replicas running against the same primary.
+
+Review [role memberships](https://www.postgresql.org/docs/current/predefined-roles.html) and inherited grants. The [dedicated role check](server/runtimeRole.ts) rejects administrative rights, ownership, CREATE and excess privileges on protected objects, including through roles the login could assume. It runs before schema changes and again after applying new migrations. A failure can leave committed work from an online migration. Resolve the cause and rerun the initializer. Do not grant the serving login broader privileges to bypass a startup error. Public mode also refuses root on Unix and checks for privileged database roles at connection time.
 
 ## Player and service limits
 
@@ -67,7 +54,7 @@ After enabling outbound access, verify delivery on a phone using a test account.
 Email verification uses one delivery provider per deployment. Set `EMAIL_FROM` to the verified sender and keep credentials in the runtime Secret.
 
 - **Resend** is the default when `RESEND_API_KEY` and `EMAIL_FROM` are set. Use a sending key scoped to the sender domain. The game sends plain text through `api.resend.com`. With neither variable set and no provider selected, email verification stays disabled. [Resend sending API](https://resend.com/docs/api-reference/emails/send-email)
-- **Amazon SES** requires `EMAIL_PROVIDER=ses`, `SES_REGION=us-west-2`, `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY` and `EMAIL_FROM`. `SES_SESSION_TOKEN` can accompany temporary credentials. Set `SES_CONFIGURATION_SET` if the identity has no default and the deployment needs a configuration set for delivery events. The game signs one HTTPS request to `email.us-west-2.amazonaws.com` through the existing egress proxy. Restrict the sending principal to `ses:SendEmail` for the verified sender identity and any configured sending set, with an exact From-address condition. The game has no need for SMTP, IAM administration or a route into the home network. Keep Resend selected while obtaining SES production access and testing delivery. A failed send never automatically contacts the other provider. [SES sending API](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html) · [SES access control](https://docs.aws.amazon.com/ses/latest/dg/control-user-access.html)
+- **Amazon SES** requires `EMAIL_PROVIDER=ses`, `SES_REGION=us-west-2`, `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY` and `EMAIL_FROM`. `SES_SESSION_TOKEN` can accompany temporary credentials. Set `SES_CONFIGURATION_SET` if the identity has no default and the deployment needs a configuration set for delivery events. The game signs one HTTPS request to `email.us-west-2.amazonaws.com` through the existing egress proxy. Restrict the sending principal to `ses:SendEmail` for the verified sender identity and any configured sending set, with an exact From-address condition. The game has no need for SMTP, IAM administration or a route into the home network. Confirm production access and test SES delivery before switching a live installation. A failed send never automatically contacts the other provider. [SES sending API](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html) · [SES access control](https://docs.aws.amazon.com/ses/latest/dg/control-user-access.html)
 
 A verification link lasts 30 minutes, carries a random 256-bit token in its URL fragment, and requires an explicit form submission to redeem. PostgreSQL stores its digest and consumes it in the transaction that creates or links the account. An address already in use receives a sign-in reminder. Requests for both new and existing addresses return the same acknowledgement. Email rate limits apply by sender IP, destination address and across the service.
 
@@ -91,15 +78,13 @@ Account creation, password changes and recovery accept passwords of 8–128 Unic
 
 ### Temporary state and rolling upgrades
 
-Open-match deadlines live in the match JSON. The startup and daily sweeps give older undated matches a full window from the first successful pass. Existing guest deadlines still apply. Older replicas cannot enforce or renew the open deadline. Finish rotating all game replicas and refresh older tabs to pick up the [limit dialog](README.md#open-matches). Before cleanup, only a seated player can get the specific expired-match error. Once cleanup removes the row, even the former players see the generic unavailable response.
+Open-match deadlines live in the match JSON. The startup and daily sweeps give older undated matches a full window from the first successful pass. Existing guest deadlines still apply. See the [open match limits](README.md#open-matches). Before cleanup, only a seated player can get the specific expired-match error. Once cleanup removes the row, even the former players see the generic unavailable response.
 
-Online migration 12 installs the [puzzle catalog](PUZZLES.md#catalog-and-saves) and its initial positions once. The runtime has SELECT access only. A trusted author can import individual puzzles. The browser library receives authored intel, hints, insights and a set of card IDs for search. The server loads the full position by ID for play and solution playback. A puzzle export includes the full setup and winning line. It excludes all player data.
+The [release ledger](server/releases.ts) records which build first published each change in `game_release_changes`. The runtime can read and append to both release tables. Preserve both tables together when restoring a database.
 
-Online migration 11 records which build first published each change in `game_release_changes`. The initializer copies existing release IDs and leaves the original notes and timestamps intact. Older replicas can keep serving during the upgrade. The runtime can read and append to both release tables.
+Public lobby chat is for signed-in players subscribed to the directory. It is limited to six messages per account and 32 overall in ten seconds. Only the latest 32 messages under 24 hours old are returned. The transient-data sweep removes expired rows. Room chat follows the viewing permissions below.
 
-Run the usual database initializer before deploying a build with lobby chat. Migration 8 adds the shared lobby_messages table and grants the runtime SELECT, INSERT and DELETE. Older writers can stay online during the upgrade. Public chat is for signed-in players subscribed to the directory. It is limited to six messages per account and 32 overall in ten seconds. Only the latest 32 messages under 24 hours old are returned. The transient-data sweep removes expired rows. Room chat follows the viewing permissions below.
-
-Migration 7 adds a checkpoint reference, receipt timestamps, expiry and per-seat indexes, and an allocation pool to the attempt counters. Run the standard initializer before starting replicas. The new columns accept the prior writer’s inserts. Existing receipts age from the upgrade. The indexes are built inside the migration transaction, so plan for a brief write lock on the receipt table.
+For older backups, check the [migration ledger](server/initialize.ts) and [recording conversion steps](REPLAY.md#upgrading-stored-recordings). When crossing migration 7, allow for a write lock while the transaction builds the receipt indexes.
 
 ### Shared match metadata
 
@@ -151,19 +136,23 @@ For each visitor request the [archive reader](server/playerCard.ts) checks the c
 
 ## Player puzzles
 
+The [official puzzle catalog](PUZZLES.md#catalog-and-saves) is read-only for the runtime. The browser library receives authored intel, hints, insights and search card IDs. Only a trusted author login can import into the catalog. A puzzle export includes the full setup and winning line. It excludes player data.
+
 [Migration 14](server/schema.ts) keeps drafts and their live editions in `puzzle_drafts`, separate from the official catalog. Only a signed-in owner can edit, record, publish or delete a draft. JSON imports create a private draft with a fresh server-assigned ID. Downloads contain hidden cards and solution lines. The server validates card inventories, move descriptions and bounded conditions, then replays every solution before sharing. Only the author’s simulation returns the full board for testing conditions. Library listings omit the scripts and solver playback uses the solver’s perspective. Accounts can own up to 100 drafts. The game never executes player-supplied code.
 
 A public edition lists the author's display name. An unlisted edition requires its owner or a random 256-bit key to open a new game. Treat the entire link as a secret. The key stays in the URL fragment and the owner's database row. It can appear in clipboard or browser history. The server omits it from listings, matches and request receipts.
 
 Changing visibility invalidates any previous secret key. Replacing an edition, withdrawing it or deleting it closes access to new players. Players who already started keep their own copy in `puzzle_snapshots`, including the verified solution. That copy follows normal match access and recording expiration. It grants no access to the owner's draft or other players' attempts.
 
-## NetrunnerDB links
+## NetrunnerDB and RetekiDB links
 
-The workshop reads published lists and shared decks through the [public API](https://netrunnerdb.com/api/2.0/doc) only on explicit import. The browser reconstructs a canonical URL from the route and ID and omits credentials and the referrer. Redirects are disabled. The page's connection policy allows the two HTTPS path prefixes `/api/2.0/public/decklist/` and `/api/2.0/public/deck/` on netrunnerdb.com. No server egress or account integration is needed. Text and file import also work when the external API is unavailable.
+The workshop imports published lists and shared decks through the [NetrunnerDB public API](https://netrunnerdb.com/api/2.0/doc). It also accepts published [RetekiDB lists](REBOOT.md#sharing-reboot-decks). Only an explicit import makes a request. The [browser](ui/deckExchange.ts) constructs the HTTPS endpoint from a validated route and ID, drops query parameters and fragments, omits credentials and referrers, and rejects redirects. Neither service needs server egress or account integration.
+
+Keep the [page connection policy](server/files.ts) aligned with the importer. The allowed public API prefixes are `/api/2.0/public/decklist/` and `/api/2.0/public/deck/` on `netrunnerdb.com`, and only `/api/2.0/public/decklist/` on `nrdb.reteki.fun`. Players can still paste a list or import a file if a provider is unreachable.
 
 ## Admin access
 
-Run the standard initializer before deploying replicas. Online migration 10 creates `admin_accounts`, the `admin_reports` view and the inbox index. It marks the available recording paths for existing reports. Standalone games upgrade on startup. Drain old writers and use the current compactor before relying on preservation across rewinds. Older versions ignore `steps.reported`.
+The initializer creates `admin_accounts` and the `admin_reports` view. When upgrading from before migration 10, drain writers that ignore `steps.reported` and use the current compactor to preserve reported paths across rewinds.
 
 All accounts default to **player**. To grant **admin**, use the database owner or another trusted operator login in the game schema. Replace the example address with the account’s verified, lower-case email. Confirm the account first. A display name can change hands. For the default local database, open a private SQL prompt with `cd game && ./postgres run psql -X`.
 
@@ -259,7 +248,7 @@ Either player can revoke full information from **Room settings**. This closes fu
 
 ## Replay links
 
-Run the database initializer before deploying this release. Online migration 9 adds the nullable `accounts.auto_share_replay` setting. A missing setting defaults to sharing at the next multiplayer finish. Older servers can rewrite profile JSON without erasing an opt-out. The client waits for confirmation of an explicit setting before reporting that it synced.
+The `accounts.auto_share_replay` setting controls [sharing with an opponent at a multiplayer finish](REPLAY.md#access-after-a-game). A missing setting defaults to sharing. The separate column protects an opt-out during profile updates by older clients. Sharing with an opponent creates no public link.
 
 A [replay link](server/replayLinks.ts) grants read-only access to one complete recorded perspective. Anyone signed in with the link can open it. Guest access is a separate opt-in. In multiplayer, each player can link only their own view. The link excludes table chat and grants no access to the live table, private log or other seat. A move in the URL only sets the starting point.
 

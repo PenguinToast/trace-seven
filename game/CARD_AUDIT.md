@@ -1,5 +1,44 @@
 # Engine and card interaction audit
 
+For implementation guidance, start with [Adding a card](engine/cards/README.md). For evidence, choose the question that matches your change.
+
+| Question | Evidence | Scope |
+| --- | --- | --- |
+| Is a printed instruction implemented? | [Paragraph map](bench/printed-rules.tsv) and [rule outcomes](bench/constructed-outcomes.tsv) | 2,014 FFG and NSG constructed designs through Vantage Point |
+| Would a different answer change a tested outcome? | [Required answers](bench/required-answers.tsv) and [answer outcomes](bench/choice-outcomes.tsv) | Registered questions from both pools and shared questions attributed to the original designs |
+| Can the acting seat reach the action? | [Menu audit](tests/audit/choiceOutcomes.mjs) and [browser walkthroughs](#reproduce-the-checks) | 2,014 original designs and 621 additional deck-eligible Reboot designs for the menu audit. Selected interactions for the browser checks. |
+| Can a saved choice still resolve? | [Frozen positions](REPLAY.md#compatibility-fixtures) and [recovery tests](tests/server/frozenPositions.test.ts) | Reviewed decisions, branches and interruptions at their recorded coverage level |
+| Do the two sizes show the same printing? | [Static card files](#static-card-files) | Separate checks for stock, historical, Reboot and Heist art |
+
+## Reproduce the checks
+
+Run from `game/`. Start with the [project setup](README.md) for Node, Bun and PostgreSQL. Build before running the full server and media tests so they can verify the exact browser files.
+
+```sh
+npm run check
+npm run check:cards
+npm run build
+npm test
+npm run audit:log
+```
+
+For the browser commands, install Playwright with Chromium separately. Set `PLAYWRIGHT_MODULE` to the module entry point and `CHROMIUM` to the browser executable when using external installations. The [table harness](tests/audit/browserTable.mjs) mutes audio before navigation. For a separate walkthrough, add `await context.addInitScript({ path: 'tests/audit/muteAudio.js' })` before opening the game. Omit that step for listening checks.
+
+```sh
+node --experimental-strip-types tests/audit/browser.mjs --sequences
+node --experimental-strip-types tests/audit/runSequences.mjs
+node --experimental-strip-types tests/audit/browser.mjs makler palisade
+```
+
+These are focused checks. See [multi-step choices](CHOICE_AUDIT.md), [two-seat runs](RUN_AUDIT.md), [trigger order](REACTION_AUDIT.md), [hosting and payments](HOSTING_AUDIT.md) and the [responsive UI checks](CHECKS.md#responsive-ui-checks) for additional scenarios. The older 613-card CSV join expects the original modern pool. It cannot be used to certify the expanded catalog.
+
+For seeded games, [the sampler](fuzz.ts) builds decks from the original `open` pool. Pass a game count and first seed. Use `CHECK_CONTINUATIONS=1` to check cold recovery every game, `WINDOWS=1 MANUAL=1` to expose individual timing and funding choices, or `BOT=1` for bot play. Use `REORDER_MENU=1` to restore every decision and reverse the recovered options before applying the original signed choice. For a behavior-preserving refactor, `REFERENCE_GAME` can point to a trusted checkout’s `game/` with compatible rules and storage. It compares menus, frames and captured engine state. A rules change can alter later decisions for the same seed. Keep a reduced gameplay scenario for each regression.
+
+```sh
+CHECK_CONTINUATIONS=1 node --experimental-strip-types fuzz.ts 1 555531
+REORDER_MENU=1 node --experimental-strip-types fuzz.ts 1 555531
+```
+
 ## Constructed pool through Vantage Point
 
 Start with the [printed rules](bench/printed-rules.tsv). Each row gives the design ID, face (0 is the front), paragraph (counting nonblank English lines from 1), and the rules that implement it. The 2,025 faces include 11 reverse faces. There are 3,881 text paragraphs and two entries marked `base` for designs whose printed characteristics supply the effect. A reminder or a list of options can share rules with other paragraphs.
@@ -8,7 +47,7 @@ All 2,025 English texts matched the [pinned card data](../library/raw/netrunner-
 
 [The outcome table](bench/constructed-outcomes.tsv) names a gameplay test for each measured rule. Filter it by the design ID to find the suite and scenario. The first row for each design includes a digest of its English rules text across all faces. A changed text, a missing ability or a renamed test requires review.
 
-The scope is the 2012 Android: Netrunner core set and all later constructed sets. Reprints count once. The teaching identities, campaign-only cards, draft and NAPD multiplayer are outside this count. [Product coverage](CARD_COVERAGE.md) lists the products. The [Null Signal Games rules](https://nullsignal.games/rules/comp-rules/) baseline is 26.03. Of the 1,403 historical designs, 960 have no record in the [published ruling snapshot](../library/raw/netrunnerdb-rulings.json). A further 189 of the 611 modern designs have none. The table records 2,032 outcomes for those 960 historical designs and 444 for the 189 modern designs. Superseded records are excluded from the inspector.
+The scope runs from the 2012 Android: Netrunner Core Set through Vantage Point. Reprints count once. The teaching identities, campaign-only cards, draft and NAPD multiplayer are outside this count. [Product coverage](CARD_COVERAGE.md) lists the products. The [Null Signal Games rules](https://nullsignal.games/rules/comp-rules/) baseline is 26.03. Of the 1,403 historical designs, 960 have no record in the [published ruling snapshot](../library/raw/netrunnerdb-rulings.json). A further 189 of the 611 modern designs have none. The table records 2,032 outcomes for those 960 historical designs and 444 for the 189 modern designs. Superseded records are excluded from the inspector.
 
 | Type | Designs | Without a published ruling | Outcomes |
 | --- | ---: | ---: | ---: |
@@ -34,7 +73,7 @@ To investigate one card, use `node --experimental-strip-types tests/audit/constr
 
 The [inventory](tests/audit/constructedRules.mjs) separates paid abilities, printed option effects, static modifiers, trace outcomes, individual printed ice subroutines and distinct variable subroutine effects. It includes deck restrictions, Alliance influence, console and region replacement, additional clicks, terminal, current and lockdown rules. It exercises the base values of cards whose only gameplay contributions are their printed characteristics. Repeated variable copies of the same subroutine share a check. Timing conditions, setup metadata, hints and copies of the same effect share the owning rule. For example, the trash-to-break interface on Crowbar is tested as its activated ability.
 
-A row establishes that a named scenario depends on that part of the implementation. It does not prove every combination, threshold or timing order, and the number of rows need not equal the number of paragraphs on the cards. Changes to rules text still require comparison against the rules and review of the tests. The older reports below preserve their original scopes and counts.
+A row establishes that a named scenario depends on that part of the implementation. It does not prove every combination, threshold or timing order, and the number of rows need not equal the number of paragraphs on the cards. Changes to rules text still require comparison against the rules and review of the tests. The [earlier audits](#earlier-audits) covered a smaller catalog.
 
 ### Choices within an ability
 
@@ -46,9 +85,9 @@ The [required answers](bench/required-answers.tsv) record which categories the s
 
 | Change in the test process | Answer categories |
 | --- | ---: |
-| Select another legal category in the same decision | 2,250 |
-| Select a different legal target within the same category | 344 |
-| Omit the effect when every observed offer has only one option | 152 |
+| Select another legal category in the same decision | 2,355 |
+| Select a different legal target within the same category | 374 |
+| Omit the effect when every observed offer has only one option | 159 |
 | Erroneously start a run when no destination is legal | 1 |
 
 For a picker with one category, the audit tries up to eight other legal options per occurrence. It requires an alternate-target assertion if any observed position offers another target. Examples include picking either of two agendas from Archives, leaving different cards in the grip after paying a cost, and moving the selected ice. An offer with just one option in the tested positions might have alternatives on another board.
@@ -108,7 +147,7 @@ The browser operated the changed controls. Setup, some unchanged target and amou
 
 Each of the three board interactions passed on all 80 responsive configurations in English and the 12 language packs, including the short landscape and Duo layouts. These 1,040 combinations per interaction used the game table in Chromium and WebKit. They checked labels, hit targets and the commands sent by the controls. Play tests applied these commands and checked their effects. The larger sweeps used DOM events. Selected layouts also received simulated keyboard, touch and pointer input.
 
-The menu audit checked 152,036 actions across 17,205 decisions for all 2,014 designs with no routing errors. Changing each of 2,747 answers in turn broke a gameplay assertion. All 1,645 scenarios passed with the original answers restored. The Wanton Destruction test also changed the suggestion, removed the preview and reversed the options. The saved offer still matched, and the original signed choice still spent one click and trashed one HQ card.
+The Wanton Destruction test also changed the suggestion, removed the preview and reversed the options. The saved offer still matched, and the original signed choice still spent one click and trashed one HQ card.
 
 - [Archives](tests/engine/archivesQuick.test.ts) covered a paid host on a particular copy, a replacement before access, free steals, the ordinary access path and the manual skip controls. A purge, a change in affordability and an additional payment each interrupted the sequence. [Server tests](tests/server/archivesQuick.test.ts) covered a changed price elsewhere in the menu, a stale quote, restart, private replay and rewind. [Puzzle tests](tests/server/puzzleShortcuts.test.ts) checked source copies across different deals. Moving a discard to a host no longer makes it count as an access outside Archives for Maw or Aeneas Informant. Cards installed in the root still qualify.
 - [Amount controls](tests/ui/amountChoices.test.ts) exercised separate confirmation, breach and decline, legal values with a gap, exact input, rotation and discounted X. The large wager with 1,000 credits was an English stress case in the game. [Run events](tests/engine/amountCardChoices.test.ts), [breakers](tests/engine/breakerAmounts.test.ts) and [Corp cards](tests/engine/operationAmounts.test.ts) checked the suggested amounts and the resulting payments and effects. A private wager starts blank. No suggestion is used as an automatic answer.
@@ -141,11 +180,11 @@ With 1,251 choices, the amount submit control stayed mounted through 200 edits. 
 
 ## Historical printings
 
-The board uses each registered face’s NetrunnerDB scan. Inspection uses a separately loaded 750 × 1050 enlargement with vector lettering. Both images share the same printed frame and current rules. Explicitly equipped art still takes precedence. Hidden cards never enter the printing lookup. The 36 excluded Workshop designs retain their original scans.
+The board loads a compact face derived from the finished 750 × 1050 printing. Inspection loads that full-size printing separately. Both use the same printed frame, vector lettering and current rules. Explicitly equipped art still takes precedence. Hidden cards never enter the printing lookup. The 36 historical designs without registered rules retain their original scans. Two further designs have rules for saved scenarios but no playable format. All 38 are [reference only](CARD_COVERAGE.md).
 
 There are 1,409 historical faces including four identity backs and two teaching cards. An earlier comparison identified changes on 668 of the 1,409 English faces. The board now uses the same typeset fields as the HD image on every face. The [comparison](data/historicalOverprints.py) uses [2018 English printing records](https://github.com/Null-Signal-Games/netrunner-cards-json/tree/c40fc39f96e87ea693c83ac5cd2fb19052c031fc/pack), [FFG FAQ 4.2](https://images-cdn.fantasyflightgames.com/filer_public/1f/a4/1fa4d5c6-3f6b-47b6-94e7-ba54c3dd70d5/adn_faq_42_hires.pdf#page=2) and the current catalog. The two post-print uniqueness corrections add the diamond. A change to a printed numeric field requires an explicit review. This comparison does not amount to an independent transcription of every scan.
 
-The printer and inspector use the same titles, subtypes and rules. This revision updates 12,305 historical rules translations, including abbreviated abilities and obsolete printed wording. All 958 historical flavor texts and 100 additional printing-specific entries are available in English and all 12 translated languages. Quotes follow the printing. Designer and illustrator credits remain on the frame. The archive comparison retains edited translations and stops for review when the English flavor changes. Both generators and the renderer reject missing flavor translations.
+The printer and inspector use the same titles, subtypes and rules. All 958 historical flavor texts and 100 additional printing-specific entries are available in English and all 12 translated languages. Quotes follow the printing. Designer and illustrator credits remain on the frame. The archive comparison retains edited translations and stops for review when the English flavor changes. Both generators and the renderer reject missing flavor translations.
 
 ### Generating images
 
@@ -253,47 +292,11 @@ The board, card details, nested zoom and alternate printing checks passed across
 
 The separate Sure Gamble and Conduit lesson sweep passed on the same 80 profiles and 13 languages, including 9,360 target activations. Checked the selected note, highlighted region and excerpt against the hit target. Excerpts for the seven other lesson cards also stayed within the panel and clear of active highlights in 1,547 cases across 17 small portrait profiles and 13 languages. Narrow portrait dialogs use space beside the card to keep longer excerpts clear of the type and selected passage. Japanese, Portuguese and Chinese paragraph boundaries were checked against the printed text. The local game served the expected bundle and 1,061 sampled media digests. All 27 file, deck and recording tests passed with Bun and the private PostgreSQL cluster.
 
-#### Previous HD source checks
-
-All 7,404 translated WebPs decoded at 750 × 1050 and matched their registered locale, printing and SHA-256. No clipped glyphs or overlaps with the stat badges were detected in the 2,806 locally typeset faces. Repeating the Catalan Uprising and Midnight Sun exports reproduced all 129 files byte for byte. Relative to the preceding enlargements, median edge contrast increased 31% in text and 40% in credits on the 4,598 published translations. Edge contrast is a proxy for sharpness. The median zoom size increased from 136,350 to 173,227 bytes. The combined size is 1,295,446,234 bytes.
-
-The export ran with imports of the card renderers and Sharp blocked. Only the 7,404 zooms and three compact faces changed. The local and production manifests matched, all 78,368 unique export objects passed the handoff checks, and the restarted local game served the expected build and 933 sampled media digests.
-
-Board, inspector, zoom and workshop checks passed across 45 Chromium and 35 WebKit profiles in English and all 12 translations. They included short landscape phones, every iPhone Duo layout, printing selection, identity backs, hidden cards and returning to the board. Two Chromium transitions to 385 × 609 and 720 × 540 timed out during parallel runs and passed unchanged on retry. The browsers used a simulated table with release assets and reduced motion. Live multiplayer, physical devices and screen readers were not exercised.
-
-#### Previous enlargement checks
-
-All 43,102 historical SVGs were checked for runtime filters. Relative to the preceding frame update, 1,636 printings changed. The median uncompressed increase per changed face was 6,214 bytes on the board and 7,400 bytes in zoom. The 486 pregraded scans use high-quality lossy WebP, so some illustration pixels can differ slightly from the supplied scans. The warm build reused all 972 pregraded images and all 7,404 translated enlargements. Checks with altered inputs, changed settings and missing or corrupt outputs rebuilt the affected image.
-
-All 7,404 stock WebPs decoded at 750 × 1050. Compared to each intended source, the maximum whole-card mean difference in any RGB channel was 0.38 levels out of 255. The maximum difference for any 50 × 50 tile was 2.82 levels. Alpha values matched in all 341 transparent faces. These comparisons check alignment, cropping and gross image defects. They do not establish the accuracy of the translations.
-
-Across 12 representative historical printings, a Chromium canvas check alternated old and new images and measured decode, draw and pixel readback. Median time at 115 pixels wide rose from 2.2 to 2.5 ms. At 750 pixels it rose from 9.9 to 10.8 ms. These timings exclude the network, used 60 samples per version and size on a busy machine, and do not measure game frame rates.
-
-The responsive board, inspector and zoom checks passed in English and all 12 translations across 45 Chromium and 35 WebKit profiles. They covered print selection, identity backs, hidden and explicitly equipped art, short landscape phones and every iPhone Duo layout. Four Chromium profiles timed out and passed on retry. The checks used emulation, pointer hit testing and scripted activation. Physical devices and assistive technology were not tested. The Reboot catalog arrived separately during this pass. All 61,391 existing media entries matched the expanded export exactly. The local server returned the expected build and all 867 sampled media digests on a paced run.
-
-### Printing checks
-
-The full-text pass checked 43,102 compact and large SVGs against their artwork, paper, printed text and symbol references. Every renderer hash matched the export. Median size was 65,171 bytes on the board and 229,355 bytes on inspection. Three remastered English stock printings already have the current text and use their published faces. Negative checks rejected missing flavor text, an unknown language, a swapped compact portrait and the wrong HD reprint. The [language tests](tests/ui/language.test.ts) compare historical credit amounts, memory values and ability symbols with the English rules while allowing translated word order.
-
-Chromium and WebKit checked each distinct text and paper layout at 300 × 419. They found no clipped text, missing glyphs or collisions. A few serifs and italic strokes extend into the unmasked margins. The lowest sampled contrast against the paper was 7.38 to 1. At 750 pixels wide, the smallest historical rules and flavor were about 20 and 17 pixels respectively. The two sideways booster layouts were the tightest reprints, at about 16 and 14 pixels. Visual checks at full resolution included long flavor passages, identity backs, sideways ice and trash costs on operations and ice. An extra inset keeps agenda descenders away from the faction rail.
-
-All 1,636 restored files decoded at 750 × 1050. Comparisons of average RGB in 16 × 16 cells found no misplaced illustrations. The median orange of the Anarch emblem behind Noise shifted from (220, 95, 51) to (204, 90, 55). Alice measured (202, 91, 55). The local gradients and shadows remain. These checks cannot establish identical fine detail or prove every translation is accurate.
-
-The board, inspector and zoom checks covered 80 emulated layouts in English and the 12 translated languages. They included short landscape phones, all iPhone Duo configurations, hidden cards, identity backs and alternate printings. The shared zoom dialog now reserves space above the card for the close button and focus ring whenever they cannot fit beside it. An independent overlap check passed for every combination. A Chromium timeout during rapid overlay changes passed on retry in all languages. Ten representative profiles also passed tap or mouse checks in Polish and Traditional Chinese. The final German text and changed art passed 152 additional checks. French and Spanish glossary interactions passed on all 80 profiles. The server root in a rule opens the definition, while the title of The Root stays unlinked. Physical devices and screen readers remain untested.
-
-### Previous printing checks
-
-All 36,634 historical SVGs matched their prescribed sources and the exported manifest. Negative checks rejected a substituted or missing modern reverse, a missing historical reverse, an unknown locale and an enlargement from the wrong scan. Median SVG size was 64,713 bytes on the board and 163,799 bytes on inspection.
-
-Chromium and WebKit measured each distinct text layout at 300 × 419, sharing results when the fields, ink, symbols and paper were identical. The check included 56,160 HD fields and 854 original emphasis spans on 515 English faces. Minimum sampled text contrast against the paper was 7.81 to 1. A few letter edges extended past their field boundaries by up to five ink pixels in total. They remained visible. Each browser also rendered 14 full-resolution examples. These checks compare the lettering with the catalog and language packs. They do not establish the accuracy of every translation.
-
-On 80 responsive profiles in 13 locales, PAD Campaign loaded the small image on the board and the large image only on inspection. Zoom opened and closed without covering the trash cost. Checks included the active Biotech reverse, hidden Ice Wall, modern Conduit, equipped art and narrow Workshop and install dialogs. Hover or touch hold loaded HD in English and Simplified Chinese on all 80 profiles. A Chromium check that raced lazy loading passed after waiting for the row image to load. The harness used the exported media hashes, language packs without the FAQ and emulated inputs. Physical devices and screen readers remain untested.
-
 ## Earlier audits
 
-For the subsequent review of multi-step choices across 63 cards, see the [walkthroughs and follow-up changes](CHOICE_AUDIT.md). The full-pool results below describe the earlier build.
+The following snapshots predate the expanded card pool. The [choice walkthroughs](CHOICE_AUDIT.md) cover individual multi-step scenarios. Run `git show 9fc306fa5:game/CARD_AUDIT.md` from the repository root for the original printing comparisons, measurement tables and reproduction commands. Use [the current checks](#reproduce-the-checks) for a new change.
 
-## Choices held across prompts
+### Choices held across prompts
 
 December 2, 2026 · Recovery schema 4
 
@@ -309,175 +312,10 @@ The updated digest separated all 15 pairs. Shared cases included Jailbreak's des
 
 The [choice regressions](tests/engine/suspendedChoices.test.ts) exercise a direct selection and a nested trigger. The [resume tests](tests/server/concurrentMatches.test.ts) cover order, prices, stale buttons and rewinds. [Recovery limits](REPLAY.md#an-update-while-someone-is-choosing) explain why changing a calculation behind identical answers still needs a gameplay test.
 
-## Earlier full-pool audit
+### Modern card checks before the expansion
 
-November 29, 2026 · Rules fingerprint `2-e9de1b755eb7660c`
+The November 29, 2026 [per-card report](bench/card-audit.csv) covered the original 613 designs, including the two teaching identities. The [handler](bench/handler-outcomes.csv) and [modifier](bench/modifier-outcomes.csv) indexes recorded 985 effect checks and 320 property checks. Four other identities exercised deck validation. The desktop and touch browser checks inspected 620 faces. This report used rules fingerprint `2-e9de1b755eb7660c`.
 
-We reviewed all 613 canonical cards in the [bundled catalog](data/cards.json), including flip sides, against their definitions and shared engine behavior. The rules baseline is [Comprehensive Rules 26.03](../library/rules/comprehensive-rules-v26.03.txt) and the [NetrunnerDB rulings](../library/raw/netrunnerdb-rulings.json) in the November 16 snapshot. The build links 859 gameplay ruling records to passing named tests. The other five records concern etiquette, illustrations or flavor text. One test can cover several records. A reference does not establish that every variant in a ruling was tested.
+The initial [effect inventory](bench/card-effects.csv) tracked entry into 984 handlers. Of those, 247 first ran only during sampled games. An effect can start and then do nothing. That gap led to the current checks, which require a changed rule or answer to break a gameplay assertion. The original sampler ran 4,000 Smart games, 1,250 manual games and 1,000 Hard games. Seed 555531 exposed a stale trash marker during an ice install.
 
-## Outcomes and controls for the full pool
-
-The [per-card report](bench/card-audit.csv) combines three different checks. Look up a catalog ID to see its set, type, number of tested effects and modifiers, faces inspected, and controls used. An empty follow-up or sampling field means that check did not exercise a further interaction for this card.
-
-| Check | Result | What it establishes |
-| --- | ---: | --- |
-| [Effect handlers](bench/handler-outcomes.csv) | 985 / 985 | Omitting one handler makes a named assertion fail. |
-| [Modifiers and other card properties](bench/modifier-outcomes.csv) | 320 / 320 | Removing one property changes a tested outcome. |
-| Deck-only identities | 4 / 4 | [The Catalyst and The Syndicate](tests/engine/outcomesShared.test.ts) and [Ampère and Nova](tests/rulings/corpRulingsIdentities.test.ts) have deck validation tests. |
-| Browser inspection | 613 cards + 7 other faces | On both desktop and touch the enlarged scan decodes at the right proportions, the other faces are listed, and inspection spends no action. |
-| Browser plays | 563 non-identities + 5 identity actions | Both inputs reach the intended engine action exactly once. The other 45 identities have no action in the starting fixture. |
-| Browser follow-ups | 408 cards | 188 rezzes, 59 scores, 42 breaker actions, 30 other installed abilities and 91 choices. Two hosted breakers require both a choice and an encounter action. |
-
-Before the new tests, 895 of 985 handler omissions caused an assertion failure. In 61 cases the tests still passed. The other 29 failed incidentally, for example when a later scripted move no longer existed. The new harness requires an assertion failure. Some handlers group several actions or dynamic subroutines. A witness proves at least one observable consequence, with no claim about every branch or pairing. The [ice tests](tests/engine/iceCardOutcomes.test.ts) and [paid ability tests](tests/engine/paidInterfaces.test.ts) also check the 191 printed subroutines on 93 ice and the type, strength and timing requirements of all 42 icebreakers.
-
-### Changes players can see
-
-- Starlit Knight shows two tag subroutines before any extra end-the-run subroutines. Winchester identifies the installed cards its traces can trash. Biawak explicitly offers **End the run**.
-- Banner protects against subroutines on the encountered barrier. Other effects can still end the run during that encounter.
-- Cataloguer, Cultivate, Federal Fundraising and Knowledge Seeker show the order chosen so far. Only effects that grant knowledge of the original positions show those positions. Private picks stay private. Madani distinguishes hosting a card from installing it.
-- Long lists show progress and keep search and **Done** accessible on short screens. The inspector offers the other faces even when an alternate face is active.
-- Bravado, Kompromat, Boomerang, Mitosis, Neurospike, Retribution and Seamless Launch offer a warning in the card menu when there is no useful target or immediate effect. The shortcut and drag avoid accidental spending. Explicit play conditions, costs and timing restrictions still apply.
-
-[Null Signal’s Elevation rules update](https://nullsignal.games/blog/elevation-rules-update/) removed the general requirement that an effect be able to change the game state. We apply the current rules to Mitosis, including zero installs, despite older ruling 690. Our interpretation of Boomerang is that installing it with no ice leaves no valid encounter for its ability. Turning it faceup without resolving its install ability is a separate case. Changes to legal options can affect resuming older games that recorded a different menu. Persisted replay frames do not depend on recomputing these choices.
-
-### Reproduce the checks
-
-The board harness and responsive walkthroughs load [the audio mute script](tests/audit/muteAudio.js) before navigation. Music, effects and lobby alerts still run through the mixer. Campaign clips still decode, play and advance. The game and its saved settings are unchanged.
-
-For a one-off Playwright check from `game/`, run `await context.addInitScript({ path: 'tests/audit/muteAudio.js' })` before opening the game. In Python, use `context.add_init_script(path="tests/audit/muteAudio.js")`. Omit the script for listening checks.
-
-Run from this directory after installing the normal build dependencies. The browser sweep also requires Playwright and Chromium. Use `PLAYWRIGHT_MODULE` and `CHROMIUM` to point at external installations. Pass individual catalog IDs to the browser command for a focused check.
-
-```sh
-npm run build
-node --experimental-strip-types tests/audit/run.mjs --all-outcomes > /tmp/handlers.csv
-node --experimental-strip-types tests/audit/run.mjs --modifiers > /tmp/modifiers.csv
-node --experimental-strip-types tests/audit/interactionRoutes.mjs 1200 1 > /tmp/smart.csv
-WINDOWS=1 MANUAL=1 node --experimental-strip-types tests/audit/interactionRoutes.mjs 120 4001 > /tmp/manual.csv
-node --experimental-strip-types tests/audit/browser.mjs > /tmp/browser.csv
-python3 tests/audit/report.py /tmp/browser.csv /tmp/smart.csv /tmp/manual.csv > /tmp/cards.csv
-```
-
-Review the two omission reports against the checked-in indexes before replacing them. The Python join reads those indexes from `bench/`. The browser mounts the real table and applies its commands to prepared engine positions in Chromium at 1440 × 900 and 390 × 844 with reduced motion. The route sampler checks the production control mappings and labels across the deterministic suites and seeded matches. See [check results](CHECKS.md) for the separate visual walkthroughs. Automated checks cannot establish that a first-time player understands a choice.
-
-## Earlier engine refactor
-
-The following results were recorded November 25 with fingerprint `2-94f99941cbe6f006`.
-
-All 985 tracked effects run in the deterministic suites. Bankhar’s replacement subroutine now has its own handler on the card. The original 247 omission checks still pass and the effect-to-test index is unchanged. Four new tests cover Hush removing and restoring Rime’s special rez permission, Hákarl reacting to a subtype gained from Pelangi, declining Bellona in Archives without triggering Audrey or Loup, and Wage Workers counting the same action even if its label changes.
-
-To compare versions, point `REFERENCE_GAME` at a trusted local copy of the old game directory. The sampler loads that engine and checks the initial position, every recorded input, the pending rule choices and all three views after every move. It stops a game at the first discrepancy and reports the seed. See [test results](CHECKS.md) for the comparison with `f235f93`.
-
-```sh
-export REFERENCE_GAME=/absolute/path/to/previous/game
-node --experimental-strip-types fuzz.ts 500 1
-WINDOWS=1 MANUAL=1 node --experimental-strip-types fuzz.ts 200 4001
-BOT=1 node --experimental-strip-types fuzz.ts 300 5251
-unset REFERENCE_GAME
-```
-
-## Outcome verification before the refactor
-
-These results use rules fingerprint `2-638031e38550b055`.
-
-The first audit left 247 effects that had run only in randomized games. We added 140 deterministic cases with assertions about choices, targets, costs, destinations and the resulting game state. The [effect-to-test index](bench/effect-outcomes.csv) gives the test file and case name for each effect. Files live in [tests/engine](tests/engine). Some effects run in several cases.
-
-| Previously sampled effects | Targeted | Tested | Assertion failed when effect was omitted |
-| --- | ---: | ---: | ---: |
-| Corp agendas, assets, upgrades and operations | 91 | 91 | 91 |
-| Runner programs, hardware, resources and events | 80 | 80 | 80 |
-| Ice and identities | 76 | 76 | 76 |
-| **Total** | **247** | **247** | **247** |
-
-The [omission check](tests/audit/sensitivity.mjs) starts with passing tests, then suppresses each target handler in isolation and reruns the files that exercised it. Each omission must produce an assertion failure. Two effects initially escaped detection because Backstitching and Info Bounty can each identify the same mark. They now have independent tests as well as a shared-mark test.
-
-| Issue found | Corrected behavior |
-| --- | --- |
-| Slap Vandal and Hush | Removing the broken subroutine doesn't give the program a second activation in the same encounter. |
-| The Back | A recoverable card must have a trash symbol in an ability cost. A reference to that symbol in the effect is insufficient. |
-| F2P and Lethe | When a console returns to the grip, the Runner must free any excess memory. |
-| Descent | When it returns to HQ, hosted cards are trashed by the game. |
-| Expendable ice and Angelique | Revealing the card as a cost can earn Hyoubu's first reveal credit. |
-| Epiphany Analytica | A theft or qualifying trash while the identity is blank still uses the first occurrence of the turn. |
-| Lamplighter | The agenda's original server determines which ice is trashed, including when Détente steals from HQ outside a run. |
-
-All 984 recorded handlers now execute in the deterministic suites. Only the 247 new targets received the individual omission check. That check establishes sensitivity to a missing effect. Incorrect amounts, other branches, choices and combinations can still escape detection. The measurement excludes the 42 passive or shared-logic cards described below.
-
-The full suite passed 960 tests. Repeating the three match configurations below completed 6,250 games, 1,730,792 decisions and 312 reversed-menu replays with no detected failures.
-
-```sh
-node --experimental-strip-types tests/audit/run.mjs --outcomes > /tmp/effect-outcomes.csv
-node --experimental-strip-types tests/audit/run.mjs --omit-each > /tmp/effect-outcomes.csv
-```
-
-Both commands read the original CSV as a fixed checklist and fail on missing targets. The second also checks the assertions by omission. Keep the baseline CSV intact when updating the index.
-
-## Initial audit findings
-
-The rest of this report preserves the baseline from rules fingerprint `2-b88729111f895044`.
-
-| Rule or interaction | Example checked |
-| --- | --- |
-| First occurrence in a turn | Buffer Drive installed after the first qualifying trash must wait until next turn. Two Drives can rescue different cards from the same batch. Cyberdex Sandbox can't collect a second purge bonus by entering play late. |
-| Credit and damage costs | Running Hot leaves the grip before payment. Spending Mystic Maemi's credit and taking core damage can trigger The Twinning and Steelskin Scarring together. The Runner chooses their order before the event becomes active. |
-| Attribution and order | Zwicky sees credits when an operation or agenda grants them, even when the payment and later effects leave the Corp's balance unchanged. Tranquility Home Grid's income during an operation doesn't count. Nuvem looks at R&D after the operation goes to Archives. |
-| Simultaneous effects and choices | Colossus chooses both trash targets before either leaves play. Key Performance Indicators draws and shuffles as one mode. Ásmund selects two distinct titles before hosting either. |
-| Counters and lasting effects | Cookbook and a virus's install ability work in either order. Brasília and Thunderbolt stack. Talut's bonus survives losing the resource. Arissana's delayed trash cannot follow a program through reinstallation. |
-| Changing or suppressing ice | Hush can remove extra subroutines mid-encounter. A pending break keeps its original targets. Anvil, Unsmiling Tsarevna and Gold Farmer distinguish printed subroutines from added ones. |
-| Moving and replacing cards | Yagi swaps ice without moving the Runner. Into the Depths counts the replacement when passed. Swaps also handle hosted cards and install reactions. |
-| Suppression and prohibitions | Light the Fire! suppresses root abilities on rez, access and trash. Perfect Recall can stop Whistleblower. Charm Offensive cannot select a protected Kessleroid or prevent the Corp replacing it later. |
-| Unusual win conditions and rare plays | Tests exercise Jeitinho's alternate win, Afterimage bypassing Lethe, Sericulture's scoring restriction and Chain Reaction against Hostile Architecture. |
-
-Regressions are grouped by [ice and identities](tests/engine/iceIdentityAudit.test.ts), [Runner installations](tests/engine/runnerCardsAudit.test.ts), [Corp installations and agendas](tests/engine/corpCardsAudit.test.ts), [events and operations](tests/engine/actionCardsAudit.test.ts) and [cross-card interactions](tests/engine/rareInteractions.test.ts). Two checks derive expected outcomes directly from printed text for 86 simple subroutine slots and 25 icebreakers facing three ice types. Other tests exercise specific timing windows, targets and amounts.
-
-## Initial effect coverage
-
-The [per-card CSV](bench/card-effects.csv) lists set, type, card ID and handler. A 1 means the effect started executing in the named source. Offering an action, constructing a generator or drawing a card alone does not count.
-
-| Card type | Cards reviewed | Cards without tracked handlers | Tracked handlers | Entered in tests | Entered only in sampled games |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Agenda | 59 | 5 | 85 | 53 | 32 |
-| Asset | 60 | 1 | 83 | 51 | 32 |
-| Event | 63 | 0 | 110 | 96 | 14 |
-| Hardware | 52 | 3 | 83 | 67 | 16 |
-| Ice | 93 | 0 | 251 | 188 | 63 |
-| Identity | 50 | 5 | 67 | 54 | 13 |
-| Operation | 65 | 2 | 70 | 54 | 16 |
-| Program | 79 | 21 | 93 | 73 | 20 |
-| Resource | 57 | 2 | 96 | 66 | 30 |
-| Upgrade | 35 | 3 | 46 | 35 | 11 |
-| **Total** | **613** | **42** | **984** | **737** | **247** |
-
-The original combined runs reached all 984 tracked handlers. For 94 cards, all tracked handlers ran only in the sampler. The rows with `test=0` defined the follow-up checklist above.
-
-The 42 cards with a blank handler use passive rules, shared breaker logic or deck restrictions. The recorder also omits static modifiers and legality predicates on cards with other tracked effects. Some of these have independent tests, including Hackerspace's host discount, K2CP Turbine, scoring requirements and the icebreakers above.
-
-Entry can end in a declined choice or a condition that does nothing. Menu options from the same ability provider share one entry, as do dynamically generated subroutines. A test can enter an effect incidentally. These numbers measure execution of registered effects. They cannot establish how many combinations behave correctly.
-
-## Randomized matches and replay
-
-| Configuration | First seed | Games | Decisions | Replays | Failures |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Smart timing, sampled legal moves | 552201 | 4,000 | 737,777 | 200 | 0 |
-| Always stop, manual payments | 761501 | 1,250 | 730,198 | 62 | 0 |
-| Hard AI on both sides | 401001 | 1,000 | 259,170 | 50 | 0 |
-
-All three runs observed the 611 Open-eligible cards. The two starter-only identities fall outside the sampler. Only the first row contributes to the CSV. The sampler checks hand visibility, priority, nonnegative credit pools, finite values, Runner hosts and progress. Every twentieth seed replays recorded decisions with each menu reversed and compares the final frame.
-
-Seed 555531 exposed a crash when a blocked Runner trash left a marker on Kessleroid. A later Corp install tried to pay for ice that should have been removed. The engine now keeps attribution on the trash instruction. Both the reduced test and the original game pass.
-
-## Repeat the checks
-
-Run from `game/`. The recorder loads only in the audit subprocesses. Omit the game count and seed for a report from the engine, ruling and puzzle tests alone.
-
-```sh
-npm run check
-npm test
-npm run build
-node --experimental-strip-types tests/audit/run.mjs 4000 552201 > /tmp/card-effects.csv
-MANUAL=1 WINDOWS=1 node --experimental-strip-types fuzz.ts 1250 761501
-BOT=1 node --experimental-strip-types fuzz.ts 1000 401001
-node --experimental-strip-types fuzz.ts 1 555531
-```
-
-A change to rules or legal menus can change the sampled line for a given seed. Preserve a reduced scenario for each failure. The highest remaining risk is interaction among multiple nested reactions, especially when effects change source activity, zone or legal targets. Random matches cannot judge the intended outcome of every such sequence.
+Useful regression cases remain grouped by [ice and identities](tests/engine/iceIdentityAudit.test.ts), [Runner installations](tests/engine/runnerCardsAudit.test.ts), [Corp installations and agendas](tests/engine/corpCardsAudit.test.ts), [events and operations](tests/engine/actionCardsAudit.test.ts) and [cross-card interactions](tests/engine/rareInteractions.test.ts).

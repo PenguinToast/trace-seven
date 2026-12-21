@@ -47,7 +47,7 @@ Hover over a card, hold it on a touch screen or open its details to see what hap
 
 ## Start over
 
-Choose **Abandon heist** at the Safehouse or on the planning screen, including between raids or while choosing equipment. During a job, open **Match** on desktop or **Menu** on a phone. Confirm to return to the opening plan. A Corp move during confirmation no longer blocks abandonment. If you rewind, start another raid or replace the attempt, the earlier confirmation no longer applies. Cancel or press Escape to keep playing.
+Choose **Abandon heist** at the Safehouse or on the planning screen, including between raids or while choosing equipment. During a job, open **Match** on desktop or **Menu** on a phone. Confirm to return to the opening plan. The confirmation stays valid through Corp moves. Rewinding, starting another raid or replacing the attempt cancels it. Cancel or press Escape to keep playing.
 
 Abandoning discards loot, intel and changes made between raids. You return to your starting loadout. Your Safehouse and attempt number stay the same. After your first heist you can change your Runner. Start again on the same route with a fresh deal and a different Corp. For example, abandoning heist 01 takes you back to the Warehouse. Finished raids stay in match history.
 
@@ -111,7 +111,7 @@ The first screen shows the Warehouse objective and its loot. **Optional bonus & 
 3. **Last raid.** Choose Relay or Exchange. The route preview shows which system the other site will give the Corp. Every recovered signature joins the list of leads and brings two support choices.
 4. **Headquarters.** Two cards start installed for free. Your lead and support still start in hand. The finale has no turn limit. The first side to 7 points wins. Flatline and R&D exhaustion can also end the game.
 
-Win or lose, the first debrief unlocks editing all six editable deck slots for your next heist. Abandoning the attempt skips debrief.
+Win or lose, the first debrief unlocks six editable deck slots for your next heist. Abandoning the attempt skips debrief.
 
 | First route | Loot on success | Optional hardware |
 |---|---|---|
@@ -133,7 +133,7 @@ Each raid moves you one row closer to Headquarters, even if you lose. A flatline
 
 Everyone plays the same opening map. From heist 2, your crew gets its own mix of jobs, loot, systems and ice types. Bankhar introduces damage as a cost on heist 2. Jeitinho introduces its alternate win on heist 3. Changing your starter replaces a duplicate reward. Reopening a briefing or abandoning a heist keeps the same map.
 
-From heist 6, each block of four visits every district once. You never visit the same district twice in a row. In each block of eight you’ll see each district once with the Audit and once without it, before contact invitations.
+Your first two heists take place on the River. From heist 6, each block of four visits every district once, with no consecutive repeats. Each eight-heist circuit visits every district once with the Audit and once without it, before contact invitations.
 
 | First visit | Map | What changes the route |
 | --- | --- | --- |
@@ -209,7 +209,7 @@ On most contact jobs, the target is a **rezzed upgrade** in a central server. Pa
 - **Finish without it.** Choose your loot and start Headquarters with 3 extra credits. An unclaimed system stays offline. If the Corp scored the agenda first, its upgrade is active in the finale even though you earned the cash.
 - **Lose a raid or pass up a connected site in the last row.** No loot or cash from that site. The Corp gets its upgrade at Headquarters. Reports from a lost raid still count. A flatline or concession ends the heist and earlier pickups still count at the debrief.
 
-At Headquarters, the Corp’s systems start as rezzed upgrades. In map order they occupy HQ, R&D, Archives and then Server 1. If you lose all three raids, all four are in play. Run the server and pay the printed trash cost on access. **Express** and **Scrap Yard** (formerly Salvage) cost 2 credits to trash. The other upgrades cost 3. Contract targets still cost 3 during raids. Derez also switches it off until it is rezzed again. The cards use normal board slots and don’t enter either starting deck or the deck workshop.
+At Headquarters, the Corp’s systems start as rezzed upgrades. In map order they occupy HQ, R&D, Archives and then Server 1. If you lose all three raids, all four are in play. Run the server and pay the printed trash cost on access. **Express** and **Scrap Yard** cost 2 credits to trash. The other upgrades cost 3. Contract targets still cost 3 during raids. Derezzing an upgrade disables it until the Corp rezzes it again. The cards use normal board slots and don’t enter either starting deck or the deck workshop.
 
 Stealing hardware never adds ice to Headquarters. On Security III and IV, breaching the watched central in two different raids can move ice there.
 
@@ -238,11 +238,13 @@ A system keeps its [illustration](heist/ILLUSTRATIONS.md) when it changes hands.
 
 Ghost Probe can appear from heist five onward. The Warehouse always has it on heist six. Once stolen it marks a breaker for the next raid. A breaker selected as support gets the patch. Otherwise the patch defaults to the killer at the Warehouse, the decoder at the Lab and the fracter at other sites. The briefing names the marked program. Install it to activate the patch. At Headquarters, your first equipped breaker in the equipment list gets the patch, regardless of selection order. The tracker shows its status. A failed run with only previously rezzed ice pays nothing.
 
-Reserve Cell (formerly Capacitor) checks your pool after you pay for a run event and before Tailwind (formerly Slipstream) pays. Hosted credits and run-only credits don’t count. If both systems are ready and paying for the event leaves you with 2 credits, you automatically get 3 credits for the run and 4 more in your pool. You can spend 9 in total. With 3 left after paying, only Tailwind pays and Reserve Cell stays ready.
+Reserve Cell checks your pool after you pay for a run event and before Tailwind pays. Hosted credits and run-only credits don’t count. If both systems are ready and paying for the event leaves you with 2 credits, you automatically get 3 credits for the run and 4 more in your pool. You can spend 9 in total. With 3 left after paying, only Tailwind pays and Reserve Cell stays ready.
 
-Echo Loop (formerly Afterimage) counts HQ and R&D separately. Breaching HQ, then R&D, then HQ triggers it on the third breach. The tracker shows which server you’ve visited. The Corp’s upgrade counts runs, including failed runs.
+Echo Loop counts HQ and R&D separately. Breaching HQ, then R&D, then HQ triggers it on the third breach. The tracker shows which server you’ve visited. The Corp’s upgrade counts runs, including failed runs.
 
 ## Scout the Corp
+
+<a id="two-example-routes-after-your-first-unlock"></a>
 
 ### Reading a fork
 
@@ -301,7 +303,7 @@ Contacts still bring their own cards. A starting signature or pickup can give yo
 
 ## Edit your deck
 
-**Deck · 30** shows your full deck during the first heist. From heist two it opens the six editable slots, previously called the sideboard. These cards are part of your 30. A **+** count next to Deck shows how many new options the last raid unlocked. **New** marks those cards in the editor.
+**Deck · 30** shows your full deck during the first heist. From heist two it opens the six editable slots. These cards are part of your 30. A **+** count next to Deck shows how many new options the last raid unlocked. **New** marks those cards in the editor.
 
 1. Select a card in **Editable cards**. The check marks one copy that starts in your hand alongside your lead. The other five go into the shuffle.
 2. Choose **Swap one** under any card, then choose its replacement. Swapping the only copy of your opening pick makes the replacement your new support. The info icon opens the full card.
@@ -326,7 +328,9 @@ You can mix any of the available tactics, your Runner’s personal cards, perman
 
 ## Equip your rig
 
-You start the finale with **7 credits plus 3 for each raid you won without taking its target**, plus 9 if you sold the Audit agenda. Choose two different cards to start installed for free. **Pick at least one permanent breaker** from your Runner’s row. The report shows the main ice class if you breached R&D during a raid.
+You start the finale with **7 credits**. Add **3** for each raid you won without taking its target, **9** if you sold the Audit agenda and **3** if you took the local freight lift on the Beanstalk. The lift pays even if you lost that raid.
+
+Choose two different cards to start installed for free. **Pick at least one permanent breaker** from your Runner’s row. The report shows the main ice class if you breached R&D during a raid.
 
 | Runner | Barriers | Code gates | Sentries |
 |---|---|---|---|
@@ -422,7 +426,7 @@ Loot comes from a shuffled set of the eight signatures. Every still-locked card 
 
 ### Invite a contact
 
-Keep both signatures from the same supplier at debrief to meet them. Either can come from any site. Publishing the Audit lets you meet Vera, the Journalist.
+Collect both signatures from the same supplier to meet them. You can keep one new signature per debrief, and either can come from any site. Publishing the Audit lets you meet Vera, the Journalist.
 
 On the next plan, open **Contact**. Choose **No invitation** to keep the usual jobs, or invite one contact and preview the change. Most contacts replace the bonus agenda in Server 1 with an upgrade in a central server. The main goal stays the same. Vera brings the Audit trail to the map. When she’s invited, selling the stolen agenda also counts for her bonus. **Apply** updates the plan. You can skip the contact’s job entirely.
 
@@ -490,6 +494,14 @@ During a raid, **Undo** takes back your last eligible decision. **Rewind** lets 
 
 Confirm your choice at the debrief to save the unlock and record. Signed-in players sync the collection with their profile. Guests keep it in the same browser and can take it with them when creating an account. Unclaimed guest results and active boards follow the usual 30-day guest expiry. Registered players can still advance a finished job after its recording expires.
 
-Heists already underway keep their original ice, Corp deck, signature choices and starting budget. Your existing recruits and unlocked supplies stay available. An older Security IV commander may still start with Superconducting Hub scored. New cosmetic awards require a Security IV win.
+Heists already underway keep their original ice, Corp deck, signature choices and starting budget. Your existing recruits and unlocked supplies stay available.
 
-See the [Security playtests](bench/heist-security.md), [system comparisons](bench/heist-systems.md) and [progression playtests](bench/heist-progression.md).
+## Maintaining Heist
+
+Use the [saved edition](heist/model.ts) and [route](heist/routes.ts) when resuming a heist. Derive credits and opening hands from [the rules](heist/rules.ts). Keep system effects in [systems.ts](heist/systems.ts) and their scenario printings in [physical.ts](heist/physical.ts). Use the [illustration guide](heist/ILLUSTRATIONS.md) for printed changes.
+
+Use the [shared card views](ui/heistCards.tsx) for localized names and inspection. Reuse [`handoff`](ui/heistMotion.ts) to animate a selection. Commit the choice immediately. The animation can stop on the next input, scroll or resize. It skips the flight across a hinge and respects reduced motion.
+
+From `game/`, run `node --experimental-strip-types --test tests/heist/*.test.ts` for [Heist rules](tests/heist/) and `npm run check` for translation and source checks. Check saved progress and debriefs with the [server tests](tests/server/heist.test.ts). Exercise affected interactions on the [responsive layouts](CHECKS.md#responsive-ui-checks) including reduced motion.
+
+Historical results by edition include the [Security playtests](bench/heist-security.md), [system comparisons](bench/heist-systems.md) and [progression playtests](bench/heist-progression.md).

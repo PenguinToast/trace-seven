@@ -6,6 +6,27 @@ Use the decision’s events, receipts and stat changes to choose the effect and 
 
 ## Keep the board responsive
 
+Before adding state or a measurement, identify what changes during **selection**, **pending input** and **server confirmation**. Profile each separately. A new offer can leave the visible cards unchanged. A font load, language change or fold can change the layout without a new decision.
+
+| Work | Reuse | Check |
+| --- | --- | --- |
+| Change a price, target or warning | [Decision and selection](useTableControls.ts), [card intent](cardIntent.ts), [ability grid](AbilityGrid.tsx) | All ways to play the action show the same price and send the current command. |
+| Change a card or log row | [Local updates](#keep-local-updates-local) | Count renders of an unrelated server, card and feed entry. Open a menu while a command is pending and retest after acknowledgement. |
+| Move or highlight a card | [Positions](#when-to-read-card-positions), [effect lifetime](#choose-the-lifetime) | Read geometry together. Interrupt during takeoff and landing. Check both seats, replay and reduced motion. |
+| Add optional content | [Browser loading](../../COLD_LOAD.md#keep-optional-work-off-the-opening-board) | Check the actual production entry and the first playable control in English and a translation. |
+
+### Keep encounter controls in place
+
+Use [runIce](../../decisionLabels.ts) to find the active face. It can be installed on another server or visible only for a forced encounter during access. Use the public encounter handle for a temporary face. Never expose the hidden card’s identifier.
+
+[Encounter offers](encounterOffers.ts) combine the current commands with disabled explanations supplied by the engine. Preserve the order and keys from `arrangeEncounter` when strength, funds or eligibility change. Reuse [SubroutineRow](SubroutineRow.tsx) with the original subroutine index, including when labels repeat. Keep the physical row mounted where possible and supply the newly signed action on each decision. Disabled rows can explain a restriction but have no command or keyboard shortcut.
+
+[The picker](Subroutines.tsx) keeps the scroll position for the same ice. Use [retainPanelScroll](observeLayout.ts) around temporary changes that can clamp a scrolled task or desk. The [grid](AbilityGrid.tsx) measures offers at a common width and can reserve space for full prices while a user changes the selected count. Only reuse a measurement while its inputs hold, including the font and localized labels. Use `observeLayout` for an initial fit before paint and to coalesce resize notifications during rotation.
+
+Keep pointer handling in [useTapGuard](useTapGuard.ts). A press can begin on one offer and end after a receipt enables another under the same finger. [Repeat handling](repeatAction.ts) checks each extra command against the next acknowledged, undoable decision, including the copy, mode and quote. Retain the current data attributes on interactive rows so the guard can identify the target. Preserve keyboard activation, inspection and deliberate taps on distinct choices.
+
+### Keep layout and paint local
+
 Keep the desktop grid row explicit. An implicit auto row makes the browser measure the hand to size the table even when only a balance changes. Scope relational CSS selectors to the part that needs to change. A selector that checks the entire table before styling a descendant can make adding or removing a single badge invalidate hundreds of styles. Use the existing board state when it already answers the question.
 
 Resolve a shared card size on the row inside its sizing container. [`--card-height`](board.css) is an inherited CSS length. This lets Chrome resolve container units and clamps there and pass the result to each card, counter and hit area. Keep the inputs on the row or its ancestors. Check both seats after resizing and changing the number of servers, ice or rig cards. Compare the layout and style cost of the same decision when changing these rules.
@@ -40,8 +61,6 @@ For a moving install, keep the artwork and visible tally on their original clock
 
 Use a rectangular clip for the sweep inside each resolving subroutine. In hardware Chrome a rounded clip around this moving layer required additional GPU pipelines the first time the ice fired. Check the first invocation, repeats and a new match in the same browser. Use the [encounter benchmark](../../bench/play.mjs) with `PERF_ACTION=encounter`. Capture `PERF_GPU=1` and `PERF_STACKS=1` separately from timing. A fresh tab or game can still reuse browser and driver caches.
 
-[Repeated actions](repeatAction.ts) are independent of animation timing. Each extra press needs the previous command’s acknowledgement and the next undoable decision with the same legal offer. Keep animations interruptible even on a fast local connection.
-
 ### Keep local updates local
 
 - [Table](Table.tsx) shares one decision and selection across the mat, rail, desk and dialogs. Pass each region just the state it displays. Keep popup contents and hints outside the board props. For example, the Archives tab needs to know when a discard choice is open. It doesn’t need the contents of the hand viewer.
@@ -52,7 +71,7 @@ Use a rectangular clip for the sweep inside each resolving subroutine. In hardwa
 - When a decision invalidates transient state such as a keyboard sequence or a log preview, clear it only if it’s active. Dispatching an unchanged value in a layout effect can schedule another render before paint. Check the pending and confirmed updates separately and measure frame delivery with render instrumentation off.
 - Keep static marks, sleeves and icons keyed by their visual inputs. Pass pile counts and limits to the seat controls and read the latest cards when the player opens a pile. Visibility can change without a change in count.
 - A regrouped log can contain new objects for old rows. [Compare the caption and receipt inputs](matchLog.tsx) per row and retain active links, disclosure state and timestamps. Choose the full log’s default clock from the actual pane width before rendering its history. Keep chat bylines independent of new decisions. Fade the log in only when it was hidden.
-- [CardPrint](../cards/CardPrint.tsx) and [hover previews](../cards/cardPreview.tsx) share the printing lookup. Only a successful thumbnail load registers an original URL. Preserve the print’s aspect ratio and key each image by its resolved URL so a late response can’t replace another face.
+- [CardPrint](../cards/CardPrint.tsx) and [hover previews](../cards/cardPreview.tsx) share the [printing lookup](../cards/cardArt.ts). Selection pairs a thumbnail with its original. Only a successfully loaded thumbnail can stand in for the original while it loads. Preserve the print’s aspect ratio and key each image by its resolved URL so a late response can’t replace another face.
 - Take geometry measurements on changes to layout inputs, resize, or scroll that moves the measured items. Collect visibility and slot measurements before adding feedback. Mark out-of-flow lights with `data-motion-layer` so mounting or removing them won’t trigger another measurement of the whole mat. Never apply that marker to an element that takes up space.
 - After a hand card finishes tilting, update just its departure slot. Read a preview’s anchor before mounting at its final width. Measure wrapped notes and counters only when present. Translate the preview when the anchor scrolls.
 
@@ -67,9 +86,12 @@ Batch the reads. Chrome can answer many of them from one layout. Compare the tim
 With the [responsive browser setup](../../CHECKS.md#responsive-ui-checks), run from `game/` after building.
 
 ```sh
+node --experimental-strip-types tests/audit/runSequences.mjs
 ./with-bun ./postgres run node --experimental-strip-types --test bench/table.mjs
 ./with-bun ./postgres run node --experimental-strip-types --test tests/audit/rapidActions.mjs
 ```
+
+The [two-seat walkthrough](../../tests/audit/runSequences.mjs) checks which subroutines, ability buttons and inspect controls are reachable at the same screen coordinates before and after a strength or funding change. It runs in Chromium at 390 × 844, 568 × 320 and 1440 × 900. Repeat affected paths across the full responsive matrix, including WebKit, folds and long translations. Run `npm run check` for the [rendered decision audit](../../tests/checkDecisionPanel.ts).
 
 The [benchmark](../../bench/table.mjs) opens and dismisses the menu, inspects one card and takes three payouts on a populated board. Compare several runs on the same machine without other builds or browser tests. It reports Chromium script, style and layout time in milliseconds, layout counts and the 95th and 99th percentiles of animation-frame callback intervals. Callback intervals don’t measure display or GPU frame delivery. The [walkthrough](../../tests/audit/rapidActions.mjs) holds the first request so all the inputs land before the next decision. Each move still needs its own confirmation.
 
@@ -85,6 +107,7 @@ PERF_ACTION=damage PERF_TRACE=/tmp/hit.json ./with-bun ./postgres run node --exp
 PERF_ACTION=recap PERF_TRACE=/tmp/recap.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 PERF_ACTION=discard PERF_BUSY=1 PERF_TRACE=/tmp/discard.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 PERF_BUSY=1 PERF_ACTION=inspect ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
+PERF_BUSY=1 PERF_ACTION=breaker PERF_PHONE=1 ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 PERF_BUSY=1 PERF_WEBGPU=1 PERF_ACTION=encounter PERF_INSTALL_MS=225 PERF_END_MS=1220 ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 ```
 

@@ -1,10 +1,100 @@
-# Trace Seven terminology audit · December 2026
+# Translation and card terminology
 
-Use the in-game Field Guide to look up English or translated terms. The [definitions](ui/table/lessonTerms.ts), [language packs](data/languages/), [interface translations](ui/i18n/) and [card labels](ui/cards/labels.ts) supply the displayed wording. The English card identifiers and game events stay the same when switching languages.
+Use the in-game Field Guide to look up [English and translated terms](ui/table/lessonTerms.ts). Keep card identifiers, game events and player text stable across language changes. See [Card translations](README.md#card-translations) for the loading and message APIs and [Interface copy](UX_COPY_AUDIT.md) for choosing what to show.
+
+## Choosing text and card names
+
+| What the player sees | How to supply it |
+| --- | --- |
+| A label, accessible name, status or tooltip | Reuse a complete key with `t`. Add a short label to the relevant [interface dictionary](ui/i18n/rows.ts) in [locale order](ui/i18n/messages.ts). Put longer text and gameplay templates in all 12 [language files](data/languages/). Avoid duplicate keys across sources. |
+| A sentence with changing values | Pass named or numbered slots, preserving each placeholder once per occurrence. Keep counts numeric for plural forms. Use `language.inline` for embedded elements and `phrase` for a short label with multiple meanings. Reserve `catalogKey` for an existing, checked vocabulary. |
+| A question, action or match log entry | Build a [message](engine/messages.ts) with `msg` or `named` and the card or server reference visible to that audience. Keep the message intact through recording and replay. Render it with `language.translate`, `language.label` or `language.parts` for links. Never infer a target from translated text. |
+| A card title, including alt text and compact labels | Use `language.title(face)` on the projected face or `language.card(card).title` in the catalog. Keep the [LocalizedTitle](ui/i18n/slots.ts) type through helper calls. Use [compactName or identityName](ui/cards/names.ts) for short labels and `cardLabel` at a native text slot. Use `language.hiddenTitle` for an undisclosed card. |
+| A player name, deck name or chat line | Preserve it verbatim. Use `opaque` for player text in message slots and `display` for already formatted interface text. Apply `language.names` only to trusted game prose. |
+
+Get the active translator from [useLanguage](ui/i18n/language.tsx). It inherits the match’s naming convention. Pass the format explicitly outside that scope. Resolve labels at display time so a mid-game switch updates the table without losing a move or draft. Keep [language packs and historical text](ui/localeData.ts) out of the [initial board bundle](COLD_LOAD.md).
+
+For example, Spanish prints both Conduit and Pipeline as *Conducto*. The game shows *Conducto (Conduit)* and *Conducto (Pipeline)*. In Reboot, the revised Pipeline takes the familiar label and a displaced original in an invalid deck adds *(FFG)*. Let [card resolution](ui/i18n/cards.ts) supply those qualifiers. Search and export can use `canonicalSpelling` for the original spelling. A printed title alone can be ambiguous.
+
+## Reviewing a change
+
+Check the label, its definition, subtype forms, plurals and longer sentences. Verify costs, symbols, timing, targets and optional effects against the English card. Check words such as *priority*, *AI* and *lockdown* in context before replacing them. Printed and local translations can predate errata. These are unofficial translations with uneven native-speaker review.
+
+From `game/`, run `npm run check`. The [language check](tests/checkLanguages.ts) covers keys, placeholders, zone terms, searchable aliases and consistent card names across the Workshop, table and log. The [interface checks](tests/checkInterface.ts) and [gameplay checks](tests/checkGameplay.ts) guard the typed slots and message sources. These checks cannot verify meaning or identify every reversed role. The following tests exercise translation, terminology, slot checks, search and public pile visibility.
+
+```sh
+node --experimental-strip-types --test tests/ui/{language,lessonTerms,interfaceSlots,workshopSearch,publicPileBatches}.test.ts
+```
+
+For UI changes, follow the [responsive checks](CHECKS.md#responsive-ui-checks). Switch languages while the affected control is in use. Check the visible text, accessible name and value, compact variants, hidden information and any linked cards.
+
+## Picking the right term
+
+“Hand limit” and “Pass ice” are teaching labels. “Priority event”, “Double subtype” and “Triple subtype” distinguish card subtypes from ordinary words. When sources disagree, use this order.
+
+1. Check the [bundled rules](../library/rules/comprehensive-rules-v26.03.txt), the [current rules](https://rules.nullsignal.games/) and [changes from Android: Netrunner](https://nullsignal.games/players/major-changes/). Check the card's current English text, including errata.
+2. Check local terminology in recent NSG printings and player guides. The [print index](data/translatedArtSources.json) records source URLs, checksums and card codes by PDF page. The [card metadata](https://github.com/Null-Signal-Games/netrunner-cards-json/tree/dd06164a17d19fd798a00c4d6f18d49074f30e61/v2/translations) helps with factions and subtypes. Translated titles alone don't establish a translation of the rules text.
+3. Consult legacy and community references for gaps. Examples include the [German rulebook](https://www.spiele4us.de/wp-content/uploads/2022/10/android-netrunner-kartenspiel-lcg-starterbox-n006801170.pdf#page=31), [French glossary listing](https://boardgamegeek.com/filepage/83368/anr-glossary-french-translation), [Polish rulebook](https://gramywplanszowki.pl/storage/games/671/files/android-netrunner-lcg-instrukcja.pdf#page=31), [Japanese rules reference](https://www.arclight.co.jp/ag/errata/ADN49%20web%20Rules%20Reference%20JPN.pdf) and [Korean community glossary](https://github.com/castigar/netrunner-glossary/blob/main/data/rule_terms_gold.json). Editions differ. Keep game wording where there's no clear local equivalent.
+
+### Board labels and reference cards
+
+Use the six [board labels](ui/i18n/table.ts) for named zones, including in lessons, logs, puzzle hints and rulings. Keep hand, deck and discard pile for explanations and instructions that apply to either player. Heist Headquarters is a location in the story. Core damage reduces maximum hand size. Discarding to that limit and trashing a card are different actions.
+
+Gateway covers basic actions, runs and access. Elevation adds timing, damage, counters and hand size. Vantage Point explains the bad publicity fund. Links point to the reference inserts by PDF page. A dash means no local insert for that set was reviewed. The [card extractor](data/nativeSheets.py) skips these inserts.
+
+| Language | HQ | R&D | Archives | Grip | Stack | Heap | Gateway | Elevation | Vantage Point |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| English | HQ | R&D | Archives | Grip | Stack | Heap | [10–12](https://access.nullsignal.games/Gateway/English/English/SystemGatewayEnglish-A4%20Printable%20Sheets%201x.pdf#page=10) | [2–3](https://access.nullsignal.games/Sets/PnPs/Elevation/English/Elevation-1x-A4-print-and-play_ENG.pdf#page=2) | [2](https://access.nullsignal.games/Sets/PnPs/Vantage%20Point/English/Vantage-Point-English-A4-PNP-x1.pdf#page=2) |
+| Català | SC | R+D | Arxius | Empunyadura | Muntó | Pila | [10–12](https://access.nullsignal.games/Gateway/catalan/Catalan/SystemGatewayCatalan-A4%20Printable%20Sheets%201x.pdf#page=10) | — | — |
+| Deutsch | HQ | F&E | Archiv | Griff | Stapel | Ablage | [10–12](https://access.nullsignal.games/Gateway/german/German/SystemGatewayGerman-A4%20Printable%20Sheets%201x.pdf#page=10) | [2–3](https://access.nullsignal.games/Sets/PnPs/Elevation/German/Elevation_PNP_1x-A4_german.pdf#page=2) | [2](https://access.nullsignal.games/Sets/PnPs/Vantage%20Point/German/NSG-PnP-A4x1_VantagePoint_german.pdf#page=2) |
+| Español | SC | I+D | Archivos | Empuñadura | Montón | Pila | [1](https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-SPANISH.pdf#page=1) / [12](https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-SPANISH.pdf#page=12) | [2–3](https://access.nullsignal.games/Sets/PnPs/Elevation/Spanish/Core-Elevation-PnP-A4-x1-Spanish-v101.pdf#page=2) | — |
+| Français | QG | R&D | Archives | Main du Runner | Pile | Tas | [10–12](https://access.nullsignal.games/Gateway/french/French/SystemGatewayFrench-A4%20Printable%20Sheets%201x.pdf#page=10) | [2–3](https://access.nullsignal.games/Elevation/PNP_French/Elevation_PNP_1x-A4_french.pdf#page=2) | — |
+| Italiano | QG | R&S | Archivi | Grip | Stack | Heap | [1](https://nullsignal.games/wp-content/uploads/2021/04/system-gateway-final-pnp-a4-BUNDLE-ITALIAN.pdf#page=1) / [12](https://nullsignal.games/wp-content/uploads/2021/04/system-gateway-final-pnp-a4-BUNDLE-ITALIAN.pdf#page=12) | — | — |
+| 日本語 | HQ | R&D | アーカイブ | グリップ | スタック | ヒープ | [1](https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-JAPANESE.pdf#page=1) / [12](https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-JAPANESE.pdf#page=12) | — | — |
+| 한국어 | HQ | R&D | 기록보관소 | 그립 | 스택 | 힙 | [1](https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-KOREAN.pdf#page=1) / [12](https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-KOREAN.pdf#page=12) | — | — |
+| Polski | KG | DBR | Archiwum | Garść | Stos | Sterta | [1](https://nullsignal.games/wp-content/uploads/2021/07/system-gateway-final-pnp-a4-BUNDLE-POLISH.pdf#page=1) / [12](https://nullsignal.games/wp-content/uploads/2021/07/system-gateway-final-pnp-a4-BUNDLE-POLISH.pdf#page=12) | — | — |
+| Português | QG | P&D | Arquivos | Mão | Pilha | Lixeira | [3–4](https://access.nullsignal.games/Gateway/portuguese/Portuguese%20new/NSG-PnP-A4x1_SystemGateway_RE_portuguese_new.pdf#page=3) | [2–3](https://access.nullsignal.games/Sets/PnPs/Elevation/Portuguese/Elevation_PNP_1x-A4_portuguese.pdf#page=2) | — |
+| Русский | HQ | R&D | Архивы | Рука Бегущего | Стек | Сброс Бегущего | [10–12](https://access.nullsignal.games/Gateway/russian/Russian/SystemGatewayRussian-A4%20Printable%20Sheets%201x.pdf#page=10) | — | — |
+| 简体中文 | 总部 | 研发中心 | 档案库 | 操控器 | 存储栈 | 堆阵 | [1](https://nullsignal.games/wp-content/uploads/2021/04/system-gateway-final-pnp-a4-BUNDLE-SIMPLIFIED-CHINESE.pdf#page=1) / [12](https://nullsignal.games/wp-content/uploads/2021/04/system-gateway-final-pnp-a4-BUNDLE-SIMPLIFIED-CHINESE.pdf#page=12) | [2–3](https://access.nullsignal.games/Elevation/SimpChinese/Core-Elevation-ZHS-PNP-A4-x1.pdf#page=2) | [2](https://access.nullsignal.games/Sets/PnPs/Vantage%20Point/Chinese-Simplified/Vantage-Point-ZHS-A4-PNP-x1.pdf#page=2) |
+| 繁體中文 | 總部 | 研發中心 | 檔案庫 | 操作器 | 儲存棧 | 堆陣 | [10–12](https://access.nullsignal.games/Gateway/traditionalchinese/TraditionalChinese/SystemGatewayTraditionalChinese-A4%20Printable%20Sheets%201x.pdf#page=10) | [2–3](https://access.nullsignal.games/Elevation/TradChinese/Core-Elevation-ZHT-PNP-A4-x1.pdf#page=2) | [2](https://access.nullsignal.games/Sets/PnPs/Vantage%20Point/Chinese-Traditional/Vantage-Point-ZHT-A4-PNP-x1.pdf#page=2) |
+
+### Applying the printed terms
+
+Look up the printing codes in the [source index](data/translatedArtSources.json). Some terms have several translations within one set.
+
+- **Catalan** distinguishes *Passa el gel* from *Supera* for bypass. *Obrir bretxa* and *accedir* are separate steps (30013, 34093). *Furtar* a plan is distinct from drawing a card. See 34091 and 34094 for the Runner zones.
+- **German** uses *Archiv* in the body and *Archivs* in the genitive. Separate loading ice (*laden*), charging (*auffüllen*, 33021) and loading counters (*aufladen*, 36049). Use *Verdoppeln* for the subtype on 36053, *Substanzschaden* for core damage (35041) and *Belastung* for Liability (36062).
+- **Spanish** follows Elevation for *plan* and *habilidad con coste*. Check 30003, 35004, 35006 and 35009 for the Runner zones. Charge and Load share a label in both Spanish and Catalan. Searching the guide returns both definitions.
+- **French** uses *fracturer* for the breach and *accéder* for the individual cards under the *Infiltrer* heading (30013). Use *neutraliser* (30006), *mauvaise presse* (33123) and *dégât sévère* (35041). Keep *activer*, *charger* and *recharger* distinct. The operation subtype *Urgence* differs from the Heist deadline (*Verrouillage*). Older prints such as 34117 use *Illicite* for Liability.
+- **Italian** preserves the printed ice subtypes. *Materializzare* and *smaterializzare* refer to rez and derez. Use *ottieni* for gaining credits and *epurare* for purging virus counters. Check 30011, 33052, 33067, 33098 and 33108.
+- **Japanese** distinguishes 開示 (expose) and 公開 (reveal), and uses 計画ポイント, 非レゾ and 消費型能力 (paid ability). ダブル refers to a named subtype.
+- **Korean** distinguishes 발동 for playing a card from 재생 for replaying a recording. 본부 and 연구개발부 are searchable expansions of HQ and R&D. Use 지불 능력 for paid ability. Distinguish 깨기 from 파괴자 and retain 대면, 침투, 파수 and the subtype 더블.
+- **Polish** uses *Interakcja z lodem* for the encounter. Preserve case endings and the counted forms of *znacznik namiaru*, *znacznik reakcji* and stealth credits. Check 30013, 33018, 33057 and 33127.
+- **Brazilian Portuguese** uses *desconectar* for jacking out and *expurgar* for purging virus counters. Removing one counter is a different instruction. See 35004, 35009 and the [Runner](https://nullsignal.games/pt-br/jogadores/aprenda-a-jogar/aprenda-a-jogar-runner/) and [Corp](https://nullsignal.games/pt-br/jogadores/aprenda-a-jogar/aprenda-a-jogar-corp/) guides where earlier prints such as 33067 differ.
+- **Russian** uses Бегущий, роль and развернуть. Preserve case endings and distinguish *забег* (run), *взлом сервера* (breach) and *сломать подпрограмму* (break a subroutine). Check 30006, 30011, 30015, 30039 and 30058.
+- **Simplified and Traditional Chinese** use different terms for identity (特性 / 身分), approach (接驳 / 接近), operation (事务 / 指令), net damage (网域伤害 / 網路傷害), paid ability window (付费能力窗口 / 付費能力時機點) and bad publicity fund (负面声誉基金 / 負面聲譽資金). Compare the [NSG beginner guide](https://nullsignal.games/zh-hans/新手指南/) and [run guide](https://nullsignal.games/zh-hans/新手指南/新手指南：潜袭篇/) with the card faces. Check Traditional printings independently. Follow Elevation for the grip.
+
+Aniccam ruling 581 calls the destination of Networking “HQ” in the English answer. Networking returns to the Runner’s grip. The [displayed ruling](build.mjs) marks the correction as `[the grip]`. The source record and game behavior are unchanged.
+
+## Glossary links in translated rules
+
+In Learn to play, Story and the Field Guide, name the card type on first use. The Corp advances and scores **agendas**. The Runner steals them. **Ice** protects a server. The Corp can **rez** ice as the Runner approaches. Icebreakers break **subroutines**. Keep flavorful language in dialogue and preserve printed names in each language, including *projet* in French and *Projekt* in Polish.
+
+Use [LessonText](ui/table/LessonText.tsx) for an English instruction. For [coaching](story/coach.ts) that names a card or server, keep a message with those references until display. Give `LessonContent` the English source and localized text or pass `language.parts(message)` to preserve visible board references. Use passive keyword links inside a button to keep the action available on a tap. A mouse hover or a touch hold shows the definition.
+
+The card reader and Field Guide search share [printed spellings and inflections](ui/i18n/glossaryForms.ts). Add the forms used on cards under the English glossary label. Use complete words or phrases, including case endings. Chinese and Japanese keywords can be followed immediately by a quantity. A number can also precede a keyword without a space in Chinese, Japanese and Korean. In translated rules, the English paragraph determines which meanings are eligible. For example, French *fin du piratage* can describe when something happens or tell the Runner to end the run.
+
+The language audit in `npm run check` looks for missing translations of the Root glossary link on card faces. To review all glossary terms, run the following from `game/`.
+
+```sh
+node --experimental-strip-types tests/checkLanguages.ts --glossary
+```
+
+For each language and term, the report counts paragraphs on card faces where the English matcher found the term and the translated matcher missed it. Heist systems display separate outcome text and are excluded. Review gaps in context. A translation can express “hosted” as “on this card” or use a word for “hand” that applies to either player. Avoid giving ordinary words a more specific definition than the text supports.
 
 ## Chinese card text and printings
 
-F2PDrafer shared the *Translation Glossary for Matecat*, the [Simplified Chinese card catalog](https://gitee.com/chengjianlong1/ringsdb-zh/raw/master/data/nrdb-zh-cards.json) and the [Sneakdoor Beta card images](https://printing.sneakdoorbeta.net/zhCN/xlarge/34005.webp). The December 9, 2026 catalog covers all 613 stock cards. The workbook supplies zh-CN terms on the Everything and Subtypes sheets. Its zh-TW columns are empty.
+F2PDrafer shared the *Translation Glossary for Matecat*, the [Simplified Chinese card catalog](https://gitee.com/chengjianlong1/ringsdb-zh/raw/master/data/nrdb-zh-cards.json) and the [Sneakdoor Beta card images](https://printing.sneakdoorbeta.net/zhCN/xlarge/34005.webp). The December 9, 2026 snapshot covers the 613 stock cards used for this print run. The workbook supplies zh-CN terms on the Everything and Subtypes sheets. Its zh-TW columns are empty.
 
 For future updates, match the catalog by printing code and check the English rules, including the reverse of each identity. Split the Chinese text at the same ability and choice boundaries as the English text. Keep numbers, icons and named card references intact. The packs use individual English rules lines as keys, so a shared line also updates choices and subroutine labels. Check optional payments, mandatory effects, faceup cards and host cards against the current rules. For example, paying for Vasilisa is optional. Once paid, placing the advancement counter is required.
 
@@ -17,7 +107,7 @@ Both online resources can change. SHA-256 digests of the reviewed text inputs ar
 | Input | SHA-256 |
 | --- | --- |
 | Matecat glossary | `c33881880ea76126d534fd21a0bc641c4800e1c0d65a7a4e0525e3ca2f041423` |
-| nrdb-zh-cards.json | `473596cd920193978c8ec2d3aa8bcc9a3aa97be3ec97682c3b6cca43a5342e44` |
+| nrdb-zh-cards.json · December 9, 2026 | `473596cd920193978c8ec2d3aa8bcc9a3aa97be3ec97682c3b6cca43a5342e44` |
 
 ### Local corrections on Chinese card faces
 
@@ -37,7 +127,7 @@ To revise a panel, update the language pack and the PNG’s UTF-8 `Rules` field,
 
 ### Traditional Chinese rules panels
 
-The Traditional deck uses the publisher's illustrations, titles, type lines, stats, flavor text and credits. Of 620 faces, 607 use [reviewed rules rectangles](data/traditionalPanels.json), including all seven alternate identity faces. Three use the corrections above and seven keep the original rules. The remaining three use [historical templates with updated rules](data/earlierRules.json) in both Chinese scripts.
+The Traditional stock print run uses the publisher's illustrations, titles, type lines, stats, flavor text and credits. The [reviewed rules rectangles](data/traditionalPanels.json) include seven alternate identity faces and three [historical templates](data/earlierRules.json). Three other faces use the corrections above. Seven keep the original rules.
 
 After changing Traditional rules, prepare the cache and staging directory as described in [Updating the static files](CARD_AUDIT.md#updating-the-static-files). From `game/`, run `python3 -B data/nativeChinese.py --cache "$CACHE" --out "$PROOFS" --locale zh-Hant`. The [inspector export](data/printRules.tsx) resolves card names and draws the game's icons. The [printer](data/traditionalPrint.py) uses the pinned Noto Sans CJK TC Medium font, clears the old lettering, fits the translated paragraphs and leaves space for the frame and badges. It scales the rectangles to the 750 × 1050 face. Coordinates are left, top, right and bottom in 450 × 630 units. Right and bottom are exclusive.
 
@@ -63,152 +153,16 @@ Five other printings have [saved rules panels](data/printCorrections/) that matc
 | Letheia Nisei · 26046 | German | If the Corp trashes the upgrade, the Runner moves to the outermost position and may jack out. |
 | Keiko · 26070 | German | Credits must be spent from an installed companion. |
 
-## Reference cards and game text · December 9, 2026
-
-The first review used playable card faces. The [card extractor](data/nativeSheets.py) skips the reference inserts. This follow-up checked the inserts in the four PDFs from the [December 2025 translation update](https://nullsignal.games/blog/december-2025-translation-update/) and the other available print-and-play editions below. The page links use PDF page numbers. A dash means no local insert for that set was reviewed.
-
-Gateway covers basic actions, runs and access. Elevation adds timing, damage, counters and hand size. Vantage Point explains the bad publicity fund. The Field Guide now recognizes *maximum hand size* and *bad publicity fund* in English and translation. Where a local insert was unavailable, the wording follows other local card text, rulings or an editorial translation of the English rules.
-
-The scan compared 141,280 existing translated entries against their English keys at `a2e8e11b`. This includes the 69 historical release strings per language, which were left intact. Each key counts once per language, including interface text that overrides the download. The changed counts include the two rewritten definitions and exclude new keys. They include changes to 38 of the translated guide headings. A separate comparison found 971 changed rules texts among the 676 rendered card faces per language. Card titles and printed images are unchanged.
-
-| Language | HQ | R&D | Archives | Changed entries | Gateway | Elevation | Vantage Point |
-| --- | --- | --- | --- | ---: | --- | --- | --- |
-| English | HQ | R&D | Archives | — | [10–12](https://access.nullsignal.games/Gateway/English/English/SystemGatewayEnglish-A4%20Printable%20Sheets%201x.pdf#page=10) | [2–3](https://access.nullsignal.games/Sets/PnPs/Elevation/English/Elevation-1x-A4-print-and-play_ENG.pdf#page=2) | [2](https://access.nullsignal.games/Sets/PnPs/Vantage%20Point/English/Vantage-Point-English-A4-PNP-x1.pdf#page=2) |
-| Català | SC | R+D | Arxius | 549 | [10–12](https://access.nullsignal.games/Gateway/catalan/Catalan/SystemGatewayCatalan-A4%20Printable%20Sheets%201x.pdf#page=10) | — | — |
-| Deutsch | HQ | F&E | Archiv | 297 | [10–12](https://access.nullsignal.games/Gateway/german/German/SystemGatewayGerman-A4%20Printable%20Sheets%201x.pdf#page=10) | [2–3](https://access.nullsignal.games/Sets/PnPs/Elevation/German/Elevation_PNP_1x-A4_german.pdf#page=2) | [2](https://access.nullsignal.games/Sets/PnPs/Vantage%20Point/German/NSG-PnP-A4x1_VantagePoint_german.pdf#page=2) |
-| Español | SC | I+D | Archivos | 829 | [1](https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-SPANISH.pdf#page=1) / [12](https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-SPANISH.pdf#page=12) | [2–3](https://access.nullsignal.games/Sets/PnPs/Elevation/Spanish/Core-Elevation-PnP-A4-x1-Spanish-v101.pdf#page=2) | — |
-| Français | QG | R&D | Archives | 225 | [10–12](https://access.nullsignal.games/Gateway/french/French/SystemGatewayFrench-A4%20Printable%20Sheets%201x.pdf#page=10) | [2–3](https://access.nullsignal.games/Elevation/PNP_French/Elevation_PNP_1x-A4_french.pdf#page=2) | — |
-| Italiano | QG | R&S | Archivi | 847 | [1](https://nullsignal.games/wp-content/uploads/2021/04/system-gateway-final-pnp-a4-BUNDLE-ITALIAN.pdf#page=1) / [12](https://nullsignal.games/wp-content/uploads/2021/04/system-gateway-final-pnp-a4-BUNDLE-ITALIAN.pdf#page=12) | — | — |
-| 日本語 | HQ | R&D | アーカイブ | 86 | [1](https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-JAPANESE.pdf#page=1) / [12](https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-JAPANESE.pdf#page=12) | — | — |
-| 한국어 | HQ | R&D | 기록보관소 | 480 | [1](https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-KOREAN.pdf#page=1) / [12](https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-KOREAN.pdf#page=12) | — | — |
-| Polski | KG | DBR | Archiwum | 459 | [1](https://nullsignal.games/wp-content/uploads/2021/07/system-gateway-final-pnp-a4-BUNDLE-POLISH.pdf#page=1) / [12](https://nullsignal.games/wp-content/uploads/2021/07/system-gateway-final-pnp-a4-BUNDLE-POLISH.pdf#page=12) | — | — |
-| Português | QG | P&D | Arquivos | 288 | [3–4](https://access.nullsignal.games/Gateway/portuguese/Portuguese%20new/NSG-PnP-A4x1_SystemGateway_RE_portuguese_new.pdf#page=3) | [2–3](https://access.nullsignal.games/Sets/PnPs/Elevation/Portuguese/Elevation_PNP_1x-A4_portuguese.pdf#page=2) | — |
-| Русский | HQ | R&D | Архивы | 226 | [10–12](https://access.nullsignal.games/Gateway/russian/Russian/SystemGatewayRussian-A4%20Printable%20Sheets%201x.pdf#page=10) | — | — |
-| 简体中文 | 总部 | 研发中心 | 档案库 | 355 | [1](https://nullsignal.games/wp-content/uploads/2021/04/system-gateway-final-pnp-a4-BUNDLE-SIMPLIFIED-CHINESE.pdf#page=1) / [12](https://nullsignal.games/wp-content/uploads/2021/04/system-gateway-final-pnp-a4-BUNDLE-SIMPLIFIED-CHINESE.pdf#page=12) | [2–3](https://access.nullsignal.games/Elevation/SimpChinese/Core-Elevation-ZHS-PNP-A4-x1.pdf#page=2) | [2](https://access.nullsignal.games/Sets/PnPs/Vantage%20Point/Chinese-Simplified/Vantage-Point-ZHS-A4-PNP-x1.pdf#page=2) |
-| 繁體中文 | 總部 | 研發中心 | 檔案庫 | 371 | [10–12](https://access.nullsignal.games/Gateway/traditionalchinese/TraditionalChinese/SystemGatewayTraditionalChinese-A4%20Printable%20Sheets%201x.pdf#page=10) | [2–3](https://access.nullsignal.games/Elevation/TradChinese/Core-Elevation-ZHT-PNP-A4-x1.pdf#page=2) | [2](https://access.nullsignal.games/Sets/PnPs/Vantage%20Point/Chinese-Traditional/Vantage-Point-ZHT-A4-PNP-x1.pdf#page=2) |
-| **Total** | | | | **5,012** | **13 PDFs** | **7 PDFs** | **4 PDFs** |
-
-### Applying the printed terms
-
-Use the six [board labels](ui/i18n/table.ts) for named zones, including in lessons, logs, puzzle hints and rulings. Keep hand, deck and discard pile for explanations and instructions that apply to either player. Heist Headquarters is a location in the story. Core damage reduces maximum hand size. Discarding to that limit and trashing a card are different actions.
-
-- **Catalan and Spanish** distinguish passing ice, breaching a server and accessing a card. Spanish uses *plan* and *habilidad con coste* from Elevation where Gateway varies. Catalan keeps *Passa el gel* separate from *Supera* for bypass.
-- **German and French** use the instructions on the run cards to resolve ambiguous headings. German uses *Archiv* in the body and *Archivs* in the genitive. French uses *fracturer* for the breach and *accéder* for the individual cards under the *Infiltrer* heading.
-- **Italian and Brazilian Portuguese** use *epurare* and *expurgar* for purging virus counters. Removing one counter is a different instruction. Italian uses *ottieni* for gaining credits. Portuguese uses *desconectar* for jacking out, following Gateway and Karunā.
-- **Japanese and Korean** use 消費型能力 and 지불 능력 for paid abilities. Korean distinguishes 발동 for playing a card from 재생 for replaying a recording. 본부 and 연구개발부 are searchable expansions of HQ and R&D. The board keeps the abbreviations.
-- **Polish and Russian** retain case endings in prose. Polish uses *garść* for the grip and *Interakcja z lodem* for the encounter. Russian distinguishes *забег* (run), *взлом сервера* (breach) and *сломать подпрограмму* (break a subroutine).
-- **Simplified and Traditional Chinese** use different terms for the grip (操控器 / 操作器), paid ability window (付费能力窗口 / 付費能力時機點) and bad publicity fund (负面声誉基金 / 負面聲譽資金). Traditional Chinese follows Elevation for the grip.
-
-Aniccam ruling 581 calls the destination of Networking “HQ” in the English answer. Networking returns to the Runner’s grip. The [displayed ruling](build.mjs) marks the correction as `[the grip]`. The source record and game behavior are unchanged.
-
-The [language check](tests/checkLanguages.ts) requires the local name or an accepted inflection for explicit central server references and common phrases naming Runner zones. It checks interface and pack entries and assembled card text. It checks presence, so it cannot detect every swapped role or repeated mention inside a sentence. The broader review also checked terms in context, including uses of *stack* as a verb. See the [browser checks](CHECKS.md#responsive-ui-checks) for coverage.
-
-## Glossary links in translated rules
-
-In Learn to play, Story and the Field Guide, name the card type on first use. The Corp advances and scores **agendas**. The Runner steals them. **Ice** protects a server. The Corp can **rez** ice as the Runner approaches. Icebreakers break **subroutines**. Keep flavorful language in dialogue and preserve printed names in each language, including *projet* in French and *Projekt* in Polish.
-
-Use [LessonText](ui/table/LessonText.tsx) for an English instruction. For [coaching](story/coach.ts) that names a card or server, keep a message with card and server references until display. Give LessonContent the English source and its localized text so it can match inflections and find visible board references. Use passive keyword links inside a button to keep the action available on a tap. A mouse hover or a touch hold shows the definition.
-
-The card reader and Field Guide search share [printed spellings and inflections](ui/i18n/glossaryForms.ts). Add the forms used on cards under the English glossary label. Use complete words or phrases, including case endings. Chinese and Japanese keywords can be followed immediately by a quantity. A number can also precede a keyword without a space in Chinese, Japanese and Korean. In translated rules, the English paragraph determines which meanings are eligible. For example, French *fin du piratage* can describe when something happens or tell the Runner to end the run.
-
-`npm run check` checks that every printed paragraph with an English Root link retains it in translation. To review all glossary terms, run the following from `game/`.
-
-```sh
-node --experimental-strip-types tests/checkLanguages.ts --glossary
-```
-
-For each language and term, the report counts paragraphs on card faces where the English matcher found the term and the translated matcher missed it. Heist systems display separate outcome text and are excluded. Review gaps in context. A translation can express “hosted” as “on this card” or use a word for “hand” that applies to either player. Avoid giving ordinary words a more specific definition than the text supports.
-
-## Earlier card and glossary review
-
-This review covered English and all 12 translations. It used the 120 Field Guide concepts, 75 card subtypes, 10 card types, 7 factions and both roles to look for inconsistent names across the board, commands, card details, explanations, lessons, puzzles, rulings and logs. We compared the English labels to the [Comprehensive Rules 26.03](../library/rules/comprehensive-rules-v26.03.txt) and the [669 playable cards](data/cards.json). “Hand limit” and “Pass ice” are teaching labels. “Priority event”, “Double subtype” and “Triple subtype” distinguish a card subtype from an ordinary word.
-
-[Null Signal Games describes its translation process](https://nullsignal.games/blog/translating-elevation/). We found several public glossaries and guides but could not verify a public copy of the publisher's multilingual glossary. The following order helps resolve differences.
-
-1. Establish the mechanic from the [current rules](https://rules.nullsignal.games/) and [changes from Android: Netrunner](https://nullsignal.games/players/major-changes/). Check the card's current English text, including errata.
-2. Check local terminology in recent NSG printings and player guides. The [print index](data/translatedArtSources.json) records source URLs, checksums and card codes by PDF page. The [card metadata](https://github.com/Null-Signal-Games/netrunner-cards-json/tree/dd06164a17d19fd798a00c4d6f18d49074f30e61/v2/translations) helps with factions and subtypes. Translated titles alone don't establish a translation of the rules text.
-3. Consult legacy and community references for gaps. Examples include the [German rulebook](https://www.spiele4us.de/wp-content/uploads/2022/10/android-netrunner-kartenspiel-lcg-starterbox-n006801170.pdf#page=31), [French glossary listing](https://boardgamegeek.com/filepage/83368/anr-glossary-french-translation), [Polish rulebook](https://gramywplanszowki.pl/storage/games/671/files/android-netrunner-lcg-instrukcja.pdf#page=31), [Japanese rules reference](https://www.arclight.co.jp/ag/errata/ADN49%20web%20Rules%20Reference%20JPN.pdf) and [Korean community glossary](https://github.com/castigar/netrunner-glossary/blob/main/data/rule_terms_gold.json). Editions differ. Keep game wording where there's no clear local equivalent.
-
-### Earlier coverage by language
-
-The counts compare existing English keys at `c5a680e9` with the corrected wording at `a6d00605`. Each locale counts a key once, with the bundled UI row taking precedence over the JSON pack. The totals also include the 55 lesson keys per language added in `6ac3e119`, of which 247 translations changed. Release notes and keys introduced by this audit are excluded. “Guide” compares 120 displayed labels across the two versions, including the renamed Lockdown operation. “Prints” counts available localized faces, including alternate printings. English supplies the source keys.
-
-| Language | Existing keys | Changed | Guide | Prints | Runner deck | Runner discards |
-| --- | ---: | ---: | ---: | ---: | --- | --- |
-| Català | 11,674 | 3,545 | 29 | 467 | Muntó | Pila |
-| Deutsch | 11,669 | 2,457 | 30 | 620 | Stapel | Ablage |
-| Español | 11,686 | 2,598 | 18 | 289 | Montón | Pila |
-| Français | 11,674 | 1,377 | 15 | 486 | Pile | Tas |
-| Italiano | 11,676 | 3,554 | 29 | 337 | Stack | Heap |
-| 日本語 | 11,708 | 1,373 | 28 | 274 | スタック | ヒープ |
-| 한국어 | 11,726 | 1,775 | 13 | 209 | 스택 | 힙 |
-| Polski | 11,693 | 4,258 | 25 | 337 | Stos | Sterta |
-| Português | 11,691 | 3,959 | 25 | 289 | Pilha | Lixeira |
-| Русский | 11,717 | 3,972 | 25 | 77 | Стек | Сброс Бегущего |
-| 简体中文 | 11,727 | 1,573 | 29 | 490 | 存储栈 | 堆阵 |
-| 繁體中文 | 11,727 | 2,007 | 32 | 620 | 儲存棧 | 堆陣 |
-| **Total** | 140,368 | 32,448 | 298 | 4,495 | | |
-
-### Earlier decisions by language
-
-Printing codes below can be looked up in the print index. Some terms have several translations within a single set.
-
-- **Catalan** uses Muntó for the Runner deck and Pila for discards (34091, 34094). Obrir bretxa and accedir are separate steps (30013, 34093). Furtar a plan is distinct from drawing a card.
-- **German** separates loading ice (laden), charging (auffüllen, 33021) and loading counters (aufladen, 36049). The subtype on 36053 reads Verdoppeln. The labels for core damage (35041) and the Liability subtype (36062) use Substanzschaden and Belastung.
-- **Spanish** uses Montón and Pila (35004, 35006, 35009) and Empuñadura for the hand (30003). The distinction matters when a card retrieves a program from discards. Charge and Load share a label in both Spanish and Catalan. Searching the guide returns both definitions.
-- **French** uses QG and fracturer (30013), neutraliser (30006), mauvaise presse (33123) and dégât sévère (35041). Activer, charger and recharger have different meanings. The operation subtype Urgence is distinct from the Heist deadline (Verrouillage). Older French prints such as 34117 use Illicite for cards now classed as Liability.
-- **Italian** preserves Grip, Stack, Heap and the printed ice subtypes. Materializzare and smaterializzare refer to rez and derez. Check 30011, 33052, 33067, 33098 and 33108.
-- **Japanese** distinguishes 開示 (expose) and 公開 (reveal), and uses 計画ポイント, 非レゾ and 消費型能力. ダブル refers to a named subtype. See the Japanese rules reference above.
-- **Korean** distinguishes 깨기 from 파괴자 and uses 대면, 침투 and 파수. 더블 refers to a named subtype. The available prints end with System Gateway.
-- **Polish** uses KG, DBR, Archiwum and distinct names for the three Runner zones. The counted forms of znacznik namiaru, znacznik reakcji and stealth credits follow the same terminology as the card text. Check 30013, 33018, 33057 and 33127.
-- **Brazilian Portuguese** uses Pilha and Lixeira. See 35004, 35009 and the [Runner](https://nullsignal.games/pt-br/jogadores/aprenda-a-jogar/aprenda-a-jogar-runner/) and [Corp](https://nullsignal.games/pt-br/jogadores/aprenda-a-jogar/aprenda-a-jogar-corp/) guides. The game follows these even where an earlier print such as 33067 differs.
-- **Russian** uses Бегущий, роль and развернуть. Check 30006, 30011, 30015, 30039 and 30058. Only System Gateway printings were available.
-- **Simplified Chinese** uses 特性, 接驳, 事务, 操控器 and 网域伤害. Compare the [NSG beginner guide](https://nullsignal.games/zh-hans/新手指南/) and [run guide](https://nullsignal.games/zh-hans/新手指南/新手指南：潜袭篇/) with the card faces.
-- **Traditional Chinese** uses 身分, 接近, 指令, 操作器 and 網路傷害. Check the Traditional Chinese printings independently when adding terms. Converting characters from Simplified Chinese misses these differences.
-
-## Limits and maintenance
-
-The catalog scan used recurring wording, optical character recognition and targeted visual checks of prints. Coverage varies by set and language. This was a terminology review. No native speaker or publisher reviewed every sentence, and some inflections or paraphrases may still need correction. Card images, historical release entries and recorded moves were left intact.
-
-When changing a term, check the label and its definition, the lowercase subtype, plural forms and uses in longer sentences. Check for overloaded words such as priority, AI and lockdown before replacing them. Keep placeholders, numbers, symbols, named cards and action targets intact. Run `npm run check` and the search, language, Field Guide and pile tests. See [responsive checks](CHECKS.md#responsive-ui-checks) for browser coverage.
-
 ## Historical printing archive
 
-The 2012 and later printings use the supplied NetrunnerDB translation archive
-and the [Chinese community card catalog](https://gitee.com/chengjianlong1/ringsdb-zh/raw/master/data/nrdb-zh-cards.json).
-For the historical catalog that file includes both FFG and NSG titles.
-The December 14, 2026 snapshot supplies 1,413 historical names and 1,411 rules
-texts. The 28 missing designs are exclusive to the Terminal Directive campaign. Traditional Chinese starts
-from ICU script conversion with terminology changes. Prior Chinese names remain
-searchable where available.
+[historicalTranslations.py](data/historicalTranslations.py) reads the [bundled translation archive](../library/raw/netrunner-cards-json-dd06164a.tar.gz) and the **December 14, 2026** snapshot of the [Chinese community catalog](https://gitee.com/chengjianlong1/ringsdb-zh/raw/master/data/nrdb-zh-cards.json). The script checks a different digest from the December 9 stock source above. It preserves earlier Chinese aliases where available and applies terminology changes after ICU script conversion for Traditional Chinese.
 
-Run `python3 data/historicalTranslations.py /path/to/nrdb-zh-cards.json` with
-ICU uconv on PATH. The script verifies the snapshot digest and only regenerates
-the print/ keys. Put revisions in local/<code>/title or local/<code>/text.
-The inspector and generated SVG read the same fields. Historical English faces use the
-current English wording. Generated faces crop the supplied illustration and omit
-flavor text. Catalog-only cards may fall back to English.
+With ICU `uconv` on PATH, run `python3 -B data/historicalTranslations.py /path/to/nrdb-zh-cards.json` from `game/`. The script replaces `print/` keys. Put hand edits in `local/<code>/title` or `local/<code>/text` so they survive a refresh. The inspector and generated SVG read the same fields. Generated faces use the supplied illustration and omit flavor text. Catalog-only cards may fall back to English.
 
-English card titles, subtypes, stats and rules come from the bundled printings.
-We compared the 2,460 supplied entries with NetrunnerDB's current card data on
-2026-12-19. See [NSG's rules and errata](https://nullsignal.games/rules/comp-rules/).
-Card rulings reviewed for the inspector use the version and verification flags
-in data/rulingUpdates.json where newer than the bundled ruling. Older localized
-printings can predate errata. Completeness of the title and text fields alone
-does not establish that every localized instruction reflects a later ruling.
+Check the English face and any [errata](https://nullsignal.games/rules/comp-rules/) before reusing an older translation. The verification flags in [rulingUpdates.json](data/rulingUpdates.json) apply to the source ruling.
 
 ## Reboot faces
 
-Reboot uses the same locale packs and generated prints as historical cards.
-[The locale loader](data/rebootTranslations.ts) uses a variant’s original
-localized title with a ` (Reboot)` suffix. It reuses the original rules
-translation only when the English rules on that face match exactly.
+Reboot uses the same locale packs and generated prints as historical cards. [The locale loader](data/rebootTranslations.ts) stores a variant’s original localized title with a ` (Reboot)` suffix. The format determines the displayed title. Reuse the original rules translation only when the English rules on that face match exactly.
 
-Keep new design titles and rules and any revised rules in
-[the Reboot locale files](data/rebootTranslations/). Keys are design IDs.
-A reverse that can appear as its own card uses that card’s ID. Otherwise
-append the face number, as in `reboot_jinteki_biotech_life_imagined/3`.
-The loader rejects missing and unused rows. When updating an ability, review
-the text in every locale even if the revision leaves the cost and symbols
-unchanged. The language checks compare symbols, card titles and zone terms.
-The new translations have not had a native-speaker or publisher review.
+Keep new design titles and rules and any revised rules in [the Reboot locale files](data/rebootTranslations/). Keys are design IDs. A reverse matching a standalone card’s English title and text uses that card’s ID. Otherwise append the face number, as in `reboot_jinteki_biotech_life_imagined/3`. The loader rejects missing and unused rows. Review a revised ability in every locale even when the cost and symbols stay the same.

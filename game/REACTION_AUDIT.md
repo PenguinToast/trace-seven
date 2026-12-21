@@ -1,6 +1,6 @@
 # Following triggers and prevention
 
-November 29, 2026 · [Check results](CHECKS.md)
+November 29, 2026 · [Check results](CHECKS-archive.md#chained-abilities-prevention-and-nine-lessons--november-29-2026)
 
 We set up card combinations in the engine and took actions at two animated Chromium tables, one per seat. These walkthroughs cover selected interactions. Random games, outcome tests and the full [card audit](CARD_AUDIT.md) cover different ground.
 
@@ -42,7 +42,7 @@ Under [NSG Comprehensive Rules 9.9.4–5](https://rules.nullsignal.games/), prev
 
 ## Repeat the walkthroughs
 
-From this directory, build the game and use the Chromium setup in [the card audit](CARD_AUDIT.md). These scripts need no account or database.
+From this directory, build the game and use the [Chromium setup](CARD_AUDIT.md#reproduce-the-checks). These scripts need no account or database.
 
 ```sh
 npm run build

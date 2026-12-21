@@ -1,6 +1,8 @@
 # Optional choices in Hard self-play
 
-December 7, 2026 · [Policy](AI.md) · [Matched results and reproduction](CHECKS.md#optional-choices--december-7-2026)
+December 7, 2026 · [Matched results and reproduction](CHECKS-archive.md#optional-choices--december-7-2026)
+
+These comparisons describe the policies and fixed deals tested on December 7. For current behavior and evaluation commands, see [AI.md](AI.md).
 
 ## Repeated encounters during a breach
 
@@ -10,7 +12,7 @@ The [install prompt](engine/install.ts) now uses the same access-limit signal as
 
 ## Central defense and Moon Pool
 
-[Matched results](CHECKS.md#central-defense-and-moon-pool--december-7-2026) · [Scoring policy](ai/corp/tempo.ts) · [Recycling choices](ai/corp/recyclePlan.ts)
+[Matched results](CHECKS-archive.md#central-defense-and-moon-pool--december-7-2026) · [Scoring policy](ai/corp/tempo.ts) · [Recycling choices](ai/corp/recyclePlan.ts)
 
 We replayed the previous draw comparison (`33b9b024` → `c98a3f16`). Of 240 new losses through R&D, 120 were previously wins. Of 201 avoided R&D losses, 121 became wins. The rest changed where a loss ended. Only 34 of those 120 lost wins involved scoring on the last Corp turn. R&D already had ice in 115 and at least two layers in 82. In 25 the last run used Eru Ayase-Pessoa, which reaches R&D through Archives.
 
@@ -23,7 +25,7 @@ Of the 187 games where the first changed filter kept Moon Pool, ten turned wins 
 
 ## R&D filtering, ordering and draws
 
-[Matched results and reproduction](CHECKS.md#rd-decisions--december-7-2026) · [Decision policy](ai/corp/research.ts)
+[Matched results and reproduction](CHECKS-archive.md#rd-decisions--december-7-2026) · [Decision policy](ai/corp/research.ts)
 
 The biggest miss was a card the Corp could already see. On the first 9,918 deals, AU Co. kept two agendas 724 times in 5,933 filters. All 58 agenda discards came from all-agenda menus. The old ranking protected every agenda even when the other choice enabled a score and Archives was covered.
 
@@ -39,7 +41,7 @@ These groups use the first differing recorded R&D or draw decision on a matched 
 
 ## Corp payments after the first audit
 
-[Matched results and reproduction](CHECKS.md#paid-traps-and-extra-tags--december-7-2026)
+[Matched results and reproduction](CHECKS-archive.md#paid-traps-and-extra-tags--december-7-2026)
 
 The most frequent paid prompts hid two different choices. In the original 9,918 games, 603 of 604 threat bonus payments were Oppo Research. The other was Active Policing. The 1,002 asset payments were Byte, Cerebral Overwriter and Behold! Sixteen more offers came from two upgrades.
 

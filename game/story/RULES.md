@@ -66,32 +66,20 @@ When editing a chapter, read the spoken lines alone in play order. A listener sh
 
 ## Testing
 
-The campaign benchmark runs a medium and a hard AI in the player’s seat against each chapter’s default opponent. It makes one attempt per chapter on all 32 routes, advancing even after a loss. Both policies use the same deals. Seeds vary by route, repetition and chapter. Decision counts include confirmation prompts and exclude retries, reading time and interface actions. These are simulations. There has been no human playtime study.
+From `game/`, run `node --experimental-strip-types --test tests/story/*.test.ts` for the [story tests](../tests/story/) and `node --experimental-strip-types story/voiceScript.ts --check` for [voice coverage](VOICES.md). Run `npm run check` for translations and source checks.
 
-The [before](../bench/seven-before.csv) and [after](../bench/seven-after.csv) comparisons each cover 5,120 matches. “Seven” counts a victory by either side with at least seven agenda points. “Player seven” counts those won by the AI in the player’s seat. Across all chapters, seven-point results rose from 764 to 1,311 and player seven-point results rose from 222 to 430. Chapter 8 went from 96 to 441 of 512 and chapter 9 from 191 to 393 of 512. All other finishes in the two full games were flatlines (167) or an exhausted R&D (23).
+Keep [course](course.ts) keys stable. Use the existing [lesson scripts](lessons.ts) for guided moves and [mission setup](setup.ts) for scenario cards. Chapter order and mission IDs in the [campaign](index.ts) are saved with progress. Check a resumed deal as well as a new attempt when changing an opening or objective.
 
-The historical comparison used scripted openings in chapters 1, 2 and 4. To simulate those conditions with the current AI, run `node --experimental-strip-types story/benchmark.ts second-shift-7 8 --guided`. Add `--legacy` to use the old scenarios for chapters 8 and 9.
+Run `node --experimental-strip-types story/benchmark.ts` to compare Medium and Hard in the player’s seat against each chapter’s default opponent. The [benchmark](benchmark.ts) advances after a loss and uses the same deals for both policies on all 32 routes. Decision counts include confirmations and exclude retries, reading and interface actions. They cannot predict human playtime.
 
-From the game directory, run `node --experimental-strip-types story/benchmark.ts` to measure decision counts and wins. Run `npm test` to check story branches, deck rules, local art and card interactions.
+The historical [before](../bench/seven-before.csv) and [after](../bench/seven-after.csv) runs compared 5,120 games each using scripted openings in chapters 1, 2 and 4. After chapters 8 and 9 switched to full games, seven-point finishes across the campaign rose from 764 to 1,311. The player’s seat won 430 of those by points, up from 222. Those figures describe the AI and scenarios at the time of the comparison.
 
 ## Beyond the campaign
 
-The catalog includes 606 NSG designs, plus the seven NSG reprints in the bundled Standard pool. Standard with Vantage Point and No list uses that pool without bans or the two learning identities. System Gateway, Core Sets, Startup and Standard use the local November 2026 legality snapshot. The two starter formats require the published lists exactly.
+The [format guide](../FORMATS.md) covers the two fixed teaching lists, current constructed formats and historical editions. [Card coverage](../CARD_COVERAGE.md) tracks the catalog by product.
 
 ## Rulings and coverage
 
-The card pool contains 220 events, operations, resources and upgrades, including 194 outside System Gateway. The test suite names at least one assertion for each of the 322 NetrunnerDB ruling rows associated with those card types. Numbers after `NRDB` refer to one-based rows in the bundled `library/raw/netrunnerdb-rulings.json` array. A test marked `fixture` may simulate an ability on a historical card outside the pool. The simulator does not make that card playable.
+Use the [card audit](../CARD_AUDIT.md) for current coverage and the [card implementation guide](../engine/cards/README.md) when adding an effect. From `game/`, run `node --experimental-strip-types --test tests/rulings/actionRulings*.test.ts tests/engine/expanded.test.ts` for focused card interactions. For example, the [run rulings](../tests/rulings/actionRulingsRuns.test.ts) exercise redirection, competing breach replacements, off-run encounters and payments from multiple sources.
 
-One ruling row can contain several questions. A passing test is evidence for the specific behavior named in its title. It does not establish that the game handles every clause of a ruling or every pairing of cards.
-
-From the game directory run `node --experimental-strip-types --test tests/rulings/actionRulings*.test.ts tests/engine/expanded.test.ts` to exercise most of these interactions. The full suite also includes related tests for other card types. In particular, [the run rulings](../tests/rulings/actionRulingsRuns.test.ts) cover redirection, competing breach replacements, off-run encounters and payments from multiple sources.
-
-### Remaining risks
-
-- Credit payments are automatic by default. Manual payments let players allocate credits across legal sources and split discounts between installing and rezzing. Automatic choices may leave fewer credits for a subsequent action.
-- Several common multi-card effects apply simultaneously. Some other combinations still resolve in sequence. Trigger order can matter, especially when an ability moves or disables a card before another ability resolves.
-- Cards that grant or suppress abilities, move ice during a nested encounter or resolve subroutines outside an encounter can interact with a third card in ways the tests do not cover. For example, test cases for Nanisivik Grid and ZATO City Grid cover specific subroutines and prevention effects.
-
-### Future cards
-
-Comprehensive Rules 7.3.8 delays a second breach until the current breach ends. No combination requiring that delay was identified in the 613-card pool. Eru and Beatriz replace the original breach, Cataloguer requires a separate action to breach R&D, and Virtuoso breaches HQ after the run ends. The engine would need a way to defer breaches if a future card triggered one during another.
+Numbers after `NRDB` refer to one-based rows in [the bundled rulings](../../library/raw/netrunnerdb-rulings.json). One row may cover several questions. A test establishes the behavior it exercises. Check each relevant choice, including declines and interactions with other cards, when changing a lesson or scenario.

@@ -1,11 +1,15 @@
 # Retired Adaptive difficulty
 
-Skirmish and campaign games offer Easy, Medium and Hard. Saved preferences and ongoing games that used Adaptive now use Medium. This keeps the opponent from seeing the player's decklist. Completed results and recordings retain their original history.
+[Skirmish and campaign opponents](AI.md) use Easy, Medium or Hard. An older Adaptive setting opens on **Medium**. The bot no longer estimates player skill or changes difficulty between turns. Only Hard Skirmish receives the opposing starting decklist.
 
-The bot no longer estimates player skill or adjusts its difficulty between turns. The [previous experiment and evaluations](https://github.com/PenguinToast/trace-seven/blob/11c045eef836ec4e8db4e7fd97fc89ebd10143de/game/ADAPTIVE.md) document the retired behavior.
+## Existing games
 
-## Retirement checks
+- [Loading a resumable solo match](server/model.ts) converts the old level to Medium and drops obsolete skill estimates. The opponent becomes Operator. Expired and completed matches keep their original result.
+- A rematch starts at Medium. Rewinding a completed Adaptive game to a playable position resumes on Medium. [Rewind recovery](server/matchStore.ts) retains the bot’s earlier observations from the old checkpoint.
+- The [protocol](protocol.ts) keeps the old opponent name for recordings and results. Use `levels` and `skillLabels` when offering a choice. The historical fourth entry in `difficulty` is for reading old records.
 
-The [responsive UI checks](CHECKS.md#responsive-ui-checks) passed in 80 Chromium and WebKit configurations, including short landscape phones, all iPhone Duo sizes, both hand preferences, hinges, safe areas and mixed input. They covered the guide, Skirmish and Campaign setup, saved preferences, changing difficulty, Hard's decklist warning, starting a game, opponent details and rematching an old result. Six German setup checks and 20 Japanese crowded-board checks also passed.
+The [server tests](tests/server/botMemory.test.ts) cover decklist visibility, rematches, rewinds and saved observations. [Solo network tests](tests/server/networkSolo.test.ts) exercise an older client’s level selection.
 
-These browser checks used real components with local callbacks and synthetic boards. They did not cover physical devices, assistive technology or an end-to-end network game. The [server tests](tests/server/botMemory.test.ts) separately exercise saved matches, rematches and rewinds.
+## Historical evaluation
+
+See the [retired experiment and results](https://github.com/PenguinToast/trace-seven/blob/11c045eef836ec4e8db4e7fd97fc89ebd10143de/game/ADAPTIVE.md#current-evaluation) for the original skill model and comparisons.

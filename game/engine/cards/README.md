@@ -1,6 +1,18 @@
 # Adding a card
 
-Use the canonical ID, type and set from the [catalog](../../data/cards.json). A card has one definition. Reprints use the canonical entry.
+Start with the [catalog](../../catalog.ts) and [registry](../../registry.ts). A reprint shares the original design ID. A change to the rules or printed values can require a separate design, even when two cards display the same title.
+
+| Change | Where it belongs |
+| --- | --- |
+| Modern design | [Card data](../../data/cards.json) and the appropriate cycle below. |
+| Historical design | [Historical definitions](historical). After changing the registered IDs, run `node --experimental-strip-types data/historicalRules.mjs` from `game/` and review the resulting index. Workshop visibility alone does not establish playability. |
+| Reboot design | [Edition data](../../REBOOT.md#maintaining-the-edition) and [Reboot definitions](reboot). A patch can inherit its base rule when only the stats change. Check any hard-coded amount against the new print. |
+| Heist system | [Physical printings](../../heist/physical.ts) and [system definitions](../../heist/systemLimits.ts). |
+| Printing or wording | [Printing index and offline authoring](../../CARD_AUDIT.md#historical-printings) and [translated card text](../../TERMINOLOGY.md). Preserve design IDs and existing printing codes. |
+
+Use [the match pool](../cardPool.ts) for public naming, subtype choices and possible defenses. A public menu must reveal nothing about the contents of a private deck. Preserve the membership and order of existing pools when adding an edition. [Pool tests](../../tests/engine/cardPool.test.ts) and [recovery checks](../../REPLAY.md#checking-an-update) cover earlier choices.
+
+## Modern cycles
 
 | Cycle | Sets | Cards |
 | --- | --- | ---: |
@@ -14,13 +26,21 @@ Use the canonical ID, type and set from the [catalog](../../data/cards.json). A 
 1. Add the catalog entry, art and ruling records for a new design. Find its cycle and open the file named for its type, such as [Liberation programs](liberation/program.ts).
 2. Add one entry keyed by the card ID. Keep card-specific rules and Smart timing hints together. Reuse [shared effects](shared) when several cards resolve the same way.
 3. For a new set, add its ID to the cycle's `sets` array. For a new cycle, create its type files and `index.ts` and register it once in the [registry](../../registry.ts). Startup rejects duplicate IDs, overlapping sets and misplaced definitions. The build also checks for missing programs.
-4. Test the card in a real interaction. Run `npm run check`, `npm test` and `npm run build` from `game/`. Add ruling references to the cases that actually exercise them.
+4. Test the card in a real interaction. Add ruling references to the cases that exercise them.
+
+## Before merging a card change
+
+Run the [checks](../../CARD_AUDIT.md#reproduce-the-checks) from `game/`. Pick the relevant interactions as well.
+
+- Test the legal move, a blocked or unaffordable state and each distinct outcome, including declining. Assert the cards, counters, payments or winner. A test that only finds a button can still pass when the rule does nothing. Review the [printed instructions and required answers](../../CARD_AUDIT.md#how-to-verify-a-result).
+- For an interruptible effect, reopen the pending choice, spend or decline, and compare with uninterrupted play. For a changed menu, test with a different display order and verify the selected copy. Check for hidden information in both seats, the spectator view and replay.
+- For a new interaction, start with [shared board controls](#shared-board-controls) and [Smart timing](#legal-plays-and-smart-timing). Confirm equivalent results with manual controls. Check [layout and motion](../../ui/table/MOTION.md) and run the [responsive checks](../../CHECKS.md#responsive-ui-checks).
 
 ## Active card abilities
 
 Keep both answers attached to the card asking the question, even when declining is the first or only legal answer. The [action panel](../../ui/table/abilitySources.ts) finds their source together and uses the [shared ability button](../../ui/table/AbilityButton.tsx). Use the standard Yes and No messages for a simple confirmation. If either answer has an unexpected consequence, label both outcomes. Keep passes, completion, targets and payments separate from the card’s effects. Use the structured cost and detail fields for a short price and a visible warning. Keep the full text available through inspection.
 
-The [game entry point](../../engine.ts) loads the packs through [registry.ts](../../registry.ts). Core mechanics read installed definitions and [shared indexes](../ruleIndex.ts). Keep print IDs, printed wording and exceptions in the card modules. Pack assembly installs those indexes once, after the last Heist definition. Resolve a printed reference when it is needed. Never capture the registry in a module-level lookup before assembly. The core must load without importing a pack.
+The [game entry point](../../engine.ts) loads the packs through [registry.ts](../../registry.ts). Core mechanics read installed definitions and [shared indexes](../ruleIndex.ts). Keep print IDs, printed wording and exceptions in the card modules. Pack assembly installs those indexes once, after resolving inherited Reboot abilities. Resolve a printed reference when it is needed. Never capture the registry in a module-level lookup before assembly. The core must load without importing a pack.
 
 A player can move to another server at any decision. Register a choice and its answer together with [`ask`](../effects.ts). The offer builder may read the game and project legal options. It must be safe to call repeatedly. Only the answer may mutate the game. Return a final action with `return yield* action`.
 
@@ -201,6 +221,12 @@ Manual timing offers the full menu. Automatic choices use the same private seman
 
 ## Shared board controls
 
+Expose a legal action and its structured terms once. A board shortcut, action panel and keyboard command should dispatch the same current key. Keep costs, eligibility and warnings in the shared rule. A second UI implementation of a price can disagree after a discount, a late trigger or a change of target.
+
+- **Card names** · Use [`cardLabel`](../../ui/cards/names.ts) with the translated title for visible text and accessible names. Keep `canonicalSpelling` for matching and interchange. [Typed examples](../../tests/ui/cardLabels.types.ts) cover titles in message slots. Never derive a choice, identity or price by parsing translated text.
+- **Encounter controls** · Use [`encounterOnAccess`](shared/ice.ts) for temporary ice. Use `installedOrEncountered` for active encounter stats and breaks, and retain the installation check for rules that specifically require an installed card. In a view use [`runIce`](../../decisionLabels.ts). Ice can be encountered during access or at another server. A search of the attacked server alone can miss it. Check [selective breaks and hidden IDs](../../tests/engine/historicalIce.test.ts) and [puzzle recordings](../../tests/server/puzzleShortcuts.test.ts).
+- **Stable targets** · Reuse [`arrangeEncounter`](../../ui/table/encounterOffers.ts) and [the subroutine picker](../../ui/table/Subroutines.tsx). A signed key can change on every decision. Keep each copy and mode in place when its price or availability changes, and bind it to the latest offer. Keep the original row numbers when some subroutines have already resolved. Test a second tap at the old position, a deliberate tap on a different row and scroll retention on a short screen.
+
 - For a scalable quantity, use numeric modes for public amounts. If an existing choice keeps its value private, supply `amountOffer.value` with just the amount the deciding player can see. Include `amountOffer.pay` when the amount and the price differ. Keep a zero payment separate from a decline or an ordinary breach. The [amount picker](../../ui/table/amountOffers.ts) sends an offered key, even for gaps in a range. Keep numbered positions and card copies separate from quantities.
 - Mark one offered amount `preferred` when the ability has a useful starting point. Use [suggestAmount](shared/amountSuggestions.ts) to keep short menus as direct buttons. Variable play and install costs can specify `suggested`. Use only information the deciding player may see. Supply a localized `heading` or `preview` for the result, including relevant caps. Flag a secret wager or uninformed guess as `deliberate` to start without a selection. The generic fallback takes the largest free X or the smallest positive amount. All suggestions require confirmation. The legal choices and their keys must be the same with or without these hints.
 - Record the decision and the reason for its starting value in the [amount picker inventory](../../bench/amount-pickers.tsv). Exercise the ability with enough legal quantities to show the picker. The [menu audit](../../tests/audit/choiceOutcomes.mjs) checks these policies with `--routes`.
@@ -220,6 +246,8 @@ Cover a new ability with actual play in both modes. Check which copy moved, who 
 
 The engine uses private [action identities](../choices.ts) to verify a rebuilt offer. Each option must have the same meaning after a menu reorder, a wording change or the removal of an unrelated mode. Current saves preserve the decision reached, including any committed choices.
 
+[`domainQuestion`](../effects.ts) normally passes the selected `Option` to the answer. Read the rule value, target or original subroutine index from it. With a full selection, `decision.options[index]` identifies the option in that offer. Do not apply the index to a second array of targets. When a plan contains several keys, reuse [batch validation](../match.ts) against one current offer. Preserve the submitted sequence and recheck the next decision after each step. Never cache signatures across a change of branch, decision or terms.
+
 - Use `pick` for a card copy and `choosePrints` for named or revealed cards. Keep private copy IDs out of public labels and views. Pass `fromTop` for a known deck segment so positions stay selectable. An unordered deck pick represents a search followed by a shuffle. Set `declineLabel` when skipping the current pick leads to another search step.
 - The chooser combines matching offers marked `pickByTitle`. Keep each physical option and its original key in the engine. [Grouping](../groupPick.ts) leaves simultaneous selections separate unless the effect limits them to one per title. Check both moving one copy and leaving the others behind.
 - For `choose`, supply a value and a structured label, such as `{ value: 'draw', ...labeled(msg('Draw a card')) }`. Use a stable rule value such as `'remove-tag'`, a server ID or the amount paid. A plain string is suitable for a domain value such as an ice subtype.
@@ -231,7 +259,7 @@ The engine uses private [action identities](../choices.ts) to verify a rebuilt o
 - Give multiple abilities distinct modes with `abilityMode`, as in [No Free Lunch](borealis/resource.ts). For generated options use the private `[choiceValue]` field. A subroutine's position on a piece of ice identifies it even when earlier subroutines disappear from the menu.
 - Never derive a rule value from the displayed text or the position in the current menu. Avoid reusing a mode for a different effect. Duplicate identities fail explicitly.
 
-See the [card choice tests](../../tests/engine/choices.test.ts) and [restart tests](../../tests/server/recording.test.ts). The [random deck sampler](../../fuzz.ts) compares every twentieth game against cold recovery from its saved positions. Use `CHECK_CONTINUATIONS=1` to check every game.
+See the [card choice tests](../../tests/engine/choices.test.ts) and [restart tests](../../tests/server/recording.test.ts). The [random deck sampler](../../fuzz.ts) compares every twentieth game against cold recovery from its saved positions. Use `CHECK_CONTINUATIONS=1` to check every game. Use [`REORDER_MENU=1`](../../CARD_AUDIT.md#reproduce-the-checks) to reverse the restored options before applying the original answer.
 
 ## Board feedback and AI choices
 
@@ -261,7 +289,7 @@ For credits loaded by an install, rez, play or click cost, pass that action to `
 
 Use `g.spendClicks` for a voluntary cost and `g.changeClicks` for an effect that gives or takes clicks. Use `yield* g.fund(side, amount, { clicks, reason })` for a combined cost. The log records the completed payment once, before the next payment trigger. Set `purpose` and `target` when credit restrictions depend on them. Never copy private prompts or card names into public text. Check the log at each interrupt, especially when a hidden card will become public later.
 
-When an ability's outcome already reports its credit cost, pass `receipt: 'included'` to `g.fund`. In the resolving rule, keep the reference returned by the public `g.effect('payment', text)`, `g.logBoard` or `g.report` call for that outcome and pass it to `g.claimPayment(entry)`. See [Afterimage](ashes/program.ts) and the [bypass helper](shared/runs.ts). A private announcement cannot supply a public reference. A payment already published before a pause stays on that earlier step. The engine handles standard plays, installs, rezzes, bids and breaks itself. Check the exact parent in a rules test and run the [match log audit](../../CHECKS.md#match-log-ownership-checks).
+When an ability's outcome already reports its credit cost, pass `receipt: 'included'` to `g.fund`. In the resolving rule, keep the reference returned by the public `g.effect('payment', text)`, `g.logBoard` or `g.report` call for that outcome and pass it to `g.claimPayment(entry)`. See [Afterimage](ashes/program.ts) and the [bypass helper](shared/runs.ts). A private announcement cannot supply a public reference. A payment already published before a pause stays on that earlier step. The engine handles standard plays, installs, rezzes, bids and breaks itself. Check the exact parent in a rules test and run `npm run audit:log` from `game/` for the [match log audit](../../tests/audit/logGames.ts).
 
 For a new effect that needs a board cue, use `g.report(event, text, audience)`. The [event](../../types.ts) gets a number in each viewer’s event history. The public call returns an `EventRef` for dependent effects, including those that resume after an interruption. Specify the audience for a private entry. Use `g.log` for prose alone. It returns no reference and cannot own a receipt. Keep feedback separate from rule triggers and saved inputs.
 

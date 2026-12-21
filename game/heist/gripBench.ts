@@ -1,4 +1,4 @@
-/** First-raid mulligan experiment. See CHECKS.md for the paired deal design. */
+/** First-raid mulligan experiment. See CHECKS-archive.md for the paired deal design. */
 import { choose, type Memory } from '../ai.ts'
 import { Match } from '../engine.ts'
 import type { View } from '../types.ts'

@@ -73,36 +73,21 @@ We took either shortcut whenever the selected action offered it. Two samples use
 
 ### Preparing a response · December 4, 2026
 
-Both seats can now [prepare one private response](README.md) while waiting in multiplayer. **Respond** still opens the shared window between clicks. **Prepare** leaves the current player’s decision alone. It never adds a timer or a confirmation for the opponent.
+Both seats can [prepare one private response](engine/preparedResponse.ts) while waiting in multiplayer. **Respond** still opens the shared window between clicks. **Prepare** leaves the current player’s decision alone. It never adds a timer or a confirmation for the opponent.
 
 - Before a jack-out decision, the Corp can quote the next ice, the inward window before faceup ice or the server. A matching approach trigger prevents quoting through it. A real inward play interrupts **Approach & pass**, even when the Runner’s legal installs still look identical. An inward pass keeps the shortcut.
 - At an open paid window, either seat can prepare a legal paid ability, rez, pass or **Ask me** for its next priority. If another pass would end the window, the waiting seat can ask only on a play or on the rez of the approached ice. A request survives a cost or target prompt. The Corp can rez a different card first without satisfying **Ask on rez**.
 - The engine uses the [same offers](engine/actions.ts) as ordinary priority. The [one-shot instruction](engine/preparedResponse.ts) checks the copy, mode, price, targets, server, position and ice state. An intervening play disarms automatic spending. A new stop can stand in for a bluff, including in the opponent’s Undo state. The menu omits scoring, automatic breaker combinations and a Runner pass that would let unresolved subroutines fire.
 
-### Further ideas for Respond
-
-- **Choose a destination.** Let the Corp tap an ice to stop there or choose **Pass to server** for an unchanged stretch of rezzed ice. Keep the final server decision. For an open server, pair the Runner’s **Run & approach** with the Corp’s private **Pass here once**. In Medium, 1,765 basic runs went straight to an open server and a Corp prompt. The Corp passed 1,660 times, rezzed 92 times and used an ability 13 times. A preselected pass could save the handoff. A preselected rez mainly saves waiting.
-- **Put the likely response on the table.** Keep generic **Respond** for a bluff and offer a named action like **Draw 2 · Stoneship** beside it. Of 7,795 nonempty Runner response menus across both samples, 7,422 had one option and 2,342 offered only pumps. Keep situational pumps on the card. Of 29,039 nonempty Corp menus, 26,017 offered only rezzes. Show the price on the card. These are optional actions, not mandatory stops.
-- **Let a card remember one decline.** On Mitra Aman, try **Decline & pass** at the current ice or **Ask at this ice** on a chosen later ice. A useful ability could declare the public events that reset a decline. Preserve unrelated plays and the option to bluff.
-- **Prepare for the next turn.** Offer **Start if unchanged**, **Rez Nico** or **Ask before draw** while the Runner finishes. Of 2,344 immediate Runner end-turn to Corp start-window handoffs in Medium, 802 were pass-only, 169 led to rezzes and nine led to scores. A newly possible score, change of funding or fresh trigger must interrupt a pass.
-
-Keep preparations cancellable and available for a bluff. Honor the active player’s first opportunity. Recheck the destination, card copy, mode, price and targets. A reveal, redirect, intervening play or hold returns control to the players. Never wait for a preparation, reopen a closed window or execute a stale request on a later turn.
-
-### Timing controls in other clients
-
-In a [J.NRO solo game](https://j.nro.run/tutorials), the end of the Corp action phase offered three destinations through the beginning of the Runner turn. An open Archives run offered **Approach Server** from initiation. Against facedown ice on HQ, **Pass Ice** stopped on the bot’s Diviner rez and offered **Encounter Ice**. The settings separate full control, action shortcuts, routine pre-action passes and a Corp pass before jack-out.
-
-Jinteki offers [Corp auto-pass for the run](https://github.com/mtgred/netrunner/blob/d655aefb67e072cc83e60f2062bf1519c216218d/src/clj/game/core/runs.clj#L185-L203) through rezzed ice and intermediate movement. It leaves the last movement window and nested encounters alone. Its [turn code](https://github.com/mtgred/netrunner/blob/d655aefb67e072cc83e60f2062bf1519c216218d/src/clj/game/core/turns.clj#L114-L142) distinguishes an active player’s own stop from a requested two-player stop. [Optional abilities](https://github.com/mtgred/netrunner/blob/d655aefb67e072cc83e60f2062bf1519c216218d/src/clj/game/core/optional.clj#L72-L95) can expose card-specific yes, no and ask preferences. For our table, a visible, one-run choice with an explicit destination would limit accidental carryover.
-
 ## Animation and interaction follow-up
 
-[Follow-up checks](CHECKS.md) used rules fingerprint `2-db144506770eb7c0`.
+[Follow-up checks](CHECKS-archive.md#card-decisions-in-motion--november-29-2026) used rules fingerprint `2-db144506770eb7c0`.
 
-- Tether names the action on the rig card and briefly connects it to the ice. It leaves out the trail when either endpoint is offscreen. A matching breaker type is a guide. Strength, costs and special restrictions still matter.
-- Echo keeps the access scan and moves the previous card into a private result for the next access in the same breach. Route adds the destination and pool balance after a known payment. Hosted or temporary credits can make that balance uncertain. A crowded short landscape panel offers **Read** to show the rules.
-- Duet reveals both secret bids with the outcome. On Konjin, the next choice itself explains the extra encounter. ZATO still declares the subroutine before the opportunity to interrupt and the decision to trash the ice. Urtica Cipher and Phật Gioan Baotixita show the counter bonus and any adjustment to damage in the damage cue and match log.
+- The encounter panel names the action on the rig card and briefly connects it to the ice. It leaves out the trail when either endpoint is offscreen. A matching breaker type is a guide. Strength, costs and special restrictions still matter.
+- The access panel keeps the scan and moves the previous card into a private result for the next access in the same breach. The payment preview adds the destination and pool balance after a known payment. Hosted or temporary credits can make that balance uncertain. A crowded short landscape panel offers **Read** to show the rules.
+- Both secret bids appear together with the outcome. On Konjin, the next choice itself explains the extra encounter. ZATO still declares the subroutine before the opportunity to interrupt and the decision to trash the ice. Urtica Cipher and Phật Gioan Baotixita show the counter bonus and any adjustment to damage in the damage cue and match log.
 
-The updated walks check the actual payments, the Runner’s view of consecutive copies, and both an equal pair of zero bids and an unequal pair on Adrian Seis. The engine check compares the entire Runner and public views for different secret Corp bids. See [test results](CHECKS.md).
+The updated walks check the actual payments, the Runner’s view of consecutive copies, and both an equal pair of zero bids and an unequal pair on Adrian Seis. The engine check compares the entire Runner and public views for different secret Corp bids. See [test results](CHECKS-archive.md#card-decisions-in-motion--november-29-2026).
 
 ## Paths played
 
@@ -121,7 +106,7 @@ The updated walks check the actual payments, the Runner’s view of consecutive 
 
 ## Repeatable checks
 
-Use the [Chromium setup](CARD_AUDIT.md) from this directory. Finish the build before running the server tests, which compare the shell with exact bundle hashes.
+Use the [Chromium setup](CARD_AUDIT.md#reproduce-the-checks) from this directory. Finish the build before running the server tests, which compare the shell with exact bundle hashes.
 
 ```sh
 npm run build

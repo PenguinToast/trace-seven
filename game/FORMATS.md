@@ -4,17 +4,19 @@ The deck workshop, skirmish and multiplayer use the same offline rules. The serv
 
 ## Active lists
 
-NSG lists checked against [Null Signal Games](https://nullsignal.games/players/supported-formats/) and NetrunnerDB on November 25, 2026.
+The **Current rules** option follows the catalog shipped with the game. Calendar dates alone never switch the active list. The bundled NSG snapshot was checked against [Null Signal Games](https://nullsignal.games/players/supported-formats/) and NetrunnerDB on November 25, 2026.
 
 | Format | Card pool | Restrictions |
 | --- | --- | --- |
 | First game and Boosted starter | Exact teaching lists, including the teaching identities | None |
-| Startup | Core Sets and Vantage Point | [26.09](https://nullsignal.games/blog/startup-balance-update-26-09/), effective September 21, 2026. 5 bans. |
+| Startup | System Gateway, Elevation and Vantage Point | [26.09](https://nullsignal.games/blog/startup-balance-update-26-09/), effective September 21, 2026. 5 bans. |
 | Standard | Startup sets plus Ashes, Borealis and Liberation | [26.08](https://nullsignal.games/blog/standard-balance-update-26-09/), effective August 1, 2026. 32 bans. |
 | Eternal | FFG and NSG constructed sets through Vantage Point | [26.03](https://nullsignal.games/blog/eternal-point-list-update-26-03/), effective March 2, 2026. 7 bans and a 7-point budget. |
 | Reboot | Rebalanced Core through Data and Destiny plus the releases through New Normal | No additional list. Printed limits still apply. |
 
 New decks, new rooms and Skirmish default to current **Standard**. Choose **Startup** for the smaller tournament pool. **Eternal** includes earlier releases. Open **Other rules** in room or Skirmish setup to choose a preset teaching game.
+
+Hover over a current format, focus it with the arrow keys or press and hold for a short explanation. Select the info button beside the chosen format to see the included sets, number of legal designs, any restrictions and a link to the format guide or Reboot Project. Select a banned or restricted card to inspect it.
 
 The format menu remembers the last successful setup separately for standalone decks (including imports), rooms and Skirmish. Accounts sync these choices. Guests keep their workshop and Skirmish choices in the browser. Opening the menu, cancelling a draft switch, editing a saved deck or building for a seat leaves the standalone preference alone.
 
@@ -26,7 +28,7 @@ Older decks and rooms may use System Gateway alone (`system_gateway`) or Gateway
 
 Under Startup 26.09, a Corp deck may include up to four agendas with a printed value of three or more points. Count each copy. NBN: Reality Plus is legal in both Startup and Standard.
 
-A ban applies to all printings of a card, including identities. A card from a set outside the selected pool is ineligible even if absent from the ban list. The two teaching identities are exclusive to the fixed decks. See [registration by product](CARD_COVERAGE.md).
+A ban applies to all printings of a card, including identities. A design with no printing in the selected pool is ineligible even if absent from the ban list. The two teaching identities are exclusive to the fixed decks. See [registration by product](CARD_COVERAGE.md).
 
 ## Playing Reboot
 
@@ -42,9 +44,9 @@ When pasting plain text from RetekiDB, select Reboot so bare names resolve to th
 
 ## Playing an earlier format
 
-Open **Other rules** and choose a **card pool** by the release that introduced it. The pool includes earlier sets retained at that rotation. Choose a **list** from the updates used with that pool, or **No list** to play the same cards without tournament restrictions. Selecting a new pool defaults to its latest regular list. Changing either choice preserves the cards in the deck. Check the deck for issues before playing.
+Open **Other rules** and choose a **Card pool** (**Through** for Eternal) by the release that introduced it. The pool includes earlier sets retained at that rotation. Where restrictions apply, choose a list from the updates used with that pool, or **No list** to play the same cards without tournament restrictions. Selecting a new pool defaults to its latest regular list. Reboot has one edition and no separate list selector. Changing either choice preserves the cards in the deck. Check the deck for issues before playing.
 
-| Family | Earliest pool | Pools through Vantage Point | Lists |
+| Family | Earliest pool | Pools through Vantage Point | Distinct lists |
 | --- | --- | ---: | ---: |
 | Standard | Core Set, September 2012 | 70 | 35 |
 | Startup | System Gateway, March 2021 | 8 | 7 |
@@ -56,7 +58,7 @@ Play uses the current game engine, timing rules and card text. The archive cover
 
 ### Ready-made Skirmish matchups
 
-Every selectable pool and list has legal presets for both seats. From Revised Core through Salvaged Memories, Skirmish suggests these [Standard tournament pairs](data/historicalStandard.json). Switching editions moves an intact pair together. If you mix decks or bring a saved deck, each legal selection stays in place. Open either deck name and choose **Historical Standard** to see the other eligible lists. For **Eternal**, try [Beyoken’s seven sparring decks](SPARRING.md#eternal-sparring).
+Every selectable pool and list has legal presets for both seats. From Revised Core through Salvaged Memories, Skirmish suggests these [Standard tournament pairs](data/historicalStandard.json). Switching editions moves an intact pair together. If you mix decks or bring a saved deck, each legal selection stays in place. Open either deck name and choose **Historical Standard** to see the other eligible lists. In **Eternal**, the same **Faction sparring** tab offers [Beyoken’s seven decks](SPARRING.md#eternal-sparring).
 
 These are suggested opponents, with links to the original NetrunnerDB publications and their publishers. The [AI tour](AI.md) supplied the identities and card counts. Only the display names and saved edition changed. Each row covers the listed updates where offered. **No list** uses the same pair, with the 2020 Worlds pair for Uprising.
 
@@ -89,12 +91,16 @@ The [pinned NetrunnerDB archive](https://github.com/Null-Signal-Games/netrunner-
 - [Startup began with System Gateway](https://nullsignal.games/blog/introducing-startup-format/). The two [24.01 bans](https://nullsignal.games/blog/startup-ban-list-24-01/) rotated out in March 2024. The new [24.09 restrictions](https://nullsignal.games/blog/startup-balance-update-24-09/) began in September. [Startup 26.04](https://nullsignal.games/blog/startup-balance-update-26-04/) keeps NetrunnerDB’s `startup_balance_update_26_05` ID despite its incorrect version label.
 - The archive restores Eternal MWLs [1.0](https://nullsignal.games/blog/mwl-3-0/), [1.1](https://nullsignal.games/blog/mwl-3-1/) and [1.2](https://nullsignal.games/blog/mwl32/). Eternal [Points List 1.0](https://nullsignal.games/blog/iterating-on-eternal/) was a playtest. [25.04](https://nullsignal.games/blog/eternal-point-list-update-25-04/) restored the ordinary copy limit for AstroScript Pilot Program with Elevation. The historical one-copy limit follows the list here, including NAPD MWLs 1.1 and 1.2. [26.03](https://nullsignal.games/blog/eternal-point-list-update-26-03/) assigns Ritual one point, missing in the raw data.
 
+## Using the shared rules
+
+- Store a [rule choice](ruleChoice.ts) for a preference. Use `validChoice` for its context and `chosenFormat` to resolve it when creating a deck or room. Keep that exact ID on the saved object. Resolve editions through [`formatSpec` and `formatId`](catalog.ts) so legacy aliases keep working.
+- Use [`cardLegality`, `cardRestrictions` and `deckIssues`](catalog.ts) for eligibility, restrictions and complete deck checks. A card’s `formats` array is incomplete for historical editions and shared Reboot designs. A legal card can still put a deck over budget. Preserve structured messages for translation. `validate` renders them in English for scripts.
+- Reuse the [format controls](ui/formatRules.tsx) and [localized labels](ui/formatLabel.ts). Keep catalog scans and localized sorting inside the open details panel, cached by format and language. Keep Skirmish selection and seat resolution in [practiceRules.ts](ui/practiceRules.ts). Check [both seats](tests/ui/practiceRules.test.ts) when changing preset selection or eligibility.
+- Keep the match’s [card pool version](engine/cardPool.ts) separate from its format. Derive public menus and defense windows from those saved values. Private decks must never determine which options an opponent sees. The [pool tests](tests/engine/cardPool.test.ts) cover old games and mixed tables.
+
 ## Updating a list
 
-1. Check the dated NSG balance announcements and their effective dates. Cross-check the NetrunnerDB restrictions for [Standard](https://api.netrunnerdb.com/api/v3/public/restrictions/standard_balance_update_26_08) and [Startup](https://api.netrunnerdb.com/api/v3/public/restrictions/startup_balance_update_26_09). The dated announcements take precedence. NSG's overview still shows the earlier Startup bans. NetrunnerDB's Standard active flag points to an older snapshot. Standard 26.09 confirmed 26.08 unchanged.
-2. Update the pinned [format index](../library/nsg/index.json) and NetrunnerDB archive in `library/raw` for the intended release. Pin the new archive in `data/generate.py`. From `game/`, run `python3 data/generate.py`. The generator checks the ban IDs, effective dates and agenda limits against the archive. Review any new restriction type before enabling it.
-3. Inspect `data/banLists.json` for the source, dates and verdicts. The raw `data/cards.json` records constructed pool membership **before** tournament bans. Use `cardLegality` from `catalog.ts` for verdicts and `validate` for deck rules. At runtime, `cards[id].formats` contains the formats where that card is legal.
-4. Pin the new archive in `data/formatHistory.py`, check the new sets, rotations and list dates, then run `python3 -B data/formatHistory.py`. The generator checks the active lists against the local format index and refuses to replace a previous list, remove a pairing or change the membership of a saved set or pool. Keep the permanent IDs and the legacy aliases in `catalog.ts` tied to their original editions. Add a new ID for a corrected ruleset. Run `python3 -B data/formatHistory.py --check` to verify the checked-in manifest.
-5. Run `npm run check`, `npm test` with a disposable database and `npm run build`. The build validates every bundled list. Keep preset decks playable in an edition where they are legal. Changes to legal format membership currently change the rules fingerprint and trigger replay checks on active games. Recheck the sparring decks and deploy the client and server together on the effective date.
-
-Current formats use the catalog shipped with the game. There is no live fetch or clock-based switch. Multiplayer always applies the exact room format to both seats.
+1. Check dated NSG announcements and their effective dates against the NetrunnerDB restrictions. Prefer the dated announcements when names or active flags differ. For example, the Standard 26.09 announcement kept list 26.08 in effect.
+2. Update the [format index](../library/nsg/index.json) and NetrunnerDB archive in `library/raw`. Pin the archive in [generate.py](data/generate.py) and [formatHistory.py](data/formatHistory.py). From `game/`, run `python3 -B data/generate.py`. Review [the active lists](data/banLists.json), effective dates, agenda limits and any new restriction types.
+3. Check set membership, rotations and list dates. Run `python3 -B data/formatHistory.py` and then `python3 -B data/formatHistory.py --check`. The generator protects previous lists, pairings, sets and pools. Add an ID for a corrected edition and preserve the legacy aliases in `catalog.ts`. For Reboot, follow [Maintaining the edition](REBOOT.md#maintaining-the-edition).
+4. Run `npm run check`, `npm test` with a disposable database and `npm run build`. The build validates bundled lists. Keep each preset in an edition where it is legal. Check [Skirmish starts](tests/server/skirmishPresets.test.ts) for both seats, then release client and server together on the effective date.

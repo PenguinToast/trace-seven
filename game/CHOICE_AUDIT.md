@@ -2,7 +2,7 @@
 
 November 29, 2026 · Original audit fingerprint `2-beb255e77252ffc4`
 
-This pass follows [the full-pool control and outcome checks](CARD_AUDIT.md). We prepared positions for 63 cards, drove their choices through the animated table in Chromium and checked the resulting positions. Desktop and simulated touch were the primary inputs. We also tried short landscape screens, and tested R&D ordering down to 320 × 568. These walkthroughs cover selected branches. They don't establish how easy every card is for a first-time player, or cover every interaction with the other 612 cards.
+This pass follows [the full-pool control and outcome checks](CARD_AUDIT.md). We prepared positions for 63 cards, drove their choices through the animated table in Chromium and checked the resulting positions. Desktop and simulated touch were the primary inputs. We also tried short landscape screens, and tested R&D ordering down to 320 × 568. These walkthroughs cover selected branches. They don't establish how easy every card is for a first-time player, or cover every interaction in the current catalog.
 
 The [run and access audit](RUN_AUDIT.md) continues these walkthroughs from both seats.
 
@@ -29,15 +29,15 @@ The table classifies the choosing player's legal actions in [cardChoices](ui/tab
 | Groups, multi-step choices and R&D ordering | Keep the selection count, progress or ordering controls. A single remaining card does not convert an unfinished group to a one-tap offer. |
 | Abilities, effects, timing, credit sources, bids and guided instructions | Keep their own controls. An action associated with a card is only a target choice when the game explicitly marks it as one. |
 
-The [verification notes](CHECKS.md#shared-card-choices--december-9-2026) describe the coverage and limits.
+The [verification notes](CHECKS-archive.md#shared-card-choices--december-9-2026) describe the coverage and limits.
 
 ## Interchangeable copies · December 2, 2026
 
-All 22 cards with printed search instructions use the same deck picker. A search followed by a shuffle now offers one tile per matching print and shows how many copies are eligible. Choosing **Cleaver ×3** installs, reveals or moves one Cleaver as the effect directs. The player can still decline, even with a single title. Tocsin labels each subtype it can skip.
+The 22 searches in this review used the shared deck picker. A search followed by a shuffle offers one tile per matching print and shows how many copies are eligible. Choosing **Cleaver ×3** installs, reveals or moves one Cleaver as the effect directs. The player can still decline, even with a single title. Tocsin labels each subtype it can skip.
 
 The same rule applies to eligible revealed hands, set-aside cards, installs from one host, ordinary recovery and faceup Archives access order. Touch-ups offers the remaining copies on its second pick. Harmony AR Therapy takes at most one of each title. Gachapon groups the install choice, then gives each remaining card its own slot because two copies can go back into the stack together. Stealing two identical agendas still takes two accesses.
 
-The engine keeps every legal move and records the selected copy. Only matching offers with the same zone, visibility and terms can share a tile. Known deck positions, installed cards, pending trash reactions and individually tracked Heist targets stay separate. The [verification notes](CHECKS.md#interchangeable-card-choices) cover the sampled games and browser walkthroughs.
+The engine keeps every legal move and records the selected copy. Only matching offers with the same zone, visibility and terms can share a tile. Known deck positions, installed cards, pending trash reactions and individually tracked Heist targets stay separate. The [verification notes](CHECKS-archive.md#interchangeable-card-choices) cover the sampled games and browser walkthroughs.
 
 ## What changed
 
@@ -49,7 +49,7 @@ The engine keeps every legal move and records the selected copy. Only matching o
 
 ## Animation and interaction follow-up
 
-[Follow-up checks](CHECKS.md) used rules fingerprint `2-db144506770eb7c0`.
+[Follow-up checks](CHECKS-archive.md#card-decisions-in-motion--november-29-2026) used rules fingerprint `2-db144506770eb7c0`.
 
 Table keeps a group’s original choices in place and animates picks into editable slots. Cultivate also labels the private Archives, HQ and R&D steps. When the effect reveals the order, tap two cards to swap, drag a number to move one, or use the arrows. **View board** preserves the draft. Single-card installs still resolve on selection.
 
@@ -71,13 +71,13 @@ The inspector shows every identity face, with the active one first and each prin
 
 ## Where the shared logic stops
 
-[Selection helpers](engine/cards/shared/selection.ts) serve 20 cards. Each instruction gets its own set of targets. Longevity Serum and Moon Pool now trash the HQ choices together, following [rules 1.15.2 and 9.12.2](../library/rules/comprehensive-rules-v26.03.txt). The next Archives decision sees the just-trashed cards. The Corp AI accounts for its pending choices before committing another agenda. Moon Pool filters and reveals cards on its own terms. Game Over still charges separately for each card saved. Hidden deck ordering uses its own private options.
+Use [selection helpers](engine/cards/shared/selection.ts) for a group of targets chosen together. Each instruction gets its own set of targets. Longevity Serum and Moon Pool now trash the HQ choices together, following [rules 1.15.2 and 9.12.2](../library/rules/comprehensive-rules-v26.03.txt). The next Archives decision sees the just-trashed cards. The Corp AI accounts for its pending choices before committing another agenda. Moon Pool filters and reveals cards on its own terms. Game Over still charges separately for each card saved. Hidden deck ordering uses its own private options.
 
-The [board and list share a local draft](ui/cards/pickDraft.ts). Viewing the board preserves it. Refreshing or changing the match revision clears unsubmitted edits. A confirmed set becomes one input for rewind. The [server validates the selection](engine/groupPick.ts), records semantic choices and stops when the instruction changes. Recorded replay frames remain independent of the current rules. Older live saves that relied on a changed intermediate decision or illegal target may fail to resume.
+The [board and list share a local draft](ui/cards/pickDraft.ts). Viewing the board preserves it. An update at the same revision preserves the draft when the offer stays the same. Reloading the page, changing the revision or replacing the offer clears it. A confirmed set becomes one input for rewind. The [server validates the selection](engine/groupPick.ts), records semantic choices and stops when the instruction changes. Recorded replay frames remain independent of the current rules. Older live saves that relied on a changed intermediate decision or illegal target may fail to resume.
 
 ## Repeatable checks
 
-From this directory run the following using the Playwright and Chromium setup in [the full card audit](CARD_AUDIT.md).
+From this directory run the following using the [Playwright and Chromium setup](CARD_AUDIT.md#reproduce-the-checks).
 
 ```sh
 npm run check
@@ -86,4 +86,4 @@ npm test
 node --experimental-strip-types tests/audit/browser.mjs --sequences
 ```
 
-The last command repeats four sequences with animations enabled at 1440 × 900, 390 × 844 and 568 × 320. It checks the exact order after Cultivate, a revised ice selection and credit refund for realloc(), separate HQ and Archives choices for Simulation Reset, and draw followed by an extra click for Red Level Clearance. The other walkthroughs above were exploratory. [Engine checks](tests/engine/groupPick.test.ts) cover illegal submissions, private copies, partial selections and separate instructions. [Network checks](tests/server/runDrops.test.ts) cover restart and rewind.
+The last command runs [the scripted sequences](tests/audit/browserSequences.mjs) with animations enabled at 1440 × 900, 390 × 844 and 568 × 320. It checks the exact order after Cultivate, a revised ice selection and credit refund for realloc(), separate HQ and Archives choices for Simulation Reset, and draw followed by an extra click for Red Level Clearance. The other walkthroughs above were exploratory. [Engine checks](tests/engine/groupPick.test.ts) cover illegal submissions, private copies, partial selections and separate instructions. [Network checks](tests/server/runDrops.test.ts) cover restart and rewind.
