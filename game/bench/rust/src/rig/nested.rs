@@ -620,7 +620,7 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
                 }
             }
             if matches!(zone, Zone::Stack) {
-                out.sort_by_key(|a| a.id);
+                out.sort_by_key(crate::menu::search_key);
                 out.push(Action {
                     kind: "choice",
                     purpose: Some("install"),

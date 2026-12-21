@@ -205,7 +205,7 @@ pub(super) fn options(g: &Game, id: CardId, out: &mut Vec<Action>) {
             }
             // Sorting conceals R&D order. The private copy index must never
             // be projected as an explicit deck position for a public search.
-            out.sort_by_key(|a| a.id);
+            out.sort_by_key(crate::menu::search_key);
             if !out.is_empty() {
                 out.push(choice("decline", None))
             }

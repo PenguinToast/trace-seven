@@ -1,5 +1,7 @@
 //! Runner events with a simple payout or a mandatory trash cost.
 use super::{Action, CardId, Game, Kind, Phase, RUNNER, Side, card};
+#[cfg(feature = "catalog-probe")]
+use crate::catalog_probe::{Effect, effect};
 
 /// The event has already left grip and both click and credit costs are paid.
 pub fn event(g: &mut Game, id: CardId) -> Result<(), &'static str> {
@@ -13,6 +15,10 @@ pub fn event(g: &mut Game, id: CardId) -> Result<(), &'static str> {
         }
         "strike_fund" => Some((4, 0)),
         "steelskin_scarring" => Some((0, 3)),
+        #[cfg(feature = "catalog-probe")]
+        _ if matches!(effect(id), Some(Effect::Draw3)) => Some((0, 3)),
+        #[cfg(feature = "catalog-probe")]
+        _ if matches!(effect(id), Some(Effect::Draw5)) => Some((0, 5)),
         "spec_work" if g.rig.has_kind(Kind::Program) => None,
         "sell_out" | "isolation" if g.rig.has_kind(Kind::Resource) => None,
         "moshing" if g.deal.runner.hand.len() >= 3 => None,

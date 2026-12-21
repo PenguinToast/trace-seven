@@ -27,16 +27,20 @@ DECKS = '25fa3f3002486acaa1631d9829dc0edf6555dfafb70b47b9c208b6f95c36829d'
 VANILLA_DECKS = 'd7eb0d239af8896db19b0da59bf7f10db8569e82bbca6a90b6262da45f02cfff'
 
 
-def workload(raw, prefix, *, vanilla=False):
+REBOOT_DECKS = '66780ca41e5185b93668a019d4af1db04c4e7f3afa8621a308f425c3ab0fcd97'
+
+
+def workload(raw, prefix, *, vanilla=False, reboot=False):
+    require(not (vanilla and reboot), 'Choose a single legal fixture')
     require(re.fullmatch(r'[!-~][ -~]*', prefix), 'Invalid replay seed prefix')
-    require(sha256(raw).hexdigest() == (VANILLA_DECKS if vanilla else DECKS), 'Changed legal registrations')
+    require(sha256(raw).hexdigest() == (REBOOT_DECKS if reboot else VANILLA_DECKS if vanilla else DECKS), 'Changed legal registrations')
     spec = json.loads(raw)
-    require(spec['games'] == len(spec['pairs']) == (15 if vanilla else 12), 'Unexpected registration count')
+    require(spec['games'] == len(spec['pairs']) == (15 if vanilla or reboot else 12), 'Unexpected registration count')
     return dict(spec, parallel=spec['games'])
 
 
-def verify(expected, oracle, traces, *, vanilla=False):
-    require(len(expected) == len(traces) == (15 if vanilla else 12) and set(oracle) == {'checked'}
+def verify(expected, oracle, traces, *, vanilla=False, reboot=False):
+    require(len(expected) == len(traces) == (15 if vanilla or reboot else 12) and set(oracle) == {'checked'}
             and oracle['checked'] == expected, 'Unverified expanded-list match')
     for i, (game, picks) in enumerate(zip(expected, traces, strict=True)):
         require(game['deal'] == i and game['winner'] in SEATS and len(picks) > 0
@@ -85,9 +89,9 @@ def sample(proc, spec, seeds, net):
     return [completed[i] for i in range(len(jobs))], driver.trace, histories
 
 
-def run(exe, game, bun, prefix='e1182', *, vanilla=False):
+def run(exe, game, bun, prefix='e1182', *, vanilla=False, reboot=False):
     require(os.environ.get('CUDA_VISIBLE_DEVICES') == '-1' and not torch.cuda.is_available(), 'CPU only')
-    spec = workload(source(bun, game, '--decks', vanilla), prefix, vanilla=vanilla)
+    spec = workload(source(bun, game, '--decks', vanilla, reboot), prefix, vanilla=vanilla, reboot=reboot)
     torch.set_num_threads(1)
     base = [bun, '--no-env-file', '--no-install']
     game = game.resolve(strict=True)
@@ -96,7 +100,7 @@ def run(exe, game, bun, prefix='e1182', *, vanilla=False):
     seeds = [f'{prefix}/{i}' for i in range(count)]
     with TemporaryDirectory() as tmp:
         path = Path(tmp)
-        files = tables(bun, game, path, vanilla)
+        files = tables(bun, game, path, vanilla, reboot)
         (path/'seeds.json').write_text(json.dumps(seeds))
         (path/'workload.json').write_text(json.dumps(spec, allow_nan=False))
         cmd = [exe, 'catalog-replay', path/'workload.json', path/'seeds.json', *files]
@@ -112,9 +116,9 @@ def run(exe, game, bun, prefix='e1182', *, vanilla=False):
                     proc.wait()
         tape = path/'tape.json'
         tape.write_text(json.dumps(dict(seeds=seeds, choices=choices)))
-        oracle = json.loads(subprocess.check_output([*base, script(vanilla), game,
+        oracle = json.loads(subprocess.check_output([*base, script(vanilla, reboot), game,
                                                      '--audit', tape], timeout=180))
-        verify(expected, oracle, choices, vanilla=vanilla)
+        verify(expected, oracle, choices, vanilla=vanilla, reboot=reboot)
     trainees = []
     for i, result in enumerate(expected):
         for side in SEATS:
@@ -122,8 +126,13 @@ def run(exe, game, bun, prefix='e1182', *, vanilla=False):
             require(rows, 'Missing seat')
             rows[-1][0][3] = 1 if result['winner'] == side else -1
             trainees.append(rows)
-    stats = transfer.train_sample(doc, parent, net, opt, expected, trainees, formats=('historical',))
-    require(stats['designs']['historical'] == dict(observed=count, updated=count), 'Missing design gradients')
+    formats = ('historical','reboot') if reboot else ('historical',)
+    stats = transfer.train_sample(doc, parent, net, opt, expected, trainees, formats=formats)
+    registered = {k for decks in spec['pairs'] for deck in decks for k in (deck['identity'], *deck['cards'])}
+    for edition in formats:
+        designs = len(registered.intersection(doc[edition]))
+        require(designs > 0 and stats['designs'][edition] == dict(observed=designs, updated=designs),
+                'Missing registered '+edition+' design gradients')
     return dict(stats, parent=transfer.PARENT, prefix=prefix, steps=sum(g['steps'] for g in expected),
                 passes=sum(g['passes'] for g in expected), actor_rows=sum(map(len, choices)),
                 audit=sha256(json.dumps(expected, sort_keys=True).encode()).hexdigest())
@@ -136,8 +145,9 @@ if __name__ == '__main__':
     parser.add_argument('--bun', default='bun')
     parser.add_argument('--prefix')
     parser.add_argument('--vanilla', action='store_true', help='Use E1185 legal fixtures')
+    parser.add_argument('--reboot', action='store_true', help='Use the E1190 legal Reboot fixtures')
     args = parser.parse_args()
-    prefix = args.prefix if args.prefix is not None else ('e1185' if args.vanilla else 'e1182')
-    result = run(args.exe.resolve(strict=True), args.game, args.bun, prefix, vanilla=args.vanilla)
+    prefix = args.prefix if args.prefix is not None else ('e1190' if args.reboot else 'e1185' if args.vanilla else 'e1182')
+    result = run(args.exe.resolve(strict=True), args.game, args.bun, prefix, vanilla=args.vanilla, reboot=args.reboot)
     print(json.dumps(result, sort_keys=True,
                      allow_nan=False))

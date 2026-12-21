@@ -1,6 +1,8 @@
 //! Timing checks for installed Runner cards. A decision whose actual
 //! continuation is not implemented must stop before we issue another menu.
 use super::{Action, CardId, Game, Kind, Phase, RUNNER, Side, card, programs};
+#[cfg(feature = "catalog-probe")]
+use crate::catalog_probe::{Effect, effect};
 
 pub(super) fn memory(id: CardId) -> u8 {
     match card(id).id.as_str() {
@@ -23,6 +25,10 @@ pub(super) fn memory(id: CardId) -> u8 {
         | "demolisher"
         | "marrow" => 1,
         "keiko" | "supercorridor" | "lilypad" | "endurance" => 2,
+        #[cfg(feature = "catalog-probe")]
+        _ if matches!(effect(id), Some(Effect::Mu1 | Effect::Mu1Link1)) => 1,
+        #[cfg(feature = "catalog-probe")]
+        _ if matches!(effect(id), Some(Effect::Mu2)) => 2,
         _ => 0,
     }
 }

@@ -44,7 +44,7 @@ pub(crate) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {
                     });
                 }
             }
-            out[start..].sort_by_key(|a| a.id);
+            out[start..].sort_by_key(crate::menu::search_key);
             out.push(Action {
                 kind: "choice",
                 mode: Some("decline"),

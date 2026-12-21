@@ -27,21 +27,30 @@ def require(ok, reason):
 VANILLA = '6544f977147d398466f80b6939486c44ed75caab9f027876742f9132a3a59974'
 
 
-def script(vanilla):
+REBOOT = '4542d6da66c2e7cd5a0cc41a8e147bb732fa1a855c4276a254a750d2151ff54a'
+
+
+def script(vanilla, reboot=False):
+    require(not (vanilla and reboot), 'Choose a single fixture')
+    if reboot:
+        return HERE/'offline/catalog_reboot.ts'
     return HERE/'offline'/('catalog_vanilla.ts' if vanilla else 'catalog_subset.ts')
 
 
-def source(bun, game, mode, vanilla=False):
-    return subprocess.check_output([bun, '--no-env-file', '--no-install', script(vanilla),
+def source(bun, game, mode, vanilla=False, reboot=False):
+    return subprocess.check_output([bun, '--no-env-file', '--no-install', script(vanilla, reboot),
                                     Path(game).resolve(strict=True), mode], timeout=180).strip()
 
 
-def tables(bun, game, path, vanilla):
+def tables(bun, game, path, vanilla, reboot=False):
     files = []
-    for extra, pin, filename in [(False, CATALOG, 'cards.json'), (True, VANILLA, 'vanilla.json')]:
-        if extra and not vanilla:
-            break
-        raw = source(bun, game, '--catalog', extra)
+    definitions = [(False, False, CATALOG, 'cards.json')]
+    if vanilla or reboot:
+        definitions.append((True, False, VANILLA, 'vanilla.json'))
+    if reboot:
+        definitions.append((False, True, REBOOT, 'reboot.json'))
+    for blank, legal, pin, filename in definitions:
+        raw = source(bun, game, '--catalog', blank, legal)
         require(sha256(raw).hexdigest() == pin, 'Changed supplemental registry')
         (path/filename).write_bytes(raw)
         files.append(path/filename)
@@ -84,19 +93,22 @@ def replay(exe, path, data, parallel, count, files):
     return [result[i] for i in range(len(choices))]
 
 
-def run(exe, game, bun, scenario=False, *, vanilla=False):
-    raw = source(bun, game, '--scenarios' if scenario else '--tapes', vanilla)
-    count = (5 if scenario else 15) if vanilla else (10 if scenario else 12)
+def run(exe, game, bun, scenario=False, *, vanilla=False, reboot=False):
+    require(not (scenario and reboot), 'Reboot registrations are legal, no synthetic substitutions')
+    raw = source(bun, game, '--scenarios' if scenario else '--tapes', vanilla, reboot)
+    count = 16 if reboot else (5 if scenario else 15) if vanilla else (10 if scenario else 12)
     data = json.loads(raw)
     with TemporaryDirectory() as tmp:
         path = Path(tmp)
-        files = tables(bun, game, path, vanilla)
+        files = tables(bun, game, path, vanilla, reboot)
         (path/'seeds.json').write_text(json.dumps(data['seeds']))
         rows = replay(exe, path, data, 1, count, files)
         require(replay(exe, path, data, 4, count, files) == rows, 'Changed parallel results')
         catalog = files[-1].read_bytes()
         before, after, message = ((b'"end_run"', b'"lose_click"', b'Unverified subroutine registry')
                                   if vanilla else (b'"fee":2', b'"fee":1', b'Unverified breaker registry'))
+        if reboot:
+            before, after, message = b'"draw_3"', b'"draw_5"', b'Unverified Reboot registry'
         bad = catalog.replace(before, after, 1)
         require(bad != catalog, 'Missing test ability')
         files[-1].write_bytes(bad)
@@ -105,7 +117,7 @@ def run(exe, game, bun, scenario=False, *, vanilla=False):
         require(rejection.returncode and not rejection.stdout and message in rejection.stderr,
                 'Modified registry failed rejection check')
     return dict(synthetic=scenario, games=len(rows), steps=sum(r['steps'] for r in rows), passes=sum(r['passes'] for r in rows),
-                actor_rows=sum(map(len, data['choices'])), catalog=VANILLA if vanilla else CATALOG, oracle=sha256(raw).hexdigest(),
+                actor_rows=sum(map(len, data['choices'])), catalog=sha256(catalog).hexdigest(), oracle=sha256(raw).hexdigest(),
                 transcripts=sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest())
 
 
@@ -116,6 +128,7 @@ if __name__ == '__main__':
     parser.add_argument('--bun', default='bun')
     parser.add_argument('--scenarios', action='store_true', help='Synthetic Reboot mechanics only')
     parser.add_argument('--vanilla', action='store_true', help='Probe the E1185 subroutines and blank definitions')
+    parser.add_argument('--reboot', action='store_true', help='Probe the legal E1190 Reboot pair')
     args = parser.parse_args()
-    print(json.dumps(run(args.exe.resolve(strict=True), args.game, args.bun, args.scenarios, vanilla=args.vanilla),
+    print(json.dumps(run(args.exe.resolve(strict=True), args.game, args.bun, args.scenarios, vanilla=args.vanilla, reboot=args.reboot),
                      sort_keys=True))

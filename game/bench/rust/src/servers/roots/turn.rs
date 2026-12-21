@@ -815,7 +815,7 @@ pub(super) fn choices(g: &Game, p: Prompt, q: Question, out: &mut Vec<Action>) {
                     });
                 }
             }
-            out.sort_by_key(|a| a.id);
+            out.sort_by_key(crate::menu::search_key);
             out.push(Action {
                 kind: "choice",
                 mode: Some("decline"),
@@ -923,7 +923,7 @@ pub(super) fn choices(g: &Game, p: Prompt, q: Question, out: &mut Vec<Action>) {
                     ..pick
                 });
             }
-            out[old..].sort_by_key(|a| a.id);
+            out[old..].sort_by_key(crate::menu::search_key);
         }
         _ => {
             let purpose = matches!(

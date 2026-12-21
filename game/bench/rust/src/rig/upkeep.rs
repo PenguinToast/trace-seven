@@ -172,7 +172,7 @@ impl Choice {
                         ..Default::default()
                     });
                 }
-                out.sort_by_key(|a| a.id);
+                out.sort_by_key(crate::menu::search_key);
                 out.push(Action {
                     purpose: Some("host"),
                     ..decline()

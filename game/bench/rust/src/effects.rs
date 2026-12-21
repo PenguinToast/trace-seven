@@ -1,6 +1,8 @@
 //! Suspended plays. A resolving operation or event stays in the public
 //! play area through all choices and any resulting run.
 use crate::catalog::{Kind, Side, card};
+#[cfg(feature = "catalog-probe")]
+use crate::catalog_probe::{Effect, effect};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 pub(crate) mod breach;
@@ -568,6 +570,8 @@ pub(crate) fn after_income(g: &mut Game) -> Result<(), &'static str> {
         | "armed_asset_protection"
         | "bigger_picture"
         | "fully_operational" => {}
+        #[cfg(feature = "catalog-probe")]
+        _ if matches!(effect(id), Some(Effect::Gain3 | Effect::Gain15)) => {}
         "nonequivalent_exchange" => return Ok(()),
         name => return operations::after_income(g, name),
     }
@@ -756,7 +760,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                     });
                 }
             }
-            out.sort_by_key(|a| a.id);
+            out.sort_by_key(crate::menu::search_key);
             if !out.is_empty() {
                 out.push(Action {
                     kind: "choice",

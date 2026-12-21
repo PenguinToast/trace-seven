@@ -484,6 +484,10 @@ improvement and checks for regressions against other opponents.
   dual queue. Use `response_deploy.py --check` for the sealed inputs,
   `response_follow.py` for the selected handoff, and
   `response_field.py --archives` for the recovered E1187 screen.
+- E1190 adds a legal Reboot matchup with all 15 earlier synthetic
+  Reboot prints. Pass `--reboot` to the isolated catalogue harnesses.
+  The [Rust guide](../rust/README.md#expanded-catalogue-probe)
+  describes the pinned supplemental tables.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

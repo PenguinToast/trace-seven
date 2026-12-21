@@ -297,14 +297,17 @@ fn main() -> Result<std::process::ExitCode, String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     #[cfg(feature = "catalog-probe")]
     let args = if args.first().is_some_and(|arg| arg == "catalog-replay") {
-        if !matches!(args.len(), 4 | 5) {
-            return Err("Expected catalog-replay WORKLOAD SEEDS BREAKERS [VANILLA]".into());
+        if !matches!(args.len(), 4..=6) {
+            return Err(
+                "Expected catalog-replay WORKLOAD SEEDS BREAKERS [VANILLA [REBOOT]]".into(),
+            );
         }
         let mut args = args;
         let read = |p: &String| std::fs::read(p).map_err(|e| e.to_string());
         let raw = read(&args[3])?;
         let extended = args.get(4).map(read).transpose()?;
-        trace7_sim::catalog_probe::install(&raw, extended.as_deref())?;
+        let reboot = args.get(5).map(read).transpose()?;
+        trace7_sim::catalog_probe::install(&raw, extended.as_deref(), reboot.as_deref())?;
         args.truncate(3);
         args[0] = "replay-policy".into();
         args

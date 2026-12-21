@@ -1,6 +1,8 @@
 //! Native full-priority match state. This is a differential workbench.
 //! Unsupported actions stop a trajectory instead of granting a pass or a win.
 use crate::catalog::{Deck, Kind, Side, card};
+#[cfg(feature = "catalog-probe")]
+use crate::catalog_probe::{Effect, effect};
 use crate::deal::{CardId, Deal, Piles};
 use crate::menu::hand_options;
 
@@ -505,7 +507,15 @@ impl Game {
             runs.clear();
         }
         self.clicks[side as usize] = if side.is_corp() {
-            3u8.saturating_add_signed(std::mem::take(&mut self.delayed.next_clicks))
+            let base = 3u8;
+            // Scoring or forfeiting during a turn changes only the next allotment.
+            #[cfg(feature = "catalog-probe")]
+            let base = base
+                + self.scored[0]
+                    .iter()
+                    .filter(|&&id| matches!(effect(id), Some(Effect::CorpClick)))
+                    .count() as u8;
+            base.saturating_add_signed(std::mem::take(&mut self.delayed.next_clicks))
         } else {
             self.rig
                 .base_clicks()
@@ -676,6 +686,24 @@ impl Game {
         Ok(())
     }
 
+    /// Resolve link against the current identity face and active installed copies.
+    pub(crate) fn runner_link(&self) -> i16 {
+        let base = if self.identity.digital {
+            1
+        } else {
+            card(self.identities[1]).link.unwrap_or(0)
+        };
+        let bonus = self.rig.active_count(self.serial, "cybertrooper_talut") as i16;
+        #[cfg(feature = "catalog-probe")]
+        let bonus = bonus
+            + self
+                .rig
+                .active(self.serial)
+                .filter(|(_, p)| matches!(effect(p.id), Some(Effect::Link1 | Effect::Mu1Link1)))
+                .count() as i16;
+        base + bonus
+    }
+
     pub fn hand_limit(&self, side: Side) -> usize {
         self.hand_size(side).max(0) as usize
     }
@@ -746,12 +774,18 @@ impl Game {
             Kind::Resource | Kind::Hardware | Kind::Program => return crate::rig::install(self, a),
             _ => {}
         }
-        let (gain, draw, lose) = match card(id).id.as_str() {
-            "hedge_fund" => (9, 0, 0),
-            "government_subsidy" => (15, 0, 0),
-            "petty_cash" => (5, 0, 0),
-            "your_digital_life" => ((self.deal.corp.hand.len() - 1) as i16, 0, 0),
-            "nanomanagement" => (0, 0, 0),
+        let (gain, bonus_clicks) = match card(id).id.as_str() {
+            "hedge_fund" => (9, 0),
+            "government_subsidy" => (15, 0),
+            "petty_cash" => (5, 0),
+            "your_digital_life" => ((self.deal.corp.hand.len() - 1) as i16, 0),
+            "nanomanagement" => (0, 2),
+            #[cfg(feature = "catalog-probe")]
+            _ if matches!(effect(id), Some(Effect::Gain3)) => (3, 0),
+            #[cfg(feature = "catalog-probe")]
+            _ if matches!(effect(id), Some(Effect::Gain15)) => (15, 0),
+            #[cfg(feature = "catalog-probe")]
+            _ if matches!(effect(id), Some(Effect::GainClicks2)) => (0, 2),
             _ => return crate::effects::play(self, slot, id),
         };
         let cost = card(id).cost.ok_or("Missing printed price")?;
@@ -775,13 +809,7 @@ impl Game {
             self.discard[player].push(id);
         }
         self.credits[player] += gain - cost;
-        self.clicks[player] = self.clicks[player].saturating_sub(1 + lose);
-        if card(id).id == "nanomanagement" {
-            self.clicks[player] += 2;
-        }
-        if draw != 0 {
-            self.deal.draw(self.side.is_corp(), draw)?;
-        }
+        self.clicks[player] = self.clicks[player].saturating_sub(1) + bonus_clicks;
         if self.side.is_corp() {
             self.delayed.completed_operation = Some(id);
         }

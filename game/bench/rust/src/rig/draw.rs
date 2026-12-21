@@ -37,7 +37,7 @@ impl Selection {
                 ..Action::default()
             });
         }
-        out.sort_by_key(|a| a.id);
+        out.sort_by_key(crate::menu::search_key);
     }
 
     pub(crate) fn resolve(self, g: &mut Game, a: Action) -> Result<(), &'static str> {

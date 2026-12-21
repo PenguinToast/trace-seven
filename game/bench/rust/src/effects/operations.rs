@@ -726,7 +726,7 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
                     });
                 }
             }
-            out.sort_by_key(|a| a.id);
+            out.sort_by_key(crate::menu::search_key);
         }
         "key_performance_indicators" => match g.effect.mode {
             None => {
@@ -901,7 +901,7 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
                     });
                 }
             }
-            out.sort_by_key(|a| a.id);
+            out.sort_by_key(crate::menu::search_key);
             out.push(choice("decline", Some("recover")));
         }
         _ => {}

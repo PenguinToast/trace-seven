@@ -142,10 +142,9 @@ fn installed(g: &mut Game, a: Action) -> Result {
         Zenit => draw::success(g, 1, 0)?,
         Dreamnet => {
             let identity = card(g.identities[RUNNER]);
-            let link = identity.link.unwrap_or(0)
-                + g.rig.active_count(g.serial, "cybertrooper_talut") as i16;
-            let bonus =
-                g.identity.digital || identity.subtypes.iter().any(|s| s == "digital") || link >= 2;
+            let bonus = g.identity.digital
+                || identity.subtypes.iter().any(|s| s == "digital")
+                || g.runner_link() >= 2;
             draw::success(g, 1, i16::from(bonus))?;
         }
         RedTeam => {

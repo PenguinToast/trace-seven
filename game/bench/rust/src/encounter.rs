@@ -1059,7 +1059,7 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
                     });
                 }
             }
-            out[start..].sort_by_key(|a| a.id);
+            out[start..].sort_by_key(crate::menu::search_key);
             return;
         }
         Pending::RemoveHeap => {

@@ -174,7 +174,7 @@ impl Choice {
                             });
                         }
                     }
-                    out[start..].sort_by_key(|a| a.id);
+                    out[start..].sort_by_key(crate::menu::search_key);
                     // Embedded Reporting filters by type. Off the Books
                     // searches all of R&D and must take a card if possible.
                     if out.len() > start

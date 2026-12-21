@@ -12,18 +12,22 @@ from game/ with a listener-audit build for the 19 payment prefixes.
 
 ## Expanded catalogue probe
 
-For E1181–82 and E1185 use a separate Cargo target directory and build with
+For E1181–82, E1185 and E1190 use a separate Cargo target directory and build with
 `cargo build --offline --locked --features catalog-probe`. Only the
-`catalog-replay WORKLOAD SEEDS BREAKERS [VANILLA]` subcommand opts in. It accepts
+`catalog-replay WORKLOAD SEEDS BREAKERS [VANILLA [REBOOT]]` subcommand opts in. It accepts
 the pinned 22 fixed numeric breakers exported by
 `../neural/offline/catalog_subset.ts --catalog` (supply the expanded
 game directory before the flag). The Rust engine uses dense internal
 indices and translates the observation to the 2,653-print schema.
 The ordinary training commands retain the original registry.
-The optional final argument is the authenticated output from
+The optional VANILLA argument is the authenticated output from
 `../neural/offline/catalog_vanilla.ts EXPANDED_GAME --catalog`.
 This adds 14 ice prints with shared printed subroutines, one agenda
 and five identities without additional runtime abilities.
+For the legal E1190 decks supply both extensions. REBOOT is the
+authenticated output from `../neural/offline/catalog_reboot.ts
+EXPANDED_GAME --catalog`. Private searches sort the combined
+catalogue by engine print ID and retain stack order for equal IDs.
 
 From the operator game directory, run
 `python PATH_TO_NEURAL/catalog_replay.py EXE EXPANDED_GAME` with the
@@ -33,7 +37,10 @@ Unlimited self-play, set `CUDA_VISIBLE_DEVICES=-1` and run
 `python PATH_TO_NEURAL/catalog_rollout.py EXE EXPANDED_GAME`.
 Add `--vanilla` to either harness to select the E1185 cohort. It
 includes 15 legal registrations and, with `--scenarios` in replay
-only, five synthetic Reboot cases. The rollout harness
+only, five synthetic Reboot cases. Use `--reboot` instead for 16
+legal scripted games or 15 legal self-play games on the same two
+registered lists. Repeat with `--prefix e1190-b` for fresh seeds.
+The rollout harness
 uses the local E1100 parent and checks every transcript against
 TypeScript before exercising the optimizer in memory. See the
 [study](../neural/study.md) for scope and prerequisites. An

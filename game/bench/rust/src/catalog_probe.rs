@@ -1,4 +1,4 @@
-//! E1181/E1185. Opt-in replay of verified supplemental prints.
+//! E1181/E1185/E1190. Opt-in replay of verified supplemental prints.
 //!
 //! The deal engine uses contiguous internal IDs for array indexing. The
 //! compact policy sees E1170 IDs, including gaps for unsupported designs.
@@ -21,6 +21,48 @@ pub(crate) enum Sub {
     LoseClick,
     TrashProgram,
     ReturnToGrip,
+}
+
+const REBOOT: &str = "4542d6da66c2e7cd5a0cc41a8e147bb732fa1a855c4276a254a750d2151ff54a";
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+pub(crate) enum Effect {
+    #[serde(rename = "corp_click")]
+    CorpClick,
+    #[serde(rename = "gain_clicks_2")]
+    GainClicks2,
+    #[serde(rename = "gain_3")]
+    Gain3,
+    #[serde(rename = "gain_15")]
+    Gain15,
+    #[serde(rename = "link_1")]
+    Link1,
+    #[serde(rename = "mu_1")]
+    Mu1,
+    #[serde(rename = "draw_3")]
+    Draw3,
+    #[serde(rename = "draw_5")]
+    Draw5,
+    #[serde(rename = "mu_2")]
+    Mu2,
+    #[serde(rename = "mu_1_link_1")]
+    Mu1Link1,
+    #[serde(rename = "hand_size_2")]
+    HandSize2,
+}
+
+impl Effect {
+    fn permits(self, card: &Card) -> bool {
+        use Effect::*;
+        let (side, kind) = match self {
+            CorpClick => (Side::Corp, Kind::Agenda),
+            GainClicks2 | Gain3 | Gain15 => (Side::Corp, Kind::Operation),
+            Draw3 | Draw5 => (Side::Runner, Kind::Event),
+            Mu1 | Mu2 | Mu1Link1 => (Side::Runner, Kind::Hardware),
+            Link1 | HandSize2 => (Side::Runner, Kind::Resource),
+        };
+        card.side == side && card.kind == kind && card.printed.rows == 0
+    }
 }
 
 #[derive(Deserialize)]
@@ -52,6 +94,9 @@ enum Rules {
     Vanilla {
         subs: Vec<Sub>,
     },
+    Reboot {
+        effect: Effect,
+    },
 }
 
 #[derive(Deserialize)]
@@ -59,6 +104,7 @@ enum Rules {
 enum Extra {
     Breakers(Vec<Entry>),
     Vanilla(Vec<Entry>),
+    Reboot(Vec<Entry>),
 }
 
 fn decode(bytes: &[u8], pin: &str) -> Result<Vec<Entry>, String> {
@@ -66,6 +112,8 @@ fn decode(bytes: &[u8], pin: &str) -> Result<Vec<Entry>, String> {
     if format!("{:x}", Sha256::digest(bytes)) != pin || primary_count() != 613 {
         return Err(if pin == MANIFEST {
             "Unverified breaker registry".into()
+        } else if pin == REBOOT {
+            "Unverified Reboot registry".into()
         } else {
             "Unverified subroutine registry".into()
         });
@@ -74,6 +122,7 @@ fn decode(bytes: &[u8], pin: &str) -> Result<Vec<Entry>, String> {
     match table {
         Extra::Breakers(rows) if pin == MANIFEST && rows.len() == 22 => Ok(rows),
         Extra::Vanilla(rows) if pin == VANILLA && rows.len() == 20 => Ok(rows),
+        Extra::Reboot(rows) if pin == REBOOT && rows.len() == 11 => Ok(rows),
         _ => Err("Wrong supplemental card group".into()),
     }
 }
@@ -81,11 +130,16 @@ fn decode(bytes: &[u8], pin: &str) -> Result<Vec<Entry>, String> {
 // Freeze the table before any graph, preview or reaction index uses it.
 static TABLE: OnceLock<Vec<Entry>> = OnceLock::new();
 
-pub fn install(bytes: &[u8], vanilla: Option<&[u8]>) -> Result<(), String> {
+pub fn install(bytes: &[u8], vanilla: Option<&[u8]>, reboot: Option<&[u8]>) -> Result<(), String> {
     let mut rows = decode(bytes, MANIFEST)?;
     if let Some(data) = vanilla {
         rows.extend(decode(data, VANILLA)?);
+        if let Some(data) = reboot {
+            rows.extend(decode(data, REBOOT)?);
+        }
         rows.sort_unstable_by_key(|e| e.index);
+    } else if reboot.is_some() {
+        return Err("Expected the complete Reboot fixture".into());
     }
     if rows
         .windows(2)
@@ -128,6 +182,7 @@ pub fn install(bytes: &[u8], vanilla: Option<&[u8]>) -> Result<(), String> {
                         Kind::Identity => subs.is_empty(),
                         _ => false,
                     } => {}
+            Rules::Reboot { effect } if effect.permits(c) => {}
             _ => return Err("Invalid supplemental effect".into()),
         }
         c.compact_title = std::mem::take(&mut b.card.title);
@@ -186,7 +241,14 @@ pub(crate) fn interface(id: CardId) -> Option<Interface> {
 pub(crate) fn sub(name: &str, index: u8) -> Option<Sub> {
     match &extra(id(name)?)?.rules {
         Rules::Vanilla { subs } => subs.get(usize::from(index)).copied(),
-        Rules::Breaker { .. } => None,
+        Rules::Breaker { .. } | Rules::Reboot { .. } => None,
+    }
+}
+
+pub(crate) fn effect(id: CardId) -> Option<Effect> {
+    match &extra(id)?.rules {
+        Rules::Reboot { effect } => Some(*effect),
+        _ => None,
     }
 }
 

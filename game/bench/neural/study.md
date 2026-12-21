@@ -44529,3 +44529,61 @@ the four terminal receipts. Extracted histories and scoring weights
 are temporary. The six E1187 control cells remain fixed. The local
 preflight, interrupted freeze tests and CPU rehearsal do not establish
 CUDA recovery, playing strength or a benefit from opponent adaptation.
+
+### E1190. Play legal Reboot games and keep private searches in engine order
+
+Correction to E1185. False Lead and Vanity Project were eligible in
+Reboot. Three copies of each yield 15 points, short of the 20 needed
+for a 45-card Corp. Mandatory Upgrades brings the registration to 21.
+Use Reboot Custom Biotics and The Professor in the same new_normal
+format. Both 45-card lists pass the current game validator. They contain
+five original designs, 12 E1181 breakers, 11 E1185 prints and 11 more
+designs. All 15 previously synthetic Reboot prints can now appear in a
+legal match. Coverage of this opt-in simulator is 666 of 2,653 print
+IDs for these mechanics. The cloud actor still has the 613-print pool.
+
+The new table binds two draw sizes, two economy operations, a two-click
+operation, increased Corp action allotments after scoring, extra memory,
+link and hand capacity. Use the existing event payment and draw paths,
+operation completions and active installed modifiers. Share Runner link
+between traces, Scapenet and Dreamnet. A known registration alone never
+authorizes an unimplemented printed ability.
+
+Use the E1185 isolated build. Pass `--reboot` separately to
+`catalog_replay.py` and `catalog_rollout.py`. Use a single executable
+throughout the comparison. Default Cargo tests may replace the binary
+at the same path, so finish the build before starting harnesses.
+
+Initial policy replay failed despite matching the scripted mechanics.
+For eight of fifteen deals the first differing observation was the
+private install menu from Self-modifying Code. The simulator ordered
+prints by dense numeric ID. This is equivalent to physical print name
+within the original sorted catalogue, but moves every supplemental
+print to the end. Use the common stable engine order across all 23
+such menus. Preserve deck order for ties. Add a scripted search
+containing both editions, two identical programs and a decline option.
+Keep the original seed validation. Three mechanical fixtures needed
+distinct opening prefixes, with no changes to self-play seeds.
+
+| Independent check | Games | Steps | Sole passes | Policy rows | Decisions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scripted Reboot | 16 | 7,017 | 4,580 | 2,437 | — |
+| e1190, original seeds | 15 | 13,464 | 5,543 | 7,921 | 7,052 |
+| e1190-b, second seeds | 15 | 12,773 | 5,350 | 7,423 | 6,737 |
+
+The scripted histories match full and headless TS with one and four
+Rust threads. The 42 earlier fixtures reproduced their prior transcripts.
+Both independent policy samples started from E1100 A0. All 30 matched
+TS before fitting. Both had zero initial behavior KL and clipping, and
+both updated the 15 historical and 19 Reboot embeddings and four new
+text columns. Final Adam steps were 811,784 and 811,776. Second-pass
+KL was 0.006961 and 0.007642. This checks training on one legal pair.
+It gives no strength estimate. Discarded the temporary weights,
+fingerprints and build. The build and diagnostic tape used 372,921,746
+bytes.
+
+- Supplemental table `4542d6da66c2e7cd5a0cc41a8e147bb732fa1a855c4276a254a750d2151ff54a`
+- Legal registrations `66780ca41e5185b93668a019d4af1db04c4e7f3afa8621a308f425c3ab0fcd97`
+- Scripted transcripts `787ee05764c3282a7ddf4d881a01e505baf3057a51c4efd8f0066664134abf56`
+- First self-play transcripts `7302dc3d0374b6c64eb8bb3a7e1d5eaab41c1877c11f1abb7a7d7d523196ea37`
+- Second self-play transcripts `77dcd6905b72768d27a3143e51c202d5c68210ec26c49d6d130b221c55a111ad`

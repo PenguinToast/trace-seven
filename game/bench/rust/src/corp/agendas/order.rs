@@ -177,7 +177,7 @@ impl Question {
                         });
                     }
                 }
-                out[start..].sort_by_key(|a| a.id);
+                out[start..].sort_by_key(crate::menu::search_key);
                 out.push(Action {
                     mode: Some("decline"),
                     ..choice

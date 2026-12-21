@@ -77,7 +77,7 @@ pub(super) fn choices(g: &Game, stage: Stage, out: &mut Vec<Action>) {
                     });
                 }
             }
-            out.sort_by_key(|a| a.id);
+            out.sort_by_key(crate::menu::search_key);
             out.push(Action {
                 mode: Some("decline"),
                 ..install

@@ -530,7 +530,7 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
                     }),
             );
             // Canonical print order preserves the original stack positions.
-            out.sort_by_key(|a| a.id);
+            out.sort_by_key(crate::menu::search_key);
             out.push(choice("decline", Some("discard")));
         }
         "reprise" if g.effect.mode.is_none() => {

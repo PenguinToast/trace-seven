@@ -121,7 +121,7 @@ impl Step {
                     }
                 }
                 if z == Zone::Deck {
-                    out[start..].sort_by_key(|a| a.id);
+                    out[start..].sort_by_key(crate::menu::search_key);
                 }
                 // Let Them Dream can fail a filtered search in R&D only.
                 // The initial server selection remains optional.

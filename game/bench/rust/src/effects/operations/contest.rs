@@ -104,13 +104,7 @@ fn bid(g: &mut Game, n: i16) -> Result<(), &'static str> {
         }
         return Ok(());
     }
-    let base = if g.identity.digital {
-        1
-    } else {
-        card(g.identities[1]).link.unwrap_or(0)
-    };
-    let link = i32::from(base) + g.rig.active_count(g.serial, "cybertrooper_talut") as i32;
-    if 7 + i32::from(g.effect.credits) > i32::from(n) + link {
+    if 7 + i32::from(g.effect.credits) > i32::from(n) + i32::from(g.runner_link()) {
         g.side = Side::Corp;
         g.effect.mode = Some("target");
         let mut targets = vec![];

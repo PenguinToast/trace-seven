@@ -1,5 +1,7 @@
 //! Native Runner installations, click actions, triggers and paid windows.
 use crate::catalog::{Kind, Side, card};
+#[cfg(feature = "catalog-probe")]
+use crate::catalog_probe::{Effect, effect};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 use crate::run::InstalledSource;
@@ -371,6 +373,8 @@ impl Rig {
                 "t400_memory_diamond" | "supercorridor" => 1,
                 "marrow" => 3,
                 "hippocampic_mechanocytes" => p.power.unwrap_or(0) as usize,
+                #[cfg(feature = "catalog-probe")]
+                _ if matches!(effect(p.id), Some(Effect::HandSize2)) => 2,
                 _ => 0,
             })
             .sum::<usize>()
@@ -694,7 +698,7 @@ fn install_price(g: &Game, id: CardId, count_breakers: bool) -> i16 {
 // the private slot distinguishes duplicate prints. Skipping "Shuffle only"
 // would disclose the absence of a legal target and advance chance too soon.
 pub(crate) fn private_install(out: &mut Vec<Action>) {
-    out.sort_by_key(|a| a.id);
+    out.sort_by_key(crate::menu::search_key);
     out.push(Action {
         kind: "choice",
         mode: Some("decline"),
@@ -930,6 +934,14 @@ fn begin_install(
         | "lampades"
         | "hackerspace"
         | "conduit" => 0,
+        #[cfg(feature = "catalog-probe")]
+        _ if matches!(
+            effect(id),
+            Some(Effect::Link1 | Effect::Mu1 | Effect::Mu2 | Effect::Mu1Link1 | Effect::HandSize2)
+        ) =>
+        {
+            0
+        }
         _ if hosts::required(id) => 0,
         _ if programs::interface(g, id).is_some() => 0,
         _ => return Err("Unimplemented Runner install"),

@@ -235,7 +235,7 @@ impl Pick {
                         });
                     }
                 }
-                out[start..].sort_by_key(|a| a.id);
+                out[start..].sort_by_key(crate::menu::search_key);
             } else {
                 for (hq, pile) in [(true, &g.deal.corp.hand), (false, &g.discard[0])] {
                     for (i, &id) in pile.iter().enumerate() {

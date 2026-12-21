@@ -3,6 +3,19 @@
 use crate::catalog::{Kind, Side, card};
 use crate::game::{Action, Game};
 
+/// Private deck searches use a stable ordering by the engine's physical
+/// print name. Numeric IDs have this order only in the original catalogue.
+/// Keep ties in their original deck order so the chosen copy stays exact.
+#[cfg(feature = "catalog-probe")]
+pub(crate) fn search_key(action: &Action) -> Option<&'static str> {
+    action.id.map(|id| card(id).id.as_str())
+}
+
+#[cfg(not(feature = "catalog-probe"))]
+pub(crate) fn search_key(action: &Action) -> Option<crate::deal::CardId> {
+    action.id
+}
+
 pub(crate) fn available(g: &Game, name: &str) -> bool {
     match name {
         // Additional costs require an installed card.

@@ -41,12 +41,7 @@ pub(crate) enum Outcome {
 impl Committed {
     pub(crate) fn resolve(self, g: &mut Game) -> Result<Outcome, &'static str> {
         g.side = Side::Runner;
-        let link = if g.identity.digital {
-            1
-        } else {
-            card(g.identities[1]).link.unwrap_or(0)
-        } + g.rig.active_count(g.serial, "cybertrooper_talut") as i16;
-        if self.strength <= i32::from(self.spend) + i32::from(link) {
+        if self.strength <= i32::from(self.spend) + i32::from(g.runner_link()) {
             return Ok(Outcome::Done);
         }
         match self.stakes {
