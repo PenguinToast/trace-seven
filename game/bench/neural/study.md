@@ -34727,3 +34727,60 @@ existing packages, absent pins, missing reports, changed readbacks
 and attempts to combine preparation with recovery. The active E900
 launch used the previous route. Measure elapsed time on the next
 handoff before assigning a speedup.
+
+### E929. Move Python routing off the path to an inference request
+
+Run `indexed_batch.py a b` from the operator game directory on one
+CPU thread with CUDA hidden. Replay E849 A0 and B1 through the E852
+simulator and E900 actor. Alternate ABBA and BAAB by frame with four
+independent readers. Use the same validated Rust descriptors. Let the
+hot path keep a single frame, postponing seat and hash view creation
+until after the packet can go to the graph. Retain fallback for the
+first request per bucket and for dynamic shapes.
+
+|432-game tape|Rows / requests|Before graph in seconds|Hash, retain and draw|Total measured host|
+|---|---:|---:|---:|---:|
+|A0|198,221 / 1,649|.479 → .275|1.050 → 1.121|1.529 → 1.396|
+|B1|192,792 / 1,099|.457 → .255|1.021 → 1.088|1.478 → 1.343|
+
+Both indexed copies beat both controls on each tape. Time to graph
+readiness fell 43.3%, later work grew 6.6% and the combined saving
+averaged 134 ms per update (8.9%). Requests of at most 32 rows
+accounted for just 9.5 ms of the early saving. Request count was
+unchanged. E870 packet and per-game hashes, dispatch, outcomes, seat
+order, retention, fallback and 24-bit random draws all matched. The
+two focused tests cover invalid refills, privileged labels, stale
+frames, illegal responses and deferred hashing.
+
+This measures an in-memory unpinned CPU replay. It excludes simulator
+and pipe time, GPU work, policy sampling, send, recorder, verification,
+credit and PPO. Keep this as an integrated timing candidate. Assign
+no training throughput gain without a live crossover.
+
+### E930. Check critic forecast corrections against a smaller update
+
+`critic_innovation.py` fits four E510 learners on 430 games each.
+For each seat, group changes in the pre-action win probability at
+1, 4 and 16 points. Fit the end-result residual on the last change
+by least squares within each group, with slope limited to [−1, 0].
+Use only the corrected future values in the actor bootstrap. Keep
+the current baseline. A constant slope b scales every nonterminal
+TD contribution by 1 + .2 b and leaves the last contribution intact.
+Check this identity on every trajectory. Include a simple multiplier
+on the whole original actor as a control.
+
+|Sample|Corp Brier change, 95% interval|Runner Brier change, 95% interval|
+|---|---:|---:|
+|E516 other draws on old registrations|−.000148 [−.000190, −.000107]|−.000239 [−.000272, −.000209]|
+|E916 recent midpoint|+.000037 [−.000033, +.000107]|+.000057 [+.000027, +.000089]|
+
+Pair all four learners in 4,000 whole-registration resamples (seed
+930, 430 and 86 registrations respectively). Lower is better. On
+E516 the Runner E548 credit risk fell .002762. Multiplying ordinary
+credit by .925824 accounted for .002735 of that. The residual was
+−.000027 [−.000478, +.000357]. On E916 the corresponding difference
+was −.00144 [−.02031, +.01796]. E516 measures centered sibling
+one-step logit movement and E916 a centered 120-update slope, so
+compare within sample only. No clear advantage over scaling in
+either seat. Skip this GPU fork. Require recent games and a scale
+control for future credit proposals. Neither measure estimates wins.
