@@ -63,6 +63,7 @@ pub(crate) enum PendingBreak {
         trashed: Option<CardId>,
         heap: Option<usize>,
         remaining: u16,
+        exact: bool,
         prior: SubMask,
     },
     Fund(Payment, crate::reactions::Source),
@@ -421,6 +422,7 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
             rig,
             trashed,
             prior,
+            exact,
             ..
         }) => {
             let e = current(g);
@@ -436,7 +438,7 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
                     });
                 }
             }
-            if e.broken != prior {
+            if !exact && e.broken != prior {
                 emit(Action {
                     mode: Some("done"),
                     ..choice
@@ -751,6 +753,15 @@ fn finish_break(g: &mut Game, slot: Option<usize>) -> Result<(), &'static str> {
 }
 
 pub(crate) fn manual(g: &mut Game, rig: Option<usize>, batch: u16) -> Result<(), &'static str> {
+    select_rows(g, rig, batch, false)
+}
+
+fn select_rows(
+    g: &mut Game,
+    rig: Option<usize>,
+    batch: u16,
+    exact: bool,
+) -> Result<(), &'static str> {
     let prior = current(g).broken;
     let source = rig.map_or(current(g).ice, |i| g.rig.pieces[i].id);
     let available = breakable(current(g), source);
@@ -766,6 +777,7 @@ pub(crate) fn manual(g: &mut Game, rig: Option<usize>, batch: u16) -> Result<(),
             trashed: None,
             heap: None,
             remaining: batch,
+            exact,
             prior,
         });
         g.phase = Phase::Break;
@@ -902,7 +914,11 @@ fn pay(
                 *piece.power.as_mut().unwrap() -= 1;
             }
             if !p.full {
-                return manual(g, Some(p.slot), p.batch);
+                // Modern per-subroutine payments commit to the quoted count.
+                // An ordinary up-to activation still permits an early finish.
+                let exact = g.menu_pool.is_some()
+                    && matches!(p.cost, Extra::Once | Extra::Flip | Extra::Power);
+                return select_rows(g, Some(p.slot), p.batch, exact);
             }
             automatic_break(g, p.slot, p.batch)?;
             if live(current(g)) == 0 {
@@ -1095,6 +1111,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 trashed,
                 heap,
                 remaining,
+                exact,
                 prior,
             } => {
                 g.rig.pending_break = None;
@@ -1104,16 +1121,22 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     let source = trashed
                         .or_else(|| rig.map(|slot| g.rig.pieces[slot].id))
                         .unwrap_or(current(g).ice);
-                    if remaining > 1 && breakable(current(g), source) != 0 {
-                        g.rig.pending_break = Some(PendingBreak::Select {
-                            rig,
-                            trashed,
-                            heap,
-                            remaining: remaining - 1,
-                            prior,
-                        });
-                        g.phase = Phase::Break;
-                        return Ok(());
+                    if remaining > 1 {
+                        let available = breakable(current(g), source);
+                        if exact && available.count_ones() == 1 {
+                            mark_break(g, rig, available.trailing_zeros() as u8);
+                        } else if available != 0 {
+                            g.rig.pending_break = Some(PendingBreak::Select {
+                                rig,
+                                trashed,
+                                heap,
+                                remaining: remaining - 1,
+                                exact,
+                                prior,
+                            });
+                            g.phase = Phase::Break;
+                            return Ok(());
+                        }
                     }
                 }
                 finish_break(g, rig)?;
@@ -2659,6 +2682,34 @@ mod tests {
         assert_eq!(rig[0]["strength"], 1);
         assert_eq!(rig[1]["strength"], 2);
         assert_eq!(rig[2]["strength"], 3);
+    }
+
+    #[test]
+    fn exact_payment_commits_to_the_quoted_count_and_consumes_a_sole_remainder() {
+        let mut initial = encounter("sleipnir", &["utae"]);
+        boost(&mut initial, 0, 9);
+        for (modern, count) in [(true, 2), (true, 3), (false, 2)] {
+            let mut g = initial.clone();
+            g.menu_pool = modern.then_some(crate::menu_pool::Pool::Open);
+            let paid = menu(&g)
+                .into_iter()
+                .find(|a| a.ability_mode == Some("paid") && a.break_count == Some(count))
+                .unwrap();
+            g.apply(paid).unwrap();
+            g.apply(menu(&g)[2]).unwrap();
+            let choices = menu(&g);
+            assert_eq!(choices[0].sub_index, Some(0));
+            assert_eq!(choices[1].sub_index, Some(1));
+            if !modern {
+                assert_eq!(choices[2].mode, Some("done"));
+                continue;
+            }
+            assert_eq!(choices.len(), 2);
+            g.apply(choices[0]).unwrap();
+            assert_eq!(g.phase, Phase::EncounterIce);
+            assert_eq!(current(&g).broken, if count == 2 { 0b101 } else { 0b111 });
+            assert!(menu(&g).iter().all(|a| a.ability_mode != Some("paid")));
+        }
     }
 
     #[test]

@@ -91,11 +91,18 @@ impl Prompt {
                     .enumerate()
                     .map(printed),
             ),
-            Self::Cloud => out.extend(["trash", "tags", "net"].map(|mode| Action {
-                mode: Some(mode),
-                purpose: Some("mode"),
-                ..choice
-            })),
+            Self::Cloud => {
+                let modes: &[_] = if can_pay_net_damage(g, 3) {
+                    &["trash", "tags", "net"]
+                } else {
+                    &["trash", "tags"]
+                };
+                out.extend(modes.iter().map(|&mode| Action {
+                    mode: Some(mode),
+                    purpose: Some("mode"),
+                    ..choice
+                }));
+            }
             Self::Psi(bid) => bid.options(g, out),
             Self::Mycoweb(s) => s.options(g, out),
             Self::OtherIce => {

@@ -163,6 +163,7 @@ def _contexts(net, rows):
 
 
 def _archive():
+    import gzip
     import json
     import model
 
@@ -183,7 +184,8 @@ def _archive():
     games = 0
     with torch.no_grad():
         for key in ('b', 'c'):
-            with Path(f'.neural/target-{key}001.jsonl').open('rb') as f:
+            path = Path(f'.neural/target-{key}001.jsonl')
+            with (path.open('rb') if path.exists() else gzip.open(path.with_suffix('.jsonl.gz'), 'rb')) as f:
                 for line in f:
                     event = json.loads(line)
                     if event['type'] == 'game':

@@ -69,7 +69,7 @@ export function trainingMap(primary: string[], catalog: Record<string, Card>) {
 
 type TrainingMap = ReturnType<typeof trainingMap>
 
-function readMap(root: string, catalog: Record<string, Card>) {
+export function readMap(root: string, catalog: Record<string, Card>) {
   const primary: Card[] = JSON.parse(readFileSync(resolve(root, 'data/cards.json'), 'utf8'))
   return trainingMap(primary.map(c => c.id), catalog)
 }
@@ -252,7 +252,8 @@ function play(Engine: typeof Match, pair: Pair, seed: string, map: TrainingMap,
 // Mirror audit.ts framing, including the byte length and the unsigned move.
 // Use an independent current-engine game and worker packer for the second
 // pass. The first game projects every window and never caches registrations.
-export function currentTape(Engine: typeof Match, pair: Pair, seed: string, map: TrainingMap, deal: number) {
+export function currentTape(Engine: typeof Match, pair: Pair, seed: string, map: TrainingMap, deal: number,
+                            prescribed?: readonly number[]) {
   const choices: number[] = []
   function run(replay: boolean) {
     const game = opening(Engine, pair, seed)
@@ -271,8 +272,9 @@ export function currentTape(Engine: typeof Match, pair: Pair, seed: string, map:
         continue
       }
       checkVisible(v, map)
-      const choice = replay ? choices[steps - passes] : randomChoice(seed, steps, v.actions)
-      if (!v.actions[choice]) throw Error('Invalid replay choice ' + seed + ' step ' + steps)
+      const choice = replay ? choices[steps - passes] :
+        prescribed ? prescribed[choices.length] : randomChoice(seed, steps, v.actions)
+      if (!Number.isSafeInteger(choice) || !v.actions[choice]) throw Error('Invalid replay choice ' + seed + ' step ' + steps)
       let packed: Int16Array
       if (replay) {
         const row = pack[side](v, previous[side], choice)
@@ -307,6 +309,7 @@ export function currentTape(Engine: typeof Match, pair: Pair, seed: string, map:
     return { deal, winner: game.winner, steps, passes, digest: digest.digest('hex') }
   }
   const checked = run(false)
+  if (prescribed && prescribed.length !== choices.length) throw Error('Surplus replay choices ' + seed)
   if (JSON.stringify(checked) !== JSON.stringify(run(true))) throw Error('Independent audit disagreed ' + seed)
   return { seed, pair, choices, checked }
 }

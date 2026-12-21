@@ -835,6 +835,13 @@ fn subtype(id: CardId, name: &str) -> bool {
     card(id).subtypes.iter().any(|s| s == name)
 }
 
+// Match canPayIceDamage in the modern 613-print pool. No card here
+// mandates net damage prevention. Optional prevention cannot interrupt
+// a cost. The historical referee still offers the old alternatives.
+fn can_pay_net_damage(g: &Game, amount: usize) -> bool {
+    g.menu_pool.is_none() || g.deal.runner.hand.len() >= amount
+}
+
 pub fn options(g: &Game, out: &mut Vec<Action>) {
     if g.phase == Phase::EncounterChoice {
         if g.rig.shackleton.is_some() {
@@ -847,7 +854,12 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             && current(g).fired == 0
             && matches!(current(g).pending, Pending::None)
         {
-            out.extend(["credits", "net", "tag"].map(|mode| Action {
+            let modes: &[_] = if can_pay_net_damage(g, 2) {
+                &["credits", "net", "tag"]
+            } else {
+                &["credits", "tag"]
+            };
+            out.extend(modes.iter().map(|&mode| Action {
                 kind: "choice",
                 mode: Some(mode),
                 purpose: Some("mode"),
@@ -1749,9 +1761,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 }
             }
             ("semak_samun", 0) => {
-                // The modern pool has no mandatory net damage prevention.
-                // A payable damage cost still bypasses optional prevention.
-                if g.menu_pool.is_some() && g.deal.runner.hand.len() < 3 {
+                if !can_pay_net_damage(g, 3) {
                     end = true;
                 } else {
                     g.phase = Phase::EncounterChoice;
@@ -4222,6 +4232,41 @@ mod tests {
         assert_eq!(g.samples.unwrap(), [3, 2, 1]);
         assert_eq!(g.servers.clone_power, 0);
         assert_eq!(g.servers.sites[3].root[0].power, 0);
+    }
+
+    #[test]
+    fn modern_ice_costs_use_the_grip_at_the_time_of_the_offer() {
+        for n in 0..=3 {
+            let mut g = before_run("cloud_eater", &["sure_gamble"; 5]);
+            g.menu_pool = Some(crate::menu_pool::Pool::Open);
+            g.servers.sites[0].ice[0].extra.cloud_eater_rez = Some(g.serial);
+            let mut g = begin(g);
+            current_mut(&mut g).broken = 0b111;
+            g.deal.runner.hand.truncate(n);
+            fire(&mut g);
+            let modes = |g: &Game| menu(g).iter().map(|a| a.mode.unwrap()).collect::<Vec<_>>();
+            let cloud: &[_] = if n < 3 {
+                &["trash", "tags"]
+            } else {
+                &["trash", "tags", "net"]
+            };
+            assert_eq!(modes(&g), cloud);
+            g.menu_pool = None;
+            assert_eq!(modes(&g), ["trash", "tags", "net"]);
+
+            let mut g = before_run("seraph", &["sure_gamble"; 5]);
+            g.menu_pool = Some(crate::menu_pool::Pool::Open);
+            g.deal.runner.hand.truncate(n);
+            let mut g = begin(g);
+            let seraph: &[_] = if n < 2 {
+                &["credits", "tag"]
+            } else {
+                &["credits", "net", "tag"]
+            };
+            assert_eq!(modes(&g), seraph);
+            g.menu_pool = None;
+            assert_eq!(modes(&g), ["credits", "net", "tag"]);
+        }
     }
 
     #[test]

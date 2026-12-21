@@ -41914,3 +41914,321 @@ and all 28 protected files. Total local reduction in this step
 was 1,162,326,363 bytes.
 
 - Inventory SHA-256 `466f0ad6e45e4a1ebf7744b956768bde45bbc4fd7f86054e865948a9d6eb4a62`
+
+### E1119. Combine two Scratch checkpoints at one inference cost
+
+Start with the E1100 entry weights. Inside each lineage, combine the
+3e-6 and 6e-6 E1027 endpoints. Compare their arithmetic mean with
+a coordinate-wise mean weighted by each parent's AdamW denominator
+`sqrt(exp_avg_sq) + 1e-8`. The bias correction rounds to one at these
+optimizer ages. The latter is the minimizer of a local diagonal
+quadratic with those weights. Whether the optimizer statistics are
+useful for playing strength is empirical. Keep the four untrained
+belief tensors at the same midpoint in both variants. Never resume
+optimization from these inference-only copies.
+
+Use the pinned CPU evaluator. Run `rms_merge.py --stage`, then
+`rms_merge.py --play` and `rms_results.py` from the operator game
+directory with CUDA hidden. Check parent weights, AdamW state,
+parent panel scores and cached control digests. Reconstruct both
+mixtures before reading outcomes. Across 2,591,682 optimized scalars
+the average share given to the slower parent was 52.39% on A and
+52.24% on B. The L2 distance from the arithmetic midpoint was 10.83%
+and 10.79% of the parent separation. Neither arm uses the opponent
+to choose weights or actions.
+
+Use the same 144 development openings per grid as the solo parents.
+Reverse order on B. Play all 4,608 new candidate games in both seats.
+Reuse the same 1,008 reference outcomes per grid, including the
+isolated Past controls. Primary screen is Runner transfer against
+Medium, Guarded and Past. Require a positive paired 95% lower bound
+against equal averaging, positive net wins on both grids, gains on
+at least two opponents, an aggregate win count above both solo
+parents and no capped games. Inspect Corp separately. Report Hard
+outside selection. Pair by opening within each grid across all
+rivals. Intervals condition on the two particular pairs of learners.
+
+- Parent scorecard SHA-256 `5223fad4f60238f0315bab6c99abc2389c11c227caa4e9a2c2130c6655186910`
+- Mixture plan SHA-256 `9c6ff490bc784fb71e00a633697d3745828f5dd6e7240b7e547b59420a07fe56`
+
+| Seat and opponent | 3e-6 | 6e-6 | Equal | RMS | Hard control | RMS − equal, pp [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Runner vs Medium | 163 | 185 | 159 | 170 | 175 | +3.82 [−1.49, +9.13] |
+| Runner vs Guarded | 192 | 210 | 199 | 201 | 216 | +0.69 [−3.81, +5.20] |
+| Runner vs Past | 229 | 220 | 221 | 222 | 226 | +0.35 [−4.62, +5.32] |
+| Runner transfer | 584 | 615 | 579 | 593 | 617 | +1.62 [−1.09, +4.33] |
+| Runner vs Hard | 115 | 108 | 120 | 115 | 115 | −1.74 [−6.87, +3.40] |
+| Corp vs Medium | 204 | 224 | 207 | 210 | 221 | +1.04 [−3.33, +5.41] |
+| Corp vs Guarded | 251 | 248 | 260 | 254 | 253 | −2.08 [−5.13, +0.96] |
+| Corp vs Past | 235 | 230 | 228 | 226 | 227 | −0.69 [−5.12, +3.73] |
+| Corp transfer | 690 | 702 | 695 | 690 | 701 | −0.58 [−2.89, +1.73] |
+| Corp vs Hard | 155 | 160 | 157 | 155 | 173 | −0.69 [−5.62, +4.23] |
+
+Wins out of 288 for each opponent, 864 for transfer. No caps.
+The RMS candidate gained nine and five Runner transfer wins on A
+and B against the equal merge. Eleven of the 14 came against Medium.
+Seven of 12 Runner deck families improved and three regressed, from
+−4 to +7 wins in 72 games per family. Corp transfer lost one and
+four wins. The mean of the two solo parent rates still exceeded RMS
+by 0.75 pp as Runner and 0.69 pp as Corp. Keep the solo learners.
+The largest observed Runner rate against Hard among these four was
+120/288 for the equal merge. That secondary result does not justify
+selection. The strongest parent and both mixtures remain well below
+70% in both seats on these openings. No confirmation games.
+
+- Results SHA-256 `ce97381c9a3f73afe530a601cd00c88910416a44428cd5afec1632a4c330be61`
+
+### E1120. Price compact recurrence against verified throughput
+
+Run `actor_ceiling.py E1100_ATTEMPT` from the operator. Verify both
+published windows, then pin the original first 96 update hashes per
+device. Use only updates [4,96) and subtract the later of the two
+preceding save clocks. Reconstruct each 384-slot dispatch from the
+primary choices. Check counts, rows and peak against the recorded
+batches. No disputes or repairs in this prefix. Charge hashing and
+recording inside inference once. The two lanes on one GPU overlap.
+
+| Warm prefix, 39,744 games per GPU | Sweep A | Sweep B |
+| --- | ---: | ---: |
+| Elapsed seconds | 1,663.10 | 1,663.98 |
+| Accepted games/h | 86,031 | 85,986 |
+| Voluntary decisions/s | 9,765 | 10,090 |
+| Seconds to save per 432 games for 100k/h | 2.53 | 2.53 |
+| Calls above 32 rows per update | 815.6 | 830.3 |
+| Required net ms per such call if fully propagated | 3.10 | 3.05 |
+| Host work within inference, seconds | 2.178 | 2.224 |
+| Remaining inference including transfers, seconds | 6.052 | 5.631 |
+
+Two scheduling scenarios translate that gap into required service
+cuts. In the first, every second saved advances the whole device by
+one second. In the second, each learner keeps only its own savings
+and waits the same time for the other learner. The prefix has no
+terminal optimizer gate trace. These are sensitivities. Neither
+estimates a measured speedup or bounds all possible schedules.
+
+| Equal cut across indicated stages | A full / fixed waits | B full / fixed waits |
+| --- | ---: | ---: |
+| Inference residual only | 41.7 / 80.8% | 45.0 / 91.7% |
+| Receive and pack only | 28.9 / 55.9% | 28.6 / 59.9% |
+| Receive, pack and residual inference | 17.1 / 32.7% | 17.5 / 36.2% |
+| Both PPO passes | 23.6 / 46.1% | 24.1 / 49.5% |
+
+After E1117, add `--gpu .neural/dispatch-e1112/gpu.json` if available.
+Verify the package, route, coverage and exact recurrent parity.
+Count only paired warm packed calls, charge the whole routing cost
+and retain the dense fallback deltas as a noise diagnostic. Project
+by wide calls and by wide rows separately. Reject drift or costs
+exceeding savings. Require a net benefit on both tapes larger than
+the corresponding dense control variation before an integrated
+experiment. Keep two PPO passes and independent verification.
+A reduction in inference cost alone would need to be unusually large.
+
+A later cumulative check at publication eight verified 74,304 and
+73,872 accepted games, 30,627,309 and 30,879,050 voluntary decisions,
+and no disputes or repairs. Startup-inclusive learner rates were
+86,113 and 86,116 games/h. On the same warm indices [4,168) they
+were 87,420 and 87,465. Evaluation and off-host transfer are
+separate. The deployed recipe had not changed.
+
+- A SHA-256 `aa7e8020f1d4fa93d157210dabfd9ba4864b10281830c291b873ea7d43d98714`
+- B SHA-256 `1e274c52a12e14826286322aabf6615c15531dbd3716df0b52ca5501e293759e`
+
+### E1121. Isolate vocabulary lookup and CPU targeting
+
+Use `simulator_cost.py` on Windows with the two E1112 histories.
+Rebuild archived E1054 three ways in a temporary directory with
+rustc 1.97.0, release, LTO off and 12 codegen units. Compare the
+stock rebuild with generated Rust string matches for the 70 ordered
+vocabulary entries, then independently with x86-64-v3. All three
+reproduced the original complete wire and recorded replies on both
+histories, including the independent TS receipts. In 864 games there
+were 750,994 engine steps, 403,811 policy rows and 347,183 forced
+passes.
+
+Use all six orders on each tape. Feed the exact same answers via
+stdin and direct frames to NUL. Include process startup, one simulator
+thread, two low-priority CPU cores and no learner. Each ratio below
+is the median of the six paired stock-to-variant ratios.
+
+| Tape | Median stock wall | Match wall / CPU | v3 wall / CPU |
+| --- | ---: | ---: | ---: |
+| A | 1.716 s | 1.042 / 1.047 | 1.007 / 1.019 |
+| B | 2.081 s | 1.004 / 1.016 | 1.034 / 1.035 |
+
+String matching improved wall time in 6/6 and 3/6 orders. CPU
+targeting improved it in 3/6 and 4/6. The timed prototype and the
+checked-in driver use the same source changes and schedule. The final
+driver's generation, input checks, replay and ordering were tested
+separately. Neither change warrants a production switch. This
+measurement excludes live IPC stalls, verification, inference and
+learning, and cannot be applied directly to Linux GPU training.
+
+- A wire SHA-256 `b3ea5f13668a688572a1679ca2e38abe50993a76da3b945160feb36aaf0e0428`
+- B wire SHA-256 `acd59520fff4c3e59368d4bd5b357a5ddef993daed771e06597def14e0badd5b`
+
+### E1122. Test robust value forecasts in the Runner policy gradient
+
+Run `median_transfer.py E983_ATTEMPT` with the CPU operator and Bun.
+Use update 16 of each teacher-free E983 learner. Remove any ordinary
+pair sharing an exact registration with the first 128 games or the
+every-third-game sample from zero. The remaining 161 pairs (14
+Standard and 147 Open) form 150 connected registration groups. Fit
+81 and 80 games in opposite directions with disjoint lists. Retain
+the original ordinary targets at evaluation.
+
+In Runner policy credit only, replace an interior future voluntary
+forecast with the median of it and its two neighbors. Preserve the
+baseline at the choice being trained, endpoints, terminal outcome
+and the .8 return. Compare ordinary credit, this median and one
+scalar matching the median arm's fitted Runner advantage norm.
+Apply 12 consecutive 1,024-row AdamW steps per arm and fold. Match
+the mean held policy KL separately on ten batches per seat. The
+matched ratios were .999307–1.000442. None of 144 steps clipped.
+The median changed 769 of 29,553 fit advantage signs. The norm
+control used .99384–.99755 and the median updates had cosine
+.999787–.999798 to ordinary.
+
+| Held seat | Control | Advantage alignment | Terminal alignment | Terminal 95% |
+| --- | --- | ---: | ---: | ---: |
+| Runner, 35,553 choices | Ordinary | −0.187 | −1.292 | [−9.888, +6.741] |
+| Runner | Norm only | −0.154 | −1.488 | [−10.042, +6.519] |
+| Corp, 33,683 choices | Ordinary | −0.116 | −0.538 | [−2.254, +1.081] |
+| Corp | Norm only | −0.110 | −0.518 | [−2.163, +1.029] |
+
+Report differences per million in the offline alignment scores.
+Resample connected groups 4,000 times, pairing the learners and
+conditioning on the fitted directions and KL scales. Runner terminal
+differences from ordinary were +8.762, −1.758, −13.753 and +1.786.
+Only A0 improved both scores after charging Corp losses against
+either control. Even without KL matching, pooled terminal differences
+were −0.429 as Runner and −0.575 as Corp against ordinary. There is
+no reliable benefit here. Keep ordinary forecasts. Stop before an
+E1056 replication or GPU trial. These are reconstructed FP32 update
+directions on reused learners. They give no win-rate estimate.
+
+### E1123. Recheck current menus on fresh Scratch actions
+
+Build a separate release binary with Cargo's locked dependencies
+from the research worktree, starting at `0d780c003`. From operator game/ with
+CUDA hidden, one Torch CPU thread and Bun 1.4.4, run
+`menu_scratch.py .neural/menu-e1123 JOB --candidate MAIN/game --exe EXE --generate`
+for sweep-a and sweep-b. Omit `--generate` for verification and add
+`--frozen` for the historical comparison. Preserve both E1112 deal
+hashes and two lane-zero Scratch policies. Use fresh FP32 choices
+with seeds 1601 and 1609, temperature 1, 384 slots and full manual
+timing. Only sole Continue is skipped. CPU draws may differ from
+the old GPU traces and neither supplies a target to the other.
+
+Run the separate Rust menu probe with current format membership.
+Replay its tape with 128 slots. Then import a separate Match from
+main at `ca26c93125cf1f19f55f4cfeca7a246b7c847b72`, validate both
+registered lists against each codebase and preserve the one-based
+training vocabulary. On the first independent game, project every
+seat decision, check visible prints and encode direct policy inputs.
+On the second, use the worker packer and its forced-pass path. Bind
+each digest to frame lengths, compact-9 inputs including legal
+ordering, and chosen indices. Require exact deal, digest, step
+count, pass count and winner. Reject invalid, short and surplus
+answer sequences. No inference uses a hidden label.
+
+The first capture exposed four differences. A47 and A357 each
+had one extra Runner choice after Cloud Eater. B357 had two such
+differences. All three games still reached the identical winner
+and terminal step. At B156 decision 615, after the Runner paid
+Utae for two breaks, Rust offered Done after one. At decision 858
+TypeScript had already applied a sole mandatory remaining break.
+The two engines eventually agreed on winner and step count even
+though 254 rows differed. Checking only results would miss all four.
+
+In current-menu mode share the same net damage payment check across
+Cloud Eater, Seraph and Semak-samun. Check the actual grip at the
+offer. None of the 613 prints mandates net damage prevention. An
+optional prevention does not interrupt a cost. Preserve the earlier
+offer on the frozen path. For manual breaks paid per subroutine,
+retain the exact selection requirement across the covered once,
+flip and power payments. Use the quoted count, omit Done and mark
+a forced last row before firing the activation's listeners once.
+Ordinary up-to abilities keep Done.
+
+Use `--original` with the revised binary to check the pinned captures.
+The comparator requires precisely the original disagreement set,
+with unchanged terminal evidence and independent TS digests on all
+four games. It never rewrites a capture. For recorded evidence, the
+optional `--receipt-sha256` authenticates each unmodified
+`JOB-main.json` from `offline/menu_scratch.ts MAIN/game DEALS TAPE`.
+The new probe must reproduce every digest. Also replay both original
+E1112 GPU histories using the default shadow policy. All wire bytes
+still match the E1121 hashes across 750,994 steps.
+
+| Workload | Frozen compatible | Original probe | Revised | Steps | Policy rows | Sole Continue |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 411 | 430 | 432 | 361,532 | 187,938 | 173,594 |
+| B | 409 | 430 | 432 | 380,380 | 215,569 | 164,811 |
+
+All 864 games now match. The 44 frozen differences measure
+compatibility with the current rules, not failures against the
+archived referee. Each job uses 161 Standard, 269 Open, one Starter
+and one Boosted game. All 613 training prints occur in registrations
+on each job. This excludes the additional historical catalog. These
+workloads reuse the same registration schedule, with distinct deal
+seeds and policies.
+
+- A TS evidence SHA-256 `c3f8effcc6cdacd0624b58c0f4352eb9300ac67587b9a54171812078fbb05327`
+- B TS evidence SHA-256 `d1d621451f0ffc8732223db201352400df745e52ca6f9416a7f9bb0d50e70f05`
+- A report SHA-256 `d431044d4454757c10a9426827c95d1429a1f383c7c1b4778bd00ba55e773e9f`
+- B report SHA-256 `1fbc83703f768640913189b065370e824b3c5b692aaa34b86ef669cb2e3b6fdd`
+
+Separately call `play(job, course(job), exe, deal)` on each of
+the four original indices, one slot at a time. Sample again from
+the same networks and chance and policy seeds. Require the current
+engine's independent `currentTape` check on all four new paths.
+A47, A357 and B357 kept their recorded action sequences. B156 first
+changed at zero-based decision 858, the first forced final break
+difference. It ended ten engine steps sooner with the same Corp
+winner. A single slot also changes the inference batch shape.
+The diagnostic establishes a visible policy input difference and
+checks the corrected play. It cannot attribute all later policy
+changes to one menu or certify every legal trajectory. Leave the
+sealed training referee, deployment and confirmation suite untouched.
+
+- Original probe SHA-256 `e6bff1952e3e0269c36845fb2ca12b1448d04268f811ad4adbc590f51bfb6698`
+- Revised probe SHA-256 `179f206f6bd2b930a2e9214a7dcd7108eab714210268c920124d875367243500`
+- A capture SHA-256 `44df51734f0782f2fd505f0776f421a53d5b3ea334a5f0a760203d65a8a325b8`
+- B capture SHA-256 `c4b16088fdbab84ab99ec2d8040d761db3bf1d6d76a8470a8c0e0460f2e52d86`
+
+### E1124. Keep the turn-memory regression at lower storage cost
+
+Heads B and C have two remaining raw tapes used by
+`test_turn_memory.py --archive`. Keep the raw reader and add a
+streaming gzip fallback using only the standard library. Independently
+compress at level two and restore both SHA-256 values before retirement.
+In a temporary directory with only the compressed copies and the
+245,760-game Scratch parent, run the full 24-game comparison. The
+10,663 Corp and 12,461 Runner inputs passed state, prefix and chunk
+checks. The maximum FP32 difference was 7.16e-7 or less. BF16 was
+exact. Remove only the two hash-matched raw files. Read back both
+compressed digests. The files occupy 15,135,573 bytes instead of
+258,117,643, saving 242,982,070 bytes of logical storage.
+
+- B original SHA-256 `815c8cb393761e7a6e8078d4a3faa6576751cbe6d9dd3a77396cb4ae92f0ef1f`
+- C original SHA-256 `fa7d2ad69f3ba6777e00dbf8e838a773a2217ce82d31d233724e9d57b6b0bce7`
+
+Also regenerate E1119 in a temporary copy without any of the four
+derived checkpoints. Match the exact full report hash, then remove
+only those four verified inference copies (41,953,468 bytes) and
+recheck the saved scorecard against both parent pairs. After both
+retirements 284,935,538 bytes of pre-existing and newly derived
+experiment data were released. Keep the reports, parents, training
+recovery points and original action tapes. Remove private Cargo
+test and release targets after validation. Their temporary space
+is excluded from that figure.
+
+The tenth E1100 publication covered 222 and 223 updates, or 192,240
+accepted games in all. There were no disputes or replays. Per-GPU
+throughput including startup was 86,955 and 87,510 games/h. On
+equal warm indices [4,220), rates were 88,005 and 88,457. The two
+workloads remain below the 100k target. Rechecking the queued E1115
+plan reproduced all 1,181 files and its registered package digest.
+
+- A SHA-256 `3360bdc356136977b53538208a87e48b3dc844359f838ce43376b1e8ea999653`
+- B SHA-256 `0f4f16e53abbb1ad497ad2fa8492b83ce8b7608b0502efaa3aecbd30d4bed8d5`

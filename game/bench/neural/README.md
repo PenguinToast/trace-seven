@@ -304,6 +304,25 @@ improvement and checks for regressions against other opponents.
   baseline and redundant transfer, two E115 copies, two Avg A averages
   and the final operator archives for E907, E1010 and E1047. Keep
   their results. Those three old pilot restores are no longer available.
+- E1119 compares equal and AdamW-weighted Scratch averages on two
+  development grids. Keep the original learners. From the operator,
+  `rms_results.py` regenerates the mixture hashes from the parents
+  and checks the scorecard even after the four copies are retired.
+- E1120 measures the wall-time gap to 100k verified games/h per GPU.
+  Use `actor_ceiling.py E1100_ATTEMPT` and add
+  `--gpu .neural/dispatch-e1112/gpu.json` after E1117. Estimates
+  depend on how much time overlaps. E1121 uses `simulator_cost.py`
+  to time two isolated Rust variants. Keep the current binary.
+- E1122's `median_transfer.py E983_ATTEMPT` tested a three-forecast
+  median on Runner credit. Neither offline comparison supports a
+  GPU trial. E1115 still tests weighting by past choices separately.
+- E1123 replays trained choices against the current independent
+  engine with `menu_scratch.py`. Use `--generate` for a fresh CPU
+  capture, omit for validation and add `--frozen` to measure old
+  menu compatibility. The diagnostic never supplies training rows.
+- E1124 streams both compressed Heads B/C tapes for the optional
+  `test_turn_memory.py --archive` regression. Keep the gzip copies
+  and the frozen Scratch parent.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
