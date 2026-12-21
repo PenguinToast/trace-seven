@@ -34222,3 +34222,67 @@ choices, 838,704 forced passes, 1,203 Corp wins and 957 Runner wins.
 This total includes the accepted game from the detailed check.
 Preserve the existing E859 and E900 comparisons. Treat this as a
 qualified candidate for future studies, with no speed claim.
+
+### E914. Skip next-click previews in the independent training verifier
+
+On the saved E878 direct profile, 169 of 3,569 samples fell under
+`nextClicks` or `clickKey`. These build an offer for a future action
+after ordinary passes. The manual policy decides at each window and
+uses the ordered current options. It never consumes the preview.
+
+Run `python -IB PATH/audit_offers.py E859_ATTEMPT --round 129 --width 108`
+from the operator game directory with the pinned Linux Bun. The program
+authenticates E859 and reconstructs E890 in a temporary directory.
+Keep direct tensor construction and suppressed English labels in
+both arms. On one arm omit only the preview for the acting side of a
+headless match with manual timing on both sides. Keep current legal
+choices, all timing windows, move validation, seat history and the
+ordinary replay path. Neither deployed verifier changes.
+
+A Windows pilot matched 16 deals per learner on update 128.
+On fresh update 129, replay every 19th deal modulo 432 for 108 deals
+per learner. Warm both arms on eight other games per learner.
+Alternate which arm goes first on every deal and reverse at the
+next learner. Check every verdict against the original TS evidence,
+including the packed input and choice digest, winner, steps and passes.
+The clock covers synchronous replay only. Authentication, copying
+the private tree and cleaning it up are outside that time.
+
+| Learner | Previews | Steps | Voluntary | Preview s | Omit s | Faster with omission |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A0 | 5,615 | 86,456 | 46,676 | 13.965 | 13.397 | 73/108 |
+| A1 | 6,248 | 96,894 | 52,285 | 14.468 | 13.679 | 89/108 |
+| B0 | 5,665 | 94,470 | 49,741 | 13.959 | 13.358 | 82/108 |
+| B1 | 5,435 | 92,791 | 48,059 | 13.317 | 12.776 | 77/108 |
+
+Both arms matched all 432 games, 196,761 decisions and 173,850
+forced passes. Skipping 22,963 previews saved 4.49% of replay time
+(55.709 to 53.209 s), 5.01% with ordinary first and 3.97% in reverse.
+Process CPU fell 2.95% (60.239 to 58.460 s). This is a candidate for
+a future private verifier. Measure integrated throughput separately.
+The active E859 and planned E900 comparisons remain fixed.
+
+### E915. Retire redundant local archives and old test runs
+
+The first pass retired 12 local rehearsal snapshots, four duplicate
+restart weights, 34 offline experiment and smoke weights, and 102
+bulk E105, E108 and E112 replay files. The 152 files held
+4,029,200,189 bytes. The recorded findings and focused cases remain.
+Those historical bulk replays now require new input data.
+
+A second pass covered four closed deployments, cloud-q, E111, E173c
+and E208. Every local results archive matched the SHA-256 in its
+private R2 key and completion record. Check each marker against its
+job, launch and generation, and each live object's size and ETag
+against the inventory. This checked metadata without downloading
+the payloads again. The 20 local copies represented 14 distinct
+objects. Thirteen were terminal. Rate C generation 2 was intermediate
+and generation 3 was complete. Four input bundles matched the
+respective job inventories. Removing these 24 local files freed
+another 4,932,698,857 bytes of file data.
+
+The combined reduction was 8.35 GiB. Retain both private inventories,
+removal receipts and the four hash-pinned E849 CPU weights needed for
+future restart checks. All four matched before and after both passes.
+No R2 or worker objects changed during this cleanup. The live recovery
+chain, original staging bases, reserved rivals and controls remain.
