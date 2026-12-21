@@ -46532,3 +46532,68 @@ worlds. Keep confirmation sealed.
 
 E1225 report SHA-256
 `e4d2def75f796ff0b795f12f30bdc6aed8f9746954e5151b29a5f5f3ecb7019e`.
+
+### E1226. Does unaided improvement depend on playing consecutive decisions together?
+
+E1209 measures opening preferences at a fixed history. E1224 found
+no repeatable gain from choosing just a follow-up with search. Here
+allow both the histories and all later decisions to change. Compare
+each of the four E1148 Scratch policies to **its own** checkpoint
+103,680 training games later. Use fresh development shuffles,
+Medium, Guarded and Hard. No sampling of hidden worlds or changes
+to training. The policy comparison uses the E1202 planning referee.
+Check its game and Torch/Bun fingerprints separately from the frozen
+E1148 and E1201 strength panels that identify the weights.
+
+At every Runner observation advance both recurrent states with the
+same seat-visible input including the actual preceding action. Each
+game has independent memory. Sample at temperature 0.6 from both
+policies with the same uniform draw, and select the assigned policy
+by public timing alone. Reuse the sequence of draws across the six
+assignments, both lanes on a grid and all three rivals, with fresh
+draws per grid and registration. Each registration gets two shuffles.
+Real Corp play sees only its own seat. An E1224 worker with zero
+sampled worlds keeps the same real game through the turn-three
+marker. Enforce identical proposals, inputs and timing on common
+prefixes in each batch. Require terminal winners on all six copies.
+
+| Assignment | Decisions taken by the later policy |
+|---|---|
+| Early | None |
+| Late | All |
+| Opening | First voluntary main decision of each Runner turn |
+| Rest | All others, including reactions and run decisions |
+| Odd | All Runner observations on odd numbered rounds |
+| Even | All Runner observations on even numbered rounds |
+
+Use public round numbers, including Corp windows in that round.
+Do not renumber skipped turns. Define main as the Runner action phase
+with clicks available, outside runs and windows. Forced singletons
+advance both memories without consuming the first voluntary choice.
+
+The primary within-turn comparison is (Early + Late − Opening − Rest)
+divided by two, measured in win percentage points. A positive result
+means keeping one checkpoint together beats splitting its decisions
+on average. The analogous secondary comparison replaces Opening
+and Rest by Odd and Even. Also average each one-part upgrade over
+both settings of the complementary part. These two contributions
+sum to Late minus Early. Record total variation between the two
+action distributions at the same observations, by decision class.
+Do not interpret disagreement as a mistake.
+
+Positive interaction could reflect a change of style or states the
+other policy rarely sees. Zero interaction could mean both versions
+already agree on a plan. Neither establishes the presence or absence
+of strategic reasoning. Use all 144 physical registrations as the
+resampling units with 10,000 paired and crossed-family draws. Keep
+the four training histories, both shuffles and all opponents on the
+same registration together. Report Hard separately from transfer.
+This is a Runner diagnostic, not a new primary strength panel.
+
+From the CPU operator, run `turn_switch.py .neural ORIGIN SHARD`
+for a0, a1, b0, b1 and shards 0 through 3, then
+`turn_switch_score.py .neural`. A pilot on a separate seed with
+the B1 starting weights in both slots gave identical Runner histories
+for all six assignments against each of three opponents. With the
+later B1 weights in the second slot it produced five, six and six
+distinct histories respectively. No confirmation deals are used.

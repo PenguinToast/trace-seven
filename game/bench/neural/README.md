@@ -576,6 +576,10 @@ improvement and checks for regressions against other opponents.
   depended on which scenario was sampled. Use `turn_follow_score.py`
   and `turn_scenarios.py` on the operator's .neural directory.
   Grow continues without planner supervision.
+- E1226 compares earlier and later checkpoints of the same four
+  Scratch Runners. Split the first move of each turn from all other
+  decisions, then compare alternating whole rounds. See
+  `turn_switch.py` and `turn_switch_score.py` for the paired study.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
