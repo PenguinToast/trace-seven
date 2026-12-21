@@ -3,9 +3,10 @@ import { cardHints } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { iceEffects, openIce, planBreak } from '../encounters.ts'
+import { forcedPsiLoss } from '../psiDanger.ts'
 import { advancedDamage } from '../iceConditions.ts'
 import { flatlineBlocked, meatShield } from '../historicalDamage.ts'
-import { afterRunIncome } from '../runEconomy.ts'
+import { afterRunIncome, publicRunCredits } from '../runEconomy.ts'
 import { counters, has, isAgenda, plan, type Plan, remote, stealValue, threat } from '../shared.ts'
 import { accessWidth } from './closing.ts'
 import { trashQuote } from './accessResult.ts'
@@ -142,6 +143,14 @@ export function escapeRun(x: Context, s: Server, hand: number, ahead: number) {
   const { runner: r, run } = x.v
   const onExit = x.v.corp.scored.reduce((n, t) => n + (t.suppressed ? 0 : cardHints[t.id!]?.jackDamage ?? 0), 0)
   if (onExit && hand + runShield(x) < onExit && !flatlineBlocked(x.v)) return
+  const next = s.ice[ahead - 1], event = x.v.runSource?.id ?? x.m.runCard ?? ''
+  if (next && s.ice.length - ahead >= bypassCount(x.v, event) &&
+      cardHints[next.id!]?.psi === 'forceEncounter') {
+    const funds = (run?.noSpend ? 0 : r.credits) + (run?.credits ?? 0) +
+      publicRunCredits(x.v, s) - (x.v.corp.badPub ?? 0)
+    if (forcedPsiLoss(x, s, next, funds, x.v.corp.credits, hand, r.clicks, event))
+      return plan(50, 'Jack out before the next ice deals more damage than you can survive.')
+  }
   const escape = x.opponent?.list && reconsiderRun(x, s, hand, ahead)
   if (escape) return escape
   const buffer = hand + runShield(x) + successDraw(x)

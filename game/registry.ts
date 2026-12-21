@@ -133,6 +133,7 @@ export const cardHints: Partial<Record<string, PublicHints>> = Object.fromEntrie
       ...historicalHints[base ?? id], ...d.ai, ...(base && historicalHints[id]),
       ...(d.mod?.noCorpWin && { noCorpWin: true }),
       ...(d.mod?.quarantineTrace && { quarantineTrace: true }),
+      ...(d.mod?.noSecretTwo && { noSecretTwo: true }),
       ...(d.access && { accessEffect: true }),
       ...((d.steal || d.beforeSteal) && { stealEffect: true }),
       ...(d.on?.access && { accessListener: true }),

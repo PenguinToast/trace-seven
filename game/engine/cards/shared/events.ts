@@ -217,14 +217,16 @@ const psiBid = domainQuestion({ choose: 'bid', contest: 'psi' }, (data: Psi) => 
   // The first bid is sealed. Neither player has paid yet. Use the
   // same public credit sources and restrictions as the legal menu.
   const available = { corp: g.money(C), runner: g.money(R) }
+  const limit = g.mod('noSecretTwo') ? 1 : 2
   const psiBid = { ...contestSource(p), match: english(stakes.match), differ: english(stakes.differ),
-    available, ...(copiedFrom && { copiedFrom }),
+    available, ...(limit < 2 && { limit }), ...(g.flags.freezePool && { poolLocked: true as const }),
+    ...(copiedFrom && { copiedFrom }),
     matchMessage: stakes.match, differMessage: stakes.differ }
   const prompt = msg('Psi game · Matching bids · {0} · Different bids · {1}', stakes.match, stakes.differ)
   // Keep the original source and amount identities in saved choices.
   const agenda = p.card.type === 'agenda'
   const focus = agenda || p.card.type === 'ice' ? p : undefined
-  const choices = amounts(Math.min(available[side], g.mod('noSecretTwo') ? 1 : 2), '₡')
+  const choices = amounts(Math.min(available[side], limit), '₡')
   return g.choiceMenu(side, prompt, agenda ? choices.map(c => ({ ...c, value: c.mode })) : choices,
     focus, 'psiBid', { psiBid })
 }, onPsiBid)

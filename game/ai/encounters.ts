@@ -364,8 +364,20 @@ export function breakReserve(x: Context, ice: Face, s: Server, via: string, quot
   return batch ? 0 : 1
 }
 
-export function breakCost(x: Context, b: Face, ice: Face, s?: Server, via = '') {
-  return activationCost(x, b, ice, breaksNeeded(ice, s, x.v), s, via)
+export function breakCost(x: Context, b: Face, ice: Face, s?: Server, via = '', rows = breaksNeeded(ice, s, x.v)) {
+  return activationCost(x, b, ice, rows, s, via)
+}
+
+// Count direct hits only up to a possible exit, change of grip or
+// unpriced effect. The same estimate applies to a forced encounter.
+export function lethalSubs(ice: Face, site: Server, v: View) {
+  let grip = v.runner.hand.length
+  for (const row of iceEffects(ice, site, v)) {
+    if (!row || row.end || row.selfTrash || row.returnToGrip || row.copySub || row.runnerGain) break
+    grip -= row.damage ?? 0
+    if (grip < 0) return true
+  }
+  return false
 }
 
 function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, via = '', reduction = 0,
@@ -577,17 +589,17 @@ export function inwardSwap(x: Context, ice: Face, inner: Face | undefined, s: Se
 
 export function planBreak(
   x: Context, ice: Face, s: Server, via = '', pool = breakPool(x),
-  { rezBudget = Infinity, credits = Infinity }: { rezBudget?: number; credits?: number } = {},
+  { rezBudget = Infinity, credits = Infinity, rows }: { rezBudget?: number; credits?: number; rows?: number } = {},
 ): Quote {
   if (breaksLocked(x, ice)) return { cost: Infinity, grip: 0, used: {} }
   if (!pool.tools.length && !pool.limits && !cardHints[ice.id!]?.gripPerBreak)
-    return { cost: paidCost(x, ice, needed(x, ice, s), s, via), grip: 0, used: {} }
+    return { cost: paidCost(x, ice, rows ?? needed(x, ice, s), s, via), grip: 0, used: {} }
   if (!x.hard) return { cost: price(x, ice, s, via), grip: 0, used: {} }
   if (!ice.id) return { cost: Infinity, grip: 0, used: {} }
   const layers: Layer[] = []
   function add(f: Face) {
     layers.push({
-      ice: f, strength: iceStrength(x.v, f, s), subs: needed(x, f, s),
+      ice: f, strength: iceStrength(x.v, f, s), subs: f === ice && rows !== undefined ? rows : needed(x, f, s),
       canWeakenOnEncounter: f.uid !== x.v.run?.ice || x.v.phase !== 'encounter-ice' ||
         !!cardHints[x.v.focus?.id ?? '']?.discount?.onEncounter,
       limited: !pool.limits ? undefined : (n, reduction) => {

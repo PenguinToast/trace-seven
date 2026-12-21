@@ -28,6 +28,7 @@ export type CardHints = {
   tracePool?: true
   /** First trace suppresses link and Runner bids refund Corp credits. */
   quarantineTrace?: true
+  noSecretTwo?: true
   advanceIcePool?: true
   counterOnScore?: true
   /** First install of the turn offers an immediate same-type install. */

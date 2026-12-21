@@ -493,6 +493,8 @@ export type PsiBid = {
   id: string; uid: string
   copiedFrom?: string
   available?: Record<Side, number>
+  limit?: number // Shared bid cap if below two.
+  poolLocked?: true // Income added to the Runner’s pool cannot be spent.
   match: string; differ: string
   matchMessage?: Message; differMessage?: Message
 }

@@ -2,6 +2,7 @@ import { bindRun } from './declarations.ts'
 import { defendedBreach } from './accessDefense.ts'
 import { hasRootRezzes, rootRezzes } from '../serverSteal.ts'
 import { projectRun } from './passage.ts'
+import { forcedPsiLoss } from '../psiDanger.ts'
 import { runnerTraits } from '../traits.ts'
 import { clickSteal } from './clickSteal.ts'
 import { centralStep } from './rigPayoffs.ts'
@@ -608,6 +609,7 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target, fee
       cost += femme
       continue
     }
+    if (hard && forcedPsiLoss(x, s, ice, budget - cost, bankAtSuccess, grip - damage, clicks, via)) return
     cost += encounterFee(ice)
     const hit = advancedDamage(ice)
     if (hit) {

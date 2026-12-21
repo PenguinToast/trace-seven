@@ -1947,5 +1947,12 @@
     "changes": [
       "In Hard Skirmish, the Runner bot can save up to beat a trace or trash a defensive upgrade and run again. It also budgets for the extra costs of stealing an agenda."
     ]
+  },
+  {
+    "id": "skirmish-psi-bids",
+    "title": "Psi bids in Skirmish",
+    "changes": [
+      "In Skirmish, both bots now weigh the risk of a flatline and the cost of stealing a winning agenda when bidding in a psi game."
+    ]
   }
 ]

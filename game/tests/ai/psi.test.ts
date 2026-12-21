@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { choose, decide } from '../../ai.ts'
+import { choose, decide, type Memory } from '../../ai.ts'
+import { observeCards } from '../../ai/revealed.ts'
 import { psiMix } from '../../ai/psi.ts'
 import { cards } from '../../catalog.ts'
 import type { Decision, Piece } from '../../engine/api.ts'
@@ -58,10 +59,33 @@ test('Seis blocks the last affordable winning bid. Run credits can reopen the wh
   assert.deepEqual(bids(six.next()), [2])
   const runner = six.next(2)
   assert.equal(runner.psiBid?.available?.runner, 6)
-  assert.ok(!bids(runner).includes(2))
+  assert.deepEqual(bids(runner), [0, 1])
   const seven = vault(5, 2)
   assert.deepEqual(bids(seven.next()), [0, 1, 2])
   assert.deepEqual(bids(seven.next()), [0, 1, 2])
+})
+
+test('Cover both affordable winning bids and learn only voluntary, revealed choices when one reply cannot be answered', () => {
+  const { next } = vault(5, 1)
+  next()
+  const v = next(2), bid = v.psiBid!, m: Memory = {}
+  let eventCount = 0
+  const prior = (credits: number, corp: number) => {
+    observeCards({ ...v, events: [], eventCount, psiBid: { ...bid, available: { corp: credits, runner: 6 } } }, m)
+    const revealed = { ...v, eventCount: ++eventCount, psiBid: undefined,
+      events: [{ kind: 'psi' as const, id: bid.id, uid: bid.uid, at: eventCount, corp, runner: 0 }] }
+    observeCards(revealed, m)
+    observeCards(revealed, m)
+  }
+  for (const amount of [1, 1, 0, 1, 1]) prior(2, amount)
+  for (let i = 0; i < 8; i++) prior(0, 0)
+  const quote = (roll: number) => decide({ ...v, eventCount, events: [] }, 'hard', m, { bellona: 1 }, true, roll).action.mode
+  // Spending two leaves too little to steal. Even this strong pattern
+  // must leave some probability on zero if the opponent changes bids.
+  assert.equal(quote(0.6), 1)
+  assert.equal(quote(0.8), 0)
+  assert.equal(pick(v, 0.4).mode, 0)
+  assert.equal(pick(v, 0.6).mode, 1)
 })
 
 test('The Corp forces a miss on the winning HQ card at minimum cost, but will not defend an unaffordable steal', () => {

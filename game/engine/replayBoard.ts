@@ -287,7 +287,7 @@ const viewShape = shape({
       recurring: opt(bool), stealth: opt(bool), trashOnEmpty: opt(bool) })),
   })),
   psiBid: opt(shape({ id: card, uid: token, copiedFrom: opt(card), available: opt(shape({ corp: count, runner: count })),
-    match: caption, differ: caption, matchMessage: opt(object), differMessage: opt(object) })),
+    limit: opt(count), poolLocked: opt(bool), match: caption, differ: caption, matchMessage: opt(object), differMessage: opt(object) })),
   pause: opt(shape({ reason: oneOf('held', 'always', 'able', 'board', 'ability'), key: opt(text) })),
   pickProgress: opt(shape({ picked: list(text), limit: count, orderedPrints: opt(list(card)) })),
   effectChoices: opt(shape({ step: count, limit: opt(count),

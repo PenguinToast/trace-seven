@@ -14,7 +14,7 @@ import type { Context } from '../context.ts'
 import { backupDraw, dangerousAssets, systemReady, upgradeValue } from './systems.ts'
 import { historicalChoice, lethalInstall } from './historical.ts'
 import { cashEvents, corpTraits } from '../traits.ts'
-import { breakPriority, classes, encounterInstallCost, planBreak, price, rowEffect, supports } from '../encounters.ts'
+import { breakPriority, classes, encounterInstallCost, lethalSubs, planBreak, price, rowEffect, supports } from '../encounters.ts'
 import { playValue, batchValue, discardInstallValue, setupReason, installValue } from './cards.ts'
 import { canRefreshIncome, programFits, programPrice, spentIncome, worthProgramDiscount } from './programs.ts'
 import { prepChoice } from './heist.ts'
@@ -557,6 +557,8 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   if (v.run?.ice && a.subIndex !== undefined) {
     const ice = x.face(v.run.ice)
     const fx = ice?.subs?.[a.subIndex] && rowEffect(ice, a.subIndex, v)
+    if (x.hard && ice && fx?.damage && lethalSubs(ice, x.server(v.run.server)!, v))
+      return plan(20 + fx.damage, 'Stop the dangerous subroutines using the available counters or credits.')
     return plan(
       x.opponent?.list && fx?.core ? 16 : breakPriority(x, x.server(v.run.server)!, fx),
       'Prioritize effects that block access, damage you or remove a program.',

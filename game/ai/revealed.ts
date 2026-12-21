@@ -15,6 +15,8 @@ export type RevealedCards = {
   handSize: number
   cursor: EventCursor
   steals?: TurnSteals
+  psi?: { id: string; limit: number; bid: number }[]
+  contest?: { id: string; limit: number }
   access?: { index: number; retained: number }
   pick?: number
   declined?: number
@@ -67,6 +69,7 @@ export function observeCards(v: View, m: Memory) {
   let hand = current?.hand
   let handSize = current?.handSize
   let steals = current?.steals
+  let psi = current?.psi, contest = current?.contest
   if (steals && (steals.turn !== v.turn || steals.active !== v.active)) steals = undefined
   let access = current?.access
   let bottom = cardHints[v.runSource?.id ?? m.runCard ?? '']?.bottomAccess
@@ -223,7 +226,19 @@ export function observeCards(v: View, m: Memory) {
       reset()
   }
 
-  pending.forEach(event)
+  pending.forEach((e, i) => {
+    if (e.kind === 'psi') {
+      // Learn only revealed choices whose legal range we observed.
+      // A forced zero conveys no preference. Never read a sealed bid.
+      if (contest?.id === e.id && contest.limit && e[rival] <= contest.limit)
+        psi = [...(psi ?? []).slice(1 - limit), { ...contest, bid: e[rival] }]
+      contest = undefined
+    }
+    event(e, i)
+  })
+  const bid = v.psiBid
+  if (bid?.available)
+    contest = { id: bid.id, limit: Math.min(bid.limit ?? 2, bid.available[rival]) }
   if (size !== undefined && size !== v.corp.deck) {
     reset()
     if (rival === 'corp') hand = undefined
@@ -253,7 +268,8 @@ export function observeCards(v: View, m: Memory) {
   // Advance even an emptied checkpoint. Reprocessing an old access
   // against a smaller pile can resurrect a card that was hosted or moved.
   m.revealed = { side: v.side, cursor, top: top.slice(0, v.corp.deck), size: v.corp.deck,
-    hand: hand?.length ? hand : undefined, handSize: actual, access, pick, declined, steals }
+    hand: hand?.length ? hand : undefined, handSize: actual, access, pick, declined, steals,
+    ...(psi && { psi }), ...(contest && { contest }) }
 }
 
 export function rememberCards(v: View, a: Action, m: Memory) {

@@ -9,7 +9,7 @@ import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { disposableBypass, heapBreakers } from '../specialBreakers.ts'
 import { programPrice } from './programs.ts'
-import { arissanaCost, breakPriority, bypassBlocked, encounterFee, iceStrength, inwardSwap, iceEffects, iceTypes, removeIce, breakCost, breaksNeeded, classes, encounterInstallCost, hostedBreakerCost, livePotSubs, planBreak, price, remaining, rowEffect, simulchipCost, supports } from '../encounters.ts'
+import { arissanaCost, breakPriority, bypassBlocked, encounterFee, iceStrength, inwardSwap, iceEffects, iceTypes, removeIce, breakCost, breaksNeeded, classes, encounterInstallCost, hostedBreakerCost, lethalSubs, livePotSubs, planBreak, price, remaining, rowEffect, simulchipCost, supports } from '../encounters.ts'
 import { encounterBudget, facingBangun } from './targets.ts'
 import { escapeRun } from './escape.ts'
 import { counters, has, isAgenda, plan, type Plan, remote, skip, spec, strength } from '../shared.ts'
@@ -128,6 +128,12 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
   const blocker = x.face(v.run.ice)
   if (blocker && f && v.phase === 'encounter-ice') {
     const site = x.server(v.run.server)!
+    if (hard && classes[id] && partialBreak(a, f, blocker) && lethalSubs(blocker, site, v)) {
+      const bank = encounterBudget(v)
+      const cost = breakCost(x, f, blocker, site, x.m.runCard, 1)
+      if (cost <= bank && price(x, blocker, site, x.m.runCard) > bank)
+        return plan(12 - 0.15 * cost, protection)
+    }
     // Unknown rows and self-trash paired with a penalty are still
     // threats. Only the complete, explicitly harmless rows may fire.
     const live = remaining(blocker)
