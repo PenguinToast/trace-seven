@@ -34942,3 +34942,36 @@ branches of one deal, 5,093 steps, ordered menus and tensors and
 both draw choices. All 1,241 default Rust tests and formatting passed.
 This does not generalize the fallback for unrelated suspended
 effects. The current GPU run keeps its original simulator.
+
+### E937. Control actor noise with the seat's previous policy draws
+
+Run `score_history.py` in the operator game directory with one BLAS
+thread and CUDA hidden. Extend the 12 pre-action variables in E731
+with six controls. For both the most recent eight voluntary actions
+and the entire earlier history of this seat, sum the centered policy
+scores. Normalize by the square root of the summed expected menu
+variances. Include this normalized score, its product with the current
+value and the corresponding sum weighted by the change in value since
+each draw. Clip normalized scores and changes to ±3. Never include
+the current choice, forced moves or the other player's observations.
+
+Fit a .05 diagonal ridge per seat and target on E510. Compare per-lane
+variance of the projected sum over a whole game. The matched control
+scales ordinary contributions to the same projected row RMS. Pair the
+four lanes in 4,000 whole-registration resamples with seed 937. Positive
+means higher variance. E516 uses the sibling direction and E916 the
+midpoint direction, so interpret within each panel.
+
+| Field / seat | Actor change | Actor change matched for scale [95%] | Terminal change matched for scale |
+|---|---:|---:|---:|
+| E516 Corp | −1.66% | +.47% [−1.97, +3.18] | −1.09% |
+| E516 Runner | −4.66% | +.12% [−5.35, +5.99] | −.25% |
+| E916 Corp | +10.37% | +5.10% [−.54, +11.81] | +.92% |
+| E916 Runner | +14.55% | +1.60% [−5.76, +12.64] | −.74% |
+
+With one of the 86 recent registration indices held out across all
+four lanes at a time, refitting gave matched actor changes of +6.94%
+Corp and +5.01% Runner. There are no fixed-fit intervals for that
+sensitivity check. Using earlier centered logits also gave no reliable
+gain. Skip this GPU fork. This tests conditional noise in one update
+direction, with no estimate of playing strength.
