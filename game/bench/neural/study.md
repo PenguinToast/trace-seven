@@ -43559,3 +43559,114 @@ and automatic checkpoint rotation from these figures.
 
 - E1115 window receipt SHA-256 `041f12f69b2cafac274f0e4a5686365a4d319d96934ed013c3b49fe40b7c1fbf`
 - E1148 handoff receipt SHA-256 `d5857f29701a7a59c8d076a6b6d9e2bc2ba64faaf99bafb18f89795acffb932a`
+
+### E1165. Replicate delayed Runner credit on the mature Scratch parents
+
+E713 gained 23 of 864 Runner transfer games with both seats
+delayed. E751 gained 15 of 864 with just the Runner delayed.
+Both estimates were uncertain, on younger parents and different
+grids. Keep those estimates separate. After the E1161 decline,
+test the first bootstrap itself on two E1100 endpoints instead
+of increasing the weight of earlier decisions. E1148 supplies
+the lease handoff only.
+
+Use Sweep A lane 0 at 811,656 optimizer steps and Sweep B lane 1
+at 801,834 steps. Copy the entire state into both arms on each
+device. Use seed 1669 on A and 1693 on B. Delay A lane 1 and
+B lane 0. The two arms on a device share the deal schedule, the
+3e-6 rate, E1147 simulator, independent TypeScript verification
+and two PPO passes. Use 40 rounds of 432 games per learner,
+69,120 total. Registrations 2752 through 2791 cover all 613
+cards each round. No imitation labels, Hard training opponents,
+tactical adjustments or confirmation games.
+
+For consecutive voluntary Runner choices, the delayed advantage
+at t is V(t+1) minus V(t) plus the ordinary advantage at t+1.
+Use the unrounded ordinary 0.8 tail and skip forced rows. Keep
+the final Runner choice, Corp, singletons and the 0.95 critic
+recurrence unchanged. Verify ordinary credit before staging.
+Check the complete target digest around each PPO pass and record
+eligible decisions, changed targets and sign changes. Never
+apply the shift recursively.
+
+Compare against each matched ordinary run and its starting
+policy at updates 16 and 40. At 40 require a positive lower
+paired 95% bound across Medium, Guarded and Past for Runner,
+a gain on each development grid and gains against at least
+two rivals. Allow at most a two percentage point drop in the
+Corp transfer estimate. Each grid has 144 paired openings,
+giving 864 transfer games and 288 Hard games per arm per seat
+across the grids. Report Hard separately. Review reversals
+and strength per training hour. Passing only warrants a fresh
+replication. The intervals condition on the trained policies.
+
+From the operator game directory run `lag_plan.py --check --deals`
+and `lag_rehearsal.py` with the pinned Windows actor. Use
+`lag_results.py ATTEMPT` after both terminals. The input archive
+has 1,181 files and 146,244,670 bytes.
+
+- Plan SHA-256 `e9af611005b30b72b0f33d1c8f0dc8fd7fdd05fdf66eff27eeeb5082793e7908`
+- Launch SHA-256 `267ae3767418adc0fe9ed1ac14aafe5f980d1bebf34c3937491f498567451926`
+- Inputs SHA-256 `23f80f509afda3d3538912e634daa2b863c5c70170b088b265d378d1ad42e09c`
+- Origins SHA-256 `b7b62ca618448beba77e8244398afadfcfd8d17a025f12fd758c2a132d25c2e0`
+
+Both small CPU trials restored the first five of eight markers
+from the interrupted archive and ran the remaining three. Matched
+uninterrupted training across 3,171 and 2,247 steps respectively,
+including the five panels per job and optimizer age increments
+of 10/10 and 10/8. These are recovery checks only.
+
+One `peer_follow.py lag` waiter entered the queue behind the
+active E1148 attempt. It requires the two signed terminals,
+a fresh replay of the predecessor report and agreement between
+the Sweep parents and Sustain's original optimizer inputs.
+Independent storage checks bind the lease, both devices, R2
+bucket, journal and terminal evidence. Reclaim only verified
+private copies and tapes after closing Sustain. Retain its
+shared package and staged parents. Its publisher already retires
+unscored weights as new snapshots verify.
+
+With `TRACE7_E1158=1`, try the isolated E1158 comparison once
+at the fresh idle handoff with more than 4,150 seconds left.
+A numbered heartbeat every 15 seconds prevents a healthy
+measurement from hitting the SSH 120-second idle limit.
+Keep the 175-second child and 200-second worker deadlines.
+Skip on inadequate time or space, existing trial evidence,
+busy devices, staging or reattachment. Keep the current actor
+for training regardless of the measurement.
+
+- Waiter selection SHA-256 `7dad0fc73539a05bb9509213a17836abf61f725cf427bf713d2f89a1c638f9ad`
+
+### E1166. Retire superseded Sweep and Age backups per job
+
+Both Sweep jobs finished 480 updates. The two upload schedules
+differed. Generation 20 was the last recovery point on B and
+an intermediate on A. Pin the terminal generation per job in
+`closed_generations.py`. Test the asymmetric case explicitly.
+
+Require the next deployment on the same two devices, the complete
+locked journal and campaign, the reproduced signed report and both
+terminal files on the operator. Read the exact job prefixes in R2,
+including each completion record, payload digest from the publication
+record, size, ETag and modification time. Save a preview and repeat
+the checks under lock before applying the reviewed digest. Delete
+payloads conditionally, verify absence, then do the same for markers.
+Require HTTP 404 and an exact inventory of the surviving generation
+for each job. Keep all four local terminal archives.
+
+| Study | A retired | B retired | A and B kept | R2 bytes removed |
+| --- | --- | --- | --- | ---: |
+| Sweep | 19, 20 | 18, 19 | 21, 20 | 1,163,510,507 |
+| Age | 4, 5 | 4, 5 | 6, 6 | 671,997,159 |
+
+Verified all 16 removals and eight surviving objects. This released
+1,835,507,666 logical bytes on R2 in addition to the 14,241,817,603
+local and worker bytes counted through E1164. Active Sustain, the
+Lag package, frozen rivals and experiment findings were excluded.
+The operator keeps the preview and completion records in each closed
+attempt under `e1166-older`.
+
+- Sweep preview SHA-256 `2ba4536f80d47f1a5329df848f925f8267459366c0580a47a35cf477c46d5a70`
+- Sweep completion SHA-256 `732e6ec8901ccf7c8e15ab3601554ba91f095b9e2290ed7a620d00014d73aac5`
+- Age preview SHA-256 `7a1f8015a2366064cf8a9273b550ab848e2be7c3c2533be612ed1e621c19e2b7`
+- Age completion SHA-256 `e8fa92029edf7aacde10b87eb87e293fcdbbd5c4185509e440b80e79872114e0`

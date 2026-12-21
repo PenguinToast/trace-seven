@@ -101,10 +101,20 @@ def worker():
             result = subprocess.run(args, env=env, cwd=tmp, capture_output=True, text=True)
             if result.returncode:
                 return dict(failed=result.returncode, reason=result.stderr[-1000:])
-            return json.loads(result.stdout)
+            record = json.loads(result.stdout)
+            if not isinstance(record, dict) or result.stdout != json.dumps(record, allow_nan=False)+'\n':
+                raise ValueError('Malformed actor result')
+            return record
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-        print(json.dumps({j[1]: result for j, result in zip(jobs, pool.map(play, jobs), strict=True)},
+        tasks = [pool.submit(play, job) for job in jobs]
+        # The SSH progress socket closes after 120 seconds without inbound
+        # traffic. Keep it alive even if just one device is still running.
+        tick = 0
+        while concurrent.futures.wait(tasks, timeout=15).not_done:
+            tick += 1
+            print('E1158 running', tick, flush=True)
+        print(json.dumps({job[1]: task.result() for job, task in zip(jobs, tasks, strict=True)},
                          allow_nan=False))
 
 
@@ -115,6 +125,37 @@ def command(devices):
     script = getsource(worker)+'\nworker()'
     return d.environment('/tmp')+shlex.join(['timeout', '-k', '5', '200', 'python3', '-IB', '-c', script,
                                              PIN, archive, json.dumps(jobs)])
+
+
+def response(out):
+    """Accept only the worker's numbered heartbeats and one complete JSON line."""
+    require(type(out) is bytes and 0 < len(out) <= 131072, 'Invalid handoff response')
+    lines = out.split(b'\n')
+    # The command runs for at most 200 s. Skips occur before the first wait.
+    require(2 <= len(lines) <= 2 + 200//15 and lines[-1] == b''
+            and all(line == f'E1158 running {i}'.encode() for i, line in enumerate(lines[:-2], 1)),
+            'Unexpected handoff progress')
+    record = json.loads(lines[-2])
+    require(type(record) is dict and json.dumps(record, allow_nan=False).encode() == lines[-2],
+            'Malformed handoff response')
+    if 'skipped' in record:
+        require(len(lines) == 2 and set(record) == {'skipped'}
+                and record['skipped'] in ('device unavailable', 'low space'), 'Invalid skip')
+    else:
+        require(tuple(record) == tuple(SCHEDULE) and all(type(r) is dict for r in record.values()),
+                'Missing routed trial')
+        for name, lane in record.items():
+            if 'failed' in lane:
+                require(set(lane) == {'failed', 'reason'} and type(lane['failed']) is int
+                        and lane['failed'] != 0 and type(lane['reason']) is str
+                        and len(lane['reason']) <= 1000, 'Malformed trial failure')
+            else:
+                require(lane.keys() == {'job', 'parent', 'deals', 'seed', 'simulator', 'router', 'package',
+                                        'torch', 'numpy', 'mode', 'device', 'rows', 'identity', 'times',
+                                        'saved_fraction', 'fully_warm'}
+                        and lane['job'] == name and lane['mode'] == 'primary-only', 'Malformed trial result')
+    return record
+
 
 def summary(data):
     """A cold timed pair is evidence of parity only. Keep failures out of timing totals."""
@@ -152,6 +193,16 @@ def summary(data):
     return result
 
 
+def eligible(folder, receipt, lease):
+    """Reserve 3900 s for training in addition to the bounded diagnostic."""
+    import time
+    import lag_plan
+
+    return (folder.parent == lag_plan.TARGET.absolute()
+            and not any(os.path.lexists(p) for p in (DIR, folder/'staging.json', folder/'deployed.json'))
+            and d.v.watching(receipt) and time.time()+4150 < d.v.project_deadline(receipt, lease))
+
+
 def once(ssh, devices, budget, guard):
     """Only a supervisor holding the verified post-Sustain handoff may call this."""
     guard()
@@ -167,7 +218,7 @@ def once(ssh, devices, budget, guard):
         json.dump(dict(payload=PIN, source=SHARED), f)
     out = measure(ssh, cmd, payload, guard, settle=220, timeout=225, limit=131072)
     guard()
-    data = json.loads(out)
+    data = response(out)
     with (DIR/'observed.json').open('x') as f:
         json.dump(dict(payload=PIN, source=SHARED, results=data), f, allow_nan=False, sort_keys=True)
     stats = summary(data)

@@ -48,11 +48,14 @@ class Scope:
     following_selection: str
     jobs: tuple[str, str]
     updates: int
-    final: int
+    finals: tuple[int, int]
 
-    @property
-    def older(self):
-        return (self.final-2, self.final-1)
+    def terminal(self, name):
+        return self.finals[self.jobs.index(name)]
+
+    def older(self, name):
+        end = self.terminal(name)
+        return end-2, end-1
 
 
 def _scope(run):
@@ -61,27 +64,40 @@ def _scope(run):
     if run == 'cloud-credit-e991':
         return Scope(run, credit, space.CREDIT_ATTEMPT, space.CREDIT_SELECTION,
                      anchor_plan, space.ANCHOR_ATTEMPT, space.ANCHOR_SELECTION,
-                     ('credit-a', 'credit-b'), 480, 21)
+                     ('credit-a', 'credit-b'), 480, (21, 21))
     if run == 'cloud-anchor-e1010':
         return Scope(run, anchor, space.ANCHOR_ATTEMPT, space.ANCHOR_SELECTION,
-                     cache_plan, CACHE_ATTEMPT, CACHE_SELECTION, ('anchor-a', 'anchor-b'), 80, 6)
+                     cache_plan, CACHE_ATTEMPT, CACHE_SELECTION, ('anchor-a', 'anchor-b'), 80, (6, 6))
     if run == 'cloud-cache-e1027':
         import cache_results
         import context_plan
         return Scope(run, cache_results, CACHE_ATTEMPT, CACHE_SELECTION,
                      context_plan, space.CONTEXT_ATTEMPT, space.CONTEXT_SELECTION,
-                     ('cache-a', 'cache-b'), 480, 21)
+                     ('cache-a', 'cache-b'), 480, (21, 21))
     if run == 'cloud-context-e1047':
         import context_results
         import placement_plan
         return Scope(run, context_results, space.CONTEXT_ATTEMPT, space.CONTEXT_SELECTION,
                      placement_plan, PLACEMENT_ATTEMPT, PLACEMENT_SELECTION,
-                     ('context-a', 'context-b'), 80, 6)
+                     ('context-a', 'context-b'), 80, (6, 6))
     if run == 'cloud-placement-e1056':
         import placement_results
         import sweep_plan
         return Scope(run, placement_results, PLACEMENT_ATTEMPT, PLACEMENT_SELECTION,
-                     sweep_plan, SWEEP_ATTEMPT, SWEEP_SELECTION, ('placement-a', 'placement-b'), 80, 6)
+                     sweep_plan, SWEEP_ATTEMPT, SWEEP_SELECTION, ('placement-a', 'placement-b'), 80, (6, 6))
+    if run == 'cloud-sweep-e1100':
+        import sweep_results
+        import age_plan
+        # Both learners completed 480 updates. B published one fewer generation.
+        return Scope(run, sweep_results, SWEEP_ATTEMPT, SWEEP_SELECTION,
+                     age_plan, space.AGE_ATTEMPT, space.AGE_SELECTION,
+                     ('sweep-a', 'sweep-b'), 480, (21, 20))
+    if run == 'cloud-age-e1115':
+        import age_results
+        import sustain_plan
+        return Scope(run, age_results, space.AGE_ATTEMPT, space.AGE_SELECTION,
+                     sustain_plan, space.SUSTAIN_ATTEMPT, space.SUSTAIN_SELECTION,
+                     ('age-a', 'age-b'), 80, (6, 6))
     raise ValueError('Unknown retirement scope')
 
 
@@ -153,7 +169,7 @@ def _receipts(path, spec):
     raw = _regular(path/'outbox'/'uploads.json').read_bytes()
     rows = json.loads(raw)['rows']
     require(raw == _encode(dict(version=1, rows=rows, sha256=_hash(_encode(rows))))
-            and len(rows) == 2*spec.final, 'Expected closed campaign upload journal')
+            and len(rows) == sum(spec.finals), 'Expected closed campaign upload journal')
     log = _regular(path/'campaign.log')
     text = log.read_bytes()
     hashes = heads_replicates.receipts(log, path, study=spec.reader.protocol())
@@ -166,7 +182,7 @@ def _receipts(path, spec):
         require(type(item.slot) is int and item.slot in (0, 1) and name == spec.jobs[item.slot]
                 and item.plan == spec.reader.plan.LAUNCH
                 and item.name == filename(name, step) and item.size <= 768 << 20
-                and item.terminal is (step == spec.final) and step == len(jobs[name])+1
+                and item.terminal is (step == spec.terminal(name)) and step == len(jobs[name])+1
                 and type(meta) is dict and meta['attempt'] == path.name
                 and type(meta['count']) is int and 0 < meta['count'] <= spec.updates
                 and re.fullmatch('[a-f0-9]{32}', meta['md5'])
@@ -178,8 +194,8 @@ def _receipts(path, spec):
                 'Missing or repeated campaign receipt')
         jobs[name].append(item)
     for name, items in jobs.items():
-        final = items[-1]
-        require(len(items) == spec.final and final.metadata['count'] == spec.updates and hashes[name] == final.digest,
+        require(len(items) == spec.terminal(name) and items[-1].terminal
+                and items[-1].metadata['count'] == spec.updates and hashes[name] == items[-1].digest,
                 'Incomplete campaign')
     return jobs, dict(journal=_hash(raw), campaign=_hash(text))
 
@@ -197,8 +213,8 @@ def _local(path, report_sha, spec):
         name = spec.jobs[slot]
         final = jobs[name][-1]
         archive = _regular(path/(name+'.tar.gz'))
-        games = row['totals']['games'] if spec.run in (space.ANCHOR, space.CONTEXT, space.PLACEMENT) else row['games']
-        if spec.run in (space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.CACHE):
+        games = row['totals']['games'] if spec.run in (space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.AGE) else row['games']
+        if spec.run in (space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.CACHE, space.SWEEP, space.AGE):
             require({k: v['games'] for k, v in row['training'].items()} ==
                     {lane: spec.updates//2*432 for lane in ('lane0', 'lane1')},
                     'Incomplete matched replay lanes')
@@ -233,7 +249,8 @@ def _inventory(store, jobs, spec, *, retained=False):
     for name in spec.jobs:
         archive = QueueArchive(store, name, spec.reader.plan.LAUNCH)
         expected = {}
-        for step in ((spec.final,) if retained else (*spec.older, spec.final)):
+        final = spec.terminal(name)
+        for step in ((final,) if retained else (*spec.older(name), final)):
             item = jobs[name][step-1]
             marker = archive._marker(step)
             require(marker['complete'] is item.terminal and marker['sha256'] == item.digest
@@ -264,7 +281,7 @@ def _review(store, path, report_sha, spec):
     rows = _inventory(store, jobs, spec)
     doc = dict(bucket=BUCKET, run=spec.run, attempt=path.name, launch=spec.reader.plan.LAUNCH,
                evidence=evidence, objects=rows)
-    old = [r for r in rows.values() if r['step'] in spec.older]
+    old = [r for r in rows.values() if r['step'] in spec.older(r['job'])]
     require(len(rows) == 12 and len(old) == 8, 'Wrong retirement set')
     return jobs, dict(doc, sha256=_hash(_encode(doc)), retire_bytes=sum(r['size'] for r in old))
 
@@ -294,14 +311,14 @@ def apply(store, attempt, report_sha, reviewed_sha):
         jobs, review = _review(store, path, report_sha, spec)
         require(review['sha256'] == reviewed_sha, 'Changed preview')
         rows = review['objects']
-        keep = {k: v for k, v in rows.items() if v['step'] == spec.final}
+        keep = {k: v for k, v in rows.items() if v['step'] == spec.terminal(v['job'])}
         removed = []
         # Verify all four payload absences before deleting any publication marker.
         for kind in ('payload', 'marker'):
             for key, row in keep.items():
                 require(_head(store, key).items() <= row.items(), 'Changed protected recovery point')
             for key, row in sorted(rows.items()):
-                if row['kind'] != kind or row['step'] not in spec.older:
+                if row['kind'] != kind or row['step'] not in spec.older(row['job']):
                     continue
                 guard()
                 head = _head(store, key)

@@ -32,12 +32,13 @@ ANCHOR = 'cloud-anchor-e1010'
 CONTEXT = 'cloud-context-e1047'
 PLACEMENT = 'cloud-placement-e1056'
 AGE = 'cloud-age-e1115'
+LAG = 'cloud-lag-e1165'
 # The same registry drives queue admission, terminal archive names,
 # seed and workload validation, and reconstruction of the optimizer rate.
 # Values are trusted operator modules. Never import a name from a job.
 PILOT_SCHEDULES = {
     FORECAST: 'forecast_rule', TEMPO: 'tempo_rule', ANCHOR: 'anchor_rule',
-    CONTEXT: 'context_schedule', PLACEMENT: 'placement_rule', AGE: 'age_rule',
+    CONTEXT: 'context_schedule', PLACEMENT: 'placement_rule', AGE: 'age_rule', LAG: 'lag_rule',
 }
 RATE_PILOTS = (TEMPO, PLACEMENT)
 MATCHED_PILOTS = tuple(PILOT_SCHEDULES)

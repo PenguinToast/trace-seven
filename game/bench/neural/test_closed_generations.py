@@ -73,13 +73,15 @@ class Closed(unittest.TestCase):
         spec = closed._scope(self.run_name)
         reader = spec.reader
         self.spec = spec
-        short = self.run_name in ('cloud-anchor-e1010', 'cloud-context-e1047', 'cloud-placement-e1056')
+        short = spec.updates == 80
         earlier, following = {
             'cloud-credit-e991': ((space, 'CREDIT_SELECTION'), (space, 'ANCHOR_SELECTION')),
             'cloud-anchor-e1010': ((space, 'ANCHOR_SELECTION'), (closed, 'CACHE_SELECTION')),
             'cloud-cache-e1027': ((closed, 'CACHE_SELECTION'), (space, 'CONTEXT_SELECTION')),
             'cloud-context-e1047': ((space, 'CONTEXT_SELECTION'), (closed, 'PLACEMENT_SELECTION')),
             'cloud-placement-e1056': ((closed, 'PLACEMENT_SELECTION'), (closed, 'SWEEP_SELECTION')),
+            'cloud-sweep-e1100': ((closed, 'SWEEP_SELECTION'), (space, 'AGE_SELECTION')),
+            'cloud-age-e1115': ((space, 'AGE_SELECTION'), (space, 'SUSTAIN_SELECTION')),
         }[self.run_name]
         tmp = Path(self.enterContext(TemporaryDirectory())).resolve()
         for plan in (reader.plan, spec.following):
@@ -110,8 +112,9 @@ class Closed(unittest.TestCase):
         lines = [f'dual plan {spec.run} {reader.plan.LAUNCH}', 'attempt '+str(a)]
         for slot, job in enumerate(spec.jobs):
             archive = QueueArchive(self.store, job, reader.plan.LAUNCH)
-            for step in range(1, spec.final+1):
-                done = step == spec.final
+            end = spec.terminal(job)
+            for step in range(1, end+1):
+                done = step == end
                 raw = f'{job} gen {step}'.encode()
                 count = min(step*(16 if short else 24), spec.updates)
                 item = dict(plan=reader.plan.LAUNCH, job=job, step=step, slot=slot, name=closed.filename(job, step),
@@ -121,7 +124,7 @@ class Closed(unittest.TestCase):
                 self.journal.append(dict(item=item, record=record))
                 verb = 'completed' if done else 'backed up'
                 lines.append(f'{job} {verb} {step} {count} {_hash(raw)} {int(1e9)+step}.75')
-                if step < spec.final-2:
+                if step < end-2:
                     continue
                 marker, payload = archive._key(step), archive._payload(record)
                 etag = s.put(payload, raw)
@@ -268,7 +271,7 @@ class ClosedReplay(Closed):
 
     def test_reject_wrong_final_count_or_unreviewed_successor(self):
         with self.assertRaisesRegex(ValueError, 'scope'):
-            closed._scope('cloud-sweep-e1100')
+            closed._scope('cloud-sustain-e1148')
         self.journal[-1]['item']['metadata']['count'] = 480
         self.persist()
         with self.assertRaisesRegex(ValueError, 'misassigned'):
@@ -280,7 +283,7 @@ class Context(ClosedReplay):
     run_name = 'cloud-context-e1047'
 
     def test_require_matching_placement_deployment_before_retirement(self):
-        self.assertEqual(self.spec.older, (4, 5))
+        self.assertEqual(self.spec.older(self.spec.jobs[0]), (4, 5))
         self.assertEqual(self.next.parent.name, 'cloud-placement-e1056')
         deployed = self.next/'deployed.json'
         record = json.loads(deployed.read_bytes())
@@ -295,7 +298,7 @@ class Placement(ClosedReplay):
     run_name = 'cloud-placement-e1056'
 
     def test_scheduled_sweep_is_insufficient_until_same_devices_are_deployed(self):
-        self.assertEqual(self.spec.older, (4, 5))
+        self.assertEqual(self.spec.older(self.spec.jobs[0]), (4, 5))
         self.assertEqual(self.next.parent.name, 'cloud-sweep-e1100')
         proof = self.next/'deployed.json'
         actual = json.loads(proof.read_bytes())
@@ -308,11 +311,28 @@ class Placement(ClosedReplay):
         self.assertFalse(self.storage.actions)
 
 
+class Age(ClosedReplay):
+    run_name = 'cloud-age-e1115'
+
+
+class Sweep(Closed):
+    run_name = 'cloud-sweep-e1100'
+
+    def test_twentieth_generation_is_terminal_only_on_b(self):
+        preview = self.preview()
+        result = self.apply(preview['sha256'])
+        by_job = {row['job'] for key, row in result['retained'].items() if row['step'] == 20}
+        self.assertEqual(by_job, {'sweep-b'})
+        self.assertEqual({preview['objects'][key]['job'] for key in result['retired']
+                          if preview['objects'][key]['step'] == 20}, {'sweep-a'})
+        self.assertEqual(self.spec.older('sweep-b'), (18, 19))
+
+
 class Cache(Closed):
     run_name = 'cloud-cache-e1027'
 
     def test_preserve_rolling_window_until_both_lanes_and_the_next_deployment_are_verified(self):
-        self.assertEqual(self.spec.older, (19, 20))
+        self.assertEqual(self.spec.older(self.spec.jobs[0]), (19, 20))
         self.assertEqual(self.next.parent.name, 'cloud-context-e1047')
         ready = self.next/'deployed.json'
         saved = ready.read_bytes()

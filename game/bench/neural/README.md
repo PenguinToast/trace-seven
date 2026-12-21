@@ -419,6 +419,15 @@ improvement and checks for regressions against other opponents.
   before running E1151 or E1155 directly. E1164 verified the
   two Age terminals and retired 148 worker intermediates for
   Sustain. The four learners continue from Sweep.
+- E1165 pairs the ordinary actor target with a one-choice delay
+  for the Runner on the two lower-rate Sweep parents. Use
+  `lag_plan.py --check --deals`, `lag_rehearsal.py` and
+  `lag_results.py ATTEMPT`. The queued comparison waits for
+  Sustain to close and keeps Hard separate from transfer.
+- E1166 retires superseded Sweep and Age R2 generations. Use
+  `closed_generations.preview` before `apply` and pin each
+  device's last generation separately. Sweep A ended at 21,
+  Sweep B at 20. Both Age archives ended at 6.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -51,6 +51,9 @@ def _training_reader(root):
     if root == 'cloud-cache-e1027':
         import cache_results as reader
         return reader, 'cache.verified.json'
+    if root == 'cloud-sustain-e1148':
+        import sustain_results as reader
+        return reader, 'sustain.verified.json'
     if root == 'cloud-sweep-e1100':
         import sweep_results as reader
         return reader, 'sweep.verified.json'

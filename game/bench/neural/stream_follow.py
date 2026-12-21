@@ -59,8 +59,10 @@ def wait_for_space(ssh, guard, schedule, *, minimum=12_000_000_000):
 def _layout(root, key):
     if root.name in ('cloud-forecast-e907', 'cloud-tempo-e983', 'cloud-credit-e991', 'cloud-anchor-e1010',
                      'cloud-cache-e1027', 'cloud-context-e1047', 'cloud-placement-e1056', 'cloud-sweep-e1100', 'cloud-age-e1115',
-                     'cloud-sustain-e1148'):
-        if root.name == 'cloud-sustain-e1148':
+                     'cloud-sustain-e1148', 'cloud-lag-e1165'):
+        if root.name == 'cloud-lag-e1165':
+            import lag_results as reader
+        elif root.name == 'cloud-sustain-e1148':
             import sustain_results as reader
         elif root.name == 'cloud-age-e1115':
             import age_results as reader
@@ -300,6 +302,8 @@ def retirement_plan(after, then, launch):
     import retire_rounds
     check(after is not None and not then and not (after/'sequence.json').exists(),
           'Window retirement requires one independent predecessor')
+    check(after.parent.name != 'cloud-lag-e1165',
+          'E1165 requires a verified successor before retirement')
     check(after.parent.name != 'cloud-sustain-e1148',
           'E1148 already retires superseded checkpoints online')
     check(after.parent.name != 'cloud-age-e1115',
@@ -409,7 +413,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
     streamed_roots = ('cloud-stream-e844', 'cloud-frontier-e849', 'cloud-circuit-e851', 'cloud-relay-e859',
                       'cloud-stride-e900', 'cloud-forecast-e907', 'cloud-tempo-e983', 'cloud-credit-e991',
                       'cloud-anchor-e1010', 'cloud-cache-e1027', 'cloud-context-e1047', 'cloud-placement-e1056', 'cloud-sweep-e1100', 'cloud-age-e1115',
-                      'cloud-sustain-e1148')
+                      'cloud-sustain-e1148', 'cloud-lag-e1165')
     streamed = folder.parent.name in streamed_roots
     if streamed or any(p.parent.name in streamed_roots for p, _ in then):
         import stream_space
@@ -419,6 +423,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
         stream_space.scope(folder, key, after, receipt, instance, verify_archive=False)
         upload_limit = stream_space.upload_limit(folder.parent.name)
     cleanup = retirement_plan(after, then, retire_window)
+    fresh = not (retry_preflight or retry_after_retirement or os.path.lexists(folder/'claimed.json'))
     retained = None
     if retry_after_retirement:
         check(not retry_preflight and cleanup is not None and quoted and not then, 'Expected one retired handoff')
@@ -573,6 +578,20 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                         guard()
 
                     pilots[root.name](ssh, folder, after, devices, tools, check_pilot, budget)
+                if root.name == stream_space.LAG and fresh and os.environ.get('TRACE7_E1158') == '1':
+                    # scope() has checked the signed Sustain outputs and origins.
+                    # This diagnosis has no authority to change the learner.
+                    import routed_handoff
+                    guard()
+                    stream_space.owner._owner(receipt, token, folder)
+                    if routed_handoff.eligible(folder, receipt, lease):
+                        try:
+                            routed_handoff.once(ssh, devices, budget, guard)
+                        except Exception as error:
+                            print('E1158 trial unavailable', type(error).__name__, flush=True)
+                        guard()
+                        ssh = connect()
+                        check(d.devices(ssh, lease['gpu']) == devices, 'Device changed during E1158 trial')
                 if (root.name == stream_space.AGE and not os.path.lexists(folder/'staging.json')
                         and os.environ.get('TRACE7_E1114') == '1'):
                     # Only after the E1100 training and backup proofs, under the
@@ -666,7 +685,10 @@ def terminal_reporter(target):
     at shutdown could pair it with an earlier in-memory validator.
     """
     root = target.parent.name
-    if root == 'cloud-sustain-e1148':
+    if root == 'cloud-lag-e1165':
+        from lag_results import report
+        group = 'lag'
+    elif root == 'cloud-sustain-e1148':
         from sustain_results import report
         group = 'sustain'
     elif root == 'cloud-age-e1115':

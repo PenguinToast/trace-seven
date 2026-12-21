@@ -30,7 +30,10 @@ SIGNED = '81482a6ff87218f8048ddadaef415416c17fcad26b8879fb795ce7de73676cb5'
 LIVE_BYTES = 7_000_000_000
 UPLOAD_BYTES = 4_000_000_000
 MINIMUM = LIVE_BYTES + UPLOAD_BYTES
+LAG = 'cloud-lag-e1165'
 SUSTAIN = 'cloud-sustain-e1148'
+SUSTAIN_ATTEMPT = 'attempt-09035fdda6d7497986ba8fd92eb33604'
+SUSTAIN_SELECTION = '01c037295359be17a669f581b108523c6a646b8659490bad277cabbfc5330369'
 AGE = 'cloud-age-e1115'
 AGE_ATTEMPT = 'attempt-285881b847ed40ecae8390f650c23caa'
 AGE_SELECTION = 'd83f0aa443c79cfe66eec6323f5c56a8da32cc16cb55e98a8b1c9ef597e50932'
@@ -76,7 +79,7 @@ def upload_limit(root):
     # sooner while old terminal backups and their delta bases stay intact.
     # E851 publishes and retires during training. Preserve the same space
     # for both trainers and bound concurrent frozen copies separately.
-    if root in ('cloud-circuit-e851', RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE, SUSTAIN):
+    if root in ('cloud-circuit-e851', RELAY, STRIDE, LAG, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE, SUSTAIN):
         return 2_000_000_000
     check(root in ('cloud-stream-e844', 'cloud-frontier-e849'), 'Unknown streamed workspace')
     return UPLOAD_BYTES if root == 'cloud-stream-e844' else 3_000_000_000
@@ -171,8 +174,14 @@ def _sustain_origins(root, target):
 
 
 def scope(folder, key, after, receipt, instance, *, verify_archive=True):
-    if folder.parent.name in (RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE, SUSTAIN):
-        if folder.parent.name == SUSTAIN:
+    if folder.parent.name in (RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE, SUSTAIN, LAG):
+        if folder.parent.name == LAG:
+            import sustain_plan as source
+            import sustain_results as reader
+            import lag_plan as target
+            prior, selection = source.TARGET/SUSTAIN_ATTEMPT, SUSTAIN_SELECTION
+            report, reason = 'sustain.verified.json', 'Expected sealed E1165 after E1148'
+        elif folder.parent.name == SUSTAIN:
             import age_plan as source
             import age_results as reader
             import sustain_plan as target
@@ -309,21 +318,23 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
             check(course.parents == expected, 'Changed E991 placement trial origins')
         elif folder.parent.name == CACHE:
             _cache_origins(folder.parent, target, result)
-        elif folder.parent.name in (ANCHOR, CONTEXT):
-            # Both pilots restart the lower-rate optimizers at the start of
+        elif folder.parent.name in (ANCHOR, CONTEXT, LAG):
+            # These pilots restart the lower-rate optimizers at the start of
             # the prior course. Its terminal weights never enter the fork.
-            context = folder.parent.name == CONTEXT
+            prefix, label = {ANCHOR: ('credit-', 'E991'), CONTEXT: ('cache-', 'E1027'),
+                             LAG: ('sustain-', 'E1148')}[folder.parent.name]
             _, course, _ = target._sealed(folder.parent)
             origins = source.parents.decode((after.parent/'origins.json').read_bytes(), source.adapter.PARENTS)
             expected = {}
             for name, row in zip(target.SEEDS, result['devices'], strict=True):
-                job = ('cache-' if context else 'credit-')+name[-1]
+                job = prefix+name[-1]
                 lane = 'lane'+str(target.parents.STREAMS[name][1])
                 expected[name] = origins[job][lane]
                 check(row['job'] == job and row['training'][lane]['parent'] == expected[name]['checkpoint'],
-                      'Changed E1027 terminal parent' if context else 'Changed E991 terminal parent')
+                      f'Changed {label} terminal parent')
             check(course.parents == expected,
-                  'Changed E991 context trial origins' if context else 'Changed E900 historical trial origins')
+                  'Changed E991 context trial origins' if folder.parent.name == CONTEXT else
+                  'Changed E1100 Runner delay origins' if folder.parent.name == LAG else 'Changed E900 historical trial origins')
         elif folder.parent.name == CREDIT:
             # The sealed package binds all four E900 streams. E983 restarted
             # only the two slower-rate parents. Match their full provenance.
@@ -353,10 +364,14 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
 
 def inventory(previews, source=late_plan):
     t, i = previews['tapes'], previews['inputs']
-    if source.TARGET.name in ('cloud-circuit-e851', RELAY, STRIDE):
+    if source.TARGET.name in ('cloud-circuit-e851', RELAY, STRIDE, SUSTAIN):
         # Each device has one private inputs.tar.gz in addition to the
         # authorized deployed files. The shared staging archive is excluded.
-        if source.TARGET.name == STRIDE:
+        if source.TARGET.name == SUSTAIN:
+            import sustain_plan as expected
+            # Retain the shared package and all four staged parent weights.
+            lane = dict(files=665, bytes=366_195_997, missing=0)
+        elif source.TARGET.name == STRIDE:
             import stride_plan as expected
             check(type(STRIDE_INPUT_BYTES) is int and STRIDE_INPUT_BYTES > 0
                   and re.fullmatch('[0-9a-f]{64}', source.LAUNCH or ''), 'Unsealed E900 inventory')
@@ -560,14 +575,21 @@ def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budg
     evidence = [folder/'selection.json', folder/'claimed.json', after/'selection.json',
                 after/'deployed.json', after/report, after/'outbox/uploads.json',
                 *(after/(job+'.tar.gz') for job in source.SEEDS)]
-    # The E851 and E859 publishers already retired unmeasured checkpoints after each
+    if folder.parent.name == LAG:
+        import closed_generations as closed
+        evidence.extend((after/'claimed.json', after/'campaign.log'))
+        check(d.digest(closed._regular(after/'claimed.json')) == d.digest(closed._regular(folder/'claimed.json'))
+              == shared_failed.PINS['claimed.json']
+              and owner._read(after/'deployed.json') == dict(key=source.LAUNCH, devices=devices, attempt=after.name),
+              'Changed Sustain lease or deployment')
+    # These predecessors already retire unmeasured checkpoints with each
     # verified generation. Never schedule another pass over those weights.
-    online = folder.parent.name in (RELAY, STRIDE, FORECAST)
+    online = folder.parent.name in (RELAY, STRIDE, FORECAST, LAG)
     copies = [tuple(folder/f'{source.TARGET.name}.{label}.{stage}.json' for stage in ('preview', 'done'))
               for label in ('tapes', 'inputs')]
     receipts = copies if online else [(after/'retire-window.intent.json', after/'retire-window.done.json'), *copies]
 
-    if folder.parent.name in (STRIDE, FORECAST):
+    if folder.parent.name in (STRIDE, FORECAST, LAG):
         evidence.extend(folder.parent/name for name in ('origins.json', 'jobs.json', 'files.json', 'lanes.json'))
 
     def proof():
@@ -602,6 +624,8 @@ def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budg
     budget.reserve(8_388_608)
     secret, = d.credentials(tools, ['r2-checkpoints'])
     archive = d.archives(source.TARGET.name, secret)['scratch']
+    if folder.parent.name == LAG:
+        check(archive.bucket == closed.BUCKET, 'Unexpected checkpoint storage')
     args = ssh, after, source.LAUNCH, archive
     calls = dict(tapes=partial(retire_tapes.retire, *args, devices=devices, guard=verify, report=after/report),
                  inputs=partial(retire_sequence.closed_inputs, *args, seed=False, guard=verify))

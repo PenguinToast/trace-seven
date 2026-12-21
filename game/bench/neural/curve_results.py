@@ -95,6 +95,9 @@ def study_for(root):
     if root.name == 'cloud-cache-e1027':
         import cache_results
         return cache_results.protocol()
+    if root.name == 'cloud-lag-e1165':
+        import lag_results
+        return lag_results.protocol()
     if root.name == 'cloud-age-e1115':
         import age_results
         return age_results.protocol()

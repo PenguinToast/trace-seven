@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'lag':
+        import sustain_plan
+        return sustain_plan.TARGET, sustain_plan.LAUNCH, 'sustain.verified.json'
     if group == 'sustain':
         import age_plan
         return age_plan.TARGET, age_plan.LAUNCH, 'age.verified.json'
@@ -211,8 +214,10 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         return False
     check(path.resolve(strict=True) == path and path.is_file(), 'Unexpected predecessor receipt')
     data = json.loads(path.read_bytes())
-    if group in ('relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor', 'cache', 'context', 'placement', 'sweep', 'age', 'sustain'):
-        if group == 'sustain':
+    if group in ('relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor', 'cache', 'context', 'placement', 'sweep', 'age', 'sustain', 'lag'):
+        if group == 'lag':
+            import sustain_results as previous
+        elif group == 'sustain':
             import age_results as previous
         elif group == 'age':
             import sweep_results as previous
@@ -346,7 +351,7 @@ def admit(group, receipt, lease):
     now = time.time()
     if vast.project_deadline(receipt, lease) <= now + 3900:
         return False
-    large = ('range', 'circuit', 'relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor', 'cache', 'context', 'placement', 'sweep', 'age', 'sustain')
+    large = ('range', 'circuit', 'relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor', 'cache', 'context', 'placement', 'sweep', 'age', 'sustain', 'lag')
     if group != 'span' and group not in large:
         return room(receipt) >= 1_750_000_000
     if room(receipt) < (10_000_000_000 if group in large else 8_500_000_000):
@@ -398,9 +403,13 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
     check(not retry_preflight or (not resume_wait and group in ('phase', 'baseline', 'streams', 'union')),
           'Only a reviewed, claimed paired study may retry retirement preflight')
     check(not resume_wait or group in ('group', 'streams', 'tiling', 'union', 'range', 'shared', 'interaction',
-                                       'late', 'stream', 'frontier', 'circuit', 'relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor', 'cache', 'context', 'placement', 'sweep', 'age', 'sustain'),
+                                       'late', 'stream', 'frontier', 'circuit', 'relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor', 'cache', 'context', 'placement', 'sweep', 'age', 'sustain', 'lag'),
           'Only reviewed, unclaimed waiters can reload their plans')
-    if group == 'sustain':
+    if group == 'lag':
+        import lag_plan as plan
+        import lag_results as reader
+        protocol, build = reader.protocol, plan.build
+    elif group == 'sustain':
         # E1115 returns the worker. E1100 supplies all four optimizers.
         import sustain_plan as plan
         import sustain_results as reader
@@ -572,6 +581,10 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
           'Wrong project or plans')
     prior = follow.predecessor(folder, receipt, instance, after)
     check(prior['plan'] == previous, 'Wrong predecessor plan')
+    if group == 'lag':
+        import stream_space
+        check(after.name == stream_space.SUSTAIN_ATTEMPT and prior['sha256'] == stream_space.SUSTAIN_SELECTION,
+              'Expected the selected E1148 waiter')
     if group == 'sustain':
         import stream_space
         check(after.name == stream_space.AGE_ATTEMPT and prior['sha256'] == stream_space.AGE_SELECTION,
@@ -590,7 +603,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
               'Expected the selected E1047 waiter')
     # Catch a mismatched ancestor (including worker line endings on Windows)
     # before allocating the retained worker or retiring any old files.
-    if group in ('relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor', 'cache', 'context', 'placement', 'sweep', 'age', 'sustain'):
+    if group in ('relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor', 'cache', 'context', 'placement', 'sweep', 'age', 'sustain', 'lag'):
         follow.check_bases(folder, receipt, instance, after, prior)
     if group == 'shared-retry':
         check(signed_off(group, after, proof), 'Expected failed E721 handoff')
@@ -664,7 +677,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
         return
     prefix = group if group in ('switch', 'span', 'group', 'phase', 'baseline', 'tiling', 'range',
                                 'shared', 'mechanics', 'balance', 'cost', 'interaction', 'stream', 'frontier', 'circuit',
-                                'forecast', 'tempo', 'credit', 'anchor', 'cache', 'context', 'placement', 'sweep', 'age', 'sustain') else 'peer'
+                                'forecast', 'tempo', 'credit', 'anchor', 'cache', 'context', 'placement', 'sweep', 'age', 'sustain', 'lag') else 'peer'
     if group == 'shared-retry':
         prefix = 'shared'
     save(folder/(prefix+'.verified.json'), result)
@@ -681,7 +694,7 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams',
                                      'readout', 'tiling', 'union', 'encoder', 'range', 'shared', 'shared-retry',
-                                     'mechanics', 'balance', 'cost', 'interaction', 'late', 'stream', 'frontier', 'circuit', 'relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor', 'cache', 'context', 'placement', 'sweep', 'age', 'sustain'))
+                                     'mechanics', 'balance', 'cost', 'interaction', 'late', 'stream', 'frontier', 'circuit', 'relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor', 'cache', 'context', 'placement', 'sweep', 'age', 'sustain', 'lag'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)

@@ -32,7 +32,9 @@ class RangeTapeTests(unittest.TestCase):
         import credit_live_plan
         import cache_plan
         import sweep_plan
-        pairs = [(credit_live_plan, 'credit'), (cache_plan, 'cache'), (sweep_plan, 'sweep')]
+        import sustain_plan
+        pairs = [(credit_live_plan, 'credit'), (cache_plan, 'cache'), (sweep_plan, 'sweep'),
+                 (sustain_plan, 'sustain')]
         for i, (plan, label) in enumerate(pairs):
             other = pairs[i-1][0]
             reader, filename = tapes._training_reader(plan.TARGET.name)
