@@ -22,7 +22,7 @@ In both Adam games where a win became a loss, the first change was the decision 
 - In `multirun-proof-v1-bonus-iris-bonus-adam-0`, both Runners stole three points on turn 11. The new Runner left Archives and drew before attacking the remote. It arrived with one click instead of two and missed the old Runner's R&D steal on turn 12.
 - In `multirun-proof-v1-reboot-precon-22-reboot-precon-14-0`, on turn 6 the new Runner left one unprotected remote to visit a face-up Dedicated Response Team in another. It left the asset installed. The old Runner also checked R&D that turn and later won with steals at HQ.
 
-These replays illustrate costs that a successful run can hide. The two losses do not establish a systematic regression for Adam.
+We later [isolated the Iris decision](../access-pairs/iris.md). Both branches began turn 12 with identical clicks, cards and credits. Revealing the discard on turn 11 changed where Adam used his compulsory first run. In the [second loss](../access-pairs/detour.md), Adam had underestimated the cost of trashing the asset by one credit. These two losses do not establish a systematic regression for Adam.
 
 ### How often did the new choices matter?
 

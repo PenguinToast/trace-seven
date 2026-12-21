@@ -63,6 +63,16 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 Each report is a snapshot of a particular change. Counts of unpublished entries, card coverage, profiles and timings can differ between reports in the same release. Use the newest relevant result and retain its limitations.
 
+### Comparing both run exits · December 20, 2026
+
+The [match study](bench/access-exits/README.md) compares playing strength on fresh shuffles against a fixed Hard Corp. One secondary deal in each study stalled for both pilots and is retained in the data. After the [separate fixes](bench/access-exits/deployed.md), both games finish. A regression test checks that the Corp still repeats an encounter if it can flatline the Runner.
+
+All 7,924 tests passed in the full run begun at `af0941e01`. After the last stall fix, all 1,166 AI, bot-memory, Skirmish preset and recording tests passed on the final source. Both persisted match tests passed too. Two socket tests that timed out under load in an earlier run passed on retry and in the full run. `npm run check` and the append-only release-note validator passed.
+
+The [restarted local build](bench/access-exits/service.md) returned the same decisions as the source on all 701 sampled inputs in Chromium. In the two [persisted Adam games](bench/access-pairs/README.md#does-the-saved-game-actually-make-these-choices), reconnecting before each run movement reproduced all 350 menus and all 192 Runner choices. Both the old and current replay readers could open all three perspectives.
+
+Recording those games exposed a hosted install that prevented the server from saving the Corp's move. After the fix, the [install and replay](bench/access-pairs/service.md#hosted-corp-installs--december-20-2026) worked in all 80 browser emulations, including short landscape phones and all ten iPhone Duo layouts. The Runner's replay kept the installed card's name private. One longer replay at 600×600 timed out in German and passed on retry. The existing German Moves label overhung its button by up to six pixels in some layouts, remained legible and opened the list. Physical devices were not tested.
+
 ### Release highlights and contributor checks · December 20, 2026
 
 - **Publication** · Compared the catalog with 241 IDs already recorded through build 268. In temporary PostgreSQL tables, the 44 pending entries and their new replacement produced a single 14-bullet release. Restarting preserved the entry and the prior build’s notes.

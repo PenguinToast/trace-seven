@@ -54,6 +54,16 @@ The [Hard Runner](ai/runner/runSequence.ts) can consider up to three visits this
 
 Use one budget across visits. Once a counter has been spent, another breaker cannot use it. A discount that expires at the end of the run must not pay for a later trip. Compare against [actual decisions](tests/ai/runSequence.test.ts), including insufficient resources and a funded immediate win. See [how to add an effect](bench/run-sequences.md#giving-the-planner-a-new-effect) and the [paired games](bench/sequences/README.md).
 
+Before jacking out, the Runner tries finishing the breach and resuming play with what each possible access leaves it. It can choose a different second target after learning what's on top of R&D. The [possible reveals](ai/runner/accessObservations.ts) come from registered counts and the Runner's observations. The search averages random access outcomes and requires a reply to each modeled Corp choice, including which card was discarded. [Access payments](ai/runner/accessResult.ts) also account for active cost modifiers and whether a required trash has already triggered.
+
+The detailed continuation handles up to 64 outcomes per breach. An incomplete enumeration, an unpriced reaction or a consequential choice of access order can leave the line unresolved. For large piles there's a separate [check for a free access](ai/runner/freeAccess.ts).
+
+To change a Continue into a speculative jack-out, [compare both exits](ai/runner/exitComparison.ts) with the same follow-up attacks available. Give unresolved outcomes full value when estimating what continuing could achieve. Preserve priced wins and reasons to leave such as a known cost or flatline risk. See the [paired evaluation](bench/access-exits/README.md) for why the extra comparison matters and how often the Runner actually takes both accesses.
+
+Skirmish has a separate [check for repeated decisions](ai/optionalVisits.ts). Mark ice that sends the Runner outside and derezzes with `restartAndDerez`. If a trip through the same ice only earns credits, the Runner has an extra trip to spend them before exiting. The Corp can leave the ice down if the Runner can't jack out. This limits how long the bots will farm even a profitable loop.
+
+A Corp access ability can reinstall its own source and offer the same encounter again. For an optional choice of ice protecting that server, compare how many accesses remain. Allow the source to have a new installation ID. Keep differences such as damage or money spent, so the Corp can still turn repeated encounters into a flatline. The [paired regression](tests/ai/optionalVisits.test.ts) plays both outcomes.
+
 ### Planning a run across turns
 
 The [longer forecast](ai/runner/routeHorizon.ts) compares saving with drawing and installing complementary tools. [Run pricing](ai/runner/runs.ts) shares the budget across layers of ice and the steal. The [scoring forecast](ai/runner/scoreWindow.ts) can discount a remote that the Corp could have scored already, or contest it once a shortage of credits ends. Check both the cost of a miss on [blind central runs](bench/funding-the-steal.md) and [scores the Runner left uncontested](bench/uncontested-remotes.md).

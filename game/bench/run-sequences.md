@@ -14,8 +14,9 @@ This helped the Runner get to its intended server more often. **We haven't
 measured a win-rate gain.** When we [replayed the same turns with shorter
 lookahead](sequences/follow-through.md), the longer search gained two
 steals at its target and gave up two steals elsewhere. One remaining
-strategic weakness is deciding when the access in front of it is worth
-finishing, even if it has a good second run.
+strategic weakness in this version was deciding when the access in front
+of it was worth finishing. The [follow-up study](access-exits/README.md)
+tests that choice directly.
 
 ## When the first pass leaves you a card short
 
