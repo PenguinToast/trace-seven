@@ -136,6 +136,37 @@ archive across source changes. Rebuilding from a different checkout can
 change its digest. The standalone `restore` command downloads the latest
 committed data into a fresh attempt folder. It does not rent a machine.
 
+### Windows operator fallback for a delayed Python startup
+
+During E859, new Miniconda processes sometimes stalled before the
+import checks. The running uploader and watchdog continued to work.
+For the next command only, this desktop also has a uv-managed CPython
+3.12 installation. In a fresh PowerShell process, start in the
+original operator `game/` directory. Use the existing trusted packages
+and the linked research scripts. Keep these paths local to the process.
+
+```powershell
+$env:TRACE7_OPERATOR_GAME = (Resolve-Path -LiteralPath '.').Path
+$src = (Resolve-Path -LiteralPath '..\..\netrunner-neural\game\bench\neural').Path
+$uv = "$env:APPDATA\uv\python\cpython-3.12.9-windows-x86_64-none\python.exe"
+$env:PYTHONIOENCODING = 'utf-8'
+$env:PYTHONPATH = "$env:LOCALAPPDATA\Trace7\tools\ssm\Lib\site-packages;$env:APPDATA\Python\Python312\site-packages;$env:USERPROFILE\miniconda3\Lib\site-packages"
+& $uv -sSB -c "import boto3, paramiko, psutil, requests; from botocore.config import Config; Config(request_checksum_calculation='when_required',response_checksum_validation='when_required')"
+if ($LASTEXITCODE) { throw 'Controller dependencies unavailable' }
+foreach ($program in 'stream_follow','peer_follow','stride_plan','forecast_plan') {
+  & $uv -sSB "$src\$program.py" --help
+  if ($LASTEXITCODE) { throw "Cannot start $program" }
+}
+```
+
+Use the same interpreter, flags and script directory for a subsequent
+preflight. Keep the active claim, lease and watchdog. A slow import by
+itself gives no evidence that the controller stopped. This path passed
+the import and command checks and read both E859 generation 18 R2
+markers. Both sizes and ETags matched and both local archives matched
+the marker digests. This check did not launch a job or test a full
+worker handoff.
+
 ## Run, recover and release
 
 ```powershell
