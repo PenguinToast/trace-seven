@@ -1,6 +1,6 @@
-"""E1138. Apply E570's fixed colder sampling rule to four later Scratch policies.
+"""E1138 and E1167. Apply E570's fixed colder sampling rule to four later Scratch policies.
 
-Run --play once from the operator game directory. With no argument, verify
+Use --sustain for the later Sweep endpoints. Run --play once from the operator game directory. With no argument, verify
 all scored results and controls from disk. No weights or scorers are copied.
 """
 import argparse
@@ -54,32 +54,52 @@ def cold(folder, name, lane, path, cache, field):
     require(status.returncode in (0, 1) and (folder/'report.json').is_file(), 'Incomplete CPU panel')
 
 
-def run(play=False):
-    require(os.environ.get('CUDA_VISIBLE_DEVICES') == '-1' and ROOT.absolute() == ROOT.resolve(),
+SUSTAIN_ROOT = Path('.neural/cooling-e1167')
+SUSTAIN_INPUT = '64675cc608ada25610d0909387b97fe27041abd5821a590ade02aa6dc54e1d98'
+SUSTAIN_PRIMARY = ('Runner transfer at .3 minus .6 on both 3e-6 Sweep endpoints. '
+                   'Require paired 95% lower >0, both grids positive, at least two of Medium, Guarded '
+                   'and Past improve and no caps. Rate interaction secondary. Hard diagnostic only.')
+
+
+def run(play=False, *, sustain=False):
+    if sustain:
+        root, source_hash, endpoint, update = SUSTAIN_ROOT, SUSTAIN_INPUT, SUSTAIN_PRIMARY, 0
+    else:
+        root, source_hash, endpoint, update = ROOT, MID, PRIMARY, 120
+    require(os.environ.get('CUDA_VISIBLE_DEVICES') == '-1' and root.absolute() == root.resolve(),
             'Expected isolated CPU study')
-    field = cp.study(sweep=True)
+    field = cp.study(sustain=sustain, sweep=not sustain)
     ref = field.reference()
-    source = regular(field.root/'through-120.json')
-    require(digest(source) == MID, 'Changed midpoint assessment')
+    source = regular(field.root/f'through-{update}.json')
+    require(digest(source) == source_hash, 'Changed baseline assessment')
     mid = json.loads(source.read_bytes())
     require(mid['reference'] == ref, 'Different CPU scorer')
-    stage = play and not os.path.lexists(ROOT)
-    plan = dict(primary=PRIMARY, source=MID, reference=ref, temperature=.3, jobs={})
+    if sustain:
+        origins = regular(field.plan.TARGET/'origins.json').read_bytes()
+        parents = field.plan.parents.decode(origins, field.rule.PARENTS)
+        for job, lanes in parents.items():
+            for i, lane in enumerate(field.rule.LANES):
+                row = lanes[lane]
+                require(row['update'] == 240 and row['job'] == 'sweep-'+job[-1] and row['lane'] == i
+                        and row['rate'] == field.rule.rate(job, i)
+                        and row['checkpoint'] == mid['panels'][job][lane+'-0']['sha'], 'Wrong Sweep endpoint')
+    stage = play and not os.path.lexists(root)
+    plan = dict(primary=endpoint, source=source_hash, reference=ref, temperature=.3, jobs={})
     for name in field.rule.SEEDS:
         points = {}
         for lane in field.rule.LANES:
-            for age in (0, 120):
+            for age in sorted({0, update}):
                 sha = mid['panels'][name][f'{lane}-{age}']['sha']
                 points[name, lane, age] = regular(field.root/'weights'/(sha+'.pt')), sha
         controls, rows = cp.grid(name, points, ref, False, field)
         require(mid['controls'][name] == controls, 'Changed reference set')
-        check_cache(field.root/name/'controls/dev', ROOT/name/'controls/dev', controls, stage)
-        plan['jobs'][name] = dict(controls=controls, points={k: rows[k, 120]['sha'] for k in field.rule.LANES})
+        check_cache(field.root/name/'controls/dev', root/name/'controls/dev', controls, stage)
+        plan['jobs'][name] = dict(controls=controls, points={k: rows[k, update]['sha'] for k in field.rule.LANES})
     raw = json.dumps(plan, sort_keys=True, allow_nan=False).encode()
     if stage:
-        with (ROOT/'plan.json').open('xb') as f:
+        with (root/'plan.json').open('xb') as f:
             f.write(raw)
-    require(regular(ROOT/'plan.json').read_bytes() == raw, 'Changed preregistration')
+    require(regular(root/'plan.json').read_bytes() == raw, 'Changed preregistration')
 
     def grid(name):
         job = plan['jobs'][name]
@@ -87,12 +107,12 @@ def run(play=False):
         for lane in field.rule.LANES:
             sha = job['points'][lane]
             path = regular(field.root/'weights'/(sha+'.pt'))
-            output = ROOT/name/lane
+            output = root/name/lane
             require(output.resolve() == output.absolute() and digest(path) == sha, 'Changed input')
             if play:
                 print('Playing', name, lane, file=sys.stderr, flush=True)
-                cold(output, name, lane, path, ROOT/name/'controls', field)
-            change, spec, start, rows, _ = matched_panels(output, field.root/name/(lane+'-120'))
+                cold(output, name, lane, path, root/name/'controls', field)
+            change, spec, start, rows, _ = matched_panels(output, field.root/name/f'{lane}-{update}')
             require(change == 'temperature' and spec == dict(start, temperature=.3)
                     and start['temperature'] == .6 and spec['controls'] == job['controls']
                     and spec['reference'] == ref and digest(path) == sha == spec['checkpoint']
@@ -101,17 +121,18 @@ def run(play=False):
             elapsed[lane] = timings(output, True, job['controls'])
             if play:
                 print('Checked', name, lane, elapsed[lane], file=sys.stderr, flush=True)
-        check_cache(field.root/name/'controls/dev', ROOT/name/'controls/dev', job['controls'], False)
+        check_cache(field.root/name/'controls/dev', root/name/'controls/dev', job['controls'], False)
         return elapsed
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = dict(zip(plan['jobs'], pool.map(grid, plan['jobs']), strict=True))
-    require(field.reference() == ref and digest(source) == MID and regular(ROOT/'plan.json').read_bytes() == raw,
+    require(field.reference() == ref and digest(source) == source_hash and regular(root/'plan.json').read_bytes() == raw,
             'Changed experiment')
     return results
 
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('--sustain', action='store_true')
     cli.add_argument('--play', action='store_true')
     print(json.dumps(run(**vars(cli.parse_args())), allow_nan=False))

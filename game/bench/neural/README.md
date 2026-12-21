@@ -428,6 +428,24 @@ improvement and checks for regressions against other opponents.
   `closed_generations.preview` before `apply` and pin each
   device's last generation separately. Sweep A ended at 21,
   Sweep B at 20. Both Age archives ended at 6.
+- E1167 uses `cooling_trial.py --sustain` and
+  `cooling_results.py --sustain` to verify a new four-policy
+  comparison. The lower-rate Runner gain did not replicate.
+  Keep 0.6 for evaluation.
+- E1168 found no reproducible confidence effect in 511,901
+  Runner choices. `draw_slope.py` keeps the paired registration
+  split separate from the confirmation games.
+- E1169 checks a fused board and action projection copy on CPU
+  in `routed_kv.py`. CUDA execution and timing remain open.
+- E1170 and E1171 extend a private Scratch policy to the current
+  2,653-design TypeScript pool. From the operator game directory
+  with CUDA hidden, use `catalog_transfer.py MAIN_GAME --bun BUN`
+  for three sample games or append `--pair PAIR.json` to supply
+  a seed and both registrations. Use `--update-check` to rehearse
+  two PPO passes in memory. See study.md for the input format
+  and fingerprints. Keep the expanded indices out of Rust.
+- E1172 retired the E770 staging directory. Regenerate the
+  overlay from the E721 archive and E763 source fingerprint.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

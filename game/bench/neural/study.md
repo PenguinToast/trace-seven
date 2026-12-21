@@ -43670,3 +43670,198 @@ attempt under `e1166-older`.
 - Sweep completion SHA-256 `732e6ec8901ccf7c8e15ab3601554ba91f095b9e2290ed7a620d00014d73aac5`
 - Age preview SHA-256 `7a1f8015a2366064cf8a9273b550ab848e2be7c3c2533be612ed1e621c19e2b7`
 - Age completion SHA-256 `e8fa92029edf7aacde10b87eb87e293fcdbbd5c4185509e440b80e79872114e0`
+
+### E1167. Replicate the colder Runner comparison on the Sweep endpoints
+
+Run `cooling_trial.py --sustain --play` once on the CPU operator,
+then `cooling_results.py --sustain`. Use Sustain's pre-training
+assessments at temperature 0.6, the four terminal Sweep weights
+and the same 144 openings per grid. Only the evaluation temperature
+moves to 0.3. All 4,608 new candidate games paired with archived
+ones. Matched the 2,016 unique controls, including the frozen
+neural opponent, with no caps. Both sibling policies share each
+opening, so average their changes within the opening before
+pooling. Intervals condition on these policies and grids.
+
+E1145 suggested a gain on the lower-rate pair. Require a positive
+lower 95% bound on Runner transfer, gains on both grids, at least
+two improved rivals and zero caps. Keep Hard separate. The pair
+won 591 then 593 of 864, +0.23 points [−3.11, +3.57]. Net wins
+were +7 and −5 by grid, +5 against Medium, −6 against Guarded and
++3 against Past. Omitting one family at a time gives −0.88 to
++1.01 points on the Runner axis and −0.76 to +0.88 on the Corp
+axis. The primary test failed. The higher-rate pair gained one
+win. The earlier 6.37-point difference between cohorts fell to
++0.12 [−4.55, +4.79]. Rate labels also identify different parents.
+
+| Seat and rival | Games per setting | Wins at 0.6 | Wins at 0.3 | Hard control | Change in points with paired 95% interval |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Corp transfer | 1,728 | 1,356 | 1,408 | 702/864 | +3.01 [+0.93, +5.08] |
+| Corp Hard | 576 | 326 | 329 | 163/288 | +0.52 [−3.81, +4.85] |
+| Runner transfer | 1,728 | 1,172 | 1,175 | 581/864 | +0.17 [−2.24, +2.59] |
+| Runner Hard | 576 | 242 | 247 | 125/288 | +0.87 [−3.80, +5.54] |
+
+The pooled Corp transfer gain survived removing any one family
+(+2.27 to +3.54 points). It is secondary, unadjusted for multiple
+comparisons, and went the other way at the midpoint in E1138.
+The earlier Runner gain versus Hard also shrank. Keep evaluation
+at 0.6. No confirmation deals entered this comparison.
+
+- Preregistration SHA-256 `e00bef3d57f9bd03f5c13982dedde643b75bf85e26078c093261a4a4fd9d99ff`
+- Reference SHA-256 `64675cc608ada25610d0909387b97fe27041abd5821a590ade02aa6dc54e1d98`
+- Sorted report SHA-256 `5251a391af0683f40af4c04ccec9a3cb4a221842a2ba4cac632c5008b30c1510`
+
+### E1168. Does prioritizing the most confident Runner choices predict a better outcome?
+
+Reconstruct the initial Sustain Runner policies and per-seat draws
+on the same 430 ordinary training registrations in each of four
+lanes. Use the authenticated round-zero rows and retain the full
+draw sequence, including singleton rows. Split by registration
+index before scoring. Hold out multiples of three for a separate
+check, keeping all four lanes together. This uses training games
+only. No confirmation deals were opened.
+
+`draw_slope.py capture --out PATH` records sufficient statistics.
+Recheck the immutable input markers with `report PATH SHA --verify`
+and use `report PATH SHA --check` for the second group. Split at
+a maximum FP32 probability of 0.90. For each choice, partition
+the 24-bit random numbers by the CPU policy, subtract the expected
+logit under that exact discrete distribution, multiply the draw's
+centered logit by the terminal sign minus the pre-action value,
+then divide the summed products by the sum of conditional logit
+variances. Use ordinary advantage in the secondary analysis.
+
+The predeclared contrast is the higher-confidence slope minus
+the lower-confidence slope. Resample registrations 4,000 times
+with seed 1168. Intervals condition on these policies. A slope
+measures association with the random draw, in reward units per
+logit. It does not measure win-rate gain after a temperature
+change. Retain all 1,652 reconstructed draw disagreements among
+511,901 non-singleton decisions. The CPU policy used to partition
+the random numbers differs slightly from the BF16 actor.
+
+| Registrations | Games | Lower slope | Higher slope | Difference and paired 95% interval | Advantage difference and interval |
+| ---: | ---: | ---: | ---: | --- | --- |
+| 286 | 1,144 | 0.00011 | 0.00717 | +0.00706 [−0.00353, +0.01796] | +0.00040 [−0.00051, +0.00133] |
+| 144 | 576 | 0.00463 | −0.01000 | −0.01463 [−0.02952, +0.00009] | −0.00006 [−0.00132, +0.00124] |
+
+The terminal contrast changed sign on both devices and within
+both rate groups. Observed over expected squared scores ranged
+from 0.971 to 0.998. No replicated direction supports switching
+temperature or weighting updates by confidence. Keep the current
+learning rule. The separate E1167 games test a uniform change
+during actual play against other opponents.
+
+- Capture SHA-256 `7c1317f67ef11e0c454ffd1d7db3cd2d03116ea4d4e41a44239f8f3e7aaf1ad4`
+- First report SHA-256 `0b1c56e3d2873513a0a8d7de63a9b6116ac2c7253465f419249f9037d86867f1`
+- Check SHA-256 `dd703a6825318676ca4ab8322af17a2df8907d5687a26897fe69901c52811650`
+
+### E1169. Reconstruct the routed board and action keys in one write
+
+`routed_kv.fused` wraps the two board reads in an isolated E1153
+actor. Keep the projection shapes, ordering and bias on padded
+tokens. On BF16 compact buckets larger than 32, gather board
+rows and append the action projections directly in one output.
+A quarter-size map, aligned tensors and the active device are
+required. Warm the kernel before capture. Dense calls bypass it.
+
+Run `routed_kv.py --compile-sm89` from the operator game directory
+with CUDA hidden. The CPU BF16 reference matched every output bit
+on six E1084 frames for two recurrent seeds, 1,456 live rows each.
+Invalid indices failed the host emulation. NVRTC compiled the
+SM89 entry to 2,310 PTX bytes. On the E1149 sequence the routed
+path covers 180,765 of 188,231 rows on A and 210,159 of 215,580
+on B. Counting both reads, the intermediate writes and reads
+eliminated on warm calls total 110,264,057,856 and 124,507,914,240
+logical bytes respectively. Cache behavior and launch cost are
+unknown. Measure CUDA correctness and elapsed time separately.
+The E1158 package and active training remain unchanged.
+
+### E1170. Play with the current engine and the expanded print vocabulary
+
+Use `catalog_transfer.py MAIN_GAME --bun BUN` with CUDA hidden
+from the operator game directory. Use `--catalog-only` to inspect
+features, or `--pair PAIR.json` for an individual game. The JSON
+object has `seed`, `corp` and `runner`. Supply a nonempty string
+seed and, independently for each side, a library key or an object
+with `name`, `side`, `format`, `identity` and a `cards` map from
+physical IDs to positive counts. Optional plan text is discarded.
+Both lists must pass the supplied engine's legality and pairing
+checks. Bans do not remove design rows.
+
+The CPU bridge in `offline/expanded_catalog.ts` checks the 613
+original IDs and print features, then appends 1,405 historical
+and 635 Reboot designs. Reject unknown and replay-only aliases.
+Keep the original compact captions and token columns. Require a
+review if the ID list or feature fingerprint changes. Use a
+separate Match directory and disposable encoder modules. Forward
+both open lists, the acting seat's observation and its own
+recurrent state, with no hidden target labels. Preserve manual
+timing. Skip only sole Continue.
+
+Fork Sweep A0 in RAM, including AdamW slots at step 811,656.
+Retain learned features and zero the added design rows and new
+input columns. All 2,040 additions use some existing features.
+1,030 also use new columns. The added designs have 2,012 distinct
+feature rows and 2,011 initial vectors, including 29 equal pairs.
+Each has a separate trainable ID. The input width grew to 1,290.
+
+| Sample at temperature 0.6 | Engine steps | Sole passes | Corp rows | Runner rows | Winner |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Standard | 664 | 358 | 103 | 203 | Runner |
+| Historical | 705 | 310 | 115 | 280 | Runner |
+| Reboot | 714 | 368 | 107 | 239 | Corp |
+
+Across all 306 Standard observations the original and extended
+FP32 scores, value and recurrent output matched exactly. The
+Reboot game reproduced the library digest with literal lists.
+In separate random-play checks literal and library transcripts
+matched in all three formats. Standard agreed byte for byte with
+the independent reference encoder over 720 steps.
+
+- Engine export `ca26c93125cf1f19f55f4cfeca7a246b7c847b72`
+- Parent SHA-256 `ea9680d68b2f2a4766b7099f0b569a09495c5c77c6ad284d7616bea6d507ba09`
+- Ordered IDs SHA-256 `7bec59072bbf5dcb0e49ee43bb26e60fc86a53d0c2b44e507b3ffcd6dc57135c`
+- Extension SHA-256 `2c520cc92d5e40733d8afc8deb92ebb474345f8a3ef0ae45b754f091c506abb6`
+
+### E1171. Verify that additional designs can learn from self-play
+
+Use `--update-check` on the same entry point. Run one game per
+format at temperature one. Save only in-process input memory,
+chosen log probability, pre-action estimate and masked rows.
+Assign terminal signs to each seat, compute ordinary credit,
+verify the behavior probabilities before fitting, then train two
+CPU PPO passes with 16-step sequences and batches of 128. This
+uses an isolated policy with no teacher and no belief targets.
+
+All six seat histories reached a terminal. The games took 3,059
+steps with 1,340 encoded rows and 1,055 voluntary choices. Initial
+reported behavior KL and clip fraction were zero. The first and
+second passes reported KL 0.000233 and 0.003084. AdamW advanced
+22 steps. All 68 observed historical and 15 Reboot ID rows changed,
+as did 52 new text or print columns. Unseen new ID rows stayed
+zero. A clean export of the pinned engine reproduced all six
+E1170 and E1171 game digests, the two training digests and the
+metrics. No fork was saved.
+
+This checks training connectivity for a sample of additional
+cards. It establishes neither strength in these formats nor Rust
+parity. The production research learner still uses the 613-design
+pool and independent TypeScript audit. Never send extended IDs
+to that worker.
+
+- PPO rows SHA-256 `c89f27876e0c08b29a7177c6c43afd08c08c9cff0de2d2a982b6344ee44a86e7`
+- Behavior SHA-256 `58038caa05ed417b3dde815ba090cc7a2efeca802ab2935d2426775608c1ba69`
+
+### E1172. Retire the old E770 staging directory
+
+All 643 files matched the E763 manifest. Reproduce them with
+`shared_retry_plan.overlay` from the E721 input archive and the
+LF-normalized version of `inference.py` pinned by E763. Verified
+every E721 archive member, the single changed source, both manifests
+and each loose file's canonical path, digest and identity before
+removing 214,302,903 logical bytes and 32 empty directories. Rechecked
+the retained sources and recovery map. This brings the cumulative
+E1166 count to 16,291,628,172 logical bytes across storage locations.
+
+- Recovery map SHA-256 `04ffb55832d759a361066c819e9268cbfd4e450c974ad7a4e8abcb66fb990d40`

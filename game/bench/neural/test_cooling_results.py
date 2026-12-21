@@ -126,6 +126,22 @@ class TestCooling(unittest.TestCase):
         self.assertEqual(metadata['sweep-a']['6e-6']['lane'], 'lane1')
         self.assertEqual(metadata['sweep-b']['6e-6']['lane'], 'lane0')
 
+    def test_replication_keeps_the_lower_rate_primary_and_uses_both_grids(self):
+        grids = dict(zip(study.LATER, fixture().values(), strict=True))
+        for block in grids.values():
+            block['6e-6'] = block['6e-6'][::-1]
+        result = study.replicate(grids)
+        self.assertTrue(result['primary']['passed'])
+        self.assertEqual(result['rows']['runner']['transfer']['pooled']['gain']['pp'], 0.)
+        self.assertAlmostEqual(result['interaction']['runner']['transfer']['pp'], 100*120/144)
+        second = grids['sustain-b']
+        second['3e-6'] = (second['3e-6'][0],)*2
+        result = study.replicate(grids)
+        self.assertFalse(result['primary']['passed'])
+        self.assertFalse(result['primary']['checks']['both_grids'])
+        with self.assertRaisesRegex(ValueError, 'development grid'):
+            study.replicate(fixture())
+
     def test_no_scores_before_verified_evidence(self):
         with patch('cooling_trial.run', side_effect=ValueError('Incomplete')) as run, \
                 patch.object(study, 'matched_panels') as panels:
