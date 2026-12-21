@@ -45199,3 +45199,172 @@ Do not use the training-only figure as an all-in throughput claim.
 - Terminal report SHA-256 `1d4481888eeb0fd785aaad552f1e3e10d5e6e26041d97609f218c27c2d4e804e`
 - A archive SHA-256 `41c001c3353c842a0d8be8ea9045ceef72665556c54c6ea31153e9eab3327389`
 - B archive SHA-256 `ec4bb44340902a767f55084575e8461ebee0a958e3e25d4c6b83259d3861ac02`
+
+### E1204. What changes the two-turn forecast?
+
+Cross E1202's two simulated worlds with its two independent streams
+of future policy draws, keeping each seat's uniforms paired across the
+two moves. A world includes hidden placements, deck order and simulated
+chance. The policy stream changes the actions of **both** simulated
+seats. Neither factor directly measures a model's belief accuracy.
+The live prefix supplies the same Runner memory to all paths. As in
+E1202, simulated Corp starts with empty memory.
+
+Run `turn_factor.py GRID FOLDER` for a and b beside the locked E1202
+results, then `turn_factor_score.py LEFT RIGHT`. Reuse all real outcomes
+and both original diagonal forecasts. The CPU jobs add only the two
+missing crossings per move after a diagonal control batch. The first
+48 games of each grid reproduced every original sampled path exactly.
+All 864 prefixes matched including menu, chosen pair, root value,
+probabilities and observation digest, or the live outcome if no root.
+Both new cells were valid at all 817 roots, with 187,943 simulated
+policy rows excluding controls. All 47 no-root games retain the
+original move. Use the locked 3,000-step cap from E1202 throughout.
+
+**Forecast sensitivity.** For alternative minus sampled value, take
+the squared world, policy and interaction contrasts of the four
+cells within each root. Divide each summed contrast by the sum of
+all three. This describes these particular draws. A main effect
+averages over only two levels of the other factor. The last two
+columns count strict sign flips in 1,634 pairs per horizon, holding
+the other factor fixed. A tie is never a flip.
+
+| Value landmark | World | Policy | Interaction | Change world | Change policy |
+|---|---:|---:|---:|---:|---:|
+| Next decision | 86.6% | 8.3% | 5.1% | 176 | 40 |
+| Start of next Runner turn | 61.2% | 18.6% | 20.1% | 664 | 531 |
+| Start of second future Runner turn | 49.5% | 25.0% | 25.6% | 712 | 627 |
+
+At two turns changing worlds alone changed the sign 43.6% of the
+time, compared with 38.4% changing the policy draws. Mean squared
+changes were 0.0923 and 0.0622 respectively. By contrast the next
+decision had much lower absolute variability, 0.00064 and 0.000094.
+
+**Playing strength.** On each pair of paths per move, average both
+complementary ways to vary only world, only policy or both (the two
+diagonals). The comparison matches path counts, not elapsed time.
+The four-cell choice has twice the simulated path budget. The unaided
+Runner won 477/864 and greedy won 470. Score the preselected move
+against its original real outcome, resampling all policies, rivals
+and estimates together by 144 physical pairings.
+
+| Landmark | Vary world | Vary policy | Vary both | All four | All four vs unaided, points [95%] |
+|---|---:|---:|---:|---:|---:|
+| Next decision | 472 | 470 | 472 | 471 | −0.69 [−2.55, +1.16] |
+| One turn | 481 | 473 | 478.5 | 478 | +0.12 [−1.74, +1.97] |
+| Two turns | 481.5 | 478 | 481.5 | 473 | −0.46 [−2.66, +1.74] |
+
+All four at two turns won 170/288 vs Medium, 194/288 vs Guarded and
+109/288 vs Hard. Compared with unaided play, combined transfer was
++0.17 [−2.26, +2.60] points and Hard −1.74 [−5.90, +2.43]. Varying
+world rather than policy at matched path count was +0.93 points at
+one turn and +0.41 at two. These multiple exploratory contrasts with
+one real future per move cannot select a recipe. Repeated simulated
+replies contribute substantial uncertainty even with a fixed world.
+Test which preferences survive fresh **real** continuations before
+learning from any of them. Keep the scaling comparison and
+confirmation separate.
+
+- E1202 inputs SHA-256 `d55e095c9def6418e47b93834a4253813aacbfc65435ba49c5b81ae65fb58750`
+- E1204 comparison SHA-256 `4eb7942ec69feb1a7be314aaeacfe484cc685698d2e3f10f3f391dd6dd261151`
+- A0 and B1 result hashes `d3c0b2e773353c024a13e297abdd08df868512310cbe080ab7163918bf79f26c`, `c5948aaf7646d3d0dd97484cc463ad5c7678ab9fc5ae102f3c7b773b8d08aa37`
+
+### E1205. Queue the matched sparring control after Grow
+
+The E1200 experiment now has a separate verified cloud deployment.
+The two lanes train mixed A0 replicate 0 then A0 replicate 1 and
+mixed B1 replicate 1 then B1 replicate 0. Each 432-game update has
+216 games against each original frozen rival. Four learners × 40
+updates gives 69,120 training games, matching the specialist budget.
+The Grow handoff supplies the lease and its completion proof only.
+The frozen parents and schedules remain those of E1189.
+
+The operator rebuilt and checked the 689-file package, including
+the six registration and schedule records used in CPU recovery.
+`mixed_follow.py` validated the exact Grow selection, the existing
+watchdog and 41.21 GB of transfer headroom and entered the queue.
+Recheck at admission under the same project cap. Preserve 7 GB of
+training space plus eight 256 MiB snapshot slots and a 10 GB transfer
+floor. The operator validates both Runner identities, per-game
+assignments, update chain, training age and optimizer on recovery.
+Only after publication and readback can it retire older verified
+weights. Local tests exercised partial, complete, corrupt, cross-job
+and wrong-replicate archives. No cloud outcome is available yet.
+
+- E1205 launch SHA-256 `63737edd091f3f34968329b12578962f6eb7c8f00db60b8dd35f57621e641a2c`
+- E1205 selection SHA-256 `9fa025dd3a8d78e0a04fc997bbdfa495946ec872cb33a42c3e2bfce5e532a8ad`
+
+### E1206. Repeat the real consequences of each Runner choice
+
+**Question.** A single outcome flip between moves can be pure noise.
+Measure how much of it repeats at the same decision, then compare
+the forecasts from E1202 and E1204 against new continuations.
+These are new futures on known development openings. No move,
+reward, model, sampling temperature or confirmation data changes.
+
+Use `turn_repeat.py GRID FOLDER` beside E1202 with the same single
+CPU thread and Bun. Each grid starts by reproducing the first 48
+original games. Both controls matched, including all real outcomes.
+Hold the original hidden cards, remaining deck order, prefix,
+registered lists and seat memories fixed. After reaching the same
+root, compare the same two moves on three new repetitions. For
+each, allocate a separate 2³²-wide engine draw range, independent
+Runner policy draws and a distinct salt for the stochastic Corp
+policy. Guarded remains deterministic. Pair the random streams
+across the two moves within a repetition. Retain games without a
+root. Any cap at 3,000 steps counts as no Runner win, as in E1202.
+This is a controlled continuation of a deal. It does not redraw a
+private hand to estimate the value of a policy at an information set.
+
+`turn_repeat_score.py .neural` checks the original forecast files,
+both policy pins, matchups, roots, live outcomes and all per-batch
+digests. Score sampled, greedy, alternative, the three original
+horizons and their four-cell counterparts on the **new** outcomes
+only. Cluster results by 144 physical matchups including all
+repetitions, opponents and both policies in each resample. The
+`first_winner` diagnostic picks the original winning move if it beat
+the sample and measures it on the new draws. This uses unavailable
+information and can never select an action in play.
+
+For each game let d be the alternative win indicator minus the sampled
+win indicator. Average dᵢdⱼ for distinct repetitions i and j, including
+the original. With independent future streams this estimates the mean
+squared conditional win advantage without the upward sampling bias
+of squaring a noisy estimate. A negative estimate can occur from
+noise. A positive estimate could include effects of cards the Runner
+does not see. Any evidence here must still transfer to fresh positions.
+The first 96 new pairs passed the data join. Reserve conclusions for
+all three complete repetitions.
+
+### E1207. Establish the unchanged scaling baseline on fresh openings
+
+All four Grow parents completed evaluation **before** new training.
+Two independent 144-opening grids each evaluate two policies. Hard
+as the same seat is played once per opening and used for both learners.
+The paired differences below weight each opening equally, using the
+E873 paired estimator on the two update-zero grids. No censored games.
+Intervals condition on the four trained parents. They do not measure
+uncertainty over new training seeds or deck populations.
+
+| Seat | Rival | Scratch wins / 576 | Hard wins / 288 | Gap, points [95%] |
+|---|---|---:|---:|---:|
+| Corp | Hard | 316 | 175 | −5.90 [−12.42, +0.61] |
+| Corp | Medium | 430 | 222 | −2.43 [−8.49, +3.63] |
+| Corp | Guarded | 516 | 253 | +1.74 [−2.74, +6.21] |
+| Corp | Past | 458 | 216 | +4.51 [−1.20, +10.22] |
+| Runner | Hard | 231 | 113 | +0.87 [−5.62, +7.35] |
+| Runner | Medium | 345 | 186 | −4.69 [−11.35, +1.97] |
+| Runner | Guarded | 409 | 214 | −3.30 [−8.76, +2.16] |
+| Runner | Past | 455 | 241 | −4.69 [−9.92, +0.54] |
+
+The two baseline rates enter with different optimizer histories. Neither
+the pooled score nor the difference between these parents estimates
+a rate effect. Versus Hard, Corp starts at 54.86% and Runner at
+40.10%. Hard playing itself won only 39.24% as Runner. Relative to
+the same-seat controls, Corp trails Hard against Hard on both grids
+while Runner trails all three transfer rivals overall. Every interval
+includes zero. Keep both seats and the same deals through the midpoint
+and endpoint. Treat changes from earlier panels without training as
+opening variation.
+
+- Grow update-zero report SHA-256 `564b3e00c0c9364f899e4f49ad95c171ed698280574a2060445157d242ffd989`

@@ -34,7 +34,7 @@ function action(answer: unknown, count: number) {
 
 // Use the same dev registration, manual timing, compact input and scripted
 // opponent calls as sim.play. Each replay has a fresh game and seat memories.
-function* actual(start: ReturnType<typeof setup>, job: Job, limit: number): Run {
+function* actual(start: ReturnType<typeof setup>, job: Job, limit: number, replica = 0): Run {
   const { game, deal, lists } = start(job.index)
   const corp: Memory = {}, runner: Memory = {}, history = new RunHistory()
   const transcript = createHash('sha256')
@@ -47,7 +47,7 @@ function* actual(start: ReturnType<typeof setup>, job: Job, limit: number): Run 
       const v = game.project('corp')
       const key = job.corp === 'guarded' ? guarded(v, 'hard', corp) :
         choose(v, job.corp, corp, job.corp === 'hard' ? lists.corp : undefined, true,
-          policyRoll(deal, v, game.decisionNumber))
+          policyRoll(deal, v, game.decisionNumber, branched && replica ? `turn-repeat-e1206/${replica}` : ''))
       if (!branched) transcript.update('c' + key + '\n')
       game.apply(side, key)
       steps++
@@ -83,7 +83,12 @@ function* actual(start: ReturnType<typeof setup>, job: Job, limit: number): Run 
         at = { x, history, stack, prefix, digest: transcript.digest('hex') }
     }
     const index = action(yield { frame, at }, count)
-    if (at) branched = true
+    if (at) {
+      branched = true
+      // Preserve the existing deal, handles and deck order. Both candidates
+      // start at the same cursor within their replica's engine sample range.
+      if (replica) game['randomIndex'] += replica * 2 ** 32
+    }
     if (x && !branched) {
       prefix.push(index)
       transcript.update('/' + index + '\n')
@@ -93,6 +98,7 @@ function* actual(start: ReturnType<typeof setup>, job: Job, limit: number): Run 
     game.apply(side, v.actions[index].key)
     steps++
   }
+  if (replica && game['randomIndex'] >= (replica + 1) * 2 ** 32) throw Error('Chance range exhausted')
   return game.winner ? { kind: 'terminal', winner: game.winner, steps } :
     { kind: 'invalid', reason: 'step-limit', steps }
 }
@@ -136,8 +142,10 @@ function first(key: Key, run: Run): Slot {
   return { key, run, event: run.next() }
 }
 
-export function rollout(config: Config) {
+export function rollout(config: Config, samplesOnly = false, actualReplica?: number) {
   const { seed, jobs, limit = 3000, worlds: count } = config
+  if (actualReplica !== undefined && (samplesOnly || !Number.isSafeInteger(actualReplica) ||
+      actualReplica < 0 || actualReplica > 3)) throw Error('Invalid actual replica')
   if (typeof seed !== 'string' || !seed || !Array.isArray(jobs) || !jobs.length ||
       !Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(limit) || limit < 1 || limit > POLICY_LIMIT ||
       jobs.some(j => !Number.isSafeInteger(j.index) || j.index < 0 || (j.index + 1) * count > 0xffffffff ||
@@ -146,21 +154,22 @@ export function rollout(config: Config) {
   const start = setup({ seed, pool: 'dev', version: 2, profiles: { net: 'manual-compact-9-pass' },
     manual: true, headless: true, games: jobs.length, parallel: jobs.length, workers: 1, shard: 0, maxSteps: limit })
   let slots = jobs.map((job, i) =>
-    first({ i, branch: 'live', candidate: -1, world: -1 }, actual(start, job, limit)))
+    first({ i, branch: 'live', candidate: -1, world: -1 }, actual(start, job, limit, actualReplica)))
 
   function fork({ key: { i }, run }: Slot, root: Root, reply: unknown): Slot[] {
     if (!Array.isArray(reply) || ![2, 3].includes(reply.length) || new Set(reply).size !== reply.length)
       throw Error('Expected two or three distinct root actions')
     const moves = reply.map(n => action(n, root.x.v.actions.length))
     const copies: Slot[] = []
-    for (let world = 0; world < count; world++) {
+    for (let world = 0; actualReplica === undefined && world < count; world++) {
       const branches = sampled(root, moves, jobs[i].index * count + world)
       for (const [k, candidate] of moves.entries())
         copies.push(first({ i, branch: 'sample', world, candidate }, continuation(branches[k], limit)))
     }
+    if (samplesOnly) return copies
     // Verify every alternative against the original Runner observations
     // before applying any root action, including the ordinary draw.
-    const games = moves.map((_, k) => k === 0 ? run : replay(actual(start, jobs[i], limit), root))
+    const games = moves.map((_, k) => k === 0 ? run : replay(actual(start, jobs[i], limit, actualReplica), root))
     for (const [k, candidate] of moves.entries()) {
       const game = games[k]
       copies.push({ key: { i, branch: 'actual', candidate, world: -1 }, run: game, event: game.next(candidate) })

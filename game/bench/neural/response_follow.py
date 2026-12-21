@@ -33,9 +33,13 @@ def cpu():
 
 
 def recover(archive, name, count, terminal, *, destination=None):
+    return recover_with(plan, 'response_restore.py', archive, name, count, terminal, destination=destination)
+
+
+def recover_with(plan, restore, archive, name, count, terminal, *, destination=None):
     require(type(terminal) is bool and type(count) is int and 1 <= count <= ROUNDS
             and (not terminal or count == ROUNDS), 'Wrong response backup progress')
-    args = [cpu(), '-IB', HERE/'response_restore.py', archive, plan.TARGET/'inputs.tar.gz',
+    args = [cpu(), '-IB', HERE/restore, archive, plan.TARGET/'inputs.tar.gz',
             name, str(count), 'complete' if terminal else 'partial']
     if destination is not None:
         args.extend(['--destination', destination])
@@ -54,6 +58,10 @@ def validate_upload(job, item, path):
 
 
 def report(folder):
+    return endpoints_from_journal(folder, plan, recover)
+
+
+def endpoints_from_journal(folder, plan, recover):
     """Independently reconstruct the four signed endpoints from the closed outbox."""
     require(folder.parent == plan.TARGET.absolute() and folder.resolve(strict=True) == folder
             and plan.build(check=True)['launch'] == plan.LAUNCH, 'Wrong response report')

@@ -52,7 +52,7 @@ class Job:
         if (self.name != item.job or item.plan != self.key or item.slot != self.slot
                 or item.name != filename(self.name, item.step) or item.size > MAX_BYTES
                 or (self.name in cloud_queue.ANCHOR + cloud_queue.CONTEXT + cloud_queue.PLACEMENT + cloud_queue.AGE + cloud_queue.LAG + cloud_queue.ROUTE + cloud_queue.CACHE_STAGE + cloud_queue.SWEEP + cloud_queue.SUSTAIN + cloud_queue.GROW and item.size > freeze_bound(self))
-                or (self.name.startswith('response-') and item.size > freeze_bound(self))
+                or (self.name.startswith(('response-', 'mixed-')) and item.size > freeze_bound(self))
                 or self.archive.scope != dict(job=self.name, plan_sha256=self.key,
                                               version=1, run=self.folder.parent.name)
                 or not isinstance(item.metadata, dict) or not re.fullmatch(
@@ -73,7 +73,7 @@ if job in ('cache-a','cache-b','sweep-a','sweep-b','sustain-a','sustain-b','grow
     raise ValueError('Invalid cache limit')
 if job in ('anchor-a','anchor-b','context-a','context-b','placement-a','placement-b','age-a','age-b','lag-a','lag-b','route-a','route-b') and bound!=512<<20:
     raise ValueError('Invalid staging limit')
-if (bound==256<<20)!=job.startswith('response-'):
+if (bound==256<<20)!=job.startswith(('response-', 'mixed-')):
     raise ValueError('Invalid response limit')
 if bound not in (256<<20,512<<20,768<<20,4<<30) or (bound==768<<20 and job not in ('circuit-a','circuit-b','relay-a','relay-b','stride-a','stride-b','credit-a','credit-b','cache-a','cache-b','sweep-a','sweep-b','sustain-a','sustain-b','grow-a','grow-b')):
     raise ValueError('Invalid staging limit')
@@ -126,6 +126,8 @@ with Path('.freeze.lock').open('a') as lock:
         spec=json.loads(Path('jobs.json').read_bytes())['jobs'][int(idx)]
         if job.startswith('response-'):
             result=response_snapshot(spec,final=='complete',int(count))
+        elif job.startswith('mixed-'):
+            result=mixed_snapshot(spec,final=='complete',int(count))
         elif spec['outputs'] and spec['args'][0].endswith('/native_trial.py'):
             result=native_snapshot(spec,final=='complete',int(count),runpy.run_path('queue_pack.py'))
         else:
@@ -162,13 +164,16 @@ _PACK = Path(__file__).with_name('native_snapshot.py').read_text(encoding='utf8'
 
 def freeze_bound(job):
     """Limit the two concurrent long training archives to the reserved workspace."""
-    if job.name.startswith('response-'):
-        import response_deploy as plan
+    if job.name.startswith(('response-', 'mixed-')):
+        if job.name.startswith('mixed-'):
+            import mixed_deploy as plan
+        else:
+            import response_deploy as plan
         if (job.key == plan.LAUNCH and re.fullmatch('[a-f0-9]{64}', job.key)
                 and type(job.index) is int and 0 <= job.index < len(plan.jobs())
                 and plan.jobs()[job.index] == job.spec and job.slot == job.index % 2):
             return 256 << 20
-        raise ValueError('Expected a pinned E1189 response assignment')
+        raise ValueError('Expected a pinned frozen-Runner assignment')
     if job.name in cloud_queue.CREDIT_STAGE + cloud_queue.CACHE_STAGE + cloud_queue.SWEEP + cloud_queue.SUSTAIN + cloud_queue.GROW:
         if job.name in cloud_queue.GROW:
             import grow_plan as plan
@@ -256,6 +261,8 @@ def freeze(ssh, job, step, count, terminal):
     pack = cloud_queue.window_loader(job.spec) + _FREEZE if cloud_queue.window_job(job.spec) else _PACK
     if job.name.startswith('response-'):
         pack = Path(__file__).with_name('response_snapshot.py').read_text(encoding='utf8') + _FREEZE
+    elif job.name.startswith('mixed-'):
+        pack = Path(__file__).with_name('mixed_snapshot.py').read_text(encoding='utf8') + _FREEZE
     args.append(str(freeze_bound(job)))
     raw = execute(ssh, 'cd ' + job.directory + ' && ' + shlex.join(['python', '-IBc', pack, *args]))
     result = json.loads(raw)
@@ -279,8 +286,11 @@ def _remember(path, value):
 
 def _accept(job, item, *, pins=None):
     def validate(path):
-        if job.name.startswith('response-'):
-            from response_follow import validate_upload
+        if job.name.startswith(('response-', 'mixed-')):
+            if job.name.startswith('mixed-'):
+                from mixed_follow import validate_upload
+            else:
+                from response_follow import validate_upload
             return validate_upload(job, item, path)
         pin = cloud_queue.check_snapshot(path, job.spec, item.terminal, item.metadata['count'])
         if pins is not None:
@@ -405,12 +415,15 @@ class Dispatcher:
             self.note(job, 'retired', item.step, retired['count'], retired['files'], retired['bytes'])
         else:
             record = _accept(job, item)
-            if job.name.startswith('response-'):
-                import response_retire
+            if job.name.startswith(('response-', 'mixed-')):
+                if job.name.startswith('mixed-'):
+                    import mixed_retire as retirement
+                else:
+                    import response_retire as retirement
                 self.guard()
                 with self.connection() as ssh:
                     self.budget.reserve(65536)
-                    retired = json.loads(execute(ssh, response_retire.command(job, item, record)))
+                    retired = json.loads(execute(ssh, retirement.command(job, item, record)))
                 self.note(job, 'retired', item.job, item.step, retired['count'], retired['files'], retired['bytes'])
         # The payload and its marker have passed full readback, and the
         # previous local generation was replaced atomically. A lost cleanup

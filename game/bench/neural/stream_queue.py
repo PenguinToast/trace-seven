@@ -264,7 +264,8 @@ class Schedule:
         # freeze() ignores unchanged counts and the outbox gates still apply.
         check_at = time.monotonic() + 10
         can_save = (bool(d.queue.harness_for(job.spec)) or job.spec['args'][0].endswith('/scale.py')
-                    or job.spec['args'][0] == '.neural/response-source/bench/neural/queue_response.py')
+                    or job.spec['args'][0] in ('.neural/response-source/bench/neural/queue_response.py',
+                                               '.neural/mixed-source/bench/neural/queue_mixed.py'))
         announced = not allow_new or bool(history)
         if job.key == READOUT_LAUNCH and allow_new and not history:
             # Read back the original detached failures. Never run an already

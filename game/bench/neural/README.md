@@ -516,6 +516,14 @@ improvement and checks for regressions against other opponents.
 - E1203 closes the 69,120-game E1165 delayed-credit comparison.
   Runner transfer ends −0.23 points [−3.53, +3.07] after a positive
   midpoint. The ordinary training rule remains the baseline.
+- E1204 crossed sampled worlds and policy draws at 817 ordinary Runner
+  decisions. Four two-turn forecasts won 473/864 vs 477 unaided.
+  E1205 queues the matched 50/50 sparring control after the unchanged
+  Grow course on the supervised pair. See [the study](study.md#e1204-what-changes-the-two-turn-forecast).
+- E1206 repeats real futures without changing the sampled move pair.
+  E1207 measures Grow's starting parents vs Hard at 316/576 Corp and
+  231/576 Runner. These are development baselines before any new
+  training [on the Grow schedule](study.md#e1207-establish-the-unchanged-scaling-baseline-on-fresh-openings).
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

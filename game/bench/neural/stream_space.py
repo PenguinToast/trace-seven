@@ -81,7 +81,7 @@ CIRCUIT_SELECTION = '924eb00366a6e4a70816346f367d3372c31f8f38ac2a95578b818f5de41
 
 
 def upload_limit(root):
-    if root == RESPONSE:
+    if root in (RESPONSE, 'cloud-mixed-e1205'):
         # Eight outstanding snapshots, each capped by async_cloud.freeze.
         return 8 * (256 << 20)
     # Keep the full 7 GB training reserve. E849 backpressures the uploader

@@ -407,6 +407,12 @@ def retired_union(folder, key, after, receipt, instance, launch, *, devices=None
 
 def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=False, retire_window=None,
         retry_preflight=False, retry_after_retirement=False):
+    mixed = folder.parent.name == 'cloud-mixed-e1205'
+    if mixed or any(p.parent.name == 'cloud-mixed-e1205' for p, _ in then):
+        import mixed_follow
+        check(mixed and quoted and not then and retire_window is None and after is not None
+              and not retry_preflight and not retry_after_retirement, 'Expected one standalone mixed control')
+        mixed_follow.gate(folder, receipt, key, instance, after)
     grow = folder.parent.name == 'cloud-grow-e1201'
     if grow or any(p.parent.name == 'cloud-grow-e1201' for p, _ in then):
         import grow_follow
@@ -436,7 +442,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
     # The standalone frozen-Runner study has its own predecessor gate and
     # archive format. Share only the disk budget and guarded pilot cleanup.
     response_route = (folder.parent.name == 'cloud-response-e1189' and after.parent.name == 'cloud-route-e1174')
-    if response_route or grow:
+    if response_route or grow or mixed:
         import stream_space
         upload_limit = stream_space.upload_limit(folder.parent.name)
     if streamed or any(p.parent.name in streamed_roots for p, _ in then):
@@ -582,7 +588,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                 check(quoted and not then and cleanup is None and after is not None, 'Unexpected E803 chain')
                 after_mechanics_space.release(ssh, folder, key, after, receipt, lease, devices, tools,
                                               guard, budget, successor=menu_cost_plan)
-            if streamed or response_route or grow:
+            if streamed or response_route or grow or mixed:
                 check(schedule.upload_bytes == upload_limit, 'Unexpected snapshot budget')
                 pilots = {stream_space.CONTEXT: stream_space.context_space,
                           stream_space.PLACEMENT: stream_space.placement_space,
@@ -692,9 +698,9 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                     raise
 
     schedule = Schedule(plans, devices, folder / 'outbox', session, guard, budget, prepare, finish,
-                        poll=10, period=240 if folder.parent.name == 'cloud-response-e1189' else 420,
+                        poll=10, period=240 if mixed or folder.parent.name == 'cloud-response-e1189' else 420,
                         paired=bool(then),
-                        **({'upload_bytes': upload_limit} if streamed or response_route or grow else {}))
+                        **({'upload_bytes': upload_limit} if streamed or response_route or grow or mixed else {}))
     records = schedule.run()
     guard()
     d.lease.check(vast, receipt, lease)
@@ -715,6 +721,9 @@ def terminal_reporter(target):
     if root == 'cloud-response-e1189':
         from response_follow import report
         group = 'response'
+    elif root == 'cloud-mixed-e1205':
+        from mixed_follow import report
+        group = 'mixed'
     elif root == 'cloud-grow-e1201':
         from grow_results import report
         group = 'grow'
