@@ -404,6 +404,11 @@ def retired_union(folder, key, after, receipt, instance, launch, *, devices=None
 
 def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=False, retire_window=None,
         retry_preflight=False, retry_after_retirement=False):
+    if any(p.parent.name == 'cloud-response-e1189' for p in (folder, *(p for p, _ in then))):
+        import response_follow
+        check(quoted and not then and retire_window is None and after is not None
+              and not retry_preflight and not retry_after_retirement, 'Expected one standalone response study')
+        response_follow.gate(folder, receipt, key, instance, after)
     check(all(p.parent.name != 'cloud-shared-e721' for p in (folder, *(p for p, _ in then))),
           'E721 is evidence only. Use the corrected live actor in E763.')
     if any(p.parent.name == 'cloud-interaction-e815' for p in (folder, *(p for p, _ in then))):
@@ -671,7 +676,8 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                     raise
 
     schedule = Schedule(plans, devices, folder / 'outbox', session, guard, budget, prepare, finish,
-                        poll=10, period=420, paired=bool(then),
+                        poll=10, period=240 if folder.parent.name == 'cloud-response-e1189' else 420,
+                        paired=bool(then),
                         **({'upload_bytes': upload_limit} if streamed else {}))
     records = schedule.run()
     guard()
@@ -690,7 +696,10 @@ def terminal_reporter(target):
     at shutdown could pair it with an earlier in-memory validator.
     """
     root = target.parent.name
-    if root == 'cloud-route-e1174':
+    if root == 'cloud-response-e1189':
+        from response_follow import report
+        group = 'response'
+    elif root == 'cloud-route-e1174':
         from route_results import report
         group = 'route'
     elif root == 'cloud-lag-e1165':

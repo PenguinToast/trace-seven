@@ -480,6 +480,10 @@ improvement and checks for regressions against other opponents.
   and `response_package.py` on CPU. `response_controls.py` reuses
   the six locked parent cells. See study.md for the training and
   scoring contract. Full responses still require a scheduled GPU run.
+- E1189 binds the four frozen-Runner response learners to the retained
+  dual queue. Use `response_deploy.py --check` for the sealed inputs,
+  `response_follow.py` for the selected handoff, and
+  `response_field.py --archives` for the recovered E1187 screen.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

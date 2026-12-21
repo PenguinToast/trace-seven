@@ -15,7 +15,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from checkpoint_window import regular
 from native_resume import _digest, _receipt, VERSION
-from response_plan import digest, parents, require
+from response_plan import digest, parents, require, ROUNDS, SMOKE
 from response_trial import assignment, commitment, RECIPE
 from specialist_results import passes, positive
 
@@ -66,17 +66,22 @@ def check_endpoint(raw, row, audit, age):
 
 
 def verify(root, schedule, origin, runner, folder, *, smoke=False):
-    """A folder must hold a contiguous chain. Only the final model is required."""
+    """Admission to the playing-strength screen always requires the full horizon."""
+    return verify_prefix(root, schedule, origin, runner, folder, SMOKE[0] if smoke else ROUNDS, smoke=smoke)
+
+
+def verify_prefix(root, schedule, origin, runner, folder, count, *, smoke=False):
+    """A recovery prefix holds a contiguous chain and only its latest model."""
     bound = assignment(schedule, origin, runner, smoke, folder=root)
     raw = regular(root/(origin+('-smoke' if smoke else '')+'.json')).read_bytes()
     require(digest(raw) == bound['workload'], 'Wrong response registrations')
     rounds = json.loads(raw)['rounds']
-    require(len(rounds) == bound['updates'], 'Unexpected response horizon')
+    require(type(count) is int and 1 <= count <= len(rounds) == bound['updates'], 'Unexpected response horizon')
     previous = chain = bound['parent']
     age = parents(root)[origin]['adam_steps']
     witness = sha256()
     counts = Counter()
-    for i, item in enumerate(rounds):
+    for i, item in enumerate(rounds[:count]):
         path = folder/f'{i:04d}.json'
         spec = dict(item, parallel=2 if smoke else 384, forced_passes=True, live_ice=True,
                     subroutines=True, captions=True, access_links=True, current_links=True,
@@ -86,7 +91,8 @@ def verify(root, schedule, origin, runner, folder, *, smoke=False):
         for data in blobs:
             witness.update(sha256(data).digest())
         row, actions, actual = map(json.loads, blobs)
-        require(row['binding'] == bound and row['index'] == i and row['previous'] == previous
+        require(row['binding'] == bound and type(row['index']) is int and row['index'] == i
+                and row['previous'] == previous
                 and positive(row['seconds']) and _digest(row['checkpoint'])
                 and row['checkpoint'] not in (previous, bound['parent'], bound['runner']),
                 'Broken response checkpoint chain')
@@ -100,6 +106,6 @@ def verify(root, schedule, origin, runner, folder, *, smoke=False):
         previous = row['checkpoint']
     final = path.with_suffix('.pt')
     check_endpoint(regular(final).read_bytes(), row, audit, age)
-    training = {k:bound[k] for k in ('parent','runner','workload','seed','updates','teacher_free')}
-    return dict(checkpoint=previous, training=dict(training, receipt=witness.hexdigest()), age=age,
+    training = {k:bound[k] for k in ('parent','runner','workload','seed','teacher_free')}
+    return dict(checkpoint=previous, training=dict(training, updates=count, receipt=witness.hexdigest()), age=age,
                 smoke=smoke, counts=dict(counts))

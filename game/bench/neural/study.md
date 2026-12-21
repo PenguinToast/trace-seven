@@ -44474,3 +44474,58 @@ second frozen actor still needs to be measured.
 
 - CPU worker inventory `43e20f21c71e22529665cbcfcd59a013aa8b349b5fb172bf27b99998d3e1bf77`
 - Linux worker inventory `a9c555716c680114374f3beb9010921053661ecdb5d9f4c8fedc097f3dc8ebc8`
+
+### E1189. Schedule and recover the four response learners
+
+Use the E1187 controls and E1186 registrations. From operator game/
+run `response_deploy.py --preview` in CPU Torch, check the launch
+signature and publish once without the preview flag. For an existing
+package use `--check`. A0 plays A1 then B0 on one GPU. B1 plays B0
+then A1 on the other. Each fit starts independently. An immutable
+terminal capture frees that device for its next fit during upload.
+
+The response launcher verifies Bun, both binaries and all 682 staged
+inputs and uses one GPU UUID per process. The earlier seat-specific
+training loop recorded disabled PPO memory prefill but bypassed the
+ordinary epoch scope. Apply that scope on both passes and check the
+configured Adam rate on each optimizer step. This supersedes the
+E1188 package. Historical E842 measurements reflect the earlier loop.
+All four CPU interrupted and uninterrupted runs still matched exactly
+after loading weights, optimizer, RNG and accepted histories.
+
+- Logical inventory `8cd095b61969c0677d9f90d2568af11d807034eda80bd4369b6729b7e2a77057`
+- Launch `8bceefb3cf8e09bce163047550ce32700147b5a0bf49f317ca1e3ced94b782e4`
+- Archive `80b6106e109878f5385779534ef608b480d9c681667d493963eacc989f78a735`
+- Operator staging verified all four trees. Reusing the E1148 input
+  reduced the local transport bundle from 189,564,922 to 7,563,778
+  bytes. This measures bytes before network transfer.
+
+With CUDA hidden and TRACE7_RESPONSE_PYTHON pointing to the absolute
+CPU Torch interpreter, run `response_follow.py ATTEMPT --receipt LEASE
+--after PRIOR --instance ID --ssm-tools TOOLS` using absolute paths.
+Add `--run` only for the selected successor. Use E1174 when it ran,
+or E1165 when there is no E1174 attempt. Before claim, require a
+fresh reconstruction of the predecessor report, an idle handoff,
+the project watchdog, the rolling reservation and traffic headroom.
+The controller cannot rent a machine. Restore an unclaimed waiter
+with `--resume-wait`. A claimed controller uses the ordinary
+`stream_follow.py` reattachment with the same plan, predecessor,
+quoted bandwidth and verifier environment.
+
+After a first check at ten seconds, capture committed progress at
+four-minute intervals when the previous transfer has cleared. Keep
+all committed actions, TS audits, schedules and response markers
+plus one optimizer checkpoint per fit. The direct uploader verifies
+the complete R2 object and calls `response_restore.py ARCHIVE INPUTS
+NAME COUNT partial` or `complete` on CPU before publishing. Add
+`--destination FRESH` to recover the checked prefix and resume using
+the returned marker digest with E1188. Only a complete 40-update
+chain qualifies for scoring. Superseded worker weights may be removed
+only after publication, byte checks against those markers and a
+fresh check of the surviving tip. Replaying the same cleanup is safe.
+
+Use `response_field.py ATTEMPT CONTROLS_SHA256 --archives` after
+the four terminal receipts. Extracted histories and scoring weights
+are temporary. The six E1187 control cells remain fixed. The local
+preflight, interrupted freeze tests and CPU rehearsal do not establish
+CUDA recovery, playing strength or a benefit from opponent adaptation.

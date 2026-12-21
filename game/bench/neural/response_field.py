@@ -81,9 +81,35 @@ def play(run, expected):
     return grid.report(ROOT,digest(canonical(manifest)))
 
 
+def from_archive(attempt, expected):
+    """Read only the four completed publications. Discard extracted copies after scoring."""
+    from response_deploy import LAUNCH, ORDER, TARGET
+    from response_restore import history
+    receipt = json.loads(regular(attempt/'response.verified.json').read_bytes())
+    require(attempt.parent.absolute() == TARGET.absolute() and receipt['plan'] == LAUNCH
+            and receipt['controls'] == expected and receipt['games'] == len(ORDER)*432*ROUNDS,
+            'Wrong completed response deployment')
+    with TemporaryDirectory(dir=ROOT.resolve(strict=True)) as tmp:
+        for origin, rival in ORDER:
+            pair = origin+'-'+rival
+            name = 'response-'+pair
+            archive = regular(attempt/(name+'.tar.gz'))
+            learner = receipt['learners'][name]
+            require(learner['terminal'] is True and digest(archive.read_bytes()) == learner['archive'],
+                    'Wrong response publication')
+            target = Path(tmp)/pair
+            target.mkdir()
+            history(archive, name, ROUNDS, target)
+            require(digest((target/f'{ROUNDS-1:04d}.pt').read_bytes()) == learner['checkpoint'],
+                    'Different response endpoint')
+        return play(Path(tmp), expected)
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('run', type=Path)
     cli.add_argument('controls_sha256')
+    cli.add_argument('--archives', action='store_true', help='Use a verified E1189 publication directory')
     args = cli.parse_args()
-    print(json.dumps(play(args.run,args.controls_sha256), sort_keys=True, allow_nan=False))
+    read = from_archive if args.archives else play
+    print(json.dumps(read(args.run,args.controls_sha256), sort_keys=True, allow_nan=False))

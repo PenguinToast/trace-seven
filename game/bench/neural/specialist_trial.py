@@ -21,6 +21,7 @@ import encoder_live
 from lagged_actors import use_opponent
 from lagged_credit import identify, local_roles
 import native
+import native_schedule
 from native_resume import Boundary, start_with_moments
 from paired_actor import SEATS, _verify
 from resident import Resident
@@ -86,7 +87,8 @@ def learn(args, library, agent, histories, choices):
     net.configure_indexing('padding')
     try:
         for _ in range(2):
-            epochs.append(native.epoch(net, opt, histories, args, rng, rl=True, resident=cache, encoder=encoder))
+            with native_schedule.epoch_scope(opt, effective_lr=args.lr, ppo_no_prefill=args.ppo_no_prefill):
+                epochs.append(native.epoch(net, opt, histories, args, rng, rl=True, resident=cache, encoder=encoder))
             native.check_queued_state(net, opt)
     finally:
         net.configure_indexing('dense')
