@@ -27,8 +27,8 @@ import stride_rule as adapter
 
 TARGET = Path('.neural/cloud-stride-e900')
 WORKERS = (*source.WORKERS[:2], *cloud_queue.STRIDE_WORKERS, *source.WORKERS[2:])
-PLAN = None
-LAUNCH = None
+PLAN = '00daeb954c92140b34bf20cb6fef91ee44d359155cd06dab1b9c70034f6bf79f'
+LAUNCH = '97c4fba113d5d1f2233b1f1d485dec53829c234925c626e9509e49863671eeca'
 
 jobs = _bind(source.jobs, job=job, SEEDS=SEEDS, EXE=EXE)
 paths = _bind(source.paths, SEEDS=SEEDS)

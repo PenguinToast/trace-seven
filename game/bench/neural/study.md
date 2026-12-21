@@ -34669,3 +34669,38 @@ reader before reattachment and keeps verification after the upload
 drain. The four-course regression test replaces the reader during
 a simulated run and checks that a conflicting receipt cannot replace
 the original.
+
+### E927. E859 sampled utilization and E900 handoff
+
+Run E920 on E859 with monitor digest
+`58510869884389641cdccc7b174bb00b4a64c8a21689e2c04a5af17c94b73de9`.
+All 10,267 polls across both complete training clocks averaged
+50.76% GPU busy. Neither device had an unbracketed interval.
+The matched post-warmup samples show how overlap changed the mix.
+
+| Treatment | Polls | Zero busy | Mean busy | PPO with play, share of time | Busy during PPO with play | Busy during play without PPO |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Carry | 4,807 | 108 | 50.55% | 37.1% | 77.1% | 27.7% |
+| Overlap | 4,701 | 33 | 51.67% | 47.4% | 80.5% | 25.4% |
+
+Time in PPO without play fell from 914.3 to 13.8 device seconds.
+Play without PPO still took roughly 52% of wall time either way.
+This explains how the overlap path can eliminate so many zero
+samples with a small net throughput change. Use accepted games
+and decisions to judge speed. The polls cannot establish whether
+a particular CUDA kernel, verifier or host transfer is at fault.
+
+The separate E900 comparison keeps the .000003 learners on A0
+and B1, the .000006 learners on A1 and B0. The four E859 optimizer
+ages in A0, A1, B0, B1 order are 429,120, 434,696, 428,788 and
+425,054. The new registration interval starts at 1,312. Both E901
+paths use the carry treatment to isolate changes to the verifier.
+Neither path skips the independent TypeScript audit. The reference
+scorer and the actor are unchanged.
+
+The plan binds 1,177 input files, both verifier trees and four
+new workloads. The reviewed E859 origins digest is
+`20557346ece1634c5f412553167a36f1dec61dfb7d771e3124e3373badaf633b`.
+The 204,153,603-byte input archive digest is
+`4ca68bbbe1bb5be56591afa01c7e0652ad8e2aeccaa50ba8d3f60fdad9604d95`.
+Use the plan and launch hashes in `stride_plan.py`.
