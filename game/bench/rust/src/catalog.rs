@@ -115,11 +115,28 @@ static CARDS: LazyLock<Vec<Card>> = LazyLock::new(|| {
     cards
 });
 
-pub fn count() -> usize {
+pub(crate) fn primary_count() -> usize {
     CARDS.len()
 }
 
+pub fn count() -> usize {
+    #[cfg(feature = "catalog-probe")]
+    return primary_count() + crate::catalog_probe::len();
+    #[cfg(not(feature = "catalog-probe"))]
+    primary_count()
+}
+
+#[inline]
+pub fn policy_prints(_words: &mut [i16]) {
+    #[cfg(feature = "catalog-probe")]
+    crate::catalog_probe::project(_words);
+}
+
 pub fn id(name: &str) -> Result<CardId, String> {
+    #[cfg(feature = "catalog-probe")]
+    if let Some(id) = crate::catalog_probe::id(name) {
+        return Ok(id);
+    }
     CARDS
         .binary_search_by(|c| c.id.as_str().cmp(name))
         .map(|i| (i + 1) as CardId)
@@ -127,6 +144,10 @@ pub fn id(name: &str) -> Result<CardId, String> {
 }
 
 pub fn card(id: CardId) -> &'static Card {
+    #[cfg(feature = "catalog-probe")]
+    if id as usize > primary_count() {
+        return crate::catalog_probe::card(id);
+    }
     &CARDS[id as usize - 1]
 }
 

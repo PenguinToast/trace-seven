@@ -1038,8 +1038,13 @@ struct Index {
 static INDEX: LazyLock<Index> = LazyLock::new(|| {
     let rules: Rules = serde_json::from_str(include_str!("../../reactions_registry.json"))
         .expect("invalid reactions registry");
-    assert_eq!(rules.count, catalog::count(), "stale reactions registry");
-    let mut index = vec![Triggers::default(); rules.count + 1];
+    // The optional E1181 probe admits only listener-free interfaces.
+    assert_eq!(
+        rules.count,
+        catalog::primary_count(),
+        "stale reactions registry"
+    );
+    let mut index = vec![Triggers::default(); catalog::count() + 1];
     let mut mark = |ids: &[String], set: fn(&mut Triggers)| {
         for id in ids {
             set(&mut index[catalog::id(id).expect("unregistered reaction source") as usize]);

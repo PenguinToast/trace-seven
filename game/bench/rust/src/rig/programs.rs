@@ -26,6 +26,10 @@ fn breaker_count(g: &Game) -> i16 {
 /// A zero boost means no printed pool-funded pump. Custom pumps and free
 /// alternatives appear in the ordinary paid-ability section of encounters.
 pub(crate) fn interface(g: &Game, id: CardId) -> Option<Interface> {
+    #[cfg(feature = "catalog-probe")]
+    if let Some(fixed) = crate::catalog_probe::interface(id) {
+        return Some(fixed);
+    }
     let (target, fee, batch, pump_cost, boost) = match card(id).id.as_str() {
         "utae" | "matryoshka" => ("", 1, 1, 1, 1),
         "lobisomem" => ("code gate", 1, 1, 1, 2),

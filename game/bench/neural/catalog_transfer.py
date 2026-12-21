@@ -224,8 +224,6 @@ def coverage(parent, net):
 
 def update_check(cmd, doc, parent, net, opt):
     """Rehearse ordinary training on the in-memory fork. No publication or claim of audit parity."""
-    import native
-    from learning import epoch
     trainees, results = [], []
     for label, plan in doc['pairs'].items():
         history = {s: [] for s in ('corp', 'runner')}
@@ -236,6 +234,14 @@ def update_check(cmd, doc, parent, net, opt):
             trainees.append(rows)
         results.append(game)
     require(len(results) == 3 and len(trainees) == 6, 'Expected all three format samples')
+    return train_sample(doc, parent, net, opt, results, trainees, formats=('historical', 'reboot'))
+
+
+def train_sample(doc, parent, net, opt, results, trainees, *, formats):
+    """Check behavior replay, two PPO epochs and gradient reach on an in-memory fork."""
+    import native
+    from learning import epoch
+    require(formats in (('historical',), ('historical', 'reboot')), 'Unexpected sample scope')
     seqs, _, trace, behavior, count, _ = native._prepare_credit(results, trainees, len(results), False, None)
     steps = sum(len(s.rows) for s in seqs)
     seen = set()
@@ -246,7 +252,7 @@ def update_check(cmd, doc, parent, net, opt):
             seen.update(map(int, row[n:-int(row[0]):36]))
     seen = {i for i in seen if i > ORIGINAL}
     index = {card['id']: i for i, card in enumerate(doc['cards'], 1)}
-    groups = {name: {index[k] for k in doc[name]} for name in ('historical', 'reboot')}
+    groups = {name: {index[k] for k in doc[name]} for name in formats}
     require(all(seen & ids for ids in groups.values()), 'Missing new prints in training')
     start = int(opt.state[net.design.weight]['step'])
     # Check credit and stored recurrent inputs before fitting anything.
@@ -265,7 +271,10 @@ def update_check(cmd, doc, parent, net, opt):
     updated = set(net.design.weight.detach().ne(0).any(1).nonzero().flatten().tolist())
     updated = {i for i in updated if i > ORIGINAL}
     words = int(net.text.weight.detach()[:, parent.text.in_features:].ne(0).any(0).sum())
-    require(start < end and updated <= seen and words and all(updated & ids for ids in groups.values())
+    # A fixed breaker can use only previously known text columns. The
+    # full three-format regression must additionally teach new columns.
+    require(start < end and updated <= seen and (words or formats == ('historical',))
+            and all(updated & ids for ids in groups.values())
             and all(torch.isfinite(p).all() for p in net.parameters()), 'Invalid or missing learning')
     return dict(games=results, trace=trace.hexdigest(), behavior=behavior.hexdigest(), epochs=rows,
                 adam=[start, end], columns=words, designs={k: dict(observed=len(v & seen), updated=len(v & updated))

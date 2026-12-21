@@ -438,6 +438,7 @@ impl<'a> Session<'a> {
             }
             return Err(format!("deal {} step {}: {reason}", row.deal, row.steps));
         }
+        trace7_sim::catalog::policy_prints(&mut row.words);
         // Keep the compact 8 action for this seat's history, except for
         // compact 11's final choice ordinal. Never copy current pointers.
         std::mem::swap(&mut row.actions, &mut encoder.choices);

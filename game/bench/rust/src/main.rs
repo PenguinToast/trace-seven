@@ -295,6 +295,19 @@ fn bench(spec: Workload) -> Result<Value, String> {
 }
 fn main() -> Result<std::process::ExitCode, String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    #[cfg(feature = "catalog-probe")]
+    let args = if args.first().is_some_and(|arg| arg == "catalog-replay") {
+        if args.len() != 4 {
+            return Err("Expected catalog-replay WORKLOAD SEEDS CATALOG".into());
+        }
+        let mut args = args;
+        let raw = std::fs::read(args.pop().unwrap()).map_err(|e| e.to_string())?;
+        trace7_sim::catalog_probe::install(&raw)?;
+        args[0] = "replay-policy".into();
+        args
+    } else {
+        args
+    };
     let probe = args.first().is_some_and(|arg| arg == "menu-probe");
     let replay = probe || args.first().is_some_and(|arg| arg == "replay-policy");
     if args.len() != 2 + usize::from(replay) {

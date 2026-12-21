@@ -44117,3 +44117,164 @@ Runner draws and five Corp draws lost a stratum in the crossed
 resample. This archive does not establish recurrence.
 
 - Archived sorted JSON SHA-256 `b954409e42a4310e37c7922383556907cc7366a43ae20740565760f51084e376`
+
+### E1180. Inventory rule gaps on the expanded engine
+
+Run `bun --no-env-file --no-install bench/neural/offline/catalog_gaps.ts MAIN_GAME`
+in the linked game directory against a30574fbc. Use `--rows` for
+individual designs. In the first 613 prints there are 369 registered
+listeners on 54 windows. Listener memberships still agree. Top-level,
+trigger or modifier keys differ for 104 prints, 28 after excluding
+ai and runnerPayoff. Twelve callback bodies on ten IDs differ,
+including the shared virus behavior on Cordyceps. A membership check
+alone misses this kind of engine drift.
+
+Of 2,040 additional prints, 1,118 are Corp and 922 Runner. There are
+829 listeners on 723 prints. 726 listeners use existing names and
+103 on 97 prints need 33 additional windows. Those include setup
+(10), jackOut (9), expose (8), cardDrawn (8) and beforeTag (7).
+The Reboot inheritance scan reports 411 inherited designs with 410
+historical bases, 134 original designs and 90 overrides. Candidate groups
+are six empty definitions, 22 fixed numeric breakers and 14 ice
+with only identical shared callbacks. The other 1,998 require further
+review. Static similarities prioritize implementation and tests.
+They cannot certify match behavior.
+
+- Summary SHA-256 `02a8ac5ecf5532a3bb2beeac4adf679587dd637484feb714275f179393120f94`
+- Native registry SHA-256 `2474dfc8fc17860616735c45baffb016e353ff7579fcba907189a9dde145b705`
+
+### E1181. Verify the first additional breaker interfaces in Rust
+
+Use an independent Cargo target and `--features catalog-probe`.
+The new `catalog-replay` command admits a pinned TS export of 22
+fixed numeric breakers for code gates (10), barriers (5), sentries
+(5) and tracers (2). The production command retains the original
+registry. Internally the probe adds 22 dense indices after 613.
+Translate policy rows to their actual positions within E1170's
+2,653-print vocabulary after history and links have been encoded.
+Keep internal history in the engine's indices.
+
+The first Aurora tape agreed on a Runner win in 472 steps with
+169 sole passes but failed the observation digest. Registration rows
+in the TS encoder use lexicographic order. Numeric order had agreed
+incidentally on the original prefix. Sorting by identifier before
+remapping restored byte parity. A changed fee failed admission.
+
+From the operator game directory use `catalog_replay.py EXE MAIN_GAME`
+and repeat with `--scenarios`. Each scripted match uses the target
+breaker. Compare the full and headless TS paths with serial and
+four-way native replay, including observations, ordered actions,
+selected indices, winners and counts. Skip only sole passes.
+
+| Workload | Games | Steps | Sole passes | Rows |
+| --- | ---: | ---: | ---: | ---: |
+| Legal Unlimited | 12 | 5,979 | 2,679 | 3,300 |
+| Synthetic Reboot | 10 | 4,965 | 2,133 | 2,832 |
+
+The second group uses mixed fixtures because the probe lacks
+legal Reboot identities. Exclude it from learning. Separately,
+`offline/catalog_subset.ts MAIN_GAME --puzzles` passed all 22
+exactly funded checks, 20 one-credit-short checks and 22 wrong
+subtype checks in TS. Full traces exercise these designs in one
+context each. More decks, interactions and histories remain open.
+
+- Stripped interface SHA-256 `658e371083cf920e450703380e7aca203052a97e2c49fd9e2b1dd6aea0979830`
+- Legal transcript SHA-256 `7ed12221f539229512a44759ed06ae7b6e49138e3c7e34e6ddf0ef6cbc638318`
+- Scenario transcript SHA-256 `fdd012c06fa2cca1352fd253769365e471429b63950e8b691b74af15be487648`
+
+### E1182. Closed-loop self-play on the 12 legal additions
+
+Use CPU `catalog_rollout.py EXE MAIN_GAME` with CUDA hidden and repeat
+with `--prefix e1182-b`. Validate the exact deck export and registry.
+Expand the E1100 A0 Scratch parent in memory as in E1170. Sample both
+seats at temperature one with independent random streams and recurrent
+state. Pass only the ordered seeds and action indices to the TS oracle.
+Require all twelve terminal transcripts to agree before attaching
+terminal rewards. Replay the recorded probabilities and train for two
+passes with E1171's diagnostic settings. Require all 12 additional
+designs to occur and receive updates. Discard the optimizer fork.
+
+| Seed prefix | Steps | Sole passes | Rows | Decisions | Final Adam step | Pass 2 KL |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| e1182 | 11,549 | 5,441 | 6,108 | 5,413 | 811,756 | 0.004908 |
+| e1182-b | 11,709 | 5,923 | 5,786 | 5,097 | 811,750 | 0.005921 |
+
+Both start at step 811,656. All rows agreed, initial behavior KL
+and clipping were zero, and one new text column received gradient
+in each trial. Rechecked the earlier E1171 mixed-format sample with
+the shared training code. Its trace and behavior hashes reproduced,
+including all 68 historical and 15 Reboot design updates. These
+tests establish training connectivity. They do not measure strength.
+The opt-in build was discarded. Default Cargo tests can overwrite
+the feature build in the same target, so use distinct targets or
+rebuild with the feature before running the harness.
+
+- Stripped legal workload SHA-256 `25fa3f3002486acaa1631d9829dc0edf6555dfafb70b47b9c208b6f95c36829d`
+- e1182 transcript SHA-256 `7aee04f39c3360bef41d4fa3966a4a90c12a9cc7cf2ade6847377f49dd5c4f27`
+- e1182-b transcript SHA-256 `94058fe9c747936a258ba7c810f606119e9bffafb7b4eadce2a9cb72fd8eb3d7`
+
+### E1183. Retire repeated source trees from CPU rehearsals
+
+Removed eleven bounded-ab-source mirrors, 7,050 files totaling
+346,842,383 logical bytes. Verified complete membership, single links
+and hashes against the deployment manifests and retained inputs.
+For E803 and E815 keep the full rehearsal tree and remove only the
+resumed tree's source copy. For E834, E844 and E849 retain all three
+input archives and verify each matching source member inside them.
+Leave the sibling model directories, including the two Frontier
+fixtures, intact. Confirmed the removed paths absent and the retained
+sources and manifests present. Cumulative logical retirement through
+E1177 and this pass is 16,946,309,778 bytes. Exclude compression
+savings and the disposable 376,513,907-byte E1181 build.
+
+- Local mirror-e1183.json SHA-256 `2f8a69cec03a5494e3cfd8d004a4e1bd3307b45d3c9a5f5b5e69c71a652f9016`
+
+### E1184. Test E1179 on the first 120 updates of Sustain
+
+Through the midpoint each learner added 51,840 audited games. These
+are development outcomes for four continuing policies on two opening
+grids with 144 registrations each. For each seat and opponent, each
+rate has 288 games, the two rates share deals, and each matched Hard
+control is counted once. Use `sustain_transfer.py --mid` with the
+receipt below. Reused all recorded games.
+
+| Seat and rival | 3e-6 start → mid | 6e-6 start → mid | Matched Hard |
+| --- | ---: | ---: | ---: |
+| Corp vs Hard | 159 → 166 | 167 → 164 | 163 |
+| Corp vs Medium | 198 → 204 | 206 → 214 | 216 |
+| Corp vs Guarded | 254 → 257 | 255 → 257 | 253 |
+| Corp vs Past | 224 → 224 | 219 → 229 | 233 |
+| Runner vs Hard | 124 → 110 | 118 → 118 | 125 |
+| Runner vs Medium | 166 → 171 | 184 → 169 | 164 |
+| Runner vs Guarded | 206 → 192 | 192 → 189 | 197 |
+| Runner vs Past | 219 → 222 | 205 → 219 | 220 |
+
+Across learners Corp went 326 → 330 wins against Hard in 576
+games and Runner went 242 → 228. The faster rate's advantage in
+Runner gains against Hard was +4.86 pp [−4.97, +14.69] but only
++0.23 [−4.82, +5.28] on the three other opponents combined.
+For Corp the corresponding differences were −3.47 [−13.82, +6.88]
+and +1.27 [−3.64, +6.19]. No rate selection at midpoint.
+
+Runner gained/lost/held 98/112/366. The primary other-grid contrast
+was −1.70 pp [−10.36, +6.72]. A to B gave −5.58 and B to A +2.19.
+Removing individual families ranged from −4.37 to +0.54. The same
+opening gave +4.18 [−3.79, +12.22] and the paired difference was
+−5.87 [−17.84, +5.85]. By other-grid rival the contrasts were
++2.92 Hard, +1.84 Medium, −7.74 Guarded and +0.81 Past. Corp
+gained/lost/held 108/104/364 with +3.37 [−4.69, +11.28] on transfer
+and −4.61 and +11.35 across directions. Two crossed draws lost a
+Runner stratum and one lost a Corp stratum. Suppress both crossed
+intervals. The recurrence criterion failed. Keep the independent
+opponents and both grids. These results give no reason to target
+specific Hard matchups or open confirmation.
+
+The later generation 13 recovery receipts covered 130,032 and 131,760
+games on two concurrent 4090s in 5,286.48 and 5,265.13 logged seconds,
+88,549 and 90,090 accepted games/hour. Voluntary decisions per second
+were 10,378 and 10,155. No disputes or recovery replays. Includes
+the independent audit, credit, both PPO passes and ordinary saves.
+This is training time and excludes separate evaluation and provisioning.
+
+- through-120.json SHA-256 `b52afe02beb4a0c9110fffa107033fcba4e0f1793b73c3e862e609203581752e`
+- Sorted report SHA-256 `12d6823e9ff2d4d4d7519e76f7e43ffd6b51644e8a410484d382aa37230140fa`

@@ -10,6 +10,28 @@ the same continuation used by normal approach and Ob. Keep the
 independent verifier enabled. Run `node --import ./bench/rust/listener_preload.ts bench/rust/split_rez.mjs EXE`
 from game/ with a listener-audit build for the 19 payment prefixes.
 
+## Expanded catalogue probe
+
+For E1181–82 use a separate Cargo target directory and build with
+`cargo build --offline --locked --features catalog-probe`. Only the
+`catalog-replay WORKLOAD SEEDS CATALOG` subcommand opts in. It accepts
+the pinned 22 fixed numeric breakers exported by
+`../neural/offline/catalog_subset.ts --catalog` (supply the expanded
+game directory before the flag). The Rust engine uses dense internal
+indices and translates the observation to the 2,653-print schema.
+The production training commands retain the original registry.
+
+From the operator game directory, run
+`python PATH_TO_NEURAL/catalog_replay.py EXE EXPANDED_GAME` with the
+CPU training interpreter and Bun on PATH. Add `--scenarios` for ten
+synthetic Reboot fixtures kept out of learning. For fresh legal
+Unlimited self-play, set `CUDA_VISIBLE_DEVICES=-1` and run
+`python PATH_TO_NEURAL/catalog_rollout.py EXE EXPANDED_GAME`.
+This uses the local E1100 parent and checks every transcript against
+TypeScript before exercising the optimizer in memory. See the
+[study](../neural/study.md) for scope and prerequisites. An
+unregistered design still requires the TypeScript engine.
+
 ## Current menu replay
 
 E1066 adds a separate `menu-probe WORKLOAD SEEDS` command for the

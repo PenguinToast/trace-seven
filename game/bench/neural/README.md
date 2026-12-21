@@ -466,6 +466,12 @@ improvement and checks for regressions against other opponents.
 - E1179 tests whether gains on Hard carry over to another learner
   on independent openings. Use `sustain_transfer.py --archived`
   or `--mid SHA256` with the E1148 midpoint receipt.
+- E1180–82 map expanded registry differences, exercise 22 more
+  breaker interfaces and verify closed-loop learning for the 12
+  legal additions. See the [isolated Rust build](../rust/README.md#expanded-catalogue-probe)
+  and run `catalog_replay.py` then `catalog_rollout.py` on CPU.
+- E1183 retires 11 old staging mirrors. E1184 records Sustain's
+  midpoint, paired results by rival and E1179's transfer test.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

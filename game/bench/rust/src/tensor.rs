@@ -217,6 +217,11 @@ pub fn registrations(lists: &[Deck; 2]) -> Vec<[i16; 32]> {
     let mut rows = Vec::new();
     for (i, d) in lists.iter().enumerate() {
         let mut copies = d.copies.clone();
+        // Compact observations list both registrations in lexical order.
+        // Supplemental print indices come after the original sorted prefix.
+        #[cfg(feature = "catalog-probe")]
+        copies.sort_unstable_by_key(|&id| card(id).id.as_str());
+        #[cfg(not(feature = "catalog-probe"))]
         copies.sort_unstable();
         for same in copies.chunk_by(|a, b| a == b) {
             let mut r = [0; 32];

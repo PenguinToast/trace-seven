@@ -7,6 +7,8 @@ publish = false
 [features]
 # Private differential instrumentation. Absent from native training binaries.
 listener-audit = []
+# Offline differential checks with the E1181 printed interfaces.
+catalog-probe = []
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

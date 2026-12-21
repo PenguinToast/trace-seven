@@ -4,6 +4,8 @@ pub mod batch;
 pub mod breakers;
 pub mod captions;
 pub mod catalog;
+#[cfg(feature = "catalog-probe")]
+pub mod catalog_probe;
 pub mod corp;
 pub mod deal;
 pub mod effects;
