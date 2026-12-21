@@ -46598,6 +46598,63 @@ for all six assignments against each of three opponents. With the
 later B1 weights in the second slot it produced five, six and six
 distinct histories respectively. No confirmation deals are used.
 
+#### Complete game results
+
+All 16 workers finished. The 144 batches had 10,368 terminal games
+and 2,965,238 Runner observations. A second count directly from the
+raw records verified every total and contrast in all nine panels.
+The real time from first launch through the completion check was
+under 21 minutes with concurrent jobs. Summed process measurements
+were 19,026.6 seconds. No GPU time went to this comparison.
+
+| Opponent | Games per arm | Early | Late | Opening | Rest | Odd | Even |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Medium | 576 | 328 | 346 | 346 | 332 | 321 | 350 |
+| Guarded | 576 | 414 | 387 | 411 | 406 | 389 | 387 |
+| Hard | 576 | 241 | 228 | 256 | 241 | 234 | 232 |
+| All | 1,728 | 983 | 961 | 1,013 | 979 | 944 | 969 |
+
+| Paired effect in points | All [95%] | Crossed family 95% | Hard [95%] | Medium and Guarded [95%] |
+|---|---:|---:|---:|---:|
+| Keep one policy vs split opening and rest | −1.39 [−3.10, +0.29] | [−3.94, +1.24] | −2.43 [−5.38, +0.43] | −0.87 [−2.87, +1.09] |
+| Keep one policy vs alternate rounds | +0.90 [−0.98, +2.81] | [−2.11, +3.94] | +0.26 [−3.04, +3.47] | +1.22 [−1.04, +3.47] |
+| Full upgrade | −1.27 [−4.23, +1.62] | [−5.73, +3.41] | −2.26 [−7.12, +2.78] | −0.78 [−4.43, +2.69] |
+| Opening contribution | +0.35 [−1.48, +2.17] | [−2.69, +2.95] | +0.17 [−3.04, +3.39] | +0.43 [−1.78, +2.52] |
+| Rest contribution | −1.62 [−3.79, +0.58] | [−5.12, +2.05] | −2.43 [−6.34, +1.48] | −1.22 [−3.78, +1.35] |
+
+The first contrast was negative on each learner (−1.04, −0.93,
+−0.35 and −3.24 in A0, A1, B0, B1 order). Full upgrades varied
+from −6.48 to +3.70. The two lower-rate trajectories declined,
+the two higher-rate ones improved. Different optimizers, training
+histories and starting weights prevent a causal rate comparison.
+The Medium sign also reversed relative to E1198. These fresh
+openings, draw streams and planning referee differ from the main
+strength panel. Do not pool the panels as identical experiments.
+
+**Policy movement.** On the Early trajectories, coupled samples
+from the two checkpoints differed on 25.12% of 23,166 opening
+choices, 25.28% of 65,461 other main choices and 2.65% of
+338,745 non-main voluntary choices. Mean total variation was
+21.58%, 21.29% and 1.74%. On Late histories those distances were
+21.01%, 21.84% and 1.65%. The same uniform is mapped through
+ordered cumulative probabilities, so the sampled disagreement can
+exceed total variation. Only 11 of the 1,728 paired Early and Late
+games had identical Runner traces. The winner differed in 556.
+
+**Decision.** Longer training changed the main moves substantially.
+There is no convincing gain from keeping one checkpoint together
+under either split. Opening alone looks best among the six, but
+against Early its advantage was +1.74 [−0.58, +4.11] overall and
++2.60 [−1.74, +6.94] on Hard. Keep the unchanged scaling test.
+Do not make an opening-only hybrid or use this as evidence that
+the Runner cannot plan. The Rest assignment includes opposing-turn
+decisions. Odd and Even use the public round number, so any
+round-zero mulligan goes to Even. The parity routing is tested
+directly. The logs lack separate round parity counts for a second
+independent audit of that routing.
+
+- E1226 report SHA-256 `120553199523a151c5f9f3a93382639463a4d24bd8c06ff1dea0f67986279e4f`
+
 ### E1227. Can every deck-legal print enter an audited batch?
 
 Against the current game at e0c74d51a, the 120 validated presets
@@ -46660,6 +46717,38 @@ development panel or publication of these rehearsal weights.
 - Registration schedule SHA-256 `786529f64c8129d9dd8ae6819acfbecb50cc9d99b8058c14bfd1aa36dcb616a8`
 - Expanded feature table `2c520cc92d5e40733d8afc8deb92ebb474345f8a3ef0ae45b754f091c506abb6`
 
+#### Learning result
+
+The second attempt completed all 102 games and reproduced all 102
+ordered input and action digests. Across 97,826 engine steps there
+were 47,221 sole passes, 50,605 stored observations and 44,789
+voluntary decisions. The median game took 883 steps. The longest
+took 4,834, including 4,186 stored observations. Sixteen menus
+exercised the hosted-install adapter. The 36 Corp and 66 Runner
+wins reflect decks constructed for catalogue coverage.
+
+| Pass | Stored rows | Voluntary decisions | Behavior KL | Clip fraction |
+|---|---:|---:|---:|---:|
+| Before updates | 50,605 | 44,789 | 0 | 0 |
+| First | 50,605 | 44,789 | 0.007551 | 0.06254 |
+| Second | 50,605 | 44,789 | 0.008314 | 0.06941 |
+
+AdamW advanced from step 811,656 to 812,472. All 2,024 newly
+registerable embeddings changed. The two disjoint expansion groups
+had 1,403 historical and 628 Reboot IDs observed and updated. That
+includes seven additional IDs outside the starting registrations.
+The network also updated 678 new text columns. Both registered lists
+are inputs on every row, so a changed embedding alone says nothing
+about whether its effect was played, correctly resolved or learned.
+No rehearsed weights survived the CPU process.
+
+The long run emitted three progress lines before the final JSON.
+Verify the final record separately. The CLI now routes progress to
+stderr and reserves stdout for the JSON.
+
+- Replay audit SHA-256 `4e78f32cec9b612e282228c53ba91fc1a1f6c429348e2b559585b28ac32b203f`
+- Final record SHA-256 `7fb648210c3c1ff750193c847922125218e62e4451914619042b2cbc78d71055`
+
 ### E1228. Visibility of the 16 prints outside legal decks
 
 Two campaign ice, thirteen Reboot reverse designs and a created
@@ -46676,3 +46765,161 @@ or series of intervening observations. No synthetic positions
 enter training.
 
 - Public observation SHA-256 `1ee3f0409c34840c854c31683612ca8b8c5efc659cd6493e054853aeb0a9913f`
+
+### E1229. Grow midpoint on the two locked development grids
+
+All four unchanged E1201 continuations reached update 120. That is
+51,840 additional games per learner. Evaluate the four policies on
+288 distinct deals, two learners per deal. Both siblings share their
+same-seat Hard control. Hold the 12 by 12 family pairings fixed and
+use the paired intervals from `pooled_growth.py --grow --through 120`.
+The individual rows use 576 games per age and transfer uses 1,728.
+No game hit the cap. Transfer pools Medium, Guarded and Past. Growth
+in each row compares the same policy lineage, opponents and deals.
+These nominal intervals measure opening variability on two fixed grids.
+They do not cover selection across many tests or new training seeds.
+
+| Seat and rival | Start | 120 | Change in points [paired 95%] |
+|---|---:|---:|---:|
+| Corp vs Hard | 316 | 331 | +2.60 [−2.16, +7.36] |
+| Corp vs Medium | 430 | 441 | +1.91 [−2.28, +6.10] |
+| Corp vs Guarded | 516 | 503 | −2.26 [−5.28, +0.76] |
+| Corp vs Past | 458 | 446 | −2.08 [−6.11, +1.95] |
+| Corp transfer | 1,404 | 1,390 | −0.81 [−3.18, +1.56] |
+| Runner vs Hard | 231 | 245 | +2.43 [−2.53, +7.39] |
+| Runner vs Medium | 345 | 351 | +1.04 [−3.69, +5.77] |
+| Runner vs Guarded | 409 | 407 | −0.35 [−4.68, +3.99] |
+| Runner vs Past | 455 | 463 | +1.39 [−2.73, +5.51] |
+| Runner transfer | 1,209 | 1,221 | +0.69 [−1.93, +3.31] |
+
+Hard mirror wins were 175/288 as Corp and 113/288 as Runner. Against
+Hard the midpoint policies scored 57.47% and 42.53%. The paired
+gaps to those controls were −3.30 [−9.76, +3.17] and +3.30
+[−2.99, +9.59] points. Against the other three rivals the gaps
+were +0.46 [−3.19, +4.11] and −3.53 [−6.77, −0.29]. A positive
+Hard trend alone would give an incomplete picture of Runner play.
+
+In A0, A1, B0, B1 order the extra wins against Hard were +6, +13,
++2, −6 for Corp and +3, +1, +10, 0 for Runner. Omitting one own
+deck family at a time left the gains against Hard between +1.33
+and +3.79 points for Corp and +1.14 and +3.60 for Runner.
+Runner transfer lost 14 games on grid A and gained 26 on B. Its
+range after leaving out one own family was −0.13 to +1.33.
+Continue to the planned endpoint without selecting a learner or
+changing the reward. Keep the confirmation suite sealed.
+
+**Training pace.** At the twelfth verified backup the two devices
+had completed 116,640 and 117,072 games. Their cumulative rates
+were 86,840 and 87,536 games per training hour, with 10,186 and
+10,117 voluntary decisions/s. One recovery replay and zero disputes
+across both devices. These are the training loop clocks. Deployment,
+background backup completion and independent strength panels are
+outside this measure. Each GPU remains below 100,000 games/hour.
+
+- Through-120 SHA-256 `e172a528fbb38bf0b65c7e0880f2d9203f137328beb9baf0cde5828fb61584d6`
+
+### E1230. What changed in Grow's first clicks?
+
+The E1209 observer matched all 864 original histories at update 120.
+There were 817 eligible decisions, 412 on A0 and 405 on B1.
+The average absolute shift in conditional probability between the
+two original proposals was 11.33 points across all games. Holding
+the parent continuation fixed and using the three E1206 paired
+futures, that shift changed expected Runner wins by the following
+amounts. Bootstrap whole registrations together over both grids.
+
+| Opponent | Games | Win change in points [paired 95%] |
+|---|---:|---:|
+| All | 864 | +0.03 [−0.26, +0.33] |
+| Hard | 288 | +0.13 [−0.51, +0.83] |
+| Medium and Guarded | 576 | −0.02 [−0.32, +0.29] |
+| Medium | 288 | −0.07 [−0.59, +0.45] |
+| Guarded | 288 | +0.03 [−0.36, +0.42] |
+
+These two moves had 91.87% of the parent probability mass and 89.11%
+at the midpoint. The later policy ranked another action first at 39
+roots. This comparison misses that change and any benefit of executing
+the rest of a new plan. It cannot attribute the E1229 game-level change
+to an individual decision.
+
+- `turn_scale_score.py .neural 120` with the E1229 digest
+- Observer comparison SHA-256 `c1e444066d9e90d5603e8ebbe06e90e61d50c45c6637bd205ad0365f29546fe2`
+
+### E1231. Does a changed first click benefit from the new policy following through?
+
+Stay on E1209's two midpoint observers and 864 development games.
+Reproduce the complete acting seat history, original action pair,
+root observation, and observed later probabilities. Include all legal
+actions at temperature 0.6. For original distribution p and later q,
+the common mass cancels when taking their difference under any fixed
+continuation. Let t be half the sum of absolute differences. Sample
+a losing action from the positive part of p − q divided by t, and
+a gaining action from the positive part of q − p divided by t.
+The terms losing and gaining refer to probability alone.
+
+Play the two moves from the same real deal on separate branches. Use
+the original policy after the opening, the newer one until this round
+ends, or the newer one until the following round ends. In each case
+return to the original policy thereafter. Retain Runner reactions
+during the intervening Corp turn. Advance each needed recurrent
+state on the actual history of that branch. Share Runner draws by
+decision index and the E1206 replica-one engine streams across forks.
+Select proposals before observing outcomes. The search space contains
+no scripted tactics or opponent weights.
+
+For each follow-up rule, multiply the difference in Runner wins
+(gaining action minus losing action) by t. Its expectation over pairs
+equals the change from using the entire new distribution at that
+one decision. Count missing roots and identical distributions as
+zero. Keep the original cap, count caps as no Runner win and bound
+their effect. Average over all 864 games. Cluster 10,000 bootstrap
+draws by registration across both grids and all opponents.
+
+The main contrast is the two-round effect minus the parent effect.
+This tests whether changing the opening pays off more with later
+follow-through. The one-round effect separates the immediate turn
+from the extra round. These are local interactions under fixed
+prefixes and sampled continuations. They cannot establish deliberate
+planning or the overall strength of either checkpoint. Keep training
+and confirmation separate.
+
+#### Result on all 864 positions and pre-root finishes
+
+Run `turn_shift.py .neural GRID SHARD` for grids a and b and shards
+0 through 2 with CUDA hidden. Then run `turn_shift_score.py .neural`.
+The six CPU jobs completed in under 14 minutes of wall time. Match
+all 817 roots against the E1209 digests and both policy outputs.
+Include 47 untriggered games. The 5,043 real branch results comprise
+817 × 6 terminal or capped suffixes and 47 × 3 games without a fork.
+One parent suffix against Medium reached 3,000 steps. Its weight was
+0.000501, limiting its effect on the overall comparison to less than
+0.00006 points. A separate count from raw winners and one minus
+the common action mass verified the point estimates in all panels.
+
+An average 14.48% of probability moved across all games. At 367 of
+817 roots the sampled residual pair included an action outside the
+E1209 pair. This measures where probability moved. It is different
+from asking whether an omitted move became the most likely choice.
+The midpoint policies handled 21,153 later observations in the
+one-round arm and 51,721 in the two-round arm.
+
+| Change in win percentage points [paired 95%] | All | Hard | Medium and Guarded |
+|---|---:|---:|---:|
+| Upgrade the opening, original continuation | +0.22 [−0.53, +0.99] | +0.35 [−0.86, +1.54] | +0.15 [−0.77, +1.08] |
+| Upgrade the opening, newer play this round | +0.17 [−0.41, +0.75] | +0.19 [−0.80, +1.20] | +0.16 [−0.56, +0.89] |
+| Upgrade the opening, newer play for two rounds | +0.26 [−0.35, +0.86] | +0.64 [−0.35, +1.65] | +0.06 [−0.69, +0.81] |
+| **Two rounds minus original** | **+0.04 [−0.75, +0.83]** | +0.29 [−1.01, +1.63] | −0.09 [−1.08, +0.89] |
+| Two rounds minus this round | +0.08 [−0.55, +0.71] | +0.45 [−0.54, +1.49] | −0.10 [−0.94, +0.70] |
+
+The primary interaction was −0.71 [−2.44, +0.91] against Medium
+and +0.54 [−1.03, +2.14] against Guarded. This test found no
+convincing evidence that the newer opening benefits from newer
+follow-through. It measures the value of changing **one** decision
+on turns three or six. Both versions could share the same plan,
+or both could fail to discover a better one. Small effects across
+many decisions could still matter. Keep the unchanged endpoint
+comparison and the matched sparring control. Prioritize sustained
+changes in learning over tuning another move-selection rule on
+these same histories.
+
+- E1231 report SHA-256 `cfb64b182c219f75eadcb8b8eed085287262a8f850c8fedc5ebe80652016c0af`

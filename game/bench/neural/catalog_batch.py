@@ -5,6 +5,7 @@ Bun on PATH and CUDA hidden. Weights and optimizer stay in memory.
 """
 from argparse import ArgumentParser
 from collections import Counter
+from contextlib import redirect_stdout
 from hashlib import sha256
 import json
 import os
@@ -178,4 +179,8 @@ if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('game', type=Path)
     parser.add_argument('--bun', default=shutil.which('bun'))
-    print(json.dumps(run(**vars(parser.parse_args())), sort_keys=True, allow_nan=False))
+    args = parser.parse_args()
+    # The shared PPO loop emits batch progress on long rehearsals.
+    with redirect_stdout(sys.stderr):
+        result = run(**vars(args))
+    print(json.dumps(result, sort_keys=True, allow_nan=False))

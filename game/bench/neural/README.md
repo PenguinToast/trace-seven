@@ -580,11 +580,23 @@ improvement and checks for regressions against other opponents.
   Scratch Runners. Split the first move of each turn from all other
   decisions, then compare alternating whole rounds. See
   `turn_switch.py` and `turn_switch_score.py` for the paired study.
+  Across 10,368 games the first contrast was −1.39 points and
+  the second +0.90. Neither establishes a reliable improvement.
 - E1227 and E1228 exercise the expanded vocabulary outside the frozen
   worker. `offline/catalog_coverage.ts MAIN_GAME --pairs` builds 102
   legal games with 2,637 prints. `catalog_batch.py MAIN_GAME` checks
-  play, replay and a CPU training fork. `offline/catalog_faces.ts MAIN_GAME`
+  play, replay and a CPU training fork. All 102 games completed. Both
+  passes covered 44,789 voluntary choices and all 2,024 newly legal
+  print embeddings changed. `offline/catalog_faces.ts MAIN_GAME`
   checks the remaining 16 IDs on hidden and public input fixtures.
+- E1229 records the unchanged Grow midpoint. Against Hard, Corp
+  gained 2.60 points and Runner gained 2.43. Both intervals include
+  zero. Both changes against the other opponents were under a point.
+- E1230 found a +0.03 point effect between the original two
+  proposals. E1231 uses the entire legal menu and crosses the
+  opening change with one and two rounds of later-policy play.
+  The estimated two-round interaction was +0.04 points across
+  864 games, with a 95% interval of −0.75 to +0.83.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
