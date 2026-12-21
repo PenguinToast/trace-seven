@@ -33,6 +33,12 @@ improvement and checks for regressions against other opponents.
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
   needs the original E588 captures regenerated and hash checked.
+- E985 supplies fresh full-pool pairings after all proposed E978 rounds.
+  Run `bun bench/neural/offline/diverse_rotation.ts --start 1832 --count 240`
+  for an indexed table. Add `--check` for counts and hashes only.
+  A 4,800-round dry run verified 2,064,000 distinct ordinary pairs.
+- E986 removed 11 obsolete upload bundles after verifying all members
+  and remaining checkpoint copies. Keep the manifests and study notes.
 
 Use the recorded runs in [the study](study.md) before scheduling new
 work. Separate **different games** from **advancing the same learners**.

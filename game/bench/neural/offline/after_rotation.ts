@@ -22,7 +22,7 @@ const key = (d: Deck) => JSON.stringify([d.identity, Object.entries(d.cards).sor
 const family = (d: Deck) => Object.keys(d.cards).filter(id => d.side === 'corp'
   ? cards[id].type === 'agenda' : cards[id].subtypes.includes('icebreaker')).sort().join('/')
 
-function eligibility() {
+export function eligibility() {
   const reserved = (['dev', 'confirm'] as const).flatMap(split =>
     [...familyLists(split, 'corp'), ...familyLists(split, 'runner')])
   const excluded = new Set([...matchups('swiss').flat(), ...reserved].map(key))

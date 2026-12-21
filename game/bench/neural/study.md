@@ -36814,3 +36814,69 @@ Reproducing the exact intermediate weights or feature arrays now
 requires rerunning the original jobs. E752 and natural_subgames.py
 need the matching E588 archives. No active weight, R2 generation,
 reserved opponent or current training input was removed.
+
+### E985. Two million new physical matchups without retaining past tables
+
+The single-copy rotation ran out of opponents at absolute round 1862.
+Reserve the whole E978 table through 1831, including the 200 unused
+rounds after E983. Generate a separate stream at 1832. Use the old
+identity, titles, size and physical copy counts by role in each seat.
+A move transfers one copy between titles of equal faction, type,
+agenda value and breaker status. Generate two moves together.
+Preserve title presence, validate the list and apply the same Swiss,
+held-out family and overlap exclusions as E712. Keep both teaching
+pairs intact. Only exchange opponents within a format.
+
+Every ordinary pair must contain a list at least four counts away
+in L1 from every stock list with that identity and title set. Earlier
+ordinary schedules use stock or a single transfer with distance two.
+Reconstruct the older physical set independently from Standard,
+the three varied passes, E686, E689, E699 and E712. Include the 150
+extra lists in the all pool as a precaution. Ignoring order, name
+and format, the 19,255 signatures have sorted JSON SHA-256
+`45b29ec9f62550794cf892697bbb65638bcb3f7954b839d5fce50905a0d25837`.
+
+A fixed menu of 24 variants failed at round 4002, slot 8. Start
+with 12 and expand on demand, especially for opponents of singleton
+decks. From game/ run
+`bun bench/neural/offline/diverse_rotation.ts --start 1832 --count 4800 --check`.
+With Bun 1.4.4 on the operator this took 4.13 s, including startup.
+The check retains prior IDs but omits the output rows. Omit --check
+to emit an indexed table for a desired slice. A late slice regenerates
+the prefix to exclude old opponents. It needs no stored tables.
+
+An independent comparison of the expanded registrations found
+2,064,000 distinct ordinary physical pairs, each with at least one
+list outside the prior set. Of 29,050 physical lists, 27,528 were
+new. Corp alone changed in 1,014,133 pairs, Runner alone in 1,022,883
+and both in 26,984. Each round contains 161 Standard, 269 Open and
+two lessons. All 613 titles remain present. A separate run starting
+at 6592 reproduced the final 40 rounds after expanding the local IDs.
+
+| 4,800 rounds | SHA-256 |
+| --- | --- |
+| Ordered deck table | `d3181282256977e2e75b4254dc4427ed114e7d885b84ccac298a888a27fa58b2` |
+| Concatenated row JSON | `43c4bb7315e1130d63bc705cb6fe2bbbc34dbf8e3c25c2559cd539af68001dbd` |
+
+Nine schedule and deck tests passed. This measures registration supply.
+The 2,064,000 pairings are unplayed. Many share titles and strategies.
+Do not count them as independent strategic families or training games.
+
+### E986. Remove superseded local input bundles
+
+Retire only the inputs.tar.gz of the three old Catalogue plans,
+Clock E107, Rate E106, E173 and E173b, Submit E106, Recent E168,
+Relations E143 and the E304 monotonic-only rehearsal. None had
+an attempt or lease. Check all 6,586 regular members against the
+original manifests. All 32 embedded checkpoint copies match the kept
+canonical files or the corresponding Horizon E149 archive members.
+Keep the actual E304 run and both manifests of every retired bundle.
+
+Verify 11 exact paths, sizes and hashes immediately before removal
+and recheck all 22 retained manifests and the absence of each bundle.
+The local inventory has SHA-256
+`d63fe09da1ddf0e9946472b9cc3d686cf757374ea3f96b040da8ffbd5cf62030`.
+These archives accounted for 1,656,252,237 bytes, bringing the E984
+and E986 total to 2,675,871,784 bytes locally. Exact reconstruction
+of old uploads would also require the historical source revisions.
+No active training inputs or remote objects were removed.
