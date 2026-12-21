@@ -571,6 +571,11 @@ improvement and checks for regressions against other opponents.
   first different action. Use `turn_follow.py .neural GRID ROLE`
   for grids a and b and roles wide, cross, full and cut suffixed
   with 0 and 1. Use single-threaded CPU Torch with CUDA hidden.
+- E1224 did not replicate the follow-up-only gain (−0.29 points
+  across 864 fresh games). E1225 found that the cheapest rule
+  depended on which scenario was sampled. Use `turn_follow_score.py`
+  and `turn_scenarios.py` on the operator's .neural directory.
+  Grow continues without planner supervision.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

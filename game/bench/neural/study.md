@@ -46411,3 +46411,124 @@ crossed-family resamples, keeping each physical registration together
 across both grids and rivals. Report Hard separately from transfer.
 The primary readout is development evidence. Smaller budgets and
 mechanism tests are exploratory. No change to Grow or confirmation.
+
+#### Prospective result on 864 fresh games
+
+There were 839 decision points and 838 complete sets of forecasts.
+The two streams first disagreed in 785 games, including 609 during
+the designated turn. Of all disagreements, 626 were at a main
+decision. Through that point, the four real executions matched on
+the Runner history digest, both proposed actions and both log
+probabilities. On pilot games, mixing already-diverged games with
+identical prefixes changed some log probabilities by about 0.000005.
+Separate batches for these groups fixed the mismatch before collection.
+The new worker also matched E1204 and E1206 on the differential
+replays in `test_turn_follow_replay.py`.
+
+Run `turn_follow_score.py .neural` with the CPU operator. The random
+control averages the two outcomes exactly. Use signed terminal value
+or the two-turn landmark to rank each pair. Report expected wins,
+including the average on ties. Positive changes favor selection
+over the random control. All intervals below are in win percentage
+points. Each scenario uses two paths, one per Runner continuation.
+
+| Ranking rule | Simulated rows | Wins / 864 | Change [paired 95%] | Crossed family 95% |
+|---|---:|---:|---:|---:|
+| Random continuation | 0 | 479 | — | — |
+| Two worlds × two Corp draws | 385,536 | 476.5 | −0.29 [−1.91, +1.27] | [−2.95, +2.37] |
+| Four worlds × one distinct draw | 384,143 | 465.5 | −1.56 [−3.13, −0.12] | [−4.11, +0.93] |
+| Two worlds × one distinct draw | 193,068 | 477.5 | −0.17 [−1.79, +1.39] | [−3.01, +2.55] |
+| First world × first draw | 96,530 | 490 | +1.27 [−0.23, +2.78] | [−0.98, +3.47] |
+
+**The primary follow-up rule did not replicate.** The change was
+−0.35 points on A and −0.23 on B. Against Hard, it won 107.5/288
+vs 105, +0.87 [−1.74, +3.47]. Against Medium and Guarded together
+it won 369/576 vs 374, −0.87 [−2.78, +1.04]. At equal path count,
+four worlds minus the primary design was −1.27 [−2.66, +0.12].
+The cheapest rule gained +1.56 [+0.12, +3.01] against the primary,
+but its crossed interval was [−1.04, +4.17]. These were secondary
+comparisons. E1225 checks the dependence on the particular draw.
+
+**First differing choice.** Stopping the selected continuation just
+after that action scored 493 vs 483 for its own coin. The gain was
++1.16 [−0.35, +2.55] overall, +1.39 [−1.04, +3.82] on Hard and
++1.04 [−0.78, +2.78] elsewhere. Full follow-through minus stopping,
+each relative to its own coin, was −1.45 [−3.65, +0.81]. The
+higher-probability move alone scored 477.5. Selecting by simulation
+beat that control by +1.79 [−0.46, +4.11]. In 384 of 751 cases
+with a disagreement and two strict preferences, the forecast favored
+the higher-probability proposal. Neither a lasting plan nor the first
+disagreement alone has established a reliable gain.
+
+**Cost.** The unaided control averaged 248,837 Runner observation
+rows over the panel. Eight paths added 155% of that count, two
+added 39%. Simulated rows include both seats. Summed CPU job times
+under concurrent load, including repeated prefixes, were 1,703.6 s
+for the four-world workers, 1,153.7 s for the additional crossed
+draw workers, 1,905.9 s for full real games and 1,897.3 s for the
+truncated policy games. These timings include both candidates and
+the cost of evaluation controls. They do not measure live latency
+or establish a wall-time speedup.
+
+**Caps.** Both caps came from grid A, index 67 vs Hard, stream zero.
+Repeated both 48-game batches with a 24,000-step limit. The original
+Runner traces matched through 3,000 steps and the other 47 records
+in each batch were unchanged. Runner won the full game at 3,024.
+Corp won the truncated game at 3,012. Keep both primary cap scores.
+Counting the extended outcomes can move the primary contrast by
+only 0.06 points. A separate direct join reproduced all seven
+budget, truncated and coin totals and a second read reproduced
+the complete sorted report.
+
+- E1224 SHA-256 `a6d88b52e8e4613d405b24788f713559836d00c1ff69b16458ce342df6bf1f36`
+- Extended full batch `7383b121e01b187728eb390a535c9dac42a2b480194431826a58a058db230fa4`
+- Extended truncated batch `8631c441b3e245e1eb68e8ddb3706dd43d2a20fd9465e4afec29e9c21e027737`
+
+### E1225. Does the two-path result depend on which world was drawn?
+
+The cheapest E1224 arm used only the first of the four scenarios.
+Run `turn_scenarios.py .neural`. For each game keep its sampled
+opening and evaluate the ranking from each scenario alone. Average
+these four policies' win contributions, equivalent to choosing a
+scenario uniformly before ranking. Also compare the two complementary
+pairs for each way of sharing a world or a Corp draw. Retain games
+without a complete crossing as zero gains. Use a fair coin on exact
+ties. Verify the two earlier follow-up contrasts with their original
+argmax convention before harmonizing them. There were nine complete
+ties in E1219 and six in E1222. This changed the E1222 eight-path
+control comparison by one expected win, from +2.37 to +2.49 points.
+
+| Development data | First scenario | Random scenario | Same world, vary Corp | Same Corp draw, vary world | Vary both | All four scenarios |
+|---|---:|---:|---:|---:|---:|---:|
+| E1219 | +1.16 | +0.45 | +0.43 | +0.78 | +0.69 | +1.39 |
+| E1222 | +0.69 | +1.37 | +1.94 | +2.37 | +2.05 | +2.49 |
+| E1224 | +1.27 | +0.39 | −0.06 | −0.09 | −0.38 | −0.29 |
+| Combined | +1.04 | +0.74 | +0.77 | +1.02 | +0.79 | +1.20 |
+
+E1224 single-scenario gains were +1.27, −0.12, +0.87 and −0.46.
+A random scenario gave +0.39 [−0.55, +1.29] vs its baseline and
++0.68 [−0.42, +1.79] vs averaging all four scenarios. This leaves
+no reliable basis for preferring the cheapest arm.
+
+The combined analysis is exploratory. E1224 samples only the
+chosen opening, changes random stream addressing and uses fresh
+shuffles. The first two panels motivated this follow-up analysis.
+All three panels share 144 physical deck pairings. Cluster the
+2,592 games by registration before 10,000 paired and crossed-family
+resamples. A random scenario gave +0.74 [+0.15, +1.30], crossed
+[−0.17, +1.72]. All four gave +1.20 [+0.23, +2.14], crossed
+[−0.56, +3.03]. On Hard alone, all four gave +1.16 [−0.46, +2.78]
+and a random scenario +0.95 [−0.07, +1.98].
+
+**Decision.** Keep both the unaided training policy and the unchanged
+Grow course. The observed gains depend on the panel and the
+simulation cost is substantial. Avoid a dedicated training fork to
+imitate these choices. The earlier joint selection result includes
+changing the opening as well as its continuation. The prospective
+test isolates the continuation, so it cannot independently settle
+that joint result. Prioritize the scaling readout and alternatives
+that can learn across real games without relying on a few sampled
+worlds. Keep confirmation sealed.
+
+E1225 report SHA-256
+`e4d2def75f796ff0b795f12f30bdc6aed8f9746954e5151b29a5f5f3ecb7019e`.
