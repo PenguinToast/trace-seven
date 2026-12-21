@@ -34975,3 +34975,38 @@ Corp and +5.01% Runner. There are no fixed-fit intervals for that
 sensitivity check. Using earlier centered logits also gave no reliable
 gain. Skip this GPU fork. This tests conditional noise in one update
 direction, with no estimate of playing strength.
+
+### E938. Hash one immutable actor frame and keep one writable copy
+
+Run `test_frame_drain.py` and `frame_drain.py a b` from the Windows
+operator game directory using the embedded training Python with
+`-IB`, CUDA hidden and one CPU thread. Compile `frame_drain.rs` as
+a disposable Rust 2024 cdylib. The candidate uses the public OpenSSL
+EVP interface for SHA-256 on independent per-game contexts. Preserve
+the exact byte length, row and little-endian reply for every choice.
+Stage the validated reply with the next length, or append it on a
+context copy at the last or an intermediate read. Check all headers
+and descriptors, discard all contexts on error and never write labels
+to the immutable input.
+
+Replay both E929 tapes with its alternating order and frozen replies.
+The control is E929's direct reader. Charge initialization of the
+extra native contexts, repeated final digest reads and dispatch to an
+in-memory buffer. Times in seconds are means of two passes.
+
+| Tape | Graph readiness | Hash, retain and draw | Dispatch | Total measured |
+|---|---:|---:|---:|---:|
+| A0 | .284 → .282 | 1.154 → 1.088 | .099 → .075 | 1.537 → 1.447 |
+| B1 | .254 → .252 | 1.089 → 1.046 | .094 → .068 | 1.437 → 1.367 |
+
+Both copies of the candidate beat both controls on each tape.
+The first `--wrappers` adapter spent another 51 ms in dispatch and
+saved just .55% overall. Directly assigning the validated index saved
+80 ms per 432 games (5.38%). Without dispatch the saving was 4.06%.
+All 2,748 requests across 864 games and 391,013 rows matched the
+original packet, retained copy, fallback, seat and RNG checks and
+the per-game digest and outcome checks. The focused test also covers
+invalid descriptors, buffer ownership and final and intermediate reads.
+This excludes compilation, simulator and pipe time, device work,
+sampling, recording, verification, credit and PPO. Keep it off the
+worker until a complete comparison establishes a useful net gain.
