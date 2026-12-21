@@ -51,7 +51,7 @@ class Job:
     def check(self, item):
         if (self.name != item.job or item.plan != self.key or item.slot != self.slot
                 or item.name != filename(self.name, item.step) or item.size > MAX_BYTES
-                or (self.name in cloud_queue.ANCHOR + cloud_queue.CONTEXT + cloud_queue.CACHE_STAGE and item.size > freeze_bound(self))
+                or (self.name in cloud_queue.ANCHOR + cloud_queue.CONTEXT + cloud_queue.PLACEMENT + cloud_queue.CACHE_STAGE and item.size > freeze_bound(self))
                 or self.archive.scope != dict(job=self.name, plan_sha256=self.key,
                                               version=1, run=self.folder.parent.name)
                 or not isinstance(item.metadata, dict) or not re.fullmatch(
@@ -70,7 +70,7 @@ idx,job,step,name,final,count,packer,manifest,limit=sys.argv[1:]
 bound=int(limit)
 if job in ('cache-a','cache-b') and bound!=768<<20:
     raise ValueError('Invalid cache limit')
-if job in ('anchor-a','anchor-b','context-a','context-b') and bound!=512<<20:
+if job in ('anchor-a','anchor-b','context-a','context-b','placement-a','placement-b') and bound!=512<<20:
     raise ValueError('Invalid staging limit')
 if bound not in (512<<20,768<<20,4<<30) or (bound==768<<20 and job not in ('circuit-a','circuit-b','relay-a','relay-b','stride-a','stride-b','credit-a','credit-b','cache-a','cache-b')):
     raise ValueError('Invalid staging limit')
@@ -169,8 +169,11 @@ def freeze_bound(job):
                 and job.spec == plan.jobs()[names.index(job.name)]):
             return 768 << 20
         raise ValueError('Expected the sealed staging comparison')
-    if job.name in cloud_queue.ANCHOR + cloud_queue.CONTEXT:
-        if job.name in cloud_queue.CONTEXT:
+    if job.name in cloud_queue.ANCHOR + cloud_queue.CONTEXT + cloud_queue.PLACEMENT:
+        if job.name in cloud_queue.PLACEMENT:
+            import placement_plan as plan
+            names = cloud_queue.PLACEMENT
+        elif job.name in cloud_queue.CONTEXT:
             import context_plan as plan
             names = cloud_queue.CONTEXT
         else:

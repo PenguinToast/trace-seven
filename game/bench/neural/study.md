@@ -39919,3 +39919,229 @@ local archives. E1027 reached 272 and 275 accepted updates, 236,304
 games combined with two recoveries. Per-device rates were 87,784
 and 88,795 games/h on the uninterrupted two-pass training clocks.
 No inference about playing strength follows from these rates.
+
+### E1056. Cross CPU placement within a fresh replication of the rate test
+
+Can both GPUs sustain more independently verified decisions per second
+if each simulator, learner and verifier group shares one L3 cache? Run
+this test within a replication of E983. Both rates experience the same
+CPU schedule. Keep the timing and strength comparisons separate.
+
+Use the two lower-rate E991 Scratch parents from E1047 with the same
+optimizer state within each pair. E1047 determines the handoff order
+only. Use neither its results nor its trained weights for assignment.
+Use new training registrations [2192, 2232) with 17,200 ordinary pairs
+and 80 lessons per learner. Both generators and the sealed worker agreed
+on the schedule. All 613 prints occur in each round. Use the same deal
+and chance labels within each job and independent seeds across jobs.
+The first diverging choice can change the subsequent trajectories.
+
+| Device | Seed | Lane 0 | Lane 1 |
+| --- | ---: | ---: | ---: |
+| A | 1583 | 3e-6 | 6e-6 |
+| B | 1597 | 6e-6 | 3e-6 |
+
+Keep 40 updates of 432 games per lane, two PPO passes, entropy .003,
+KL penalty .2, 384 slots, six Rust threads and twelve persistent Bun
+auditors per learner. Require complete independent TS verification
+and repair before learning. Use the E1054 actor and direct verifier
+with the shared lane-zero seed namespace. The four lanes total 69,120
+games. Compare both seats against Hard and the separate transfer
+opponents on development panels. Leave confirmation sealed.
+
+Start with eight unrestricted rounds. Each following four-round block
+uses one setting across both devices. In order, use all CPUs, split
+with A on cache 0, split with A on cache 1, all, split with A on cache
+1, all, all, split with A on cache 0. Each split keeps both hardware
+threads of every core together. Bind at verifier acquisition. Record
+the topology, learner and verifier task masks at entry and exit,
+the actor at launch and the monotonic clock in each update receipt.
+These are kernel observations at discrete times. The launch hook can
+see a single Rust thread before the pool starts. In a separate Linux
+test all six threads had the intended affinity after the first frame
+and after the first completed game (six games, 8,825 steps).
+
+For timing, start after both lanes on both devices have acquired
+their assigned masks. Stop at the first possible change on either
+device or the earlier final save. Require the previous save and the
+entire current rollout through save inside that window. Pair only
+matching positions within each adjacent pair of blocks. Publish a
+timing estimate only with overlap in all four pairs and uninterrupted
+clocks. Report sample size, decisions/s, games/h and the slower GPU's
+elapsed time. Count every update on the complete training clock.
+A short crossover cannot establish the sustainable production rate.
+
+From the private operator game directory use placement_plan.py
+E991_ATTEMPT --preview --deals, then E991_ATTEMPT --deals to seal
+once and --check --deals to reproduce. Run placement_rehearsal.py
+--slot 0 and --slot 1 with CPU PyTorch. Submit peer_follow.py placement
+ATTEMPT --after E1047_ATTEMPT with the retained receipt, instance
+and trusted SSM directory. Preview first, then use --run once. Verify
+the selected predecessor and exclusive owner before staging. Keep
+the 9 GB admission check. Under space pressure require a verified
+handoff before retiring E1010 or unscored E1047 intermediates.
+Keep scored checkpoints, the E991 bases and E1027 survivors.
+Use placement_results.py ATTEMPT after both devices finish.
+
+| Commitment | SHA-256 |
+| --- | --- |
+| Parents | `c0dc1bb45b8374104da5a0ecfdb150da1000bf4041f29ab38303a285a151777e` |
+| Inputs | `f719f82f1baeab1db9af832c71b3605ed57028c917e6d23b9de0e9dd46c5fd27` |
+| Plan | `a46222988b58e169e64d86baaa8b6a6deb0bdb86436576f3b5b062edceb2e0b3` |
+| Launch | `fd3723e16d24edd71b6503610190992fdc1572733ad3188f9ab1eebfa1bc176b` |
+
+The CPU rehearsals restored five markers per job and completed three
+new ones. Final commitments, controls and optimizer ages matched
+uninterrupted runs. The fixtures added 12 and 12 Adam steps on A,
+10 and 14 on B. The two actual TS audit paths agreed on eight
+additional single-game actor tapes across both jobs, the first and
+last rounds and both registration formats. They covered 5,626 steps
+including 3,972 forced passes. All eight injected invalid choices
+triggered repair. Both verifier interfaces rejected five wrong seed
+formats. These are transport checks, excluded from the training count.
+
+The retained host passed 18 isolated CPU placement checks with no
+changes to active jobs. Verified E1027 as sole owner and the two
+waiting selections E1047 then E1056. E1056 is queued. Its GPU speed
+and learning effects remain open.
+
+### E1057. Does the longer Scratch course improve across opponents?
+
+Read only the complete E1027 opening and midpoint reports. Use
+cache_strength.py --mid MIDPOINT_SHA --attempt E1027_ATTEMPT
+with CPU Python -IB, CUDA_VISIBLE_DEVICES=-1 and pinned Bun on PATH.
+After the sealed endpoint becomes available, add --end ENDPOINT_SHA.
+No new games, model loads or confirmation deals enter this comparison.
+
+- Opening `ecf53080a7008847d8659b23b4d184360035070c02e4ade93b944687a61f2f88`
+- Midpoint `094d0161c1a51f74e4f9b3701635df84f32d9269a1f3efbe622d9bc6fa734011`
+
+Each learner had played 120 updates or 51,840 games. Compare the same
+learner on the same development opening at the two ages. Two learners
+share each deal grid. Resample all learners, opponents and both grids
+together over 144 physical deck pairings with 4,000 bootstrap draws.
+Intervals condition on the trained policies. Count each control once
+per grid. Transfer pools Medium, Guarded and Past with equal weights.
+
+| Seat | Rival | Opening wins | Midpoint wins | Games per age | Change in pp, 95% interval | Hard control |
+| --- | --- | ---: | ---: | ---: | --- | ---: |
+| Corp | Hard | 324 | 306 | 576 | −3.13 [−7.99, +1.39] | 173/288 |
+| Corp | Medium | 423 | 422 | 576 | −0.17 [−4.51, +4.34] | 223/288 |
+| Corp | Guarded | 517 | 512 | 576 | −0.87 [−3.65, +1.91] | 244/288 |
+| Corp | Past | 455 | 449 | 576 | −1.04 [−5.38, +3.30] | 222/288 |
+| Corp | Transfer | 1,395 | 1,383 | 1,728 | −0.69 [−2.95, +1.62] | 689/864 |
+| Runner | Hard | 219 | 224 | 576 | +0.87 [−3.99, +5.56] | 115/288 |
+| Runner | Medium | 334 | 316 | 576 | −3.13 [−7.81, +1.56] | 162/288 |
+| Runner | Guarded | 399 | 400 | 576 | +0.17 [−3.99, +4.34] | 216/288 |
+| Runner | Past | 430 | 429 | 576 | −0.17 [−4.69, +4.17] | 226/288 |
+| Runner | Transfer | 1,163 | 1,145 | 1,728 | −1.04 [−3.70, +1.79] | 604/864 |
+
+Runner changes against Hard were +4, +10, −1 and −8 wins in A0,
+A1, B0, B1 order. On transfer they were +2, +5, −23 and −2.
+Resampling the Corp and Runner families separately widened the
+Runner intervals to [−8.51, +9.55] against Hard and [−5.27, +3.13]
+on transfer. The two grids disagree. Starting checkpoints and rates
+vary across learners. Use E1056 to isolate rate at matched starts.
+
+All 120 development identity pairs occurred in the 51,600 ordinary
+training pairs. No exact development list or title set occurred.
+The nearest list distance was 15. Adjust log2(1 + identity pairing
+count) for the two individual registered lists with additive fixed
+effects. Its SD shrank from 2.051 to .192, leaving only .878% of
+the variance. Refit after each of 4,000 resamples over identity
+pairs. Per residual SD, the estimated Runner change was −1.56 pp
+[−5.18, +1.95] on transfer and −3.83 [−9.06, +1.17] against Hard.
+This observational comparison has little independent variation in
+exposure. It cannot establish that repeating a matchup hurts learning.
+
+No clear evidence of broad progress at the midpoint. Keep the
+endpoint comparison and both independent interventions. No promotion
+or Hard-specific optimization follows from these results.
+
+At the fourteenth verified backup generation, 322 and 326 accepted
+updates gave 279,936 combined games and two recoveries. Recovery
+markers, archive digests, sizes and ETags agreed. The two independent
+training clocks reached 87,995 and 89,179 games/h, or 10,179 and
+10,140 voluntary decisions/s. These rates include verification and
+both PPO passes. Evaluation runs separately.
+
+### E1058. Retire duplicate source overlays and checkpoint copies
+
+Verify 2,403 local overlay files against the original jobs and file
+manifests and hash each matching member inside the retained archives.
+Keep E114, E149 and the E322 preflight inputs.tar.gz bundles. Keep
+the exact E117 package under delta125/from-linux.tar.gz. Link the four
+Horizon weight paths in both E975 maps to their matching members in
+the E149 package before removing the loose copies. Restoring the
+historical overlays now requires extraction from these archives.
+Also keep relations-e143-overlay/base0.pt and retire the identical
+relations-e143b-overlay copy.
+
+Recheck each canonical path, single link, file identity, time, size
+and hash before removal. Verify absence of all 2,404 files and rehash
+all 15 retained files. Removed 287,959,337 logical bytes. The private
+recovery map retired-overlays-e1058.json has SHA-256
+`6d61dbfd78188c50ce95a996229890c4987aabf903711100395b2265b3f05813`.
+The E1053, E1054 and E1058 removals together account for 4,531,062,832
+logical bytes of old material, excluding new temporary builds.
+Physical savings depend on NTFS compression.
+
+### E1059. Compress historical text results in place
+
+The Windows operator holds historical replay logs, reports, game
+schedules and private simulator source copies. Use transparent NTFS
+compression for regular single-link files of at least 64 KiB, no
+larger than 100 MB, dated before Unix time 1797796800. Restrict
+to the private inventory of 298 directories from earlier experiments
+through E840. Exclude current and queued runs, cloud attempt roots,
+model weights, secrets, templates, receipts and already compressed
+files. Do not change folder defaults.
+
+After a one-file pilot, verify the remaining files in batches of at
+most 48. Recheck each original path, file ID, timestamp, length and
+SHA-256 after compression. All 5,289 passed. The files had 3,034,480,110
+uncompressed bytes. Windows reported 1,440,645,120 bytes after
+compression, a reduction of 1,593,834,990 bytes before the new
+inventory. This accounting is separate from the E1058 deletions.
+The private ntfs-e1059.json manifest has SHA-256
+`fb6542b2c1b021d5bc2d653c35b9bdf1eb98252ea3f05077fa83c368b15deb06`.
+
+### E1060. Stress-test the CPU comparison with real clock drift
+
+Before E1056 runs, apply its timing filter to recorded uninterrupted
+dual-GPU clocks with ordinary scheduling. The earlier courses never
+switched CPU masks. Any apparent effect measures variation under this
+filter. Use only recorded elapsed time and games for this exercise.
+
+For each terminal study.json, interleave the four-event groups by
+2 × iteration + lane slot. Use the original monotonic rollout and
+save times. Stand in for a mask change at rollout start with both
+devices ready individually 10 ms after their respective rollout
+starts. Feed the first 80 updates per GPU to placement_results.compare.
+For E991 also check the next five consecutive nonoverlapping windows.
+Retain the actual skew between devices. Do not rebase either clock.
+
+Keep the E1056 primary estimate unchanged. Separately match update
+positions *within* each GPU using the same real-time window shared
+by both devices. Each device must still have at least one matched
+position in each of the four pairs. Report the devices separately.
+There is no joint timing estimate from these different sample sets.
+
+| Course | Strict matches per GPU and layout | Strict relative change | A sensitivity | B sensitivity |
+| --- | ---: | ---: | ---: | ---: |
+| E983 | 8 | −2.48% | 12 at −3.05% | 16 at −1.86% |
+| E991 first window | 1 | unavailable | 5 at −0.57% | 8 at +4.91% |
+| E1010 | 8 | unavailable | 12 at −3.69% | 16 at +0.64% |
+
+E1010 had no common positions in its last pair. All five later E991
+windows lacked matches even within devices. The clocks had drifted
+by over 70 seconds at the first such window. An advantage of a few
+percent in one short run can arise without any change in placement.
+Require replication on a fresh schedule before changing the default.
+If overlap fails, use longer blocks or coordinated switches in a
+future test. Keep the original job and its full training clock intact.
+
+At the fifteenth verified E1027 generation, 347 and 350 accepted
+updates gave 301,104 games with two recoveries. Local digests and
+R2 recovery markers, sizes and ETags matched. The devices reached
+87,946 and 89,009 games/h, or 10,178 and 10,142 voluntary decisions/s.

@@ -179,6 +179,22 @@ improvement and checks for regressions against other opponents.
   Use `cache_encounter.py --suppression` with the E1027 attempt, actor,
   digest and Bun runtime. E1055 reports the paired training clocks
   and CPU layout for the next placement comparison.
+- E1056 repeats the paired rate test at the E991 Scratch parents.
+  Use `placement_plan.py --check --deals`, `placement_rehearsal.py`
+  and `placement_results.py ATTEMPT`. Both rates run under both CPU
+  layouts. Compare only complete intervals during which both GPUs
+  share one layout. Keep every game in the full training clocks.
+- E1057 measures E1027 progress against Hard and independent rivals.
+  Run `cache_strength.py --mid SHA256 --attempt E1027_ATTEMPT` with
+  CPU Python and the pinned Bun runtime. Add `--end SHA256` after
+  endpoint scoring. Count each common control once on each grid.
+- E1058 retires four historical overlays and a duplicate checkpoint.
+  Use the private recovery map in `retired-overlays-e1058.json` to
+  find retained copies, including the four E975 Horizon weight paths.
+- E1059 compresses historical text artifacts in place. Paths, times
+  and digests are unchanged. E1060 tests E1056's timing filter on
+  recorded runs without CPU assignment changes. Report sensitivity
+  per device separately from the strict simultaneous estimate.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

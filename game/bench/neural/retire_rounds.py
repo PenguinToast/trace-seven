@@ -119,6 +119,9 @@ def window_reader(root):
     if root == 'cloud-group-e549':
         import group_results
         return group_results
+    if root == 'cloud-context-e1047':
+        import context_results
+        return context_results
     if root == 'cloud-anchor-e1010':
         import anchor_results
         return anchor_results
@@ -216,7 +219,7 @@ def _retire_window(ssh, attempt, spec, store, groups, commit):
         return retire_inputs._execute(ssh, command, spec.launch, False, commit)
 
 
-def handoff(ssh, attempt, spec, store, devices, guard):
+def handoff(ssh, attempt, spec, store, devices, guard, *, minimum_bytes=0):
     """After exclusive successor claim, reclaim a closed 2×80 window before staging.
 
     Both calls to retire revalidate the locked local and R2 archives. Check
@@ -263,6 +266,8 @@ def handoff(ssh, attempt, spec, store, devices, guard):
                     for s in preview['slots'].values())
             and preview['total_bytes'] == sum(s['bytes'] for s in preview['slots'].values()),
             'Unexpected intermediate weight set')
+    require(type(minimum_bytes) is int and 0 <= minimum_bytes <= preview['total_bytes'],
+            'Insufficient eligible intermediate weights')
     check()
     result = retire(Dispatch(preview), attempt, spec, store, commit=preview['token'])
     require(intent.is_file() and result == dict(preview, committed=True), 'Retirement differs from preview')

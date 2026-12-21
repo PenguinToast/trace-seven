@@ -57,13 +57,13 @@ STRIDE_BASE = '4ca68bbbe1bb5be56591afa01c7e0652ad8e2aeccaa50ba8d3f60fdad9604d95'
 CREDIT_END = 'c084e494cc3b5da4565a67b08cdc9833cee6298fb9279d6509a48248dd460e7e'
 CREDIT_BASE = '90698ce8c4f6bdf80683e4b3f3e27170d05a996d4f20c58b1aa310348e044f70'
 FORK_SOURCES = {
-    # E1047 inherits the lease from E1027. Both arms on each device
-    # start from its E991 lower-rate endpoint (A0, B1).
-    'context': {
-        f'.neural/study/context-{arm}/parent.pt':
+    # E1047 and E1056 share the lower-rate E991 endpoints (A0, B1).
+    # The actor and each pilot's changed sources travel in the sealed delta.
+    **{fork: {
+        f'.neural/study/{fork}-{arm}/parent.pt':
             f'{directory(slot, CREDIT_END)}/.neural/credit-{arm}/lane{slot}/0239.pt'
         for slot, arm in enumerate('ab')
-    },
+    } for fork in ('context', 'placement')},
     # E1010 hands over the lease, but the weights are all from E991.
     'cache': {
         f'.neural/study/cache-{arm}/{name}.pt':
@@ -93,7 +93,7 @@ FORK_SOURCES = {
 }
 FORKS = {'cloud-tempo-e983': 'tempo', 'cloud-forecast-e907': 'forecast', 'cloud-credit-e978': 'credit',
          'cloud-credit-e991': 'credit', 'cloud-anchor-e1010': 'anchor', 'cloud-cache-e1027': 'cache',
-         'cloud-context-e1047': 'context'}
+         'cloud-context-e1047': 'context', 'cloud-placement-e1056': 'placement'}
 ENDPOINT_RUNS = frozenset({'cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900', *FORKS})
 
 
@@ -103,7 +103,7 @@ def _route(relay, stride, fork=None):
     if fork is not None:
         if relay or stride or type(fork) is not str or fork not in FORK_SOURCES:
             raise ValueError('Unknown or ambiguous endpoint fork')
-        if fork in ('cache', 'context'):
+        if fork in ('cache', 'context', 'placement'):
             return CREDIT_END, CREDIT_BASE, FORK_SOURCES[fork]
         return STRIDE_END, STRIDE_BASE, FORK_SOURCES[fork]
     if stride:

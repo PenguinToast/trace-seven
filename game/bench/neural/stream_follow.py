@@ -57,8 +57,11 @@ def wait_for_space(ssh, guard, schedule, *, minimum=12_000_000_000):
 
 
 def _layout(root, key):
-    if root.name in ('cloud-forecast-e907', 'cloud-tempo-e983', 'cloud-credit-e991', 'cloud-anchor-e1010', 'cloud-cache-e1027', 'cloud-context-e1047'):
-        if root.name == 'cloud-context-e1047':
+    if root.name in ('cloud-forecast-e907', 'cloud-tempo-e983', 'cloud-credit-e991', 'cloud-anchor-e1010',
+                     'cloud-cache-e1027', 'cloud-context-e1047', 'cloud-placement-e1056'):
+        if root.name == 'cloud-placement-e1056':
+            import placement_results as reader
+        elif root.name == 'cloud-context-e1047':
             import context_results as reader
         elif root.name == 'cloud-cache-e1027':
             import cache_results as reader
@@ -290,6 +293,8 @@ def retirement_plan(after, then, launch):
     import retire_rounds
     check(after is not None and not then and not (after/'sequence.json').exists(),
           'Window retirement requires one independent predecessor')
+    check(after.parent.name != 'cloud-context-e1047',
+          'E1047 intermediates require the guarded E1056 space check')
     spec = retire_rounds.window_reader(after.parent.name).protocol()
     check(spec.launch == launch and after.resolve(strict=True) == after
           and not (after/'selection.json').is_symlink()
@@ -387,7 +392,8 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
         check(quoted and not then and retire_window is None and after is not None, 'Unexpected E834 chain')
         after_interaction_space.scope(folder, key, after, receipt, instance)
     streamed_roots = ('cloud-stream-e844', 'cloud-frontier-e849', 'cloud-circuit-e851', 'cloud-relay-e859',
-                      'cloud-stride-e900', 'cloud-forecast-e907', 'cloud-tempo-e983', 'cloud-credit-e991', 'cloud-anchor-e1010', 'cloud-cache-e1027', 'cloud-context-e1047')
+                      'cloud-stride-e900', 'cloud-forecast-e907', 'cloud-tempo-e983', 'cloud-credit-e991',
+                      'cloud-anchor-e1010', 'cloud-cache-e1027', 'cloud-context-e1047', 'cloud-placement-e1056')
     streamed = folder.parent.name in streamed_roots
     if streamed or any(p.parent.name in streamed_roots for p, _ in then):
         import stream_space
@@ -533,18 +539,22 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                                               guard, budget, successor=menu_cost_plan)
             if streamed:
                 check(schedule.upload_bytes == upload_limit, 'Unexpected snapshot budget')
-                if root.name == stream_space.CONTEXT and not os.path.lexists(folder/'staging.json'):
-                    def check_context():
+                pilots = {stream_space.CONTEXT: stream_space.context_space,
+                          stream_space.PLACEMENT: stream_space.placement_space}
+                if root.name in pilots and not os.path.lexists(folder/'staging.json'):
+                    def check_pilot():
                         guard()
+                        if root.name == stream_space.PLACEMENT:
+                            stream_space.owner._owner(receipt, token, folder)
                         check(d.v.watching(receipt) and time.time()+420 < d.v.project_deadline(receipt, lease)
                               and ssh.get_transport().get_remote_server_key().fingerprint == host
                               and d.devices(ssh, lease['gpu']) == devices
                               and pin_sequence(order, receipt, instance, write=False) == token['campaign'],
-                              'Changed context lease or staging authorization')
+                              'Changed pilot lease or staging authorization')
                         d.lease.check(vast, receipt, lease)
                         guard()
 
-                    stream_space.context_space(ssh, folder, after, devices, tools, check_context, budget)
+                    pilots[root.name](ssh, folder, after, devices, tools, check_pilot, budget)
                 wait_for_space(ssh, guard, schedule, minimum=stream_space.LIVE_BYTES+upload_limit)
             else:
                 wait_for_space(ssh, guard, schedule)
@@ -623,7 +633,10 @@ def terminal_reporter(target):
     at shutdown could pair it with an earlier in-memory validator.
     """
     root = target.parent.name
-    if root == 'cloud-context-e1047':
+    if root == 'cloud-placement-e1056':
+        from placement_results import report
+        group = 'placement'
+    elif root == 'cloud-context-e1047':
         from context_results import report
         group = 'context'
     elif root == 'cloud-cache-e1027':

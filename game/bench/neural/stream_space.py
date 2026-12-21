@@ -30,7 +30,10 @@ SIGNED = '81482a6ff87218f8048ddadaef415416c17fcad26b8879fb795ce7de73676cb5'
 LIVE_BYTES = 7_000_000_000
 UPLOAD_BYTES = 4_000_000_000
 MINIMUM = LIVE_BYTES + UPLOAD_BYTES
+PLACEMENT = 'cloud-placement-e1056'
 CONTEXT = 'cloud-context-e1047'
+CONTEXT_ATTEMPT = 'attempt-acec59604bd64cd89d10680808c3b4f9'
+CONTEXT_SELECTION = 'de6fc266c587f2f12d8344da6ce4ca742e036617dcfd2b350128c014221528f8'
 CACHE = 'cloud-cache-e1027'
 CACHE_ATTEMPT = 'attempt-fa68ec0aeee54ab2837aef97c11e2dd2'
 CACHE_SELECTION = 'c0644a44cdc27a4fa154df33c475fd5e2af8cc15fe04f630e4015681b85ccef0'
@@ -64,7 +67,7 @@ def upload_limit(root):
     # sooner while old terminal backups and their delta bases stay intact.
     # E851 publishes and retires during training. Preserve the same space
     # for both trainers and bound concurrent frozen copies separately.
-    if root in ('cloud-circuit-e851', RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT):
+    if root in ('cloud-circuit-e851', RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT):
         return 2_000_000_000
     check(root in ('cloud-stream-e844', 'cloud-frontier-e849'), 'Unknown streamed workspace')
     return UPLOAD_BYTES if root == 'cloud-stream-e844' else 3_000_000_000
@@ -105,8 +108,14 @@ def _cache_origins(root, target, handoff):
 
 
 def scope(folder, key, after, receipt, instance, *, verify_archive=True):
-    if folder.parent.name in (RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT):
-        if folder.parent.name == CONTEXT:
+    if folder.parent.name in (RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT):
+        if folder.parent.name == PLACEMENT:
+            import context_plan as source
+            import context_results as reader
+            import placement_plan as target
+            prior, selection = source.TARGET/CONTEXT_ATTEMPT, CONTEXT_SELECTION
+            report, reason = 'context.verified.json', 'Expected sealed E1056 after E1047'
+        elif folder.parent.name == CONTEXT:
             import cache_plan as source
             import cache_results as reader
             import context_plan as target
@@ -161,7 +170,8 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
         signed = None
         check(all(re.fullmatch('[0-9a-f]{64}', pin or '') for pin in (target.PLAN, target.LAUNCH))
               and target.TARGET.name == folder.parent.name
-              and not any(os.path.lexists(after/f'retire-window.{stage}.json') for stage in ('intent', 'done')),
+              and (folder.parent.name == PLACEMENT or not any(
+                  os.path.lexists(after/f'retire-window.{stage}.json') for stage in ('intent', 'done'))),
               reason)
     elif folder.parent.name == 'cloud-circuit-e851':
         import circuit_plan
@@ -191,6 +201,8 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
           and (after/report).resolve(strict=True) == after/report
           and not any(os.path.lexists(p/'sequence.json') for p in (after, folder)),
           'Wrong stream handoff')
+    if folder.parent.name == PLACEMENT:
+        _context_retired(folder, after)
     if signed is None and verify_archive:
         # Recompute the complete predecessor report from the two committed
         # archives. This also works for a successor staged before they close.
@@ -198,7 +210,19 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
         result = reader.report(after)
         check(owner._read(after/report) == json.loads(json.dumps(result, allow_nan=False)),
               'Changed streaming predecessor result')
-        if folder.parent.name == CACHE:
+        if folder.parent.name == PLACEMENT:
+            # The same optimizer must start both pilots. E1047's final policy
+            # and the higher-rate E991 sibling are never staging parents.
+            _, course, _ = target._sealed(folder.parent)
+            origins = source.parents.decode((after.parent/'origins.json').read_bytes(), source.adapter.PARENTS)
+            expected = {}
+            for slot, (name, row) in enumerate(zip(target.SEEDS, result['devices'], strict=True)):
+                job = 'context-'+name[-1]
+                expected[name] = origins[job]
+                check((row['slot'], row['job']) == (slot, job) and row['detail']['parent'] == expected[name],
+                      'Changed E1047 starting optimizer')
+            check(course.parents == expected, 'Changed E991 placement trial origins')
+        elif folder.parent.name == CACHE:
             _cache_origins(folder.parent, target, result)
         elif folder.parent.name in (ANCHOR, CONTEXT):
             # Both pilots restart the lower-rate optimizers at the start of
@@ -295,7 +319,7 @@ def inventory(previews, source=late_plan):
 
 
 def context_space(ssh, folder, after, devices, tools, guard, budget):
-    """Only after scope() proves E1027 terminal and E1047 owns the same lease.
+    """Only after scope() proves E1047 or E1056 owns the same lease.
 
     The older E1010 intermediates are outside the successor's input chain.
     Its initial, measured and midpoint weights stay on the worker.
@@ -305,7 +329,9 @@ def context_space(ssh, folder, after, devices, tools, guard, budget):
     import closed_generations as closed
     guard()
     previous = anchor_plan.TARGET.absolute()/ANCHOR_ATTEMPT
-    check(folder.parent.name == CONTEXT and after == previous.parent.parent/CACHE/CACHE_ATTEMPT
+    expected = {CONTEXT: previous.parent.parent/CACHE/CACHE_ATTEMPT,
+                PLACEMENT: previous.parent.parent/CONTEXT/CONTEXT_ATTEMPT}
+    check(folder.parent.name in expected and after == expected[folder.parent.name]
           and not any(os.path.lexists(folder/name) for name in ('staging.json', 'deployed.json')),
           'Unexpected context staging state')
     intent = previous/'retire-window.intent.json'
@@ -316,7 +342,7 @@ def context_space(ssh, folder, after, devices, tools, guard, budget):
         check(preview['launch'] == anchor_plan.LAUNCH and preview['committed'] is False
               and result == dict(preview, committed=True), 'Inspect interrupted E1010 retirement')
         return
-    if int(d.execute(ssh, 'df -B1 --output=avail /tmp | tail -1')) >= LIVE_BYTES+upload_limit(CONTEXT):
+    if int(d.execute(ssh, 'df -B1 --output=avail /tmp | tail -1')) >= LIVE_BYTES+upload_limit(folder.parent.name):
         return
 
     def check_owner():
@@ -340,12 +366,80 @@ def context_space(ssh, folder, after, devices, tools, guard, budget):
     print('Retired verified E1010 intermediates', size, flush=True)
 
 
+def _context_proof(folder, after):
+    """A resumed E1056 attempt must own the completed retirement, including both receipts."""
+    import context_plan
+    import closed_generations as closed
+    intent, done = (after/f'retire-window.{s}.json' for s in ('intent', 'done'))
+    preview = owner._read(intent)
+    check(preview['launch'] == context_plan.LAUNCH and preview['seed'] is False and preview['committed'] is False
+          and owner._read(done) == dict(preview, committed=True), 'Inspect interrupted E1047 retirement')
+    paths = [folder/'selection.json', folder/'claimed.json', after/'selection.json', after/'claimed.json',
+             after/'deployed.json', after/'context.verified.json', after/'outbox/uploads.json', intent, done]
+    return {str(p): d.digest(closed._regular(p)) for p in paths}
+
+
+def _context_retired(folder, after):
+    marker = folder/'retired-context.json'
+    if not any(os.path.lexists(p) for p in (marker, after/'retire-window.intent.json', after/'retire-window.done.json')):
+        return False
+    check(owner._read(marker) == _context_proof(folder, after), 'Changed E1047 retirement receipts')
+    return True
+
+
+def placement_space(ssh, folder, after, devices, tools, guard, budget):
+    """Reclaim E1010 first. Only E1047's unscored intermediates are additional candidates.
+
+    E1027 already retired online. Keep its endpoints and the E991 staging
+    bases intact. The caller measures actual free space again before staging.
+    """
+    import context_plan
+    import closed_generations as closed
+    guard()
+    check(folder.parent.name == PLACEMENT and after == context_plan.TARGET.absolute()/CONTEXT_ATTEMPT
+          and not any(os.path.lexists(folder/name) for name in ('staging.json', 'deployed.json')),
+          'Unexpected placement staging state')
+    if _context_retired(folder, after):
+        return
+    context_space(ssh, folder, after, devices, tools, guard, budget)
+    guard()
+    free = int(d.execute(ssh, 'df -B1 --output=avail /tmp | tail -1'))
+    needed = LIVE_BYTES + upload_limit(PLACEMENT) - free
+    if needed <= 0:
+        return
+    paths = [after/'context.verified.json', after/'outbox/uploads.json',
+             *(after/(job+'.tar.gz') for job in context_plan.SEEDS)]
+    stamps = {p: retire_tapes._stamp(closed._regular(p)) for p in paths}
+
+    def check_owner():
+        guard()
+        check(d.digest(closed._regular(after/'selection.json')) == CONTEXT_SELECTION
+              and d.digest(closed._regular(after/'claimed.json')) == d.digest(closed._regular(folder/'claimed.json'))
+              == shared_failed.PINS['claimed.json']
+              and owner._read(after/'deployed.json') == dict(key=context_plan.LAUNCH, devices=devices, attempt=after.name)
+              and all(retire_tapes._stamp(p) == stamp for p, stamp in stamps.items())
+              and not any(os.path.lexists(folder/name) for name in ('staging.json', 'deployed.json', 'retired-context.json')),
+              'Changed E1047 to E1056 handoff')
+        guard()
+
+    check_owner()
+    budget.reserve(524288)
+    secret, = d.credentials(tools, ['r2-checkpoints'])
+    store = d.archives(CONTEXT, secret)['scratch']
+    check(store.bucket == closed.BUCKET, 'Unexpected checkpoint storage')
+    spec = retire_rounds.window_reader(CONTEXT).protocol()
+    size = retire_rounds.handoff(ssh, after, spec, store, devices, check_owner, minimum_bytes=needed)
+    check_owner()
+    _save(folder/'retired-context.json', _context_proof(folder, after))
+    print('Retired verified E1047 intermediates', size, flush=True)
+
+
 def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget):
     guard()
     source, report = scope(folder, key, after, receipt, lease['id'])
-    if folder.parent.name in (TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT):
-        # No retirement authority for the preceding pilot. The caller requires
-        # measured free space for both learners and uploads before staging.
+    if folder.parent.name in (TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT):
+        # No unconditional cleanup. Only the guarded low-space paths may act
+        # before the caller measures space for both learners and uploads.
         guard()
         return
     complete = folder/'retired-predecessor.json'
