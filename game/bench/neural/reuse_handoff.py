@@ -197,25 +197,8 @@ def once(ssh, devices, budget, guard):
     guard()
     with started.open('x') as f:
         json.dump(plan, f)
-    until = None
-    try:
-        with d.v.command_deadline(ssh), ssh.get_transport().open_session(timeout=10) as ch:
-            ch.set_combine_stderr(True)
-            ch.settimeout(80)
-            ch.exec_command(cmd)
-            # No CUDA work can start before the complete payload arrives.
-            until = time.monotonic()+250
-            ch.sendall(data)
-            ch.shutdown_write()
-            out = ch.makefile('rb').read(131073)
-            require(len(out) <= 131072 and ch.recv_exit_status() == 0, 'Incomplete GPU transport')
-    except Exception:
-        # If the link fails with an uncertain launch, do not stage on top
-        # of a live process. GNU timeout kills the group by 239 s.
-        while until is not None and time.monotonic() < until:
-            guard()
-            time.sleep(max(0, min(5, until-time.monotonic())))
-        raise
+    from actor_handoff import measure
+    out = measure(ssh, cmd, data, guard, settle=250, timeout=80, limit=131072)
     result = json.loads(out.splitlines()[-1])
     with target.open('x') as f:
         json.dump(dict(plan=plan, results=result), f, sort_keys=True, allow_nan=False)

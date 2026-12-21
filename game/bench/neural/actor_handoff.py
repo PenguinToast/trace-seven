@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import shlex
 import tarfile
+import time
 import zipfile
 
 from dual_report import require
@@ -138,6 +139,30 @@ def summary(data):
     return result
 
 
+def measure(ssh, cmd, payload, guard, *, settle, timeout, limit):
+    """A lost SSH channel is not evidence that the bounded GPU work stopped."""
+    until = None
+    try:
+        with d.v.command_deadline(ssh), ssh.get_transport().open_session(timeout=10) as ch:
+            ch.set_combine_stderr(True)
+            ch.settimeout(timeout)
+            ch.exec_command(cmd)
+            # Both workers require an exact payload hash before starting CUDA.
+            until = time.monotonic()+settle
+            ch.sendall(payload)
+            ch.shutdown_write()
+            out = ch.makefile('rb').read(limit+1)
+            require(len(out) <= limit and ch.recv_exit_status() == 0, 'Incomplete replay transport')
+            return out
+    except Exception:
+        # Settle through GNU timeout's hard kill plus transport margin. The
+        # lease and exclusive claim are still checked throughout this wait.
+        while until is not None and time.monotonic() < until:
+            guard()
+            time.sleep(max(0, min(5, until-time.monotonic())))
+        raise
+
+
 def once(ssh, devices, budget, guard):
     target = DIRECTORY/'gpu.json'
     if os.path.lexists(target) or os.path.lexists(DIRECTORY/'started.json'):
@@ -149,14 +174,7 @@ def once(ssh, devices, budget, guard):
     guard()
     with (DIRECTORY/'started.json').open('x') as f:
         json.dump(dict(package=PIN), f)
-    with d.v.command_deadline(ssh), ssh.get_transport().open_session(timeout=10) as ch:
-        ch.set_combine_stderr(True)
-        ch.settimeout(110)
-        ch.exec_command(cmd)
-        ch.sendall(payload)
-        ch.shutdown_write()
-        out = ch.makefile('rb').read(65537)
-        require(len(out) <= 65536 and ch.recv_exit_status() == 0, 'Incomplete replay transport')
+    out = measure(ssh, cmd, payload, guard, settle=110, timeout=110, limit=65536)
     data = json.loads(out)
     stats = summary(data)
     with target.open('x') as f:

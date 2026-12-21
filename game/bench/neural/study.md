@@ -42685,3 +42685,250 @@ vacated ice, the physical instance, encounter and visibility. Accepting
 the rez ends the run normally. The new regression failed before the
 fix. All 1,275 default and 1,278 listener-audit tests, formatting and
 both E1136 tapes passed. Existing deployments stay frozen.
+
+### E1138. Replicate lower sampling temperature on four Sweep policies
+
+Run `cooling_trial.py --play` with the sealed midpoint snapshots and
+`cooling_results.py` on the CPU operator. Only the candidate changes
+from .6 to .3. Use independent FP32 inference, both seats, ordinary
+development rules and the E859 frozen rival. Grid A assigns lanes
+0 and 1 to 3e−6 and 6e−6, grid B reverses them. Use each sibling's
+original weights, full registrations and 144 paired openings.
+These are different starting lineages. Control games, including Past,
+are isolated from both candidate policies.
+
+The 4,608 new challenger outcomes pair with 4,608 archived outcomes.
+All 4,032 control appearances match the 2,016 unique references.
+No caps. Average the sibling differences per opening before the
+paired interval, grouping the three transfer rivals together.
+Intervals condition on these four learners and the two development
+grids. No correction for multiple comparisons. Each rival has 576
+games per seat at each temperature. The Hard reference has 288.
+
+| Seat and rival | .6 wins | .3 wins | Gained / lost | Hard reference | Difference in points (95%) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Runner Medium | 327 | 333 | 88 / 82 | 175 | +1.04 [−3.19, 5.27] |
+| Runner Guarded | 410 | 403 | 61 / 68 | 216 | −1.22 [−5.02, 2.58] |
+| Runner Past | 435 | 457 | 75 / 53 | 226 | +3.82 [0.04, 7.60] |
+| Runner transfer | 1,172 | 1,193 | 224 / 203 | 617 | +1.22 [−1.00, 3.43] |
+| Runner Hard | 235 | 268 | 109 / 76 | 115 | +5.73 [1.27, 10.19] |
+| Corp Medium | 412 | 417 | 82 / 77 | 221 | +0.87 [−3.40, 5.14] |
+| Corp Guarded | 504 | 507 | 41 / 38 | 253 | +0.52 [−2.39, 3.43] |
+| Corp Past | 470 | 450 | 48 / 68 | 227 | −3.47 [−7.25, 0.31] |
+| Corp transfer | 1,386 | 1,374 | 171 / 183 | 701 | −0.69 [−2.89, 1.50] |
+| Corp Hard | 302 | 298 | 90 / 94 | 173 | −0.69 [−5.64, 4.25] |
+
+The primary Runner transfer criterion failed. The lower bound was
+negative, A lost four wins and B gained 25. The lower and higher
+rate groups gained 38 and lost 17 respectively. Two rivals improved
+but Medium and Guarded together lost one win. The secondary Hard
+result improved by 7, 4, 13 and 9 wins across the four learners.
+Dropping one own deck family gives gains of 4.55–7.01 points and
+one opposing family gives 4.55–6.63. Keep .6 and confirmation sealed.
+
+- Plan SHA-256 `4b10ae80936caddd493df4f2a31238cbc23a4fa28a1d452b78190d74826b97be`
+- Paired SHA-256 `416719fa429bfc94138523c1c34a1576b899596fbbec9f2e529b12e2ed3e660f`
+
+### E1139. Do not stage training over an interrupted benchmark
+
+The E1117 actor trial could lose its SSH channel after starting
+the bounded GPU process. An immediate reconnect checked device
+identity but could proceed to staging while the process still ran.
+Use the same supervisor for E1117 and E1131. On an uncertain launch
+wait until 110 and 250 seconds from the command respectively,
+covering each remote timeout and hard kill. Check the lease and
+claim at most five seconds apart. A failure before the worker could
+receive its bytes incurs no extra wait. Keep the original deadline,
+traffic reservations, exclusive markers and no-repeat rule.
+Simulated failures before transfer, during upload and after readback
+passed. The success case adds no wait. Both measured packages
+retain their original byte counts and SHA-256s.
+
+### E1140. Can the final attention read skip empty actions during PPO?
+
+E126 packed layers after attention. Here group the queries before
+the readout's normalization and projection. Every choice still
+attends to the same eight latent tokens for its own observation.
+Do this only after the GRU. The legal menu, order of observations,
+move columns, logits mask, selected effects and policy layer retain
+their original layout. Keep singleton steps and the repeated filler
+at the ends of short histories.
+
+Reconstruct all four E1131 updates from their original choices.
+Check the TS evidence for every game, the full ordered rollout
+hash, staged table sizes, two observed minibatch shape histograms,
+live move counts and final random state. Placeholder behavior drives
+the shape builder only. Reproduce the width arrays from scratch
+with `band_cost.py --replay` on the CPU operator. Without the flag
+read the saved private arrays. Both routes returned the same counts.
+The 1,728 games have 704,669 voluntary decisions.
+
+In `menu_bands.py`, sort queries by menu length within each 1,024-row
+minibatch. Fit three rectangular groups on Sweep A separately per
+capture. Enumerate pairs of cut widths, take the minimum cumulative
+row count per cut across A, round down to 32 and reserve another 32
+rows of slack. Minimize total slots. Use the result unchanged on B.
+If any group would truncate a menu, use the ordinary dense batch.
+Project K/V in original order. Reorder the results alongside the
+queries, attend in three groups, then gather the output projection
+and feedforward work into one flat batch. Restore by unique indices.
+
+| Capture (pieces, options, links, actions) | Three groups (rows × width) | A / B calls |
+| --- | --- | ---: |
+| 144, 48, 160, 16 | 608 × 4, 256 × 11, 160 × 16 | 131 / 169 |
+| 192, 64, 320, 16 | 480 × 3, 320 × 10, 224 × 16 | 395 / 409 |
+| 208, 96, 320, 24 | 480 × 4, 320 × 17, 224 × 24 | 136 / 169 |
+
+All 1,409 eligible minibatches fit. Another 195 eager batches retain
+their original costs. A omitted 5,956,896 of 16,301,664 readout slots
+and B omitted 6,787,744 of 17,521,952. Count 10W² + 2TW forward
+multiply-accumulates per omitted query for W=192, T=8. This removes
+11.90% and 12.68% of the E1126 grouped forward estimate. The estimate
+excludes indexing, synchronization, normalization, backward, optimizer
+and the cost of two extra attention calls. No measured GPU gain yet.
+
+`band_gradients.py` separately replays the first 12 games of each
+first update using the original parents and fresh CPU FP32 behavior.
+Check the first 64 eligible blocks per shape. These six batches can
+overlap. All legal slots, values and recurrent outputs matched.
+The largest differences in legal logits and effect forecasts were
+3.82e−6 and 9.54e−7. Across 100 trained tensors, maximum absolute
+gradient drift was 4.66e−9 and maximum relative L2 drift 3.23e−7.
+No optimizer step in this check.
+
+- A widths SHA-256 `b018f730d0ffc3812511ae26127fef70b90a8ff48d70115c0da9470496dbaa06`
+- B widths SHA-256 `7d4910691356230f838cad796f4b770f83af8481ee64721e9c0790c9d44bcc36`
+- Gradient report SHA-256 `d47e7e260ed36dbe42a9942b13232c64a766e43711435c1b612a18a426b42b66`
+
+### E1141. Refresh query groups at every shuffled learner batch
+
+Use `band_epoch.py` on the CPU operator. Create the original resident
+tables for each learner and read the exact width at every scheduled
+row, including padded tail copies. Prepare the packed maps once per
+shuffle. Use int16 while transferring, then widen for indexing.
+Refresh each graph's fixed address vector alongside its current
+history IDs. Never take a cached path for an overflowing group.
+Check a deliberate overflow between two same-key batches with
+permuted rows, both capacity boundaries, and full derivatives with
+respect to moves, latents and parameters.
+
+Replay the same 24 games and 8,421 voluntary choices as E1140's
+gradient rehearsal. The two copies start with identical weights and
+AdamW moments. Use genuine CPU FP32 behavior under recorded choices
+and the ordinary objective, clipping, optimizer and two passes.
+An eager stand-in exercises changing indices without CUDA capture.
+A processed three grouped and two ordinary batches per pass, B four
+and two. Transfer sizes were 54,656 and 73,152 bytes per shuffle.
+No rehearsal update overflowed. Both shuffles, live counts and
+reported metrics matched between methods on every pass.
+
+| Two passes | A | B |
+| --- | ---: | ---: |
+| Relative L2 difference in parameter step | 2.09e−5 | 3.29e−5 |
+| Cosine of parameter steps | .99999999978 | .99999999946 |
+| Maximum absolute parameter difference | 1.19e−7 | 2.38e−7 |
+
+Repeat with `--sealed` to use E1131's worker sources in a temporary
+directory. The two reports matched byte for byte. No weights saved.
+This optimization changes reduction order. Require a separate
+concurrent BF16 graph test before any training experiment. Price
+the width readback, map upload, projection and attention work,
+memory peaks and both backward passes in that comparison. Do not
+change the E1117 or E1131 benchmarks or the queued Age learner.
+
+- CPU report SHA-256 `f50d171de392060fdb58a669dab14a794196fce9cf6e39692cc5a086897a53bc`
+
+### E1142. Verify the run-end fix on two builds
+
+Build the 135 source files at 98934e54c with Rust 1.97.0. Use
+`linux_actor.py e1142 --commit 98934e54c31f4fca127175adc536da4ad67f8064 --check --expected PIN`
+for the static musl build. Both platforms completed the E1136
+disputed and accepted games with the same 1,543 and 1,320 steps and
+254 and 225 samples. Both also reproduced the later E1144 failures.
+These builds predate the two fixes below. Keep live studies pinned.
+
+- Windows SHA-256 `512332ebca2ec42615b303a729cfd9e483b2a7f790f1e5938b0f7e3d8a3c3fbf`
+- Linux SHA-256 `21240cde069f78e409f7c9ca8da9c959823f83bbefd41cc78c185fef645761c9`
+- Receipt SHA-256 `e86744f597a6e5b7ac3e9cd6c2e85638bed2f555919ed25554cdeded04c0dcef`
+
+### E1143. Prepare the next four independent chance streams
+
+Use `test_sustain_registration.py --audit` on the operator. Check
+the four 99,620,405-byte workloads against the frozen Bun expander.
+Use rotations [2512,2752) after Age, seeds 1637 and 1657 for A,
+1663 and 1667 for B. Match all 103,200 ordinary pairs, including
+38,640 Standard and 64,560 Open. There are 17,908 deck records and
+16,689 distinct physical lists including identities. Each round
+covers 611 cards in ordinary play, all 613 including Catalyst and
+Syndicate in the two repeated supplemental positions.
+
+No physical pair repeats across the 767,347 early keys, the
+292,400 more recent keys through Age or the 17,200 actual E1047
+Runner exchanges, 11,898 of which add keys. This check establishes
+new pairings. It does not require new card compositions. No training
+launched by the audit.
+
+### E1144. Capture swap timing and expire clicks at the turn boundary
+
+For Sweep A lane 1 update 187 deal 355, Arruaceiras Crew had already
+trashed the encountered ice. Project Yagi-Uda swapped a root while
+encounter priority was still open. A nested install projected the
+priority phase at steps 413 and 520 in the two histories. TS showed
+movement. Carry the existing WindowTiming through the install chain,
+captured before either copy moves. Priority still resumes in the
+original window. Swapping the encountered ice itself still shows
+the encounter until the jack-out choice.
+
+For Sweep B lane 0 update 203 deal 38, Wage Workers refunded a click
+after Big Deal. Preserve it through both end-window passes. Clear
+the active seat's remaining clicks before the first turn-end listener
+as in Match.turnEndResolution. This also covers turns where a listener
+interrupts the boundary.
+
+Both new regression tests failed first. With the changes, run
+`repair-e1144/replay.py LINKED_GAME BUN SIMULATOR SIMULATOR_SHA256`
+from the private operator files. Check both TS implementations and
+the full Rust menus, states, observations and sampled tensors. A
+matched 634 and 541 steps, B matched 1,081 and 1,114. All 727
+samples passed. The 6,825-byte case file has SHA-256
+`49a275b981468b390a0fba7bc9dff4094b4c8fe2899dc9f053b6a05d25d1ce01`.
+The locked offline Rust suites passed 1,277 default and 1,280
+listener-audit tests. Leave the accepted games and trained weights
+unchanged.
+
+### E1145. Which midpoint policies benefited from cooling?
+
+After E1138, use `cooling_results.py --interaction`. Subtract the
+higher-rate change from the lower-rate change within each opening
+before pooling 288 openings. The lower-rate advantage on Runner
+transfer was 20 wins on A and 35 on B, +6.37 points [1.66, 11.07].
+Medium and Guarded together contributed +8.85 [3.05, 14.66]. Past
+gave +1.39 [−6.46, 9.23], Hard +2.43 [−7.10, 11.96]. Corp transfer
+was −0.69 [−5.02, 3.63]. This exploratory split compares different
+ancestries and has no multiple-testing correction. Replicate on fresh
+openings and later weights before selecting any sampling rule.
+The primary decision stands.
+
+- Interaction SHA-256 `de6db1bad9258578a9bb5788b036616c87b8644b0dab610b633e83f5d0cf032d`
+
+### E1146. Retain the findings of closed Tempo and reproducibility tests
+
+Reconstruct the complete 69,120-game Tempo report before retiring
+the last two local E983 output archives. Under both publication
+locks verify 12 journal entries and both terminal pins against the
+signed plan, retained report and the E1081 deletion receipt. Keep
+Tempo inputs, study findings, paired results and journals. The
+E1111 and E1122 gradient probes and arbitrary Tempo game replay now
+require regenerated outputs. Age uses an already sealed scalar.
+
+Compare all 419 members of each early reproducibility weight file
+and all four corresponding PPO records. Keep the logs. Five closed
+pilot copies of the same Past rival also matched the retained
+`choice-e570/past.pt` byte for byte. Restore those copies from this
+file if running the old pilots. Verify all nine paths, regular files,
+single links, identities, times, sizes and content before removal.
+Recheck all absences and ten protected files, including both current
+and queued input packages. Retired 453,420,046 bytes.
+
+- Plan SHA-256 `406e0944fe6eb855117f4353485ba39d7481514fbba2b713affed7becf82ecdb`
+- Receipt SHA-256 `ed7eabfd92a0fca8d9a3afbf36e60fd9f1d317c49ceaf62d63846f0284659de0`

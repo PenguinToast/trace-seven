@@ -354,6 +354,22 @@ improvement and checks for regressions against other opponents.
 - E1136 fixes the two current-ice observations after a redirect.
   Both histories of the first Sweep dispute now replay exactly.
   Live training keeps using the independent verifier and recovery.
+- E1137, E1142 and E1144 cover run-end hosted ice, timing during
+  nested swap reactions and turn-end clicks. The existing simulator
+  stays pinned for both Sweep and Age.
+- E1138 compares the same four Sweep midpoint policies at .6 and .3.
+  Runner improved against Hard, but missed the transfer criterion.
+  Keep .6. Use `cooling_results.py` for the primary comparison and
+  `--interaction` for the exploratory E1145 rate split.
+- E1139 waits out a potentially live GPU probe if SSH disconnects
+  during the handoff. E1140 and E1141 group legal action queries
+  during PPO. Use `band_cost.py --replay`, `band_gradients.py` and
+  `band_epoch.py --sealed`. CPU agreement still needs CUDA timing.
+- E1143 checks the next 103,200 distinct ordinary pairs and the two
+  repeated supplemental positions with `test_sustain_registration.py
+  --audit` on the operator.
+- E1146 retired 453 MB of Tempo outputs, early reproducibility weights
+  and redundant Past copies. Keep the results and the E1115 package.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
