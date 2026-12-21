@@ -219,11 +219,9 @@ pub(crate) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &
     let receipt = ob::prepare_trash(g, site, ob::After::Ice(after))?;
     g.run.as_ref().ok_or("Missing run for sacrifice")?;
     if site.1 {
-        let vacate = matches!(after, AfterTrash::EndRun { .. })
-            && receipt.timing.resume == Phase::ApproachIce
-            && location(g) == Some(site);
-        if vacate {
-            // An already passed replacement must not inherit this approach.
+        // Even a nested rez can pay by trashing the approached ice.
+        // An outer copy sliding into its slot must not inherit the approach.
+        if receipt.timing.resume == Phase::ApproachIce && location(g) == Some(site) {
             g.run.as_mut().unwrap().vacated = true;
         }
         let rime = g

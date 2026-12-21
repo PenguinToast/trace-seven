@@ -38707,3 +38707,30 @@ and verifies both preservation and same-step recovery. A local real
 botocore StreamingBody with three of four bytes exercised the actual
 retry policy and succeeded on the second dispatch. The archive, outbox,
 lease and stream test run passed 131 tests.
+
+### E1033. Resume an approach by physical ice after a nested sacrifice
+
+E991 A, lane 1, update 146, deal 253. Ready marker
+`af22e4a6ba717d6cb7045f113df1c3b582f22c761748af1095ec408e8e8acb56`.
+Use the original disputed tape. Both independent TS modes reject it
+at rule step 268. The first divergence in run state and the visible
+view is earlier, just after step 259. Ob installed another Stavka
+outside the one being approached. When the second copy trashed
+the first as a rez cost, the replacement slid into the same position.
+The existing priority window survives but the view should already
+project movement. The replacement cannot inherit the approach.
+
+Use the saved ApproachIce timing and exact pre-removal location
+for all sacrifice continuations. Retain the ordinary approach when
+an inner ice is trashed. The regression first failed on the nested
+case. With the fix the actor matches all 268 legal steps, 269 states
+and 246 chance samples. Prefix digest
+`34950f2dc32ada93060c11def0b1924eceb37c7a2f3f2d967f8996c17a8b897e`.
+Branch at step 259 to Afshar on HQ, Kessleroid on R&D, the original
+Stavka on R&D or decline. Choose the first legal action thereafter.
+Both reference modes and Rust agree on all 278 steps, 279 states
+and 246 chance samples on each branch. These probes do not replace
+the accepted training game. Leave the signed experiment actors intact.
+
+Rust passed 1,254 default and 1,257 listener-audit tests, formatting
+and both all-target Clippy checks with warnings denied.

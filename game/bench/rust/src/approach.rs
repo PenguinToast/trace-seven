@@ -2388,28 +2388,59 @@ mod tests {
         }
     }
 
-    #[test]
-    fn ob_install_over_the_approached_ice_skips_the_new_copy() {
+    fn ob_pick(g: &mut Game, test: impl Fn(&Action) -> bool) {
+        g.apply(menu(g).into_iter().find(test).unwrap()).unwrap();
+    }
+
+    fn ob_during_stavka_rez(payment: &str, replacement: &str) -> Game {
         let mut g = approach(false);
         g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
         g.servers.installed_count = 10;
         g.servers.sites[1].ice[0].instance = 2;
         g.servers.sites[1].ice[1].id = id("stavka").unwrap();
-        g.servers.sites[2].ice[0].id = id("palisade").unwrap();
+        g.servers.sites[2].ice[0].id = id(payment).unwrap();
         g.servers.sites[2].ice[0].instance = 3;
         g.servers.sites[2].ice[0].rezzed = true;
-        g.deal.corp.deck = vec![id("whitespace").unwrap()];
-        let pick = |g: &mut Game, test: fn(&Action) -> bool| {
-            g.apply(menu(g).into_iter().find(test).unwrap()).unwrap();
-        };
+        g.deal.corp.deck = vec![id(replacement).unwrap()];
         pass(&mut g);
-        pick(&mut g, |a| a.kind == "rez" && a.id == id("stavka").ok());
-        pick(&mut g, |a| a.site == Some(("archives", true, 0)));
-        pick(&mut g, |a| a.answer == Some(true));
-        pick(&mut g, |a| a.id == id("whitespace").ok());
-        pick(&mut g, |a| a.server == Some("rd"));
-        pick(&mut g, |a| a.site == Some(("rd", true, 1)));
-        pick(&mut g, |a| a.mode == Some("decline"));
+        ob_pick(&mut g, |a| a.kind == "rez" && a.id == id("stavka").ok());
+        ob_pick(&mut g, |a| a.site == Some(("archives", true, 0)));
+        ob_pick(&mut g, |a| a.answer == Some(true));
+        ob_pick(&mut g, |a| a.id == id(replacement).ok());
+        ob_pick(&mut g, |a| a.server == Some("rd"));
+        g
+    }
+
+    #[test]
+    fn ob_rez_sacrifice_displaces_only_the_approached_copy() {
+        let mut g = ob_during_stavka_rez("envelopment", "stavka");
+        ob_pick(&mut g, |a| a.mode == Some("decline"));
+        let mut kept = g.clone();
+        ob_pick(&mut kept, |a| a.site == Some(("rd", true, 0)));
+        assert!(!vacant(&kept));
+        assert_eq!(kept.run.as_ref().unwrap().position, 1);
+        assert_eq!(kept.servers.sites[1].ice[0].instance, 1);
+
+        // The second Stavka now trashes the first and slides into its slot.
+        ob_pick(&mut g, |a| a.site == Some(("rd", true, 1)));
+        assert_eq!(g.servers.sites[1].ice[1].instance, 11);
+        assert_eq!((g.phase, g.side), (Phase::ApproachIce, Side::Corp));
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "movement"
+        );
+        pass(&mut g);
+        pass(&mut g);
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.run.as_ref().unwrap().position, 2);
+        assert!(g.run.as_ref().unwrap().encounter.is_none());
+    }
+
+    #[test]
+    fn ob_install_over_the_approached_ice_skips_the_new_copy() {
+        let mut g = ob_during_stavka_rez("palisade", "whitespace");
+        ob_pick(&mut g, |a| a.site == Some(("rd", true, 1)));
+        ob_pick(&mut g, |a| a.mode == Some("decline"));
         assert!(g.servers.sites[1].ice[1].rezzed);
         assert_eq!(g.phase, Phase::ApproachIce);
         assert_eq!(
