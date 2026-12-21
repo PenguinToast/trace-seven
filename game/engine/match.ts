@@ -1,3 +1,4 @@
+import type { InstallLocation } from './installLocation.ts'
 import { ruleIndex } from './ruleIndex.ts'
 import { currentCardPool, lastUnversionedPool, soloCardFormat } from './cardPool.ts'
 import { firstBreakerIncrease } from './breakRequirements.ts'
@@ -77,7 +78,7 @@ import {
 import { earlyQuestion, observes, reactionAnswers, reactionView, suspendedOrder, resolveReactions, staticCondition, type ReactionWindow, type Resolving } from './reactions.ts'
 import { install, installAndRez, planProgramInstall, swapCorpCard } from './install.ts'
 import {
-  InvalidInstall, type InstallState, canInstall, destinations, installDestination,
+  InvalidInstall, type InstallState, canInstall, destinations, installServers, installDestination,
   planServerInstall, quoteInstall, validateProgramReview,
 } from './installPlan.ts'
 import { enforceMemory, memoryPenalty, programMemory } from './memory.ts'
@@ -2102,11 +2103,14 @@ export class Match implements Game {
     this.changeBadPublicity(n)
     if (n > 0) return yield* this.emit('badPub')
   }
+  installServers(p: Piece) {
+    return installServers(this, p)
+  }
   destinations(p: Piece) {
     return destinations(this, p)
   }
   installDestination(
-    p: Piece, question: Message, sites: { id: string; label: string }[], discount = 0, split = false,
+    p: Piece, question: Message, sites: InstallLocation[], discount = 0, split = false,
   ): Offer<string> {
     return installDestination(this, p, question, sites, discount, split)
   }

@@ -18,7 +18,7 @@ test('Earth Station changes which server is taxed until the Runner succeeds on H
   assert.equal(g.corp.clicks, 3)
   assert.equal(options(g, id).length, 0)
   assert.equal(g.project('corp').corp.identityAbility, undefined)
-  assert.ok(!g.destinations(add(g, 'palisade')).some(s => s.id === 'new'))
+  assert.ok(!g.installServers(add(g, 'palisade')).some(s => s.id === 'new'))
   g.active = 'runner'
   play(g.makeRun(site), d => d.phase === 'access' ? label(d, /Leave/) : next(d))
   assert.equal(g.runner.credits, 23)

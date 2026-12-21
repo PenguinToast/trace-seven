@@ -33,7 +33,7 @@ const construction = ask(
       C,
       msg('New remote'),
       g.corp.hand.filter(t => ['asset', 'upgrade', 'agenda'].includes(t.card.type) &&
-        (g.cardPoolVersion < 7 || g.canInstall(t) && g.destinations(t).some(s => s.id === 'new'))),
+        (g.cardPoolVersion < 7 || g.canInstall(t) && g.installServers(t).some(s => s.id === 'new'))),
       true,
       p,
     ),

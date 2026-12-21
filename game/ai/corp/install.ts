@@ -1,3 +1,4 @@
+import { installHostUid } from '../../engine/installLocation.ts'
 import { historicalUpgrade } from './historical.ts'
 import { baseDesign } from '../../reboot.ts'
 import { corpTraits } from '../traits.ts'
@@ -18,8 +19,9 @@ import { acceleration, damage, economy, agendasInArchives } from './tactics.ts'
 // Install on a permanent host when offered. This saves both the rez
 // discount and the normal asset/agenda slot in the scoring room.
 export function hostedInstall(x: Context, target: string, f: Face) {
-  if (!target.startsWith('host/')) return
-  const h = x.face(target.slice(5))
+  const uid = installHostUid(target)
+  if (!uid) return
+  const h = x.face(uid)
   if (spec(f).type === 'ice' && h && !h.suppressed &&
       cardHints[h.id!]?.supportsServer === 'hostBioroid' && !h.hosted?.length)
     return plan(4 + Math.min(5, spec(f).cost ?? 0), economy)

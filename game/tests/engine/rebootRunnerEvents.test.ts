@@ -6,6 +6,8 @@ import { InvalidPick } from '../../engine/groupPick.ts'
 import { programTrashChoices } from '../../engine/installPlan.ts'
 import { decks } from '../../catalog.ts'
 import { add, exercise, fixture, install, pass, pick, start, step, use } from '../rulings/corpRulingsHelpers.ts'
+import { packBoard } from '../../engine/playback.ts'
+import { checkStoredBoard } from '../../engine/replayBoard.ts'
 import { reopen } from './restore.ts'
 
 function board() {
@@ -103,6 +105,17 @@ test('Mako can finish a partial setup after reopening without duplicating or rev
     assert.ok(g.project(side).runner.identity.hosted!.every(t => !t.id))
 })
 
+function checkRecordedFlip(g: Match, front: string, back: string) {
+  for (const seat of ['corp', 'runner', 'omni'] as const) {
+    const view = g.project(seat)
+    const line = view.logMessages!.find(row => row.cause?.kind === 'card' && row.cause.id === back)
+    assert.ok(line?.cause?.kind === 'card')
+    assert.equal(line.action?.id, front)
+    assert.equal(line.cause.playAt, undefined)
+    checkStoredBoard({ ...packBoard(view), actions: [] })
+  }
+}
+
 test('the current flips on the third qualifying turn and pays once when an agenda is stolen', () => {
   const g = board(), p = add(g, 'reboot_on_the_trail')
   exercise(g.play(p))
@@ -114,6 +127,10 @@ test('the current flips on the third qualifying turn and pays once when an agend
   }
   assert.equal(g.runner.credits, credits + 3)
   assert.equal(p.id, 'reboot_moment_of_truth')
+  checkRecordedFlip(g, 'reboot_on_the_trail', 'reboot_moment_of_truth')
+  const payout = g.project('runner').resources!.find(r => r.kind === 'credits' && r.amount === 3)
+  assert.equal(payout?.sourceId, 'reboot_on_the_trail')
+  assert.equal(payout?.sourceUid, p.uid)
   exercise(g.agenda(add(g, 'offworld_office'), 'runner'))
   assert.equal(g.runner.credits, credits + 10)
   assert.equal(p.id, 'reboot_on_the_trail')
@@ -125,6 +142,7 @@ test('Epiph4ny funds a breaker, cannot fund an install that trashes it, and reve
   exercise(g.play(p), d => d.prompt === 'Choose a server' ? pick(d, 'HQ') : pass(d))
   assert.equal(g.flags['success:hq'], 1)
   assert.equal(p.id, 'reboot_epiph4ny')
+  checkRecordedFlip(g, 'reboot_futureproofing', 'reboot_epiph4ny')
   assert.equal(p.zone, 'installed')
   g.runner.credits = 0
   assert.equal(g.money('runner', 'play', add(g, 'sure_gamble')), 0)

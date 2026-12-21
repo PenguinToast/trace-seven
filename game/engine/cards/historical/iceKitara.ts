@@ -14,7 +14,6 @@ import {
 import { ask, cardRule, publish } from '../../effects.ts'
 import { risk } from '../../encounterData.ts'
 import { refreshSubs } from '../../encounterSubs.ts'
-import { destinations } from '../../installPlan.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { ruleIndex } from '../../ruleIndex.ts'
@@ -49,7 +48,7 @@ import {
 import { selectCards } from '../shared/selection.ts'
 import { traced } from './traced.ts'
 
-const bloomSites = (g: Game, p: Piece, t: Piece) => destinations(g, t).filter(s => s.id !== p.server)
+const bloomSites = (g: Game, p: Piece, t: Piece) => g.installServers(t).filter(s => s.id !== p.server)
 const bloomServer = ask(
   { card: 'bloom', choose: 'server' },
   ({ g, p, t }: CardContext & { t: Piece }) =>
@@ -58,7 +57,7 @@ const bloomServer = ask(
       msg('Choose a server'),
       bloomSites(g, p, t).map(s => ({
         value: s.id,
-        ...labeled(s.id === 'new' ? msg('New remote') : L.server(g.servers.find(q => q.id === s.id)!)),
+        ...labeled(s.id === 'new' ? msg('New remote') : L.server(s)),
       })),
       p,
     ),
@@ -72,7 +71,7 @@ const bloomIce = ask(
     g.pick(
       'corp',
       inside ? msg('Install ice inward from {0} for free?', cardName(p)) : msg('Choose ice'),
-      g.corp.hand.filter(q => q.card.type === 'ice' && g.canInstall(q, Infinity)),
+      g.corp.hand.filter(q => q.card.type === 'ice' && g.canInstall(q, Infinity) && (inside || bloomSites(g, p, q).length)),
       true,
       p,
       { installDiscount: Infinity, ...(inside ? { inwardFrom: p.uid, server: p.server } : {}) },
@@ -187,7 +186,7 @@ export function swapRoots(g: Game, t: Piece, q: Piece) {
 }
 export function fits(g: Game, t: Piece, out: Piece) {
   const site = g.servers.find(s => s.root.includes(out))!
-  if (!g.destinations(t).some(s => s.id === site.id)) return false
+  if (!g.installServers(t).some(s => s.id === site.id)) return false
   if (
     t.card.type !== 'upgrade' &&
     (!site.id.startsWith('remote') || site.root.some(q => q !== out && q !== t && q.card.type !== 'upgrade'))

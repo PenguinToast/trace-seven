@@ -301,7 +301,7 @@ export function defineInstall<D extends { g: Game }>(
   return ask({ ...source, choose: 'install-card' }, (data: D) => {
     const { g } = data
     const { cards, discount = 0, optional = true, server, source, prompt, hint, declineLabel } = build(data)
-    const eligible = cards.filter(t => g.canInstall(t, discount) && (!server || g.destinations(t).some(s => s.id === server)))
+    const eligible = cards.filter(t => g.canInstall(t, discount) && (!server || g.installServers(t).some(s => s.id === server)))
     return g.pick(side, prompt ?? msg('Choose a card to install'), eligible, optional, source, {
       installDiscount: discount, server,
       declineLabel: declineLabel ?? (search ? 'Shuffle only' : 'Skip install'),
@@ -326,7 +326,7 @@ export function* installRemote(g: Game, zone: RemoteInstall['zone'] = 'hand'): F
 }
 
 const chooseRemoteCard = ask({ choose: 'install-in-remote' }, ({ g, zone }: RemoteInstall) => {
-  const list = g.corp[zone].filter(t => root(t) && g.canInstall(t) && g.destinations(t).some(s => !central.includes(s.id)))
+  const list = g.corp[zone].filter(t => root(t) && g.canInstall(t) && g.installServers(t).some(s => !central.includes(s.id)))
   const hint = zone === 'discard' ? msg('The card gets 2 advancement counters. Then {0} leaves the game.', cardAlias('Kakurenbo')) : undefined
   return g.pick(C, msg('Install in the root of a remote server?'), list, true, undefined,
     { installDiscount: 0, hint, declineLabel: 'Skip install' })
@@ -338,7 +338,7 @@ const chooseRemoteCard = ask({ choose: 'install-in-remote' }, ({ g, zone }: Remo
   })
 
 const chooseRemote = ask({ choose: 'remote-destination' }, ({ g, q }: { g: Game; q: Piece }) =>
-  g.installDestination(q, msg('Choose a remote'), g.destinations(q).filter(s => !central.includes(s.id))),
+  g.installDestination(q, msg('Choose a remote'), g.installServers(q).filter(s => !central.includes(s.id))),
   function* ({ g, q }, server): Flow {
     return yield* g.install(q, server)
   })

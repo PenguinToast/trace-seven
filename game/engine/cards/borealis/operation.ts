@@ -31,7 +31,7 @@ export const operationCards: Record<string, Definition> = {
   mitosis: {
     interrupted: (p, child) => child.card === p.id && child.selection.p === p,
     ai: { advancedInstall: splitInstall },
-    playWarning: g => g.corp.hand.some(t => g.canInstall(t) && g.destinations(t).some(s => s.id === 'new'))
+    playWarning: g => g.corp.hand.some(t => g.canInstall(t) && g.installServers(t).some(s => s.id === 'new'))
       ? undefined : msg('Nothing to install'),
     play: function* (g, p) {
       return yield* mitosisInstall(g, p, [])

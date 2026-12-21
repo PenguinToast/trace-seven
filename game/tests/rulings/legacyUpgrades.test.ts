@@ -204,7 +204,7 @@ test('NRDB 275 · Calibration offers only installed targets and cannot be instal
     h = add(g, 'hostile_takeover'),
     t = install(g, 'project_atlas', 'new')
   const p = live(g, 'calibration_testing', t.server)
-  assert.ok(!g.destinations(add(g, p.id)).some(site => site.id === 'hq'))
+  assert.ok(!g.installServers(add(g, p.id)).some(site => site.id === 'hq'))
   use(g, p, d => {
     assert.ok(idx(d, h) < 0)
     return pick(d, t)

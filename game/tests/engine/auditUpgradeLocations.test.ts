@@ -11,7 +11,7 @@ for (const c of Object.values(cards)) {
   if (c.type !== 'upgrade' || !/Limit 1 region per server/i.test(c.text)) continue
   test(c.title + ' replaces the old region in the same root and leaves other upgrades intact', () => {
     const g = board(), next = add(g, c.id)
-    const root = g.destinations(next)[0].id
+    const root = g.installServers(next)[0].id
     const old = install(g, 'crisium_grid', root)
     const other = install(g, 'red_herrings', old.server)
     exercise(g.install(next, old.server), pass)
@@ -32,7 +32,7 @@ test('An upgrade install offers the right central roots and both existing and ne
     panic_button: ['hq'],
     crisium_grid: ['hq', 'rd', 'archives', 'new', remote.server],
   })) {
-    assert.deepEqual(new Set(g.destinations(add(g, id)).map(s => s.id)), new Set(servers), id)
+    assert.deepEqual(new Set(g.installServers(add(g, id)).map(s => s.id)), new Set(servers), id)
   }
 })
 

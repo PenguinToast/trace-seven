@@ -30,7 +30,7 @@ const firstCorpInstall = (g: Game, _p: Piece, t?: Piece) =>
 const asa = defineInstall('asa_group_security_through_vigilance', C, ({ g, p, t }: Target) => ({
   source: p,
   server: t.server,
-  cards: g.corp.hand.filter(q => q.card.type !== 'agenda' && g.destinations(q).some(s => s.id === t.server)),
+  cards: g.corp.hand.filter(q => q.card.type !== 'agenda' && g.installServers(q).some(s => s.id === t.server)),
   optional: true,
 }))
 const jinja = ask(

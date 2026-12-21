@@ -1,3 +1,4 @@
+import { affordableSite } from '../../installPlan.ts'
 import { isTagged, tagCount } from '../../requirements.ts'
 import { def } from '../../pieces.ts'
 import { activated } from '../../activated.ts'
@@ -293,19 +294,20 @@ const liberationIceSorocabanTarget = ask({ card: 'sorocaban_blade', choose: 'ins
     yield* g.trash(q)
   })
 
+const otherInstallServers = (g: Game, p: Piece, q: Piece, discount = 0) =>
+  g.installServers(q).filter(s => s.id !== p.server && affordableSite(g, q, s.id, discount))
+
 const ablativeBarrierRezTarget = ask({ card: 'ablative_barrier', choose: 'install-non-agenda' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Install a non-agenda card'),
-    [...g.corp.hand, ...g.corp.discard].filter((t) => !is(t, 'agenda') && g.canInstall(t)),
+    [...g.corp.hand, ...g.corp.discard].filter((t) => !is(t, 'agenda') && g.canInstall(t) && otherInstallServers(g, p, t).length),
     true,
     p,
     { installDiscount: 0 },
   ),
   function* ({ g, p }, q): Flow {
-    if (!q) return
-    const sites = g.destinations(q).filter((s) => s.id !== p.server)
-    if (sites.length) return yield* installElsewhereServer({ g, p, q })
+    if (q) return yield* installElsewhereServer({ g, p, q })
   })
 
 const demandClick = spendOr('m_i_c', 'end', micToll)
@@ -398,15 +400,13 @@ const tributarySubsTarget = ask({ card: 'tributary', choose: 'install-ice-from-h
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Install ice protecting another server'),
-    g.corp.hand.filter((t) => is(t, 'ice')),
+    g.corp.hand.filter((t) => is(t, 'ice') && otherInstallServers(g, p, t, Infinity).length),
     true,
     p,
     { installDiscount: Infinity },
   ),
   function* ({ g, p }, q): Flow {
-    if (!q) return
-    const sites = g.destinations(q).filter((s) => s.id !== p.server)
-    if (sites.length) return yield* installElsewhereServer({ g, p, q, discount: Infinity })
+    if (q) return yield* installElsewhereServer({ g, p, q, discount: Infinity })
   })
 
 const seraphLoss = 3
@@ -436,7 +436,7 @@ const descentRule = cardRule('descent', function* ({ g, p }: CardContext): Flow 
 
 const installElsewhereServer = ask({ mechanic: 'install', choose: 'different-server' },
   ({ g, p, q, discount }: { g: Game; p: Piece; q: Piece; discount?: number }) => {
-    const sites = g.destinations(q).filter(s => s.id !== p.server)
+    const sites = otherInstallServers(g, p, q, discount)
     return g.installDestination(q, msg('Choose another server'), sites, discount)
   },
   function* (

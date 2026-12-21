@@ -47,9 +47,10 @@ function disclosed(name: CardName, viewer: Viewer) {
   return viewer === 'omni' || !name.audience || name.audience === viewer
 }
 
-// Receipts project later. An identity can flip again in the same input.
+// Receipts project later. A flip can change the face or the whole
+// print during this input, even for a design with no numbered faces.
 function snapshot(name: Name): Name {
-  return typeof name === 'object' && name.card.card.faces.length
+  return typeof name === 'object' && !name.print
     ? { ...name, print: activePrint(name.card) } : name
 }
 
@@ -487,8 +488,11 @@ export class Resources {
     const source = snapshot(typeof from === 'object' ? this.cause(from) : from ?? this.current ?? 'Card ability')
     const visible = typeof source === 'object' && !source.audience ? source : undefined
     const origin = this.logOrigin(source)
-    // A scored agenda can pay from its own reserve after leaving the server.
-    const slot = visible?.slot ?? (visible?.card.zone === 'scored' ? visible.card.uid : undefined)
+    // Scored agendas and public cards with a credit balance can pay
+    // from their own reserve without occupying an installed slot.
+    const bank = visible?.card
+    const slot = visible?.slot ?? (bank && (bank.zone === 'scored' ||
+      bank.counters.credit !== undefined && publicCard(bank)) ? bank.uid : undefined)
     const entry: Entry = { origin, side, kind: 'credits', amount, source, sourceUid: amount > 0 ? slot : undefined, owner: 'unannounced' }
     this.entries.push(entry)
     return {
@@ -542,7 +546,7 @@ export class Resources {
         ...(funding?.events && { fundingEvent: funding.events[viewer] }),
         ...(activation && { activation }),
         source: L.english(sourceMessage), sourceMessage,
-        ...(origin && disclosed(origin, viewer) && { sourceId: origin.card.id }),
+        ...(origin && disclosed(origin, viewer) && { sourceId: origin.print?.id ?? origin.card.id }),
         ...(identity && { identity }),
         ...(slot && { sourceUid: slot }),
         ...(bankMessage ? { bank: L.english(bankMessage), bankMessage } : {}),

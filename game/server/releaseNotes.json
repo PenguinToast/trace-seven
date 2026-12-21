@@ -1815,5 +1815,13 @@
     "changes": [
       "When the Corp installs a card on another card, the match no longer stops with the message “This recording is incomplete.” The replay shows which card hosts it."
     ]
+  },
+  {
+    "id": "install-choices-and-replays",
+    "title": "Install choices and replays",
+    "changes": [
+      "When a Corp effect requires a server, the install menu no longer offers a host card as a server or stalls on that choice.",
+      "In Reboot, you can resume and replay new matches after a Runner event flips to its other side."
+    ]
   }
 ]

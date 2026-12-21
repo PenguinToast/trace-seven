@@ -5,6 +5,7 @@ import { choiceValue, type Decision, type Flow, type Option, type Piece, type Si
 import type { Match } from './match.ts'
 import { programInstallTotals } from '../programInstall.ts'
 import { programMemory } from './memory.ts'
+import { installKey } from './installLocation.ts'
 import { iceHost, affordableInstall, affordableHosts, affordableSite, conflicts, installFee, quoteInstallFee, canHostOnIce, InvalidInstall, programInstallQuote, programTrashChoices } from './installPlan.ts'
 import { noteInstall } from './turnHistory.ts'
 import { immuneToTrash, def, installsFaceup, trashDiscount } from './pieces.ts'
@@ -85,7 +86,7 @@ export function* install(
 
 function* reserveSite(data: CorpInstall, server: string): Flow {
   const { g, p } = data
-  if (!g.destinations(p).some(s => s.id === server) || !affordableSite(g, p, server, data.discount)) return
+  if (!g.destinations(p).some(s => installKey(s) === server) || !affordableSite(g, p, server, data.discount)) return
   if (p.zone === 'hand') g.flags.installedHQ = 1
   const host = iceHost(g, server)
   if (host) {

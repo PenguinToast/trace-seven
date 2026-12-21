@@ -12,6 +12,10 @@ Start with the [catalog](../../catalog.ts) and [registry](../../registry.ts). A 
 
 Use [the match pool](../cardPool.ts) for public naming, subtype choices and possible defenses. A public menu must reveal nothing about the contents of a private deck. Preserve the membership and order of existing pools when adding an edition. [Pool tests](../../tests/engine/cardPool.test.ts) and [recovery checks](../../REPLAY.md#checking-an-update) cover earlier choices.
 
+For a Corp install that specifies a root or protecting ice, choose from `g.installServers(card)` and apply the location and payment restrictions to both the candidate and destination menus. For an unrestricted install, `g.destinations(card)` also includes eligible hosts. A host has a `hostUid` instead of a server ID. Pass the locations to `g.installDestination` and keep the encoded keys out of card rules. See the [install tests](../../tests/engine/installLocations.test.ts) for interrupted and restricted choices.
+
+A flipped card can keep the action that played its original face. A direct link to the play requires both the same print and the same public copy handle. Check the [recorded positions](../../tests/engine/rebootRunnerEvents.test.ts) from each perspective while the original play is still visible.
+
 ## Modern cycles
 
 | Cycle | Sets | Cards |

@@ -13,7 +13,7 @@ const gridTargets = (g: Game, p: Piece) =>
   g.servers.filter(
     (s) =>
       s.id !== p.server &&
-      g.destinations(p).some((t) => s.id === t.id) &&
+      g.installServers(p).some((t) => s.id === t.id) &&
       !(p.card.subtypes.includes('region') && s.root.some((t) => t.card.subtypes.includes('region'))),
   )
 

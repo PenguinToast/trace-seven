@@ -134,7 +134,7 @@ test('Restricted upgrades can target only their printed servers', () => {
   for (const [id, servers] of Object.entries({
     flagship: ['hq', 'rd'], the_red_room: ['hq', 'rd', 'archives'],
     tucana: [remote, 'new'], zato_city_grid: [remote, 'new'],
-  })) assert.deepEqual(g.destinations(add(g, id)).map(s => s.id).sort(), servers.sort(), id)
+  })) assert.deepEqual(g.installServers(add(g, id)).map(s => s.id).sort(), servers.sort(), id)
 })
 
 test('Required additional costs exclude unaffordable steals and scores', () => {

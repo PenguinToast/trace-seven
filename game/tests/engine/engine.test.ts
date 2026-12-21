@@ -420,7 +420,7 @@ test('remote limit applies to paid installs and changes when Earth Station flips
   const g = fixture()
   const id = identity(g, 'earth_station_sea_headquarters')
   install(g, 'offworld_office', 'new')
-  assert.equal(g.destinations(add(g, 'urtica_cipher')).length, 1)
+  assert.equal(g.installServers(add(g, 'urtica_cipher')).length, 1)
   assert.equal(g.runFee('hq'), 1)
   id.marks.face = 1
   assert.equal(g.runFee('hq'), 0)

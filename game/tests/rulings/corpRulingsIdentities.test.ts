@@ -639,7 +639,7 @@ test('NRDB 946 · A Teia fills the second remote during the first Mitosis instal
   assert.equal(a.counters.advancement, 2)
   assert.equal(b.zone, 'installed')
   assert.ok(!b.counters.advancement)
-  assert.ok(!g.destinations(a).some((s) => s.id === 'new'))
+  assert.ok(!g.installServers(a).some((s) => s.id === 'new'))
 })
 test('NRDB 1101 1102 · A Teia chooses two remotes and the game, not either player, removes the rest (fixture)', () => {
   const g = fixture()

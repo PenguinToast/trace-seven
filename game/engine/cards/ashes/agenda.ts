@@ -22,7 +22,7 @@ const otherQualifier = (g: Game, p: Piece) =>
 const replacements = (g: Game, p: Piece) =>
   g.corp.hand.filter((t) => {
     if (t.card.type === 'operation' || (p.card.type === 'ice') !== (t.card.type === 'ice')) return false
-    if (!g.destinations(t).some((s) => s.id === p.server)) return false
+    if (!g.installServers(t).some((s) => s.id === p.server)) return false
     const others = g.servers.find((s) => s.id === p.server)!.root.filter((u) => u !== p)
     if (t.card.type === 'asset' || t.card.type === 'agenda')
       return !others.some((c) => c.card.type === 'asset' || c.card.type === 'agenda')

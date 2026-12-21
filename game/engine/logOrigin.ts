@@ -48,6 +48,11 @@ export function projectOrigin(origin: LogOrigin, viewer: Viewer, caption = false
 
 function projectCard(origin: PrivateCard, viewer: Viewer, caption: boolean): CardCause {
   if (origin.audience && viewer !== origin.audience && viewer !== 'omni') return { kind: 'hidden' }
+  // An invocation can outlive a flip or a change of copy handle. Keep
+  // the action on the receipt, but only link this face to its own play.
+  const played = origin.play?.action ?? origin.action
+  if (played && (played.id !== origin.visible.id || played.uid !== origin.visible.uid))
+    return origin.visible
   const playEvent = origin.play?.events?.[viewer]
   if (!caption && playEvent) return { ...origin.visible, playEvent }
   const playAt = origin.play?.[viewer]

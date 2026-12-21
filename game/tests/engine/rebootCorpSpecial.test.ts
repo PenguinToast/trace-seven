@@ -106,7 +106,7 @@ test('Iris Capital installs Consolidation before drawing. Only eligible assets o
   assert.equal(p.server, 'hq')
   const site = 'host/' + p.uid
   for (const id of ['hostile_takeover', 'snare', 'chairman_hiro']) {
-    assert.ok(!g.destinations(add(g, id)).some(s => s.id === site))
+    assert.ok(!g.destinations(add(g, id)).some(s => 'hostUid' in s && s.hostUid === p.uid))
   }
   for (const id of ['pad_campaign', 'adonis_campaign']) {
     const asset = add(g, id)
@@ -114,7 +114,7 @@ test('Iris Capital installs Consolidation before drawing. Only eligible assets o
     assert.equal(asset.host, p)
     assert.equal(rezFee(g, asset), asset.card.cost! - 1)
   }
-  assert.ok(!g.destinations(add(g, 'pad_campaign')).some(s => s.id === site))
+  assert.ok(!g.destinations(add(g, 'pad_campaign')).some(s => 'hostUid' in s && s.hostUid === p.uid))
   const r = run(g)
   const accessed = r.accessed
   exercise(g.access(p))

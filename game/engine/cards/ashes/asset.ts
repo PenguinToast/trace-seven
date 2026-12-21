@@ -211,7 +211,7 @@ const vaporframeChooseServerTarget = ask({ card: 'vaporframe_fabricator', choose
   ),
   function* ({ g, p }, t): Flow {
     if (!t) return
-    const locations = g.destinations(t).filter((s) => t.card.type === 'ice' || s.id !== p.server)
+    const locations = g.destinations(t).filter((s) => 'hostUid' in s || t.card.type === 'ice' || s.id !== p.server)
     if (locations.length)
       return yield* vaporframeInstallServer({ g, p, t })
   })
@@ -248,7 +248,7 @@ const pranaPreventConfirm = ask({ card: 'prana_condenser', choose: 'prevent-net-
 
 const vaporframeInstallServer = ask({ card: 'vaporframe_fabricator', choose: 'install-server' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => {
-    const locations = g.destinations(t).filter((s) => t.card.type === 'ice' || s.id !== p.server)
+    const locations = g.destinations(t).filter((s) => 'hostUid' in s || t.card.type === 'ice' || s.id !== p.server)
     return g.installDestination(t, msg('Choose a server'), locations, Infinity)
   },
   function* ({ g, t }, destination): Flow {

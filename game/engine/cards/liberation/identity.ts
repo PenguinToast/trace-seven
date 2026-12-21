@@ -207,7 +207,7 @@ const aTeiaIpRecoveryTarget = ask({ card: 'a_teia_ip_recovery', choose: 'install
     C,
     msg('Install in the other remote for free?'),
     g.corp.hand.filter(
-      (c) => g.canInstall(c, Infinity) && g.destinations(c).some((s) => s.id === server),
+      (c) => g.canInstall(c, Infinity) && g.installServers(c).some((s) => s.id === server),
     ),
     true,
     p,

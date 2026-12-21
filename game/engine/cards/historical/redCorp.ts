@@ -374,7 +374,7 @@ const dome = cardRule('breached_dome', ({ g }: CardContext) => g.trashMany(g.run
   owns: child => child.damage,
 })
 const remote = (g: Game, t: Piece) =>
-  g.destinations(t).filter(s => !central.includes(s.id) && !s.id.startsWith('host/'))
+  g.installServers(t).filter(s => !central.includes(s.id))
 const build = cardRule(
   'priority_construction',
   function* ({ g, p, t }: Target): Flow {

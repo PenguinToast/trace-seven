@@ -20,7 +20,7 @@ const nextDesign = cardRule('next_design_guarding_the_net', function* (data: Nex
 }, child => child.install)
 const nextDestination = ask({ card: 'next_design_guarding_the_net', choose: 'server' },
   ({ g, t }: Next & Target) => g.installDestination(t, msg('Where should {0} be installed?', cardName(t)),
-    g.destinations(t).filter(s => !g.servers.find(q => q.id === s.id)?.ice.length)),
+    g.installServers(t).filter(s => !g.servers.find(q => q.id === s.id)?.ice.length)),
   ({ g, p, t, remaining }, server) => nextDesign.resolve({ g, p, remaining: remaining - 1 }, g.install(t, server)))
 const chooseIce = ask({ card: 'next_design_guarding_the_net', choose: 'ice' },
   ({ g, p, remaining }: Next) => g.pick(C, msg('Choose a card to install'), remaining ? g.corp.hand.filter(ice) : [],

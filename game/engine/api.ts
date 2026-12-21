@@ -1,3 +1,4 @@
+import type { InstallLocation, InstallServer } from './installLocation.ts'
 import type { GainReceipt, EventRef, TrashReceipt } from './transcript.ts'
 import type { LogOrigin } from './logOrigin.ts'
 import type { Interruption } from './interruption.ts'
@@ -952,7 +953,8 @@ export interface Game {
   memory(): number
   maxMemory(contribute?: ModifierObserver): number
   handSize(side: Side, contribute?: ModifierObserver): number
-  destinations(p: Piece): { id: string; label: string }[]
+  installServers(p: Piece): InstallServer[]
+  destinations(p: Piece): InstallLocation[]
   runFee(server: string): number
   mod(key: string, target?: Piece, side?: Side, contribute?: ModifierObserver): number
   subtype(p: Piece, type: string): boolean
@@ -986,7 +988,7 @@ export interface Game {
   installDestination(
     p: Piece,
     question: Message,
-    sites: { id: string; label: string }[],
+    sites: InstallLocation[],
     discount?: number,
     split?: boolean,
   ): Offer<string>

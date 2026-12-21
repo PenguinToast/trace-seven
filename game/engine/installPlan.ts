@@ -1,3 +1,4 @@
+import { installKey, installHostUid, type InstallLocation, type InstallServer } from './installLocation.ts'
 import { needPayment, sourcedReason } from './requirements.ts'
 import { programMemory } from './memory.ts'
 import { InvalidInstall } from './errors.ts'
@@ -69,7 +70,7 @@ function installAdjustment(g: Game, p: Piece, observe?: ModifierObserver, server
 
 // Program review needs the unfloored amount when it removes a discount.
 function installPrice(g: Game, p: Piece, discount: number, server?: string) {
-  if (server?.startsWith("host/")) return 0
+  if (installHostUid(server)) return 0
   return printedInstallCost(g, p, server) + installAdjustment(g, p, undefined, server) - discount
 }
 
@@ -79,7 +80,7 @@ export function installFee(g: Game, p: Piece, discount = 0, server?: string) {
 
 const installQuote = (g: Game, p: Piece, discount = 0, server?: string) =>
   menuPrice(g, p, printedInstallCost(g, p, server), observe => installAdjustment(g, p, observe, server),
-    server?.startsWith('host/') ? Infinity : discount, additionalInstall(g, p, server))
+    installHostUid(server) ? Infinity : discount, additionalInstall(g, p, server))
 
 export function quoteInstallFee(g: Match, p: Piece, discount: number, server?: string, host?: PricePart) {
   const base = printedInstallCost(g, p, server)
@@ -94,29 +95,41 @@ export function quoteInstallFee(g: Match, p: Piece, discount: number, server?: s
 }
 
 export function iceHost(g: Game, id: string) {
-  if (!id.startsWith('host/')) return
-  return g.installed('corp').find(t => 'host/' + t.uid === id && t.rezzed)
+  const uid = installHostUid(id)
+  if (uid) return g.installed('corp').find(t => t.uid === uid && t.rezzed)
 }
-function destinationName(g: Game, site: { id: string; label: string }) {
-  const host = iceHost(g, site.id)
+
+function destinationName(g: Game, site: InstallLocation) {
+  const host = 'hostUid' in site && iceHost(g, installKey(site))
   return host ? joinMessages([msg('Host'), cardName(host), serverName(site.label)]) : serverName(site.label)
 }
-export function destinations(g: Game, p: Piece) {
-  const local = ['asset', 'agenda'].includes(p.card.type)
+
+export function installServers(g: Game, p: Piece): InstallServer[] {
+  const local = p.card.type === 'asset' || p.card.type === 'agenda'
   const limit = g.mod('remoteLimit') || Infinity
   return [
-    ...g.servers.filter((s) => !local || !central(s.id)),
-    ...(p.card.type !== 'ice' && !local ? [] : g.servers.flatMap(s => s.root
-      .filter(t => {
-        if (!t.rezzed) return false
-        const d = def(t)
-        if (!local) return d.installsIceOnSelf?.(p)
-        return d.installLocalOnSelf && d.hosts?.accepts?.(p.card, t.card) !== false &&
-          g.hosted(t).length < (d.hosts?.limit ?? Infinity)
-      })
-      .map(t => ({ id: 'host/' + t.uid, label: s.label })))),
+    ...g.servers.filter(s => !local || !central(s.id)),
     ...(g.servers.length - 3 < limit ? [{ id: 'new', label: 'New remote' }] : []),
-  ].filter((t) => def(p).location?.(t.id) ?? true)
+  ].filter(s => def(p).location?.(s.id) ?? true)
+}
+
+export function destinations(g: Game, p: Piece): InstallLocation[] {
+  const sites = installServers(g, p)
+  const ice = p.card.type === 'ice'
+  // A card required to occupy a particular server cannot satisfy that
+  // requirement by sitting on another card, even in that server.
+  if (def(p).location || !ice && p.card.type !== 'asset' && p.card.type !== 'agenda') return sites
+  const hosts = g.servers.flatMap(s => s.root.filter(t => {
+    if (!t.rezzed) return false
+    const d = def(t)
+    return ice ? d.installsIceOnSelf?.(p) :
+      d.installLocalOnSelf && d.hosts?.accepts?.(p.card, t.card) !== false &&
+        g.hosted(t).length < (d.hosts?.limit ?? Infinity)
+  }).map(t => ({ hostUid: t.uid, label: s.label })))
+  if (!hosts.length) return sites
+  // Preserve the original menu order, including the last new-remote offer.
+  const last = sites.at(-1)?.id === 'new' ? [sites.pop()!] : []
+  return [...sites, ...hosts, ...last]
 }
 
 // Installing ice may include trashing existing ice first. Only the
@@ -396,16 +409,17 @@ export function installDestination(
   g: Game,
   p: Piece,
   question: Message,
-  sites: { id: string; label: string }[],
+  sites: InstallLocation[],
   discount = 0,
   split = false,
 ): Offer<string> {
-  sites = sites.filter(site => affordableSite(g, p, site.id, discount))
+  sites = sites.filter(site => affordableSite(g, p, installKey(site), discount))
   const menu = (): Decision => {
     const options = sites.map((site) => {
-      const a = action('choice', destinationName(g, site), undefined, undefined, site.id)
+      const id = installKey(site)
+      const a = action('choice', destinationName(g, site), undefined, undefined, id)
       a.pickPurpose = 'install'
-      quoteInstall(g, a, p, discount, site.id, split)
+      quoteInstall(g, a, p, discount, id, split)
       return a
     })
     return { side: p.owner, phase: 'choice', ...promptFields(question), focus: p, options }
@@ -415,7 +429,7 @@ export function installDestination(
     // install to an unrestricted server or open a decision with no options.
     if (!sites.length) return { value: '' }
     if (sites.length !== 1 || !freeDestination(menu().options[0])) return
-    if (!g.manualTiming(p.owner)) return { value: sites[0].id }
+    if (!g.manualTiming(p.owner)) return { value: installKey(sites[0]) }
   })
 }
 
@@ -432,7 +446,7 @@ export function installReason(g: Game, p: Piece, discount = 0) {
     return sourcedReason(g, msg('No eligible ice'), g.servers.flatMap(s => s.ice))
   if (def(p).requiresRigHost && !installHosts(g, p).length) return msg('No eligible installed card')
   if (programMemory(g, p) > g.maxMemory()) return msg('Exceeds your memory limit.')
-  if (p.owner === 'corp' && !g.destinations(p).some(s => affordableSite(g, p, s.id, discount))) return msg('No eligible server.')
+  if (p.owner === 'corp' && !g.destinations(p).some(s => affordableSite(g, p, installKey(s), discount))) return msg('No eligible server.')
   return def(p).playRestriction?.(g, p) ?? installFundingReason(g, p, discount + hostDiscount(g, p) + discountFunding(g, p))
 }
 
@@ -471,12 +485,13 @@ export function offerInstalls(g: Match, side: Side, p: Piece, add: (a: Option) =
     return
   }
   for (const s of g.destinations(p)) {
-    const quote = installQuote(g, p, 0, s.id)
+    const id = installKey(s)
+    const quote = installQuote(g, p, 0, id)
     const fee = quote.cost
-    if (!affordableSite(g, p, s.id, 0, fee)) continue
-    const a = priced(action('play', joinMessages([msg('Install {0}', cardName(p)), destinationName(g, s)], ' → '), p, () => g.install(p, s.id), s.id), fee)
+    if (!affordableSite(g, p, id, 0, fee)) continue
+    const a = priced(action('play', joinMessages([msg('Install {0}', cardName(p)), destinationName(g, s)], ' → '), p, () => g.install(p, id), id), fee)
     if (quote.added) a.costExplanation = addedCost(quote.parts)
-    quoteServerInstall(g, a, p, s.id, fee)
+    quoteServerInstall(g, a, p, id, fee)
     add(a)
   }
 }

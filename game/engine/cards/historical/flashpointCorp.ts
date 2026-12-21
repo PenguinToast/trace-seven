@@ -303,7 +303,7 @@ const anson = ask(
   },
 )
 const remotes = (g: Game, t: Piece) =>
-  g.destinations(t).filter(s => !central.includes(s.id) && !s.id.startsWith('host/'))
+  g.installServers(t).filter(s => !central.includes(s.id))
 const remote = ask(
   { card: 'psychokinesis', choose: 'remote' },
   ({ g, t }: Target) => g.installDestination(t, msg('Choose a server'), remotes(g, t)),

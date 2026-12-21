@@ -126,7 +126,7 @@ const armed = ask(
 )
 
 type Target = CardContext & { t: Piece }
-const sites = (g: Game, t: Piece) => g.destinations(t).filter(s =>
+const sites = (g: Game, t: Piece) => g.installServers(t).filter(s =>
   (s.id === 'new' || s.id.startsWith('remote')) && affordableSite(g, t, s.id))
 const forfeit = ask(
   { card: 'remote_enforcement', choose: 'additional-cost' },
@@ -224,10 +224,10 @@ const publicity = ask(
   },
 )
 const source = (g: Game) =>
-  [...g.corp.hand, ...g.corp.discard].filter(t => t.card.type === 'ice' && g.destinations(t).length)
+  [...g.corp.hand, ...g.corp.discard].filter(t => t.card.type === 'ice' && g.installServers(t).length)
 const slots = (g: Game, t: Piece) =>
   g
-    .destinations(t)
+    .installServers(t)
     .flatMap(s =>
       Array.from({ length: 1 + (g.servers.find(x => x.id === s.id)?.ice.length || 0) }, (_, position) => ({
         id: s.id,

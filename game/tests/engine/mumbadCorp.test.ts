@@ -239,7 +239,7 @@ test('Virtual Tour forces a paid trash only while installed and affordable. RecS
     site = 'host/' + studio.uid
   const t = install(g, 'hostile_takeover', site)
   install(g, 'mumba_temple', site)
-  assert.ok(!g.destinations(add(g, 'mumba_temple')).some(s => s.id === site))
+  assert.ok(!g.destinations(add(g, 'mumba_temple')).some(s => 'hostUid' in s && s.hostUid === studio.uid))
   assert.equal(g.mod('trashCost', studio), 6)
   assert.equal(t.host, studio)
 })

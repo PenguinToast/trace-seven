@@ -1,3 +1,4 @@
+import { installHostUid } from './installLocation.ts'
 import { cards, printedFace } from '../catalog.ts'
 import { runIce } from '../decisionLabels.ts'
 import { raidChoices } from '../heist/playback.ts'
@@ -266,10 +267,8 @@ export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: 
       quote.credits = emptyCost !== undefined && n === view.servers.find(s => s.id === destination)?.ice.length
         ? emptyCost : Math.max(emptyCost ?? 0, cost - n)
     }
-    // The install picker encodes a host as "host/<uid>". Resolve it
-    // against the acting seat before writing a visible card reference.
-    const site = destination?.startsWith('host/')
-      ? { host: visible(view, destination.slice('host/'.length)) } : { server: destination }
+    const uid = installHostUid(destination)
+    const site = uid ? { host: visible(view, uid) } : { server: destination }
     return { kind: 'install', actor, card: a.card || a.id ? card : source ?? card, ...site,
       removed: plan.trashInstalled?.length ? plan.trashInstalled.map(id => visible(view, id)) : undefined, ...quote }
   }

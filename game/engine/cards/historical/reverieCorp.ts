@@ -86,7 +86,7 @@ const divert = selectCards(
     return yield* powerShift({ g, p, list, n: 0 })
   },
 )
-const remoteSites = (g: Game, t: Piece) => g.destinations(t).filter(s => !central(s.id) && !s.id.startsWith('host/'))
+const remoteSites = (g: Game, t: Piece) => g.installServers(t).filter(s => !central(s.id))
 type Fast = CardContext & { n: number; t?: Piece }
 const fast = cardRule(
   'fast_break',
