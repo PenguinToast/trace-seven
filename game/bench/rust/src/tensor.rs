@@ -122,6 +122,18 @@ pub(crate) fn current_ice(g: &Game) -> Option<crate::servers::Site> {
     if run.vacated || !matches!(run_phase(g, run), "approach-ice" | "movement") {
         return None;
     }
+    // A redirect updates the destination immediately, but the approached
+    // ice still has its modifiers until the paid window closes. Match the
+    // installed copy, even when no ice protects the new destination.
+    if run.redirected {
+        return g.servers.iter().find_map(|server| {
+            server
+                .ice
+                .iter()
+                .position(|p| p.instance == instance)
+                .map(|i| (server.id, true, i))
+        });
+    }
     let site = (run.server, true, run.position.checked_sub(1)?);
     (g.servers.get(site)?.instance == instance).then_some(site)
 }
@@ -1206,6 +1218,34 @@ mod tests {
                 pass(&mut g, 2);
             }
         }
+    }
+
+    #[test]
+    fn redirect_keeps_the_approached_host_until_priority_passes() {
+        let mut g = test_game(Side::Runner, &["chromatophores"], 4, 8);
+        protect_hq(&mut g, "afshar", true);
+        pick(&mut g, |a| a.kind == "play");
+        pick(&mut g, |a| a.purpose == Some("hostOnIce"));
+        pass(&mut g, 2);
+        g.scored[0].push(id("proprionegation").unwrap());
+        crate::corp::agendas::load_counters(&mut g, 1);
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        pass(&mut g, 3);
+        assert_eq!((g.phase, g.side), (Phase::ApproachIce, Side::Corp));
+        pick(&mut g, |a| a.corp_score == Some(0));
+        let run = g.run.as_ref().unwrap();
+        assert_eq!((run.server, run.position), ("archives", 0));
+        for side in [Side::Corp, Side::Runner] {
+            assert_eq!(g.side, side);
+            let board = encode(&g).0;
+            let ice = board.iter().find(|r| r[1] == 15).unwrap();
+            assert_eq!(&ice[23..26], &[1, 1, 1]);
+            pass(&mut g, 1);
+        }
+        assert_eq!(g.phase, Phase::Movement);
+        let board = encode(&g).0;
+        let ice = board.iter().find(|r| r[1] == 15).unwrap();
+        assert_eq!(&ice[23..26], &[0, 1, 0]);
     }
 
     #[test]

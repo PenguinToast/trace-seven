@@ -1675,9 +1675,14 @@ fn dispatch(g: &mut Game, mut frame: Frame) -> Result {
     }
     let w = &mut frame.window;
     if closes_with_run(w.event)
-        && g.run
-            .as_ref()
-            .is_some_and(|r| r.stop_requested || r.ended || r.redirected)
+        && g.run.as_ref().is_some_and(|r| {
+            r.stop_requested
+                || r.ended
+                || r.redirected
+                // Returning outside ice ends this approach even when the
+                // destination server has not changed (TS windowClosed).
+                || (g.menu_pool.is_some() && w.event == "approachServer" && r.position > 0)
+        })
     {
         w.pending.clear();
     }

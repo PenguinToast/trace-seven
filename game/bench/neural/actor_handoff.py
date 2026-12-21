@@ -162,3 +162,12 @@ def once(ssh, devices, budget, guard):
     with target.open('x') as f:
         json.dump(dict(package=PIN, results=data, summary=stats), f, sort_keys=True, allow_nan=False)
     print('E1114 CUDA replay', stats, flush=True)
+    # Independent, opt-in E1131 measurement in the same idle window.
+    # Keep the original receipt and worker package immutable.
+    if set(stats) == set(SCHEDULE) and all(isinstance(r, dict) for r in stats.values()):
+        if Path('.neural/reuse-e1131/registered.json').is_file():
+            try:
+                import reuse_handoff
+                reuse_handoff.once(ssh, devices, budget, guard)
+            except Exception as error:
+                print('E1131 replay unavailable', type(error).__name__, flush=True)

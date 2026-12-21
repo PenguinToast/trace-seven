@@ -42480,3 +42480,191 @@ $28.80 for this research deployment.
 
 - A archive SHA-256 `1d85c7452465655cd0e2cf72708ca69e8a2f40811fccf17421dce890177d1505`
 - B archive SHA-256 `20b975b92036c448484d6c79d80d86ca096eccc18ed3ad64c73bedacfbfac15a`
+
+### E1131. Can the same learner reuse its three CUDA graphs across updates?
+
+E1128 verified the table remap. Keep all three original shapes and
+both PPO passes. Each rollout still gets a fresh schedule, compact
+staging, eager tail, per-pass shuffle and live legality information.
+In a separate process, `ppo_reuse.Bank` owns distinct fixed buffers
+per learner. Copy the current tables including the remapped terminal
+row before using a retained graph. Bind both the gather and the
+forward operation to those buffers while capturing. Restore each
+graph's gradient addresses on replay. Reject a new optimizer,
+different tensor storage, objective, device stream or architecture.
+A failed update poisons that pool. Overflow goes through a fresh
+capture and cannot qualify as measured reuse.
+
+Use the first two 432-game updates each of Sweep-A lane 0 and
+Sweep-B lane 1, both at 3e-6. The four verified markers contain
+165,771, 173,230, 180,100 and 185,568 voluntary choices. No repairs.
+Load the original model and all 100 AdamW parameter states twice
+per process. Give both arms the same regenerated history. Use
+fresh first on A and retained first on B. Each second update must
+reuse all three shapes with different live table sizes. Require
+exact weights, optimizer state and metrics after each pass.
+
+CPU rehearsal replayed the first 8 games per A update and 12 per
+B update, 16,059 decisions in 40 games. Force the archived choices,
+check the independent game proofs and recalculate FP32 behavior.
+Use an eager stand-in for the captures. All pass comparisons were
+exact. A reused one shape and B reused two and added one. Repeated
+A from the final packaged bytes and obtained the same state.
+
+- A final FP32 state SHA-256 `455875806d90798d889770d303c97a80edee310c23f769dcd30858e2e0cd62dc`
+- B final FP32 state SHA-256 `036d4b581d3e021d6e844c9aed17998e2280cd38977a5206a265e281c1d961a3`
+
+The operator has registered one optional CUDA check using
+`reuse_handoff.py` after E1117 produces both complete measurements,
+under the exclusive E1115 claim before staging. Require the pinned
+worker and lease, ten minutes of headroom, a live watchdog and
+two idle assigned devices. Skip on contention. Bound the remote
+group to 235 seconds plus four for termination. Send only the
+1,346,415-byte worker, printed cards and four taped inputs.
+Parent weights and libraries are already on the worker. No output
+model, changes to either learner or retry on an uncertain launch.
+
+On CUDA use sampled actions, archived rollout and behavior hashes,
+independent oracle proofs, the original shuffle and archived PPO
+metrics. Use `reuse_handoff.summary` on the results inside the
+private `reuse-e1131/gpu.json`. Timing includes staging, table copies
+and both passes, excluding the extra state hashes. Record peak
+allocated bytes for both arms together per device. One warm update
+per device can screen for a follow-up. Sustained audited throughput
+and peak memory under real training still need their own trial.
+
+- Worker SHA-256 `401439d1c88a35970ffa16ab8631b21ccb4d431fa5643c0f37980bdfcf667a85`
+
+### E1132. Close approach-server reactions when the Runner returns outside ice
+
+With unrezzed Ping protecting HQ, order Letheia before Manegarm,
+bid 0/1, trash Letheia and decline to jack out. The current TS
+engine ends the first server approach. At position 1 the Runner
+approaches ice, then pays at position 0. Rust previously offered
+the toll twice, costing five extra credits. Close the stale queue
+on the current rules path. The historical TS engine offered both
+tolls, so preserve that result in frozen mode. With no ice,
+matching bids or a jack-out the TS references agree.
+
+The new regression failed before the fix and passed afterward.
+Default and listener-audit Rust suites passed 1,273 and 1,276
+tests. The separate E1112 frozen and E1123 current trajectory
+comparisons matched all 864 games each, with 750,994 and 741,912
+steps respectively. No changes to deployed binaries.
+
+### E1133. Do interactions between registered lists predict held matchups?
+
+Run `matchup_interaction.py` on the operator with CUDA hidden.
+Verify the first 120 rounds of both E1100 jobs with both rates.
+Take the first 430 ordinary pairs per round. Exclude the other two.
+Average the two rates within each lineage. Fit rounds 0–59 of A
+and score rounds 60–119 of B, then reverse lineages keeping time
+forward. There are 206,400 games, 25,800 distinct held pairs,
+9,660 Standard and 16,140 Open. Use nine folds, excluding both
+held identity groups during fitting.
+
+Fit an additive logistic model with list counts, identities and
+format, ridge 32 excluding the intercept. Compare two 256-feature
+corrections using a single regularized Newton step, ridge 8,000.
+Fit 16 components per seat in each training fold. Use either their
+cross products between seats or the distinct within-seat products
+plus eight high-variance squares per seat. Balance difficult versus
+easy weights on both exact decklists, round by format and both
+baseline risks without using the scored outcomes. Resample the
+60 paired held rounds 5,000 times with seed 1133.
+
+| Advantage of the cross-list correction | A to B | B to A | Mean [95% interval] |
+| --- | ---: | ---: | ---: |
+| NLL saved vs additive, nats | −0.000168 | +0.000212 | +0.000022 [−0.000211, +0.000261] |
+| NLL saved vs within-list, nats | +0.000173 | −0.000317 | −0.000072 [−0.000335, +0.000194] |
+| Difficult minus easy Runner losses, pp | +2.30 | +2.40 | +2.35 [+1.07, +3.68] |
+
+The ranking gaps were +2.19 and +2.99 points in Standard, +2.42
+and +1.71 in Open. There were 18,713 supported pairs and effective
+sample sizes of 5,132–5,538 per sign. The original test required
+all three positive lower bounds and positive results both ways.
+Prediction gains reversed across lineages. The test failed.
+Leave the schedule unchanged. These intervals condition on the
+fits and schedule. The policies share ancestry and keep changing.
+
+- Report SHA-256 `7f2d54cc5ad71e2ba788d108778af3aa2606ee3c17ca9c2cbcaa1a6da69117cc`
+
+### E1134. Lock a separate temporal check on the observed ranking signal
+
+Before reading the later matchup outcomes, save the output of
+`matchup_replication.py --protocol` and commit its digest below.
+Require verified terminal publications and unchanged prefix hashes
+for both jobs before scoring. Fit rounds 120–179 and score 180–239
+with the same folds, filters, controls, weighting and resampling.
+This uses later deals from continuing learners. It cannot establish
+independent ancestry or improvement in playing strength.
+
+Require a positive pooled 95% lower bound on the balanced Runner
+loss gap, positive gaps in each direction and each direction by
+format, and effective sample size at least 500 per sign in each
+direction. Likelihood is secondary. Keep confirmation sealed.
+
+`matchup_replication.py --score 0f1665181cd677c2efc1feb3eb1dbd5709dd208dce2c995bb3f8e12f4c06e760`
+
+### E1135. Remove duplicate translations from 45 more retired snapshots
+
+The E1025 archive already contains every required payload. Keep two
+compressed private indexes for 29 direct folders and 16 nested ones
+under 43 inactive names. The existing `historical_languages.py --list`
+and `--restore NAME` commands check both extra index digests when
+present and use the same create-only restore. Leave active sources,
+cloud packages, repositories and mismatched language sets alone.
+
+Verify the complete sets, single links, identity, timestamp, size
+and bytes. Restore all 540 files into temporary directories and
+compare bytes and timestamps with every original. A second pass
+wrote zero. Conflicting contents and a damaged index were refused.
+Recheck each file immediately before removal. Verify all absences
+and the combined 2,112-entry restore map afterward. Physical storage
+fell by 927,073,355 bytes less 10,727 bytes of indexes, a net
+927,062,628 bytes. No checkpoints or recovery payloads changed.
+
+### E1136. Keep the original ice visible through a mid-window redirect
+
+Sweep-B lane 0, update 156, deal 338 produced the first dispute.
+The independently checked winner, 1,543 steps and 647 passes
+agreed. Observation hashes differed. At step 603 Proprionegation
+redirected a run on HQ to Archives. The destination and position
+changed immediately. The approached rezzed Afshar hosting
+Chromatophores remained the current ice until priority passed.
+Rust dropped its temporary subtypes at prompts 604 and 605.
+The accepted TS recovery also reproduced those two differences
+when replayed against the old binary.
+
+In the Rust observation encoder during a redirect, look up the
+already approached physical ice instance across servers. Preserve
+visibility rules, clear the effect after the window and leave
+the legal actions alone. Check the independent audit and reference
+modes on both choice histories. With the fix all 1,543 original
+and 1,320 recovered steps match, including all menus and tensors.
+Default and listener-audit suites passed 1,274 and 1,277 tests.
+The running course retains the sealed actor and TS verification.
+
+Use the in-tree `redirect_keeps_the_approached_host_until_priority_passes`
+regression. A 5,004-byte private fixture also survives retirement
+of these archives. From the operator run `python -IB
+.neural/repair-e1136/replay.py LINKED_GAME BUN EXE EXE_SHA256`
+with an independently hashed build. Verify the two local files first.
+
+- Case SHA-256 `07de1605cab6a71e5c68b7fb7e4ee2a899637f7824897949abb6564c0e5dbdd0`
+- Reader SHA-256 `41daf01976b5704278954673725fb75af6147338c75f6b611e29af37c916b12b`
+- Original tape SHA-256 `db68a364139b55699fe674916577c316951b28b35882bdc24f036c91bf8b7ec0`
+- Recovered tape SHA-256 `d0fdfb6fff78f514acaaa39da72ac7fc4784376a5d28dfa1e6a3ce616088c2e6`
+
+At publication 16 the two verified windows held 373 and 378
+updates, 161,136 and 163,296 accepted games. The single recovery
+is included. Across startup, simulation, independent checks, both
+learning passes and saves, the two 4090s concurrently achieved
+88,003 and 89,206 games/h with 10,235 and 10,180 voluntary
+decisions/s. On matched warm indices [4,372) the rates were 88,658
+and 89,824 games/h. These figures exclude asynchronous development
+panels and off-host transfers. Neither GPU has reached 100k.
+The project reservation was $28.80/day.
+
+- A archive SHA-256 `5b6faaf249001306c3944475103675d0244dfd2eb0cc3d7a8755670f9078bddb`
+- B archive SHA-256 `357fbdd1726e96241f08d9a2edf14d3a3bb09fc9565c0d3ee8ac0625a10167ce`

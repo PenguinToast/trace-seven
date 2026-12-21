@@ -339,6 +339,21 @@ improvement and checks for regressions against other opponents.
 - E1130 checks the Sweep midpoint. At 6e-6 Runner gained 16/288
   wins against Hard but lost 5/864 across Medium, Guarded and Past.
   Keep the 240-update endpoint and hold confirmation closed.
+- E1131 uses `reuse_trial.py` and `ppo_reuse.py` to compare fresh
+  and reused captures across consecutive Sweep updates. The CPU
+  rehearsal matched after every pass. E1117 must finish on both
+  GPUs before the optional GPU replay. Keep training unchanged.
+- E1132 ends a stale approach-server window when the Runner
+  returns outside ice under the current rules.
+- E1133 found a 2.35-point gap in Runner losses between balanced
+  difficult and easy pairs. Prediction gains were inconsistent.
+  E1134 locks the temporal test in [the study](study.md#e1134-lock-a-separate-temporal-check-on-the-observed-ranking-signal).
+  Use the recorded digest only after both training archives close.
+- E1135 extends the E1025 restore map to 45 more old translation
+  sets, saving 927 MB. Keep both extra indexes with the archive.
+- E1136 fixes the two current-ice observations after a redirect.
+  Both histories of the first Sweep dispute now replay exactly.
+  Live training keeps using the independent verifier and recovery.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

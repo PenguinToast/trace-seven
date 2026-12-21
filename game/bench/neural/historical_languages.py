@@ -12,10 +12,15 @@ from pathlib import Path
 import stat
 from tempfile import TemporaryDirectory
 import zipfile
+import zlib
 
 
 ARCHIVE = 'ae729cadd4b8c02479565f41b90075b1ede3e19cfa97c2bf69555ec9fdf961e5'
 INDEX = '80e77f7a157951d0e5197aa8305d01cfbd356d1c2ad5e8dc82de3bc87d90cb62'
+EXTENSIONS = (
+    ('languages-e1135.index.zlib', 'fef8435154417f63d539e4ca736e74a8044737754749853aff589e286d96dc7d', 29, 4),
+    ('languages-nested-e1135.index.zlib', '4aeb0bcb380b23e93f5d6a706820ad395f07f358315ad33419ab6ecdc07efff0', 16, 5),
+)
 LANGUAGES = {k+'.json' for k in 'ca de es fr it ja ko pl pt ru zh-Hans zh-Hant'.split()}
 
 
@@ -58,6 +63,29 @@ def read(root):
     return items, data
 
 
+def indexed(root):
+    """E1135 adds 45 disjoint sets using bytes already in the E1025 archive."""
+    items, data = read(root)
+    for filename, pin, count, depth in EXTENSIONS:
+        path = root/filename
+        if not os.path.lexists(path):
+            continue
+        ordinary(root, path)
+        encoded = path.read_bytes()
+        check(sha256(encoded).hexdigest() == pin, 'Changed snapshot index')
+        extra = {Path(k): v for k, v in json.loads(zlib.decompress(encoded)).items()}
+        names = {k.parts[0] for k in extra}
+        check(len(extra) == count*len(LANGUAGES) and len({k.parent for k in extra}) == count
+              and names.isdisjoint(k.parts[0] for k in items), 'Incomplete or overlapping extension')
+        for name, (_, _, size, key) in extra.items():
+            check(not name.anchor and '..' not in name.parts and not name.parts[0].startswith('cloud-')
+                  and len(name.parts) == depth and name.parts[-3:-1] == ('data', 'languages')
+                  and name.name in LANGUAGES and key in data and len(data[key]) == size,
+                  'Unexpected secondary translation')
+        items.update(extra)
+    return items, data
+
+
 def restore(root, items, data, snapshot):
     locations = [root/k for k in items if k.parts[0] == snapshot]
     check(locations, 'Unknown source snapshot')
@@ -91,7 +119,7 @@ if __name__ == '__main__':
     mode.add_argument('--restore', metavar='NAME')
     args = cli.parse_args()
     root = Path.cwd()/'.neural'
-    items, data = read(root)
+    items, data = indexed(root)
     if args.list:
         print(*sorted({k.parts[0] for k in items}), sep='\n')
     elif args.restore is not None:

@@ -1110,8 +1110,8 @@ fn before_approach(g: &mut Game) -> Result<(), &'static str> {
     w.start(g)
 }
 
-// Count approaches per server. A return to the outermost ice changes
-// position, not the already matched siblings in this window.
+// Count approaches per server. A new approach after returning outside
+// matches a fresh window, but does not reset first-approach abilities.
 pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
     let server = r.server;
@@ -2658,20 +2658,15 @@ mod tests {
         }
     }
 
-    #[test]
-    fn corp_orders_server_tolls_before_checking_the_optional_price() {
+    fn approach_hq(first_upgrade: &str, ice: bool) -> Game {
+        let third = if ice { "ping" } else { "hedge_fund" };
         let mut g = test_game(
             Side::Corp,
-            &[
-                "anoetic_void",
-                "manegarm_skunkworks",
-                "hedge_fund",
-                "hedge_fund",
-            ],
+            &[first_upgrade, "manegarm_skunkworks", third, "hedge_fund"],
             3,
             12,
         );
-        for _ in 0..2 {
+        for _ in 0..2 + usize::from(ice) {
             pick(&mut g, |a| a.hand == Some(0) && a.server == Some("hq"));
             if g.phase == Phase::Replace {
                 pick(&mut g, |a| a.mode == Some("decline"));
@@ -2690,6 +2685,59 @@ mod tests {
             server: "hq",
             ..Default::default()
         });
+        g
+    }
+
+    #[test]
+    fn returning_outside_closes_only_the_current_server_approach_in_modern_games() {
+        for modern in [false, true] {
+            for ice in [false, true] {
+                let mut g = approach_hq("letheia_nisei", ice);
+                g.menu_pool = modern.then_some(crate::menu_pool::Pool::Open);
+                g.credits[1] = 30;
+                breach(&mut g).unwrap();
+                pick(&mut g, |a| {
+                    a.trigger == Some("approachServer") && a.site == Some(("hq", false, 0))
+                });
+                for bid in [0, 1] {
+                    pick(&mut g, |a| a.contribution == Some(bid));
+                }
+                pick(&mut g, |a| a.answer == Some(true));
+                pick(&mut g, |a| {
+                    a.purpose == Some("jackOut") && a.answer == Some(false)
+                });
+                assert_eq!(g.run.as_ref().unwrap().position, usize::from(ice));
+                if ice {
+                    if !modern {
+                        assert_eq!(g.phase, Phase::Toll);
+                        pick(&mut g, |a| a.mode == Some("pay"));
+                    }
+                    // Leave Ping unrezzed, move inward and approach HQ again.
+                    for phase in [
+                        Phase::ApproachIce,
+                        Phase::Movement,
+                        Phase::Jack,
+                        Phase::ApproachServer,
+                    ] {
+                        assert_eq!((g.side, g.phase), (Side::Runner, phase));
+                        pick(&mut g, |a| a.kind == "continue");
+                        if phase != Phase::Jack {
+                            pick(&mut g, |a| a.kind == "continue");
+                        }
+                    }
+                }
+                assert_eq!((g.side, g.phase), (Side::Runner, Phase::Toll));
+                assert_eq!(g.run.as_ref().unwrap().position, 0);
+                pick(&mut g, |a| a.mode == Some("pay"));
+                assert_eq!(g.credits[1], if ice && !modern { 19 } else { 24 });
+                assert!(g.run.as_ref().unwrap().successful);
+            }
+        }
+    }
+
+    #[test]
+    fn corp_orders_server_tolls_before_checking_the_optional_price() {
+        let mut g = approach_hq("anoetic_void", false);
         let mut poor = g.clone();
         poor.credits[0] = 1;
         breach(&mut poor).unwrap();
