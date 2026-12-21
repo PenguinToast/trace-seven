@@ -69,6 +69,7 @@
 !game/public/portraits/*.webp
 !game/public/cel-*.webp
 !game/public/heist-art/*.svg
+!game/public/heist-art/*.webp
 !game/public/home-art/*.webp
 !game/public/historical-hd/*.webp
 !game/public/translations/*/*.webp
