@@ -22,6 +22,87 @@ import retire_rounds
 
 
 class PeerAdmission(unittest.TestCase):
+    def test_prepared_forecast_reaches_claim_only_with_run(self):
+        import forecast_plan as plan
+        follow = peer_follow.follow
+        root, previous, proof = peer_follow.predecessor('forecast')
+        for deploy in (False, True):
+            with (self.subTest(run=deploy), TemporaryDirectory() as tmp, chdir(tmp),
+                  patch.object(plan, 'PLAN', '1'*64), patch.object(plan, 'LAUNCH', '2'*64),
+                  patch.object(follow, 'pinned'), patch.object(follow.d.lease, 'available', return_value=True),
+                  patch.object(follow.d.v, 'watching', return_value=True),
+                  patch.object(peer_follow, 'room', return_value=20_000_000_000),
+                  patch.object(follow, 'wait_turn') as turn, patch.object(follow.d.queue, 'wait_for_idle'),
+                  patch.object(peer_follow, 'admit', return_value=True),
+                  patch.object(peer_follow, 'signed_off', return_value=True) as signed,
+                  patch.object(follow, 'run', side_effect=InterruptedError) as run):
+                receipt = Path('.neural/project/lease/lease.json').absolute()
+                folder = plan.TARGET.resolve()/('attempt-'+'a'*32)
+                after = root.resolve()/('attempt-'+'b'*32)
+                for p in (receipt.parent, after):
+                    p.mkdir(parents=True)
+                receipt.write_text(json.dumps(dict(id=123, gpus=2, observed=True)))
+                receipt.with_suffix('.project').touch()
+                receipt.with_suffix('.idle').touch()
+                (after/'selection.json').write_text(json.dumps(follow.selection(after, receipt, previous, 123)))
+
+                def build(path, check=False, *, deals):
+                    self.assertEqual(path, after)
+                    self.assertTrue(deals)
+                    self.assertFalse(folder.exists())
+                    self.assertEqual(plan.TARGET.exists(), check)
+                    if not check:
+                        plan.TARGET.mkdir()
+                    return dict(plan=plan.PLAN, launch=plan.LAUNCH, files=17, bytes=50)
+
+                with patch.object(plan, 'build', side_effect=build) as builder:
+                    args = ('forecast', folder, after, receipt, 123, Path('unused'))
+                    if deploy:
+                        with self.assertRaises(InterruptedError):
+                            peer_follow.launch(*args, prepare=True, run=True)
+                    else:
+                        peer_follow.launch(*args, prepare=True)
+                self.assertEqual(builder.call_count, 2)
+                self.assertEqual(folder.exists(), deploy)
+                self.assertEqual(turn.call_count, int(deploy))
+                self.assertEqual(run.call_count, int(deploy))
+                self.assertEqual(signed.call_count, 1+int(deploy))
+
+    def test_prepare_requires_new_pinned_successor_and_matching_readback(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, call
+        with TemporaryDirectory() as tmp:
+            plan = SimpleNamespace(TARGET=Path(tmp)/'successor', PLAN='p', LAUNCH='l')
+            result = dict(plan='p', launch='l', files=4, bytes=16)
+            build = Mock(return_value=result)
+            args = (plan, build, Path(tmp)/'earlier', 'stride.verified.json', 'forecast')
+            with patch.object(peer_follow, 'signed_off', return_value=False) as proof:
+                with self.assertRaisesRegex(RuntimeError, 'Missing verified'):
+                    peer_follow.prepare_successor(*args)
+                build.assert_not_called()
+                proof.return_value = True
+                peer_follow.prepare_successor(*args)
+                self.assertEqual(build.call_args_list, [call(deals=True), call(check=True, deals=True)])
+                build.side_effect = [result, dict(result, bytes=17)]
+                with self.assertRaisesRegex(RuntimeError, 'Changed prepared'):
+                    peer_follow.prepare_successor(*args)
+                build.reset_mock()
+                plan.LAUNCH = None
+                with self.assertRaisesRegex(RuntimeError, 'new sealed'):
+                    peer_follow.prepare_successor(*args)
+                plan.LAUNCH = 'l'
+                plan.TARGET.mkdir()
+                with self.assertRaisesRegex(RuntimeError, 'new sealed'):
+                    peer_follow.prepare_successor(*args)
+                build.assert_not_called()
+
+    def test_prepare_rejects_retries_and_unrelated_groups_before_accessing_lease(self):
+        paths = (Path('attempt'), Path('previous'), Path('lease'), 77, Path('unused'))
+        for group, extra in [('group', {}), ('stride', dict(resume_wait=True)), ('forecast', dict(retry_preflight=True)),
+                             ('relay', dict(retry_after_retirement=True))]:
+            with self.subTest(group=group), self.assertRaisesRegex(RuntimeError, 'fresh continuation'):
+                peer_follow.launch(group, *paths, prepare=True, **extra)
+
     def test_completed_retirement_retry_is_only_for_the_claimed_union_pair(self):
         paths = (Path('attempt'), Path('previous'), Path('lease'), 77, Path('unused'))
         for group, extra in [('encoder', {}), ('range', {}), ('union', dict(retry_preflight=True)),

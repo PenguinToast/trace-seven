@@ -34704,3 +34704,26 @@ new workloads. The reviewed E859 origins digest is
 The 204,153,603-byte input archive digest is
 `4ca68bbbe1bb5be56591afa01c7e0652ad8e2aeccaa50ba8d3f60fdad9604d95`.
 Use the plan and launch hashes in `stride_plan.py`.
+
+### E928. Keep the verified terminal pair warm during preparation
+
+At the E859 to E900 handoff a fresh local verification alone took
+94.75 seconds. A later cold build with deal checks took 240.89
+seconds under CPU contention. Standalone admission then took about
+164 seconds. The real launch checked admission again in a separate
+process. E889 already reuses a fully checked terminal in memory,
+but cannot serve a different process.
+
+For future reviewed continuations use the optional `--prepare` route
+in [CLOUD.md](CLOUD.md). After preview and pin review it runs the
+successor build, deal checks, readback, admission and optional launch
+under one operator. Revalidate the predecessor report, lease, package,
+campaign and compressed hashes. Recheck the lease after building.
+Do not construct the attempt or take a claim in local-only mode.
+
+The simulated Forecast handoff exercised both modes. A fake worker
+was reached once only with explicit deployment. The tests reject
+existing packages, absent pins, missing reports, changed readbacks
+and attempts to combine preparation with recovery. The active E900
+launch used the previous route. Measure elapsed time on the next
+handoff before assigning a speedup.

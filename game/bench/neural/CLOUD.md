@@ -1550,6 +1550,26 @@ runs the full terminal verification, creates the missing receipt
 exclusively and reads it back. Any conflicting receipt fails the
 check. This recovery leaves the worker and all training jobs alone.
 
+For a new Relay, Stride or Forecast continuation, the optional
+`peer_follow.py --prepare` route combines local package creation,
+full deal readback and preflight in one operator process. Preview
+and review the pins first, including any inventory needed for
+retirement. The target directory must still be absent. Use the
+trusted operator Python with the pinned Bun on PATH. Keep controller
+logs outside the new package directory. Use the same predecessor,
+receipt, worker and attempt arguments as an ordinary launch.
+
+* `--prepare` alone creates a verified local package and runs the
+  admission checks without claiming or deploying the worker.
+* `--prepare --run` goes directly through the same admission checks
+  and the normal claim path. Use this after reviewing all inputs
+  when deployment is authorized. A separate dry run would create
+  the package first. For an existing package omit `--prepare`.
+* The operator refuses an unsealed plan, missing prior receipt,
+  existing package, changed readback or recovery flags in this mode.
+  Inspect any package left on a failed post-build check. The existing
+  retry and reattachment commands are unchanged.
+
 E889 reuses the most recently verified terminal pair in the same operator
 process. Every caller still checks the sealed package, parents, worker
 pins, campaign, both full compressed archive hashes and the physical

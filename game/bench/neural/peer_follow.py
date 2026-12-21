@@ -325,8 +325,22 @@ def waiting_files(folder, identity):
     return tuple((s.st_dev, s.st_ino) for s in (folder.stat(), pin.stat(), lock.stat()))
 
 
+def prepare_successor(plan, build, after, proof, group):
+    """Build only from reviewed pins and a reproduced predecessor in this process."""
+    check(not os.path.lexists(plan.TARGET) and plan.PLAN and plan.LAUNCH,
+          'Expected a new sealed successor')
+    check(signed_off(group, after, proof), 'Missing verified predecessor')
+    result = build(deals=True)
+    check((result['plan'], result['launch']) == (plan.PLAN, plan.LAUNCH)
+          and build(check=True, deals=True) == result, 'Changed prepared package')
+    print('Checked successor', group, 'files', result['files'], 'bytes', result['bytes'], flush=True)
+
+
 def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_wait=False, retry_preflight=False,
-           retry_after_retirement=False):
+           retry_after_retirement=False, prepare=False):
+    check(not prepare or (group in ('relay', 'stride', 'forecast') and
+                           not (resume_wait or retry_preflight or retry_after_retirement)),
+          'Prepare requires a fresh continuation')
     # Load the phase readers alongside their timing API, before a long wait or run.
     # Source updates during E763 otherwise mixed two timing versions at exit.
     import curve_activity
@@ -474,10 +488,14 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
         follow.check_bases(folder, receipt, instance, after, prior)
     if group == 'shared-retry':
         check(signed_off(group, after, proof), 'Expected failed E721 handoff')
+    if prepare:
+        prepare_successor(plan, build, after, proof, group)
+        safe()
     identity = dict(follow.selection(folder, receipt, plan.LAUNCH, instance), after=prior)
     if resume_wait:
         original = waiting_files(folder, identity)
-    check(build(check=True)['launch'] == plan.LAUNCH, 'Changed worker package')
+    if not prepare:
+        check(build(check=True)['launch'] == plan.LAUNCH, 'Changed worker package')
     sequence = follow.sequence(folder, plan.LAUNCH, after, ())
     print('Verified', group, 'raw transfer headroom', room(receipt), flush=True)
     if retry_preflight:
@@ -568,7 +586,9 @@ if __name__ == '__main__':
     p.add_argument('--retry-after-retirement', action='store_true',
                    help='Resume the original untouched E606 claim after the completed E599 retirement')
     p.add_argument('--resume-wait', action='store_true', help='Reuse an unclaimed waiter on its original lease and sequence')
+    p.add_argument('--prepare', action='store_true',
+                   help='Build and verify a new pinned continuation locally. Add --run to deploy it on the retained lease.')
     p.add_argument('--run', action='store_true')
     a = p.parse_args()
     launch(a.group, a.folder, a.after, a.receipt, a.instance, a.ssm_tools, run=a.run, resume_wait=a.resume_wait,
-           retry_preflight=a.retry_preflight, retry_after_retirement=a.retry_after_retirement)
+           retry_preflight=a.retry_preflight, retry_after_retirement=a.retry_after_retirement, prepare=a.prepare)
