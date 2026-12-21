@@ -550,6 +550,11 @@ improvement and checks for regressions against other opponents.
   `turn_credit_direction.py` and `turn_credit_budget.py` on the
   E1216 data. The [study](study.md#e1216-does-the-next-runner-turn-improve-credit-for-this-click)
   records the decision to keep the longer self-play baseline.
+- E1219 chooses a first click and one of two contingent continuations
+  jointly over two turns. E1220 separates variation in sampled cards
+  from variation in opposing play. Use `turn_script.py` to complete
+  the crossing and `turn_script_score.py` to compare with choosing
+  only the first click and with randomizing the later policy.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

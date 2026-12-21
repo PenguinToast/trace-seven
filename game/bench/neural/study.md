@@ -46033,3 +46033,72 @@ digests matched on a second independent read.
 - E1216 `19dfa6b9ed042f573128eeb74b0d00daf55860dda21204b9c4bc2bd467f31e91`
 - E1217 `56b6d5eb5de8b8258961bff93318ca18d413cf1443fe0c3d749ab9289ab06e07`
 - E1218 `94af26bfdc8e6d6d03321941c7219cf16a55c3bdd91c6b4d08dd084fbef4c6ad`
+
+### E1219. Choose an opening move and a contingent two-turn continuation together
+
+E1211 selected just a first click. E1215 reconsidered later choices
+one at a time. This time **optimize both together at the start**.
+Hold the same two E1202 proposals and evaluate two Runner policies
+for each. A policy here is the frozen recurrent network at temperature
+0.6 with a fixed stream of random uniforms. At every observation
+evaluate the network on that seat's current history and sample its
+legal menu using the next uniform. Carry this stream through two
+turns. At the main phase two turns ahead, switch to a common fresh
+suffix stream before sampling. If that phase is skipped, switch by
+the next round. No real action index from a synthetic board is
+replayed. A change to an unseen card, menu or reveal can change the
+actual choices and even how the streams line up.
+
+**Lock before scoring.** Evaluate all 864 E1202 games. Keep both
+earlier worlds and both simulated opponent streams. Cross the two
+Runner streams independently with each. Reuse the eight synthetic
+paths per eligible root from E1202 and E1204. Run `turn_script.py
+.neural GRID ROLE` on the same CPU operator to fill the eight missing
+paths with roles `runner` and `corp` (swap that seat alone). This
+prevents a proposed continuation from being tied to one favorable
+opponent draw. Roles `zero` and `one` measure both real actions
+under each Runner stream on E1206 replica 3 engine and Corp draws.
+Live opponents are Medium, Guarded and Hard. All players continue
+to use their own observations. Real outcomes are scoring data only.
+
+Average signed two-turn value, or earlier terminal sign, over the
+four world and opponent combinations for each move and continuation.
+Pick the highest of the four joint scores. Break ties in favor of
+the original sample, then stream zero. On any missing forecast use
+the original sampled move and average both streams in every arm.
+Retain games without the opportunity, and count a cap as no Runner
+win. Check sensitivity to any caps. Use 10,000 paired resamples
+of the 144 registered pairings, seed 1219, retaining both grids and
+all rivals. Also report Hard and the other rivals separately.
+
+Primary comparison is joint selection vs selecting the best initial
+move by average over streams and then using a uniformly random
+continuation. Integrate that coin exactly. Compare also with keeping
+the joint rule's first action but randomizing its continuation, and
+with the original sample and random continuation. These controls
+distinguish identifying a better later policy from changing only the
+first move. Count voluntary later main choices. No model updates or
+confirmation games. Two random streams are a small search space.
+This test cannot decide whether explicit option learning, richer
+plans or more self-play would work.
+
+### E1220. Does a continuation depend on one sampled hand or one opponent response?
+
+Use the E1219 crossing as a separate forecast diagnostic. Choose on
+one simulated world and one Corp stream, then reevaluate the same
+choices with just the Corp stream changed, just the world changed
+and both changed. Average across all four ways to choose the first
+cell. For each report joint minus first-only, joint minus a random
+continuation on that joint choice's opening, and first-only minus
+the original sample with a random continuation. Divide signed value
+differences by two. These are changes in **predicted** Runner win
+probability. The diagnostic never supplies labels or choices to
+E1219. Apply the same fallback zeros and cluster 10,000 replicates
+by the physical pairing with seed 1220.
+
+For the actual E1219 comparisons also resample the two registered
+family axes using E1215's order and check sensitivity to removing
+one family. The development grid is indexed by registration,
+independent of shuffle seed. The reader validates all 144 positions.
+Run `turn_script_score.py .neural` on the CPU operator with the eight
+completed E1219 receipts and the original E1202 and E1204 records.
