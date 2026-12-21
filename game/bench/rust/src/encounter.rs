@@ -7060,6 +7060,78 @@ mod tests {
     }
 
     #[test]
+    fn detached_trash_holds_the_run_until_the_runner_frees_memory() {
+        for approach in [true, false] {
+            let mut g = before_run("anvil", &[]);
+            let mut grid = g.servers.sites[0].ice[0].clone();
+            if approach {
+                g.servers.sites[0].ice.clear();
+                g.archive(id("winchester").unwrap(), false);
+                grid.id = id("nanisivik_grid").unwrap();
+            } else {
+                grid.instance = 2;
+                grid.id = id("zato_city_grid").unwrap();
+            }
+            g.servers.sites[0].root.push(grid);
+            g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+            for name in [
+                "dzmz_optimizer",
+                "gauss",
+                "devadatta_drone",
+                "devadatta_drone",
+                "gauss",
+                "hyperbaric",
+            ] {
+                crate::rig::place(&mut g, id(name).unwrap(), 0, None).unwrap();
+            }
+            assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 5));
+            let mut g = begin(g);
+            if approach {
+                for _ in 0..3 {
+                    pass(&mut g);
+                }
+                select(&mut g, |a| a.archives == Some(0));
+                for bid in [1, 0, 0] {
+                    select(&mut g, |a| a.contribution == Some(bid));
+                }
+                assert_eq!(g.side, Side::Corp);
+            } else {
+                // Both Anvil and the grid trigger on encounter. Fire the grid first.
+                select(&mut g, |a| a.id == id("zato_city_grid").ok());
+                select(&mut g, |a| a.contribution == Some(1));
+                select(&mut g, |a| a.answer == Some(true));
+                assert_eq!(g.side, Side::Runner);
+            }
+            select(&mut g, |a| a.rig == Some(0));
+            assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Runner));
+            let run = g.run.as_ref().unwrap();
+            assert!(!run.successful && run.fired_subroutine);
+            let expected = if approach {
+                "approach-server"
+            } else {
+                "encounter-ice"
+            };
+            assert_eq!(crate::run::run_phase(&g, run), expected);
+            let choices = menu(&g);
+            assert_eq!(choices.len(), 5);
+            for (slot, action) in choices.into_iter().enumerate() {
+                assert_eq!((action.purpose, action.rig), (Some("trash"), Some(slot)));
+                let mut b = g.clone();
+                b.apply(action).unwrap();
+                assert_eq!((b.rig.memory(), b.rig.max_memory()), (4, 4));
+                assert_eq!(
+                    b.discard[1],
+                    [id("dzmz_optimizer").unwrap(), action.id.unwrap()]
+                );
+                assert_eq!(b.run.as_ref().unwrap().successful, approach);
+                if !approach {
+                    assert_eq!((b.phase, b.side), (Phase::Movement, Side::Runner));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn nanisivik_trace_from_archives_only_trashes_on_a_winning_bid() {
         let mut g = equipped("palisade", &["cleaver"]);
         let mut grid = g.servers.sites[0].ice.pop().unwrap();

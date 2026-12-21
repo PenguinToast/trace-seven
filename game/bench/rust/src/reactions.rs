@@ -1275,6 +1275,23 @@ pub(crate) fn rez_tag_phase(g: &Game) -> Option<&'static str> {
     })
 }
 
+/// A detached row can trash a memory provider before its caller resumes.
+/// The memory choices and any listeners remain in the original run window.
+pub(crate) fn trash_run_phase(g: &Game) -> Option<Phase> {
+    g.reactions
+        .0
+        .iter()
+        .rev()
+        .take_while(|f| f.window.event == "trash")
+        .find_map(|f| match f.window.after {
+            Continuation::Restore {
+                parent: phase @ (Phase::ApproachServer | Phase::EncounterIce),
+                ..
+            } => Some(phase),
+            _ => None,
+        })
+}
+
 pub(crate) fn interrupted_phase(g: &Game) -> Option<Phase> {
     let f = g.reactions.0.last()?;
     // Activation and nested payments retain the paying window through

@@ -627,7 +627,12 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                         g.effect.unleash_trash = Some(next);
                         return Ok(());
                     }
-                    row::TrashAction::Target(slot) => target.standalone(g, slot)?,
+                    row::TrashAction::Target(slot) => {
+                        return target.standalone(g, slot, |g| {
+                            finish(g);
+                            Ok(())
+                        });
+                    }
                 }
             } else if g.effect.mode == Some("advance") {
                 row::Advance::Optional.resolve(g, a)?;
@@ -870,6 +875,27 @@ mod tests {
         assert_eq!(g.discard[1], [id("marjanah").unwrap()]);
         assert_eq!(g.discard[0], [id("unleash").unwrap()]);
         assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn unleash_waits_for_memory_before_discarding_the_operation() {
+        let mut g = unleashed("anvil");
+        for name in ["dzmz_optimizer", "stargate", "leech", "stargate"] {
+            crate::rig::place(&mut g, id(name).unwrap(), 0, None).unwrap();
+        }
+        choose(&mut g, |a| a.contribution == Some(1));
+        choose(&mut g, |a| a.rig == Some(0));
+        assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Runner));
+        assert_eq!(g.resolving, id("unleash").ok());
+        assert!(g.discard[0].is_empty());
+        choose(&mut g, |a| a.rig == Some(1));
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Corp));
+        assert!(g.run.is_none() && g.resolving.is_none());
+        assert_eq!(g.discard[0], [id("unleash").unwrap()]);
+        assert_eq!(
+            g.discard[1],
+            [id("dzmz_optimizer").unwrap(), id("leech").unwrap()]
+        );
     }
 
     #[test]

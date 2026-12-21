@@ -230,7 +230,10 @@ impl Choice {
                     Self::Trash(next).open(g, p.id, p.resume);
                     return Ok(());
                 }
-                row::TrashAction::Target(slot) => target.standalone(g, slot)?,
+                // The nested trash window restores p.resume before this callback.
+                row::TrashAction::Target(slot) => {
+                    return target.standalone(g, slot, |g| finish(g, g.phase));
+                }
             },
         }
         finish(g, p.resume)

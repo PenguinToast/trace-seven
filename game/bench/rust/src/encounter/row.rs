@@ -252,12 +252,22 @@ impl Trash {
         }
     }
 
-    pub(crate) fn standalone(self, g: &mut Game, slot: usize) -> Result {
-        self.trash(g, slot)?;
-        if g.rig.memory() > g.rig.max_memory() {
-            return Err("Unsupported memory review after standalone ice trash");
+    /// Without an encounter cursor the caller supplies the rest of the row.
+    /// Keep its window through any MU deficit and nested trash listeners.
+    pub(crate) fn standalone(
+        self,
+        g: &mut Game,
+        slot: usize,
+        then: fn(&mut Game) -> Result,
+    ) -> Result {
+        match self.side() {
+            Side::Corp => crate::servers::roots::utility::effect_trash(g, &[slot], then),
+            Side::Runner => {
+                crate::rig::runner_trash(g, slot);
+                let window = crate::reactions::Window::nested(g, "trash", Phase::Trigger, then);
+                crate::rig::resolve_removals(g, window)
+            }
         }
-        Ok(())
     }
 
     pub(crate) fn options(self, g: &Game, out: &mut Vec<Action>) {
