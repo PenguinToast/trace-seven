@@ -45687,3 +45687,112 @@ still need a separate test of what Runners learn from it.
 
 - Route A terminal SHA-256 `6d19bba396c4695fdc66185743bc2a9b9a92356f0ef64da86c6ac87f9a994b92`
 - Route combined SHA-256 `930acf4dc9e5cc33098c0f24dfbf6499640efde30e5c5c3fb2fb8a10f3961984`
+
+### E1214. Separate the value of later forecasts from trying alternatives
+
+Add a fourth control to the corrected E1212 comparison. Specify it
+after launching the repeat, before reading its win totals. The first
+plan, legal history and recurrent inputs are the same as in E1212.
+At every subsequent main opportunity this turn, produce the policy
+sample and its highest-probability alternative. Choose one uniformly
+using an independent stream keyed by the grid seed, registration,
+rival, turn and decision ordinal. This changes the distribution over
+actions without a later forecast. It cannot match every conditional
+switch frequency or reach the same future positions after a change.
+
+Run `turn_blind.py .neural --follow a` and the B counterpart. These
+jobs consume only the pre-action first record from each finished
+E1212 batch to play. Recheck the full history up to the intervention
+and exact agreement through game end in every unaltered game. The
+evaluator refuses changed schedules, runtimes, weights, controls,
+first forecasts, action pairs, coin choices, missing games or extra
+information from later forecasts in the control. As in E1212 keep
+all games and count a timeout as no Runner win.
+
+Use `turn_robust.py .neural` to join both final reports. Reconstruct
+the 144 indexed deck pairings via the same development referee and
+check the physical list hashes, identities, order and family labels.
+For each contrast keep both grids and all opponents together on each
+registration. Supplement the paired intervals with 10,000 bootstrap
+samples reweighting the 12 Corp and 12 Runner families independently.
+Also omit one family at a time. These sensitivity checks do not cover
+new training seeds or unseen cards. The adaptive vs first-only
+comparison remains primary. The coin and family checks are exploratory.
+
+### E1215. The full replan trial gained one win over the first plan
+
+All four arms include all 864 games, including 37 with no
+opportunity. The two planning arms had the same first forecast and
+move in all 827 eligible games. Later planning changed at least one
+move in 665 games. Across 3,252 decisions, 11 comparisons in seven
+games could not reconstruct all candidates. The Runner kept the
+policy draw in each of those cases. No game reached the eight-choice
+bound. Later moves switched away from the policy sample 1,075/2,425
+times with search and 1,206/2,421 times with the coin. These counts
+condition on different positions once the two arms diverge.
+
+| Rival | Sample | First plan | Replan | Coin after first | Replan vs first, points [paired 95%] |
+|---|---:|---:|---:|---:|---:|
+| Medium /288 | 163 | 168 | 171 | 170 | +1.04 [−3.47, +5.56] |
+| Guarded /288 | 193 | 191 | 199 | 204 | +2.78 [−1.74, +7.29] |
+| Hard /288 | 111 | 113 | 103 | 107 | −3.47 [−8.33, +1.39] |
+| All /864 | 467 | 472 | 473 | 481 | +0.12 [−2.55, +2.78] |
+
+Replanning gained 72, lost 71 and tied 721 against the identical
+first plan with ordinary follow-ups. The two policies gave −0.46
+and +0.69 points. Across resampled families the interval was
+[−3.36, +3.82]. Omitting one family at a time gave estimates
+from −0.51 to +0.63 points. Against Medium and Guarded together
+the change was +1.91 [−1.39, +5.21], while the point estimate
+against Hard was negative on both grids. The corresponding crossed
+intervals were [−2.95, +7.29] and [−10.76, +4.17].
+
+Compared to unaided play, replanning gained 89 and lost 83,
++0.69 [−2.20, +3.59] overall and −2.78 [−7.99, +2.43] on Hard.
+Compared to the coin control it gained 75 and lost 83, −0.93
+[−3.94, +1.97] overall and −1.39 [−6.60, +3.82] on Hard.
+The coin's own difference against first-only was +1.04
+[−1.62, +3.82]. No control establishes a win improvement.
+
+**Cost.** Both planning arms are charged for the same 97,685
+first-decision simulation rows. Simulated rows include hypothetical
+choices from both sides. Live rows are Runner observations. Summed
+job seconds are local CPU observations under varying concurrent load,
+excluding the shared first simulations in the two replay jobs.
+
+| Arm | Live rows | Simulated rows incl. shared | Total rows | Job seconds |
+|---|---:|---:|---:|---:|
+| Sample | 251,816 | 0 | 251,816 | 482.5 |
+| First plan | 249,435 | 97,685 | 347,120 | 689.9 |
+| Replan | 246,330 | 309,162 | 555,492 | 874.2 |
+| Coin after first | 247,685 | 97,685 | 345,370 | 529.8 |
+
+This specific use of the next-turn critic cost 2.21 times the
+unaided evaluation rows. The pilot gain did not hold. Keep the
+self-play recipe unchanged. The comparison tests repeated choices
+between two policy proposals, once per main menu during **one**
+Runner turn. It does not jointly optimize sequences, plan through
+every reaction, or measure whether more experience can teach the
+same policy to plan ahead. Use the E1209 observer and the E1201
+full-game tests to measure scaling before attributing improvement
+to a particular mechanism.
+
+**Timeout sensitivity.** The only real cap was the unaided Runner
+against Medium, B1 index 103, turn three. Replayed all 72 unaided
+games in B's batch at offset 96 with a 24,000 step limit and
+otherwise identical seeds and settings. All 71 other records
+matched exactly. The capped Runner history matched through step
+3,000 and Runner won at step 3,102. Keep the prespecified score
+above. Crediting that win instead raises the sample to 468 and
+reduces the overall replan gain to +0.58 points. Neither planning
+comparison changes.
+
+Run `turn_robust.py .neural --output .neural/turn-planning-e1214.json`
+for the combined receipt. A second independent read of all source
+files reproduced the exact bytes. The checked JSON uses string keys
+for the histogram of choices per game.
+
+- E1212 shared A and B SHA-256 `f823cc1dc4cbf35d86e0102a38deed6269bac8e6805ec48ce3269ab75a59c97a`, `4789835fffee2b00f2495cd17c0451ecf300506a78dc098b4274a3888d1c3f7d`
+- E1214 control A and B SHA-256 `1d4892ae63e4ff2b9cd63da533c8d983dfcd75559b7fe287ca06d01e4385a0ce`, `11075eef948fd9e497b5b1f23f4135f08dec9d1b82e5ce84594cf8b6c7fb165e`
+- Combined SHA-256 `ce807377c906ba06caca1f2200f2cad4276efbf8b05d15362aa8fc8b57822489`
+- Extended live Runner trace SHA-256 `68be66d0d134085aacb780d13f76675db2f0537c6f8e5635ef41d1731853a860`

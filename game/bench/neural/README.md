@@ -538,6 +538,11 @@ improvement and checks for regressions against other opponents.
   timing comparison survived. On the operator, `sparring_panels.py
   --follow` evaluates completed E1189 and E1205 learner archives
   against identical registrations and a reserved third Runner.
+- E1214–1215 compared 864 ordinary Runner games over 144 paired
+  registrations. Replanning won 473 against 472 with only the
+  first plan. The random later-click control won 481. No convincing
+  gain justified the added inference. `turn_robust.py .neural`
+  verifies the four arms and estimates deck-family sensitivity.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
