@@ -510,6 +510,9 @@ improvement and checks for regressions against other opponents.
 - E1201 continues all four E1148 optimizers without planning or
   reward changes. Use `grow_follow.py` and `circuit_panels.py --grow`
   for the guarded continuation and fresh paired measurement.
+- E1202 repeats the horizon test on 864 fresh games. The two-turn
+  estimate is +0.46 points [−1.50, +2.43]. Keep the scaling baseline.
+  Use `turn_paired.py A B repeat --votes` for the agreement breakdown.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

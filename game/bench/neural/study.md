@@ -45081,3 +45081,80 @@ requires the verified E1189 report and the four sealed E1148 training
 parents before claiming the worker. The local CPU scorer follows
 independently. Selection SHA-256
 `6e591f7c83acf300d49f79328ae99c4ac2b0fd4f16ef30141aa2c1c98e7a8441`.
+
+### E1202. The two-turn pilot gain shrinks on the full development grid
+
+Ran the E1199 locked repeat across 144 pairings per grid. This
+includes fresh shuffles on the 48 pilot registrations and 96 more
+registrations with the same two policies. No training, ranking,
+sampling, batch, horizon or opponent changes. Of 864 games, 817
+reached a root, all reconstructed both moves in both sampled worlds.
+The 47 other games count for all arms. Of 3,268 synthetic paths,
+166 ended before the last landmark. Median distances when reached
+were 1, 51 and 100 engine steps. The two CPU jobs took 654 and 657
+seconds, with 187,695 synthetic rows, 45,269 live prefix rows and
+406,420 actual continuation rows.
+
+| Opponent | Games | Sample | Greedy | Next choice | One turn | Two turns |
+|---|---:|---:|---:|---:|---:|---:|
+| Medium | 288 | 169 | 164 | 171 | 171 | 171 |
+| Guarded | 288 | 194 | 192 | 194 | 194 | 195 |
+| Hard | 288 | 114 | 114 | 107 | 118 | 115 |
+| All | 864 | 477 | 470 | 472 | 483 | 481 |
+
+| Forecast vs sample | Changed choices | Gained | Lost | Points [paired 95%] |
+|---|---:|---:|---:|---:|
+| Next choice | 327 | 32 | 37 | −0.58 [−2.43, +1.27] |
+| One turn | 387 | 45 | 39 | +0.69 [−1.39, +2.66] |
+| Two turns | 389 | 42 | 38 | +0.46 [−1.50, +2.43] |
+
+Against Medium and Guarded combined, the two-turn gain fell from
++6.25 points in the pilot to +0.52 [−1.56, +2.60]. Against Hard
+the effect changed from −4.17 to +0.35 [−3.47, +4.17].
+Across all three opponents the two-turn advantage over greedy was
++1.27 [−0.81, +3.36] and over next choice +1.04 [−0.93, +3.01].
+By policy, two turns moved 237 → 236 for A0 and 240 → 245 for B1.
+The turn-three subset moved 233 → 241 and turn six 244 → 240.
+These exploratory cuts do not justify choosing a particular turn
+or a particular checkpoint.
+
+**One cap.** At A0 index 103 against Medium on turn six only
+the one-turn forecast picked the alternative draw. That branch
+reached the 3,000-step limit, counted as no Runner win. The other
+move won at step 999. Independently extended the affected 48-game
+batch to 24,000. The draw also won for Runner at step 3,217.
+This would add one win only to the one-turn column. Keep the locked
+measurements above. The paired scorer checks the cap and rejects
+other incomplete results.
+
+**Exploratory check.** `turn_paired.py A B repeat --votes` also
+compares the two individual world estimates before averaging.
+
+| Horizon | Same strict preference | Opposite preferences | At least one tie |
+|---|---:|---:|---:|
+| Next choice | 719 | 91 | 7 |
+| One turn | 439 | 343 | 35 |
+| Two turns | 403 | 361 | 53 |
+
+The alternatives produced two different terminal winners in 181
+games. Among those, when both two-turn draws agreed the forecast
+picked the winner 49/92 times and the original sample 48/92.
+When they split those counts were 45/85 and 42/85. Both won 2/4
+in the tie group. The two draws vary hidden cards, chance and policy
+sampling together. Disagreement alone cannot identify a belief error.
+A single played continuation per move is also a noisy validation
+target. The flip rate measures game sensitivity. Expected regret requires repeated continuations.
+
+**Decision.** Keep unchanged self-play as the baseline. No deployed
+search, strategy overrides or policy distillation from these labels.
+Before scaling search, independently vary hidden-world draws and reply
+randomness at fixed roots. Estimate how much of the candidate difference
+is reproducible. Test expected value against repeated independent
+continuations. Compare fresh ordinary games with the same controls
+after more training. This preserves a direct way to test whether
+longer-horizon play emerges with scale alone.
+
+- A0 SHA-256 `3f84b6d22038507ed26bd7cadabab5902b7a7cc9ec664ce7b9f65af73f3311c7`
+- B1 SHA-256 `6dd4649c9136f248ec43fcef18f08244604b0b1714fffdb2f03b3e4c9eb9f812`
+- Combined sorted JSON SHA-256 `d55e095c9def6418e47b93834a4253813aacbfc65435ba49c5b81ae65fb58750`
+- Extended 48-game batch SHA-256 `2fa4149ce83e951e3278d605ac43e3230bb286402bba4ce1152ed0af03a63187`. The roots, forecasts and all other outcomes reproduced exactly.

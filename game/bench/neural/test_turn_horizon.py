@@ -33,6 +33,13 @@ class TurnTest(unittest.TestCase):
         with self.assertRaisesRegex(Exception, 'Incomplete sample matrix'):
             pilot.select(self.root, self.paths, 2)
 
+    def test_only_an_exact_cap_can_stand_in_for_a_terminal(self):
+        from turn_paired import observed
+        cap = dict(kind='invalid', reason='step-limit', steps=3000, winner=None)
+        self.assertTrue(observed(cap))
+        for new in (dict(steps=2999), dict(winner='runner'), dict(reason='reconstruction'), dict(kind='terminal')):
+            self.assertFalse(observed(cap | new))
+
     def test_common_uniforms_and_private_memory(self):
         r = object.__new__(pilot.Rollout)
         r.zero, r.states, r.streams = torch.zeros(3), {}, {}
