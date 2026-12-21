@@ -7,7 +7,7 @@ import { cards } from '../catalog.ts'
 import type { MovePlan, View } from '../types.ts'
 
 // Retain only the private detail that the public move omits.
-export function extraCaption(playback: PlaybackMove, view: View, key: string, { passOnApproach, trashInstalled, reverseGroups }: MovePlan) {
+export function extraCaption(playback: PlaybackMove, view: View, key: string, { breakPlan, passOnApproach, trashInstalled, reverseGroups }: MovePlan) {
   if (playback.kind === 'preference') {
     if (key === 'review-programs') return msg('Review next program install')
     if (key === 'windows') return msg('Change priority stops')
@@ -16,6 +16,10 @@ export function extraCaption(playback: PlaybackMove, view: View, key: string, { 
     return msg('Change window preference')
   }
   if (passOnApproach) return msg('Pass if unchanged')
+  // A selected custom interface can cost both credits and the breaker
+  // itself. The ordinary playback cost records only the numeric part.
+  if (playback.kind === 'break' && breakPlan)
+    return view.actions.find(a => a.key === key)?.breakQuote?.otherCostMessage
   if (playback.kind === 'choice' && view.splitEffects && view.splitGroupA === undefined) {
     const mask = view.actions.find(a => a.key === key)?.splitMask
     if (mask !== undefined) return joinMessages(splitGroups(view.splitEffects, reverseGroups ? ~mask : mask))
@@ -35,7 +39,8 @@ export function extraCaption(playback: PlaybackMove, view: View, key: string, { 
 export function decisionCaption(playback: PlaybackMove, detail?: Message): Message {
   if (!detail || playback.kind === 'private') return moveMessage(playback)
   if (playback.kind === 'preference') return detail
-  const move = playback.kind === 'install' ? { ...playback, removed: undefined } : playback
+  const move = playback.kind === 'install' ? { ...playback, removed: undefined }
+    : playback.kind === 'break' ? { ...playback, credits: undefined } : playback
   return joinMessages([moveMessage(move), detail])
 }
 

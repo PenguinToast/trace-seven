@@ -330,6 +330,7 @@ export type SpectatorRoom = {
 }
 export type Rewind = {
   by: Side; to: number; proposal: string; point: HistoryPoint
+  count?: number
   context?: string
   contextMessages?: { distance: import('./engine/messages.ts').Message; board: import('./engine/messages.ts').Message }
 }

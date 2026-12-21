@@ -22,12 +22,24 @@ function target(element: EventTarget, board: BoardControls) {
 
 export function useTapGuard(board: BoardControls, drawOnly: boolean) {
   const last = useRef<Tap & { drawOnly?: boolean }>(undefined)
-  const down = useRef<{ touch?: Tap; press?: PressTarget }>(undefined)
+  const down = useRef<{ touch?: Tap; press?: PressTarget; wrongCard?: boolean }>(undefined)
 
   function pointer(e: PointerEvent) {
     // WebKit sometimes moves a synthesized click toward the new button's
     // center despite consecutive touches at the same screen position.
     const touch = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : undefined
+    // Chromium can adjust even the initial touch target to a neighbor
+    // in a tilted fan. Check the exposed card before lift or drag starts.
+    const handCard = touch && (e.target as Element).closest('.hand .cardWrap')
+    if (handCard) {
+      const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('.hand .cardWrap')
+      if (hit && hit !== handCard) {
+        down.current = { wrongCard: true }
+        e.preventDefault()
+        e.stopPropagation()
+        return
+      }
+    }
     const t = !drawOnly && target(e.target, board)
     // A root card, like a hosted one, can change from Advance to Score
     // while the pointer is still down, even beyond the double-tap interval.
@@ -39,6 +51,11 @@ export function useTapGuard(board: BoardControls, drawOnly: boolean) {
   function click(e: MouseEvent) {
     const previous = last.current, start = down.current
     last.current = down.current = undefined
+    if (e.detail && start?.wrongCard) {
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
     if (!e.detail || e.shiftKey || e.ctrlKey) return
     const t = target(e.target, board)
     if (!t) return

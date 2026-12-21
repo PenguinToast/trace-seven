@@ -111,7 +111,7 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   messages?: ChatMessage[]
   pendingTiming?: import('../engine/api.ts').PendingTiming
   nextAction?: { side: Side; action: Action; quote: string; plan: BoardPlan }
-  rewind?: Required<Rewind> & { count: number; point: RecordedPoint }
+  rewind?: Required<Rewind> & { point: RecordedPoint }
   // Earliest eligible parent on the active branch. Never project the
   // opponent's private history or the reason their window ended.
   freeRewind?: { by: Side; to: number }
@@ -668,7 +668,7 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
     chat: m.room ? chatLines(m, m.seats[s].owner) : undefined,
     lastRewind: m.lastRewind,
     rewind: r && {
-      by: r.by, to: r.to, proposal: r.proposal, point: scopedPoint(r.point, s),
+      by: r.by, to: r.to, count: r.count, proposal: r.proposal, point: scopedPoint(r.point, s),
       context: r.context, contextMessages: r.contextMessages,
     },
     botError,

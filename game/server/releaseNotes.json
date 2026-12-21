@@ -1932,5 +1932,13 @@
       "In new and resumed games, the Corp must bring its remote servers back within its identity’s limit when Employee Strike wears off.",
       "You can now resume a run while choosing a subroutine to fire, ordering trace effects or paying to prevent a card from being trashed."
     ]
+  },
+  {
+    "id": "hand-taps-rewind-review",
+    "title": "Playing from hand and reviewing rewinds",
+    "changes": [
+      "On touchscreens, tapping the edge of a card in your hand no longer plays the card beside it. If the tap is ambiguous, tap the card again.",
+      "When you reopen a multiplayer game, the buttons to accept or decline a rewind stay in place while the history loads."
+    ]
   }
 ]

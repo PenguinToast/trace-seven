@@ -6,7 +6,7 @@ For implementation guidance, start with [Adding a card](engine/cards/README.md).
 | --- | --- | --- |
 | Is a printed instruction implemented? | [Paragraph map](bench/printed-rules.tsv) and [rule outcomes](bench/constructed-outcomes.tsv) | 2,014 FFG and NSG constructed designs through Vantage Point |
 | Would a different answer change a tested outcome? | [Required answers](bench/required-answers.tsv) and [answer outcomes](bench/choice-outcomes.tsv) | Registered questions from both pools and shared questions attributed to the original designs |
-| Can the acting seat reach the action? | [Menu audit](tests/audit/choiceOutcomes.mjs) and [browser walkthroughs](#reproduce-the-checks) | 2,014 original designs and 621 additional deck-eligible Reboot designs for the menu audit. Selected interactions for the browser checks. |
+| Can the acting seat reach the action? | [Menu audit](tests/audit/choiceOutcomes.mjs) and [board walkthroughs](#play-the-match-test-choices-in-a-browser) | 2,014 original designs in the browser, plus 621 additional deck-eligible Reboot designs in the menu audit. |
 | Does the card work through the match and after reopening? | [Live match tests](#live-match-tests) | Executable effects, reviewed answers and in-game properties |
 | Can a saved choice still resolve? | [Frozen positions](REPLAY.md#compatibility-fixtures) and [recovery tests](tests/server/frozenPositions.test.ts) | Reviewed decisions, branches and interruptions at their recorded coverage level |
 | Do the two sizes show the same printing? | [Static card files](#static-card-files) | Separate checks for stock, historical, Reboot and Heist art |
@@ -32,6 +32,32 @@ node --experimental-strip-types tests/audit/browser.mjs makler palisade
 ```
 
 These are focused checks. See [multi-step choices](CHOICE_AUDIT.md), [two-seat runs](RUN_AUDIT.md), [trigger order](REACTION_AUDIT.md), [hosting and payments](HOSTING_AUDIT.md) and the [responsive UI checks](CHECKS.md#responsive-ui-checks) for additional scenarios. The older 613-card CSV join expects the original modern pool. It cannot be used to certify the expanded catalog.
+
+### Play the match-test choices in a browser
+
+Use the [responsive browser setup](CHECKS.md#responsive-ui-checks) with both Chromium and WebKit. From `game/`, write the synthetic acting-seat boards to a new file outside the checkout.
+
+```sh
+work=$(mktemp -d)
+node --experimental-strip-types tests/audit/matchCoverage.mjs --boards "$work/boards.jsonl"
+DISTRIBUTE=1 node --experimental-strip-types tests/audit/cardInputs.mjs "$work/boards.jsonl" "$work/misses.json"
+node --experimental-strip-types tests/audit/handTargets.mjs
+node --experimental-strip-types tests/audit/decisionMatrix.mjs
+node --experimental-strip-types tests/audit/archivesQuick.mjs
+node --experimental-strip-types tests/audit/breakAmounts.mjs
+./with-bun ./postgres run node --experimental-strip-types --test tests/audit/nestedBreaks.mjs
+./with-bun ./postgres run node --experimental-strip-types --test tests/audit/resumeOffers.mjs
+```
+
+The [collector](tests/audit/matchBoards.mjs) keeps the first checked move for each effect and answer category. It adds moves for missing designs, including passive cards and cards hidden from the acting seat when their effects ran. It uses only synthetic positions. Use `npm run check:matches` separately to mutate the answers.
+
+The [input walkthrough](tests/audit/cardInputs.mjs) mounts each position, uses board controls and checks the submitted key and plan. A batch must start with the recorded choice and include the expected remaining picks in order. The match suites check the consequences and compare live and restored positions. The input walkthrough alone does not run a whole game. `DISTRIBUTE=1` rotates sizes, engines and languages across positions. Without it all positions use an English Chromium desktop. To repeat specific positions in the same run, set `ROWS` to comma-separated line numbers from the failures file.
+
+For grouped cards in a discard pile, open the pile to select the recorded copy. For identical hidden deck offers or batch picks by distinct title, the walkthrough permutes the copies so the recorded key represents that title. It checks that their projected terms are identical. Players do not see deck order.
+
+The focused scripts cover overlapping hand cards and linked decisions. The first four use the real Table with synthetic matches and seat projections. The last two run both players in separate browser contexts against a disposable server and PostgreSQL schema. See the [walkthrough results](CHECKS.md#card-choices-and-recovery) for the combinations tested and limitations.
+
+### Seeded games
 
 For seeded games, [the sampler](fuzz.ts) builds decks from the original `open` pool. Pass a game count and first seed. Use `CHECK_CONTINUATIONS=1` to check cold recovery every game, `WINDOWS=1 MANUAL=1` to expose individual timing and funding choices, or `BOT=1` for bot play. Use `REORDER_MENU=1` to restore every decision and reverse the recovered options before applying the original signed choice. For a behavior-preserving refactor, `REFERENCE_GAME` can point to a trusted checkout’s `game/` with compatible rules and storage. It compares menus, frames and captured engine state. A rules change can alter later decisions for the same seed. Keep a reduced gameplay scenario for each regression.
 

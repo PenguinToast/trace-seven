@@ -4,6 +4,20 @@ import { cards } from '../../catalog.ts'
 import { actions } from './driver.ts'
 import { attack, choose, resolve, rez, rig, site } from './iceFixture.ts'
 
+test('Below 3 credits LLDS can only sacrifice itself to save hardware from Trebuchet', () => {
+  for (const protect of [true, false]) {
+    const g = attack('trebuchet', { rig: ['llds_energy_regulator', 'desperado'], runner: { credits: 2 } })
+    const [source, target] = g.rig
+    choose(g, target.id)
+    assert.equal(g.project('runner').prompt, 'Trash LLDS Energy Regulator to protect a card?')
+    assert.equal(g.project('corp').prompt, undefined)
+    choose(g, protect ? target.id : 'decline')
+    assert.equal(g.runner.credits, 2)
+    assert.deepEqual(g.rig, [protect ? target : source])
+    assert.ok(g.runner.discard.includes(protect ? source : target))
+  }
+})
+
 // Choosing, ordering, installing and advancing cards during encounters.
 test('Optional draws and advancements resolve the chosen number', () => {
   for (const n of [0, 1, 2, 3]) {

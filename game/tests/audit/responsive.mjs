@@ -16,7 +16,7 @@ const overrides = [
   [844,390,'safe'], [667,320,'safe'], [933,392,'safe'], [390,844,'safe'],
 ]
 
-async function emulate(page, [width, height, feature, maskLength]) {
+export async function emulate(page, [width, height, feature, maskLength]) {
   if (!feature) return
   const cdp = await page.context().newCDPSession(page)
   if (feature === 'safe') {
@@ -31,7 +31,15 @@ async function emulate(page, [width, height, feature, maskLength]) {
   })
 }
 
-async function checkLayout(page, [width, height, feature]) {
+export async function checkLayout(page, [width, height, feature], mixedPrimary) {
+  if (mixedPrimary) {
+    const mouse = mixedPrimary === 'mouse'
+    assert.deepEqual(await page.evaluate(() => [
+      matchMedia('(hover: hover)').matches, matchMedia('(pointer: fine)').matches,
+      matchMedia('(any-hover: hover)').matches, matchMedia('(any-pointer: fine)').matches,
+      matchMedia('(any-pointer: coarse)').matches, navigator.maxTouchPoints,
+    ]), [mouse, mouse, true, true, true, 2])
+  }
   assert.deepEqual(await page.evaluate(() => [innerWidth, innerHeight]), [width, height])
   if (feature === 'safe') {
     const edges = await page.evaluate(() => ['top', 'right', 'bottom', 'left'].map(side =>
@@ -49,9 +57,10 @@ export async function walkLayout(t, browser, layout, walk, mixedPrimary) {
   const touch = width < 1280
   const server = await localServer(t)
   const errors = []
-  async function open(path, peer) {
+  async function open(path, peer, locale) {
     const context = await browser.newContext({
-      viewport, screen: viewport, hasTouch: touch, isMobile: touch, reducedMotion: 'reduce',
+      viewport, screen: viewport, hasTouch: touch, isMobile: touch,
+      reducedMotion: process.env.WALK_MOTION === '1' ? 'no-preference' : 'reduce',
     })
     t.after(() => context.close())
     if (peer) {
@@ -59,21 +68,16 @@ export async function walkLayout(t, browser, layout, walk, mixedPrimary) {
       await context.addCookies([{ name, value, url: server.url() }])
     }
     await context.addInitScript({ path: import.meta.dirname + '/muteAudio.js' })
-    await context.addInitScript(() => { localStorage.homeScreenTipDismissed = '1' })
+    await context.addInitScript(locale => {
+      localStorage.homeScreenTipDismissed = '1'
+      if (locale) localStorage.language ??= locale
+    }, locale)
     const page = await context.newPage()
     page.setDefaultTimeout(10000)
     page.on('pageerror', e => errors.push(e.message))
     await emulate(page, layout)
     await page.goto(new URL(path, server.url()).href)
-    await checkLayout(page, layout)
-    if (mixedPrimary) {
-      const mouse = mixedPrimary === 'mouse'
-      assert.deepEqual(await page.evaluate(() => [
-        matchMedia('(hover: hover)').matches, matchMedia('(pointer: fine)').matches,
-        matchMedia('(any-hover: hover)').matches, matchMedia('(any-pointer: fine)').matches,
-        matchMedia('(any-pointer: coarse)').matches, navigator.maxTouchPoints,
-      ]), [mouse, mouse, true, true, true, 2])
-    }
+    await checkLayout(page, layout, mixedPrimary)
     return page
   }
   const press = locator => touch ? locator.tap() : locator.click()
@@ -107,12 +111,27 @@ export async function reachable(el) {
   }), await el.innerText())
 }
 
+export function layoutCases(engine) {
+  const layouts = (engine === 'chromium' ? sizes.concat(overrides) : sizes).map(layout => ({ layout }))
+  if (engine === 'chromium') for (const mixedPrimary of ['mouse', 'touch'])
+    layouts.push({ layout: [1440, 900], mixedPrimary })
+  return layouts
+}
+
+export function launchBrowser(engine, mixedPrimary) {
+  const input = mixedPrimary === 'mouse' ? 'primaryPointerType=4,primaryHoverType=2' : 'primaryPointerType=2,primaryHoverType=1'
+  return playwright[engine].launch({
+    executablePath: process.env[engine.toUpperCase()],
+    args: mixedPrimary ? ['--blink-settings=' + input + ',availablePointerTypes=6,availableHoverTypes=2,maxTouchPoints=2'] : [],
+  })
+}
+
 export function responsive(name, walk) {
   for (const engine of ['chromium', 'webkit']) {
-    test(name + ' · ' + engine, { concurrency: 3 }, async t => {
-      const browser = await playwright[engine].launch({ executablePath: process.env[engine.toUpperCase()] })
+    test(name + ' · ' + engine, { concurrency: Number(process.env.WALK_WORKERS || 3) }, async t => {
+      const browser = await launchBrowser(engine)
       t.after(() => browser.close())
-      const layouts = engine === 'chromium' ? sizes.concat(overrides) : sizes
+      const layouts = layoutCases(engine).filter(o => !o.mixedPrimary).map(o => o.layout)
       await Promise.all(layouts.map(layout =>
         t.test(layout.join(' × '), { timeout: 60000 }, sub => walkLayout(sub, browser, layout, walk))))
     })
@@ -121,11 +140,7 @@ export function responsive(name, walk) {
   // available pointers to both coarse (2) and fine (4) and drive the mouse.
   for (const primary of ['mouse', 'touch']) {
     test(name + ' · chromium mixed · ' + primary + ' primary', { timeout: 60000 }, async t => {
-      const input = primary === 'mouse' ? 'primaryPointerType=4,primaryHoverType=2' : 'primaryPointerType=2,primaryHoverType=1'
-      const browser = await playwright.chromium.launch({
-        executablePath: process.env.CHROMIUM,
-        args: ['--blink-settings=' + input + ',availablePointerTypes=6,availableHoverTypes=2,maxTouchPoints=2'],
-      })
+      const browser = await launchBrowser('chromium', primary)
       t.after(() => browser.close())
       await walkLayout(t, browser, [1440, 900], walk, primary)
     })

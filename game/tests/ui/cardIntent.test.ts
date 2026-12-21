@@ -9,6 +9,20 @@ import type { Slot } from '../../puzzles/types.ts'
 import { board } from '../../ui/table/board.ts'
 import { cardIntent } from '../../ui/table/cardIntent.ts'
 import { add, agenda, fixture, install, live, scored, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { deal, run, until } from '../matches/resourceBoard.ts'
+
+test('An unseen access card identifies its public root slot and accesses that copy', () => {
+  const g = deal([], [], { servers: [{ id: 'remote1', root: ['anoetic_void', 'snare'] }] })
+  run(g, 'remote1')
+  until(g, () => g.decisionState().choice.choose === 'access-order')
+  const v = g.project('runner')
+  const menu = board(v, v.actions)
+  const picks = v.actions.map(a => cardIntent(v, menu.cards.get(a)!, [a], { quick: true })!)
+  assert.deepEqual(picks.map(p => p.note), ['Access · Server 1 · root 1', 'Access · Server 1 · root 2'])
+  g.apply('runner', picks[1].action!.key)
+  assert.equal(g.actingSeat, 'corp')
+  assert.deepEqual(g.decisionState().choice, { choose: 'spring-trap', card: 'snare' })
+})
 
 test('Cohort Guidance Program distinguishes trashing from HQ from revealing the same title in Archives', () => {
   const g = fixture()

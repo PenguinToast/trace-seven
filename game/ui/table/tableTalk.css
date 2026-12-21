@@ -169,6 +169,15 @@ label.rewindStep {
   padding-bottom: 14px;
   border-bottom: 1px solid var(--line);
 }
+/* Answers remain available even if history is slow. Reserve the review
+   area so a long previous decision cannot push a button out from under a tap. */
+.proposalReview {
+  height: 9rem;
+  overflow: auto;
+}
+.proposalReview[data-kept] { height: 13rem; }
+.proposalReview .decisionHead { flex-wrap: wrap; }
+.proposalReview .decisionHead b { max-width: 100%; }
 .reviewPoint {
   padding: 10px 14px;
   background: #0b1926;

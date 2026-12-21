@@ -107,7 +107,10 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
   if (only && isCardPick(only)) {
     const { install, move, dialog } = pickIntent(v, only, ctx.editInstall)
     const badgeMessage = move ?? msg('Select')
-    const prompt = v.promptMessage ?? (v.prompt ? msg('@legacy', v.prompt) : actionMessage(only))
+    // Unseen access targets share a card back. The projected option gives
+    // each one a public location for the preview and accessible name.
+    const prompt = only.pickPurpose === 'access' && !f.id && !only.id ? actionMessage(only)
+      : v.promptMessage ?? (v.prompt ? msg('@legacy', v.prompt) : actionMessage(only))
     const note = install ? { note: install.hint, noteMessage: install.hintMessage }
       : describe(joinMessages([dialog ? msg('Review replacement') : badgeMessage, prompt]))
     // Keep an expiring boost on Inspect even when the tile picks a target.

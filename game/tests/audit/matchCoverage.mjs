@@ -9,8 +9,11 @@ import { cards } from '../../catalog.ts'
 import { answerCategory } from './answerCategories.mjs'
 
 // With --check, only the live half of a save/reopen comparison counts.
-const check = process.argv[2] === '--check'
-const prefix = process.argv[check ? 3 : 2]
+const boards = process.argv[2] === '--boards'
+  ? (await import('./matchBoards.mjs')).collector(process.argv[3])
+  : undefined
+const check = !!boards || process.argv[2] === '--check'
+const prefix = boards ? undefined : process.argv[check ? 3 : 2]
 if (!prefix && !check) throw Error('Use --check [report prefix] or a report prefix and optional suite pattern')
 const suites = check ? /^tests\/matches\// : process.argv[3] && new RegExp(process.argv[3])
 registerHooks({
@@ -40,11 +43,15 @@ const executed = new Map()
 const paused = new Set()
 const opening = new WeakMap()
 let submitting = false
+let boardMove
 function observe(k, flow, g) {
   // Ayla and Adam modify the stack before the first keep/mulligan.
   // Only credit that constructor if its own opening decision is tested.
   if (!submitting && k.endsWith('/on.openingStack') && g?.program) opening.set(g, k)
-  if (submitting && !executed.has(k)) executed.set(k, test)
+  if (submitting && !executed.has(k)) {
+    executed.set(k, test)
+    boardMove?.effects.push(k)
+  }
   const advance = flow.next.bind(flow)
   flow.next = (...args) => {
     const step = advance(...args)
@@ -119,7 +126,9 @@ Match.prototype.apply = function (side, key, plan) {
     this.cardPoolVersion === currentCardPool &&
     (!check || (this.timingVersion === currentTimingVersion && checkedSubmission(this)))
   if (count && d.side === side) {
+    if (boards) boardMove = boards.start(this.project(side), key, plan, test)
     if (opening.has(this)) {
+      if (!executed.has(opening.get(this))) boardMove?.effects.push(opening.get(this))
       executed.set(opening.get(this), test)
       opening.delete(this)
     }
@@ -134,7 +143,7 @@ Match.prototype.apply = function (side, key, plan) {
         const alternatives = new Set(d.options.map(category))
         for (const k of alternatives) offered.add(k)
         alternatives.delete(id)
-        if (check && alternatives.size) {
+        if (check && !boards && alternatives.size) {
           if (!candidates.has(id)) candidates.set(id, [])
           candidates.get(id).push({ test, move: moves - start, alternatives })
         }
@@ -146,8 +155,11 @@ Match.prototype.apply = function (side, key, plan) {
   if (count) moves++
   try {
     result = apply.call(this, side, key, plan)
+    if (boardMove)
+      boards.finish(boardMove, id && this.current !== d && !reached.has(id) ? id : undefined)
   } finally {
     submitting = false
+    boardMove = undefined
   }
   if (id && this.current !== d && !reached.has(id)) reached.set(id, test)
   return result
@@ -239,7 +251,11 @@ if (prefix) {
   writeFileSync(prefix + '-reads.tsv', descriptorRows.join('\n') + '\n')
 }
 
-if (check && !failed) {
+if (boards) {
+  Match.prototype.apply = apply
+  await boards.close(cards)
+}
+if (check && !boards && !failed) {
   const { checkSubstitutions } = await import('./matchAnswers.mjs')
   await checkSubstitutions(candidates)
 }

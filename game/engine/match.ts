@@ -14,6 +14,7 @@ import { collectPrice, quotePrice, recordPrice, type Price, type PricePart } fro
  * registered below carry the game forward across decision boundaries. */
 import { createHash, createHmac } from 'node:crypto'
 import { stableJSON } from '../stableJSON.ts'
+import { rigCopies } from '../decisionLabels.ts'
 import { winLabels, winMessage, type WinCondition } from '../outcomes.ts'
 import { activePrint, cards, deckCopies, type CardTitle, type Deck } from '../catalog.ts'
 import { Piece, registry, amounts, promptFields, hintFields, duringRun, choiceValue, sourcePiece, type ChoiceContext, type PriorityIntent, type RuleChoice, type TrashActor } from './api.ts'
@@ -1529,8 +1530,16 @@ export class Match implements Game {
     return yield* this.applyTrash(direct, mode, receipt)
   }
   private static readonly protectRig = ask({ choose: 'prevent-rig-trash' },
-    ({ g, p, targets }: RigProtection) => g.pick('runner', g.abilitiesOf(p).protectRigFromGrip ? msg('Protect an installed card') : g.abilitiesOf(p).protectHardwareFor
-      ? msg('Protect hardware') : msg('Trash {0} to protect a card?', cardName(p)), targets, true, p),
+    ({ g, p, targets }: RigProtection) => {
+      const { protectRigFromGrip, protectHardwareFor: cost } = g.abilitiesOf(p)
+      let prompt: Message
+      if (protectRigFromGrip) prompt = msg('Trash a card from your grip to protect one of the same type?')
+      else if (!cost || g.money('runner', 'ability', p) < cost) prompt = msg('Trash {0} to protect a card?', g.protectionName(p))
+      else prompt = targets.some(t => t !== p)
+        ? msg('Pay {0}₡ or trash this card to protect hardware?', cost)
+        : msg('Pay {0}₡ to protect this hardware?', cost)
+      return g.pick('runner', prompt, targets, true, p, { verb: 'Protect' })
+    },
     function* (data, protectedCard): Flow {
       const { g, p, direct, mode, receipt, skipped } = data
       if (!protectedCard) return yield* g.offerRigProtection(direct, mode, receipt, [...skipped ?? [], p.id])
@@ -1540,9 +1549,14 @@ export class Match implements Game {
         return yield* Match.fundProtection({ ...data, protectedCard, cost })
       return yield* Match.payProtection(data, protectedCard, 0)
     })
+  private protectionName(p: Piece) {
+    const copy = rigCopies(this.rig.filter(card => !card.host && card.faceup)).get(p.uid)
+    return copy ? joinMessages([cardName(p), msg('#{0}', copy)], ' ') : cardName(p)
+  }
   private static readonly gripProtection = ask({ choose: 'grip-protection' },
     ({ g, p, protectedCard }: RigProtection & { protectedCard: Piece }) =>
-      g.pick('runner', msg('Trash'), g.runner.hand.filter(t => t.card.type === protectedCard.card.type), false, p, { purpose: 'trash' }),
+      g.pick('runner', msg('Trash from your grip to protect {0}', g.protectionName(protectedCard)),
+        g.runner.hand.filter(t => t.card.type === protectedCard.card.type), false, p, { purpose: 'trash' }),
     function* ({ protectedCard, ...data }, cost): Flow {
       const { direct, g, p } = data
       direct.delete(protectedCard)
@@ -1551,9 +1565,9 @@ export class Match implements Game {
     })
   private static readonly fundProtection = ask({ choose: 'hardware-protection' },
     ({ g, p, cost, protectedCard }: RigProtection & { cost: number; protectedCard: Piece }) =>
-      g.choose('runner', cardName(protectedCard), [
+      g.choose('runner', msg('Protect {0}', g.protectionName(protectedCard)), [
         { value: 'credit', ...labeled(msg('Pay {0}₡', cost)) },
-        ...(p === protectedCard ? [] : [{ value: 'trash', ...labeled(msg('Trash this card')) }]),
+        ...(p === protectedCard ? [] : [{ value: 'trash', ...labeled(msg('Trash {0}', g.protectionName(p))) }]),
       ], p),
     ({ protectedCard, cost, ...data }, i) => Match.payProtection(data, protectedCard, i ? 0 : cost))
   private static *payProtection(data: RigProtection, protectedCard: Piece, cost: number): Flow {

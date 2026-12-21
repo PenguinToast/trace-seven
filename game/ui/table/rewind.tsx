@@ -166,15 +166,15 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
   const points = b.heist ? history?.filter(p => p.free) ?? [] : history ?? []
   const at = r ? points.findIndex((p) => p.rev === r.to) : selected
   const first = points[at]
-  const back = points.length - at
-  const keep = (history?.length ?? 0) - back
+  const back = at < 0 ? r?.count ?? 0 : points.length - at
+  const keep = at < 0 ? 0 : (history?.length ?? 0) - back
   const side = b.side
   const instant = !b.room || !!(first ?? points.at(-1))?.free
   const summary =
-    at < 0 ? null : (
+    !back ? null : (
       <strong>
-        {translate(msg(back === 1 ? 'Undo {0} decision' : 'Undo {0} decisions', back))} ·{' '}
-        {keep ? translate(msg('Keep {0}', keep)) : t(b.puzzle ? 'Starting position' : 'Back to setup')}
+        {translate(msg(back === 1 ? 'Undo {0} decision' : 'Undo {0} decisions', back))}
+        {!r?.to && <> · {keep ? translate(msg('Keep {0}', keep)) : t(b.puzzle ? 'Starting position' : 'Back to setup')}</>}
       </strong>
     )
   // A selected rewind covers the entire suffix. With nothing selected,
@@ -188,7 +188,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
       {limit && <><Glyph name="lock" /> </>}
       {b.winner && t('Rewinding clears this result and reopens the match.') + ' '}
       {warning && t(warning) + ' '}
-      {!!points.length && t('Timing settings rewind too.')}
+      {(!!r || !!points.length) && t('Timing settings rewind too.')}
     </p>
   )
 
@@ -197,17 +197,13 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
     // The proposal itself includes the target and a public snapshot. It
     // remains actionable on reconnect even if detailed history fails to load.
     const parts = r.contextMessages
-    const context = parts ? translate(at >= 0 ? parts.board : joinMessages([parts.distance, parts.board]))
+    const context = parts ? translate(summary ? parts.board : joinMessages([parts.distance, parts.board]))
       : r.context
     return (
       <section className="proposal">
-        <div className="proposalReview">
+        <div className="proposalReview" data-kept={!!r.to || undefined} tabIndex={0}
+          role="region" aria-label={t('Review rewind')}>
           <p>{!b.winner && t('Play paused') + ' · '}{own ? t('Waiting for your opponent') : t('Your approval is needed')}</p>
-          {at > 0 && (
-            <div className="reviewPoint">
-              <Step p={points[at - 1]} brief={b} tag={msg('Last kept')} />
-            </div>
-          )}
           <div className="reviewPoint" data-status="undo">
             <Step p={first ?? r.point} brief={b} tag={msg('Undo first')} />
           </div>
@@ -223,6 +219,15 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
                 ))}
               </ol>
             </details>
+          )}
+          {!history && !error && !!r.to && <div className="reviewPoint" role="status">
+            <span className="decisionHead"><b>{t('Last kept')}</b></span>
+            <span className="decisionTitle">{t('Loading decisions…')}</span>
+          </div>}
+          {at > 0 && (
+            <div className="reviewPoint">
+              <Step p={points[at - 1]} brief={b} tag={joinMessages([msg('Last kept'), msg('#{0}', at)])} />
+            </div>
           )}
           {error && <p role="status">{t('Detailed history unavailable.')}</p>}
         </div>
