@@ -5,9 +5,10 @@ import { classes } from '../breakerClasses.ts'
 import { replySearch, type ReplyMove } from '../replySearch.ts'
 import { remote, runServer, type Pick } from '../shared.ts'
 import { closeRun, dominatesJack, runBoundary, type Boundary } from './boundary.ts'
+import { costOfFinishing, exitComparison } from './exitComparison.ts'
 import { freeAccess } from './freeAccess.ts'
 import { finishBreach, firstSuccessLook } from './finishBreach.ts'
-import { breachGoal, knownBoard, accountForReveals, survivesReply, type BreachValue, type Receipt } from './breachGoals.ts'
+import { winningValue, breachGoal, knownBoard, accountForReveals, survivesReply, type BreachValue, type Receipt } from './breachGoals.ts'
 import { chooseItinerary, matches, type Step } from './itinerary.ts'
 import { icePool } from './ice.ts'
 import { launch, iceReplies, type Inventory, type Passage } from './passage.ts'
@@ -17,7 +18,7 @@ import { runOffers } from './setupTurn.ts'
 
 const maxVisits = 3
 
-type Position = {
+export type Position = {
   x: Context
   hidden: ReadonlyMap<string, number>
   visits: number
@@ -73,7 +74,7 @@ function positionKey({ v, m }: Context) {
 // The fast pass, the joint search and the comparison with the current
 // recommendation ask about the same physical moves. Replay their
 // consequences lazily, only within this decision.
-type Edge = ReplyMove<Position, Step> & { needs?: number; mode?: 'joint' | 'direct' | 'prep' }
+export type Edge = ReplyMove<Position, Step> & { needs?: number; mode?: 'joint' | 'direct' | 'prep' | 'bound' }
 function remember<T>(replies: () => Generator<T>) {
   const known: T[] = []
   let rest: Generator<T> | undefined, done = false
@@ -186,15 +187,15 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
       if (now > other) other = now
     }
     function progress(hit: Receipt) {
-      if (hit.win) return 48
-      if (!t.collected) return hit.value
+      if (hit.win) return winningValue
+      if (!t.collected) return Math.min(40, hit.value)
       // Points and denied scores accumulate. Pay only one strategic
       // bonus for taking the initiative, even across several sites.
       const extra = Math.max(0, t.collected.incentive - (hit.incentive ?? 0))
       return Math.min(40, hit.value + t.collected.benefit + points - r.points + extra)
     }
     function score(hit: Receipt) {
-      if (hit.win) return 48 - 0.25 * t.visits
+      if (hit.win) return winningValue - 0.25 * t.visits
       // If they score out, points short of a win and cash left for
       // next turn both lose their value.
       const danger = Math.max(other, hit.uncontested ?? 0)
@@ -216,18 +217,23 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
     // At this point the Runner has seen the rezzes and costs on the
     // way in. A revealed or already located copy cannot turn up here.
     const g = goal(b.site, b.via, accountForReveals(b.x))
-    if (!g || cardHints[b.via]?.alternateAccess) return
+    if (!g || cardHints[b.via]?.alternateAccess) { yield { state: undefined, probability: 1 }; return }
+    let accounted = 0
     for (const sample of g.samples(b.budget)) {
-      const done = sample && finishBreach(b, sample.cards, g)
-      if (!done) { yield { state: undefined, probability: sample?.probability ?? 1 }; return }
+      if (!sample) { yield { state: undefined, probability: accounted < 1 ? 1 - accounted : 1 }; return }
+      const { probability } = sample
+      accounted += probability
+      const done = finishBreach(b, sample.cards, g)
+      if (!done) { yield { state: undefined, probability }; continue }
       const { x: next, benefit, incentive } = done, prior = t.collected
       const state: Position = { visits: t.visits, x: next, belief: next, hidden: icePool(next), carry: b.carry,
         collected: { last: b.site, benefit: benefit + (prior?.benefit ?? 0),
           incentive: Math.max(incentive, prior?.incentive ?? 0) } }
-      yield { state, probability: sample.probability }
+      yield { state, probability }
     }
   }
 
+  let atRoot: Parameters<typeof costOfFinishing>[0] | undefined
   function* moves(t: Position): Generator<Edge> {
     const live = t === root, { x: board, run: p } = t
     if (p) {
@@ -258,6 +264,12 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
       const exits = (t.reached ? [t.reached] : runBoundary(p)).map(b => ({
         b, paid: b.kind === 'access' ? goal(b.site, p.via, t.belief)?.evaluate(b.x, b.budget) : undefined,
       }))
+      if (live && !p.ahead) atRoot = exits
+      if (!p.ahead && exits.every(({ b }) => b.kind === 'jack')) {
+        // Arrival itself may be unpriced.
+        yield { mode: 'bound', move: { label: 'arrive', offer: forward && { action: forward } },
+          *observations() { yield undefined } }
+      }
       for (const { b, paid } of exits) {
         if (b.kind === 'jack' && exits.some(({ b: other, paid: access }) => {
           const keep = access?.continue && other.budget
@@ -273,7 +285,7 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
             mode: 'joint', needs: t.visits + 1, move: { label: 'look at ' + pile, offer },
             *chance() {
               const from = accountForReveals(b.x), g = goal(pile, '', from)
-              if (!g) return
+              if (!g) { yield { probability: 1, state: undefined }; return }
               for (const o of g.samples(b.budget, true)) {
                 const id = o?.cards[0]?.id
                 if (!id) { yield { probability: 1, state: undefined }; return }
@@ -288,6 +300,10 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
           }
         }
         if (b.kind === 'access') {
+          if (!paid || paid.unresolved)
+            yield { mode: 'bound', move: { label, offer }, *observations() { yield undefined } }
+          else if (!paid.safe)
+            yield { mode: 'bound', ...terminal({ ...t, x: b.x }, b.site, { label, offer }, paid) }
           // Compare to the actual consequences of going straight in.
           // If an obstacle is unpriced this comparison remains open.
           if (paid && (!paid.safe || paid.value === 0)) {
@@ -332,8 +348,9 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
 
     if (t.collected) {
       const { runner } = board.v, win = runner.points >= runner.goal
-      if (win || survivesReply(board, runner.hand.length, runner.credits, runner.clicks, runner.points))
-        yield terminal(t, t.collected.last, { label: win ? 'win' : 'finish' })
+      const stop = terminal(t, t.collected.last, { label: win ? 'win' : 'finish' })
+      yield win || survivesReply(board, runner.hand.length, runner.credits, runner.clicks, runner.points)
+        ? stop : { mode: 'bound', ...stop }
       if (win || t.visits >= maxVisits || !runner.clicks) return
     }
     const offers = live && choosing ? v.actions.flatMap(a => {
@@ -390,6 +407,7 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
     const situation = (run ? run.server + '/' + t.run?.ahead : t.visits) + '/' +
       runner.clicks + '/' + rig.length + '/' + runner.hand.length
     for (const edge of moves(t)) {
+      if (!t.run && !edge.move.access) edge.move.afterVisit = t.visits
       edge.move.situation = situation
       if ('observations' in edge) edge.observations = remember(edge.observations)
       if ('chance' in edge) edge.chance = remember(edge.chance)
@@ -398,6 +416,7 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
     return list
   }
 
+  const beatsStaying = exitComparison(root, key, edges)
   let joint = false
   const chosen = chooseItinerary(x, best, (scope, limit, sufficient) => {
     const visits = Math.min(maxVisits, scope.visits ?? maxVisits)
@@ -406,6 +425,7 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
       const live = t === root, resources = live && scope.incumbent ? undefined : scope.resources
       for (const edge of edges(t)) {
         if (edge.needs && edge.needs > visits) continue
+        if (edge.mode === 'bound') continue
         if (edge.mode === 'joint') {
           joint = true
           if (!scope.explore || scope.immediate) continue
@@ -422,7 +442,14 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
       }
     }
     return replySearch(root, { key, moves: constrained, priority, limit, sufficient })
-  }, 48, urgency >= 0.6 ? 384 : urgency >= 0.15 || x.m.runGoal ? 96 : 32, options)
+  }, (plan, stay, visits, pricedJack) => {
+    // With a specific flatline risk, stay only on a priced safe line.
+    // Also respect a cost-saving exit that was preferred even before
+    // considering additional steals through uncertain accesses.
+    const sacrifice = atRoot && costOfFinishing(atRoot)
+    if (sacrifice === 'survival' || pricedJack && sacrifice === 'resources') return true
+    return beatsStaying(plan, stay, visits)
+  }, winningValue, urgency >= 0.6 ? 384 : urgency >= 0.15 || x.m.runGoal ? 96 : 32, options)
 
   if (moving && !moving.ahead && chosen.action.kind === 'jack-out') {
     // A large pile can exceed the enumeration budget. If outcomes

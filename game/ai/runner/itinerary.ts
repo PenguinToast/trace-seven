@@ -6,6 +6,7 @@ import type { Pick } from '../shared.ts'
 
 type Payoff = { server: string; visits: number; win: number; payoff: number }
 export type Step = {
+  afterVisit?: number
   situation?: string
   label: string
   resource?: string
@@ -87,6 +88,7 @@ export function matches(offer: Step['offer'], best: Pick) {
 }
 
 export function chooseItinerary(x: Context, best: Pick, solve: Solve,
+    beatsStaying: (leaving: Policy, stay: Action, visits: number, pricedJack: boolean) => boolean,
     ceiling: number, work: number, options?: Pick[]): Pick {
   const summarize = summaries(), prior = x.m.runGoal
   const enough = (p: Policy) => p.value >= ceiling - 1 && summarize(p).visits === 1
@@ -102,6 +104,7 @@ export function chooseItinerary(x: Context, best: Pick, solve: Solve,
     const full = solve({}, found ? budget : work, enough).best
     if (full && full.value > (found?.value ?? -Infinity)) found = full
   }
+  const pricedJack = found?.move.offer?.action.kind === 'jack-out' && found.value >= 6
   if (!found || !enough(found)) {
     const first = found?.move.offer?.action.kind === 'jack-out'
       ? x.v.actions.find(a => a.kind === 'continue') : undefined
@@ -177,6 +180,8 @@ export function chooseItinerary(x: Context, best: Pick, solve: Solve,
     if (!rival.best || rival.best.value >= found.value ||
         summarize(rival.best).win >= win) return best
   }
+  if (offer.action.kind === 'jack-out' && best.action.kind === 'continue' && win < 1 &&
+      !beatsStaying(found, best.action, visits, pricedJack)) return best
   return { ...offer, score: found.value,
     reason: 'Keep enough credits, cards and clicks for the next run.',
     sequence: path, itinerary: { ...itinerary, guide: Array.from(guidance(found)).slice(0, 48) } }

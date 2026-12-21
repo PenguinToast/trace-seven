@@ -28,10 +28,14 @@ export type Receipt = {
   left?: { cash: number; hand: number; clicks: number }
 }
 
+export const winningValue = 48
+
 export type BreachValue = {
   receipts: Receipt[]
   value: number; steal: number; win: number; deny: number; fatal: number
   /** No possible lethal access identified, even on a low-probability miss. */
+  publicDamage?: number
+  unresolved?: true
   safe: boolean
   /** Nothing at access needs to be resolved before forecasting another run. */
   continue: boolean
@@ -130,7 +134,7 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
   const trash = s.root.filter(f => f.id && ['asset', 'upgrade'].includes(cards[f.id].type))
     .map(f => {
       const points = trashPoints(x, f), wins = runner.points + points >= runner.goal
-      return { f, points, wins, value: wins ? 48 : valuable(f.id!, true) + remoteDenial(x, s, f) }
+      return { f, points, wins, value: wins ? winningValue : valuable(f.id!, true) + remoteDenial(x, s, f) }
     })
     .filter(t => t.value >= 7)
   // A revealed top (or a singleton HQ) can yield points on trash
@@ -139,7 +143,7 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
   const pilePrize = top && cardHints[top]?.pointsOnAccessTrash ? { uid: s.id + '-access', id: top } : undefined
   if (pilePrize) {
     const points = trashPoints(x, pilePrize), wins = runner.points + points >= runner.goal
-    if (points > 0) trash.push({ f: pilePrize, points, wins, value: wins ? 48 : 13 + points })
+    if (points > 0) trash.push({ f: pilePrize, points, wins, value: wins ? winningValue : 13 + points })
   }
   const grades = new Map<number, Prize[]>()
   function prizes(width: number) {
@@ -149,7 +153,7 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
     function add(id: string, p: number, blind: boolean, points = 0, deny = 0) {
       if (!p) return
       const prize = stealValue(id, archives) - pointTax, wins = prize + runner.points >= runner.goal
-      const value = wins ? 48 : prize > 0 ? 13 + prize : 0
+      const value = wins ? winningValue : prize > 0 ? 13 + prize : 0
       rows.push({ id, p, blind, wins, deny, value: p * value + (wins ? 0 : urgency(points, 0)) })
     }
     if (room) {
@@ -189,8 +193,8 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
   }
   const expand = !room && !archives && [runner.identity, ...x.v.rig, ...runner.hand, ...runner.discard].some(widens)
   const possible = expand ? prizes(size) : initial
-  const max = possible.filter(t => !t.blind).length >= 2 ? 48 :
-    Math.min(48, possible.reduce((n, t) => n + t.value, 0))
+  const max = possible.filter(t => !t.blind).length >= 2 ? winningValue :
+    Math.min(winningValue, possible.reduce((n, t) => n + t.value, 0))
   const upgrades = readyUpgrades(s, x)
   // Preparation needs a grip target even if the present budget could
   // not pay. On random multiaccess, reserve the largest possible hits.
@@ -234,10 +238,10 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
       // A facedown discard could remove the known card from HQ or
       // add a hazard to Archives. Wait for a new seat observation.
       if ((s.id === 'hq' || archives) && a.v.corp.hand.length !== corp.hand.length)
-        return { ...zero, safe: false }
+        return { ...zero, safe: false, unresolved: true }
       const out: BreachValue = { ...zero, receipts: [] }
       const width = count(a, b)
-      if (uncertainPile(a, s, width)) return { ...zero, safe: false }
+      if (uncertainPile(a, s, width)) return { ...zero, safe: false, unresolved: true }
       // Only the bank and the tools at access change. Never use a
       // speculative reveal from a world as an observed root.
       const site = readyUpgrades(s, a)
@@ -269,11 +273,12 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
       // end-of-run trigger. Confirm payment from the access budget.
       if (pilePrize && width > 0 && runner.points + trashPoints(a, pilePrize) >= runner.goal &&
           trashQuote(a, pilePrize, b, width - 1, s.id))
-        return { ...zero, win: 1, value: 48, receipts: [{ p: 1, win: true, value: 48 }] }
+        return { ...zero, win: 1, value: winningValue, receipts: [{ p: 1, win: true, value: winningValue }] }
       let grip = b.hand
       if (room) for (const f of site.root) {
         if (f.id && cards[f.id].type === 'asset') grip -= accessDamage(a, f.id, f, s.id)
       }
+      out.publicDamage = b.hand - grip + upgrades + hazards
       if (grip < 0) return { ...zero, safe: false, fatal: 1 }
       const lock = locks.some(t => (cards[t.id].cost ?? 0) <= a.v.corp.credits)
       // Price a publicly ordered sequence with a single budget. Don't
@@ -288,7 +293,7 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
           const win = Number(runner.points + take.prize >= runner.goal)
           const left = take.remaining
           if (!win && left && !survivesReply(a, left.hand, left.credits + left.afterRun, left.clicks, points(take.prize))) return zero
-          const value = win ? 48 : 13 + take.prize
+          const value = win ? winningValue : 13 + take.prize
           return { ...zero, steal: 1, win, value, receipts: [{ p: 1, steal: true, win: !!win, value, incentive: win ? 0 : 13,
             left: left && { cash: left.credits + left.afterRun, hand: left.hand, clicks: left.clicks } }] }
         }
@@ -375,7 +380,7 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
           if (left < 0 || f === pilePrize && (!width || wins)) continue
           const q = trashQuote(a, f, { ...b, hand: grip - upgrades - hazards }, 0, s.id)
           if (!q) continue
-          if (wins) return { ...zero, win: 1, value: 48, receipts: [{ p: 1, win: true, value: 48 }] }
+          if (wins) return { ...zero, win: 1, value: winningValue, receipts: [{ p: 1, win: true, value: winningValue }] }
           if (!out.steal && q.value > out.value &&
               survivesReply(a, left - q.gripCost, q.cash + b.afterRun, b.clicks, points(gain))) {
             out.value = q.value

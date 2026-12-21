@@ -108,6 +108,27 @@ test('An extra two credits can make a mandatory trash consume the money for the 
   }
 })
 
+test('A speculative HQ attack justifies leaving a costly Archives but not giving up a blind R&D access', () => {
+  for (const opening of ['rd', 'archives']) {
+    const g = fixture('weyland_consortium_building_a_better_world', 'kate_mac_mccaffrey_digital_tinker')
+    put(g, 'hq_interface')
+    put(g, 'hq_interface')
+    put(g, 'mumbad_virtual_tour', 'archives').rememberInstalled()
+    g.corp.deck.length = g.runner.deck.length = 0
+    for (const id of ['news_team', 'hedge_fund', 'napd_contract']) add(g, id, 'deck')
+    for (const id of ['hedge_fund', 'hedge_fund', 'napd_contract']) add(g, id)
+    g.runner.clicks = 2
+    g.runner.credits = 8
+    const list = { mumbad_virtual_tour: 1, news_team: 1, hedge_fund: 3, napd_contract: 2 }
+    // News Team leaves one R&D outcome unresolved. Both steals could
+    // still fit the budget. The compulsory Archives trash leaves only 3₡.
+    const { first, runs } = lastClicks(g, list, opening)
+    assert.equal(first, opening === 'rd' ? 'continue' : 'jack-out')
+    assert.deepEqual(runs, ['hq'])
+    assert.equal(g.runner.scored.length, opening === 'rd' ? 2 : 1)
+  }
+})
+
 function chooseRemote(credits: number) {
   let seat: string | undefined
   for (const paid of [true, false]) {

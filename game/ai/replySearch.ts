@@ -5,6 +5,7 @@
 // same observation must stay together in one successor. Only chance
 // outcomes (e.g. an observed draw) carry probabilities.
 type Outcome<S> = { state: S | undefined; probability: number }
+export const stepPenalty = 0.01
 export type ReplyMove<S, A> = {
   move: A
   priority?: number
@@ -128,7 +129,7 @@ export function replySearch<S, A>(start: S, spec: {
         if (!complete) return
         // Prefer the shorter of otherwise equivalent paths.
         const price = replyValue(children, c => c.proof!.value, probabilities)
-        improve(edge.move, price - 0.01, children, probabilities)
+        improve(edge.move, price - stepPenalty, children, probabilities)
       }
       function finish() {
         complete = children.length > 0 && (!probabilities || Math.abs(mass - 1) <= Number.EPSILON * children.length)
