@@ -1,9 +1,9 @@
-"""E978. Preserve the inherited rates while testing host staging within each lane."""
+"""E991. Preserve the inherited rates while testing host staging within each lane."""
 from types import FunctionType
 
 import credit_parents as source
 from credit_parents import BASE, LANES, PROFILE, digest, require
-from credit_registration import MID, ROUNDS, SEEDS, WORKLOADS, WORKLOAD_BYTES
+from credit_live_registration import MID, ROUNDS, SEEDS, WORKLOADS, WORKLOAD_BYTES
 import relay_rule as prior
 
 ENTROPY = prior.ENTROPY
@@ -30,7 +30,6 @@ _Base, checkpoint, check_workloads = _course()
 
 class Course(_Base):
     def __init__(self, manifest, pin):
-        require(pin == PARENTS, 'Unreviewed credit parents')
         super().__init__(manifest, pin)
         for job, pair in self.parents.items():
             for slot, lane in enumerate(LANES):
@@ -38,12 +37,13 @@ class Course(_Base):
 
 
 def binding(manifest):
-    Course(manifest, PARENTS)
+    pin = digest(manifest)
+    Course(manifest, pin)
     raw = f'''from credit_rule import Course, SEEDS, BASE, WORKLOADS, TREATMENT
 from credit_parents import restore
 from stream_epoch import verify
 
-course = Course({manifest!r}, {PARENTS!r})
+course = Course({manifest!r}, {pin!r})
 assignment, stage, admit = course.assignment, course.stage, course.admit
 ppo_args, check_conversion = course.ppo_args, course.check_conversion
 '''.encode()

@@ -1,10 +1,10 @@
-"""E851, E859 and E900. Separate CPU development panels for the four continuing policies.
+"""E851, E859, E900 and E991. CPU development panels for the four continuing policies.
 
 Run with the pinned Bun on PATH and CUDA disabled. Recreate the evaluator
-once with --stage. Select E859 with --relay or E900 with --stride on every
-command. E900 shares only the frozen scorer and Past with E859. Each of
-the two grids has one reference, six independent
-challengers, 144 opening clusters, both seats and four opponents.
+once with --stage. Use --relay for E859, --stride for E900 or --credit for
+E991 on every command. E900 and E991 reuse the E859 scorer and Past.
+Each course has two fresh grids with independent control caches. Each
+grid scores six checkpoints on 144 openings, both seats and four opponents.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -74,30 +74,35 @@ class Field:
         return self.scorer or self.root
 
 
-def study(relay=False, *, stride=False):
-    require(not (relay and stride), 'Expected a single course')
-    if stride:
-        import relay_reference
-        import stride_plan
-        import stride_results
-        import stride_rule
+def study(relay=False, *, stride=False, credit=False):
+    require(sum((relay, stride, credit)) <= 1, 'Expected a single course')
+    if stride or credit:
+        if credit:
+            import credit_live_plan as course
+            import credit_results as results
+            import credit_rule as rule
+            name, number = 'credit', 'e991'
+        else:
+            import stride_plan as course
+            import stride_results as results
+            import stride_rule as rule
+            name, number = 'stride', 'e900'
         prior = study(relay=True)
-        root = Path('.neural/stride-field-e900')
-        require((stride_rule.LANES, stride_rule.MID, stride_rule.ROUNDS, stride_plan.PAST,
-                 stride_plan.PAST_SHA, stride_plan.REFERENCE) ==
+        root = Path(f'.neural/{name}-field-{number}')
+        require((rule.LANES, rule.MID, rule.ROUNDS, course.PAST, course.PAST_SHA, course.REFERENCE) ==
                 (LANES, MID, ROUNDS, prior.plan.PAST, prior.plan.PAST_SHA, prior.plan.REFERENCE)
-                and prior.rule.SEEDS.keys().isdisjoint(stride_rule.SEEDS), 'Unexpected E900 scoring field')
+                and tuple(rule.SEEDS) == (name+'-a', name+'-b')
+                and prior.rule.SEEDS.keys().isdisjoint(rule.SEEDS), 'Unexpected scoring field')
 
-        def stride_reference(stage=False):
-            key = relay_reference.reference()
+        def reference_for_course(stage=False):
+            key = prior.reference()
             if stage:
-                require(root.resolve() == root.absolute(), 'Unexpected Stride scoring path')
+                require(root.resolve() == root.absolute(), 'Unexpected scoring path')
                 root.mkdir()
-            require(root.is_dir() and root.resolve(strict=True) == root.absolute(), 'Missing Stride field')
+            require(root.is_dir() and root.resolve(strict=True) == root.absolute(), 'Missing scoring field')
             return key
 
-        return Field(root, stride_plan, stride_results, stride_rule, stride_reference,
-                     'stride.verified.json', prior.source)
+        return Field(root, course, results, rule, reference_for_course, name+'.verified.json', prior.source)
     if relay:
         import relay_plan
         import relay_reference
@@ -279,6 +284,11 @@ def grid(name, points, ref, evaluate, field):
 
     parent = field.root/name
     baseline = parent/'lane0-0'
+    cache = parent/'controls'
+    require(name in field.rule.SEEDS and cache.resolve() == cache.absolute(),
+            'Unexpected grid or shared control path')
+    if evaluate and not (baseline/'report.json').is_file():
+        require(not cache.exists() or not any(cache.iterdir()), 'Expected a cold development grid')
     output = {}
     controls = None
     for age in AGES:
@@ -289,7 +299,7 @@ def grid(name, points, ref, evaluate, field):
             require(digest(path) == sha, 'Checkpoint changed')
             folder = parent/f'{lane}-{age}'
             if evaluate:
-                play(folder, name, path, parent/'controls', field)
+                play(folder, name, path, cache, field)
             require(digest(path) == sha, 'Checkpoint changed during evaluation')
             if folder == baseline:
                 rows = read_rows([folder/(r+'.jsonl') for r in FINAL])
@@ -378,8 +388,11 @@ def follow(attempt, field):
     with _claim(field.root):
         for age in AGES:
             journal = attempt/'campaign.log'
-            while (not journal.is_file() or not ready(regular(journal).read_text().splitlines(), age, field.rule.SEEDS)
-                   or (age == ROUNDS and not (attempt/field.receipt).is_file())):
+            # Age zero reads only the sealed input archive. It can run while
+            # the trainers are still committed to an earlier experiment.
+            while age and (not journal.is_file()
+                           or not ready(regular(journal).read_text().splitlines(), age, field.rule.SEEDS)
+                           or (age == ROUNDS and not (attempt/field.receipt).is_file())):
                 time.sleep(30)
             print('Scoring through update', age, flush=True)
             value = run(attempt, age, True, field)
@@ -397,6 +410,7 @@ if __name__ == '__main__':
     course = cli.add_mutually_exclusive_group()
     course.add_argument('--relay', action='store_true', help='Use E859 sources, receipts and fresh deals')
     course.add_argument('--stride', action='store_true', help='Use E900 receipts and fresh deals')
+    course.add_argument('--credit', action='store_true', help='Use E991 receipts and fresh deals')
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument('--stage', action='store_true')
     mode.add_argument('--play', action='store_true')
@@ -408,7 +422,7 @@ if __name__ == '__main__':
         if args.attempt is None or not (args.play or args.follow):
             cli.error('--cpu-mask requires an attempt and --play or --follow')
         print(json.dumps(place_scorer(args.cpu_mask)), file=sys.stderr, flush=True)
-    selected = study(args.relay, stride=args.stride)
+    selected = study(args.relay, stride=args.stride, credit=args.credit)
     if args.stage:
         print(selected.reference(stage=True))
     elif args.attempt is None:

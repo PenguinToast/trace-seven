@@ -1,7 +1,7 @@
 """E920. Locate sampled GPU activity on the wall clock of each crossover.
 
 From the operator game directory run -IB bench/neural/gate_activity.py
-TERMINAL_ATTEMPT. Requires the verified E851, E859 or E900 terminal
+TERMINAL_ATTEMPT. Requires the verified E851, E859, E900 or E991 terminal
 receipts, both original archives and the completed device monitor.
 With --capacity reuse the same gates to measure joint CPU demand and
 the E876 critical path. The CPU counter belongs to the whole container.
@@ -32,6 +32,9 @@ def course(root):
     if root == 'cloud-stride-e900':
         import stride_results as reader
         return reader, 'stride', ('ordinary', 'direct')
+    if root == 'cloud-credit-e991':
+        import credit_results as reader
+        return reader, 'credit', ('control', 'overlap')
     raise ValueError('Expected a sustained dual learner crossover')
 
 
@@ -154,9 +157,11 @@ def report(attempt, *, capacity=False, frontier=False):
         blocks = blocks_for(reader, group, files, device, clock)
         assignments.append([b[arms[1]] for b in blocks])
         result = devices[device['job']] = dict(slot=slot, overall=overall['training'])
+        if group == 'credit':
+            result['staging'] = reader.stage_profile(files, rows, blocks)
         if frontier:
             import stage_frontier
-            require(group in ('relay', 'stride'), 'Descriptor timing evidence required')
+            require(group in ('relay', 'stride', 'credit'), 'Descriptor timing evidence required')
             result['frontier'] = stage_frontier.report(clock, files, rows, blocks, arms[1])
         for trim, label in ((False, 'matched'), (True, 'interior')):
             spans = windows(clock, blocks, arms[1], arms, trim)

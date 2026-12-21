@@ -14,7 +14,8 @@ from time import perf_counter
 from heads_replicates import receipts, require
 
 
-READERS = {'cloud-relay-e859': 'relay_results', 'cloud-stride-e900': 'stride_results'}
+READERS = {'cloud-relay-e859': 'relay_results', 'cloud-stride-e900': 'stride_results',
+           'cloud-credit-e991': 'credit_results'}
 
 
 def _reader(attempt):

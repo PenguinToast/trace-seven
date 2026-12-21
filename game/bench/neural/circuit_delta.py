@@ -71,7 +71,8 @@ FORK_SOURCES = {
         for slot, arm in enumerate('ab') for lane, name in enumerate(('parent', 'lane1'))
     },
 }
-FORKS = {'cloud-tempo-e983': 'tempo', 'cloud-forecast-e907': 'forecast', 'cloud-credit-e978': 'credit'}
+FORKS = {'cloud-tempo-e983': 'tempo', 'cloud-forecast-e907': 'forecast', 'cloud-credit-e978': 'credit',
+         'cloud-credit-e991': 'credit'}
 
 
 def _route(relay, stride, fork=None):

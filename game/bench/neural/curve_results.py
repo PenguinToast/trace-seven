@@ -92,6 +92,9 @@ def study_for(root):
     if root.name == 'cloud-forecast-e907':
         import forecast_results
         return forecast_results.protocol()
+    if root.name == 'cloud-credit-e991':
+        import credit_results
+        return credit_results.protocol()
     if root.name == 'cloud-stride-e900':
         import stride_results
         return stride_results.protocol()

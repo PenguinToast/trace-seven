@@ -37038,3 +37038,97 @@ Each has one accepted 432-game update, 864 games covered in total.
 Wait for both lane markers per device before judging opening parity
 with forecast_progress.py --tempo. These receipts do not measure
 steady-state throughput or playing strength.
+
+### E991. Run the credit staging comparison on four continuing Scratch learners
+
+Use credit_live_plan.py E900_ATTEMPT --preview --deals from the
+operator game directory. Seal the result and omit --preview once to
+publish it locally. Use --check --deals for an independent readback.
+The preview, publication and recheck agreed on 1,180 files and a
+205,265,372-byte package.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Plan | `e79d3b094b958846a373a42d57622dbc88317f4241f516870df8406ffbdb5c46` |
+| Launch | `c084e494cc3b5da4565a67b08cdc9833cee6298fb9279d6509a48248dd460e7e` |
+| Inputs | `90698ce8c4f6bdf80683e4b3f3e27170d05a996d4f20c58b1aa310348e044f70` |
+| Four origins | `3348aba074e022e05ea20a34791387bd8325bf5fb8ae45c3a1a5e777fc168f77` |
+
+Continue all four E900 endpoints with their own AdamW state and
+inherited step sizes. Preserve the 3e-6 and 6e-6 order on A and
+the reverse on B. Seeds 1487, 1489, 1493 and 1499 receive E987
+registration rounds 1632–1871. The E983 rate fork consumes only
+1592–1631 and hands off the lease. Neither pilot supplies training
+weights or gradients. Keep both PPO passes, E979 Rust and the
+independent E968 direct TypeScript replay in every arm.
+
+At 240 updates of 432 games per learner the budget is 414,720 games.
+Use E966's complementary eight-update blocks after 16 ordinary
+updates per learner. Charge the full time between saves on each GPU
+to the assigned arm. There are 193,536 games per arm, 145,152
+excluding boundary updates. Include every repair and record how often
+a speculative table was discarded or never submitted. Check GPU
+activity, voluntary decisions per second, worker CPU and join time.
+A restart preserves learning but invalidates the uninterrupted timing
+comparison. The timing arms alternate within each learner. They do
+not identify an independent effect on strength.
+
+Use credit_live_rehearsal.py --deals --exe PATH on CPU before launch.
+With two-game fixtures, restore five alternating updates per GPU,
+omit one superseded weight and reproduce the three remaining updates.
+Both resumed pairs matched uninterrupted commitments and optimizer
+states. The four optimizer advances were 8, 12, 8 and 10 steps.
+The small fixture skips native speculation. Separately run
+test_credit_gate.py with the E851 CPU inputs and a fresh native
+library. All four 432-game synthetic admission paths passed, including
+abort and repair. Check production admission on B at index 16 and A
+at 24. Every overlap marker must record a joined table or a repair.
+
+Queue peer_follow.py credit only after selecting E983 as predecessor.
+Verify the complete E983 report and both shared E900 origins on
+handoff. Keep a 7 GB live reserve, bound upload backlog to 2 GB
+and retire superseded weights only after verified publication.
+Use credit_results.py ATTEMPT --progress for partial archives and
+omit --progress for the terminal comparison. Use circuit_panels.py
+--credit --stage once, then --credit ATTEMPT --follow --cpu-mask
+0xffff on the desktop with CUDA hidden. The four parent panels can
+start on the sealed inputs before launch. Later scores require
+publication on both devices, plus credit.verified.json at update 240.
+Keep credit-a-dev and credit-b-dev separate, each with 144 openings,
+both seats and its own fixed controls. Keep confirmation sealed.
+
+At queue time the second E983 recovery points matched R2 lengths,
+ETags and local SHA-256 at 24 and 25 accepted updates, 21,168 games.
+Both pairs matched their opening 432-game behavior. A had 175,954
+decisions and 402 optimizer steps per arm. B had 168,038 and 384.
+Neither required opening repairs. These are launch checks only.
+
+### E992. Retire extracted scoring weights from three closed courses
+
+For Circuit E851, Relay E859 and Stride E900, hold each completed
+scorer lock and check through-240.json against the four original
+weights in inputs.tar.gz and the eight midpoint and endpoint weights
+in the two terminal archives. Verify archive SHA-256 against the
+jobs and terminal reports. Match each individual member by length
+and SHA-256 to a single-link file in that field's weights directory.
+
+Repeat the entire inventory and require the original digest. Save a
+private recovery map, recheck file identities and hashes before
+removing each extracted copy, then verify all 36 absences and all
+27 retained report, manifest and archive digests. Freed 1,126,630,240
+logical bytes. The 36 extractions represented 28 distinct weights.
+Recovery map retired-field-copies-e992.json has SHA-256
+`8b50d1b69b064e8d5d197426791f69fe9de484fbae569cb04ec9cbe65a9ff57a`.
+
+For an old analysis requiring physical scoring weights, first run
+circuit_panels.py ATTEMPT --through 240 from the operator game
+directory with the matching CPU environment. Add --relay for E859
+or --stride for E900. Omit --play. This extracts the sealed weights
+and reads the existing results without simulating new games.
+Leave the live E983 and E991 workspaces and R2 unchanged.
+
+E983 generation three matched both local files and R2 at 49 and 50
+updates, 42,768 games in total. E991 is queued on the retained worker.
+The isolated CPU grids started with the four sealed E900 endpoints.
+Of 290 focused tests, 287 passed on Windows. The remaining three
+passed on Ubuntu 24.04, covering pipe geometry and verified pruning.

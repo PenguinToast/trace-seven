@@ -107,7 +107,8 @@ def _member(name, size, previous):
           or any(p.endswith('.') for p in name.split('/'))
           or not (exe or name in ('.neural/libframe_pack.so', '.neural/libboard_pack.so', '.neural/libactor_guard.so',
                                   '.neural/libunion_pack.so', '.neural/libframe_offsets.so',
-                                  '.neural/libcompact_stream.so', '.neural/libcompleted_stream.so')
+                                  '.neural/libcompact_stream.so', '.neural/libcompleted_stream.so',
+                                  '.neural/libcredit_stream.so')
                   or re.fullmatch(r'\.neural/[\w-]+-source/[\w./-]+\.(ts|py|json)', name)
                   or re.fullmatch(r'\.neural/peers-e538/peer-[0-3]\.pt', name)
                   or re.fullmatch(r'\.neural/(long-[def]|study|native-b|native-c2)/[\w./-]+\.(pt|json|jsonl)', name))):

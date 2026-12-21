@@ -132,7 +132,7 @@ def read_archive(path, job, expected, *, cache_hashes=None, extended=False, stam
     # terminal archive retains just the scored checkpoints.
     # Only the E542, E712 and E851 window jobs can carry the longer schedules. Do not
     # raise the per-member limits for checkpoints or ordinary runs.
-    span = curve and extended and job['name'] in (*SUSTAINED_JOBS, 'circuit-a', 'circuit-b', 'relay-a', 'relay-b', 'stride-a', 'stride-b')
+    span = curve and extended and job['name'] in (*SUSTAINED_JOBS, 'circuit-a', 'circuit-b', 'relay-a', 'relay-b', 'stride-a', 'stride-b', 'credit-a', 'credit-b')
     if span:
         require(job['args'][1:4] == ['.neural/'+job['name'], '--window-curve', '240']
                 and prefix == job['args'][1]+'/', 'Invalid span archive')

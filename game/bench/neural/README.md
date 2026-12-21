@@ -34,6 +34,15 @@ improvement and checks for regressions against other opponents.
   fork E900 directly. Count only one arm toward each learner's age.
   The first 40 rounds of the proposed E978 schedule belong to E983.
   E990 verifies the worker handoff and first two recovery points.
+- E991 continues four E900 learners on 414,720 fresh games. Compare
+  ordinary staging with one host packing job per update during credit
+  and verification. See `credit_results.py ATTEMPT --progress` and
+  `circuit_panels.py --credit ATTEMPT --follow`. CPU scoring can start
+  from the sealed parents while both training GPUs finish E983.
+- E992 removed 36 extracted copies from the completed E851, E859
+  and E900 CPU fields. Use `circuit_panels.py ATTEMPT --through 240`
+  with the matching course flag and no `--play` to restore them
+  from the retained archives before a historical weight analysis.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

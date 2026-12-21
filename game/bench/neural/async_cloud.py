@@ -67,7 +67,7 @@ _FREEZE = """
 import fcntl, hashlib, json, os, runpy, shutil, subprocess, sys
 idx,job,step,name,final,count,packer,manifest,limit=sys.argv[1:]
 bound=int(limit)
-if bound not in (512<<20,768<<20,4<<30) or (bound==768<<20 and job not in ('circuit-a','circuit-b','relay-a','relay-b','stride-a','stride-b')):
+if bound not in (512<<20,768<<20,4<<30) or (bound==768<<20 and job not in ('circuit-a','circuit-b','relay-a','relay-b','stride-a','stride-b','credit-a','credit-b')):
     raise ValueError('Invalid staging limit')
 if (hashlib.sha256(Path('queue_pack.py').read_bytes()).hexdigest()!=packer
     or hashlib.sha256(Path('jobs.json').read_bytes()).hexdigest()!=manifest
@@ -152,6 +152,13 @@ _PACK = Path(__file__).with_name('native_snapshot.py').read_text(encoding='utf8'
 
 def freeze_bound(job):
     """Limit the two concurrent long training archives to the reserved workspace."""
+    if job.name in cloud_queue.CREDIT_STAGE:
+        import credit_live_plan as plan
+        if (all(re.fullmatch('[a-f0-9]{64}', key or '') for key in (plan.PLAN, plan.LAUNCH))
+                and job.key == plan.LAUNCH and cloud_queue.span_job(job.spec)
+                and job.spec == plan.jobs()[cloud_queue.CREDIT_STAGE.index(job.name)]):
+            return 768 << 20
+        raise ValueError('Expected the sealed staging comparison')
     if job.name in cloud_queue.TEMPO:
         import tempo_plan
         if (all(re.fullmatch('[a-f0-9]{64}', key or '') for key in (tempo_plan.PLAN, tempo_plan.LAUNCH))

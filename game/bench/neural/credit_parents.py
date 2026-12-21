@@ -1,4 +1,4 @@
-"""E978. Preserve four independent E900 streams for the credit timing trial.
+"""E991. Preserve four independent E900 streams for the credit timing trial.
 
 Forecast is an independent pilot from two of these same starts. Do not
 introduce its head, moments or evaluation results into this comparison.
@@ -25,7 +25,7 @@ decode, admit = source.decode, source.admit
 
 
 def restore(model, opt, state, args, record):
-    from credit_registration import SEEDS
+    from credit_live_registration import SEEDS
     source.restore(model, opt, state, args, record, SEEDS)
 
 
