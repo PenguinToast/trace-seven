@@ -10,6 +10,29 @@ the same continuation used by normal approach and Ob. Keep the
 independent verifier enabled. Run `node --import ./bench/rust/listener_preload.ts bench/rust/split_rez.mjs EXE`
 from game/ with a listener-audit build for the 19 payment prefixes.
 
+## Current menu replay
+
+E1066 adds a separate `menu-probe WORKLOAD SEEDS` command for the
+current TypeScript rules. It requires the explicit replay seed array.
+The training and ordinary replay commands retain their original rules.
+Use the current main checkout alongside the research tree. From research
+game/ build the actor and run the independent referee, for example
+
+```sh
+cargo build --manifest-path bench/rust/Cargo.toml --release --locked --bin trace7-sim
+python -IB bench/neural/menu_probe.py --candidate ../../netrunner/game --exe "$SIM" --bun "$BUN" --arm a --round 0
+```
+
+Set SIM to the built executable and BUN to the pinned Bun executable.
+Repeat with arm b round 39 and arm a round 20. Each round has 432
+games. Use `--survey` to list every failing seed and exit nonzero
+on any mismatch. Use `--frozen` to measure the old rules against
+the same referee. This probe pins the 613 training prints and checks
+the public naming sets for Standard, Open, Starter and Boosted. Inspect
+`menu_probe.py --candidate MAIN/game --membership` before updating the
+mask. Coverage of these openings does not establish historical format
+support or permission to change an ongoing run's referee.
+
 ## How to add a reaction
 
 When migrating an event family, bind the entire printed listener list with

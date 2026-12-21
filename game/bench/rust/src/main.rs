@@ -295,9 +295,10 @@ fn bench(spec: Workload) -> Result<Value, String> {
 }
 fn main() -> Result<std::process::ExitCode, String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let replay = args.first().is_some_and(|arg| arg == "replay-policy");
+    let probe = args.first().is_some_and(|arg| arg == "menu-probe");
+    let replay = probe || args.first().is_some_and(|arg| arg == "replay-policy");
     if args.len() != 2 + usize::from(replay) {
-        return Err("Expected verify/focus TRACE.jsonl, bench/vector/policy/shadow-policy WORKLOAD.json or replay-policy WORKLOAD.json SEEDS.json".into());
+        return Err("Expected verify/focus TRACE.jsonl, bench/vector/policy/shadow-policy WORKLOAD.json or replay-policy/menu-probe WORKLOAD.json SEEDS.json".into());
     }
     let source: Box<dyn Read> = if args[1] == "-" {
         Box::new(std::io::stdin())
@@ -309,7 +310,7 @@ fn main() -> Result<std::process::ExitCode, String> {
         "verify" => verify(input)?,
         "focus" => trace7_sim::verify::verify_focus(input)?,
         "bench" => bench(serde_json::from_reader(input).map_err(|e| e.to_string())?)?,
-        "policy" | "shadow-policy" | "replay-policy" if args[1] != "-" => {
+        "policy" | "shadow-policy" | "replay-policy" | "menu-probe" if args[1] != "-" => {
             let mut spec: Workload = serde_json::from_reader(input).map_err(|e| e.to_string())?;
             if replay {
                 let file = std::fs::File::open(&args[2]).map_err(|e| e.to_string())?;
@@ -323,6 +324,12 @@ fn main() -> Result<std::process::ExitCode, String> {
             } else {
                 spec.pairs()?
             };
+            if probe {
+                let mut session = policy::Session::new(&spec, &pairs, true);
+                session.menu_pools = Some(trace7_sim::menu_pool::Pool::for_pairs(&spec.pairs)?);
+                session.run(1, std::io::stdin().lock(), std::io::stdout().lock())?;
+                return Ok(std::process::ExitCode::SUCCESS);
+            }
             policy::stream(
                 &spec,
                 &pairs,

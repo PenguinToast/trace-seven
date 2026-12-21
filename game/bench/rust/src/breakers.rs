@@ -145,7 +145,7 @@ pub(crate) fn clear_ice(g: &mut Game, displaced: bool) {
         .get(current(g).site)
         .map_or(0, |p| p.extra.lycian_types);
     let e = current_mut(g);
-    e.gained_types = u16::from(types);
+    e.gained_types = u32::from(types);
     e.boosts.clear();
     e.reduction = 0;
 }
@@ -373,7 +373,7 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
     match g.rig.pending_break {
         Some(PendingBreak::Umbrella(..)) => unreachable!(),
         Some(PendingBreak::Pelangi(_)) => {
-            for i in 0..programs::ICE_TYPES.len() {
+            for i in 0..programs::ice_types(g).len() {
                 emit(Action {
                     ice_type: Some(i as u8),
                     ..choice
@@ -1743,6 +1743,39 @@ mod tests {
         assert_eq!((strength(&g, 0), g.credits[1]), (10, balance - 2));
         assert!(!menu(&g).contains(&spike));
         assert!(menu(&g).iter().any(|a| a.dynamic == Some("pump")));
+    }
+
+    #[test]
+    fn current_pelangi_adds_each_extended_subtype_until_passing_the_ice() {
+        let mut g = encounter("whitespace", &["pelangi", "marjanah"]);
+        g.menu_pool = Some(crate::menu_pool::Pool::Open);
+        let pay = menu(&g).into_iter().find(|a| a.rig == Some(0)).unwrap();
+        g.apply(pay).unwrap();
+        let choices = menu(&g);
+        assert_eq!(choices.len(), 21);
+        let ice = current(&g).ice;
+        for (i, name) in [
+            "advertisement",
+            "ambush",
+            "deep net",
+            "deflector",
+            "expendable",
+            "grail",
+            "liability",
+            "morph",
+            "next",
+            "psi",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut named = g.clone();
+            assert_eq!(choices[11 + i].ice_type, Some((11 + i) as u8));
+            named.apply(choices[11 + i]).unwrap();
+            assert!(programs::ice_type(&named, ice, name));
+            pass_ice(&mut named);
+            assert!(!programs::ice_type(&named, ice, name));
+        }
     }
 
     #[test]

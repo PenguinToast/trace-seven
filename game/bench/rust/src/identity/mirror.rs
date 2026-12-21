@@ -103,7 +103,7 @@ pub(crate) fn finish(g: &mut Game) -> Result<(), &'static str> {
         match triggers(g.identities[0]).on_action {
             Some(ActionListener::Nuvem) if expend => w.push(source, "action", super::nuvem),
             Some(ActionListener::Mirror)
-                if distinct && g.phase == Phase::Response && !g.delayed.terminal =>
+                if distinct && g.phase == Phase::Response && !modes(g).is_empty() =>
             {
                 w.push(source, "action", |g, _| {
                     g.phase = Phase::Identity;
@@ -140,13 +140,27 @@ pub(crate) fn restrict(g: &Game, menu: &mut Vec<Action>) {
     }
 }
 
-pub(super) fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    if !matches!(a.mode, Some("action" | "gain")) {
-        return Err("Invalid Mirrormorph bonus");
+// Match the order in cards/ashes/identity.ts. Legacy Terminals paid
+// automatically. In the current pool even that income can be declined.
+pub(super) fn modes(g: &Game) -> &'static [&'static str] {
+    match (g.menu_pool.is_some(), g.delayed.terminal) {
+        (false, true) => &[],
+        (false, false) => &["gain", "action"],
+        (true, true) => &["gain", "decline"],
+        (true, false) => &["gain", "action", "decline"],
     }
+}
+
+pub(super) fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let Some(mode) = a.mode.filter(|mode| modes(g).contains(mode)) else {
+        return Err("Invalid Mirrormorph bonus");
+    };
     // The third distinct action cannot also be a third repeat.
     reactions::resume(g)?;
-    if a.mode == Some("action") {
+    if mode == "decline" {
+        return Ok(());
+    }
+    if mode == "action" {
         g.identity.mirror.distinct = true;
         g.clicks[0] += 1;
         g.phase = Phase::Action;

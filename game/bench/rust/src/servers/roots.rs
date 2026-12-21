@@ -4991,18 +4991,20 @@ mod tests {
         assert_eq!(g.phase, Phase::Response);
     }
 
+    fn mirror_credit_and_draw(g: &mut Game) {
+        g.identities[0] = id("mirrormorph_endless_iteration").unwrap();
+        for kind in ["credit", "draw"] {
+            pick(g, kind);
+            pick(g, "continue");
+            pick(g, "continue");
+        }
+    }
+
     #[test]
     fn mirrormorph_immediate_action_filters_used_classes_with_credit_fallback() {
         let mut g = test_game(Side::Corp, &[], 5, 0);
-        g.identities[0] = id("mirrormorph_endless_iteration").unwrap();
-        pick(&mut g, "credit");
-        pick(&mut g, "continue");
-        pick(&mut g, "continue");
-        pick(&mut g, "draw");
-        pick(&mut g, "continue");
-        pick(&mut g, "continue");
-        let purge = options(&g).into_iter().find(|a| a.kind == "purge").unwrap();
-        g.apply(purge).unwrap();
+        mirror_credit_and_draw(&mut g);
+        pick(&mut g, "purge");
         assert_eq!(g.phase, Phase::Identity);
         assert_eq!(g.clicks[0], 0);
         assert_eq!(
@@ -5027,5 +5029,67 @@ mod tests {
         pick(&mut g, "play");
         assert_eq!(g.phase, Phase::Response);
         assert_eq!((g.credits[0], g.clicks[0]), (1, 0));
+    }
+
+    #[test]
+    fn mirrormorph_current_decline_is_distinct_from_unavailable_action() {
+        let mut g = test_game(Side::Corp, &["hedge_fund"], 3, 5);
+        g.menu_pool = Some(crate::menu_pool::Pool::Open);
+        // The only remaining card is another operation. The Corp can
+        // still request a different action and collect the fallback.
+        g.deal.corp.deck = vec![id("hedge_fund").unwrap(); 2];
+        mirror_credit_and_draw(&mut g);
+        pick(&mut g, "play");
+        let menu = options(&g);
+        assert_eq!(
+            menu.iter().map(|a| a.mode.unwrap()).collect::<Vec<_>>(),
+            ["gain", "action", "decline"]
+        );
+        assert!(
+            menu.iter()
+                .all(|a| a.kind == "choice" && a.purpose == Some("mode"))
+        );
+        let mut available = g.clone();
+        let agenda = id("offworld_office").unwrap();
+        available.deal.corp.hand.push(agenda);
+        available.apply(menu[1]).unwrap();
+        assert_eq!((available.phase, available.clicks[0]), (Phase::Action, 1));
+        let fourth = options(&available);
+        assert_eq!(fourth.len(), 1);
+        assert_eq!((fourth[0].kind, fourth[0].hand), ("play", Some(1)));
+        for (answer, credits) in menu.into_iter().zip([11, 11, 10]) {
+            let mut branch = g.clone();
+            branch.apply(answer).unwrap();
+            assert_eq!((branch.credits[0], branch.clicks[0]), (credits, 0));
+            assert_eq!(branch.phase, Phase::Response);
+            pick(&mut branch, "continue");
+            pick(&mut branch, "continue");
+            assert_eq!(options(&branch)[0].kind, "end-turn");
+        }
+    }
+
+    #[test]
+    fn mirrormorph_current_terminal_offers_income_or_decline_then_ends_actions() {
+        let mut g = test_game(Side::Corp, &["oppo_research"], 4, 2);
+        g.menu_pool = Some(crate::menu_pool::Pool::Open);
+        g.rig.stole = true;
+        mirror_credit_and_draw(&mut g);
+        pick(&mut g, "play");
+        assert_eq!((g.phase, g.tags, g.clicks[0]), (Phase::Identity, 2, 0));
+        let menu = options(&g);
+        assert_eq!(
+            menu.iter().map(|a| a.mode.unwrap()).collect::<Vec<_>>(),
+            ["gain", "decline"]
+        );
+        let mut invalid = menu[0];
+        invalid.mode = Some("action");
+        assert!(g.clone().apply(invalid).is_err());
+        for (answer, credits) in menu.into_iter().zip([2, 1]) {
+            let mut branch = g.clone();
+            branch.apply(answer).unwrap();
+            assert_eq!((branch.credits[0], branch.clicks[0]), (credits, 0));
+            assert_eq!(branch.phase, Phase::End);
+            assert!(!branch.delayed.terminal);
+        }
     }
 }

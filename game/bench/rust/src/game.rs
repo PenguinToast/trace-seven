@@ -150,6 +150,8 @@ pub enum TriggerSubject {
 pub struct Action {
     pub kind: &'static str,
     pub id: Option<CardId>,
+    // A named print has no physical source, even if it is a live identity.
+    pub(crate) name_only: bool,
     pub hand: Option<usize>,
     pub fixed_server: Option<&'static str>,
     pub rig: Option<usize>,
@@ -201,6 +203,7 @@ fn basic(kind: &'static str) -> Action {
 
 #[derive(Clone, Debug)]
 pub struct Game {
+    pub menu_pool: Option<crate::menu_pool::Pool>,
     pub turn: u32,
     pub serial: u32,
     pub active: Side,
@@ -256,6 +259,7 @@ impl Game {
         crate::reactions::validate_sources()?;
         let deal = Deal::new(seed, &corp.copies, &runner.copies)?;
         Ok(Self {
+            menu_pool: None,
             turn: 0,
             serial: 0,
             active: Side::Corp,

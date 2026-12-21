@@ -123,7 +123,11 @@ impl Step {
                 if z == Zone::Deck {
                     out[start..].sort_by_key(|a| a.id);
                 }
-                out.push(choose("decline", None));
+                // Let Them Dream can fail a filtered search in R&D only.
+                // The initial server selection remains optional.
+                if g.menu_pool.is_none() || z == Zone::Deck || matches!(self, Self::Add(_)) {
+                    out.push(choose("decline", None));
+                }
             }
         }
     }
@@ -212,4 +216,28 @@ impl Step {
         g.phase = resume;
         crate::identity::after_score(g)
     }
+}
+
+#[cfg(test)]
+#[test]
+fn dream_may_fail_only_a_deck_search_under_current_rules() {
+    use crate::{catalog::id, menu::test_game, menu_pool::Pool};
+    let mut g = test_game(Side::Corp, &["hybrid_release"], 3, 5);
+    g.discard[0] = g.deal.corp.hand.clone();
+    g.deal.corp.deck = g.deal.corp.hand.clone();
+    for zone in [Zone::Hand, Zone::Archives, Zone::Deck] {
+        for pool in [None, Some(Pool::Open)] {
+            g.menu_pool = pool;
+            let mut options = Vec::new();
+            Step::Reveal(zone).choices(&g, &mut options);
+            assert_eq!(options[0].id, Some(id("hybrid_release").unwrap()));
+            assert_eq!(
+                options.last().unwrap().mode == Some("decline"),
+                pool.is_none() || zone == Zone::Deck
+            );
+        }
+    }
+    g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+    assert!(!Step::Reveal(Zone::Hand).offer(&mut g));
+    assert!(g.identity.agendas.search.is_none());
 }

@@ -74,7 +74,7 @@ pub struct Encounter {
     pub printed_limit: Option<u8>,
     pub(crate) no_end: bool,
     pub boosts: Vec<i16>,
-    pub(crate) gained_types: u16,
+    pub(crate) gained_types: u32,
     pub(crate) non_killer: bool,
     pub(crate) gold_counted: u8,
     sorocaban_spent: bool,
@@ -672,7 +672,7 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
             count,
         ),
         boosts: Vec::new(),
-        gained_types: u16::from(p.extra.lycian_types),
+        gained_types: u32::from(p.extra.lycian_types),
         non_killer: false,
         gold_counted: 0,
         sorocaban_spent: false,
@@ -1749,8 +1749,14 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 }
             }
             ("semak_samun", 0) => {
-                g.phase = Phase::EncounterChoice;
-                return Ok(());
+                // The modern pool has no mandatory net damage prevention.
+                // A payable damage cost still bypasses optional prevention.
+                if g.menu_pool.is_some() && g.deal.runner.hand.len() < 3 {
+                    end = true;
+                } else {
+                    g.phase = Phase::EncounterChoice;
+                    return Ok(());
+                }
             }
             ("f2p", 0) => {
                 if !g.rig.pieces.is_empty() {
@@ -3930,6 +3936,59 @@ mod tests {
     }
 
     #[test]
+    fn named_ice_types_keep_frozen_order_and_apply_the_current_choice() {
+        let mut g = encounter("engram_flush", &["mayfly", "sure_gamble"]);
+        assert_eq!(menu(&g).len(), 4);
+        let mut frozen = g.clone();
+        select(&mut frozen, |a| a.runner_type == Some(1));
+        assert_eq!(current(&frozen).chosen, Some(Kind::Program));
+        g.menu_pool = Some(crate::menu_pool::Pool::Open);
+        assert_eq!(menu(&g).len(), 10);
+        for (i, kind) in [
+            Kind::Event,
+            Kind::Hardware,
+            Kind::Program,
+            Kind::Resource,
+            Kind::Agenda,
+            Kind::Asset,
+            Kind::Ice,
+            Kind::Operation,
+            Kind::Upgrade,
+            Kind::Identity,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut named = g.clone();
+            let action = menu(&named)[i];
+            assert_eq!(action.runner_type, Some(i as u8));
+            named.apply(action).unwrap();
+            assert_eq!(current(&named).chosen, Some(kind));
+            fire(&mut named);
+            if matches!(kind, Kind::Program | Kind::Event) {
+                assert_eq!(menu(&named).len(), 2);
+                select(&mut named, |a| a.stack_slot.is_some());
+                assert_eq!(card(named.discard[1][0]).kind, kind);
+            } else {
+                assert_eq!(named.deal.runner.hand, g.deal.runner.hand);
+            }
+            assert_eq!(named.phase, Phase::Movement);
+        }
+    }
+
+    #[test]
+    fn current_saisentan_matches_programs_at_the_new_index() {
+        for (index, count) in [(1, 3), (2, 6), (9, 3)] {
+            let mut g = encounter("saisentan", &["mayfly"; 6]);
+            g.menu_pool = Some(crate::menu_pool::Pool::Open);
+            select(&mut g, |a| a.runner_type == Some(index));
+            fire(&mut g);
+            assert_eq!(g.discard[1].len(), count);
+            assert_eq!(g.phase, Phase::Movement);
+        }
+    }
+
+    #[test]
     fn engram_flush_resumes_after_a_grip_trash_trigger_and_recomputes_targets() {
         let mut g = encounter("engram_flush", &["strike_fund", "mayfly", "sure_gamble"]);
         g.identities[1] = id("esa_afontov_eco_insurrectionist").unwrap();
@@ -4163,6 +4222,25 @@ mod tests {
         assert_eq!(g.samples.unwrap(), [3, 2, 1]);
         assert_eq!(g.servers.clone_power, 0);
         assert_eq!(g.servers.sites[3].root[0].power, 0);
+    }
+
+    #[test]
+    fn modern_semak_ends_the_run_only_if_the_alternative_cannot_be_paid() {
+        for n in [2, 3] {
+            let mut g = begin(equipped("semak_samun", &["airbladex_jsrf_ed"]));
+            g.menu_pool = Some(crate::menu_pool::Pool::Open);
+            g.deal.runner.hand = vec![id("mayfly").unwrap(); n];
+            fire(&mut g);
+            if n == 2 {
+                assert!(g.run.is_none());
+                assert_eq!(g.deal.runner.hand.len(), 2);
+            } else {
+                assert_eq!(g.phase, Phase::EncounterChoice);
+                select(&mut g, |a| a.mode == Some("damage"));
+                assert!(g.deal.runner.hand.is_empty());
+            }
+            assert!(g.winner.is_none());
+        }
     }
 
     #[test]

@@ -115,6 +115,7 @@ pub(super) struct Session<'a> {
     lists: Vec<Vec<[i16; 32]>>,
     provisional: bool,
     cache_lists: bool,
+    pub(super) menu_pools: Option<Vec<trace7_sim::menu_pool::Pool>>,
 }
 
 fn threads(setting: Option<&str>, width: usize) -> Result<usize, String> {
@@ -154,6 +155,7 @@ impl<'a> Session<'a> {
             lists: pairs.iter().map(registrations).collect(),
             provisional,
             cache_lists: false,
+            menu_pools: None,
         }
     }
 
@@ -241,6 +243,9 @@ impl<'a> Session<'a> {
                         Some(seeds) => Game::new(&seeds[next], corp, runner)?,
                         None => Game::new(&format!("{}/{}", spec.seed, next), corp, runner)?,
                     };
+                    if let Some(pools) = &self.menu_pools {
+                        game.menu_pool = Some(pools[next]);
+                    }
                     if spec.structured_runs {
                         game.track_public_runs();
                     }

@@ -195,6 +195,24 @@ improvement and checks for regressions against other opponents.
   and digests are unchanged. E1060 tests E1056's timing filter on
   recorded runs without CPU assignment changes. Report sensitivity
   per device separately from the strict simultaneous estimate.
+- E1061 and E1065 test a signed-word BF16 lookup at the actor's
+  numeric inputs. Use `numeric_lookup.py` for the CPU check. Reserve
+  `--cuda` for an isolated GPU window. Use `numeric_demand.py E1027_ATTEMPT`
+  on the CPU operator to weight the 17 graph buckets from eight real
+  updates. Add `--timing FILE` to consume the CUDA benchmark JSON.
+- E1062 and E1063 examine Runner learning by opposing identity. Use
+  `exposure_weights.py E983_ATTEMPT` and `exposure_transfer.py E983_ATTEMPT`
+  with CPU Python. The balanced loss showed no consistent benefit
+  across the four self-play splits. Keep ordinary sampling.
+- E1064 checks both registered lists, visible prints, the ordered
+  options and typed history across engine versions. From research game/
+  run `bun --no-env-file --no-install bench/neural/offline/catalog_preflight.ts --candidate ../../netrunner/game --survey`.
+  Use `--legacy` for a diagnostic comparison with the old pool.
+  E1066 checks current menus in an isolated Rust command. See the
+  [probe instructions](../rust/README.md#current-menu-replay).
+- E1067 retired 739 old build outputs and replay dumps. Regenerate
+  affected E334, E343, E350 and E392 traces from the retained inputs
+  before repeating those comparisons.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

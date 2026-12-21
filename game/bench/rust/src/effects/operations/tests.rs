@@ -126,6 +126,58 @@ fn peer_review_keeps_one_hidden_and_only_nonempty_reveals_consume_hyoubu() {
 }
 
 #[test]
+fn current_focus_group_and_touch_ups_reveal_even_when_naming_identity() {
+    for name in ["focus_group", "touch_ups"] {
+        let mut g = test_game(Side::Corp, &["offworld_office", name], 3, 10);
+        g.identities[0] = id(crate::identity::HYOUBU).unwrap();
+        g.deal.runner.hand = vec![id("mayfly").unwrap()];
+        g.success = true;
+        choose(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        choose(&mut g, |a| a.kind == "continue");
+        choose(&mut g, |a| a.kind == "continue");
+        first(&mut g);
+        let site = ("remote1", false, 0);
+        if name == "touch_ups" {
+            choose(&mut g, |a| a.site == Some(site));
+            assert_eq!(g.servers.get(site).unwrap().advancement, 2);
+        }
+        assert_eq!(menu(&g).len(), 4);
+        g.menu_pool = Some(crate::menu_pool::Pool::Open);
+        assert_eq!(menu(&g).len(), 10);
+        let credits = g.credits[0];
+        let mut miss = g.clone();
+        choose(&mut miss, |a| a.runner_type == Some(9));
+        assert_eq!(miss.phase, Phase::Response);
+        assert_eq!(miss.credits[0], credits + 1);
+        assert_eq!(miss.deal.runner.hand, g.deal.runner.hand);
+        choose(&mut g, |a| a.runner_type == Some(2));
+        if name == "touch_ups" {
+            choose(&mut g, |a| a.stack_slot == Some(0));
+            assert!(g.deal.runner.hand.is_empty());
+        } else {
+            choose(&mut g, |a| a.contribution == Some(1));
+            choose(&mut g, |a| a.site == Some(site));
+            assert_eq!(g.servers.get(site).unwrap().advancement, 1);
+            assert_eq!(g.credits[0], credits);
+        }
+        assert_eq!(g.phase, Phase::Response);
+    }
+}
+
+#[test]
+fn current_game_over_can_name_identity_without_a_rig_target() {
+    let mut g = test_game(Side::Corp, &["game_over"], 3, 15);
+    g.rig.stole = true;
+    first(&mut g);
+    assert_eq!(menu(&g).len(), 4);
+    g.menu_pool = Some(crate::menu_pool::Pool::Open);
+    assert_eq!(menu(&g).len(), 5);
+    assert_eq!(menu(&g)[4].mode, Some("identity"));
+    choose(&mut g, |a| a.mode == Some("identity"));
+    assert_eq!((g.bad_pub, g.phase), (1, Phase::Response));
+}
+
+#[test]
 fn focus_group_reveals_before_quoting_the_payment_even_if_the_named_type_is_absent() {
     let mut g = test_game(Side::Corp, &["focus_group"], 3, 3);
     g.identities[0] = id(crate::identity::HYOUBU).unwrap();

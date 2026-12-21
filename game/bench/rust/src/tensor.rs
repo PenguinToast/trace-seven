@@ -611,7 +611,9 @@ impl Encoder {
             } else {
                 index(KINDS, a.kind) + 1
             };
-            let source = if a.access.is_some() && access > 0 {
+            let source = if a.name_only {
+                0
+            } else if a.access.is_some() && access > 0 {
                 access
             } else if let Some(i) = a.hand {
                 hand + i as i16

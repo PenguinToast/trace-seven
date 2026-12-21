@@ -537,6 +537,38 @@ mod tests {
     }
 
     #[test]
+    fn naming_either_live_identity_links_to_the_operation_without_selecting_the_identity() {
+        let mut g = test_game(Side::Corp, &["complete_image"], 3, 20);
+        // The two tutorial identities in test_game are outside the Open pool.
+        g.identities = [
+            id("nbn_reality_plus").unwrap(),
+            id("tao_salonga_telepresence_magician").unwrap(),
+        ];
+        g.menu_pool = Some(crate::menu_pool::Pool::Open);
+        g.points[1] = 3;
+        g.success = true;
+        let mut actions = Vec::new();
+        g.actions(&mut actions);
+        g.apply(*actions.iter().find(|a| a.kind == "play").unwrap())
+            .unwrap();
+        let (e, menu, mut words) = compact_eight(&g, None);
+        assert_eq!(menu.len(), 611);
+        e.current_links(&g, &menu, &mut words).unwrap();
+        for identity in g.identities {
+            let i = menu.iter().position(|a| a.id == Some(identity)).unwrap();
+            assert_eq!(e.choices[i][2], 0);
+            let at = 52 + words[0] as usize * 32 + i * ACTION;
+            let source = words[at + 2] as usize;
+            assert_eq!(words[at], identity as i16);
+            assert_ne!(source, 0);
+            assert_eq!(
+                words[52 + (source - 1) * 32],
+                id("complete_image").unwrap() as i16
+            );
+        }
+    }
+
+    #[test]
     fn current_links_add_a_deck_prompt_but_remember_the_unlinked_selection() {
         let mut g = test_game(Side::Corp, &["palisade"], 3, 8);
         let ice = id("palisade").unwrap();

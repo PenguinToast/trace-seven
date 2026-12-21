@@ -5,7 +5,6 @@ use crate::encounter::row;
 use crate::servers::{Site, roots};
 
 const TYPES: [&str; 4] = ["event", "hardware", "program", "resource"];
-const KINDS: [Kind; 4] = [Kind::Event, Kind::Hardware, Kind::Program, Kind::Resource];
 const CLEARANCE: [&str; 4] = [GAIN, "draw-2-cards", "gain-1-click", "install-a-non-agenda"];
 
 /// Validate and resolve from the same instruction map. An encounter-only
@@ -102,7 +101,7 @@ fn candidate(g: &Game, i: usize) -> bool {
         && !crate::rig::programs::matches(id, "icebreaker")
         && TYPES
             .iter()
-            .zip(KINDS)
+            .zip(CARD_TYPES)
             .any(|(&t, k)| Some(t) == g.effect.mode && k == card(id).kind)
 }
 
@@ -118,9 +117,14 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
     match name {
         "complete_image" => {
             for id in 1..=crate::catalog::count() as CardId {
-                if !card(id).side.is_corp() && card(id).kind != Kind::Identity {
+                let named = match g.menu_pool {
+                    Some(pool) => pool.nameable(id),
+                    None => !card(id).side.is_corp() && card(id).kind != Kind::Identity,
+                };
+                if named {
                     out.push(Action {
                         id: Some(id),
+                        name_only: true,
                         ..ask
                     })
                 }
@@ -213,7 +217,13 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
                 }
             }
         }
-        "game_over" if g.effect.mode.is_none() => out.extend(TYPES.map(|t| choice(t, None))),
+        "game_over" if g.effect.mode.is_none() => {
+            out.extend(TYPES.map(|t| choice(t, None)));
+            // An identity is a legal name but never installed in the rig.
+            if g.menu_pool.is_some() {
+                out.push(choice("identity", None));
+            }
+        }
         "scapegoat" if g.effect.mode.is_none() => out.extend(text_pair()),
         "scapegoat" | "game_over" => {
             for (i, p) in g.rig.pieces.iter().enumerate() {
@@ -233,14 +243,13 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
             answer: Some(b),
             ..ask
         })),
-        "touch_ups" if g.effect.mode == Some("type") => out.extend((0..4).map(|i| Action {
-            runner_type: Some(i),
-            ..ask
-        })),
+        "touch_ups" if g.effect.mode == Some("type") => {
+            out.extend(type_choices(operation_types(g)));
+        }
         "touch_ups" if g.effect.mode.is_some() => {
+            let kind = operation_types(g)[g.effect.hand.unwrap()];
             for (i, &id) in g.deal.runner.hand.iter().enumerate() {
-                if !g.effect.selected.contains(&i) && card(id).kind == KINDS[g.effect.hand.unwrap()]
-                {
+                if !g.effect.selected.contains(&i) && card(id).kind == kind {
                     out.push(Action {
                         id: Some(id),
                         stack_slot: Some(i),

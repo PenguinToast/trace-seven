@@ -12,6 +12,7 @@ pub mod game;
 pub mod identity;
 pub mod live;
 pub mod menu;
+pub mod menu_pool;
 pub(crate) mod reactions;
 pub mod rig;
 pub mod run;

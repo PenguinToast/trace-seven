@@ -16,6 +16,37 @@ pub(crate) use events::{
 pub(crate) use operations::contest::{operation_options, play_operation};
 pub(crate) use operations::{after_operation_damage, after_operation_tag};
 
+// cards/shared/typeChoices.ts. Even names absent from the grip are legal.
+// The old operation menus used the first four, but ice used a different order.
+pub(crate) const CARD_TYPES: [Kind; 10] = [
+    Kind::Event,
+    Kind::Hardware,
+    Kind::Program,
+    Kind::Resource,
+    Kind::Agenda,
+    Kind::Asset,
+    Kind::Ice,
+    Kind::Operation,
+    Kind::Upgrade,
+    Kind::Identity,
+];
+
+fn operation_types(g: &Game) -> &'static [Kind] {
+    if g.menu_pool.is_some() {
+        &CARD_TYPES
+    } else {
+        &CARD_TYPES[..4]
+    }
+}
+
+pub(crate) fn type_choices(types: &[Kind]) -> impl Iterator<Item = Action> {
+    (0..types.len() as u8).map(|i| Action {
+        kind: "choice",
+        runner_type: Some(i),
+        ..Default::default()
+    })
+}
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Delayed {
     pub(crate) lockdown: Option<CardId>,
@@ -764,11 +795,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             });
         }
         "focus_group" if g.effect.mode.is_none() => {
-            out.extend((0..4).map(|i| Action {
-                kind: "choice",
-                runner_type: Some(i),
-                ..Default::default()
-            }));
+            out.extend(type_choices(operation_types(g)));
         }
         "focus_group" if g.effect.mode == Some("amount") => {
             out.extend((0..=g.effect.credits).map(|n| Action {
@@ -1057,7 +1084,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         "focus_group" if g.effect.mode.is_none() => {
             let k = a.runner_type.ok_or("Missing card type")?;
-            let kind = [Kind::Event, Kind::Hardware, Kind::Program, Kind::Resource]
+            let kind = operation_types(g)
                 .get(usize::from(k))
                 .ok_or("Invalid card type")?;
             operations::reveal_grip(g);

@@ -40145,3 +40145,198 @@ At the fifteenth verified E1027 generation, 347 and 350 accepted
 updates gave 301,104 games with two recoveries. Local digests and
 R2 recovery markers, sizes and ETags matched. The devices reached
 87,946 and 89,009 games/h, or 10,178 and 10,142 voluntary decisions/s.
+
+### E1061. Test a numerical lookup at the BF16 projection boundary
+
+Compact 9 supplies signed 16-bit integer fields. After scatter, the
+reference constructs three FP32 asinh tensors, for state, board and
+action features, then rounds at the BF16 linear layers. Generate the
+65,536-entry BF16 table on the target device using the reference FP32
+operation. Gather the concatenated features directly from this 128 KiB
+table without changing column order or the rest of the model.
+
+On the CPU the entire signed range and the sparse and sweep fixtures
+for 17 graph buckets matched bitwise. Check BF16 projection outputs
+as well. The CPU result does not establish GPU equivalence or speed.
+In an isolated GPU window, use
+`python -IB numeric_lookup.py --cuda --cycles 4 --replays 100`.
+This requires the compact actor build of PyTorch. The benchmark checks
+operand bits before timing eight triples per graph replay in alternating
+ABBA and BAAB order with CUDA events. It excludes scatter, table setup,
+projections and PPO. Keep this outside the training actors.
+
+### E1062. Vary the Runner's exposure to opposing identities
+
+Use `exposure_weights.py E983_ATTEMPT` on the CPU operator. In the
+17,200 ordinary pairs on each schedule, 27 Corp identities appeared
+40 to 2,564 times. Compute opposite-identity counts n within format
+over the course. Set the weight to clip(c / sqrt(n), 0.5, 2), choosing
+c within each update and format to keep the game mass fixed. Leave
+Starter and Boosted at one. Shuffle the same weights within format
+with PCG64 seed 1062 for a placebo.
+
+The top four identities' mass fell from 49.63% to 35.07% (49.44%
+shuffled). Effective game count was 86.45% of the original. Reconstruct
+the audited update at index 16 for both E983 base learners. Across
+242,418 voluntary Runner decisions in 860 ordinary games, excluding
+1,133 lesson choices, the top four went from 47.03% to 32.56% (47.20%
+shuffled). The rarest four went from 2.26% to 4.39% (2.38% shuffled).
+The total decision weight grew by 2.775% and 0.54% respectively, so
+match the actual decision mass before comparing policy steps.
+
+### E1063. Test a balanced policy step across registrations
+
+Use `exposure_transfer.py E983_ATTEMPT --device 0` and repeat with
+`--device 1`. These indices select the two archived learners. Use
+CPU FP32 throughout. From each update at index 16 take every third
+ordinary pair starting at 0, giving 54 Standard and 90 Open games.
+Fit in both directions across two 72-game halves without an identical
+deck crossing the split in either seat. Use only self-play trajectories.
+
+For each direction average the parameter displacements of 12 separate
+1,024-row AdamW steps from the same checkpoint and optimizer state.
+Use the 3e-6 rate and 16-step recurrence. Vary only the gradient entering
+the Runner logits, including the policy regularizers. Normalize voluntary
+Runner choice mass over the fit batches. No step clipped. Effective
+Runner sample fractions for balancing were 85.0–88.5%.
+
+Evaluate each direction on ten fixed shuffled batches per seat. Match
+the ordinary step's exact mean legal-menu KL separately for each seat
+by rescaling the displacement. Resulting KL ratios were 0.99977–1.00007.
+Report mean (new / old selected probability − 1) times either GAE or
+the terminal sign less old value. Figures below are per Runner decision
+in millionths. These are local estimates, with no sampled games against
+the evaluation opponents.
+
+| Learner and fold | Rows | Ordinary GAE | Balanced | Shuffled | Ordinary terminal | Balanced | Shuffled |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A0 | 8,813 | 2.126 | 2.194 | 2.145 | 10.632 | 10.302 | 10.712 |
+| A1 | 8,978 | 0.122 | 0.104 | 0.058 | −5.837 | −7.098 | −6.434 |
+| B0 | 8,694 | 0.053 | 0.006 | 0.094 | −1.343 | −1.683 | −2.070 |
+| B1 | 8,864 | −0.504 | −0.409 | −0.541 | −9.753 | −9.393 | −10.886 |
+
+Balancing improved two of four GAE comparisons and one of four
+terminal comparisons against ordinary sampling. Neither measure
+separated it consistently from shuffled weights. Keep the ordinary
+loss. The result gives little reason to spend a GPU course on this
+weighting rule. It cannot rule out benefits from more diverse games.
+
+### E1064. Separate legal changes from prompt and catalog changes
+
+Compare the research TypeScript engine at 0d5f59a29 with main at
+ca26c9312 using Bun 1.4.4. From research game/ run
+`bun --no-env-file --no-install bench/neural/offline/catalog_preflight.ts --candidate ../../netrunner/game --survey`.
+Repeat with --legacy. Optionally restrict to --start N --games 1
+--repro. Survey continues at the next independent seed and exits
+nonzero on any difference.
+
+All 613 training prints retain their designs and sides. Numbering
+the 2,653-entry aggregate catalog in sorted order would alias 180
+prints and overflow 433. Pin the original 613-entry mapping instead.
+Refuse an unknown visible face or registration. Check both engines'
+validation for all 12,099 E1056 decks and both registrations of every
+scheduled pair. Compare compact 9 and 10 for each exposed choice.
+Read the acting seat's typed transcript window, falling back to the
+typed side projection when the window method is absent. Prompt text
+and translated labels are counted separately. Never parse log prose.
+
+Across 432 seeded random games of arm A round 0, main with pool 1
+selected after opening and before the mulligan matched 281,213 steps,
+including 192,109 sole Continues. There were 36 changed prompts.
+Current rules matched 404 games and 261,110 steps, including 178,197
+sole Continues, with 35 changed prompts in those games. First
+differences occurred on Mirrormorph (13), Semak Samun (10),
+Complete Image (2), Pelangi, Engram Flush and Focus Group (one each).
+Retain the original referee for ongoing experiments.
+
+### E1065. Weight actor microbenchmarks by actual demand
+
+Use `numeric_demand.py E1027_ATTEMPT` with the pinned E1054 executable
+on the CPU operator. Check each replay against the independent TS
+receipts. Include both learners on each device at update indices 16
+and 120. No disputed or replacement trajectories in these eight
+updates. Count real numeric fields before padding across all primary
+frames. Count graph calls and padded fields only for supported shapes.
+
+| GPU | Games | Policy rows | Voluntary | Real fields | Padded graph fields | Graph calls | Fallbacks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1,728 | 815,766 | 728,714 | 2,395,887,036 | 6,226,853,136 | 5,725 | 54 |
+| B | 1,728 | 777,493 | 691,271 | 2,268,736,964 | 5,689,905,776 | 5,128 | 34 |
+
+The graphs processed 928,323 and 880,933 padded rows. At generation
+18 the complete training clocks were 87,948 and 88,817 games/h, with
+10,199 and 10,158 voluntary decisions/s. Verified 365,472 accepted
+games, two recoveries and both local archive hashes against the R2
+markers, sizes and ETags.
+
+If this one change had to close the entire gap to 100k games/h, at
+these call densities each graph would have to save about 1.49 and
+1.53 ms respectively. Use --timing FILE with the E1061 CUDA output
+to estimate savings by distribution. Credit zero for fallbacks and
+retain slowdowns. This calculation assumes no overlap. No GPU timing
+or end-to-end improvement has been measured for this proposal.
+
+### E1066. Replay current menus in a separate Rust session
+
+Run `menu_probe.py --candidate MAIN/game --exe SIM --bun BUN --arm a --round 0`
+from the research checkout. The current TS engine generates a
+compact-9 tape using manual windows on both sides. Check the direct
+projection against an independent pass using the worker packer.
+Rust must match the ordered input bytes and selections, steps,
+automatic passes and winner per deal. --survey isolates failures
+by subdivision. --frozen measures the old protocol on the same tape.
+For repeat comparisons use --tape FILE --sha256 HASH in place of
+--bun, with a whole-round capture from E1064 --tapes.
+
+The new Rust command alone selects pool revision 8. Bind the naming
+menu to the public format with a mask over the fixed model vocabulary.
+For Standard, Open, Starter and Boosted the counts are 579, 611, 32
+and 43. A named print cannot implicitly select a matching identity in
+play. Respect changes to optional rewards, payment eligibility, type
+order, ice subtypes and compulsory reveals outside filtered R&D
+searches. Keep every historical training and replay command on the
+frozen rules.
+
+| Arm and round | Old Rust matches | New Rust matches | Steps | Policy rows | Sole Continues |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A 0 | 404 | 432 | 280,681 | 88,923 | 191,758 |
+| B 39 | 404 | 432 | 290,571 | 91,668 | 198,903 |
+| A 20, fresh check | unmeasured | 432 | 280,363 | 88,180 | 192,183 |
+
+The first two rounds exposed four games where winners, step counts
+and pass counts agreed despite menu errors. Let Them Dream and Off
+the Books had surplus decline options. Complete Image linked both
+live identity titles to physical cards. All four now match. The
+third round passed on the first comparison. Across all three rounds
+1,296 games matched over 851,615 steps. This tests sampled play on
+the four modern formats only. The 2,040 additional catalog entries
+and the rest of the game tree are outside that evidence.
+
+The default shadow-policy path separately matched the eight E1065
+updates over 3,456 games and 2,936,828 steps, with identical shape
+counts. All 1,269 Rust tests, four Bun tests and 25 selected Python
+tests passed. No changes to running experiments or production.
+
+Current TS tape digests in table order
+
+- `e81f8cc92335f214ac5d9857d5c7c7adc6b0164753de0b0cf8a178976a99856a`
+- `9f44670b9f66a68e94bd05c80023e8d623aec9ae925e10ed2fa1a4cae250e44d`
+- `3ef4687b050d848cb6db7282bd0701630d377bd2d729edb4f9682318311dc5a6`
+
+### E1067. Clear obsolete private traces and Cargo outputs
+
+Remove 739 regular single-link files totaling 976,441,136 logical
+bytes from E300, E334, E343, E350, E392 and E857. Keep the case
+generators, compact inputs, reports, logs and E857 simulator. Check
+path, file identity, length, timestamp and digest against a fixed
+inventory immediately before each removal. Confirm every absence
+and rehash all 105 retained files. Old full traces and compiler
+intermediates now require regeneration. The private manifest
+retired-local-e1067.json has SHA-256
+`59eaa91335a6a5930f185088a2663e0d9ef4c924d6cd6676a51195bb6a45f0f4`.
+
+Separately clear the isolated E1066 Cargo target and two private
+captures after verifying their digests. Together these temporary
+files had 2,932,651,923 logical bytes including hard links. Exclude
+them from historical savings. No remote checkpoints or active course
+inputs changed.

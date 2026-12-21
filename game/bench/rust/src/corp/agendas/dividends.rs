@@ -175,7 +175,11 @@ impl Choice {
                         }
                     }
                     out[start..].sort_by_key(|a| a.id);
-                    if out.len() > start {
+                    // Embedded Reporting filters by type. Off the Books
+                    // searches all of R&D and must take a card if possible.
+                    if out.len() > start
+                        && (g.menu_pool.is_none() || self.name(g) == "embedded_reporting")
+                    {
                         out.push(Action {
                             mode: Some("decline"),
                             ..choice
@@ -265,5 +269,35 @@ impl Choice {
         };
         g.identity.agendas.dividend = Some(self);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn off_the_books_requires_a_copy_but_filtered_reporting_can_still_decline() {
+    use crate::{catalog::id, menu::test_game, menu_pool::Pool};
+    let mut g = test_game(Side::Corp, &[], 3, 5);
+    let target = Choice {
+        slot: 0,
+        step: Step::Target,
+    };
+    let operation = id("hedge_fund").unwrap();
+    for (agenda, pool, can_decline) in [
+        ("off_the_books", None, true),
+        ("off_the_books", Some(Pool::Open), false),
+        ("embedded_reporting", Some(Pool::Open), true),
+    ] {
+        g.menu_pool = pool;
+        g.scored[0] = vec![id(agenda).unwrap()];
+        g.deal.corp.deck = vec![operation; 2];
+        let mut options = Vec::new();
+        target.options(&g, &mut options);
+        assert_eq!(options[0].stack_slot, Some(0));
+        assert_eq!(options[1].stack_slot, Some(1));
+        assert_eq!(options.last().unwrap().mode == Some("decline"), can_decline);
+        g.deal.corp.deck.clear();
+        options.clear();
+        target.options(&g, &mut options);
+        assert!(options.is_empty());
     }
 }
