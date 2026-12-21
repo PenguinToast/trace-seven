@@ -35,7 +35,7 @@ PINS = reference.PINS | {
 }
 
 
-def frozen():
+def frozen(*, transport=None):
     """Use the reviewed E900 driver and control routing up to memory.step."""
     import native
     for name, pin in PINS.items():
@@ -49,6 +49,8 @@ def frozen():
                 require(item.isfile() and 0 < item.size < 500_000, 'Unexpected actor member')
                 data = archive.extractfile(item).read()
                 require(digest(data) == pins[item.name], 'Changed frozen actor')
+                if transport is not None and item.name == prefix+'native.py':
+                    data = transport(data)
                 sources[Path(item.name).name] = ast.parse(data)
                 if len(sources) == 2:
                     break

@@ -35975,3 +35975,200 @@ All checks passed. Windows reported 4,460,632,927 bytes before and
 inventory SHA-256 was
 `4664986dc4a2a6320b97aa6ddcb7cbf95b55a7831e63ecbf7001c8385d799576`.
 This pass changed local storage only.
+
+### E961. Avoid repeated scans of the registrations and piles
+
+Track the exact installed-row range when the actor encodes the rig
+and servers. Use it for subroutines, strength and Runner history.
+Check prefix links while validating identities and zone order. Keep
+separate suffix, placeholder and appended-fact checks. Standalone
+readers still scan the full input. Cache immutable compact captions
+and UTF-16 price suffixes 0 through 15. Read the actual cost and server
+from each menu and render other prices dynamically.
+
+At 32e3aba7 the 1,247 Rust tests, formatting and all-target Clippy
+with warnings denied passed. Tests include changing pile widths,
+hidden roots, history, invalid links and every print across seven
+fees. The musl release binary SHA-256 is
+`17363b0e8088a83d273a8037b720ce25e301c89a63b9adad2f22a508f2d4de26`.
+Rebuild via linux_actor.py e961 --commit 32e3aba7b7b1c8bdc01020f8d93f991a77b76d0c
+with TRACE7_OPERATOR_GAME set and use --check --expected on readback.
+
+Replay the E951 pinned Stride tapes A0/0112, B1/0140, A1/0084 and
+B0/0056, reauthenticated from later archives. Compare E951 at two
+threads to E961 at four. Both matched the previously accepted TS
+evidence for all 1,728 games, 972 Corp wins, 756 Runner wins, 798,652
+policy rows and 711,638 forced passes. No repairs or new TS run.
+All 5,471,658,804 output bytes agreed by SHA-256. Hashing the four
+concatenated binary stream digests in that order yielded
+`d2b972a6f7cea2cda6d77417363836c57caa3b5d0ccdde2c9a269340918cecab`.
+
+Time shadow-policy with TRACE7_WIRE_LISTS=0 under Ubuntu 24.04 WSL,
+nice 12, CPU 10 alone or 6,10,12,14 together. Feed recorded replies,
+discard stdout and include startup. After one warm run of each build
+per tape and thread count, alternate AB/BA four pairs, reversing
+the starting order on successive tapes. Keep all 16 pairs per count.
+
+| Threads | Mean wall per 432, s | Mean CPU, s | Faster pairs by wall |
+| --- | --- | --- | --- |
+| 1 | 1.14480 → 1.08788 | 1.09759 → 1.03285 | 13/16 |
+| 4 | 0.52534 → 0.50200 | 1.26224 → 1.20255 | 12/16 |
+
+CPU time fell on all four tapes. Four-thread wall time was noisier,
+including a 0.728 s control outlier and small regressions on B1 and
+A1. This omits pipe delivery, Python, inference, verification and PPO.
+Raw timing SHA-256
+`547fb0f6974b856cc96222167d06e76e6921780e2135010e7151bf3fcd39284f`.
+
+### E962. How strongly does credit reinforce existing preferences?
+
+For each voluntary choice center logits D by their policy expectation.
+Measure the sum of chosen D times advantage divided by the sum of
+policy logit variances. This is the local gradient along inverse
+temperature in units where entropy contributes −.003. Use the actor's
+.8 credit setting before clipping and compare signed final outcome less
+value. CPU FP32 probabilities approximate the BF16 sampler. This is one
+direction in parameter space. It captures only part of policy learning.
+
+Run logit_credit.py then logit_replication.py with the E859 attempt,
+one BLAS thread and CUDA hidden. For each of the four E859 learners
+use the frozen midpoint before update 120. Resample whole registrations
+jointly across learners 4,000 times with seed 962. Compare every fifth
+deal starting at 2 on E916 with the disjoint set starting at 0.
+Each set has 86 openings across four learners, or 344 games.
+
+| Runner sample | Voluntary choices | Actor slope | Terminal slope | Paired terminal minus actor, 95% |
+| --- | ---: | ---: | ---: | --- |
+| E916 | 100,455 | .003600 | .012910 | +.00932 [.00109, .01839] |
+| Replication | 102,512 | .003448 | .005190 | +.001742 [−.007880, .010763] |
+
+On E916 the gap persisted after first-order temperature recentering
+by lane (+.008780) and omitting the first move (+.009298). It did
+not replicate clearly on fresh deals. The small actor slope did.
+On replication the Runner slope after entropy was +.000448
+[−.000387, .001305]. Corp on 42,034 choices had a pre-entropy slope
+of .003420 [.001646, .005197]. Check exact behavior probabilities
+before attributing this to entropy or changing the training objective.
+
+Also test a zero-mean control for a projected update in a frozen
+direction M. Subtract c times (chosen D times chosen M minus the menu
+expectation of D times M) before clipping, centering both terms by
+policy. Fit binary c on E510 (.0101728 Corp, .0054561 Runner) and
+leave other menus unchanged in the binary test. With scale matched,
+E516 projected game variance changed −.003% [−.395, +.375] Corp
+and −.568% [−1.047, −.111] Runner. Across all menus on E916 the
+changes were −.325% [−2.853, +2.803] and −1.215% [−5.048, +1.584].
+Raw Runner variance fell 3.341% before scale matching. The evidence
+does not justify a new learner treatment.
+
+### E963. Time the transport with retained observations
+
+The earlier E853 pipe test omitted ownership of the observations used
+for PPO. Build the isolated E951 overlay with mapped_actor.py. Run
+mapped_transport.py on Stride generation 16, --round 151 --delay-ms 0 5,
+under Ubuntu 24.04 WSL on CPUs 6–13 at nice 12, four actor threads.
+Pre-touch the 2 GiB retention pool once (0.826 s, excluded).
+Compare the 64 KiB pipe and a 1 MiB pipe, both copying received bytes,
+then readinto on the large pipe directly into retained pages and a
+16 MiB memfd with Rust write_at, pipe headers and one retention copy.
+Hold direct pages read-only until reply. Use orders ABCD, BDAC, CADB,
+DCBA on A0, A1, B0, B1 and reverse each order at 5 ms. Start the
+synthetic delay at payload readiness, so checks and retention can
+consume part of that budget.
+
+Every variant matched check_frames evidence, all replies and full
+retained frame hashes after actor exit. The four streams cover 1,728
+games, 4,917 frames, 793,640 policy rows, 698,736 forced passes,
+5,430,827,804 payload bytes and no retries. Sum over the four tapes.
+
+| Transport | Wall 0 ms, s | Combined CPU, s | Wall 5 ms, s | Combined CPU, s |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary pipe | 13.331 | 17.373 | 33.818 | 19.500 |
+| Large pipe | 11.261 | 15.782 | 31.152 | 16.944 |
+| Direct | 9.098 | 13.510 | 30.908 | 14.871 |
+| Shared | 8.831 | 13.020 | 30.266 | 13.817 |
+
+Shared memory saved 10.5% of delayed wall time against ordinary
+pipes and only 2.1% against direct reads. Test the simpler option
+with real driver ownership first. No CUDA, training or live audit.
+Overlay binary SHA-256
+`8989d8f02f9756c17acf29fdb2fd1b0e82ea56ba56f3d57bc5811d0d97a79f7c`.
+Private timing SHA-256
+`10b57fb9818dcbe421fc614895f9159f313403f09f08d1075a8bc62473a59f55`.
+
+### E964. Prepare host tables during CPU credit
+
+Use credit_replay.py on the E849 attempt. C is ordinary descriptor
+carry, F serial E917 fusion, X one background whole-update Rust job
+with fusion. Freeze settled private rows and keep owners alive until
+the worker drains. Check every credited row by identity in seat order
+before copying. Reject changed histories and discard speculation
+before any repair. Admission in this replay is CPU only.
+
+Windows, four efficiency cores (mask 0xf0000), one thread per library,
+CUDA hidden. Warm all three, then CFXXFC on A0 update 4 and XFCCFX
+on B1 update 5. No artificial delay. Each pass matched E854 tables,
+rollout, behavior, memory, choices, peaks, strides and terminal
+evidence for 864 games, 391,013 policy rows, 344,349 voluntary.
+Use authenticated choices with synthetic policy outputs. Exclude
+capture, fingerprints, IPC, live TS, device transfer and PPO.
+
+| Mean per 432 games, s | Record | Credit | Stage | Total wall | CPU |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| C | .848 | 1.462 | 3.341 | 5.651 | 5.266 |
+| F | .908 | 1.477 | 2.221 | 4.606 | 4.285 |
+| X | .896 | 1.699 | .650 | 3.245 | 4.430 |
+
+X was faster on both tapes and in every measured comparison.
+The worker took 2.114 s on average. Submission cost .064 s and
+the main thread still waited .479 s at admission. X saved 42.6%
+wall and 15.9% CPU against C for these stages. Against F it saved
+29.5% wall at a 3.4% CPU cost. Test under verifier contention before
+estimating any change in training throughput.
+
+credit_linux.py produced two identical 355,480-byte Linux builds.
+Ubuntu 24.04 independently checked SHA-256
+`defc1f06849a79eaf17dc2cead4bc65552f9c4005f6ab2ee1c2cf00ce595102e`.
+Four Rust tests passed. All 12 tables matched E840 at chunk widths
+1, 2, 32 and 256 across three 1,040-row fixtures. Include a
+513-step seat, duplicate senders, explicit and null self links.
+Observed peak pairs were (26,27), (42,46), (3,4). Reject malformed
+late links. Keep libcredit_stream.so separate. It exchanges
+trace7_encoder_pack_v1 for trace7_inbox_peaks_v1. The regular
+E807/E840 libraries remain necessary for controls and repairs.
+
+### E965. Transfer ownership at the actual indexed driver boundary
+
+With owned_replay.py a b, read directly into a fresh NumPy owner for
+each frame. Hold writes until hash draining and consumption finish.
+Retain the terminal prefix offset. The next read cannot reuse the
+handed-off storage. Use the frozen E900 driver and E852 Windows
+decoder on the E849 tapes with a real Rust subprocess, no CUDA,
+core 8 only, two actor threads. ABBA then BAAB. Include recording
+choices and hashing every graph packet, exclude final storage rehash.
+All 864 games and 391,013 rows matched ordered per-game digests,
+packets, seat draws, recorded actions, retained bytes and outcomes.
+
+| Mean seconds | Copy | Direct |
+| --- | ---: | ---: |
+| Wall A | 4.133 | 4.125 |
+| Wall B | 3.970 | 3.871 |
+| Python CPU | 2.598 | 2.480 |
+| Receive | .980 | 1.019 |
+| Route | .094 | .098 |
+| Hash, retain and draw | 1.008 | .808 |
+
+Direct saved 1.32% wall and 4.51% Python CPU here. The two systems
+and buffer lifetimes differ from E963. Prioritize testing E964 on
+the learner. No change to running jobs. Private timing SHA-256
+`8ceb94d4852623404f461dbfce91f10ee185ebaf7ee8fbb60c41f555d8ff095f`.
+
+**Concurrent Stride progress.** Generation 18 receipts on both devices
+matched the local archive hashes and R2 metadata at 368 and 384
+updates. 324,864 of 414,720 games accepted. Restrict to ten complete
+paired blocks per GPU, 138,240 games per arm. Ordinary reached
+76,683 games/hour per GPU and direct 82,841 (+8.03%, interior +7.14%).
+A rose from 74,861 to 81,534 and B from 78,596 to 84,191. Voluntary
+decisions/s per GPU rose from 8,622 to 9,367. Two repaired updates
+on ordinary and none on direct. This is an interim result for the
+existing Stride treatment. None of E961–965 contributed to that gain.
