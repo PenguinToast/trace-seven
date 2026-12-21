@@ -8,7 +8,7 @@ import { endianness } from 'node:os'
 import type { Side, View } from '../../../types.ts'
 import type { Card, Deck } from '../../../catalog.ts'
 import { checkVisible } from './catalog_preflight.ts'
-import { expanded, encoder, profile, checkFrame } from './expanded_catalog.ts'
+import { expanded, encoder, profile, checkFrame, visibleInstalls } from './expanded_catalog.ts'
 
 export async function openEngine(dir: string) {
   const root = realpathSync(dir)
@@ -86,7 +86,7 @@ export async function replay(engine: Engine, pairs: [Deck, Deck][],
     let steps = 0, passes = 0
     while (!g.winner) {
       assert.ok(steps < POLICY_LIMIT)
-      const side = g.actingSeat, v = g.project(side)
+      const side = g.actingSeat, v = visibleInstalls(g.project(side))
       if (v.actions.length === 1 && v.actions[0].kind === 'continue') {
         g.apply(side, v.actions[0].key)
         check?.observe(g, v, 0)

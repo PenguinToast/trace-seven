@@ -580,6 +580,11 @@ improvement and checks for regressions against other opponents.
   Scratch Runners. Split the first move of each turn from all other
   decisions, then compare alternating whole rounds. See
   `turn_switch.py` and `turn_switch_score.py` for the paired study.
+- E1227 and E1228 exercise the expanded vocabulary outside the frozen
+  worker. `offline/catalog_coverage.ts MAIN_GAME --pairs` builds 102
+  legal games with 2,637 prints. `catalog_batch.py MAIN_GAME` checks
+  play, replay and a CPU training fork. `offline/catalog_faces.ts MAIN_GAME`
+  checks the remaining 16 IDs on hidden and public input fixtures.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

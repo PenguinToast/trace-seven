@@ -46597,3 +46597,82 @@ the B1 starting weights in both slots gave identical Runner histories
 for all six assignments against each of three opponents. With the
 later B1 weights in the second slot it produced five, six and six
 distinct histories respectively. No confirmation deals are used.
+
+### E1227. Can every deck-legal print enter an audited batch?
+
+Against the current game at e0c74d51a, the 120 validated presets
+in the library cover 895 distinct prints. The E1170 vocabulary
+contains 2,653. Build an input-coverage workload independently of
+strategy, game outcomes and evaluation scores. This is a test of
+the expanded TypeScript path. The sealed Rust training course
+remains on 613 prints.
+
+Run `bun --no-install --no-env-file bench/neural/offline/catalog_coverage.ts MAIN_GAME`
+in the research game directory. Use `--pairs` for the literal lists.
+Use both fixed editions, Unlimited and the Reboot New Normal edition.
+For each eligible identity, prioritize unseen designs and use a
+stable hash to break ties. Ask the current rules for influence,
+agenda budgets, copy limits, faction restrictions and legality.
+Schedule additional targeted lists when the first pass misses
+a print. Resolve each deck through the ordinary E1170 registration
+path, check the two sides can play, and count the physical IDs in
+the resulting pairs. The construction doesn't aim for strong decks.
+
+| Format | Matched games |
+|---|---:|
+| First game | 1 |
+| Boosted starter | 1 |
+| Unlimited | 74 |
+| Reboot New Normal | 26 |
+
+All 187 identities and all 32 Standard bans appeared legally under
+these formats. The 2,637 registered designs include all 895 found
+in legal presets and 1,742 more. The other 16 have no starting
+format. Checking every historical pool gave zero memberships for
+those prints. E1228 tests their representation separately.
+
+**Caught by the new workload.** The first live attempt failed in
+`serverLabel` on an install destination. The current game offers
+Corp installs hosted by a rezzed root. Convert only the public
+destination to its site and the specific host target on the input
+view. Retain the legal order, execution key and initial targets on
+the real game. Reject invisible, ambiguous and contradictory hosts.
+Regression checks distinguish a normal server install and two hosts
+at that server. The compact actor and full replay both use the
+projection adapter. They independently pack the result, so the
+regression test also checks the actual target slots directly.
+
+**Reproduction.** With single-threaded CPU Torch, Bun on PATH and
+CUDA hidden, run `catalog_batch.py MAIN_GAME` from the operator game
+directory. Expand the E1170 Scratch parent and AdamW state in memory.
+Use separate recurrent states and draws per seat at temperature
+one. Check the two exact lists and copy counts on every observation,
+including physical indices, and both identities on each seat's first
+observation. Only the acting seat's masked frame reaches the actor.
+Keep the compact manual-window convention including sole passes.
+Independently replay the resulting actions in another headless
+Match and in full Match with the audit packer. Require every winner,
+step count, sole-pass count and ordered input/action digest before
+assigning any terminal rewards. Run pre-update behavior replay and
+two training passes on that in-memory copy. No training on the E1226
+development panel or publication of these rehearsal weights.
+
+- Registration schedule SHA-256 `786529f64c8129d9dd8ae6819acfbecb50cc9d99b8058c14bfd1aa36dcb616a8`
+- Expanded feature table `2c520cc92d5e40733d8afc8deb92ebb474345f8a3ef0ae45b754f091c506abb6`
+
+### E1228. Visibility of the 16 prints outside legal decks
+
+Two campaign ice, thirteen Reboot reverse designs and a created
+upgrade have no legal starting registration in the current engine.
+Run `bun --no-install --no-env-file bench/neural/offline/catalog_faces.ts MAIN_GAME`.
+In synthetic positions based on the fixed opening, change just one
+unseen opponent hand card. Every packed observation stayed identical
+to the original one for the acting opponent. Then move that test
+piece to the public set-aside zone. A discard would revert reverse
+faces to their fronts. Check the specific physical print and zone
+exactly once and require actor and audit packer agreement. All 16
+passed. This verifies inputs, not every printed effect, face change,
+or series of intervening observations. No synthetic positions
+enter training.
+
+- Public observation SHA-256 `1ee3f0409c34840c854c31683612ca8b8c5efc659cd6493e054853aeb0a9913f`

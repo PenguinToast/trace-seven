@@ -11,7 +11,7 @@ import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 import { cards as frozen, type Card, type Deck } from '../../../catalog.ts'
-import type { Side } from '../../../types.ts'
+import type { Side, View } from '../../../types.ts'
 import vocabulary from '../../rust/compact_titles.json' with { type: 'json' }
 import { checkVisible, trainingMap } from './catalog_preflight.ts'
 
@@ -157,6 +157,26 @@ export async function encoder(ext: Expansion): Promise<typeof import('../../rust
 export const profile = { forced_passes: true, live_ice: true, subroutines: true, captions: true,
   run_history: true, access_links: true, current_links: true }
 
+/** The current Corp install menu uses a host address in the destination
+ * field. Resolve it exclusively against revealed root cards. A hosted
+ * install and a normal install at the same site must have different
+ * targets. The physical handle is only a lookup key, never a feature.
+ * Keep the original action keys and order for Match.apply. */
+export function visibleInstalls(v: View): View {
+  if (v.side !== 'corp' || !v.actions.some(a => a.server?.startsWith('host/'))) return v
+  const actions = v.actions.map(a => {
+    if (!a.server?.startsWith('host/')) return a
+    const sites = v.servers.flatMap(s => s.root
+      .filter(f => f.rezzed && f.id && 'host/' + f.uid === a.server)
+      .map(f => ({ server: s.id, target: f.uid })))
+    if (sites.length !== 1 || a.target && a.target !== sites[0].target ||
+        a.kind !== 'play' && !(a.kind === 'choice' && a.pickPurpose === 'install'))
+      throw Error('Unresolved visible install destination')
+    return { ...a, ...sites[0] }
+  })
+  return { ...v, actions }
+}
+
 export function checkFrame(packed: Int16Array, side: Side, choices: number) {
   const [board, menu, pick, reward, seat] = packed
   if (board < 1 || menu < 1 || menu !== choices || pick !== -1 || reward !== 0 || seat !== Number(side === 'runner') ||
@@ -178,7 +198,7 @@ async function play(Engine: typeof import('../../../engine.ts').Match, seed: str
   try {
     while (!game.winner) {
       if (steps >= POLICY_LIMIT) throw Error('Incomplete match')
-      const side = game.actingSeat, v = game.project(side)
+      const side = game.actingSeat, v = visibleInstalls(game.project(side))
       if (v.side !== side || !v.actions.length) throw Error('Invalid acting seat')
       if (v.actions.length === 1 && v.actions[0].kind === 'continue') {
         game.apply(side, v.actions[0].key)
