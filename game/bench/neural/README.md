@@ -225,6 +225,21 @@ improvement and checks for regressions against other opponents.
   the ordinary builder. Compact verification needs replication.
   E1073 records E1047's deployment and both verified E1027 terminal
   archives. The earlier E1027 rolling snapshots have been retired.
+- E1074 reconstructs 1.29 million E1027 calls. Hitting 100k games/h
+  with the tail fixed needs about 21–23% less time before the last
+  32 games. E1076 skips empty Rust shards after refills with no clear
+  wall-time gain. Keep locked actors and their fingerprints intact.
+- E1075 compares incoming AdamW momentum on independent registrations.
+  Keep normal optimizer state pending evidence of a playing gain.
+- E1077 joins four consecutive Scratch courses on the same scoring
+  engine. Fitted transfer gains were +5.33 and +3.45 points. Hard
+  gains remain uncertain. E1079 closes E1027 at 316/576 and 227/576
+  versus Hard. E1080 and E1081 retire duplicate scoring and R2
+  copies. Use the local archives to recheck historical scores.
+- E1078 and E1082 compare seat-local and within-batch board reuse.
+  E1083 matches six complete CPU frames. For the pending GPU test
+  use `actor_graph.py export` and `bench` as described in E1084.
+  The 74.69% projected slot reduction is limited to eligible boards.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

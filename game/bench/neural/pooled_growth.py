@@ -35,7 +35,8 @@ def pool(arms, rivals):
     return dict(games=2*len(rivals)*sum(map(len, paired)), **totals, gain=gain)
 
 
-def read(field, age, pin=None):
+def read(field, age, pin=None, *, weights=None):
+    weights = field.root/'weights' if weights is None else weights
     raw = (field.root/f'through-{age}.json').read_bytes()
     if pin is not None:
         require(age == ROUNDS and sha256(raw).hexdigest() == pin, 'Expected pinned terminal report')
@@ -51,7 +52,7 @@ def read(field, age, pin=None):
             for when in ages:
                 sha = prior['panels'][job][f'{lane}-{when}']['sha']
                 require(len(sha) == 64 and all(c in '0123456789abcdef' for c in sha), 'Invalid checkpoint')
-                points[job, lane, when] = field.root/'weights'/(sha+'.pt'), sha
+                points[job, lane, when] = weights/(sha+'.pt'), sha
         controls, rows[job] = panels.grid(job, points, prior['reference'], False, field)
         require(controls == prior['controls'][job], 'Changed controls')
     require(len({v for controls in prior['controls'].values() for v in controls.values()}) == 8,

@@ -265,7 +265,17 @@ impl<'a> Session<'a> {
                     next += 1;
                 }
             }
-            let n = shards.iter().flatten().flatten().count();
+            // Before the final refill a vacancy fixes the position of
+            // the next deal. Afterwards only the relative order matters.
+            // Drop holes once, so short frames neither scan dead games
+            // nor dispatch workers whose entire shard has finished.
+            if next == spec.games && !done.is_empty() {
+                for shard in &mut shards {
+                    shard.retain(Option::is_some);
+                }
+                shards.retain(|shard| !shard.is_empty());
+            }
+            let n: usize = shards.iter().map(Vec::len).sum();
             buf.clear();
             push(
                 &mut buf,

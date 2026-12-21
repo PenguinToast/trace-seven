@@ -40548,3 +40548,378 @@ journal slot, published marker, R2 size and ETag. The 63,569,544 and
 63,573,943 byte archives each contain one completed update. E1056
 has the reviewed predecessor and remains unclaimed. E1027 endpoint
 development scoring started separately on the CPU operator.
+
+### E1074. Which inference calls limit the two learners?
+
+Use actor_pressure.py E1027_ATTEMPT on the CPU operator. Hash both
+terminal archives and verify the clocks against the E1072 receipts.
+Rebuild every frame from the original action lengths, using the
+pre-repair tape for a recovered game. Require an exact match to
+the batch and handoff counters on all 960 updates. Keep startup,
+audit, repair, both passes and saves in the clock.
+
+| Both learners on each device | A | B |
+| --- | ---: | ---: |
+| Calls | 646,136 | 644,171 |
+| Rows | 97,283,398 | 96,253,594 |
+| Calls at most 32 rows | 38.21% | 38.92% |
+| Fraction of rows on those calls | 2.07% | 2.02% |
+| Play without PPO, s | 3,246.12 | 3,427.52 |
+| Only small batches active during that time, s | 36.10 | 59.33 |
+| Small and wide active together, s | 869.11 | 710.88 |
+| Only wide batches active, s | 2,340.91 | 2,657.31 |
+| Read and pack, summed actor s | 3,923.03 | 3,919.67 |
+| Inference with synchronization, summed actor s | 3,984.23 | 3,662.38 |
+
+The last two rows include overlapping work. Almost every wide call
+belongs to a phase that sometimes overlapped PPO. No per-call clocks
+were recorded. Bound each cost by the time available on either side
+of the release of the last 32 games. Attribute time on the wall once.
+
+| Replay in games/h | A | B |
+| --- | ---: | ---: |
+| Measured | 88,164 | 88,790 |
+| Half time after release | 88,858 | 91,214 |
+| Zero time after release | 89,041 | 92,801 |
+| Half read and pack | 101,608–101,670 | 100,938–101,034 |
+| Half inference | 101,814–101,872 | 100,368–100,470 |
+
+The unchanged gate replay is within 1.08 and .25 s of the full clocks.
+Anchor changes to the observed times. The ranges put each reduction
+as early or late as the update totals allow. With the tail fixed,
+reaching 100k needs a 20.60% or 22.56% reduction before release.
+Contention and GPU timings could change. Prioritize wide calls.
+
+### E1075. Does inherited optimizer momentum help a new deal?
+
+Run transfer_step.py E983_ATTEMPT with --device 0 and 1 separately
+on one CPU thread. Reuse the E1063 audited 144 games per learner at
+index 16 and reverse the two 72-game folds. Form twelve independent
+first AdamW displacements from the same starting parameters, clipped
+gradients and optimizer state. Scale only the incoming first moment
+by 1, .25 or 0. Verify identical second moments. Keep optimizer age,
+weight decay and learning rate. This averages alternative first steps
+at a boundary. It does not simulate twelve consecutive steps.
+
+Match the average full-menu KL separately per held seat to the
+ordinary update within .1%. Use up to ten batches per seat, retaining
+the final short batch. B0 and B1 Corp ended with 56 and 57 blocks
+after nine full batches. On voluntary choices multiply the importance-ratio change
+by the recorded generalized advantage or by the terminal result
+minus behavior value. Report means scaled by one million. Triples
+are ordinary / quarter / cleared. Higher means the direction puts
+more mass on actions with positive residuals.
+
+| Learner, fit fold | Seat | Choices | Advantage | Terminal residual |
+| --- | --- | ---: | ---: | ---: |
+| A0 | Corp | 8,567 | 1.556 / 1.309 / −.046 | −2.429 / −.980 / 3.556 |
+| A0 | Runner | 8,813 | 2.126 / 2.068 / .847 | 10.630 / 6.863 / −6.142 |
+| A1 | Corp | 8,681 | .153 / .790 / .932 | .204 / 2.421 / 3.142 |
+| A1 | Runner | 8,978 | .122 / .214 / .268 | −5.834 / −.069 / 5.216 |
+| B0 | Corp | 8,316 | 2.111 / 2.141 / .452 | 24.370 / 18.751 / −22.339 |
+| B0 | Runner | 8,694 | .054 / 1.290 / 2.398 | −1.342 / 8.203 / 18.447 |
+| B1 | Corp | 8,450 | .235 / .006 / −.685 | 10.046 / 12.970 / 11.072 |
+| B1 | Runner | 8,864 | −.504 / .568 / 2.450 | −9.749 / −4.520 / 11.259 |
+
+Runner improved on both measures in three of four folds with either
+reduction. Corp had one large terminal reversal with clearing and
+only one of four advantage gains. No fit hit the clipping bound.
+KL ratios ranged from .999337 to 1.000969. A cleared step required
+2.726 to 13.426 times its original displacement to match movement.
+
+Cosines between ordinary and cleared mean steps were .1443, .1984,
+.1374 and .1568 on A0, A1, B0 and B1. Averaging independent steps
+keeps the same incoming first moment twelve times. This can obscure
+the fresh gradient contribution. Removing momentum can change the
+direction strongly, but the signs against unseen registrations vary
+with fold and seat. The terminal estimate and local advantage can
+also disagree. Keep ordinary optimizer state. This probe measures
+one local policy update. Use full self-play and fresh opponents for
+any conclusion about strength. A sequential test could attenuate
+momentum once at the rollout boundary and match total movement.
+
+### E1076. Drop holes in Rust only after the last refill
+
+The training actor keeps exact slot order until all deals are assigned.
+After a completion with no remaining refills, retain surviving games
+in order within each shard and remove empty shards. Stop waking workers
+with no games. The initially tested alternative that moved mutable
+handles between workers gave inconsistent waits and was discarded.
+
+Build trace7-sim in a private Windows Cargo target with rustc 1.97.0,
+release, locked offline, LTO off, 12 codegen units and three build jobs.
+The baseline at 851c7c85e produced SHA-256
+`eea71c832ec87351d942c7284e4c2e2e19232b3084fd16a43edf58861de303be`.
+Candidate SHA-256
+`953f7ceed6dd9592490d2b10eb752633cd627968418becc9c24e482e2a05d040`.
+Use Python 3.12.9, CPUs 0, 2, 12 and 14, below normal priority, four
+actor threads and ordinary shadow-policy pipes without the list cache.
+Run curve_replay._task on E1027 A0/203, B1/211, A1/211 and B0/203.
+Require check_frames agreement with TS before recording replies and
+checking the frame headers, digest of every stdout byte, EOF and exit
+status in every fresh process. These 1,728 games contain 817,137
+decisions, 671,470 forced passes and 5,631 frames.
+
+Alternate ABBA and BAAB by tape, delaying replies at least 2 ms
+after frame receipt including hashing. Repeat at zero delay on the
+first two tapes. All 24 timed replays matched. Means per 432 games
+include process launch and exit. Header waits start at reply write.
+
+| Gap | Wall s, before / after | Header ms, before / after | Header ms up to 96 rows | Rust CPU s |
+| --- | ---: | ---: | ---: | ---: |
+| 2 ms | 4.748 / 4.776 | 1,094 / 1,092 | 173 / 164 | 1.688 / 1.598 |
+| None | 1.889 / 1.882 | 931 / 926 | 105 / 99 | 1.543 / 1.664 |
+
+Keep the simpler slot cleanup. Sparse waits fell about 5–6% and
+total time was inconclusive. The locked cloud actors stay unchanged.
+A1/211 also matched with 432 and 512 slots, exhausting all deals on
+the initial fill, down to zero live games. All 14 release unit and
+12 tensor integration tests passed. Remove the isolated build.
+
+### E1077. Estimate progress over four consecutive courses on fresh deals
+
+Use course_trend.py with the E1079 terminal score digest on the CPU
+operator. E851 used a different reference. E859, E900, E991 and
+E1027 share the same reference, Past rival and exact registered
+lists. Check that each of four learners starts with its previous
+checkpoint and rate. Keep two distinct scores at each boundary
+because those deals changed. Each learner added 414,720 games in
+a mean 5.108 GPU hours for training, 1,658,880 games altogether.
+
+For historical analysis, scored_history.py pins the original four
+training reports, input archives and terminal development reports.
+Recover each of 48 scoring copies temporarily from the pinned archive
+members. Verify the physical bytes, rebuild paired scores from raw
+game outcomes and check against the signed-off growth summaries.
+This took about 11–13 seconds per course in one operator run. Keep
+full training validation and all handoff checks independent of this
+offline reader.
+
+Fit a line to the twelve development means at ages 0, 120, 240,
+240, 360, 480, 480, 600, 720, 720, 840 and 960 updates. Scale the
+slope to the full period. Compare with the raw endpoint change
+and the sum of four paired within-course changes. The difference
+between the latter two estimates comes entirely from three fresh
+draws on fixed weights. Report percentage points. Use 8,000 bootstrap
+draws with seed 1057, keeping both grids, siblings, opponents and
+ages together at each registration pair. Separately resample the
+12 Corp and 12 Runner families and take their full cross.
+
+| Seat | Opponent | Fitted gain [95% by pair] | 95% by family | Endpoint | Paired sum |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Corp | Hard | +3.21 [−1.92, +8.37] | −4.84 to +10.62 | +3.30 | +6.94 |
+| Corp | Medium | +6.82 [+2.53, +10.95] | +.25 to +13.44 | +6.77 | +7.47 |
+| Corp | Guarded | +5.25 [+2.19, +8.39] | −.25 to +11.56 | +8.51 | +7.99 |
+| Corp | Past | +3.92 [−.25, +8.25] | −2.33 to +11.11 | +3.47 | +7.47 |
+| Corp | Three combined | +5.33 [+2.74, +7.96] | +1.20 to +9.78 | +6.25 | +7.64 |
+| Runner | Hard | +3.43 [−1.65, +8.60] | −4.68 to +10.68 | +3.13 | +5.21 |
+| Runner | Medium | +3.94 [−1.00, +9.01] | −5.09 to +12.38 | +5.90 | +.35 |
+| Runner | Guarded | +4.70 [−.57, +10.19] | −3.88 to +14.20 | +3.65 | +11.98 |
+| Runner | Past | +1.72 [−2.41, +5.70] | −5.66 to +8.56 | +2.78 | +5.56 |
+| Runner | Three combined | +3.45 [+.22, +6.69] | −2.60 to +9.35 | +4.11 | +5.96 |
+
+All four fitted transfer gains are positive in both seats. Individual
+Hard gains span −2.61 to +9.07 for Corp and −1.96 to +8.58 for Runner.
+Same-weight redraws alone moved the four-learner Hard means by as
+much as 3.82 and 3.12 points. Faster minus slower fitted transfer
+was −.20 [−3.62, +3.24] for Corp and +1.73 [−2.25, +5.69] for Runner.
+Rate and ancestry are confounded. Late versus early paired gains
+are inconclusive for both seats on Hard and transfer. The intervals
+condition on the trained learners, with no correction for multiple
+comparisons. Do not extrapolate the line to the 70% target. Prefer
+the matched E1056 experiment for rate choice. Keep confirmation sealed.
+
+Sorted trend report with LF, SHA-256
+`5ffa9a25cd0d7d556828810ac787efecd809359227c5cd32222ef69c9dbd0ad9`.
+
+### E1078. Reuse unchanged, isolated board tokens during play
+
+Use actor_inbox.py E1027_ATTEMPT --round 120 and repeat with 16
+from the CPU operator with rustc and the pinned E1054 actor. Use
+CPUs 4 and 6 below normal priority. Read all four primary tapes at
+each point. Require complete TS receipt agreement and exact dispatch.
+Keep the preceding visible board for each deal and seat separately.
+Compare all 64 bytes at the same address. Always recompute both
+endpoints of incoming and outgoing links from either observation.
+Preserve the two channels, source order, repeated links, piece
+addresses and action multiplicity. Invalidate a seat after dynamic
+or small calls. Check every omitted slot independently.
+
+Across 3,456 games and 2,936,828 steps, 10,941 calls carried
+1,593,259 actor rows. The 6,580 calls above 32 rows carried
+1,557,748. Of these calls 6,529 had a supported fixed shape and 51
+were dynamic. Count the latter and all small calls as unchanged.
+The eligible calls contained 148,772,294 live board rows in
+307,426,304 padded positions. A packed call reserves a fraction of
+the padded board size. Overflow uses the full dense path and must
+refresh the cache. No graph shapes were changed on either worker.
+
+| Fixed fraction | Overflows | Board slots charged |
+| --- | ---: | ---: |
+| Half | 6 | 153,807,360 |
+| Quarter | 76 | 79,358,720 |
+| Eighth | 2,892 | 131,149,056 |
+
+At a quarter, reuse 112,104,275 live rows. The projected count falls
+74.19% from padded and 46.66% from ideal unpadded without reuse.
+A quarter with padding removal alone overflows every eligible call.
+The planner took 1.733 s and descriptor decoding .849 s across eight
+updates. Estimated extra storage per actor is 364.5 MiB. Reading hits
+and writing misses once would move 342.77 GB plus 421.6 MB of routes.
+This excludes scatter and graph pools. Compare the stateless E1082
+alternative before allocating those buffers. These are estimates of
+projection work with no measured GPU or training speedup.
+
+### E1079. E1027 completed development scores
+
+Run cache_strength.py with --attempt E1027_ATTEMPT, the E1057 --mid
+pin and --end
+`cfad13d68ae7387027afb89fa7eaa94ca9e31309a17cc85ec3681a68dfb970e2`.
+Match every scored weight to its source marker. Every timepoint
+uses 576 candidate games and 288 unique fixed control games per
+rival in each seat. Both siblings share the same control on each
+opening. Score Hard separately from transfer. Show 95% paired
+intervals in percentage points with the E1057 resampling design.
+
+| Seat | Opponent | Opening | 120 | 240 | Hard control | Change |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 324 | 306 | 316 | 173 | −1.39 [−6.60, +3.65] |
+| Corp | Medium | 423 | 422 | 447 | 223 | +4.17 [−.004, +8.51] |
+| Corp | Guarded | 517 | 512 | 529 | 244 | +2.08 [−.87, +5.03] |
+| Corp | Past | 455 | 449 | 466 | 222 | +1.91 [−2.09, +5.90] |
+| Corp | Three combined | 1,395 | 1,383 | 1,442 | 689 | +2.72 [+.35, +5.03] |
+| Runner | Hard | 219 | 224 | 227 | 115 | +1.39 [−3.47, +6.25] |
+| Runner | Medium | 334 | 316 | 344 | 162 | +1.74 [−3.13, +6.60] |
+| Runner | Guarded | 399 | 400 | 407 | 216 | +1.39 [−2.60, +5.21] |
+| Runner | Past | 430 | 429 | 454 | 226 | +4.17 [−.17, +8.33] |
+| Runner | Three combined | 1,163 | 1,145 | 1,205 | 604 | +2.43 [−.06, +4.98] |
+
+Hard changes were +12 and −20 wins across the two Corp grids and
++6 and +2 on Runner. Transfer changes were +34 and +13 on Corp,
+−1 and +43 on Runner. Crossing family draws widens the transfer
+intervals to [−1.16, +6.83] and [−1.74, +6.14]. Relative to Hard
+in the same seat against those three rivals, the endpoints were
++3.70 and −.17 points. The frequency of each identity matchup in training
+had no clear association with transfer, −.74 [−4.18, +2.02] and
+−.78 [−4.23, +1.88] points per residual standard deviation.
+Final Hard scores are 54.86% and 39.41%. Both remain below target.
+Retain E1047 and E1056 as independent comparisons. No confirmation.
+Private strength summary SHA-256
+`f6d9e7d01ee4a4b6ccdab96f26c5dfbb03ba427ad9c0d4e8adaf0eacdbbb8e00`.
+
+### E1080. Retire the last E1027 scoring copies
+
+Verify the E1079 report and the four-course E1077 panel reader.
+Under the scorer lock restore each recorded member into a temporary
+directory. Compare size and digest with the twelve single-link
+extractions at rounds 0, 120 and 240. Record stable file identities,
+paths and timestamps in retired-field-copies-e1080.json. Match its
+reviewed digest before removal, verify every absence and recheck
+the three archives and four reports. Removed 375,541,536 logical bytes.
+Replay the entire E1079 command using temporary weights. Its result
+matched the pre-cleanup report and no loose scoring copies remained.
+Recovery map SHA-256
+`8e7741749de9e22edb666dc6934c9474c0935928dc623ebf7f1b631928d5c74b`.
+
+### E1081. Retire six older R2 endpoint copies
+
+Repeat the E1068 terminal procedure on the E1000 inventory only,
+excluding E991 and everything newer. Pin the three training reports,
+both job receipts in each course, archive hashes, markers
+and upload journals. Under the six operator locks compare a second
+inventory including LIST and HEAD metadata and check the active
+worker is outside the three closed prefixes. Use the observed ETags
+as delete conditions. Confirm all six payloads absent before retiring
+their markers. Verify all twelve absences, three empty prefixes and
+six local hashes. E900, E907 and E983 now require their private local
+archives for recovery. Removed 589,817,816, 339,320,685 and 338,058,135
+bytes respectively, a total of 1,267,196,636 bytes including markers.
+
+- Inventory SHA-256 `6d51bf4c2b6f8dc66fe7eac22110cad45e26ef3a2d1ef935b666d6b176d3ee2c`
+- Completion SHA-256 `0a1a05c1b8de8f45a5139bce811fc967e3466af49af7fef2031b961b43b05205`
+
+### E1082. Share isolated board rows within one inference call
+
+Repeat E1078 with --within. Clear a 32,768-entry table at the start
+of each call. A hit requires an exact comparison of all 64 bytes.
+Collisions can cost work. Every sender and receiver remains distinct.
+Rewrite both one-based link addresses, retain ordering and build a
+dense inverse map. For every live slot independently compare its
+representative, both channels, target identity and multiplicity.
+Reserve a zero representative for padding. Recheck the original TS
+receipts and dispatch on the same 3,456 games. There is no retained
+model state between calls. Only visible rows can be representatives.
+
+| Fraction | Dense fallbacks | Projected board slots |
+| --- | ---: | ---: |
+| Half | 0 | 153,713,152 |
+| Quarter | 112 | 77,798,144 |
+| Eighth | 4,234 | 170,725,376 |
+
+At a quarter, 108,355,181 live slots share a projection. The count
+is 74.69% below the padded baseline and 47.71% below ideal unpadded
+without sharing. The routing pass took 1.648 s and the decoder .831 s
+across eight updates on the E1078 CPU pair. For calls that fit,
+actual triples plus full padded inverse maps would occupy 1.699 GB
+across the eight updates. Static graph copies may pad triples too.
+Prefer this stateless approach for the first CUDA measurement.
+It avoids E1078's per-seat cache and the corresponding state
+invalidation path. Price gather, scatter and repeated input copies
+before drawing a throughput conclusion.
+
+### E1083. Compare the compact actor outputs on CPU
+
+Use actor_projection.py E1027_ATTEMPT on the operator with CUDA hidden.
+Replay the entire first A tape from E1078 at update index 120.
+Verify all 432 games and 209,471 decisions before using the sampled
+frames. At positions 0, 56, 200, 560, 680 and 760, recover the
+actual live inputs, the E1082 inverse map and both rewritten link
+addresses. Position 400 fell outside the supported packed path.
+Use the E1027 A0 starting model and the same deterministic random
+memory input in each pair. Exercise the existing packed training
+path with all weights frozen, no backward pass and belief off.
+
+Across 1,456 decisions and 6,312 legal alternatives, the maximum
+absolute difference was zero for logits, value and updated memory
+on CPU in FP32 and separately with BF16 autocast. Both masks and
+all top choices agreed. The tape supplies the original actions.
+These frames do not establish CUDA equivalence, sampled trajectory
+parity or playing strength. No active model or rollout path changed.
+
+### E1084. Stage a portable GPU test of the stateless plan
+
+Run actor_graph.py export E1027_ATTEMPT NEW.npz on the CPU operator.
+The six shapes cover 64, 128, 192 and 384 rows with board caps of
+160 or 192. Reconstruct each packed board from its dense input with
+an int32 inverse and padded triples. Verify the CPU reconstruction
+against E1083, reject an altered digest and remove the scratch copy.
+The 956,000-byte compressed sample had SHA-256
+`6fc9fc5b725f909ec8a32a0c08544f4dbfa041b44dfc3324aff3e490fdfe36ea`.
+
+At the next isolated GPU window, run actor_graph.py bench NEW.npz
+SHA256 CHECKPOINT in the matching source. Use the E1027 A0 start
+with SHA-256
+`323cb13562ae68ebb1922cae1babe2540a798a3c51bf8852fe7612f94affd9f5`.
+Keep the dense observations resident for both graphs. Charge the
+extra host-to-device copy of both route buffers, board gather, two
+K/V expansions and restored piece addresses to the candidate.
+Alternate ABBA and BAAB on the same stream. Inspect both hidden
+state inputs, masks, logits, values and memory before timing claims.
+Both use the same frozen training path without gradients. This
+microbenchmark excludes simulation and CPU routing and cannot
+replace a complete actor test with ordered sampling and TS verification.
+CUDA execution and end-to-end speed remain open.
+
+### E1085. Verify E1047 publication during the matched experiment
+
+On the same two devices verify generations two, three and four
+against the individual local SHA-256, committed campaign line,
+journal item and slot, R2 queue marker and object length and ETag.
+The fourth pair held 74 and 75 completed updates with sizes
+167,199,914 and 167,499,873 bytes. Preserve the E1056 dependency
+and waiting selection. Its successor claim was still absent.
+The existing watchdog and lease remained live at the check with
+a project reservation of $28.80/day. No additional rental.
+
+- E1047 A generation four SHA-256 `c5009f8ce7073a633646bc1760eef48255acb9d1fb4eae5e6875f310236b9406`
+- E1047 B generation four SHA-256 `28a209139e33c2337cdbf600d8e4c5d565ebbb58aa36f1dcc27d2cf14ca6701f`

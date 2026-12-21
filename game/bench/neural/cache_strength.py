@@ -68,7 +68,12 @@ def checked(mid, end):
         pins[ROUNDS] = end
     ages = list(pins)
     reports = [saved(field, t, pin) for t, pin in pins.items()]
-    proof, rows = read(field, ages[-1], end)
+    weights = field.root/'weights'
+    if weights.is_dir() and not any(weights.iterdir()):
+        from scored_history import PINS, archived
+        proof, rows = archived(field, end or PINS[field.receipt][2], age=ages[-1])
+    else:
+        proof, rows = read(field, ages[-1], end)
     require(proof == reports[-1] and proof['reference'] == previous['reference'] == field.reference()
             and proof['linux_reference'] == previous['linux_reference'] == field.plan.REFERENCE
             and tuple(FINAL) == ('hard', *TRANSFER), 'Changed scoring evidence')
