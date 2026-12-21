@@ -82,6 +82,7 @@ class Closed(unittest.TestCase):
             'cloud-placement-e1056': ((closed, 'PLACEMENT_SELECTION'), (closed, 'SWEEP_SELECTION')),
             'cloud-sweep-e1100': ((closed, 'SWEEP_SELECTION'), (space, 'AGE_SELECTION')),
             'cloud-age-e1115': ((space, 'AGE_SELECTION'), (space, 'SUSTAIN_SELECTION')),
+            'cloud-sustain-e1148': ((space, 'SUSTAIN_SELECTION'), (space, 'LAG_SELECTION')),
         }[self.run_name]
         tmp = Path(self.enterContext(TemporaryDirectory())).resolve()
         for plan in (reader.plan, spec.following):
@@ -271,7 +272,7 @@ class ClosedReplay(Closed):
 
     def test_reject_wrong_final_count_or_unreviewed_successor(self):
         with self.assertRaisesRegex(ValueError, 'scope'):
-            closed._scope('cloud-sustain-e1148')
+            closed._scope('cloud-lag-e1165')
         self.journal[-1]['item']['metadata']['count'] = 480
         self.persist()
         with self.assertRaisesRegex(ValueError, 'misassigned'):
@@ -326,6 +327,31 @@ class Sweep(Closed):
         self.assertEqual({preview['objects'][key]['job'] for key in result['retired']
                           if preview['objects'][key]['step'] == 20}, {'sweep-a'})
         self.assertEqual(self.spec.older('sweep-b'), (18, 19))
+
+
+class Sustain(Closed):
+    run_name = 'cloud-sustain-e1148'
+
+    def test_a_full_update_count_does_not_make_the_penultimate_backup_terminal(self):
+        self.assertEqual(self.next.parent.name, 'cloud-lag-e1165')
+        self.assertEqual(self.spec.finals, (21, 20))
+        self.assertEqual(self.journal[19]['item']['metadata']['count'], 480)
+        preview = self.preview()
+        result = self.apply(preview['sha256'])
+        self.assertEqual({row['job'] for row in result['retained'].values() if row['step'] == 20},
+                         {'sustain-b'})
+        self.assertEqual({preview['objects'][key]['job'] for key in result['retired']
+                          if preview['objects'][key]['step'] == 20}, {'sustain-a'})
+
+    def test_equal_aggregate_but_incomplete_lane_blocks_cleanup(self):
+        lanes = self.verify.return_value['devices'][0]['training']
+        lanes['lane0']['games'] -= 432
+        lanes['lane1']['games'] += 432
+        self.proof.write_bytes(_encode(self.verify.return_value))
+        self.report = _hash(self.proof.read_bytes())
+        with self.assertRaisesRegex(ValueError, 'Incomplete matched replay lanes'):
+            self.preview()
+        self.assertFalse(self.storage.actions)
 
 
 class Cache(Closed):

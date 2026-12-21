@@ -98,6 +98,12 @@ def _scope(run):
         return Scope(run, age_results, space.AGE_ATTEMPT, space.AGE_SELECTION,
                      sustain_plan, space.SUSTAIN_ATTEMPT, space.SUSTAIN_SELECTION,
                      ('age-a', 'age-b'), 80, (6, 6))
+    if run == space.SUSTAIN:
+        import sustain_results
+        import lag_plan
+        return Scope(run, sustain_results, space.SUSTAIN_ATTEMPT, space.SUSTAIN_SELECTION,
+                     lag_plan, space.LAG_ATTEMPT, space.LAG_SELECTION,
+                     ('sustain-a', 'sustain-b'), 480, (21, 20))
     raise ValueError('Unknown retirement scope')
 
 
@@ -214,7 +220,7 @@ def _local(path, report_sha, spec):
         final = jobs[name][-1]
         archive = _regular(path/(name+'.tar.gz'))
         games = row['totals']['games'] if spec.run in (space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.AGE) else row['games']
-        if spec.run in (space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.CACHE, space.SWEEP, space.AGE):
+        if spec.run in (space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.CACHE, space.SWEEP, space.AGE, space.SUSTAIN):
             require({k: v['games'] for k, v in row['training'].items()} ==
                     {lane: spec.updates//2*432 for lane in ('lane0', 'lane1')},
                     'Incomplete matched replay lanes')

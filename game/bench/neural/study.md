@@ -44673,3 +44673,94 @@ routing, and retain both passes and the independent verifier.
 - Verified report `3bc90edfac338a3880ebf11fb90eb0b34859d29d73e595e7f3d8a08915c57fb7`
 - Monitor `51c37617b50fbf5b2041aa4790c9996dfc40e1447de49d9912d33611376e5ee5`
 - Activity, sorted JSON `a88f50050656c7b45f2787938650692cdaa10dd858c90dc31149a223b84ed25d`
+
+### E1193. Keep terminal recovery points and reclaim superseded storage
+
+Lag took the original supervised pair. After closure, confirm the
+exact prior job and launcher, both device identities and every
+published generation. One complication is that A19, A20 and A21
+are distinct backups and A20 already contains 480 updates. A21 is
+the terminal record. B20 is the terminal for B. Use the same
+locked preview and conditional ETag procedure as E1166, with
+`closed_generations` now pinned to the Sustain-to-Lag handoff.
+Both 103,680-game lanes per device must agree.
+
+Removed 1,166,422,031 logical bytes on R2. Confirmed absence of
+the A19, A20, B18 and B19 payloads and completion records, then
+rechecked the exact four surviving objects. The A21 and B20
+archives remain on the operator and R2. The next training job
+owns independent backup prefixes. The operator keeps both receipts
+under the old attempt, prefix `e1193-older`.
+
+The existing handoff also retired 2,882 duplicate worker tapes
+(1,089,467,189 bytes) and per-device inputs (732,391,994 bytes).
+Free space rose from 7,769,206,784 to 9,599,062,016 bytes.
+Protected the ready markers, measured weights, original staging
+package and local evidence. Reuse the same monitored contract.
+
+- Reviewed inventory `c5feeebb9f8815fad9b217794cef992da8cee0f797ce8216da87aa64687970d2`
+- R2 completion `e83a5e765f745c7c84e9ddd73347259d1bc072fe4c9d8f5cdc718ede21906b81`
+- Tapes `7b19079c28127d34cbcb7e189cde3a950844de61f18af76721537338b18c2e46`
+- Inputs `5b1ff8ab7f3546799caea8d39af7721646a43d2b792598b3d1da879ad5ec9d62`
+
+### E1194. Keep exact historical input bundles as small differences
+
+The 9 local bundles below share most bytes with 6 retained packages.
+Use `input_delta.prepare` and `input_delta.apply` on the operator.
+Rebuilt all nine complete compressed streams both before and after
+unlinking the originals. On each pass compared size and SHA-256
+with the pinned source, checking the jobs manifest as well before
+unlinking. Each bundle is one level deep. Keep these bases intact.
+
+| Archived study | Retained base |
+| --- | --- |
+| Phase E304 and Interleave E312 | Horizon E149 |
+| Slots E276 | Edges E254 |
+| CPU initial E470 and Readout E593 | Join E491 |
+| Shared E721 | Stream E844 |
+| Forecast E907 and Anchor E1010 | Credit E991 |
+| Context E1047 | Cache E1027 |
+
+The originals used 1,123,726,800 bytes. The differences plus index
+use 20,814,255, saving 1,102,912,545 logical bytes. For exact
+historical replay use the operator's `.neural/input-deltas-e1194`.
+Check `index.json` against the pin below. Look up the old directory
+name, check the corresponding .delta and the base inputs.tar.gz
+against delta and reference in the index. Run `input_delta.py
+BUNDLE NEW_DEST BASE` with the original Python 3.12.9 runtime.
+Verify the output against original in the index before using it.
+All original manifests, reports, and current deployment packages
+stay in place.
+
+- Index SHA-256 `1ea92ff1dffd1684366d072d8545631cd15b8e128c17d7914826578eda957665`
+
+### E1195. Keep the findings and one remote copy of eight older outputs
+
+Removed the two local terminal archives from each of E991,
+E1027, E1056 and E1115. The full development results for these
+courses are recorded in E1037, E1079,
+E1107 and E1161. Verified all four report digests against this
+study and all eight complete local files against their journals.
+Checked the bucket, prefix, marker digest, object size and ETag
+for each retained remote generation before and after, under the
+original publication locks. Used metadata checks on the remote
+payloads here. Original publication included full readback.
+
+For Credit and Cache, checked all eight endpoint digests in
+the next long training manifests and reproduced both complete
+growth reports via `scored_history.scores_only` before and after
+retirement. Historical training proof replays that require physical
+archives now need a restore from R2. The local summaries, score files,
+provenance and repair fixtures remain. Current Sweep and Sustain
+archives are outside this removal set.
+
+| Course | Removed local bytes |
+| --- | ---: |
+| Credit | 591,948,697 |
+| Cache | 596,618,962 |
+| Placement | 338,928,427 |
+| Age | 339,442,472 |
+| Total | 1,866,938,558 |
+
+- Local preview SHA-256 `27b8b3b4f8acd8cd44a9faec8206e5ead5b1c7478c639a91899eec1902872899`
+- Completion SHA-256 `fac3034571566b0c66eb093ca5c5a62ac3eccb9eae28d8f3ea8d07b6f1942aff`

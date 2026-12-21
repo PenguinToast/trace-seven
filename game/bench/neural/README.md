@@ -493,6 +493,9 @@ improvement and checks for regressions against other opponents.
 - E1192 measured 89,528 verified games/h per GPU across 414,720
   Sustain games. Use `gate_activity.py ATTEMPT --capacity --frontier`
   to compare the verifier and self-play windows with the saved clocks.
+- E1193 to E1195 cleared closed Sustain generations, stored nine
+  older inputs as verified differences and retired eight local
+  archives. The study gives exact restore instructions and hashes.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
