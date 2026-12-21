@@ -1,4 +1,5 @@
 import { turnSteals } from '../revealed.ts'
+import { serverStealTax } from '../serverSteal.ts'
 import { runIce } from '../../decisionLabels.ts'
 import { coreCost } from './core.ts'
 import { flatlineBlocked, canPayHistoricalSteal, historicalMeat, meatBonus, meatShield, operationHit, stealGrip, stolenLastTurn } from '../historicalDamage.ts'
@@ -288,14 +289,12 @@ export function trashPoints(x: Context, f: Face) {
   return restored + rule.pointsOnAccessTrash - runnerPointTax(x, f)
 }
 
-export function localGripFee(site?: Server, anticipateRez = false) {
-  return site?.root.reduce((n, f) =>
-    n + ((f.rezzed || anticipateRez) && !f.suppressed ? cardHints[f.id!]?.localGripFee ?? 0 : 0), 0) ?? 0
+export function localGripFee(site?: Server) {
+  return serverStealTax(site, 'grip')
 }
 
 export function stealClicks(id: string, site?: Server) {
-  const boxes = site?.root.filter(f => baseDesign(f.id!) === 'strongbox' && f.rezzed && !f.suppressed).length ?? 0
-  return (cardHints[id]?.stealCost?.clicks ?? 0) + boxes
+  return (cardHints[id]?.stealCost?.clicks ?? 0) + serverStealTax(site, 'clicks')
 }
 
 export function trashPrice(x: Context, card: Face, installed?: Server) {
@@ -759,9 +758,7 @@ export function stealFee(x: Context, advancement = 0, site = x.server(x.v.access
     if (!f.facedown && !f.suppressed) fee += cardHints[f.id!]?.stealTax?.credits ?? 0
   for (const f of x.v.corp.other)
     if (!f.suppressed && f.otherZone === 'resolving') fee += cardHints[f.id!]?.stealTax?.credits ?? 0
-  for (const f of site?.root ?? [])
-    if (baseDesign(f.id!) === 'red_herrings' && f.rezzed && !f.suppressed) fee += 5
-  return fee
+  return fee + serverStealTax(site, 'credits')
 }
 
 export type StealBudget = { hand: number; clicks: number; credits: number; runCredits: number; afterRun: number }
@@ -783,8 +780,7 @@ export function paySteal(x: Context, budget: StealBudget, id: string, fee: numbe
   }
   const cost = cardHints[id]?.stealCost
   if (cost?.trashProgram && !installedProgram(x.v)) return
-  if (site?.root.some(f => f.rezzed && !f.suppressed && cardHints[f.id!]?.stealRequiresCopy) &&
-      !x.v.runner.scored.some(f => f.id === id)) return
+  if (serverStealTax(site, 'copy') && !x.v.runner.scored.some(f => f.id === id)) return
   if (budget.hand < stealGrip(id, site) + localGripFee(site) || !canPayHistoricalSteal(x.v, id, budget.hand)) return
   const clicks = budget.clicks - stealClicks(id, site)
   const cash = budget.credits - Math.max(0, fee + (cost?.credits ?? 0) - budget.runCredits)
@@ -844,7 +840,7 @@ export function exposedAgenda(x: Context, s: Server, agenda: Face, budget: Steal
   const payment = paySteal(x, budget, agenda.id!, stealFee(x, counters(agenda), s), s)
   if (!payment) return
   const access = remote(s) ? ambushBuffer(x, s, budget) : s.id !== 'archives' ? accessDamage(x, agenda.id!) : 0
-  let hand = budget.hand - access - stealGrip(agenda.id!, s) - localGripFee(s, true)
+  let hand = budget.hand - access - stealGrip(agenda.id!, s) - localGripFee(s)
   if (hand < 0) return
 
   const points = stealValue(agenda.id!, s.id === 'archives') - runnerPointTax(x)

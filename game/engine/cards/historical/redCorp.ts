@@ -401,6 +401,7 @@ const construction = ask(
     if (t) return yield* site({ ...d, t })
   },
 )
+const musashiNet = 2
 export const redCorp: Record<string, Definition> = {
   defense_construct: {
     advanceable: true,
@@ -522,9 +523,10 @@ export const redCorp: Record<string, Definition> = {
     }),
   },
   ben_musashi: {
+    ai: { serverSteal: { net: musashiNet } },
     smartRez: threatened,
     persistent: { mod: ['stealNet'] },
-    mod: { stealNet: (_g, p, t) => (t && accessOrigin(t) === p.server ? 2 : 0) },
+    mod: { stealNet: (_g, p, t) => (t && accessOrigin(t) === p.server ? musashiNet : 0) },
   },
   henry_phillips: {
     when: { break: (g, p) => attacked(g, p) && !needTag(g) },

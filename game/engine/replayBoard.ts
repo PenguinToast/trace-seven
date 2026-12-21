@@ -63,6 +63,7 @@ function shape(fields: Record<string, Rule>): Rule {
 }
 
 const subEffect = shape({
+  installFrom: opt(oneOf('hq', 'archives', 'hqArchives', 'rd5')), iceOnly: opt(oneOf('outer', 'inward', 'inwardBioroid')),
   replacement: opt(text), copySub: opt(bool),
   end: opt(oneOf('run', 'unless', 'conditional')), damage: opt(integer), noSteal: opt(bool), noSpend: opt(bool),
   endOnOddCost: opt(bool), damagePerTag: opt(bool), core: opt(bool), tag: opt(bool), trash: opt(bool), returnToGrip: opt(bool),
@@ -262,7 +263,8 @@ const placement = shape({ uid: token, id: opt(card) })
 const traversal = shape({ iceAhead: count, reached: bool, bypassed: opt(token) })
 const viewShape = shape({
   side, active: side, decision: side, turn: count, phase: text, corp: player, runner: player, rig: faces,
-  servers: list(shape({ id: token, marked: opt(bool), label: text, ice: faces, root: faces })),
+  servers: list(shape({ id: token, marked: opt(bool), label: text, ice: faces, root: faces,
+    persistentUpgrades: opt(list(card)) })),
   actions: list(action, 4096), log: expanded(list(text, 1024)), logMessages: opt(list(object, 1024)), logCount: opt(count),
   eventCount: opt(count), events: opt(list(byKind(events), 2048)),
   responses: opt(list(action, 4096)), responding: opt(side),

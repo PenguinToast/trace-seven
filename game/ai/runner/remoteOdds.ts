@@ -5,6 +5,7 @@ import type { Context } from '../context.ts'
 import { canPayForIce } from '../corp/defense.ts'
 import { iceFee } from '../encounters.ts'
 import { counters, isAgenda, remote } from '../shared.ts'
+import { readyUpgrades } from '../serverSteal.ts'
 import { icePool } from './ice.ts'
 import type { Passage } from './passage.ts'
 import { scoreWindow } from './scoreWindow.ts'
@@ -202,13 +203,13 @@ function prizes(x: Context, site: Server) {
 }
 
 type Walk = (site: Server, fees: number[]) => {
-  budget: StealBudget; spent: number; locked: number
+  budget: StealBudget; spent: number; locked: number; bank: number
 } | undefined
 
 // A possible defense defeats the line if it can stop the breach or
 // leave the steal unpaid. Keep the requirements of the worst payable
 // defense so preparation can compare budgets without replaying worlds.
-export type Assessment = { byAgenda?: boolean; atAccess?: (budget: StealBudget) => number }
+export type Assessment = { byAgenda?: boolean; atAccess?: (budget: StealBudget, site: Server) => number }
 
 export function jointOdds(x: Context, site: Server, via: string, limit: number, walk: Walk,
     assess?: Assessment): RouteOdds | undefined {
@@ -225,7 +226,9 @@ export function jointOdds(x: Context, site: Server, via: string, limit: number, 
       if (cards[id].type === 'agenda' && !priced.has(id) && x.opponent!.possible(id))
         agendas.push({ id, weight: 0 })
   }
-  const fee = stealFee(x, Math.max(0, ...site.root.map(f => !f.id || isAgenda(f) ? counters(f) : 0)), site)
+  const placed = Math.max(0, ...site.root.map(f => !f.id || isAgenda(f) ? counters(f) : 0))
+  const fee = stealFee(x, placed, site)
+  const exposed = readyUpgrades(site, x, x.v.corp.credits, true) !== site
   const recurring = recurringRez(x)
   const out: RouteOdds = { breach: 0, steal: 0, spent: 0, clicks: 0, costs: [] }
   if (reach) out.agendaReach = reach
@@ -237,21 +240,26 @@ export function jointOdds(x: Context, site: Server, via: string, limit: number, 
   let open: ReturnType<Walk> | null
   worlds: for (const row of rows) {
     const paid = []
-    for (const fees of defenses(x, row.site, via, recurring, prices)) {
+    const replies = defenses(x, row.site, via, recurring, prices)
+    // Saving the bank for a known steal tax can beat rezzing ice.
+    if (exposed && replies.some(fees => fees.some(f => f > 0)))
+      replies.push(site.ice.map(f => f.rezzed ? 0 : -1))
+    for (const fees of replies) {
       let path
       if (fees.every(f => f < 0)) {
         if (open === undefined) open = walk(site, fees) ?? null
         path = open
       } else path = walk(row.site, fees)
       if (!path) continue worlds
-      paid.push(path)
+      const priced = exposed ? readyUpgrades(site, x, path.bank, true) : site
+      paid.push({ ...path, priced, fee: priced === site ? fee : stealFee(x, placed, priced) })
     }
     out.breach += row.weight
     if (assess?.atAccess) {
       let worst = Infinity
-      for (const { budget: b } of paid) {
-        const key = values ? [b.clicks, b.hand, b.credits, b.runCredits, b.afterRun].join('/') : ''
-        const value = values?.get(key) ?? assess.atAccess(b)
+      for (const { budget: b, priced, bank } of paid) {
+        const key = values ? [b.clicks, b.hand, b.credits, b.runCredits, b.afterRun, priced === site ? '' : bank].join('/') : ''
+        const value = values?.get(key) ?? assess.atAccess(b, priced)
         values?.set(key, value)
         worst = Math.min(worst, value)
       }
@@ -260,7 +268,7 @@ export function jointOdds(x: Context, site: Server, via: string, limit: number, 
     prizes: for (const t of agendas) {
       let cash = 0, clicks = 0
       for (const path of paid) {
-        const payment = payOnAccess(x, path.budget, t.id, fee, site)
+        const payment = payOnAccess(x, path.budget, t.id, path.fee, path.priced)
         if (!payment) continue prizes
         cash = Math.max(cash, path.spent, r.credits - path.locked - payment.cash)
         clicks = Math.max(clicks, r.clicks - payment.clicks)

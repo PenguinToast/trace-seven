@@ -157,6 +157,7 @@ const name = ask({ card: 'reclamation_order', choose: 'name' },
     if (t) return yield* reclaim({ g, p, t })
   })
 
+const boxClicks = 1
 export const spinCorp: Record<string, Definition> = {
   celebrity_gift: { play: (g, p) => celebrity({ g, p }) },
   jackson_howard: {
@@ -224,8 +225,8 @@ export const spinCorp: Record<string, Definition> = {
     traces: { play: { consequenceMessage: msg('{0} damage', opaque('X')), success: (g, p) => g.damage(g.flags.lastStolenPoints || 0, 'meat', p) } },
   },
   blue_level_clearance: { play: (g, p) => blue.resolve({ g, p }, g.gainFrom(p, p.id === 'reboot_blue_level_clearance' ? 6 : 5)) },
-  strongbox: { smartRez: threatened, persistent: { mod: ['stealClicks'] },
-    mod: { stealClicks: (_g, p, t) => +(!!t && accessOrigin(t) === p.server) } },
+  strongbox: { ai: { serverSteal: { clicks: boxClicks } }, smartRez: threatened, persistent: { mod: ['stealClicks'] },
+    mod: { stealClicks: (_g, p, t) => t && accessOrigin(t) === p.server ? boxClicks : 0 } },
   toshiyuki_sakai: { advanceable: true, when: { access: (_g, p) => p.zone === 'installed' }, access: (g, p) => sakaiPick({ g, p }) },
   restoring_face: { play: (g, p) => restorePick({ g, p }) },
   grndl_power_unleashed: { on: { setup: function* (g, p) { g.gain(C, 5, p); return yield* g.badPublicity(1, 'initial') } } },

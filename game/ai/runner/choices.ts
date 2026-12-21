@@ -14,7 +14,7 @@ import type { Context } from '../context.ts'
 import { backupDraw, dangerousAssets, systemReady, upgradeValue } from './systems.ts'
 import { historicalChoice, lethalInstall } from './historical.ts'
 import { cashEvents, corpTraits } from '../traits.ts'
-import { classes, encounterInstallCost, planBreak, price, rowEffect, subDanger, supports } from '../encounters.ts'
+import { breakPriority, classes, encounterInstallCost, planBreak, price, rowEffect, supports } from '../encounters.ts'
 import { playValue, batchValue, discardInstallValue, setupReason, installValue } from './cards.ts'
 import { canRefreshIncome, programFits, programPrice, spentIncome, worthProgramDiscount } from './programs.ts'
 import { prepChoice } from './heist.ts'
@@ -28,6 +28,7 @@ import { decoderPassTag, fundedDecoder, saveBypass } from './ice.ts'
 import { pinholePick } from './pinhole.ts'
 import { remoteDenial } from './denial.ts'
 import { localGripFee, runnerPointTax, stealClicks } from './targets.ts'
+import { deferAccess } from '../serverSteal.ts'
 import { afterSteal, clicksToClear, trashCredits, ambushBuffer, paySteal, stealFee, canPayDamageToll, canRecover, centralRisk, encounterBudget, exposedAgenda, installedTrashDamage, lethalTagOperation, matchingDepth, payToll, possibleStealThreat, responseRisk, runShield, scoreDamage, scoreExposure, stealDamage, successHitRisk, tagDamage, upgradeDamage, valuable, winningArchives } from './targets.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, stealValue, strength, threat } from '../shared.ts'
 
@@ -555,7 +556,7 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
     const ice = x.face(v.run.ice)
     const fx = ice?.subs?.[a.subIndex] && rowEffect(ice, a.subIndex, v)
     return plan(
-      x.opponent?.list && fx?.core ? 16 : subDanger(fx),
+      x.opponent?.list && fx?.core ? 16 : breakPriority(x, x.server(v.run.server)!, fx),
       'Prioritize effects that block access, damage you or remove a program.',
     )
   }
@@ -584,6 +585,8 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   if (source === 'hermes' && f && x.opponent?.list) return returnToHQ(x, f)
   if (source === 'pinhole_threading' && a.pickPurpose === 'access' && f && x.opponent?.list)
     return pinholePick(x, f)
+  if (a.pickPurpose === 'access' && f && deferAccess(f) && x.roots.includes(f))
+    return plan(0, 'Save the credits needed to steal an agenda.')
   const extraCost = cardHints[source]?.access?.cost
   if (x.opponent?.list && extraCost && v.run?.phase === 'breach' && a.answer !== undefined &&
       encounterBudget(v) - extraCost < remainingFee(x))

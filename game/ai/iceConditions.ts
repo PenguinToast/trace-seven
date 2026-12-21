@@ -1,8 +1,56 @@
 import { cards } from '../catalog.ts'
 import { cardHints, icePreview } from '../registry.ts'
-import type { Face } from '../types.ts'
+import type { Face, Server, SubEffect } from '../types.ts'
 import type { Context } from './context.ts'
-import { counters, iceBlank, spec, strength } from './shared.ts'
+import { counters, iceBlank, remote, spec, strength } from './shared.ts'
+import { corpTraits } from './traits.ts'
+
+// Same scale as subDanger. A new board also invalidates plans for
+// later visits when the current access itself is unaffected.
+export const installThreat = { later: 1, possible: 9, visible: 11 } as const
+
+// An ordinary ice install is behind us. An inward install, a new
+// upgrade, or moving the very agenda we came for can change this
+// breach. Prefer breaking a visible answer over a blind installation.
+export function installDanger(x: Context, s: Server, fx: SubEffect, guards?: Set<string>): number {
+  const { installFrom, iceOnly } = fx
+  if (!installFrom) return 0
+  const { corp } = x.v
+  let danger = 0
+  function candidate(id: string, from: string, known: boolean) {
+    const c = cards[id]
+    if (iceOnly && (c.type !== 'ice' || iceOnly === 'inwardBioroid' && !c.subtypes.includes('bioroid'))) return
+    if (c.type === 'operation') return
+    if (known && c.type === 'upgrade') guards?.add(id)
+    const inward = c.type === 'ice' && iceOnly && iceOnly !== 'outer'
+    const defense = inward || corpTraits.protectsAccess.has(id) || corpTraits.priorityUpgrades.has(id)
+    const affordable = iceOnly === 'inwardBioroid' || (c.cost ?? 0) <= corp.credits
+    const movesPrize = from === s.id && c.type === 'agenda' || remote(s) && (c.type === 'asset' || c.type === 'agenda')
+    const risk = defense && affordable && known ? installThreat.visible :
+      inward || c.type === 'upgrade' || movesPrize ? installThreat.possible : installThreat.later
+    danger = Math.max(danger, risk)
+  }
+  function pile(from: string, size: number, known: readonly (string | null | undefined)[]) {
+    let hidden = size
+    for (const id of known.slice(0, size)) if (id) {
+      candidate(id, from, true)
+      hidden--
+    }
+    if (!hidden || danger >= installThreat.possible) return
+    const opp = x.v.side === 'runner' && x.opponent
+    if (!opp || !opp.list) danger = Math.max(danger, iceOnly === 'outer' ? installThreat.later : installThreat.possible)
+    else for (const id in opp.list) {
+      if (opp.possible(id)) candidate(id, from, false)
+      if (danger >= installThreat.possible) break
+    }
+  }
+  if (installFrom === 'rd5') pile('rd', Math.min(5, corp.deck), x.rd ?? [])
+  if (installFrom === 'archives' || installFrom === 'hqArchives')
+    pile('archives', corp.discard.length, corp.discard.map(f => f.id))
+  if (installFrom === 'hq' || installFrom === 'hqArchives')
+    pile('hq', corp.hand.length, x.v.side === 'corp' ? corp.hand.map(f => f.id) : x.opponent?.held ?? [])
+  return danger
+}
 
 // An inactive face misses the run-start trigger. On a flip keep
 // external strength adjustments, but replace printed types and rows.

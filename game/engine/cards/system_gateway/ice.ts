@@ -16,13 +16,13 @@ export const iceCards: Record<string, Definition> = {
     iceBreakCost: -1,
     subs: [
       trash,
-      function* (g, p) {
+      risk({ installFrom: 'hqArchives' }, function* (g, p) {
         return yield* anselInstall({ g, p })
-      },
+      }),
       lockAccess,
     ],
   },
-  bran_1_0: { subs: [bran, end, end], iceBreakCost: -1 },
+  bran_1_0: { subs: [risk({ installFrom: 'hqArchives', iceOnly: 'inward' }, bran), end, end], iceBreakCost: -1 },
   diviner: {
     subs: [
       arrow(risk({ damage: 1, end: 'conditional', endOnOddCost: true }, function* (g, p) {

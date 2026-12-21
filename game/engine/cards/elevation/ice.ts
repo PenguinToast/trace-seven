@@ -86,9 +86,9 @@ export const iceCards: Record<string, Definition> = {
   },
   mycoweb: {
     subs: [
-      function* (g, p) {
+      risk({ installFrom: 'archives', iceOnly: 'outer' }, function* (g, p) {
         return yield* mycowebInstallTarget({ g, p })
-      },
+      }),
       function* (g, p) {
         return yield* mycowebRezTarget({ g, p })
       },

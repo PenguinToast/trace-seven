@@ -9,7 +9,7 @@ import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { disposableBypass, heapBreakers } from '../specialBreakers.ts'
 import { programPrice } from './programs.ts'
-import { arissanaCost, bypassBlocked, encounterFee, iceStrength, inwardSwap, iceEffects, iceTypes, removeIce, breakCost, breaksNeeded, classes, encounterInstallCost, hostedBreakerCost, livePotSubs, planBreak, price, remaining, rowEffect, simulchipCost, subDanger, supports } from '../encounters.ts'
+import { arissanaCost, breakPriority, bypassBlocked, encounterFee, iceStrength, inwardSwap, iceEffects, iceTypes, removeIce, breakCost, breaksNeeded, classes, encounterInstallCost, hostedBreakerCost, livePotSubs, planBreak, price, remaining, rowEffect, simulchipCost, supports } from '../encounters.ts'
 import { encounterBudget, facingBangun } from './targets.ts'
 import { escapeRun } from './escape.ts'
 import { counters, has, isAgenda, plan, type Plan, remote, skip, spec, strength } from '../shared.ts'
@@ -102,9 +102,8 @@ function endsRun(s: NonNullable<Face['subs']>[number]) {
 // Brân can install ice from HQ or Archives. Pay to prevent that when
 // possible, without spending the credits reserved for the ice inside it.
 function coverBranInstall(x: Context, ice: Face, cost: number) {
-  const { corp } = x.v
-  if (!corp.hand.length && !corp.discard.some(f => !f.id || spec(f).type === 'ice')) return false
-  const s = x.server(x.v.run?.server)
+  const s = x.server(x.v.run?.server)!
+  if (!iceEffects(ice, s, x.v).some(fx => fx?.installFrom && breakPriority(x, s, fx) >= 9)) return false
   let spare = encounterBudget(x.v) - cost
   for (const inner of s?.ice ?? []) {
     if (inner.uid === ice.uid) break
@@ -165,7 +164,7 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
     if (live?.length) {
       if (a.exceptSub !== undefined && cardHints[id]?.discount?.afterBreak) {
         const kept = blocker.subs![a.exceptSub]
-        return plan(kept.broken ? 20 : 4 - subDanger(kept.subEffect), protection)
+        return plan(kept.broken ? 20 : 4 - breakPriority(x, site, rowEffect(blocker, a.exceptSub, v)), protection)
       }
       if (hard && cardHints[id]?.powerBreakTypes && counters(f, 'power') &&
           (a.dynamic === 'pump' && strength(f) < strength(blocker) || a.breakCount && a.creditCost === undefined) &&
@@ -242,7 +241,7 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
   }
   if (!blocker || !f) return skip
   if (blocker.id === 'bran_1_0' && blocker.subs?.length === 3 &&
-      !blocker.subs[0].subEffect && blocker.subs[1].broken && blocker.subs[2].broken &&
+      rowEffect(blocker, 0, v)?.installFrom && blocker.subs[1].broken && blocker.subs[2].broken &&
       (a.dynamic === 'auto-pump-and-break' || partialBreak(a, f, blocker))) {
     const cost = a.dynamic === 'pump' ? breakCost(x, f, blocker, x.server(v.run.server), x.m.runCard) : a.creditCost
     if (cost && !coverBranInstall(x, blocker, cost)) return skip
@@ -266,6 +265,7 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
   }
   if (a.kind === 'runner-ability' && id === 'bran_1_0') {
     const need = blocker.subs?.filter(endsRun).length ?? 0
+    if (!need && hard && coverBranInstall(x, blocker, 0)) return plan(6, protection)
     if (!need || r.clicks < need) return skip
     const cost = price(x, blocker, x.server(v.run.server), x.m.runCard)
     const save = !x.easy && cost > 5 && !coverBranInstall(x, blocker, cost)
@@ -313,7 +313,7 @@ function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undef
   }
   const clicks = cardHints[id]?.oncePerTurnBreakClicks
   if (clicks && a.kind === 'ability') {
-    if (!unbroken.some(t => subDanger(t.subEffect) >= 9)) return skip
+    if (!iceEffects(ice, s, v).some(t => breakPriority(x, s!, t) >= 9)) return skip
     // A printed click break may clear the same stop more cheaply.
     if (v.actions.some(t => t.kind === 'runner-ability' && t.breakCount &&
         (t.clickCost ?? Infinity) <= clicks && !t.creditCost)) return skip
@@ -334,7 +334,7 @@ function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undef
   }
   if (a.breakCount !== undefined) {
     if (a.kind === 'runner-ability') {
-      if (x.hard && !a.creditCost && !unbroken.some(t => subDanger(t.subEffect) >= 9)) return skip
+      if (x.hard && !a.creditCost && !iceEffects(ice, s, v).some(t => breakPriority(x, s!, t) >= 9)) return skip
       return plan(5, protection)
     }
     const costly = id === 'revolver' && a.abilityMode === 'trash'
@@ -352,7 +352,8 @@ function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undef
   ) {
     const all = breakCost(x, b, ice, s, x.m.runCard)
     const budget = encounterBudget(v)
-    const partial = x.opponent?.list && all > budget && unbroken.some(t => t.subEffect?.core || t.subEffect?.trash)
+    const partial = x.opponent?.list && all > budget && iceEffects(ice, s, v).some(t =>
+      t?.core || t?.trash || t?.installFrom && breakPriority(x, s!, t) >= 9)
     const limited = Number.isFinite(all) && !partial ? all : breakCost(x, b, { ...ice, subs: [unbroken[0]] }, s)
     if (limited <= budget)
       return plan(

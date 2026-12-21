@@ -1,5 +1,5 @@
 import { cards } from '../catalog.ts'
-import { baseDesign } from '../reboot.ts'
+import { serverStealTax } from './serverSteal.ts'
 import { cardHints } from '../registry.ts'
 import type { Action, Server, View } from '../types.ts'
 import type { Context } from './context.ts'
@@ -41,7 +41,7 @@ export function meatShield(v: View) {
 }
 
 export function stealGrip(id: string, site?: Server) {
-  const extra = site?.root.some(f => baseDesign(f.id!) === 'ben_musashi' && f.rezzed && !f.suppressed) ? 2 : 0
+  const extra = serverStealTax(site, 'net')
   return extra + (cardHints[id]?.stealDamageCost ?? 0) + (cardHints[id]?.stealCost?.grip ?? 0)
 }
 export function emptyAgendaHost(v: View) {

@@ -3,6 +3,7 @@ import { cardHints } from '../../registry.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { stealGrip } from '../historicalDamage.ts'
+import { hasServerStealTax } from '../serverSteal.ts'
 import { counters, stealValue } from '../shared.ts'
 import type { Boundary } from './boundary.ts'
 import { accessChoice } from './choices.ts'
@@ -76,6 +77,7 @@ export function accessResult(b: Boundary, card: Face, more = 0,
   const source = cardHints[b.via], h = cardHints[id]
   const site = x.server(source?.alternateAccess?.breach ?? b.site)!
   const installed = site.root.find(f => f.uid === card.uid)
+  const persists = installed?.rezzed && active(installed) && h?.persistentTrash
   const archives = !installed && site.id === 'archives'
   if (!installed && (archives ? !v.corp.discard.some(f => f.uid === card.uid) :
       site.id === 'hq' ? !v.corp.hand.length : site.id !== 'rd' || !v.corp.deck)) return
@@ -130,7 +132,7 @@ export function accessResult(b: Boundary, card: Face, more = 0,
     if (reactions.some(t => t?.firstRunTrashDiscount)) return
     const trash = trashQuote(x, card, budget, more, site.id)
     if (trash) {
-      if (installed && (card.hosted?.length || more && h?.persistentTrash) ||
+      if (installed && (card.hosted?.length || persists && more && !hasServerStealTax(id)) ||
           h?.trashEffect && !h.pointsOnAccessTrash && !h.installedTrashNet || source?.trashListener ||
           reactions.some(t => t?.trashListener && !t.netOnCorpTrash && !t.trashRefund)) return
       kind = 'trash'
@@ -183,7 +185,10 @@ export function accessResult(b: Boundary, card: Face, more = 0,
   }
   let servers = paid.servers
   if (kind !== 'leave') {
-    if (installed) servers = servers.map(s => s.id === site.id ? { ...s, root: s.root.filter(f => f.uid !== card.uid) } : s)
+    if (installed) servers = servers.map(s => s.id === site.id ? {
+      ...s, root: s.root.filter(f => f.uid !== card.uid),
+      ...(kind === 'trash' && persists && { persistentUpgrades: [...s.persistentUpgrades ?? [], id] }),
+    } : s)
     else if (archives) corp.discard = corp.discard.filter(f => f.uid !== card.uid)
     else if (site.id === 'rd') corp.deck--
     else if (site.id === 'hq') corp.hand = corp.hand.slice(1)

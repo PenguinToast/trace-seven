@@ -4,9 +4,9 @@ import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Action, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { has, isAgenda, plan, type Plan, remote, spec, stealValue, visitRig } from '../shared.ts'
+import { isAgenda, plan, type Plan, remote, spec, stealValue, visitRig } from '../shared.ts'
 import { accessWidth } from './closing.ts'
-import { accessDamage, afterSteal, exposedAgenda, limitedSteals, matchingDepth, paySteal, runnerPointTax, scoreDamage, stealDamage, stealFee, type StealBudget } from './targets.ts'
+import { accessDamage, afterSteal, exposedAgenda, limitedSteals, localGripFee, matchingDepth, paySteal, runnerPointTax, scoreDamage, stealDamage, stealFee, type StealBudget } from './targets.ts'
 
 export function pointsInReach(x: Context, s: Server) {
   const tax = runnerPointTax(x)
@@ -43,7 +43,7 @@ export function centralPrizes(x: Context, s: Server, via: string, budget: StealB
   const hint = cardHints[via]
   if (!x.opponent?.list || remote(s) || hint?.skipsCentralAccess || via === 'maintenance_access') return
   const pile = hint?.alternateAccess?.breach ?? s.id, archives = pile === 'archives'
-  const site = x.server(pile)!
+  const site = pile === s.id ? s : x.server(pile)!
   if (pile === 'hq') return revealedHQ(x, site, via, budget)
   const r = x.v.runner, need = r.goal - r.points
   let ids: readonly string[]
@@ -109,7 +109,7 @@ function orderedPrizes(x: Context, site: Server, ids: readonly string[], count: 
     }
     if (!firstSteal && limitedSteals(x, site)) break
     const payment = paySteal(x, paid, id, fee, site)
-    const gripCost = stealGrip(id, site) + (has(site.root, 'daniela_jorge_inacio') ? 2 : 0)
+    const gripCost = stealGrip(id, site) + localGripFee(site)
     if (!payment || paid.hand < gripCost || (cost?.trashProgram && !programs)) {
       trash = Infinity
       continue

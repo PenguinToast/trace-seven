@@ -5,6 +5,8 @@ import { flatlineBlocked } from '../historicalDamage.ts'
 import { afterRunIncome, clickIncome } from '../runEconomy.ts'
 import { counters, remote, spec, type BoundaryChoice } from '../shared.ts'
 import { availableDraws } from './grinder.ts'
+import { accessResult } from './accessResult.ts'
+import { accessTrace, spendTracePool } from './accessDefense.ts'
 import { historicalIncome } from './historical.ts'
 import { grip, projectRun, spendRunCredits, type Inventory, type Passage } from './passage.ts'
 import { centralStep } from './rigPayoffs.ts'
@@ -19,6 +21,7 @@ export type Boundary = {
   site: string
   via: string
   choices?: BoundaryChoice[]
+  removed?: string
 }
 
 const live = (f: Face) => !!f.rezzed && !f.suppressed
@@ -41,6 +44,8 @@ function pay(b: Boundary, n: number) {
   return { ...b, budget: { ...budget, credits, runCredits: budget.runCredits - temporary },
     x: projectRun(x, { ...v, runner: { ...v.runner, credits } }) }
 }
+
+export { pay as payBoundary }
 
 function counter(f: Face, name: string, n: number): Face {
   return { ...f, counters: { ...f.counters, [name]: n } }
@@ -111,6 +116,14 @@ export function closeRun(b: Boundary, budget = b.budget, points = 0): Context | 
   return projectRun({ ...x, turnSetup, runBoost: undefined }, { ...v, runner, rig, centralRuns, phase: 'action',
     successfulRun: success || v.successfulRun || undefined, run: undefined, runSource: undefined,
     actions, accessing: undefined, focus: undefined }, m)
+}
+
+// A successful run can still be restricted to one installed card.
+// Preserve every other root and pile and pay only for that copy.
+export function restrictedTrash(b: Boundary, source: Face): Boundary | undefined {
+  const take = accessResult({ ...b, kind: 'access' }, source)
+  if (take?.kind === 'trash')
+    return { ...take.boundary, kind: 'reward', removed: source.id }
 }
 
 function arrive(b: Boundary, p: Passage, s: Server, options: Boundary[]) {
@@ -203,10 +216,26 @@ function arrive(b: Boundary, p: Passage, s: Server, options: Boundary[]) {
   if (p.noAccess) return
   const fee = remote(s) && s.root.length && !corp.identity.suppressed
     ? cardHints[corp.identity.id!]?.remoteAccessCost ?? 0 : 0
-  const access = fee ? pay(reached, fee) : reached
-  if (access) {
-    if (h?.runIncome?.perAccess && s.id === 'rd' && corp.deck) access.budget.afterRun += h.runIncome.perAccess
-    options.push({ ...access, kind: 'access' })
+  let access = reached
+  const trace = accessTrace(next, s, corp.credits)
+  if (trace?.tie) {
+    // Keep the Corp bank intact in follow-ups. It needn't actually bid
+    // its maximum, and we're planning before seeing the bid.
+    const limited = fee ? pay(reached, fee) : reached
+    if (limited && !h?.alternateAccess) {
+      const removed = restrictedTrash(limited, trace.guard)
+      if (removed) options.push(removed)
+    }
+    const cost = trace.price(next.v.run?.credits ?? 0)
+    const paid = !p.noSpend && pay(reached, cost)
+    if (!paid) return
+    const rig = spendTracePool(paid.x.v.rig, trace.tie - cost)
+    access = rig === paid.x.v.rig ? paid : { ...paid, x: projectRun(paid.x, { ...paid.x.v, rig }) }
+  }
+  const funded = fee ? pay(access, fee) : access
+  if (funded) {
+    if (h?.runIncome?.perAccess && s.id === 'rd' && corp.deck) funded.budget.afterRun += h.runIncome.perAccess
+    options.push({ ...funded, kind: 'access' })
   }
   else options.push(reached)
 }
@@ -223,7 +252,8 @@ export function runBoundary(p: Passage): Boundary[] {
   const scored = x.v.corp.scored
   const hidden = s.root.some(f => !f.rezzed && !f.suppressed && f.seenId &&
     (spec({ ...f, id: f.seenId })?.cost ?? 0) <= p.corp &&
-    (cardHints[f.seenId]?.serverReactions || cardHints[f.seenId]?.jackProgram))
+    (cardHints[f.seenId]?.serverReactions && cardHints[f.seenId]?.restrictAccessTrace === undefined ||
+      cardHints[f.seenId]?.jackProgram))
   if (hidden || !p.ahead && s.root.some(f => live(f) && cardHints[f.id!]?.serverReactions === 'passAllIce'))
     return options
   if ((p.phase === 'movement' || !s.ice.length) &&
@@ -242,7 +272,8 @@ export function runBoundary(p: Passage): Boundary[] {
     if (h?.approachToll) {
       if (toll) return options
       toll = f
-    } else if (h?.serverReactions && !h.successNet && !h.lastClickCore && !h.failedRunNet && !h.powerToll) return options
+    } else if (h?.serverReactions && h.restrictAccessTrace === undefined &&
+        !h.successNet && !h.lastClickCore && !h.failedRunNet && !h.powerToll) return options
   }
   if (!toll) arrive(b, p, s, options)
   else {

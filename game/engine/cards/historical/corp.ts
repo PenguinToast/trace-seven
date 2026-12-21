@@ -167,6 +167,7 @@ const rezLoyalty = ask({ card: 'zaibatsu_loyalty', choose: 'rez-on-exposure' },
     if (yes) return yield* loyalty.resolve(data, data.g.rez(data.p))
   })
 
+const herringsFee = 5
 const core: Record<string, Definition> = {
   haas_bioroid_engineering_the_future: {
     when: { install: (g, _p, t) => t?.owner === C && ['asset', 'agenda', 'ice', 'upgrade']
@@ -259,8 +260,9 @@ const core: Record<string, Definition> = {
     ambush: (g, p) => g.tag(adv(p), false, p),
   },
   red_herrings: {
+    ai: { serverSteal: { credits: herringsFee } },
     smartRez: threatened, persistent: { mod: ['stealCost'] },
-    mod: { stealCost: (_g, p, t) => t && accessOrigin(t) === p.server ? 5 : 0 },
+    mod: { stealCost: (_g, p, t) => t && accessOrigin(t) === p.server ? herringsFee : 0 },
   },
   sansan_city_grid: { ai: { localScoreDiscount: 1 }, mod: { advancement: (_g, p, t) => t?.server === p.server ? -1 : 0 } },
   weyland_consortium_building_a_better_world: {

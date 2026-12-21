@@ -278,7 +278,7 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
         const action = b.kind === 'jack' && live ? v.actions.find(a => a.kind === 'jack-out') : forward
         if (live && !action) continue
         const offer = action && { action, boundaryChoices: b.choices }
-        const label = b.kind + ' ' + b.site
+        const label = b.removed ? 'trash ' + b.removed : b.kind + ' ' + b.site
         if (t.visits < maxVisits && b.budget.clicks && (b.kind === 'access' || b.kind === 'reward')) {
           const pile = firstSuccessLook(b.x, t.looked)
           if (pile) yield {
@@ -339,7 +339,8 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
                   from.runner.hand.length >= to.runner.hand.length && from.runner.clicks >= to.runner.clicks &&
                   !from.rig.some(f => countersIncreased(f, x))) return
             }
-            yield { ...t, x, carry: b.carry, run: undefined, entry: undefined, reached: undefined }
+            yield { ...t, x, belief: b.removed ? accountForReveals(x) : t.belief,
+              carry: b.carry, run: undefined, entry: undefined, reached: undefined }
           },
         }
       }

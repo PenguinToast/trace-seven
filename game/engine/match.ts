@@ -85,7 +85,7 @@ import {
 import { enforceMemory, memoryPenalty, programMemory } from './memory.ts'
 import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
 import { extraClickPrice, isEventOrOperation, playAdjustment, playReason } from './playPlan.ts'
-import { accessAudience, boardView, decisionView, isVisible, publicCard, publicAction, runSource, runView, type Viewer } from './projection.ts'
+import { accessAudience, boardView, decisionView, isVisible, lingeringUpgrades, publicCard, publicAction, runSource, runView, type Viewer } from './projection.ts'
 import { interchangeableSources } from './interchangeable.ts'
 import { immuneToTrash, accessOrigin, attachInstalled, prevented, def, printed, programLocked, sub, action, modifierSources, runnerScoreActive, trashDiscount } from './pieces.ts'
 import { EncounterRow, iceSubs, refreshSubs } from './encounterSubs.ts'
@@ -4265,6 +4265,7 @@ export class Match implements Game {
         marked: !!this.flags['mark:' + id],
         ice: pile(ice),
         root: pile(root),
+        ...(r?.persistent && lingeringUpgrades(r, id)),
       })),
       log, logMessages, logCount, eventCount, events,
       ...(d.psiBid && { psiBid: { ...d.psiBid } }),

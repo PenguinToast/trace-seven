@@ -64,6 +64,16 @@ Skirmish has a separate [check for repeated decisions](ai/optionalVisits.ts). Ma
 
 A Corp access ability can reinstall its own source and offer the same encounter again. For an optional choice of ice protecting that server, compare how many accesses remain. Allow the source to have a new installation ID. Keep differences such as damage or money spent, so the Corp can still turn repeated encounters into a flatline. For repeated resets and reinstalls, compare the players’ credits and tracked card counters separately. A credit gained on one card must never hide a spent counter on another. If the same encounter only piles up rewards, the bot can take an available exit. The [paired regressions](tests/ai/optionalVisits.test.ts) cover reward loops, finite payments, breaking ice and damage.
 
+### Paying for access after the ice
+
+A successful run can leave the Runner unable to access or steal the agenda. [Defended breaches](ai/runner/accessDefense.ts) price the public defense against the money left after the ice. A restricted run can earn success income or buy the removal of the upgrade. Neither payoff counts as taking the hidden agenda. The [turn planner](ai/runner/boundary.ts) can spend a click gaining credits first or project the trash and another trip through the ice.
+
+Before running, reserve enough to tie the largest affordable access trace. At the [live bid](ai/trace.ts), reassess with the actual strength and legal menu. With registered lists, compare what that payment can buy against letting the trace succeed, trashing its source and returning. [Shared steal costs](ai/serverSteal.ts) stack per copy. Check the possible prize before spending on an upgrade whose trace has resolved or whose tax lasts for the whole run.
+
+For an [ice subroutine that installs cards](ai/iceConditions.ts), use only known cards, pile sizes and outstanding deck counts. An unbroken subroutine can restore a defense, move the prize or put ice ahead of the Runner. Prefer breaking an immediate threat. If the defense can change, the search cannot certify a win against the old board. The ordinary pilot can still probe. It tests known reinstalls individually and may overestimate several exposed upgrades competing for one Corp bank.
+
+See the [shared replay analysis](bench/server-defenses/replay.md), [paired matches](bench/server-defenses/README.md) and [engine turns](tests/ai/accessTrace.test.ts).
+
 ### Planning a run across turns
 
 The [longer forecast](ai/runner/routeHorizon.ts) compares saving with drawing and installing complementary tools. [Run pricing](ai/runner/runs.ts) shares the budget across layers of ice and the steal. The [scoring forecast](ai/runner/scoreWindow.ts) can discount a remote that the Corp could have scored already, or contest it once a shortage of credits ends. Check both the cost of a miss on [blind central runs](bench/funding-the-steal.md) and [scores the Runner left uncontested](bench/uncontested-remotes.md).

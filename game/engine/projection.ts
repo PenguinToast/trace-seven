@@ -9,6 +9,13 @@ import { choiceValue, grantedAbility, publicDesign, registry, duringRun, sourceP
 
 export type Viewer = Side | 'omni' | 'spectator'
 
+// Only identities already made public by a rez. The run's snapshot
+// keeps the source server even after the card has moved to Archives.
+export function lingeringUpgrades(r: Run, site: string) {
+  const ids = r.persistent?.filter(p => p.rezzed && p.server === site && p.card.type === 'upgrade').map(p => p.id)
+  return ids?.length ? { persistentUpgrades: ids } : undefined
+}
+
 function describeLimits(g: Game, p: Piece, viewer: Viewer, limits: AbilityLimit[]) {
   const result = []
   for (const { label, spent, applies } of limits) {

@@ -197,9 +197,9 @@ export const advanceable = canAdvance
 export { purge } from '../../purge.ts'
 
 export const installFrom = (archives = false, free = false): Effect =>
-  function* (g, p) {
+  risk({ installFrom: archives ? 'hqArchives' : 'hq' }, function* (g, p) {
     return yield* sharedInstallFromResolveTarget({ g, p, archives, free })
-  }
+  })
 
 export const eligible = (g: Game, type: string) => g.installed('runner').filter((q) => !type || is(q, type))
 

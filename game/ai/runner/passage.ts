@@ -67,7 +67,7 @@ function expireRun(f: Face): Face {
 
 function expireServer(s: Server) {
   const ice = mapChanges(s.ice, expireRun), root = mapChanges(s.root, expireRun)
-  return ice === s.ice && root === s.root ? s : { ...s, ice, root }
+  return ice === s.ice && root === s.root && !s.persistentUpgrades ? s : { ...s, ice, root, persistentUpgrades: undefined }
 }
 
 // Never let a closure on the original position resurrect a spent card.

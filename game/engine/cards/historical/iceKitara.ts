@@ -85,7 +85,7 @@ const bloomIce = ask(
 )
 const bloom = (inside: boolean) =>
   arrow(
-    (g, p) => bloomIce({ g, p, inside }),
+    risk({ installFrom: 'hq', iceOnly: inside ? 'inward' : 'outer' }, (g, p) => bloomIce({ g, p, inside })),
     child => child.choice === 'install-ice' || child.choice === 'server' || child.install,
   )
 const copy = ask(

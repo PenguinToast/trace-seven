@@ -31,6 +31,32 @@ test('The Runner evades lethal Punitive Counterstrike at a tie and keeps the res
   assert.ok(!g.winner)
 })
 
+test('An access trace spends the run purse first and cannot use spare trace credits for a paid steal', () => {
+  // Kate needs three credits to tie. The employee pays part of the
+  // bid only if the bad publicity credits run out first.
+  for (const [badPub, cash, bid] of [[1, 5, 3], [4, 3, 3], [4, 2, 0]]) {
+    const g = fixture('weyland_consortium_building_a_better_world', 'kate_mac_mccaffrey_digital_tinker')
+    const agenda = put(g, 'napd_contract', 'new')
+    agenda.counters.advancement = 2
+    const shield = rez(g, 'ash_2x3zb9cy', agenda.server!)
+    put(g, 'compromised_employee').counters.credit = 1
+    g.corp.badPub = badPub
+    g.corp.credits = 0
+    g.runner.credits = cash
+    g.runner.clicks = 0
+    const pilot = hardPilot(g, 'runner', { hedge_fund: 8, napd_contract: 1, ash_2x3zb9cy: 1 })
+    const bids: number[] = []
+    play(g.makeRun(agenda.server!), d => {
+      const i = pilot(d)
+      if (d.traceBid && d.side === 'runner') bids.push(Number(d.options[i].mode))
+      return i
+    })
+    assert.deepEqual(bids, [bid])
+    assert.equal(g.runner.scored.includes(agenda), !!bid)
+    assert.equal(shield.zone, bid ? 'installed' : 'discard')
+  }
+})
+
 test('A reversed trace counts the Quarantine refund before it chooses the first safe tie', () => {
   const g = fixture()
   scored(g, 'net_quarantine')

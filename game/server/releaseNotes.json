@@ -1940,5 +1940,12 @@
       "On touchscreens, tapping the edge of a card in your hand no longer plays the card beside it. If the tap is ambiguous, tap the card again.",
       "When you reopen a multiplayer game, the buttons to accept or decline a rewind stay in place while the history loads."
     ]
+  },
+  {
+    "id": "skirmish-defensive-upgrades",
+    "title": "Getting past defensive upgrades",
+    "changes": [
+      "In Hard Skirmish, the Runner bot can save up to beat a trace or trash a defensive upgrade and run again. It also budgets for the extra costs of stealing an agenda."
+    ]
   }
 ]

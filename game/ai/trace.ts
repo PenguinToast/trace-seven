@@ -7,30 +7,14 @@ import { scoringBlocked, scoringPoints } from './corp/scoring.ts'
 import { lethalTagDamage } from './corp/tactics.ts'
 import { bypassBlocked, price } from './encounters.ts'
 import { flatlineBlocked, meatBonus, meatShield, stolenLastTurn } from './historicalDamage.ts'
+import { trashQuote } from './runner/accessResult.ts'
+import { closeRun, payBoundary, restrictedTrash, type Boundary } from './runner/boundary.ts'
+import { breachGoal, winningValue, type BreachValue } from './runner/breachGoals.ts'
+import { launch } from './runner/passage.ts'
+import { routeOdds } from './runner/runs.ts'
 import { tagDamage } from './runner/targets.ts'
-import { counters, isAgenda, left, plan, spec, visitRig } from './shared.ts'
-
-// Forecast only from installed, active cards. At the actual bid the menu
-// gives our exact limit and the trace supplies both modified strengths.
-function funds(v: View, before = false) {
-  const identity = v.runner.identity
-  let link = identity.id === 'hoshiko_shiro_untold_protagonist' && identity.face ? 1 : spec(identity)?.link ?? 0
-  let runner = v.run?.credits ?? 0
-  visitRig(v, f => {
-    if (f.suppressed || f.facedown) return
-    const h = cardHints[f.id!]
-    link += h?.linkBonus ?? 0
-    if (before) runner += h?.beforeTraceIncome ?? 0
-    if (h?.tracePool || (v.run && (f.id === 'ghost_runner' || f.id === 'mantle' || h?.runCredit === 'any')))
-      runner += counters(f, 'credit')
-  })
-  const identityCard = v.corp.identity
-  let corp = cardHints[identityCard.id!]?.tracePool && !identityCard.suppressed ? counters(identityCard, 'credit') : 0
-  for (const s of v.servers) for (const f of s.root)
-    if (f.rezzed && !f.suppressed && cardHints[f.id!]?.tracePool)
-      corp += counters(f, 'credit')
-  return { link, runner, corp }
-}
+import { counters, isAgenda, left, plan, remote, spec, visitRig } from './shared.ts'
+import { traceFunds as funds, tracePrice } from './traceFunds.ts'
 
 export const estimatedLink = (v: View) => funds(v).link
 
@@ -120,6 +104,52 @@ function stakes(x: Context, t: TraceBid, runnerCash: number) {
   return 4
 }
 
+// Losing still allows access to the upgrade. Only the other cards
+// justify a bid, and their costs come out of the balance after the tie.
+function payForAccess(x: Context, t: TraceBid, bid: number, traceOnly: number) {
+  const { v } = x, run = v.run
+  if (!run || !x.opponent?.list || cardHints[t.id]?.restrictAccessTrace === undefined) return
+  const site = x.server(run.server)!, source = site.root.find(f => f.uid === t.uid)
+  if (!bid || !source) return
+  if (run.noAccess || run.noSteal) return false
+  const goal = breachGoal(x, site, v.runSource?.id, source.uid)
+  if (!goal) return
+
+  const arrival = launch(x, site)!
+  const here: Boundary = { ...arrival, kind: 'access', site: site.id }
+  const fee = remote(site) && !v.corp.identity.suppressed ? cardHints[v.corp.identity.id!]?.remoteAccessCost ?? 0 : 0
+  const spent = tracePrice(bid, run.credits ?? 0, traceOnly)
+  const before = payBoundary(here, fee)
+  const after = payBoundary(here, spent + fee)
+  if (!before || !after) return false
+  const access = goal.evaluate(after.x, after.budget)
+  if (access.win >= 1) return true
+  if (access.unresolved) return
+  const worth = (quote: BreachValue) => quote.value - winningValue * quote.fatal
+  const gain = worth(access)
+  const pool = before.budget.credits - after.budget.credits
+  if (gain <= 0 || gain < pool) return false
+  const remove = trashQuote(before.x, source, before.budget)
+  if (!remove) return true
+
+  // A tie can leave only the cheaper of two possible agendas within
+  // reach. Compare both routes on the same scale, including denial
+  // when it is the Corp that could win by scoring here.
+  if (remote(site) && before.budget.clicks > 0 && worth(goal.evaluate(before.x, before.budget)) > gain) {
+    const removed = restrictedTrash(before, source)
+    const next = removed && closeRun(removed)
+    const target = next?.server(site.id)
+    if (next && target) {
+      const retry = breachGoal(next, target)
+      if (retry) {
+        const trip = routeOdds(next, target, '', 6, { atAccess: b => worth(retry.evaluate(next, b)) })
+        if ((trip?.accessValue ?? 0) > gain + 1e-6) return false
+      }
+    }
+  }
+  return !!trashQuote(after.x, source, after.budget) || gain >= pool + remove.value
+}
+
 export function traceBid(x: Context) {
   const { v } = x, t = v.traceBid
   if (!t || v.funding) return
@@ -138,7 +168,7 @@ export function traceBid(x: Context) {
     if (evade) {
       const pool = Math.max(0, evade.mode - f.runner)
       const cash = v.runner.credits - pool
-      if (pool <= stakes(x, t, cash)) bid = evade.mode
+      if (payForAccess(x, t, evade.mode, f.traceOnly) ?? pool <= stakes(x, t, cash)) bid = evade.mode
       else if (x.opponent?.list && v.run && cardHints[t.id]?.traceStop &&
           x.face(t.uid)?.subs?.findLast(row => row.fired)?.subEffect?.end) {
         const prize = contestAccess(x, x.server(v.run.server)!, cash)

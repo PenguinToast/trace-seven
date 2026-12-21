@@ -116,7 +116,7 @@ export const iceLunar: Record<string, Definition> = {
   wendigo: { ...shift('code gate', 'barrier'), subs: [(g, p) => wendigo({ g, p })] },
   changeling: { ...shift('barrier', 'sentry'), subs: [end] },
   lycan: { ...shift('sentry', 'code gate'), subs: [trashProgram] },
-  architect: { immuneToTrash: true, subs: [(g, p) => architect({ g, p }), installFrom(true)] },
+  architect: { immuneToTrash: true, subs: [risk({ installFrom: 'rd5' }, (g, p) => architect({ g, p })), installFrom(true)] },
   mamba: {
     abilities: activated({ terms: powerNet.terms, need: (g, p) => needRun(g) ?? needCounter(p, 'power') },
       (g, p) => [{

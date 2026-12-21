@@ -13,7 +13,7 @@ import { programFits, programPrice } from './runner/programs.ts'
 import { coreCost, sufferedCore } from './runner/core.ts'
 import { counters, fracterOnly, iceBlank, remote, spec, strength, subtypes, threat, visitRig } from './shared.ts'
 import { activeBreakers, classes, coreIce, iceTypes, supports } from './breakerClasses.ts'
-import { breaksLocked, printedToll, runStartIce } from './iceConditions.ts'
+import { breaksLocked, installDanger, printedToll, runStartIce } from './iceConditions.ts'
 export { activeBreakers, classes, iceTypes, supports } from './breakerClasses.ts'
 
 // Both hints and bots estimate prices from public rates and use the
@@ -202,10 +202,11 @@ export function rowEffect(ice: Face, i: number, v?: View) {
           })) return reward
     }
   }
-  // A saved view can predate the run-long payment lock hint.
+  // A saved view can predate the payment lock or Corp install hints.
   if (!fx && !sub.granted) {
     const printed = icePreview[ice.id!]?.subs
-    if (printed?.length === ice.subs!.length && printed[i].noSpend) return printed[i]
+    if (printed?.length === ice.subs!.length && (printed[i].noSpend ||
+        printed[i].installFrom && !iceBlank(ice) && !ice.subs!.some(t => t.granted))) return printed[i]
   }
   // Older views marked both Corp gains and Runner losses as credit
   // effects. Recover the amount only for a matching printed layout.
@@ -641,6 +642,10 @@ export function subDanger(fx?: SubEffect): number {
   return 1
 }
 
+export function breakPriority(x: Context, site: Server, fx?: SubEffect) {
+  return fx?.installFrom ? Math.max(subDanger(fx), installDanger(x, site, fx)) : subDanger(fx)
+}
+
 // Estimate a new program's install and break together. During the actual
 // search the menu supplies exact legal candidates and install prices.
 export function encounterInstallCost(x: Context, id: string, ice: Face, s?: Server, installCost?: number): number {
@@ -762,6 +767,8 @@ export function removeIce(x: Context, ice: Face, s: Server, budget: number, pool
 }
 
 type Passage = {
+  installRisk?: number
+  installable?: Set<string>
   cost: number; clicks: number; risk: number; damage: number; used?: Spend
   tags?: number; install?: boolean; drain?: number; damageToll?: number; noSpend?: boolean
   fetched?: Install
@@ -835,11 +842,19 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
     return traced ? tracePassage(v, s, ice, iceEffects(ice, s, v).length, clicks, bank, budget) : undefined
   const partial = x.hard && !fracterOnly(ice) &&
     pool.tools.find(t => t.uses && t.rule.target === 'marked' && t.target === ice.uid)
+  const priority = (fx?: SubEffect) => breakPriority(x, s, fx)
   let effects = partial
-    ? [...iceEffects(ice, s, v)].sort((a, b) => subDanger(b) - subDanger(a)).slice(partial.rule.amount)
+    ? [...iceEffects(ice, s, v)].sort((a, b) => priority(b) - priority(a)).slice(partial.rule.amount)
     : iceEffects(ice, s, v)
+  function installs(rows: typeof effects) {
+    let installRisk = 0, installable: Set<string> | undefined
+    for (const fx of rows) if (fx?.installFrom)
+      installRisk = Math.max(installRisk, installDanger(x, s, fx, installable ??= new Set()))
+    return { installRisk, installable }
+  }
   if (iceClicks(ice, 1, v)) {
-    const dangerous = effects.filter(fx => subDanger(fx) >= 9).length
+    const dangerous = effects.filter(fx => priority(fx) >= 9).length
+    const unpriced = effects.some(fx => fx?.installFrom && installDanger(x, s, fx) === 1) ? 1 : 0
     const n = iceClicks(ice, dangerous)!
     // A single remaining counter needn't cover the entire bioroid.
     // Price the other rows in clicks and debit the same tool inventory
@@ -851,9 +866,15 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
         canWeakenOnEncounter: false, price: rows => iceClicks(ice, rows)!,
       }], clicks)
       if (quote.cost < n && quote.cost <= clicks)
-        return { cost: 0, clicks: quote.cost, used: quote.used, risk: quote.cost * 1.2, damage: 0 }
+        return { cost: 0, clicks: quote.cost, used: quote.used, risk: quote.cost * 1.2, damage: 0, installRisk: unpriced }
     }
-    if (clicks >= n) return { cost: 0, clicks: n, risk: n * 1.2, damage: 0 }
+    const used = partial ? { [partial.uid]: 1 } : undefined
+    if (clicks >= n) return { cost: 0, clicks: n, risk: n * 1.2, damage: 0, installRisk: unpriced, used }
+    // We may still click through just the stops. Price the install
+    // as unresolved instead of certifying the same board at access.
+    const stops = iceClicks(ice, effects.filter(fx => subDanger(fx) >= 9).length)!
+    if (clicks >= stops)
+      return { cost: 0, clicks: stops, risk: stops * 1.2, damage: 0, ...installs(effects), used }
   }
   // Hunger can pay for the plain stops on mixed ice such as Enigma.
   // Other effects still fire. Adam can buy one break with two clicks.
@@ -868,8 +889,8 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
   const directive = !fracterOnly(ice) && v.rig.find(t => cardHints[t.id!]?.oncePerTurnBreakClicks &&
     clicks >= cardHints[t.id!]!.oncePerTurnBreakClicks! &&
     !t.suppressed && !t.facedown && !x.m.usedTools?.includes(t.uid) && !pool.usedCrew?.includes(t.uid))
-  if (directive && effects.some(fx => subDanger(fx) >= 12)) {
-    effects = [...effects].sort((a, b) => subDanger(b) - subDanger(a)).slice(1)
+  if (directive && effects.some(fx => subDanger(fx) >= 12 || fx?.installFrom && priority(fx) >= 9)) {
+    effects = [...effects].sort((a, b) => priority(b) - priority(a)).slice(1)
     paidClicks = cardHints[directive.id!]!.oncePerTurnBreakClicks!
   }
   if (effects.some(fx => subDanger(fx) >= 12 && !(fx?.end === 'unless' && fx.damage))) {
@@ -900,7 +921,8 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
   const tags = effects.filter(fx => fx?.tag).length
   if (paidClicks && directive) (pool.usedCrew ??= []).push(directive.uid)
   return {
-    cost, drain: creditLoss(effects), used,
+    cost, drain: creditLoss(effects), used: partial ? { ...used, [partial.uid]: 1 } : used,
+    ...installs(effects),
     noSpend: effects.some(fx => fx?.noSpend),
     clicks: paidClicks,
     risk: 1.2 * paidClicks + 0.5 * effects.length + 1.1 * damage + (tags && !x.runnerStyle().tags ? 1.8 : 0),

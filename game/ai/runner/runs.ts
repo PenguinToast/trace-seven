@@ -1,4 +1,6 @@
 import { bindRun } from './declarations.ts'
+import { accessTrace, defendedBreach } from './accessDefense.ts'
+import { readyUpgrades } from '../serverSteal.ts'
 import { runnerTraits } from '../traits.ts'
 import { clickSteal } from './clickSteal.ts'
 import { centralStep } from './rigPayoffs.ts'
@@ -11,7 +13,7 @@ import { msg, serverName } from '../../engine/messages.ts'
 import type { Message } from '../../engine/messageFormat.ts'
 import { drainPayoff, historicalIncome, historicalRun } from './historical.ts'
 import { baseDesign } from '../../reboot.ts'
-import { advancedDamage, passTag, runStartIce, stopsOnRez } from '../iceConditions.ts'
+import { advancedDamage, installDanger, installThreat, passTag, runStartIce, stopsOnRez } from '../iceConditions.ts'
 import { afterRunIncome, clickIncome, breakerFunds, historicalAccess } from '../runEconomy.ts'
 import { repeatsStop } from './retries.ts'
 import { breakPool, spend, type BreakPool } from '../breakDiscounts.ts'
@@ -117,7 +119,7 @@ export function sweep(x: Context, s: Server, via: string, trashFee = 0, allowEat
           // A missing breaker need not stop the turn. Reserve the click
           // for the event, and never promise the same install twice.
           const pass = openIce(x, ice, site, spareClicks, budget - toll, pool)
-          if (!pass || pass.damage || pass.tags || pass.clicks > spareClicks || (pass.install && installed)) return
+          if (!pass || pass.installRisk || pass.damage || pass.tags || pass.clicks > spareClicks || (pass.install && installed)) return
           if (pass.install) installed = true
           if (pass.fetched) x = afterInstall(x, pass.fetched)
           toll += pass.cost
@@ -515,7 +517,8 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target, fee
   let breakerBank = carry?.breakerBank ?? breakerFunds(v), successLoss = 0
   const taxed = single?.taxed ?? (x.breakers.some(b => cardHints[b.id!]?.successfulBreakLoss) ? new Set<string>() : undefined)
   if (single) single.taxed = taxed
-  let usedBypass = false
+  let usedBypass = false, pendingInstall = false
+  let installable: Set<string> | undefined
   let first = (!tail || !!single) && !!cardHints[r.identity.id!]?.firstEncounterType
   const rezLimit = cardHints[via]?.maxIceRezzes ?? Infinity
   let bankAtSuccess = c.credits, traceReserve = 0
@@ -631,7 +634,8 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target, fee
       damage += hits
       risk += hits * 1.25
       passage = 0
-    } else if (ice.id === 'bran_1_0' && !iceBlank(ice) && clicks >= 2 && passage > 5 && !easy) {
+    } else if (ice.id === 'bran_1_0' && !iceBlank(ice) && clicks >= 2 && passage > 5 && !easy &&
+        !iceEffects(ice, s, v).some(fx => fx?.installFrom && installDanger(x, s, fx))) {
       clicks -= 2
       risk += 2.2
       passage = 0
@@ -678,8 +682,16 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target, fee
       }
       // Don't carry an unspecified new breaker or a missing rig into
       // a second run. A fully projected reactive install is reusable.
-      if (single && (alternative.install || alternative.removed || alternative.fetched?.removal ||
+      if (single && (alternative.install || alternative.installRisk || alternative.removed || alternative.fetched?.removal ||
           pool.usedHost && !carry?.pool.usedHost || iceEffects(ice, s, v).some(fx => fx?.returnToGrip))) return
+      if ((alternative.installRisk ?? 0) >= installThreat.possible) {
+        pendingInstall = true
+        if (alternative.installable?.size) {
+          if (!installable) installable = alternative.installable
+          else for (const id of alternative.installable) installable.add(id)
+        }
+        risk += alternative.installRisk === installThreat.visible ? 4 : 1
+      }
       passage = alternative.cost
       traceReserve += alternative.traceReserve ?? 0
       if (single && alternative.traceBank !== undefined)
@@ -780,7 +792,7 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target, fee
   // A trace we've paid through can't leave the same credits available
   // for a transfer on success. The reserve nets out prior ice income.
   bankAtSuccess = Math.max(0, bankAtSuccess - traceReserve)
-  return { pool, breakerBank, after: x, spent, upfront, successLoss, bankAtSuccess, cost, clicks, damage, rebate, tags, grip: grip - target.shield, reward, risk, noSpend, anonymousRisk,
+  return { pool, breakerBank, after: x, spent, upfront, successLoss, bankAtSuccess, cost, clicks, damage, rebate, tags, grip: grip - target.shield, reward, risk, noSpend, anonymousRisk, pendingInstall, installable,
     runCredits: noSpend && !single ? 0 : Math.max(0, funding - cost) }
 }
 
@@ -799,7 +811,7 @@ export function clickRoute(x: Context, site: Server, ice: Face, via: string, cli
     const target = { grip: hand, shield: 0, atAccess: hand, event: false, reward: 0, risk: 0,
       reason: '', repeat: false, extra: 0, charge: false, trashCost: 0, unknown: 0 }
     const path = estimatePassage(x, site, via, target, undefined, carry, { ahead, budget })
-    if (!path || path.noSpend || path.clicks < 0) return
+    if (!path || path.pendingInstall || path.noSpend || path.clicks < 0) return
     return { ...budget, clicks: path.clicks, credits: budget.credits - path.spent, hand: path.grip - path.damage }
   })
 }
@@ -834,18 +846,21 @@ export function routeOdds(x: Context, site: Server, via = '', limit = 8,
   const accessFee = remote(site) && !c.identity.suppressed ? cardHints[c.identity.id!]?.remoteAccessCost ?? 0 : 0
   return jointOdds(x, site, via, limit, (s, fees) => {
     const path = estimatePassage(x, s, via, target, fees, options?.carry)
-    if (!path || r.credits < path.spent || path.clicks < 0) return
+    if (!path || path.pendingInstall || r.credits < path.spent || path.clicks < 0) return
     const arrival = afterSuccess(x, s, target, path)
     if (!arrival) return
     const cash = r.credits - path.spent + income
     const locked = path.noSpend ? cash : 0
-    const credits = cash - locked - Math.max(0, accessFee - path.runCredits)
+    const trace = accessTrace(path.after, s, path.bankAtSuccess)
+    if (path.noSpend && trace?.tie) return
+    const fee = accessFee + (trace?.price(path.runCredits) ?? 0)
+    const credits = cash - locked - Math.max(0, fee - path.runCredits)
     if (credits < 0) return
     const budget = {
       hand: arrival.buffer, clicks: arrival.clicks, credits,
-      runCredits: Math.max(0, path.runCredits - accessFee), afterRun: 0,
+      runCredits: Math.max(0, path.runCredits - fee), afterRun: 0,
     }
-    return { budget, spent: Math.max(path.upfront, path.spent), locked }
+    return { budget, spent: Math.max(path.upfront, path.spent), locked, bank: path.bankAtSuccess }
   }, options)
 }
 
@@ -951,6 +966,16 @@ function runOutcome(x: Context, s: Server, via: string, drain: boolean): Plan {
     runCredits: Math.max(0, route.runCredits - accessFee),
     afterRun: locked + afterRunIncome(via, s, 1 + extra) + route.rebate - lost,
   }
+  let removal: Plan | undefined
+  const priced = readyUpgrades(s, x, route.bankAtSuccess, true)
+  if ((priced.root.length || route.installable) && !cardHints[via]?.skipsCentralAccess && !cardHints[via]?.replaceBreach) {
+    const profit = income + route.rebate + afterRunIncome(via, s, 0) - spent - lost
+    const defense = defendedBreach(route.after, priced, budget, route, profit, risk)
+    removal = defense.removal
+    if (!defense.budget) return removal ?? skip
+    budget.credits = defense.budget.credits
+    budget.runCredits = defense.budget.runCredits
+  }
   const pinhole = via === 'pinhole_threading' && !!x.opponent?.list
   if (pinhole) {
     const target = pinholeTarget(x, s, budget)
@@ -964,7 +989,7 @@ function runOutcome(x: Context, s: Server, via: string, drain: boolean): Plan {
     if (buffer + Math.min(clicks, r.deck) < tagDamage(x, (r.tags ?? 0) + tags)) return skip
     if (x.opponent?.tagPlan) risk += 3
   }
-  const known = x.opponent?.list && !cardHints[via]?.bottomAccess && centralPrizes(x, s, via, budget)
+  const known = x.opponent?.list && !cardHints[via]?.bottomAccess && centralPrizes(x, priced, via, budget)
   const blindAccess = x.opponent?.list && (remote(s) ? unknown > 0 :
     !cardHints[via]?.skipsCentralAccess &&
     (s.id !== 'archives' || !!cardHints[via]?.alternateAccess || c.discard.some(f => !f.id)))
@@ -983,17 +1008,17 @@ function runOutcome(x: Context, s: Server, via: string, drain: boolean): Plan {
             risk += 0.66 * (1 - odds.breach) * Math.max(7, target.reward)
           }
         }
-        const bid = contest(x, s, budget, 1, reach)
+        const bid = contest(x, priced, budget, 1, reach)
         reward += bid.value
         window = bid.window
       }
-      reward += 6 * fundedSteals(x, s, budget, reach)
+      reward += 6 * fundedSteals(x, priced, budget, reach)
       const denial = scoreDenial(x, s, available + trashCredits(v))
       if (denial) reward += denial * (1 - scoreWindow(x, s).agenda)
     }
     // Every agenda has this fee, even before its identity is known.
     // Keep income, replacement breaches and runs with other payoffs live.
-    if (blindAccess && !known && !installed && !income && budget.afterRun === locked && available < stealFee(x, 0, s))
+    if (blindAccess && !known && !installed && !income && budget.afterRun === locked && available < stealFee(x, 0, priced))
       risk += 5
     if (remote(s) && s.ice.every(f => f.rezzed) && s.root.length === 1 && s.root[0].id === 'magistrate_revontulet' &&
         s.root[0].rezzed && !s.root[0].suppressed && available >= target.trashCost &&
@@ -1009,8 +1034,8 @@ function runOutcome(x: Context, s: Server, via: string, drain: boolean): Plan {
     Math.max(target.trashCost, trashPrice(x, asset, s) - trashCredits(v, asset))
     ? { ...plan(assetPoints >= r.goal - r.points ? 100 : 15, 'Add an agenda to your score area'), prize: assetPoints }
     : undefined
-  const steal = pinhole ? undefined : installed ? exposedAgenda(x, s, installed, budget)
-    : assetPrize || known || (usesAccessHistory(x) && !via && s.id === 'archives' ? winningArchives(x, s, c.discard, budget) : undefined)
+  const steal = pinhole ? undefined : installed ? exposedAgenda(x, priced, installed, budget)
+    : assetPrize || known || (usesAccessHistory(x) && !via && s.id === 'archives' ? winningArchives(x, priced, c.discard, budget) : undefined)
   const beforeSteal = x.roots.reduce((n, t) => n +
     (t.rezzed && !t.suppressed ? cardHints[t.id!]?.scoreOnAgendaAccess ?? 0 : 0), 0)
   if (beforeSteal && c.points + beforeSteal >= c.goal && !pinhole) {
@@ -1019,7 +1044,7 @@ function runOutcome(x: Context, s: Server, via: string, drain: boolean): Plan {
       reason = 'Trash this asset before the Corp can use it against you.'
     } else if (installed || known && known.prize || blindAccess) return skip
   }
-  if (!pinhole && installed && (via === 'pinhole_threading' || !steal)) return skip
+  if (!pinhole && installed && (via === 'pinhole_threading' || !steal)) return removal ?? skip
   if (x.opponent?.list && !steal?.prize && (coreCost(via) || s.ice.length)) {
     const scores = scoreExposure(x)
     const core = v.phase === 'action' ? coreCost(via) : 0
@@ -1176,12 +1201,13 @@ function runOutcome(x: Context, s: Server, via: string, drain: boolean): Plan {
       reward += 2 * Math.min(3, extra) * freshness
   }
   if (!remote(s) && (r.goal - r.points <= 3 || c.goal - c.points <= 3)) {
-    const atAccess = (b: StealBudget) => {
-      let value = known || repeat ? 0 : closingValue(x, s, via, b, tax)
+    const atAccess = (b: StealBudget, site = priced) => {
+      const quote: Context = site === s ? x : { ...x, server: id => id === site.id ? site : x.server(id) }
+      let value = known || repeat ? 0 : closingValue(quote, s, via, b, tax)
       if (blindAccess && !steal?.prize && via !== 'maintenance_access') {
-        if (hard) value += 40 * raceChance(x, s, via, b)
+        if (hard) value += 40 * raceChance(quote, s, via, b)
         if ((cardHints[via]?.alternateAccess?.breach ?? s.id) === 'hq')
-          value += 24 * Math.max(0, hqDensity(x, b) - 0.25)
+          value += 24 * Math.max(0, hqDensity(quote, b) - 0.25)
       }
       return value
     }
@@ -1216,10 +1242,13 @@ function runOutcome(x: Context, s: Server, via: string, drain: boolean): Plan {
     if (canTakePoints(route.after, rd, { ...budget, credits: budget.credits + budget.afterRun, runCredits: 0, clicks: clicks - 1 }))
       reward += 2 * followupReach(route.after, rd, budget, route)
   }
+  // A probe may still be worthwhile. The pre-install prize and its
+  // scoring window cannot certify a steal after the board changes.
+  if (route.pendingInstall) return plan(net(Math.min(reward, 10) - risk, tax), target.reason)
   const result = plan(net(reward - risk, tax), reason)
   if (window) result.window = window
   if (steal?.prize) result.prize = steal.prize
-  return result
+  return removal && removal.score > result.score ? removal : result
 }
 
 export function bestRun(x: Context, id: string, targets?: readonly string[]) {
@@ -1252,6 +1281,7 @@ export function unlockRemote(x: Context, blocked: Server[], best: Pick): Pick {
         event: false, repeat: false, extra: 0, charge: false, trashCost: 0, unknown: 0,
       }
       const passage = estimatePassage(x, from, '', target)
+      if (passage?.pendingInstall) continue
       const outer = from.ice.at(-1)
       const stop = !grid && outer?.rezzed && !encounterDrain(outer) && !encounterFee(outer) &&
         iceEffects(outer, from, v)[0]?.end === 'run'

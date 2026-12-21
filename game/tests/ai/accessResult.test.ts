@@ -7,6 +7,9 @@ import { freeAccess } from '../../ai/runner/freeAccess.ts'
 import { breachGoal } from '../../ai/runner/breachGoals.ts'
 import { finishBreach } from '../../ai/runner/finishBreach.ts'
 import { launch } from '../../ai/runner/passage.ts'
+import { routeOdds, run } from '../../ai/runner/runs.ts'
+import { serverStealTax } from '../../ai/serverSteal.ts'
+import { positionBudget, view } from '../../engine/replayBoard.ts'
 import { add, fixture, next, play, put, rez } from '../rulings/rigCases.ts'
 import { decisionView, hardPilot } from './pilot.ts'
 
@@ -15,6 +18,91 @@ function attack(g: ReturnType<typeof fixture>, site: string, list: Record<string
     'hard', {}, list)
   return runBoundary(launch(x, x.server(site)!)!).find(b => b.kind === 'access')!
 }
+
+test('A rezzed steal tax trashed first still prices this server until the run ends', () => {
+  for (const [id, kind, price] of [
+    ['reboot_red_herrings', 'credits', 5], ['strongbox', 'clicks', 1], ['reboot_ben_musashi', 'net', 2],
+    ['daniela_jorge_inacio', 'grip', 2], ['old_hollywood_grid', 'copy', 1],
+  ] as const) {
+    const g = fixture()
+    put(g, 'neutralize_all_threats')
+    for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
+    const tax = rez(g, id, 'rd'), agenda = add(g, 'project_atlas', 'deck')
+    const start = attack(g, 'rd', { hedge_fund: 8, [id]: 1, project_atlas: 1 })
+    const trash = accessResult(start, start.x.server('rd')!.root[0], 1)!
+    assert.equal(trash.kind, 'trash', id)
+    const { x } = trash.boundary
+    assert.equal(serverStealTax(x.server('rd'), kind), price, id)
+    assert.equal(serverStealTax(x.server('hq'), kind), 0)
+    const result = accessResult(trash.boundary, { id: agenda.id, uid: agenda.uid })!
+    assert.equal(result.kind, kind === 'copy' ? 'leave' : 'steal', id)
+    const end = closeRun(result.boundary)!
+    assert.equal(serverStealTax(end.server('rd'), kind), 0)
+    let checked = false
+    g.runner.clicks--
+    play(g.makeRun('rd'), d => {
+      if (d.options.some(o => o.pickPurpose === 'access' && o.card === tax.uid))
+        return d.options.findIndex(o => o.card === tax.uid)
+      if (d.phase === 'access' && d.focus === agenda) {
+        const publicBoard = decisionView(g, d)
+        assert.ok(view(JSON.parse(JSON.stringify(publicBoard)), positionBudget()))
+        assert.equal(serverStealTax(publicBoard.servers.find(s => s.id === 'rd'), kind), price)
+        checked = true
+        return d.options.findIndex(o => o.access === result.kind)
+      }
+      return next(d)
+    })
+    assert.ok(checked, id)
+    assert.equal(g.runner.hand.length, end.v.runner.hand.length, id)
+    assert.equal(g.runner.credits, end.v.runner.credits, id)
+    assert.equal(g.runner.clicks, end.v.runner.clicks, id)
+    assert.equal(g.runner.points, end.v.runner.points, id)
+    assert.equal(serverStealTax(g.project('runner').servers.find(s => s.id === 'rd'), kind), 0)
+  }
+})
+
+test('An exposed defense can deny a known win only when the Corp can pay to rez it', () => {
+  for (const funded of [true, false]) {
+    const g = fixture()
+    put(g, 'red_herrings', 'rd')
+    add(g, 'napd_contract', 'deck')
+    g.runner.credits = 7
+    g.runner.extraPoints = g.goal - 2
+    g.corp.credits = Number(funded)
+    g.check()
+    const publicBoard = decisionView(g, { phase: 'action', side: 'runner', options: g['clickActions']('runner') })
+    const site = publicBoard.servers.find(s => s.id === 'rd')!
+    site.root[0].seenId = 'red_herrings'
+    const x = context(publicBoard, 'hard', {}, { hedge_fund: 8, red_herrings: 1, napd_contract: 1 })
+    x.rd = ['napd_contract']
+    assert.equal(routeOdds(x, site, '', 1, { byAgenda: true })?.agendaReach?.get('napd_contract') ?? 0, Number(!funded))
+    assert.equal(!!run(x, site).prize, !funded)
+    const start = runBoundary(launch(x, site)!).find(b => b.kind === 'access')!
+    const seen = [{ ...site.root[0], id: 'red_herrings' }, { id: 'napd_contract', uid: 'top' }]
+    const result = finishBreach(start, seen, breachGoal(start.x, site)!)
+    if (funded) assert.equal(result, undefined)
+    else assert.equal(result?.x.v.runner.points, g.goal)
+    assert.ok(!site.root[0].rezzed && !site.root[0].id)
+  }
+})
+
+test('A mandatory trash must wait until after a possible taxed steal from the central pile', () => {
+  const g = fixture()
+  put(g, 'neutralize_all_threats')
+  const tax = rez(g, 'red_herrings', 'rd'), prize = add(g, 'napd_contract', 'deck')
+  g.runner.credits = 9
+  const list = { hedge_fund: 8, red_herrings: 1, napd_contract: 1 }
+  const start = attack(g, 'rd', list), site = start.x.server('rd')!
+  const seen = [site.root[0], { id: prize.id, uid: prize.uid }]
+  const result = finishBreach(start, seen, breachGoal(start.x, site)!)!
+  assert.equal(result.x.v.runner.points, 2)
+  assert.equal(result.x.v.runner.credits, 0)
+  const pilot = hardPilot(g, 'runner', list)
+  play(g.makeRun('rd'), d => d.options.some(o => o.pickPurpose === 'access') || d.phase === 'access' ? pilot(d) : next(d))
+  assert.ok(g.runner.scored.includes(prize))
+  assert.equal(tax.zone, 'installed')
+  assert.equal(g.runner.credits, 0)
+})
 
 test('An unaffordable first trash still satisfies the directive. Encryption Protocol taxes installed cards', () => {
   const g = fixture()

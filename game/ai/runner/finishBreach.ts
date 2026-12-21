@@ -3,6 +3,7 @@ import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Face } from '../../types.ts'
 import { isAgenda } from '../shared.ts'
+import { deferAccess, readyUpgrades } from '../serverSteal.ts'
 import { accessResult } from './accessResult.ts'
 import { closeRun, type Boundary } from './boundary.ts'
 import { accountForReveals, type BreachGoal } from './breachGoals.ts'
@@ -12,13 +13,24 @@ import { projectRun } from './passage.ts'
 // effects resolve. Otherwise a second run inherits only what's left.
 export function finishBreach(b: Boundary, seen: Face[], goal: BreachGoal) {
   const { site, x: before } = b
-  const roots = before.server(site)!.root
+  const board = before.server(site)!
+  // An optional rez can change both players' cash and the next visit.
+  if (readyUpgrades(board, before, before.v.corp.credits, true) !== board) return
+  const roots = board.root
   const installed = (f: Face) => roots.some(t => t.uid === f.uid)
   const inert = (f: Face) => !installed(f) && !isAgenda(f) &&
     !cardHints[f.id!]?.accessEffect && (site === 'archives' || cards[f.id!].trash == null)
-  // HQ draws and R&D reveals arrive in order. With several meaningful
-  // choices about access order, use the existing whole-breach estimate.
-  if ((roots.length || site === 'archives') && seen.filter(f => !inert(f)).length > 1) return
+  // Choose from the public slots, before seeing any sampled card.
+  // HQ draws and R&D reveals keep their order. Leave unresolved
+  // choices among multiple valuable roots to the whole-breach estimate.
+  if (roots.length || site === 'archives') {
+    const last = roots.filter(deferAccess)
+    if (last.length > 1) return
+    const delayed = last.length && seen.find(f => f.uid === last[0].uid)
+    if ((roots.length > last.length || site === 'archives') &&
+        seen.filter(f => f !== delayed && !inert(f)).length > 1) return
+    if (delayed) seen = [...seen.filter(f => f !== delayed), delayed]
+  }
   if (site === 'archives') {
     const discard = seen.filter(f => !installed(f))
     b = { ...b, x: projectRun(before, { ...before.v, corp: { ...before.v.corp, discard } }) }

@@ -1,4 +1,5 @@
 import { cards } from '../../catalog.ts'
+import { hasServerStealTax, readyUpgrades, serverStealTax } from '../serverSteal.ts'
 import { baseDesign } from '../../reboot.ts'
 import { advanceable, cardHints } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
@@ -98,7 +99,7 @@ export function knownBoard(x: Context): Context {
 
 // Establish location priors once, from the acting seat. In particular,
 // a world that gets through the ice doesn't get to select its own prize.
-export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | undefined {
+export function breachGoal(x: Context, entry: Server, via = '', ignoreTrash?: string): BreachGoal | undefined {
   const knownPosition = knownBoard(x)
   if (knownPosition !== x) {
     x = knownPosition
@@ -124,14 +125,14 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
   const exposed = archives ? corp.discard.map(f => f.id) : s.id === 'hq' ? o.held ?? [] : x.rd ?? []
   const size = archives ? exposed.length : s.id === 'hq' ? corp.hand.length : corp.deck
   const extra = hidden.length - Number(room && !slot?.id)
-  const locks = extra > 0 ? available.filter(t => cardHints[t.id]?.serverReactions || stealLocks.has(baseDesign(t.id))) : []
+  const locks = extra > 0 ? available.filter(t => cardHints[t.id]?.serverReactions || hasServerStealTax(t.id)) : []
   const possibleAmbush = other.filter(({ id }) => cardHints[id]?.accessDamage ||
     cardHints[id]?.optional?.kind === 'ambush' || ['project_junebug', 'edge_of_world'].includes(baseDesign(id)))
   // Unknown discards are often selected by the Corp rather than
   // sampled from R&D. Leave speculative Archives checks to ordinary play.
   const hit = !room && !archives && total ? unknownAgendaHit(x, s) : undefined
   const pointTax = runnerPointTax(x)
-  const trash = s.root.filter(f => f.id && ['asset', 'upgrade'].includes(cards[f.id].type))
+  const trash = s.root.filter(f => f.uid !== ignoreTrash && f.id && ['asset', 'upgrade'].includes(cards[f.id].type))
     .map(f => {
       const points = trashPoints(x, f), wins = runner.points + points >= runner.goal
       return { f, points, wins, value: wins ? winningValue : valuable(f.id!, true) + remoteDenial(x, s, f) }
@@ -204,7 +205,7 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
     const after = scoreDamage(x) + afterSteal(x, 0, 0).damage
     for (const t of prizes(width)) {
       const access = archives ? 0 : accessDamage(x, t.id, room ? slot : undefined, s.id)
-      const loss = access + stealGrip(t.id, upgrades) + (t.wins ? 0 : stealDamage(x, t.id) + after)
+      const loss = access + stealGrip(t.id, upgrades) + localGripFee(upgrades) + (t.wins ? 0 : stealDamage(x, t.id) + after)
       const copies = t.blind && width > 1 ? inventory.find(([id]) => id === t.id)?.[1] ?? 1 : 1
       if (loss) for (let k = 0; k < Math.min(width, copies); k++) damage.push(loss)
     }
@@ -394,22 +395,9 @@ export function breachGoal(x: Context, entry: Server, via = ''): BreachGoal | un
   }
 }
 
-// A previously identified defense can rez before the Runner accesses.
-// Leave its identity concealed in the actual seat and all future beliefs.
-function readyUpgrades(s: Server, a: Context): Server {
-  const live = (f: Face) => {
-    const id = f.id ?? f.seenId
-    return id && !f.rezzed && !f.suppressed && cards[id]?.type === 'upgrade' &&
-      ((cards[id].cost ?? 0) <= a.v.corp.credits || a.server(s.id)?.root.some(g => g.uid === f.uid && g.rezzed))
-  }
-  return s.root.some(live) ? { ...s, root: s.root.map(f => live(f) ? { ...f, rezzed: true } : f) } : s
-}
-
-const stealLocks = new Set(['red_herrings', 'strongbox', 'old_hollywood_grid', 'ben_musashi'])
 function blocked(a: Context, site: Server, id: string) {
   const h = cardHints[id]
   if (!remote(site) && (h?.psiToStealUninstalled && a.v.corp.credits > 0 ||
       h?.denyCentralSteal !== undefined && h.denyCentralSteal <= a.v.corp.credits)) return true
-  return site.root.some(f => f.rezzed && !f.suppressed && baseDesign(f.id!) === 'old_hollywood_grid') &&
-    !a.v.runner.scored.some(f => f.id === id)
+  return !!serverStealTax(site, 'copy') && !a.v.runner.scored.some(f => f.id === id)
 }

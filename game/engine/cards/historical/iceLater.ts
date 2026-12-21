@@ -112,7 +112,8 @@ const shinobiTrace = (n: number): PrintedTrace => ({
 export const iceLater: Record<string, Definition> = {
   heimdall_2_0: { ...version2, subs: [core(), damageAndEnd('heimdall_2_0', 1, 'core'), end] },
   howler: {
-    subs: [arrow(function* (g, p) { if (p.server) yield* howlerInstall({ g, p }) }, child => !!child.card || child.choice === 'install-bioroid' || child.rez)],
+    subs: [arrow(risk({ installFrom: 'hqArchives', iceOnly: 'inwardBioroid' },
+      function* (g, p) { if (p.server) yield* howlerInstall({ g, p }) }), child => !!child.card || child.choice === 'install-bioroid' || child.rez)],
     when: { runEnd: (_g, p) => !!p.marks.howler },
     on: { runEnd: function* (g, p) {
       const all = defenses(g)
@@ -125,7 +126,7 @@ export const iceLater: Record<string, Definition> = {
   ichi_2_0: { ...version2, ...traced('ichi_2_0', trashProgram, trashProgram, {
     base: 3, consequenceMessage: joinMessages([msg('Do 1 core damage'), msg('Give the Runner 1 tag.')]), success: ichiHit,
   }) },
-  minelayer: { subs: [function* (g, p) { if (p.server) return yield* minelayer({ g, p }) }] },
+  minelayer: { subs: [risk({ installFrom: 'hq', iceOnly: 'outer' }, function* (g, p) { if (p.server) return yield* minelayer({ g, p }) })] },
   viktor_2_0: { ...version2, ...traced('viktor_2_0', power(2), end), abilities: usePower(msg('Do 1 core damage'), core()) },
   zed_1_0: { ...bioroid, remembersClickBreak: true, subs: [zed, zed] },
   himitsu_bako: {

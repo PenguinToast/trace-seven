@@ -37,6 +37,9 @@ export type SubEffect = Readonly<{
   endOnOddCost?: true
   noSteal?: true
   noSpend?: true
+  /** Piles a Corp installation can use. No candidate or private state. */
+  installFrom?: 'hq' | 'archives' | 'hqArchives' | 'rd5'
+  iceOnly?: 'outer' | 'inward' | 'inwardBioroid'
   damage?: number
   damagePerTag?: true
   core?: true
@@ -119,7 +122,15 @@ export type Player = {
   trashableAccess?: boolean
   other: Face[]
 }
-export type Server = { marked?: boolean; id: string; label: string; ice: Face[]; root: Face[] }
+export type Server = {
+  marked?: boolean
+  id: string
+  label: string
+  ice: Face[]
+  root: Face[]
+  /** Public upgrades trashed on access whose text lasts for the run. */
+  persistentUpgrades?: string[]
+}
 // Indices always refer to the complete list on this ice, including broken rows.
 export type BreakPlan = { ice: string; subs: number[] }
 export type ArchivesPlan = { key: string; source?: string }[]

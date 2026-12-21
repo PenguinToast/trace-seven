@@ -47,6 +47,7 @@ const angelique = { kind: 'ambush', cost: 2, base: 2 } as const
 const holoCost = 4
 const holoCounters = (g: Game) => g.flags.installedHQ ? 2 : 3
 
+const danielaGrip = 2
 export const upgradeCards: Record<string, Definition> = {
   vovo_ozetti: {
     ai: { iceRezModifier: { amount: -2 } },
@@ -66,11 +67,11 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   daniela_jorge_inacio: {
-    ai: { localGripFee: 2 },
+    ai: { localGripFee: danielaGrip },
     persistent: { mod: ['stealGrip'] },
     mod: {
-      trashGrip: (_g, p, t) => (p === t ? 2 : 0),
-      stealGrip: (_g, p, t) => (t && accessOrigin(t) === p.server ? 2 : 0),
+      trashGrip: (_g, p, t) => (p === t ? danielaGrip : 0),
+      stealGrip: (_g, p, t) => (t && accessOrigin(t) === p.server ? danielaGrip : 0),
     },
   },
   angelique_garza_correa: {

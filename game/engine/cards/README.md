@@ -381,6 +381,10 @@ For an agenda that deals damage when scored against a tagged Runner, add `onScor
 
 When an upgrade limits steals on its server, specify whether stealing from Archives counts against the limit (`oneStealPerTurn`). For a trace that restricts access to the upgrade, put the base trace strength in `restrictAccessTrace`. The Runner can pay to trash the protection before the next agenda arrives. The Corp can value that protection when choosing where to score.
 
+For a server's additional steal costs use `serverSteal` with `credits`, `clicks` or `net`. Use `localGripFee` for returning cards to the stack and `stealRequiresCopy` for a matching agenda in the score area. Share amounts with the rule's modifiers. If the rule persists after a trash, the projection retains the rezzed upgrade's public identity on the original server until run end.
+
+Annotate a Corp installation subroutine with `risk({ installFrom: ... }, effect)`. Specify `hq`, `archives`, `hqArchives` or `rd5` and, for an ice-only install, `iceOnly` with `outer`, `inward` or `inwardBioroid`. The hint describes eligible piles. The Runner estimates candidates from its own observations.
+
 For programs fetched during an encounter, describe where the installer can take a card from and what it costs (`installHeapProgram`, `installHostedDiscount` or `stackSearchCost`). The planner charges memory and install costs before pricing any breaks. A breaker fetched at the outer ice can still be used at the inner ice. Its one-use installer is gone. For weakening viruses, distinguish immediate trash at zero strength from trash on encounter (`virus.trashAtZero`). A future growth counter can't remove an ice on the current run.
 
 ### Planning effects

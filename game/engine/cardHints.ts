@@ -516,6 +516,8 @@ export type CardHints = {
   forcedFirstTrash?: true
   millOnAccess?: number
   stealRequiresCopy?: true
+  /** Additional payment to steal from this server (net damage precedes the steal). */
+  serverSteal?: { credits?: number; clicks?: number; net?: number }
   localGripFee?: number
   trashRefund?: number
   stealNet?: number
