@@ -99,8 +99,29 @@ def periods(midpoint, endpoint, denominator):
                 second_minus_first=estimate(difference(endpoint, midpoint, 2), denominator))
 
 
+def against_control(rows, seat, rivals):
+    """Count a shared Hard control once per opening, however many learners reuse it."""
+    paired = []
+    for group in rows.values():
+        gaps = []
+        for left, right in zip(*(group[lane, ROUNDS]['games'] for lane in LANES), strict=True):
+            def score(game, player):
+                return tuple(game.winners[(player, r) if seat == 'corp' else (r, player)] == seat
+                             for r in rivals)
+            baseline = score(left, 'hard')
+            require(baseline == score(right, 'hard'), 'Changed control wins')
+            gaps.append(sum(score(left, 'net'))+sum(score(right, 'net'))-2*sum(baseline))
+        paired.append(gaps)
+    return estimate(paired, 2*len(rivals))
+
+
 def trend(field, age, pin):
+    from curve import family_effects
     prior, rows = read(field, age, pin)
+
+    def deals(at):
+        return [game for group in rows.values() for lane in LANES for game in group[lane, at]['games']]
+
     hours = prior['mean_gpu_hours_per_learner']
     groups = {r: (r,) for r in FINAL} | {'transfer': TRANSFER}
     output, changes = {}, {}
@@ -112,8 +133,12 @@ def trend(field, age, pin):
             scores = periods(*both, 2*len(rivals))
             totals = pool(end, rivals)
             hard = sum(d['hard'] for group in end.values() for d in group)
+            gap = against_control(rows, seat, rivals)
+            require(sum(gap['net_by_grid']) == totals['end']-hard, 'Unmatched control')
             out[label] = dict(games=totals['games'], start=totals['start'], mid=pool(mid, rivals)['end'],
-                              end=totals['end'], control=hard, **scores)
+                              end=totals['end'], control=hard, end_minus_control=gap, **scores)
+            if label in ('hard', 'transfer'):
+                out[label]['families'] = family_effects(deals(ROUNDS), deals(0), seat, rivals)
             if hours:
                 out[label]['full_pp_per_gpu_hour'] = scores['full']['pp']/hours
         # Each opening has two Hard games and six transfer games across both learners.

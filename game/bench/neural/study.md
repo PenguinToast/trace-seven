@@ -35341,3 +35341,87 @@ from 8,677 to 9,257. Residual audit time fell from 3.183 to .642 s
 per update and native play took 18.463 and 19.101 s. Nine comparisons
 remain per device. These provisional rates still fall short of the
 target.
+
+### E946. Growth and matched Hard controls on the completed E859 run
+
+Run E942 with `--relay --through 240 --trend` and the published
+summary SHA-256
+`690df80d79d400018e6db4aa4810347ec0d6383f9115547e43d494b725c2738d`.
+Each of the four Scratch learners added 103,680 accepted games.
+Mean training allocation was 1.426 GPU-hours per learner. All
+three sets of weights, matched openings and reported growth estimates
+checked out. No caps or scoring replays.
+
+For the last column, replace the evaluated player with frozen Hard
+in the same seat against the same opponent. Within each opening,
+average the two learners before subtracting that single control result.
+Show control wins on the same denominator as the learners by counting
+each control twice. The intervals retain one observation per opening,
+including all three opponents together for transfer. Each individual
+opponent has 576 candidate games per seat. Transfer has 1,728.
+
+| Seat | Opponent | Wins at 0 / 120 / 240 | Control | Growth pp [paired 95%] | Final minus control pp [paired 95%] |
+|---|---|---|---:|---:|---:|
+| Corp | Hard | 297 / 316 / 304 | 356 | +1.22 [−3.65, +6.08] | −9.03 [−15.89, −2.16] |
+| Corp | Medium | 408 / 387 / 403 | 452 | −.87 [−5.38, +3.65] | −8.51 [−14.82, −2.20] |
+| Corp | Guarded | 480 / 500 / 505 | 518 | +4.34 [+.85, +7.83] | −2.26 [−6.64, +2.12] |
+| Corp | Past | 446 / 434 / 446 | 446 | .00 [−4.04, +4.04] | .00 [−5.72, +5.72] |
+| Corp | Transfer | 1,334 / 1,321 / 1,354 | 1,416 | +1.16 [−1.34, +3.66] | −3.59 [−6.88, −.29] |
+| Runner | Hard | 209 / 216 / 218 | 220 | +1.56 [−2.97, +6.09] | −.35 [−6.72, +6.02] |
+| Runner | Medium | 310 / 318 / 310 | 356 | .00 [−4.92, +4.92] | −7.99 [−14.87, −1.11] |
+| Runner | Guarded | 386 / 373 / 397 | 440 | +1.91 [−2.24, +6.06] | −7.47 [−12.54, −2.39] |
+| Runner | Past | 438 / 432 / 435 | 452 | −.52 [−5.01, +3.97] | −2.95 [−8.36, +2.46] |
+| Runner | Transfer | 1,134 / 1,123 / 1,142 | 1,248 | +.46 [−2.21, +3.14] | −6.13 [−9.68, −2.59] |
+
+Second-half Corp growth on Hard minus transfer was −3.99 points
+[−9.04, +1.06]. E851's positive difference did not repeat. Runner's
+difference was −.75 [−5.79, +4.28]. Full-run growth per GPU-hour
+against Hard and transfer was +.85 and +.81 points on Corp and
++1.10 and +.32 on Runner. None establishes a path to 70% in both
+seats by extrapolation.
+
+The higher rate's extra gain against Hard was +1.74 [−7.12, +10.59]
+on Corp and +5.21 [−4.54, +14.96] on Runner. Transfer differences
+were −.23 [−4.98, +4.52] and +2.55 [−2.74, +7.84]. The two rates
+continue different parents. Keep E900's assignments fixed.
+
+Across the 12 friendly families, E859 final differences from Hard
+on the Hard panel ranged from −19 to +17 wins per 48 games on Corp
+and −7 to +11 on Runner. Against the three other opponents, compute
+the final gap for each family as its candidate wins minus matched
+Hard wins out of 144. Compare that vector to the E851 final gaps
+by family label. Nine Corp families and seven Runner families fell
+behind their controls in both courses after pooling grids within each. Pearson
+correlations across families were .529 and .573, with ranges of
+.334–.685 and .408–.659 when omitting each family in turn. The
+corresponding correlations on Hard alone were .643 and −.184.
+These are descriptive. The four lineages continue across studies,
+the scorer changed at the boundary and many contrasts were examined.
+No family was selected for training or special treatment.
+
+#### E932 replication with an unchanged scorer
+
+The completed E859 policies played 282/576 Corp and 209/576 Runner
+wins against Hard on fresh E900 starting deals (controls 344 and 232).
+Transfer was 1,355/1,728 and 1,107/1,728 (controls 1,422 and 1,258).
+These are the same weights as above. Changes between the two endpoint
+measurements reflect different openings.
+
+Run `identity_transfer.py stride 0` with the E859 summary above and
+E900 start SHA-256
+`2d1eac819af944f089ae55ee1a3168fec1df3961abe9967e4e510722cd9ca1a3`.
+Verify the shared scorer, identical checkpoints and disjoint controls.
+Use only E859 transfer outcomes to choose between the two learners
+on a grid. Compare with a fair coin between them on E900.
+
+| Seat | Earlier vote | Transfer pp [paired 95%] | Hard pp [paired 95%] |
+|---|---|---:|---:|
+| Corp | Identity | +.06 [−1.59, +1.71] | +.52 [−2.51, +3.55] |
+| Corp | Exact list | +1.10 [−.51, +2.71] | +1.74 [−1.23, +4.70] |
+| Runner | Identity | −.17 [−1.93, +1.59] | −.69 [−3.71, +2.32] |
+| Runner | Exact list | +.29 [−1.39, +1.97] | −.17 [−2.93, +2.58] |
+
+All intervals crossed zero, including comparisons with the pooled
+vote. A shared weakness on certain families does not imply that
+switching between siblings by deck is useful. Keep a common player
+and continue general learning experiments. Confirmation stays sealed.

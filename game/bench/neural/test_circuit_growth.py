@@ -5,9 +5,9 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from circuit_growth import compare, estimate
-from circuit_rule import LANES, SEEDS
+from circuit_rule import LANES, ROUNDS, SEEDS
 from scorecard import Deal
-from pooled_growth import periods, pool
+from pooled_growth import against_control, periods, pool
 
 
 def games(results):
@@ -16,6 +16,14 @@ def games(results):
 
 
 class Gains(unittest.TestCase):
+    def test_two_learners_share_the_same_hard_game_on_each_opening(self):
+        rows = {job: {(lane, ROUNDS): games([0, 1, 1, 0]) for lane in LANES} for job in SEEDS}
+        gap = against_control(rows, 'corp', ('hard',))
+        self.assertEqual(gap, estimate([[0, 1, 1, 0]]*2, 1) | {'net_by_grid': [4, 4]})
+        rows[next(iter(rows))][LANES[0], ROUNDS]['games'][1].winners['hard', 'hard'] = 'corp'
+        with self.assertRaisesRegex(ValueError, 'control'):
+            against_control(rows, 'corp', ('hard',))
+
     def test_halves_keep_the_joint_midpoint_and_within_opening_covariance(self):
         # Reversing all the first-half gains makes second minus first exactly -2 times first.
         first = [[2, 0, -2, 1], [1, 1, 0, 2]]
