@@ -44,6 +44,9 @@ improvement and checks for regressions against other opponents.
   between the 200 remaining E978 rounds and the new E985 lists using
   four independent chance streams. Advance by the number of unique
   rounds allocated to each study.
+- E988 kept the final local and R2 archives for E834, E844, E849,
+  E851 and E859. Only the two earlier R2 recovery points per closed
+  job were removed. Active jobs retain their rolling windows.
 
 Use the recorded runs in [the study](study.md) before scheduling new
 work. Separate **different games** from **advancing the same learners**.

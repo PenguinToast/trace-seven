@@ -36911,3 +36911,31 @@ No new rounds were consumed. Pin the appropriate slice, workloads
 and independent verification for any real trial. E978's existing
 pins still describe its original overlapping proposal and remain
 necessary for the E983 handoff.
+
+### E988. Trim older R2 generations after preserving ten final archives
+
+Five closed studies retained three recovery points per job. For
+E834, E844, E849, E851 and E859, match the original plan, selection,
+attempt, published step, complete flag and job digest to the private
+queue records. Match every final local file by SHA-256 to its signed
+result and terminal R2 marker. Confirm all 60 object names, ETags,
+sizes and HEAD timestamps in a separate preview. Inventory SHA-256
+`c90c598f79fb122dfc50e7efae7aaf92e5683547d7e8bde3e7d0f5e09c9284ee`.
+
+Repeat the checks and require the identical inventory. Conditionally
+remove only the earlier two snapshots per job. Verify 20 missing
+payloads before removing the 20 corresponding markers. Check all
+40 absences again. Recheck all 20 retained objects by HEAD, then
+compare against a fresh LIST, which exposes fractional seconds
+(.018 to .967 seconds after the whole-second HEAD timestamps).
+Receipt SHA-256
+`de2dd0f84206ea73895aff168d24432043ef5122c83439a537a9b84482377619`.
+
+This removed 4,219,690,825 bytes. The five final pairs and markers
+account for 2,152,732,671 retained bytes. The checkpoint prefix fell
+from 117 objects and 9,296,400,593 bytes to 77 and 5,076,709,768
+during this pass. Live transfers change these totals. E900, E907
+and unrelated objects were untouched. All ten completed jobs remain
+recoverable at their endpoints. Their two older intermediate states
+are no longer available through R2. Preserve the three-generation
+window for ongoing work.
