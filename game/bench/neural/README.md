@@ -159,6 +159,11 @@ improvement and checks for regressions against other opponents.
 - E1049 compares a host index with the existing TypeScript verifier.
   Use `host_index.py E991_ATTEMPT 103 173 --games 32` to repeat the
   second sample. Keep the existing verifier given the small effect.
+- E1050 tested an extra Runner action readout conditioned on the
+  Corp registration. Across four Scratch learners, its held-out
+  gradient score trailed matched substitutions on both deck splits.
+  Keep the current policy with both registered lists. See
+  `list_gradient.py` and `list_report.py` for the local CPU study.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

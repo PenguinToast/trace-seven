@@ -39539,3 +39539,133 @@ seconds combined. Keep the existing verifier. The combined 1.20%
 wall reduction is small and excludes IPC, parallel training and
 contention with other referees. This gives no measured improvement
 in accepted games per GPU-hour.
+
+### E1050. Would a direct read of the opposing list help Runner policy gradients?
+
+The E954 opening value responded to both registrations. E212 pooled
+both lists into the latent state. E815 tried action by recurrent
+context and tied its control against Hard in both seats. Test a
+different route here. Keep both real lists, every observed piece,
+the GRU and the original logits in every condition. Give a single
+new 192-parameter diagonal readout the opponent's registered Corp
+deck. Screen Runner first. This is a cheap local learning experiment.
+
+#### Sample and information boundary
+
+Use E1027 update 0000 from all four E991 parents, each with its own
+seed and tape. Check the package, parent hashes, markers and teacher-free
+lineage. Run the pinned Windows E1048 actor on all 432 deals from
+each job and lane. Verify every TS verdict including the input and
+sampled-action digest. Only the first 430 ordinary games per stream
+enter the study. Exclude both lesson pairs. Do not read development
+opponents or confirmation results. Each physical pairing recurs on
+four independent chance streams. The four samples share the schedule.
+
+Use the frozen E859 policy in CPU FP32. Reconstruct each Runner
+history from zero, advancing the GRU over all observations in
+16-step blocks. Keep single-option observations for memory and skip
+them for policy credit. Use only the registered zone 1 IDs and
+column 4 copy counts to average the parent's learned card vectors
+including the printed features. Hidden targets, future actions and
+results cannot enter the forward pass. Derive advantages after
+scoring with actor lambda .8 and the undiluted signed win minus
+the old value as a separate check. Training used accelerator math.
+These reconstructed probabilities need not equal the actual draws'
+logged probabilities bit for bit.
+
+#### Matched comparison
+
+Use the E1015 two-fold split by connected sets of identical lists.
+If either player's exact list recurs, keep those games together.
+Within each fold match by Corp identity, format, size and number of
+distinct titles. Omit groups where a complete reassignment to a
+different list is impossible. Center each average vector on the
+fit-fold identity mean, falling back to the fit mean for an unseen
+identity. Change just the additional vector, never the main network.
+
+For every parent separately, fit the real vector, a constant vector,
+the E815 context and eight matched reassignments seeded with 1050.
+Keep each assigned list fixed for its whole game. Start every head at
+zero. Its logit increment is the sum over components of weight times
+action readout times vector. With frozen features, take one gradient
+step in the direction of the sum of advantage times the derivative
+of log policy. Subtract the full softmax-weighted menu expectation.
+Set the step size by bisection on the fit menus to mean forward KL
+.0002. Apply unchanged on the opposite fold and reverse. Record the
+proposed-to-original probability ratio of the observed action minus
+one, times the advantage or the terminal residual. Positive scores
+favor the change locally. Neither quantity estimates a win rate.
+
+#### Results
+
+Both eighth publications matched local hashes, R2 marker receipts
+and remote sizes and ETags. The first attempt to read the B input
+coincided with its rotation and the reader rejected an unpublished
+snapshot. The replacement run used the two eighth publications.
+Check both source windows before inference on future runs and
+use immutable update markers to verify the findings after rotation.
+No cloud learner was restarted.
+
+| Stream | Runner observations | Multiple options |
+| --- | ---: | ---: |
+| A0 | 128,690 | 113,795 |
+| A1 | 136,425 | 121,514 |
+| B0 | 153,738 | 136,308 |
+| B1 | 142,323 | 126,619 |
+| All | 561,176 | 498,236 |
+
+Match 389 of 430 pairs, 145 Standard and 244 Open. These yield
+449,038 voluntary Runner decisions across 1,556 games. The two held
+folds contain 189 and 200 registrations respectively. Estimate mean
+KL and gains per million eligible decisions. The last two columns
+show real list minus each comparator with conditional descriptive
+95% intervals from 4,000 resamples of 343 connected registration
+groups, keeping all four learners together. We hold gradients, KL
+scales and donors fixed. Refitting and permutation uncertainty are
+excluded. Opposite folds inform each other's fit and the shuffled
+control links groups, so interpret the intervals cautiously.
+
+| Vector | Held KL × 1e6 | GAE score | Terminal score | Real minus arm GAE | Real minus arm terminal |
+| --- | ---: | ---: | ---: | --- | --- |
+| Real Corp list | 207.82 | −3.10 | −8.73 | — | — |
+| Constant | 199.07 | +6.03 | −35.72 | −9.13 [−13.48, −4.69] | +26.99 [−23.10, +79.08] |
+| Current context | 191.77 | +5.09 | −46.16 | −8.19 [−12.64, −3.76] | +37.43 [−11.76, +89.22] |
+| Matched shuffled list | 208.60 | −2.10 | −4.61 | −1.01 [−3.50, +1.54] | −4.12 [−32.45, +22.96] |
+
+Real-list GAE scores by learner are −2.19, −3.24, −1.32, −5.69.
+The shuffled scores are +.63, −2.57, −.62 and −5.62. For the two
+held folds the true versus shuffled KL in millionths was 260 versus
+264 and 154 versus 152. The real vector trailed on GAE in both folds.
+All held identities occurred in the fit sample. Exactly 38 pairings
+had only one possible substitute. Restricting the score to the 351
+with multiple observed donors gave −2.22 versus −1.68 GAE and
+−11.48 versus −3.76 terminal. This sensitivity retains the same
+fitted directions.
+
+Skip a live fork of this extra 192-weight readout. Neither the
+matched comparison nor the terminal check supports spending GPU
+time on it. Actual lists still inform the baseline, as supported
+by E954. A positive short-horizon actor score alone would also be
+weak evidence for a new objective given the reversal on terminal
+scores for both other controls. Keep confirmation sealed.
+
+From the Windows operator game directory run list_gradient.py
+E1027_ATTEMPT --exe WINDOWS_ACTOR --sha256 PIN --out .neural/FILE.npz
+with CUDA hidden and the E1048 release actor. Then list_report.py
+.neural/FILE.npz SHA256 --attempt E1027_ATTEMPT. Only per-game sums,
+public pairings and source receipts remain in the 316,667-byte private
+capture `a69203fd28405c2c70fbadff9629798343dc3c06cb00b8c684e32f5b8b829f09`.
+New publications can change the archive metadata without changing
+the bound round. Recheck the markers and parent weights. Run
+test_list_gradient.py for the dense autograd reference, hidden
+target isolation, stepwise recurrence, disjoint splits and clustering.
+
+#### E1027 progress
+
+At the eighth publication both devices had 171 saves and 73,872
+audited games each. Throughput including verification, repairs and
+two passes of PPO and saving was 86,503 and 86,592 games/h per GPU,
+9,986 and 9,929 voluntary decisions/s. Both learners on each device
+remained in one segment. One recovery in 147,744 games. Independent
+development panels and staging are outside this clock. Keep the
+full paired timing analysis for the scheduled endpoint.
