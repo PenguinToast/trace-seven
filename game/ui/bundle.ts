@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
-import { build, type BuildOptions } from 'esbuild-wasm'
+import { build, type BuildOptions, type Metafile } from 'esbuild-wasm'
 import { browserPrintings, englishHistoricalRules, namedMediaUrls, printingData } from '../browserPrintings.ts'
 import { localeData, localeRows } from './localeData.ts'
 import { linkModules } from './linkModules.ts'
@@ -15,6 +15,30 @@ export function styleUrls(css: string, namedMedia: (path: string) => string) {
   return css.replace(
     /url\(\s*(['"]?)(\/[\w./-]+)\1\s*\)/g, (_, _quote, path) => 'url(' + namedMedia(path) + ')',
   )
+}
+
+// linkModules folds every shared chunk into game.js. A feature can still
+// have its own download even when a static import moved its implementation
+// into the opening board. Check the emitted code, ignoring type-only edges.
+function checkOpeningScript(meta: Metafile) {
+  const deferred = new Set([
+    'ai.ts', 'ai/policy.ts', 'ai/traits.ts', 'ui/table/importReplay.ts', 'engine/promoteReplay.ts',
+    'ui/pages.ts', 'engine/match.ts', 'data/historicalRulings.json', 'data/rulingUpdates.json',
+  ])
+  const pages = meta.inputs['ui/pages.ts']
+  if (!pages) throw Error('Missing optional page index. Check the browser entry points in COLD_LOAD.md.')
+  for (const edge of pages.imports)
+    if (!edge.external && edge.kind === 'import-statement') deferred.add(edge.path)
+  const eager: string[] = []
+  for (const [path, output] of Object.entries(meta.outputs)) {
+    if (!path.endsWith('.js') || (output.entryPoint && output.entryPoint !== 'main.tsx')) continue
+    for (const [source, { bytesInOutput }] of Object.entries(output.inputs)) {
+      if (bytesInOutput && (deferred.has(source) || source.startsWith('data/languages/')))
+        eager.push(source + ' (' + bytesInOutput + ' bytes via ' + path + ')')
+    }
+  }
+  if (eager.length) throw Error('Unexpected code in the opening script. Keep optional imports lazy ' +
+    'and move shared helpers to a separate module. See COLD_LOAD.md.\n' + eager.join('\n'))
 }
 
 // CSS Module names belong to one build. Each entry point must use its
@@ -88,6 +112,7 @@ export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOpti
   const cssFile = outputFiles.find(file => file.path.endsWith(split ? 'main.css' : 'game.css'))
   if (!js || !cssFile) throw Error('Expected a browser script and stylesheet')
   const css = styleUrls(cssFile.text, namedMedia)
+  if (split) checkOpeningScript(metafile!)
   const scripts = split ? await linkModules(outputFiles, metafile!) : { js: js.text, modules: new Map<string, string>() }
   return { ...scripts, css, namedMedia, packs }
 }

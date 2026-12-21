@@ -297,9 +297,10 @@ console.log('Checked ' + prints.length + ' cards, ' + mechanics.length + ' mecha
 
 // Exercise actual saves too. Static checks cannot see a newly captured
 // callback or a lost reference to the same installed copy. Compare normal
-// live answers after every restore against uninterrupted play.
+// live answers after every restore against uninterrupted play. Reverse
+// only the restored menu on two seeds to catch positional answers.
 for (const [seed, settings] of [
-  [8, {}], [301, { BOT: 'hard', MANUAL: '1' }],
+  [8, { REORDER_MENU: '1' }], [301, { BOT: 'hard', MANUAL: '1', REORDER_MENU: '1' }],
   [10109, {}], // A trash cost and damage both open reactions.
   [50217, { BOT: 'easy' }], // A rez discount pauses inside a forfeit trigger.
 ]) {

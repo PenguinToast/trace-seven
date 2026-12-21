@@ -245,8 +245,10 @@ export class Resources {
 
   card(p: Piece, cost?: HiddenCost): CardName {
     const audience = this.board.sourceAudience(p)
-    if (!audience && p.installedOrEncountered && publicCard(p)) return installedSource(p)
-    return { card: p, audience, cost: audience ? cost : undefined }
+    if (audience) return { card: p, audience, cost }
+    // A trash trigger can add a public slot below. Omit private fields so
+    // its source has the same shape before and after a save.
+    return p.installedOrEncountered && publicCard(p) ? installedSource(p) : { card: p }
   }
 
   // Each invocation owns its reference. Two activations of one copy

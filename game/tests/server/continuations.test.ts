@@ -11,7 +11,7 @@ import { Match as Game } from '../../engine.ts'
 import { registry } from '../../engine/api.ts'
 import { answerQuestion } from '../../engine/effects.ts'
 import type { Allocation } from '../../engine/payments.ts'
-import { add, install, live } from '../rulings/corpRulingsHelpers.ts'
+import { add, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 const match: Match = {
   id: 'nested', title: 'Nested encounter', seed: 'interaction', version: 'test', at: 0,
@@ -85,6 +85,29 @@ test('partly resolved printed arrows survive a change to the code that starts th
       assert.ok(restored.servers.some(s => s.id !== 'rd' && s.ice.some(p => p.id === extra.id)))
     }
   }
+})
+
+test('a rezzed card keeps its saved activation while reacting to its own trash', () => {
+  const game = deal(match)
+  game.active = 'runner'
+  const source = live(game, 'vaporframe_fabricator')
+  const target = add(game, 'ice_wall')
+  start(game)
+  game.apply('runner', game.project('runner').actions.find(a => a.kind === 'run' && a.server === source.server)!.key)
+  step(game, 'continue')
+  game.apply('runner', game.project('runner').actions.find(a => a.access === 'trash')!.key)
+  assert.equal(source.zone, 'discard')
+
+  function archive(g: Game) {
+    const { bytes } = archiveStep({ frame: g.frame(false), menu: g.menu() }, { kind: 'opening' }, 0, undefined, g)
+    return expandArchive(readStored(bytes), 0)
+  }
+  const base = archive(game)
+  const restored = restorePosition(base, match)
+  assert.deepEqual(archive(restored).state.engine, base.state.engine)
+  step(restored, 'select', target)
+  restored.apply('corp', restored.project('corp').actions.find(a => a.server === 'hq')!.key)
+  assert.ok(restored.servers.some(site => site.id === 'hq' && site.ice.some(p => p.id === target.id)))
 })
 
 test('a Konjin bid changes only the commitment, and the run finishes once after a cold handoff', () => {

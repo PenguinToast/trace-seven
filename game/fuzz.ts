@@ -210,7 +210,7 @@ for (let i = first; i < first + count; i++) {
     const m = restore()
     // Exercise cold recovery on every twentieth seed, or on every seed
     // when explicitly requested. Uninterrupted play is the oracle.
-    let recovered = process.env.CHECK_CONTINUATIONS || i % 20 === 0 ? restore() : undefined
+    let recovered = process.env.CHECK_CONTINUATIONS || process.env.REORDER_MENU || i % 20 === 0 ? restore() : undefined
     // Exercise a different export perspective on each seed. The oracle is
     // uninterrupted live play, independent of the saved boards and moves.
     const perspective = (['corp', 'runner', 'omni'] as const)[i % 3]
@@ -300,6 +300,9 @@ for (let i = first; i < first + count; i++) {
         recovered = resumed
       }
       m.apply(v.side, a.key)
+      // The seat chose from the original menu. Its signed key must still
+      // select that action if the recovered menu is presented differently.
+      if (recovered && process.env.REORDER_MENU) recovered['current'].options.reverse()
       recovered?.apply(v.side, a.key)
       history.push(a)
       checkResources(m, totals)
