@@ -35096,3 +35096,61 @@ identities and totals. This prefix has 7,776 games, 6,712,249 steps,
 4,411 Corp and 3,365 Runner. These are self-play results. The
 remaining replay is in progress. Keep the active E900 and proposed
 E907 binaries unchanged pending complete qualification.
+
+### E941. Retire redundant rehearsal weights and closed data captures
+
+Record a private inventory across the primary operator's ignored
+research directory. Check canonical paths, absence of links and
+nested worktrees, file IDs, sizes, modification times and SHA-256
+before removal. All 49 staging copies of the frozen opponent in
+this inventory matched the reserved digest. Remove 39 obsolete
+copies and 18 duplicate parent weights from historical test runs.
+Keep ten copies of the opponent, including both reference fields
+and the reusable template, and a verified copy of each parent.
+
+For Worlds A match both training files to their source manifests.
+The validation inputs were already gone. Preserve the fitted
+models, receipts and [belief search results](search.md). For E494
+match four temporary generation archives to their respective
+replay logs. Verify both E321 route tables and their ZIP checksums.
+Retire these eight files after the earlier experiments closed.
+Recreating the historical data-dependent checks now needs new
+captures. Retain the E510 and E588 training tables and the memory
+regression tapes still used by current research.
+
+All 65 reviewed files were absent afterward. Rehash all 14 retained
+files. The 57 weights contained 972,262,275 bytes. The eight captures
+contained 780,431,755 bytes. The total allocation on disk was
+1,515,365,557 bytes after filesystem compression. The private
+inventory SHA-256 was
+`f5392d61efad9baf6e0ad97e6eb5de7763431b8c53d38c36a9f21d3567977766`.
+This cleanup touched only local files.
+
+#### E936. Three complete comparisons on each device
+
+Through E900 generation seven, A had 132 verified updates and B had
+134. Both local hashes matched the R2 records and the object sizes
+and ETags checked out. The prefix covers 114,912 accepted games,
+46,366,412 voluntary decisions and no retries or disputes. The
+clocks including warmup averaged 77,107 and 78,498 games/h.
+
+Use the common prefix of three complete comparisons per GPU, 41,472
+games per method. This includes the first two measurements above.
+Ordinary and direct respectively reached 77,516 and 82,809 games
+per GPU-hour, 8,653 and 9,273 voluntary decisions/s. The provisional
+speedup is 6.83% overall (6.94% on A and 6.71% on B), 5.73% on
+interior updates. The residual wait fell from 3.105 to .618 seconds
+per update. Native play took 18.425 and 19.002 seconds. Keep all
+eleven remaining comparisons in the terminal analysis.
+
+#### E940. First authenticated device snapshot
+
+The Linux candidate matched A generation six in full, archive
+`58d31caf2906f6b1dfd06d07d451538f13075084660e5ce52ca378a90c6967bd`.
+Windows checked the 109 independent proof hashes, 55 updates by
+lane 0 and 54 by lane 1. This includes the early 18 updates above.
+All 47,088 games matched across 40,506,464 steps, 21,621,015 policy
+rows and 18,885,449 forced passes. The self-play split was 26,603
+Corp and 20,485 Runner wins. The registration union contained all
+613 prints. That does not establish that every ability fired.
+This snapshot is a prefix of training on A. B is checked separately.
