@@ -93,7 +93,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const tip = useMemo(() => showTip ? coachTip({ ...v, decklist: snap.decklist }) : undefined,
     [showTip, v, snap.decklist])
   const [selected, setSelected] = useState<Face>(),
-    [zone, inspect] = useState<{ title: string | Message; faces: Face[]; side?: Side; discard?: Side; detail?: Face; standalone?: boolean; host?: Face; links?: string }>()
+    [zone, inspect] = useState<{ title: string | Message; faces: Face[]; side?: Side; discard?: Side; detail?: Face; standalone?: boolean; links?: string }>()
   const [more, setMore] = useState(false),
     [popup, open] = useState(''),
     [pending, setPending] = useState<Pending>()
@@ -359,7 +359,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     inspect(undefined)
     cancel()
     if (zone) setReturnZone(zone)
-    if (breaks.sources.some(a => a.card === f.uid)) breaks.pick(breaks.picked)
+    if (breaks.supportsSelection(f.uid)) breaks.pick(breaks.picked)
     setSelected(f)
   }
   const onMove = !snap.spectator && v.decision === side

@@ -15,6 +15,7 @@ import { settledCenter } from './glide.ts'
 import { discardName } from './presentation.ts'
 import { departingSleeves, previousHandSlot, takeHandSlot, type HandSlot } from './handOrigins.ts'
 import { departureBox, pileDestination } from './pileAnchor.ts'
+import { appendFanFlight, inHostFan } from './fanOrigins.ts'
 import { sabotagedHQ } from './zoneMoves.ts'
 import './trashFlight.css'
 
@@ -152,6 +153,7 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: Card
     layer.dataset.motionLayer = ''
     const anchors: Element[] = []
     let recap: ReturnType<typeof recapLosses> | undefined
+    let fromFan = false
     const shown = new Set<string>()
     const old = [...before.rig, ...before.servers.flatMap(s => [...s.root, ...s.ice])]
     for (const side of new Set(events.map(e => e.side))) {
@@ -210,6 +212,7 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: Card
         const box = lift ? raisedCard(slot, mat, side !== before.side) :
           slot?.box ?? departureBox(table, before.side, e, positions, mat)
         if (!box) continue
+        if (inHostFan(box)) fromFan = true
         if (e.zone !== 'hand') {
           const key = box.left + ',' + box.top
           if (shown.size >= 3 || shown.has(key)) continue
@@ -265,9 +268,14 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: Card
       ], 365, arrival)
     }
     if (!moves.length) return
-    table.append(layer)
+    if (fromFan) appendFanFlight(layer)
+    else table.append(layer)
     return named.length ? readLosses(overlay, stage, anchors, { recap }) : finishDeparture(layer, moves, stage, ...anchors)
   }
+  // The floating fan is independent of the mat. Cut a confirmed
+  // self-trash in the same paint that closes the gap between copies.
+  if (events.length === 1 && events[0].kind === 'trash' && events[0].uid && inHostFan(positions.get(events[0].uid)))
+    return start()
   const slots = [...chosen, ...sleeves, ...departing.values()]
   return launchHandFlight(arena, slots, start, { receipt: !!named.length })
 }

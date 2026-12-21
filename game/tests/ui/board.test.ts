@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { abilityLabel, abilityMessage, board, cardChoices, corpShortcut, hostDrop, playDrop } from '../../ui/table/board.ts'
 import { cardIntent } from '../../ui/table/cardIntent.ts'
 import { basicOffers } from '../../ui/table/basicOffers.ts'
-import { fixture, add, agenda, install, start, step, live, scored } from '../rulings/corpRulingsHelpers.ts'
+import { fixture, add, agenda, exercise, install, pick, start, step, live, scored } from '../rulings/corpRulingsHelpers.ts'
 import { recommend } from '../../ai.ts'
 
 test('placing a Corp card offers the exact host separately from replacing that host', () => {
@@ -25,6 +25,54 @@ test('placing a Corp card offers the exact host separately from replacing that h
   assert.equal(child.host, second)
   assert.equal(first.zone, 'installed')
   assert.ok(!JSON.stringify(g.project('runner').servers).includes(child.id))
+})
+
+test('installed children own their turn actions but stay in an explicit target prompt', () => {
+  const g = fixture()
+  const studio = live(g, 'full_immersion_recstudio')
+  const site = 'host/' + studio.uid
+  const agenda = install(g, 'hostile_takeover', site)
+  const asset = install(g, 'pad_campaign', site)
+  const launch = add(g, 'seamless_launch')
+  start(g)
+  const v = g.project('corp')
+  const menu = board(v, v.actions)
+  for (const child of [agenda, asset]) {
+    const action = v.actions.find(a => a.card === child.uid)!
+    const face = menu.cards.get(action)!
+    assert.equal(face.uid, child.uid)
+    assert.ok(!menu.primary.includes(action))
+    assert.ok(board(v, v.actions, face).primary.includes(action))
+  }
+  g.apply('corp', v.actions.find(a => a.card === launch.uid)!.key)
+  const prompt = g.project('corp')
+  const choices = board(prompt, prompt.actions).primary
+  assert.ok(choices.some(a => a.card === asset.uid))
+  g.apply('corp', choices.find(a => a.card === agenda.uid)!.key)
+  assert.equal(agenda.counters.advancement, 2)
+})
+
+test('identical programs on a host keep separate actions and virus counters', () => {
+  const g = fixture()
+  g.active = 'runner'
+  const host = install(g, 'djinn')
+  const copies = [1, 3].map(n => {
+    const p = add(g, 'gorman_drip_v1')
+    exercise(g.install(p), d => pick(d, host))
+    p.counters.virus = n
+    return p
+  })
+  start(g)
+  const v = g.project('runner')
+  const menu = board(v, v.actions)
+  for (const child of copies) {
+    const [action] = menu.plays.get(child.uid)!
+    assert.equal(menu.cards.get(action)?.counters?.virus, child.counters.virus)
+    assert.ok(!menu.primary.includes(action))
+  }
+  g.apply('runner', menu.plays.get(copies[1].uid)![0].key)
+  assert.equal(copies[0].host, host)
+  assert.equal(g.runner.credits, v.runner.credits + 3)
 })
 
 test('A tag stays visible until removed, even when the Runner cannot afford to clear it', () => {

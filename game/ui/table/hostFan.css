@@ -1,0 +1,66 @@
+.hostFan {
+  --c: var(--mint);
+  --h: 145px;
+  --unit: clamp(19px, .155 * var(--h), 24px);
+  position: fixed;
+  z-index: 25;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  min-width: 120px;
+  padding: 1px;
+  color: #eff7ff;
+  font: 15px/1.2 cond;
+  animation: fanOpen calc(110ms * var(--play-duration, 1)) ease-out;
+}
+@keyframes fanOpen { from { opacity: 0; } }
+.hostFan[data-side=corp] { --c: #ffb48c; }
+.hostFan[data-yield] { visibility: hidden; }
+.hostFanPanel {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--c) 58%, #31475c);
+  border-radius: 9px;
+  background: linear-gradient(#14273a 36px, #0b1827 36px);
+  box-shadow: 0 8px 26px #010715af;
+  pointer-events: none;
+}
+.hostFanHeader { display: flex; align-items: center; gap: 10px; padding: 0 3px 0 12px; }
+.hostFanHeader strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hostFanHeader button { margin-left: auto; flex: none; width: 36px; min-height: 35px; padding: 7px; }
+.hostFanHeader button svg { width: 16px; height: 16px; }
+.hostFanScroll {
+  display: flex;
+  align-items: flex-start;
+  align-content: flex-start;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 17px 14px;
+  min-height: 0;
+  padding: 18px 16px 10px;
+}
+.hostFanScroll[data-scroll] { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.hostFanItem { width: calc(.715 * var(--h)); text-align: center; flex: none; }
+.hostCardName { display: block; margin-top: 7px; text-wrap: balance; overflow-wrap: anywhere; }
+.hostFanItem small { display: block; color: #b6cee2; overflow-wrap: anywhere; }
+.hostFan .cardart, .hostFan .cardback { animation: none; }
+.hostFan .cardChip.activation { text-wrap: balance; }
+.hostFan .rigCopy { top: -8px; }
+.hostFanItem:has(:focus-visible, [data-identify], .picked, [data-located], [data-aimed-card]) .rigCopy { visibility: visible; }
+@media (any-hover: hover) { .hostFanItem:hover .rigCopy { visibility: visible; } }
+.hostFan .peek { color: var(--c); }
+.hostFan .hostAction { max-width: 330px; margin: 0 auto 8px; flex: none; font: 16px/1.15 cond; }
+.hostAction small { display: block; color: inherit; font: 14px/1.15 bar; }
+@media (max-width: 420px) {
+  .hostFanScroll { padding: 14px 11px 8px; gap: 17px 10px; }
+}
+@media (any-pointer: coarse) {
+  .hostFan .peek { --peek-size: 32px; }
+  .hostFan .peek::before { content: ''; position: absolute; inset: -5px; }
+}
+
+.hostFan[data-tight] .hostFanScroll { padding: 11px 10px 5px; gap: 13px 10px; }
+.hostFan[data-tight] .hostCardName { margin-top: 5px; font-size: 14px; }

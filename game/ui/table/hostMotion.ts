@@ -9,6 +9,7 @@ import { previousHandSlot, type HandSlot } from './handOrigins.ts'
 import { holdHand } from './handPickup.ts'
 import { exitHand, installPrint, installStart } from './installMotion.ts'
 import { settledBox, settledCenter } from './glide.ts'
+import { appendFanFlight, inHostFan } from './fanOrigins.ts'
 
 const hostSlots = new WeakSet<DOMRect>()
 
@@ -28,7 +29,7 @@ export function hostedPositions(positions: Map<string, DOMRect>, view: View, pre
   // the same handle is resolving. Never match by title or anonymous back.
   if (previous) for (const seat of [view.corp, view.runner]) for (const face of seat.other) {
     const box = previous.get(face.uid)
-    if (box && (hostSlots.has(box) || previousHandSlot(previous, face.uid))) positions.set(face.uid, box)
+    if (box && (hostSlots.has(box) || inHostFan(box) || previousHandSlot(previous, face.uid))) positions.set(face.uid, box)
   }
   for (const tab of document.querySelectorAll('.arena .hostTab')) rememberHost(positions, tab, true)
 }
@@ -97,7 +98,7 @@ function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, { box,
   }
   const tile = installPrint(batch, destination, width, height, slot)
   const scale = slot ? slot.width / width : start?.width ? Math.min(2.2, start.width / width) : .45
-  const takeoff = start ? { transform: pose(start.x, start.y, scale, slot?.angle ?? 5), opacity: 1 }
+  const takeoff = start ? { transform: pose(start.x, start.y, scale, slot?.angle ?? (start.fan ? 0 : 5)), opacity: 1 }
     : { transform: pose(x, y - 16, .8), opacity: 0 }
   if (tuck) {
     // Slide the bottom of the incoming card behind the lip of the host.
@@ -132,6 +133,7 @@ function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, { box,
     if (label) animate(label, [{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0)' }], 138, 453)
   }
   glow(tuck ? 350 : 387)
-  appendEffect(table, layer)
+  if (start?.fan) appendFanFlight(layer)
+  else appendEffect(table, layer)
   return trackFlight(moves, () => layer.remove(), [tab], { input: 'finish' })
 }

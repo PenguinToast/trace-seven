@@ -35,6 +35,7 @@ import { rdLosses, type CardLoss } from './cardLoss.ts'
 import { animateTrash } from './trashFlight.ts'
 import { animateInstall } from './installMotion.ts'
 import { hostChanges } from './hosted.ts'
+import { takeFanSlots } from './fanOrigins.ts'
 import { hostedPositions, hostArrivals, rememberHost } from './hostMotion.ts'
 import { useStepChanges } from './ChangeFeedback.tsx'
 import { RunMotion } from './runMotion.ts'
@@ -319,6 +320,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const arena = table.current!.querySelector<HTMLElement>('.arena')!
     const elements = [...arena.querySelectorAll<HTMLElement>('[data-uid]')]
     const m = rows.origins(arena, elements)
+    if (!rewound && p !== v) takeFanSlots(v, positions.current)
     hostedPositions(m, v, rewound ? undefined : positions.current)
     if (v.corp.other.length || v.runner.other.length) rememberActivePlays(table.current!, m)
     const handled = rows.update(elements, !rewound)

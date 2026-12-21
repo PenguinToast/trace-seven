@@ -1,3 +1,6 @@
+import { createContext, useContext, useEffect, useRef } from 'react'
+import { Glyph } from '../icons.tsx'
+import { isHoverMove } from '../device.ts'
 import { cardLabel, titleMessage } from '../cards/names.ts'
 import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -11,6 +14,11 @@ import type { BoardControls } from './useTableControls.ts'
 import { hostedOwner, hostedRows } from './hosted.ts'
 import './hosted.css'
 
+export const HostFanContext = createContext<{
+  uid?: string
+  show(uid: string, anchor: HTMLButtonElement, pin: boolean): void
+} | undefined>(undefined)
+
 export function hostedStatus(face: Face, t: (key: string) => string = String) {
   const state = face.hostedState === 'installed' ? 'Installed' : face.hostedState === 'held' ? 'Uninstalled' : ''
   return [state && t(state), face.facedown && t('Facedown')].filter(Boolean).join(' · ')
@@ -20,6 +28,10 @@ export function HostButton({ face, controls, inline }: { face: Face; controls: B
   const language = useLanguage()
   const { t: tr, title, translate } = language
   const faceArt = useFaceArt()
+  const fan = useContext(HostFanContext)
+  const pending = useRef<number>(undefined)
+  const cancelHover = () => window.clearTimeout(pending.current)
+  useEffect(() => cancelHover, [face.uid, controls.timeline, controls.drag])
   const rows = hostedRows(face)
   if (!rows.length) return null
   const socket = !inline && !controls.v.rig.includes(face) && !controls.v.servers.some(s => s.root.includes(face))
@@ -45,7 +57,6 @@ export function HostButton({ face, controls, inline }: { face: Face; controls: B
   const stat = counters[0]
   const one = rows.length === 1
   const count = translate(msg(one ? '{0} hosted card' : '{0} hosted cards', rows.length))
-  const view = translate(msg(one ? 'View {0} hosted card' : 'View {0} hosted cards', rows.length))
   // Matryoshka pays by flipping a hosted copy. Older recordings didn't
   // mark a spent copy as facedown to its owner, so keep the plain count.
   const faceup = face.id === 'matryoshka' && rows.every(r => r.face.hostedState === 'held')
@@ -57,19 +68,38 @@ export function HostButton({ face, controls, inline }: { face: Face; controls: B
       return cardLabel(title(child)) + (counter ? ' (' + counter.description + ')' : '')
     }).join(' · ') + (rows.length > 3 ? ' …' : '')
   return <button className={inline ? 'hostLink' : 'hostTab'} aria-haspopup="dialog"
+    data-host={face.uid} aria-expanded={fan?.uid === face.uid}
     data-kind={inline ? undefined : socket ? 'socket' : 'tuck'}
     data-hosting={inline ? undefined : rows.map(row => row.face.uid).join(' ')}
     aria-label={translate(msg(one ? 'View {0} hosted card on {1}' : 'View {0} hosted cards on {1}', rows.length, titleMessage(face)))}
     aria-description={[note, limitNote].filter(Boolean).join(' · ')}
     data-limit-note={limitNote}
-    data-ready={!!ready || install || undefined} data-preview={inline && rows.length > 1 ? '' : art ?? ''}
-    data-action-note={note + ' · ' + view}
+    data-ready={!!ready || install || undefined}
+    onPointerEnter={e => {
+      if (!isHoverMove(e) || e.buttons || controls.drag || controls.editor || fan?.uid === face.uid) return
+      const anchor = e.currentTarget
+      pending.current = window.setTimeout(() => {
+        if (anchor.isConnected) fan?.show(face.uid, anchor, false)
+      }, 180)
+    }}
+    onPointerLeave={cancelHover}
+    onContextMenu={e => { e.preventDefault(); e.currentTarget.click() }}
+    onKeyDown={e => {
+      if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); e.currentTarget.click() }
+    }}
     onClick={e => {
       e.stopPropagation()
+      cancelHover()
       if (controls.editor) return controls.editor.card(one ? front : face)
-      controls.inspect({ title: '', host: face, faces: rows.map(row => row.face) })
+      fan?.show(face.uid, e.currentTarget, true)
     }}>
-    {inline ? <><StatGlyph kind="hosted" /><span>{count}<small>{note}</small></span></> : <>
+    {inline ? <>
+      <span className="hostThumbs" aria-hidden="true">
+        {direct.slice(-3).map(child => print(child, faceArt(child), 'hostArt'))}
+      </span>
+      <span>{count}{faceup !== undefined && ' · ' + faceup + '/' + rows.length}</span>
+      <Glyph name="chevron" />
+    </> : <>
       {rear && print(rear, faceArt(rear), 'hostArt hostRear')}
       {print(front, art, 'hostArt')}
       {limitNote && <AbilityNotches key={front.uid} face={front} />}

@@ -93,7 +93,7 @@ export function holdGlides() {
   document.addEventListener('pointerdown', event => {
     if (!event.isPrimary) return
     resume()
-    const row = (event.target as Element).closest('.arena :is(.hand, .opponentHand, .rig, .serverrow), .desk .task, .deskFeeds')
+    const row = (event.target as Element).closest('.arena :is(.hand, .opponentHand, .rig, .serverrow), .desk .task, .deskFeeds, .hostFan')
     pressed = row && event.pointerType === 'touch' ? control(event) : null
     if (!row) return
     // Hold both sides of the moving decision and chat boundary

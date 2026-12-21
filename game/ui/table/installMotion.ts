@@ -4,6 +4,7 @@ import { cardFlight, type CardFlight } from './cardFlight.ts'
 import { boardFlash, cancelCardFlip, flightTile, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import { appendEffect, prepareFlight, trackFlight } from './motionLifecycle.ts'
 import { pileDestination } from './pileAnchor.ts'
+import { appendFanFlight, inHostFan } from './fanOrigins.ts'
 import { type HandSlot } from './handOrigins.ts'
 import { departingArt, holdHand, liftHand } from './handPickup.ts'
 import { drawAccent } from './playAccent.ts'
@@ -12,10 +13,11 @@ import './installMotion.css'
 
 // Launch from a known slot on this mat or the same public pile anchor as
 // a return. A private swap can omit its source pile altogether.
-type Origin = { x: number; y: number; width?: number }
+type Origin = { x: number; y: number; width?: number; fan?: boolean }
 
 export function installStart(table: Element, event?: InstallEvent, hand?: DOMRect, slot?: HandSlot): Origin | undefined {
   if (slot) return { x: midX(slot.box), y: midY(slot.box), width: slot.width }
+  if (hand && inHostFan(hand)) return { x: midX(hand), y: midY(hand), width: hand.width, fan: true }
   if (!event) {
     if (hand && visibleBox(table, hand)) return { x: midX(hand), y: midY(hand), width: hand.width }
     return
@@ -188,7 +190,8 @@ function land(card: HTMLElement, art: HTMLElement, event: InstallEvent, end: DOM
   }
   // Include controls that a later snapshot mounts while the art is
   // travelling. The landing button itself always accepts input.
-  appendEffect(card.closest('.table')!, layer)
+  if (start?.fan) appendFanFlight(layer)
+  else appendEffect(card.closest('.table')!, layer)
   card.dataset.installing = ''
   const arrival = moves.at(-1)!
   arrival.onfinish = () => { delete card.dataset.installing }

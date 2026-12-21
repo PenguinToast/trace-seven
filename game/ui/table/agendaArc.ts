@@ -11,6 +11,8 @@ import { boardFlash, midX, midY, previousFace, svgNS, trace, visibleBox } from '
 import { clearFlight, finishDeparture, groupFlights } from './motionLifecycle.ts'
 import { departingArt, handClip } from './handPickup.ts'
 import { departureBox } from './pileAnchor.ts'
+import { appendFanFlight, inHostFan } from './fanOrigins.ts'
+import { cardLocations } from './choiceLabels.ts'
 import { previousHandSlot, takeHandSlot } from './handOrigins.ts'
 import './agendaArc.css'
 
@@ -94,7 +96,9 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
   if (!dest) return
   const site = previous.servers.find(s => s.id === award.from)
   const rig = previous.rig.find(f => f.uid === award.uid)
-  const installed = rig ?? site?.root.find(f => f.uid === award.uid)
+  const fan = award.uid && inHostFan(positions.get(award.uid)) ? positions.get(award.uid) : undefined
+  const installed = rig ?? site?.root.find(f => f.uid === award.uid) ??
+    (fan && cardLocations(previous).get(award.uid!)?.face)
   const server = site && table.querySelector('[data-site="' + CSS.escape(site.id) + '"]')
   const prior = installed && positions.get(installed.uid)
   // A rendered agenda can fly directly from HQ. A collapsed or scrolled
@@ -104,7 +108,7 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
     : play?.zone === 'hand' ? takeHandSlot(positions, play.side, play.uid) : undefined
   const hand = pickup?.back ? undefined : pickup
   const playBox = play && departureBox(table, previous.side, play, positions, mat)
-  const origin = hand?.box ?? pickup?.box ?? playBox ?? (prior && visibleBox(table.querySelector('.arena'), prior)) ??
+  const origin = fan ?? hand?.box ?? pickup?.box ?? playBox ?? (prior && visibleBox(table.querySelector('.arena'), prior)) ??
     visibleBox(server?.querySelector('.roots')) ?? visibleBox(server?.querySelector('.sitename'))
   const start = origin ?? mat
 
@@ -150,7 +154,8 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
   layer.append(svg)
   if (back) layer.append(back)
   layer.append(front)
-  table.append(layer)
+  if (fan) appendFanFlight(layer)
+  else table.append(layer)
 
   const moves: Animation[] = []
   function fx(el: Element, frames: Keyframe[], ms: number, delay = 0, easing = 'ease-out') {
@@ -161,7 +166,7 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
     return move
   }
   const { width, height } = front.getBoundingClientRect()
-  if ((pickup || hand) && layer.classList.contains('arcCompact')) {
+  if ((pickup || hand || fan) && layer.classList.contains('arcCompact')) {
     // Start with a full printing even when the score caption has to
     // crop the art to fit a short mat.
     const full = width / .715 + 'px'
@@ -189,7 +194,8 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
       hy = Math.max(top + height * .56, result.top - height * .54)
     }
   }
-  const size = pickup ? pickup.width / width : origin ? Math.min(1, Math.max(.48, origin.width / width)) : .68
+  const source = pickup ?? fan
+  const size = source ? source.width / width : origin ? Math.min(1, Math.max(.48, origin.width / width)) : .68
   // Match the fan's parallel projection when a steal catches either printing mid-turn.
   const perspective = pickup?.turn === undefined ? 'perspective(640px)' : ''
   const turn = (x: number, y: number, size: number, roll: number, angle = 0) =>

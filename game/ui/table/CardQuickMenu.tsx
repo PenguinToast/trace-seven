@@ -110,7 +110,7 @@ export function CardQuickMenu({ controls, point, name: title, copy, inspect, clo
     }}>
     <button className="quickInspect" aria-label={t('Inspect {0}', { 0: name })} title={t('Double right-click to inspect')}
       onClick={() => choose(inspect)}>
-      <strong>{name}</strong><span><Glyph name="info" /> {t('Inspect')}</span>
+      <strong>{title}</strong><span><Glyph name="info" /> {t('Inspect')}</span>
     </button>
     {plays.some(server) && <button className="quickMove" onClick={() => choose(() => controls.select(face))}>
       {install}</button>}

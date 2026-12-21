@@ -65,7 +65,13 @@ export function useBreakSelection(actions: Action[] | undefined, chosen?: Face) 
     const toggle = (index: number) => pick(
       picked.includes(index) ? picked.filter(i => i !== index) : [...picked, index].sort((a, b) => a - b)
     )
-    return { picked, sources, offers, pick, toggle, clear: () => pick(none) }
+    // The panel quotes only the inspected breaker. When switching
+    // copies, retain the selection only if the new card can pay for
+    // those same subroutines on the same ice.
+    const supportsSelection = (uid: string) => !!sources.length && actions?.some(a =>
+      a.card === uid && a.breakQuote && a.breakQuote.ice === sources[0].breakQuote.ice &&
+      canBreak(a.breakQuote, picked))
+    return { picked, sources, offers, pick, toggle, supportsSelection, clear: () => pick(none) }
   }, [actions, chosen, picked])
 }
 

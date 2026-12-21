@@ -1,6 +1,3 @@
-.task .hostLink { display: flex; align-items: center; gap: 8px; text-align: left; }
-.task .hostLink small { display: block; }
-.task .hostLink > svg, .hostBadge > svg { width: 1em; height: 1em; flex: none; }
 
 .cardWrap > .hostTab {
   --rim: #91a8c2;
@@ -149,3 +146,33 @@
 .table .iceStack > div:is([data-run-ice=current], :has(.encounter)):has(~ div :is(.hostTab, .choiceBadge)) {
   --ice-overlap: -5px;
 }
+.hostBadge > svg { width: 1em; height: 1em; flex: none; }
+.table button.hostLink {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 4px 9px;
+  border: 1px solid #375165;
+  border-radius: 6px;
+  background: #102331;
+  color: #e8f3fa;
+  font: 16px/1.14 cond;
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+}
+.hostLink > svg { width: 15px; height: 15px; flex: none; margin-left: auto; color: var(--c); }
+.table button.hostLink:is(:hover, :focus-visible, [aria-expanded=true]) { border-color: var(--c); background: #1c3848; }
+.hostThumbs { display: flex; padding-left: 13px; }
+.hostThumbs .hostArt {
+  position: relative;
+  width: 22px;
+  height: 31px;
+  margin-left: -13px;
+  border-radius: 3px;
+  background: #172938;
+  box-shadow: 0 0 0 1px #738895, -3px 1px 6px #040c19;
+}
+.hostLink[data-ready] .hostArt:last-child { box-shadow: 0 0 0 1px var(--c), -3px 1px 6px #040c19; }

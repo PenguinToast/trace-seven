@@ -10,6 +10,7 @@ import { sleeveLanding } from './drawMotion.ts'
 import { departingArt, holdHand, liftHand } from './handPickup.ts'
 import { boardFlash, midX, midY, previousFace, visibleBox } from './motionElements.ts'
 import { afterBoardScroll } from './motionLifecycle.ts'
+import { appendFanFlight, inHostFan } from './fanOrigins.ts'
 import { arrivingBacks, takeHandSlot, trackArrivals, type HandSlot } from './handOrigins.ts'
 import { pileCaption, pileDestination } from './pileAnchor.ts'
 import { pileName, type PileZone } from './piles.ts'
@@ -121,7 +122,7 @@ export function animateZoneMoves(events: ZoneMove[], reveals: RevealedCard[], be
       // launch point on the rig, moving it with that same pan.
       const start = e.from !== 'hand' && e.uid && positions.get(e.uid)
       const prior = start && shift ? new DOMRect(start.x, start.y + shift, start.width, start.height) : start
-      const slot = outgoing.get(e)?.box ?? (prior && visibleBox(arena, prior))
+      const slot = start && inHostFan(start) ? start : outgoing.get(e)?.box ?? (prior && visibleBox(arena, prior))
       const source = !slot && e.from !== 'board' ? getPile(e.side, e.from) : undefined
       const box = slot || (source && Math.hypot(source.x - end.x, source.y - end.y) > 28
         ? new DOMRect(source.x - size / 2, source.y - size * .7, size, size * 1.4) : undefined)
@@ -130,7 +131,8 @@ export function animateZoneMoves(events: ZoneMove[], reveals: RevealedCard[], be
     const batch = cardFlight('recallFlight')
     const { layer, moves } = batch
     const flashed = flashReveals(batch, table, mat, reveals, paths, art)
-    table.append(layer)
+    if ([...paths.values()].some(path => inHostFan(path.box))) appendFanFlight(layer)
+    else table.append(layer)
     const marked = new Set<Pile>()
     const landings = new Map<HTMLElement, HTMLElement>()
     let count = 0

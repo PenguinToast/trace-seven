@@ -1856,5 +1856,12 @@
       "The active Current’s banner now reminds both players what the card does.",
       "When you host a card from HQ, the heap or another host, you can watch it move from there to its new host."
     ]
+  },
+  {
+    "id": "using-hosted-cards",
+    "title": "Using hosted cards",
+    "changes": [
+      "Both players can now fan out hosted cards on the board and use them repeatedly without reopening the fan. Select ⓘ to inspect a card or right-click it to see its actions."
+    ]
   }
 ]

@@ -1,3 +1,4 @@
+import { HostedBoard } from './HostFan.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { Unavailable } from '../cards/Unavailable.tsx'
 import { memo, useContext, useEffect, useInsertionEffect, useLayoutEffect, type CSSProperties } from 'react'
@@ -131,14 +132,16 @@ function TableView(match: TableProps) {
           batches={matPool.batches} play={matPool.play} inPicker={!!controls.picker.picking} />}
       </div>
       <ChangeAnnouncement changes={changes} />
-      <Seats controls={board} match={seats} hitRevision={impact?.revision} hitType={hit?.type} covered={covered} />
-      {board.reading && <ChoiceReader key={board.reading.uid} face={board.reading} board={board} close={controls.back} />}
-      <FarHand value={opponent?.hand}>
-        <Mat intro={lessonBoard} controls={board} stage={decision.stage} covered={covered} />
-      </FarHand>
-      {match.editor?.panel ?? <DecisionPanel keyboard={keyboard} match={match} controls={controls} changes={changes} />}
-      {controls.popup === 'shortcuts' && <ShortcutDialog keyboard={keyboard} close={() => board.open('')} />}
-      <TableDialogs changes={changes} match={match} controls={controls} keyboard={keyboard} />
+      <HostedBoard controls={board}>
+        <Seats controls={board} match={seats} hitRevision={impact?.revision} hitType={hit?.type} covered={covered} />
+        {board.reading && <ChoiceReader key={board.reading.uid} face={board.reading} board={board} close={controls.back} />}
+        <FarHand value={opponent?.hand}>
+          <Mat intro={lessonBoard} controls={board} stage={decision.stage} covered={covered} />
+        </FarHand>
+        {match.editor?.panel ?? <DecisionPanel keyboard={keyboard} match={match} controls={controls} changes={changes} />}
+        {controls.popup === 'shortcuts' && <ShortcutDialog keyboard={keyboard} close={() => board.open('')} />}
+        <TableDialogs changes={changes} match={match} controls={controls} keyboard={keyboard} />
+      </HostedBoard>
       {gameTip && <TableTip tip={gameTip} controls={controls} open={match.openTips} />}
       {!review && !b.winner && match.boundary?.animate && (
         <MatchOpening snap={match.snap} chapter={match.chapter} boundary={match.boundary} />

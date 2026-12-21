@@ -10,7 +10,7 @@ function target(element: EventTarget, board: BoardControls) {
   const third = button.matches('.basicCell:is([data-kind=purge], [data-kind=remove-tag])')
   const active = button.matches('button:not(:disabled):not([aria-disabled=true])')
   const action = active && key ? board.v.actions.find(a => a.key === key) : undefined
-  const ability = button.matches('.abilityUse, .windowPlay, .windowTools button')
+  const ability = button.matches('.abilityUse, .windowPlay, .windowTools button, .hostFan .face, .hostFan .hostAction')
   const executes = active && !!(key || sub !== undefined || batch || shortcutCommand)
   const press = {
     decision: board.decisionId,

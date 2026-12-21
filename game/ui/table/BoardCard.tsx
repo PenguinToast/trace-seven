@@ -27,7 +27,7 @@ type Props = {
   destination?: { action: Action; site: string; runHint?: string; description?: string; confirm?: boolean }
   inspectIce?: boolean
   zone?: TableControls['zone']
-  hostCaption?: string
+  attachment?: { description: string }
   scoreRow?: boolean
   copyNumber?: number
   rigDrop?: Action
@@ -39,7 +39,7 @@ const noPlays: readonly Action[] = []
 
 // Resolve this copy against the current decision. Event handlers retain the
 // actual objects from that decision. The tile receives only display data.
-function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination, inspectIce, zone, hostCaption, scoreRow, stack, copyNumber, rigDrop, programDrop }: Props) {
+function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination, inspectIce, zone, attachment, scoreRow, stack, copyNumber, rigDrop, programDrop }: Props) {
   const language = useLanguage()
   const lastClick = useRef<string>(undefined)
   const {
@@ -64,11 +64,17 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
   const scored = scoreRow || (!!zone && (v.corp.scored.includes(f) || v.runner.scored.includes(f)))
   const count = controls.breaks.picked.length
   const sources = count ? controls.breaks.sources : undefined
-  const fromHost = !!zone?.host
-  const intent = useMemo(() => picked ? undefined : cardIntent(v, f, plays, {
-    quick: quick && !reviewPlay, taught, destination: dest?.action, inHand, fromPile: !!fromPile || fromHost,
-    scored, editInstall: controls.editInstall, picked: count, sources,
-  }), [v, f, plays, picked, quick, reviewPlay, taught, dest?.action, inHand, fromPile, fromHost, scored, controls.editInstall, count, sources])
+  const fromHost = !!attachment
+  const intent = useMemo(() => {
+    if (picked && !count) return
+    const offer = cardIntent(v, f, plays, {
+      quick: quick && !reviewPlay, taught, destination: dest?.action, inHand, fromPile: !!fromPile || fromHost,
+      scored, editInstall: controls.editInstall, picked: count, sources,
+    })
+    // After inspection and an explicit subroutine selection, this copy
+    // can pay the exact quote. Never turn Back into a full break.
+    return !picked || (offer?.partial && offer.action) ? offer : undefined
+  }, [v, f, plays, picked, quick, reviewPlay, taught, dest?.action, inHand, fromPile, fromHost, scored, controls.editInstall, count, sources])
   const direct = intent?.action
   const selectedQuote = intent?.partial && direct?.breakQuote
   const price = selectedQuote ? breakCost(selectedQuote, controls.breaks.picked.length) : direct
@@ -81,7 +87,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
   const canRez = plays.some(a => a.kind === 'rez')
   const runDrag = plays.some(a => a.runTargets?.length && (!taught || a.runTargets.length === 1))
   const drop = useMemo(() => i !== undefined && plays.length ? playDrop(v, plays, f.uid) : undefined, [v, plays, i, f.uid])
-  const canDrag = !controls.disabled && !inZone && !scoreRow && (runDrag ||
+  const canDrag = !controls.disabled && !inZone && !fromHost && !scoreRow && (runDrag ||
     (i !== undefined && (plays.some(a => a.kind === 'play' && a.server) || !!drop)))
   const host = hostDrop(drop, taught)
   const quote = rigDrop?.rigHosts?.find(h => h.uid === f.uid)
@@ -105,6 +111,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
   const showOptions = () => {
     if (pay || readIce) return inspect({ title: titleMessage(readingFace(f)), faces: [f], detail: f, standalone: readIce })
     if (picked) return open(controls.reading ? 'readCard' : 'detail')
+    if (fromHost && !plays.length) return inspect({ title: titleMessage(f), faces: [f], detail: f, standalone: true })
     if (zone && !plays.length) return inspect({ ...zone, detail: f })
     select(f)
     if (taught?.card === f.uid) open('detail')
@@ -167,7 +174,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
         if (dest) controls.playAt(direct, dest.site)
         else if (intent.partial) controls.breakSelected(direct)
         else pressed(direct.key)
-      } else if (zone && !plays.length) inspect({ ...zone, detail: f })
+      } else if ((zone || fromHost) && !plays.length && !picked) showOptions()
       else if (picked) cancel()
       else select(f)
     },
@@ -187,7 +194,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
     },
   })
   const display = {
-    f, owner, back: controls.cardBacks?.[owner], hand: i !== undefined, angle, kept, stack, scoreRow, hostCaption, copyNumber,
+    f, owner, back: controls.cardBacks?.[owner], hand: i !== undefined, angle, kept, stack, scoreRow, copyNumber,
     identify, fromPile, fromHost, picked, staged, blocked, review, counters, credits, dragHint, choiceNote,
     replace: canDrag && controls.memoryControls && !!drop?.programTargets?.length,
     agenda: !!zone && v.side === 'runner' && v.corp.hand.includes(f),
@@ -196,7 +203,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
     group: group?.key, inZone,
     quote, rigDrop: quote && rigDrop?.key, programDrop: programDrop?.key, rootHost,
     rootDrop: rootHost && controls.drag && controls.drag === direct?.card ? direct.key : undefined,
-    runHint: dest?.runHint, description: dest?.description,
+    runHint: dest?.runHint, description: dest?.description ?? attachment?.description,
     pay: pay && { amount: pay.amount, full: pay.full },
     intent: intent && { badgeMessage: intent.badgeMessage, noteMessage: intent.noteMessage, alternatives: intent.alternatives,
       trash: intent.trash, clicks: intent.clicks, spend: intent.spend, partial: intent.partial },

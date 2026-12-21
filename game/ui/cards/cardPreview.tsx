@@ -9,6 +9,7 @@ import { previewArt, useCardArt } from './artwork.ts'
 import { systemPrintingForArt } from './systemArt.ts'
 import { systemPreview } from './SystemRules.tsx'
 import { counterIcon } from './CardTokens.tsx'
+import { decisionAreas, freeRegions } from '../table/fanPlacement.ts'
 
 // Mirror only the values this seat can see. A face-down card may have
 // public counters even though it has no art URL.
@@ -75,7 +76,8 @@ function previewAnchor(source: HTMLElement) {
 // Start beside the source, then move just far enough to clear a nearby
 // panel. A wide dialog shouldn't send the preview across the screen.
 function place(preview: HTMLElement, source: HTMLElement) {
-  const { left, right, top, bottom } = previewAnchor(source)
+  const anchor = previewAnchor(source)
+  const { left, right, top, bottom } = anchor
   const w = document.documentElement.clientWidth, h = window.innerHeight
   const gap = 12, ratio = 5 / 7
   const space = (n: number) => Math.max(0, n - gap * 2)
@@ -108,6 +110,29 @@ function place(preview: HTMLElement, source: HTMLElement) {
     return west === east ? undefined : west < east
   }
   const art = preview.querySelector('img')
+  const fan = source.closest('.hostFan')
+  if (fan) {
+    // Keep all the choices readable, including counters on sibling
+    // cards. Explicit inspection still works when no preview fits.
+    const cx = (left + right) / 2, cy = (top + bottom) / 2
+    const regions = freeRegions(anchor, fan.getBoundingClientRect()).map(r => {
+      const height = space(r.bottom - r.top)
+      const width = Math.min(375, space(r.right - r.left), height * (art ? ratio : 4))
+      const distance = Math.hypot(Math.max(0, r.left - cx, cx - r.right), Math.max(0, r.top - cy, cy - r.bottom))
+      return { r, width, height, distance }
+    })
+    const best = regions.sort((a, b) => b.width - a.width || a.distance - b.distance)[0]
+    if (!best || best.width < 90 || fan.hasAttribute('data-yield')) return preview.remove()
+    const { r, width } = best
+    show(width + 'px')
+    const extra = art ? art.nextElementSibling ? preview.offsetHeight - art.offsetHeight : 0 : preview.offsetHeight
+    const size = art ? Math.min(width, (best.height - extra) * ratio) : 0
+    if (extra > best.height || (art && size <= anchor.width)) return preview.remove()
+    if (art) art.style.width = size + 'px'
+    const height = size / ratio + extra
+    return position(Math.max(r.left + gap, Math.min(r.right - gap - width, cx - width / 2)),
+      Math.max(r.top + gap, Math.min(r.bottom - gap - height, cy - height / 2)), width, height)
+  }
   if (!art) {
     // Keep a counters-only tooltip adjacent to the face-down card.
     show('max-content')
@@ -232,6 +257,8 @@ export function CardPreview() {
     const changes = new MutationObserver((records) => {
       const el = source
       if (!preview || !el?.isConnected || el.dataset.preview !== preview.dataset.thumb) return clear()
+      if (!dialog && el.closest('.hostFan') && records.some(({ target }) => target instanceof Element &&
+          target.closest('.hostFan, ' + decisionAreas) && !el.contains(target))) return clear()
       if (records.some(record => el.contains(record.target))) {
         if (!dialog && el.dataset.seen) reading = !!el.querySelector(keyboard ? '.seenBadge:focus' : '.seenBadge:hover')
         updateSummary(preview, el, t, reading)
@@ -276,6 +303,9 @@ export function CardPreview() {
           preview.setAttribute('popover', 'manual')
           preview.setAttribute('aria-hidden', 'true')
           place(preview, el)
+          if (!preview.isConnected) return clear()
+          const fan = el.closest('.hostFan')
+          if (fan) changes.observe(fan, { attributeFilter: ['style', 'data-yield'] })
         }
         changes.observe(document.body, { childList: true, subtree: true })
         changes.observe(el, { attributeFilter: ['data-preview', 'data-seen', 'data-description', 'data-stat', 'data-action-note', 'data-limit-note'], subtree: true })
@@ -283,7 +313,7 @@ export function CardPreview() {
     }
     // Inline definitions inside an inspect button own hover and long press.
     const cardAt = (e: PointerEvent, selector: string) =>
-      e.target instanceof Element && !e.target.closest('.lessonTerm, .statTip')
+      e.target instanceof Element && !e.target.closest('.lessonTerm, .statTip, .hostTab, .hostLink')
         ? e.target.closest<HTMLElement>(selector) : null
     const enter = (e: PointerEvent) => {
       if (dialog) return

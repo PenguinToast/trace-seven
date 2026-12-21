@@ -29,7 +29,6 @@ import { BoardCard } from './BoardCard.tsx'
 import { earlyChoicePass } from './board.ts'
 import { turnPassHelp } from './TurnShortcuts.tsx'
 import { capitalize } from './presentation.ts'
-import { HostInspector } from './HostInspector.tsx'
 import { ServerInstall } from './ServerInstall.tsx'
 import { ConfirmRun } from './RunWarning.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
@@ -213,8 +212,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
   const { popup, zone, setReplace, busy, covered } = controls
   const replace = controls.replace?.action
   const { v, open, inspect, actions, pressed } = controls.board
-  const zoneTitle = !zone ? '' : zone.host ? t('Hosted on {0}', { 0: title(zone.host) })
-    : typeof zone.title === 'string' ? t(catalogKey(zone.title)) : translate(zone.title)
+  const zoneTitle = !zone ? '' : typeof zone.title === 'string' ? t(catalogKey(zone.title)) : translate(zone.title)
   const { picking, picks, decisionId, eligible, showPicks, grip, closeGrip } = controls.picker
   const latest = changes.latest
   const revealed = picking && latest?.mode === 'live' && latest.step === (snap.step ?? b.revision)
@@ -274,15 +272,13 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         <DeckInspector side={popup === 'rd' ? 'corp' : 'runner'} snap={snap} controls={controls.board} review={!!review} />
       )}
       {zone && !zone.standalone && (
-        <Modal label={zoneTitle} close={() => inspect(undefined)} wide={!zone.host && zone.faces.length > (eligible?.size ? 6 : 5)}>
+        <Modal label={zoneTitle} close={() => inspect(undefined)} wide={zone.faces.length > (eligible?.size ? 6 : 5)}>
           <h2>{zoneTitle}</h2>
           <InstallPreference board={controls.board}
             actions={actions.filter(a => (a.fixedServer || a.programInstall) && zone.faces.some(f => f.uid === a.card))} />
           {zone.links ? (
             <ChoiceInspector group={controls.board.links.groups.get(zone.links)}
               read={detail => inspect({ ...zone, detail })} />
-          ) : zone.host ? (
-            <HostInspector host={zone.host} zone={zone} controls={controls.board} />
           ) : eligible?.size ? (
             <>
               <p>{v.prompt ? richText(v.promptMessage ? translate(v.promptMessage) : v.prompt) : t('Available cards')}</p>

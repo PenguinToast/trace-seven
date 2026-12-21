@@ -106,7 +106,7 @@
   rotate: -90deg;
 }
 .icebank .cardWrap:has(.face .ability-notch) .hostName { display: none; }
-:is(.scoreTray, .hostRows) .face .ability-notch {
+.scoreTray .face .ability-notch {
   position: relative;
   grid-area: 1 / 1;
   inset: auto;

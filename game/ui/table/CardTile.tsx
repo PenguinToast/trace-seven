@@ -1,5 +1,4 @@
 import { cardLabel } from '../cards/names.ts'
-import { CopyBadge } from '../cards/CopyBadge.tsx'
 import { catalogKey } from '../i18n/messages.ts'
 import { display as displayText } from '../i18n/slots.ts'
 import { memo, type CSSProperties } from 'react'
@@ -22,7 +21,7 @@ import './facedown.css'
 // plain display record, never entire views, callbacks or legal action lists.
 export const CardTile = memo(function CardTile({ display, events, peekMouse, badge, hosted, quickMenuPanel }: CardTileProps) {
   const {
-    f, owner, back, hand, angle, kept, stack, scoreRow, hostCaption, copyNumber, identify, fromPile, fromHost,
+    f, owner, back, hand, angle, kept, stack, scoreRow, copyNumber, identify, fromPile, fromHost,
     picked, staged, blocked, review, counters, credits, dragHint, choiceNote, replace, agenda, committed,
     unrezzed, group, inZone, quote, rigDrop, programDrop, runHint, description, pay, intent, selectedCount, button,
   } = display
@@ -37,7 +36,7 @@ export const CardTile = memo(function CardTile({ display, events, peekMouse, bad
     hosted: fromHost, language,
   })
   const actionHint = pay ? t('Use {0}₡', { 0: pay.amount }) + ' · ' + (pay.full ? t('Choose credit sources') : t('Spend one more'))
-    : staged ? t('Deselect') : blocked ? t('Deselect another card first') : picked ? t('Back to board')
+    : staged ? t('Deselect') : blocked ? t('Deselect another card first') : picked && !intent ? t('Back to board')
     : runHint ?? (intent && spoken(translate(intent.noteMessage)))
   const seen = stats.find(s => s.kind === 'seen')?.description
   const print = readingFace(f)
@@ -77,7 +76,7 @@ export const CardTile = memo(function CardTile({ display, events, peekMouse, bad
         data-suppressed={f.suppressed?.source}
         {...button}
         aria-label={copy ? label + ' · ' + copy : label}
-        aria-description={[hostCaption, choiceNote, limitNote, ...stats.map(s => s.description),
+        aria-description={[choiceNote, limitNote, ...stats.map(s => s.description),
           kept && t('Stays on redraw'), intent && t('Shift-click to inspect'), description].filter(Boolean).join('. ') || undefined}
         aria-pressed={picked || staged}
         data-paying={!!pay || undefined}
@@ -95,14 +94,9 @@ export const CardTile = memo(function CardTile({ display, events, peekMouse, bad
         {!inZone && !stack && !scoreRow && <span className="cardShade" aria-hidden="true" />}
         {fromPile && <span className="pileTitle">{name}</span>}
         {kept && <span className="cardChip keptCard" aria-hidden="true">{t('Stays')}</span>}
-        {copyNumber && hostCaption === undefined && <span className="rigCopy" data-identify={identify || undefined} aria-hidden="true">#{copyNumber}</span>}
+        {copyNumber && <span className="rigCopy" data-identify={identify || undefined} aria-hidden="true">#{copyNumber}</span>}
         {agenda && <AgendaValue face={f} />}
         {scoreRow && <strong className="scoreName">{name}</strong>}
-        {hostCaption !== undefined && <CopyBadge copy={copyNumber} />}
-        {hostCaption !== undefined && <span className="hostCaption">
-          <strong>{name}</strong>
-          <small data-host-state={f.hostedState}>{hostCaption}</small>
-        </span>}
         {pay && <span className="cardChip activation" aria-hidden="true">
           {richText(pay.amount + '₡')} {pay.full ? pay.amount > 0 && <Glyph name="check" /> : '+'}
         </span>}

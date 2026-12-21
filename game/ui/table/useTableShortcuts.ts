@@ -144,7 +144,7 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
       // Holding Enter while a move opens a dialog must not activate its
       // newly focused button. Navigation arrows may repeat.
       if (e.repeat && !e.key.startsWith('Arrow')) {
-        if (e.key === 'Enter' && table.contains(target)) e.preventDefault()
+        if (e.key === 'Enter' && (table.contains(target) || target.closest('.hostFan'))) e.preventDefault()
         return
       }
       if (document.querySelector('dialog[open]')) return

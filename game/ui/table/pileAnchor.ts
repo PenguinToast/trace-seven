@@ -6,6 +6,7 @@ import { settledCenter } from './glide.ts'
 import { midX, midY, visibleBox } from './motionElements.ts'
 import { smallCard } from './cardPose.ts'
 import { handOrigin, opponentAnchor } from './handOrigins.ts'
+import { inHostFan } from './fanOrigins.ts'
 
 type Source = { side: Side; uid?: string; zone?: string; from?: string }
 
@@ -101,6 +102,7 @@ export function departureBox(table: Element, viewer: Side, e: Source, positions:
     if (hand) return hand
   }
   const old = e.uid && positions.get(e.uid)
+  if (old && inHostFan(old)) return old
   if (old && midX(old) >= mat.left && midX(old) < mat.right && midY(old) >= mat.top && midY(old) < mat.bottom)
     return old
   const origin = pileAnchor(table, e.side, e.zone, e.from)

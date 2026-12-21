@@ -218,6 +218,7 @@ button.bare.timingHelp {
   box-shadow: inset 0 0 0 1px currentColor, 0 2px 6px #0007;
 }
 .cardChip .glyph, .siteVerb .glyph { font-size: .86em; }
+.hostFan .cardChip,
 .roots .cardChip,
 .rig .cardChip {
   left: 50%;
@@ -240,32 +241,33 @@ button.bare.timingHelp {
   padding-inline: clamp(1px, var(--exposed) * .07 - 2px, 5px);
   letter-spacing: -.01em;
 }
-html:not(:lang(en)) :is(.hand, .icebank, [data-root-host]) .cardChip.activation {
+html:not(:lang(en)) :is(.hand, .hostFan, .icebank, [data-root-host]) .cardChip.activation {
   overflow-wrap: anywhere;
   hyphens: auto;
 }
 .hand .cardChip.activation .glyph { font-size: .75em; margin-left: -.1em; }
 /* Solid labels take the action. An outlined label opens a choice. */
-:is(.hand, .rig) .cardChip.activation {
+:is(.hand, .rig, .hostFan) .cardChip.activation {
   letter-spacing: 0;
   overflow-wrap: anywhere;
 }
-:is(.hand, .rig) .activation:not([data-menu]) {
+:is(.hand, .rig, .hostFan) .activation:not([data-menu]) {
   color: #061822;
   clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
   box-shadow: none;
 }
-:is(.hand, .rig) .activation[data-menu] {
+:is(.hand, .rig, .hostFan) .activation[data-menu] {
   color: #f3fbff;
   background: #102331;
   border-radius: 2px;
   box-shadow: inset 0 0 0 1px #9fb6bf, 0 1px 5px #0009;
 }
-:is(.hand, .rig) .activation[data-menu] :is(.breakChipPrice, .glyph) { color: var(--c); }
+:is(.hand, .rig, .hostFan) .activation[data-menu] :is(.breakChipPrice, .glyph) { color: var(--c); }
 .cardChip[data-trash] {
   --c: var(--ember);
   text-wrap: balance;
 }
+.hostFan .cardChip.activation,
 .rig .cardChip.activation,
 .roots .cardChip.activation {
   top: 50%;

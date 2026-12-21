@@ -2,6 +2,7 @@ import { runIce } from '../../decisionLabels.ts'
 import { installHostUid } from '../../engine/installLocation.ts'
 import { english, msg, type Message } from '../../engine/messages.ts'
 import { cardLocations } from './choiceLabels.ts'
+import { hostedRows } from './hosted.ts'
 import { isTraceSpend } from './traceBids.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, Face, Player, Side, UnavailableAction, View } from '../../types.ts'
@@ -160,10 +161,18 @@ export function hostDrop(play?: Action, taught?: Action) {
   if (!taught && !play?.replaces?.length && (play?.iceHosts?.length || play?.rigHosts?.length)) return play
 }
 
-function cardTargets(v: View, targets: Map<string, Action>) {
+function cardTargets(v: View, targets: Map<string, Action>, idle: boolean) {
   const faces = new Map<string, Face>()
-  const add = (zone: Face[]) => {
-    for (const f of zone) faces.set(f.uid, f)
+  const hosted = new Map<string, Face>()
+  const add = (zone: Face[], destination = false) => {
+    for (const f of zone) {
+      if (!destination) faces.set(f.uid, f)
+      // The contents tab is independently operable, including on a
+      // run destination. Only installed copies have ordinary turn actions.
+      if (idle && f.hosted?.length) for (const { face } of hostedRows(f)) {
+        if (face.hostedState === 'installed') hosted.set(face.uid, face)
+      }
+    }
   }
   add(v[v.side].hand)
   add(v.rig)
@@ -171,9 +180,10 @@ function cardTargets(v: View, targets: Map<string, Action>) {
   // For ordinary server picks the whole tile selects a destination.
   const early = earlyChoicePass(v)
   for (const s of v.servers) {
-    if (targets.has(s.id) && !early) continue
-    add(s.root)
-    add(s.ice)
+    const destination = targets.has(s.id) && !early
+    if (destination && !idle) continue
+    add(s.root, destination)
+    add(s.ice, destination)
   }
   // Discard cards have their own controls even if Archives is a run target.
   // Never mark a concealed or unknown copy based on a title or list position.
@@ -185,7 +195,7 @@ function cardTargets(v: View, targets: Map<string, Action>) {
       discards.set(f.uid, side)
     }
   }
-  return { faces, discards }
+  return { faces, hosted, discards }
 }
 
 // Selecting or dragging a card changes the routes, but not the offers
@@ -217,7 +227,8 @@ export function board(v: View, actions: Action[], chosen?: Face, guided = false,
     if (pass && v.stops) routed.add(pass) // Available in Timing.
     for (const a of identityButtonActions(v[v.side], actions)) routed.add(a)
   }
-  const direct = v.phase !== 'access' && actions.length ? cardTargets(v, targets) : undefined
+  const idle = !chosen && !guided && v.phase === 'action' && !v.run && !v.prompt && !v.earlyChoice
+  const direct = v.phase !== 'access' && actions.length ? cardTargets(v, targets, idle) : undefined
   const piles = { corp: new Set<Face>(), runner: new Set<Face>() }
   const cards = new Map<Action, Face>()
   const { plays, warnedCards } = offers
@@ -228,7 +239,8 @@ export function board(v: View, actions: Action[], chosen?: Face, guided = false,
     // Inspecting the source still offers its ordinary activation. Picking
     // a destination on the board is an optional shortcut to that play.
     if (routed.has(a) && !a.runTargets) continue
-    const face = a.card && direct?.faces.get(a.card)
+    const face = a.card && (direct?.faces.get(a.card) ??
+      (!a.secondary && !a.trigger && !isCardPick(a) && !a.earlyAnswer ? direct?.hosted.get(a.card) : undefined))
     const onCard = face && (cardMoves.has(a.kind) || a.cardPick)
     const discard = onCard && direct?.discards.get(face.uid)
     if (discard) piles[discard].add(face)
@@ -242,7 +254,7 @@ export function board(v: View, actions: Action[], chosen?: Face, guided = false,
     } else if (a.secondary) {
       extra.push(a)
     } else {
-      // Includes cards in hidden piles, hosted cards and identity abilities.
+      // Includes hidden piles, prompted hosted choices and identity abilities.
       primary.push(a)
     }
   }
