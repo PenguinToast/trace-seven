@@ -35497,3 +35497,49 @@ The runtime files occupied 1,931,560,848 bytes and the other four
 Cumulative removal through E948 is about 281.7 GiB of local file data
 and 178.8 GiB of R2 data. Neither figure measures current free space.
 E948 changed local storage only.
+
+### E949. How much can the opening alone move a measured advantage?
+
+Run `opening_noise.py` from the operator game directory with the E946
+CPU environment. Recheck the E859 final and E900 initial summaries,
+their identical four checkpoints, scorer, Past, registered lists,
+both siblings' shared controls, and two distinct sets of development
+openings. No new games. A raw flip compares the same learner on the
+same registration across those sets. In the next two columns compare
+the two learners on a grid, first within each set of openings and
+then across sets in both directions. Each count has denominator 576,
+or 1,728 for all three transfer opponents.
+
+| Seat | Opponent | Raw flips | Sibling disagreements matched / crossed | Score SE | Gap to Hard SE | Sibling contrast SE matched / independent | Matched variance ratio |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Corp | Hard | 252 | 178 / 244 | 2.19 | 3.17 | 3.35 / 3.90 | .738 |
+| Corp | Medium | 214 | 192 / 206 | 1.85 | 2.96 | 3.47 / 3.59 | .935 |
+| Corp | Guarded | 127 | 91 / 127 | 1.57 | 2.22 | 2.34 / 2.77 | .717 |
+| Corp | Past | 180 | 130 / 182 | 1.87 | 2.82 | 2.78 / 3.29 | .711 |
+| Corp | Transfer | 521 | 413 / 515 | 1.13 | 1.59 | 1.70 / 2.00 | .722 |
+| Runner | Hard | 235 | 187 / 227 | 2.04 | 3.09 | 3.43 / 3.76 | .830 |
+| Runner | Medium | 227 | 207 / 225 | 1.92 | 3.27 | 3.55 / 3.70 | .921 |
+| Runner | Guarded | 202 | 148 / 192 | 1.93 | 2.58 | 3.09 / 3.49 | .782 |
+| Runner | Past | 182 | 146 / 178 | 1.80 | 2.72 | 3.01 / 3.31 | .824 |
+| Runner | Transfer | 611 | 501 / 595 | 1.15 | 1.69 | 1.88 / 2.10 | .797 |
+
+Standard errors are in points, conditional on these policies,
+registrations and scoring settings. For each registration let x and
+y be the changes in the two learners' wins when redrawing the deal,
+and h the change in wins by the single Hard control. Sum over the
+selected opponents before squaring. Under independent exchangeable
+redraws, half the squared change estimates the variance of a single
+draw. Use (x+y)/2 for the score, (x+y)/2−h for the gap, x−y for
+the matched contrast. For an independent contrast use half the sum
+of x² and y². Sum variances over registrations, take the square root,
+and scale by 100 / (288 × opponent count).
+
+Matching saved an estimated 26% and 17% of the variance of a sibling
+contrast on Hard. Comparing the average score with the shared Hard
+control was noisier than reporting the average score alone. Those are
+different questions. Keep the controls to measure the gap and compare
+learners directly on the same openings for model selection. A one or
+two point difference on Hard deserves a replication. Two redraws
+provide a rough scale only. Cross-opening dependence from batching or
+sampling and variation across training seeds or families are not
+measured. These are development results, and confirmation remains sealed.
