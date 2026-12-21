@@ -34169,3 +34169,56 @@ update 49 had a disagreement with the independent referee. B lane 1
 update 90 used a simulator retry. Include both in timing. As in E898
 the complete coordinator clocks take precedence over these interim
 estimates. Keep the 100,000-game target per device.
+
+### E912. Keep prevented success separate from an attempt to end the run
+
+The second E911 fallback was a Rust retry, not a disagreement over
+a completed game. On Relay B lane 1 update 90, deal 140, Transport
+Monopoly prevented success, then HQ access proceeded normally.
+E905 failed at step 543 of the provisional game and 547 of the
+replacement. Both reached the old Shred guard after the final access.
+
+The guard inferred a Corp stop from missing success and the absence
+of a recorded withdrawal. Delete the guard and its five write-only
+withdrawal assignments. Only an actual attempt can open a
+`wouldEndRun` window. End-of-breach and paid ability completion still
+finish through the common run-end procedure. A regression test
+reproduced the unsupported branch before the change. Also check that
+a real ice stop prompts for payment even after success is suppressed.
+
+### E913. Resume the success window after an end-run interrupt
+
+Reviewing those call sites identified the converse case. Hyoubu
+Precog Manifold's unequal bids previously set a stop flag immediately
+and skipped Shred. A second regression test reproduced the skipped
+decision. Send this effect through the same `Stop::attempt` as ice
+and paid abilities. On prevention, resume the suspended success
+window. On payment, commit the stop before resuming the remaining
+listeners. This preserves the successful run while skipping the breach.
+A tied bid never requests a stop.
+
+Both independent TS audit paths agreed on five legal prefixes from
+seed `e912-manifold-302/0` with the E859 manual compact profile.
+After unequal bids check both paying the one-card cost and declining,
+then check tied bids and both Lucky Charm orderings. If Lucky Charm
+prevents first, Shred cannot charge. If Shred is paid first, Lucky
+Charm can still prevent the stop. These are 219 steps across five
+truncated prefixes. The original retry adds 546 steps and the final
+accepted game adds 1,403, including 816 forced passes. The Windows
+actor matched every state, ordered choice menu and tensor. Only the
+accepted game counts as a complete game. The ordinary Rust suite
+passed 1,238 tests and the instrumented library passed 1,212.
+
+Build the Linux candidate with `linux_actor.compile_actor` on the
+same toolchain as E905. All 134 normalized inputs hashed to
+`22d582d4b235ae775aa45c2ca3abfd7d5669614bc1cb964495c477eddaddca35`.
+The 4,247,376-byte binary in `.neural/actor-e913/trace7-sim` hashed to
+`78d7b410ed3b32ea59bd9e1cf2363db28ed7731e5db30de414973994fae2a045`.
+It matched the same seven targeted traces. With the E859 verified
+windows, run `actor_promotion.verify_one` on all four learners at
+update 90 plus B lane 0 at update 49. All 2,160 accepted games
+matched including both recoveries, with 1,819,432 steps, 980,728
+choices, 838,704 forced passes, 1,203 Corp wins and 957 Runner wins.
+This total includes the accepted game from the detailed check.
+Preserve the existing E859 and E900 comparisons. Treat this as a
+qualified candidate for future studies, with no speed claim.

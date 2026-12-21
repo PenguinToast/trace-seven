@@ -853,8 +853,7 @@ fn manifold_result(
     paid: crate::encounter::psi::Committed,
 ) -> Result<(), &'static str> {
     paid.then(g, Phase::Effect, crate::reactions::resume, |g| {
-        g.run.as_mut().ok_or("Missing Manifold run")?.stop_requested = true;
-        crate::reactions::resume(g)
+        crate::rig::Stop::Success.attempt(g)
     })
 }
 
@@ -2173,6 +2172,38 @@ mod tests {
         assert_eq!(no_target.bad_pub, 1);
         assert!(no_target.run.is_none());
         assert_eq!(no_target.servers.removed, [event]);
+    }
+
+    #[test]
+    fn a_stop_during_success_waits_for_shred_before_resuming_the_breach() {
+        let mut g = test_game(Side::Runner, &["shred"], 2, 10);
+        g.credits[0] = 5;
+        g.delayed.lockdown = id("hyoubu_precog_manifold").ok();
+        g.delayed.manifold = Some("hq");
+        play_first(&mut g);
+        pick(&mut g, |a| a.mode == Some("hq"));
+        to_breach(&mut g);
+        pick(&mut g, |a| a.contribution == Some(2));
+        let mut tied = g.clone();
+        pick(&mut tied, |a| a.contribution == Some(2));
+        assert_eq!(tied.phase, Phase::Access);
+        assert!(!tied.run.as_ref().unwrap().shred_used);
+
+        pick(&mut g, |a| a.contribution == Some(1));
+        assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Corp));
+        let r = g.run.as_ref().unwrap();
+        assert!(r.successful && r.shred_used && !r.breached_target && !r.stop_requested);
+        assert_eq!(crate::run::run_phase(&g, r), "success");
+        let mut prevented = g.clone();
+        pick(&mut prevented, |a| a.answer == Some(false));
+        assert_eq!(prevented.phase, Phase::Access);
+        assert!(prevented.run.as_ref().unwrap().breached_target);
+        pick(&mut prevented, |a| a.access == Some("leave"));
+        assert!(prevented.run.is_none() && prevented.success);
+
+        pick(&mut g, |a| a.answer == Some(true));
+        assert!(g.run.is_none() && g.success);
+        assert_eq!(g.phase, Phase::Response);
     }
 
     #[test]

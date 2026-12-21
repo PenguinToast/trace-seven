@@ -2348,7 +2348,6 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
         current_mut(g).pending = Pending::None;
     }
     if a.answer == Some(true) {
-        g.run.as_mut().unwrap().withdrawal = true;
         crate::run::finish(g);
         return Ok(());
     }
@@ -6303,11 +6302,15 @@ mod tests {
     fn shred_only_taxes_the_first_corp_stop_and_leaves_the_choice_to_corp() {
         let mut g = encounter("pharos", &[]);
         g.resolving = Some(id("shred").unwrap());
-        fire(&mut g);
-        assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Corp));
-        assert_eq!(menu(&g)[1].answer, Some(false));
-        g.apply(menu(&g)[1]).unwrap();
-        assert!(g.run.is_none());
+        for prevent_success in [false, true] {
+            let mut branch = g.clone();
+            branch.run.as_mut().unwrap().no_success = prevent_success;
+            fire(&mut branch);
+            assert_eq!((branch.phase, branch.side), (Phase::RigChoice, Side::Corp));
+            assert_eq!(menu(&branch)[1].answer, Some(false));
+            branch.apply(menu(&branch)[1]).unwrap();
+            assert!(branch.run.is_none());
+        }
     }
 
     #[test]

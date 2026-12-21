@@ -129,11 +129,11 @@ impl Choice {
                 Ok(Next::Choose(Self::Jack))
             }
             Self::Jack => {
-                if let Some(replacement) = &mut g.run.as_mut().unwrap().replacement_ice {
+                let run = g.run.as_mut().ok_or("Missing Yagi-Uda run")?;
+                if let Some(replacement) = &mut run.replacement_ice {
                     replacement.pending_jack = false;
                 }
                 if a.answer == Some(true) {
-                    g.run.as_mut().ok_or("Missing Yagi-Uda run")?.withdrawal = true;
                     crate::run::finish(g);
                 } else {
                     g.side = Side::Corp;

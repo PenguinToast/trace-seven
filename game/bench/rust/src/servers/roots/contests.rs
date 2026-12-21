@@ -107,7 +107,6 @@ impl State {
                 p.restore(g);
                 g.side = Side::Runner;
                 if a.answer == Some(true) {
-                    g.run.as_mut().unwrap().withdrawal = true;
                     crate::run::finish(g);
                 } else {
                     return crate::reactions::resume(g);

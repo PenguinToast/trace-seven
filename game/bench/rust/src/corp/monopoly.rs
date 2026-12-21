@@ -105,6 +105,31 @@ mod tests {
     }
 
     #[test]
+    fn a_prevented_success_still_finishes_the_breach_without_a_corp_stop() {
+        let mut g = test_game(Side::Runner, &["shred"], 4, 10);
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        grant(&mut g);
+        play(&mut g, |a| a.kind == "play");
+        play(&mut g, |a| a.mode == Some("hq"));
+        pass(&mut g);
+        play(&mut g, |a| a.corp_score == Some(0));
+        for _ in 0..8 {
+            if g.phase == Phase::Access {
+                break;
+            }
+            pass(&mut g);
+        }
+        assert_eq!(g.phase, Phase::Access);
+        let run = g.run.as_ref().unwrap();
+        assert!(run.no_success && !run.successful && !run.shred_used);
+        play(&mut g, |a| a.access == Some("leave"));
+        assert!(g.run.is_none());
+        assert!(!g.success && !g.rig.hq_success());
+        assert_eq!(g.deal.corp.hand.len(), 1);
+        assert_eq!(g.discard[1].last().copied(), id("shred").ok());
+    }
+
+    #[test]
     fn monopoly_preserves_docklands_first_breach_and_a_later_hq_success() {
         let mut g = test_game(Side::Runner, &["docklands_pass"], 4, 10);
         g.deal.corp.hand = vec![id("hedge_fund").unwrap(); 3];

@@ -106,7 +106,6 @@ pub struct Run {
     // window, even if the run ends before reaching the server.
     pub(crate) no_success: bool,
     pub(crate) ended: bool,
-    pub(crate) withdrawal: bool,
     pub(crate) shred_used: bool,
     pub(crate) interrupt: Option<&'static str>,
     // Printed types accessed from Archives, even if the physical copy
@@ -807,6 +806,9 @@ pub(crate) fn finish_if_vanished(g: &mut Game) -> bool {
     true
 }
 
+/// Complete a run after the effect that ended it has resolved. Corp attempts
+/// go through Stop::attempt and its wouldEndRun window before reaching here.
+/// A breach can finish normally even when success was prevented.
 pub(crate) fn finish(g: &mut Game) {
     if g.run.as_ref().is_some_and(|r| r.standalone) {
         // A click ability can start a breach outside a run. The access
@@ -831,16 +833,6 @@ pub(crate) fn finish(g: &mut Game) {
         return;
     }
     g.reactions.end_run();
-    if let Some(r) = &mut g.run {
-        match g.resolving.map(|id| card(id).id.as_str()) {
-            Some("shred") if !r.successful && !r.withdrawal && !r.shred_used => {
-                // A Corp stop must resolve the reveal/trash decision first.
-                r.interrupt = Some("Unsupported Shred end-run payment");
-                return;
-            }
-            _ => {}
-        }
-    }
     if let Err(reason) = crate::encounter::complete_fire(g) {
         g.run.as_mut().unwrap().interrupt = Some(reason);
         return;
@@ -2016,10 +2008,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
             choose(g, index)?;
         }
         (Phase::Access, "choice") => return access(g, a),
-        (Phase::Jack, "jack-out") => {
-            g.run.as_mut().unwrap().withdrawal = true;
-            finish(g)
-        }
+        (Phase::Jack, "jack-out") => finish(g),
         (Phase::Jack, "continue") => crate::approach::inward(g)?,
         (Phase::Initiation | Phase::Movement | Phase::ApproachServer, "continue") => {
             g.side = g.side.other();

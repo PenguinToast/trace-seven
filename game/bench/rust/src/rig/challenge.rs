@@ -35,6 +35,9 @@ pub(crate) enum Stop {
     Displaced,
     Window(WindowTiming),
     Toll,
+    // An ability in the success window can stop the breach. Other matched
+    // listeners still resolve, whether the attempt is prevented or paid.
+    Success,
 }
 impl Stop {
     /// Run resolution starts on the Runner side. A prevention instead
@@ -56,6 +59,7 @@ impl Stop {
         match self {
             Self::Fire | Self::Borrowed | Self::Displaced => "encounter-ice",
             Self::Toll => "approach-server",
+            Self::Success => "success",
             Self::Window(timing) => timing.run_phase(),
         }
     }
@@ -65,6 +69,7 @@ impl Stop {
         match self {
             Self::Fire | Self::Borrowed => crate::encounter::prevented(g),
             Self::Displaced => crate::encounter::after_removal(g),
+            Self::Success => crate::reactions::resume(g),
             Self::Window(timing) => {
                 timing.restore_priority(g);
                 Ok(())
@@ -75,6 +80,18 @@ impl Stop {
                 crate::reactions::resume(g)
             }
         }
+    }
+
+    fn commit(self, g: &mut Game) -> Result<(), &'static str> {
+        if matches!(self, Self::Success) {
+            g.run
+                .as_mut()
+                .ok_or("Missing successful run")?
+                .stop_requested = true;
+            return crate::reactions::resume(g);
+        }
+        crate::run::finish(g);
+        Ok(())
     }
 
     pub(crate) fn attempt(self, g: &mut Game) -> Result<(), &'static str> {
@@ -102,8 +119,7 @@ impl Stop {
             window.push(Source::event(g)?, "wouldEndRun", shred);
         }
         if window.is_empty() {
-            crate::run::finish(g);
-            return Ok(());
+            return self.commit(g);
         }
         if g.rig.pending_stop.is_some() {
             return Err("Unsupported nested run interruption");
@@ -145,10 +161,9 @@ fn prevent_stop(g: &mut Game) -> Result<(), &'static str> {
 }
 
 fn finish_stop(g: &mut Game) -> Result<(), &'static str> {
-    g.rig.pending_stop.take().ok_or("Missing Corp stop")?;
+    let stop = g.rig.pending_stop.take().ok_or("Missing Corp stop")?;
     g.side = Side::Runner;
-    crate::run::finish(g);
-    Ok(())
+    stop.commit(g)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -260,7 +275,6 @@ pub(super) fn pay(g: &mut Game, slot: usize, a: Action) -> Result<(), &'static s
         g.tags -= 1;
         return untag::resolve(g, untag::Resume::Hardware(g.phase));
     } else {
-        g.run.as_mut().unwrap().withdrawal = true;
         // The paid ability completes before the run-end window opens.
         credits::hardware_used(g)?;
         crate::run::finish(g);
