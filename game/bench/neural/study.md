@@ -36645,3 +36645,81 @@ about 95% less than the previous delta. SHA-256
 No live bandwidth or wall-time benefit is assumed from this local
 rehearsal. 162 focused CPU tests passed, including both fork sizes,
 rejected missing or swapped endpoints, and the fallback path.
+
+### E981. Check the predeclared Stride allocation rule at the endpoint
+
+The CPU scorer verified both seats at update 240. Recompute
+stride_trajectory.py --endpoint and pooled_growth.py --stride
+--through 240 --trend against
+`d28ceb9ed68bcc42550eabc9c903c1433fb8519f80393fc781ce01b78eed0f0c`.
+Each learner added 103,680 accepted games, using 1.308 GPU-hours on
+average. Reuse development openings within course and group both
+learners in each grid on the same opening. The two grids each have
+144 openings. The controls below count each distinct game once.
+Transfer pools Medium, Guarded and Past. Intervals are paired and
+conditional on these learners and development grids.
+
+| Seat | Opponent | Wins at 0 / 120 / 240 | Games per age | Hard control | Growth, points [95%] | Final minus Hard control, points [95%] |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 282 / 304 / 306 | 576 | 172/288 | +4.17 [−.41, +8.75] | −6.60 [−12.71, −.48] |
+| Corp | Medium | 407 / 401 / 414 | 576 | 228/288 | +1.22 [−3.19, +5.62] | −7.29 [−12.86, −1.72] |
+| Corp | Guarded | 498 / 503 / 506 | 576 | 256/288 | +1.39 [−1.99, +4.76] | −1.04 [−5.19, +3.10] |
+| Corp | Past | 450 / 430 / 462 | 576 | 227/288 | +2.08 [−2.12, +6.29] | +1.39 [−3.65, +6.43] |
+| Corp | Transfer | 1,355 / 1,334 / 1,382 | 1,728 | 711/864 | +1.56 [−.81, +3.93] | −2.31 [−5.35, +.72] |
+| Runner | Hard | 209 / 215 / 218 | 576 | 116/288 | +1.56 [−3.52, +6.65] | −2.43 [−8.96, +4.10] |
+| Runner | Medium | 319 / 323 / 314 | 576 | 195/288 | −.87 [−5.62, +3.88] | −13.19 [−19.85, −6.54] |
+| Runner | Guarded | 359 / 376 / 393 | 576 | 207/288 | +5.90 [+1.62, +10.18] | −3.65 [−9.19, +1.90] |
+| Runner | Past | 429 / 442 / 435 | 576 | 227/288 | +1.04 [−3.17, +5.25] | −3.30 [−8.83, +2.23] |
+| Runner | Transfer | 1,107 / 1,141 / 1,142 | 1,728 | 629/864 | +2.03 [−.59, +4.64] | −6.71 [−10.42, −3.01] |
+
+On Hard, seven of 12 Corp families gained wins and four lost them.
+Runner had four better, four tied and four worse. On transfer, seven
+Corp and eight Runner families improved. Pooled Runner transfer added
+35 wins, of which 34 came against Guarded. Corp and Runner gained
+1.19 and 1.55 transfer points per mean GPU-hour in this course.
+The Hard rates are 53.13% and 37.85%, below 70% for both seats.
+
+**Decision.** Prioritize matched learning experiments. The E970 rule
+failed on three of four effects. Base and fast Corp transfer changed
++2.43 and +.69 points. Runner changed −1.39 and +5.44. The fast
+Runner gain [1.87, 9.01] was positive in both grids (+3.47, +7.41)
+and at least +4.67 after any single family omission. Its late gain
+was only +.58 [−2.92, +4.08]. Its two-course within-grid sum was
++7.18 [1.46, 12.90]. Fast minus base transfer growth was +6.83
+[1.68, 11.97] for Runner and −1.74 [−6.45, 2.97] for Corp.
+These are exploratory contrasts across different starting weights.
+
+For a causal rate test, fork each of the two base parents from E900
+at the same optimizer age, comparing 3 and 6 × 10⁻⁶ on identical
+training chances, shuffles and deals. Hold the forecast loss off.
+Compare within-parent gains on fresh paired development grids at
+matched games and per GPU-hour. Require transfer beyond one opponent
+and check both seats before changing a default. Use Hard only as an
+independent report. Keep confirmation sealed. The E978 throughput
+design alone cannot resolve this question.
+
+### E982. Verify the matched forecast openings and first recovery points
+
+On the two deployed devices use forecast_progress.py after both
+initial markers are available on each. The first publication of A
+contained only one marker. Leave it unscored until the second
+publication. The first matched readings were A generation 2 and
+B generation 1. Recheck the opening after B generation 2.
+
+| Pair | Shared lane | Games per arm | Voluntary decisions per arm | Forecast head steps | Recoveries |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 432 | 175,578 | 400 | 0 |
+| B | 0 | 432 | 175,425 | 398 | 0 |
+
+Within each pair the scheduled deals, full audited outcomes,
+behavior, future menus, epoch shuffles and optimizer counts
+matched before the treatment could affect a new rollout.
+The two A and B behavior digests were respectively
+`7c4bd50f20e4f966e5804b020296beeb958eb5b392d25fc74af216c155cc876a`
+and `f1ce2ff39e9d6a5c283dffe629c2d3aecb480ef563fa7b255aa83245d627f266`.
+
+Both generation 2 local SHA-256 values, publication records, R2
+markers, object lengths and ETags agreed. A at 19 updates and B
+at 22 cover 17,712 of 69,120 planned games. These are recoverable
+partial results. Keep the terminal strength comparison pending and
+confirmation sealed.
