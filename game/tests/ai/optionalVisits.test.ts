@@ -4,26 +4,33 @@ import { choose, type Memory } from '../../ai.ts'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
 import { hardPilot } from './pilot.ts'
 
-test('Cell Portal drains the Corp, but either seat can end a self-funding cycle', () => {
-  for (const route of ['portal', 'income', 'locked']) {
+test('Keep draining the Corp or fund a break, but end a self-funding loop even if the Runner earns money', () => {
+  for (const income of [false, true]) for (const route of ['drain', 'reset', 'locked', 'breaker']) {
+    if (route === 'breaker' && !income) continue
     const g = fixture()
     put(g, 'cell_portal', 'rd')
-    if (route !== 'portal') rez(g, 'errand_boy', 'rd')
+    if (route !== 'drain') rez(g, 'errand_boy', 'rd')
     if (route === 'locked') rez(g, 'whirlpool', 'rd')
     rez(g, 'akitaro_watanabe', 'rd')
+    if (income) put(g, 'compromised_employee')
+    if (route === 'breaker') put(g, 'gordian_blade')
     for (let i = 0; i < 4; i++) add(g, 'diesel')
-    g.corp.credits = 9
+    g.corp.credits = 15
+    g.runner.credits = 3
     const pilots = { runner: hardPilot(g, 'runner'), corp: hardPilot(g, 'corp') }
     let rezzes = 0
     play(g.makeRun('rd'), d => {
       const i = pilots[d.side](d)
-      if (d.options[i].kind === 'rez') assert.ok(++rezzes <= 3)
+      if (d.options[i].kind === 'rez') assert.ok(++rezzes <= 5)
       return i
     })
-    // Without income the Runner passes after bankrupting the Corp.
-    // If locked in by Whirlpool, the Corp eventually lets them pass.
-    assert.equal(rezzes, route === 'portal' ? 3 : 2)
-    assert.equal(!!g.project('runner').successfulRun, route !== 'income')
+    // Errand Boy repays the whole rez. The third trip funds the 6₡
+    // break. Without a breaker the Runner leaves, or if locked in
+    // by Whirlpool, the Corp eventually lets them pass.
+    assert.equal(rezzes, route === 'drain' ? 5 : income ? 3 : 2)
+    assert.equal(!!g.project('runner').successfulRun, route !== 'reset')
+    if (route === 'drain') assert.equal(g.corp.credits, 0)
+    if (route === 'breaker') assert.equal(g.runner.credits, 0)
   }
 })
 

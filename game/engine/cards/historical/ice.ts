@@ -277,6 +277,7 @@ export const ice: Record<string, Definition> = {
   viktor_1_0: { ...bioroid, subs: [core(), end] },
   rototurret: { subs: [trashProgram, end] },
   cell_portal: {
+    ai: { restartAndDerez: true },
     subs: [arrow(function* (g, p) {
       if (!duringRun(g)) {
         if (p.rezzed) yield* derez(g, p)

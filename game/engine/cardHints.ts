@@ -594,6 +594,8 @@ export type CardHints = {
   /** Optional trash of an installed Runner card of this subtype. */
   rezTrash?: string
   encounterCredits?: number
+  /** A subroutine moves the Runner to the outermost ice and derezzes this ice. */
+  restartAndDerez?: true
   /** Active ice only. Passing does not imply encountering or fully breaking. */
   passIce?: { credits?: number; net?: number; tagAtGrip?: number; noAccessActionWithoutClick?: true;
     flipIfFullyBroken?: string; swap?: true }

@@ -1823,5 +1823,12 @@
       "When a Corp effect requires a server, the install menu no longer offers a host card as a server or stalls on that choice.",
       "In Reboot, you can resume and replay new matches after a Runner event flips to its other side."
     ]
+  },
+  {
+    "id": "skirmish-endless-runs",
+    "title": "Endless runs",
+    "changes": [
+      "In Skirmish, the bots can now break out of a loop when the same ice keeps sending the Runner back to the start of a run, even if the Runner earns credits each time."
+    ]
   }
 ]

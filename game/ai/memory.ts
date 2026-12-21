@@ -46,7 +46,7 @@ export interface Memory {
   attempt?: RunAttempt
   stoppedRuns?: RunBudget[]
   optionalVisits?: number[]
-  portal?: { visit: number; bank: number; repeats: number }
+  portal?: { visit: number; bank: number; runnerBank?: number; repeats: number }
   sakaiAccess?: string
   success?: boolean
   checked?: string[]

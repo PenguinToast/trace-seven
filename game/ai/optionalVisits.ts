@@ -1,4 +1,5 @@
 import type { Action, Player, View } from '../types.ts'
+import { cardHints } from '../registry.ts'
 import type { Context } from './context.ts'
 import type { Memory } from './memory.ts'
 import { fingerprint, type Pick } from './shared.ts'
@@ -25,8 +26,8 @@ function exit(v: View, a: Action) {
     return v.actions.find(t => t.kind === 'choice' && (t.mode === 'decline' || t.mode === 'done'))
 }
 
-function balances(p: Player) {
-  return [p.credits, p.clicks, p.tags, p.badPub, p.deck, p.points, p.handSize, p.memory,
+function balances(p: Player, credits = p.credits) {
+  return [credits, p.clicks, p.tags, p.badPub, p.deck, p.points, p.handSize, p.memory,
     p.identity, p.hand, p.discard, p.scored, p.other]
 }
 
@@ -37,22 +38,23 @@ export function avoidOptionalLoop(x: Context, selected: Pick, m: Memory): Pick {
   const { v } = x, a = selected.action
   if (!x.skirmish || m.puzzle || v.puzzleCount !== undefined) return selected
   if (m.portal && !v.run) delete m.portal
-  // Outer ice can repay Cell Portal's entire rez cost on every trip.
-  // Continue while the Corp's bank falls or the Runner spends resources.
-  // Give the Runner the first exit, then leave the ice down if an effect
-  // such as Whirlpool prevents jacking out.
-  if (v.run && (a.pickPurpose === 'jackOut' && v.focus?.id === 'cell_portal' ||
-      a.kind === 'rez' && x.face(a.card)?.id === 'cell_portal')) {
-    const bank = v.corp.credits
-    const visit = fingerprint([v.turn, v.run.server, v.corp.deck, balances(v.runner), v.rig])
+  // A reset can pay for its own rez and even earn credits for the
+  // Runner. Allow an extra trip to spend that income before leaving.
+  // If jacking out is prohibited, the Corp can leave the ice down.
+  const ice = a.pickPurpose === 'jackOut' ? v.focus : a.kind === 'rez' ? x.face(a.card) : undefined
+  if (v.run && ice?.id && cardHints[ice.id]?.restartAndDerez) {
+    const bank = v.corp.credits, runnerBank = v.runner.credits
+    const visit = fingerprint([v.turn, v.run.server, v.corp.deck, balances(v.runner, 0), v.rig])
     const prev = m.portal
-    const repeats = prev?.visit === visit && bank >= prev.bank ? prev.repeats + 1 : 0
-    m.portal = { visit, bank, repeats }
-    if (v.side === 'runner' && repeats && !a.answer) {
+    const repeats = prev?.visit === visit && prev.runnerBank !== undefined &&
+      bank >= prev.bank && runnerBank >= prev.runnerBank ? prev.repeats + 1 : 0
+    const limit = runnerBank > (prev?.runnerBank ?? runnerBank) ? 2 : 1
+    m.portal = { visit, bank, runnerBank, repeats }
+    if (v.side === 'runner' && repeats >= limit && !a.answer) {
       const action = v.actions.find(t => t.pickPurpose === 'jackOut' && t.answer)
       if (action) return { action, score: 0, reason: 'Jack out' }
     }
-    if (v.side === 'corp' && repeats >= 2) {
+    if (v.side === 'corp' && repeats > limit) {
       const action = v.actions.find(t => t.kind === 'continue' || t.kind === 'pass')
       if (action) return { action, score: 0, reason: 'Decline this optional effect.' }
     }
