@@ -24,7 +24,7 @@ from verified_referee import digest, read, require
 ROOT = ref.GAME/'.neural/qualification-e893'
 
 
-def accepted(attempt, index):
+def accepted(attempt, index, *, with_policies=False):
     # Keep the operator's imports out of the interpreter loading the actual
     # staged StreamAudit, especially collect and native_audit.
     import actor_promotion
@@ -48,6 +48,13 @@ def accepted(attempt, index):
                 name, stem, marker, files, scheduled, gates=reader.worker.CROSSOVER)
             proof = dict(job=name, update=stem, marker=marker, verdict=digest(encode(checked)),
                          schedule=digest(data), counts=counts)
+            if with_policies:
+                require(index == reader.MID, 'Expected the first rollout after the midpoint save')
+                previous = f'{lane}/{index-1:04d}'
+                ready = files[previous+'.ready.json']
+                require(digest(ready) == window['markers'][previous], 'Changed pre-rollout checkpoint')
+                proof.update(origin=course.parents[name][lane]['checkpoint'],
+                             behavior=json.loads(ready)['files']['.pt'])
             result.append((proof, data, choices, checked))
         del files, work
         print('Authenticated', name, archive, flush=True)

@@ -34286,3 +34286,128 @@ removal receipts and the four hash-pinned E849 CPU weights needed for
 future restart checks. All four matched before and after both passes.
 No R2 or worker objects changed during this cleanup. The live recovery
 chain, original staging bases, reserved rivals and controls remain.
+
+### E916. Does recent policy movement still point toward better play?
+
+E872 measured movement on fixed histories. Here we measure its
+alignment with subsequent self-play outcomes and with the next local
+actor signal. Each of the four E859 learners has a different parent.
+Use its update 119 save, after 120 completed updates, on the next
+rollout at index 120. Those outcomes have not entered either policy.
+The experimental unit for comparing rates is still a learner, with
+only two per rate. These results do not establish a rate effect.
+
+Run `drift_capture.py E859_ATTEMPT .neural/drift-e916.npz` from the
+operator game directory with the training Python, CUDA hidden and
+`-IB`. Then run `drift_report.py .neural/drift-e916.npz SHA256`
+using the printed hash. Verify the signed course, previous ready
+markers, original TS verdicts, all four choice streams and Rust
+readback before using their decisions. Check that all 430 ordinary
+pairings line up across learners. Select indices 2, 7, …, 427,
+excluding both lessons. Rebuild both policies' separate seat memories
+including singletons. Each model sees only the acting player's observation,
+both registered lists and its own seat history. Outcomes and selected
+indices are excluded from the input.
+
+At unit training temperature, subtract the parent's logits from the
+midpoint's. Center this direction on each menu with the midpoint
+probabilities. This is the log probability derivative at the midpoint
+for a small continuation of that logit change. Compare its value on
+the sampled move against two targets, ordinary .8 actor advantage
+and final signed outcome less the midpoint value before the choice.
+The latter is noisy but avoids intermediate bootstraps. A positive
+slope favors continuing along the direction on this sample. Neither
+slope measures a finite update's win rate or its effect on a new rival.
+CPU FP32 reconstruction approximates the original BF16 behavior.
+
+To distinguish changes in confidence from other preferences, also
+center the midpoint logits. Fit a single multiple of these per seat
+and learner by least squares across all menus, weighting actions by
+midpoint probability. This is the uniform temperature component.
+Subtract it before rescoring the residual direction. Check the
+entropy bonus derivative separately using minus .003 times the
+expected product of the centered logits and direction. Each slope
+is a sum per 1,000 voluntary decisions, averaged equally over learners.
+Resample all 86 registrations together across policies and seats
+4,000 times with seed 916. Refit the scale in every draw. The ranges
+describe registration sensitivity conditional on these policies.
+
+### E917. Count incoming links during ordinary Rust staging
+
+E859 combines two differences. The completed-game path overlaps
+work with play and counts inbound links natively. The ordinary
+path makes another NumPy pass over original rows after packing.
+To isolate that pass, count both channel maxima during the existing
+Rust visit before combining identical rows. Count each sender,
+including duplicates, and map a zero destination back to its sender.
+Leave padding out. Return the two counts from the live owner before
+freeing the tables. Invalid chunks must publish neither.
+
+From the operator game directory, run the training Python with
+`-IB`, CUDA hidden, one BLAS thread, `TRACE7_POLICY_THREADS=1` and
+`RAYON_NUM_THREADS=1`. Run `test_peak_fusion.py`, then
+`peak_fusion.py E849_ATTEMPT a b` using the linked scripts. This
+builds disposable Rust 2024 libraries with optimizations and a
+single codegen unit. The experimental library internalizes the raw
+encoder entry point. It cannot replace the installed library as is.
+
+Use E854's verified choices and synthetic policy outputs with seed 8.
+Match the installed DLL's results to both freshly compiled arms and
+E854's independent layout, rollout, credit and count evidence. After
+warmup alternate in order ABBABAAB on the first tape and BAABABBA on
+the second. A uses the ordinary builder and NumPy count. B fuses the
+count. The clocks include descriptor ordering, table construction,
+CPU tensor copies and maxima. They exclude replay, credit computation,
+final hashes, learning and device transfers.
+
+| Update | Rows | Choices | Channel maxima | A build + count s | B s | A → B CPU s |
+| --- | ---: | ---: | --- | ---: | ---: | ---: |
+| A0 4 | 198,221 | 174,144 | 26, 27 | 3.940 + 2.003 | 3.665 | 3.504 → 2.309 |
+| B1 5 | 192,792 | 170,205 | 42, 46 | 3.433 + 1.952 | 3.356 | 3.375 → 2.285 |
+
+All 864 games matched. Mean staging wall time fell from 5.664 to
+3.510 seconds per 432 games on the busy Windows host. Process CPU
+fell 33.2%. These are isolated CPU results. E856 already counts
+natively while games finish. Compare directly to that path before
+deciding whether another training crossover is justified.
+
+### E918. Extend actor credit beyond eight voluntary decisions
+
+Instead of changing the whole return horizon, keep the weight of
+each temporal difference through lag eight at .8 to the power of
+the lag. Multiply by .95 per subsequent decision. The last nine
+choices remain unchanged. Skip singletons and opposing actions.
+The candidate can use the existing critic and actor traces at t+8.
+Keep both targets separate from the baseline recursion.
+
+Run `tail_switch.py .neural/update-e510` from the operator game directory
+with the training Python, `-IB` and one BLAS thread. Check the four
+E510 and E516 tables and use the direction from a sibling trained
+on other games. E662's ordinary raw and clipped gains reproduce
+at .175742 and .146152 for Corp, .128724 and .101418 for Runner,
+per 1,000 choices. The sample covers 3,440 games, 343,538 Corp
+choices and 843,031 Runner choices. BF16 reconstruction is approximate.
+
+Compare the clipped gain estimate with the expected unclipped
+terminal gain in that direction. Use E548's cross-game estimator
+for squared bias plus variance of a 430-game mean. A direct squared
+error against the same sampled outcomes would reward copying
+terminal noise. Average risk over the four lanes per cohort.
+Resample whole registrations together 4,000 times with seed 918.
+
+| Cohort and seat | Change in risk | Central 95% resampling range | Lanes lower |
+| --- | ---: | ---: | ---: |
+| E510 Corp | −.000136 | [−.007904, +.001996] | 1/4 |
+| E510 Runner | +.000004 | [−.001703, +.000702] | 2/4 |
+| E516 Corp | −.000674 | [−.009679, +.002036] | 2/4 |
+| E516 Runner | −.001052 | [−.003567, +.000287] | 2/4 |
+
+Units are squared gain per 1,000 choices. These ranges describe
+sensitivity of the projected estimates and give no win-rate bounds.
+One lane at −.004704 explains the E516 Runner decrease. Of 8,786
+moves outside the ratio band, clipping reduced 4,647 favorable
+contributions under ordinary credit and 4,598 with the longer tail.
+It retained 97.63–99.06% of the absolute projected changes.
+Runner clipped gain fell from .09672 to .09368 on E510 and from
+.10614 to .10119 on E516. Keep ordinary credit. The tail change
+did not earn a GPU trial.
