@@ -30,7 +30,10 @@ SIGNED = '81482a6ff87218f8048ddadaef415416c17fcad26b8879fb795ce7de73676cb5'
 LIVE_BYTES = 7_000_000_000
 UPLOAD_BYTES = 4_000_000_000
 MINIMUM = LIVE_BYTES + UPLOAD_BYTES
+AGE = 'cloud-age-e1115'
 SWEEP = 'cloud-sweep-e1100'
+SWEEP_ATTEMPT = 'attempt-c804e8dbce1f407291d42e6d15e97081'
+SWEEP_SELECTION = '658167b2fcfa66699bfb86118e98a59803008a98cbf462a4c78e6f62e7f50bf3'
 PLACEMENT = 'cloud-placement-e1056'
 PLACEMENT_ATTEMPT = 'attempt-63734758843440e6923ae805e6b6ee5e'
 PLACEMENT_SELECTION = '00d9044d3f512414da23f6b7c6d2e347e27edb3825f9557dae58eacbabc577f7'
@@ -70,7 +73,7 @@ def upload_limit(root):
     # sooner while old terminal backups and their delta bases stay intact.
     # E851 publishes and retires during training. Preserve the same space
     # for both trainers and bound concurrent frozen copies separately.
-    if root in ('cloud-circuit-e851', RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP):
+    if root in ('cloud-circuit-e851', RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE):
         return 2_000_000_000
     check(root in ('cloud-stream-e844', 'cloud-frontier-e849'), 'Unknown streamed workspace')
     return UPLOAD_BYTES if root == 'cloud-stream-e844' else 3_000_000_000
@@ -111,13 +114,14 @@ def _cache_origins(root, target, handoff):
 
 
 def _sweep_origins(root, target):
-    """Placement supplies the lease. All four optimizer states belong to Cache."""
+    """The preceding job supplies the lease. Training resumes from Cache."""
     import json
     import cache_plan
+    import sweep_parents as parents
+    pilot = root.name == AGE
     sealed, course, _ = target._sealed(root)
     prior = cache_plan.TARGET.absolute()/CACHE_ATTEMPT
     report = prior/'cache.verified.json'
-    parents = target.parents
     check(shared_failed.regular(report) and shared_failed.regular(prior/'selection.json')
           and d.digest(prior/'selection.json') == CACHE_SELECTION
           and (parents.PLAN, parents.LAUNCH) == (cache_plan.PLAN, cache_plan.LAUNCH),
@@ -129,12 +133,14 @@ def _sweep_origins(root, target):
     check(parents.digest(manifest) == sealed['origins']
           and json.loads(manifest)['report'] == parents.digest(parents.canonical(result))
           and result['games'] == 4*240*432
-          and tuple(target.SEEDS) == ('sweep-a', 'sweep-b'), 'Changed E1027 training proof')
+          and tuple(target.SEEDS) == (('age-a', 'age-b') if pilot else ('sweep-a', 'sweep-b')), 'Changed E1027 training proof')
     for slot, (name, device) in enumerate(zip(target.SEEDS, result['devices'], strict=True)):
         check((device['slot'], device['job']) == (slot, 'cache-'+name[-1]), 'Changed E1027 device')
-        for lane in (0, 1):
+        for lane in ((slot,) if pilot else (0, 1)):
             key = f'lane{lane}'
-            endpoint = course.parents[name][key]
+            endpoint = course.parents[name] if pilot else course.parents[name][key]
+            if pilot:
+                check(endpoint['rate'] == target.parents.BASE, 'Expected lower-rate E1027 parent')
             stats = device['training'][key]
             check((endpoint['job'], endpoint['lane'], endpoint['update']) == (device['job'], lane, 240)
                   and endpoint['archive'] == device['archive']
@@ -145,8 +151,14 @@ def _sweep_origins(root, target):
 
 
 def scope(folder, key, after, receipt, instance, *, verify_archive=True):
-    if folder.parent.name in (RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP):
-        if folder.parent.name == SWEEP:
+    if folder.parent.name in (RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE):
+        if folder.parent.name == AGE:
+            import sweep_plan as source
+            import sweep_results as reader
+            import age_plan as target
+            prior, selection = source.TARGET/SWEEP_ATTEMPT, SWEEP_SELECTION
+            report, reason = 'sweep.verified.json', 'Expected sealed E1115 after E1100'
+        elif folder.parent.name == SWEEP:
             import placement_plan as source
             import placement_results as reader
             import sweep_plan as target
@@ -253,7 +265,7 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
         result = reader.report(after)
         check(owner._read(after/report) == json.loads(json.dumps(result, allow_nan=False)),
               'Changed streaming predecessor result')
-        if folder.parent.name == SWEEP:
+        if folder.parent.name in (SWEEP, AGE):
             _sweep_origins(folder.parent, target)
         elif folder.parent.name == PLACEMENT:
             # The same optimizer must start both pilots. E1047's final policy
@@ -500,7 +512,7 @@ def _pilot_space(ssh, folder, after, devices, tools, guard, budget, successor):
 def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget):
     guard()
     source, report = scope(folder, key, after, receipt, lease['id'])
-    if folder.parent.name in (TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP):
+    if folder.parent.name in (TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE):
         # No unconditional cleanup. Only the guarded low-space paths may act
         # before the caller measures space for both learners and uploads.
         guard()

@@ -92,6 +92,9 @@ def study_for(root):
     if root.name == 'cloud-cache-e1027':
         import cache_results
         return cache_results.protocol()
+    if root.name == 'cloud-age-e1115':
+        import age_results
+        return age_results.protocol()
     if root.name == 'cloud-placement-e1056':
         import placement_results
         return placement_results.protocol()

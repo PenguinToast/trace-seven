@@ -290,6 +290,20 @@ improvement and checks for regressions against other opponents.
   uses the original dense actor.
 - E1109 removed 175 old Windows simulator binaries (1.16 GB). Rebuild
   those historical diagnostics from the corresponding source revisions.
+- E1110 measured 83.8k accepted games/hour on each 4090 through the
+  fifth publication. E1112 and E1114 cover full dispatch routing and
+  per-seat recurrent replay. E1117 schedules the CUDA comparison at
+  handoff. Keep the dense actor and ordinary staging until there is
+  evidence for a switch. E1113 lost time without artificial waits.
+- E1115 uses the E1111 offline probe to test a fixed reduction in
+  Runner actor weight as prior voluntary choices accumulate. Run
+  `age_plan.py --check` and `age_rehearsal.py` on the operator. Use
+  `age_results.py ATTEMPT` after both terminal archives close. Judge
+  by transfer wins at update 40 on two grids. Report Hard separately.
+- E1116 and E1118 retired the E665 raw score arrays, the E117 smoke
+  baseline and redundant transfer, two E115 copies, two Avg A averages
+  and the final operator archives for E907, E1010 and E1047. Keep
+  their results. Those three old pilot restores are no longer available.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

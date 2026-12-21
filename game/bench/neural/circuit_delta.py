@@ -59,6 +59,11 @@ CREDIT_BASE = '90698ce8c4f6bdf80683e4b3f3e27170d05a996d4f20c58b1aa310348e044f70'
 CACHE_END = 'c2aa8ac1686813d482cfb0471ff572e9a5776afc8d898769f5b5eac568843bf4'
 CACHE_BASE = '55e47265be2d5354a4bd04939e3b50f6c98df53fb6a953c30eea7bea81538487'
 FORK_SOURCES = {
+    'age': {
+        f'.neural/study/age-{arm}/parent.pt':
+            f'{directory(slot, CACHE_END)}/.neural/cache-{arm}/lane{slot}/0239.pt'
+        for slot, arm in enumerate('ab')
+    },
     # E1056 supplies only the lease. Reuse the two separate endpoints on
     # each E1027 device in the original order, including lane 1 on B.
     'sweep': {
@@ -102,7 +107,8 @@ FORK_SOURCES = {
 }
 FORKS = {'cloud-tempo-e983': 'tempo', 'cloud-forecast-e907': 'forecast', 'cloud-credit-e978': 'credit',
          'cloud-credit-e991': 'credit', 'cloud-anchor-e1010': 'anchor', 'cloud-cache-e1027': 'cache',
-         'cloud-context-e1047': 'context', 'cloud-placement-e1056': 'placement', 'cloud-sweep-e1100': 'sweep'}
+         'cloud-context-e1047': 'context', 'cloud-placement-e1056': 'placement', 'cloud-sweep-e1100': 'sweep',
+         'cloud-age-e1115': 'age'}
 ENDPOINT_RUNS = frozenset({'cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900', *FORKS})
 
 
@@ -112,7 +118,7 @@ def _route(relay, stride, fork=None):
     if fork is not None:
         if relay or stride or type(fork) is not str or fork not in FORK_SOURCES:
             raise ValueError('Unknown or ambiguous endpoint fork')
-        if fork == 'sweep':
+        if fork in ('sweep', 'age'):
             return CACHE_END, CACHE_BASE, FORK_SOURCES[fork]
         if fork in ('cache', 'context', 'placement'):
             return CREDIT_END, CREDIT_BASE, FORK_SOURCES[fork]

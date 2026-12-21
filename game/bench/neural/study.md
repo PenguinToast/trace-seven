@@ -41638,3 +41638,279 @@ active controller, generated data, credentials, reports or sources.
 
 - Inventory SHA-256 `877d480af1bdc11a9c4bfbfc611676a2276c624ae801368fed996f4e5b20bfe1`
 - Completion SHA-256 `f3ddcc3cfb2deb7042fbcd862e6760e8834e1268e3740a20e4fa16010d16b261`
+
+### E1110. Measure accepted games while both E1100 jobs run
+
+Read the last locally published windows against their upload journals
+and run the Sweep prefix verifier. Charge startup, simulation, audit,
+credit, staging, two passes and saves to elapsed learner time. CPU
+panel scoring and the final transfer are separate. These are cumulative
+snapshots of the same run. Each update represents 432 games.
+
+| Generation | Updates A / B | Accepted games together | A / B games per GPU-hour |
+| --- | --- | ---: | --- |
+| 2 | 23 / 24 | 20,304 | 75,009 / 74,993 |
+| 3 | 48 / 47 | 41,040 | 80,327 / 79,869 |
+| 4 | 73 / 72 | 62,640 | 82,971 / 82,914 |
+| 5 | 97 / 96 | 83,376 | 83,821 / 83,842 |
+
+Generation four covers 12,893,773 and 13,194,254 voluntary decisions,
+zero disputes and zero replays. The update clocks span 1,368.304 s and
+1,350.481 s. Mean inference batches contain 148.46 and 151.93 rows.
+With the first four updates excluded and both jobs truncated to 72,
+the rates are 85,760 and 85,718 games/h or 9,731 and 10,086 voluntary
+decisions/s. Reaching 100,000 from that pace needs about 17% more
+throughput. Game mix, cadence and amortized startup can all move these
+estimates. There was no runtime change between snapshots.
+
+| Mean seconds per warm 432 games | A | B |
+| --- | ---: | ---: |
+| Receive and decode | 7.680 | 7.791 |
+| Pack | 1.144 | 1.150 |
+| Inference with synchronization | 8.250 | 7.847 |
+| Sampling and recording | 1.417 | 1.438 |
+| Residual audit | 0.201 | 0.549 |
+| Credit | 2.952 | 3.438 |
+| Staging | 0.462 | 0.430 |
+| Both PPO passes | 10.718 | 10.484 |
+| Save | 0.175 | 0.172 |
+
+The two learners overlap within each GPU. Adding the rows would
+overstate elapsed time. By generation four online retirement had
+removed 141 intermediate weights (4,412,613,048 bytes) on the worker.
+The project watchdog renewed the existing lease within the $28.80
+daily reservation. No additional rental.
+
+The next publication had 34,677,052 voluntary choices, again with
+zero replays and zero disputes. At equal updates [4, 96) the rates
+were 86,031 and 85,986 games/h. Cumulative retirement reached 189
+weights and 5,914,779,192 bytes.
+
+- Fifth A SHA-256 `6d18feddabe4f4e437ed07fa947fe9516d9ee903d2c28a5af60f6234f7b40c0f`
+- Fifth B SHA-256 `06b0583d31b535bd9de1d56ecda66b8b2717b896f0d34aa6978003058b55d3f9`
+- Fourth A SHA-256 `1be91ca7e0661297632b22c7337d15934721fd94764e9ca5ee66715e188e8798`
+- Fourth B SHA-256 `2bc6b7c567d4f81d44c0ac1d9f447c7f24e78e9a7b78d4c4fcac083c8e8ae915`
+
+### E1111. Weight Runner policy gradients by past voluntary decisions
+
+Run `decision_age_transfer.py E983_ATTEMPT` with CUDA hidden. Reuse
+E1086's two archived Scratch learners at update 16 and 144 ordinary
+games per learner. Swap disjoint fit and evaluation halves of 72 games.
+No exact registered deck crosses halves. Each of three arms takes 12
+sequential AdamW steps from identical weights, history and fit batches.
+
+Multiply each voluntary Runner advantage by `s / sqrt(1+t/128)`.
+Here t counts earlier voluntary Runner decisions in this game. Choose s
+for mean weight one on the fit rows. Compare ordinary training and a
+single deterministic permutation of the same weights. This uses
+neither elapsed turns nor final game length in the rule. Hold Corp,
+entropy, KL, value, mechanics and belief targets fixed.
+
+| Per million held choices, change from ordinary | Runner GAE | Runner terminal | Corp GAE | Corp terminal |
+| --- | ---: | ---: | ---: | ---: |
+| Clock, actual step | +3.942 | +16.199 | +0.776 | +1.157 |
+| Clock, matched KL | +2.599 | +7.369 | +0.632 | +0.830 |
+| Shuffle, matched KL | +1.468 | −0.938 | −0.537 | −0.440 |
+
+Weight by 35,349 held Runner choices and 34,014 Corp choices.
+Matching rescales parameter changes separately by seat for diagnosis
+only. On Runner the raw KL ratios were 1.010, 1.436, 1.276 and
+1.142. After matching, both arms and seats ranged from 0.999919 to
+1.000602. No step clipped in 144 attempts.
+
+| Learner and fit half, clock minus ordinary at matched KL | Runner GAE | Runner terminal | Corp GAE | Corp terminal |
+| --- | ---: | ---: | ---: | ---: |
+| A0 | +3.685 | −9.113 | +0.644 | −1.917 |
+| A1 | +1.662 | +22.561 | +3.567 | +6.830 |
+| B0 | +3.041 | −3.718 | −0.415 | −2.547 |
+| B1 | +2.033 | +19.242 | −1.366 | +0.775 |
+
+Runner GAE beat both controls on all four folds. Only two folds
+improved the terminal score per choice. Per sampled game the Runner
+terminal changes were all positive (+14.45, +78.02, +30.13, +47.05)
+but coverage differs by game. Longest-quarter fit mass fell from
+40.60% to 36.86% (shuffle 40.62%). Mass after 256 decisions fell
+from 23.42% to 17.12% (shuffle 23.31%). Effective sample fraction
+remained 94.94–96.23%. The score measures local alignment. Test
+actual playing strength in E1115 before any adoption.
+
+### E1112. Replay the complete compact routing decision on real rollouts
+
+Run `actor_dispatch.py E1100_ATTEMPT --export .neural/dispatch-e1112`
+once from the operator. The export contains deals, choices and TS
+receipts for update zero of lane zero on each GPU. It contains no
+weights. Recheck the original native stream against the TS audit,
+including steps, legal inputs, chance and results. Hash the complete
+dispatch headers, decoded descriptors, route presence, padded inverse
+tables and packed plans in order. Independently repeat on Linux with
+the Rust library and a ctypes reader. Both route digests match Windows.
+
+| Tape | Games | Steps | Rows | Voluntary | Passes | Calls | Packed | Capacity fallback | Dynamic | Narrow |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 432 | 368,027 | 188,231 | 165,771 | 179,796 | 1,621 | 763 | 14 | 3 | 841 |
+| B | 432 | 382,967 | 215,580 | 192,256 | 167,387 | 1,288 | 858 | 13 | 9 | 408 |
+
+The 11 wide shapes collectively cover 390,924 / 403,811 rows (96.8%).
+Fallbacks are ordinary dense calls. Many of the final calls cover 32
+rows or fewer. The added route data are 253,883,392 and 286,340,096
+bytes. CPU routing took 388 and 469 ms. A CUDA comparison must charge
+the route upload and account for the separate cost of producing it.
+
+`actor_route_linux.py --check` under Ubuntu rebuilt the library
+twice, checked its ABI and exercised the two native tests.
+
+- Linux library SHA-256 `4a693f4581cfe3b5902aeb84fd3510b3a797d9add22910a38bdc661decde4845`
+- A route SHA-256 `94be6c2d696ca31fa3f14c337e40273195045ee3550b73d69ad7fd6f65cc9dc7`
+- B route SHA-256 `7b2d42e96de364113fdc4b15a17160efcdf650f6b1aa40de4060f983df3fbb0c`
+
+### E1113. Test credit and staging as soon as 336 games finish
+
+Run `retired_stage.py E1027_ATTEMPT --tapes 0 3 --delay-ms 2`
+and repeat with zero delay. On Windows use two logical CPU slots
+and synthetic policy outputs and memory. Replay verified E1027
+update 120 on A0 and B1. Once 96 games remain, start a background
+credit and host staging pass on the first 336 completed games.
+The two early groups contain 132,690 and 117,996 rows or 63.62% of
+394,039 rows combined. The original 864 games had 350,552 choices.
+Even this large bulk copy splits into 148–153 contiguous runs.
+
+Warm each arm, then take two adjacent pairs per tape in alternating
+order, reversing the order between tapes. All 24 trials preserved
+the TS evidence, rollout and synthetic behavior digests, full target
+tables and incoming-message maxima.
+
+| Artificial gap per tail frame | Record s | After recording s | Total s | Process CPU s |
+| --- | --- | --- | --- | --- |
+| 2 ms | 1.8722 → 2.2396 | 1.9533 → 1.4841 | 3.8254 → 3.7237 | 3.2930 → 3.5195 |
+| None | | 1.9253 → 2.3346 | 2.3903 → 2.9262 | 3.0313 → 3.3555 |
+
+With a gap, three of four pairs improved and total time fell 2.66%
+at a 6.88% CPU cost. Without the gap, all four slowed and total time
+rose 22.42%. These timings exclude actual policy inference and PPO.
+Keep the current staging order.
+
+### E1114. Compare two recurrent actors on identical fixed histories
+
+Extend E1108's incoming projection correction across the E1112
+dispatches. Keep separate zero-initialized memory per game and seat.
+Run the same policy, BF16 mode, original 24-bit sampler and legal
+menu ordering. Advance both memories, even when scores differ.
+Only recorded actions advance the simulator. Record dense against
+logged, candidate against logged and candidate against dense, including
+the first divergence. Alternate which actor runs first per call.
+
+With CUDA hidden run `actor_recurrent_cpu.py DIRECTORY JOB WEIGHT`
+on the two lane-zero parents. For the first 12 frames of each tape,
+dense and packed matched all outputs, histories and 9,216 sampled
+actions. Both CPU variants differed from the original GPU picks on
+20 and 17 actions respectively. This is a wiring check. E1117 schedules
+the complete CUDA check. No optimization entered live training.
+
+### E1115. Matched self-play test of Runner advantage weighting
+
+Use `age_plan.py E1027_ATTEMPT --preview --deals`, then check
+the assembled package independently. Each device forks two learners
+from one of the two lower-rate E1027 endpoints, with the same AdamW
+history (715,162 or 706,976 steps). E1100 supplies the lease only.
+Use seeds 1621 and 1627. Both arms of each pair share the same chance
+stream and seed. Use ordinary registration rounds 2472 through 2511,
+covering all 613 cards on every round. The sampler produced 12,673
+distinct decks and 17,200 distinct ordinary pairs. Each of four
+learners gets 40 × 432 games, or 69,120 accepted games in all.
+
+Only slot 1 of A and slot 0 of B scale the voluntary Runner actor
+advantages. The fixed scale is 1.4269149573503586, computed once from
+the pooled 29,719 E1111 fit decisions. Apply the same past-only rule
+at each row. The clock resets per game and ignores forced choices.
+After the ordinary verified credit calculation, change column three
+(zero-based) of the compact targets once. Verify the same table digest
+before and after each PPO pass. No per-batch refit. Keep both learning
+rates at 3e-6 and the E1054 simulator, independent verifier, entropy,
+value and auxiliary losses, shuffles and dense policy unchanged.
+
+Require identical first rollout choices, behavior, credit table,
+Runner counts and optimizer origin within each pair. Reject the
+comparison if those differ. Report the observed weight mass and
+effective fraction across all 40 updates. Use two development grids
+and both seats. The primary screen is update-40 Runner wins against
+Medium, Guarded and Past. Require a positive paired 95% lower bound,
+positive net wins on both grids and an improvement against at least
+two of three opponents. Review Corp losses and sign reversals from
+update 16. Report Hard separately. Intervals condition on the policies
+and cluster by opening within grid. Leave confirmation unopened.
+
+Four random CPU games at the two ends of the rotation passed direct
+TS replay and recovery after induced corruption (2,847 steps). The
+isolated gradient check on the frozen learner changed only the
+expected Runner surrogate contribution. `age_rehearsal.py` runs
+uninterrupted and resumed CPU jobs off the real parent weights.
+Both CPU jobs restored five markers, omitted one superseded weight
+and finished three fresh updates. The replays matched 3,884 and 3,160
+steps respectively, five panels each and 12 optimizer steps per arm.
+Recompressing the actual operator package against E1027 required a
+3,192,505-byte delta for 146,219,833 bytes. That is a local rehearsal.
+The waiter is registered behind E1100 on the existing lease. No pilot
+strength result is available at registration.
+
+- Selection SHA-256 `d83f0aa443c79cfe66eec6323f5c56a8da32cc16cb55e98a8b1c9ef597e50932`
+
+- Origins SHA-256 `36971bbb70f6ee0e9601f89226dfc145b68a694d00ce8aff577ab360f31c3fa7`
+- Inputs SHA-256 `54193cabf3072330fd0694e0731aea34669943d0a7f50f57d97adadb9051d0b1`
+- Plan SHA-256 `ca9f5ec899c0e31fd62f07bf181677708d333b4510bee55002204db98ff26e04`
+- Launch SHA-256 `1e7abe5e74b3bf73b912e689e6ee47fce3074bdc306c21af9a9f870f7d647ab8`
+
+### E1116. Retire another 240,374,210 local bytes
+
+Remove the eight E665 score arrays once the combined capture digest
+matches E717. Preserve the report and score log for 1,186,569 choices
+with zero replay error. Keep the E117 Linux package and remove only
+its redundant delta after checking the destination hash and length.
+Retire the E117 value-context baseline smoke weight after checking
+the identical rollout in the baseline and private logs. All ten
+targets were single-link regular files. Recheck six surviving inputs
+and records after deletion. Regenerate captures for a fresh E717 fit.
+
+- Inventory SHA-256 `67da41b57658203dd10c297e62a0edd28092f85af84a3d53350c89d675643476`
+
+### E1117. Schedule full recurrent parity at the study handoff
+
+Set `TRACE7_E1114=1` for the age waiter only. After Sweep has
+completed and both archives have passed verification, run once under
+the new claim before staging. Check the worker identities, free GPU
+memory and activity. If either GPU is busy, skip both. The operator
+reserves the transfer and sends the pinned 640,739-byte replay
+package. The two processes read the E1100 parents and actor in
+place. Each gets a separate temporary directory, an independent
+device and an 86 s replay limit. Bound the command to 98 s. No
+credentials or new checkpoints enter the package.
+
+Read the operator's `.neural/dispatch-e1112/gpu.json` if available.
+Require complete route hashes and warm paired times. A skip, timeout
+or mismatch leaves the E1115 learner unchanged. A new connection
+and normal claim checks precede staging. Compare warm GPU event
+times separately from host routing and end-to-end throughput.
+The package and command passed the operator preflight. GPU parity
+and speed are still open.
+
+- Bundle SHA-256 `bb4fc1f4ac2bd547ad72f62fc3e8f1e33213fe630ba632ab269e152cc4bf8e76`
+
+### E1118. Keep signed pilot results and release closed archives
+
+Under each attempt and outbox lock, check the selected attempt,
+the sixth committed publication with all 80 markers for each device,
+the terminal hashes, verified reports and prior E1081 or E1106 R2
+retirement. Remove the six local terminal archives for E907, E1010
+and E1047 (1,026,699,608 bytes). Neither the current Sweep nor the
+Runner-clock pilot trains from these endpoints. Those earlier pilots
+can no longer be restored from the operator or R2. Their plans,
+input packages, evidence and scored results remain.
+
+Retire two E115 cache archives after matching both model payloads
+byte for byte by SHA-256 to the retained E119 copy. Also retire
+the two evaluation-only Avg A weights after checking their plans,
+panels and reports. Retain both ancestry records. The exact averaged
+policies are no longer available for replay. Verify ten absences
+and all 28 protected files. Total local reduction in this step
+was 1,162,326,363 bytes.
+
+- Inventory SHA-256 `466f0ad6e45e4a1ebf7744b956768bde45bbc4fd7f86054e865948a9d6eb4a62`

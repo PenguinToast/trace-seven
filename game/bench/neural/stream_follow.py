@@ -58,8 +58,10 @@ def wait_for_space(ssh, guard, schedule, *, minimum=12_000_000_000):
 
 def _layout(root, key):
     if root.name in ('cloud-forecast-e907', 'cloud-tempo-e983', 'cloud-credit-e991', 'cloud-anchor-e1010',
-                     'cloud-cache-e1027', 'cloud-context-e1047', 'cloud-placement-e1056', 'cloud-sweep-e1100'):
-        if root.name == 'cloud-sweep-e1100':
+                     'cloud-cache-e1027', 'cloud-context-e1047', 'cloud-placement-e1056', 'cloud-sweep-e1100', 'cloud-age-e1115'):
+        if root.name == 'cloud-age-e1115':
+            import age_results as reader
+        elif root.name == 'cloud-sweep-e1100':
             import sweep_results as reader
         elif root.name == 'cloud-placement-e1056':
             import placement_results as reader
@@ -295,6 +297,8 @@ def retirement_plan(after, then, launch):
     import retire_rounds
     check(after is not None and not then and not (after/'sequence.json').exists(),
           'Window retirement requires one independent predecessor')
+    check(after.parent.name != 'cloud-sweep-e1100',
+          'E1100 already retires superseded checkpoints online')
     check(after.parent.name != 'cloud-placement-e1056',
           'E1056 intermediates require the guarded E1100 space check')
     check(after.parent.name != 'cloud-context-e1047',
@@ -397,7 +401,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
         after_interaction_space.scope(folder, key, after, receipt, instance)
     streamed_roots = ('cloud-stream-e844', 'cloud-frontier-e849', 'cloud-circuit-e851', 'cloud-relay-e859',
                       'cloud-stride-e900', 'cloud-forecast-e907', 'cloud-tempo-e983', 'cloud-credit-e991',
-                      'cloud-anchor-e1010', 'cloud-cache-e1027', 'cloud-context-e1047', 'cloud-placement-e1056', 'cloud-sweep-e1100')
+                      'cloud-anchor-e1010', 'cloud-cache-e1027', 'cloud-context-e1047', 'cloud-placement-e1056', 'cloud-sweep-e1100', 'cloud-age-e1115')
     streamed = folder.parent.name in streamed_roots
     if streamed or any(p.parent.name in streamed_roots for p, _ in then):
         import stream_space
@@ -560,6 +564,21 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                         guard()
 
                     pilots[root.name](ssh, folder, after, devices, tools, check_pilot, budget)
+                if (root.name == stream_space.AGE and not os.path.lexists(folder/'staging.json')
+                        and os.environ.get('TRACE7_E1114') == '1'):
+                    # Only after the E1100 training and backup proofs, under the
+                    # new exclusive claim. A failed diagnostic cannot select a
+                    # different learner or change the staging requirements.
+                    import actor_handoff
+                    guard()
+                    if d.v.watching(receipt) and time.time()+420 < d.v.project_deadline(receipt, lease):
+                        try:
+                            actor_handoff.once(ssh, devices, budget, guard)
+                        except Exception as error:
+                            print('E1114 replay unavailable', type(error).__name__, flush=True)
+                        guard()
+                        ssh = connect()
+                        check(d.devices(ssh, lease['gpu']) == devices, 'Device changed during replay')
                 wait_for_space(ssh, guard, schedule, minimum=stream_space.LIVE_BYTES+upload_limit)
             else:
                 wait_for_space(ssh, guard, schedule)
@@ -638,7 +657,10 @@ def terminal_reporter(target):
     at shutdown could pair it with an earlier in-memory validator.
     """
     root = target.parent.name
-    if root == 'cloud-sweep-e1100':
+    if root == 'cloud-age-e1115':
+        from age_results import report
+        group = 'age'
+    elif root == 'cloud-sweep-e1100':
         from sweep_results import report
         group = 'sweep'
     elif root == 'cloud-placement-e1056':
