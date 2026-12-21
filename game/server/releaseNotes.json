@@ -1830,5 +1830,12 @@
     "changes": [
       "In Skirmish, the bots can now break out of a loop when the same ice keeps sending the Runner back to the start of a run, even if the Runner earns credits each time."
     ]
+  },
+  {
+    "id": "skirmish-repeated-ice-during-access",
+    "title": "Ice during access",
+    "changes": [
+      "In Skirmish, the Runner can now finish accessing cards when the Corp bot keeps reinstalling an upgrade that forces repeated encounters with the same ice."
+    ]
   }
 ]

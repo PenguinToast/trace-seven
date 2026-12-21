@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { choose, type Memory } from '../../ai.ts'
-import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
+import { add, fixture, play, put, rez, run, use } from '../rulings/rigCases.ts'
 import { hardPilot } from './pilot.ts'
 
 test('Keep draining the Corp or fund a break, but end a self-funding loop even if the Runner earns money', () => {
@@ -31,6 +31,43 @@ test('Keep draining the Corp or fund a break, but end a self-funding loop even i
     assert.equal(!!g.project('runner').successfulRun, route !== 'reset')
     if (route === 'drain') assert.equal(g.corp.credits, 0)
     if (route === 'breaker') assert.equal(g.runner.credits, 0)
+  }
+})
+
+test('Decline a repeated access effect if reinstalling it makes no progress, but keep dealing damage', () => {
+  for (const damage of [false, true]) {
+    const g = fixture('haas_bioroid_precision_design')
+    const atlas = put(g, 'project_atlas', 'new'), site = atlas.server!
+    const ice = rez(g, 'drafter', site), upgrade = put(g, 'ganked', site)
+    run(g, undefined, site)
+    if (damage) {
+      const prize = add(g, 'project_kusanagi')
+      g.move(prize, 'scored')
+      prize.counters.agenda = 1
+      use(g, prize) // Drafter also deals one net damage on each encounter.
+    }
+    for (let i = 0; i < 4; i++) add(g, 'diesel')
+    g.runner.credits = 0
+    const pilots = { corp: hardPilot(g, 'corp'), runner: hardPilot(g, 'runner') }
+    let encounters = 0
+    try {
+      play(g.breach(site), d => {
+        // Keep Atlas as the remaining access while Drafter recovers
+        // and reinstalls Ganked! under a new handle.
+        if (d.side === 'runner' && d.phase === 'choice') {
+          const order = d.options.findIndex(o => o.card === upgrade.uid)
+          if (order >= 0) return order
+        }
+        const i = pilots[d.side](d)
+        if (d.side === 'corp' && d.options[i].card === ice.uid) assert.ok(++encounters <= 5)
+        return i
+      })
+    } catch (e) {
+      if (!g.winner) throw e
+    }
+    assert.equal(encounters, damage ? 5 : 2)
+    if (damage) assert.equal(g.winner, 'corp')
+    else assert.ok(g.runner.scored.includes(atlas))
   }
 })
 

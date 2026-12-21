@@ -61,11 +61,24 @@ export function avoidOptionalLoop(x: Context, selected: Pick, m: Memory): Pick {
   }
   const leave = exit(v, a)
   if (!leave) return selected
+  // An access can force an encounter that reinstalls the source in
+  // the same root. It has a fresh handle and counts as a new access.
+  // Compare the remaining accesses and preserve every other card.
+  let { focus, accessing, servers } = v
+  if (v.side === 'corp' && a.kind === 'select' && accessing?.from && focus?.id === accessing.id) {
+    const site = x.server(accessing.from), uid = focus.uid
+    if (site?.root.some(f => f.uid === uid) && site.ice.some(f => f.uid === a.card)) {
+      focus = { ...focus, uid: '' }
+      accessing = { ...accessing, index: 0, total: accessing.total && accessing.total - accessing.index }
+      servers = servers.map(s => s.id === site.id ?
+        { ...s, root: s.root.map(f => f.uid === uid ? { ...f, uid: '' } : f) } : s)
+    }
+  }
   const visit = fingerprint([
-    v.side, v.active, v.phase, v.window, v.prompt, v.focus, v.run, v.runSource, v.accessing,
+    v.side, v.active, v.phase, v.window, v.prompt, focus, v.run, v.runSource, accessing,
     v.pickProgress, v.pickSteps, v.effectChoices, v.reaction, v.incomingDamage, v.choices,
     v.successfulRun, v.centralRuns,
-    balances(v.corp), balances(v.runner), v.servers, v.rig,
+    balances(v.corp), balances(v.runner), servers, v.rig,
     a.kind, a.card, a.id, a.target, a.server, a.pickPurpose, a.mode, a.abilityMode,
     a.abilityIndex, a.dynamic, a.creditCost, a.clickCost,
   ])
