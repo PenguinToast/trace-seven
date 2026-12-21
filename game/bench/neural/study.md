@@ -34572,3 +34572,34 @@ They do not estimate a win-rate change against external opponents.
 
 E916 table SHA-256
 `5bec94fcf1426a7ef2e4e5d99a81d4e44eef475e31a024b73eb68f09e11c4bf4`.
+
+### E923 and E924. Retire the remaining matched historical backups
+
+E915 saved the digests of the 13 completed jobs in cloud-q, E111,
+E173c and E208. Match those to all retained generations in each
+closed job. Validate every completion marker, terminal step, object
+key, size and ETag against the private inventory. The six separate
+Rate C and Links rescue transfers have no matching completion
+markers. Exclude those 945,373,463 bytes from this retirement.
+
+The E892 peer analysis is also complete. Match all four E541
+archives to the pins in `peer_challenge.py`, the signed-off device
+reports, campaign journals and final R2 hashes. Retain the small
+reports, original rival inputs and the conclusions. The historical
+masked-game analysis now requires new data to run again.
+
+| Closure | R2 payloads | R2 markers | Bytes removed from R2 |
+| --- | ---: | ---: | ---: |
+| E923 | 22 | 22 | 5,201,889,711 |
+| E924 | 12 | 12 | 2,003,217,452 |
+
+For each reviewed list use conditional deletion, verify payload
+absence before marker removal, then check absence again. All 68
+objects were gone. The four E541 local result copies freed another
+673,047,689 bytes. The operator retained the inventory hashes and
+completion receipts. Every remaining object outside E859 matched
+the pre-cleanup inventory including size, ETag and timestamp. The
+new E859 generations 23 and 22 matched their respective local
+hashes and live object metadata at 381,024 backed-up games.
+The bucket then contained 99 objects totaling 7,452,560,444 bytes.
+Its size changes with live snapshot rotation.
