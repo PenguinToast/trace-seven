@@ -524,6 +524,13 @@ improvement and checks for regressions against other opponents.
   E1207 measures Grow's starting parents vs Hard at 316/576 Corp and
   231/576 Runner. These are development baselines before any new
   training [on the Grow schedule](study.md#e1207-establish-the-unchanged-scaling-baseline-on-fresh-openings).
+- E1208–1211 compared the same Runner choices over three new
+  continuations each. Looking two turns ahead gained 112 wins and
+  lost 113 against evaluating at the next choice. Use
+  `turn_precision.py .neural --contrasts` to reproduce the comparison
+  and `turn_scale_follow.py GROW_ATTEMPT` to track unaided choices
+  over the unchanged self-play run. Exclude the interrupted E1174
+  campaign from timing conclusions.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

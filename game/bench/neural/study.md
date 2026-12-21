@@ -45368,3 +45368,189 @@ and endpoint. Treat changes from earlier panels without training as
 opening variation.
 
 - Grow update-zero report SHA-256 `564b3e00c0c9364f899e4f49ad95c171ed698280574a2060445157d242ffd989`
+
+### E1208. Estimate the effect of averaging more simulated futures
+
+E1204 showed unstable rankings. Use `turn_precision.py .neural` to
+ask a narrower question about value estimates. Can averaging more draws
+from the **existing** simulation policy remove their excess squared
+error? Use the two-world, two-policy crossing and only the three new
+real futures in E1206. Count every game without a root as zero.
+
+At each root let pᵢⱼ be half the difference of the alternative and
+sampled signed critic values. This expresses the forecast as a Runner
+win-probability difference. Let p be the mean of the four cells and
+d the mean difference in actual Runner win indicators. Compared with
+predicting no difference, the four-cell change in mean squared error
+is the mean of p² − 2pd. For the corresponding estimate with arbitrarily
+many independent simulations, replace p² with (p₀₀p₁₁ + p₀₁p₁₀)/2.
+The factors of each product share neither world nor policy draw.
+This cross-product removes Monte Carlo variance in expectation if
+draws are independent conditional on the root. Repeated actual draws
+likewise estimate squared true differences using distinct pairs.
+
+Both estimators condition on the same observed histories and frozen
+policies. They assume the legal sampler and the rollout evaluator
+remain unchanged. They cannot predict the gain from a different
+belief model or from adaptive search. Negative error changes favor
+the forecast. Even perfectly ranked actions could have miscalibrated
+magnitudes. Keep the direct paired win comparisons.
+
+### E1209. Does scaling teach better first clicks on the same histories?
+
+Evaluate Grow A0 and B1 at 0, 120 and 240 on the **identical** E1202
+prefixes. The original policy alone chooses actions to reach each
+root. A second network updates its recurrent state from those Runner
+observations without playing a move. Stop at the root, before a
+candidate is executed. A changed prefix hash or observation,
+observation order, chosen pair, step count or prior outcome rejects
+the comparison. There is no policy fitting or action override.
+
+At age zero both observers reproduced the exact two action probabilities
+and greedy choice at every one of the 817 roots. Their pair covered
+91.29% of the original policy mass on 412 A0 roots and 92.46% on
+405 B1 roots. Always report later coverage and the number of greedy
+moves outside the original pair. Among those two moves let q be
+the alternative's normalized probability at temperature 0.6. Average
+the change in q multiplied by the E1206 fresh real win difference over
+all 864 games. Games without a root contribute zero. Cluster every
+copy of each physical pairing in the bootstrap.
+
+This measures a change in the first move evaluated with the original
+follow-up policy. A new move outside the pair, a better follow-up or a
+better policy for reaching the root could change whole-game strength
+independently. Use the ordinary E1201 panels for that decision.
+`turn_scale_follow.py GROW_ATTEMPT` verifies each local panel against
+the training archives and runs `turn_scale.py` and
+`turn_scale_score.py` without occupying either GPU.
+
+- A0 prefix SHA-256 `5920b9f1f5ce7236a12a77af7f32a7860cf71b5f06fac758b1173e6359ed4975`
+- B1 prefix SHA-256 `aa0b43c58274eb1beead7e0b8398e1a8f99edffbecfc272628bb433fefa162bc`
+
+### E1210. Retire the E1174 timing comparison after three allocator failures
+
+Route A and B each run two alternating learners on one GPU. The
+second learner hit its per-process CUDA memory ceiling on both
+devices. Preserve audited training progress, but the multi-process
+restart invalidates the uninterrupted speed comparison.
+
+| Device | Zero-based update | Mode | Request | Allowed | Device free |
+|---|---:|---|---:|---:|---:|
+| A | 21 | Dense | 142 MiB | 6.14 GiB | 10.84 GiB |
+| B | 31 | Routed | 142 MiB | 6.13 GiB | 10.81 GiB |
+| A | 33 | Dense | 128 MiB | 6.14 GiB | 10.75 GiB |
+
+All three diagnostics reported 3.03 GiB in private allocator pools.
+The failure is at the process cap. An allocation can fail even when
+the other GPU process has spare capacity. Both kinds of update ran
+in processes retaining dense and routed graphs. The evidence does
+not establish the precise board or action shape that triggered each
+allocation or attribute the entire private pool to routing.
+
+For each cold restart verify the lease owner, pinned host and GPU,
+immutable payload, original exit status, log, failed choice digest,
+every completed marker, training input and artifact hash. Preserve
+the original claim, failure evidence and partial files. Restart only
+the failed worker from both contiguous optimizer histories with a
+separate one-use claim, same commands, memory cap and audit checks.
+Do not repeat accepted updates or put unverified choices into PPO.
+The first recoveries resumed from 21+21 and 31+31. The second A
+recovery started from 33+33. The original controller must exit
+before another takes the upload lock. Preserve the existing outbox.
+
+The first post-restart verified archives contained 53 and 65 updates.
+A's second learner reserved up to 5,856 MiB in update 20, then
+3,108 MiB in the successful retry at 21. B's corresponding readings
+were 5,802 MiB at 30 and 3,692 MiB at 31. These are different
+updates on each side of the failure. They illustrate headroom after
+a cold start and do not establish a speedup. Keep the ordinary Grow
+learner. Any future routed deployment needs sustained memory headroom
+for out-of-bucket inference with both learners resident.
+
+- A, 53 markers SHA-256 `a33e8e95e79e2c6778cde9295785de5d323e9151f8042ccabb4a08c71009e164`
+- B, 65 markers SHA-256 `9b72ee5681f7372a428cfabcc88008ab53d6790e615a98df85639c357a9b28c3`
+
+- B, terminal 80 markers SHA-256 `e35a35c63d7400e3214792c09bae7ed1b68f5cd87673f6aba4eb04bb555677c3`
+
+Both devices subsequently reached 80 training markers. Only use
+the joint completion receipt to admit the next campaign.
+
+### E1211. Longer rollouts tied next-choice evaluation on three fresh futures
+
+Finished E1206 on both grids, with all prefixes reproduced and no
+new timeouts. The 817 roots and 47 games without a root each count
+three times. These are 2,592 paired continuations of 864 games on
+**144 registered matchups**. Resample each physical matchup together
+with all opponents, policies and repetitions. All choices were fixed
+by E1202 and E1204 before these new outcomes. The confidence intervals
+are conditional on the parents and these development registrations.
+
+| Ranking | Medium /864 | Guarded /864 | Hard /864 | Total /2,592 | Change vs sample, points [paired 95%] |
+|---|---:|---:|---:|---:|---:|
+| Sample | 523 | 600 | 353 | 1,476 | — |
+| Greedy | 529 | 598 | 358 | 1,485 | +0.35 [−0.35, +1.04] |
+| Two paths, next choice | 539 | 607 | 352 | 1,498 | +0.85 [−0.04, +1.77] |
+| Two paths, one turn | 534 | 606 | 351 | 1,491 | +0.58 [−0.58, +1.74] |
+| Two paths, two turns | 535 | 598 | 348 | 1,481 | +0.19 [−0.85, +1.23] |
+| Four paths, next choice | 538 | 605 | 353 | 1,496 | +0.77 [−0.12, +1.66] |
+| Four paths, one turn | 537 | 607 | 350 | 1,494 | +0.69 [−0.46, +1.81] |
+| Four paths, two turns | 544 | 599 | 352 | 1,495 | +0.73 [−0.39, +1.81] |
+
+**Depth at equal path count.** With two sampled worlds crossed with
+two reply streams per candidate, two turns gained 112, lost 113 and
+tied 2,367 against next choice. Difference −0.04 [−1.04, +0.96]
+points. Medium and Guarded combined split 65 to 65, 0.00 [−1.16,
++1.16]. Hard split 47 to 48, −0.12 [−2.31, +2.08]. One turn vs
+next choice gave −0.08 [−1.08, +0.93] overall. With two paths, two
+turns vs next choice gave −0.66 [−1.62, +0.31]. Longer paths use
+more inference. Reproduce with `turn_precision.py .neural --contrasts`.
+
+Against the unaided sample, four paths at two turns gave +1.16
+[−0.17, +2.49] on Medium and Guarded and −0.12 [−2.43, +2.20]
+on Hard. The shorter two-path next-choice forecast gained +1.33
+[+0.17, +2.49] on Medium and Guarded but −0.12 [−2.08, +1.97]
+against Hard. Treat these multiple comparisons as exploratory.
+
+**How often did the same move win again?** In 181 original games
+both moves reached a terminal result with different winners, excluding
+the one original cap. On the 543 new paired continuations of those
+games the same move prevailed 100 times, the opposite move 86 times
+and both led to the same winner 357 times. Across all games the
+estimated squared conditional win difference from four actual draws
+including the original was 0.00251 [−0.00405, +0.00907]. The signed
+estimator can be negative through sampling noise. An offline rule that
+switches to the alternative if it alone won the original continuation
+won 1,490/2,592 on the three new continuations, +0.54 [−0.19, +1.27].
+It uses information unavailable to a player. A single successful
+continuation is weak evidence for a training target.
+
+**E1208 accuracy.** Changes in mean squared error relative to giving
+the two moves equal win chances. Use only the new continuations.
+
+| Horizon | Four paths [95%] | Estimated infinite-draw limit [95%] |
+|---|---:|---:|
+| Next choice | +0.000029 [−0.000573, +0.000644] | −0.000008 [−0.000612, +0.000611] |
+| One turn | +0.001212 [−0.000588, +0.002880] | −0.000848 [−0.003010, +0.000965] |
+| Two turns | +0.003210 [+0.000940, +0.005528] | −0.000343 [−0.002926, +0.002110] |
+
+The estimated reducible two-turn error was 0.003552 [0.002722,
+0.004512]. Even assuming independent additional samples, the limiting
+error change on Hard was +0.002467 [−0.001483, +0.006713] and on
+the two transfer opponents −0.001748 [−0.005021, +0.001319].
+This supports substantial rollout noise. It leaves the usefulness
+of the average prediction uncertain. These are squared probability
+errors, not predicted win-rate gains.
+
+**Decision.** Keep the uninterrupted Grow recipe and its fixed-history
+observer. Avoid teaching from isolated winners. This test ranks just
+two first clicks with frozen follow-ups. It leaves open whether a
+player can improve by planning and revising several clicks together.
+Compare multiple decisions in the same turn against changing only
+the first decision. Use fresh visible evidence after each reveal,
+retain games without an opportunity and measure inference cost.
+Require ordinary-game transfer and Corp preservation at equal cost
+before changing training. Confirmation remains sealed.
+
+- E1206 results SHA-256 `a1be738da579f74a91e7f3a55c2794098d2db331782220a94bacec4f4f51b3bd`
+- E1208 results SHA-256 `741d716767b0280c7aeac1d7d1f005cfac046f62db652f25adf49b3d373a1f81`
+- E1209 update-zero SHA-256 `3fcf2ddaff25f35c880ae87738820fd631a1be8bd9d7969dc2ceed52ebc22eee`
