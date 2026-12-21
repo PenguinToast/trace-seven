@@ -501,6 +501,9 @@ improvement and checks for regressions against other opponents.
 - E1198 completes the four Sustain curves and measures the old setup
   credit on ordinary games. Only four of 1,152 paired games changed
   action, with no winner flips. The full-turn study uses broader roots.
+- E1199 compares a sampled move, greedy root, next decision, one
+  full turn and two full turns on real Runner openings. The offline
+  ranker sees synthetic worlds only. Read `turn_paired.py` for scoring.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

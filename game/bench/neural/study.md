@@ -44890,3 +44890,89 @@ and opponent replies. Leave the actor and training reward unchanged.
 
 - A0 result SHA-256 `f722d13e8c477882ca82f10237fc400d6112c7fa81668eabaa3d6e3754ba3ac4`
 - B1 result SHA-256 `36a505d75ab11b360b0a06a16f0ef4d7dd7a39e00b430247847bf30acc6a8091`
+
+### E1199. Compare the next choice to one and two complete Runner turns
+
+The E1198 filter almost never applied. Remove the tactic filter.
+Use the first voluntary main choice with at least two clicks left on
+turn three or six of an ordinary game, counterbalanced by registration
+index across the same two A0 and B1 Scratch policies. Draw a normal
+action at 0.6. Include the highest-probability other legal action and
+evaluate both. Keep the no-search sample and greedy root as controls.
+Greedy changes only this decision. All later choices use the frozen
+policy. Include games ending before the root in every denominator.
+
+**Information available to the ranking.** At the root the Runner
+observes its seat, public history, both registrations and its own
+remembered information. Use two common legal hidden worlds from that
+evidence. Give each candidate a private copy of the Runner history,
+post-root recurrent state and sampled world. Remap the action and
+its history to synthetic addresses. Simulate both players with the
+same frozen network. The hypothetical Corp starts with zero recurrent
+state and sees only its own sampled seat. The scripted adversary takes
+no simulated moves. Each future choice conditions on the resulting
+information, so runs, reactions, reveals and subsequent clicks can
+change the plan. Match random streams by seat and world across moves.
+
+Evaluate the Runner critic at three landmarks on those same trajectories.
+
+1. Next voluntary Runner choice, which may be a reaction.
+2. First main decision on its next turn, after the rest of this turn
+   and the intervening Corp turn.
+3. First main decision two turns ahead, including another Corp reply.
+
+Use terminal ±1 only for landmarks beyond game end. Average the two
+worlds, break ties toward the original sample and fall back to it
+across all horizons on incomplete reconstruction. No later terminal
+outcome replaces an earlier estimate. This tests policy rollouts of two
+first moves. It does not optimize every possible sequence of clicks.
+
+**Measurement.** Independently replay the real prefix and verify its
+digest. Play both moves to termination on the original deal with the
+actual scripted opponent. Isolate inference batches and randomness
+from those used in ranking. Join the results after selection. No
+selected move enters training. The primary comparisons include the
+unmodified policy, the greedy root and the shallower horizon to
+separate planning depth from simply sampling less. Cluster both
+policies and every opponent by registration index. The intervals
+condition on these checkpoints. They omit multiple-comparison adjustment.
+
+**Pilot.** Run `turn_horizon.py a A --games 48 --batch 16 --worlds 2`
+and the analogous B command, then `turn_paired.py A B pilot`. These
+are the first 48 development pairings, with independent shuffles per
+grid and shared openings across rivals. This diagnostic omits Past.
+The two-script comparison covers only Medium and Guarded.
+
+| Rival | Games | Sample | Greedy | Next choice | One turn | Two turns |
+|---|---:|---:|---:|---:|---:|---:|
+| Medium | 96 | 50 | 53 | 54 | 54 | 57 |
+| Guarded | 96 | 56 | 60 | 61 | 56 | 61 |
+| Hard | 96 | 45 | 42 | 37 | 39 | 41 |
+| All | 288 | 151 | 155 | 152 | 149 | 159 |
+
+278 games reached the root. All reconstructed both worlds and both
+moves. Of 1,112 simulations, 60 ended early and 1,052 reached the
+last horizon. Median distances when reached were 1, 51 and 101
+engine steps. Real alternatives yielded different winners in 65
+games with no caps. This measures sensitivity to the changed choice
+and subsequent play, without establishing that every loss is avoidable.
+
+Two turns changed 136 choices, gained 21 wins and lost 13. The pooled
+gain was +2.78 points [−0.35, +5.90] over sampled play, +1.39
+[−2.08, +4.51] over greedy and +2.43 [−1.39, +6.25] over next
+choice. Against Medium and Guarded the gain over sampled was +6.25
+[+2.60, +10.42]. Against Hard it was −4.17 [−12.50, +4.17].
+The CPU jobs took 282 and 283 seconds including actual paired
+continuations and 62,828 total synthetic inference rows.
+
+- A0 SHA-256 `40237d9fcd06f9526b60729f7ad13a43fad13f8516c5d29291734d81ce1cb48d`
+- B1 SHA-256 `aded3f8189690ad2d032eb817e5df4fed28bb1d664d1d460f69cf4c823a79e2e`
+- Combined sorted JSON SHA-256 `eb811e7061eb68cb9714906515df19bf68f3dfbc11543a83170454a91732497c`
+
+Lock the same protocol for a separate 144-pair replication with
+`--games 144 --batch 16 --worlds 2 --tag repeat` on each grid.
+New shuffles, same actor pins. Run `turn_paired.py A B repeat`.
+Keep confirmation closed. Require a reproducible advantage over the
+cheap controls before pursuing distillation. Any eventual change
+to learning must beat equal-cost unchanged self-play in unaided
+games on fresh development deals while preserving Corp strength.
