@@ -1,4 +1,4 @@
-"""Exercise E1035 with injected in-memory R2 and two temporary attempts only."""
+"""Exercise closed campaign retention with injected in-memory R2 and two temporary attempts only."""
 from datetime import datetime, timedelta, timezone
 from hashlib import md5
 from io import BytesIO
@@ -12,7 +12,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from checkpoint_archive import CheckpointArchive
 import closed_generations as closed
-from closed_generations import credit, space, _hash, _encode, _claim, QueueArchive
+from closed_generations import space, _hash, _encode, _claim, QueueArchive
 
 
 class Missing(Exception):
@@ -67,22 +67,30 @@ class Store:
 
 
 class Closed(unittest.TestCase):
+    run_name = 'cloud-credit-e991'
+
     def setUp(self):
+        spec = closed._scope(self.run_name)
+        reader = spec.reader
+        self.spec = spec
+        cache = reader is closed.anchor
+        earlier, following = ((space, 'ANCHOR_SELECTION'), (closed, 'CACHE_SELECTION')) if cache else (
+            (space, 'CREDIT_SELECTION'), (space, 'ANCHOR_SELECTION'))
         tmp = Path(self.enterContext(TemporaryDirectory())).resolve()
-        for plan in (credit.plan, closed.anchor_plan):
+        for plan in (reader.plan, spec.following):
             self.enterContext(patch.object(plan, 'TARGET', tmp/plan.TARGET.name))
-        self.attempt = a = credit.plan.TARGET.absolute()/space.CREDIT_ATTEMPT
-        self.next = successor = closed.anchor_plan.TARGET.absolute()/space.ANCHOR_ATTEMPT
+        self.attempt = a = reader.plan.TARGET.absolute()/spec.attempt
+        self.next = successor = spec.following.TARGET.absolute()/spec.successor
         (a/'outbox').mkdir(parents=True)
         successor.mkdir(parents=True)
         (a/'uploads.lock').touch()
         (a/'outbox'/'uploads.lock').touch()
         prior = {}
-        for folder, plan, key in ((a, credit.plan, 'CREDIT_SELECTION'),
-                                  (successor, closed.anchor_plan, 'ANCHOR_SELECTION')):
+        for folder, plan, key in ((a, reader.plan, earlier),
+                                  (successor, spec.following, following)):
             identity = dict(attempt=folder.name, project=folder.parent.name, plan=plan.LAUNCH, lease='a'*64)
             selector = _encode(dict(identity, after=prior))
-            self.enterContext(patch.object(space, key, _hash(selector)))
+            self.enterContext(patch.object(*key, _hash(selector)))
             (folder/'selection.json').write_bytes(selector)
             (folder/'claimed.json').write_bytes(_encode(dict(scope=None, lease=dict(
                 id=space.shared_failed.INSTANCE, gpus=2))))
@@ -90,38 +98,44 @@ class Closed(unittest.TestCase):
                 key=plan.LAUNCH, devices=['left', 'right'], attempt=folder.name)))
             prior = dict(identity, sha256=_hash(selector))
         self.storage = s = Store()
-        self.store = CheckpointArchive(s, closed.BUCKET, 'checkpoints', closed.RUN, 'scratch')
+        self.store = CheckpointArchive(s, closed.BUCKET, 'checkpoints', spec.run, 'scratch')
         self.retire, self.keep = set(), set()
         devices = []
         self.journal = []
-        lines = [f'dual plan {closed.RUN} {credit.plan.LAUNCH}', 'attempt '+str(a)]
-        for slot, job in enumerate(closed.JOBS):
-            archive = QueueArchive(self.store, job, credit.plan.LAUNCH)
-            for step in range(1, 22):
-                done = step == 21
+        lines = [f'dual plan {spec.run} {reader.plan.LAUNCH}', 'attempt '+str(a)]
+        for slot, job in enumerate(spec.jobs):
+            archive = QueueArchive(self.store, job, reader.plan.LAUNCH)
+            for step in range(1, spec.final+1):
+                done = step == spec.final
                 raw = f'{job} gen {step}'.encode()
-                count = min(step*24, 480)
-                item = dict(plan=credit.plan.LAUNCH, job=job, step=step, slot=slot, name=closed.filename(job, step),
+                count = min(step*(16 if cache else 24), spec.updates)
+                item = dict(plan=reader.plan.LAUNCH, job=job, step=step, slot=slot, name=closed.filename(job, step),
                             digest=_hash(raw), size=len(raw), terminal=done, metadata=dict(
                                 count=count, attempt=a.name, md5=md5(raw, usedforsecurity=False).hexdigest()))
                 record = dict(step=step, complete=done, sha256=_hash(raw))
                 self.journal.append(dict(item=item, record=record))
                 verb = 'completed' if done else 'backed up'
                 lines.append(f'{job} {verb} {step} {count} {_hash(raw)} {int(1e9)+step}.75')
-                if step < 19:
+                if step < spec.final-2:
                     continue
                 marker, payload = archive._key(step), archive._payload(record)
                 etag = s.put(payload, raw)
                 s.put(marker, _encode(dict(archive.scope, **record, etag=etag, size=len(raw))))
                 (self.keep if done else self.retire).update([payload, marker])
             (a/(job+'.tar.gz')).write_bytes(raw)
-            devices.append(dict(slot=slot, job=job, archive=_hash(raw), games=207360))
+            row = dict(slot=slot, job=job, archive=_hash(raw))
+            if cache:
+                row.update(totals=dict(games=34560), training={f'lane{i}': dict(games=17280) for i in (0, 1)})
+            else:
+                row.update(games=207360)
+            devices.append(row)
         self.persist()
         (a/'campaign.log').write_text('\n'.join(lines)+'\n')
-        report = dict(games=414720, devices=devices)
-        self.verify = self.enterContext(patch.object(credit, 'report', return_value=report))
+        report = dict(games=864*spec.updates, devices=devices)
+        self.verify = self.enterContext(patch.object(reader, 'report', return_value=report))
         self.report = _hash(_encode(report))
-        (a/'credit.verified.json').write_bytes(_encode(report))
+        self.proof = a/('anchor.verified.json' if cache else 'credit.verified.json')
+        self.proof.write_bytes(_encode(report))
 
     def persist(self):
         path = self.attempt/'outbox'/'uploads.json'
@@ -172,9 +186,9 @@ class Closed(unittest.TestCase):
 
     def test_report_handoff_publication_and_terminal_bytes_must_match(self):
         pin = self.preview()['sha256']
-        for path in (self.attempt/'credit.verified.json', self.next/'selection.json',
+        for path in (self.proof, self.next/'selection.json',
                      self.next/'claimed.json', self.next/'deployed.json',
-                     self.attempt/'credit-b.tar.gz', self.attempt/'campaign.log'):
+                     self.attempt/(self.spec.jobs[1]+'.tar.gz'), self.attempt/'campaign.log'):
             raw = path.read_bytes()
             path.write_bytes(b'{}')
             with self.subTest(path=path), self.assertRaises(ValueError):
@@ -230,6 +244,30 @@ class Closed(unittest.TestCase):
         with self.assertRaises(Missing):
             self.apply(self.preview()['sha256'])
         self.assertTrue(all(k in self.storage.data for k in self.retire if '/complete/' in k))
+
+
+class ClosedReplay(Closed):
+    run_name = 'cloud-anchor-e1010'
+
+    def test_reject_swapped_volume_even_when_total_matches(self):
+        data = self.verify.return_value
+        lanes = data['devices'][0]['training']
+        lanes['lane0']['games'] -= 432
+        lanes['lane1']['games'] += 432
+        self.proof.write_bytes(_encode(data))
+        self.report = _hash(_encode(data))
+        with self.assertRaisesRegex(ValueError, 'Incomplete matched replay lanes'):
+            self.preview()
+        self.assertFalse(self.storage.actions)
+
+    def test_reject_wrong_final_count_or_unreviewed_successor(self):
+        with self.assertRaisesRegex(ValueError, 'scope'):
+            closed._scope('cloud-cache-e1027')
+        self.journal[-1]['item']['metadata']['count'] = 480
+        self.persist()
+        with self.assertRaisesRegex(ValueError, 'misassigned'):
+            self.preview()
+        self.assertFalse(self.storage.actions)
 
 
 if __name__ == '__main__':

@@ -1,4 +1,4 @@
-"""E1035. Retain the two final E991 recovery points after the E1010 handoff.
+"""Retain both terminal recovery points after a pinned two-device handoff.
 
 Operator library only. Inject the existing private Scratch CheckpointArchive.
 Review preview(store, attempt, report_sha), then pass its sha256 as the
@@ -7,14 +7,18 @@ closed. Inspect any interrupted operation before further action. No active
 worker, lease, upload queue or credential access.
 """
 from contextlib import contextmanager, ExitStack
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import file_digest, sha256
 import json
 import os
 from pathlib import Path
 import re
+from types import ModuleType
 
 import anchor_plan
+import anchor_results as anchor
+import cache_plan
 from async_cloud import filename
 from async_snapshot import Item, _claim, _encode
 import credit_results as credit
@@ -25,10 +29,39 @@ import stream_space as space
 
 
 BUCKET = 'trace7-neural-checkpoints'
-RUN = 'cloud-credit-e991'
-ROOT = f'checkpoints/{RUN}/scratch/v1/'
-JOBS = ('credit-a', 'credit-b')
-OLDER, FINAL = (19, 20), 21
+CACHE_ATTEMPT = 'attempt-fa68ec0aeee54ab2837aef97c11e2dd2'
+CACHE_SELECTION = 'c0644a44cdc27a4fa154df33c475fd5e2af8cc15fe04f630e4015681b85ccef0'
+
+
+@dataclass(frozen=True)
+class Scope:
+    run: str
+    reader: ModuleType
+    attempt: str
+    selection: str
+    following: ModuleType
+    successor: str
+    following_selection: str
+    jobs: tuple[str, str]
+    updates: int
+    final: int
+
+    @property
+    def older(self):
+        return (self.final-2, self.final-1)
+
+
+def _scope(run):
+    # Explicitly allow only reviewed pairs. Never derive deletion bounds,
+    # successor identity or plan from a listing or worker-provided journal.
+    if run == 'cloud-credit-e991':
+        return Scope(run, credit, space.CREDIT_ATTEMPT, space.CREDIT_SELECTION,
+                     anchor_plan, space.ANCHOR_ATTEMPT, space.ANCHOR_SELECTION,
+                     ('credit-a', 'credit-b'), 480, 21)
+    if run == 'cloud-anchor-e1010':
+        return Scope(run, anchor, space.ANCHOR_ATTEMPT, space.ANCHOR_SELECTION,
+                     cache_plan, CACHE_ATTEMPT, CACHE_SELECTION, ('anchor-a', 'anchor-b'), 80, 6)
+    raise ValueError('Unknown retirement scope')
 
 
 def _hash(raw):
@@ -43,11 +76,13 @@ def _regular(path):
 
 @contextmanager
 def _locked(store, attempt, report_sha):
+    spec = _scope(store.run)
+    root = f'checkpoints/{spec.run}/scratch/v1/'
     path = Path(attempt).absolute()
-    require((store.bucket, store.run, store.lane, store.root) == (BUCKET, RUN, 'scratch', ROOT)
-            and path == credit.plan.TARGET.absolute()/space.CREDIT_ATTEMPT == path.resolve(strict=True)
-            and path.parent.name == RUN and tuple(credit.plan.SEEDS) == JOBS
-            and re.fullmatch('[a-f0-9]{64}', report_sha or ''), 'Wrong E991 scope')
+    require((store.bucket, store.run, store.lane, store.root) == (BUCKET, spec.run, 'scratch', root)
+            and path == spec.reader.plan.TARGET.absolute()/spec.attempt == path.resolve(strict=True)
+            and path.parent.name == spec.run and tuple(spec.reader.plan.SEEDS) == spec.jobs
+            and re.fullmatch('[a-f0-9]{64}', report_sha or ''), 'Wrong campaign scope')
     with ExitStack() as locks:
         opened = []
         for folder in (path, path/'outbox'):
@@ -59,27 +94,28 @@ def _locked(store, attempt, report_sha):
                     'Lost journal lock')
 
         guard()
-        yield path, guard
+        yield path, guard, spec
         guard()
 
 
-def _handoff(path):
+def _handoff(path, spec):
     """Require the independently pinned successor on the same two devices."""
-    successor = anchor_plan.TARGET.absolute()/space.ANCHOR_ATTEMPT
+    successor = spec.following.TARGET.absolute()/spec.successor
     selection = _regular(path/'selection.json').read_bytes()
     following = _regular(successor/'selection.json').read_bytes()
-    require(_hash(selection) == space.CREDIT_SELECTION and _hash(following) == space.ANCHOR_SELECTION,
-            'Changed E991 or E1010 selection')
+    require(_hash(selection) == spec.selection and _hash(following) == spec.following_selection,
+            'Changed handoff selection')
     old, new = json.loads(selection), json.loads(following)
-    require(old['plan'] == credit.plan.LAUNCH and old['attempt'] == path.name and old['project'] == RUN
-            and new['plan'] == anchor_plan.LAUNCH and new['attempt'] == successor.name
+    require(old['plan'] == spec.reader.plan.LAUNCH and old['attempt'] == path.name and old['project'] == spec.run
+            and new['plan'] == spec.following.LAUNCH and new['project'] == successor.parent.name
+            and new['attempt'] == successor.name
             and new['after'] == dict({k: v for k, v in old.items() if k != 'after'}, sha256=_hash(selection)),
-            'Unexpected E1010 predecessor')
+            'Successor does not identify the completed experiment')
     claim = _regular(path/'claimed.json').read_bytes()
     ticket = json.loads(claim)
     require(_regular(successor/'claimed.json').read_bytes() == claim and ticket['scope'] is None
             and ticket['lease']['id'] == space.shared_failed.INSTANCE and ticket['lease']['gpus'] == 2,
-            'Unconfirmed E1010 handoff')
+            'Unconfirmed successor handoff')
     devices = None
     for where, launch in ((path, old['plan']), (successor, new['plan'])):
         row = json.loads(_regular(where/'deployed.json').read_bytes())
@@ -91,26 +127,27 @@ def _handoff(path):
                 devices=_hash(_encode(devices)))
 
 
-def _receipts(path):
+def _receipts(path, spec):
     """Reconcile the full durable publication journal with the campaign."""
     raw = _regular(path/'outbox'/'uploads.json').read_bytes()
     rows = json.loads(raw)['rows']
     require(raw == _encode(dict(version=1, rows=rows, sha256=_hash(_encode(rows))))
-            and len(rows) == 2*FINAL, 'Expected closed E991 upload journal')
+            and len(rows) == 2*spec.final, 'Expected closed campaign upload journal')
     log = _regular(path/'campaign.log')
     text = log.read_bytes()
-    hashes = heads_replicates.receipts(log, path, study=credit.protocol())
+    hashes = heads_replicates.receipts(log, path, study=spec.reader.protocol())
     publications = text.decode('utf-8-sig').splitlines()
-    jobs = {name: [] for name in JOBS}
+    jobs = {name: [] for name in spec.jobs}
     for row in rows:
         item = Item(**row['item'])
         name, step = item.job, item.step
         meta = item.metadata
-        require(name == JOBS[item.slot] and item.plan == credit.plan.LAUNCH
+        require(type(item.slot) is int and item.slot in (0, 1) and name == spec.jobs[item.slot]
+                and item.plan == spec.reader.plan.LAUNCH
                 and item.name == filename(name, step) and item.size <= 768 << 20
-                and item.terminal is (step == FINAL) and step == len(jobs[name])+1
+                and item.terminal is (step == spec.final) and step == len(jobs[name])+1
                 and type(meta) is dict and meta['attempt'] == path.name
-                and type(meta['count']) is int and 0 < meta['count'] <= 480
+                and type(meta['count']) is int and 0 < meta['count'] <= spec.updates
                 and re.fullmatch('[a-f0-9]{32}', meta['md5'])
                 and _encode(row['record']) == _encode(dict(step=step, complete=item.terminal, sha256=item.digest)),
                 'Changed, pending or misassigned snapshot')
@@ -121,28 +158,34 @@ def _receipts(path):
         jobs[name].append(item)
     for name, items in jobs.items():
         final = items[-1]
-        require(len(items) == FINAL and final.metadata['count'] == 480 and hashes[name] == final.digest,
-                'Incomplete E991 campaign')
+        require(len(items) == spec.final and final.metadata['count'] == spec.updates and hashes[name] == final.digest,
+                'Incomplete campaign')
     return jobs, dict(journal=_hash(raw), campaign=_hash(text))
 
 
-def _local(path, report_sha):
-    handoff = _handoff(path)
-    jobs, evidence = _receipts(path)
-    raw = _regular(path/'credit.verified.json').read_bytes()
-    require(_hash(raw) == report_sha, 'Unreviewed E991 report')
-    result = credit.report(path)
-    require(_encode(result) == _encode(json.loads(raw)) and result['games'] == 414720,
-            'Changed E991 terminal verification')
-    require(len(result['devices']) == 2, 'Missing E991 device')
+def _local(path, report_sha, spec):
+    handoff = _handoff(path, spec)
+    jobs, evidence = _receipts(path, spec)
+    raw = _regular(path/(spec.jobs[0].removesuffix('-a')+'.verified.json')).read_bytes()
+    require(_hash(raw) == report_sha, 'Unreviewed campaign report')
+    result = spec.reader.report(path)
+    require(_encode(result) == _encode(json.loads(raw)) and result['games'] == spec.updates*432*2,
+            'Changed campaign terminal verification')
+    require(len(result['devices']) == 2, 'Missing campaign device')
     for slot, row in enumerate(result['devices']):
-        name = JOBS[slot]
+        name = spec.jobs[slot]
         final = jobs[name][-1]
         archive = _regular(path/(name+'.tar.gz'))
+        if spec.reader is anchor:
+            games = row['totals']['games']
+            require({k: v['games'] for k, v in row['training'].items()} ==
+                    {'lane0': 17280, 'lane1': 17280}, 'Incomplete matched replay lanes')
+        else:
+            games = row['games']
         with archive.open('rb') as f:
-            require(row['slot'] == slot and row['job'] == name and row['games'] == 207360
+            require(row['slot'] == slot and row['job'] == name and games == spec.updates*432
                     and row['archive'] == final.digest and archive.stat().st_size == final.size
-                    and file_digest(f, 'sha256').hexdigest() == final.digest, 'Wrong E991 archive')
+                    and file_digest(f, 'sha256').hexdigest() == final.digest, 'Wrong campaign archive')
     return jobs, dict(**handoff, **evidence, report=report_sha)
 
 
@@ -165,12 +208,12 @@ def _head(store, key):
     return dict(etag=etag, size=head['ContentLength'], head_time=_utc(head['LastModified']).isoformat())
 
 
-def _inventory(store, jobs, *, retained=False):
+def _inventory(store, jobs, spec, *, retained=False):
     rows = {}
-    for name in JOBS:
-        archive = QueueArchive(store, name, credit.plan.LAUNCH)
+    for name in spec.jobs:
+        archive = QueueArchive(store, name, spec.reader.plan.LAUNCH)
         expected = {}
-        for step in ((FINAL,) if retained else (*OLDER, FINAL)):
+        for step in ((spec.final,) if retained else (*spec.older, spec.final)):
             item = jobs[name][step-1]
             marker = archive._marker(step)
             require(marker['complete'] is item.terminal and marker['sha256'] == item.digest
@@ -196,20 +239,20 @@ def _inventory(store, jobs, *, retained=False):
     return rows
 
 
-def _review(store, path, report_sha):
-    jobs, evidence = _local(path, report_sha)
-    rows = _inventory(store, jobs)
-    doc = dict(bucket=BUCKET, run=RUN, attempt=path.name, launch=credit.plan.LAUNCH,
+def _review(store, path, report_sha, spec):
+    jobs, evidence = _local(path, report_sha, spec)
+    rows = _inventory(store, jobs, spec)
+    doc = dict(bucket=BUCKET, run=spec.run, attempt=path.name, launch=spec.reader.plan.LAUNCH,
                evidence=evidence, objects=rows)
-    old = [r for r in rows.values() if r['step'] in OLDER]
+    old = [r for r in rows.values() if r['step'] in spec.older]
     require(len(rows) == 12 and len(old) == 8, 'Wrong retirement set')
     return jobs, dict(doc, sha256=_hash(_encode(doc)), retire_bytes=sum(r['size'] for r in old))
 
 
 def preview(store, attempt, report_sha):
     """Read all identities without requesting an object change."""
-    with _locked(store, attempt, report_sha) as (path, _):
-        return _review(store, path, report_sha)[1]
+    with _locked(store, attempt, report_sha) as (path, _, spec):
+        return _review(store, path, report_sha, spec)[1]
 
 
 def _absent(store, key):
@@ -227,18 +270,18 @@ def _absent(store, key):
 def apply(store, attempt, report_sha, reviewed_sha):
     """Rebuild the exact reviewed inventory under both original locks before deletion."""
     require(re.fullmatch('[a-f0-9]{64}', reviewed_sha or ''), 'Missing preview SHA-256')
-    with _locked(store, attempt, report_sha) as (path, guard):
-        jobs, review = _review(store, path, report_sha)
+    with _locked(store, attempt, report_sha) as (path, guard, spec):
+        jobs, review = _review(store, path, report_sha, spec)
         require(review['sha256'] == reviewed_sha, 'Changed preview')
         rows = review['objects']
-        keep = {k: v for k, v in rows.items() if v['step'] == FINAL}
+        keep = {k: v for k, v in rows.items() if v['step'] == spec.final}
         removed = []
         # Verify all four payload absences before deleting any publication marker.
         for kind in ('payload', 'marker'):
             for key, row in keep.items():
                 require(_head(store, key).items() <= row.items(), 'Changed protected recovery point')
             for key, row in sorted(rows.items()):
-                if row['kind'] != kind or row['step'] not in OLDER:
+                if row['kind'] != kind or row['step'] not in spec.older:
                     continue
                 guard()
                 head = _head(store, key)
@@ -248,6 +291,6 @@ def apply(store, attempt, report_sha, reviewed_sha):
                 removed.append(key)
             for key in removed:
                 _absent(store, key)
-        require(len(removed) == 8 and len(keep) == 4 and _inventory(store, jobs, retained=True) == keep,
+        require(len(removed) == 8 and len(keep) == 4 and _inventory(store, jobs, spec, retained=True) == keep,
                 'Changed terminal objects after retirement')
         return dict(preview=reviewed_sha, retired=removed, bytes=review['retire_bytes'], retained=keep)

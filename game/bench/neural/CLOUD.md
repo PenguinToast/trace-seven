@@ -1,5 +1,24 @@
 # Restartable GPU development
 
+## Reusing inputs and retiring generations
+
+For E1027, the prior job E1010 supplies the lease and E991 supplies
+all four checkpoints. Keep the E991 shared input and the last
+checkpoint of both lanes on both devices until the next package
+has been verified. The operator's circuit_delta.py checks every
+source against the sealed target. On a cache miss use the normal
+input transfer. Never treat an unrelated job's optimizer as a
+replacement. The staged package and full upload have the same hash.
+
+Use closed_generations.preview(store, attempt, report_sha) for the
+two reviewed transitions from E991 to E1010 and E1010 to E1027.
+Inspect the exact inventory before a separate apply call using its
+SHA-256. The tool requires a terminal report, completed publications
+and the deployed successor on the same devices. It protects both
+terminal payloads and their markers. Keep the rolling generations
+for active work. An interrupted inventory requires reconciliation
+before any further cleanup.
+
 ## Retention after a study closes
 
 The recovery windows described below apply while the work or its

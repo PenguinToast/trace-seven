@@ -25,6 +25,28 @@ class MatchedReplay(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.multiple(plan, PLAN='a'*64, LAUNCH='b'*64))
 
+    def test_both_jobs_check_the_replay_course_before_reading_any_tape(self):
+        for job, seeds in plan.SEEDS.items():
+            parent = seal(job+'parent')
+            course = SimpleNamespace(parents={job: dict(checkpoint=parent)})
+            spec = replace(reader.protocol(), course=course)
+            workload = {f'lane{i}-workload.json': plan.WORKLOADS[f'{job}-{i}'] for i in range(2)}
+            hashes = {'scratch.pt': parent, **workload, 'experiment.json': seal('{}')}
+            data = dict(files={'experiment.json': b'{}'}, hashes=hashes, queue=dict(args=[job], parent=parent),
+                        slot=0, rounds=[None]*40, seed=seeds[0], perf=None, protocol=spec,
+                        seeds=plan.SEEDS, matched=True)
+            # A correctly pinned pilot must reach the (intentionally empty)
+            # experiment record. All mismatches must fail earlier.
+            with self.subTest(job=job), self.assertRaisesRegex(ValueError, 'Changed duplex experiment'):
+                base.verify_lane(**data)
+            wrong = dict(plan.SEEDS, **{job: (42, 42)})
+            for change in (dict(matched=False), dict(seed=42, seeds=wrong),
+                           dict(hashes=hashes | {'lane1-workload.json': seal('other')}),
+                           dict(hashes=hashes | {'scratch.pt': seal('other')},
+                                queue=dict(args=[job], parent=seal('other')))):
+                with self.subTest(job=job, keys=list(change)), self.assertRaisesRegex(ValueError, 'matched pilot'):
+                    base.verify_lane(**(data | change))
+
     def fixtures(self, slot):
         name = tuple(plan.SEEDS)[slot]
         raw = name.encode()

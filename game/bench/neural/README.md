@@ -124,6 +124,26 @@ improvement and checks for regressions against other opponents.
   with the two E1037 pins to compare the learning rates. E1039 verified
   identical results after retiring the 12 scoring copies. The analysis
   restores weights from the retained archives temporarily.
+- E1041 uses lean_verifier.py on Linux to compare four independent
+  audit projections. Numeric slot lookup alone saved 4.1% in a CPU
+  replay. It still needs replication and an end-to-end measurement.
+- E1042 counts title-set novelty with context_registration.py. Preview
+  the matched Runner field with
+  `bun bench/neural/offline/runner_context.ts --start 2152 --count 40 --check`.
+  This tests schedules only. Keep the field separate from E1027.
+- E1043 verified both E1010 archives with anchor_results.py. Applying
+  historical policy KL gave 141/288 Corp and 107/288 Runner against
+  Hard versus 141 and 118 for the control. Keep ordinary PPO.
+- E1044 retired old parity dumps, compiled artifacts and raw tapes for
+  E689, E690 and E699. Consult study.md for retained results. Raw
+  replay needs the retired inputs regenerated.
+- E1045 stages E1027 from all four E991 endpoints. The worker
+  reconstructed the signed 204.6 MB package from a 4.18 MB delta.
+  See [cloud recovery](CLOUD.md) for which dependencies to keep.
+- E1046 checked the first 864 accepted games and both R2 publications.
+  Use `cache_results.py ATTEMPT --progress` for verified prefixes.
+  The first few saves include startup. Score performance over the
+  prespecified matched blocks. Keep the active backup windows.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
@@ -134,8 +154,8 @@ improvement and checks for regressions against other opponents.
   A 4,800-round dry run verified 2,064,000 distinct ordinary pairs.
 - E986 removed 11 obsolete upload bundles after verifying all members
   and remaining checkpoint copies. Keep the manifests and study notes.
-- For the next unplayed block, start at 1632 with
-  `fresh_registration.table(start, rounds)`. E987 verified the boundary
+- E987 originally tested the transition starting at 1632 with
+  `fresh_registration.table(start, rounds)`. It verified the boundary
   between the 200 remaining E978 rounds and the new E985 lists using
   four independent chance streams. Advance by the number of unique
   rounds allocated to each study.

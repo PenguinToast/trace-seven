@@ -54,7 +54,15 @@ STRIDE_SOURCES = {
 # including lane 1 on B as lane 1, regardless of the pilot assignment.
 STRIDE_END = '97c4fba113d5d1f2233b1f1d485dec53829c234925c626e9509e49863671eeca'
 STRIDE_BASE = '4ca68bbbe1bb5be56591afa01c7e0652ad8e2aeccaa50ba8d3f60fdad9604d95'
+CREDIT_END = 'c084e494cc3b5da4565a67b08cdc9833cee6298fb9279d6509a48248dd460e7e'
+CREDIT_BASE = '90698ce8c4f6bdf80683e4b3f3e27170d05a996d4f20c58b1aa310348e044f70'
 FORK_SOURCES = {
+    # E1010 hands over the lease, but the weights are all from E991.
+    'cache': {
+        f'.neural/study/cache-{arm}/{name}.pt':
+            f'{directory(slot, CREDIT_END)}/.neural/credit-{arm}/lane{lane}/0239.pt'
+        for slot, arm in enumerate('ab') for lane, name in enumerate(('parent', 'lane1'))
+    },
     'anchor': {
         f'.neural/study/anchor-{arm}/parent.pt':
             f'{directory(slot, STRIDE_END)}/.neural/stride-{arm}/lane{slot}/0239.pt'
@@ -77,7 +85,8 @@ FORK_SOURCES = {
     },
 }
 FORKS = {'cloud-tempo-e983': 'tempo', 'cloud-forecast-e907': 'forecast', 'cloud-credit-e978': 'credit',
-         'cloud-credit-e991': 'credit', 'cloud-anchor-e1010': 'anchor'}
+         'cloud-credit-e991': 'credit', 'cloud-anchor-e1010': 'anchor', 'cloud-cache-e1027': 'cache'}
+ENDPOINT_RUNS = frozenset({'cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900', *FORKS})
 
 
 def _route(relay, stride, fork=None):
@@ -86,6 +95,8 @@ def _route(relay, stride, fork=None):
     if fork is not None:
         if relay or stride or type(fork) is not str or fork not in FORK_SOURCES:
             raise ValueError('Unknown or ambiguous endpoint fork')
+        if fork == 'cache':
+            return CREDIT_END, CREDIT_BASE, FORK_SOURCES[fork]
         return STRIDE_END, STRIDE_BASE, FORK_SOURCES[fork]
     if stride:
         return STRIDE_LAUNCH, STRIDE_INPUT, STRIDE_SOURCES
@@ -177,7 +188,7 @@ def stage_delta(connect, ssh, folder, archive, expected, bases, budget):
     if not re.fullmatch('/tmp/trace7-[a-f0-9]{24}', folder) or not delta._valid_hash(expected):
         raise ValueError('Invalid target directory or digest')
     fork = FORKS.get(archive.parent.name)
-    if fork is None and archive.parent.name not in ('cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900'):
+    if archive.parent.name not in ENDPOINT_RUNS:
         raise ValueError('Unexpected endpoint reuse target')
     relay = archive.parent.name == 'cloud-relay-e859'
     stride = archive.parent.name == 'cloud-stride-e900'

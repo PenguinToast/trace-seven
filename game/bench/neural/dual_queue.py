@@ -197,10 +197,8 @@ def stage_delta(connect, ssh, directory, archive, expected, bases, budget):
     from input_delta import prepare
     if execute(ssh, f'test ! -e {directory}/inputs.tar.gz || echo resume'):
         return ssh, None
-    if archive.parent.name in ('cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900',
-                               'cloud-forecast-e907', 'cloud-credit-e978', 'cloud-tempo-e983', 'cloud-credit-e991',
-                               'cloud-anchor-e1010'):
-        import circuit_delta
+    import circuit_delta
+    if archive.parent.name in circuit_delta.ENDPOINT_RUNS:
         ssh, checks = circuit_delta.stage_delta(connect, ssh, directory, archive, expected, bases, budget)
         if checks is not None:
             return ssh, checks

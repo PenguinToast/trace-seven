@@ -39040,3 +39040,253 @@ The expected decrease occurred in both comparisons. This measures
 how much the policy moved on replayed examples. Wait for the full
 40 updates per learner and the paired development panels to assess
 playing strength. No change to the signed experiment or successor.
+
+### E1041. Isolate two compact verifier costs
+
+Use Linux CPU replay with pinned Bun 1.4.4. From the private game
+directory run lean_verifier.py E991_ATTEMPT 32 146 218 --workers 5.
+Verify the E991 publications and schedules. Stage four temporary trees
+from E1028, retaining E991's direct guard and open/seal handshake.
+Change only the audited tensor code. Clear skips redundant state and
+face clearing when the input is already compact. Slots walks the same
+ordered zones, recording addresses without descriptive strings or
+title multiplicity. Keep duplicate UID rejection, hidden placeholder
+handling, link resolution, full action ranks and previous references.
+The two changes can be enabled independently.
+
+Run test_lean_verifier.py against the reference and every arm. The
+ten cases cover repeated titles, concealed cards, known and missing
+references, changing decklists, previous choices, focus and access.
+The duplicate visible UID test must fail closed. Keep full replay as
+the check for actual games. Four persistent pools ran one at a time on
+local WSL CPUs 4–15 at nice 15, under some competing local activity.
+Warm each on B1 update 218, then measure all four lanes for each
+index in a balanced four-order rotation. The 12 measured tapes contain
+5,184 games, 4,465,960 steps, 2,412,535 decision rows, 2,053,425 passes
+and two recovered games. All four paths reproduced the reference
+verdict on every tape, including both recoveries.
+
+| Path | Wall s | Worker CPU s | Tapes faster | Wall time saved, % [paired 95%] |
+| --- | ---: | ---: | ---: | ---: |
+| E1028 | 133.378 | 720.54 | — | — |
+| Clear | 131.660 | 710.05 | 6/12 | 1.29 [−1.60, 4.41] |
+| Slots | 127.936 | 690.78 | 10/12 | 4.08 [1.73, 6.54] |
+| Both | 133.323 | 720.39 | 7/12 | 0.04 [−4.40, 3.66] |
+
+Resample paired tapes 8,192 times with NumPy default_rng(1041) and
+use percentiles of 100 × (1 − ratio of summed times). The pooled
+slots effect across both clearing settings was 1.43% [−0.91, 3.42].
+Both was 19.49% slower on one tape, which remains in the results.
+Try slots alone in an independent replication before considering
+deployment. The fastest single comparison is exploratory. Timing
+excludes inference, learning, saving and reclaiming worker storage.
+
+Log SHA-256 7a2212ecb8b74fb106531c4d71cee5074e281455e4e719832385710009e8d3db.
+Slots tensor 0f686a3a909c4dcdf21001dcb9de8018db5561cbf6b656d2d7920968fe1844ac.
+
+### E1042. Introduce new Runner title sets at constant card exposure
+
+Compare the signed E991 and E1027 training tables. Exclude the last
+two fixed lesson games each round. A physical key includes identity
+and sorted title counts. A title key drops counts and keeps identity.
+Ignore name, listing order and format label when testing novelty.
+
+| Field | New physical pairs | Corp / Runner title sets in each | New title pairing occurrences | Distinct new title pairs |
+| --- | ---: | ---: | ---: | ---: |
+| Standard | 38,640/38,640 | 161 / 133 | 4,657 | 2,611 |
+| Open | 64,560/64,560 | 745 / 580 | 63,341 | 62,550 |
+| Union | 103,200/103,200 | 850 / 668 | 67,029 | 64,293 |
+
+Neither seat gains a single new title set between the two schedules.
+The union deduplicates across formats. E985 moves copies between
+existing titles. To isolate exposure to new combinations, take its
+next 40 rounds, 2152–2191. Within each round exchange a single
+non-breaker playset between eligible Runners of the same identity
+faction and format. Match copies, card type and faction, influence,
+cost, memory and uniqueness. Preserve all Corp lists, identities,
+breaker suites, registration slots and both lessons. Reapply training
+eligibility including reserved list and family exclusions. Use no
+evaluation outcomes. Forbid new sets that duplicate stock or another
+change within the round and any repeated ordinary physical matchup.
+
+Requiring each new set to occur only once across all 40 rounds
+changed just 264 Standard and 1,408 Open registrations. Allow repeats
+across rounds to change 4,316/6,440 Standard and 7,582/10,760 Open,
+11,898/17,200 ordinary games (69.2%). These introduce 2,497 new
+Runner title sets with at most 40 uses each. The exact number of
+copies of each card per format and Runner identity faction stays
+fixed in every round. Confirm 611 prints in ordinary games and 613
+with the two lesson identities. This is also the split in all 480
+prior and queued rounds. Exposure counts do not establish play or
+resolution of every ability.
+
+Run context_registration.py on the operator with Bun 1.4.4. Check the
+exchange and exposure invariants independently in Python. Compare both
+tables and all four expansions under the E859 probe to fixed hashes,
+including 16,597,124 bytes per workload. This checks 69,120 game
+assignments without training. For a future pilot use the two E991
+low-rate Scratch endpoints with their optimizer states, two fresh
+chance streams and 3e-6, two PPO passes and identical verification
+per arm. Match starting weights and deals within each pair. Changing
+the decks can change the legal menu and subsequent trajectories.
+Compare progress at 16 and 40 updates against the parent, ordinary
+rotation and independent opponents by seat, game and GPU-hour. Use
+fresh development openings. This is a proposed comparison only.
+
+### E1043. Complete the matched historical policy replay comparison
+
+Verify E1010 with anchor_results.py ATTEMPT. The terminal reader
+originally dispatched the new study to an older grouped pilot's
+parent and seeds. Route it through the paired pilot check with the
+specific E1010 seeds and both pinned workloads. Verify the same
+course parent and initial weight. Add negative tests for altered
+parents, seeds and schedules on both jobs. Rebuild the receipt from
+the completed archives without repeating any games. The original
+waiter had already loaded the old reader and exited before making
+a claim. Reuse its exact selection and lock with --resume-wait.
+
+Both A and B started the paired lanes from the same weights, deal
+stream, behavior hash, PPO ordering and initial replay record within
+each job. Each learner accepted 17,280 games over 40 updates with
+independent TypeScript verification and two PPO passes. Both paths
+compute the replay loss at 3e-6. Only the treatment gives historical
+policy KL a nonzero coefficient (.03). Average over the real replay
+refreshes. A fell from .0022334 to .0008757 and B from .0023994 to
+.0009780. Scoring used two fixed 144-opening development grids. No
+games hit a cap. The matched control places Hard in the tested seat.
+
+| Seat and rival at 40 | Parent | Hard control | Base | Replay | Replay minus base, points [paired 95%] |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Corp v Hard | 136 | 149 | 141 | 141 | 0.00 [−6.55, 6.55] |
+| Corp v Medium | 216 | 227 | 205 | 211 | +2.08 [−4.24, 8.41] |
+| Corp v Guarded | 237 | 256 | 242 | 247 | +1.74 [−3.12, 6.59] |
+| Corp v Past | 216 | 216 | 220 | 222 | +0.69 [−5.02, 6.41] |
+| Corp transfer | 669 | 699 | 667 | 680 | +1.50 [−1.70, 4.71] |
+| Runner v Hard | 110 | 139 | 118 | 107 | −3.82 [−10.17, 2.53] |
+| Runner v Medium | 182 | 186 | 167 | 168 | +0.35 [−6.07, 6.77] |
+| Runner v Guarded | 195 | 216 | 193 | 198 | +1.74 [−3.67, 7.15] |
+| Runner v Past | 215 | 223 | 225 | 220 | −1.74 [−7.32, 3.85] |
+| Runner transfer | 592 | 625 | 585 | 586 | +0.12 [−3.24, 3.47] |
+
+Each opponent has 288 games. Transfer combines the 864 Medium,
+Guarded and Past games, clustering all opponents sharing the same
+opening. The intervals condition on the two trained pairs. At 16
+updates replay led by seven wins against Hard in each seat and eight
+and six transfer wins respectively. At 40 the Runner deficit against
+Hard was five and six wins by grid, with fewer wins in eight of
+12 own-deck families, one tie and three gains. Each family contributes
+24 Hard games. Corp changed between −5 and +4 wins by family. These
+small groups are descriptive. No endpoint interval excludes zero.
+Keep ordinary PPO. Lower drift alone did not predict a reliable
+playing gain and neither seat reached 70%. Keep confirmation sealed.
+
+Both training clocks ran without a learner restart. The 69,120 games
+and 27,815,319 voluntary decisions took 2,976.21 GPU-seconds,
+83,607 games/h per GPU (82,364 and 84,888) and 9,346 decisions/s.
+Including panels gives 4,407.12 GPU-seconds, 56,461 games/h and
+6,311 decisions/s per GPU. These clocks exclude operator time to
+stage the worker, close R2 and repair the report reader.
+
+Generation 6 archives matched the R2 publication markers and payload
+sizes and ETags. The local terminal SHA-256 values are
+5aeee1bb8382f8e0270919af80970cb6c3bd4108d5351a65ae7dae26710d67fa and
+43948aac74c3c67335dc61d357d0de8410761d4cc3be43f156b40e05f5d7e580.
+The verified result is
+133d8960af61744bdedf743459d31457a8eee135b043b0507fe71545896fc4b7.
+
+### E1044. Keep closed experiment findings and retire replay files
+
+Remove 2,172 local files totaling 1,813,161,756 logical bytes. The
+reviewed set covers four old cloud-q Rust build directories, old
+central-review traces and executables, the E223 and E256 parity
+dumps and binaries, and the E689, E690 and E699 choice and audit
+files. Retain the Rust toolchain, sources, reports, scores, hashes,
+registrations and experiment logs. Each retired file was regular,
+single-linked, individually hashed, checked for location and change
+before removal and verified absent afterward. Verify all three
+strength report hashes again. Exact historical replay from these
+removed inputs requires regeneration. Preserve the local inventory
+in retired-replays-e1044.json with SHA-256
+7267fe264ba4d7187fa7cf9188667d342e0127313f46657ca9942bf831aa732c.
+
+A separate manifest reviewed 20 single-link model files from three
+early cloud-q partial runs and the E243, E248 and E289 preflights.
+None of the hashes occur in the six active or recent course packages'
+file and job manifests. Remove only those 543,835,508 bytes after a
+second content check. Verify absence and unchanged course manifests.
+The inventory retained in retired-local-weights-e1044.json hashes to
+2dd74a8f8aa2fddc8e31aa0efd30c9a08a89d7b1db7fb93113fb17591f6bcda4.
+The combined local reduction is 2,356,997,264 bytes.
+
+### E1045. Reuse the correct endpoint files for staging
+
+The E1027 controller found four earlier input archives, but the
+endpoint transfer table had no entry for this course. Its generic
+delta includes all four updated models. The preceding E1010 job
+hands over the worker only. The actual parents are E991 updates
+239 (zero based) in lanes 0 and 1 for each of the two devices.
+Register E991 as the source for this target. Drive both transfer
+selectors from the same set. Reject missing, swapped or changed
+weights and check the final archive bytes against the original
+sealed plan before extracting anything.
+
+Reconstruct locally with input_delta.prepare using the E1010, E991,
+E983 and E907 inputs. Repeat with circuit_delta.prepare using E991's
+input and the four endpoint files. Apply that delta independently
+against the endpoints extracted from the two final E991 archives.
+The generic delta was 116,770,649 bytes. Reuse took 4,176,897 bytes
+(96.42% fewer, excluding helper scripts). The reconstructed package
+was 204,558,049 bytes with the signed SHA-256
+55e47265be2d5354a4bd04939e3b50f6c98df53fb6a953c30eea7bea81538487.
+
+The old uploader progressed from 18,153,472 to 26,836,992 bytes in
+107 seconds. Verify the worker's E991 seed and all four endpoint
+SHA-256 values, absent learner directories, lease, watchdog, locks
+and original campaign. Dry-run the same selection first. Stop only
+the prelaunch uploader after confirming neither job has started.
+Resume with stream_follow.py on the retained claim with quoted
+bandwidth. Preserve the existing transfer reservation and partial
+upload separately from the new staging directory. Recheck the full
+signed target before launch. The byte comparison excludes the
+abandoned partial transfer and makes no training speed claim.
+
+The live controller confirmed the 4,176,897-byte circuit delta and
+the reconstructed 204,558,049-byte input before device staging.
+
+### E1046. Verify the E1027 start and close E1010 backup retention
+
+The new campaign deployed on the same two 4090s. A and B each
+launched once from the E991 endpoints. The first publication for
+each contained the first lane 0 save. Verify with cache_results.py
+ATTEMPT --progress, the launch and selection pins, watchdog, device
+identities, full local file hashes, R2 markers and payload HEADs.
+Both had 432 accepted games with two PPO passes, no disputes and
+one segment. A recorded 164,703 voluntary decisions and B 193,611.
+Lane 1 had no save in these first publications. The original rate
+and spending safeguards stayed in force.
+
+| E1027 job | First archive bytes | SHA-256 |
+| --- | ---: | --- |
+| A | 93,758,164 | 5edae6b22ce06da458002a9e171b113dbad1cfc6c20e6b963c110337d2a1669e |
+| B | 93,764,283 | 782495c8e84e55a4db434d392632d7eefa15a3ef49935fbb6d21b77929c77b12 |
+
+Extend closed_generations.py to the specific E1010 to E1027 handoff.
+Recompute the E1043 receipt. Check 34,560 games per GPU and 17,280
+per lane in the short pilot's nested report. Keep the E991 report
+layout and boundaries separate. The same locked preview and apply
+procedure as E1035 verified the E1010 publication journal and
+its two terminal archives, then removed four intermediate payloads
+and their four markers after checking object identities. Prove each
+absence and recheck the final two payloads and their two markers.
+The reduction was 689,680,059 bytes in R2. Reviewed inventory SHA-256
+fb02f4d468d9ece32ece755119aa082aa176f8855ab1687674cf35422b0850b7.
+No active recovery window changed.
+
+The existing sampler recorded 56 simultaneous polls over 110 seconds
+and then 85 over 168 seconds with zero sampler errors. Each job went
+from three to six ready files. The cumulative GPU activity in the
+second reading averaged 47.5% and 43.4%, with both at or above 80%
+in 11 of 85 polls. The container averaged 25.15 CPU cores. These
+are startup observations. Only the first save per device was in
+the verified archives above. Wait for the balanced blocks and the
+independent strength panels before deciding on either optimization.

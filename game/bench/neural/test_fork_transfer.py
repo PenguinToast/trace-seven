@@ -1,4 +1,4 @@
-"""Only use the exact selected Stride endpoints to rebuild later forks."""
+"""Only use the exact selected endpoints to rebuild later forks."""
 from contextlib import chdir
 from pathlib import Path
 import random
@@ -28,6 +28,25 @@ class ForkTransfer(unittest.TestCase):
         self.assertEqual(transfer.FORK_SOURCES['credit'], credit)
         with self.assertRaises(ValueError):
             transfer._route(False, True, 'credit')
+
+    def test_cache_reuses_credit_endpoints_and_never_the_replay_handoff(self):
+        import anchor_plan
+        import cache_plan
+        credit = cache_plan.previous
+        self.assertIn(cache_plan.TARGET.name, transfer.ENDPOINT_RUNS)
+        fork = transfer.FORKS[cache_plan.TARGET.name]
+        launch, prior, sources = transfer._route(False, False, fork)
+        self.assertEqual((launch, prior), (credit.LAUNCH, transfer.CREDIT_BASE))
+        self.assertNotEqual(launch, anchor_plan.LAUNCH)
+        roots = {k: dual.directory_for(launch, str(i)) for i, k in enumerate(credit.SEEDS)}
+        expected = {path: f'{roots[old]}/.neural/{old}/{lane}/0239.pt'
+                    for job, lane, path in cache_plan.paths() for old in [job.replace('cache-', 'credit-')]}
+        self.assertEqual(sources, expected)
+        args = (None, 'ssh', dual.directory_for(cache_plan.LAUNCH, 'inputs'),
+                cache_plan.TARGET/'inputs.tar.gz', 'a'*64, [(anchor_plan.TARGET, anchor_plan.LAUNCH)], None)
+        with patch.object(dual, 'execute') as command:
+            self.assertEqual(transfer.stage_delta(*args), ('ssh', None))
+            command.assert_not_called()
 
     def test_refuse_partial_and_swapped_parent_sets_before_publication(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
