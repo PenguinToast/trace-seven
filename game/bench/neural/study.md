@@ -35923,3 +35923,55 @@ prints and 50 identities. This does not exercise every printed effect.
 Private summary SHA-256
 `810e0d7a991d2fd1227b775cc38ee643f4a00f6b0ea022d06613b4e4ce2b2ea3`.
 Keep promotion separate.
+
+### E959. Check the retired Shred prefix against both newer builds
+
+E900 B, lane 1, update 135, deal 121 was the only replay in the
+generation 15 prefix. The marker SHA-256 was
+`d3a2ea4d49d3f13892bf9c91f54ac14f44b0b050ba483b207aff5031d3ff450d`.
+Check the retry against the complete ordered manual workload with
+its runtime flags, and compare every trace before and after recovery.
+All other deals were unchanged. The retired 176 choices are an exact
+prefix of the 336 accepted choices.
+
+On `stride-b-1/135/0/121`, the Runner used Arruaceiras Crew at
+steps 436 and 437 to weaken and trash Doomscroll, the only card on
+the targeted remote. The server had disappeared by the two continues.
+E905 rejected the forced Corp continue at step 439. The E912 guard
+removal already handles this case. The empty remote did not create
+an attempt to end the run that could open a Shred payment choice.
+
+E951 matched the 440-step partial game through the next decision,
+including 441 states and 89 chance samples. E944 and E951 both
+verified the full replacement with 691 states, 690 menus and tensors
+and 104 chance samples. Both TS modes matched the recorded Corp win,
+354 forced passes and digest
+`25456cd5a18576a97741eebd4cf92231b133a0ba5d5183630d314c6eb8645fd7`.
+Only the independently accepted replacement entered training.
+No new rule change or campaign restart.
+
+### E960. Compress the remaining private copies of historical language files
+
+A fresh operator inventory counted 43.24 GiB of logical file data.
+The earlier retirements through E950 removed about 281.7 GiB locally
+and 178.8 GiB on R2. Logical file totals and physical space are
+different measurements. Ongoing scoring and uploads also change both.
+
+Use Windows NTFS compression on existing offline copies under private
+source snapshots. Keep independent files for each frozen source.
+Exclude active packages, templates, E8xx and E9xx snapshots, linked
+files, embedded repositories, weights, receipts and the game source.
+The first Russian sample compressed to 1,331,200 bytes and matched
+the SHA-256 of an independent 2,357,932-byte copy. Exclude that
+sample from the accounting below.
+
+Check the manifest before and after each pass. The 2,411 other
+language files in 201 snapshots represented just 36 unique hashes.
+Recheck canonical paths, ordinary single-link files, identities,
+modification times, sizes, SHA-256 and the compressed attribute.
+All checks passed. Windows reported 4,460,632,927 bytes before and
+2,606,567,424 after, a reduction of 1,854,065,503 bytes (1.73 GiB,
+41.57%). The drive had 546.29 GiB free at readback. The private
+inventory SHA-256 was
+`4664986dc4a2a6320b97aa6ddcb7cbf95b55a7831e63ecbf7001c8385d799576`.
+This pass changed local storage only.
