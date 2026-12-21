@@ -39290,3 +39290,104 @@ in 11 of 85 polls. The container averaged 25.15 CPU cores. These
 are startup observations. Only the first save per device was in
 the verified archives above. Wait for the balanced blocks and the
 independent strength panels before deciding on either optimization.
+
+### E1047. Test generalization across Runner card combinations
+
+Move E1042 from an offline comparison to a sealed training experiment.
+Each device forks a single lower-rate E991 Scratch endpoint twice.
+A starts at 619,008 AdamW steps and B at 613,074. Use seed 1571 in
+both A lanes and 1579 in both B lanes. Put the new combinations in
+A1 and B0. Keep 3e-6, entropy .003, two PPO passes and independent
+verification. Use the E1007 actor, the E859 learner and the E983
+direct referee with only the accepted experiment namespace changed.
+There is no new supervision or tactical reward.
+
+The four 16,597,124-byte schedules match the independent Bun generator.
+Each pair shares chance labels and Corp lists. Runner playsets move
+in 11,898 of 17,200 ordinary registrations, adding 2,497 unseen
+title combinations at fixed exposure by round, format and faction.
+Keep all 80 lesson pairs. Never require equal action sequences after
+the decks change. Check each lane's own schedule digest and all 613
+prints per round. Verify both schedules again on resume.
+
+Use context_plan.py --check --deals and context_rehearsal.py --exe
+.neural/listener-e869/debug/trace7-sim.exe from the operator game
+directory. The sealed package has 1,182 members. Reusing the two
+E991 endpoints and shared input reconstructed the exact 147,622,943
+bytes from 4,601,056 delta bytes locally.
+
+| Commitment | SHA-256 |
+| --- | --- |
+| Plan | c08a9bf105ad5550a2a5de5a0f47c319925a42ab929c25e548f20bdb4a6181dc |
+| Launch | 9fa70907e2c1494c8ca7bb4bec37cede58c5b4cf20d7e44d8251b2a4773c3e0b |
+| Package | 0aaefc0df431cdb543bc95581d1e7e60af58bcaefe84c7d661ca65ae8a7231ee |
+| E991 parents | beeb67beee32e7e05aeb82714500af15a2284f56c2ff296178713e5c4aa86675 |
+| Queued selection | de6fc266c587f2f12d8344da6ce4ca742e036617dcfd2b350128c014221528f8 |
+
+In test_context_referee.py the Rust actor and both TypeScript
+referees agreed on 16 CPU games, 5,914 steps and 4,159 forced
+passes. Detect and repair one bad action per game. In the separate
+CPU training rehearsal, restore five saves including one omitted
+weight and compute the final three saves again. Both A and B match
+the uninterrupted final weights, AdamW ages, commitments and all five
+panel outputs each. A added 10 optimizer steps per arm and B added
+12. The two-deal CPU runs test recovery only.
+
+Queue peer_follow.py context behind E1027 on the same rental. The
+watchdog and E1027 claim remain live and the E1047 directory holds
+only a selection and lock. Require the E1027 terminal report before
+staging. On completion use context_results.py ATTEMPT to measure the
+two 144-opening development grids at updates 16 and 40 against the
+parent and paired control. Report both seats versus Hard separately
+from Medium, Guarded and Past. Examine changes per game and GPU-hour
+with paired intervals over openings. This is a 69,120-game pilot.
+There are no learning or confirmation results yet.
+
+#### Storage
+
+Retire 4,641 obsolete local game, choice and audit files from closed
+replays E414 to E457 and training studies E711 to E792. Check each
+file's location and digest and verify absence afterward. The reduction
+is 1,707,747,929 logical bytes. Recheck 599 retained artifacts including
+the E421 actor inputs, E726 opening fixture, report files, receipts and
+active manifests. The E453c fixtures remain. Regenerate removed tapes
+before exact historical replay. Local retired-offline-tapes-e1047.json
+has SHA-256 f741ff503c90930c5fd474d6103d8a843d3f1bcc04c4fcaac1e0c2723d707618.
+
+Free space on the worker was 8,423,186,432 bytes. Keep the 9 GB
+staging threshold. A read-only preview after full E1010 R2 readback
+identified 74 unscored weights on each device, 4,831,030,496 bytes
+total. Inventory token
+13d65c4719171e2e284174141fd107dc2f9fa2f307ad2bc6fd12a9424dfae3f6.
+No worker deletion in this preview. If space remains low after E1027,
+the E1047 owner repeats the checks under lock before committing a
+fresh preview. Preserve E1010 updates 16, 20 and 40, initial weights,
+evidence and both terminal backups. Recheck free space before staging.
+
+#### E1027 progress during preparation
+
+Check the local archives with cache_results.progress, compare all bytes
+to the fourth publication digests, then verify the R2 markers, sizes and
+ETags. The first 48 and 49 saves per GPU had no disputes. At the next
+backup A reached 73 and B reached 72. Each learner has one segment.
+Rates below use the recorded training intervals including auditing,
+recovery and two PPO passes. Exclude staging and development panels.
+
+| Job | Games | Voluntary decisions | Games/h | Decisions/s | Mean first rollout batch |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 31,536 | 13,093,564 | 84,480 | 9,743 | 150.7 |
+| B | 31,104 | 12,837,785 | 83,612 | 9,586 | 147.8 |
+
+The live sampler at 61 and 60 saves had 571 joint busy-flag polls,
+zero errors and mean GPU activity of 63.0% and 57.7%. The last
+120 joint samples averaged 67.4% and 58.9%. There is still headroom.
+Neither the 100,000 games/h target nor strength parity is established.
+
+One discrepancy in 62,640 accepted games. In B lane 0 update 0025,
+deal 429, both engines reported a Corp win at 855 steps with 343
+forced passes. Their hashes differed. The receipt lists 429 as both
+disputed and replayed, with all 432 deals checked. Use the original
+trace and first divergent structured input for follow-up. Retain the
+frozen comparison. The fourth archive hashes are
+668fdfde03b67b377ad1264744ac1d90935ae2a85a1800b4471b299c702b34e0
+and 385ae4cb6a2acd30ce3753f4569a3bd6759457e4b5fb621db4bd35e5d02039a7.

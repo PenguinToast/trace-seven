@@ -77,15 +77,21 @@ def detail(files, panels, *, slot):
 
 def paired_curves(devices, seeds_by_job, parents):
     """Validate matched warm forks and combine their two development grids."""
+    require(all(d['openings']['lane0'] == d['openings']['lane1'] for d in devices),
+            'Changed parent, repeated checkpoint, unmatched opening or reused grid')
+    return paired_grids(devices, seeds_by_job, parents)
+
+
+def paired_grids(devices, seeds_by_job, parents):
+    """Combine independent grids after the study has checked its own opening design."""
     a, b = devices
     require(all((d['slot'], d['job'], d['seeds']) == (i, name, seeds)
                 and d['initial'] == parents[name]
-                and d['openings']['lane0'] == d['openings']['lane1']
                 for i, (d, (name, seeds)) in enumerate(zip(devices, seeds_by_job.items(), strict=True)))
             and len({d['initial'] for d in devices}
                     | {v for d in devices for k in ('midpoints', 'endpoints') for v in d[k].values()}) == 10
-            and all(a['openings']['lane0'][k] != b['openings']['lane0'][k]
-                    for k in ('rollout', 'actions', 'behavior'))
+            and all(a['openings'][lane][k] != b['openings'][lane][k]
+                    for lane in base.LANES for k in ('rollout', 'actions', 'behavior'))
             and all(a['controls'][k] != b['controls'][k] for k in FINAL),
             'Changed parent, repeated checkpoint, unmatched opening or reused grid')
     pooled = None

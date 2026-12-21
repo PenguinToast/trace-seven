@@ -18,27 +18,13 @@ import cache_registration as cache
 import credit_live_registration as credit
 from test_verified_referee import unpack
 from verified_referee import BASE, digest, read, require
+from context_schedule import START, ROUNDS, FIELDS
 
 
-START, ROUNDS = 2152, 40
 TABLE = BASE+'bench/rust/range.json'
 LABELS = ('context-a-0', 'context-b-0')
 PINS = {'control': '29fe7e65de069bfcfbdc0c1b778fc2d316bcc0428e3bbe33b74d2a4717a497c9',
         'context': '24c8bf0c72fd2d42cd3b5f3de6268be1599408cb63ab86f5fac8101ef18ace26'}
-
-
-FIELDS = {
-    'control': (
-        '2f068ed0d30a31dadc3227ee9b8bbebead2a97ee3967cc33b5d2c0bb74904e5d',
-        '219073380c6490ecfa12e769e12a321afa60446a277b003c78c0e1c08014c869',
-        '8b3ce998ae13bd70ba256c3ec084d126d4a8071aa4035dc73372e9ab491f83e4',
-        '0e0833a3eea61330c6078a414e673c33ac549fbbda1785bb54ba73511bdb7c1b'),
-    'context': (
-        '978e707d8abda8a3bfe07d31fdd5d3a9a0ca676b9806c1646db6ca0c5b1591f5',
-        '23c5e65d56e611fcc84646379dd220120e781809221a0a54f7eba28a02cdc199',
-        'cda28bffe6820dbfc5b986ca2d72e5170f2565c7e21364839065cd812d86ac20',
-        'f982b2c45779887f94629d8dd1162bbf22028fd9e74580776fdde9377031eb53'),
-}
 
 
 def training(name, pin):

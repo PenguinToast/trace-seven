@@ -144,6 +144,13 @@ improvement and checks for regressions against other opponents.
   Use `cache_results.py ATTEMPT --progress` for verified prefixes.
   The first few saves include startup. Score performance over the
   prespecified matched blocks. Keep the active backup windows.
+- E1047 tests whether rotating one nonbreaker Runner playset improves
+  transfer at fixed marginal card exposure. Use context_plan.py --check
+  --deals to reproduce both schedules, context_rehearsal.py for local
+  recovery and context_results.py ATTEMPT for the paired comparisons.
+  Both learners on a device use one E991 parent and the same random
+  seeds. The changed decks can produce different choices immediately.
+  Keep both development grids separate from confirmation.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

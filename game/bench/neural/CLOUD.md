@@ -2,6 +2,25 @@
 
 ## Reusing inputs and retiring generations
 
+E1047 uses the two 3e-6 Scratch endpoints from E991. Keep A lane 0
+and B lane 1, including their optimizer state, and the E991 input
+archive. Run context_plan.py E991_ATTEMPT --preview --deals before
+sealing. Check the sealed package with context_plan.py --check --deals.
+Run context_rehearsal.py --exe .neural/listener-e869/debug/trace7-sim.exe
+on CPU to compare uninterrupted training with a five-save restart.
+Run the operator scripts from the original game directory with the
+research worktree on the module path.
+
+The context group in peer_follow.py queues behind E1027 on the same
+lease. Reproduce cache.verified.json before staging. Require 7 GB
+of working space and a separate 2 GB upload allowance. Under pressure,
+the new owner can retire only the 37 unscored E1010 weights per lane
+under the existing window locks and full R2 checks. Inspect an
+incomplete retirement before any retry. Retain updates 16, 20 and
+40, the parent, the evidence and the final backups. Check free space
+again before transfer. A new context snapshot is limited to 512 MiB
+per job. Verify context.verified.json with context_results.py ATTEMPT.
+
 For E1027, the prior job E1010 supplies the lease and E991 supplies
 all four checkpoints. Keep the E991 shared input and the last
 checkpoint of both lanes on both devices until the next package

@@ -89,6 +89,9 @@ def study_for(root):
     if root.name == 'cloud-cache-e1027':
         import cache_results
         return cache_results.protocol()
+    if root.name == group_clock.CONTEXT:
+        import context_results
+        return context_results.protocol()
     if root.name == 'cloud-anchor-e1010':
         import anchor_results
         return anchor_results.protocol()
@@ -221,6 +224,11 @@ def timing(study, files, runs, *, ages=(16, 40), grouped=False, early=False):
 
 def schedule(raw, label, plan, spec):
     require(digest(raw) == plan.WORKLOADS[label], 'Changed training schedule')
+    registrations = plan.REGISTRATIONS
+    if spec.root == group_clock.CONTEXT:
+        # Pin the physical lane before decoding its common deal stream.
+        registrations = registrations[label]
+        label = label.rsplit('-', 1)[0]+'-0'
     if spec.root == 'cloud-late-e834':
         from queue_late import CONTROLS
         job, lane = label.rsplit('-', 1)
@@ -233,7 +241,7 @@ def schedule(raw, label, plan, spec):
             pairs.update(b',')
         pairs.update(json.dumps(row['pairs'], separators=(',', ':')).encode())
     pairs.update(b']')
-    require(pairs.hexdigest() == plan.REGISTRATIONS, 'Changed registration order')
+    require(pairs.hexdigest() == registrations, 'Changed registration order')
     return rounds
 
 
@@ -268,6 +276,7 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
                 and args[args.index('--scratch')+1] == f'.neural/study/{name}/parent.pt'
                 and queue['parent'] == hashes['scratch.pt'] == plan.PARENTS[name], 'Wrong warm input')
     pairing = spec.root == 'cloud-pairing-e494'
+    context = spec.root == group_clock.CONTEXT
     shared_opening = False
     if pairing:
         import pairing_results
@@ -277,12 +286,14 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
         shared_opening = pairing_results.shared_opening(files, omitted)
     runs, openings = {}, {}
     for i, seed in enumerate(seeds):
-        lane, label = LANES[i], f'{name}-{0 if matched else i}'
+        lane, label = LANES[i], f'{name}-{0 if matched and not context else i}'
         rounds = schedules[i] if pairing else schedule(files[lane+'-workload.json'], label, plan, spec)
         runs[lane], first = verify_lane(files, hashes, queue, i, rounds, seed, study['performance'][lane],
                                         protocol=spec, seeds=plan.SEEDS, omitted=omitted, matched=matched)
         del rounds
-        if (warm and not independent) or spec.root in ('cloud-soft-e484', 'cloud-order-e521') or pairing:
+        # E1047 exchanges Runner titles before the first action. Both tapes
+        # must pass independent verification, but their actions may diverge.
+        if (warm and not independent and not context) or spec.root in ('cloud-soft-e484', 'cloud-order-e521') or pairing:
             # Includes ordered TS checks and repair hashes, excludes both
             # optimization passes and all worker timestamps.
             if i == 0:

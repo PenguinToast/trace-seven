@@ -51,6 +51,8 @@ def partition(jobs, lanes):
         raise ValueError('Expected the E1027 staging order')
     if any(j['name'] in queue.CREDIT_STAGE for j in jobs) and lanes != [[name] for name in queue.CREDIT_STAGE]:
         raise ValueError('Expected the E991 staging order')
+    if any(j['name'] in queue.CONTEXT for j in jobs) and lanes != [[name] for name in queue.CONTEXT]:
+        raise ValueError('Expected one matched context experiment per device')
     if any(j['name'] in queue.ANCHOR for j in jobs) and lanes != [[name] for name in queue.ANCHOR]:
         raise ValueError('Expected one matched replay experiment per device')
     if any(j['name'] in queue.TEMPO for j in jobs) and lanes != [[name] for name in queue.TEMPO]:

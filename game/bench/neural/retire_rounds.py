@@ -119,6 +119,9 @@ def window_reader(root):
     if root == 'cloud-group-e549':
         import group_results
         return group_results
+    if root == 'cloud-anchor-e1010':
+        import anchor_results
+        return anchor_results
     if root == 'cloud-tempo-e983':
         import tempo_results
         return tempo_results

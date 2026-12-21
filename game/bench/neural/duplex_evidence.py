@@ -85,8 +85,10 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROT
                 and len(set(seeds[job])) == 2 and workloads.items() <= WORKLOADS.items()
                 and expected['initial'] == expected['parent'] == PARENTS[job],
                 'Wrong stream parent, seed or workload')
-    elif protocol.root in (group_clock.FORECAST, group_clock.TEMPO, group_clock.ANCHOR):
-        if protocol.root == group_clock.ANCHOR:
+    elif protocol.root in (group_clock.FORECAST, group_clock.TEMPO, group_clock.ANCHOR, group_clock.CONTEXT):
+        if protocol.root == group_clock.CONTEXT:
+            from context_schedule import SEEDS, WORKLOADS
+        elif protocol.root == group_clock.ANCHOR:
             from queue_anchor import SEEDS, WORKLOADS
         elif protocol.root == group_clock.TEMPO:
             from queue_tempo import SEEDS, WORKLOADS
@@ -145,7 +147,8 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROT
                 'Wrong warm parent checkpoint')
     else:
         require(expected['initial'] != expected['parent'], 'Missing duplex transfer')
-    pairing = protocol.root == 'cloud-pairing-e494'
+    # E494 and E1047 match chance and optimizer seeds across distinct deck schedules.
+    pairing = protocol.root in ('cloud-pairing-e494', group_clock.CONTEXT)
     require(type(matched) is bool and (not pairing or matched)
             and len(set(workloads.values())) == (1 if matched and not pairing else 2)
             and (not matched or seeds[job][0] == seeds[job][1])

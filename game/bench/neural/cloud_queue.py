@@ -51,7 +51,7 @@ def build(root, jobs, extra, bun):
     compact = [dict(name=j['name'], args=j['args'], outputs=j['outputs']) for j in jobs]
     review(compact)
     names_at_start = tuple(j['name'] for j in compact)
-    stream = names_at_start in (STREAM, FRONTIER, CIRCUIT, RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CREDIT_STAGE, CACHE_STAGE)
+    stream = names_at_start in (STREAM, FRONTIER, CIRCUIT, RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, CREDIT_STAGE, CACHE_STAGE)
     names = set(extra)
     for job in jobs:
         if job['args'][0] not in job['inputs']:
@@ -80,7 +80,7 @@ def build(root, jobs, extra, bun):
                     or (names_at_start in (CREDIT_STAGE, CACHE_STAGE) and name == '.neural/libcredit_stream.so')
                     or (names_at_start == CACHE_STAGE and name == '.neural/libcredit_cache.so')
                     or (stream and name in ('.neural/libframe_offsets.so', '.neural/libcompact_stream.so'))
-                    or (names_at_start in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CREDIT_STAGE, CACHE_STAGE) and name == '.neural/libcompleted_stream.so')):
+                    or (names_at_start in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, CREDIT_STAGE, CACHE_STAGE) and name == '.neural/libcompleted_stream.so')):
                     raise ValueError('Disallowed file: ' + name)
                 elif not file.exists():
                     file = Path(name)
@@ -129,6 +129,9 @@ FORECAST = ('forecast-a', 'forecast-b')
 TEMPO = ('tempo-a', 'tempo-b')
 TEMPO_WORKERS = ('queue_tempo.py', 'tempo_rule.py', 'tempo_parents.py', 'tempo_registration.py',
                  'forecast_parents.py', 'forecast_rule.py', 'forecast_registration.py', 'stride_gate.py')
+CONTEXT = ('context-a', 'context-b')
+CONTEXT_WORKERS = ('queue_context.py', 'context_rule.py', 'context_parents.py', 'context_schedule.py',
+                   *TEMPO_WORKERS)
 ANCHOR = ('anchor-a', 'anchor-b')
 ANCHOR_WORKERS = ('queue_anchor.py', 'anchor_rule.py', 'anchor_parents.py', 'anchor_registration.py',
                   'anchor_overlay.py', 'anchor_capture.py', 'anchor_cycle.py', 'anchor_memory.py',
@@ -243,7 +246,7 @@ def window_manifest(path, job, terminal=None):
                                 'queue_phase.py', 'queue_baseline.py', 'queue_tiling.py', 'queue_shared.py',
                                 'queue_mechanics.py', 'queue_balance.py', 'queue_menu_cost.py', 'queue_interaction.py',
                                 'queue_late.py', 'queue_stream.py', 'queue_frontier.py', 'queue_circuit.py',
-                                'queue_relay.py', 'queue_stride.py', 'queue_credit_stage.py', 'queue_cache_stage.py', 'queue_forecast.py', 'queue_tempo.py', 'queue_anchor.py'):
+                                'queue_relay.py', 'queue_stride.py', 'queue_credit_stage.py', 'queue_cache_stage.py', 'queue_forecast.py', 'queue_tempo.py', 'queue_anchor.py', 'queue_context.py'):
         raise ValueError('Invalid sparse recovery job')
     window_archive = window_validator(job)
     manifest = window_archive.validate(path, job, terminal=terminal)
@@ -300,13 +303,13 @@ def harness_for(job):
                 or job['outputs'] != [args[1], args[1]+'-controls']):
             raise ValueError('Mismatched E834 delayed-switch learner')
         return 'queue_late.py'
-    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-', 'frontier-', 'circuit-', 'relay-', 'stride-', 'forecast-', 'tempo-', 'anchor-', 'cache-')
+    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-', 'frontier-', 'circuit-', 'relay-', 'stride-', 'forecast-', 'tempo-', 'anchor-', 'context-', 'cache-')
     paths = tuple('.neural/'+prefix for prefix in prefixes)
     if name in CREDIT_STAGE or (name or '').startswith(prefixes) or any(
             (p.startswith(paths) or p in {'.neural/'+job for job in CREDIT_STAGE}) for p in [*args[1:2], *job.get('outputs', ())]):
         # The CPU rehearsal substitutes the local simulator after checking the sealed pair.
         length = '240' if name in CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE else '40'
-        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM + FRONTIER + CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + FORECAST + TEMPO + ANCHOR
+        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM + FRONTIER + CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + FORECAST + TEMPO + ANCHOR + CONTEXT
                 or len(args) != 10
                 or args[:9] != ['.neural/bounded-ab-source/bench/neural/native_trial.py', '.neural/'+name,
                                 '--window-curve', length, '--scratch', f'.neural/study/{name}/parent.pt',
@@ -317,6 +320,8 @@ def harness_for(job):
             return 'queue_cache_stage.py'
         if name in CREDIT_STAGE:
             return 'queue_credit_stage.py'
+        if name in CONTEXT:
+            return 'queue_context.py'
         if name in ANCHOR:
             return 'queue_anchor.py'
         if name in TEMPO:
@@ -685,6 +690,7 @@ def plan_inputs(root):
         'cloud-cache-e1027': ('queue_cache_stage.py', CACHE_STAGE, '.neural/progress-e1007'),
         'cloud-credit-e991': ('queue_credit_stage.py', CREDIT_STAGE, '.neural/progress-e979'),
         'cloud-stride-e900': ('queue_stride.py', STRIDE, '.neural/progress-e869'),
+        'cloud-context-e1047': ('queue_context.py', CONTEXT, '.neural/progress-e1007'),
         'cloud-anchor-e1010': ('queue_anchor.py', ANCHOR, '.neural/progress-e1007'),
         'cloud-tempo-e983': ('queue_tempo.py', TEMPO, '.neural/progress-e979'),
         'cloud-forecast-e907': ('queue_forecast.py', FORECAST, '.neural/progress-e905'),
@@ -700,13 +706,15 @@ def plan_inputs(root):
             payload.extend(here / name for name in CREDIT_STAGE_WORKERS)
         if pair == STRIDE:
             payload.extend(here / name for name in STRIDE_WORKERS)
+        if pair == CONTEXT:
+            payload.extend(here / name for name in CONTEXT_WORKERS)
         if pair == ANCHOR:
             payload.extend(here / name for name in ANCHOR_WORKERS)
         if pair == TEMPO:
             payload.extend(here / name for name in TEMPO_WORKERS)
         if pair == FORECAST:
             payload.extend(here / name for name in FORECAST_WORKERS)
-        if pair in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CREDIT_STAGE, CACHE_STAGE):
+        if pair in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, CREDIT_STAGE, CACHE_STAGE):
             payload.extend(here / name for name in RELAY_WORKERS)
         payload.extend(here / name for name in (
             'queue_circuit.py', 'circuit_gate.py', 'queue_span.py', 'span_window.py', 'circuit_window.py',

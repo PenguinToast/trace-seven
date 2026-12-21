@@ -48,6 +48,34 @@ class ForkTransfer(unittest.TestCase):
             self.assertEqual(transfer.stage_delta(*args), ('ssh', None))
             command.assert_not_called()
 
+    def test_context_reuses_only_the_two_lower_rate_credit_endpoints(self):
+        import cache_plan
+        import context_plan
+        import credit_rule
+        credit = cache_plan.previous
+        self.assertIn(context_plan.TARGET.name, transfer.ENDPOINT_RUNS)
+        fork = transfer.FORKS[context_plan.TARGET.name]
+        launch, prior, sources = transfer._route(False, False, fork)
+        self.assertEqual((launch, prior), (credit.LAUNCH, cache_plan.parents.INPUTS))
+        self.assertNotEqual(launch, cache_plan.LAUNCH)
+        expected = {}
+        for name, path in context_plan.paths():
+            job, lane, seed, pin = context_plan.parents.STREAMS[name]
+            self.assertEqual((seed, pin), (credit.SEEDS[job][lane], credit.WORKLOADS[f'{job}-{lane}']))
+            self.assertEqual(credit_rule.rate(job, lane), 3e-6)
+            slot = list(credit.SEEDS).index(job)
+            root = dual.directory_for(launch, str(slot))
+            expected[path] = f'{root}/.neural/{job}/lane{lane}/0239.pt'
+        self.assertEqual(len(expected), 2)
+        self.assertEqual(sources, expected)
+        # Even if a cache handoff is available, wait for a verified E991
+        # source or fall back to ordinary input staging.
+        args = (None, 'ssh', dual.directory_for('b'*64, 'inputs'), context_plan.TARGET/'inputs.tar.gz',
+                'a'*64, [(cache_plan.TARGET, cache_plan.LAUNCH)], None)
+        with patch.object(dual, 'execute') as command:
+            self.assertEqual(transfer.stage_delta(*args), ('ssh', None))
+            command.assert_not_called()
+
     def test_refuse_partial_and_swapped_parent_sets_before_publication(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.enterContext(chdir(root))
