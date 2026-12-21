@@ -77,6 +77,16 @@ improvement and checks for regressions against other opponents.
   E991 supplies the retained worker after verification.
 - E1011 measures how BF16 targets affect the replay gradient on CPU.
   E1012 records four interim E991 staging pairs.
+- E1013 measures CPU scheduling by phase on both assignments. Use
+  `credit_scheduler.py FILE [FILE ...]` with the operator samples.
+  E1014 tests a faster Rust staging cache with `credit_cache.py`
+  and `credit_cache_replay.py`. Keep the active E991 binary fixed.
+- E1015 runs `seat_transfer.py E983_ATTEMPT` in the CPU-only
+  environment. The proposed change to shared layers did not
+  replicate after controlling for the size of the policy step.
+- E1016 removed 16 duplicate local checkpoints. The operator's
+  `duplicate-weights-e1016.json` maps every old name to a retained
+  byte-identical source. The earlier R2 cleanup remains sufficient.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

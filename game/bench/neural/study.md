@@ -38040,3 +38040,195 @@ accepted games and 68,842,051 voluntary decisions. The recovery points
 matched local SHA-256 and R2 markers. The combined rate was 85,093
 games/h per GPU across 7,054.70 GPU seconds. Both GPUs continued on
 the E991 package, with the original one repair and no restarts.
+
+### E1013. Separate ready time from CPU execution during E991
+
+Use credit_schedstat.py on the already authenticated worker with the
+two assigned working directories and 78 seconds per window. Append
+the launch hash and normalized sampler source SHA-256 on the operator.
+Run credit_scheduler.py with the four scheduling-e1013-?.json files.
+The sampler used 4.99 CPU seconds in 312 wall seconds. No changes to
+CPU affinity, thread counts, training code or GPU assignment.
+
+Read Linux per-thread schedstat counters one second apart. Require a
+stable process and thread identity, update and phase at both ends.
+Exclude saved waits and phase boundaries. Count only complete sets of
+12 Bun main threads. Include all stable Rust actor threads, normally
+six. A sample is one learner interval, so overlapping sample durations
+cannot be added to obtain training wall time. The two rightmost
+columns have different denominators.
+
+| Phase and thread | Samples | Executing / exposure | Ready / exposure | Ready / (executing + ready) |
+| --- | ---: | ---: | ---: | ---: |
+| Rollout, Python | 531 | 75.99% | 3.53% | 4.43% |
+| Rollout, Rust | 525 | 7.54% | 2.78% | 26.94% |
+| Rollout, Bun | 531 | 49.40% | .59% | 1.18% |
+| Collected, Python | 169 | 85.92% | 3.06% | 3.44% |
+| Collected, Bun | 169 | 91.59% | 1.60% | 1.72% |
+| Learning, Python | 422 | 66.22% | .74% | 1.11% |
+| Learning, autograd | 422 | 32.40% | .81% | 2.45% |
+
+When the sibling on the same GPU was collected, the rolling
+learner's Rust threads waited for a CPU for 3.77% of exposure with
+the ordinary sibling and 5.01% with overlap (51 and 56 intervals).
+Its Python thread registered 4.87% and 6.41%. When the sibling was
+learning, Rust measured 2.45% and 2.32% respectively. The collected
+phase includes tail simulation, remaining verification, credit
+and possible admission waits. It does not isolate packing.
+
+With the learner's own assignment, rollout actor runnable delays
+were 26.25% and 28.57% on A, 23.42% and 30.07% on B, ordinary
+then overlap. Sampling covered parts of indices 108–123 on A and
+111–126 on B. The four windows cover a single switch, with unequal
+phase and batch composition. Sleeping, pipe I/O and CUDA waits are
+outside runnable time. Neither this fraction nor cumulative CPU
+seconds establish a critical-path saving. Check reduced work or
+fewer wakeups on identical transcripts before changing scheduling.
+
+Window digests in order
+
+- `ab3d7c1fbf7f2c45852bfb4f85eca64a1f69989ae7b695297b96c5eede340ffc`
+- `55950e1acde60d3dce47991a8e086f850db1efd514ccf8de479dfd3c6372cffb`
+- `8df46113f5ccbb63c6c25e2791b04c5870f91b171a575d24fd377d0e55f20c48`
+- `5c6cac4c45d5dd9686fb350f00fcb3237bb3ced1aef71b0dfa01767c7e212043`
+
+E991's eleventh and twelfth recovery generations matched the local
+archive hashes, R2 publication markers, lengths and ETags on both
+devices. Through 263 and 269 updates the two devices accepted 229,824
+games and 94,748,311 voluntary decisions in 9,657.69 GPU seconds.
+Including startup, 84,701 and 86,637 games/h, 85,669 pooled per GPU.
+All 231 submitted builders joined. One B repair, no restarts.
+The fifth through seventh complementary comparisons added +.84%,
++.18% and +1.10%. Pooled across the first seven of 14 comparisons,
+86,569 → 88,086 games/h (+1.75%), 9,921 → 10,040 decisions/s.
+Across 224 learner updates per arm, mean staging time fell from
+3.715 to .465 s. Rollout with remaining verification rose from
+18.573 to 20.779 s. CPU time on the learner clock rose from 33.222
+to 35.298 s. The two passes took 10.244 and 10.431 s. Learner
+clocks overlap, so use the GPU rates above for the throughput
+comparison. Continue to the original endpoint.
+
+### E1014. Reuse unchanged board tokens during CPU staging
+
+The E991 builder interning key consists of a normalized board row
+and its ordered incoming messages. Keep the previous step's key
+and integer id at each position. A match permits skipping a hash
+lookup. Still check multiplicity, masks, links and all action data.
+Keep the production source unchanged. The candidate uses a private
+source overlay and the same ABI, compiler and flags. Two builds
+matched SHA-256
+`155d8b8b19e6b0f6dd1e4ce6ca6865b8a0e24d85ef4aa56cda149b3861fb5fdc`.
+
+From the operator game directory on Linux with CUDA hidden, use
+`nice -n 15 taskset -c 12-15 python3 -IB` followed by credit_cache.py
+to build or add --check to verify an existing build. Run
+test_credit_cache.py and credit_cache_replay.py E900_ATTEMPT --round 201
+under the same limits. Original Rust tests and both adversarial
+tests passed, including changing an inbox without changing its
+receiver, board shrink and regrowth, and invalid links and choices.
+The small E840 fixtures matched at widths 1, 2, 32 and 256.
+
+Replay four archived tapes, 1,728 games, 1,458,984 total steps,
+782,502 policy rows and 75,244,494 board entries. Validate the
+original TS evidence and full seat-ordered rollout digest before and
+after each tape. Require byte equality of all 12 output tables and
+both peaks on every build. Warm up each builder, alternate ABBA and
+BAAB by tape and reverse order for concurrent hashing. Each cell
+is a mean of eight runs in seconds per 432 games.
+
+| Timing | E991 | Cache | Change |
+| --- | ---: | ---: | ---: |
+| Builder alone, wall | .998 | .596 | −40.3% |
+| Builder alone, CPU | .998 | .594 | −40.5% |
+| Builder with digest, wall for both | 1.032 | .631 | −38.8% |
+| Builder with digest, CPU for both | 1.674 | 1.249 | −25.4% |
+
+Every candidate elapsed time beat every control within each mode.
+Timings exclude descriptor collection and ordering, GAE, independent
+verification, accelerator work, saving and the untimed byte comparisons.
+A faster builder can be hidden by verification or the rollout digest.
+Use a controlled full training comparison before adopting it.
+Raw timing and proof log SHA-256
+`3a76b184e80f2de15e5b8ee00ff9481553859f2fbdc2c918780e9a3c79f6a61b`.
+
+### E1015. Estimate interaction between seats after AdamW
+
+Run seat_transfer.py E983_ATTEMPT with CUDA hidden. Reconstruct
+128 games at update 16 on each base learner, using audited choices,
+FP32 behavior, 16-step histories and the inherited AdamW state.
+Split into two 64-game halves. Keep both seats and any repeated
+registered list together. Reverse the halves for the second fold.
+Each fold fits 12 distinct 64-block minibatches independently from
+one starting point. Evaluate six other minibatches per seat.
+
+For each minibatch capture the ordinary mixed loss's derivatives
+immediately before global clipping. Recomputing backward twice on
+eight games changed 14 parameter values by at most 3.73e−9 after
+AdamW. Reusing the actual derivatives reproduced the ordinary
+displacement exactly. Mask gradients on logits, values and mechanics
+at the network outputs to separate seats while preserving all loss
+denominators. Check that seat gradients reconstruct the joint
+gradient. Reapply clipping and AdamW from the same state to each
+seat alone, both and explicit zero gradients on all 100 active
+parameters. Attribute the step to each seat by averaging its
+contribution when added first and last. The sum is the joint
+step less the zero-gradient step, excluding inherited momentum
+and weight decay common to both.
+
+For each module, take the negative dot product of the displacement
+with the other seat's held actor loss gradient. Exclude entropy and
+KL penalties from this evaluation. Also measure held value MSE.
+Select the most negative cross-seat actor effect only on A0, among
+inputs, latent blocks, recurrent context and action readout. Freeze
+that choice for the reversed fold and both B folds. The selected
+direction is Runner training through the latent blocks into Corp
+decisions. Test halving that contribution to the **mean of 12
+one-step displacements**. Compare fresh forward passes to the
+unmodified mean and a rescaled unmodified mean matched by pooled
+full-menu KL on both seats. Repeated zero steps must agree exactly.
+
+The four comparisons contain 41,908 held voluntary menus. Scale all
+gains by one million. Positive indicates lower loss when halving
+the selected contribution. The first two columns compare predicted
+and observed Corp policy gains against the ordinary update. The
+remaining columns compare the actual altered and KL-matched steps.
+
+| Fold | Predicted | Observed | Matched Corp | Matched Runner | Corp MSE gain | Runner MSE gain |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A0 selection | .0738 | .0761 | .0926 | −.0634 | −.0437 | .7223 |
+| A1 | .0488 | .0497 | −.0522 | −.0301 | .0687 | −.6465 |
+| B0 | .0068 | .0035 | −.0004 | .0382 | −.4010 | −.5011 |
+| B1 | −.0345 | −.0356 | −.0288 | −.0009 | −.4296 | −.4634 |
+
+The 48 control displacements matched exactly. The ratios of matched to
+altered pooled KL ranged from .99993 to .99997. The estimated latent
+effect on Corp was adverse for 8, 8, 7 and 6 of the 12 minibatches.
+The gain on A1 reversed after matching KL. On B the direction was
+weak or reversed, with higher value error for both seats. Do not
+allocate a seat-specific latent fork on this evidence. Fold reversal
+reuses games, and these local FP32 measurements cannot establish
+winning rates, CUDA equivalence or a universal lack of interference.
+Log SHA-256
+`16a7afbf41f4e718d39316887d44b972f76ac67f9ea54289ca2b18b79e7ad628`.
+
+### E1016. Retire 16 redundant local weight files
+
+The closed E900, E907 and E983 jobs still had precisely their six
+final R2 generations, each with the SHA-256 of its local verified
+archive. E1000 had already retired their older recovery points.
+Leave all six in place and retain the rolling window for E991.
+
+For the local operator identify seven retained weights by exact
+SHA-256, file id, modification time and length. Remove only duplicate,
+distinct single-link files after checking the inventory twice, with
+no symlink, reparse point or open lease. Recheck all 16 absences
+and the seven retained paths. The 11 initial files under cloud-a
+attempts matched each lane's initial file and its plan. Two old
+continuation weights matched the E975 cloud-q native copies. The
+relation checker's base matched its overlay. Two prefill pair files
+matched their siblings in the other directory. Retired 272,262,742
+bytes of logical data. No model contents, metrics or job records
+were lost. To reconstruct an old path, copy the corresponding keep
+file from duplicate-weights-e1016.json after verifying its SHA-256.
+The path mapping's SHA-256 is
+`d076fd56ad8d712a4938035dda8430522d4e99ebee3ce4347c95ffaaea220f4f`.
