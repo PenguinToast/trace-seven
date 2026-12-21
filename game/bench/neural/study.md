@@ -39889,3 +39889,33 @@ ETags. All four E1027 learners crossed 120 updates. The two training
 clocks reached 87,424 and 88,211 games/h, 10,112 and 10,037 voluntary
 decisions/s, with 213,840 games and two recoveries across devices.
 Separate local development scoring started on the midpoint saves.
+
+#### E1054 release verification and local space
+
+Run linux_actor.py e1054 --commit
+`5bfefaacaadad5ad35fb0a24d6abe6c96a437493` from the operator game
+directory, then repeat with --check --expected and the executable
+digest. The Linux build and private Windows release are independently
+pinned. No automatic promotion to a running course.
+
+| Linux artifact | SHA-256 |
+| --- | --- |
+| Normalized source | 9cf92e5baf89b6baeda1ee6369faba73e766c3bbee0cc667fb4bb36f9fd5375f |
+| Static musl actor | 975dd251439f969875f28c0cd0c9aa8a2d095c8f021de9b83a1b3177de15679a |
+
+Both builds matched TS on the same 375,209-step update and on the
+earlier 392,786-step original and 392,895-step accepted E1048 replays.
+There were two distinct training updates. The original and accepted
+E1048 paths overlap. Keep the shared prefixes out of all game counts.
+
+Keep the E1054 Windows executable under .neural/actor-e1054.exe.
+Removed the temporary 2,546-file target/e1054 build after rechecking
+the copy and eight older debug libraries and symbol files. The latter
+accounted for 941,898,678 bytes. Together with E1053 that is 4,243,103,495
+logical bytes of pre-existing material, excluding temporary builds.
+
+The twelfth R2 recovery markers, object sizes and ETags matched both
+local archives. E1027 reached 272 and 275 accepted updates, 236,304
+games combined with two recoveries. Per-device rates were 87,784
+and 88,795 games/h on the uninterrupted two-pass training clocks.
+No inference about playing strength follows from these rates.
