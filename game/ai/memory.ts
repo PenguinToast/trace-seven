@@ -46,7 +46,7 @@ export interface Memory {
   attempt?: RunAttempt
   stoppedRuns?: RunBudget[]
   optionalVisits?: number[]
-  portal?: { visit: number; bank: number; runnerBank?: number; repeats: number }
+  iceVisits?: Partial<Record<'reset' | 'access', { visit: number; amounts: number[]; repeats: number }>>
   sakaiAccess?: string
   success?: boolean
   checked?: string[]
@@ -117,6 +117,7 @@ function beginTurn(view: View, m: Memory) {
   delete m.blockOuter
   m.usedTools = []
   delete m.optionalVisits
+  delete m.iceVisits
   m.runs = {}
   delete m.basicRun
   m.reached = {}

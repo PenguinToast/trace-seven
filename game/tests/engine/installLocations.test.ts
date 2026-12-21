@@ -1,9 +1,38 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { add, fixture, live, start } from '../rulings/corpRulingsHelpers.ts'
+import { installHostUid } from '../../engine/installLocation.ts'
+import { add, fixture, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 import { board, exercise, pick, scored, use } from '../rulings/legacyBoardHelpers.ts'
 import { play, put, run } from '../rulings/rigCases.ts'
 import { reopen } from './restore.ts'
+
+test('a hosted install from Archives keeps its optional reveal after a restart', () => {
+  const g = fixture(true)
+  const host = live(g, 'full_immersion_recstudio')
+  const agenda = add(g, 'stoke_the_embers', 'discard')
+  const friends = add(g, 'friends_in_high_places')
+  start(g)
+  step(g, 'play', friends)
+  step(g, 'select', agenda)
+  const credits = g.corp.credits
+  const destination = g.project('corp').actions.find(a => installHostUid(a.server) === host.uid)
+  assert.ok(destination)
+  g.apply('corp', destination.key)
+  assert.equal(agenda.host, host)
+  assert.ok(!JSON.stringify(g.project('runner')).includes(agenda.id))
+
+  for (const reveal of [false, true]) {
+    const restored = reopen(g)
+    const choice = restored.project('corp').actions.find(a => a.answer === reveal)
+    assert.ok(choice)
+    restored.apply('corp', choice.key)
+    const installed = restored.installed('corp').find(t => t.uid === agenda.uid)!
+    if (reveal) step(restored, 'select', installed)
+    assert.equal(installed.counters.advancement ?? 0, reveal ? 1 : 0)
+    assert.equal(restored.corp.credits, credits + (reveal ? 2 : 0))
+    assert.equal(restored.project('runner').log.some(line => line.includes(agenda.card.title)), reveal)
+  }
+})
 
 test('Bloom excludes a host even when the ice could ordinarily install on it', () => {
   const g = fixture()

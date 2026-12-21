@@ -42,7 +42,13 @@
   min-height: 0;
   padding: 18px 16px 10px;
 }
-.hostFanScroll[data-scroll] { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.hostFanScroll[data-scroll] {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  /* Keep the raised card and its copy number in view on keyboard focus. */
+  scroll-padding-block: 14px;
+}
 .hostFanItem { width: calc(.715 * var(--h)); text-align: center; flex: none; }
 .hostCardName { display: block; margin-top: 7px; text-wrap: balance; overflow-wrap: anywhere; }
 .hostFanItem small { display: block; color: #b6cee2; overflow-wrap: anywhere; }

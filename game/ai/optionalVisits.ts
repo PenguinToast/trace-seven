@@ -1,4 +1,4 @@
-import type { Action, Player, View } from '../types.ts'
+import type { Action, Face, Player, View } from '../types.ts'
 import { cardHints } from '../registry.ts'
 import type { Context } from './context.ts'
 import type { Memory } from './memory.ts'
@@ -26,9 +26,35 @@ function exit(v: View, a: Action) {
     return v.actions.find(t => t.kind === 'choice' && (t.mode === 'decline' || t.mode === 'done'))
 }
 
-function balances(p: Player, credits = p.credits) {
-  return [credits, p.clicks, p.tags, p.badPub, p.deck, p.points, p.handSize, p.memory,
+function balances(p: Player, repeating = false) {
+  return [repeating ? 0 : p.credits, p.clicks, repeating ? 0 : p.tags, p.badPub,
+    p.deck, p.points, repeating ? 0 : p.handSize, p.memory,
     p.identity, p.hand, p.discard, p.scored, p.other]
+}
+
+// Rezzing the same ice or reinstalling the same upgrade can pay either
+// player indefinitely, stack tags or raise a credit-based hand limit.
+// Track each amount separately so earning a credit on one card can't
+// hide spending the last counter on another.
+function encounter(v: View, m: Memory, access?: { ice: string; servers: View['servers']; remaining?: number }) {
+  const kind = access ? 'access' : 'reset'
+  const amounts = [v.runner.credits, v.corp.credits, v.runner.tags ?? 0, v.runner.handSize, v.corp.handSize]
+  function track({ counters, hosted, ...card }: Face): unknown {
+    const { credit = 0, power = 0, ...other } = counters ?? {}
+    amounts.push(credit, power)
+    return [card, other, hosted?.map(track)]
+  }
+  const visit = fingerprint([
+    v.turn, v.run?.server, balances(v.runner, true), balances(v.corp, true), v.rig.map(track),
+    access && [v.accessing?.id, v.accessing?.from, access.ice, access.remaining, v.run, v.runSource],
+    (access?.servers ?? v.servers).map(s => [s.id, s.marked, s.ice.map(track), s.root.map(track)]),
+  ])
+  while (amounts.length > 2 && amounts.at(-1) === 0) amounts.pop()
+  const visits = m.iceVisits ??= {}
+  const prev = visits[kind]
+  const repeats = prev?.visit === visit && prev.amounts.every((n, i) => (amounts[i] ?? 0) >= n) ? prev.repeats + 1 : 0
+  visits[kind] = { visit, amounts, repeats }
+  return { repeats, earned: prev && amounts[0] > prev.amounts[0] }
 }
 
 // A cycle can pass through several other menus before returning. Compare
@@ -37,19 +63,14 @@ function balances(p: Player, credits = p.credits) {
 export function avoidOptionalLoop(x: Context, selected: Pick, m: Memory): Pick {
   const { v } = x, a = selected.action
   if (!x.skirmish || m.puzzle || v.puzzleCount !== undefined) return selected
-  if (m.portal && !v.run) delete m.portal
+  if (m.iceVisits && !v.run && !v.accessing) delete m.iceVisits
   // A reset can pay for its own rez and even earn credits for the
   // Runner. Allow an extra trip to spend that income before leaving.
   // If jacking out is prohibited, the Corp can leave the ice down.
   const ice = a.pickPurpose === 'jackOut' ? v.focus : a.kind === 'rez' ? x.face(a.card) : undefined
   if (v.run && ice?.id && cardHints[ice.id]?.restartAndDerez) {
-    const bank = v.corp.credits, runnerBank = v.runner.credits
-    const visit = fingerprint([v.turn, v.run.server, v.corp.deck, balances(v.runner, 0), v.rig])
-    const prev = m.portal
-    const repeats = prev?.visit === visit && prev.runnerBank !== undefined &&
-      bank >= prev.bank && runnerBank >= prev.runnerBank ? prev.repeats + 1 : 0
-    const limit = runnerBank > (prev?.runnerBank ?? runnerBank) ? 2 : 1
-    m.portal = { visit, bank, runnerBank, repeats }
+    const { repeats, earned } = encounter(v, m)
+    const limit = earned ? 2 : 1
     if (v.side === 'runner' && repeats >= limit && !a.answer) {
       const action = v.actions.find(t => t.pickPurpose === 'jackOut' && t.answer)
       if (action) return { action, score: 0, reason: 'Jack out' }
@@ -67,11 +88,13 @@ export function avoidOptionalLoop(x: Context, selected: Pick, m: Memory): Pick {
   let { focus, accessing, servers } = v
   if (v.side === 'corp' && a.kind === 'select' && accessing?.from && focus?.id === accessing.id) {
     const site = x.server(accessing.from), uid = focus.uid
-    if (site?.root.some(f => f.uid === uid) && site.ice.some(f => f.uid === a.card)) {
+    if (a.card && site?.root.some(f => f.uid === uid) && site.ice.some(f => f.uid === a.card)) {
       focus = { ...focus, uid: '' }
       accessing = { ...accessing, index: 0, total: accessing.total && accessing.total - accessing.index }
       servers = servers.map(s => s.id === site.id ?
         { ...s, root: s.root.map(f => f.uid === uid ? { ...f, uid: '' } : f) } : s)
+      const { repeats } = encounter(v, m, { ice: a.card, servers, remaining: accessing.total })
+      if (repeats >= 2) return { action: leave, score: 0, reason: 'Decline this optional effect.' }
     }
   }
   const visit = fingerprint([

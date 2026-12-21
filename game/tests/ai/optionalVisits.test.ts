@@ -5,14 +5,16 @@ import { add, fixture, play, put, rez, run, use } from '../rulings/rigCases.ts'
 import { hardPilot } from './pilot.ts'
 
 test('Keep draining the Corp or fund a break, but end a self-funding loop even if the Runner earns money', () => {
-  for (const income of [false, true]) for (const route of ['drain', 'reset', 'locked', 'breaker']) {
-    if (route === 'breaker' && !income) continue
+  for (const income of ['', 'compromised_employee', 'ice_analyzer']) for (const route of ['drain', 'reset', 'locked', 'breaker', 'tags']) {
+    if (route === 'breaker' && income !== 'compromised_employee') continue
+    if (route === 'tags' && income) continue
     const g = fixture()
     put(g, 'cell_portal', 'rd')
     if (route !== 'drain') rez(g, 'errand_boy', 'rd')
+    if (route === 'tags') rez(g, 'virtual_service_agent', 'rd')
     if (route === 'locked') rez(g, 'whirlpool', 'rd')
     rez(g, 'akitaro_watanabe', 'rd')
-    if (income) put(g, 'compromised_employee')
+    const bank = income && put(g, income)
     if (route === 'breaker') put(g, 'gordian_blade')
     for (let i = 0; i < 4; i++) add(g, 'diesel')
     g.corp.credits = 15
@@ -25,20 +27,28 @@ test('Keep draining the Corp or fund a break, but end a self-funding loop even i
       return i
     })
     // Errand Boy repays the whole rez. The third trip funds the 6₡
-    // break. Without a breaker the Runner leaves, or if locked in
-    // by Whirlpool, the Corp eventually lets them pass.
-    assert.equal(rezzes, route === 'drain' ? 5 : income ? 3 : 2)
-    assert.equal(!!g.project('runner').successfulRun, route !== 'reset')
+    // break with Compromised Employee. Ice Analyzer's stored credits
+    // cannot pay for a break. Neither reward justifies an endless run.
+    if (route === 'tags') {
+      // Keep going while the Runner loses credits, then stop even as tags accumulate.
+      assert.equal(g.runner.credits, 0)
+      assert.equal(g.runner.tags, 4)
+      assert.equal(rezzes, 4)
+    } else assert.equal(rezzes, route === 'drain' ? 5 : income === 'compromised_employee' ? 3 : 2)
+    if (bank && income === 'ice_analyzer') assert.equal(bank.counters.credit, rezzes)
+    assert.equal(!!g.project('runner').successfulRun, route !== 'reset' && route !== 'tags')
     if (route === 'drain') assert.equal(g.corp.credits, 0)
     if (route === 'breaker') assert.equal(g.runner.credits, 0)
   }
 })
 
 test('Decline a repeated access effect if reinstalling it makes no progress, but keep dealing damage', () => {
-  for (const damage of [false, true]) {
-    const g = fixture('haas_bioroid_precision_design')
+  for (const damage of [false, true]) for (const reward of ['', 'yakov_erikovich_avdakov', 'alix_t4lb07']) {
+    const g = fixture(reward === 'yakov_erikovich_avdakov' ? 'cerebral_imaging_infinite_frontiers' : 'haas_bioroid_precision_design')
     const atlas = put(g, 'project_atlas', 'new'), site = atlas.server!
+    const bank = reward && rez(g, reward, reward === 'alix_t4lb07' ? 'new' : site)
     const ice = rez(g, 'drafter', site), upgrade = put(g, 'ganked', site)
+    const before = g.corp.credits, power = bank ? bank.counters.power ?? 0 : 0
     run(g, undefined, site)
     if (damage) {
       const prize = add(g, 'project_kusanagi')
@@ -48,7 +58,9 @@ test('Decline a repeated access effect if reinstalling it makes no progress, but
     }
     for (let i = 0; i < 4; i++) add(g, 'diesel')
     g.runner.credits = 0
-    const pilots = { corp: hardPilot(g, 'corp'), runner: hardPilot(g, 'runner') }
+    // Resume a pre-existing game and reload the Corp's saved memory at each menu.
+    let memory: Memory = { turn: g.turn, optionalVisits: [42] }
+    const runner = hardPilot(g, 'runner')
     let encounters = 0
     try {
       play(g.breach(site), d => {
@@ -58,7 +70,8 @@ test('Decline a repeated access effect if reinstalling it makes no progress, but
           const order = d.options.findIndex(o => o.card === upgrade.uid)
           if (order >= 0) return order
         }
-        const i = pilots[d.side](d)
+        const i = d.side === 'corp' ? hardPilot(g, 'corp', undefined, memory)(d) : runner(d)
+        if (d.side === 'corp') memory = JSON.parse(JSON.stringify(memory))
         if (d.side === 'corp' && d.options[i].card === ice.uid) assert.ok(++encounters <= 5)
         return i
       })
@@ -66,6 +79,8 @@ test('Decline a repeated access effect if reinstalling it makes no progress, but
       if (!g.winner) throw e
     }
     assert.equal(encounters, damage ? 5 : 2)
+    if (reward === 'yakov_erikovich_avdakov') assert.equal(g.corp.credits - before, 2 * encounters)
+    if (bank && reward === 'alix_t4lb07') assert.equal(bank.counters.power - power, encounters)
     if (damage) assert.equal(g.winner, 'corp')
     else assert.ok(g.runner.scored.includes(atlas))
   }

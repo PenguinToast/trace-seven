@@ -122,6 +122,19 @@ function EarlierBuild({ build }: { build: Release }) {
   </section>
 }
 
+function ReleaseHistory({ builds }: { builds: Release[] }) {
+  const { t } = useLanguage()
+  // A build can include many translated entries. Format the older ones
+  // only when requested, and keep them for the next toggle.
+  const [loaded, setLoaded] = useState(false)
+  return <details className="releaseHistory" onToggle={e => {
+    if (e.currentTarget.open) setLoaded(true)
+  }}>
+    <summary>{t('Earlier builds')}</summary>
+    {loaded && builds.map(build => <EarlierBuild key={build.number} build={build} />)}
+  </details>
+}
+
 function Notes({ info, featured, offline, refresh }: { info: ReleaseInfo; featured?: Release; offline: boolean; refresh: boolean }) {
   const { t, phrase } = useLanguage()
   const { live } = info
@@ -133,10 +146,10 @@ function Notes({ info, featured, offline, refresh }: { info: ReleaseInfo; featur
       {live.commit
         ? <code title={live.commit}>{phrase('Commit', 'Revision')} {live.commit.slice(0, 8)}</code>
         : info.browser && <code title={info.browser}>{t('UI')} {info.browser.slice(0, 8)}</code>}
-    </div>
-    <div className="releaseTime">
-      {t(live.firstLive ? 'First live' : 'Server started')}{' '}
-      <BuildTime at={live.firstLive ?? info.started} />
+      <span className="releaseTime">
+        {t(live.firstLive ? 'First live' : 'Server started')}{' '}
+        <BuildTime at={live.firstLive ?? info.started} />
+      </span>
     </div>
     {offline && <p>{t('Reconnecting. This is the last server you played on.')}</p>}
     {refresh && <div className="refreshGame">
@@ -145,10 +158,7 @@ function Notes({ info, featured, offline, refresh }: { info: ReleaseInfo; featur
     </div>}
     <Highlights notes={live.notes} />
     {featured && featured !== live && <EarlierBuild build={featured} />}
-    {earlier.length > 0 && <details className="releaseHistory">
-      <summary>{t('Earlier builds')}</summary>
-      {earlier.map(build => <EarlierBuild key={build.number} build={build} />)}
-    </details>}
+    {earlier.length > 0 && <ReleaseHistory builds={earlier} />}
   </article>
 }
 

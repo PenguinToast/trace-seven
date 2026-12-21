@@ -19,6 +19,8 @@ const installOrigin = (g: Match, p: Piece) => ({
 })
 
 function recordInstall(g: Match, p: Piece, caption: L.StructuredLog, origin: ReturnType<typeof installOrigin> & { clickCost?: number }, price?: Price) {
+  // Hosting clears marks, so record the original zone after either placement.
+  if (p.owner === 'corp') p.marks.notHQ = +(origin.zone !== 'hand')
   const entry = g.transcript.install(caption, p, origin)
   if (price) recordPrice(g, entry, price)
   g.transcript.resolving(entry, g.resources.publicOrigin())
@@ -268,7 +270,6 @@ function* placeCorpCard({ g, p, site, position, faceup, nested, revealed, price 
   g.detach(p)
   p.server = site.id
   delete p.marks['installing:' + site.id]
-  p.marks.notHQ = +(p.zone !== 'hand')
   p.zone = 'installed'
   p.faceup = faceup
   if (p.faceup) g.resources.publish(p, 'install')

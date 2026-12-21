@@ -62,7 +62,7 @@ To change a Continue into a speculative jack-out, [compare both exits](ai/runner
 
 Skirmish has a separate [check for repeated decisions](ai/optionalVisits.ts). Mark ice that sends the Runner outside and derezzes with `restartAndDerez`. If a trip through the same ice only earns credits, the Runner has an extra trip to spend them before exiting. The Corp can leave the ice down if the Runner can't jack out. This limits how long the bots will farm even a profitable loop.
 
-A Corp access ability can reinstall its own source and offer the same encounter again. For an optional choice of ice protecting that server, compare how many accesses remain. Allow the source to have a new installation ID. Keep differences such as damage or money spent, so the Corp can still turn repeated encounters into a flatline. The [paired regression](tests/ai/optionalVisits.test.ts) plays both outcomes.
+A Corp access ability can reinstall its own source and offer the same encounter again. For an optional choice of ice protecting that server, compare how many accesses remain. Allow the source to have a new installation ID. Keep differences such as damage or money spent, so the Corp can still turn repeated encounters into a flatline. For repeated resets and reinstalls, compare the players’ credits and tracked card counters separately. A credit gained on one card must never hide a spent counter on another. If the same encounter only piles up rewards, the bot can take an available exit. The [paired regressions](tests/ai/optionalVisits.test.ts) cover reward loops, finite payments, breaking ice and damage.
 
 ### Planning a run across turns
 

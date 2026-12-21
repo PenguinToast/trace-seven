@@ -1,7 +1,7 @@
 import { cardLabel } from '../cards/names.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { cardStats } from '../cards/cardStats.ts'
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cards } from '../../catalog.ts'
 import type { Face } from '../../types.ts'
@@ -19,21 +19,21 @@ type Plate = { covered?: boolean } & (
   { lockdown: ActiveLockdown; warning?: boolean; current?: never; links?: never } |
   { current: Face; links: ChoiceLink[]; lockdown?: never; warning?: never }
 )
-export function ActivePlayPlate({ lockdown, current, warning, covered, links }: Plate) {
+export const ActivePlayPlate = memo(function ActivePlayPlate({ lockdown, current, warning, covered, links }: Plate) {
   const language = useLanguage()
-  const { t, translate, text, card: localize, title } = language
+  const { t, translate, text, title } = language
   const faceArt = useFaceArt()
   const [reading, read] = useState(false)
   const face = lockdown ? lockdown.face : current
-  const card = localize(cards[face.id!])
+  const card = cards[face.id!]
   const name = title(face)
   const art = faceArt(face)
   const rule = current && currentRule(current.id!)
   const trigger = lockdown ? translate(lockdown.trigger) : rule && translate(rule[0])
   const effect = lockdown ? translate(lockdown.warning) : rule && translate(rule[1])
   const target = current && (current.id === 'targeted_marketing' || current.id === 'media_blitz')
-    ? links?.find(link => link.from.key === current.uid)?.to.face : undefined
-  const named = target && title(target)
+    ? links?.find(link => link.from.key === current.uid)?.to : undefined
+  const named = target?.face && target.name
   const status = lockdown ? t('Until next Corp turn') : t(card.side === 'corp' ? 'Corp' : 'Runner') + ' · ' + t('Active current')
   const stats = current && cardStats(current, { language })
   const note = [trigger && text(trigger), named ?? (effect && text(effect)), status,
@@ -74,4 +74,4 @@ export function ActivePlayPlate({ lockdown, current, warning, covered, links }: 
         <p>{t('Chosen card')} · <bdi>{cardLabel(named)}</bdi></p>} />
     </Modal>, document.body)}
   </>
-}
+})

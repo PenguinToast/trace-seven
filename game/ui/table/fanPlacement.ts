@@ -104,7 +104,9 @@ export function placeFan(panel: HTMLElement, a: DOMRect, previous?: Placement, r
   // With no usable room, an explicit review takes precedence. A tap
   // can still open the fan to read a child on a very short display.
   panel.toggleAttribute('data-yield', !regions.length && reviewing)
-  const area = side?.area ?? regions[0] ?? paneBounds(a)
+  // A wider strip can fit the whole row but clip even the focused card.
+  // Prefer wrapping in a taller region whenever one is available.
+  const area = side?.area ?? regions.find(fitsCard) ?? regions[0] ?? paneBounds(a)
   const edge = side?.edge ?? preferred ?? 'right'
   const { left, right, top, bottom } = area
   const size = Math.max(95, available(area))

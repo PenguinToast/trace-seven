@@ -1870,5 +1870,42 @@
     "changes": [
       "With one-click plays on, clicking or tapping a ready agenda now scores it unless the card rewards extra advancement. You can still choose Advance from its menu when allowed."
     ]
+  },
+  {
+    "id": "eternal-reboot-and-hosted-cards",
+    "supersedes": [
+      "eternal-reboot-and-skirmish",
+      "hard-runner-budgets-for-access",
+      "hosted-corp-installs",
+      "install-choices-and-replays",
+      "skirmish-endless-runs",
+      "skirmish-repeated-ice-during-access",
+      "hosted-cards-and-encounters",
+      "currents-and-hosted-cards",
+      "using-hosted-cards",
+      "scoring-ready-agendas"
+    ],
+    "title": "Eternal and Reboot",
+    "changes": [
+      "Play Eternal with cards from the original Core Set through Vantage Point. Choose earlier card pools and restriction lists under Other rules.",
+      "Play Reboot with rebalanced cards and new designs. Try 25 community decks with strategy guides in Skirmish or exchange decklists with RetekiDB in the workshop.",
+      "Skirmish has ready-made decks for both sides of every historical format. You can pit decks from different formats against each other.",
+      "New decks and rooms remember your format and no longer offer boxed sets. For Open NSG, choose Standard, Vantage Point and No list under Other rules.",
+      "Organize your deck library with private labels and favorites. Archive decks you want to keep out of the picker.",
+      "In Skirmish and Multiplayer, the deck picker shows playable decks first. Reveal the rest to see why you can’t use them.",
+      "Choose a favorite printing under Card art in the workshop. In new matches and replays, everyone who can see your card sees that artwork.",
+      "When cards share a translated name, the table, match log and deck workshop also show their English names.",
+      "As the Corp, choose a highlighted host in a server’s root to install a card on it. These installs now work in saved games and replays.",
+      "Fan out hosted cards on either side of the board. The fan stays open as you use their abilities.",
+      "With one-click plays on, select a ready agenda to score it. If the agenda rewards extra advancement, you get to review the choice first.",
+      "The banner above the board shows what the active Current does. Select it to read the card.",
+      "During encounters, subroutines keep their numbers. You can see the cost to break the ones you select, even on hosted ice or during access.",
+      "In Archives with Smart timing, choose which faceup cards to host or remove from the game, then access the rest with one confirmation.",
+      "In Reboot, flipping Jinteki Biotech to The Greenhouse now places all 5 advancement counters. You can also resume and replay games after a Runner event flips.",
+      "In Hard Skirmish, the Corp bot saves credits to defend its next score and can advance an ambush to make it look like an agenda.",
+      "In Hard Skirmish, the Runner bot can bait you into rezzing ice, jack out and run again. It can also budget for two agenda steals in one turn.",
+      "Skirmish bots can now break out of loops that forced the Runner to encounter the same ice over and over.",
+      "Adaptive difficulty is no longer available in solo play. Unfinished games and saved settings that used it switch to Medium."
+    ]
   }
 ]

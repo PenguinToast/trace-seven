@@ -1,8 +1,8 @@
 # Hosted cards and credit payments
 
-December 10, 2026 · [Hosting checks](CHECKS-archive.md#busy-turns-hosting-and-credit-sources--november-29-2026) · [Payment checks](CHECKS-268.md#runner-payments-quick-breaks-and-hosted-cards--december-10-2026) · [Turn-start triggers](REACTION_AUDIT.md)
+[Hosted card controls](CONTROLS.md#hosted-cards) · [Hosting checks](CHECKS-archive.md#busy-turns-hosting-and-credit-sources--november-29-2026) · [Payment checks](CHECKS-268.md#runner-payments-quick-breaks-and-hosted-cards--december-10-2026) · [Turn-start triggers](REACTION_AUDIT.md)
 
-On the rig and in a server root, a hosted card slides behind its host with its top edge exposed. During a Corp install, tap the highlighted host or drop the card on it to host that copy. The separate replacement control opens the review of cards to trash. On ice, the attachment folds into a round portrait. This socket stays on the exposed edge when ice overlaps. The active encounter gets extra clearance when raising the ice would cover a later attachment. Hover or hold the strip or portrait to read the visible card. Tap to open the list without activating the host or running its server. Hidden attachments show their owner’s sleeve.
+On the rig and in a server root, a hosted card slides behind its host with its top edge exposed. During a Corp install, tap the highlighted host or drop the card on it to host that copy. The separate replacement control opens the review of cards to trash. On ice, the attachment folds into a round portrait. This socket stays on the exposed edge when ice overlaps. The active encounter gets extra clearance when raising the ice would cover a later attachment. Hover over the strip or portrait to open the fan. Clicking or tapping pins it without activating the host or running its server. Hidden attachments show their owner’s sleeve.
 
 One strip or socket can represent several cards. A stack icon shows their count, including nested cards. Encountered ice takes precedence over other cards that can act. The inspector lists each card under its immediate host. When several copies can act, each has its own button. When only one can act, the shortcut names its copy. Empty virus counters stay visible next to the spent copy. A group arriving together gets one flight per host. Input can interrupt the animation.
 
@@ -11,6 +11,8 @@ Drag a program onto the highlighted ice, or a connection directly onto Hackerspa
 In a compact search for two different titles, the first card stays in its slot marked **Chosen** while you choose the second. This keeps another card from sliding under a second tap. Returning from **View board** shows only the remaining options. The first choice stays recorded.
 
 A play or install from a host keeps the original card as its target even after it leaves the host. A choice, payment or reconnect during that action keeps the same copy. Actions from the discard pile follow the same rule.
+
+During [Corp installation](engine/install.ts), capture the original zone before moving the card. Hosting clears the card’s marks. Set the origin flag after placement and before running install reactions. The [install location tests](tests/engine/installLocations.test.ts) cover installing Stoke the Embers from Archives on a host, restoring its pending decision and choosing whether to reveal it. Only the reveal discloses the installed agenda to the Runner.
 
 ## Credit sources
 

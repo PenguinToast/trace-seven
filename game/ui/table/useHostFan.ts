@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { placeFan, decisionAreas, type Placement } from './fanPlacement.ts'
+import { focusTarget } from './focus.ts'
 import { useTableEvents } from './useTableEvents.ts'
 
 export type FanTarget = { uid: string; anchor: HTMLButtonElement; timeline: string; pin: boolean }
@@ -12,7 +13,7 @@ function trigger(target: FanTarget) {
 export function useHostFan(ref: RefObject<HTMLElement | null>, target: FanTarget, close: () => void, reviewing: boolean) {
   const placed = useRef<Placement>(undefined)
   const origin = useRef<DOMRect>(undefined)
-  const focused = useRef<HTMLElement>(undefined)
+  const focused = useRef<{ el: HTMLElement; index: number }>(undefined)
   const observer = useRef<ResizeObserver>(undefined)
   const { dismiss, place, inside } = useTableEvents({
     dismiss() {
@@ -34,11 +35,17 @@ export function useHostFan(ref: RefObject<HTMLElement | null>, target: FanTarget
   })
   useLayoutEffect(() => {
     place()
-    if (focused.current && !focused.current.isConnected && document.activeElement === document.body) {
-      const next = ref.current?.querySelector<HTMLElement>('.face') ?? trigger(target) ??
+    if (focused.current && !focused.current.el.isConnected && document.activeElement === document.body) {
+      // A card just left the fan. Keep keyboard focus in that slot (or
+      // the last remaining one), including in a scrolled row.
+      const faces = ref.current?.querySelectorAll<HTMLElement>('[data-host-slot] .face')
+      const next = faces?.[Math.min(focused.current.index, faces.length - 1)] ?? trigger(target) ??
         document.querySelector<HTMLElement>('.arena .face[data-uid="' + CSS.escape(target.uid) + '"]')
       focused.current = undefined
-      next?.focus({ preventScroll: true })
+      // placeFan already checked for overflow. Avoid forcing another layout
+      // with scrollIntoView when every remaining card is on screen.
+      if (next?.closest('.hostFanScroll[data-scroll]')) focusTarget(next)
+      else next?.focus({ preventScroll: true })
     }
   })
   useLayoutEffect(() => {
@@ -60,7 +67,10 @@ export function useHostFan(ref: RefObject<HTMLElement | null>, target: FanTarget
     }, options)
     window.addEventListener('focusin', e => {
       const el = e.target as HTMLElement
-      if (panel.contains(el)) focused.current = el
+      if (panel.contains(el)) {
+        const slot = el.closest('[data-host-slot]')
+        focused.current = { el, index: slot ? [...slot.parentElement!.children].indexOf(slot) : 0 }
+      } else focused.current = undefined
       if (inside(el)) stay()
       else if (el.matches(':focus-visible')) close()
     }, options)
