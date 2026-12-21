@@ -1,5 +1,5 @@
 import { cards } from '../../catalog.ts'
-import { hasServerStealTax, readyUpgrades, serverStealTax } from '../serverSteal.ts'
+import { hasServerStealTax, hasRootRezzes, rootRezzes, serverStealTax } from '../serverSteal.ts'
 import { baseDesign } from '../../reboot.ts'
 import { advanceable, cardHints } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
@@ -196,11 +196,10 @@ export function breachGoal(x: Context, entry: Server, via = '', ignoreTrash?: st
   const possible = expand ? prizes(size) : initial
   const max = possible.filter(t => !t.blind).length >= 2 ? winningValue :
     Math.min(winningValue, possible.reduce((n, t) => n + t.value, 0))
-  const upgrades = readyUpgrades(s, x)
   // Preparation needs a grip target even if the present budget could
   // not pay. On random multiaccess, reserve the largest possible hits.
   const exposedAt = (n: number) => s.id === 'rd' ? exposed.slice(0, n) : exposed
-  function reserve(width: number) {
+  function reserve(width: number, upgrades: Server) {
     const damage: number[] = []
     const after = scoreDamage(x) + afterSteal(x, 0, 0).damage
     for (const t of prizes(width)) {
@@ -223,7 +222,8 @@ export function breachGoal(x: Context, entry: Server, via = '', ignoreTrash?: st
       (room && facingBangun(x.v) && slot?.id && !slot.facedown ? 2 : 0)
     return endDamage(x, via) + Math.max(fixed + combined, room ? ambushBuffer(x, upgrades) : 0)
   }
-  const buffer = reserve(opening)
+  const replies = hasRootRezzes(s) && rootRezzes(x, s, corp.credits)
+  const buffer = replies ? Math.max(...replies.map(t => reserve(opening, t.site))) : reserve(opening, s)
   return {
     buffer, ready: forecast.ready, denial: forecast.wins,
     agenda: Math.min(1, initial.reduce((n, t) => n + t.p, 0)),
@@ -243,9 +243,9 @@ export function breachGoal(x: Context, entry: Server, via = '', ignoreTrash?: st
       const out: BreachValue = { ...zero, receipts: [] }
       const width = count(a, b)
       if (uncertainPile(a, s, width)) return { ...zero, safe: false, unresolved: true }
-      // Only the bank and the tools at access change. Never use a
-      // speculative reveal from a world as an observed root.
-      const site = readyUpgrades(s, a)
+      // The bank and rezzed defenses belong to this observed reply.
+      // The prize distribution still comes from the opening belief.
+      const site = a.server(s.id) ?? s
       const rows = prizes(width), fee = stealFee(a, placed, site)
       const seen = exposedAt(width)
       // An unchanged pile of fully identified inert cards can unlock
@@ -301,7 +301,7 @@ export function breachGoal(x: Context, entry: Server, via = '', ignoreTrash?: st
       }
       // A fully revealed HQ is still unordered. Budget the whole
       // breach even when every card in it is individually affordable.
-      const minimum = width > 1 ? b.hand - (width === opening ? buffer : reserve(width)) : grip
+      const minimum = width > 1 ? b.hand - (width === opening && !replies ? buffer : reserve(width, site)) : grip
       const multiple = width > 1 && (rows.length > 1 || rows[0]?.blind && total > 1) && !limitedSteals(a, site)
       if (minimum < 0) out.safe = false
       let paidKnown = 0, missKnown = 1

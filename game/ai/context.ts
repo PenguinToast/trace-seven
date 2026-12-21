@@ -105,6 +105,8 @@ export function context(v: View, difficulty: Difficulty | number, m: Readonly<Me
   }
 }
 export type Context = ReturnType<typeof context> & {
+  /** One hypothetical visit after the Corp's last opportunity to rez upgrades. */
+  rootRezzesResolved?: string
   turnSetup?: {
     basic?: boolean; futureMenu?: boolean; installed?: boolean; programTrashed?: boolean; taken?: 'ordinary' | 'archives'
     /** The Corp chose a hidden discard. These known copies lie in HQ or Archives. */

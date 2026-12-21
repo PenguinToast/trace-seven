@@ -3,7 +3,7 @@ import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Face } from '../../types.ts'
 import { isAgenda } from '../shared.ts'
-import { deferAccess, readyUpgrades } from '../serverSteal.ts'
+import { deferredRoots, hasRootRezzes, rootRezzes } from '../serverSteal.ts'
 import { accessResult } from './accessResult.ts'
 import { closeRun, type Boundary } from './boundary.ts'
 import { accountForReveals, type BreachGoal } from './breachGoals.ts'
@@ -15,7 +15,8 @@ export function finishBreach(b: Boundary, seen: Face[], goal: BreachGoal) {
   const { site, x: before } = b
   const board = before.server(site)!
   // An optional rez can change both players' cash and the next visit.
-  if (readyUpgrades(board, before, before.v.corp.credits, true) !== board) return
+  if (before.rootRezzesResolved !== site && hasRootRezzes(board) &&
+      rootRezzes(before, board, before.v.corp.credits)?.length !== 1) return
   const roots = board.root
   const installed = (f: Face) => roots.some(t => t.uid === f.uid)
   const inert = (f: Face) => !installed(f) && !isAgenda(f) &&
@@ -24,12 +25,11 @@ export function finishBreach(b: Boundary, seen: Face[], goal: BreachGoal) {
   // HQ draws and R&D reveals keep their order. Leave unresolved
   // choices among multiple valuable roots to the whole-breach estimate.
   if (roots.length || site === 'archives') {
-    const last = roots.filter(deferAccess)
-    if (last.length > 1) return
-    const delayed = last.length && seen.find(f => f.uid === last[0].uid)
+    const last = deferredRoots(roots)
+    const first = last.length ? seen.filter(f => !last.some(t => t.uid === f.uid)) : seen
     if ((roots.length > last.length || site === 'archives') &&
-        seen.filter(f => f !== delayed && !inert(f)).length > 1) return
-    if (delayed) seen = [...seen.filter(f => f !== delayed), delayed]
+        first.filter(f => !inert(f)).length > 1) return
+    if (last.length) seen = first.concat(last.flatMap(t => seen.filter(f => f.uid === t.uid)))
   }
   if (site === 'archives') {
     const discard = seen.filter(f => !installed(f))

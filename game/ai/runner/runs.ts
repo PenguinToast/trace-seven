@@ -1,6 +1,7 @@
 import { bindRun } from './declarations.ts'
-import { accessTrace, defendedBreach } from './accessDefense.ts'
-import { readyUpgrades } from '../serverSteal.ts'
+import { defendedBreach } from './accessDefense.ts'
+import { hasRootRezzes, rootRezzes } from '../serverSteal.ts'
+import { projectRun } from './passage.ts'
 import { runnerTraits } from '../traits.ts'
 import { clickSteal } from './clickSteal.ts'
 import { centralStep } from './rigPayoffs.ts'
@@ -14,14 +15,14 @@ import type { Message } from '../../engine/messageFormat.ts'
 import { drainPayoff, historicalIncome, historicalRun } from './historical.ts'
 import { baseDesign } from '../../reboot.ts'
 import { advancedDamage, installDanger, installThreat, passTag, runStartIce, stopsOnRez } from '../iceConditions.ts'
-import { afterRunIncome, clickIncome, breakerFunds, historicalAccess } from '../runEconomy.ts'
+import { afterRunIncome, clickIncome, breakerFunds, historicalAccess, successSite } from '../runEconomy.ts'
 import { repeatsStop } from './retries.ts'
 import { breakPool, spend, type BreakPool } from '../breakDiscounts.ts'
 import { fundBreak } from '../breakerPayments.ts'
 import { cards } from '../../catalog.ts'
 import { cardHints, icePreview } from '../../registry.ts'
 import { goal } from '../../story/setup.ts'
-import type { Face, Server, View } from '../../types.ts'
+import type { Face, Server, SubEffect, View } from '../../types.ts'
 import { afterimageAccess, capacitorCredits, capacitorLimit, expressCredits, salvageDiscount, slipstreamCredits } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
 import { afterInstall } from './reactiveInstall.ts'
@@ -31,7 +32,7 @@ import { eventStopRisk, decoderPassTag, fundedDecoder, opensRoute, risksHandLimi
 import { accessWidth, canTakePoints, closingValue, hqDensity, raceChance } from './closing.ts'
 import { remoteDenial, risksDrafter, scoreDenial } from './denial.ts'
 import { contest, decisiveContest } from './contest.ts'
-import { jointOdds, type Assessment, type RouteOdds } from './remoteOdds.ts'
+import { defenses, jointOdds, type Assessment, type RouteOdds } from './remoteOdds.ts'
 export type { RouteOdds } from './remoteOdds.ts'
 import { scoreWindow } from './scoreWindow.ts'
 import { centralPrizes, pointsInReach } from './prizes.ts'
@@ -185,7 +186,7 @@ function targetValue(x: Context, s: Server, via: string, drain = false) {
   }
   // Charge for the ice on the approached server, but value the pile
   // actually breached. A run through an empty HQ can still reach R&D.
-  const alternate = x.opponent?.list || via === 'sneakdoor_beta' ? cardHints[via]?.alternateAccess : undefined
+  const alternate = x.opponent?.list || cardHints[via]?.alternateAccess?.changesSuccess ? cardHints[via]?.alternateAccess : undefined
   const pile = alternate?.breach ?? s.id
   const count = m.runs?.[s.id] ?? 0
   const freshTop = hard && pile === 'rd' && m.freshRD
@@ -196,7 +197,7 @@ function targetValue(x: Context, s: Server, via: string, drain = false) {
   const sequence = sweep(x, s, via)
   const first = !Object.values(m.runs ?? {}).some(Boolean)
   const added = cardHints[via]?.skipsCentralAccess ? 0 : historicalAccess(v, alternate ? x.server(pile)! : s, via, !!repeat)
-  const payout = historicalIncome(x, s)
+  const payout = historicalIncome(x, successSite(v, s, via))
   const extra = added + (alternate ? (threat(v) >= (alternate.threat ?? 0) ? alternate.bonus : 0)
     : extraAccesses(x, via) + (v.heist?.systems?.repeatTargets?.includes(s.id) ? afterimageAccess : 0))
   const lone = remote(s) && s.root.length === 1 ? s.root[0] : undefined
@@ -472,6 +473,7 @@ export function launchBudget(x: Context, site: Server, via: string) {
 }
 
 type NextLayer = {
+  restore?: SubEffect
   local: number; broken: boolean; taxed?: Set<string>; used?: Record<string, number>
   trace?: { bank: number; cost: number; cash: number }
 }
@@ -682,8 +684,12 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target, fee
       }
       // Don't carry an unspecified new breaker or a missing rig into
       // a second run. A fully projected reactive install is reusable.
-      if (single && (alternative.install || alternative.installRisk || alternative.removed || alternative.fetched?.removal ||
+      if (single && (alternative.install || alternative.removed || alternative.fetched?.removal ||
           pool.usedHost && !carry?.pool.usedHost || iceEffects(ice, s, v).some(fx => fx?.returnToGrip))) return
+      if (single && alternative.installRisk) {
+        if (!alternative.restore || !alternative.installable?.size) return
+        single.restore = alternative.restore
+      }
       if ((alternative.installRisk ?? 0) >= installThreat.possible) {
         pendingInstall = true
         if (alternative.installable?.size) {
@@ -760,8 +766,6 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target, fee
     }
   }
   if (!single) for (const f of s.root) {
-    if (f.rezzed && !f.suppressed) damage += (cardHints[f.id!]?.successNet ?? 0) +
-      (clicks === 0 ? cardHints[f.id!]?.lastClickCore ?? 0 : 0)
     const fee = cardHints[f.id!]?.approachToll
     if (!fee || f.suppressed) continue
     const remaining = Math.max(0, funding - cost)
@@ -771,6 +775,10 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target, fee
       if (x.opponent?.list) clicks -= fee.clicks
       risk += 1.5
     }
+  }
+  if (!single) for (const f of successSite(v, s, via).root) {
+    if (f.rezzed && !f.suppressed) damage += (cardHints[f.id!]?.successNet ?? 0) +
+      (clicks === 0 ? cardHints[f.id!]?.lastClickCore ?? 0 : 0)
   }
   if (
     v.mission?.id === 'license' &&
@@ -842,25 +850,23 @@ export function routeOdds(x: Context, site: Server, via = '', limit = 8,
   const target = { ...runGrip(x, via), reward: 0, risk: 0, reason: '', repeat: false,
     extra: 0, charge: false, trashCost: 0, unknown: 0 }
   const { runner: r, corp: c } = x.v
-  const income = historicalIncome(x, site) + (cardHints[via]?.runIncome?.success ?? 0)
+  const income = historicalIncome(x, successSite(x.v, site, via)) + (cardHints[via]?.runIncome?.success ?? 0)
   const accessFee = remote(site) && !c.identity.suppressed ? cardHints[c.identity.id!]?.remoteAccessCost ?? 0 : 0
   return jointOdds(x, site, via, limit, (s, fees) => {
     const path = estimatePassage(x, s, via, target, fees, options?.carry)
     if (!path || path.pendingInstall || r.credits < path.spent || path.clicks < 0) return
-    const arrival = afterSuccess(x, s, target, path)
+    const arrival = afterSuccess(x, successSite(x.v, s, via), target, path)
     if (!arrival) return
     const cash = r.credits - path.spent + income
     const locked = path.noSpend ? cash : 0
-    const trace = accessTrace(path.after, s, path.bankAtSuccess)
-    if (path.noSpend && trace?.tie) return
-    const fee = accessFee + (trace?.price(path.runCredits) ?? 0)
-    const credits = cash - locked - Math.max(0, fee - path.runCredits)
+    const credits = cash - locked - Math.max(0, accessFee - path.runCredits)
     if (credits < 0) return
     const budget = {
       hand: arrival.buffer, clicks: arrival.clicks, credits,
-      runCredits: Math.max(0, path.runCredits - fee), afterRun: 0,
+      runCredits: Math.max(0, path.runCredits - accessFee), afterRun: 0,
     }
-    return { budget, spent: Math.max(path.upfront, path.spent), locked, bank: path.bankAtSuccess }
+    return { budget, spent: Math.max(path.upfront, path.spent), locked, bank: path.bankAtSuccess,
+      temporary: path.runCredits, after: path.after, noSpend: path.noSpend }
   }, options)
 }
 
@@ -894,8 +900,51 @@ export function run(x: Context, s: Server, via = ''): Plan {
 function runOutcome(x: Context, s: Server, via: string, drain: boolean): Plan {
   const target = targetValue(x, s, via, drain)
   if (!target) return skip
-  const route = estimatePassage(x, s, via, target)
+  const success = successSite(x.v, s, via)
+  if (!drain && s.ice.some(f => !f.rezzed) && s.ice.every(f => f.rezzed || f.seenId) &&
+      (hasRootRezzes(success) || success.root.some(f => f.rezzed && cardHints[f.id!]?.restrictAccessTrace !== undefined))) {
+    let worst: Plan | undefined
+    for (const fees of defenses(x, s, via, true)) {
+      const reply = ratePassage(x, s, via, drain, target, fees)
+      if (!worst || reply.score < worst.score) worst = reply
+    }
+    return worst ?? skip
+  }
+  return ratePassage(x, s, via, drain, target)
+}
+
+function ratePassage(x: Context, entry: Server, via: string, drain: boolean, target: Target, fees?: number[]) {
+  const route = estimatePassage(x, entry, via, target, fees)
   if (!route) return skip
+  const s = successSite(x.v, entry, via)
+  if (drain || cardHints[via]?.skipsCentralAccess || cardHints[via]?.replaceBreach ||
+      !hasRootRezzes(s) && !route.installable)
+    return rateArrival(x, s, via, drain, route, target)
+  // Compare entire replies. The strongest credit tax and the largest
+  // trace boost often cannot both be paid by the defending Corp.
+  const sites = [s]
+  if (route.installable) for (const id of route.installable) {
+    const guard = { id, uid: '?install' }
+    if (hasRootRezzes({ ...s, root: [guard] })) sites.push({ ...s, root: [...s.root, guard] })
+  }
+  let worst: Plan | undefined
+  for (const board of sites) {
+    const replies = rootRezzes(x, board, route.bankAtSuccess)
+    if (!replies) return skip
+    for (const { site, bank } of replies) {
+      if (board !== s && !site.root[site.root.length - 1].rezzed) continue
+      const v = route.after.v
+      const after = site === s ? route.after : projectRun(route.after, { ...v,
+        corp: { ...v.corp, credits: bank }, servers: v.servers.map(t => t.id === s.id ? site : t) })
+      const current = rateArrival(x, s, via, drain, { ...route, bankAtSuccess: bank, after }, target, site)
+      if (!worst || current.score < worst.score) worst = current
+    }
+  }
+  return worst ?? skip
+}
+
+function rateArrival(x: Context, s: Server, via: string, drain: boolean,
+    route: NonNullable<ReturnType<typeof estimatePassage>>, target: Target, priced = s): Plan {
   // A tag gained on the way in can pay for a stop *before* access,
   // every time we try. Clearing it after the run cannot help. The
   // Runner can still attack the source itself or use a safer route.
@@ -967,7 +1016,6 @@ function runOutcome(x: Context, s: Server, via: string, drain: boolean): Plan {
     afterRun: locked + afterRunIncome(via, s, 1 + extra) + route.rebate - lost,
   }
   let removal: Plan | undefined
-  const priced = readyUpgrades(s, x, route.bankAtSuccess, true)
   if ((priced.root.length || route.installable) && !cardHints[via]?.skipsCentralAccess && !cardHints[via]?.replaceBreach) {
     const profit = income + route.rebate + afterRunIncome(via, s, 0) - spent - lost
     const defense = defendedBreach(route.after, priced, budget, route, profit, risk)
@@ -1031,7 +1079,7 @@ function runOutcome(x: Context, s: Server, via: string, drain: boolean): Plan {
     ? s.root.find(f => !f.suppressed && cardHints[f.id!]?.pointsOnAccessTrash) : undefined
   const assetPoints = asset && trashPoints(x, asset)
   const assetPrize = asset && assetPoints && budget.credits + budget.runCredits >=
-    Math.max(target.trashCost, trashPrice(x, asset, s) - trashCredits(v, asset))
+    Math.max(target.trashCost, trashPrice(x, asset, priced) - trashCredits(v, asset))
     ? { ...plan(assetPoints >= r.goal - r.points ? 100 : 15, 'Add an agenda to your score area'), prize: assetPoints }
     : undefined
   const steal = pinhole ? undefined : installed ? exposedAgenda(x, priced, installed, budget)

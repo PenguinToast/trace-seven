@@ -39,6 +39,7 @@ export type SubEffect = Readonly<{
   noSpend?: true
   /** Piles a Corp installation can use. No candidate or private state. */
   installFrom?: 'hq' | 'archives' | 'hqArchives' | 'rd5'
+  installRequired?: true
   iceOnly?: 'outer' | 'inward' | 'inwardBioroid'
   damage?: number
   damagePerTag?: true

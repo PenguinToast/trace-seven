@@ -4,9 +4,9 @@ import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Action, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { isAgenda, plan, type Plan, remote, spec, stealValue, visitRig } from '../shared.ts'
+import { counters, isAgenda, plan, type Plan, remote, spec, stealValue, visitRig } from '../shared.ts'
 import { accessWidth } from './closing.ts'
-import { accessDamage, afterSteal, exposedAgenda, limitedSteals, localGripFee, matchingDepth, paySteal, runnerPointTax, scoreDamage, stealDamage, stealFee, type StealBudget } from './targets.ts'
+import { accessDamage, afterSteal, exposedAgenda, limitedSteals, localGripFee, matchingDepth, payOnAccess, paySteal, runnerPointTax, scoreDamage, stealDamage, stealFee, type StealBudget } from './targets.ts'
 
 export function pointsInReach(x: Context, s: Server) {
   const tax = runnerPointTax(x)
@@ -161,10 +161,38 @@ export function opensWinningRun(x: Context, a: Action) {
   return r.points + (line?.prize ?? 0) >= r.goal
 }
 
+// Once a tax has been trashed, a return can be cheaper than this
+// breach. Keep the payment for a known installed agenda if the Runner
+// has spare clicks or cards instead. The planner prices the trip itself.
+export function strandsSteal(x: Context, s: Server, uid: string, cash: number) {
+  const { runner: r, corp } = x.v
+  if (!r.clicks || cash >= r.credits) return false
+  const agenda = s.root.find(f => cards[(f.id ?? f.seenId)!]?.type === 'agenda')
+  const id = agenda?.id ?? agenda?.seenId
+  if (!id) return false
+  const returnTo = { ...s, persistentUpgrades: undefined }
+  const budget = { credits: r.credits, clicks: r.clicks - 1, hand: r.hand.length, runCredits: corp.badPub ?? 0, afterRun: 0 }
+  const stripped = { ...returnTo, root: s.root.filter(f => f.uid !== uid) }
+  return !!payOnAccess(x, budget, id, stealFee(x, counters(agenda), returnTo), returnTo) &&
+    !payOnAccess(x, { ...budget, credits: cash }, id, stealFee(x, counters(agenda), stripped), stripped)
+}
+
 // Only positions ahead of the cursor can require another steal fee.
 export function remainingFee(x: Context) {
   const read = x.v.accessing, cursor = x.m.revealed?.access
   const fee = stealFee(x)
+  const site = x.server(read?.from)
+  if (site && remote(site)) {
+    const agenda = site.root.find(f => cards[(f.id ?? f.seenId)!]?.type === 'agenda')
+    if (agenda) {
+      const id = (agenda.id ?? agenda.seenId)!, r = x.v.runner
+      // Don't reserve cash for this breach when a click, grip or
+      // copy requirement already rules out its only agenda.
+      const budget = { credits: Infinity, clicks: r.clicks, hand: r.hand.length, runCredits: 0, afterRun: 0 }
+      if (!paySteal(x, budget, id, 0, site)) return 0
+      return stealFee(x, counters(agenda), site) + (cardHints[id]?.stealCost?.credits ?? 0)
+    }
+  }
   if (!x.rd || !cursor || read?.from !== 'rd' || !read.total) return fee
   const ids = x.rd.slice(cursor.retained, cursor.retained + read.total - read.index)
   const tax = runnerPointTax(x)

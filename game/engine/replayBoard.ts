@@ -63,6 +63,7 @@ function shape(fields: Record<string, Rule>): Rule {
 }
 
 const subEffect = shape({
+  installRequired: opt(bool),
   installFrom: opt(oneOf('hq', 'archives', 'hqArchives', 'rd5')), iceOnly: opt(oneOf('outer', 'inward', 'inwardBioroid')),
   replacement: opt(text), copySub: opt(bool),
   end: opt(oneOf('run', 'unless', 'conditional')), damage: opt(integer), noSteal: opt(bool), noSpend: opt(bool),

@@ -286,7 +286,6 @@ export const historicalHints: Partial<Record<string, CardHints>> = {
   deep_data_mining: { access: { server: 'rd', cards: 'unusedMemory', when: 'source' } },
   nyashia: { access: { server: 'rd', cards: { counter: 'power', max: 1 } } },
   exer: { access: { server: 'rd', cards: 1 } },
-  sneakdoor_beta: { alternateAccess: { from: 'archives', breach: 'hq', clicks: 1, bonus: 0 } },
   amped_up: { selfCore: 1 },
   skulljack: { selfCore: 1, trashDiscount: 1 },
   neutralize_all_threats: { forcedFirstTrash: true },

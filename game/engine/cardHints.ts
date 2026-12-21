@@ -26,6 +26,8 @@ export type CardHints = {
   /** Installed link and hosted credits usable in a trace, regardless of source. */
   linkBonus?: number
   tracePool?: true
+  /** First trace suppresses link and Runner bids refund Corp credits. */
+  quarantineTrace?: true
   advanceIcePool?: true
   counterOnScore?: true
   /** First install of the turn offers an immediate same-type install. */
@@ -138,7 +140,7 @@ export type CardHints = {
   removeIce?: 'forceRez' | 'derez' | 'corpChoice'
   breakerBankOnSuccess?: number
   /** An installed run ability that breaches HQ or R&D through another central. */
-  alternateAccess?: { from: 'archives' | 'hq'; breach: 'rd' | 'hq'; bonus: number; threat?: number; clicks: number; tags?: number }
+  alternateAccess?: { from: 'archives' | 'hq'; breach: 'rd' | 'hq'; changesSuccess?: true; bonus: number; threat?: number; clicks: number; tags?: number }
   /** Inspect up to this many cards from R&D for matching positive install costs, then access one. */
   matchCostLimit?: number
   allCentrals?: 'access' | 'trash' | 'reward'

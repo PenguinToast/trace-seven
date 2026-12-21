@@ -104,6 +104,54 @@ test('A mandatory trash must wait until after a possible taxed steal from the ce
   assert.equal(g.runner.credits, 0)
 })
 
+test('Remove stacked taxes before returning to an agenda, retaining cash if a spare click can pay', () => {
+  for (const [clicks, credits, wins, guard, agenda] of [
+    [2, 6, true, 'strongbox', 'napd_contract'],
+    [2, 5, false, 'strongbox', 'napd_contract'],
+    [3, 5, true, 'strongbox', 'napd_contract'],
+    [2, 5, true, 'old_hollywood_grid', 'project_atlas'],
+  ] as const) {
+    const g = fixture(), box = rez(g, guard, 'new'), site = box.server!
+    const bill = rez(g, 'red_herrings', site)
+    const prize = put(g, agenda, site)
+    prize.counters.advancement = 2
+    g.runner.extraPoints = g.corp.extraPoints = g.goal - 2
+    g.runner.clicks = clicks
+    g.runner.credits = credits
+    g.check()
+    const list = { hedge_fund: 8, [guard]: 1, red_herrings: 1, [agenda]: 1 }
+    const start = attack(g, site, list), room = start.x.server(site)!
+    const seen = room.root.map(f => f.uid === prize.uid ? { ...f, id: prize.id } : f)
+    const first = finishBreach(start, seen, breachGoal(start.x, room)!)!.x
+    assert.equal(first.v.runner.points, g.goal - 2)
+    const again = first.server(site)!
+    const second = runBoundary(launch(first, again)!).find(b => b.kind === 'access')!
+    const result = finishBreach(second, again.root, breachGoal(second.x, again)!)!
+    assert.equal(result.x.v.runner.points >= g.goal, wins, clicks + ' clicks, ' + credits + ' credits')
+
+    const pilot = hardPilot(g, 'runner', list), order: string[] = []
+    function visit() {
+      const options = g['clickActions']('runner')
+      // Force both visits in the shortfall control to check the result
+      // even if the pilot has already ruled out the second trip.
+      const action = wins ? options[pilot({ side: 'runner', phase: 'action', options })] :
+        options.find(a => a.kind === 'run' && a.server === site)!
+      assert.equal(action.server, site)
+      return action.exec!()
+    }
+    play(visit(), d => {
+      if (d.phase === 'access') order.push(d.focus!.id)
+      return pilot(d)
+    })
+    assert.deepEqual(order, [prize.id, bill.id, box.id])
+    assert.equal(g.runner.credits, first.v.runner.credits)
+    assert.equal(g.runner.clicks, first.v.runner.clicks)
+    assert.deepEqual(g.corp.discard.map(f => f.id), first.v.corp.discard.map(f => f.id))
+    try { play(visit(), pilot) } catch (e) { if (!g.winner) throw e }
+    assert.equal(g.winner === 'runner', wins)
+  }
+})
+
 test('An unaffordable first trash still satisfies the directive. Encryption Protocol taxes installed cards', () => {
   const g = fixture()
   put(g, 'neutralize_all_threats')

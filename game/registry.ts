@@ -85,6 +85,8 @@ type PublicHints = CardHints & Pick<Definition, 'approachCost' | 'front' | 'stea
   runDestination?: NonNullable<Definition['play']>['runDestination']
   accessEffect?: true
   stealEffect?: true
+  installListener?: true
+  specialPlacement?: true
   accessListener?: true
   boundaryListener?: true
   stealListener?: true
@@ -130,9 +132,12 @@ export const cardHints: Partial<Record<string, PublicHints>> = Object.fromEntrie
     const hints: PublicHints = {
       ...historicalHints[base ?? id], ...d.ai, ...(base && historicalHints[id]),
       ...(d.mod?.noCorpWin && { noCorpWin: true }),
+      ...(d.mod?.quarantineTrace && { quarantineTrace: true }),
       ...(d.access && { accessEffect: true }),
       ...((d.steal || d.beforeSteal) && { stealEffect: true }),
       ...(d.on?.access && { accessListener: true }),
+      ...((d.on?.install || d.mod?.installCost || d.mod?.remoteLimit || d.taxChosenServer) && { installListener: true }),
+      ...(cards[id].type === 'upgrade' && (d.install || d.location || d.playRestriction) && { specialPlacement: true }),
       ...((d.on?.success || d.on?.replaceBreach || d.on?.breach || d.on?.accessCount ||
         d.on?.afterAttackedBreach || d.on?.cleanBreach || d.on?.runEnd || d.on?.jackOut ||
         d.on?.jackedOut || d.on?.unsuccessful) && { boundaryListener: true }),

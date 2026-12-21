@@ -139,7 +139,7 @@ export const iceSanSan: Record<string, Definition> = {
   },
   negotiator: { iceBreakCost: 2, subs: [gain(2), trashProgram] },
   turing: { strength: (_g, p) => p.server?.startsWith('remote') ? 3 : 0, noAIBreak: true, subs: [spendOr('turing', 'end', 3)] },
-  crick: { strength: (_g, p) => p.server === 'archives' ? 3 : 0, subs: [risk({ installFrom: 'archives' }, (g, p) => crick({ g, p }))] },
+  crick: { strength: (_g, p) => p.server === 'archives' ? 3 : 0, subs: [risk({ installFrom: 'archives', installRequired: true }, (g, p) => crick({ g, p }))] },
   lab_dog: { subs: [trap('lab_dog', 'hardware')] },
   its_a_trap: { when: { expose: (_g, p, t) => p === t }, on: { expose: net(2) }, subs: [trap('its_a_trap', '')] },
   clairvoyant_monitor: {

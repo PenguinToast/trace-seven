@@ -74,8 +74,11 @@ test('Trashing the only access restriction gives the ice an install target on th
   assert.ok(first)
   const stripped = runBoundary(first).find(b => b.x.v.corp.discard.some(t => t.id === guard.id))!
   const next = closeRun(stripped)!
-  const [second] = iceReplies(launch(next, next.server(site)!, '', stripped.carry)!)
-  assert.equal(second, undefined)
+  const replies = [...iceReplies(launch(next, next.server(site)!, '', stripped.carry)!)]
+  // The card must leave Archives, but Crick need not install here.
+  assert.ok(replies.every(p => p && !p.x.v.corp.discard.some(f => f.id === guard.id)))
+  assert.ok(replies.some(p => p?.x.server('rd')!.root.some(f => f.seenId === guard.id)))
+  assert.ok(replies.some(p => p?.x.server(site)!.root.some(f => f.seenId === guard.id && !f.rezzed)))
   assert.equal(run(next, next.server(site)!).prize, undefined)
 })
 
@@ -99,4 +102,43 @@ test('Save a credit when the unbroken guard can reinstall Ash and neither evasio
   }
   assert.equal(choice(0), 'run')
   assert.equal(choice(10), 'credit')
+})
+
+test('Bank the full price of a returning steal tax. Hidden install alternatives cannot prove that line', () => {
+  const g = fixture()
+  const agenda = put(g, 'project_atlas', 'new')
+  agenda.rememberInstalled()
+  const site = agenda.server!
+  rez(g, 'architect', site)
+  const guard = add(g, 'red_herrings', 'discard')
+  guard.faceup = true
+  g.runner.credits = 4
+  g.runner.clicks = 2
+  g.runner.extraPoints = g.goal - 2
+  g.check()
+  const list = { project_atlas: 1, architect: 1, red_herrings: 1, hedge_fund: 8 }
+  function forecast() {
+    const v = decisionView(g, { side: 'runner', phase: 'action', options: g['clickActions']('runner') })
+    const x = context(v, 'hard', {}, list)
+    return { x, answers: [...iceReplies(launch(x, x.server(site)!)!)] }
+  }
+  const { x, answers } = forecast()
+  assert.ok(answers.some(p => p?.x.v.corp.discard.length === 1)) // Optional decline.
+  assert.ok(answers.some(p => p?.x.server(site)!.root.length === 2))
+  assert.equal(rank(x)?.action.kind, 'credit')
+  // Same board, but one unseen card could be an additional lock.
+  const unseen = context(x.v, 'hard', {}, { ...list, hedge_fund: 7, ash_2x3zb9cy: 1 })
+  assert.deepEqual([...iceReplies(launch(unseen, unseen.server(site)!)!)], [undefined])
+  g.runner.credits++
+  g.runner.clicks--
+  assert.equal(rank(forecast().x)?.action.server, site)
+  const runner = hardPilot(g, 'runner', list)
+  assert.throws(() => play(g.makeRun(site), d => {
+    if (d.side === 'corp') {
+      const i = d.options.findIndex(a => a.card === guard.uid || a.server === site || a.mode === site)
+      if (i >= 0) return i
+    }
+    return runner(d)
+  }), () => g.winner === 'runner')
+  assert.equal(g.runner.credits, 0)
 })

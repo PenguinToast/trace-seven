@@ -1,10 +1,11 @@
 import { cards } from '../../catalog.ts'
 import { cardHints, icePreview } from '../../registry.ts'
-import type { Face, Server, View } from '../../types.ts'
+import type { Face, Server, SubEffect, View } from '../../types.ts'
 import { breakPool, suppressesHosted } from '../breakDiscounts.ts'
 import { indexFaces, type Context } from '../context.ts'
 import { activeBreakers, bypassBlocked, encounterFee, iceEffects } from '../encounters.ts'
-import { passTag, runStartIce, stopsOnRez } from '../iceConditions.ts'
+import { installDanger, passTag, runStartIce, stopsOnRez } from '../iceConditions.ts'
+import { hasServerStealTax } from '../serverSteal.ts'
 import { breakerFunds, clickIncome, fundsRun, publicRunCredits } from '../runEconomy.ts'
 import { counters, iceBlank, spec, strength } from '../shared.ts'
 import { limitedPayment } from '../specialBreakers.ts'
@@ -360,11 +361,53 @@ export function* iceReplies(p: Passage, rez?: { id: string; fee: number; keepHan
         return yield undefined
       }
       if (q.clicks < 0 || q.grip < q.damage || p.budget.credits < Math.max(q.spent, q.upfront)) return yield undefined
-      for (const bid of traceBids(q)) yield* finishEncounter(payLayer(p, site, ice, bid), q.layer.broken)
+      for (const bid of traceBids(q)) {
+        const paid = payLayer(p, site, ice, bid)
+        if (q.layer.restore) yield* restoreDefense(paid, q.layer.restore)
+        else yield* finishEncounter(paid, q.layer.broken)
+      }
       return
     }
   }
   yield* finishEncounter(p, false)
+}
+
+// A faceup copy leaving Archives identifies the new facedown root.
+// Enumerate only complete sets of observable replies. A hidden HQ
+// choice or an unpriced install trigger can't stand in for a decline.
+function* restoreDefense(p: Passage, fx: SubEffect): Generator<Passage | undefined> {
+  const { x } = p, { v } = x, { corp, runner, servers } = v
+  const site = x.server(v.run!.server)!
+  if (fx.installFrom !== 'archives' && (fx.installFrom !== 'hqArchives' ||
+      installDanger(x, site, { installFrom: 'hq' }))) return yield undefined
+  const reacts = (f: Face) => !f.facedown && !f.suppressed && cardHints[f.id!]?.installListener
+  if (reacts(corp.identity) || reacts(runner.identity) ||
+      [corp.scored, runner.scored, corp.other, runner.other, v.rig, x.roots].some(zone => zone.some(reacts)) ||
+      servers.some(s => s.ice.some(reacts))) return yield undefined
+  const copies = new Map<string, Face>()
+  for (const f of corp.discard) {
+    if (!f.id || f.facedown) return yield undefined
+    const card = spec(f), hint = cardHints[f.id]
+    if (card.type === 'operation') continue
+    if (card.type !== 'upgrade' || hint?.specialPlacement || card.subtypes.includes('region') ||
+        card.unique && x.roots.some(t => t.id === f.id) ||
+        !hasServerStealTax(f.id) && hint?.restrictAccessTrace === undefined) return yield undefined
+    copies.set(f.id, f)
+  }
+  if (!copies.size) return yield undefined
+  for (const [id, copy] of copies) {
+    const moved = { ...corp, discard: corp.discard.filter(f => f !== copy) }
+    const guard: Face = { uid: copy.uid, id, seenId: id, facedown: true }
+    const room: Server = { id: 'remote-' + servers.length, label: '', root: [], ice: [] }
+    // A defense installed elsewhere matters on a later visit too.
+    for (const dest of [site, ...servers.filter(s => s !== site), room]) {
+      const guarded = { ...dest, root: [...dest.root, guard] }
+      const placed = dest === room ? [...servers, guarded] : servers.map(s => s === dest ? guarded : s)
+      const next = projectRun(x, { ...v, corp: moved, servers: placed })
+      yield* finishEncounter({ ...p, x: next }, false)
+    }
+  }
+  if (!fx.installRequired) yield* finishEncounter(p, false)
 }
 
 function* finishEncounter(p: Passage, broken: boolean) {

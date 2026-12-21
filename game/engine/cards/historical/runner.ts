@@ -292,7 +292,10 @@ export const runner: Record<string, Definition> = {
     }, (g, p) => needHQ(g) ?? needPayment(g, R, 1, 'ability', p), { additionalCost: true }),
   },
   desperado: { ai: { runIncome: desperadoIncome }, mod: { mu: one }, on: { success: gain(desperadoIncome.success) } },
-  sneakdoor_beta: { abilities: click(msg('Run Archives'), undefined, runAt('archives', {}, { successHQ: 1 })) },
+  sneakdoor_beta: {
+    ai: { alternateAccess: { from: 'archives', breach: 'hq', changesSuccess: true, clicks: 1, bonus: 0 } },
+    abilities: click(msg('Run Archives'), undefined, runAt('archives', {}, { successHQ: 1 })),
+  },
   bank_job: { runnerPayoff: { credits: true }, install: load(8, 'install'),
     when: { replaceBreach: g => !central(g.run!.server) && !g.run!.flags.noBreach },
     on: { replaceBreach: function* (g, p) { if (!g.run!.flags.noBreach) return yield* bank({ g, p }) } } },

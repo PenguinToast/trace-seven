@@ -5,7 +5,9 @@ import type { Context } from '../context.ts'
 import { canPayForIce } from '../corp/defense.ts'
 import { iceFee } from '../encounters.ts'
 import { counters, isAgenda, remote } from '../shared.ts'
-import { readyUpgrades } from '../serverSteal.ts'
+import { hasRootRezzes, rootRezzes, type RootRez } from '../serverSteal.ts'
+import { accessTrace, payTrace } from './accessDefense.ts'
+import { successSite } from '../runEconomy.ts'
 import { icePool } from './ice.ts'
 import type { Passage } from './passage.ts'
 import { scoreWindow } from './scoreWindow.ts'
@@ -143,7 +145,8 @@ export function* rezReplies(p: Passage, pool: ReadonlyMap<string, number>) {
 // reserving for each inner layer if the bank cannot cover the row.
 // -1 declines a rez. A zero price can still represent an encounter.
 type Layer = { i: number; ice: Face; fee: number; first: number; forfeit: boolean }
-function defenses(x: Context, site: Server, via: string, recurring: number, prices?: Map<Face, Layer | null>) {
+export function defenses(x: Context, site: Server, via: string, reserveRoot: boolean,
+    recurring = recurringRez(x), prices?: Map<Face, Layer | null>) {
   const hint = cardHints[via], max = hint?.maxIceRezzes ?? Infinity
   const bank = x.v.corp.credits + recurring
   const pending: Layer[] = []
@@ -165,12 +168,17 @@ function defenses(x: Context, site: Server, via: string, recurring: number, pric
     if (layer) pending.push(layer)
   }
   const result: number[][] = []
-  for (let priority = 0; priority < Math.max(1, Math.min(pending.length, 5)); priority++) {
+  // Declining just one ice can fund a root defense that costs the
+  // Runner more than breaking it. Try every subset on small servers.
+  const subsets = reserveRoot && pending.length <= 3
+  const attempts = subsets ? 1 << pending.length : Math.max(1, Math.min(pending.length, 5))
+  for (let priority = 0; priority < attempts; priority++) {
     const fees: number[] = site.ice.map(f => f.rezzed ? 0 : -1)
     let total = 0, count = 0, forfeits = 0
     const reserved = pending[priority]
-    for (const p of pending) {
-      const hold = priority > 0 && p.i > reserved.i
+    for (let i = 0; i < pending.length; i++) {
+      if (subsets && !(priority & 1 << i)) continue
+      const p = pending[i], hold = !subsets && priority > 0 && p.i > reserved.i
       if (count + (hold ? 1 : 0) >= max) continue
       const fee = count ? p.fee : p.first
       if (total + fee + (hold ? reserved.fee : 0) > bank ||
@@ -183,6 +191,7 @@ function defenses(x: Context, site: Server, via: string, recurring: number, pric
     if (!result.some(r => r.every((f, i) => f === fees[i]))) result.push(fees)
     if (count === pending.length) break
   }
+  if (reserveRoot && !subsets) result.push(site.ice.map(f => f.rezzed ? 0 : -1))
   return result
 }
 
@@ -204,6 +213,7 @@ function prizes(x: Context, site: Server) {
 
 type Walk = (site: Server, fees: number[]) => {
   budget: StealBudget; spent: number; locked: number; bank: number
+  after: Context; temporary: number; noSpend: boolean
 } | undefined
 
 // A possible defense defeats the line if it can stop the breach or
@@ -211,10 +221,11 @@ type Walk = (site: Server, fees: number[]) => {
 // defense so preparation can compare budgets without replaying worlds.
 export type Assessment = { byAgenda?: boolean; atAccess?: (budget: StealBudget, site: Server) => number }
 
-export function jointOdds(x: Context, site: Server, via: string, limit: number, walk: Walk,
+export function jointOdds(x: Context, entry: Server, via: string, limit: number, walk: Walk,
     assess?: Assessment): RouteOdds | undefined {
-  const rows = assignments(x, site, Math.max(1, Math.min(24, limit)))
+  const rows = assignments(x, entry, Math.max(1, Math.min(24, limit)))
   if (!rows) return
+  const site = successSite(x.v, entry, via)
   const r = x.v.runner
   const agendas = prizes(x, site)
   const reach = assess?.byAgenda ? new Map<string, number>() : undefined
@@ -228,7 +239,10 @@ export function jointOdds(x: Context, site: Server, via: string, limit: number, 
   }
   const placed = Math.max(0, ...site.root.map(f => !f.id || isAgenda(f) ? counters(f) : 0))
   const fee = stealFee(x, placed, site)
-  const exposed = readyUpgrades(site, x, x.v.corp.credits, true) !== site
+  const exposed = hasRootRezzes(site)
+  const trace = site.root.some(f => !f.suppressed &&
+    cardHints[(f.id ?? f.seenId)!]?.restrictAccessTrace !== undefined)
+  const masks = exposed ? new Map<number, RootRez[]>() : undefined
   const recurring = recurringRez(x)
   const out: RouteOdds = { breach: 0, steal: 0, spent: 0, clicks: 0, costs: [] }
   if (reach) out.agendaReach = reach
@@ -236,29 +250,39 @@ export function jointOdds(x: Context, site: Server, via: string, limit: number, 
   const values = assess?.atAccess && rows.length > 1 ? new Map<string, number>() : undefined
   // Only the neighboring hidden prints vary here. Rez modifiers from
   // the rig, upgrades and hosted cards are fixed until the next quote.
-  const prices = rows.length > 1 && site.ice.length > 1 ? new Map<Face, Layer | null>() : undefined
+  const prices = rows.length > 1 && entry.ice.length > 1 ? new Map<Face, Layer | null>() : undefined
   let open: ReturnType<Walk> | null
   worlds: for (const row of rows) {
     const paid = []
-    const replies = defenses(x, row.site, via, recurring, prices)
-    // Saving the bank for a known steal tax can beat rezzing ice.
-    if (exposed && replies.some(fees => fees.some(f => f > 0)))
-      replies.push(site.ice.map(f => f.rezzed ? 0 : -1))
+    const replies = defenses(x, row.site, via, exposed || trace, recurring, prices)
     for (const fees of replies) {
       let path
       if (fees.every(f => f < 0)) {
-        if (open === undefined) open = walk(site, fees) ?? null
+        if (open === undefined) open = walk(entry, fees) ?? null
         path = open
       } else path = walk(row.site, fees)
       if (!path) continue worlds
-      const priced = exposed ? readyUpgrades(site, x, path.bank, true) : site
-      paid.push({ ...path, priced, fee: priced === site ? fee : stealFee(x, placed, priced) })
+      if (!exposed && !trace) {
+        paid.push({ ...path, priced: site, fee, mask: '' })
+        continue
+      }
+      const variants = masks?.get(path.bank) ?? rootRezzes(x, site, path.bank)
+      if (!variants) return
+      masks?.set(path.bank, variants)
+      for (let i = 0; i < variants.length; i++) {
+        const { site: priced, bank } = variants[i]
+        const budget = trace ? payTrace(path.budget, accessTrace(path.after, priced, bank),
+          path.temporary, path.noSpend) : path.budget
+        if (!budget) continue worlds
+        paid.push({ ...path, priced, budget, fee: priced === site ? fee : stealFee(x, placed, priced),
+          mask: i ? path.bank + '/' + i : '' })
+      }
     }
     out.breach += row.weight
     if (assess?.atAccess) {
       let worst = Infinity
-      for (const { budget: b, priced, bank } of paid) {
-        const key = values ? [b.clicks, b.hand, b.credits, b.runCredits, b.afterRun, priced === site ? '' : bank].join('/') : ''
+      for (const { budget: b, priced, mask } of paid) {
+        const key = values ? [b.clicks, b.hand, b.credits, b.runCredits, b.afterRun, mask].join('/') : ''
         const value = values?.get(key) ?? assess.atAccess(b, priced)
         values?.set(key, value)
         worst = Math.min(worst, value)

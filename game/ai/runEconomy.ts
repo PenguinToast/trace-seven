@@ -4,6 +4,13 @@ import { cardHints } from '../registry.ts'
 import type { Face, Server, View } from '../types.ts'
 import { counters, remote } from './shared.ts'
 
+// A replacement breach alone does not change where success triggers.
+// In both cases the entry server still owns the ice and approach costs.
+export function successSite(v: View, site: Server, via: string): Server {
+  const alt = cardHints[via]?.alternateAccess
+  return alt?.changesSuccess && alt.from === site.id ? v.servers.find(s => s.id === alt.breach)! : site
+}
+
 // A second R&D breach overlaps the first. A fresh event, growing
 // virus or counters still available to spend can reach deeper.
 export function historicalAccess(v: View, s: Server, via: string, repeat: boolean) {

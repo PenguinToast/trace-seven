@@ -44,7 +44,7 @@ export function trashQuote(x: Context, f: Face, b: StealBudget, more = 0, pile?:
     !v.runner.trashableAccess && v.rig.some(t => active(t) && cardHints[t.id!]?.forcedFirstTrash)
   const score = offer(x, f, b, from, more, { ...leave, access: 'trash', creditCost: cost, poolAfter: cash })
   if (!forced && score <= leaveValue) return
-  return { value: Math.max(0, score), cost, cash, gripCost, restricted, temporary }
+  return { value: Math.max(0, score), cost, cash, gripCost, restricted, temporary, forced }
 }
 
 function spentLimit(f: Face) {
@@ -71,7 +71,7 @@ export function accessReactions({ v, roots }: Context) {
 // knowledge of the piles. Unpriced reactions stop this branch rather
 // than letting a subsequent run depend on its assumed result.
 export function accessResult(b: Boundary, card: Face, more = 0,
-    reactions = accessReactions(b.x)): AccessOutcome | undefined {
+    reactions = accessReactions(b.x), choice?: 'leave'): AccessOutcome | undefined {
   const { x } = b, { v } = x, id = card.id
   if (b.kind !== 'access' || !id || !cards[id] || v.run?.noAccess) return
   const source = cardHints[b.via], h = cardHints[id]
@@ -131,7 +131,8 @@ export function accessResult(b: Boundary, card: Face, more = 0,
   } else if (!archives && cards[id].trash != null) {
     if (reactions.some(t => t?.firstRunTrashDiscount)) return
     const trash = trashQuote(x, card, budget, more, site.id)
-    if (trash) {
+    if (choice === 'leave' && trash?.forced) return
+    if (trash && !choice) {
       if (installed && (card.hosted?.length || persists && more && !hasServerStealTax(id)) ||
           h?.trashEffect && !h.pointsOnAccessTrash && !h.installedTrashNet || source?.trashListener ||
           reactions.some(t => t?.trashListener && !t.netOnCorpTrash && !t.trashRefund)) return

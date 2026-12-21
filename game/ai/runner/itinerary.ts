@@ -142,10 +142,12 @@ export function chooseItinerary(x: Context, best: Pick, solve: Solve,
   const itinerary = { server, value: found.value, visits, goals, resources, changed: best.action.key !== offer.action.key }
 
   const r = x.v.runner, alreadyWins = best.prize && best.prize + r.points >= r.goal
-  if (alreadyWins && win === 1) {
+  const trash = best.action.access === 'trash'
+  if (trash && win !== 1) return best
+  if ((alreadyWins || trash) && win === 1) {
     if (matches(offer, best)) return best
     const wins = (p: Policy) => summarize(p).win === 1
-    const current = solve({ incumbent: true, visits, resources: new Set(resources) }, budget, wins).best
+    const current = solve({ incumbent: true, visits, resources: trash ? undefined : new Set(resources) }, budget, wins).best
     if (current && wins(current)) return best
   }
 
@@ -177,8 +179,11 @@ export function chooseItinerary(x: Context, best: Pick, solve: Solve,
     if (!win || !(x.v.run || best.breachServer || best.action.server || best.window)) return best
     const value = found.value
     const rival = solve({ incumbent: true, explore: true }, work, p => p.value >= value)
-    if (!rival.best || rival.best.value >= found.value ||
-        summarize(rival.best).win >= win) return best
+    // A high pilot score can be conditional on a defense staying
+    // down. Keep a proven win across all modeled replies even if
+    // no complete policy starts with that optimistic recommendation.
+    if (rival.best ? rival.best.value >= found.value || summarize(rival.best).win >= win : win < 1)
+      return best
   }
   if (offer.action.kind === 'jack-out' && best.action.kind === 'continue' && win < 1 &&
       !beatsStaying(found, best.action, visits, pricedJack)) return best

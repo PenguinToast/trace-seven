@@ -1,9 +1,10 @@
 import { cardHints } from '../../registry.ts'
-import type { Face, Server } from '../../types.ts'
+import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { flatlineBlocked } from '../historicalDamage.ts'
-import { afterRunIncome, clickIncome } from '../runEconomy.ts'
+import { afterRunIncome, clickIncome, successSite } from '../runEconomy.ts'
 import { counters, remote, spec, type BoundaryChoice } from '../shared.ts'
+import { traceFunds } from '../traceFunds.ts'
 import { availableDraws } from './grinder.ts'
 import { accessResult } from './accessResult.ts'
 import { accessTrace, spendTracePool } from './accessDefense.ts'
@@ -102,7 +103,7 @@ export function closeRun(b: Boundary, budget = b.budget, points = 0): Context | 
   // The access estimate already includes Medium's pending counter.
   const rig = success ? v.rig.map(f => {
     const access = cardHints[f.id!]?.access
-    return !f.facedown && !f.suppressed && access?.when === 'growing' && access.server === site
+    return v.phase !== 'access' && !f.facedown && !f.suppressed && access?.when === 'growing' && access.server === site
       ? counter(f, 'virus', 1 + counters(f, 'virus')) : f
   }) : v.rig
   if (success && h?.breakerBankOnSuccess && v.runSource) {
@@ -113,7 +114,7 @@ export function closeRun(b: Boundary, budget = b.budget, points = 0): Context | 
   const actions = v.actions.filter(a => a.kind === 'ability' &&
     rig.some(f => f.uid === a.card && !f.facedown && !f.suppressed))
   const turnSetup = { ...x.turnSetup, futureMenu: true }
-  return projectRun({ ...x, turnSetup, runBoost: undefined }, { ...v, runner, rig, centralRuns, phase: 'action',
+  return projectRun({ ...x, turnSetup, runBoost: undefined, rootRezzesResolved: undefined }, { ...v, runner, rig, centralRuns, phase: 'action',
     successfulRun: success || v.successfulRun || undefined, run: undefined, runSource: undefined,
     actions, accessing: undefined, focus: undefined }, m)
 }
@@ -126,7 +127,34 @@ export function restrictedTrash(b: Boundary, source: Face): Boundary | undefined
     return { ...take.boundary, kind: 'reward', removed: source.id }
 }
 
-function arrive(b: Boundary, p: Passage, s: Server, options: Boundary[]) {
+function restrictedLeave(b: Boundary, source: Face): Boundary | undefined {
+  const left = accessResult({ ...b, kind: 'access' }, source, 0, undefined, 'leave')
+  if (left?.kind === 'leave') return { ...left.boundary, kind: 'reward' }
+}
+
+// Resume at the last optional installed trash. Success rewards, earlier
+// accesses and any trace bids are already reflected in the live balances.
+export function finalTrash(p: Passage, trash: Action, leave: Action) {
+  const { x, via, carry } = p, { v } = x
+  const site = x.server(v.run!.server)!, f = v.focus
+  if (!f?.id || !site.root.some(t => t.uid === f.uid) ||
+      cardHints[f.id]?.accessEffect || cardHints[via]?.alternateAccess ||
+      cardHints[via]?.runIncome?.perAccess) return []
+  const budget = { ...p.budget, afterRun: afterRunIncome(via, site, 0) }
+  const b: Boundary = { kind: 'access', site: site.id, x, via, carry, budget }
+  const paid = accessResult(b, f)
+  if (paid?.kind !== 'trash' || paid.points || paid.boundary.budget.credits !== trash.poolAfter) return []
+  const kept = restrictedLeave(b, f)
+  return kept ? [{ action: trash, b: paid.boundary }, { action: leave, b: kept }] : []
+}
+
+function arrive(b: Boundary, p: Passage, s: Server, options: Boundary[], pending?: Boundary[]) {
+  const success = successSite(b.x.v, s, b.via)
+  if (success !== s) {
+    const v = b.x.v
+    b = { ...b, site: success.id, x: projectRun(b.x, { ...v, run: { ...v.run!, server: success.id } }) }
+    s = success
+  }
   const { x, budget, via } = b
   const { v } = x, r = v.runner, h = cardHints[via]
   const step = centralStep(x, s)
@@ -214,17 +242,31 @@ function arrive(b: Boundary, p: Passage, s: Server, options: Boundary[]) {
     reached.choices = [...choices, { source, mode: 'breach' }]
   }
   if (p.noAccess) return
+  const trace = accessTrace(next, s, corp.credits)
+  // Keep the cheap, conservative quote. In the joint search a paid
+  // defense here may open another server. Commit to the approach
+  // toll and breach before letting the Runner see the Corp's bid.
+  if (pending && trace?.tie && reached.budget.clicks && corp.credits > 0 &&
+      corp.credits <= 12 && !traceFunds(next.v).corp &&
+      !corp.other.some(f => !f.suppressed && cardHints[f.id!]?.currentEffect === 'traceOrder') &&
+      !corp.scored.some(f => !f.suppressed && cardHints[f.id!]?.quarantineTrace))
+    pending.push(reached)
+  accessOptions(reached, p, options, trace)
+}
+
+function accessOptions(reached: Boundary, p: Passage, options: Boundary[],
+    trace: ReturnType<typeof accessTrace>, observed = false) {
+  const next = reached.x, corp = next.v.corp, s = next.server(reached.site)!, h = cardHints[reached.via]
   const fee = remote(s) && s.root.length && !corp.identity.suppressed
     ? cardHints[corp.identity.id!]?.remoteAccessCost ?? 0 : 0
   let access = reached
-  const trace = accessTrace(next, s, corp.credits)
   if (trace?.tie) {
-    // Keep the Corp bank intact in follow-ups. It needn't actually bid
-    // its maximum, and we're planning before seeing the bid.
     const limited = fee ? pay(reached, fee) : reached
-    if (limited && !h?.alternateAccess) {
+    if (limited && (!h?.alternateAccess || h.alternateAccess.changesSuccess)) {
       const removed = restrictedTrash(limited, trace.guard)
       if (removed) options.push(removed)
+      const kept = observed && restrictedLeave(limited, trace.guard)
+      if (kept) options.push(kept)
     }
     const cost = trace.price(next.v.run?.credits ?? 0)
     const paid = !p.noSpend && pay(reached, cost)
@@ -240,9 +282,22 @@ function arrive(b: Boundary, p: Passage, s: Server, options: Boundary[]) {
   else options.push(reached)
 }
 
+// Every possible bank bid, including zero. The Runner observes it
+// before choosing full access, removal, or keeping the cash.
+export function* traceReplies(p: Passage, b: Boundary) {
+  const { v } = b.x
+  for (let boost = 0; boost <= v.corp.credits; boost++) {
+    const credits = v.corp.credits - boost
+    const x = boost ? projectRun(b.x, { ...v, corp: { ...v.corp, credits } }) : b.x
+    const options: Boundary[] = []
+    accessOptions({ ...b, x, choices: undefined }, p, options, accessTrace(x, x.server(b.site)!, credits, boost), true)
+    yield { x, options }
+  }
+}
+
 // An optional Corp stop is not a guaranteed safe exit for the Runner.
 // Leave unresolved choices to ordinary play instead of choosing for them.
-export function runBoundary(p: Passage): Boundary[] {
+export function runBoundary(p: Passage, pending?: Boundary[]): Boundary[] {
   const { x, carry, via } = p
   const site = x.v.run!.server, s = x.server(site)!
   const budget = p.noSpend ? { ...p.budget, credits: 0, runCredits: 0, afterRun: p.budget.credits } : p.budget
@@ -275,17 +330,17 @@ export function runBoundary(p: Passage): Boundary[] {
     } else if (h?.serverReactions && h.restrictAccessTrace === undefined &&
         !h.successNet && !h.lastClickCore && !h.failedRunNet && !h.powerToll) return options
   }
-  if (!toll) arrive(b, p, s, options)
+  if (!toll) arrive(b, p, s, options, pending)
   else {
     const source = toll.uid, fee = cardHints[toll.id!]!.approachToll!
     options.push({ ...b, choices: [{ source, mode: 'end' }] })
     const paid = pay(b, fee.credits)
-    if (paid) arrive({ ...paid, choices: [{ source, mode: 'pay' }] }, p, s, options)
+    if (paid) arrive({ ...paid, choices: [{ source, mode: 'pay' }] }, p, s, options, pending)
     if (budget.clicks >= fee.clicks) {
       const clicks = budget.clicks - fee.clicks, gain = clickIncome(x.v, fee.clicks)
       const runner = { ...x.v.runner, clicks, credits: x.v.runner.credits + gain }
       arrive({ ...b, x: projectRun(x, { ...x.v, runner }), choices: [{ source, mode: 'click' }],
-        budget: { ...budget, clicks } }, p, s, options)
+        budget: { ...budget, clicks } }, p, s, options, pending)
     }
   }
   return options

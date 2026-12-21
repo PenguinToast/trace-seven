@@ -769,6 +769,7 @@ export function removeIce(x: Context, ice: Face, s: Server, budget: number, pool
 type Passage = {
   installRisk?: number
   installable?: Set<string>
+  restore?: SubEffect
   cost: number; clicks: number; risk: number; damage: number; used?: Spend
   tags?: number; install?: boolean; drain?: number; damageToll?: number; noSpend?: boolean
   fetched?: Install
@@ -848,9 +849,15 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
     : iceEffects(ice, s, v)
   function installs(rows: typeof effects) {
     let installRisk = 0, installable: Set<string> | undefined
-    for (const fx of rows) if (fx?.installFrom)
-      installRisk = Math.max(installRisk, installDanger(x, s, fx, installable ??= new Set()))
-    return { installRisk, installable }
+    let restore: SubEffect | undefined
+    for (const fx of rows) if (fx?.installFrom) {
+      const risk = installDanger(x, s, fx, installable ??= new Set())
+      if (risk) restore = installRisk ? undefined : fx
+      installRisk = Math.max(installRisk, risk)
+    }
+    // An unknown earlier row might have drawn or discarded new targets.
+    if (restore && rows.some(fx => !fx?.installFrom && !fx?.safeToFire)) restore = undefined
+    return { installRisk, installable, restore }
   }
   if (iceClicks(ice, 1, v)) {
     const dangerous = effects.filter(fx => priority(fx) >= 9).length

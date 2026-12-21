@@ -134,6 +134,12 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
       // annotations. The full comparison above still checks those fields.
       if (key === 'strengthSources' || key === 'creditLoss'
         || (key === 'granted' || key === 'endOnOddCost') && value === true) return undefined
+      // Release 183 did not describe which cards a subroutine could install.
+      if (key === 'subEffect' && (value?.installFrom || value?.installRequired || value?.iceOnly)) {
+        const { installFrom, installRequired, iceOnly, ...priorEffect } = value
+        if (!Object.keys(priorEffect).length) return undefined
+        value = priorEffect
+      }
       // Release 183 showed the free rez without the agenda that caused it.
       if (value?.key === '@join' && value.args[0]?.key === 'Corp rezzes {card} for {credits}') {
         const rez = value.args[0]

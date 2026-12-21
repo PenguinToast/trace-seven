@@ -3,15 +3,17 @@ import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { classes } from '../breakerClasses.ts'
 import { replySearch, type ReplyMove } from '../replySearch.ts'
+import { hasRootRezzes, rootRezzes } from '../serverSteal.ts'
+import { successSite } from '../runEconomy.ts'
 import { remote, runServer, type Pick } from '../shared.ts'
-import { closeRun, dominatesJack, runBoundary, type Boundary } from './boundary.ts'
+import { closeRun, dominatesJack, finalTrash, runBoundary, traceReplies, type Boundary } from './boundary.ts'
 import { costOfFinishing, exitComparison } from './exitComparison.ts'
 import { freeAccess } from './freeAccess.ts'
 import { finishBreach, firstSuccessLook } from './finishBreach.ts'
 import { winningValue, breachGoal, knownBoard, accountForReveals, survivesReply, type BreachValue, type Receipt } from './breachGoals.ts'
 import { chooseItinerary, matches, type Step } from './itinerary.ts'
 import { icePool } from './ice.ts'
-import { launch, iceReplies, type Inventory, type Passage } from './passage.ts'
+import { launch, iceReplies, projectRun, type Inventory, type Passage } from './passage.ts'
 import { rezReplies } from './remoteOdds.ts'
 import { opening, project, setup } from './setup.ts'
 import { runOffers } from './setupTurn.ts'
@@ -27,7 +29,7 @@ export type Position = {
   entry?: Context
   collected?: { last: string; benefit: number; incentive: number }
   belief?: Context
-  reached?: Boundary
+  reached?: Boundary[]
   looked?: string[]
 }
 // Include the whole projected view. Two trips with identical budgets
@@ -111,8 +113,12 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
   const { phase, run } = x.v
   const choosing = phase === 'choice' && !run && x.m.runGoal && x.v.focus?.id && !x.v.funding &&
     x.v.actions.some(a => a.pickPurpose === 'run' && !a.earlyAnswer)
+  const access = x.v.accessing
+  const leave = phase === 'access' && run && x.v.runner.clicks && access?.total && access.index === access.total &&
+    best.action.access === 'trash' && !best.action.accessSource && best.action.poolAfter! < x.v.runner.credits &&
+    x.v.actions.find(a => a.access === 'leave')
   if (!x.opponent?.list || x.v.side !== 'runner' || x.v.active !== 'runner' ||
-      (!choosing && (run ? phase !== 'movement' : !x.v.runner.clicks ||
+      (!choosing && !leave && (run ? phase !== 'movement' : !x.v.runner.clicks ||
         phase !== 'start-window' && phase !== 'action'))) return best
   x = knownBoard(x)
   const { v } = x, r = v.runner
@@ -136,6 +142,7 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
   // Allocate work by what's at stake. A new pass or end-of-run
   // effect needn't also appear in a list of reasons to search.
   if (ceiling < 6) return best
+  if (leave && !x.m.runGoal && ceiling < winningValue) return best
 
   const moving = v.run && launch(x, x.server(v.run.server)!, v.runSource?.id)
   if (v.run && !moving) return best
@@ -166,6 +173,8 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
         2 * coverage.filter(k => !node.x.breakers.some(f => classes[f.id!] === k)).length)
   }
   function target(id: string, via = '') {
+    // A projected installation can create a remote absent at the root.
+    if (!x.server(id)) return 0
     const g = goal(id, via)
     return g ? 2 * (g.ready + g.denial) + g.agenda : 0
   }
@@ -236,6 +245,16 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
   let atRoot: Parameters<typeof costOfFinishing>[0] | undefined
   function* moves(t: Position): Generator<Edge> {
     const live = t === root, { x: board, run: p } = t
+    if (live && p && leave) {
+      for (const { action, b } of finalTrash(p, best.action, leave)) {
+        const closed = closeRun(b)
+        if (!closed) continue
+        const x = accountForReveals(closed)
+        yield { move: { label: action.access! + ' ' + v.focus!.id, offer: { action } },
+          *observations() { yield { ...t, x, belief: x, carry: b.carry, run: undefined } } }
+      }
+      return
+    }
     if (p) {
       const forward = live ? v.actions.find(a => !a.secondary && a.kind === 'continue') : undefined
       if (p.phase !== 'stopped' && p.ahead && (!live || forward)) {
@@ -255,17 +274,49 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
               }
               for (const run of iceReplies(p, rez)) {
                 if (!run) { yield undefined; return }
-                yield { ...t, hidden, x: run.x, run }
+                // A faceup defense left Archives. The old breach estimate
+                // has neither the new upgrade nor the reduced discard.
+                const belief = run.x.roots.length > board.roots.length ? accountForReveals(run.x) : t.belief
+                yield { ...t, hidden, belief, x: run.x, run }
               }
             }
           },
         }
       }
-      const exits = (t.reached ? [t.reached] : runBoundary(p)).map(b => ({
+      const site = successSite(board.v, board.server(board.v.run!.server)!, p.via)
+      const resolved = board.rootRezzesResolved === site.id
+      const rezzes = !t.reached && !resolved && !p.ahead && p.phase !== 'stopped' && hasRootRezzes(site)
+        ? rootRezzes(board, site, p.corp) : []
+      const respond = !rezzes || rezzes.length > 1
+      if (respond && (!live || forward)) yield {
+        move: { label: 'arrive ' + site.id, offer: forward && { action: forward } },
+        *observations() {
+          if (!rezzes) { yield undefined; return }
+          for (const row of rezzes) {
+            const x = projectRun({ ...board, rootRezzesResolved: site.id }, { ...board.v,
+              corp: { ...board.v.corp, credits: row.bank },
+              servers: board.v.servers.map(s => s === site ? row.site : s) })
+            yield { ...t, x, run: { ...p, x, corp: row.bank } }
+          }
+        },
+      }
+      const bids: Boundary[] = []
+      const choices = t.reached ?? runBoundary(p, respond ? undefined : bids)
+      for (const b of bids) if (!live || forward) yield {
+        mode: 'joint', priority: target(b.site, b.via),
+        move: { label: 'trace ' + b.site, offer: forward && { action: forward, boundaryChoices: b.choices } },
+        *observations() {
+          for (const { x, options } of traceReplies(p, b))
+            yield { ...t, x, reached: options }
+        },
+      }
+      // Jack out before the final rez window, never after seeing its
+      // result. A declined card can be rezzed again on a later visit.
+      const exits = choices.filter(b => b.kind === 'jack' ? !resolved : !respond).map(b => ({
         b, paid: b.kind === 'access' ? goal(b.site, p.via, t.belief)?.evaluate(b.x, b.budget) : undefined,
       }))
       if (live && !p.ahead) atRoot = exits
-      if (!p.ahead && exits.every(({ b }) => b.kind === 'jack')) {
+      if (!respond && !p.ahead && exits.every(({ b }) => b.kind === 'jack')) {
         // Arrival itself may be unpriced.
         yield { mode: 'bound', move: { label: 'arrive', offer: forward && { action: forward } },
           *observations() { yield undefined } }
@@ -293,7 +344,7 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
                 const next = pile === 'rd' ? { ...from, rd: [id, ...from.rd?.slice(1) ?? []] } :
                   accountForReveals(from, hand.includes(id) ? hand : [...hand, id])
                 yield { probability: o!.probability, state: {
-                  ...t, x: next, belief: next, hidden: icePool(next), reached: { ...b, x: next },
+                  ...t, x: next, belief: next, hidden: icePool(next), reached: [{ ...b, x: next }],
                   looked: [...t.looked ?? [], pile] } }
               }
             },

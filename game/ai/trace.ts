@@ -10,7 +10,7 @@ import { flatlineBlocked, meatBonus, meatShield, stolenLastTurn } from './histor
 import { trashQuote } from './runner/accessResult.ts'
 import { closeRun, payBoundary, restrictedTrash, type Boundary } from './runner/boundary.ts'
 import { breachGoal, winningValue, type BreachValue } from './runner/breachGoals.ts'
-import { launch } from './runner/passage.ts'
+import { launch, projectRun } from './runner/passage.ts'
 import { routeOdds } from './runner/runs.ts'
 import { tagDamage } from './runner/targets.ts'
 import { counters, isAgenda, left, plan, remote, spec, visitRig } from './shared.ts'
@@ -31,7 +31,7 @@ export function tracePassage(v: View, s: Server, ice: Face, rows: number, clicks
   for (const f of s.root)
     if (f.rezzed && !f.suppressed) boost += cardHints[f.id!]?.rootTrace ?? 0
   for (const f of v.corp.scored) if (!f.suppressed) {
-    if (f.id === 'net_quarantine') return
+    if (cardHints[f.id!]?.quarantineTrace) return
     boost += cardHints[f.id!]?.subTrace ?? 0
   }
   const cost = Math.max(0, boost + stop.base - link)
@@ -142,7 +142,11 @@ function payForAccess(x: Context, t: TraceBid, bid: number, traceOnly: number) {
     if (next && target) {
       const retry = breachGoal(next, target)
       if (retry) {
-        const trip = routeOdds(next, target, '', 6, { atAccess: b => worth(retry.evaluate(next, b)) })
+        const trip = routeOdds(next, target, '', 6, { atAccess: (b, site) => {
+          const a = site === target ? next : projectRun(next, { ...next.v,
+            servers: next.v.servers.map(t => t === target ? site : t) })
+          return worth(retry.evaluate(a, b))
+        } })
         if ((trip?.accessValue ?? 0) > gain + 1e-6) return false
       }
     }
@@ -163,7 +167,7 @@ export function traceBid(x: Context) {
     const boost = t.corp ?? v.corp.credits + f.corp
     // Under Surveillance Sweep, Quarantine returns half the Runner's
     // payment to the Corp before its response.
-    const refunds = t.runnerFirst ? v.corp.scored.filter(g => g.id === 'net_quarantine' && !g.suppressed).length : 0
+    const refunds = t.runnerFirst ? v.corp.scored.filter(g => cardHints[g.id!]?.quarantineTrace && !g.suppressed).length : 0
     const evade = bids.find(a => t.link + a.mode >= t.base + boost + refunds * Math.floor(a.mode / 2))
     if (evade) {
       const pool = Math.max(0, evade.mode - f.runner)

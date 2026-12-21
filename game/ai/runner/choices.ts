@@ -19,7 +19,7 @@ import { playValue, batchValue, discardInstallValue, setupReason, installValue }
 import { canRefreshIncome, programFits, programPrice, spentIncome, worthProgramDiscount } from './programs.ts'
 import { prepChoice } from './heist.ts'
 import { canRecharge, coreCost, lethalCore, padma } from './core.ts'
-import { centralPrizes, opensWinningRun, remainingFee } from './prizes.ts'
+import { centralPrizes, opensWinningRun, remainingFee, strandsSteal } from './prizes.ts'
 import { followupReach, run } from './runs.ts'
 import { escapeRun } from './escape.ts'
 import { endDamage } from './boundary.ts'
@@ -28,7 +28,7 @@ import { decoderPassTag, fundedDecoder, saveBypass } from './ice.ts'
 import { pinholePick } from './pinhole.ts'
 import { remoteDenial } from './denial.ts'
 import { localGripFee, runnerPointTax, stealClicks } from './targets.ts'
-import { deferAccess } from '../serverSteal.ts'
+import { deferAccess, deferredRoots, hasServerStealTax } from '../serverSteal.ts'
 import { afterSteal, clicksToClear, trashCredits, ambushBuffer, paySteal, stealFee, canPayDamageToll, canRecover, centralRisk, encounterBudget, exposedAgenda, installedTrashDamage, lethalTagOperation, matchingDepth, payToll, possibleStealThreat, responseRisk, runShield, scoreDamage, scoreExposure, stealDamage, successHitRisk, tagDamage, upgradeDamage, valuable, winningArchives } from './targets.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, stealValue, strength, threat } from '../shared.ts'
 
@@ -185,6 +185,8 @@ export function accessChoice(x: Context, a: Action, source: string) {
     // Pinhole can access a card installed outside the attacked server.
     const focus = v.focus
     const site = focus && v.servers.find(s => s.root.some(t => t.uid === focus.uid))
+    if (x.hard && site && focus && hasServerStealTax(source) && strandsSteal(x, site, focus.uid, a.poolAfter ?? r.credits - fee))
+      return plan(-1, 'Save the credits needed to steal an agenda.')
     const denial = site && focus ? remoteDenial(x, site, focus) : 0
     const damage = x.skirmish && site && focus ? damageEngine(site, focus) : 0
     // An installed defense can tax every future steal at this site.
@@ -585,8 +587,10 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   if (source === 'hermes' && f && x.opponent?.list) return returnToHQ(x, f)
   if (source === 'pinhole_threading' && a.pickPurpose === 'access' && f && x.opponent?.list)
     return pinholePick(x, f)
-  if (a.pickPurpose === 'access' && f && deferAccess(f) && x.roots.includes(f))
-    return plan(0, 'Save the credits needed to steal an agenda.')
+  if (a.pickPurpose === 'access' && f && deferAccess(f) && x.roots.includes(f)) {
+    const last = deferredRoots(x.roots)
+    return plan(-last.indexOf(f) / last.length, 'Save the credits needed to steal an agenda.')
+  }
   const extraCost = cardHints[source]?.access?.cost
   if (x.opponent?.list && extraCost && v.run?.phase === 'breach' && a.answer !== undefined &&
       encounterBudget(v) - extraCost < remainingFee(x))
