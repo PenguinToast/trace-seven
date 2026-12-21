@@ -44587,3 +44587,29 @@ bytes.
 - Scripted transcripts `787ee05764c3282a7ddf4d881a01e505baf3057a51c4efd8f0066664134abf56`
 - First self-play transcripts `7302dc3d0374b6c64eb8bb3a7e1d5eaab41c1877c11f1abb7a7d7d523196ea37`
 - Second self-play transcripts `77dcd6905b72768d27a3143e51c202d5c68210ec26c49d6d130b221c55a111ad`
+
+### E1191. Consolidate closed CPU registrations
+
+The paired a.json and b.json schedules for 33 earlier CPU trials
+contained 16 unique byte streams. Each schedule had only rounds of
+432 complete registrations. Kept all 648 distinct-schedule rounds
+outside Git. Before retirement verified the exact path set, single
+links and all 66 originals byte for byte against restored content.
+Checked each hash again before unlinking. All listed paths are absent
+and the retained archive passes a complete readback.
+
+The loose schedules took 726,935,586 bytes. The archive plus index
+use 24,251,884, saving 702,683,702 logical bytes. This count excludes
+the separate temporary E1190 build and all active campaign files.
+Weights, training receipts, benchmarks and controls were untouched.
+
+For historical replay, the private operator directory contains
+`retired-schedules-e1191.zip` and `retired-schedules-e1191.json`.
+Check both pins below and compare manifest.json inside the archive
+with the external index. Look up the exact former path relative to
+`.neural/`. The value gives the SHA-256 and length. Read only
+`data/DIGEST`, check both against the bytes and restore into a
+fresh job directory.
+
+- Archive `114c95441aab1bbb2b8440c773f2d5f56fe6ab4744cd8b31b4d10b82d7daa696`
+- Index `8e37155d6ed5c4493bf99e430d9e992e7f5869ab35b1575369148fd09d8b3eb8`

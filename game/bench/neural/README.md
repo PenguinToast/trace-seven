@@ -488,6 +488,8 @@ improvement and checks for regressions against other opponents.
   Reboot prints. Pass `--reboot` to the isolated catalogue harnesses.
   The [Rust guide](../rust/README.md#expanded-catalogue-probe)
   describes the pinned supplemental tables.
+- E1191 packs 66 retired local schedule files into 16 verified streams
+  and records the index and recovery procedure in the study.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
