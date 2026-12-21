@@ -120,7 +120,8 @@ export function ChatSplit({ dock, expanded, expand, children }: {
     data-chat-hidden={drag === 100 || undefined}>
     <div className="chatGrip" ref={handle} role="separator" tabIndex={0} aria-label={t('Resize match log and chat')}
       aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(log)}
-      aria-valuetext={!log ? 'Match log collapsed' : log === 100 ? 'Chat collapsed' : Math.round(log) + '% match log'}
+      aria-valuetext={!log ? t('Match log collapsed') : log === 100 ? t('Chat collapsed')
+        : t('{0}% match log', { 0: Math.round(log) })}
       title={t('Drag to resize · Drag to an edge to collapse · Escape to cancel · Double-click to reset')}
       onDoubleClick={reset}
       onPointerDown={e => {

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import ts from 'typescript'
 import { checkDisabled } from './checkDisabled.ts'
 import { checkGameplay } from './checkGameplay.ts'
-import { checkInterface, isInterfaceCall, checkRenderedTitles } from './checkInterface.ts'
+import { checkInterface, isInterfaceCall, checkRenderedTitles, textAttributes } from './checkInterface.ts'
 import { lessons } from '../story/lessons.ts'
 import { puzzles } from '../puzzles/index.ts'
 import releaseNotes from '../server/releaseNotes.json' with { type: 'json' }
@@ -41,7 +41,6 @@ for (const prints of Object.values(cardPrintings)) for (const print of prints!) 
   if (name) keys.set(name, 'card printing ' + print.code)
   else problems.push('Missing set name for printing ' + print.code)
 }
-const attributes = new Set(['title', 'aria-label', 'aria-description', 'placeholder', 'alt'])
 const literals = new Set(['Trace Seven', 'Second', 'Shift', 'Enter', 'Esc'])
 
 // Include inferred literal unions (e.g. a variable choosing between two
@@ -68,10 +67,16 @@ function inspect(path: string) {
     if (ts.isConditionalExpression(node)) {
       message(node.whenTrue, raw)
       message(node.whenFalse, raw)
+    } else if (raw && ts.isTemplateExpression(node)) {
+      message(node.head, true)
+      for (const span of node.templateSpans) {
+        message(span.expression, true)
+        message(span.literal, true)
+      }
     } else if (raw && ts.isBinaryExpression(node)) {
       if (node.operatorToken.kind === ts.SyntaxKind.PlusToken) message(node.left, raw)
       message(node.right, raw)
-    } else if (ts.isStringLiteralLike(node) || ts.isJsxText(node)) {
+    } else if (ts.isStringLiteralLike(node) || ts.isJsxText(node) || ts.isTemplateLiteralToken(node)) {
       if (!/[a-z]/i.test(node.text)) return
       if (!raw) keys.set(node.text, location(node))
       else {
@@ -127,7 +132,7 @@ function inspect(path: string) {
       if (name === 'Error' && /(?:^|[\\/])(client|profile|importReplay|replayFile)\.ts$/.test(path))
         message(node.arguments?.[0])
     }
-    if (ts.isJsxAttribute(node) && attributes.has(node.name.getText())) message(node.initializer, true)
+    if (ts.isJsxAttribute(node) && textAttributes.has(node.name.getText())) message(node.initializer, true)
     if (ts.isJsxText(node) || (ts.isJsxExpression(node) && !ts.isJsxAttribute(node.parent))) {
       // LessonText and the field guide's Term translate their own children.
       const owner = ts.isJsxElement(node.parent) && node.parent.openingElement.tagName.getText()

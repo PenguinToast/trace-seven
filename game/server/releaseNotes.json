@@ -1773,5 +1773,33 @@
     "changes": [
       "In Hard Skirmish, the Runner bot can use a run to earn credits or tempt you to rez ice, then jack out and go after an agenda on the same server or a different one."
     ]
+  },
+  {
+    "id": "eternal-reboot-and-skirmish",
+    "supersedes": [
+      "eternal-and-reboot",
+      "architect-preparing-to-steal",
+      "ice-encounter-controls",
+      "hard-runner-contests-remotes",
+      "hard-skirmish-agendas-and-ambushes",
+      "hard-runner-plans-consecutive-runs"
+    ],
+    "title": "Eternal and Reboot",
+    "changes": [
+      "Play Eternal with cards from the original Core Set through Vantage Point. Under Other rules, choose an earlier card pool and restriction list for Standard, Startup or Eternal.",
+      "Play Reboot with rebalanced cards and new designs. Try 25 community decks with strategy guides in Skirmish or exchange decklists with RetekiDB in the workshop.",
+      "In Skirmish, try either side of any historical format with ready-made decks. Play both decks under one format or let each use its own rules.",
+      "New decks and rooms remember your format. Open format details to check which sets and restrictions apply.",
+      "For Open NSG, choose Standard, Vantage Point and No list under Other rules. Boxed sets are no longer available for new decks or rooms.",
+      "In the deck library, organize decks with private labels and favorites. Archive saved decks to hide them from match pickers.",
+      "In Skirmish and Multiplayer, the deck picker shows playable decks first. Reveal the rest to see why you can’t use them.",
+      "Choose a favorite printing under Card art in the workshop. In new matches and replays, everyone who can see your card sees that artwork.",
+      "When cards share a translated name, the table, match log and deck workshop also show their English names.",
+      "During ice encounters, subroutines keep their numbers. Tap or hover over a dimmed break button to see why you can’t use it yet.",
+      "In Archives with Smart timing, choose which faceup cards to host or remove from the game, then access the rest with one confirmation.",
+      "In Hard Skirmish, the Corp bot saves credits to defend its next score and can advance an ambush to make it look like an agenda.",
+      "In Hard Skirmish, the Runner bot can fetch an icebreaker mid-run or bait you into rezzing ice, jack out and attack again.",
+      "Adaptive difficulty is no longer available in solo play. Unfinished games and saved settings that used it switch to Medium."
+    ]
   }
 ]

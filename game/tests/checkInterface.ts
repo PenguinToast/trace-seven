@@ -141,10 +141,16 @@ function renderedCardName(n: ts.Expression, checker: ts.TypeChecker): string | u
     return rawCardName(n, checker)
 }
 
-const labels = new Set([
+// Native text attributes and JSX children need the same coverage as visible
+// text. Component props below may instead carry keys translated by the child.
+export const textAttributes = new Set([
   'title', 'alt', 'placeholder', 'aria-label', 'aria-description', 'aria-valuetext', 'aria-roledescription',
+  'children',
+])
+const labels = new Set([
+  ...textAttributes,
   'label', 'reason', 'help', 'name', 'text', 'caption', 'summary', 'description', 'detail', 'hint',
-  'heading', 'subtitle', 'children',
+  'heading', 'subtitle',
 ])
 
 // Raw spellings deliberately survive in search and import indexes. Keep
