@@ -44764,3 +44764,49 @@ archives are outside this removal set.
 
 - Local preview SHA-256 `27b8b3b4f8acd8cd44a9faec8206e5ead5b1c7478c639a91899eec1902872899`
 - Completion SHA-256 `fac3034571566b0c66eb093ca5c5a62ac3eccb9eae28d8f3ea8d07b6f1942aff`
+
+### E1196. Replay the two retired Sustain paths through the original decisions
+
+E1192 located two Rust incidents in Sustain B0. Replayed the
+retired actions in TypeScript and continued each original to
+termination, separately from the independent replacement that
+actually entered training. Both regressions reproduced first.
+
+- Round 227, deal 149 stopped on returning Paule's Café to grip
+  via F2P at step 974. Returning the source now releases its
+  uninstalled contents through the host cleanup path in host order.
+- Round 230, deal 88 diverged on servers at step 918.
+  Yagi-Uda replaced the outer Konjin during a forced Flyswatter
+  encounter. Track the replacement on the approach path separately
+  from the interrupted encounter. Keep the broken inner row off the
+  replacement and resume correctly across the jack-out choice.
+
+| B0 | Original prefix | Continued original | Accepted replacement |
+| --- | ---: | ---: | ---: |
+| 227 | 977 | 1,540 | 659 |
+| 230 | 919 | 1,710 | 996 |
+
+Compared transitions, visible input and listener instrumentation
+against TypeScript using `listener_preload.ts` and `recoveries.ts`
+with the retired transcripts. All 4,905 actions and 4,909 states
+agreed after repair. The alternate decline path also passed for
+1,719 steps. Cargo formatting passed and the default, listener
+audit and catalogue probe suites passed 1,279, 1,282 and 1,280
+tests respectively. These are local changes for the next simulator
+build. The sealed course and accepted data are unchanged.
+
+Local cases SHA-256 `ba858b31498229f59525d4011eb65e24f0f221e13e8c183a3ba821da298159e8`.
+
+### E1197. Recover 6.48 GB from closed worker deployments
+
+On the retained pair, used the locked input retirement path on
+E834, E844, E849, E851, E859, E900, E907, E983, E991, E1010,
+E1027, E1047 and the device inputs of E1115. Checked the exact
+input inventories against their deployment records. Reconstructed
+the E907, E1010 and E1047 inputs locally from E1194 deltas for
+these checks. Removed 12,920 duplicate files totaling 6,478,629,471
+logical bytes and verified the target sets empty. Left training,
+published results and recent staging bases intact.
+
+- Preview SHA-256 `5ddb29795d0750cbe62dd01bfd1422f8155a6b2f5050a54f582fea54d6134a17`
+- Completion SHA-256 `b44473f77f6a1f122ff0b4a4ac20d46ea5903335af41a0830da72cc0519a60a4`

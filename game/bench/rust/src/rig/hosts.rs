@@ -282,12 +282,11 @@ pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str>
 }
 
 /// Returning a program to grip does not satisfy Simulchip's trash condition.
-/// remove_source releases faceup, uninstalled Corp cards to Archives
-/// in hosting order.
+/// remove_source releases uninstalled cards to their owners' discard piles
+/// in hosting order, without counting them as installed trash.
 fn return_card(g: &mut Game, i: usize, zone: Destination) -> Result<(), &'static str> {
     let p = &g.rig.pieces[i];
     if (p.host.is_some() && !required(p.id))
-        || p.extra_hosts.iter().any(|&id| !card(id).side.is_corp())
         // remove_source detaches an installed child from its parent and
         // recursively trashes only the returning card's own children.
         || g.rig.nested.children(i).any(|c| g.rig.pieces[c].host.is_some())
@@ -467,6 +466,35 @@ mod tests {
         for _ in 0..n {
             pick(g, |a| a.kind == "continue");
         }
+    }
+
+    #[test]
+    fn f2p_returns_cafe_and_trashes_uninstalled_equipment_in_host_order() {
+        let mut g = crate::menu::test_game(
+            Side::Runner,
+            &["paules_cafe", "fermenter", "dzmz_optimizer"],
+            4,
+            10,
+        );
+        g.servers.sites[0].ice.push(ice("f2p", 1));
+        pick(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+        pass(&mut g, 2);
+        for hand in [1, 0] {
+            pick(&mut g, |a| a.ability_mode == Some("host"));
+            pick(&mut g, |a| a.hand == Some(hand));
+            pass(&mut g, 2);
+        }
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        pass(&mut g, 6);
+        pick(&mut g, |a| a.kind == "select" && a.rig == Some(0));
+        assert_eq!((g.phase, g.tags), (Phase::Movement, 1));
+        assert!(g.rig.pieces.is_empty());
+        assert_eq!(g.deal.runner.hand, [id("paules_cafe").unwrap()]);
+        assert_eq!(
+            g.discard[RUNNER],
+            ["dzmz_optimizer", "fermenter"].map(|name| id(name).unwrap())
+        );
+        assert_eq!((g.rig.trashed_program, g.rig.trashed_own), (None, None));
     }
 
     #[test]

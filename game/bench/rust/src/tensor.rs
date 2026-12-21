@@ -113,7 +113,7 @@ type Choice = [i16; ACTION];
 // decisions about an unrezzed host. Moving inward clears the reference.
 pub(crate) fn current_ice(g: &Game) -> Option<crate::servers::Site> {
     let run = g.run.as_ref()?;
-    if let Some(e) = &run.encounter {
+    if let Some(e) = run.projected_encounter() {
         return Some(e.site);
     }
     // Inward movement has already decremented position. A nested prompt can
@@ -497,7 +497,7 @@ impl Encoder {
                     }
                     if zone == 15
                         && public
-                        && let Some(e) = g.run.as_ref().and_then(|r| r.encounter.as_ref())
+                        && let Some(e) = g.run.as_ref().and_then(|r| r.projected_encounter())
                         && e.site == (s.id, true, k)
                     {
                         for i in 0..3 {

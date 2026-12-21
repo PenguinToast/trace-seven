@@ -206,6 +206,14 @@ pub struct Run {
 }
 
 impl Run {
+    // A route swap hides the current ice and its rows even during a
+    // forced encounter. The rules still resolve that encounter normally.
+    pub(crate) fn projected_encounter(&self) -> Option<&crate::encounter::Encounter> {
+        self.encounter
+            .as_ref()
+            .filter(|_| self.replacement_ice.is_none())
+    }
+
     pub(crate) fn projected_ice(&self) -> Option<u32> {
         if let Some(suspended) = &self.suspended_konjin {
             Some(suspended.departed)

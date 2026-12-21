@@ -132,10 +132,13 @@ fn ice(
     let k = row[3] as usize - 1;
     let site = (server.id, true, k);
     let p = &server.ice[k];
-    let current = g.run.as_ref().is_some_and(|r| match &r.encounter {
-        Some(e) => e.site == site,
-        None => r.approached_ice == Some(p.instance),
-    });
+    let current = g
+        .run
+        .as_ref()
+        .is_some_and(|r| match r.projected_encounter() {
+            Some(e) => e.site == site,
+            None => r.approached_ice == Some(p.instance),
+        });
     row[16] = i16::from(current);
     // A visible Runner program on an unrezzed ice retains its own strength.
     if rest.first().is_some_and(|r| r[1] == 17) {

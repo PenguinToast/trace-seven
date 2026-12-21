@@ -193,7 +193,10 @@ fn swap(g: &mut Game, site: Site, hand: usize) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
     if g.phase == Phase::ApproachIce && r.approached_ice == Some(old.instance) {
         r.approached_ice = Some(g.servers.installed_count);
-    } else if g.phase == Phase::EncounterIce && current {
+    } else if g.phase == Phase::EncounterIce && (current || r.approached_ice == Some(old.instance))
+    {
+        // Konjin can suspend this route while a different installation
+        // owns the encounter. Its replacement still owes the original pass.
         r.replacement_ice = Some(Replacement {
             instance: g.servers.installed_count,
             pending_jack: true,
@@ -388,6 +391,55 @@ mod tests {
         let hidden = g.servers.projection(&g, Some(Side::Runner));
         assert!(hidden[0]["ice"][0].get("subs").is_none());
         assert_eq!(r.approached_ice, Some(g.servers.sites[0].ice[0].instance));
+    }
+
+    #[test]
+    fn yagi_swaps_the_route_while_konjin_still_owns_a_forced_encounter() {
+        let mut g = scored(4);
+        g.servers.sites[0].ice.push(installed("konjin", 2));
+        g.servers.sites[1].ice.push(installed("flyswatter", 3));
+        g.deal.corp.hand = vec![id("flyswatter").unwrap()];
+        g.credits[1] = 10;
+        crate::rig::place(&mut g, id("unity").unwrap(), 0, None).unwrap();
+        run(&mut g, "hq");
+        for _ in 0..3 {
+            select(&mut g, |a| a.kind == "continue");
+        }
+        select(&mut g, |a| a.contribution == Some(1));
+        select(&mut g, |a| a.contribution == Some(0));
+        select(&mut g, |a| a.site == Some(("rd", true, 0)));
+        select(&mut g, |a| a.dynamic == Some("auto-pump-and-break"));
+        assert_eq!(crate::encounter::displayed(&g).unwrap().broken, 1);
+        select(&mut g, |a| a.kind == "continue");
+        select(&mut g, |a| a.corp_score == Some(0));
+        select(&mut g, |a| a.site == Some(("hq", true, 0)));
+        select(&mut g, |a| a.hand == Some(0));
+
+        // The inner break is still effective but neither copy displays it.
+        let r = g.run.as_ref().unwrap();
+        let inner = r.encounter.as_ref().unwrap();
+        assert_eq!((inner.instance, inner.broken), (3, 1));
+        assert_eq!(crate::tensor::current_ice(&g), None);
+        assert!(crate::encounter::displayed(&g).is_none());
+        for side in [Side::Corp, Side::Runner] {
+            let mut board = g.servers.projection(&g, Some(side));
+            crate::encounter::projection(&g, &mut board);
+            assert_eq!(board[1]["ice"][0]["subs"], serde_json::json!([[0, 0]]));
+        }
+        let mut jack = g.clone();
+        select(&mut jack, |a| a.answer == Some(true));
+        assert!(jack.run.is_none());
+
+        select(&mut g, |a| a.answer == Some(false));
+        assert_eq!((g.phase, g.side), (Phase::EncounterIce, Side::Corp));
+        for _ in 0..2 {
+            select(&mut g, |a| a.kind == "continue");
+        }
+        let r = g.run.as_ref().unwrap();
+        assert_eq!((g.phase, r.passed_ice), (Phase::Movement, 1));
+        assert!(r.encounter.is_none() && r.replacement_ice.is_none());
+        assert_eq!(r.approached_ice, Some(g.servers.sites[0].ice[0].instance));
+        assert_eq!(crate::tensor::current_ice(&g), Some(("hq", true, 0)));
     }
 
     #[test]

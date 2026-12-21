@@ -295,7 +295,7 @@ pub(crate) fn nested(g: &Game) -> bool {
 /// The viewer's face still determines whether those rows are visible.
 pub(crate) fn displayed(g: &Game) -> Option<&Encounter> {
     let run = g.run.as_ref()?;
-    if let Some(e) = &run.encounter {
+    if let Some(e) = run.projected_encounter() {
         return (g.servers.get(e.site)?.instance == e.instance).then_some(e);
     }
     let (instance, e) = run.baklan_rows.as_deref()?;
@@ -1883,13 +1883,14 @@ pub(crate) fn after_stop(g: &mut Game) -> Result<(), &'static str> {
     crate::run::finish_after_pass(g)
 }
 
-// A replacement may take the originally approached ice with it.
-// Only the recorded physical copy can leave this position empty.
+// The approached installation may have left for Archives or HQ.
+// Only the latter leaves a replacement to pass after a forced encounter.
 fn removed_route(g: &Game, e: &Encounter) -> bool {
     e.outer.is_none()
         && g.run.as_ref().is_some_and(|r| {
             r.approached_ice == Some(e.instance)
-                && r.archived_ice.is_some_and(|p| p.instance == e.instance)
+                && (r.replacement_ice.is_some()
+                    || r.archived_ice.is_some_and(|p| p.instance == e.instance))
         })
 }
 
@@ -1900,7 +1901,7 @@ fn leave_nested(g: &mut Game, outer: Outer, stopped: bool) -> Result<(), &'stati
         Outer::Priority(e) | Outer::Movement(e, _) if removed_route(g, &e) => {
             let run = g.run.as_mut().unwrap();
             run.encounter = None;
-            run.vacated = true;
+            run.vacated = run.replacement_ice.is_none();
             run.displaced_boosts = e.boosts;
             if e.ended {
                 g.phase = Phase::Movement;
