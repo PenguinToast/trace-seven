@@ -35543,3 +35543,75 @@ two point difference on Hard deserves a replication. Two redraws
 provide a rough scale only. Cross-opening dependence from batching or
 sampling and variation across training seeds or families are not
 measured. These are development results, and confirmation remains sealed.
+
+### E950. Make the Windows placement repeatable and check the next recovery point
+
+E943's replica and the development controller now share the CPU mask
+check. Use the optional [launch setting](CLOUD.md) for new evaluation
+processes on this Windows host. With CUDA hidden, a temporary child
+started with all 20 CPUs, selected the 16 performance threads and
+verified inheritance in a grandchild. The readback also verified
+rejection of zero, negative, oversized and unavailable masks, widening
+after restriction, visible CUDA and use in staging or reporting.
+All 37 focused CPU tests passed. No running process changed.
+
+At E900 generation 12, the local archive hashes, validated update
+records, R2 markers, lengths and ETags agreed. A had 239 saves and
+B had 247, totaling 209,952 accepted games and 84,976,456 voluntary
+decisions without recovery or dispute. Including warmup and both
+assignments, A reached 77,206 games/h and B 79,766. A still needs
+one more published save to begin scoring both midpoints.
+
+| Six matched comparisons per GPU | Ordinary | Direct |
+|---|---:|---:|
+| Accepted games | 82,944 | 82,944 |
+| Games per GPU-hour | 77,486 | 82,511 |
+| A games/h | 75,656 | 81,929 |
+| B games/h | 79,407 | 83,102 |
+| Voluntary decisions/s | 8,685 | 9,278 |
+| Native seconds/update | 18.503 | 19.021 |
+| Residual audit seconds/update | 3.131 | .635 |
+
+The prefix includes the five earlier comparisons. The provisional
+advantage is 6.49% overall and 5.72% in the interior. Eight pairs
+remain per GPU. Use all 14 and terminal checks before adoption.
+
+After E948 the operator research directory held 43.05 GiB of logical
+file data. The checkpoint prefix held 105 objects, 7,670,358,212 bytes.
+These are snapshots during training. Keep the recovery chain, live
+course, active field and reserved opponents.
+
+The inventory found one more abandoned 40,894,464-byte transfer
+in a separate E115 attempt. Both final padding results and the
+campaign completion records were present. Apply the E948 path,
+identity and hash checks to that exact partial. Recheck its absence,
+absence of other partials in E115 and preservation of all three logs.
+Private inventory SHA-256
+`2f8df451298a6e66a0b95148075e65293db4e7fde978110c7c6e275c36fb8719`.
+E948 and this pass together removed 2,208,464,088 bytes.
+
+#### E944. Cross-check the two complete replay prefixes
+
+The E944 Linux simulator matched A generation nine
+`0d01f2c74686204b9b65da190ec0837121f7dda76a2b4ba8638677b1280e51ca`
+and B generation ten
+`94ac27ffbe464553ebe9e1606d4a8ab2db2dc4e1124f484210c2017c5295202e`.
+The verifier identity was
+`f93eec6ada7a5c70c20d3b1829fd9aca1e577b5eaec3cd62ca9263ca574680ec`.
+Windows reauthenticated both generation 12 archives, their parent
+assignments and course. It matched every replay receipt hash,
+verifier, actor, job, stem and marker to the exact prefix in those
+newer archives. Check the marker against the actual ready file and
+the archive manifest. All 375 markers were unique.
+
+| GPU | Lane updates | Games | Steps | Policy rows | Forced passes |
+|---|---:|---:|---:|---:|---:|
+| A | 87 + 87 | 75,168 | 64,644,676 | 34,449,008 | 30,195,668 |
+| B | 101 + 100 | 86,832 | 74,863,946 | 39,364,100 | 35,499,846 |
+| Both | 375 | 162,000 | 139,508,622 | 73,813,108 | 65,695,514 |
+
+No recovery. The 91,055 Corp and 70,945 Runner wins are self-play
+outcomes. Both registration unions included all 613 prints. These
+games overlap the older actor check and are already counted in E900.
+Reuse the private E944 receipts on the next publication. Keep the
+locked training binary in place.
