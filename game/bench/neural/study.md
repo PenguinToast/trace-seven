@@ -36543,3 +36543,43 @@ targets. Only the shared arm updates the policy representation
 from this loss. No prediction
 or future label is visible at decision time. This comparison does
 not change the policy's reward, opponent information or timing rights.
+
+The E907 deployment transferred 60,290,897 bytes against 136,312,096
+in full. Both workers reported Bun 1.4.4, Torch 2.9.1+cu128 and
+RTX 4090. Both started from the new plan with zero previous markers.
+From the second E900 completion receipt to the first E907 job start
+took 679 s including verification, local packaging, retirements,
+upload and preparation. Reusing verified worker endpoints as in
+E900 could save most of this delta. No new rental.
+
+### E978. Prepare the independent credit staging comparison
+
+Use credit_registration.py --generate to reserve exactly the 40 E907
+rounds before generating rounds 1592–1831. Advancing a whole block
+would skip 200 unused rounds and ran out of fresh opponents at 1862.
+Check the exact ordered E907 hash before advancing the rotation.
+Keep the original generator and sealed pilot untouched. Another
+full continuation will need a larger supply of fresh pairings.
+
+After excluding 664,147 earlier pairs all 38,640 Standard and
+64,560 Open ordinary pairs were fresh and distinct. Both fixed
+lessons recur. Every round covers all 613 prints. Four distinct
+99,443,623-byte workloads passed the frozen E859 probe and expanded
+pair checks. Seeds 1487, 1489, 1493 and 1499. Registration table
+`fb79d7fbb9e0964f079708ad19145af42d63368edf081ddc9621aa9a255be8da`.
+
+Use sustained_fork.py to bind the original Relay checks to a new
+four-stream handoff. credit_parents.py requires the reviewed E900
+report and reproduces it before extracting any checkpoint. Keep
+the four rates and AdamW ages 523,904, 533,760, 526,130 and 518,102.
+No E907 weights or results enter this test. Verify the 2,615-byte
+manifest `3348aba074e022e05ea20a34791387bd8325bf5fb8ae45c3a1a5e777fc168f77`,
+the four assignments and the generated warm-rate module
+`0406a45d485c8b186fb542b657d20d7fe8f76ce8e8ac57470b7ea7391d73d10f`.
+
+The synthetic E859 handoff reproduced both the legacy manifest and
+the four extracted blobs byte for byte. Reject altered evidence,
+reordered devices, mismatched inputs, swapped weights and changed
+archives. 130 focused tests passed with no skips. This prepares a
+possible timing trial. It does not select a longer training recipe
+or launch a second job.
