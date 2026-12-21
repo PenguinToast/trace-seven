@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node --experimental-strip-types build.mjs",
+    "build:browser": "node --experimental-strip-types build.mjs --browser",
     "audit:log": "node --experimental-strip-types tests/audit/logGames.ts",
     "start": "../play",
     "puzzles:check": "node --experimental-strip-types server/puzzleTool.ts check",

@@ -4,22 +4,36 @@
 
 ## Choose checks
 
+Start with the behavior changed by this task. A shared file may contain card rules, AI hints and UI text. Select the rows for the parts you changed. Other edits in the checkout do not expand your test scope.
+
+Run the smallest set of tests that exercises the change and its failure cases. If a shared contract could break in another component, name that risk and add a focused test there. Reserve full suites for releases, explicit requests or changes whose impact cannot be isolated. Keep the production build and CI checks intact. For documentation alone, verify the changed commands and links.
+
 From the repository root, run `python3 -B game/deploy/check_release_notes.py` to validate the append-only catalog. Run the remaining commands from `game/` after [setup](README.md#start). Read the [shared implementation paths](README.md#shared-implementation-paths) before extending a rule, control or message.
 
 | Change | What to run and check |
 | --- | --- |
-| Any game change | `npm run check` covers packaging, types, saved decisions, campaign audio, messages, card names and decision controls. Run the affected tests. |
-| Release or browser bundle | `npm run build` checks card data, media and rulings, then builds the browser files. It rejects [optional code in the opening script](COLD_LOAD.md#keep-optional-work-off-the-opening-board). Follow with `npm test` for the Node suite, including the built files and Bun servers on disposable PostgreSQL schemas. |
-| Card or choice | Follow the [card checklist](engine/cards/README.md#before-merging-a-card-change). Run `npm run check:cards`. To isolate the [save and resume scenarios](CARD_AUDIT.md#live-match-tests), run `npm run check:matches`. Exercise acceptance, refusal, payment, hidden information and recovery for each affected branch. Inspect every change in the reviewed outcomes before regenerating evidence. |
+| Game code or translation | `npm run check` covers packaging, types, saved decisions, campaign audio, messages, card names and decision controls. Run the affected tests. |
+| Release validation | `npm run build` checks card data, media and rulings, then builds the browser files. It rejects [optional code in the opening script](COLD_LOAD.md#keep-optional-work-off-the-opening-board). Follow with `npm test` for the Node suite, including the built files and Bun servers on disposable PostgreSQL schemas. |
+| Card rule or legal choice | Follow the [card checklist](engine/cards/README.md#before-merging-a-card-change). Select the affected ruling files and [save and resume scenarios](CARD_AUDIT.md#live-match-tests). Use `npm run check:cards` or `npm run check:matches` for changes spanning those suites. Exercise acceptance, refusal, payment, hidden information and recovery for each affected branch. Inspect every change in the reviewed outcomes before regenerating evidence. |
 | Recovery or replay | Compare uninterrupted play with a [restored decision](REPLAY.md#resuming-a-live-match). For example, run `CHECK_CONTINUATIONS=1 REORDER_MENU=1 node --experimental-strip-types fuzz.ts 1 555531`. A signed answer must still pick the same action after the restored menu is reversed. Check rewind and playback from both seats. |
 | Language or card names | Use [the translation guide](README.md#card-translations). Switch languages mid-decision. Compare the card, linked log entry, hint and accessible name. Check both faces, duplicate translated titles, hidden cards and a blocked action. Run `npm run audit:log` for log changes. |
 | Interface or motion | Run the affected interactions on [all profiles](#responsive-ui-checks). Check interruption, repeated input and reduced motion. For performance changes, compare [first playable frame](COLD_LOAD.md#reproduce) and [board layout and paint](ui/table/MOTION.md#profile-changes) under matched conditions. |
-| AI or hints | [Replay fixed games](AI.md#checking-a-refactor) and compare choices when behavior should stay the same. For strategic changes use paired deals, report each seat separately and include new matchups. |
+| AI or hints | Select tests in `tests/ai/` for the changed decision. [Replay fixed games](AI.md#checking-a-refactor) and compare choices when behavior should stay the same. For strategic changes use paired deals, report each seat separately and include new matchups. |
 | Server or storage | Check [access and isolation](SECURITY.md), [save compatibility](REPLAY.md), [delivery](SERVING.md) and the [monitoring budget](monitoring/README.md#scrape-budget) where affected. Use a disposable database for migrations and publication rehearsals. |
 
 Local `npm run audit:log` uses one worker by default. Set `TRACE7_AUDIT_WORKERS=2` to match the production build, which shares six cores with the four-way rules suite. Values from 1 to 4 are supported. Use `npm run audit:log -- my-seed` to repeat a named series. The schedule assigns each deal its seed before workers claim games. Both targeted checks run once, and every scheduled deal must finish exactly once before the combined coverage checks can pass.
 
-For a focused run, replace the test path below. Build first for tests that start a server or read generated files. Use the same Bun, PostgreSQL and gameplay message checks as the full suite.
+For example, a change to secret bidding can run entirely in memory.
+
+```sh
+node --experimental-strip-types --test tests/ai/psi.test.ts tests/ai/psiAccess.test.ts tests/ai/psiFunds.test.ts
+```
+
+For new stored fields, add a focused compatibility check such as `tests/server/priorOutcomes.test.ts`. For metadata exported to browser bots, compare representative decisions using the served bundle. A change to AI hints alone does not require a rules audit, a database, browser automation or a responsive UI sweep.
+
+For a local refresh, run `npm run build:browser`, restart this checkout on port 4310 and verify the served build. This reuses the media and ruling data from a previous successful `npm run build`. If that data is missing or the catalog has changed, do the full build once. The refresh does not run the ruling tests or validate a release.
+
+Use the database wrapper only for tests that need PostgreSQL. Replace the path below with the affected test. Refresh generated files only when the test reads them and they are stale.
 
 ```sh
 ./with-bun ./postgres run node --experimental-strip-types --test --import ./tests/auditGameplay.ts tests/server/continuations.test.ts

@@ -22,7 +22,15 @@ import { library } from './lists.ts'
 import { storyVersion, chapterCount } from './story/index.ts'
 import { version, replaySchema } from './version.ts'
 
-const staged = process.env.TRACE7_STAGED_MEDIA
+// Local AI/UI edits can reuse a completed audit. Keep its source version
+// and verify the generated ruling index before replacing any browser files.
+const refresh = process.argv.includes('--browser')
+if (refresh && (process.env.GAME_COMMIT_SHA || process.env.GAME_RELEASE_NUMBER || process.env.TRACE7_STAGED_MEDIA))
+  throw Error('Release builds must use npm run build.')
+const cached = refresh ? JSON.parse(await readFile('public/manifest.json', 'utf8')) : undefined
+if (refresh && (!cached?.browser || !cached.version || !cached.cases || cached.missing?.length !== 0))
+  throw Error('A browser refresh needs a successful npm run build first.')
+const staged = refresh ? 'media-manifest.json' : process.env.TRACE7_STAGED_MEDIA
 const media = staged
   ? await readFile(staged, 'utf8')
   : await (await import('./deploy/stage-media.mjs')).stageMedia(mediaPaths())
@@ -66,7 +74,7 @@ for (const { source_row: n, card_id: id } of reviewed) {
   if (!!entry.omit?.trim() === !!entry.en?.trim()) throw Error('Expected one explanation or exclusion for ' + n)
   if (entry.omit) excluded[n] = entry.omit
 }
-const { cases, exceptions, missing } = await rulingChecks(rows.filter(r => cards[r.card_id]))
+const { cases, exceptions, missing } = cached ?? await rulingChecks(rows.filter(r => cards[r.card_id]))
 for (const { source_row: n } of reviewed) {
   // Replaced rulings still need a passing assertion against today's rules.
   if (!cases[n] && (source[n - 1].ruling.trim() || !excluded[n])) throw Error('Historical ruling without test ' + n)
@@ -115,10 +123,9 @@ for (const locale of translated) {
     if (!historical[key.replace(/^ruling\/(?:full\/)?/, '')]?.en) throw Error(locale + ' orphaned translation ' + key)
   if (gaps.length) throw Error(locale + ' missing rulings ' + gaps.map(r => r.row).join(', '))
 }
-await writeFile('public/rulings.json', JSON.stringify(index))
 const manifest = {
   game: 'netrunner',
-  version,
+  version: cached?.version ?? version,
   rules: 'NSG CR 26.03',
   replaySchema,
   storyVersion,
@@ -132,18 +139,26 @@ const manifest = {
   exceptions,
   missing,
 }
-console.log(
-  version,
-  supported.size + ' cards',
-  manifest.rulings + ' rulings',
-  Object.keys(cases).length +
-    ' source rows covered by passing tests, ' + Object.keys(excluded).length + ' excluded from inspector, ' +
-    Object.keys(exceptions).length +
-    ' exceptions, ' +
-    missing.length +
-    ' missing',
-)
-await writeFile('media-manifest.json', media)
+if (cached) {
+  if (JSON.stringify(index) !== await readFile('public/rulings.json', 'utf8') ||
+      JSON.stringify(manifest) !== JSON.stringify({ ...cached, browser: undefined }))
+    throw Error('The card catalog or rulings changed. Run npm run build.')
+  console.log('Refreshing browser files for', version, 'using the ruling audit from', cached.version)
+} else {
+  await writeFile('public/rulings.json', JSON.stringify(index))
+  await writeFile('media-manifest.json', media)
+  console.log(
+    version,
+    supported.size + ' cards',
+    manifest.rulings + ' rulings',
+    Object.keys(cases).length +
+      ' source rows covered by passing tests, ' + Object.keys(excluded).length + ' excluded from inspector, ' +
+      Object.keys(exceptions).length +
+      ' exceptions, ' +
+      missing.length +
+      ' missing',
+  )
+}
 const { js, css, namedMedia, packs, modules } = await bundleBrowser(entries, { entryPoints: ['main.tsx'] }, index)
 await mkdir('public/packs', { recursive: true })
 for (const [key, body] of packs) await writeFile('public/packs/' + key + '.json', body)
