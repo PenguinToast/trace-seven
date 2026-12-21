@@ -53,8 +53,8 @@ class Answers(drift.Capture):
         return data
 
 
-def fresh(files, job, lane, learning, games):
-    _, _, work, moves, verdict = drift.curve_replay._task(drift.EXE, job, lane+'/0016', files)
+def fresh(files, job, lane, learning, games, *, iteration=16):
+    _, _, work, moves, verdict = drift.curve_replay._task(drift.EXE, job, f'{lane}/{iteration:04d}', files)
     moves = json.loads(moves)
     evidence = json.loads(verdict)['checked']
     env = {k: v for k, v in os.environ.items() if not k.startswith('TRACE7_')}

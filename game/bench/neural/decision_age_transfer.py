@@ -92,7 +92,7 @@ def reweight(batches, weights):
     return result
 
 
-def evaluate(net, learning, held, changes):
+def evaluate(net, learning, held, changes, *, arms=('age', 'shuffle')):
     ids = [g for b in held for g in exposure.targets(b)[3]]
     origin = exposure.evaluate(net, learning, held, torch.zeros_like(changes['ordinary']))
     control = exposure.evaluate(net, learning, held, changes['ordinary'], origin)
@@ -106,7 +106,7 @@ def evaluate(net, learning, held, changes):
                     games_micro=(1e6*np.array(stats['game_mean'][:2])).tolist())
 
     report = dict(rows=len(ids), games=len(set(ids)), ordinary=summarize(control))
-    for label in ('age', 'shuffle'):
+    for label in arms:
         def compare(scale):
             return exposure.evaluate(net, learning, held, changes[label]*scale, origin)
         raw, matched, scale = trajectory.step.match(compare, target)

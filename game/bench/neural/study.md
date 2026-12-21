@@ -43300,3 +43300,113 @@ because they reuse the chance streams. Require a positive paired
 lower 95% bound on the extra Runner loss mass and positive changes
 on both jobs and formats. Also measure effective weight at the
 voluntary decision level. The new table does not affect Age training.
+
+### E1157. Does matchup weighting improve the update on unseen registrations?
+
+Use `matchup_gradient.py --device 0` and `--device 1` under the
+same CPU environment, then `--report DIR` with 0.jsonl, 1.jsonl
+and their empty 0.err and 1.err files. Require the actual two
+E1115 parent hashes and their AdamW states at 715,162 and
+706,976 steps. Use only each device's common opening rollout.
+Replay every action through the E1054 Windows simulator, check
+the original audit digests and both lanes' choices, credit
+commitments, behavior and Runner decision counts. Reconstruct
+log probabilities, recurrent states and credit in FP32. This is
+a local direction comparison and does not reproduce BF16 updates.
+
+Take every third ordinary game from zero, 144 per job. Hold each
+exact registration on one side of a 72/72 split. Reverse fit and
+evaluation. From the same state on each split, apply 12 sequential
+1,024-row AdamW steps per arm, with the ordinary coefficients,
+E1154's fixed game multiplier on voluntary Runner advantages only,
+or one permutation of the same game weights in the fit fold.
+The 40-round marginal constraints need not hold in this small
+sample. Keep all target values, entropy, KL, Corp and auxiliary
+terms unchanged. No gradients clipped in the 144 steps.
+
+Use E1111's evaluation, matching the change in policy by mean KL
+to within 0.1% in each held seat. Values below are changes from
+ordinary alignment per million held decisions. Positive values
+mean that the policy shift agreed better with the held targets.
+
+| Arm | Runner advantage | Runner terminal | Corp advantage | Corp terminal |
+| --- | ---: | ---: | ---: | ---: |
+| Weighted, actual | +0.487 | +4.687 | +0.187 | −0.148 |
+| Shuffled, actual | +0.908 | +2.805 | −0.130 | −0.756 |
+| Weighted, matched | +0.222 | +1.412 | +0.043 | −0.938 |
+| Shuffled, matched | +0.922 | +3.965 | −0.013 | −0.010 |
+
+Across 35,960 held Runner choices, the weighted update trailed
+the permutation on advantage alignment in all four matched
+splits and terminal alignment in three. Corp had 34,188 choices.
+The folds share histories and there is only one shuffle. These
+comparisons give no reason to spend a full training allocation
+on positive difficulty weights. Retain the estimator for analysis.
+
+- Summary SHA-256 `65d41650c0d1a6d21281e44c87dd356a792408a2a1403b7bbe7e6ec1b6457af8`
+
+### E1158. Qualify routing through the simulator, packet decoder and sampler
+
+`routed_handoff.bundle()` constructs a 288,298-byte package with
+two E1112 training deal files, the router and seven source files.
+A supervisor with an exclusive idle handoff after Sustain can
+call `routed_handoff.once` with its authenticated connection, GPU
+identities, quoted budget and lease guard. It uses the shared
+E1148 input archive. It needs no retired Sweep directories.
+The helper skips a busy device pair or insufficient space, reserves
+traffic before transmission and uses one start receipt. A channel
+interruption waits for the bounded worker to settle before returning.
+
+On each device `routed_trial.py` resets the sampler for 432 games,
+compares dense to checked routing, then times two repetitions each
+with reversed order on the other device. Require identical choices,
+observations, outcomes, behavior, decision counts and histories
+across all six plays. Withhold warm timing if a measured play
+captured more graphs. Both real packages passed CPU import and
+input checks using the final payload. The simulator and GPU timing
+remain unmeasured. This separate primary rollout trial excludes
+independent TS replay, credit, optimization and saves. It cannot
+authorize a learner or establish accepted training games per hour.
+
+- Bundle SHA-256 `db25527288fa1d5ee1fefc466c27a770f60ddac4dfa20066e82f23128178ecc6`
+
+### E1159. Do the same matchups decline on a fresh deal?
+
+All E1155 checks completed. Four new candidate panels added 4,608
+games. Use `redraw.py --through-zero` with the E1155 pin to recheck
+the scored panels, then `redraw_effects.py REDRAW_SHA` to compare
+the two measurements. Require exact repetition of the signed
+Sweep scores and identical policies on the same physical lists.
+The only new variation here is the second set of openings.
+
+| Seat | Rival | Fresh wins before → after | Fresh change, pp [95%] | Both sets, pp [95%] |
+| --- | --- | ---: | ---: | ---: |
+| Corp | Hard | 310 → 326 | +2.78 [−2.30, 7.86] | +1.22 [−2.00, 4.43] |
+| Corp | Transfer | 1,365 → 1,356 | −0.52 [−2.85, 1.81] | −0.12 [−1.71, 1.48] |
+| Runner | Hard | 223 → 242 | +3.30 [−1.53, 8.12] | +2.95 [−0.52, 6.60] |
+| Runner | Medium | 324 → 350 | +4.51 [−0.48, 9.50] | −0.43 [−3.99, 3.04] |
+| Runner | Guarded | 393 → 398 | +0.87 [−3.35, 5.09] | −0.87 [−3.82, 2.00] |
+| Runner | Past | 446 → 424 | −3.82 [−7.47, −0.17] | −2.52 [−5.12, 0.09] |
+| Runner | Transfer | 1,163 → 1,172 | +0.52 [−1.93, 2.97] | −1.27 [−3.07, 0.49] |
+
+A single set has 576 games per seat and rival at each checkpoint
+and 1,728 for transfer. Fresh endpoint scores against Hard were
+56.60% and 42.01%. Matched Hard controls scored 163/288 and
+125/288. The registered decline failed to repeat. Runner transfer
+gained seven wins on one grid and two on the other. Against Medium
+the net result swung from −31 to +26. Keep Past separate in the
+next review. Both measurements had losses there.
+
+For the descriptive pooled comparison, draw 144 physical pairs
+with replacement 8,000 times, keeping both sets, grids, sibling
+learners, rivals and checkpoints together. Regress each pair's fresh
+change on its earlier change, centering both within each resample.
+The Runner transfer slope was 0.048 [−0.139, 0.240]. These results
+do not support selecting particular training matchups from the
+original declines. The pooled Hard-minus-transfer Runner change
+was +4.22 pp [0.26, 8.33]. Independently resampling 12 families
+per seat widened this to [−2.31, 10.88]. Keep broad development
+panels, with independent confirmation still sealed.
+
+- E1155 redraw SHA-256 `1d49cb21232715476492dec348c479a84d51fa286d68de08a86ca4b68b5e1cff`
+- E1159 effect SHA-256 `cbe5f12fd9d8def1a454249f3f02baadd9edf7cc6f99fd3658b8da8f2967a674`

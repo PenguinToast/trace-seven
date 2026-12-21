@@ -218,7 +218,7 @@ def summarize(rows, rule):
     return dict(results=results, diagnostic=screen(results['runner']))
 
 
-def run(field, pin, play):
+def run(field, pin, play, *, with_rows=False):
     ends, weights, caches, controls = source(field, pin)
 
     def collect(job):
@@ -237,11 +237,13 @@ def run(field, pin, play):
             first, final = starts[job][lane], ends[job][lane, 0]
             rows[job][lane, 0], rows[job][lane, ROUNDS] = first, final
             lineage[job][lane] = dict(start=first['sha'], end=final['sha'], seconds=first['seconds'])
-    return dict(**summarize(rows, field.rule), through_zero=pin, sweep=SWEEP,
+    report = dict(**summarize(rows, field.rule), through_zero=pin, sweep=SWEEP,
                 receipt=sustain_parents.REPORT, pairs=lineage, controls=controls,
                 note='Same four trained Sweep policies on two fresh Sustain development grids. '
                      'Intervals condition on these learners and cluster both siblings and all '
                      'relevant opponents by opening. No new training seeds or confirmation games.')
+
+    return (report, rows) if with_rows else report
 
 
 def main():

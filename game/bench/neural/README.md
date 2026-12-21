@@ -400,6 +400,15 @@ improvement and checks for regressions against other opponents.
   40 rounds. E1156 checks the direction on ordinary self-play.
 - E1155 rechecks the Sweep change on fresh development openings.
   Use `redraw.py` with the E1148 opening digest in the study.
+- E1157 found no consistent advantage from weighting difficult
+  matchups over shuffled weights. Keep the training recipe unchanged.
+- E1158 prepares six seeded primary rollouts per device to test
+  routed inference at a future idle handoff after Sustain. The
+  operator package passed both CPU import checks.
+- E1159 completed the fresh-deal check. The original Runner decline
+  against the three transfer rivals did not repeat. On the same four
+  policies the change went from −3.07 to +0.52 points. The paired
+  results on both sets remain inconclusive.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
