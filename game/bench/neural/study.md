@@ -45554,3 +45554,136 @@ before changing training. Confirmation remains sealed.
 - E1206 results SHA-256 `a1be738da579f74a91e7f3a55c2794098d2db331782220a94bacec4f4f51b3bd`
 - E1208 results SHA-256 `741d716767b0280c7aeac1d7d1f005cfac046f62db652f25adf49b3d373a1f81`
 - E1209 update-zero SHA-256 `3fcf2ddaff25f35c880ae87738820fd631a1be8bd9d7969dc2ceed52ebc22eee`
+
+### E1212. Replan throughout a Runner turn
+
+E1211 changed only one actual click. Instead, simulate the rest of
+the turn and a Corp reply, play one move, then plan again after
+observing what really happened. Use a fresh development seed and
+the same two frozen Scratch policies, three opponents, paired draws
+and turn three/six assignment. This tests inference. No search
+results, hidden labels or scripted opponent moves enter training.
+
+1. Sample normally from the policy at temperature 0.6.
+2. At the first main choice with two or more clicks and two or more
+   legal actions, compare the sample with the most probable other
+   action. Play the better move, then return control to the policy.
+3. Use the same first plan. Re-evaluate at each later voluntary main
+   choice on this turn, including the last click. Allow up to eight
+   comparisons including free actions. The network still handles
+   runs, target choices, reactions and every other turn.
+
+At each comparison reconstruct two common legal worlds from both
+registered lists, current Runner observations and remembered evidence.
+Give each candidate a separate copy of the current recurrent state.
+Reset the hypothetical Corp. Advance both simulated players up to
+the first main choice of the next Runner turn. Compare the mean
+Runner critic, with ±1 for earlier terminal states. Keep the draw on
+a tie or any missing path. The real Runner continues from its live
+memory and learns new facts by playing. Reconstruct from scratch on
+the next comparison. No simulated action, Corp memory or hidden
+world survives into real play.
+
+**Integrity.** `offline/turn_replan.test.ts` compared every actual
+Runner observation, winner and step count against the ordinary
+arena on all three opponents. It exercised eight searches with 32
+simulated continuations. `turn_replan.py` hashes every live Runner
+observation and action. Check the prefixes through the intervention.
+If no move changes, require identical traces and outcomes. Keep games
+without an eligible choice and count any 3,000-step cap as no win.
+
+**Small pilot.** Eight registration indices on both grids. The
+first plan was originally computed separately in the two search
+arms. Both picked the same first move in all 47 eligible games.
+All 189 adaptive comparisons had complete paths. Later replanning
+changed a move in 43 games. There were no timeouts.
+
+| Rival | Sample | First only | Replan |
+|---|---:|---:|---:|
+| Medium | 12 | 11 | 12 |
+| Guarded | 12 | 13 | 15 |
+| Hard | 5 | 6 | 6 |
+| All /48 | 29 | 30 | 33 |
+
+Replanning gained seven and lost four against first-only, including
+two gains and two losses on Hard. With only eight clusters these
+figures check feasibility. Summed CPU job times with the two grids
+running concurrently were 29.0, 36.3 and 58.5 seconds in table
+order. First-only used 5,041 synthetic evaluations and replanning
+16,869. This measures a CPU pilot under load.
+
+**Control failure and correction.** In the first larger repeat the A
+check rejected different first moves after matching Runner prefixes
+and candidate pairs. Stop both grids and exclude the unfinished run.
+Changing inference batch composition is one possible reason. The
+specific cause was not established. To isolate subsequent revisions,
+calculate the first forecast once. Copy only the pre-action record
+after checking the entire observed prefix, ordered candidates, kinds
+and remaining clicks. Validate its value ordering and selected move.
+Reject missing, extra or mismatched evidence, including any attached
+outcome. Simulated states and actual continuations are never copied.
+
+The corrected run uses fresh shuffles on all 144 development pairings
+per grid. From operator game/ run `turn_replan.py a
+.neural/turn-replan-e1212-shared-a --tag shared --games 144 --batch 24`
+and the corresponding B command. Use `turn_replan_score.py .neural shared`
+to verify the archived decisions and pool paired differences. Primary
+contrast is replan vs first-only, with unaided play and opponent
+splits retained. Charge the shared first simulations to both planning
+arms when estimating deployment work. The adaptive job's recorded
+time alone excludes those simulations.
+
+- Pilot A SHA-256 `a30c195474bfeb49d8f0d9038f0d40b4c4624070b51cd5a84d3ab1d06d34147d`
+- Pilot B SHA-256 `7315a3361fc824960bf759b5d73e74dc9ead951e005bddd9359b8bee25847cba`
+
+### E1213. Close E1174 and evaluate both sparring treatments automatically
+
+Both E1174 terminal archives passed publication and local verification.
+The first combined report rejected seemingly out-of-order marker times.
+On restart, `queue_native.py` adds the **same learner's** previous
+total to elapsed time since the new launch. At the last A restart,
+the two offsets were 1,216.40 and 1,245.52 seconds. Raw cumulative
+times can reverse across alternating saves. Subtract the previous
+total for that lane before checking strict order within each launch.
+The five launch segments contained 42, 24, 14 and 62, 18 updates
+respectively. Check in-segment ordering even for interrupted runs.
+The recovered ledger has 69,120 games, 27,800,927 decisions and
+zero replay or dispute records. Keep timing ineligible.
+
+The ordinary development comparison includes two seeds per grid,
+each playing both inference modes. Average the two seeds on each
+opening before comparing against the parent. Both the unchanged
+parent and Hard controls are counted once per grid. The intervals
+are conditional on these parents. These scores cannot separate
+inference modes and use different openings from Grow.
+
+| Seat | Rival | Parent /288 | Hard same seat /288 | Trained /576 | Gain vs parent in points [95%] |
+|---|---|---:|---:|---:|---:|
+| Corp | Hard | 149 | 177 | 312 | +2.43 [−3.92, +8.78] |
+| Corp | Medium | 211 | 217 | 420 | −0.35 [−5.83, +5.14] |
+| Corp | Guarded | 248 | 244 | 509 | +2.26 [−1.72, +6.23] |
+| Corp | Past | 233 | 213 | 456 | −1.74 [−6.51, +3.04] |
+| Runner | Hard | 122 | 111 | 258 | +2.43 [−3.13, +7.99] |
+| Runner | Medium | 174 | 163 | 338 | −1.74 [−6.96, +3.48] |
+| Runner | Guarded | 203 | 209 | 393 | −2.26 [−7.51, +2.99] |
+| Runner | Past | 221 | 220 | 458 | +2.78 [−2.01, +7.57] |
+
+Change against the three transfer rivals was +0.06 [−2.58, +2.69]
+as Corp and −0.41 [−3.40, +2.59] as Runner. No clear gain.
+
+**Matched sparring.** E1189 resumed from the unchanged waiting
+selection after the corrected predecessor check. From the operator
+game directory use `sparring_panels.py --follow` with CPU Torch,
+Bun and CUDA hidden. It verifies the 6 original control cells and
+both selections, then waits for each publication in order. Check
+all four terminal archives and 40 accepted updates per fit. Restore
+temporary scoring weights, evaluate 12 additional specialist cells
+and then 12 mixed cells with the frozen evaluator. Keep original and
+mixed manifests separate. `mixed_field.py ATTEMPT RESPONSE_GRID_SHA256`
+can score the latter from the original manifest. The third Runner
+is reserved for comparing transfer. This tests whether the Corps
+specialize or improve broadly. An improved sparring partner would
+still need a separate test of what Runners learn from it.
+
+- Route A terminal SHA-256 `6d19bba396c4695fdc66185743bc2a9b9a92356f0ef64da86c6ac87f9a994b92`
+- Route combined SHA-256 `930acf4dc9e5cc33098c0f24dfbf6499640efde30e5c5c3fb2fb8a10f3961984`

@@ -83,6 +83,25 @@ def _totals(rows, seconds):
                 learner_s_per_update={k: v/counts['updates'] for k, v in clocks.items()})
 
 
+def _segments(markers):
+    """queue_native carries forward each learner's own elapsed time.
+
+    Compare only elapsed time since the current coordinator launch. The
+    learners generally had different offsets at the same resume boundary.
+    """
+    segments = []
+    for j, m in enumerate(markers):
+        if not segments or segments[-1]['segment'] != m['segment']:
+            segments.append(dict(segment=m['segment'], first=j, through_s=0., updates=0))
+        start = m['route']['start']
+        require(type(start) is int and 0 <= start <= j//2 and _number(m['wall_s']), 'Invalid route clock')
+        offset = markers[2*(start-1) + j%2]['wall_s'] if start else 0.
+        elapsed = m['wall_s'] - offset
+        require(elapsed > segments[-1]['through_s'], 'Unordered route markers')
+        segments[-1].update(through_s=elapsed, updates=segments[-1]['updates']+1)
+    return segments
+
+
 def score(files, clock, device):
     """Charge complete devices from launch through shutdown, including the cold prefix."""
     require(type(device) is int and device in (0, 1), 'Wrong route device')
@@ -97,12 +116,7 @@ def score(files, clock, device):
         runs[f'lane{slot}'] = dict(segments=len({m['segment'] for m in lane}), updates=40, epochs=2,
                                     games=40*432, decisions=sum(r['decisions'] for r in rows[slot::2]),
                                     wall_s=lane[-1]['wall_s'])
-    segments = []
-    for j, m in enumerate(markers):
-        if not segments or segments[-1]['segment'] != m['segment']:
-            segments.append(dict(segment=m['segment'], first=j, through_s=0., updates=0))
-        require(m['wall_s'] > segments[-1]['through_s'], 'Unordered route markers')
-        segments[-1].update(through_s=m['wall_s'], updates=segments[-1]['updates']+1)
+    segments = _segments(markers)
     out = dict(device=device, job=gate.JOBS[device], segments=segments, blocks=None, warmup=None,
                totals=_totals(rows, None), reason='Restarted training or missing clock')
     if (len(segments) != 1 or any(m['route']['start'] for m in markers) or not clock

@@ -531,6 +531,13 @@ improvement and checks for regressions against other opponents.
   and `turn_scale_follow.py GROW_ATTEMPT` to track unaided choices
   over the unchanged self-play run. Exclude the interrupted E1174
   campaign from timing conclusions.
+- E1212 tests adaptive planning through one Runner turn, with the
+  first choice shared across planning arms and fresh seat evidence
+  for each later decision. See `turn_replan_score.py .neural shared`.
+- E1213 verified all 69,120 games after three Route restarts. No
+  timing comparison survived. On the operator, `sparring_panels.py
+  --follow` evaluates completed E1189 and E1205 learner archives
+  against identical registrations and a reserved third Runner.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

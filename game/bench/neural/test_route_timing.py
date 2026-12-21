@@ -94,6 +94,16 @@ class RouteTiming(unittest.TestCase):
         self.assertEqual(data['pooled']['cells']['routed']['seconds'], 840.)
         self.assertLess(data['pooled']['effects']['games_h']['ratio'], 1.)
 
+    def test_resume_uses_individual_lane_offsets_and_still_checks_save_order(self):
+        # Raw cumulative times decrease from lane1 at 110 to lane0 at 85.
+        # Within the new coordinator they are 50 then 75 seconds.
+        data = [dict(segment=seg, route=dict(start=start), wall_s=wall)
+                for seg, start, wall in [(1, 0, 10), (1, 0, 60), (2, 1, 50), (2, 1, 110),
+                                         (2, 1, 85), (2, 1, 145), (3, 3, 95), (3, 3, 166)]]
+        self.assertEqual([s['through_s'] for s in timing._segments(data)], [60, 85, 21])
+        with patch.dict(data[4], wall_s=55), self.assertRaisesRegex(ValueError, 'Unordered'):
+            timing._segments(data)
+
     def test_restart_keeps_entire_training_and_suppresses_rate(self):
         files, clock = trial(0)
         for j in range(32, 80):
