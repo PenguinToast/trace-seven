@@ -35010,3 +35010,38 @@ invalid descriptors, buffer ownership and final and intermediate reads.
 This excludes compilation, simulator and pipe time, device work,
 sampling, recording, verification, credit and PPO. Keep it off the
 worker until a complete comparison establishes a useful net gain.
+
+#### E936. Build only the board needed by the independent referee
+
+The earlier E878 direct profile put 1,045 of 3,569 samples under
+Match.project and 366 under face construction. Run `audit_faces.py
+E859_ATTEMPT --round 133 --width 108` with the linked scripts on
+Windows. Both arms use E890's direct projection and E914's omission
+of next-click previews. The trial uses only the compact-9 headless
+manual acting seat. Focus and access retain the ordinary projection.
+Keep the engine's visibility and HQ breach predicates, public decision
+builder, action order, run state, live strengths, subroutines and
+both decklists. Skip display annotations and UI-only properties.
+
+The first four warmup games per lane also compare every reduced menu,
+run and both hands to the full projection in place. Follow with eight
+untimed games per lane. Alternate which method plays first on each
+timed deal. Check each verdict against its original TypeScript record,
+including the entire ordered tensor and reply digest. No generated
+private engine or checkpoint is committed.
+
+| Learner | Reduced / policy inputs | E914 s | E936 s | CPU seconds before / after | Faster of 108 |
+|---|---:|---:|---:|---:|---:|
+| A0 | 39,176 / 45,394 | 61.181 | 53.816 | 29.079 / 26.092 | 69 |
+| A1 | 39,923 / 46,267 | 41.470 | 38.083 | 24.962 / 22.976 | 72 |
+| B0 | 43,091 / 50,432 | 54.927 | 51.196 | 27.534 / 25.592 | 70 |
+| B1 | 40,833 / 48,174 | 55.878 | 50.770 | 26.402 / 24.395 | 81 |
+
+All 432 timed games matched across 358,035 steps, 190,267 policy
+inputs and 167,768 forced passes. Elapsed time fell 9.18% (9.35%
+with the baseline first and 9.01% with the trial first). Process
+CPU fell 8.26%. Both methods ran in one Bun process under concurrent
+desktop load. The generated audit tree typechecked. The 27 tests
+included expiration of revealed HQ handles and seen unrezzed ice.
+Keep this as a candidate for an isolated Linux comparison. It does
+not measure an integrated GPU or training speedup.

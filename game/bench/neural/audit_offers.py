@@ -96,7 +96,7 @@ for (const [tape, { spec, choices, checked }] of groups.entries()) {
 """
 
 
-def run(attempt, index, width):
+def run(attempt, index, width, *, overlay=instrument, bench=BENCH):
     require(attempt.resolve(strict=True) == attempt and attempt.parent == Path.cwd()/'.neural/cloud-relay-e859'
             and 0 <= index < 240 and 1 <= width <= 432, 'Expected a published E859 update')
     if sys.platform == 'win32':
@@ -104,7 +104,7 @@ def run(attempt, index, width):
     else:
         bun, sha = Path('.neural/cloud-a/bun'), relay.RUNTIME
     require(digest(bun.read_bytes()) == sha, 'Unexpected Bun runtime')
-    files = instrument(source())
+    files = overlay(source())
     batches = relay.accepted(attempt, index)
     with TemporaryDirectory(dir=FIELD.absolute().parent) as tmp:
         root = Path(tmp)
@@ -112,7 +112,7 @@ def run(attempt, index, width):
             path = root/key
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-        (root/'run.mjs').write_text(BENCH, encoding='utf8')
+        (root/'run.mjs').write_text(bench, encoding='utf8')
         groups = []
         for proof, raw, choices, checked in batches:
             print(proof['job'], proof['update'], proof['marker'], proof['counts'], flush=True)
