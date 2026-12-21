@@ -44613,3 +44613,63 @@ fresh job directory.
 
 - Archive `114c95441aab1bbb2b8440c773f2d5f56fe6ab4744cd8b31b4d10b82d7daa696`
 - Index `8e37155d6ed5c4493bf99e430d9e992e7f5869ab35b1575369148fd09d8b3eb8`
+
+### E1192. Locate the remaining throughput gap after Sustain
+
+All four E1148 continuations completed 240 updates of 432 games,
+with 960 independently checked batches and two PPO passes per
+batch. Each learner advanced 103,680 games. The GPU clocks include
+startup, collection, audit, recovery, credit, staging, both passes
+and saves. They exclude provisioning, asynchronous backup completion
+and independent development panels. No clock restarted.
+
+| GPU | Accepted games | Voluntary choices | Seconds | Games/h | Choices/s | Busy |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 207,360 | 87,448,684 | 8,373.36 | 89,151 | 10,444 | 66.87% |
+| B | 207,360 | 84,470,142 | 8,302.85 | 89,908 | 10,174 | 62.76% |
+
+Across GPU hours, 414,720 games and 171,918,826 choices give
+89,528 games/h and 10,309 choices/s per GPU. Two provisional
+games required recovery in B0, at update 227 deal 149 and update
+230 deal 88, using zero-based indices. Recovery used 3.01 and
+4.06 seconds. No disputed games. Compared with E1147 the raw rate
+increased by 0.58%. Workloads and the Rust revision changed.
+
+After warmup, match the compact and standard verifiers by device
+and progress as in E1100. Both audited every game. On 193,536 games
+per mode the seven paired periods gave +1.20% [−0.65, 3.09]
+games/h and +0.94% [−0.62, 2.52] choices/s. Trimming the first and
+last rounds per block gave +1.23% [−0.69, 3.18] games/h. These
+descriptive paired intervals leave small slowdowns plausible.
+
+Use `gate_activity.py ATTEMPT --capacity --frontier` for the two
+authenticated training clocks. The 4,187 and 4,151 samples cover
+both clocks without gaps. In matched periods, pooling both verifier
+modes by sample count gives the following phase averages.
+
+| GPU | Play without PPO, s | Samples | Busy | Play with PPO, s | Samples | Busy |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 2,900 | 1,461 | 36.67% | 4,799 | 2,393 | 86.49% |
+| B | 3,062 | 1,546 | 28.71% | 4,541 | 2,258 | 87.20% |
+
+These phases can overlap CPU checks. Busy measures sampled GPU
+activity. It cannot identify achieved compute or bandwidth. Joint
+steady use averaged 22.07 logical cores against 30.72 available.
+Constant CPU cost per game would need 24.65 for 200k games/h on
+the pair. This leaves aggregate quota headroom but says little
+about latency on a single operator thread.
+
+The save replay reproduces each clock within 1.35 s. Even removing
+all learner time in the fixed-contention model gives only 89,933
+and 93,582 games/h. In compact windows, reaching 100k on both
+the whole and trimmed intervals would take a 16% or 13% cut in
+primary rollout duration on A or B. Changing only read plus pack
+would take 36% or 30%, only inference 36% or 32%. Treat these as
+sensitivity estimates. Test the integrated actor, including host
+routing, and retain both passes and the independent verifier.
+
+- A terminal `5deba800292d75923efb2ae785583255ffbbfbeb2634c0dc9949458a4c6db09a`
+- B terminal `abcca92e9ea5fbe3fe9bca6da508dbc7ec8a59174b043bea9d34c778f9e856e3`
+- Verified report `3bc90edfac338a3880ebf11fb90eb0b34859d29d73e595e7f3d8a08915c57fb7`
+- Monitor `51c37617b50fbf5b2041aa4790c9996dfc40e1447de49d9912d33611376e5ee5`
+- Activity, sorted JSON `a88f50050656c7b45f2787938650692cdaa10dd858c90dc31149a223b84ed25d`

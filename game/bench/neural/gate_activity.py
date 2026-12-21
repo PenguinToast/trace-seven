@@ -1,12 +1,12 @@
 """E920. Locate sampled GPU activity on the wall clock of each crossover.
 
 From the operator game directory run -IB bench/neural/gate_activity.py
-TERMINAL_ATTEMPT. Requires the verified E851, E859, E900, E991, E1027 or E1100 terminal
+TERMINAL_ATTEMPT. Requires the verified E851, E859, E900, E991, E1027, E1100 or E1148 terminal
 receipts, both original archives and the completed device monitor.
 With --capacity reuse the same gates to measure joint CPU demand and
 the E876 critical path. The CPU counter belongs to the whole container.
 For E1027 also report all four builder and verifier combinations.
-For E1100 report verifier activity in seven paired 32-round periods.
+For E1100 and E1148 report verifier activity in seven paired 32-round periods.
 """
 import argparse
 from bisect import bisect_left
@@ -37,6 +37,9 @@ def course(root):
     if root == 'cloud-cache-e1027':
         import cache_results as reader
         return reader, 'cache', ('control', 'cache')
+    if root == 'cloud-sustain-e1148':
+        import sustain_results as reader
+        return reader, 'sustain', ('standard', 'compact')
     if root == 'cloud-sweep-e1100':
         import sweep_results as reader
         return reader, 'sweep', ('standard', 'compact')
@@ -47,7 +50,7 @@ def course(root):
 
 
 def block_rounds(flag):
-    # Only E1100 treats the verifier as the primary crossover.
+    # E1100 and E1148 treat the verifier as the primary crossover.
     return 16 if flag == 'compact' else 8
 
 
@@ -223,13 +226,13 @@ def report(attempt, *, capacity=False, frontier=False):
             result['staging'] = reader.stage_profile(files, rows, blocks)
         if frontier:
             import stage_frontier
-            require(group in ('relay', 'stride', 'credit', 'cache', 'sweep'), 'Descriptor timing evidence required')
+            require(group in ('relay', 'stride', 'credit', 'cache', 'sweep', 'sustain'), 'Descriptor timing evidence required')
             result['frontier'] = stage_frontier.report(clock, files, rows, blocks, arms[1],
                                                        rounds=block_rounds(arms[1]))
         for trim, label in ((False, 'matched'), (True, 'interior')):
             spans = windows(clock, blocks, arms[1], arms, trim)
             result[label] = {name: profile(polls, readings, parts, segments) for name, segments in spans.items()}
-            if group == 'sweep':
+            if group in ('sweep', 'sustain'):
                 result.setdefault('by_period', {})[label] = sweep_profiles(
                     slot, blocks, spans, result[label], polls, readings, parts)
             if group == 'cache':
