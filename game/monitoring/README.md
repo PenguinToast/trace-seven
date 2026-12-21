@@ -213,6 +213,8 @@ The [puller runbook](https://github.com/PenguinToast/penguintoast-infrastructure
 - **Reusable space and dead rows** separates free space within each table and its out-of-line storage (TOAST) from old row versions that vacuum can reclaim.
 - **Storage change · 24h** subtracts yesterday’s reading from each current reading. Disk consumed uses the drop in available bytes, so a positive value means less headroom. Missing endpoints and volume resizes leave gaps in the affected series. Allow a day of history for new metrics. A burst of WAL or a cleanup can make one day's change a poor forecast.
 - **Table storage at range end** shows each table’s allocation and its change since yesterday, including indexes and TOAST. Live, reusable and dead bytes exclude indexes. File sizes come from `trace7_postgres_bytes`. The database total excludes WAL and external backups. A dash means the source lacks a measurement for that table. Move the range end to inspect an earlier snapshot.
+- **PostgreSQL memory and file cache** splits container usage into working set and inactive file pages. The kernel can reclaim cache under pressure. The working set may still include active file cache.
+- **PostgreSQL memory pressure · 5m** measures how often memory contention blocked work. The time when all active tasks stalled is included in the time when at least one stalled. Look for sustained pressure alongside rising database latency. Both charts use the worker’s independent samples and omit readings older than 90 seconds.
 
 The [infrastructure sampler](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/trace7/monitoring.md#investigate-postgresql-storage) runs [pgstattuple_approx](https://www.postgresql.org/docs/16/pgstattuple.html) every 15 minutes using the backup identity. The game needs no monitoring grants. The PostgreSQL dashboard sums the `heap` and `toast` components of `trace7_postgres_pgstattuple_*` from `job="trace7-probes"`. The replay series filters to `table="steps"`. These measurements exclude indexes. Live and reusable estimates use the visibility and free space maps and can change after vacuum.
 
@@ -250,7 +252,7 @@ The [exporter](../server/telemetry.ts) groups HTTP latency by route and status c
 
 Before adding a command, label, bucket or replica, repeat the [mock exporter check](../tests/server/telemetry.test.ts) with a value for every [storage component](../server/storageUsage.ts). Count each counter or gauge series once. For each histogram series, count the finite buckets, the overflow bucket, the sum and the count. One more WebSocket operation currently costs 17 samples per replica.
 
-A local SDK export with all seeded metrics and storage series yielded an estimate of 2,946 samples per replica. With two replicas and an allowance of 38 worker and disk samples, that is 5,930 of the 6,000 samples budgeted for a rolling update. Check the collector’s actual series and the 2 MiB response limit separately. A third process identity during the collector’s 90-second expiry interval can exceed the sample budget.
+A local SDK export with all seeded metrics and storage series yielded an estimate of 2,946 samples per replica. With two replicas and 10 measurements each for five containers plus three disk gauges, that is 5,945 of the 6,000 samples budgeted for a rolling update. Check the collector’s actual series and the 2 MiB response limit separately. A third process identity during the collector’s 90-second expiry interval can exceed the sample budget.
 
 ## Verify after rollout
 

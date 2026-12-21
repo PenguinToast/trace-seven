@@ -885,7 +885,228 @@
           "sort": "desc"
         }
       }
+    },
+    {
+      "id": 128,
+      "type": "timeseries",
+      "title": "PostgreSQL memory and file cache",
+      "description": "Total usage includes the working set and inactive file pages. Linux can reclaim inactive pages as needed. A high total alone is common for a busy cache. Compare with memory stalls and the container limit.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "trace7_container_memory_working_set_bytes{job=\"trace7-resources\",cluster=\"trace7-production\",workload=\"postgres\",container=\"postgres\"} and ((time() - timestamp(trace7_container_memory_working_set_bytes{job=\"trace7-resources\",cluster=\"trace7-production\",workload=\"postgres\",container=\"postgres\"}) >= 0) < 90)",
+          "legendFormat": "Working set",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "trace7_container_memory_inactive_file_bytes{job=\"trace7-resources\",cluster=\"trace7-production\",workload=\"postgres\",container=\"postgres\"} and ((time() - timestamp(trace7_container_memory_inactive_file_bytes{job=\"trace7-resources\",cluster=\"trace7-production\",workload=\"postgres\",container=\"postgres\"}) >= 0) < 90)",
+          "legendFormat": "Inactive file cache",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "C",
+          "expr": "(trace7_container_memory_working_set_bytes{job=\"trace7-resources\",cluster=\"trace7-production\",workload=\"postgres\",container=\"postgres\"} and ((time() - timestamp(trace7_container_memory_working_set_bytes{job=\"trace7-resources\",cluster=\"trace7-production\",workload=\"postgres\",container=\"postgres\"}) >= 0) < 90)) + (trace7_container_memory_inactive_file_bytes{job=\"trace7-resources\",cluster=\"trace7-production\",workload=\"postgres\",container=\"postgres\"} and ((time() - timestamp(trace7_container_memory_inactive_file_bytes{job=\"trace7-resources\",cluster=\"trace7-production\",workload=\"postgres\",container=\"postgres\"}) >= 0) < 90))",
+          "legendFormat": "Total usage",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "D",
+          "expr": "trace7_container_memory_limit_bytes{job=\"trace7-resources\",cluster=\"trace7-production\",workload=\"postgres\",container=\"postgres\"} and ((time() - timestamp(trace7_container_memory_limit_bytes{job=\"trace7-resources\",cluster=\"trace7-production\",workload=\"postgres\",container=\"postgres\"}) >= 0) < 90)",
+          "legendFormat": "Limit",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Working set"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794F2"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Inactive file cache"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#73BF69"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total usage"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#E5B44B"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Limit"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F2495C"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 129,
+      "type": "timeseries",
+      "title": "PostgreSQL memory pressure · 5m",
+      "description": "Share of the past five minutes spent waiting for memory. Full stalls affect all non-idle tasks and are included in the first line. Sustained stalls can delay queries. A gap means the sample is missing or stale.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(trace7_container_memory_waiting_seconds_total{job=\"trace7-resources\",cluster=\"trace7-production\",workload=\"postgres\",container=\"postgres\"}[5m]) and ((time() - timestamp(trace7_container_memory_waiting_seconds_total{job=\"trace7-resources\",cluster=\"trace7-production\",workload=\"postgres\",container=\"postgres\"}) >= 0) < 90)",
+          "legendFormat": "At least one task stalled",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "rate(trace7_container_memory_stalled_seconds_total{job=\"trace7-resources\",cluster=\"trace7-production\",workload=\"postgres\",container=\"postgres\"}[5m]) and ((time() - timestamp(trace7_container_memory_stalled_seconds_total{job=\"trace7-resources\",cluster=\"trace7-production\",workload=\"postgres\",container=\"postgres\"}) >= 0) < 90)",
+          "legendFormat": "All active tasks stalled",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          },
+          "decimals": 5
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "At least one task stalled"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#E5B44B"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "All active tasks stalled"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F2495C"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
     }
   ],
-  "description": "Database files and estimated live rows, growth since yesterday, space available to PostgreSQL and backup age. Sizes in the table are measured at the end of the selected range."
+  "description": "Database size, growth, reusable table space, disk headroom, backups, file cache and memory pressure. The table shows values at the end of the selected range."
 }
