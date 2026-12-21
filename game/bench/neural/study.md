@@ -34411,3 +34411,76 @@ It retained 97.63–99.06% of the absolute projected changes.
 Runner clipped gain fell from .09672 to .09368 on E510 and from
 .10614 to .10119 on E516. Keep ordinary credit. The tail change
 did not earn a GPU trial.
+
+### E919. Does fused preparation beat packing during play?
+
+Run `fused_replay.py E849_ATTEMPT --delay-ms 0 5` as for E917.
+Replay both 432-game tapes with E856's fixed artificial outputs.
+Warm both paths once per tape. Run fused, overlap, overlap, fused
+on A and reverse that order on B. Count a delay on each nonempty
+frame. The fused path keeps the original maxima in the native table.
+The overlapping path packs finished games while the rest play.
+All 16 replays matched the original trajectory and staging evidence.
+
+| Delay per frame | Path | Record s | Credit s | Stage s | Total s | Process CPU s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 0 ms | Fused | 1.767 | 2.433 | 3.535 | 7.734 | 4.922 |
+| 0 ms | Overlap | 2.372 | 3.526 | 1.564 | 7.462 | 6.504 |
+| 5 ms | Fused | 12.360 | 2.901 | 4.523 | 19.784 | 5.215 |
+| 5 ms | Overlap | 12.449 | 2.764 | .520 | 15.733 | 6.832 |
+
+Means cover four trials per cell under concurrent host load.
+Fusion saved 24% of CPU time. Overlap saved 3.5% of elapsed time
+at zero delay and 20.5% at 5 ms. The latter moved 431 of 432 games
+per trial out of final staging, up from a mean of 208. Keep overlap
+for the next comparison. These are replay costs with no GPU, live
+referee, gradient update or checkpoint save. Use the E859 paired
+training clock for the end-to-end estimate.
+
+#### E907 restart rehearsal with both assignments
+
+`forecast_rehearsal.py --fixture --count 5 --deals` with the E869
+debug executable checked both 40 × 432 deal schedules and a temporary
+670-file package. For each miniature eight-update CPU run, restore
+the first five updates, omit one weight and regenerate the last
+three. A recorded 3,434 steps and optimizer ages 16 and 16. B
+recorded 2,786 steps and ages 10 and 10. All four final checkpoints
+and all 40 per-opponent evaluation files matched the uninterrupted
+runs byte for byte. This tests recovery only. Training and scoring
+the full forecast comparison still require the E900 endpoints.
+
+### E920. Which part of training leaves GPU time unused?
+
+Run `gate_activity.py TERMINAL_ATTEMPT` from the operator game
+directory. Check both terminal archives, reproduce the verified
+report, validate the monitor against the deployment and use the
+coordinator saves and realized treatments for E851, E859 or E900.
+Refuse interrupted clocks. Drop the first 16 updates per learner.
+Partition the remaining 28 blocks per GPU into disjoint intervals
+and count each poll once. The interior comparison trims one pair
+of updates at each block edge. Within each phase, interior polls
+exclude one second near either boundary.
+
+The first application uses E851. Its original monitor starts with
+digest `c4e39c93f5fb` and the verified receipt with `25353cddefea`.
+Both clocks had complete poll bracketing. Across 387,072 accepted
+post-warmup games, the standard pipe averaged 51.24% GPU activity
+on 4,771 polls and the large pipe 51.20% on 4,777. These averages
+weight individual observations equally across both GPUs.
+
+| Coordinator interval | Device seconds | Polls | GPU busy | Memory activity | Mean W |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Play without PPO | 10,211 | 5,113 | 28.0% | 14.7% | 117 |
+| PPO and play | 6,166 | 3,086 | 79.9% | 32.8% | 189 |
+| PPO without play | 2,451 | 1,222 | 78.1% | 30.6% | 182 |
+| All including transitions | 19,098 | 9,548 | 51.2% | 22.6% | 149 |
+
+Play without PPO occupied 53.5% of measured wall time and accounted
+for 79.1% of the sum of one minus sampled GPU activity. This category
+includes simultaneous staging, verification and tail collection.
+Uncertain PPO boundaries stay separate. The two-second polls describe
+activity only. They cannot establish achieved bandwidth, kernel
+efficiency or recoverable seconds. The live optimization question is
+how to feed inference during play. Increasing pipe size alone did
+little. Compare the completed-game packing and direct referee paths
+on their own clocks before changing the number of learners.

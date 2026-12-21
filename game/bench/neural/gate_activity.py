@@ -1,0 +1,162 @@
+"""E920. Locate sampled GPU activity on the wall clock of each crossover.
+
+From the operator game directory run -IB bench/neural/gate_activity.py
+TERMINAL_ATTEMPT. Requires the verified E851, E859 or E900 terminal
+receipts, both original archives and the completed device monitor.
+"""
+import argparse
+from bisect import bisect_left
+from collections import defaultdict
+from hashlib import sha256
+import json
+from math import fsum, isclose, isfinite
+from pathlib import Path
+from statistics import fmean
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import circuit_activity as activity
+from checkpoint_window import regular
+from dual_report import require
+
+
+def course(root):
+    if root == 'cloud-circuit-e851':
+        import circuit_results as reader
+        return reader, 'circuit', ('standard', 'large')
+    if root == 'cloud-relay-e859':
+        import relay_results as reader
+        return reader, 'relay', ('carry', 'overlap')
+    if root == 'cloud-stride-e900':
+        import stride_results as reader
+        return reader, 'stride', ('ordinary', 'direct')
+    raise ValueError('Expected a sustained dual learner crossover')
+
+
+def windows(clock, blocks, flag, arms, trim):
+    """Use coordinator saves, never the child clock or a poll timestamp."""
+    events = [event for run in clock['runs'] for event in run['events'] if event['event'] == 'saved']
+    saved = {e['index']: e['clock'] for e in events}
+    require(len(events) == 480 and saved.keys() == set(range(480))
+            and clock['start'] < saved[0] and saved[479] <= clock['end']
+            and all(saved[i] < saved[i+1] for i in range(479)), 'Invalid coordinator times')
+    require([b['start'] for b in blocks] == list(range(16, 240, 8)), 'Missing crossover rows')
+    spans = {k: [] for k in arms}
+    for b in blocks:
+        j = 2*b['start']
+        a, z = (saved[j+1], saved[j+13]) if trim else (saved[j-1], saved[j+15])
+        require(type(b[flag]) is bool and isclose(z-a, b['interior_s' if trim else 'seconds'], abs_tol=1e-6),
+                'Clock and treatment disagree')
+        spans[arms[int(b[flag])]].append((a, z))
+    require(all(len(v) == 14 for v in spans.values()), 'Unbalanced post-warmup treatment')
+    return spans
+
+
+def classify(label):
+    """Collapse a disjoint phase into one label without hiding simultaneous work."""
+    names = set(label.split('+'))
+    primary = bool({'wide', 'tail'} & names)
+    if 'uncertain' in names:
+        return 'uncertain'
+    if 'ppo' in names:
+        return 'ppo+play' if primary else 'ppo'
+    if primary:
+        return 'play'
+    if 'stage' in names:
+        return 'stage'
+    if 'verify_credit' in names:
+        return 'verify_credit'
+    return 'other'
+
+
+def intersect(parts, spans):
+    """Split on both the phase and save boundaries. Intervals are half-open."""
+    grouped = defaultdict(list)
+    require(all(a < b for a, b, _ in parts)
+            and all(x[1] == y[0] for x, y in zip(parts, parts[1:]))
+            and all(a < b for a, b in spans)
+            and all(x[1] <= y[0] for x, y in zip(spans, spans[1:])), 'Overlapping spans or missing phase')
+    for lo, hi in spans:
+        for start, stop, label in parts:
+            if start >= hi:
+                break
+            if lo < stop:
+                activity._add(grouped[classify(label)], max(lo, start), min(hi, stop))
+    width = fsum(b-a for a, b in spans)
+    require(isclose(width, fsum(b-a for group in grouped.values() for a, b in group), abs_tol=1e-6),
+            'Incomplete clock partition')
+    return grouped
+
+
+def measure(polls, readings, spans):
+    result = polls.measure(spans)
+    positions = [k for a, b in spans for k in range(bisect_left(polls.times, a), bisect_left(polls.times, b))]
+    require(len(positions) == len(set(positions)) == result['samples'], 'Repeated monitor reading')
+    for field in ('memory_util_pct', 'memory_mib', 'power_w'):
+        values = [readings[k][field] for k in positions]
+        require(all(type(v) in (float, int) and isfinite(v) and v >= 0 for v in values)
+                and (field != 'memory_util_pct' or all(v <= 100 for v in values)), 'Invalid GPU reading')
+        result[field] = fmean(values) if values else None
+    return result
+
+
+def profile(polls, readings, parts, spans):
+    whole = measure(polls, readings, spans)
+    by_phase = {key: measure(polls, readings, v) for key, v in intersect(parts, spans).items()}
+    for field in ('samples', 'seconds', 'zero_util_samples', 'unbracketed_s'):
+        require(isclose(fsum(row[field] for row in by_phase.values()), whole[field], abs_tol=1e-5),
+                'Double counted training time or polls')
+    return dict(total=whole, phases=by_phase)
+
+
+def blocks_for(reader, group, files, device, clock):
+    if group == 'circuit':
+        result = activity.pipe(files, device['slot'], 480, clock, False)
+        require(result.get('blocks'), 'Unavailable pipe comparison')
+        return result['blocks']
+    gate = reader.worker.CROSSOVER
+    name = device['job']
+    evidence = {2*i+j: gate.verify_marker(json.loads(files[f'lane{j}/{i:04d}.ready.json']),
+                                          name, f'lane{j}', i) for i in range(240) for j in range(2)}
+    return gate.score_blocks(name, files, clock, evidence)
+
+
+def report(attempt):
+    require(attempt.resolve(strict=True) == attempt, 'Unexpected deployment path')
+    reader, group, arms = course(attempt.parent.name)
+    raw = regular(attempt/(group+'.verified.json')).read_bytes()
+    proof = json.loads(raw)
+    require(proof == json.loads(json.dumps(reader.report(attempt), allow_nan=False))
+            and proof['pooled'] and proof['games'] == 414720, 'Expected uninterrupted verified pair')
+    spec = reader.protocol()
+    data = regular(attempt/'load.jsonl').read_bytes()
+    deployment = json.loads(regular(attempt/'deployed.json').read_bytes())
+    header, ticks, end = activity.monitor(data, deployment, spec.launch, attempt.name)
+    devices, assignments = {}, []
+    for device, clock, files in activity._devices(attempt, proof, spec):
+        slot = device['slot']
+        key = header['devices'][slot]
+        anchor = clock['start'] + (header['start_unix']-clock['unix_start'])
+        require(anchor <= clock['start'] < clock['end'] <= anchor+end, 'Training outside monitor')
+        polls = activity.Polls(ticks, key, anchor, header['interval'])
+        readings = [row['gpu'][key] for _, row in ticks]
+        rows = list(activity.curve_phases.measurements(clock, files))
+        overall = activity.phases(clock, rows, polls, device['totals'])
+        parts = activity.partition(clock, rows)
+        blocks = blocks_for(reader, group, files, device, clock)
+        assignments.append([b[arms[1]] for b in blocks])
+        result = devices[device['job']] = dict(slot=slot, overall=overall['training'])
+        for trim, label in ((False, 'matched'), (True, 'interior')):
+            spans = windows(clock, blocks, arms[1], arms, trim)
+            result[label] = {name: profile(polls, readings, parts, segments) for name, segments in spans.items()}
+    require(len(assignments) == 2 and all(a != b for a, b in zip(*assignments, strict=True)),
+            'Devices do not have complementary assignments')
+    return dict(devices=devices, monitor=sha256(data).hexdigest(), verified=sha256(raw).hexdigest(),
+                note='Phase labels describe overlaps with the coordinator windows. '
+                     'GPU busy and memory activity are point samples, not achieved compute or bandwidth.')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('attempt', type=Path)
+    print(json.dumps(report(parser.parse_args().attempt.absolute()), allow_nan=False))
