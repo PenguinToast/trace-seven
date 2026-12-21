@@ -225,6 +225,31 @@ def extract(attempt, through, jobs, course, scripts, field):
     return output, hours
 
 
+def place_scorer(mask):
+    """Restrict this new CPU scorer and the children it will start, never a live job."""
+    import ctypes
+    import os
+    if sys.platform != 'win32' or os.environ.get('CUDA_VISIBLE_DEVICES') != '-1':
+        raise ValueError('CPU placement requires Windows and CUDA_VISIBLE_DEVICES=-1')
+    api = ctypes.WinDLL('kernel32', use_last_error=True)
+    handle = ctypes.c_void_p(-1)
+    process, system = ctypes.c_size_t(), ctypes.c_size_t()
+
+    def current():
+        if not api.GetProcessAffinityMask(handle, ctypes.byref(process), ctypes.byref(system)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return process.value
+
+    before = current()
+    if mask <= 0 or (mask & before) != mask:
+        raise ValueError('Unavailable CPUs')
+    if not api.SetProcessAffinityMask(handle, ctypes.c_size_t(mask)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    if current() != mask:
+        raise RuntimeError('Unexpected scorer CPU mask')
+    return dict(pid=os.getpid(), original=before, mask=mask)
+
+
 def command(folder, checkpoint, name, cache, games=144, *, field=None):
     field = field or study()
     return [sys.executable, '-IB', 'bench/neural/panel.py', str(folder.resolve()),
@@ -376,7 +401,13 @@ if __name__ == '__main__':
     mode.add_argument('--stage', action='store_true')
     mode.add_argument('--play', action='store_true')
     mode.add_argument('--follow', action='store_true', help='Score each milestone when both GPUs publish')
+    cli.add_argument('--cpu-mask', type=lambda v: int(v, 0),
+                     help='Limit new Windows play/follow processes to these available logical CPUs')
     args = cli.parse_args()
+    if args.cpu_mask is not None:
+        if args.attempt is None or not (args.play or args.follow):
+            cli.error('--cpu-mask requires an attempt and --play or --follow')
+        print(json.dumps(place_scorer(args.cpu_mask)), file=sys.stderr, flush=True)
     selected = study(args.relay, stride=args.stride)
     if args.stage:
         print(selected.reference(stage=True))

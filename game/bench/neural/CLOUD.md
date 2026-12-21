@@ -1531,7 +1531,14 @@ on PATH and the training Python on CPU.
   the E851 source manifest for its integrity check. The Stride grids
   have different deal IDs and empty control caches. Use
   `circuit_panels.py STRIDE_ATTEMPT --stride --follow` to score the
-  starts, midpoints and endpoints on CPU. Check prefix progress with
+  starts, midpoints and endpoints on CPU. On the E943 Windows operator,
+  add `--cpu-mask 0xffff` to a new `--follow` or `--play` launch with
+  `CUDA_VISIBLE_DEVICES=-1`. This selects that i7-12700KF's 16 performance
+  threads. Verify the topology before reusing the mask elsewhere.
+  The optional mask applies only to this scorer and its descendants.
+  The command checks the available CPUs and logs the original and
+  effective masks to stderr before starting any panels.
+  Check prefix progress with
   `stride_results.py STRIDE_ATTEMPT --progress` and use a terminal
   report for the verifier throughput comparison.
 

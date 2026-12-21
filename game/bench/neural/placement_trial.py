@@ -7,7 +7,6 @@ and their children inherit the requested mask.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-import ctypes
 from hashlib import file_digest
 import json
 import os
@@ -80,25 +79,14 @@ def main(mask, folder, others):
             or folder.parent != Path('.neural') or not folder.name.startswith('placement-')
             or folder.resolve() != folder.absolute()):
         raise ValueError('Expected private Windows CPU replica')
-    api = ctypes.WinDLL('kernel32', use_last_error=True)
-    handle = ctypes.c_void_p(-1)
-    process, system = ctypes.c_size_t(), ctypes.c_size_t()
-    def current():
-        if not api.GetProcessAffinityMask(handle, ctypes.byref(process), ctypes.byref(system)):
-            raise ctypes.WinError(ctypes.get_last_error())
-        return process.value
-    before = current()
-    if mask <= 0 or (mask & before) != mask:
-        raise ValueError('Unavailable CPUs')
-    if not api.SetProcessAffinityMask(handle, ctypes.c_size_t(mask)) or current() != mask:
-        raise ctypes.WinError(ctypes.get_last_error())
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import circuit_panels
+    placement = circuit_panels.place_scorer(mask)
     field = circuit_panels.study(relay=True)
     if field.reference() != json.loads((field.root/'through-120.json').read_bytes())['reference']:
         raise ValueError('Changed frozen scorer')
     folder.mkdir()
-    print(json.dumps(dict(pid=os.getpid(), original=before, mask=current())), flush=True)
+    print(json.dumps(placement), flush=True)
     if others:
         replica(field.root.absolute(), field.source/circuit_panels.SOURCE, folder.absolute(),
                 'relay-a', ('hard', 'medium', 'past'))
