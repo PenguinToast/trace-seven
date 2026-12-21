@@ -39456,6 +39456,34 @@ test_repair_replay.py for both terminal and prefix evidence checks.
 Rust formatting and Clippy passed for both configurations with
 1,255 default and 1,258 listener-audit tests.
 
+#### Linux replay
+
+Run linux_actor.py e1048 --commit
+`600ad06b4ea465ad7bf2d548d485a2e826102b82` then repeat with --check.
+Verified all 134 inputs with source digest
+`d44c07730ecfb8ef50a3c97dbb05b73fa8ffcbde4731e5e724c04c809604412c`.
+The static x86-64 musl binary is 4,260,560 bytes with SHA-256
+`c88efb86bc4ca2be014abe009d67ff4467616152bd31d7e6708f5d143b5ccaff`.
+From the operator game directory in Ubuntu 24.04 WSL, with CUDA
+hidden, run cache_encounter.py E1027_ATTEMPT and credit_approach.py
+E991_ATTEMPT with --exe .neural/linux-e1048/trace7-sim --sha256 PIN
+--bun .neural/cloud-a/bun. Both 432-game groups, both full expanded
+traces, all 44 branches and the five E1033 regression paths matched
+the same reference results.
+
+For a regression sample use both E1027 sixth publications. Verify
+each with cache_results._review. Take lane0 and lane1 updates 0017
+and 0055 from both cache-a and cache-b. Use actor_promotion.inputs
+with the E1027 crossover gates and the matching workload round, then
+actor_promotion.replay with the pinned Linux actor. SHA-256 of the
+eight ready digests keyed by job/lane/update in sorted Python JSON
+is b007c87ea22d83b78c776b09bc391bde676c26933eb40787395bae4f52ce0919.
+All 3,456 additional games matched the archived TS verdicts over
+2,970,477 steps including 1,600,952 voluntary decisions and
+1,369,525 forced passes. None had required recovery. These are
+recorded trajectories on four ongoing learners. No new policy
+choices, strength comparison or full-pool proof follows from replay.
+
 #### Live progress and storage
 
 Both sixth publications matched the local archives, R2 markers and
