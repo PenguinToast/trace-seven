@@ -81,9 +81,11 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   // Keep the lookup and creation serialized until the transaction commits.
   async function puzzleAttempt(owner: string, puzzle: string) {
     if (writing) await db.query("SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':puzzle:' || $1), hashtext($2))", [owner, puzzle])
+    // Restarts after the rewind deadline leave older results in place.
     const { rows } = await db.query<{ id: string }>(
       `SELECT id FROM matches m WHERE (c=$1 OR r=$1) AND puzzle_id=$2
-         AND ${visibleMatch('$3')} AND ${retainedRecording('$3')} LIMIT 1`, [owner, puzzle, Date.now()])
+         AND ${visibleMatch('$3')} AND ${retainedRecording('$3')}
+         ORDER BY (m.summary).finished, (m.summary).at DESC, id DESC LIMIT 1`, [owner, puzzle, Date.now()])
     return rows[0]?.id
   }
   async function latestHeist(owner: string) {

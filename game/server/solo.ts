@@ -18,7 +18,7 @@ import { lessons } from '../story/lessons.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore, MatchOptions } from './matchStore.ts'
-import { id, matchChoices, priorChoices, skirmishBot, type Match, type PracticeMatch, type Seat } from './model.ts'
+import { id, matchChoices, priorChoices, rewindRestriction, skirmishBot, type Match, type PracticeMatch, type Seat } from './model.ts'
 import { check, cleanDeck, identifier, isRecord, selectCardBack, selectPrintings, selectSide, type Fields } from './validation.ts'
 
 export { skirmishBot }
@@ -36,11 +36,18 @@ function seatsFor(side: Side, player: Seat, bot: Seat) {
 // Puzzle decks describe a position and need not be legal constructed lists.
 // Only checked publications may enter this branch. Existing seats retain
 // their snapshot even after the author revokes the grant for new attempts.
-async function startPuzzle(store: MatchStore, quota: Limits, player: Seat, id: unknown, key: unknown) {
+async function startPuzzle(store: MatchStore, quota: Limits, player: Seat, { puzzle: id, puzzleKey, restartPuzzle }: Fields) {
   check(identifier(id), 'Unknown puzzle')
   const existing = await store.puzzleAttempt(player.owner, id)
-  if (existing) return { value: existing }
-  const edition = isCommunityPuzzle(id) ? await store.readEdition(player.owner, id, key) : undefined
+  // Keep the result available for review until the solver asks to restart
+  // this specific attempt. A stale tab returns to the newer attempt.
+  if (existing) {
+    if (restartPuzzle !== existing) return { value: existing }
+    // Lock the result before deciding, in case another tab just rewound.
+    const attempt = await store.get('matches', existing)
+    if (!rewindRestriction(attempt)) return { value: existing }
+  }
+  const edition = isCommunityPuzzle(id) ? await store.readEdition(player.owner, id, puzzleKey) : undefined
   const puzzle = edition?.definition ?? await store.getPuzzle(id)
   check(puzzle, 'Unknown puzzle')
   await quota.start(player.owner)
@@ -177,7 +184,7 @@ async function soloAppearance(store: MatchStore, seat: Seat, choices: Fields) {
 export async function startSolo(store: MatchStore, quota: Limits, player: Seat, p: Fields) {
   await soloAppearance(store, player, p)
   if (p.heist !== undefined) return startHeist(store, quota, player, p.heist)
-  if (p.puzzle !== undefined) return startPuzzle(store, quota, player, p.puzzle, p.puzzleKey)
+  if (p.puzzle !== undefined) return startPuzzle(store, quota, player, p)
 
   const { chapter } = p
   // A tab opened before retirement may still request Adaptive.

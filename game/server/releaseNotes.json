@@ -1961,5 +1961,12 @@
     "changes": [
       "During a run, the button to pass priority or continue stays in place, as do your credit and hand counts. A quick second click or tap on the button won’t trigger a different action."
     ]
+  },
+  {
+    "id": "time-limit-for-reopening-matches",
+    "title": "Reopening a finished match",
+    "changes": [
+      "When a match or puzzle attempt ends, you now have up to 30 minutes to rewind and resume play. In multiplayer, both players must agree before time runs out. Other rewind limits and replay expiry dates stay the same."
+    ]
   }
 ]

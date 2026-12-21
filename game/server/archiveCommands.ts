@@ -7,7 +7,7 @@ import { adminReplay } from './adminPlayback.ts'
 import type { Operation, PlayerConnection } from './commands.ts'
 import type { LegacyBookmark } from './history.ts'
 import type { MatchStore } from './matchStore.ts'
-import { isSolo, savedScorecards, seat, type Match } from './model.ts'
+import { isSolo, rewindRestriction, savedScorecards, seat, type Match } from './model.ts'
 import { recoverTotals, type Backfill } from './scorecards.ts'
 import { playerCard } from './playerCard.ts'
 import { linkedPerspective } from './replayLinks.ts'
@@ -118,7 +118,11 @@ export async function handleArchiveCommand(
   }
   check(side, 'Table unavailable')
   if (op === 'log') return logReply(store, m, side, p)
-  if (op === 'history') return { value: await store.history(m, side) }
+  if (op === 'history') {
+    const block = rewindRestriction(m)
+    check(!block, block)
+    return { value: await store.history(m, side) }
+  }
   if (op === 'matchTotals') {
     check(m.winner && p.branch === m.branch, 'The replay changed. Open the match again.')
     const saved = savedScorecards(m)

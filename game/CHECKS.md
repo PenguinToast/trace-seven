@@ -88,6 +88,12 @@ The [full-run browser check](tests/audit/runProgression.mjs) plays both sides of
 
 Each report is a snapshot of a particular change. Counts of unpublished entries, card coverage, profiles and timings can differ between reports in the same release. Use the newest relevant result and retain its limitations.
 
+### Reopening a finished match · December 21, 2026
+
+- [Retention and rewind tests](tests/server/reopenExpiry.test.ts) covered the exact deadline, multiplayer consent, live and reopened games, both seats’ playback, reported forks, totals, link revocation during cleanup and a damaged recording. [Puzzle tests](tests/server/puzzles.test.ts) covered fresh attempts and retained solve credit. Two successive worker runs on a disposable database compacted only eligible finishes.
+- On the local checkout, 61 finished matches went from 3,464,739 to 2,463,189 compressed frame bytes. Cleanup removed 4,197 decision rows. A cold read verified all 4,302 retained positions with no engine image or live offer. These counts exclude PostgreSQL overhead. Save preflight found zero blocked games. Seed 555531 passed with 162 decisions, reversed restored menus and 163 playback frames.
+- Both seats passed in all 45 Chromium and 35 WebKit profiles with the development bundle, rotating languages and opposite hand preferences. Checks included resizing, approval, expiry with a proposal or picker open, chat, sharing, rematch, playback and puzzle restart. The matrix simulated expiry with reduced motion. With the split bundle and motion enabled, the timer and reload passed at 568×320 and 1280×600 in both browsers. Some browser loads needed retries. Physical devices and screen readers remain untested.
+
 ### Playing card abilities across save and resume · December 21, 2026
 
 - At `b26a2a357` the 5,302 engine and ruling tests reached 468 of 2,977 executable effects and submitted 288 of 2,889 reviewed answers through a current-pool match. This comparison excludes other suites. Automatic resolutions have no submitted answer.

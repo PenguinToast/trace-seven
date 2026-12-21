@@ -90,6 +90,10 @@ export function useNavigation(conn: Connection, profile: SeatAppearance) {
   // Keep only the last page, for the lifetime of this account session.
   // Private match summaries must never enter browser history or storage.
   const historyPage = useRef<{ filter: Omit<ArchivePosition, 'top'>; results: MatchHistoryPage }>(undefined)
+  // Restarting a closed attempt requires a fresh grant. Keep the latest
+  // puzzle invitation in memory only, scoped to this player and puzzle.
+  const invitation = useRef<{ puzzle: string; key: string }>(undefined)
+  useLayoutEffect(() => { invitation.current = undefined }, [conn.user])
 
   // Reset document scroll before the new screen paints. Seat flips and
   // dialogs stay put. History may already have restored its position.
@@ -285,8 +289,10 @@ export function useNavigation(conn: Connection, profile: SeatAppearance) {
   function solo(setup: Solo, fromBriefing = false) {
     return deal(() => rpc<string>('solo', { ...setup, ...seatAppearance(profile) }), fromBriefing)
   }
-  function playPuzzle(puzzle: string, visit?: PuzzleVisit, puzzleKey?: string) {
-    return deal(() => rpc<string>('solo', { puzzle, puzzleKey, ...seatAppearance(profile) }), false, visit)
+  function playPuzzle(puzzle: string, visit?: PuzzleVisit, puzzleKey?: string, restartPuzzle?: string) {
+    if (puzzleKey) invitation.current = { puzzle, key: puzzleKey }
+    else if (puzzle === invitation.current?.puzzle) puzzleKey = invitation.current.key
+    return deal(() => rpc<string>('solo', { puzzle, puzzleKey, restartPuzzle, ...seatAppearance(profile) }), false, visit)
   }
   function soloRematch(b: Brief) {
     return deal(() => boardCommand<string>(b, 'rematch', seatAppearance(profile)))

@@ -28,8 +28,8 @@ const signature = Buffer.from([0x54, 0x37, storageVersion])
 const seats = ['corp', 'runner', 'omni', 'spectator'] as const
 type PackedBoard = Omit<ReturnType<typeof packBoard>, 'log'>
 type Boards = { corp: PackedBoard; runner: PackedBoard; omni?: PackedBoard; spectator?: PackedBoard }
-// Only nonterminal legacy boards without saved decisions may omit playable
-// state on a rewindable branch. They remain viewable after conversion.
+// A nonterminal board without recovery state can still be watched after
+// legacy conversion or when the window to reopen a match closes.
 type Position = { facts: Facts; engine?: EngineImage; playbackOnly?: true; recordedAt?: number }
 export type ArchiveBase = { rev: number; boards: Boards; state: Position }
 export type Archived = {
@@ -55,7 +55,7 @@ export function readStored(bytes: Uint8Array): Archived {
   check(signature.every((b, i) => bytes[i] === b), broken)
   const value: Archived = JSON.parse(inflateSync(bytes.subarray(signature.length)).toString())
   check(value?.formatVersion === storageVersion, broken)
-  // Validate but preserve the exact header for positionHash.
+  // Validate but preserve the exact header for the position checksum.
   readPlaybackMove(value.playback)
   if (value.caption !== undefined) recordedMessage(value.caption)
   const { base, delta } = value
@@ -83,10 +83,6 @@ function digest(json: string | Uint8Array) {
   return createHash('sha256').update(json).digest('base64url')
 }
 
-function positionHash(rev: number, state: Position, header: Header) {
-  return digest(stableJSON(positionRecord(rev, state, header)))
-}
-
 function checkPosition(rev: number, state: Position, header: Header, hash: string, canonical?: ReturnType<typeof positionEncoder>) {
   const totals = verificationTotals()
   const start = totals ? performance.now() : 0
@@ -107,16 +103,37 @@ export function verifyPosition(base: ArchiveBase, saved: Archived) {
   checkPosition(base.rev, base.state, saved, saved.hash)
 }
 
-export function encodePosition(header: Header, rev: number, state: Position, previous?: ArchiveBase) {
+export function encodePosition(header: Header, rev: number, state: Position, previous?: Pick<ArchiveBase, 'rev' | 'state'>,
+  canonical?: ReturnType<typeof positionEncoder>) {
   check(header.base === previous?.rev, broken)
-  return compress({ ...header, hash: positionHash(rev, state, header), delta: stateDelta(previous?.state, state) })
+  const record = positionRecord(rev, state, header)
+  const hash = digest(canonical ? canonical(record).bytes : stableJSON(record))
+  return compress({ ...header, hash, delta: stateDelta(previous?.state, state) })
+}
+
+// Keep the original immutable parent for verifying children, including
+// reported forks. Write the original facts without normalizing them.
+export function playbackCompactor() {
+  const canonical = positionEncoder()
+  function strip({ engine, ...state }: Position): Position {
+    if (engine) state.playbackOnly = true
+    return state
+  }
+  return (saved: Archived, rev: number, previous?: ArchiveBase) => {
+    const base = expandArchive(saved, rev, previous)
+    checkPosition(rev, base.state, saved, saved.hash, canonical)
+    const { hash, delta, offer, ...header } = saved
+    const parent = previous && { rev: previous.rev, state: strip(previous.state) }
+    const bytes = encodePosition(header, rev, strip(base.state), parent, canonical)
+    return { base, bytes }
+  }
 }
 
 // The engine projects one action per private identity. Bind the actual
 // terms to that identity before sorting alternatives. Never sort a sequence
 // the player has already chosen (deck order, scheduled triggers or payments).
 // V3 archives that hashed the old rendered menu are still verified verbatim
-// by positionHash. Restore reissues their live offer without rewriting history.
+// by checkPosition. Restore reissues their live offer without rewriting history.
 export function offerFingerprint(view: View, menu: string[]) {
   check(menu.length === view.actions.length, broken)
   const choices = menu.map((id, i) => {

@@ -170,7 +170,7 @@ There is no clock. Use the same board controls, breaker shortcuts, paid abilitie
 - **Restart** restores the starting board, including the card order and credits. You can restart or step back even after solving or missing the goal.
 - **Review moves** replays the line you actually played. **Next puzzle** opens another unsolved position matching your library filters. Return to **All puzzles** to change the selection.
 
-Your individual progress is private. Reopen an entry in Puzzles to resume your latest attempt. Once solved, it stays marked solved even if you rewind or try again. Restarting replaces the line available for review. After 7 days without a move, an unfinished attempt appears in **Match history → Expired**. Open the puzzle in Puzzles to start again. Guest summaries and guest solve credit expire 30 days after the last move in that game. Campaign progress stays separate.
+Your individual progress is private. Reopen an entry in Puzzles to resume your latest attempt. Once solved, it stays marked solved even if you rewind or try again. During play and for **30 minutes** after the attempt ends, restarting replaces the line available for review. After that, **Step back** closes and **Restart** deals a new attempt. A new attempt needs an open game slot and, for a link-only puzzle, a current invitation. After 7 days without a move, an unfinished attempt appears in **Match history → Expired**. Open the puzzle in Puzzles to start again. Guest summaries and guest solve credit expire 30 days after the last move in that game. Campaign progress stays separate.
 
 ## Stats and comments
 
@@ -324,7 +324,7 @@ Put `preferWhen` alongside `replies` on any plan. At the first reply window, Arc
 { "preferWhen": { "zone": "rig", "card": "fermenter", "equals": 0 } }
 ```
 
-Without Fermenter the Runner cannot afford the steal under Cordon. With Fermenter, Cordon and NEXT tie. The game randomly picks the first plan in the tie order when you open the puzzle. Restart moves the start of that order past the last plan played. Repeating an opening after an ordinary rewind keeps the same tie order.
+Without Fermenter the Runner cannot afford the steal under Cordon. With Fermenter, Cordon and NEXT tie. The game randomly picks the first plan in the tie order when you open the puzzle. Restarting the same attempt moves the start of that order past the last plan played. A fresh attempt starts with a random choice. Repeating an opening after an ordinary rewind keeps the same tie order.
 
 Match Point gives Cleaver priority if Flyswatter is gone, or if Akhet is protecting an unadvanced Lightning Laboratory.
 
@@ -392,6 +392,6 @@ Each [catalog row](server/schema.ts) has a permanent `id`, a generated `ordinal`
 
 The original 44 puzzle IDs are unchanged. During a rollback, the preceding server can resume those attempts. Attempts on new IDs need a server with database-backed puzzles again.
 
-The match store keeps one attempt per player and puzzle, including the solve flag and latest solve time. The saved board carries the goal, count and turn limit for recovery and rewind. Older boards without a limit still last one turn. A solve without a timestamp still counts in the library. Hosted match and recording limits apply.
+The match store opens the latest retained attempt for each player and puzzle. Earlier results keep their solve flags and solve times. The saved board carries the goal, count and turn limit for recovery and rewind. Older boards without a limit still last one turn. A solve without a timestamp still counts in the library. Hosted match and recording limits apply.
 
 [Migration 18](server/schema.ts) copies contributions from existing matches into `puzzle_stats`. A trigger records changes in the same transaction as the match, even for servers still running the previous release. Each row has an edition, a hash derived from that edition and the player’s identifier, a solve flag and two retry counts. Repeated saves add only the increases in those counts. The public stats query reads this table independently of match history.

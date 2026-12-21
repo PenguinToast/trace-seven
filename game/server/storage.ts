@@ -9,8 +9,8 @@ import { seedPuzzles, verifyMatchStorage, verifyRuntimeSchema } from './initiali
 // A standalone game takes the exclusive schema lock. Active game replicas
 // hold it in shared mode on their game connection.
 // Loss of that session requires a restart and fresh in-memory state.
-async function connect(role: 'game' | 'archive', connectionString = process.env.DATABASE_URL) {
-  const db = await connectPrimary(connectionString, role === 'archive' ? 5000 : undefined, role === 'game')
+async function connect(role: 'game' | 'worker', connectionString = process.env.DATABASE_URL) {
+  const db = await connectPrimary(connectionString, role === 'worker' ? 5000 : undefined, role === 'game')
   try {
     let initialized = false
     if (publicOrigin) {
@@ -37,11 +37,24 @@ async function connect(role: 'game' | 'archive', connectionString = process.env.
 
 const schemaLock = "hashtext('netrunner'), hashtext(current_schema())"
 
+// Like the archive session, this short-lived connection is covered by the
+// game process's schema lock. It needs to write verified playback frames.
+export async function openCompaction() {
+  const { db } = await connect('worker')
+  try {
+    await db.query("SET application_name = 'trace7-compaction'; SET lock_timeout = '100ms'; SET idle_in_transaction_session_timeout = '15s'")
+    return db
+  } catch (error) {
+    await db.end()
+    throw error
+  }
+}
+
 // The gameplay connection already holds the schema lock for this process.
 export async function openArchive() {
   // Check revocations against the primary before making the session
   // read-only. Leave time for the archive worker's own startup deadline.
-  const { db } = await connect('archive')
+  const { db } = await connect('worker')
   try {
     await db.query("SET default_transaction_read_only = on; SET application_name = 'trace7-archive'")
     return db

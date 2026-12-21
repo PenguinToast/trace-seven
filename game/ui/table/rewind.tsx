@@ -2,7 +2,8 @@ import { catalogKey } from '../i18n/messages.ts'
 import { type NativeDisabled, pending as pendingRequest, visibleLimit } from '../disabled.ts'
 import { joinMessages, msg, type Message } from '../../engine/messages.ts'
 import type { Language } from '../i18n/translator.ts'
-import { useLanguage } from '../i18n/language.tsx'
+import { useClockFormat, useLanguage } from '../i18n/language.tsx'
+import { display } from '../i18n/slots.ts'
 import { Select } from '../Select.tsx'
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import type { Brief, HistoryPoint, Rewind, Snapshot } from '../../protocol.ts'
@@ -124,6 +125,15 @@ function Step({ p, brief, tag }: { p: HistoryPoint; brief: Brief; tag: Message }
   )
 }
 
+function ReopenDeadline({ at }: { at: number }) {
+  const { t, locale } = useLanguage()
+  const format = useClockFormat()
+  const time = new Date(at).toLocaleTimeString(locale, {
+    timeStyle: 'medium', hourCycle: format === 'auto' ? undefined : format === '12' ? 'h12' : 'h23',
+  })
+  return <span>{t('Rewind closes at {time}.', { time: display(time) })}</span>
+}
+
 type Props = {
   brief: Brief
   request?: Rewind
@@ -163,6 +173,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
   // Heist keeps the information boundary. A room can go further by agreement.
   const limit = b.heist ? history?.findLast(p => !p.free) : undefined
   const points = b.heist ? history?.filter(p => p.free) ?? [] : history ?? []
+  const deadline = b.reopenExpiresAt !== undefined && <ReopenDeadline at={b.reopenExpiresAt} />
   const at = r ? points.findIndex((p) => p.rev === r.to) : selected
   const first = points[at]
   const back = at < 0 ? r?.count ?? 0 : points.length - at
@@ -195,7 +206,8 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
       <section className="proposal">
         <div className="proposalReview" data-kept={!!r.to || undefined} tabIndex={0}
           role="region" aria-label={t('Review rewind')}>
-          <p>{!b.winner && t('Play paused') + ' · '}{own ? t('Waiting for your opponent') : t('Your approval is needed')}</p>
+          <p>{!b.winner && t('Play paused') + ' · '}{own ? t('Waiting for your opponent') : t('Your approval is needed')}
+            {deadline && <> · {deadline}</>}</p>
           <div className="reviewPoint" data-status="undo">
             <Step p={first ?? r.point} brief={b} tag={msg('Undo first')} />
           </div>
@@ -297,6 +309,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
       <p role="status">
         {updated && !first && t('The board changed.') + ' '}
         {points.length === 1 ? t('Select the decision to undo.') : t('Pick the first decision to undo. Newest at the bottom.')}
+        {' '}{deadline}
       </p>
       {points.length > 1 && (
         <div className="historyNav">

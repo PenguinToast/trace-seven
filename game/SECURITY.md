@@ -189,7 +189,7 @@ To check delivery, submit a report from a test account and match its number in t
 
 Use **Admin → Reports** to inspect open or closed reports. **Reported move** opens the recorded position with hidden cards visible. **Close report** sets the resolution time and keeps the report in the inbox. The runtime keeps the original submission and quota grants on `bug_reports`. The updatable `admin_reports` view allows reading the inbox and changing only `resolved_at`, so earlier initializers still recognize the base table grants. Players can submit up to 10 per rolling 24 hours. Treat descriptions as untrusted plain text.
 
-For a private operator query, the optional join below identifies the last decision that produced the reported board, even on a line abandoned after a rewind. The opening deal and expired recordings may have no decision.
+For a private operator query, the optional join below identifies the last decision that produced the reported board, even on a line abandoned after a rewind. The opening deal has no decision. After the [30-minute reopen window](REPLAY.md#retention), cleanup removes the decision index. Use **Reported move** to inspect a retained position until replay expiry.
 
 ```sql
 SELECT b.id, b.created_at, b.description, b.context, d.turn, d.phase, d.label

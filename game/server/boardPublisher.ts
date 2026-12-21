@@ -10,7 +10,7 @@ import type { Change } from './clusterEvents.ts'
 import type { PlayerConnection } from './commands.ts'
 import { grantPointers, pointerBoard } from './livePointers.ts'
 import type { MatchStore } from './matchStore.ts'
-import { isSolo, savedScorecards, seat, snapshot, type Head, type Match } from './model.ts'
+import { isSolo, reopenDeadline, savedScorecards, seat, snapshot, type Head, type Match } from './model.ts'
 import { permitsViewing, viewingSnapshot } from './spectator.ts'
 import type { spectatorPresence } from './spectatorPresence.ts'
 import { send, sendEncoded } from './transport.ts'
@@ -25,6 +25,7 @@ type PublicationContext = {
   checkSockets: Awaited<ReturnType<typeof accounts>>['checkSockets']
   schedule(m: Match, head: Head): void
   queueTotals(id: string): void
+  queueCompaction(id: string, at: number): void
   deliveryFailed(error: unknown): void
   repair(run: () => Promise<void>): void
 }
@@ -111,7 +112,7 @@ function deliver(m: Match, board: Board, recipients: Map<WebSocket, PlayerConnec
 }
 
 export function boardPublisher({
-  db, store, connections, audience, checkSockets, schedule, queueTotals, deliveryFailed, repair,
+  db, store, connections, audience, checkSockets, schedule, queueTotals, queueCompaction, deliveryFailed, repair,
 }: PublicationContext) {
   function interested(m: Match, privateTo?: string) {
     return [...connections].filter(([, c]) => privateTo ? c.owner === privateTo : c.user
@@ -162,6 +163,7 @@ export function boardPublisher({
       const { match, readers, board } = publication
       check(!guestExpired(match) && !openExpired(match), 'Table unavailable')
       if (match.winner && !savedScorecards(match)) queueTotals(id)
+      if (match.winner && !match.playbackOnly) queueCompaction(id, reopenDeadline(match)!)
       const recipients = new Map<WebSocket, PlayerConnection>()
       for (const ws of readers.active()) {
         const c = connections.get(ws)

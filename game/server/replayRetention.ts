@@ -1,11 +1,54 @@
 import type { Client } from 'pg'
 import { isCommunityPuzzle } from '../puzzles/author.ts'
-import { guestExpired, openExpired, replayExpired } from '../protocol.ts'
-import { brief, isSolo, savedScorecards, seat, type Match, type Seat } from './model.ts'
+import { guestExpired, openExpired, reopenWindow, replayExpired } from '../protocol.ts'
+import { brief, isSolo, reopenDeadline, savedScorecards, seat, type Match, type Seat } from './model.ts'
 import { readRecordings } from './boardStorage.ts'
+import { preparePlayback, writePlayback } from './compactRecording.ts'
 
 export const replayLifetime = 90 * 86400000
 export const guestLifetime = 30 * 86400000
+
+// One transaction per recording. Exclude competing compactors but let
+// players use the result throughout verification and compression.
+export async function compactFinished(db: Client, id: string, now = Date.now()) {
+  const { rows } = await db.query(`SELECT data, xmin::text FROM matches WHERE id=$1
+    AND pg_try_advisory_xact_lock(hashtext(current_schema() || ':compact'), hashtext(id))`, [id])
+  if (!rows.length) return false
+  const m: Match = JSON.parse(rows[0].data)
+  const deadline = reopenDeadline(m)
+  if (deadline === undefined || deadline > now || m.playbackOnly || guestExpired(m, now) || replayExpired(m, now))
+    return false
+  const batches = await preparePlayback(db, m)
+  // As with scorecard backfill, any change to the result invalidates the
+  // prepared write. Bug report pins may change independently. Preserve them.
+  const locked = await db.query('SELECT 1 FROM matches WHERE id=$1 AND xmin=$2::xid FOR UPDATE SKIP LOCKED',
+    [id, rows[0].xmin])
+  if (!locked.rowCount) return false
+  await writePlayback(db, id, batches)
+  await db.query('DELETE FROM decisions WHERE id=$1', [id])
+  // Demonstrations use the selected line. The bot's scripts, observations
+  // and per-move checkpoints are no longer needed.
+  const line = m.memory?.puzzle?.line ?? m.puzzlePlan?.tieBreak
+  m.memory = line === undefined ? {} : { puzzle: { line, next: 0 } }
+  delete (m as Match & { adaptive?: unknown }).adaptive
+  delete m.puzzlePlan
+  delete m.puzzleOpeningThrough
+  delete m.lessonRepeats
+  delete m.setup
+  if (!m.lesson) m.seed = ''
+  delete m.rewardCandidates
+  delete m.hedgeTurns
+  delete m.responseTurns
+  delete m.diveSteals
+  delete m.pendingTiming
+  delete m.nextAction
+  delete m.rewind
+  delete m.freeRewind
+  m.playbackOnly = true
+  m.recordingEpoch = (m.recordingEpoch ?? 0) + 1
+  await db.query('UPDATE matches SET data=$2 WHERE id=$1', [id, JSON.stringify(m)])
+  return true
+}
 
 // Guests also have a separate lifetime for results and personal solve credit.
 export function openDeadline(m: Match, now: number) {
@@ -60,7 +103,7 @@ function player({ owner, name, account, cardBack, cardAnimations }: Seat): Seat 
 // Keep the same history and progression fields as the lobby. Recovery
 // inputs, private decks, chat, invitations and pending votes stop here.
 function historyOnly(m: Match): Match {
-  const { side, opponent, shared, share, rematch, rematched, swapSides, ...result } = brief(m, 'corp')
+  const { side, opponent, shared, share, rematch, rematched, swapSides, reopenExpiresAt, ...result } = brief(m, 'corp')
   return {
     // A registered player may still advance a completed prep after its
     // recording expires. Keep the private package seed for the next job.
@@ -79,18 +122,21 @@ function historyOnly(m: Match): Match {
 // pages, yielding to players between pages and after at most four changes.
 // Recheck the locked row: another replica may have reopened or pruned it.
 export async function sweepReplays(db: Client, after = '', now = Date.now(), queueTotals?: (id: string) => void,
-  expiredRooms: string[] = []) {
+  expiredRooms: string[] = [], queueCompaction?: (id: string, at: number) => void) {
   // Only the applicable recording deadline is set. A legacy recording
   // without one needs an initial window, even if its guest deadline is later.
-  const page = await db.query<{ id: string; due: boolean; missing: boolean }>(`
+  const page = await db.query<{ id: string; due: boolean; missing: boolean; finished: string | null }>(`
     SELECT id, (g.guest_expires <= $2) IS TRUE OR
       (NOT g.pruned AND coalesce(g.open_expires, g.replay_expires, 0) <= $2) AS due,
-      g.missing_totals AS missing
+      g.missing_totals AS missing,
+      CASE WHEN g.finished AND NOT g.pruned AND (m.data::json->>'playbackOnly') IS NULL
+        THEN coalesce(g.activity, 0) END AS finished
     FROM matches m CROSS JOIN LATERAL (SELECT (m.summary).*) g
     WHERE id > $1 ORDER BY id LIMIT 128`, [after, now])
   let changed = 0
-  for (const { id, due, missing } of page.rows) {
+  for (const { id, due, missing, finished } of page.rows) {
     if (missing) queueTotals?.(id)
+    if (finished !== null) queueCompaction?.(id, Number(finished) + reopenWindow)
     if (!due) continue
     const { rows } = await db.query('SELECT data FROM matches WHERE id=$1 FOR UPDATE SKIP LOCKED', [id])
     if (!rows.length) continue

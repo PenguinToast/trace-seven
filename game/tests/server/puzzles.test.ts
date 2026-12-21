@@ -145,6 +145,32 @@ test('expiry after undo frees the puzzle slot and retains the earned solve', asy
   assert.equal((await getPuzzleStats(db, [puzzle]))[puzzle].solvers, 1)
 })
 
+test('a finished puzzle starts a fresh attempt after rewind closes and keeps its solve and replay', async t => {
+  const { db, peer } = await localServer(t)
+  const player = await peer('Solver'), puzzle = 'pocket-change'
+  const match = await player.send('solo', { puzzle })
+  const game = session(match)
+  const solved = await solver(game, () => player).play((await getPuzzle(db, puzzle))!.moves)
+  const restart = { puzzle, restartPuzzle: match }
+  assert.equal(await player.send('solo', restart), match)
+  const store = matchStore(db)
+  const result = await store.get('matches', match)
+  result.lastActiveAt = Date.now() - 30 * 60_000
+  await store.save(result)
+  assert.equal((await game.watch(player)).undo, false)
+  await assert.rejects(game.move(player, 'undo'), /30 minutes/)
+  await assert.rejects(player.send('rewind', { ...game.stamp(solved), to: 0, restart: true }), /30 minutes/)
+  assert.equal(await player.send('solo', { puzzle }), match)
+  const retry = await player.send('solo', restart)
+  assert.notEqual(retry, match)
+  assert.equal(await player.send('solo', restart), retry)
+  assert.equal(await player.send('solo', { puzzle }), retry)
+  assert.ok(!(await session(retry).watch(player)).brief.winner)
+  assert.ok((await game.watch(player)).brief.solved)
+  assert.equal((await player.send('replay', { match, perspective: 'corp' })).views.at(-1).winner, 'corp')
+  assert.equal((await getPuzzleStats(db, [puzzle]))[puzzle].solvers, 1)
+})
+
 test('Puzzle undo returns to the last player decision even across a bot rez or defeat', async (t) => {
   const { peer } = await localServer(t)
   const player = await peer('a')

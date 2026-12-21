@@ -5,9 +5,9 @@ import { communityPageSize, isCommunityPuzzle, type CommunityPuzzle, type DraftS
 import { findPuzzle } from '../../puzzles/index.ts'
 import { currentCardPool } from '../../engine/poolVersion.ts'
 import { matchStore } from '../../server/matchStore.ts'
-import { sweepReplays } from '../../server/replayRetention.ts'
+import { compactFinished, sweepReplays } from '../../server/replayRetention.ts'
 import { accountNodes } from './publicServer.ts'
-import { localServer } from './testServer.ts'
+import { localServer, session } from './testServer.ts'
 
 const position = findPuzzle('pocket-change')!
 const address = (d: DraftSummary) => ({ draft: d.id, revision: d.revision })
@@ -158,6 +158,13 @@ test('A guest keeps their own edition across replicas and revocation without dis
   const tape = await resumed.send('puzzleSolution', { match })
   assertFreshOffer(tape.views[0], opening.view)
   assert.equal(tape.views.at(-1).winner, position.side)
+  await session(match).move(guest, 'concede')
+  await db.query("UPDATE matches SET data=jsonb_set(data::jsonb,'{lastActiveAt}','1')::text WHERE id=$1", [match])
+  assert.equal(await matchStore(db).write(() => compactFinished(db, match)), true)
+  assert.equal(await guest.send('solo', { puzzle }), match)
+  await assert.rejects(resumed.send('solo', { puzzle, puzzleKey, restartPuzzle: match }), /available/)
+  assert.equal((await resumed.send('communityPuzzle', { puzzle })).title, title)
+  assert.equal((await resumed.send('puzzleSolution', { match })).views.at(-1).winner, position.side)
   await db.query("UPDATE matches SET data=jsonb_set(data::jsonb,'{guestExpiresAt}','1')::text WHERE id=$1", [match])
   await assert.rejects(guest.send('communityPuzzle', { puzzle }), /available/)
   await matchStore(db).write(() => sweepReplays(db))

@@ -10,7 +10,7 @@ import { canPrepare } from '../engine/timing.ts'
 import type { CardAnimations } from '../cardAnimations.ts'
 import { isPrinting, type Printings } from '../poolPrintings.ts'
 import { visiblePrintings } from '../matchPrintings.ts'
-import { seatAnimations, tableAnimations, defaultCardBack, isCardBack, difficulty, isSkirmish, legacyAdaptiveLevel, rival, sides, retiredChapter, guestExpired, openExpired, replayExpired, rewindBlock } from '../protocol.ts'
+import { seatAnimations, tableAnimations, defaultCardBack, isCardBack, difficulty, isSkirmish, legacyAdaptiveLevel, rival, sides, retiredChapter, guestExpired, openExpired, replayExpired, reopenWindow, rewindBlock } from '../protocol.ts'
 import type { BoardPlan, Brief, CardBack, RoomInfo, SeatInfo, HistoryPoint, ReplayLink, Rewind, Snapshot } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
 import { lessons } from '../story/lessons.ts'
@@ -62,7 +62,7 @@ export type Room = {
 }
 export type Scorecards = { branch: number } & Record<Side, MatchTotals>
 type RecordedPoint = HistoryPoint & { labelMessage: Message }
-export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 'share' | 'shared' | 'totals' | 'totalsPending'> & {
+export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 'share' | 'shared' | 'totals' | 'totalsPending' | 'reopenExpiresAt'> & {
   seats: Record<Side, Seat>
   // The original owners' choices survive transfers, reconnects and rewinds.
   printings?: Printings
@@ -79,6 +79,7 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   head: number
   // Invalidate cached delta bases after an in-place recording migration.
   recordingEpoch?: number
+  playbackOnly?: true
   openDecklists?: boolean
   livePointers?: boolean
   spectators?: boolean
@@ -159,6 +160,9 @@ export function resumeSoloDifficulty(m: Match) {
 export function parseStoredMatch(data: string): Match {
   const match: Match = JSON.parse(data)
   resumeSoloDifficulty(match)
+  // An unanswered proposal must never block sharing or a rematch while
+  // the background cleanup is still waiting to run.
+  if (match.rewind && match.winner && rewindRestriction(match)) delete match.rewind
   const { nextAction, rewind } = match
   if (nextAction) nextAction.action = restoreAction(nextAction.action)
   if (rewind) {
@@ -176,6 +180,12 @@ export function parseStoredMatch(data: string): Match {
 // proposals and previously abandoned moves can leave gaps between them.
 export function canRewindFree(m: Match, side: Side, to: number) {
   return !m.winner && !m.heistAbandoned && m.freeRewind?.by === side && to >= m.freeRewind.to
+}
+
+// The final move freezes activity. Chat and votes on the result leave it
+// alone. An undated legacy finish cannot establish a valid reopen window.
+export function reopenDeadline(m: Match) {
+  if (m.winner) return m.playbackOnly || m.lastActiveAt === undefined ? 0 : m.lastActiveAt + reopenWindow
 }
 
 // These restrictions survive a restart. A room's current occupants, quotas
@@ -423,6 +433,7 @@ export function brief(m: Match, s: Side): Brief {
     score: m.score,
     guestExpiresAt: m.guestExpiresAt,
     openExpiresAt: m.openExpiresAt,
+    reopenExpiresAt: reopenDeadline(m),
     replayExpiresAt: winner ? m.guestExpiresAt ?? m.replayExpiresAt : undefined,
     replayExpired: expired || undefined,
     heist: m.heist,
@@ -636,8 +647,9 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
     const hand = seatView(prev.frame, other)[other].hand
     view = { ...view, [other]: { ...view[other], hand } }
   }
-  const r = m.rewind
   const result = brief(m, s)
+  const blocked = rewindBlock(result)
+  const r = blocked ? undefined : m.rewind
   const pending = m.winner ? undefined : m.rewardCandidates?.filter(goal => goal.side === s)
   if (m.winner) {
     result.totals = savedScorecards(m)?.[s]
@@ -664,7 +676,7 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
     lessonWatch: openHands && view.decision === other ? lesson.steps[m.lessonPos ?? 0]?.watch : undefined,
     decklist, opponentDecklist,
     printings: visiblePrintings(m.printings, view, decklist, opponentDecklist),
-    undo: m.puzzle ? m.head > (m.puzzleOpeningThrough ?? 0) : !r && canRewindFree(m, s, prev.parent),
+    undo: !blocked && (m.puzzle ? m.head > (m.puzzleOpeningThrough ?? 0) : !r && canRewindFree(m, s, prev.parent)),
     chat: m.room ? chatLines(m, m.seats[s].owner) : undefined,
     lastRewind: m.lastRewind,
     rewind: r && {

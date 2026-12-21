@@ -535,7 +535,9 @@ Smart offers an early Rime bluff when one more strength could change a breaker p
 - **Heist** allows instant rewinds during a live raid. Earlier decisions and completed jobs stay locked.
 - **Skirmish, campaign and lessons** also let you return to older decisions. Rewinding restores the AI’s earlier observations. Puzzles keep their separate **Step back** and **Restart** controls. If a puzzle ends while **Timing** or the **Concede** confirmation is open, the dialog closes and you can use those controls from the result.
 
-**Rewind** is also on the Victory, Defeat, campaign and lesson result screens. Confirming it clears the result and reopens the same match. In multiplayer, the result stands until both players agree. Reopening clears any outstanding votes to share or rematch. Sharing either player’s view, creating a multiplayer replay link or accepting a rematch permanently closes rewind for that match. Rewinding an old campaign match leaves story choices and chapter progress already confirmed with **Continue story** intact.
+**Rewind** is also on the Victory, Defeat, campaign and lesson result screens. For **30 minutes after the match ends**, you can clear the result and resume the same match at an earlier decision. In multiplayer, both players must agree before time runs out. An unanswered request expires then. Reopening clears any outstanding votes to share or rematch. Sharing either player’s view, creating a multiplayer replay link or accepting a rematch permanently closes rewind for that match. Rewinding an old campaign match leaves story choices and chapter progress already confirmed with **Continue story** intact.
+
+In a finished puzzle you can **Step back** for 30 minutes. After that, **Restart** deals a new attempt and keeps your earlier solve and replay. A link-only puzzle requires a current invitation for a new attempt. Reopen the invitation if you’ve refreshed or closed the tab.
 
 ## Keyboard shortcuts
 

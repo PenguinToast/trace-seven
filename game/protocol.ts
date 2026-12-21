@@ -208,6 +208,8 @@ export type Brief = {
   score?: { turn: number; corp: number; runner: number }
   totalsPending?: boolean
   totals?: import('./engine/matchStats.ts').MatchTotals
+  /** Finished results only. Zero closes undated and already compacted games. */
+  reopenExpiresAt?: number
   replayExpiresAt?: number
   guestExpiresAt?: number
   openExpiresAt?: number
@@ -278,6 +280,7 @@ export function currentGames(games: Brief[], now = Date.now()) {
 }
 
 export const matchErrors = {
+  reopenExpired: 'Rewind is closed. You can reopen a match for 30 minutes after it ends.',
   full: 'You have 16 open matches. Finish or concede one to free a slot.',
   opponentFull: 'Your opponent has 16 open matches. Ask them to finish or concede one, then try again.',
   expired: 'This unfinished match expired. Start a new match to play again.',
@@ -288,15 +291,22 @@ export function canViewReplay(b: Brief, perspective: Tape['perspective']) {
     sides.includes(perspective) && (perspective === b.side || perspective === b.grantedView || b.shared))
 }
 
-// Once either private view is disclosed, reopening the deal is unsafe
-// even if the player later revokes a public link.
-export function rewindBlock(b: Brief) {
-  if (replayExpired(b)) return 'The recording expired. The result is still in Match history.'
+export const reopenWindow = 30 * 60 * 1000
+
+export function reopenExpired(b: Pick<Brief, 'winner' | 'reopenExpiresAt'>, now = Date.now()) {
+  return !!b.winner && b.reopenExpiresAt !== undefined && b.reopenExpiresAt <= now
+}
+
+export function rewindBlock(b: Brief, now = Date.now()) {
+  if (replayExpired(b, now)) return 'The recording expired. The result is still in Match history.'
   if (b.heist && (b.winner || b.heistAbandoned)) return 'Completed Heist raids are final.'
-  if (!b.winner || !b.room) return
-  if (b.rematched) return 'Rewind is closed because both players agreed to a rematch.'
-  if (b.shared) return 'Rewind is closed because both players shared the full replay.'
-  if (b.grantedView || b.replayRevealed) return 'Rewind is closed because a private replay view was shared.'
+  // Disclosure permanently closes multiplayer rewind, even after revocation.
+  if (b.winner && b.room) {
+    if (b.rematched) return 'Rewind is closed because both players agreed to a rematch.'
+    if (b.shared) return 'Rewind is closed because both players shared the full replay.'
+    if (b.grantedView || b.replayRevealed) return 'Rewind is closed because a private replay view was shared.'
+  }
+  if (reopenExpired(b, now)) return matchErrors.reopenExpired
 }
 // Shared chapter numbers and mission setups can belong to different stories.
 // Older matches have no campaign field, including journal practice and lessons.

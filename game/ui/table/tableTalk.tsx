@@ -1,5 +1,6 @@
 import { catalogKey } from '../i18n/messages.ts'
 import { pending, visibleLimit } from '../disabled.ts'
+import { DisabledButton } from '../DisabledButton.tsx'
 import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Fragment, useState, useEffect, useId, useLayoutEffect, useRef } from 'react'
@@ -7,7 +8,7 @@ import { createPortal } from 'react-dom'
 import { boardCommand, rpc } from '../client.ts'
 import { chatReadKey } from '../chatRead.ts'
 import { useFieldOpener } from '../device.ts'
-import { rewindBlock, type ChatLine, type RewindNotice as Receipt, type Snapshot } from '../../protocol.ts'
+import { matchErrors, rewindBlock, type ChatLine, type RewindNotice as Receipt, type Snapshot } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import { Modal } from '../shared.tsx'
 import { Glyph, Icon } from '../icons.tsx'
@@ -237,8 +238,14 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
       if (was.rewind || page !== 'chat') close()
       setNotice(snap.lastRewind ? '' : guided ? 'Rewound' : 'Rewound · Check Timing before replaying')
     } else if (was.rewind) {
-      close()
-      setNotice('Rewind declined or cancelled')
+      if (blocked === matchErrors.reopenExpired) {
+        // Leave the explanation in an open dialog, without any stale vote.
+        if (page) openHistory()
+        else setNotice(blocked)
+      } else {
+        close()
+        setNotice('Rewind declined or cancelled')
+      }
     }
   }, [proposal, b.branch])
   useEffect(() => {
@@ -318,6 +325,8 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
       {!r && canRewind && (b.winner
         ? <button aria-haspopup="dialog" disabled={pending(offline) || visibleLimit(!b.revision, 'position')} onClick={openHistory}>{t('Rewind')}</button>
         : <RewindTool snap={snap} undo={undo} offline={offline} confirmed={!!(guided && notice)} openHistory={openHistory} />)}
+      {!spectator && blocked === matchErrors.reopenExpired &&
+        <DisabledButton label={t('Rewind')} reason={t(blocked)}>{t('Rewind')}</DisabledButton>}
       {canChat && (dock ? createPortal(
         <ChatSplit dock={dock} expanded={!!panel} expand={value => {
           setDockOpen(value)

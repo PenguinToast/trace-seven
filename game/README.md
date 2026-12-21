@@ -133,6 +133,8 @@ The [lockfile](package-lock.json) pins npm versions and integrity checksums. Kee
 
 [Live recovery](REPLAY.md#resuming-a-live-match), playback and rewind share one PostgreSQL history. Revision zero stores the opening position. Each later step stores the move and changes from its parent, including what each viewer could see and the private state needed to keep playing. The server checks the position hash and restores the open decision, interrupted transactions and progress of active abilities. The installed rules build the legal choices and determine what happens when the player answers. If an update changes the offer, stale buttons stop working without rolling back a move.
 
+Eligible finished matches can reopen for 30 minutes. The [retention worker](REPLAY.md#retention) then removes recovery state while preserving the recorded views.
+
 Run `./with-bun npm run check:saves` to [check active games and playable rewind targets](REPLAY.md#checking-an-update) before changing builds. It reports aggregate counts and leaves the saves untouched.
 
 [Match persistence](server/saveMatch.ts) stores a decision, its compressed step and the updated match in a single statement. The surrounding transaction also protects the retry receipt and notifies other pods on commit. [Receipt pruning](server/receipts.ts) checks for excess before ordering old entries, preserving the 512-entry limit per owner. Only signed-in players take multiplayer presence leases. The separate report mail pool keeps its one connection across quiet polls.

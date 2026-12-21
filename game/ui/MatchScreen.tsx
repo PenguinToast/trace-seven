@@ -4,8 +4,8 @@ import { pending } from './disabled.ts'
 import { winCondition } from '../outcomes.ts'
 import type { GameTipId } from '../gameTips.ts'
 import { useLanguage } from './i18n/language.tsx'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { boardMoveKey, canViewReplay, playbackVersion, retiredChapter, rival, type BoardPlan, type Brief, type Snapshot } from '../protocol.ts'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { boardMoveKey, canViewReplay, playbackVersion, reopenExpired, retiredChapter, rival, type BoardPlan, type Brief, type Snapshot } from '../protocol.ts'
 import { getChapter } from '../story/index.ts'
 import type { PuzzleListing } from '../puzzles/listing.ts'
 import type { Side } from '../types.ts'
@@ -75,7 +75,7 @@ function sendMove(b: Brief, key: string, plan: BoardPlan = {}) {
   return boardCommand(b, 'move', { key: boardMoveKey(key, plan), ...plan })
 }
 
-export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed }: {
+export function MatchScreen({ frame, snap: received, puzzles = [], reviewed, markReviewed }: {
   frame: SessionFrame
   snap: Snapshot
   puzzles?: PuzzleListing[]
@@ -87,6 +87,22 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
   const language = useLanguage()
   const { t } = language
   const { save, update } = profile
+  // An unanswered request stops holding up chat, sharing and rematches at
+  // the deadline, even without another board update from the server.
+  const closed = reopenExpired(received.brief)
+  const until = received.brief.winner ? received.brief.reopenExpiresAt : undefined
+  const [tick, refresh] = useState(0)
+  useEffect(() => {
+    if (closed || until === undefined) return
+    const update = () => refresh(n => n + 1)
+    const timer = setTimeout(update, Math.min(until - Date.now(), 2_147_483_647))
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [until, closed, tick])
+  const snap = useMemo(() => closed ? { ...received, undo: false, rewind: undefined } : received, [received, closed])
   const { brief: b, view } = snap
   const fromHistory = nav.route.page === 'table' && (nav.route.fromHistory || nav.route.fromProfile)
   const start = nav.route.page === 'table' ? nav.route.replay : undefined
@@ -214,7 +230,9 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
         claimTip={allowTips && !nav.popup ? tips.claimTip : undefined}
         learnTip={allowTips ? tips.learnTip : undefined}
         openTips={id => { setGuideTip(id); nav.open('tips') }}
-        command={review.active || showResult ? undefined : (key, plan) => sendMove(b, key, plan)}
+        command={review.active || showResult ? undefined : (key, plan) =>
+          key === 'reset-puzzle' && puzzle && reopenExpired(b)
+            ? nav.playPuzzle(puzzle.id, visit, undefined, b.id) : sendMove(b, key, plan)}
         retry={() => conn.watch(b.id)}
         review={review.active ? review : undefined}
         result={showResult && (

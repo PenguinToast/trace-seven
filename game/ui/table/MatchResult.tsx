@@ -5,7 +5,7 @@ import { LessonText } from './LessonText.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { winCondition } from '../../outcomes.ts'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react'
-import { canViewReplay, rival, type Brief, type RoomInfo, type Snapshot } from '../../protocol.ts'
+import { canViewReplay, rewindBlock, rival, type Brief, type RoomInfo, type Snapshot } from '../../protocol.ts'
 import { SiteScene } from '../art/SiteScene.tsx'
 import { StoryPainting } from '../campaign/scene.tsx'
 import type { Chapter } from '../../story/index.ts'
@@ -184,7 +184,8 @@ export function MatchResult({
           {!complete && !raidResult && condition !== 'points' && <CurrentResources view={snap.view} />}
           {continueStory && !win && (
             <p className="retryNote">
-              {t('Rewind to an earlier decision or retry from the briefing, where you can lower the difficulty.')}
+              {t(rewindBlock(b) ? 'Retry from the briefing, where you can lower the difficulty.'
+                : 'Rewind to an earlier decision or retry from the briefing, where you can lower the difficulty.')}
             </p>
           )}
           {b.room && <ResultOffers b={b} room={room} nav={nav} disabled={pending(!online || !!snap.rewind)} />}

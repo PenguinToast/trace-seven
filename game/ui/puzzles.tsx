@@ -1,11 +1,12 @@
 import { cardLabel } from './cards/names.ts'
 import { catalogKey } from './i18n/messages.ts'
 import { pending, type NativeDisabled, visibleLimit } from './disabled.ts'
+import { DisabledButton } from './DisabledButton.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref, type ReactNode } from 'react'
 import { useLanguage } from './i18n/language.tsx'
 import { cards } from '../catalog.ts'
 import { winCondition, winMessage } from '../outcomes.ts'
-import type { Brief, ReplayResponse, Snapshot } from '../protocol.ts'
+import { matchErrors, reopenExpired, type Brief, type ReplayResponse, type Snapshot } from '../protocol.ts'
 import { puzzleGoalMessage, puzzleIntelRow } from '../puzzles/messages.ts'
 import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { openingSide, puzzleTurn } from '../puzzles/types.ts'
@@ -287,6 +288,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   const { t, card, names } = language
   const { brief: b, view } = snap
   const won = b.winner === b.side
+  const closed = reopenExpired(b)
   const [open, setOpen] = useState(false)
   const [loading, load] = useState(false)
   const [error, report] = useState<Error>()
@@ -386,8 +388,9 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
           {!won && intel && guidance !== 'Starting position' && <span className="compactIntel">{t('Intel &')} </span>}
           {t(guidance)}
         </button>
-        <button disabled={disabled || visibleLimit(!snap.undo, 'position')} onClick={() => press('undo')}>{t('Step back')}</button>
-        <button disabled={disabled || visibleLimit(!(snap.step ?? snap.undo), 'position')} onClick={restart} className={b.winner && (!won || daily?.previous) ? 'primary' : ''}>{t('Restart')}</button>
+        {closed ? <DisabledButton label={t('Step back')} reason={t(matchErrors.reopenExpired)}>{t('Step back')}</DisabledButton> :
+          <button disabled={disabled || visibleLimit(!snap.undo, 'position')} onClick={() => press('undo')}>{t('Step back')}</button>}
+        <button disabled={disabled || visibleLimit(!closed && !(snap.step ?? snap.undo), 'position')} onClick={restart} className={b.winner && (!won || daily?.previous) ? 'primary' : ''}>{t('Restart')}</button>
       </div>
       {b.winner && puzzle.demonstrate && (
         <div className="puzzleAfter">

@@ -81,6 +81,7 @@ const store = matchStore(db, telemetry.gameplay)
 const quota = limits(db)
 const timers = new Set<string>()
 const missingTotals = new Set<string>()
+const pendingCompaction = new Map<string, number>()
 
 // The role in hello controls the interface only. Check membership after
 // session validation in the transaction that reads or changes private data.
@@ -578,7 +579,7 @@ const cluster = await clusterEvents(db, change => {
 const pushDelivery = deliveryWorker(() => deliverJoinPush(cluster.background, webPush.send))
 const publish = boardPublisher({
   db, store, connections, audience: cluster.audience, checkSockets: auth.checkSockets,
-  schedule, queueTotals, deliveryFailed, repair: run => { void enqueue('cluster', run) },
+  schedule, queueTotals, queueCompaction, deliveryFailed, repair: run => { void enqueue('cluster', run) },
 })
 // PostgreSQL releases the presence locks of a crashed pod, even though the
 // pod cannot send its departure notice. Refresh only rooms whose seats changed.
@@ -623,12 +624,37 @@ const totalsCheck = setInterval(() => {
   }).finally(() => { backfilling = false })
 }, 30_000).unref()
 
+// Keep compression and its writes off both request queues. The daily sweep
+// rediscovers missed, locked or interrupted games after a restart.
+function queueCompaction(id: string, at: number) {
+  if (pendingCompaction.size < 4096 || pendingCompaction.has(id)) pendingCompaction.set(id, at)
+}
+let compactor: Worker | undefined
+const compactCheck = setInterval(() => {
+  if (stopping || compactor) return
+  const now = Date.now(), ids: string[] = []
+  for (const [id, at] of pendingCompaction) {
+    if (at > now) continue
+    ids.push(id)
+    pendingCompaction.delete(id)
+    if (ids.length === 32) break
+  }
+  if (!ids.length) return
+  try {
+    const options = { name: 'trace7-compaction', smol: true }
+    const worker = compactor = new Worker(new URL('./server/compactionWorker.ts', import.meta.url).href, options)
+    worker.addEventListener('close', () => { compactor = undefined })
+    worker.onerror = () => { console.warn('Recording cleanup interrupted.'); worker.terminate() }
+    worker.postMessage(ids)
+  } catch (error) { report(error) }
+}, 60_000).unref()
+
 // Share the serialized game connection but let live decisions run between batches.
 function sweep(after?: string) {
   enqueue('maintenance', async () => {
     const expiredRooms: string[] = []
     const next = await store.write(async () => {
-      const cursor = await sweepReplays(db, after, Date.now(), queueTotals, expiredRooms)
+      const cursor = await sweepReplays(db, after, Date.now(), queueTotals, expiredRooms, queueCompaction)
       if (expiredRooms.length) await cluster.changed(db, { rooms: true, expiredRooms })
       return cursor
     })
@@ -661,6 +687,8 @@ sweep()
 const replayCheck = setInterval(() => sweep(), 86400000).unref()
 
 stopRuntime = async () => {
+  clearInterval(compactCheck)
+  compactor?.terminate()
   clearInterval(totalsCheck)
   clearInterval(presenceCheck)
   clearInterval(replayCheck)
