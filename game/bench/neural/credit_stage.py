@@ -1,4 +1,4 @@
-"""E964 CPU replay. One whole-update host build while the main thread assigns credit.
+"""E964 host staging. One whole-update host build while the main thread assigns credit.
 
 The caller owns the collection and must discard on every retry. No device
 work or credit is done here before admit(). The prototype uses E917's test
@@ -107,7 +107,7 @@ class Flight:
         self.future = self.pool.submit(self.builder.pack, self.frames, lengths)
         self.timing['submit_s'] = perf_counter()-start
 
-    def admit(self, sequences, spec, *, verified):
+    def admit(self, sequences, spec, *, verified, device='cpu'):
         require(self.future is not None and not self.closed and verified is True, 'No verified primary')
         start = perf_counter()
         try:
@@ -121,7 +121,8 @@ class Flight:
             credited = (r for s in sequences for r in s.rows)
             require(all(retained[j] is r for j, r in zip(order.tolist(), credited, strict=True)),
                     'Replaced or reordered trajectory')
-            cache = stream._Cache(sequences, 'cpu', self.lengths)
+            # _Layout performs synchronous owning copies before discard.
+            cache = stream._Cache(sequences, device, self.lengths)
             cache.ordered_peaks = peaks
             return stream._Layout(cache, view, len(order), pieces, moves)
         finally:
@@ -134,7 +135,10 @@ class Flight:
             try:
                 if self.pool is not None:
                     self.pool.shutdown(wait=True)
-                if self.future is not None:
+                # A failed pack already released its handle. Admission raises
+                # from result(), but a discarded speculation must not mask
+                # a referee error or prevent a clean ordinary replay.
+                if self.future is not None and not self.future.cancelled() and self.future.exception() is None:
                     self.builder.free(self.future.result()[0])
             finally:
                 self.frames = self.future = self.pool = None

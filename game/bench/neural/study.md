@@ -36172,3 +36172,105 @@ A rose from 74,861 to 81,534 and B from 78,596 to 84,191. Voluntary
 decisions/s per GPU rose from 8,622 to 9,367. Two repaired updates
 on ordinary and none on direct. This is an interim result for the
 existing Stride treatment. None of E961–965 contributed to that gain.
+
+### E966. Bind whole-update speculation to verified learner admission
+
+credit_gate.Gate fixes the direct independent verifier in both arms.
+Use the two indexed actors and both original PPO passes. Keep the
+first 16 iterations per learner on ordinary descriptor carry. Assign
+the next 224 in complementary eight-iteration ABBA / BAAB blocks by
+absolute cursor, matching 112 treatment and 112 control iterations
+per learner. Compare complete save-to-save blocks for both learners
+together and keep repairs charged to the assigned treatment.
+
+Start one host-only job per treatment after the last primary result,
+before credit and the end of independent verification. Never start
+on the early release of the last 32 games. Incomplete retirements
+require normal recovery. Require the same update, explicit verification
+and the existing prior-save barrier before any cache construction or
+device transfer. Use synchronous owning copies before freeing the
+native table. Coarse timings separate submission, worker wall, worker
+CPU and remaining main-thread wait. The marker binds the library hash,
+submission, admission and repair status. Preserve the E856 peak guard
+but disable its per-game builder.
+
+If any part of the rollout needs replay, drain the job, discard all
+rows and peaks and rebuild the accepted input with the original
+library. A failed discarded future cannot hide the original audit
+failure. A failed accepted build still stops the update. Tests cover
+all 480 absolute assignments across devices, invalid marker fields,
+timing, mixed blocks, incomplete games and a worker failure during
+an abort or a replay.
+
+test_credit_gate.py exercised join, abort, repair and control on
+432 simulated two-row games. Use the pinned E851 overlay, a freshly
+compiled E917 library and the stock DLL. All four refused early
+staging. Only join skipped the NumPy peak count and retained [2,1].
+The replay consumed the replacement state 12345. Every allocated
+handle was freed exactly once. No real GPU or TS process in this test.
+
+### E967. Drop generated Cargo cache files from inactive experiments
+
+Inspect only ordinary single-link files in recognized simulator Cargo
+profiles under the operator's private research directory. Exclude
+cloud queues, templates, runtime folders, linked data, files touched
+in the last six hours and active compilers. Check the cache signature,
+Cargo markers, simulator identity, canonical paths, file identities,
+sizes and timestamps again before removal. Reviewed inventory SHA-256
+`c468a8ad625bbb63939068a29182bf459b754bca5deb21f36e898427effa5b14`.
+
+Removed 1,122 .rlib and .rmeta files in 38 profiles, 661,159,860
+logical bytes (630.5 MiB). Checked every removal and the retained
+debug symbol sizes. Executables, symbols, sources, training assets
+and recovery records stayed in place. The next rebuild may take
+longer. Free space at readback was 546.86 GiB.
+
+### E968. Hold independent replay fixed during the next staging trial
+
+Stage credit_referee.py on a fresh signed E859 overlay. Keep the E901
+profile, seed, schedule and generation checks. Select direct projection
+in every persistent audit on both devices. Require the same assertion
+from Python and TS at opening and sealing. Leave policy, evaluation,
+one-shot and recovery code frozen. Private TS tree SHA-256
+`0873205ed8505e5099336155e11c833aab4a0026d3f742cf1e6f530c6ad8a76b`,
+client SHA-256
+`4612bd6624eeb4dd88a9547179d9f1c2631118f41c2450dbf56b34d9dbae9a69`.
+
+Run credit_rehearsal.py on the Stride attempt at --round 187 under
+Ubuntu 24.04 WSL, CPUs 6–13, nice 12, four persistent Bun 1.4.4
+workers with CUDA hidden. The harness initially rejected the local
+client pulled in by the archive reader. Isolate that reader in a
+spawned process before importing the signed worker in the parent.
+
+All 1,728 games matched every recorded verdict. The four streams
+contained 1,500,697 steps, 792,581 policy rows, 708,116 forced passes,
+956 Corp and 772 Runner wins. No repairs on the clean comparison.
+On a duplicate of B1 replace the first move of deal zero with 999999.
+The verifier reported only deal zero at step zero. After restoring
+the original choices the one-shot path independently rechecked the
+replacement and the complete verdict digest matched the clean B1.
+
+| Update 0187 | SHA-256 of the ordered accepted verdicts |
+| --- | --- |
+| A0 | `a935fa5fe60904e9ecaf15f959fc6008beafd9c1355ada9c384b79a232a85937` |
+| A1 | `ceb8d15ea89d0f01d5765a5bd2fcc380e603a5cff38b1bb3d8ea9a7594de354b` |
+| B0 | `b78a096033022e1fb7c2fa5477f40c0c5d520b38f058a33ec2891a4e6abf4b0d` |
+| B1 | `bcf0b35752380a47eb5ca7e22ec4510fcca4b13ce2c4138f93ead3af716432ed` |
+
+The 104 focused CPU tests passed with no skips. This validates
+worker admission and independent replay separately. A new signed
+training package and integrated GPU comparison are still required.
+Keep the existing E900 run and E907 forecast comparison unchanged.
+
+**Live Stride update.** At generation 19 the local SHA-256s, R2
+publication records and object metadata agreed on 391 and 408 updates,
+345,168 of 414,720 games. Eleven complete matched pairs per device
+covered 152,064 games per arm. Ordinary → direct was 76,246 → 82,731
+games/hour per GPU (+8.51%, interior +7.75%) and 8,586 → 9,356
+voluntary decisions/s. A was 74,402 → 81,551 and B 78,184 → 83,946.
+The audit timer fell from 3.115 to .651 s per update. Timers overlap.
+The throughput target requires the effective interval per 432 accepted
+games to fall from 18.798 to 15.552 s, another 3.246 s. The provisional
+timings use update markers. Wait for final save clocks and paired
+strength before promotion. No new learner treatment, GPU deployment
+or confirmation games in E961–968.
