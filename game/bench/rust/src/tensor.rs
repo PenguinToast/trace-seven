@@ -109,8 +109,8 @@ fn phase(key: &str) -> i16 {
 type Face = [i16; 32];
 type Choice = [i16; ACTION];
 
-// The projected run keeps pointing to an unrezzed ice from approach through
-// the jack-out choice. Inward movement already points past that ice.
+// A jack-out keeps the approached ice through run-end reactions, including
+// decisions about an unrezzed host. Moving inward clears the reference.
 pub(crate) fn current_ice(g: &Game) -> Option<crate::servers::Site> {
     let run = g.run.as_ref()?;
     if let Some(e) = &run.encounter {
@@ -119,7 +119,7 @@ pub(crate) fn current_ice(g: &Game) -> Option<crate::servers::Site> {
     // Inward movement has already decremented position. A nested prompt can
     // still say "movement", but no physical ice is being approached yet.
     let instance = run.approached_ice?;
-    if run.vacated || !matches!(run_phase(g, run), "approach-ice" | "movement") {
+    if run.vacated || !matches!(run_phase(g, run), "approach-ice" | "movement" | "run-end") {
         return None;
     }
     // A redirect updates the destination immediately, but the approached
@@ -1246,6 +1246,43 @@ mod tests {
         let board = encode(&g).0;
         let ice = board.iter().find(|r| r[1] == 15).unwrap();
         assert_eq!(&ice[23..26], &[0, 1, 0]);
+    }
+
+    #[test]
+    fn window_of_opportunity_keeps_the_host_on_jack_out_but_not_after_moving_inward() {
+        let mut g = test_game(
+            Side::Runner,
+            &["chromatophores", "window_of_opportunity"],
+            4,
+            20,
+        );
+        protect_hq(&mut g, "afshar", true);
+        g.deal.corp.hand.clear();
+        pick(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+        pick(&mut g, |a| a.purpose == Some("hostOnIce"));
+        pass(&mut g, 2);
+        pick(&mut g, |a| a.kind == "play");
+        pick(&mut g, |a| a.mode == Some("hq"));
+        pick(&mut g, |a| a.purpose == Some("derez"));
+        pass(&mut g, 6);
+        assert_eq!(g.phase, Phase::Jack);
+        for jack in [false, true] {
+            let mut branch = g.clone();
+            if jack {
+                pick(&mut branch, |a| a.kind == "jack-out");
+            } else {
+                pass(&mut branch, 3);
+            }
+            assert_eq!((branch.side, branch.phase), (Side::Corp, Phase::RigChoice));
+            assert!(branch.run.as_ref().unwrap().ended);
+            let board = encode(&branch).0;
+            let ice = board.iter().find(|r| r[1] == 15).unwrap();
+            assert_eq!(ice[5], 0);
+            let active = i16::from(jack);
+            assert_eq!(&ice[23..26], &[active, 1, active]);
+            pick(&mut branch, |a| a.answer == Some(true));
+            assert!(branch.run.is_none() && branch.servers.sites[0].ice[0].rezzed);
+        }
     }
 
     #[test]

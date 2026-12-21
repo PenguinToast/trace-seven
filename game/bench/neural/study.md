@@ -42668,3 +42668,20 @@ The project reservation was $28.80/day.
 
 - A archive SHA-256 `5b6faaf249001306c3944475103675d0244dfd2eb0cc3d7a8755670f9078bddb`
 - B archive SHA-256 `357fbdd1726e96241f08d9a2edf14d3a3bb09fc9565c0d3ee8ac0625a10167ce`
+
+### E1137. Preserve the approached host during the run-end rez decision
+
+Install Afshar on HQ and play Window of Opportunity. Derez Afshar,
+pass priority without rezzing, then either jack out or move inward.
+Repeat with Chromatophores hosted on that ice. Both current and
+historical TS, including the compact view, show all three subtypes
+to Corp at the free rez prompt only after the hosted jack-out.
+The other three cases show just code gate. The Runner cannot see
+the unrezzed identity or its live subtypes in any case.
+
+Rust returned only code gate for the hosted jack-out. Preserve the
+existing approached instance during run-end while still checking
+vacated ice, the physical instance, encounter and visibility. Accepting
+the rez ends the run normally. The new regression failed before the
+fix. All 1,275 default and 1,278 listener-audit tests, formatting and
+both E1136 tapes passed. Existing deployments stay frozen.
