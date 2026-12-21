@@ -2,10 +2,10 @@
 //! grip costs. The latter already have a shared receipt window.
 use super::{Action, Game, Kind, Phase, RUNNER, Side, card, draw};
 use crate::game::TriggerSubject;
-use crate::reactions::{Source, Trash, Window, resume, triggers};
+use crate::reactions::{self, Source, Trash, Window, resume, triggers};
 
 // The low-level removal primitives also run inside non-yielding callers.
-// Capture the matching physical console before returning to Game::apply.
+// Capture the physical console until the enclosing removal batch completes.
 #[derive(Debug, Clone)]
 pub(super) enum Deferred {
     Draw(Source),
@@ -72,11 +72,34 @@ pub(crate) fn event_trashed(g: &mut Game) {
     }
 }
 
+fn take_draw(g: &mut Game) -> Result<Option<Source>, &'static str> {
+    match g.rig.pending_trash.take() {
+        Some(Deferred::Failed(reason)) => Err(reason),
+        Some(Deferred::Draw(source)) if g.winner.is_none() => Ok(Some(source)),
+        _ => Ok(None),
+    }
+}
+
+// Replacement can send a hosted event to the heap. Match its trash listener
+// before checking MU, then resolve it before the suspended install listeners
+// or their parent instruction can ask another question.
+pub(super) fn after_conflict(g: &mut Game) -> Result<(), &'static str> {
+    let Some(source) = take_draw(g)? else {
+        return super::effect_memory(g, reactions::removals_done);
+    };
+    let mut w = Window::nested(g, "trash", Phase::Trigger, reactions::removals_done);
+    w.push(source, "trash", aniccam);
+    if g.rig.memory() > g.rig.max_memory() {
+        w.wait_for_removals(g)?;
+        super::effect_memory(g, reactions::trash_removals_done)
+    } else {
+        w.start(g)
+    }
+}
+
 pub(crate) fn settle_trash(g: &mut Game) -> Result<(), &'static str> {
-    let source = match g.rig.pending_trash.take() {
-        Some(Deferred::Failed(reason)) => return Err(reason),
-        Some(Deferred::Draw(source)) if g.winner.is_none() => source,
-        _ => return Ok(()),
+    let Some(source) = take_draw(g)? else {
+        return Ok(());
     };
     let mut w = Window::nested(g, "trash", g.phase, |_| Ok(()));
     if g.phase == Phase::Response && g.side == Side::Runner {
@@ -93,7 +116,7 @@ pub(crate) fn settle_trash(g: &mut Game) -> Result<(), &'static str> {
 }
 
 fn aniccam(g: &mut Game, _: Action) -> Result<(), &'static str> {
-    draw::then(g, 1, Phase::Response, resume)
+    draw::then(g, 1, g.phase, resume)
 }
 
 #[cfg(test)]

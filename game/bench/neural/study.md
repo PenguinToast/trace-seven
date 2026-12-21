@@ -34903,3 +34903,42 @@ cumulative removals, independent of concurrent writes and filesystem
 allocation. They exclude separate cleanup on the retained worker.
 Keep the findings here and the small private receipts. The old
 bulk experiments whose inputs were retired require new data to replay.
+
+### E936. Measure the first verifier crossover and shorten the acting projection
+
+E900 generation four has 66 alternating updates on each GPU.
+Both local SHA-256 hashes, R2 markers, lengths and ETags agreed.
+The reader authenticated 57,024 accepted games and 23,084,791
+voluntary decisions with no replays or disputes. Including warmup,
+A ran at 75,558 and B at 75,900 games per GPU-hour. Use E934 for
+the first of 14 planned post-warmup comparisons. This one covers
+16–31 inclusive for both learners on each GPU.
+
+| Method | Games | A games/h | B games/h | Combined games per GPU-hour | Voluntary decisions/s | Mean residual audit s per update |
+|---|---:|---:|---:|---:|---:|---:|
+| Ordinary | 13,824 | 78,053 | 79,244 | 78,644 | 8,744 | 2.865 |
+| Direct | 13,824 | 83,491 | 83,433 | 83,462 | 9,371 | .639 |
+
+The provisional direct advantage was 6.13% overall and 4.20% when
+trimming the edges. Native play averaged 18.14 vs 18.83 seconds,
+so the change in audit wait alone overstates the end-to-end effect.
+These are different games and overlapping processes. Keep the
+remaining blocks and use the terminal clocks before adoption.
+
+### E939. Settle forced trash before resuming a nested install
+
+On legal Open deal `e939-47/0`, step 66, Window of Opportunity
+installed Aniccam over Bling with an event underneath. The TypeScript
+engine offered The Class Act before server selection. Rust had
+resumed the parent too early and rejected the draw. Save the source
+of the resulting trash trigger during the removal, finish required
+memory checks, then use the shared reaction window to resolve the
+draw before returning to pending install abilities and the event.
+
+Both first-draw choices, declining Bling and a direct install
+matched both TypeScript audit paths to terminal. These are four
+branches of one deal, 5,093 steps, ordered menus and tensors and
+5,097 states. The test keeps Environmental Testing pending through
+both draw choices. All 1,241 default Rust tests and formatting passed.
+This does not generalize the fallback for unrelated suspended
+effects. The current GPU run keeps its original simulator.

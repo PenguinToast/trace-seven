@@ -224,10 +224,7 @@ fn collect(
     if let Some(i) = conflict {
         w.wait_for_removals(g)?;
         forced_trash(g, i);
-        if g.rig.memory() > g.rig.max_memory() {
-            return nested::install_memory(g);
-        }
-        return reactions::removals_done(g);
+        return trash::after_conflict(g);
     }
     w.start(g)
 }
@@ -521,6 +518,42 @@ mod tests {
         place(&mut g, daily, 8, None).unwrap();
         assert!(source.resolve(&g).is_none());
         assert!(target.slot(&g).is_none());
+    }
+
+    #[test]
+    fn replacing_a_loaded_host_resolves_trash_before_install_and_server_choice() {
+        let mut g = test_game(Side::Runner, &["window_of_opportunity", "aniccam"], 4, 8);
+        for name in ["bling", "the_class_act", "environmental_testing"] {
+            place(&mut g, id(name).unwrap(), 0, None).unwrap();
+        }
+        let held = id("sure_gamble").unwrap();
+        g.rig.bling.push(held);
+        let top = id("bravado").unwrap();
+        let next = id("no_free_lunch").unwrap();
+        g.deal.runner.deck = vec![top, next];
+        play(&mut g);
+        pick(&mut g, |a| a.id == id("aniccam").ok());
+
+        assert!(reactions::resolving(&g, "install"));
+        assert!(reactions::resolving(&g, "trash"));
+        assert!(reactions::current(&g, "beforeDraw"));
+        assert_eq!(focus_id(&g), id("the_class_act").ok());
+        assert!(g.deal.runner.hand.is_empty());
+        assert!(g.discard[RUNNER].contains(&held));
+        assert_eq!(g.rig.pieces[1].power, None);
+        assert_eq!(menu(&g).len(), 2);
+        for (position, drawn, kept) in [(1, next, top), (2, top, next)] {
+            let mut b = g.clone();
+            pick(&mut b, |a| a.deck_position == Some(position));
+            assert_eq!(b.deal.runner.hand, [drawn]);
+            assert_eq!(b.deal.runner.deck, [kept]);
+            assert_eq!(b.rig.pieces[1].power, Some(1));
+            assert!(b.rig.installs.is_empty());
+            assert!(!reactions::resolving(&b, "trash"));
+            assert_eq!(b.resolving, id("window_of_opportunity").ok());
+            pick(&mut b, |a| a.mode == Some("hq"));
+            assert_eq!(b.phase, Phase::Initiation);
+        }
     }
 
     #[test]

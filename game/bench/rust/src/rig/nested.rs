@@ -6,7 +6,6 @@ use super::*;
 enum AfterMemory {
     Knickknack(i16),
     Tree(breach_tools::TreeSearch),
-    Install,
     CorpAction,
     Effect(fn(&mut Game) -> Result<(), &'static str>),
     Encounter,
@@ -476,10 +475,6 @@ pub(crate) fn effect_memory(
     resume(g)
 }
 
-pub(super) fn install_memory(g: &mut Game) -> Result<(), &'static str> {
-    free_memory(g, AfterMemory::Install)
-}
-
 pub(super) fn tree_memory(
     g: &mut Game,
     search: breach_tools::TreeSearch,
@@ -830,7 +825,6 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     g.rig.nested.resume = None;
                     crate::encounter::finish_printed(g)
                 }
-                AfterMemory::Install => crate::reactions::removals_done(g),
                 AfterMemory::Upkeep => super::companions::resume(g),
                 AfterMemory::Effect(resume) => resume(g),
                 AfterMemory::CorpAction => {
