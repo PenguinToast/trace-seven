@@ -37273,3 +37273,178 @@ zeroed outputs and graph shape proxies. They omit neural inference,
 actual sampling, fresh TS verification and PPO. Keep the production
 actor unchanged until a Linux comparison with GPU work and normal
 repair handling.
+
+### E996. How much does replaying old recurrent memory change the policy?
+
+Run anchor_drift.py E983_ATTEMPT with CUDA hidden on the operator.
+Verify the parent and update 16 and 40 checkpoint hashes on each
+device, the frozen model, the catalogue and the first two pairs
+of 432-game TS-audited histories. Keep the first eight deals per
+device, 16 distinct games. Reconstruct the parent policy on CPU
+in float32. This approximates the old policy because the original
+actor used CUDA and reduced precision.
+
+For each seat, compare two evaluations of the same current network.
+The first builds state from the entire visible history. The second
+starts every 16-observation chunk at the parent network's state and
+runs the same observations through the current network. Verify
+E994 packing, masks and targets. Skip padding, forced decisions
+and the initial chunk where both start at zero. Across the two
+arms this leaves 5,031 distinct voluntary contexts evaluated twice
+at each age. The KL columns use the indicated current distribution
+as the first argument and the parent as the second.
+
+| Age in updates | Seat and rate | Decisions | Full KL | Cached KL | Mean TV | Top move changed |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 16 | Corp base | 1,245 | .014831 | .013870 | .003692 | 6 |
+| 16 | Corp fast | 1,245 | .038735 | .036110 | .006442 | 11 |
+| 16 | Runner base | 3,786 | .004073 | .003779 | .001909 | 9 |
+| 16 | Runner fast | 3,786 | .008491 | .007455 | .002777 | 18 |
+| 40 | Corp base | 1,245 | .032753 | .030925 | .004862 | 7 |
+| 40 | Corp fast | 1,245 | .040688 | .039639 | .007473 | 9 |
+| 40 | Runner base | 3,786 | .007509 | .007112 | .002578 | 11 |
+| 40 | Runner fast | 3,786 | .018510 | .017661 | .004058 | 18 |
+
+At 16 and 40 updates the top move changed 44 and 45 times in
+10,062 comparisons. Mean total variation between the two current
+policies was .003017 and .004023. Cached memory understated pooled
+KL to the parent at both ages, .010411 vs .011355 and .018052 vs
+.018877. The cosines between the two KL derivatives with respect
+to logits were .98952 and .98961. Parameter gradients and playing
+strength remain unmeasured. This small, repeated sample supports
+a test of E994's shorter eight-update window using actual logged
+targets. Keep replay experimental. Diagnostic output SHA-256
+`2d861a7d7a02f2b3fe81ccbcbfbbb7f379125b90c887fad10ed83f6336963923`.
+
+### E997. Check the E993 Linux build on fresh independent referee records
+
+Run compiler_check.py ATTEMPT --workers 2 from the operator game
+directory under Ubuntu 24.04 on CPUs 16–19. Require the pinned
+profiled actor and two signed jobs. Validate the original complete
+E983 report or the published E991 prefix, including per-lane seeds,
+lists, markers and choices. Replay accepted actions through the
+candidate simulator against the independent TypeScript commitments.
+Use the E979 verifier with two Rust threads per process. Reuse a
+receipt only for the same marker, job, lane, actor and verifier.
+Verifier SHA-256
+`b1f5933c805948df6938fd4691e61bdbaf0487101512a745796b24ed7682d658`.
+
+| Verified source | Updates | Games | Steps | Policy rows | Forced passes | Corp wins | Runner wins |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| E983 A | 80 | 34,560 | 29,446,933 | 15,785,479 | 13,661,454 | 19,159 | 15,401 |
+| E983 B | 80 | 34,560 | 29,508,578 | 15,583,824 | 13,924,754 | 19,305 | 15,255 |
+| E991 A generation 1 | 1 | 432 | 372,119 | 196,650 | 175,469 | 244 | 188 |
+| E991 B generation 1 | 1 | 432 | 370,777 | 203,243 | 167,534 | 256 | 176 |
+
+All 69,984 trajectories agreed. Each job's registered lists covered
+613 prints. Coverage here counts registrations. Rare interactions
+can still be missing. Policy rows include single choices. These
+records contained no repairs. E983 run log SHA-256
+`4dc0f30229779dec4c361c26a811382055afb9aaa1a28f84db5e6e57f259be65`.
+The worker's GNU runtime meets the build requirement. Keep the
+current trial pinned to E979. A training speed claim still requires
+an integrated comparison with real inference and updates.
+
+### E998. Doubling the late learning rate fails the E983 screen
+
+Both E983 devices completed 40 paired updates per learner. Verified
+report SHA-256
+`c6627363fbd773fc885d715b76012e82b18b4875467e6ffd7887d7faa57897e6`.
+All 69,120 games and 27,825,104 voluntary decisions passed. There
+were no repairs, disputes, restarts or capped panel games. Each cold
+144-opening development grid supplied 1,008 controls for each of
+its four warm panels. Both generation-six terminal markers, payload
+sizes and ETags matched the two local archives and the verified
+result. A contained 169,053,088 bytes and B contained 169,004,443.
+
+The following are wins at 17,280 new games per learner. Parent is the
+original 3e-6 E900 checkpoint on each device. Hard control plays in
+the candidate's seat on the same openings. Differences are fast (6e-6)
+minus base (3e-6) in percentage points. The paired 95% intervals keep
+all opponents on the same opening together and condition on the two
+trained pairs. A/B shows net wins by grid.
+
+| Seat | Opponent | Games | Parent | Base | Fast | Hard control | A/B | Difference [95%] |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| Corp | Medium | 288 | 212 | 211 | 209 | 220 | −2/0 | −.69 [−7.52, +6.13] |
+| Corp | Guarded | 288 | 248 | 246 | 245 | 243 | −4/+3 | −.35 [−5.22, +4.52] |
+| Corp | Past | 288 | 229 | 226 | 226 | 217 | +4/−4 | 0 [−5.70, +5.70] |
+| Corp | Transfer | 864 | 689 | 683 | 680 | 680 | −2/−1 | −.35 [−3.70, +3.01] |
+| Corp | Hard | 288 | 161 | 160 | 147 | 169 | −4/−9 | −4.51 [−11.56, +2.53] |
+| Runner | Medium | 288 | 160 | 165 | 165 | 167 | +4/−4 | 0 [−6.47, +6.47] |
+| Runner | Guarded | 288 | 187 | 181 | 190 | 216 | +4/+5 | +3.12 [−2.45, +8.70] |
+| Runner | Past | 288 | 214 | 222 | 217 | 224 | +3/−8 | −1.74 [−7.05, +3.58] |
+| Runner | Transfer | 864 | 561 | 568 | 572 | 607 | +11/−7 | +.46 [−2.84, +3.77] |
+| Runner | Hard | 288 | 114 | 113 | 106 | 119 | +4/−11 | −2.43 [−9.05, +4.19] |
+
+The primary screen required a positive lower bound on Runner
+transfer, both grids positive and improvement against at least two
+rivals. No criterion passed. At update 16 the fast advantage on
+transfer was +2.89 [−.13, +5.92] as Corp and −.23 [−3.39, +2.92]
+as Runner. The early Corp gain reversed on both grids. At 40,
+fast gained transfer wins in five own families in each seat and
+lost in six Corp and seven Runner families. Against Hard the
+corresponding gains/ties/losses were 3/1/8 and 3/3/6. On Runner
+the independent transfer deficits to Hard control were −4.51
+[−8.75, −.28] base and −4.05 [−8.09, −.01] fast. Hard-only rates
+were 55.56% and 39.24% for base, 51.04% and 36.81% for fast.
+Neither clears the 70% target. Keep confirmation sealed.
+
+Updates 17–40 had 8,312,820 and 8,444,228 second-pass voluntary
+choices at base and fast rates. The choice-weighted behavior KL
+rose from .000504 to .000931. Clipping rose from .422% to .944%.
+The intervention changed the policy but supplied no reliable
+transfer improvement. Do not promote 6e-6 on this evidence. Keep
+E991's existing high-rate lineages intact for the timing study.
+
+| Transfer gain from parent | Points per 10k games | Points per mean learner GPU-hour |
+| --- | ---: | ---: |
+| Corp base | −.40 | −3.45 |
+| Corp fast | −.60 | −5.17 |
+| Runner base | +.47 | +4.02 |
+| Runner fast | +.74 | +6.32 |
+
+One learner receives half the paired clock, averaging .2014 GPU-hour.
+The small differences remain uncertain. Training occupied 2,900.64
+GPU-seconds. A sustained 85,493 games/h and B 86,080. The pooled
+85,785 games/h per GPU includes TS, both passes and saves. Voluntary
+decisions/s averaged 9,593. Including five panels per GPU lowered
+the rate to 57,444 games/h. Activity sampled every two seconds
+averaged 62.6% / 59.4% during training, 32.0% / 25.6% in collector-only
+intervals, 13.8% / 14.9% in panels and 46.5% / 44.6% overall. Use
+curve_activity.py with the terminal report. Treat the differences
+from E907 as observational. Both the verifier and the loss changed.
+
+### E999. Continue four E900 optimizers on the same dual worker
+
+The first E991 learner started 161.34 seconds after the later
+E983 completion receipt. Both devices matched the E983 assignment
+and each job started at zero restored markers. Verify that the
+active lease, project guard and watchdog name the claimed attempt.
+Both generation-one R2 payloads matched their marker lengths,
+ETags and locally verified SHA-256. The first update per device
+covers 864 accepted games in total.
+
+| Device | Bytes | Recovery archive SHA-256 |
+| --- | ---: | --- |
+| A | 92,692,795 | `8cb0564113597906f3a3ea7479c3eeac4366479ab25e0739b8663f0a75536be7` |
+| B | 92,682,044 | `23098a07a0c8df0d05bd6282ef93a77b8a968dbe171824ed29fef771081d66eb` |
+
+CPU scoring reached through-0.json on both fresh 144-opening
+development grids. The following are **starting** wins by inherited
+rate with the matching Hard controls. Transfer combines Medium,
+Guarded and Past. Each rate has one learner per grid. Differences
+between these endpoints also include their distinct training histories.
+
+| Seat | Opponents | Games per column | Base | Fast | Hard control |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Corp | Hard | 288 | 150 | 156 | 167 |
+| Runner | Hard | 288 | 115 | 118 | 121 |
+| Corp | Transfer | 864 | 656 | 680 | 693 |
+| Runner | Transfer | 864 | 587 | 567 | 607 |
+
+Use these controls for the E991 midpoint and endpoint. Do not
+compare raw percentages directly with E983 on different grids.
+At the first publication both devices are still in the ordinary
+opening. Check for a joined table or a documented repair once the
+overlap arm starts on each device. Keep confirmation untouched.

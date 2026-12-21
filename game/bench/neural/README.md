@@ -50,6 +50,14 @@ improvement and checks for regressions against other opponents.
 - E994 prototypes a short memory of old policy targets on verified
   self-play histories. It has no access to rewards or old value
   targets in the replay loss. Keep it outside the production learner.
+- E996 measures the effect of starting a sequence with older recurrent
+  state. Top choices changed in under 0.5% of comparisons across a
+  16-game sample. E997 verifies the E993 build against 69,984 games
+  with `compiler_check.py ATTEMPT --workers 2`.
+- E998 keeps the base rate after the E983 transfer screen. Training
+  reached 85,785 accepted games/h per GPU including both passes and
+  the independent referee. E999 records the E991 handoff and opening
+  scores. Compare on the E991 grids at updates 120 and 240.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
