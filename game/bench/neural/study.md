@@ -63408,3 +63408,63 @@ up-to-date Runner. Test those choices directly on new deals.
 
 Sorted JSON SHA-256
 `8e109b3f444ced83fcd00bbad6f6c9192cd484c0d49e0bd7d93b988d6ee37b01`.
+
+### E1517. A four-choice contingent plan, locked before the main panel
+
+Use the frozen Traverse A0 and B1 Scratch endpoints, with the
+E1343 through-240 report
+`1b876a25cc64ab6e8879dd0d235148fdacdf46dd08cde61ad33b93f6b8c19852`.
+Use each on all 144 development registration pairs against
+Medium, Guarded and Hard. Alternate turns 3 and 6 by deal,
+reversing on B. Fresh seed namespaces `click-dev-e1517-a` and
+`click-dev-e1517-b`. A six-start software pilot used a separate
+namespace, excluded from scoring. No training, live play or
+confirmation access.
+
+At the first voluntary Runner main menu on that turn with at least
+two clicks left, compare all 16 four-bit programs. Each bit chooses
+the ordinary temperature 0.6 policy draw or the top other option
+from that menu. Read the bits left to right at successive voluntary
+main menus of this turn only. Recompute both options on the board
+actually observed. Timing decisions and decisions within runs
+use the ordinary policy. A turn can end before the fourth choice
+or acquire more clicks. Unused bits expire. After the fourth
+choice the ordinary policy plays on. No special handling of
+specific moves or opponents.
+
+Simulate four common hidden worlds per program from Runner evidence
+and both lists. Use a fresh simulated Corp memory, a copy of the
+Runner's post-observation memory, and the frozen neural policy
+on both sides. Give the Corp a separate draw stream per world.
+Runner draws are shared across simulations and execution by grid,
+deal index, turn and menu category, independent of the hidden deal
+seed. No scenario gets its own optimized program. Look ahead to
+the first Runner main menu one and two rounds later, using the
+Runner value at that point or signed terminal result if earlier.
+A missing path or landmark releases every selector to ordinary play.
+Ties favor the lowest program number. Write the forecast and all
+choices before replaying the real game in a separate process.
+Check visible prefixes including choices, and the complete Runner
+trace of repeated programs.
+
+The primary comparison is **joint minus root on Medium and Guarded**
+(576 starts). Joint maximizes the mean two-round forecast across the
+four worlds. Root plays the identical first move and releases the
+remaining choices. Keep all starts, including misses and caps.
+Report Hard separately. Resample the 144 registration pairs 10,000
+times with both learners and all opponents together. Secondary controls
+include ordinary play, choosing only between programs 0 and 8, executing
+the first two or three choices, selecting by the one-round forecast,
+and choosing the opening by average suffix then the best suffix for
+it. All selectors use the same forecast table. Separately choose on
+two worlds, assess the predicted benefit over the matched root on
+the other two and average both directions. That check measures
+robustness within the simulator. Only the real games measure strength.
+
+From operator game/ under the CPU environment run
+`click_sequence.py GRID SHARD` for a/b and 0/1, then
+`click_sequence_score.py`. Two indices per batch, fixed across
+restarts. The runner checks the source, model and engine pins and
+resumes from sealed batches. This experiment tests a restricted
+policy for one turn with two-round forecasts. It cannot establish
+the ceiling of unrestricted multi-turn search.
