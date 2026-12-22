@@ -1150,6 +1150,9 @@ only against Hard is insufficient.
   moves and winners survived, with 28 offered key changes and
   one game with changed policy observations. Keep the original
   referee frozen within each training comparison.
+- E1471 recovered the interrupted expanded training batch from
+  the last sealed optimizer. One deal needed a new policy stream
+  on the original shuffle. All 102 games passed independent replay.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

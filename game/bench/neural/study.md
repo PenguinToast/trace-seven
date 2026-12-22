@@ -60869,3 +60869,44 @@ inputs and controls together for any future timing migration.
 - Expanded 1 `7ba23e45340eb0c70b8a55cd714edee77597703ef2ce9302834d63faa5a35305`
 - Ordinary 0 `18add081f9461371a4f178f639af2c49d36f289df25b8057df4fa9808c40ba5c`
 - Ordinary 1 `d19b055100a7b50431bbbb5606fe437a6c56d1a953e438a6bfb8e1125eb63cfb`
+
+### E1471. Recover one incomplete training game without changing the deck schedule
+
+The expanded E1465 arm stopped at the 24,000-step cap on
+zero-based round 2, deal 30. The last progress line at 23,800
+frames put the lost collection time at **at least 331.94 seconds**.
+No update or game tape was published from that attempt. Keep
+the failed anchors in their original directory. This is a real
+cost of training on these cards.
+
+Run `catalog_retry.py --train` once in the same CPU operator
+environment. Verify the failure log, original anchors, exact
+eight-round schedule and two preceding seals. Restore AdamW at
+step 1,403,098. Apply the existing E1243 single retry to this
+training deal alone. Retain its original shuffle, both registrations
+and both policies. Use the original label plus `/retry1` for
+the policy random draws on both seats of that deal. Replay the
+batch from the beginning because the other games had no durable
+tapes. The other 202 policy streams start unchanged. The new batch
+shapes can still affect their sampled trajectories through rounding.
+
+The retried game ended in a Runner win at 1,013 steps including
+263 automatic passes. The complete 102 games produced **88,400
+steps and 46,847 observations**. The headless and full replays
+verified every trajectory before PPO. Count the replacement
+batch once. Its verified child reached AdamW step 1,403,854. Conditioned completion slightly weakens the matching
+of the two training arms. Keep evaluation rules unchanged and
+do not retry an unfinished evaluation to get a different outcome.
+
+Use `--verify PIN` for readback or `--train --previous PIN`
+at a later sealed boundary. The replacement suffix uses a distinct
+directory for each generation from round 2 onward. The original
+control E1466 continues independently. The replacement
+`--follow` process waits for both completed endpoints, keeps
+the E1467 reference and all 1,056 verified baseline games, and
+plays every descendant game. Use `--read` when complete.
+
+- Last pre-failure policy `5f6a94757b6e0013184c9a2d2539fa725c2ae5b7477ed99ee719dac8eb3f79c5`
+- Failed log `251ae38b8a04d82ec036b734e88c0c7a0d1b05a5c73dae42e532f4fca4f125c7`
+- Restarted checkpoint `2037acf2f1b0fade97fa4d58230a84cc722b5a7677f418cc1ce28b5fb7b28cfe`
+- Retry audit `81981b323d9f32eddb1ee103f52f4c868dfc53ecd00fc8ac10105cf520709d3d`
