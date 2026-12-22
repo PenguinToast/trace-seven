@@ -1048,6 +1048,12 @@ only against Hard is insufficient.
   Gains over ordinary three-round targets did not hold across
   registration splits. See `setup_trial.py`, `setup_window.py`
   and `setup_free.py`. The live opening comparison is unchanged.
+- E1432–34 found no gain from amplifying preferences learned
+  over ten courses. In two matched panels scaling gained 8.25
+  Runner points on Medium and Guarded and 3.82 on Hard, with
+  uncertainty across deck families on Hard. Use `summit_repeat.py`
+  for matched learning and `fork_overhead.py 0 240` for the cost
+  of the extra line in the first wave.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

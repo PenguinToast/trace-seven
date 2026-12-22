@@ -58597,3 +58597,149 @@ cannot establish how a recurrent learner improves after training.
 
 Run `setup_free.py` on E1429's inputs. Sorted JSON SHA256
 `df0b1d0e08fd6ce83f8935a1cb56e9b5efc1f15b48c33883d4aad373602fde0b`.
+
+### E1432. Amplifying learned preferences failed the ordinary-game test
+
+Finish E1420 using the exact frozen driver and `turn_trend_score.py`
+without `--progress`. Check all **8,640** development games, 192
+batches, eight receipts and 2,463,199 Runner observations. The
+ordinary controller is the later Summit policy. Further increases
+support for moves that gained relative probability during training.
+Back changes that support in the opposite direction. First and
+later apply the forward change only in the corresponding phase
+of each turn. No effect on forced moves or nonmain decisions.
+
+| Opponent | Games per arm | Base | Further | Back | First | Later |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Medium | 576 | 372 | 373 | 366 | 371 | 372 |
+| Guarded | 576 | 429 | 414 | 432 | 440 | 411 |
+| Medium + Guarded | 1,152 | 801 | 787 | 798 | 811 | 783 |
+| Hard | 576 | 273 | 240 | 246 | 276 | 252 |
+
+**Primary comparison.** On Medium and Guarded, moving further
+gained 118 wins and lost 132, −1.22 points [−3.82, +1.39].
+Both shuffles were negative, −2.26 and −.17. Resampling the
+crossed deck families gave [−5.64, +3.47]. This fails the
+replication gate. No follow-up deployment or temperature search.
+
+| Change vs base | Medium and Guarded, paired 95% | Hard, paired 95% |
+| --- | ---: | ---: |
+| Further | −1.22 [−3.82, +1.39] | −5.73 [−10.07, −1.22] |
+| Back | −.26 [−3.13, +2.52] | −4.69 [−8.51, −.87] |
+| First | +.87 [−.87, +2.60] | +.52 [−2.43, +3.30] |
+| Later | −1.56 [−3.99, +.87] | −3.65 [−7.29, +.17] |
+| First by later interaction | −.52 [−2.78, +1.65] | −2.60 [−6.25, +.87] |
+
+Further changed 6,087 of 90,713 eligible decisions and affected
+1,567 of 1,728 games. The mean change in probability mass was
+4.41%. Hard gained a net 33 wins against this Runner, a decline
+for all four learners. Its crossed-family interval for the Runner
+change still includes zero [−13.19, +1.39]. Both tilt directions
+scored below the ordinary player on Hard. The comparison tests
+an inference intervention, not the effect of more self-play.
+
+A second parser checked the batch digests, the full Cartesian
+product of assignments, outcomes, totals and paired reversals.
+Hash one byte per Runner win indicator, in origin, rival,
+registration, arm order using E1420's declared sequences.
+The SHA256 is
+`9d545d14bb3c3d1a62ebf100fd43a94f24af25df118b98d8c88086fdc28ba3ba`.
+Sorted scorer JSON excluding newline
+`a57bcbca5512b700e373a520223b219e44bfa72dd313b3497fad93e714dfa142`.
+
+### E1433. Separate scaling from variation at identical weights
+
+The same Runner won 229 games against Hard in E1419 and 273
+here. Count none of these 44 extra wins as learning. Check the
+exact early and late checkpoint hashes, ancestry, referee,
+runtime, six seeds, complete shard receipts and unmixed controls
+across E1399, E1419 and E1432. Reuse all 144 registrations.
+Keep all four learners, shuffles and rivals together in each
+of 10,000 resamples. Different batch compositions and draw
+streams can change trajectories. These are development results.
+
+Average **only** the two matched early-to-Summit contrasts for
+growth over 1,036,800 more training games per learner. E1432
+contributes another estimate of Summit strength. It has no early
+control and contributes nothing to growth.
+
+| Rival | Early → Summit on matched panels | Growth in points, paired 95% | Crossed families 95% | Summit on all three |
+| --- | ---: | ---: | ---: | ---: |
+| Medium | 665 → 720 | +4.77 [1.22, 8.42] | [.00, 9.55] | 1,092/1,728 (63.19%) |
+| Guarded | 721 → 856 | +11.72 [8.16, 15.37] | [5.30, 19.36] | 1,285/1,728 (74.36%) |
+| Both | 1,386 → 1,576 | +8.25 [5.69, 10.85] | [3.43, 13.28] | 2,377/3,456 (68.78%) |
+| Hard | 436 → 480 | +3.82 [.52, 7.12] | [−1.48, 9.38] | 753/1,728 (43.58%) |
+
+On Hard, growth by learner was +1.74, +8.68, +4.86 and .00.
+Summit scored 43.58%, 39.76% and 47.40% in chronological order.
+The last two differ by +7.64 points [1.91, 13.37] at fixed weights,
+with crossed-family interval [−.87, 17.01]. The Hard signal is
+less robust than the non-Hard gains. This justifies continued
+scaling as the comparator. Neither the 70% target nor general
+multi-turn planning has been demonstrated. No confirmation deals
+were opened.
+
+Run `summit_repeat.py` in E1420's CPU environment with all three
+completed archives. Outcome tensor SHA256
+`8f7cab8da4f01fc241e38172b6ae0898ad0097be281ffb3d131eff45caabef84`.
+Sorted JSON SHA256 before newline
+`1ad7653836e8aa977c0eedc04558554bcbe22e79e1ff31561f0338a05fa4d41c`.
+
+### E1434. How expensive is the second line in full training?
+
+Read the first 240 alternating updates on each E1367 device using
+`fork_overhead.py 0 240` in the E1368 operator environment.
+Verify the published archive and assignment, then check each
+marker with the worker receipt validator. This prefix contains
+120 updates per learner, 103,680 accepted games per GPU. The
+two devices have different learners. Wave one reverses assignment.
+Do not infer a training effect from the first wave alone.
+
+| Supplementary work | Paired A | Played-only B |
+| --- | ---: | ---: |
+| Voluntary decisions in ordinary play | 45,318,076 | 44,493,078 |
+| Eligible openings | 100,746 | 101,061 |
+| Extra lines | 100,746 | 0 |
+| Time preparing histories | 136.75 s | 4.01 s |
+| Native alternative generation | 834.30 s | — |
+| Independent check of native alternatives | 3,247.84 s | — |
+| All supplementary operations | 4,250.06 s | 19.45 s |
+
+A had 5,783,499 additional native policy rows, 4,084 early
+terminal outcomes, no extra-line retirements or disputes and
+one replacement inherited from an ordinary repair. The strict
+reference path used 42 rows, .41 s acting and .44 s checking.
+The native check accounts for **76.4% of supplementary time**.
+These clocks sit inside staging. Adding them again to total
+learner time would double count them. A's restarts still preclude
+a clean full-run rate comparison. If strength justifies another
+paired run, prioritize E1401 and E1408's persistent verifier with
+overlap. Keep both live waves and independent checking unchanged.
+
+Archive hashes at measurement
+
+- A, 250 updates `05de3e671be71420444876d8d6df1a2147d8a1464a78633d98ac844a53d570ec`
+- B, 467 updates `5c680bf7a60f429b8899913618658c1e43853d12308bb38509d47248a10a069c`
+
+B subsequently finished all 480 updates, 207,360 accepted
+games and 89,477,276 voluntary decisions in 8,786.70 seconds.
+That is **84,958 games/hour** and 10,183 voluntary decisions/s
+for this training arm. Its clock includes A's interruptions.
+B's terminal receipt is
+`bbc2c441e0425df54ff1890516ffe53ef8e8faa69891f52bc027907c724077d5`.
+The latest reviewed A snapshot had 250 updates and 108,000
+accepted games. The two midpoint evaluation processes began
+after both publications passed the common opening checks.
+Both rolling snapshots included one ordinary replacement per
+device. Extend the E1413 candidate replay from the previous
+526 receipts. Only new updates require simulation.
+
+The next device assignment is queued behind the complete
+first wave. B waits for A in this comparison. This is a
+whole-wave dependency in `fork_follow.py`. The shared scheduler
+can already advance independent per-device queues on durable
+freeze. For a future asymmetric comparison seal both orders
+in a single plan with distinct job names and checkpoint keys,
+one lease holder and separate receipts. Keep the active waves
+unchanged so a new concurrent workload cannot alter the timing
+comparison mid-run.
