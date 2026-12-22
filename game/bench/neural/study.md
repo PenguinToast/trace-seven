@@ -53206,3 +53206,78 @@ exclude the final newline.
 
 - Combined report `1724b2d5c50d8eeda76494d145bd49b6b792c3d9ad29c54c54fe10fc34301f18`
 - Depth report `4e50335ec1649e19ba95a49876b57057f81d8627668ed778db43f50e186cca71`
+
+### E1327. Can we subtract the effect of later random choices from an opening?
+
+E612 used both seats' linear estimates on older terminal gradients.
+Here the question is whether a nonlinear action model can improve
+credit at the next two Runner turns, and whether a learner trained
+on those labels selects better actions. Keep the terminal comparison
+for reference. Use E1232's four frozen Scratch starts. Reconstruct and
+check all four original file hashes, 101,816 voluntary main decisions,
+1,063,944 legal actions and the E1240 raw one- and two-turn choices.
+
+**Construction.** Fit one E1236 model per horizon. For an opening
+on round t, the two-round label is the change in signed Runner
+value to the first main decision at or after t+2, padded by the
+outcome if play ends. Consider only strictly later main choices
+before that window. At a choice still in t, use the predicted
+two-round change. At one in t+1, use the one-round change. Center
+each prediction on the reconstructed action probabilities. Subtract
+the sum of these centered values from the opening label. Use the
+same construction for the one-round and terminal targets.
+
+Compute the centered quantity using the actual archived 24-bit
+uniform and its CPU probability bins. Center again in double
+precision and restore each model's training scale. If the partition
+uses only pre-action information this quantity has expectation
+zero conditional on the history up to the later choice. This is
+exact centering for the reconstructed bins. CPU batching and
+roundoff can affect the reconstructed logits. Keep all 136 held
+openings where the logged GPU action differs from the CPU bin.
+
+Never use the current draw in its own correction. Train the
+correction model on registration indices 1 modulo 3 for indices 2
+and vice versa. For held indices 0 use both training groups. Keep
+all turns and four learners for each registration together. The
+downstream E1236 heads fit the 68,420 logged training choices in
+each arm with matched initialization, order and optimizer. They get
+no future inputs. No update reaches the playing policy.
+
+**Earlier labels.** Pool the 8,983 held first main choices. For
+raw signed label Y and the quantity C removed, report the reduction
+in mean square as a percentage of the raw second moment. The absolute
+reduction is twice the mean of YC minus the mean of C². Bootstrap
+144 whole registrations 10,000 times, recomputing the ratio.
+
+| Horizon | Nonzero corrections | Mean YC | Mean C² | Relative reduction [95%] |
+|---|---:|---:|---:|---:|
+| One round | 8,540 | .0000150 | .0000237 | +.016% [−.050, +.081] |
+| Two rounds | 8,823 | .0000135 | .0001030 | −.093% [−.198, +.001] |
+| Terminal | 8,823 | −.0023721 | .0218980 | −5.028% [−9.387, −1.796] |
+
+**Which move wins?** Give the two fitted heads the A and B moves
+at all 557 E1326 held forks. Retain the favorite on a tie and keep
+all 576 scheduled cases across four learners. For each selector
+average wins over the same five suffix draws. Wins in points
+relative to always playing A, then the paired adjusted minus
+raw contrast, with a 95% interval conditional on the fits.
+
+| Label | Raw | Adjusted | Changed choices | Difference [95%] |
+|---|---:|---:|---:|---:|
+| One round | −.45 | −.52 | 131 | −.07 [−.76, +.66] |
+| Two rounds | −.10 | −.35 | 63 | −.24 [−.83, +.31] |
+| Terminal | −.87 | −1.22 | 134 | −.35 [−1.22, +.56] |
+
+The summed terms give very little help over one round and add
+substantial noise over an entire game. Do not move this estimator
+into PPO. The result applies to the particular learned control,
+given these four older policies. It leaves the value of better
+action representations open.
+
+From operator game/ with CPU Torch and CUDA hidden run
+`plan_features.py SLOT` for each missing file at slots 0–3, then
+`draw_adjustment.py`. Reuse verified files across studies. The
+paired tapes are pinned in the script. The sorted report before
+the newline hashes to
+`e971b06b0d083180c15efa17da5b814abc2dfe9674cc13a3d49f7d06a98e7d9d`.
