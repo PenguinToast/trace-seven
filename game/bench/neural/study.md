@@ -57717,3 +57717,371 @@ print(t._bind(t.check_game, INTENT=intent)(exe, case, accepted, (moves, edited))
 - Original prefix `0ceaac0889a7051c86972da8f1fc063c19295fb7abade2405152d71399e11456`
 - Accepted trace `afce28be1115f95e3763b6eeb4102d8bbeb936fef8e97c43b09ca75e5f937092`
 - Restored intent `864da1786ba059ae1c25d88db7299372beca9c7d7c89a41b094fd7409b780f4b`
+
+### E1415. Learn from a second line with all 2,653 prints available
+
+Apply the paired two-round update to the separate expanded Scratch
+learner. Use the E1318 rules at `3dff21768`. The code and data
+paths in the staged archive still match main at `360363d01`.
+The fast E1367 comparison remains on its fixed 613-print roster.
+No change to a running worker, player game, reward or teacher.
+
+In operator game/ use the E1310 CPU environment with CUDA hidden,
+one OpenMP, OpenBLAS and MKL thread, two Torch threads, Bun 1.4.4,
+Python 3.13.9, NumPy 2.3.5 and PyTorch 2.9.1+cu130.
+
+1. `catalog_parent.py --check` checks the E1243 and E1310 checkpoint
+   chain, restores the original optimizer and resolves the 45
+   E1310 matchups on the new rules. Rotate the matchups by one
+   and give them all new seeds. Retain both open registrations
+   in each player's observation. No old action indices are used.
+2. `catalog_plan.py .neural/catalog-plan-e1415` plays both seats
+   with the restored learner. Collect the actual legal log
+   probabilities before writing a chosen action or a label.
+   Save the two separate recurrent memories at the opening.
+   Wait for complete independent replay before forking.
+3. For one eligible Runner main decision per game, try the
+   other stratum of the live menu, favorite versus remaining
+   probability mass. Use E1348's draws and E1338's conditional
+   coupling of later choices. Match the observation prefix and
+   resume the live memories exactly even if earlier games in the
+   auxiliary batch diverged. Play to terminal for independent
+   replay. Score at the first voluntary Runner main menu two
+   rounds later or use the terminal outcome if none. No later
+   observation, outcome or alternative action reaches the actor.
+4. Use the full rules and reference encoder to check the second
+   tape before PPO. Only the ordinary histories enter recurrent
+   training. The auxiliary line supplies one signed scalar per
+   eligible game. Validate both old probabilities after visit
+   mixing and count every target once on each pass. Keep the
+   E1310 visit rule unchanged. It never activated in this run.
+5. Add `--verify CHILD_SHA` to the same command to restore both
+   model and optimizer into a fresh template and independently
+   check both terminal archives again without training.
+
+The 25 physical decks used 23 identities and 366 prints across
+12 Unlimited, 12 Eternal, 20 Reboot and one historical Standard
+pairing. Checks excluded all 48 reserved physical lists. This
+is one update on a subset of matchups with the full vocabulary.
+Neither full effect coverage nor strength follows from it.
+
+| Rollout | Games | Engine steps | Policy rows | Terminal fallback among 43 |
+| --- | ---: | ---: | ---: | ---: |
+| Played | 45 | 39,933 | 18,982 | 4 |
+| Auxiliary | 45 | 37,946 | 18,489 | 3 |
+
+Two games had no eligible fork and reproduced exactly. The
+remaining 43 changed the prescribed opening. The maximum
+pre-update log-probability error was 0.00000716. Both passes
+covered all 43 targets and the original 16,493 voluntary
+choices. AdamW advanced from step 1,007,724 to 1,008,032.
+All 362 registered additional print embeddings changed.
+Momentum and weight decay can also move an embedding.
+The rollout and both initial audits took 189.23 s. Training
+including preflight took 150.42 s under concurrent CPU load.
+
+In a separate read of the archived trajectories, compare each
+pair of action lists from the start. The first changed index
+matched the recorded opening on all 43. Deals 33 and 39 never
+forked. Counting both seats from that opening up to but
+excluding the forecast menu, the 39 live lines reaching a
+forecast took 19–119 policy rows (median 52). The 40 auxiliary
+ones took 19–114 (median 40.5). Twelve pairs ended with different
+winners. Later draws can differ, so this count does not isolate
+the causal effect of the first click. A separate process restored
+the new checkpoint and independently replayed all 90 tapes.
+
+- Training schedule `0ac5f6e67b9570b22209eaf80a531550ea7bd0d79827272142e7fd7cbd346912`
+- Both tapes and cuts `c733bbe379e934d4386e78b42837f5d8eaf384360c521cf015dbe9415ada3ee6`
+- Staged targets `542fed1ee07177a9848f3e2ddaa0de92cb99eb7e83276fa0408d30a47fa74255`
+- Expanded checkpoint `3cac27aeddce9388c6016b97285b3dbcb9adf0ec1da72c16b2bd0f0f65315bcc`
+
+### E1416. Does the order of two Runner actions carry a useful update?
+
+E1233 gave a pair the same score in reverse. Test an interaction
+that changes sign under reversal. Use the E1232 and E1330
+tables of 101,816 voluntary main decisions with 1,063,944 legal
+actions of six kinds. Center kind indicators within each legal
+menu using the probabilities of the 24-bit CPU bins. Let h
+describe the recorded opening move. Let x describe a candidate
+at a later menu. Never put the current move in its own history.
+
+Fit a direct update on kind and centered log probability using
+the full menu Gram matrix and .8 advantages. Form the outer
+product of h with the residual gradient for x. Use half the
+difference between the matrix and its transpose as the ordered component. Compare
+with the symmetric part and with the ordered fit after shuffling
+opening vectors within learner and phase. Remove the projection
+of each interaction on the direct features using fitting rows
+only. Set the policy-weighted RMS change in logits to .1 on
+those rows. Allocate a quarter of the squared change to the
+interaction and the rest to direct, or all to direct in the
+control. Use the real earlier opening at scoring time for
+every fit, including the shuffled control.
+
+Train on the 286 registration indices not divisible by three.
+Hold out the remaining 144 across all four learners. Report
+the local derivative per eligible decision in millionths,
+the mean centered score times advantage multiplied by one
+million. Use 10,000 paired draws by registration, seed 1416.
+The intervals condition on the fitted directions.
+
+| Earlier → later main choice | Fit / held | Ordered minus direct [95%] | Minus symmetric | Minus shuffled |
+| --- | ---: | ---: | ---: | ---: |
+| Opening → later that turn | 50,366 / 24,413 | −30.34 [−61.13, +1.73] | −9.78 [−47.24, +26.68] | +18.84 [−23.42, +61.11] |
+| Opening → following round’s opening | 16,910 / 8,407 | −58.84 [−108.85, −12.94] | −20.08 [−88.61, +45.79] | −8.28 [−23.31, +6.53] |
+
+The primary within-turn change was negative for three learners.
+All four next-opening changes were negative. The CPU bins differed
+from the logged moves 1,330 times. Using logged moves for scoring
+gave −28.41 and −53.28 against direct. Terminal residuals gave
++146.69 [−310.88, +620.02] and −22.97 [−744.12, +665.69].
+Skip live training of this variant. This is a local learning
+signal on historical games. It does not measure playing strength.
+
+Run `ordered_follow.py` from operator game/ with CUDA hidden,
+Python 3.13.9, NumPy 2.3.5 and one thread per BLAS library.
+An independent 15-column design reproduced both ordered contrasts.
+Tests recover an ordered cycle, isolate check labels, verify
+centering and forbid crossing a game or skipped round.
+Sorted JSON SHA256 before newline
+`385ecf73ff10d8ac5aa4cd1b52a09bd88e0f377b9d866a109dfac8f2fa275acf`.
+
+### E1417. Can the policy’s action features distinguish useful sequences?
+
+Extend E1416 after seeing its result. The six action kinds
+alone discard context such as which cards a click concerns.
+Use the 192 frozen action features before the final linear
+readout, centered on each menu. Regress out the original
+direct features on the fitting registrations. Retain twelve
+principal components of the weighted residual covariance.
+Scale each to variance 1/12. These dimensions explained 68.54%
+of the remaining feature variance before rescaling. Include
+them in both the direct baseline and the interaction. Neither
+basis fitting nor centering uses held outcomes. Test invariance
+to menu constants, kind effects and changed held features.
+
+| Contrast against new direct fit | Ordered [paired 95%] | With logged moves | Terminal residual |
+| --- | ---: | ---: | ---: |
+| Later main this turn | −40.79 [−81.89, −2.18] | −27.27 [−68.67, +13.14] | +285.17 [−141.12, +743.42] |
+| Opening next round | −40.18 [−98.17, +15.05] | −35.59 [−95.52, +22.26] | −627.41 [−1,493.13, +195.63] |
+
+The first contrast ranged from −135.98 to +39.54 across the
+four learners. Neither ordered update clearly exceeded its
+symmetric or shuffled counterpart. With a fixed motion budget,
+an uninformative interaction can hurt simply by displacing part
+of the direct update. These tests offer little support for this
+particular sequence preference. They cannot rule out planning
+with explicit consequences or stronger state representations.
+
+Run `ordered_follow.py --context` in the same environment.
+Omitting the flag still reproduces E1416 exactly. Sorted JSON
+SHA256 before newline
+`58493196281f683116e8e59e0c20ba0105aafebaad4a31c1b168fbb65446ea6d`.
+
+### E1418. Restore the expanded learner and play in both seats
+
+After the independent E1415 restore, use `catalog_duel.py` in
+the same environment. Revalidate E1244's 48 physically distinct
+development lists on the new rules and exclude all expanded
+training registrations. Use new seeds, the E1310 parent,
+temperature .6 and one recurrent policy per seat. Play a
+parent mirror and replace just one seat in each of the other
+two games. All three groups use separate instances, acting
+information only, and the same draw streams by deal and seat.
+The candidate plays unaided. All 72 games passed the reference
+replay across 60,179 engine steps.
+
+| Eight matchups per group | Corp wins, parent → new | Runner wins, parent → new |
+| --- | ---: | ---: |
+| Standard | 3 → 4 | 5 → 4 |
+| Historical | 5 → 4 | 3 → 3 |
+| Reboot | 7 → 7 | 1 → 4 |
+| Overall | 15 → 15 | 9 → 11 |
+
+Corp gained and lost two wins. Runner gained six and lost four.
+Reboot accounts for all the net Runner improvement and more.
+The first launcher check rejected a missing checkpoint pin
+before play. Bind the E1415 SHA256 explicitly. A second read
+with simulation disabled reproduced the fixed parent mirror and
+both completed candidate panels.
+This is a test of restore and execution. The small field and
+one update provide no basis for a strength or Hard claim.
+
+- Field `cb27d4290c7fbd90c0b6a8efc611b107dfe7354e277b00e7fbd0b1df5d5a7910`
+- Control `b31e3756350fde67dea84144094c5608aff65a9d2a1997e531a43f05410655ec`
+- Outcomes `319e1f0efd9dca0fa8c2123a3a9cf82e2019cafb3a110db6503d8f2a7a479941`
+
+### E1419. Runner growth was distributed across the turn
+
+All eight E1393 shards finished on the fresh development
+shuffles. E1394 verified all 192 batch digests and 4,143,113
+controller assignments in 13,824 games. Each cell has 144
+registered pairs, four teacher-free learners over two shuffles
+and one of eight control schedules. The earlier and later
+checkpoints differ by 1,036,800 accepted games per learner.
+The later checkpoint here is Summit. Neither planning wave
+contributes to these results.
+
+Use `turn_parts_score.py` after all shards finish. The bits
+in order enable the later policy for the opening main decision
+of each Runner turn, subsequent main choices, and all other
+voluntary menus. Both networks observe the same seat-visible
+history of their game. The study never forwards the other
+controller's hidden state. Each number below counts Runner
+wins out of 576 games, with no exclusions.
+
+| Rival | 000 | 001 | 010 | 011 | 100 | 101 | 110 | 111 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Medium | 331 | 323 | 304 | 337 | 342 | 342 | 330 | 356 |
+| Guarded | 358 | 386 | 387 | 411 | 375 | 402 | 417 | 425 |
+| Hard | 209 | 214 | 230 | 230 | 216 | 212 | 244 | 229 |
+
+Independently reconstruct each contribution. For a given
+decision class take the difference when adding it first
+and when adding it last, each with weight 1/3. Add the two
+differences when adding it second, each with weight 1/6.
+These agree with the permutation averages. Use 10,000
+registration draws, keeping learners and rivals together.
+The intervals below are paired 95% intervals in points.
+
+| Rival | Total growth | Opening | Later main | Other | Later minus opening |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Medium | +4.34 [−1.04, +9.72] | +3.04 | −.69 | +2.00 | −3.73 [−7.73, +.26] |
+| Guarded | +11.63 [+6.60, +16.84] | +3.13 | +4.95 | +3.56 | +1.82 [−1.04, +4.77] |
+| Medium and Guarded | +7.99 [+4.34, +11.63] | +3.08 [+1.24, +4.95] | +2.13 [+.14, +4.15] | +2.78 [+.80, +4.83] | −.95 [−3.39, +1.52] |
+| Hard | +3.47 [−1.22, +8.16] | +.69 [−1.74, +3.15] | +3.47 [+.87, +6.11] | −.69 [−3.73, +2.29] | +2.78 [−.69, +6.34] |
+
+The primary contrast was −.61 on grid A and −1.30 on B.
+Its paired interval includes zero. The crossed-family interval
+was [−5.25, +3.26]. No basis to concentrate training solely on
+either phase. The opening by later-main interaction was +1.13
+[−2.08, +4.34]. Medium and Guarded growth from 689 to 781 wins
+out of 1,152 held up across families [+1.48, +14.93].
+Per learner the gains were +7.64, +8.68, +12.85 and +2.78.
+
+Against Hard the later-main contributions were +3.24, +1.39,
++4.28 and +4.98. Their pooled interval over deck families
+was [−1.19, +8.10]. Hard's total growth estimate varied from
+−2.78 to +6.25 by learner. Keep this separate from the main
+field and from E1399. The data measure where scaling helped.
+They do not identify the best way to fix remaining mistakes.
+
+#### Earlier policy rescue checks
+
+Count every win gained and every win lost when only one class
+reverts from 111. Use the three E1398 simultaneous comparisons
+on Medium and Guarded. Entries show rescue and loss counts
+followed by net percentage points and adjusted intervals.
+
+| Replaced | Medium and Guarded, 1,152 | Hard, 576 |
+| --- | ---: | ---: |
+| Opening | 141 / 174, −2.86 [−6.51, +.78] | 84 / 83, +.17 [−5.38, +5.56] |
+| Later main | 163 / 200, −3.21 [−6.68, +.26] | 87 / 104, −2.95 [−8.85, +2.95] |
+| Other | 134 / 168, −2.95 [−6.60, +.69] | 94 / 79, +2.60 [−3.13, +8.16] |
+
+Replacing one class could rescue 261 distinct losses and
+give up 361 wins across Medium and Guarded. Against Hard the
+analogous union was 176 and 157. Choosing a substitution
+after seeing a result is unavailable at play time. No fixed
+reversion passed the screen.
+
+Across all schedules sum each phase's different proposal
+count and divide by its total opportunities. The older and
+newer choices disagreed on 100,438/189,932 openings (52.9%),
+261,090/537,942 later choices (48.5%) and 152,515/2,922,082
+other voluntary menus (5.2%). These are coupled sampled moves.
+They do not establish that the 493,157 forced observations
+or the many shared moves can be discarded.
+
+- Sorted JSON SHA256 before newline `0e2184f57d637cb2b58cbdfffc76653dc7f74af7ef173b14c7af46283acf0bd1`
+
+### E1420. Would moving further in the learned direction help?
+
+E1419 showed substantial changes to main decisions across
+the turn. Against multiple independent opponents the gains
+were spread across phases. Test one prediction of continued
+scaling. Do moves the network learned to favor deserve still
+more probability when the latest policy plays them? This
+diagnostic cannot predict what another course will learn.
+It can test whether favoring those moves helps beyond the
+later policy, and whether it matters to keep doing so after
+the opening. No updates to the GPU learners.
+
+Use the E1393 frozen pair from each of four lineages. Give
+each policy the two registered lists and its own recurrent
+state through the same observed history. At temperature .6,
+let p be the later policy and q the earlier one. For each
+legal move compute d = tanh((log p − log q)/2). Center d
+by its expectation under p, multiply by .45 and call it u.
+The upper and lower alternatives are p times (1 + u) and
+p times (1 − u), respectively. The multiplier is between
+.1 and 1.9. Padding stays impossible. The two distributions
+average to p before floating point sampling. Both use the
+same uniform as the ordinary policy. This controls direction
+and size at a common menu. Subsequent histories can differ.
+
+| Arm | First voluntary main choice | Later voluntary main choices |
+| --- | --- | --- |
+| base | p | p |
+| further | upper | upper |
+| back | lower | lower |
+| first | upper | p |
+| later | p | upper |
+
+All other choices use p. Keep the CPU interpreter, TS game
+referee, common prefix checks and assignment verification of
+E1393. These development experiments never see the confirmation
+suite. Use the two fresh shuffles trend-dev-e1420-a and -b.
+Each of the 144 registrations has four learners, three rivals
+and five arms, giving 8,640 games. A pilot caught a name shared
+with E1226’s assignment check. Rename the arm to first. In
+the separate corrected pilot identical weights had exactly
+one trajectory per opponent over all five arms, covering
+5,000 rows. Different weights gave four, three and five
+distinct trajectories in 4,706 observations.
+
+**Primary test.** Further minus base on Medium and Guarded
+pooled. Require the lower paired 95% bound above zero and
+both shuffles positive before considering a fresh replication.
+Report crossed family intervals, individual opponents including
+Hard, the reverse perturbation and each single-phase change.
+The joint change minus both single changes measures interaction.
+None of the extra contrasts substitutes for the primary one.
+Even a gain here would need a comparison with temperature
+changes before deciding whether to train on it.
+
+From operator game/ in the E1393 environment run
+`turn_trend.py ORIGIN SHARD`, both shards in sequence for
+each origin. Use `turn_trend_score.py --driver-sha SHA`
+with `--progress` for coverage only while work is running.
+The first 180 games passed the independent route and phase
+counts on 43,524 observations. No interim scores were taken.
+Driver SHA256 (LF)
+`894f09a56dbee37caae53a23f2fc9a24293c41167de9307803bd5d40f2384214`.
+
+### E1421. Verify the repaired actor under the first planning policies
+
+E1413's first snapshot finished. Check the hash of each
+receipt in `.neural/replay-e1413/wave0`, the marker order
+in each device's two alternating streams, actor identity,
+verifier and totals against the published report. Each device
+covered 613 registered prints. These are ordinary trajectories
+inside planning treatments. Independent checking of the extra
+lines remains a separate requirement.
+
+| Device | Updates | Games | Policy rows | Forced passes | Steps | Recoveries |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 111 | 47,952 | 23,541,005 | 17,291,435 | 40,832,440 | 0 |
+| B | 284 | 122,688 | 58,893,915 | 48,161,139 | 107,055,054 | 1 |
+| Total | 395 | 170,640 | 82,434,920 | 65,452,574 | 147,887,494 | 1 |
+
+The snapshot contains both B's accepted E1400 recovery and
+all original ordinary games up to the stated counts. E1414's
+recovery on A comes later. Keep the report partial and run
+`fork_actor_check.py 0` on subsequent publications. Retain
+all valid receipts and replay only new updates.
+
+- A snapshot `8d74c5222d8f4f93da5377c7645c5b09a3f2909f251d53d1ad1343d2f06abab6`
+- B snapshot `51bb8d9b84a44d773224cec3948457dc1e7089802c3ba0ea3e9bfb8dac601dd7`
+- Receipt set in E1413 order `864016df7c3158912788507f88655f22f5adb21de08422f904e505e59c78323e`

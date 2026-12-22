@@ -1023,6 +1023,18 @@ only against Hard is insufficient.
 - E1414 traced the paired wave’s first audit dispute to the E1378
   pass-order issue. The existing Linux repair passed both the
   actual replacement and a separate replay with the original intent.
+- E1415 trained the expanded 2,653-print Scratch policy on 45
+  fresh games with 43 alternate two-round targets. Restore and
+  replay with `catalog_plan.py`. Keep the cloud comparisons separate.
+- E1416–17 found no reliable gain from a learned preference for
+  action order, including twelve features from the action readout.
+- E1418 restored and exercised the expanded policy on both seats
+  in 72 Standard, historical and Reboot development games.
+- E1419 found +7.99 points of Runner growth on Medium and Guarded.
+  Multiple parts of the turn contributed. E1420 tests whether
+  stronger preferences along that learned direction help.
+- E1421 matched 170,640 additional ordinary games under planning
+  to the repaired Linux actor. Both development waves remain open.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
