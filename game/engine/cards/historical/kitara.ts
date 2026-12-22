@@ -417,7 +417,7 @@ const warden = namedSub(['granted', 'warden'], {
   ...labeled(msg('The Runner loses [click].')),
   effect: loseClick,
   native: false,
-  origin: 'warden',
+  origin: 'globalPrefix',
 })
 export const kitara: Record<string, Definition> = {
   zamba: {

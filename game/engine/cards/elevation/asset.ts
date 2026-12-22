@@ -23,6 +23,7 @@ import {
   paidTrap,
   power,
   runnerTrash,
+  tagAndNetDamage,
 } from '../shared/assets.ts'
 
 const playableTransaction = (g: Game, t: Piece) => t.card.subtypes.includes('transaction') && g.canPlay(t)
@@ -41,6 +42,8 @@ function* increaseDamage({ g, p }: CardContext, n: number): Flow {
 }
 
 const byte = { kind: 'ambush', tags: 1, net: true, base: 3, cost: 4 } as const
+const byteEffects = tagAndNetDamage(byte.tags, byte.base)
+const byteRule = cardRule('byte', byteEffects.afterTag, { owns: child => child.tag })
 
 const cashOut = publicQuestion({ card: 'idiosyncresis', choose: 'trash-to-gain-and-drain-credits' }, {
   amount: (_g, p) => adv(p),
@@ -85,9 +88,7 @@ export const assetCards: Record<string, Definition> = {
     revealFromRD: true,
     when: { access: (_g, p) => p.zone !== 'discard' },
     access: paidTrap('byte', byte.cost),
-    ambush: function* (g, p) {
-      return yield* byteRule.resolve({ g, p }, g.tag(byte.tags))
-    },
+    ambush: (g, p) => byteRule.resolve({ g, p }, byteEffects.tag(g)),
   },
   phat_gioan_baotixita: {
     ai: { firstAgendaDamage },
@@ -185,10 +186,6 @@ const humanoidInstall = ask({ card: 'humanoid_resources', choose: 'install' },
 const ottoCampaignRule = cardRule('otto_campaign', function* ({ g, p }: { g: Game; p: Piece }): Flow {
   g.changeClicks('corp', 2, p)
 }, { owns: child => child.trash })
-
-const byteRule = cardRule('byte', function* ({ g, p }: { g: Game; p: Piece }): Flow {
-  yield* g.damage(byte.base, 'net', p)
-}, { owns: child => child.tag })
 
 const anthillExcavationContractRule = cardRule('anthill_excavation_contract', function* ({ g }: { g: Game }): Flow {
   yield* g.draw('corp', 1)

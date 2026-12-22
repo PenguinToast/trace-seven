@@ -32,6 +32,7 @@ game/league.ts
 !game/tests/audit/answerCategories.mjs
 !game/tests/audit/answerCategories.d.mts
 !game/tests/audit/repeatedChoices.mjs
+!game/tests/audit/sharedState.mjs
 !game/tests/server/printIds.json
 !game/tests/recovery/continuation.mjs
 !game/tests/recovery/installation.mjs

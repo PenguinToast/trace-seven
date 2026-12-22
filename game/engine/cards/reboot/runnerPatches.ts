@@ -81,7 +81,7 @@ export const runnerPatches: Record<string, Definition> = {
   reboot_blackmail: {
     ai: { maxIceRezzes: 1 },
     playRestriction: runner.blackmail.playRestriction,
-    play: runOn('reboot_blackmail', undefined, { flags: { emp: 1 } }),
+    play: runOn('reboot_blackmail', undefined, { iceRezzesRemaining: 1 }),
   },
   reboot_savoir_faire: savoirFaire(1),
   reboot_express_delivery: { ai: { selectFromStack: { look: 6, take: 2 } }, play: function* (g, p) {

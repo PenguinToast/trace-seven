@@ -81,7 +81,8 @@ test('NRDB 150 · EMP allows one further rez. Failed Howler rez leaves both ice 
   const n = g.runner.credits
   use(g, second)
   assert.equal(g.runner.credits, n + 1)
-  assert.equal(r.flags.emp, 0)
+  exercise(g.rez(b, Infinity))
+  assert.ok(!b.rezzed)
   exercise(g.emit('runEnd'), pass)
   assert.equal(t.zone, 'installed')
 })

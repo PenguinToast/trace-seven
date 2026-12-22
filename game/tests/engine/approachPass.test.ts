@@ -163,6 +163,32 @@ test('Rez & pass covers only the Corp follow-up and a fresh install reopens Yagi
   assert.ok(ordinary.project('corp').actions.some(a => a.id === 'project_yagi_uda'))
 })
 
+test('Rez & pass spends the last ice rez in its preview, so Rime cannot reopen the Corp window', () => {
+  const g = opening('malandragem')
+  const rime = install(g, 'rime', 'rd'), outer = install(g, 'palisade', 'rd')
+  scored(g, 'project_yagi_uda', 1)
+  add(g, 'diviner')
+  const emp = install(g, 'emp_device')
+  step(g, 'credit')
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  step(g, 'ability', emp)
+  step(g, 'continue')
+  const menu = g.project('corp').actions
+  assert.ok(menu.some(a => a.kind === 'rez' && a.card === rime.uid))
+  const rez = menu.find(a => a.kind === 'rez' && a.card === outer.uid)!
+  assert.ok(rez.passOnApproach)
+  for (const game of [g, reopen(g)]) {
+    game.apply('corp', rez.key, { passOnApproach: true })
+    assert.equal(game.actingSeat, 'runner')
+    assert.equal(game.project('runner').window, 'approach-ice')
+    step(game, 'ability')
+    step(game, 'select')
+    const fresh = game.project('corp').actions
+    assert.ok(fresh.some(a => a.id === 'project_yagi_uda'))
+    assert.ok(!fresh.some(a => a.kind === 'rez' && a.card === rime.uid))
+  }
+})
+
 test('Manual stops, approach triggers and complicated rezzes cannot be passed by a shortcut', () => {
   const empty = movement('')
   const trigger = movement()

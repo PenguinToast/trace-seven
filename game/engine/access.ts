@@ -3,7 +3,7 @@ import { ask, abilityFlow, reply, domainQuestion, mechanic, positionAt } from '.
 import { cards } from '../catalog.ts'
 import { catalogKey, opaque, cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
-import { promptFields, hintFields, choiceValue, sourcePiece, registry, type Decision, type Flow, type Site, type Piece, type Option } from './api.ts'
+import { promptFields, hintFields, choiceValue, sourcePiece, registry, type Decision, type Flow, type Game, type ModifierObserver, type Site, type Piece, type Option } from './api.ts'
 import { ruleOrigin, type ActionOrigin } from './logOrigin.ts'
 import type { Access, Match } from './match.ts'
 import type { ArchivesOffer, UnavailableAction, View } from '../types.ts'
@@ -72,7 +72,7 @@ export function archivesOffer(g: Match, p: Piece, observers = archivesObservers(
   const known = (c: Piece) => c.owner === 'runner' && c.faceup && !programLocked(g, c, true) &&
     !!def(c).declineRest?.quick?.question
   const replaceSafe = before.every(known)
-  const bypass = g.runner.identity.marks['burn:' + p.id] ||
+  const bypass = g.runner.identity.marks['removeOnAccess:' + p.id] ||
     (p.card.type === 'agenda' && g.run?.freeStealTitles?.has(p.id))
   let accessSafe = replaceSafe && !bypass && !accessAbility(g, p) && after.every(known) && !g.observes('accessEnd', p)
   for (const c of observers) {
@@ -160,6 +160,13 @@ type Breach = Breaching & {
 
 type BreachProgress = (Breaching & { event: 'breach' | 'accessCount' }) | Breach
 
+// Count accesses before limiting them to the number of cards available.
+// A replacement uses this same quota without recording modifier receipts.
+export function accessQuota(g: Game, server: string, contribute?: ModifierObserver) {
+  const r = g.run!, key = 'access:' + server
+  return 1 + (g.flags[key] ?? 0) + r.extra + (r.flags[key] ?? 0) + g.mod('access', undefined, 'runner', contribute)
+}
+
 const breachTiming = mechanic('breach', function* (data: BreachProgress): Flow {
   if ('visited' in data) return yield* nextAccess(data)
   const { g, site, event, origin } = data
@@ -168,8 +175,7 @@ const breachTiming = mechanic('breach', function* (data: BreachProgress): Flow {
   const r = g.run!
   // Explicit grants already have receipts. Passive allowances only apply
   // when the central access count is determined, never in previews.
-  const blackHat = site.id === 'rd' || site.id === 'hq' ? g.flags.blackHat || 0 : 0
-  const n = 1 + blackHat + r.extra + (r.flags['access:' + server] ?? 0) + g.mod('access', undefined, 'runner', (source, amount, label) => {
+  const n = accessQuota(g, server, (source, amount, label) => {
     if (!r.ended && amount > 0 && (server === 'hq' || server === 'rd'))
       g.transcript.from(L.run(L.extraAccess(amount), ...(label ? [label] : g.resources.attribution(source))),
         label ? ruleOrigin('access') : g.resources.originOf(source))

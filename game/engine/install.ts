@@ -81,11 +81,11 @@ export function* install(
 ): Flow {
   if (!g.canInstall(p, discount)) return
   if (p.owner === 'runner') {
-    const patch = Number.isFinite(discount) && trashDiscount(g, p)
-    if (patch) return yield* def(patch).discountByTrash!(g, patch, p, discount)
+    const interrupt = Number.isFinite(discount) && trashDiscount(g, p)
+    if (interrupt) return yield* interrupt.rule.offer(g, interrupt.source, p, discount)
     const offer = Number.isFinite(discount) && def(p).installDiscount?.(g, p, discount)
     if (offer) return yield* offer
-    delete p.marks.declinePatch
+    delete p.marks.declinedTrashDiscount
     return yield* installRunner(g, p, discount)
   }
   const data: CorpInstall = { g, p, discount, position, split: mode === 'split', faceup: installsFaceup(p) || !!p.marks.installFaceup }

@@ -3,6 +3,7 @@ import type { Match } from './match.ts'
 import { windowAbilities } from './actions.ts'
 import { offerKey } from './choices.ts'
 import { priorityStop } from './priority.ts'
+import { noteIceRez } from './rez.ts'
 import { bag } from './state.ts'
 
 // Quote only a paid window the player would actually see. The preview
@@ -51,8 +52,9 @@ function afterRez(g: Match, r: Run, ice: Piece, option: Option) {
     servers: g.servers.map(s => s.id === r.server ? { ...s, ice: s.ice.map(p => p === ice ? up : p) } : s),
     rig: g.rig.map(rehost),
     corp: { ...g.corp, credits: g.corp.credits - cost },
-    flags: { ...g.flags, iceRezzed: (g.flags.iceRezzed || 0) + 1 },
+    flags: { ...g.flags },
   })
+  noteIceRez(next)
   if (!next.observes('rez', up)) return next
 }
 

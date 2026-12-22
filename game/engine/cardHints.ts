@@ -26,8 +26,10 @@ export type CardHints = {
   /** Installed link and hosted credits usable in a trace, regardless of source. */
   linkBonus?: number
   tracePool?: true
-  /** First trace suppresses link and Runner bids refund Corp credits. */
-  quarantineTrace?: true
+  /** The first trace of each turn ignores the Runner's link. */
+  ignoreFirstTraceLink?: true
+  /** Credits the Runner must bid per credit earned by this Corp card. */
+  runnerTraceCreditStep?: number
   noSecretTwo?: true
   advanceIcePool?: true
   counterOnScore?: true

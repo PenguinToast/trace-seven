@@ -5,6 +5,7 @@ import { EncounterRow } from '../encounterSubs.ts'
 import { LiveCascadeRow, Resolution } from '../cascades.ts'
 import { TurnOrder } from '../turnOrder.ts'
 import { serverLabel } from '../state.ts'
+import { upgradeInstallationMarks, upgradeRunFlags } from '../legacyFlags.ts'
 import { verifyMatchedAbility } from '../reactions.ts'
 import { installedSource } from '../resources.ts'
 import {
@@ -106,6 +107,7 @@ export class PositionLinks {
       const { uid, host, rezzed, faceup, ...fields } = card.read(value)
       expect(key && (uid === undefined ? !key.includes('@') : key.startsWith(uid + '@')), 'piece handle')
       expect(Object.hasOwn(cards, fields.id) && !cards[fields.id].replayOnly, 'card print')
+      if (typeof fields.marks !== 'string') upgradeInstallationMarks(fields.marks)
       // Old setups could store both flags. Rez already made the card public.
       this.copies.set(key, new Piece({ ...fields, uid: uid ?? key, card: cards[fields.id] },
         rezzed ? 'rezzed' : faceup ? 'faceup' : 'facedown'))
@@ -275,6 +277,9 @@ export class PositionLinks {
         checkFact(key)
         result[key] = this.read(row[key])
       }
+      // Progress can contain a suspended outer run or the initial
+      // properties of a run waiting for its additional cost.
+      if (result.flags) upgradeRunFlags(result)
       if ('requiresActive' in result && 'trigger' in result) {
         const { card, trigger, requiresActive, intrinsic, marks, trace } = result
         expect(card?.uid && typeof trigger === 'string' && typeof requiresActive === 'boolean', 'matched ability')

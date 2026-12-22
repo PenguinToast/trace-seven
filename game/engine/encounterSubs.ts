@@ -138,11 +138,11 @@ export function refreshSubs(g: Game) {
   if (r?.phase !== 'encounter-ice' || !ice?.rezzed || r.ended || r.flags.bypass || r.flags.redirected) return
   if (!(registry[ice.id].printedSubs || r.gainedSubs?.[ice.uid] || r.gainedSubs?.['before:' + ice.uid] || r.beforeSubs || r.persistent ||
     (g.subtype(ice, 'bioroid') && g.servers.some(site => site.root.some(p => p.rezzed && def(p).bioroidPrefix))) ||
-    r.subs.some(s => s.origin === 'warden'))) return
+    r.subs.some(s => s.origin === 'globalPrefix'))) return
   const next = g.subs(ice)
   if (next.length === r.subs.length && next.every((s, i) => group(s) === group(r.subs[i]))) return
   const old: Record<ReturnType<typeof group>, Run['subs']> = {
-    before: [], variable: [], printed: [], run: [], warden: [],
+    before: [], variable: [], printed: [], run: [], globalPrefix: [],
   }
   for (const s of r.subs) old[group(s)].push(s)
   r.subs = next.map((s) =>

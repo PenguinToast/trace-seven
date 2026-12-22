@@ -291,6 +291,8 @@ To compare outcomes through subsequent decisions, set `REFERENCE_GAME` to a trus
 
 ### Compatibility fixtures
 
+The [legacy flag reader](engine/legacyFlags.ts) converts card-named state on load, including pending runs and shared installation marks. A spent allowance or prevented damage can have a value of zero. The [recovery tests](tests/server/legacyFlags.test.ts) check that limits, bonuses and expiry survive reopening. The frozen Şifr comparison projects the actual hand-size penalty back onto the identity where the older reader observed it. The input bytes and expected checksums are unchanged.
+
 CI opens [frozen synthetic saves](tests/recovery/positions.br) using the candidate reader and compares subsequent play with [reviewed outcomes](tests/recovery/cases.json). The [coverage inventory](tests/recovery/coverage.json) records the strongest evidence for each decision, printed ability and persistable mechanic. The [test](tests/server/frozenPositions.test.ts) rejects unreviewed coverage changes. Isolated AI analysis cannot enter a save.
 
 Ice encountered from HQ or R&D gets a temporary public handle and face. The original card stays in its pile. Break plans target the current encounter. The board, receipts and replay use that same public handle. [Puzzle scripts](puzzles/locations.ts) address the active ice by its design and the portable slot `encounter.1`. An opponent reply records the design and occurrence without a physical copy or installed position.

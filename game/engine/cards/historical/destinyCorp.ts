@@ -209,6 +209,8 @@ const lane = cardRule(
 const tag = (g: Game) => (g.runner.tags > 0 ? undefined : msg('Remove 1 tag'))
 const here = (g: Game, p: Piece) => duringRun(g) && g.run!.server === p.server
 
+const runnerTraceCreditStep = 2
+
 export const destinyCorp: Record<string, Definition> = {
   new_angeles_sol_your_news: { on: { score: current, steal: current } },
   spark_agency_worldswide_reach: first(
@@ -302,5 +304,10 @@ export const destinyCorp: Record<string, Definition> = {
     orderText: campaignText(2),
     ai: { startPayout: 2, deferredIncome: true },
   },
-  net_quarantine: { scoreEffect: C, mod: { quarantineTrace: () => 1 } },
+  net_quarantine: {
+    scoreEffect: C,
+    mod: { ignoreTraceLink: g => Number(g.flags.traces === 1) },
+    runnerTraceIncome: bid => Math.floor(bid / runnerTraceCreditStep),
+    ai: { ignoreFirstTraceLink: true, runnerTraceCreditStep },
+  },
 }

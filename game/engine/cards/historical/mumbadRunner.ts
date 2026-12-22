@@ -445,7 +445,7 @@ const change = ask(
     g.switchIdentity(identities(g)[i].id)
     // Lingering effects belong to the Runner, even after Rebirth replaces their identity.
     for (const [key, value] of Object.entries(previous.marks)) {
-      if (key.startsWith('burn:') || ['lostClicks', 'sifr', 'preventDamage', 'preventNextTag', 'shields'].includes(key))
+      if (key.startsWith('removeOnAccess:') || ['lostClicks', 'preventDamage', 'preventNextTag', 'shields'].includes(key))
         g.runner.identity.marks[key] = value
     }
   },
@@ -607,7 +607,8 @@ export const mumbadRunner: Record<string, Definition> = {
     abilities: paid(
       { cost: trash, effect: msg('Limit the Corp to 1 ice rez') },
       function* (g, p) {
-        g.run!.flags.emp ??= 1
+        const run = g.run!
+        run.iceRezzesRemaining = Math.min(run.iceRezzesRemaining ?? Infinity, 1)
         return yield* g.trashAsCost(p)
       },
       needRun,

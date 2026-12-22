@@ -52,7 +52,7 @@ export function rezReason(g: Match, p: Piece, discount = 0, quote?: ReturnType<t
   if (g.run && g.flags.blockOuterIce && p.card.type === 'ice' && g.servers.find(t => t.id === p.server)?.ice.at(-1) === p)
     return msg('Cannot rez')
   if (p.card.type !== 'ice' && g.mod('noRezRoot')) return msg('Cannot rez')
-  if (g.run && p.card.type === 'ice' && (g.run.flags.emp === 0 || g.mod('noRezIce', p))) return msg('Cannot rez')
+  if (g.run && p.card.type === 'ice' && (g.run.iceRezzesRemaining === 0 || g.mod('noRezIce', p))) return msg('Cannot rez')
   if (p.marks.noScoreRez === g.serial || p.marks.noRezThrough >= g.serial || p.marks.lockUntilCorpTurn)
     return declarationReason(g, 'scoreRezLock', p) ?? msg('Prevented this turn.')
   return g.abilitiesOf(p).rezRestriction?.(g, p, discount) ?? rezShortfallHint(g, p, discount, quote)
@@ -220,9 +220,15 @@ function* finishCosts(price: Price): Flow {
   return yield* rezzing.resolve({ ...price, payment: 'in-kind' }, g.trashMany([card], 'corp'))
 }
 
+// A successful rez consumes the same allowance in the paid-window preview.
+export function noteIceRez(g: Match) {
+  g.flags.iceRezzed = (g.flags.iceRezzed || 0) + 1
+  if (g.run?.iceRezzesRemaining) g.run.iceRezzesRemaining--
+}
+
 function* reveal({ g, p, batch, source, cost, parts, additional, exchange }: Price): Flow {
   const d = g.abilitiesOf(p)
-  if (p.card.type === 'ice') g.flags.iceRezzed = (g.flags.iceRezzed || 0) + 1
+  if (p.card.type === 'ice') noteIceRez(g)
   // Clear a previous rez's declarations before the card becomes active.
   // Other triggers may resolve before this card makes its new choice.
   const prefix = registry[p.id].rezMarkPrefix
@@ -242,7 +248,6 @@ function* reveal({ g, p, batch, source, cost, parts, additional, exchange }: Pri
   if (recurring != null) delete p.marks.spentRecurring
   if (recurring) g.store(p, Math.max(0, recurring - (p.counters.credit || 0)), 'rez')
   if (p.card.type === 'ice') {
-    if (g.run?.flags.emp) g.run.flags.emp--
     g.heistEffects?.iceRezzed(g)
     if (g.deckIncludes('runner', d => !!d.tracksRezTurn) || g.rig.some(t => registry[t.id].tracksRezTurn)) p.marks.iceRezzedTurn = g.serial
     if (registry[g.corp.identity.id].tracksFirstIceRez || registry[g.runner.identity.id].tracksFirstIceRez)

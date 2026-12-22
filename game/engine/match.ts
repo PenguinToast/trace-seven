@@ -957,7 +957,7 @@ export class Match implements Game {
   handSize(side: Side, contribute?: ModifierObserver) {
     return (
       5 -
-      this[side].core - (side === "runner" ? (this.flags.handSizePenalty || 0) + (this.runner.identity.marks.sifr || 0) : 0) +
+      this[side].core - (side === 'runner' ? (this.flags.handSizePenalty || 0) + (this.flags.handSizePenaltyUntilRunnerTurn || 0) : 0) +
       this.mod('handSize', this[side].identity, side, contribute) +
       this.mod('opposingHandSize', this[side].identity, other(side), contribute)
     )
@@ -2369,9 +2369,9 @@ export class Match implements Game {
   }
   *play(p: Piece, removeAfter = false): Flow {
     if (!this.canPlay(p)) return
-    const patch = trashDiscount(this, p)
-    if (patch) return yield* def(patch).discountByTrash!(this, patch, p, undefined, removeAfter)
-    delete p.marks.declinePatch
+    const interrupt = trashDiscount(this, p)
+    if (interrupt) return yield* interrupt.rule.offer(this, interrupt.source, p, undefined, removeAfter)
+    delete p.marks.declinedTrashDiscount
     const extra = this.flags['cardClicks:' + p.uid] ? 0 : extraClickPrice(this, p).cost
     this.changeClicks(p.owner, -extra, p, 'included')
     if (extra) this.recordCardClicks(p.uid, extra)
@@ -3123,12 +3123,15 @@ export class Match implements Game {
       ...(prev.trashedDuringAccess && { lastAccessTrash: 1 }),
     })
     if (side === 'runner') {
-      delete this.runner.identity.marks.sifr
       if (prev.additionalRunnerTurns > 1) this.flags.additionalRunnerTurns = prev.additionalRunnerTurns - 1
       if (prev.additionalRunnerTurns ? prev.corpLastScore : prev.score && this.deckIncludes('runner', d => !!d.remembersScore))
         this.flags.corpLastScore = 1
     }
+    // Penalties through the next Runner discard and until the next Runner
+    // turn expire at opposite turn boundaries, independent of identity changes.
     if (side === 'runner' && prev.handSizePenalty) this.flags.handSizePenalty = prev.handSizePenalty
+    if (side === 'corp' && prev.handSizePenaltyUntilRunnerTurn)
+      this.flags.handSizePenaltyUntilRunnerTurn = prev.handSizePenaltyUntilRunnerTurn
     if (side === 'corp' && (prev['install:resource'] || prev.stolenPoints) && this.deckIncludes('corp', d => !!d.remembersRunnerTurn)) {
       this.flags.lastResources = prev['install:resource'] || 0
       this.flags.lastStolenPoints = prev.stolenPoints || 0
@@ -3382,15 +3385,16 @@ export class Match implements Game {
       const cost = o.kind === 'expend' ? 'expend' : undefined
       if (paidOptions.has(o)) return yield* Match.actionPhaseResolution.resolve({ g, timing: paidOrigin(o) }, g.controlled(side, o.exec!, source, cost))
       const kind = actionKind(o)
-      // The same copy must see all three clicks. Refund before the action
-      // resolves so the click can pay for a nested operation.
-      if (side === 'corp' && g.mod('jeeves')) for (const asset of g.activeCards(side)) {
-        if (!def(asset).mod?.jeeves || asset.marks.jeevesTurn === g.serial) continue
-        const key = 'clicksSpent:' + asset.uid + ':' + kind
+      // Count only clicks seen by this active copy. Refund before the
+      // action resolves so the click can pay for a nested operation.
+      for (const p of g.activeCards(side)) {
+        const refund = def(p).repeatActionRefund
+        if (!refund || p.marks.actionRefundTurn === g.serial) continue
+        const key = 'clicksSpent:' + p.uid + ':' + kind
         g.flags[key] = (g.flags[key] || 0) + (o.clickCost ?? 1)
-        if (g.flags[key] >= 3) {
-          asset.marks.jeevesTurn = g.serial
-          g.changeClicks(side, 1, asset)
+        if (g.flags[key] >= refund.threshold) {
+          p.marks.actionRefundTurn = g.serial
+          g.changeClicks(side, refund.clicks, p)
         }
       }
       // Standalone phase analysis has its own native iterator and no match driver.
@@ -3771,7 +3775,7 @@ export class Match implements Game {
       if (!run.flags.noSteal && !this.protectedBy(p) && !this.mod('noSteal', p))
         return yield* Match.accessCardResolution.resolve({ ...data, event: 'free-steal' }, this.agenda(p, 'runner', true, step?.breach.origin))
     }
-    if (this.runner.identity.marks['burn:' + p.id])
+    if (this.runner.identity.marks['removeOnAccess:' + p.id])
       return yield* Match.accessCardResolution.resolve({ ...data, zone, run, event: 'access' }, this.uninstall(p, 'removed'))
     const triggers = this.triggers({ event: 'access', target: p, intrinsic: accessAbility(this, p) && true })
     return yield* Match.accessCardResolution.resolve({ ...data, zone, run, event: 'access' }, triggers)

@@ -78,7 +78,7 @@ The scope runs from the 2012 Android: Netrunner Core Set through Vantage Point. 
 
 | Type | Designs | Without a published ruling | Outcomes |
 | --- | ---: | ---: | ---: |
-| Agenda | 175 | 112 | 311 |
+| Agenda | 175 | 112 | 312 |
 | Asset | 206 | 127 | 391 |
 | Event | 222 | 122 | 484 |
 | Hardware | 152 | 81 | 408 |
@@ -88,7 +88,7 @@ The scope runs from the 2012 Android: Netrunner Core Set through Vantage Point. 
 | Program | 251 | 151 | 660 |
 | Resource | 222 | 113 | 438 |
 | Upgrade | 118 | 59 | 266 |
-| **Total** | **2,014** | **1,149** | **4,576** |
+| **Total** | **2,014** | **1,149** | **4,577** |
 
 ### How to verify a result
 
@@ -111,7 +111,7 @@ Run `npm run check:matches` for the [match coverage check](tests/audit/matchCove
 | `cards.tsv` | Each of the 2,890 reviewed categories is submitted with the acting seat's projected key. A decline and an acceptance each need their own move. |
 | `cards-additional.tsv` | Tests answer additional categories offered for those questions or discovered through shared ice, mode and optional reward choices. The [additional answers](bench/match-answers.tsv) remain required even if an option disappears. |
 | `cards-effects.tsv` | Each of the 2,977 executable effects runs during a checked submission. An opening stack effect runs in the deal that leads to the first checked move. Reading a subroutine declaration never counts as firing it. |
-| `cards-consulted.tsv` | Of the 1,555 other in-game properties, 1,553 must be read during submission. Harishchandra’s grip visibility and Transparency Initiative’s public subtype are checked between moves. This is a lookup check. The separate omission audit checks their consequences. |
+| `cards-consulted.tsv` | Of the 1,556 other in-game properties, 1,554 must be read during submission. Harishchandra’s grip visibility and Transparency Initiative’s public subtype are checked between moves. This is a lookup check. The separate omission audit checks their consequences. |
 
 The 44 deckbuilding rules apply before the match. The whole-rule omission tests cover them separately. To inspect the earlier engine and ruling suites on their own, use `node --experimental-strip-types tests/audit/matchCoverage.mjs /tmp/units 'tests/(engine|rulings)/'`. In this diagnostic mode a match submission need not include a reopening. A missing row marked `direct` means there was no observed current-pool submission for that item in the selected suites.
 

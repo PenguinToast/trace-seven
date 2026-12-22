@@ -47,9 +47,9 @@ for (const [id, question, saveHand, cost] of [
     }
   })
 
-test('No One Home can pass or trace to prevent one of Snare!’s two effects', () => {
-  for (const effect of ['pass', 'prevent-tag', 'prevent-net']) {
-    const g = ambush('no_one_home')
+test('No One Home can pass or choose to prevent either effect of Snare! or Byte!', () => {
+  for (const trap of ['snare', 'byte']) for (const effect of ['pass', 'prevent-tag', 'prevent-net']) {
+    const g = ambush('no_one_home', trap)
     pick(g, 'no_one_home/prevent', effect === 'pass' ? 'no' : 'yes')
     assert.equal(g.project('corp').traceBid?.base, effect === 'pass' ? undefined : 0)
     if (effect !== 'pass') {

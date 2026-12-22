@@ -1,4 +1,5 @@
 import { needUntagged } from '../shared/events.ts'
+import { accessQuota } from '../../access.ts'
 import { isTagged, needPayment } from '../../requirements.ts'
 import { needUnused, needEncounter } from '../../activated.ts'
 import { needStrength } from '../../breakRequirements.ts'
@@ -289,7 +290,7 @@ export const resourceCards: Record<string, Definition> = {
     ai: { access: { server: 'rd', when: 'multiaccess', cards: 1 } },
     extraOnMultiAccess: true,
     when: {
-      accessCount: (g) => !!g.run?.flags['breaching:rd'] && g.run.extra + g.mod('access', undefined, R) >= 1,
+      accessCount: (g) => !!g.run?.flags['breaching:rd'] && accessQuota(g, 'rd') >= 2,
     },
     on: {
       accessCount: function* (g, p) {

@@ -1111,6 +1111,26 @@ test('NRDB 250 826 · Rip Deal counts Nerve Agent even with a short HQ or heap a
   }
 })
 
+test('Rip Deal uses both Black Hat bonuses even when HQ only has one card', () => {
+  const g = runner()
+  for (let i = 0; i < 2; i++)
+    exercise(g.play(add(g, 'black_hat')), d => d.traceBid && d.side === 'runner' ? 3 : pass(d))
+  for (let i = 0; i < 4; i++) add(g, 'sure_gamble', 'discard')
+  const agenda = add(g, 'project_atlas')
+  exercise(g.play(add(g, 'rip_deal')))
+  assert.equal(g.runner.hand.length, 5)
+  assert.equal(agenda.zone, 'hand')
+})
+
+test('Black Hat lets Pretty Mary offer a fourth R&D access', () => {
+  const g = runner()
+  install(g, 'pretty_mary_da_silva')
+  exercise(g.play(add(g, 'black_hat')), d => d.traceBid && d.side === 'runner' ? 3 : pass(d))
+  for (let i = 0; i < 4; i++) add(g, 'hostile_takeover', 'deck')
+  exercise(g.makeRun('rd'), yes)
+  assert.equal(g.runner.points, 4)
+})
+
 test('NRDB 253 · Bloo Moose removes the card Aesop sold at the same turn start', () => {
   const g = runner(),
     shop = install(g, 'aesops_pawnshop'),

@@ -758,14 +758,16 @@ const tracing = mechanic('trace', function* (data: ActiveTrace): Flow {
   if (!('base' in data)) return yield* spendTrace({
     ...data, base: data.g.flags.trace,
     ...(data.g.mod('reverseTrace') && { runnerFirst: true as const }),
-    ...(data.g.flags.traces === 1 && data.g.mod('quarantineTrace') && { noLink: true as const }),
+    ...(data.g.mod('ignoreTraceLink', data.p) && { noLink: true as const }),
   })
   const { g, p, base, corp, runner } = data
   // Credit the payment immediately: in a reversed trace these credits
   // are available when the Corp chooses its own bid.
   if (runner && (!data.runnerFirst || corp === undefined)) {
-    for (const source of g.activeCards(C))
-      if (def(source).mod?.quarantineTrace?.(g, source)) g.gain(C, Math.floor(runner / 2), source)
+    for (const source of g.activeCards(C)) {
+      const income = def(source).runnerTraceIncome?.(runner)
+      if (income) g.gain(C, income, source)
+    }
   }
   if (corp === undefined || runner === undefined) return yield* spendTrace(data)
   const trace = traceInfo(data)

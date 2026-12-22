@@ -96,16 +96,31 @@ export const discountTarget = (g: Game, t: Piece, q: Piece) =>
   q !== t && def(t).canDiscountWith?.(g, t, q) !== false
 
 export function trashDiscount(g: Game, t: Piece) {
-  if (t.owner !== 'runner' || t.marks.declinePatch) return
-  const p = g.rig.find(p => def(p).discountByTrash && !p.marks.patching && p.marks.used !== g.serial && g.activeCards("runner").includes(p))
-  if (p && g.runner.hand.some(q => discountTarget(g, t, q))) return p
+  if (t.owner !== 'runner' || t.marks.declinedTrashDiscount) return
+  for (const source of g.rig) {
+    const rule = def(source).discountByTrash
+    if (!rule || !rule.available(g, source, t) || !g.activeCards('runner').includes(source)) continue
+    if (g.runner.hand.some(q => discountTarget(g, t, q))) return { source, rule }
+  }
 }
 
-// Patchwork resolves the trash and its triggers before the card is paid
-// for. Only count income here for eligibility, never as a price reduction.
+// Price a decline with the same restrictions as the resumed play or install.
+export function canDeclineTrashDiscount(g: Game, t: Piece, discount?: number) {
+  t.marks.declinedTrashDiscount = 1
+  try {
+    return discount === undefined ? g.canPlay(t) : g.canInstall(t, discount)
+  } finally {
+    delete t.marks.declinedTrashDiscount
+  }
+}
+
+// Trashing from the grip can fund payment before the play or install.
+// Count that income for eligibility only, never as a price reduction.
 export function discountFunding(g: Game, t: Piece, discountable = Infinity) {
-  if (!trashDiscount(g, t)) return 0
-  return Math.min(2, discountable) + Math.max(0, ...g.runner.hand.map(q => discountTarget(g, t, q) ? def(q).gainOnGripTrash ?? 0 : 0))
+  const discount = trashDiscount(g, t)
+  if (!discount) return 0
+  const income = Math.max(0, ...g.runner.hand.map(q => discountTarget(g, t, q) ? def(q).gainOnGripTrash ?? 0 : 0))
+  return Math.min(discount.rule.amount, discountable) + income
 }
 
 // CR 8.1.4. This exception applies only to installed Runner cards.

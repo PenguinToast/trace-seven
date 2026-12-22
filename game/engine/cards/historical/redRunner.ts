@@ -1,6 +1,7 @@
 import { type CardContext, type Definition, type Game, type Piece, type Flow, duringRun } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { boardCosts, describe, preventDamage } from '../../actionTerms.ts'
+import { accessQuota } from '../../access.ts'
 import { needUnused, needEncounter } from '../../activated.ts'
 import { cardName, joinMessages, labeled, msg, opaque, serverName } from '../../messages.ts'
 import { suggestAmount } from '../shared/amountSuggestions.ts'
@@ -487,8 +488,6 @@ const reshape = selectCards(
   },
 )
 const empty = (g: Game, p: Piece) => !g.runner.hand.length && !needUnused(g, p)
-const less = (g: Game) =>
-  1 + (g.flags.blackHat || 0) + g.run!.extra + (g.run!.flags['access:hq'] || 0) + g.mod('access', undefined, R)
 const debtor = (g: Game, p: Piece) => dadiana.resolve({ g, p }, g.trash(p))
 const mayReactOutsideArchives = (g: Game, _p: Piece, t?: Piece) =>
   !t || !g.accessedInArchives(t)
@@ -727,11 +726,11 @@ export const redRunner: Record<string, Definition> = {
     usesAccessQuota: true,
     play: runAt('hq'),
     when: {
-      accessCount: (g, p) => source(g, p) && g.run!.server === 'hq' && less(g) > 0 && !!g.runner.discard.length,
+      accessCount: (g, p) => source(g, p) && g.run!.server === 'hq' && accessQuota(g, 'hq') > 0 && !!g.runner.discard.length,
       runEnd: source,
     },
     on: {
-      accessCount: (g, p) => rip({ g, p, n: less(g) }),
+      accessCount: (g, p) => rip({ g, p, n: accessQuota(g, 'hq') }),
       runEnd: function* (g, p) {
         g.removeFromGame(p)
       },

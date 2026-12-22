@@ -21,7 +21,7 @@ import type { CardContext, Definition, Effect, Flow, Game, Piece, TraceRule } fr
 import { ask, cardRule } from '../../effects.ts'
 import { cardAlias, cardName, joinMessages, labeled, msg, serverName, opaque } from '../../messages.ts'
 import { accessOrigin, printed } from '../../pieces.ts'
-import { ability, adv, atStart, paidTrap } from '../shared/assets.ts'
+import { ability, adv, atStart, paidTrap, tagAndNetDamage } from '../shared/assets.ts'
 import { searchToHQ } from '../shared/deck.ts'
 import { advanceRoot, encounterRez, endRunWindow, threatened } from '../shared/corpTiming.ts'
 import { advanceable, amounts, C, defineRDOrder, ice, link, needLastSteal, needLastSuccess, needTag, R, resolveTrace } from '../shared/events.ts'
@@ -69,13 +69,9 @@ const pickFreeRez = ask({ card: 'priority_requisition', choose: 'rez-ice' },
   })
 
 const hostile = cardRule('hostile_takeover', ({ g }: CardContext) => g.badPublicity(1), child => child.event === 'agendaOpCredit')
-const snare = cardRule('snare', function* ({ g, p }: CardContext) {
-  const damage = g.flags.snareDamage ?? 3
-  delete g.flags.snareDamage
-  if (damage) return yield* g.damage(damage, 'net', p)
-  // This was still the first imminent net damage even though it was prevented.
-  g.flags['attempt:net'] = (g.flags['attempt:net'] || 0) + 1
-}, { owns: child => child.tag })
+const snareNetDamage = 3
+const snareEffects = tagAndNetDamage(1, snareNetDamage)
+const snare = cardRule('snare', snareEffects.afterTag, { owns: child => child.tag })
 const bounty = cardRule('posted_bounty', function* ({ g, p, tagged }: CardContext & { tagged?: true }): Flow {
   if (tagged) return yield* g.badPublicity(1)
   return yield* bounty.resolve({ g, p, tagged: true }, g.tag(1, false, p))
@@ -202,11 +198,8 @@ const core: Record<string, Definition> = {
   },
   snare: {
     revealFromRD: true, when: { access: (_g, p) => p.zone !== 'discard' }, access: paidTrap('snare', 4),
-    ambush: function* (g, p) {
-      // Both effects are imminent together, so No One Home can choose after tracing.
-      if (!g.legacyChoices && g.rig.some(t => t.id === 'no_one_home')) g.flags.snareDamage = 3
-      return yield* snare.resolve({ g, p }, g.tag(1, false, p))
-    }, ai: { accessDamage: { cost: 4, base: 3 } },
+    ambush: (g, p) => snare.resolve({ g, p }, snareEffects.tag(g, p)),
+    ai: { accessDamage: { cost: 4, base: snareNetDamage } },
   },
   zaibatsu_loyalty: {
     rezBeforeExpose: true,

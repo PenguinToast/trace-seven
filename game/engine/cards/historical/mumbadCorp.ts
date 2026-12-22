@@ -542,7 +542,7 @@ const sub = ask(
 
 export const mumbadCorp: Record<string, Definition> = {
   ...firstHalf,
-  jeeves_model_bioroids: { mod: { jeeves: () => 1 } },
+  jeeves_model_bioroids: { repeatActionRefund: { threshold: 3, clicks: 1 } },
   raman_rai: {
     when: { cardDrawn: (_g, _p, t) => t?.owner === C },
     on: {

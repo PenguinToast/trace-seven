@@ -76,7 +76,8 @@ const inWindow = v => {
   const floor = v.logCount - v.log.length - reveals.length
   return e => e.at > floor || (e.at === floor && e.offset)
 }
-const piece = p => [p.uid, p.id, p.rezzed, p.faceup, p.zone, p.host?.uid, p.counters, p.marks]
+const pieceWithMarks = (p, marks) => [p.uid, p.id, p.rezzed, p.faceup, p.zone, p.host?.uid, p.counters, marks]
+const piece = p => pieceWithMarks(p, p.marks)
 // Old fixtures hash each menu in the order in which it was displayed.
 // Recover those ranks from the private semantic set, independently of
 // today's projection. Ice position disambiguates Escher and Seed swaps.
@@ -89,7 +90,13 @@ function rankedMenu(g, d) {
 }
 
 export function position(g, d = g.winner ? null : g.current, frame) {
-  const player = p => [p.credits, p.clicks, p.points, p.tags, p.core, p.badPub, piece(p.identity),
+  // Frozen outcomes recorded the penalty on the identity. Include the live
+  // turn-scoped amount at its old location so a lost penalty still fails.
+  const penalty = g.flags.handSizePenaltyUntilRunnerTurn
+  const identity = p => p === g.runner && penalty
+    ? pieceWithMarks(p.identity, { ...p.identity.marks, sifr: penalty })
+    : piece(p.identity)
+  const player = p => [p.credits, p.clicks, p.points, p.tags, p.core, p.badPub, identity(p),
     ...[p.hand, p.deck, p.scored, p.discard, p.other].map(zone => zone.map(piece))]
   // No UI text, shortcut, prompt wording, or button key in the comparison.
   const visible = p => [p.uid, p.id, p.hosted?.map(visible)]

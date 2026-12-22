@@ -2037,5 +2037,14 @@
       "A hosted Brân 1.0 no longer offers an impossible install that could crash the game.",
       "Swapping ice with a Caïssa program onto another card no longer freezes the game."
     ]
+  },
+  {
+    "id": "choices-during-a-run",
+    "title": "Choices during a run",
+    "changes": [
+      "“Pretty” Mary da Silva now offers an extra R&D access when Black Hat lets you access multiple cards.",
+      "If No One Home’s trace fails, you can now choose to prevent the tag or all 3 net damage from Byte!",
+      "With Smart timing, Rez & pass now skips the extra pause when you reach the run’s ice rez limit."
+    ]
   }
 ]

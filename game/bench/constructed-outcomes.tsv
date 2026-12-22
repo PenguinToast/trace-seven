@@ -2083,7 +2083,7 @@ jarogniew_mercs	mod.corpCannotTrash	tests/rulings/legacyEvents.test.ts	NRDB 235 
 jarogniew_mercs	on.beforeDamage	tests/engine/auditResources.test.ts	jarogniew_mercs protects against meat damage up to its limit and pays its own cost	-
 jarogniew_mercs	paidPrevention	tests/engine/auditResources.test.ts	After The Cleaners adds damage on the Corp’s priority, Jarogniew can spend additional counters	-
 jeeves_model_bioroids	deck.alliance	tests/engine/auditDeckbuilding.test.ts	jeeves_model_bioroids counts copies of matching non-Alliance cards only	25d4f43a48e5aba962b072868797d44f0507e99018a0b2146d7b3862d1b3c9de
-jeeves_model_bioroids	mod.jeeves	tests/engine/mumbadCorp.test.ts	Jeeves refunds a click exactly once after three basic credit actions	-
+jeeves_model_bioroids	repeatActionRefund	tests/engine/mumbadCorp.test.ts	Jeeves refunds a click exactly once after three basic credit actions	-
 jeitinho	discardTriggers	tests/rulings/rigRulingsElevation.test.ts	NRDB 999 · Jeitinho’s bypass installation from the heap costs a click and credits	6a4f43c4944c08b6919df806b2bbfc822de3e2f6a3907b1c6ea92b6120386256
 jeitinho	on.bypass	tests/rulings/rigRulingsElevation.test.ts	NRDB 999 · Jeitinho’s bypass installation from the heap costs a click and credits	-
 jeitinho	on.turnEnd	tests/engine/achievements.test.ts	Hat trick needs the third Jeitinho finish, even when the acting view belongs to the Corp	-
@@ -2762,7 +2762,8 @@ net_mercur	creditFor	tests/rulings/legacyEvents.test.ts	NRDB 91 · Net Mercur cr
 net_mercur	on.spendStealth	tests/engine/auditResources.test.ts	Net Mercur can draw a card instead of banking a credit, but only on the first stealth spend of the run	-
 net_police	creditFor	tests/engine/auditAssetTriggers.test.ts	Net Police pays into a trace from its link-based allowance after SEA Source empties the pool	c7cb864fd8a841734fc4f500272ce42a498133de80d3d0f0a3cf814fceec3b8e
 net_police	recurringAmount	tests/engine/auditAssetTriggers.test.ts	Net Police pays into a trace from its link-based allowance after SEA Source empties the pool	-
-net_quarantine	mod.quarantineTrace	tests/engine/auditAgendaCosts.test.ts	Each Net Quarantine pays for complete pairs of credits bid on every trace	baa6a8ef7b924a5f1e39aac09c2e9dc9041e2372ed59be0028e58df4632d55d7
+net_quarantine	mod.ignoreTraceLink	tests/rulings/legacyAgendas.test.ts	NRDB 118 · Quarantine zeroes the first trace including hardware link but leaves cloud memory free	baa6a8ef7b924a5f1e39aac09c2e9dc9041e2372ed59be0028e58df4632d55d7
+net_quarantine	runnerTraceIncome	tests/engine/auditAgendaCosts.test.ts	Each Net Quarantine pays for complete pairs of credits bid on every trace	-
 net_ready_eyes	install	tests/engine/auditHardware.test.ts	net_ready_eyes inflicts its damage at installation	3c7a21f8d6260229b4f1c10874c03bc5c20454fa0f44130ba9f4d4d9b70e6b87
 net_ready_eyes	on.runStart	tests/engine/sansanRunner.test.ts	Chrome Parlor suppresses cybernetic install damage. Net-Ready Eyes grants strength for one run only	-
 net_shield	on.beforeDamage	tests/rulings/historicalProgramRulings.test.ts	NRDB 1404 · A second Net Shield cannot prevent a later hit in the same turn	c0642b850d56999e810acf8ff964d28a8bf4bacd4f8b4d0424b34d818baaa37e

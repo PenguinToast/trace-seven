@@ -1759,7 +1759,7 @@ jarogniew_mercs	0	1	install,on.beforeDamage
 jarogniew_mercs	0	2	mod.corpCannotTrash
 jarogniew_mercs	0	3	on.beforeDamage,paidPrevention
 jeeves_model_bioroids	0	1	deck.alliance
-jeeves_model_bioroids	0	2	mod.jeeves
+jeeves_model_bioroids	0	2	repeatActionRefund
 jeitinho	0	1	on.turnEnd,questions
 jeitinho	0	2	discardTriggers,on.bypass
 jemison_astronautics_sacrifice_audacity_success	0	1	on.forfeit
@@ -2351,8 +2351,8 @@ net_mercur	0	1	on.spendStealth
 net_mercur	0	2	creditFor
 net_police	0	1	recurringAmount
 net_police	0	2	creditFor,recurringAmount
-net_quarantine	0	1	mod.quarantineTrace
-net_quarantine	0	2	mod.quarantineTrace
+net_quarantine	0	1	mod.ignoreTraceLink
+net_quarantine	0	2	runnerTraceIncome
 net_ready_eyes	0	1	install
 net_ready_eyes	0	2	on.runStart
 net_shield	0	1	on.beforeDamage

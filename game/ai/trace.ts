@@ -31,7 +31,7 @@ export function tracePassage(v: View, s: Server, ice: Face, rows: number, clicks
   for (const f of s.root)
     if (f.rezzed && !f.suppressed) boost += cardHints[f.id!]?.rootTrace ?? 0
   for (const f of v.corp.scored) if (!f.suppressed) {
-    if (cardHints[f.id!]?.quarantineTrace) return
+    if (cardHints[f.id!]?.ignoreFirstTraceLink) return
     boost += cardHints[f.id!]?.subTrace ?? 0
   }
   const cost = Math.max(0, boost + stop.base - link)
@@ -165,10 +165,17 @@ export function traceBid(x: Context) {
   let bid = 0
   if (v.side === 'runner') {
     const boost = t.corp ?? v.corp.credits + f.corp
-    // Under Surveillance Sweep, Quarantine returns half the Runner's
-    // payment to the Corp before its response.
-    const refunds = t.runnerFirst ? v.corp.scored.filter(g => cardHints[g.id!]?.quarantineTrace && !g.suppressed).length : 0
-    const evade = bids.find(a => t.link + a.mode >= t.base + boost + refunds * Math.floor(a.mode / 2))
+    // When the Runner bids first, each active source pays the Corp
+    // independently before its response.
+    const steps = t.runnerFirst ? v.corp.scored.flatMap(f => {
+      const step = cardHints[f.id!]?.runnerTraceCreditStep
+      return step && !f.suppressed ? [step] : []
+    }) : []
+    const evade = bids.find(a => {
+      let strength = t.base + boost
+      for (const step of steps) strength += Math.floor(a.mode / step)
+      return t.link + a.mode >= strength
+    })
     if (evade) {
       const pool = Math.max(0, evade.mode - f.runner)
       const cash = v.runner.credits - pool

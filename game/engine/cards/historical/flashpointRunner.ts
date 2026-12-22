@@ -404,7 +404,7 @@ const zero = ask(
   function* ({ g, p, t }, yes) {
     if (yes) {
       mark(g, p)
-      g.runner.identity.marks.sifr = (g.runner.identity.marks.sifr || 0) + 1
+      g.flags.handSizePenaltyUntilRunnerTurn = (g.flags.handSizePenaltyUntilRunnerTurn || 0) + 1
       g.run!.boosts['zero:' + t.uid] = 1
       g.run!.boosts[t.uid] = (g.run!.boosts[t.uid] || 0) + g.mod("strength", t) - g.strength(t)
     }

@@ -7,7 +7,7 @@ import { optionalQuestion } from '../../publicQuestion.ts'
 import { abilityCost } from '../shared/abilityRules.ts'
 import { msg, labeled, cardName, joinMessages } from '../../messages.ts'
 import { counter } from '../../logMessages.ts'
-import { discountTarget } from '../../pieces.ts'
+import { canDeclineTrashDiscount, discountTarget } from '../../pieces.ts'
 import { needCounter } from '../../activated.ts'
 import { central } from '../../state.ts'
 import { C, R } from '../shared/assets.ts'
@@ -37,10 +37,11 @@ const pig = cardRule(
   { owns: child => child.trash },
 )
 type Patch = Target & { discount?: number; removeAfter?: boolean }
+const patchDiscount = 2
 const usePatch = cardRule(
   'patchwork',
   function* ({ g, t, discount, removeAfter }: Patch) {
-    if (discount !== undefined) return yield* g.install(t, undefined, discount + 2)
+    if (discount !== undefined) return yield* g.install(t, undefined, discount + patchDiscount)
     t.marks.patched = 1
     if (g.canPlay(t)) return yield* g.play(t, removeAfter)
     delete t.marks.patched
@@ -50,25 +51,21 @@ const usePatch = cardRule(
 )
 const patch = ask(
   { card: 'patchwork', choose: 'discount' },
-  ({ g, p, t, discount }: Patch) => {
-    p.marks.patching = 1
-    const optional = discount === undefined ? g.canPlay(t) : g.canInstall(t, discount)
-    delete p.marks.patching
-    return g.pick(
+  ({ g, p, t, discount }: Patch) =>
+    g.pick(
       R,
-      joinMessages([msg('Trash a card from the grip'), cardName(t), msg('−{0}', msg('{0}₡', 2))]),
+      joinMessages([msg('Trash a card from the grip'), cardName(t), msg('−{0}', msg('{0}₡', patchDiscount))]),
       g.runner.hand.filter(q => discountTarget(g, t, q)),
-      optional,
+      canDeclineTrashDiscount(g, t, discount),
       p,
-    )
-  },
+    ),
   function* (d, q) {
     const { g, p, t, discount, removeAfter } = d
     if (q) {
       p.marks.used = g.serial
       return yield* usePatch.resolve(d, g.trashCosts([q]))
     }
-    t.marks.declinePatch = 1
+    t.marks.declinedTrashDiscount = 1
     if (discount !== undefined) return yield* g.install(t, undefined, discount)
     return yield* g.play(t, removeAfter)
   },
@@ -281,8 +278,12 @@ export const reverieRunner: Record<string, Definition> = {
   },
   guinea_pig: { runnerPayoff: { credits: true }, play: (g, p) => pig.resolve({ g, p }, g.trashMany(g.runner.hand.slice(), R)) },
   patchwork: {
-    mod: { mu: () => 1, playCost: (_g, _p, t) => (t?.marks.patched ? -2 : 0) },
-    discountByTrash: (g, p, t, discount, removeAfter) => patch({ g, p, t, discount, removeAfter }),
+    mod: { mu: () => 1, playCost: (_g, _p, t) => (t?.marks.patched ? -patchDiscount : 0) },
+    discountByTrash: {
+      amount: patchDiscount,
+      available: (g, p) => p.marks.used !== g.serial,
+      offer: (g, p, t, discount, removeAfter) => patch({ g, p, t, discount, removeAfter }),
+    },
   },
   hijacked_router: {
     tracksNewRemote: true,
@@ -473,7 +474,7 @@ export const reverieRunner: Record<string, Definition> = {
     on: {
       access: function* (g, _p, t) {
         g.run!.flags.burned = 1
-        g.runner.identity.marks['burn:' + t!.id] = 1
+        g.runner.identity.marks['removeOnAccess:' + t!.id] = 1
         return yield* g.uninstall(t!, 'removed')
       },
     },

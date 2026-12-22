@@ -128,6 +128,24 @@ export const paidTrap = (print: Trap['print'], cost: number): Effect => {
   }
 }
 
+// Both effects are imminent at the first prevention window. The printed
+// rule still owns the continuation while the tag is being resolved.
+export function tagAndNetDamage(tags: number, net: number) {
+  return {
+    *tag(g: Game, source?: Piece): Flow {
+      if (!g.legacyChoices) g.flags.pendingNetDamage = net
+      return yield* g.tag(tags, false, source)
+    },
+    *afterTag({ g, p }: CardContext): Flow {
+      // Older decisions can be missing the amount. Zero records prevention.
+      const damage = g.flags.pendingNetDamage ?? net
+      delete g.flags.pendingNetDamage
+      if (damage) return yield* g.damage(damage, 'net', p)
+      g.flags['attempt:net'] = (g.flags['attempt:net'] || 0) + 1
+    },
+  }
+}
+
 const sharedInstallResolveTarget = ask({ choose: 'install' },
   ({ g, p, archives, optional, discount }: { g: Game; p: Piece; archives: boolean; optional: boolean; discount: number }) => {
     const cards = [...g.corp.hand, ...(archives ? g.corp.discard : [])].filter(t => g.canInstall(t, discount))

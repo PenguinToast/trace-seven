@@ -81,6 +81,13 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Shared rule state · December 22, 2026
+
+- Ran the [architecture checker](tests/audit/sharedState.mjs) against the previous engine and confirmed that it detects the card names and abbreviations removed from shared state. Exercised direct fields, local aliases, string keys, computed prefixes, modifiers and initial run flags.
+- The [access cases](tests/rulings/legacyEvents.test.ts), [ambush cases](tests/matches/resourcesInterrupts.test.ts) and [approach cases](tests/engine/approachPass.test.ts) cover stacked bonuses, a choice between imminent effects and spending the final ice rez. The card audit passed 5,322 cases, 4,577 omission checks, 2,465 match tests and 2,345 answer substitutions.
+- Restored two pre-change decisions with one or zero ice rezzes left. Both kept the same action keys and accepted the original selection. All 270 prior recovery tests passed without changing their expected outcomes. The [migration cases](tests/server/legacyFlags.test.ts) also check repeated saves, spent refunds and changing identities.
+- Compared Easy, Medium and Hard with the previous trace policy on 12 Open and 12 Unlimited games. All 7,059 decisions matched. A separate comparison of 288 trace scenarios covered 450 decisions, including reversed bids and multiple income sources. The action keys, recommendations and memory matched throughout.
+
 ### Hosted ice · December 22, 2026
 
 - Reproduced the Brân 1.0 crash with a legal Unlimited deal in which Awakening Center hosted Brân on R&D. Of 1,000 synthetic deals with the same two decks, 72 could reach the encounter on the first run with ice left in HQ. All 72 runs ended without an install and all 101 candidate cards stayed in HQ.

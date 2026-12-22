@@ -1,6 +1,7 @@
 import type { Match as Game } from '../../engine.ts'
 import { choiceValue, registry, type Piece, type PlayerState } from '../api.ts'
 import { legacyEvent } from '../earlyChoice.ts'
+import { upgradeHeistFlags, upgradeRunFlags, upgradeTurnFlags } from '../legacyFlags.ts'
 import { validMessageData } from '../messages.ts'
 import type { Board } from '../playbackDelta.ts'
 import type { Viewer } from '../projection.ts'
@@ -66,7 +67,7 @@ function job(game: Game, links: PositionLinks, context?: RestoreContext) {
     job: literal('warehouse', 'lab', 'relay', 'evidence', 'exchange', 'vault', 'switchyard', 'skyhook', 'sluice', 'hq'),
     reports: shape({}, { plan: string, ice: iceClass, scouts: shape({}, { hq: scout, rd: scout }) }),
     progress: count, lastLabTurn: count, archivesHit: bool, pushing: bool, bonus: bool,
-    boardCards: bool, intel: orderedSet(string), urgent: bool, jeitinho: bool,
+    boardCards: bool, intel: orderedSet(string), urgent: bool, tracksCentralRuns: bool,
   }, {
     effects: systems, rule: literal('subsidy', 'surveillance'), edition: count,
     site: shape({ job: string, system: string, loot: string }, {
@@ -160,7 +161,7 @@ function run(links: PositionLinks) {
       'success', 'breach', 'access', 'run-end'), position: integer, subs: list(links.encounter),
     successful: bool, ended: bool, accessed: count, stolen: count, extra: integer, credits: count, boosts: flags, flags,
   }, {
-    gainedSubs: dictionary(list(instruction)), beforeSubs: list(instruction),
+    gainedSubs: dictionary(list(instruction)), beforeSubs: list(instruction), iceRezzesRemaining: count,
     deferred: list(piece), persistent: list(piece), freeStealTitles: orderedSet(string), protectedTitles: byName(string),
     protectedAccess: shape({ card: piece, source: string }),
     accessLock: string, pastIce: shape({ uid: string, bypassed: bool }), ice: piece, replacementIce: piece,
@@ -296,6 +297,10 @@ export function loadPosition(game: Game, root: Position, boards: Boards, links: 
   record(root)
   const { servers, run: active, cascades: events, flags, abilitiesUsed, ...fields } = root
   if (fields.timingVersion === undefined) readTimingFlags(fields)
+  if (fields.heist) {
+    fields.heist = { ...fields.heist }
+    upgradeHeistFlags(fields.heist)
+  }
   game.flags = turnFlags.read({ flags, abilitiesUsed })
   game.servers = list(links.server).read(servers)
   for (const site of game.servers) {
@@ -307,6 +312,7 @@ export function loadPosition(game: Game, root: Position, boards: Boards, links: 
   // while restoring the transcript, before another action can run.
   Object.assign(game, { resources: new Resources(game), actionIndex: 0, moveOutcomes: [] })
   Object.assign(game, position(game, boards, links, context).read(fields))
+  upgradeTurnFlags(game)
   for (const side of sides) for (const p of game[side].other) game.transcript.restorePlay(p)
   const intent = game.priorityIntent
   if (intent && intent.window !== 'movement') {
@@ -324,6 +330,7 @@ export function loadPosition(game: Game, root: Position, boards: Boards, links: 
     record(active)
     const { declarations, encounterInstruction, wouldEnd, ...state } = active
     game.run = core.read(state)
+    upgradeRunFlags(game.run!)
     bindRun(game, links)
     restoreRunIntent(game)
   }

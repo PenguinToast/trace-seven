@@ -124,7 +124,7 @@ export type FundingOptions =
   | { purpose: 'ability' | 'stealth'; target: Piece; reason?: { strength: number }; receipt?: 'included'; trashCost?: Piece }
   | { purpose: 'install' | 'rez' | 'play' | 'trash'; target: Piece }
   | { purpose: 'psi' | 'trace' }
-export type Subroutine = { label: string; labelMessage?: Message; native?: boolean; origin?: 'run' | 'before' | 'warden'; effect: Effect }
+export type Subroutine = { label: string; labelMessage?: Message; native?: boolean; origin?: 'run' | 'before' | 'globalPrefix'; effect: Effect }
 export type EncounterSub = Subroutine & {
   broken: boolean
   fired: boolean
@@ -183,6 +183,8 @@ export type Run = {
   accessed: number
   stolen: number
   extra: number
+  // Absent means unrestricted. A remaining allowance of zero blocks ice rezzes.
+  iceRezzesRemaining?: number
   credits: number
   boosts: Record<string, number>
   flags: Record<string, number>
@@ -566,6 +568,8 @@ export type Definition = {
   interrupted?: (source: Piece, child: Interruption) => boolean
   psi?: { match: Message; differ: Message; resolve: (source: CardContext, different: boolean) => Flow }
   traces?: Partial<Record<number | 'play', TraceRule>>
+  /** Corp credits gained immediately after the Runner pays a trace bid. */
+  runnerTraceIncome?: (bid: number) => number
   modes?: CardModes
   ambush?: Effect
   trashHQ?: Effect
@@ -786,6 +790,8 @@ export type Definition = {
   /** Test this static condition at each checkpoint, including between paid abilities. */
   staticTrigger?: string
   tracksRunnerDerez?: boolean
+  /** Once per turn per active copy, refund clicks spent on the same action before it resolves. */
+  repeatActionRefund?: { threshold: number; clicks: number }
   mod?: Record<string, Value>
   // Optional intrinsic install cost. The quote reflects the best discount.
   installDiscount?: (g: Game, p: Piece, discount: number) => Flow | undefined
@@ -807,7 +813,11 @@ export type Definition = {
   gripTrashDraw?: number
   canDiscountWith?: (g: Game, p: Piece, trash: Piece) => boolean
   gainOnGripTrash?: number
-  discountByTrash?: (g: Game, p: Piece, target: Piece, discount?: number, removeAfter?: boolean) => Flow
+  discountByTrash?: {
+    amount: number
+    available: (g: Game, p: Piece, target: Piece) => boolean
+    offer: (g: Game, p: Piece, target: Piece, discount?: number, removeAfter?: boolean) => Flow
+  }
   removeAfterPlay?: true
   bioroidPrefix?: Subroutine
   rezOnApproach?: true

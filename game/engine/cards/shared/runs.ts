@@ -1,5 +1,5 @@
 import type { BoardDetail } from '../../../types.ts'
-import type { CardContext, RunEventCost } from '../../api.ts'
+import type { CardContext, Run, RunEventCost } from '../../api.ts'
 import { reply, ask, offer, resolved, type cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg, named, opaque, serverName, type Message } from '../../messages.ts'
@@ -116,7 +116,7 @@ type RunChoice = {
   // Gateway events track eligible servers across redirects, and may
   // host credits as soon as the player names the server.
   eligible?: boolean
-  flags?: Record<string, number>
+  iceRezzesRemaining?: number
   hosted?: number
   runEnd?: ReturnType<typeof cardRule<CardContext, void>>
 }
@@ -174,9 +174,10 @@ function chooseRun(id: string, targets: (g: Game) => Site[], choice: RunChoice =
     const { g, p } = data
     if (site && choice.hosted) g.store(p, choice.hosted, 'run')
     // Redirects can reach sites prohibited at initiation.
-    const flags = choice.eligible || choice.flags ? { ...choice.flags } : undefined
-    if (choice.eligible) for (const target of targets(g)) flags!['eligible:' + target.id] = 1
-    const run = site ? g.makeRun(site.id, p, flags ? { flags } : undefined) : resolved()
+    const props: Partial<Run> = {}
+    if (choice.eligible) props.flags = Object.fromEntries(targets(g).map(t => ['eligible:' + t.id, 1]))
+    if (choice.iceRezzesRemaining !== undefined) props.iceRezzesRemaining = choice.iceRezzesRemaining
+    const run = site ? g.makeRun(site.id, p, props) : resolved()
     if (choice.runEnd) return yield* choice.runEnd.resolve(data, run)
     return yield* run
   })

@@ -6,8 +6,10 @@ import { risk } from '../../encounterData.ts'
 import { namedSub } from '../../encounterSubs.ts'
 import { affordableSite, canHostOnIce, waiveInstallCost } from '../../installPlan.ts'
 import * as L from '../../logMessages.ts'
+import type { Match } from '../../match.ts'
 import { cardName, joinMessages, labeled, msg, type Message } from '../../messages.ts'
 import { needPayment } from '../../requirements.ts'
+import { canRez } from '../../rez.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
 import { addCounters } from '../shared/counters.ts'
 import { placeOnDeck } from '../shared/deck.ts'
@@ -53,7 +55,7 @@ const howler = cardRule('howler', function* ({ g, p, q, ending }: CardContext & 
   if (ending) {
     if (q.rezzed && p.marks[q.uid]) yield* derez(g, q)
   } else if (q.zone === 'installed') {
-    if (!q.rezzed && (g.run?.flags.emp === 0 || g.mod('noRezIce', q))) return
+    if (!q.rezzed && !canRez(g as Match, q, Infinity)) return
     if (duringRun(g)) (g.run!.deferred ??= []).push(p.snapshot({ marks: { howler: 1, [q.uid]: 1 } }))
     if (!q.rezzed) yield* g.rez(q, Infinity)
   }

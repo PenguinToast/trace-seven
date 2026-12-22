@@ -748,14 +748,14 @@ test('NRDB 313 318 · Newest static subroutine comes first and Loki copies the g
     exercise(g.play(add(g, 'wetwork_refit')), d => pick(d, eli))
     if (last) exercise(g.rez(w, Infinity))
     const rows = g.subs(eli)
-    assert.equal(rows[last ? 0 : 1].origin, 'warden')
+    assert.equal(rows[last ? 0 : 1].origin, 'globalPrefix')
     const loki = live(g, 'loki', 'hq')
     const r = run(g)
     r.ice = loki
     exercise(registry.loki.encounter!(g, loki), d => pick(d, eli))
     const copied = g.subs(loki)
     assert.equal(copied.filter(s => s.label === rows[last ? 0 : 1].label).length, 2)
-    assert.equal(copied[rows.length].origin, 'warden')
+    assert.equal(copied[rows.length].origin, 'globalPrefix')
   }
 })
 

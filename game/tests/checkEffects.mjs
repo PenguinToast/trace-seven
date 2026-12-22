@@ -7,6 +7,7 @@ import ts from 'typescript'
 import '../engine.ts'
 import { registry } from '../registry.ts'
 import { checkRepeatedChoices } from './audit/repeatedChoices.mjs'
+import { sharedStateCheck } from './audit/sharedState.mjs'
 import { cards } from '../catalog.ts'
 import { catalog } from '../engine/effects.ts'
 
@@ -81,10 +82,12 @@ function tailDelegation(node) {
 // Encoding checks their concrete state separately at the save boundary.
 const files = ['engine', 'heist'].flatMap(dir =>
   readdirSync(dir, { recursive: true }).filter(name => name.endsWith('.ts')).map(name => join(dir, name)))
+files.push('registry.ts')
 const config = ts.readConfigFile('tsconfig.json', ts.sys.readFile)
 const { options } = ts.parseJsonConfigFileContent(config.config, ts.sys, '.')
 const program = ts.createProgram(files, options)
 const checker = program.getTypeChecker()
+const printedState = sharedStateCheck(cards, checker)
 const links = new Set(['Match', 'Game', 'Piece', 'Site', 'Run', 'Card', 'Subroutine', 'CascadeRow'])
 const presentation = new Set(['Decision', 'Option', 'Action', 'View', 'Message', 'PickDetails', 'RuleChoice', 'Offer'])
 const forbidden = new Set([
@@ -232,6 +235,8 @@ for (const file of files) {
     !/^(legacy|historicalActions|replayPhraseMap|replayLogPhrases)/.test(file.slice('engine/'.length))
   const engineInternals = file === join('engine', 'effects.ts')
   const printed = file.startsWith(join('engine', 'cards') + sep) && !file.startsWith(join('engine', 'cards', 'shared') + sep)
+  const shared = core || file.startsWith(join('engine', 'cards', 'shared') + sep) ||
+    file === 'registry.ts' || file === join('heist', 'rules.ts')
   const source = program.getSourceFile(file)
   function reject(node, message) {
     const { line } = source.getLineAndCharacterOfPosition(node.getStart())
@@ -248,6 +253,13 @@ for (const file of files) {
   }
   function visit(node) {
     if (core && printedBranch(node)) reject(node, 'Move printed behavior and wording to the owning rule.')
+    // Printed definitions can use private marks. Initial flags passed to
+    // a shared run constructor must still describe a game mechanic.
+    const initialFlags = printed && ts.isPropertyAssignment(node) && node.parent.parent.name?.text === 'flags'
+    if (shared || initialFlags) {
+      const key = printedState(node)
+      if (key) reject(node, `Card-specific state "${key}" belongs on the owning rule. Share the mechanic instead.`)
+    }
     if (engineInternals) return ts.forEachChild(node, visit)
     if (ts.isYieldExpression(node)) {
       count++

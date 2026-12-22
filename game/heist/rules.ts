@@ -166,12 +166,12 @@ export class HeistRules {
   private projectStatus?: HeistView['project']
   private payload?: Heist['payload']
   private readonly intel = new Set<string>()
-  private readonly jeitinho: boolean
+  private readonly tracksCentralRuns: boolean
   private readonly scouted?: Set<Central>
 
   constructor(h: Heist, setup?: IntelSetup) {
     this.job = h.job
-    this.jeitinho = (h.edition ?? 0) >= 6 && h.job === 'hq' && (h.signature === 'jeitinho' || h.loot.includes('jeitinho'))
+    this.tracksCentralRuns = h.job === 'hq' && [h.signature, ...h.loot].some(id => kitFor(h, id)?.tracksCentralRuns)
     if (h.sites) this.effects = new Effects(h, probeHost(h))
     if (!automaticTheft(h)) this.site = raid(h)
     this.edition = h.edition
@@ -512,7 +512,7 @@ export class HeistRules {
       ...(this.payload && { payload: this.payload }),
       ...(this.effects && { systems: this.effects.view(g) }),
       ...(privateView && this.reports),
-      ...(privateView && this.jeitinho && { centralRuns: centralIds.filter(id => g.flags['success:' + id]) }),
+      ...(privateView && this.tracksCentralRuns && { centralRuns: centralIds.filter(id => g.flags['success:' + id]) }),
       intel: privateView ? [...this.intel] : [],
       ...(this.scouted ? { scouted: [...this.scouted] } : {}),
     }

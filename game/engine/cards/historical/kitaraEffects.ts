@@ -402,11 +402,11 @@ const homeChoice = ask(
   ({ g, p }: CardContext) => g.yes(R, {
     prompt: cardName(p),
     yes: msg('Prevent 1 tag'),
-    no: msg('Prevent {0}', msg('{0} net damage', g.flags.snareDamage)),
+    no: msg('Prevent {0}', msg('{0} net damage', g.flags.pendingNetDamage)),
   }, p),
   function* ({ g }, tags) {
     if (tags) g.flags.incomingTags = 0
-    else g.flags.snareDamage = 0
+    else g.flags.pendingNetDamage = 0
   },
 )
 const vacant = cardRule(
@@ -426,7 +426,7 @@ const home = ask(
           effect: msg('Trace'),
           detail: joinMessages([
             msg('Trace unsuccessful'),
-            g.flags.snareDamage ? msg('Prevent') : msg('Prevent {0}', g.flags.attemptTags ? g.flags.incomingTags : g.flags['damage:net']),
+            g.flags.pendingNetDamage ? msg('Prevent') : msg('Prevent {0}', g.flags.attemptTags ? g.flags.incomingTags : g.flags['damage:net']),
           ]),
         },
       },
@@ -482,7 +482,7 @@ export const kitaraEffects: Record<string, Definition> = {
   no_one_home: {
     firstDamage: 'net',
     when: {
-      beforeTag: g => g.flags.attemptTags === 1 && !g.flags['attempt:net'] && (g.flags.incomingTags > 0 || g.flags.snareDamage > 0),
+      beforeTag: g => g.flags.attemptTags === 1 && !g.flags['attempt:net'] && (g.flags.incomingTags > 0 || g.flags.pendingNetDamage > 0),
       beforeDamage: g => g.flags['attempt:net'] === 1 && !g.flags.attemptTags && g.flags['damage:net'] > 0,
     },
     on: { beforeTag: (g, p) => home({ g, p }), beforeDamage: (g, p) => home({ g, p }) },
@@ -491,9 +491,9 @@ export const kitaraEffects: Record<string, Definition> = {
         consequenceMessage: msg('Prevent'),
         success: noEffect,
         failure: function* (g, p) {
-          if (g.flags.snareDamage) {
+          if (g.flags.pendingNetDamage) {
             if (g.flags.incomingTags > 0) return yield* homeChoice({ g, p })
-            g.flags.snareDamage = 0
+            g.flags.pendingNetDamage = 0
             return
           }
           if (g.flags.attemptTags) g.flags.incomingTags = 0
@@ -607,7 +607,7 @@ export const kitaraEffects: Record<string, Definition> = {
         consequenceMessage: msg('Prevent'),
         success: noEffect,
         failure: function* (g) {
-          g.flags.blackHat = (g.flags.blackHat || 0) + 2
+          for (const key of ['access:hq', 'access:rd']) g.flags[key] = (g.flags[key] ?? 0) + 2
         },
       },
     },

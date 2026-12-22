@@ -167,7 +167,7 @@ export function rigFor(h: Heist) {
 
 // The starting signature supplies its two support cards for every job.
 // Edition 2 runs can still change the focus to an earned pickup.
-export const kits: Record<string, { plan: string; support: [string, string] }> = {
+export const kits: Record<string, { plan: string; support: [string, string]; tracksCentralRuns?: true }> = {
   docklands_pass: {
     plan: 'The first HQ breach each turn accesses one extra card.',
     support: ['tailgate', 'tread_lightly'],
@@ -197,6 +197,7 @@ export const kits: Record<string, { plan: string; support: [string, string] }> =
     support: ['rigging_up', 'jailbreak'],
   },
   jeitinho: {
+    tracksCentralRuns: true,
     plan: 'Successful runs on all three centrals in a turn let you score an installed Jeitinho at turn end. Three copies win.',
     support: ['deep_dive', 's_dobrado'],
   },

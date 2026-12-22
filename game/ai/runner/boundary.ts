@@ -249,7 +249,7 @@ function arrive(b: Boundary, p: Passage, s: Server, options: Boundary[], pending
   if (pending && trace?.tie && reached.budget.clicks && corp.credits > 0 &&
       corp.credits <= 12 && !traceFunds(next.v).corp &&
       !corp.other.some(f => !f.suppressed && cardHints[f.id!]?.currentEffect === 'traceOrder') &&
-      !corp.scored.some(f => !f.suppressed && cardHints[f.id!]?.quarantineTrace))
+      !corp.scored.some(f => !f.suppressed && cardHints[f.id!]?.ignoreFirstTraceLink))
     pending.push(reached)
   accessOptions(reached, p, options, trace)
 }

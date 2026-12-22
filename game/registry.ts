@@ -132,7 +132,6 @@ export const cardHints: Partial<Record<string, PublicHints>> = Object.fromEntrie
     const hints: PublicHints = {
       ...historicalHints[base ?? id], ...d.ai, ...(base && historicalHints[id]),
       ...(d.mod?.noCorpWin && { noCorpWin: true }),
-      ...(d.mod?.quarantineTrace && { quarantineTrace: true }),
       ...(d.mod?.noSecretTwo && { noSecretTwo: true }),
       ...(d.access && { accessEffect: true }),
       ...((d.steal || d.beforeSteal) && { stealEffect: true }),
@@ -207,9 +206,9 @@ export const assetTriggers = {
   // Engines that need another action before they pay off. Keep immediate
   // effects and automatic turn income on their own timing paths.
   action: Object.keys(registry).filter(id => {
-    const { rez, on, mod } = registry[id]
+    const { rez, on, repeatActionRefund } = registry[id]
     return cards[id].type === 'asset' && !rez && !on?.rez && !on?.turnStart && !on?.turnEnd &&
-      (on?.install || on?.score || on?.cardDrawn || on?.draw || mod?.jeeves)
+      (on?.install || on?.score || on?.cardDrawn || on?.draw || repeatActionRefund)
   }),
 }
 export const advanceable = new Set(Object.keys(registry).filter(id => registry[id].advanceable))
