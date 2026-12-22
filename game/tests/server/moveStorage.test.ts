@@ -5,7 +5,8 @@ import { policyRoll } from '../../policyRoll.ts'
 import { playBotTurn, type BotTurn } from '../../server/botTurn.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { snapshot, type Head } from '../../server/model.ts'
-import { gameSchema } from '../../server/schema.ts'
+import { accountSchema, gameSchema } from '../../server/schema.ts'
+import { authorizedReaders } from '../../server/session.ts'
 import { testDB } from './testServer.ts'
 
 const seats = () => ({
@@ -167,6 +168,38 @@ test('a warm move and fresh publication reuse the committed link and roll back t
     const { rowCount } = await db.query('SELECT 1 FROM ' + table + ' WHERE id=$1 AND rev=2', [id])
     assert.equal(rowCount, 0)
   }
+})
+
+test('a committed finish publishes the same private and public boards as reopening its recording', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema + accountSchema)
+  const store = matchStore(db)
+  const players = seats()
+  players.corp.owner = 'opponent'
+  const { id } = await store.create(players, 'Table', { room: 'table', spectators: true, fullKey: 'coach' })
+  const finished = await store.write(async () => {
+    const m = await store.get('matches', id)
+    await store.move(m, 'runner', 'concede')
+    assert.equal(store.publication(m), undefined)
+    return m
+  })
+  const saved = store.publication(finished)
+  assert.ok(saved)
+  const cold = matchStore(db)
+  const match = await cold.get('matches', id)
+  assert.deepEqual(saved.match, match)
+  assert.deepEqual(saved.head, await cold.head(match))
+  const { corp, runner, spectator, omni } = saved.head.frame
+  assert.equal(corp.winner, 'corp')
+  assert.equal(runner.stops, undefined)
+  assert.ok(omni?.corp.hand[0].id && omni.runner.hand[0].id)
+  assert.ok(spectator && !spectator.corp.hand[0].id && !spectator.runner.hand[0].id)
+
+  // Sharing can change after the final move without advancing the revision.
+  assert.deepEqual(await authorizedReaders(db, [], saved.row), [])
+  delete match.fullKey
+  await cold.save(match)
+  assert.equal(await authorizedReaders(db, [], saved.row), undefined)
 })
 
 test('a stale move cannot recreate a deleted game or append orphaned history', async t => {

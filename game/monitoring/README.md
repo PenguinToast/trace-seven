@@ -88,7 +88,7 @@ Keep [running totals](../REPLAY.md#saving-totals) in the live cache. Store only 
 
 #### Queue occupancy
 
-To investigate stalls on the main thread, inspect `game.recover` inside `game.restore`, then `game.encode`, `game.apply` and `ws.reply`. Synchronous spans report `thread_cpu_us` when the runtime supports it. Compare it with elapsed time and the separate database spans. The archive's `ws.encode` runs on the selected executor. Its CPU time is already included in the worker total.
+To investigate stalls on the main thread, inspect `game.recover` inside `game.restore`, then `game.apply`, `game.project`, `game.encode` and `ws.reply`. Projection before a move builds the acting seat’s controls. Projection after the move builds the frame for all viewers. A shortcut can repeat these phases. For a local finish, `game.expand` inside `ws.publish` can verify the final step without an archive query. Synchronous spans report `thread_cpu_us` when the runtime supports it. Compare it with elapsed time and the separate database spans. The archive's `ws.encode` runs on the selected executor. Its CPU time is already included in the worker total.
 
 - Each replica serializes gameplay, bots, cluster updates, presence and maintenance on one connection. It uses one additional read-only PostgreSQL connection for logs, rewind pickers, replays and the admin directory. Directory reads check admin membership and presence on the read connection. They can delay other archive reads. The inline reader yields between slices of reconstruction. A later frame from the same socket waits for its predecessor before entering either queue. At most 64 of the 128 outstanding frames can be archive reads or frames queued behind them.
 - The rate of `trace7_queue_busy_seconds_total` includes in-flight work and database waits. Exclude `work="archive"` when totaling game occupancy. The archive queue can independently reach 100%. A bot's pacing timer runs outside the queue. `trace7_queue_waiting` and `trace7_websocket_queue_wait_seconds` split by `work="game"` or `"archive"` and include waiting for socket order. Service health pools both. Commands shows them separately and labels older data as shared. Sampled waiting counts can miss short bursts.
@@ -96,7 +96,7 @@ To investigate stalls on the main thread, inspect `game.recover` inside `game.re
 
 ### Save recovery
 
-`trace7_restores_total` counts live engine requests, including repeated reads, rewinds and attempts inside rolled-back transactions. One command may request the engine several times. A cached request reuses the exact head. Incremental recovery loads missing moves from a cached parent. Cold recovery starts at the opening. A successful cold retry after incremental verification fails counts once as fallback.
+`trace7_restores_total` counts live engine requests, including repeated reads, rewinds and attempts inside rolled-back transactions. One command may request the engine several times. A cached request reuses the exact head. Incremental recovery loads missing moves from a cached parent or verifies and reopens the direct parent on a rewind. Cold recovery starts at the opening. A successful cold retry after incremental verification fails counts once as fallback.
 
 Invalid covers failed verification and release incompatibility. Error covers unexpected exceptions. Neither outcome establishes data loss. `trace7_restore_duration_seconds` times only successful rebuilds, including the failed incremental work on a fallback. Exact cache hits stay out of the percentile.
 

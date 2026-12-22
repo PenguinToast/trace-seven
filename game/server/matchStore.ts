@@ -24,8 +24,8 @@ import {
   canRewindFree, canRewindTo, rewindRestriction, id, guidedLesson, isSolo, isWatchInvite, lessonStep, liveTiming, parseStoredMatch, resumeSoloDifficulty, privateBoard, rewindContext,
   type RoomProfile, type Match, type Room, type Seat, type Head,
 } from './model.ts'
-import { deal, IncompatibleHeist, restoreGame, type Step } from './recording.ts'
-import { archiveStep, queryArchive, readArchiveBase, readRecordings, type ArchiveBase } from './boardStorage.ts'
+import { deal, IncompatibleHeist, restoreGame, restoreParent, type ParentPosition, type Step } from './recording.ts'
+import { archiveStep, expandRecording, queryArchive, readArchiveBase, readRecordings, type ArchiveBase } from './boardStorage.ts'
 import { extraCaption, preserveDecisionCaptions } from './decisionCaptions.ts'
 import { playedMove, resolvedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { historyPoint, matchHistory } from './history.ts'
@@ -62,11 +62,20 @@ export type MatchOptions = Partial<Pick<Match,
 export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   const { timeline, clearHistory, matchLog, logPage, history, replay, playback } = matchHistory(db, gameplay)
   const archive = matchArchive(db)
-  // Keep only one engine and recorded base. A short history of immutable
-  // counters lets a verified rewind resume counting on the surviving line.
-  type LivePosition = { game: Game; base: ArchiveBase; counts?: Counts; link: Pick<Head, 'parent' | 'side'> }
-  type Live = LivePosition & Pick<Match, 'branch' | 'recordingEpoch'> & { recent: Map<number, Counts> }
+  // Keep one live engine, its recorded base and just the preceding state.
+  // The parent retains neither the old engine nor a chain of older positions.
+  type LivePosition = {
+    game: Game; base: ArchiveBase; bytes: Uint8Array; counts?: Counts; link: Pick<Head, 'parent' | 'side'>; depth?: number
+  }
+  type Parent = ParentPosition & { depth?: number }
+  type Live = LivePosition & Pick<Match, 'branch' | 'recordingEpoch'> & { parent?: Parent; recent: Map<number, Counts> }
   const live = new Map<string, Live>()
+  // Count verified parent links from the opening. Revisions have gaps on
+  // forks, and multiple decisions can share one lesson instruction.
+  function depthAfter(parent: number, steps: number, cached?: Live) {
+    if (parent === -1) return steps - 1
+    if (cached?.base.rev === parent && cached.depth !== undefined) return cached.depth + steps
+  }
   let signingKey: Buffer | undefined
   async function choiceKey(m: Match) {
     signingKey ??= (await db.query<{ secret: Buffer }>('SELECT secret FROM choice_signing WHERE id')).rows[0]?.secret
@@ -142,14 +151,27 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   }
   // Keep the private saved row beside its frame, never on a returned Head.
   // Each append replaces the entry, even in a multi-decision command.
-  type Position = { head: Head & { projected: boolean }; saved?: { row: MatchRow; data: string } }
+  type Position = {
+    head: Head & { projected: boolean }
+    saved?: { row: MatchRow; data: string; finish?: { bytes: Uint8Array; previous?: Pick<ArchiveBase, 'rev' | 'state'> } }
+  }
   let heads = new WeakMap<Match, Position>()
   function publication(m: Match) {
     const current = heads.get(m)
-    if (writing || !current?.saved || current.head.rev !== m.head || m.winner) return
+    if (writing || !current?.saved || current.head.rev !== m.head) return
+    // Finished tables publish the verified recording, without live controls.
+    // The writer still has the final delta and its parent. Drop both after use.
+    const { saved } = current
+    if (saved.finish) {
+      const { bytes, previous } = saved.finish
+      const { rev, parent, side } = current.head
+      const { frame, recordedAt } = traceSync('game.expand', () => expandRecording(bytes, rev, previous))
+      current.head = { rev, parent, side, recordedAt, frame, projected: false }
+      delete saved.finish
+    }
     // Use exactly what was written. Among other things, the AI compares
     // its scheduled offer to a fresh JSON read before acting on it.
-    return { row: current.saved.row, match: parseStoredMatch(current.saved.data), head: current.head }
+    return { row: saved.row, match: parseStoredMatch(saved.data), head: current.head }
   }
   function summarize(m: Match, game: Game | View) {
     // A deal, move or applied rewind renews activity and retention.
@@ -169,7 +191,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     // An older writer can save a position without a pin. Keep the pool
     // in match metadata as well so recovery and rewinds agree.
     m.cardPoolVersion = game.cardPoolVersion
-    const f = game.frame(!!m.room)
+    const f = traceSync('game.project', () => game.frame(!!m.room))
     // Private timing preferences do not advance the game or its deadline.
     if (fact.kind !== 'preference') summarize(m, game)
     if (m.room && m.winner && sides.some(s => m.seats[s].account)) {
@@ -223,8 +245,11 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     const saved = await saveMatch(db, m, { parent, side, frame: bytes, decision })
     const head = { rev: m.head, parent, side, recordedAt, frame: f, projected: true,
       ...(game && !game.winner && { decisionNumber: game.decisionNumber }) }
-    heads.set(m, { head, saved: writing && !m.winner ? saved : undefined })
-    if (game && !m.winner) cache(m, { game, base, counts, link: { parent, side } }, cached)
+    const position: Position = { head, saved: writing ? saved : undefined }
+    if (position.saved && m.winner)
+      position.saved.finish = { bytes, previous: previous && { rev: previous.rev, state: previous.state } }
+    heads.set(m, position)
+    if (game && !m.winner) cache(m, { game, base, bytes, counts, link: { parent, side }, depth: depthAfter(parent, 1, cached) }, cached)
     else release(m.id)
   }
   // An incompatible heist cannot rewind. Append only the owner's concession,
@@ -249,15 +274,21 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     botErrors.delete(m.id)
     observations?.push(metrics => metrics.moved(m, frame.runner, finished.runner, false))
   }
+  async function readStep(m: Match) {
+    return (await queryArchive<Step>(db,
+      'SELECT rev,parent,side,frame FROM steps WHERE id=$1 AND rev=$2', [m.id, m.head])).rows[0]
+  }
+  function liveHead(m: Match) {
+    const position = m.winner ? undefined : cachedEngine(m)
+    return position?.base.rev === m.head ? position : undefined
+  }
   async function head(m: Match) {
     const cached = heads.get(m)?.head
     if (cached?.rev === m.head) return cached
     // A newly read match still has to pass every engine identity check.
     // Only reuse the link at the exact head. Project the board afresh.
-    const position = m.winner ? undefined : cachedEngine(m)
-    const warm = position?.base.rev === m.head ? position : undefined
-    const step = warm ? undefined : (await queryArchive<Step>(db,
-      'SELECT rev,parent,side,frame FROM steps WHERE id=$1 AND rev=$2', [m.id, m.head])).rows[0]
+    const warm = liveHead(m)
+    const step = warm ? undefined : await readStep(m)
     const link = warm?.link ?? step
     check(link, 'This recording is incomplete.')
     const { parent, side } = link
@@ -265,7 +296,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (!m.winner) {
       try {
         const { game, base } = await restorePosition(m, step)
-        const current = { rev, parent, side, recordedAt: base.state.recordedAt, frame: game.frame(!!m.room),
+        const current = { rev, parent, side, recordedAt: base.state.recordedAt,
+          frame: traceSync('game.project', () => game.frame(!!m.room)),
           projected: true, decisionNumber: game.decisionNumber }
         heads.set(m, { head: current })
         return current
@@ -294,8 +326,12 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       recent.set(m.head, position.counts)
       if (recent.size > 32) recent.delete(recent.keys().next().value!)
     }
+    let parent: Parent | undefined
+    if (previous === position) parent = previous.parent
+    else if (previous?.base.rev === position.link.parent && previous.branch === m.branch && previous.recordingEpoch === m.recordingEpoch)
+      parent = { state: previous.base.state, bytes: previous.bytes, depth: previous.depth }
     live.delete(m.id)
-    live.set(m.id, { ...position, recent, branch: m.branch, recordingEpoch: m.recordingEpoch })
+    live.set(m.id, { ...position, parent, recent, branch: m.branch, recordingEpoch: m.recordingEpoch })
     if (live.size > 64) release(live.keys().next().value!)
   }
   const commit = gameCommit(db, gameplay)
@@ -376,7 +412,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     // Only the destination was verified. A longer gap needs an archive scan.
     const counts = path.length === 1 && (playback.kind === 'opening' || playback.actor === last.side)
       ? countPosition(cached?.counts, base.boards, playback) : undefined
-    return { game, base, counts, link: { parent: last.parent, side: last.side } }
+    const depth = depthAfter(after, path.length, cached)
+    return { game, base, bytes: last.frame, counts, link: { parent: last.parent, side: last.side }, depth }
   }
   function cachedEngine(m: Match) {
     const cached = live.get(m.id)
@@ -387,13 +424,20 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (!!m.spectators !== cached.game.spectators) return
     return cached
   }
+  async function recoverParent(m: Match, step: Step, parent: Parent): Promise<LivePosition | undefined> {
+    const key = await choiceKey(m)
+    const restored = traceSync('game.recover', () => restoreParent(m, step, parent, key))
+    if (!restored) return
+    if (tracingActive()) annotateStep({ steps: 1 })
+    return { game: restored.game, base: restored.base, bytes: step.frame, link: { parent: step.parent, side: step.side }, depth: parent.depth }
+  }
   async function restore(m: Match) {
     return (await restorePosition(m)).game
   }
-  function restorePosition(m: Match, head?: Step) {
-    return traceStep('game.restore', () => restoreEngine(m, head))
+  function restorePosition(m: Match, head?: Step, parent?: Parent) {
+    return traceStep('game.restore', () => restoreEngine(m, head, parent))
   }
-  async function restoreEngine(m: Match, head?: Step) {
+  async function restoreEngine(m: Match, head?: Step, parent?: Parent) {
     const started = performance.now()
     const cached = cachedEngine(m)
     let previous = cached
@@ -401,7 +445,10 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     let position: LivePosition
     try {
       if (!cached) {
-        position = await recover(m, head)
+        if (parent) head = await readStep(m)
+        const restored = head && parent && await recoverParent(m, head, parent)
+        position = restored ?? await recover(m, head)
+        outcome = restored ? 'incremental' : parent ? 'fallback' : 'cold'
         // Revision numbers aren't reused on a fork. Reuse counts only at
         // the exact restored ancestor, never across recording replacements.
         const prior = live.get(m.id)
@@ -410,7 +457,6 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
           position.counts = prior.recent.get(m.head)
           for (const rev of prior.recent.keys()) if (rev > m.head) prior.recent.delete(rev)
         }
-        outcome = 'cold'
       } else if (cached.base.rev === m.head) {
         position = cached
         outcome = 'cached'
@@ -506,9 +552,11 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     // Refuse an incompatible or playback-only target before changing even
     // the in-memory pointer, pending vote, or result on the current match.
     const target = { ...m, head: to, revision: m.revision + 1, branch: m.branch + 1 }
-    // The new branch forces engine recovery even when we have counters
-    // for this ancestor. Leave them available until the target verifies.
-    const game = await restore(target)
+    // Only a rewind of the exact cached head can reuse its direct parent.
+    // A fork may have gaps, so follow the link, not the revision number.
+    const current = m.version === version ? liveHead(m) : undefined
+    const parent = current?.link.parent === to ? current.parent : undefined
+    const { game, depth } = await restorePosition(target, undefined, parent)
     Object.assign(m, target, { version, cardPoolVersion: game.cardPoolVersion })
     if (m.rewardCandidates) m.rewardCandidates = m.rewardCandidates.filter(goal => goal.rev <= to)
     if (m.hedgeTurns) m.hedgeTurns = m.hedgeTurns.filter(play => play.rev <= to)
@@ -533,7 +581,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     delete m.opponentMove
     if (m.lesson) {
       m.lessonRepeats = m.lessonRepeats?.filter(rev => rev <= to)
-      m.lessonPos = (await timeline(m)).length - 1 - (m.lessonRepeats?.length ?? 0)
+      m.lessonPos = (depth ?? (await timeline(m)).length - 1) - (m.lessonRepeats?.length ?? 0)
     }
     delete m.replayLinks
     delete m.scorecards
@@ -609,7 +657,9 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
         check(last, 'No puzzle decision to take back')
         return rewind(m, last.parent, s)
       }
-      const prev = await head(m)
+      // Undo only needs the link. Don't rebuild controls for the head
+      // we're about to abandon if the live position already matches.
+      const prev = liveHead(m)?.link ?? await head(m)
       check(canRewindFree(m, s, prev.parent), 'Undo locked')
       await rewind(m, prev.parent, s)
     } else {
@@ -631,7 +681,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       // Otherwise only the acting seat needs a projection before the move.
       const parent = heads.get(m)?.head
       const before = parent?.rev === m.head && parent.projected
-        ? parent.frame[s] : game.project(s, false, !!m.room)
+        ? parent.frame[s] : traceSync('game.project', () => game.project(s, false, !!m.room))
       const forget = forgetTurn(key)
       if (forget) check(!Object.keys(plan).length, 'Invalid turn pass')
       const pause = pauseForKey(key)

@@ -9,7 +9,7 @@ const maxFragment = 8192
 const maxMemoBytes = 1024 * 1024
 
 // The caller must finish hashing before reusing this encoder.
-export function positionEncoder() {
+export function positionEncoder(input: 'immutable' | 'live' = 'immutable') {
   let memo = new WeakMap<object, Fragment>()
   let memoBytes = 0
   const atoms = new Map<unknown, Fragment>()
@@ -86,7 +86,7 @@ export function positionEncoder() {
       put(atom)
       return
     }
-    const hit = memo.get(value)
+    const hit = input === 'immutable' && memo.get(value)
     if (hit) { put(hit); return }
     const start = length, before = chars
     if (Array.isArray(value)) {
@@ -110,7 +110,7 @@ export function positionEncoder() {
       byte(closeObject)
     }
     const size = length - start
-    if (size >= 20 && size <= maxFragment && memoBytes + size <= maxMemoBytes) {
+    if (input === 'immutable' && size >= 20 && size <= maxFragment && memoBytes + size <= maxMemoBytes) {
       memo.set(value, { bytes: out.slice(start, length), chars: chars - before })
       memoBytes += size
     }

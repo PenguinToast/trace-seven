@@ -15,7 +15,7 @@ import type { ReconstructionReader, RestoreOutcome } from './gameplayTelemetry.t
 
 type Step = 'ws.authorize' | 'ws.dispatch' | 'ws.publish' | 'ws.compress' | 'db.receipt' |
   'db.transaction' | 'db.commit' | 'db.rollback' | 'db.archive_read' | 'db.timeline' | 'db.get' | 'db.save' |
-  'game.apply' | 'game.encode' | 'ws.encode' | 'ws.reply' |
+  'game.apply' | 'game.project' | 'game.encode' | 'ws.encode' | 'ws.reply' |
   'game.reconstruct' | 'game.restore' | 'game.recover' | 'game.expand' |
   'http.read_body' | 'http.encode' | 'auth.queue_wait' | 'auth.google' | 'auth.rate_limit' |
   'auth.lookup' | 'auth.verify_password' | 'auth.hash_password' | 'auth.send_email' | 'auth.profile' |
@@ -259,7 +259,7 @@ export function traceStep<T>(name: Step, run: () => Promise<T>): Promise<T> {
   })
 }
 
-type SyncStep = 'game.apply' | 'game.encode' | 'game.recover' | 'game.expand' | 'ws.encode' | 'ws.reply' | 'http.encode' | 'auth.profile'
+type SyncStep = 'game.apply' | 'game.project' | 'game.encode' | 'game.recover' | 'game.expand' | 'ws.encode' | 'ws.reply' | 'http.encode' | 'auth.profile'
 export function traceSync<T>(name: SyncStep, run: () => T): T {
   if (!tracingActive()) return run()
   const item = child(name)

@@ -1,7 +1,7 @@
 import { Match as Game } from '../engine.ts'
 import { checkPlayable } from '../engine/interruption.ts'
 import { restoreEngine } from '../engine/restore/engineState.ts'
-import { expandArchive, offerFingerprint, readStored, type Archived, type ArchiveBase } from './boardStorage.ts'
+import { expandArchive, materializePosition, offerFingerprint, readStored, type Archived, type ArchiveBase } from './boardStorage.ts'
 import type { PlaybackMove } from '../engine/playbackMove.ts'
 import type { InitialTiming } from '../engine/timing.ts'
 import { scenarioFor } from '../story/index.ts'
@@ -62,6 +62,30 @@ export function restoreOffer(base: ArchiveBase, m: Match, stored: Archived, choi
   return game
 }
 
+function resume(base: ArchiveBase, m: Match, stored: Archived, choiceKey?: string) {
+  const game = restoreOffer(base, m, stored, choiceKey)
+  if (m.pendingTiming) game.refreshLegacyPreparation(m.pendingTiming)
+  game.resumeTiming()
+  return { game, base, playback: stored.playback }
+}
+
+export type ParentPosition = { state: ArchiveBase['state']; bytes: Uint8Array }
+
+// A position checksum covers the resulting state, not the delta itself.
+// Only reuse a parent for the identical stored row. Projecting the boards
+// still verifies that checksum and opens fresh choices for the new branch.
+export function restoreParent(m: Match, step: Step, parent: ParentPosition, choiceKey: string) {
+  if (step.rev !== m.head || Buffer.compare(step.frame, parent.bytes)) return
+  try {
+    const stored = readStored(step.frame)
+    if ((stored.base ?? -1) !== step.parent || stored.build !== version) return
+    return resume(materializePosition(step.rev, parent.state, stored), m, stored, choiceKey)
+  } catch {
+    // Recover from the full recorded line on a cache mismatch.
+    return
+  }
+}
+
 export function restoreGame(m: Match, path: Step[], base?: ArchiveBase, choiceKey?: string) {
   const differentBuild = m.version !== version
   const failure = differentBuild
@@ -81,9 +105,6 @@ export function restoreGame(m: Match, path: Step[], base?: ArchiveBase, choiceKe
   }
   try {
     check(base && base.rev === m.head && stored)
-    const game = restoreOffer(base, m, stored, choiceKey)
-    if (m.pendingTiming) game.refreshLegacyPreparation(m.pendingTiming)
-    game.resumeTiming()
-    return { game, base, playback: stored.playback }
+    return resume(base, m, stored, choiceKey)
   } catch { throw mismatch(m.head) }
 }

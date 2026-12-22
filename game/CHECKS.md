@@ -81,6 +81,24 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Saving and delivering moves · December 22, 2026
+
+- Compared with `b1e69c1ff` using the [WebSocket benchmark](bench/moveTiming.mjs) on Bun 1.4.4 with PostgreSQL 14 on a local socket. Six paired launches per deck pair alternated the build order. Each launch ran three games with metrics and traces sent to a local collector. The starter and Worlds games ran for 220 and 420 decisions respectively, with safe undos and replays after decision 100 and a final concession. Timing ends when the acknowledgement and both private boards arrive. Both seats’ views and rewind details matched across builds after normalizing match-specific signatures. The first watch and first move below sample only the first game in each launch. Regular moves exclude the first 20, undos, replays and concessions.
+- Immediate undo and finish medians improved in every paired launch. Regular moves improved in 10 of 12. The median first move from a cold server took 0.80 ms longer. These pooled local timings exclude AI selection, internet transit and browser rendering. The setup measures a single table and does not model production contention.
+
+| Operation | Samples per build | Median before (ms) | Median after (ms) | p95 before (ms) | p95 after (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First watch | 12 | 13.62 | 13.61 | 23.25 | 24.14 |
+| First move | 12 | 12.30 | 13.10 | 14.43 | 14.21 |
+| Regular move | 10,800 | 4.92 | 4.68 | 7.71 | 6.99 |
+| Immediate undo | 666 | 14.11 | 5.30 | 20.09 | 8.52 |
+| Repeat after undo | 666 | 5.11 | 4.67 | 7.70 | 7.01 |
+| Finish | 36 | 16.97 | 5.53 | 23.62 | 9.33 |
+
+- The [recording benchmark](bench/engineTiming.mjs) replayed 3,742 positions from 16 deals four times per build. With a fixed header, every run produced the same digest of compressed steps. The median of the four mean encoding times fell from 1.61 to 1.44 ms per position. The median of the four p95s fell from 2.47 to 2.13 ms.
+- The [lesson test](tests/server/rewindHistory.test.ts) restored the practice step across three warm and cold undos. Extra timeline rows read fell from 47 to zero. The [immediate undo tests](tests/server/playback.test.ts) verify the stored parent, reject damage and issue new choices on the restored branch. The [finish test](tests/server/moveStorage.test.ts) compares all perspectives to a cold reload and checks a subsequent change in sharing.
+- All 270 position, visibility and tracing cases and 75 PostgreSQL/server cases passed. Repeated all 11 tracing tests in Bun. Compared 5,000 generated audience combinations with the previous writer and canonical JSON reference.
+
 ### Paid windows after a remote disappears · December 22, 2026
 
 - Reproduced two Hard Runner exceptions. The [movement case](tests/ai/runSequence.test.ts) ends the run without success after the last card leaves. The [forced encounter](tests/ai/psiAccess.test.ts) leaves ice on a different server and verifies that the Runner passes without spending a click.

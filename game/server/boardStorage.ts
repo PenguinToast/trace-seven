@@ -166,6 +166,10 @@ export function archiveBase(frame: Frame, rev: number): ArchiveBase {
   return { rev, boards, state: { facts: captureFacts(boards) } }
 }
 
+// Hash synchronously before the next write reuses the buffer. Live objects
+// may change between moves, so only reuse key layouts and scalar encodings.
+const liveEncoder = positionEncoder('live')
+
 export function archiveStep(record: { frame: Frame; menu?: string[]; build?: string; caption?: Message; recordedAt?: number }, playback: PlaybackMove, rev: number, previous?: ArchiveBase, game?: Game, playbackOnly?: true) {
   const { frame, menu, build, caption } = record
   // Only an imported file can lack move facts.
@@ -189,11 +193,11 @@ export function archiveStep(record: { frame: Frame; menu?: string[]; build?: str
   const offer = !frame.corp.winner && menu ? offerFingerprint(frame[frame.corp.decision], menu) : undefined
   const header: Header = { formatVersion: storageVersion, build, playback, caption, offer,
     reversible: frame.reversible, base: previous?.rev }
-  const bytes = encodePosition(header, rev, base.state, previous)
+  const bytes = encodePosition(header, rev, base.state, previous, liveEncoder)
   return { bytes, base }
 }
 
-export function expandArchive(saved: Archived, rev: number, previous?: ArchiveBase): ArchiveBase {
+export function expandArchive(saved: Archived, rev: number, previous?: Pick<ArchiveBase, 'rev' | 'state'>): ArchiveBase {
   check(rev === 0 ? saved.base === undefined && !previous :
     previous && previous.rev === saved.base && previous.rev < rev, broken)
   const state = applyStateDelta<Position>(previous?.state, saved.delta)
@@ -201,6 +205,10 @@ export function expandArchive(saved: Archived, rev: number, previous?: ArchiveBa
   // A seek or cold restore can cross many positions. Only project the
   // requested ones and never retain earlier bases in the lazy getter.
   check(state.playbackOnly === undefined || (state.playbackOnly === true && !state.engine), broken)
+  return materializePosition(rev, state, saved)
+}
+
+export function materializePosition(rev: number, state: Position, saved: Archived) {
   const { hash, delta, ...header } = saved
   return materialize(rev, state, hash, header)
 }
@@ -246,6 +254,11 @@ function recording(saved: Archived, { boards, state }: ArchiveBase): Recording {
   if (boards.omni) frame.omni = restored(structuredClone(boards.omni))
   if (boards.spectator) frame.spectator = restored(structuredClone(boards.spectator))
   return { frame, recordedAt: state.recordedAt, playback: readPlaybackMove(playback), caption: caption && recordedMessage(caption) }
+}
+
+export function expandRecording(bytes: Uint8Array, rev: number, previous?: Pick<ArchiveBase, 'rev' | 'state'>) {
+  const saved = readStored(bytes)
+  return recording(saved, expandArchive(saved, rev, previous))
 }
 
 // Keep statement text, arguments and saved boards out of traces.

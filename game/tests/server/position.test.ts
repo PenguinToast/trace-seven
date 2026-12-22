@@ -118,6 +118,20 @@ test('archive checksums and picker sizes match the writer when deltas share mult
   }
 })
 
+test('live checksums include changed visibility and contents of a reused object', () => {
+  const encode = positionEncoder('live')
+  const card = { id: { $v: [5, 'project_atlas'] } }
+  const record = { rev: 0, state: { hand: [card] } }
+  encode(record)
+  record.rev++
+  card.id.$v[0] = 7
+  assert.ok(Buffer.from(stableJSON(record)).equals(encode(record).bytes))
+  record.rev++
+  card.id.$v[0] = 5
+  card.id.$v[1] = 'hedge_fund'
+  assert.ok(Buffer.from(stableJSON(record)).equals(encode(record).bytes))
+})
+
 test('a resumed match adopts current timing between actions and leaves the rewind target intact', () => {
   const game = deal(match)
   game.timingVersion = 0

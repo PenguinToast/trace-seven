@@ -29,7 +29,7 @@ function fieldsOf(rows: Sample[]) {
     const keys = Object.keys(rows[i].value as Board)
     let at = fields.length
     for (let j = keys.length - 1; j >= 0; j--) {
-      const k = fields.indexOf(keys[j])
+      const k = fields[j] === keys[j] ? j : fields.indexOf(keys[j])
       if (k < 0) fields.splice(at, 0, keys[j])
       else at = k
     }
@@ -61,15 +61,62 @@ function windowFacts(rows: Sample[], audience: number, events: boolean) {
   }
 }
 
-// Fold corresponding leaves together. Objects share fields even when one
-// viewer can see additional properties, arrays share items in order. Handle
-// missing data separately from null (a valid historical traversal, etc.).
+function groupOf(v: unknown) {
+  return Array.isArray(v) ? Array : v && typeof v === 'object' ? Object : v
+}
+
+// Each recursive level owns its scratch rows. Only collected fields escape,
+// so the next sibling can reuse the same viewer slots.
+function sharedValue(group: unknown, rows: Sample[], audience: number, name?: string): unknown {
+  if (group !== Object && group !== Array) return group
+  if (group === Array && (name === 'events' || name === 'logMessages'))
+    return windowFacts(rows, audience, name === 'events')
+  const children: Sample[] = rows.map(({ bit }) => ({ bit, value: undefined }))
+  if (group === Object) {
+    const record: Board = {}
+    for (const key of fieldsOf(rows)) {
+      checkKey(key)
+      for (let i = 0; i < rows.length; i++) {
+        const parent = rows[i].value as Board
+        children[i].value = Object.hasOwn(parent, key) ? parent[key] : undefined
+      }
+      const field = collect(children, audience, key)
+      if (field !== undefined) record[key] = field
+    }
+    return record
+  }
+  let length = 0
+  for (const row of rows) length = Math.max(length, (row.value as unknown[]).length)
+  const result = []
+  for (let i = 0; i < length; i++) {
+    for (let j = 0; j < rows.length; j++) {
+      const items = rows[j].value as unknown[]
+      children[j].value = i < items.length ? items[i] ?? null : undefined
+    }
+    result.push(collect(children, audience))
+  }
+  return result
+}
+
+// Most fields have one scalar value or one container kind across viewers.
+// A rolling window can have fewer rows than its inherited audience.
 function collect(rows: Sample[], audience: number, name?: string): unknown {
+  const first = groupOf(rows[0].value)
+  let visible = 0
+  for (const row of rows) {
+    if (groupOf(row.value) !== first) return alternatives(rows, name)
+    visible |= row.bit
+  }
+  if (first === undefined) return
+  const value = sharedValue(first, rows, visible, name)
+  return visible === audience ? value : { $v: [visible, value] }
+}
+
+function alternatives(rows: Sample[], name?: string) {
   const groups = new Map<unknown, Sample[]>()
   for (const row of rows) {
-    const v = row.value
-    if (v === undefined) continue
-    const group = Array.isArray(v) ? Array : v && typeof v === 'object' ? Object : v
+    if (row.value === undefined) continue
+    const group = groupOf(row.value)
     const list = groups.get(group)
     if (list) list.push(row)
     else groups.set(group, [row])
@@ -77,29 +124,9 @@ function collect(rows: Sample[], audience: number, name?: string): unknown {
   const variants: unknown[] = []
   for (const [group, list] of groups) {
     const visible = mask(list)
-    let value = group
-    if (group === Object) {
-      const record: Board = {}
-      for (const key of fieldsOf(list)) {
-        checkKey(key)
-        const field = collect(list.map(({ bit, value }) =>
-          ({ bit, value: Object.hasOwn(value as Board, key) ? (value as Board)[key] : undefined })), visible, key)
-        if (field !== undefined) record[key] = field
-      }
-      value = record
-    } else if (group === Array && (name === 'events' || name === 'logMessages')) {
-      value = windowFacts(list, visible, name === 'events')
-    } else if (group === Array) {
-      const length = Math.max(...list.map(row => (row.value as unknown[]).length))
-      value = Array.from({ length }, (_, i) => collect(list.map(({ bit, value }) => {
-        const items = value as unknown[]
-        return { bit, value: i < items.length ? items[i] ?? null : undefined }
-      }), visible))
-    }
-    if (visible === audience) return value
-    variants.push(visible, value)
+    variants.push(visible, sharedValue(group, list, visible, name))
   }
-  return variants.length ? { $v: variants } : undefined
+  return { $v: variants }
 }
 
 export function captureFacts(boards: Boards): Facts {

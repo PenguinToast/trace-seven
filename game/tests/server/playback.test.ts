@@ -437,6 +437,61 @@ test('a corrupt private position cannot be resumed or silently replaced from the
   assert.equal((await cold.get('matches', game.id)).head, game.head)
 })
 
+async function undoTable(t: TestContext) {
+  const { db, store, game: { id } } = await fixture(t)
+  const play = (side: 'corp' | 'runner', kind: string) => store.write(async () => {
+    const m = await store.get('matches', id)
+    const key = (await store.head(m)).frame[side].actions.find(a => a.kind === kind)!.key
+    await store.move(m, side, key)
+    return m.head
+  })
+  const undo = (abort = false) => store.write(async () => {
+    const m = await store.get('matches', id)
+    await store.move(m, 'corp', 'undo')
+    if (abort) throw Error('Cancel undo')
+    return m
+  })
+  await play('corp', 'keep')
+  const parent = await play('runner', 'keep')
+  const current = async () => store.head(await store.get('matches', id))
+  return { db, store, id, parent, current, credit: () => play('corp', 'credit'), undo }
+}
+
+test('adjacent undo reads one parent on each fork, reissues keys and survives a failed write', async t => {
+  const { db, parent, current, credit, undo } = await undoTable(t)
+  const reads = trackReads(t, db)
+  let before = await current()
+  for (const branch of [1, 2]) {
+    const child = await credit()
+    const restored = await undo()
+    // The discarded move is read once to preserve its decision caption.
+    assert.deepEqual(reads(true), [parent, child])
+    assert.equal(restored.branch, branch)
+    const after = await current()
+    assert.equal(after.rev, parent)
+    assertFreshOffer(after.frame.corp, before.frame.corp)
+    assert.deepEqual(after, await matchStore(db).head(restored))
+    reads()
+    before = after
+  }
+  await credit()
+  const committed = await current()
+  await assert.rejects(undo(true), /Cancel undo/)
+  assert.deepEqual(await current(), committed)
+})
+
+test('a warm undo checks the stored parent delta even when its original checksum is still present', async t => {
+  const { db, store, id, parent, credit, undo } = await undoTable(t)
+  const child = await credit()
+  const { rows: [{ frame }] } = await db.query('SELECT frame FROM steps WHERE id=$1 AND rev=$2', [id, parent])
+  const damaged = Buffer.concat([frame.subarray(0, 3), deflateSync(JSON.stringify({ ...readStored(frame), delta: [] }))])
+  await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [id, parent, damaged])
+  await assert.rejects(undo(), /Could not reproduce this save/)
+  assert.equal((await store.get('matches', id)).head, child)
+  await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [id, parent, frame])
+  assert.equal((await undo()).head, parent)
+})
+
 test('warm replicas advance from the head row alone and only fill gaps back to their cached board', async t => {
   const { db, url, store, game } = await fixture(t)
   const peer = new pg.Client({ connectionString: url })

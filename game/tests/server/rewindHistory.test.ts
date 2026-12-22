@@ -1,19 +1,16 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
+import type { Client } from 'pg'
 import { decks } from '../../catalog.ts'
 import { matchHistory } from '../../server/history.ts'
 import { matchStore } from '../../server/matchStore.ts'
+import { lessonStep } from '../../server/model.ts'
 import { gameSchema } from '../../server/schema.ts'
 import { testDB } from './testServer.ts'
 
 const seat = (owner: string) => ({ owner, name: owner, ready: true, deck: decks['starter-' + owner] })
 
-test('the shared timeline reads only new links and rejects a gap after the cached head', async t => {
-  const { db } = await testDB(t)
-  await db.query(gameSchema)
-  const store = matchStore(db)
-  const m = await store.create({ corp: seat('corp'), runner: seat('runner') }, 'Timeline', { seed: 'timeline' })
-  const reader = matchHistory(db)
+function trackLinks(t: TestContext, db: Client) {
   const links: number[] = []
   const query = db.query.bind(db)
   t.mock.method(db, 'query', async (sql: string, values?: unknown[]) => {
@@ -22,6 +19,16 @@ test('the shared timeline reads only new links and rejects a gap after the cache
       for (const row of result.rows) links.push(row.rev)
     return result
   })
+  return links
+}
+
+test('the shared timeline reads only new links and rejects a gap after the cached head', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  const store = matchStore(db)
+  const m = await store.create({ corp: seat('corp'), runner: seat('runner') }, 'Timeline', { seed: 'timeline' })
+  const reader = matchHistory(db)
+  const links = trackLinks(t, db)
 
   await store.move(m, 'corp', 'hold')
   await reader.logPage(m, 'corp', m.head)
@@ -38,6 +45,47 @@ test('the shared timeline reads only new links and rejects a gap after the cache
   await store.move(m, 'corp', 'hold')
   await db.query('DELETE FROM steps WHERE id=$1 AND rev=$2', [m.id, missing])
   await assert.rejects(reader.logPage(m, 'corp', m.head), /incomplete/)
+})
+
+test('lesson undo keeps the Archives practice step across forks and repeats without rereading the timeline', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  let store = matchStore(db)
+  const m = await store.create({
+    corp: { ...seat('corp'), owner: 'AI', deck: decks['boosted-corp'] },
+    runner: { ...seat('runner'), deck: decks['boosted-runner'] },
+  }, 'Lesson', { runId: 'lessons', lesson: 'runnerIntro', mission: 'receipt' })
+  for (;;) {
+    const { frame } = await store.head(m)
+    const side = frame.runner.decision
+    const step = lessonStep(m, frame[side])!
+    if (step.practice) break
+    await store.move(m, side, step.key)
+  }
+  const pos = m.lessonPos
+  const links = trackLinks(t, db)
+  const gain = async () => {
+    const v = (await store.head(m)).frame.runner
+    const credit = v.actions.find(a => a.kind === 'credit')!
+    assert.ok(lessonStep(m, v)?.alternatives?.includes(credit.key))
+    await store.move(m, 'runner', credit.key)
+  }
+  // Abandon one repeat so subsequent revision numbers exceed the depth.
+  await gain()
+  await store.move(m, 'runner', 'undo')
+  const repeats: number[] = []
+  for (const cold of [false, true]) {
+    await gain()
+    repeats.push(m.head)
+    await gain()
+    if (cold) store = matchStore(db)
+    await store.move(m, 'runner', 'undo')
+    assert.deepEqual(m.lessonRepeats, repeats)
+    assert.equal(m.lessonPos, pos)
+    const v = (await store.head(m)).frame.runner
+    assert.equal(v.actions.find(a => a.key === lessonStep(m, v)?.key)?.server, 'archives')
+  }
+  assert.deepEqual(links, [])
 })
 
 test('an aborted decision cannot seed the next log at the same revision', async t => {
