@@ -1,5 +1,5 @@
 use crate::behavior::{
-    Branch, Choice, Context, Damage, Decision, Detail, Label, Mode, Prompt, when,
+    Branch, Choice, Context, Damage, Decision, Detail, Label, ModeTerms, Prompt, when,
 };
 use crate::shared::prelude::*;
 
@@ -33,23 +33,29 @@ fn nightmare_archive(_: &Context) -> Decision {
         side: Side::Runner,
         prompt: Prompt::Source,
         yes: Branch::new(
-            Label::Mode(&Mode {
+            Label::Mode {
                 id: "score",
-                label: "Add to score area · −1 point",
-                effect: "Add to your score area",
-                detail: Detail::Count("{n} agenda point", -1),
-                damage: None,
-            }),
+                label: Key("Add to score area · −1 point"),
+                terms: Some(&ModeTerms {
+                    effect: Key("Add to your score area"),
+                    detail: Detail::Count("{n} agenda point", -1),
+                    credit_gain: false,
+                    damage: None,
+                }),
+            },
             |game| game.add_to_score(Side::Runner, -1),
         ),
         no: Branch::new(
-            Label::Mode(&Mode {
+            Label::Mode {
                 id: "damage",
-                label: "Suffer 1 core damage",
-                effect: "Suffer 1 core damage",
-                detail: Detail::Text("Remove from game"),
-                damage: Some((Damage::Core, 1)),
-            }),
+                label: Key("Suffer 1 core damage"),
+                terms: Some(&ModeTerms {
+                    effect: Key("Suffer 1 core damage"),
+                    detail: Detail::Text(Key("Remove from game")),
+                    credit_gain: false,
+                    damage: Some((Damage::Core, 1)),
+                }),
+            },
             |game| {
                 game.remove_from_game()?;
                 game.damage(1, Damage::Core)

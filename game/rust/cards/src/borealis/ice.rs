@@ -1,3 +1,4 @@
+use crate::ice::Hit;
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
@@ -6,9 +7,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[on(
                 Event::RezzedAgainstThisServer,
-                rule(CampaignEffect::TrashForNet(2)),
+                selection(Selection::TrashForNet(2)),
             )],
-            ice: Some(ice(&[Subroutine::NetDamage(1)])),
+            ice: Some(ice(&[Subroutine::Damage(Hit::net(1))])),
             ..Definition::EMPTY
         },
     ),
@@ -22,8 +23,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Effect::Corp(CorpEffect::ChangePower(-1)),
                 ),
             ],
-            modifiers: &[Modifier::EndRunPerPower],
-            ice: Some(ice(&[Subroutine::TrashThisIce])),
+            ice: Some(Ice {
+                extra: Some(crate::ice::ExtraRows {
+                    label: "End the run.",
+                    instruction: Subroutine::EndRun,
+                    count: crate::ice::RowCount::Before(|power| power.max(0) as usize),
+                }),
+                ..ice(&[Subroutine::TrashThisIce])
+            }),
             ..Definition::EMPTY
         },
     ),
@@ -36,7 +43,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             )],
             ice: Some(Ice {
                 break_clicks: 1,
-                ..ice(&[Subroutine::CoreDamage(1), Subroutine::EndRun])
+                ..ice(&[Subroutine::Damage(Hit::core(1)), Subroutine::EndRun])
             }),
             ..Definition::EMPTY
         },
@@ -47,7 +54,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             advanceable: true,
             triggers: &[on(
                 Event::Encountered,
-                rule(CampaignEffect::AdvanceForLoss(3)),
+                selection(Selection::AdvanceForLoss(3)),
             )],
             ice: Some(ice(&[Subroutine::LoseCredits(3), Subroutine::EndRun])),
             ..Definition::EMPTY

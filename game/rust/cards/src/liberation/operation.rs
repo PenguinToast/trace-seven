@@ -1,14 +1,14 @@
+use crate::behavior::{
+    Branch, Choice, Context, Damage, Decision, Detail, Label as ChoiceLabel, ModeTerms, Prompt,
+    when,
+};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "mindscaping",
         &Definition {
-            play: &[rule(CampaignEffect::ChooseIncomeOrDamage {
-                gain: 4,
-                draw: 2,
-                cap: 3,
-            })],
+            triggers: &[when(Event::Played, mindscaping)],
             ..Definition::EMPTY
         },
     ),
@@ -29,3 +29,48 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
 ];
+
+fn mindscaping(ctx: &Context) -> Decision {
+    const GAIN: i16 = 4;
+    const DRAW: u8 = 2;
+    const DAMAGE_CAP: u8 = 3;
+    Decision::Choose(Choice {
+        side: Side::Corp,
+        prompt: Prompt::Text("Choose one effect"),
+        yes: Branch::new(
+            ChoiceLabel::Mode {
+                id: "gain-4-credits-draw-2-return-1-to-r-d",
+                label: Key("Gain 4₡, draw 2, then put 1 on top of R&D"),
+                terms: Some(&ModeTerms {
+                    effect: Number("Gain {0}₡", GAIN as i32),
+                    detail: Detail::Text(Number(
+                        "Draw {0} cards, then put 1 from HQ on top of R&D.",
+                        DRAW as i32,
+                    )),
+                    credit_gain: true,
+                    damage: None,
+                }),
+            },
+            |game| {
+                game.queue(&[
+                    Effect::Gain(GAIN),
+                    Effect::Draw(DRAW),
+                    selection(Selection::TopOfDeck),
+                ])
+            },
+        ),
+        no: Branch::new(
+            ChoiceLabel::Mode {
+                id: "deal-net-damage-per-tag-up-to-3",
+                label: Number("Deal {0} net damage", ctx.stats.tags.min(DAMAGE_CAP).into()),
+                terms: None,
+            },
+            |game| {
+                game.damage(
+                    game.context().stats.tags.min(DAMAGE_CAP).into(),
+                    Damage::Net,
+                )
+            },
+        ),
+    })
+}

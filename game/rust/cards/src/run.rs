@@ -3,6 +3,28 @@ use crate::{Definition, Event};
 use serde::{Deserialize, Serialize};
 use trace7_catalog::Side;
 
+/// Presentation and play timing belong to the source, independently of
+/// the run's targets, credits and other instructions saved in checkpoints.
+#[derive(Clone, Copy, Debug)]
+pub struct RunNotes {
+    pub server_prompt: &'static str,
+    pub redirect: Option<&'static Redirect>,
+    /// Finish paying this event's additional cost before choosing a server
+    /// or recording a run event as played.
+    pub additional_cost: bool,
+    /// Optional printed alias for an access-credit offer.
+    pub credit_alias: Option<&'static str>,
+}
+
+impl RunNotes {
+    pub const STANDARD: Self = Self {
+        server_prompt: "Choose a server to run",
+        redirect: None,
+        additional_cost: false,
+        credit_alias: None,
+    };
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Run {
     pub target: Target,
@@ -42,6 +64,76 @@ pub enum Target {
     Hq,
     UnrunCentral,
     Rd,
+}
+
+/// A redirect must identify one server. Saved answers retain the existing
+/// Target representation even though targeting filters cannot be destinations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Central {
+    Archives,
+    Hq,
+    Rd,
+}
+
+impl Central {
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Archives => "archives",
+            Self::Hq => "hq",
+            Self::Rd => "rd",
+        }
+    }
+
+    pub fn target(self) -> Target {
+        match self {
+            Self::Archives => Target::Archives,
+            Self::Hq => Target::Hq,
+            Self::Rd => Target::Rd,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct RedirectOption {
+    pub destination: Central,
+    pub label: &'static str,
+    pub mode: &'static str,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Redirect {
+    Forced {
+        from: Central,
+        to: Central,
+    },
+    Optional {
+        from: Central,
+        stealth: i16,
+        prompt: &'static str,
+        choices: &'static [RedirectOption],
+    },
+}
+
+impl Redirect {
+    pub fn origin(self) -> Central {
+        match self {
+            Self::Forced { from, .. } | Self::Optional { from, .. } => from,
+        }
+    }
+
+    pub fn choice(self, target: Target) -> Option<&'static RedirectOption> {
+        let Self::Optional { choices, .. } = self else {
+            return None;
+        };
+        choices.iter().find(|c| c.destination.target() == target)
+    }
+
+    pub fn stealth(self) -> i16 {
+        match self {
+            Self::Forced { .. } => 0,
+            Self::Optional { stealth, .. } => stealth,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,7 +181,7 @@ impl Definition {
         self.triggers
             .iter()
             .find(|trigger| trigger.on == Event::ApproachServer)?
-            .effect()
+            .effect(None)?
             .approach_offer()
     }
 }

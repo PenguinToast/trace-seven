@@ -1,5 +1,5 @@
 //! Primitive instructions and serializable work remaining at a choice.
-use crate::{ApproachOffer, CampaignEffect, Event, Orders, Run, behavior};
+use crate::{ApproachOffer, Event, Orders, Run, Selection, behavior};
 use serde::{Deserialize, Serialize};
 use trace7_catalog::Side;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,7 +39,6 @@ pub enum Effect {
     EndUnlessTagged(u8),
     StartRun(Run),
     SearchIcebreaker,
-    WeakenIce(i16),
     AddVirus(u8),
     OptionalVirus(u8),
     Runner(RunnerEffect),
@@ -77,11 +76,17 @@ pub enum Dividend {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CorpEffect {
     Orders(Orders),
-    Campaign(CampaignEffect),
+    #[serde(rename = "Campaign")]
+    SelectCards(Selection),
     DerezToLockBioroids,
     OptionalDerez,
-    OptionalTagForCredits { minimum: u8, credits: i16, tags: u8 },
-    RemoveTagAndEndRun,
+    OptionalTagForCredits {
+        minimum: u8,
+        credits: i16,
+        tags: u8,
+    },
+    #[serde(alias = "RemoveTagAndEndRun")]
+    EndRun,
     LoseRunnerCredits(i16),
     OptionalTrashTrojan,
     SpendDividend(Dividend),
@@ -100,7 +105,9 @@ pub enum CorpEffect {
     Recycle(u8),
     OptionalSearchNonAgenda,
     RevealNonAgenda,
-    OptionalAdvance { minimum: i16 },
+    OptionalAdvance {
+        minimum: i16,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -130,10 +137,6 @@ pub enum RunnerEffect {
     ExtraMultiAccess,
     ChoosePerIce,
     Power(i16),
-    BreakAny(u8),
-    TrashEncounteredIce {
-        maximum: i16,
-    },
     ReturnForDiscount,
     OptionalRun,
     ReturnCorpCard,
@@ -157,7 +160,6 @@ pub enum RunnerEffect {
     },
     OptionalInstall,
     SwapIce,
-    BreakHost(u8),
     /// Trash the source as a cost and gain the indicated credits per
     /// virus counter that was hosted immediately before payment.
     CashInVirus(i16),

@@ -1,9 +1,15 @@
 use crate::shared::prelude::*;
 
+const JOY_RIDE_DRAW: u8 = 5;
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "bahia_bands",
         &Definition {
+            run_notes: crate::RunNotes {
+                server_prompt: "Choose a server",
+                ..crate::RunNotes::STANDARD
+            },
             modes: Some(&BAHIA_BANDS),
             play: &[Effect::StartRun(Run::ANY)],
             triggers: &[on(
@@ -17,9 +23,13 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "joy_ride",
         &Definition {
+            reactions: &[Reaction::new(Event::SuccessfulRun, |g| {
+                OrderHint::draw(g, Side::Runner, JOY_RIDE_DRAW)
+            })
+            .quoted(|_| crate::reactions::Quote::text("Draw 5 cards."))],
             play: &[Effect::StartRun(Run {
                 target: Target::Rd,
-                draw_on_success: 5,
+                draw_on_success: JOY_RIDE_DRAW,
                 ..Run::ANY
             })],
             ..Definition::EMPTY

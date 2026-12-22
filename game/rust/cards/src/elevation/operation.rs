@@ -1,4 +1,5 @@
 use crate::behavior::{Branch, Choice, Damage, Decision, Label, Price, Prompt, when};
+use crate::orders::{Benefit, Rule};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
@@ -13,6 +14,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "ip_enforcement",
         &Definition {
+            order_rule: Some(&Rule::Install {
+                prompt: "Install a stolen agenda",
+                free: false,
+                after: Some(|state| (state.tags > 0).then_some(Benefit::Advance(1))),
+            }),
             play: &[order(Orders::PayForRecovery)],
             ..Definition::EMPTY
         },

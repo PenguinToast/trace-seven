@@ -63,20 +63,33 @@ these four designs illustrate where to find access and scoring behavior.
    physical source pending until its turn. Choosing one source can suspend
    the others. Only the deciding player sees the previous order and which
    payouts changed. An old suggestion never authorizes a new move.
-4. Keep stable mode IDs and order on the ability. For multi-pick rewards use
-   the [shared menu](cards/src/modes.rs). Its saved selection mask supports
-   eight options. Use [eligibility](cards/src/eligibility.rs) for paid windows
-   and [public hints](cards/src/ai.rs) for the bot. The [projection](rules/src/view.rs)
-   handles localization and seat visibility. Neither button text nor the
-   order of effects identifies a mode.
+4. Declare the [activation](cards/src/ability.rs), price, mode, requirements
+   and public quote together. The [rules](rules/src/eligibility.rs) recheck
+   availability. The [menu](rules/src/view/abilities.rs) and
+   [disabled hints](server/src/native/matches/hints/abilities.rs) use the
+   same quote. For multi-pick rewards use the [shared menu](cards/src/modes.rs).
+   Its saved selection mask supports eight options. Keep bot strategy on
+   [public hints](cards/src/ai.rs).
 5. Exercise both seats against TypeScript, including the declined branch,
    interruptions and restoration. Preserve the order of the public options.
    Add tests for the interaction, including hidden information where applicable.
 
-Some older compound effects still have dedicated handlers for searches,
-installs and run interruptions. Keep new card-specific combinations in their
-cycle. Extend the shared engine when the game needs a reusable operation
-such as transferring counters, resolving payment or changing zones.
+## Keeping the rules reusable
+
+| Decision | Where it belongs |
+| --- | --- |
+| An effect needs the exact copy that caused the event | Use `on_subject` to bind its ID at trigger time. [A Teia](cards/src/liberation/identity.rs) declares its target, price and scoring restriction. The [installer](rules/src/corp_extra/orders.rs) resumes after replacement choices. |
+| Timing changes with counters or available targets | A [reaction](cards/src/reactions.rs) separates matching the event, availability at resolution, the displayed terms and safe automatic ordering. [Smart timing](rules/src/triggers/ordering.rs) checks all active observers and the combined draw count. Manual timing preserves the player's choice. |
+| A once-per-turn indicator is needed | Declare the label and the usage fact on the card using [turn limits](cards/src/limits.rs). The board projects them only for active copies. |
+| A row is gained during an encounter | [Ice](cards/src/ice.rs) describes printed, continuous and encounter rows. [Starlit Knight](cards/src/liberation/ice.rs) counts tags on encounter. The saved number of rows stays fixed when one of them gives another tag. |
+| A subroutine depends on damage | Inspect the report for that hit. [Diviner](cards/src/system_gateway/ice.rs) checks the first trashed card even if a later effect moved it. |
+
+Some older search, install and run continuations still combine several
+operations. When touching one, keep its printed conditions and follow-ups
+in the cycle module. Share the operations for transferring counters, paying
+and moving cards. Never infer a card's identity from a price, the exact
+sequence of its effects or its translated label. Keep historical wire names
+at the serialization boundary and test interrupted decisions after restore.
 
 ## Server boundary
 

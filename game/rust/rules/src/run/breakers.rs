@@ -2,7 +2,7 @@
 //! several rows, whereas a full break buys exactly the necessary batches.
 use super::encounter::ice;
 use super::*;
-use trace7_cards::{Breaker, Class, Cost, Modifier, Pump, RunnerEffect};
+use trace7_cards::{Breaker, Class, Cost, Modifier, Pump, ability::Encounter as Interaction};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(super) struct Selection {
@@ -195,7 +195,10 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
             continue;
         };
         for (index, a) in card.abilities.iter().enumerate() {
-            if a.once && p.used == Some(g.serial) {
+            let Some(interaction) = a.encounter() else {
+                continue;
+            };
+            if !g.meets_requirements(p, a) {
                 continue;
             }
             let affordable = match a.cost {
@@ -210,16 +213,12 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
             }
             let can_break =
                 left > 0 && limit > 0 && (!fracter || p.id.card().has_subtype("fracter"));
-            let legal = match a.effects {
-                [Effect::WeakenIce(_)] => true,
-                [Effect::Runner(RunnerEffect::BreakHost(_))] => {
-                    p.host == Some(ice_uid) && can_break
+            let legal = match interaction {
+                Interaction::Weaken(_) => true,
+                Interaction::Break { host_only, .. } => {
+                    can_break && (!host_only || p.host == Some(ice_uid))
                 }
-                [Effect::Runner(RunnerEffect::BreakAny(_))] => can_break,
-                [Effect::Runner(RunnerEffect::TrashEncounteredIce { maximum })] => {
-                    ice_strength <= *maximum
-                }
-                _ => false,
+                Interaction::TrashIce { maximum } => ice_strength <= maximum,
             };
             if legal {
                 out.push(Action::Ability { uid: p.uid, index });
@@ -447,6 +446,7 @@ fn ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     let ability = definition(p.id)
         .and_then(|d| d.abilities.get(index))
         .ok_or("Missing paid ability")?;
+    let interaction = ability.encounter().ok_or("Expected an encounter ability")?;
     if ability.once {
         p.used = Some(serial);
     }
@@ -460,29 +460,26 @@ fn ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         }
         _ => return Err("Unexpected encounter cost"),
     }
-    for &instruction in ability.effects {
-        match instruction {
-            Effect::Runner(RunnerEffect::BreakAny(n) | RunnerEffect::BreakHost(n)) => {
-                let modifiers = definition(g.piece(target).ok_or("Missing encountered ice")?.id)
-                    .ok_or("Missing ice text")?
-                    .modifiers;
-                let r = current(g)?;
-                select(r, uid, n.min(printed_limit(r, modifiers) as u8))?;
-            }
-            Effect::Runner(RunnerEffect::TrashEncounteredIce { .. }) => {
-                let p = g.piece(target).ok_or("Missing encountered ice")?;
-                if !definition(p.id)
-                    .is_some_and(|d| d.modifiers.contains(&Modifier::CannotRunnerTrash))
-                {
-                    g.trash_by(Side::Runner, target)?;
-                    g.trashed_corp_this_turn = true;
-                    // Removing the encountered ice ends the encounter, but
-                    // both players must finish the current paid window.
-                    current(g)?.open(Window::Displaced);
-                }
-            }
-            _ => effect(g, uid, instruction)?,
+    match interaction {
+        Interaction::Break { count: n, .. } => {
+            let modifiers = definition(g.piece(target).ok_or("Missing encountered ice")?.id)
+                .ok_or("Missing ice text")?
+                .modifiers;
+            let r = current(g)?;
+            select(r, uid, n.min(printed_limit(r, modifiers) as u8))?;
         }
+        Interaction::TrashIce { .. } => {
+            let p = g.piece(target).ok_or("Missing encountered ice")?;
+            if !definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::CannotRunnerTrash))
+            {
+                g.trash_by(Side::Runner, target)?;
+                g.trashed_corp_this_turn = true;
+                // Removing the encountered ice ends the encounter, but
+                // both players must finish the current paid window.
+                current(g)?.open(Window::Displaced);
+            }
+        }
+        Interaction::Weaken(n) => current(g)?.weakened += n,
     }
     Ok(())
 }

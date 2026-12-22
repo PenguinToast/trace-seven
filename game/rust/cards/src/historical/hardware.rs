@@ -32,6 +32,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "desperado",
         &Definition {
+            reactions: &[Reaction::fixed(Event::SuccessfulRun)],
             modifiers: &[Modifier::Memory(1)],
             triggers: &[on(Event::SuccessfulRun, Effect::Gain(1))],
             ..Definition::EMPTY

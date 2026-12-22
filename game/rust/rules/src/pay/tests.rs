@@ -117,13 +117,51 @@ fn assigned_zero_survives_restore_and_cannot_be_replaced_by_later_split() {
 }
 
 #[test]
+fn companion_split_spends_only_excess_before_recurring_credits() {
+    let mut g = table();
+    let taka = loaded(&mut g, "trickster_taka", 4);
+    let mantle = loaded(&mut g, "mantle", 1);
+    put(&mut g, "cleaver");
+    g.apply(Action::Run("hq".into())).unwrap();
+    let pump = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Encounter(Choice::Pump { .. })))
+        .unwrap();
+    for (credits, from_card) in [(4, 2), (3, 1), (2, 1)] {
+        let mut game = g.clone();
+        game.piece_mut(taka).unwrap().credits = credits;
+        game.apply(pump.clone()).unwrap();
+        if credits >= 3 {
+            game = restore(&game);
+            let view = view::view(&game, Runner, &game.actions());
+            let sources = &view["funding"]["sources"];
+            assert_eq!(sources[0]["suggested"], from_card);
+            assert_eq!(sources[1]["suggested"], 2 - from_card);
+            game.apply(Action::Funding(from_card)).unwrap();
+            if from_card == 1 {
+                game.apply(Action::Funding(1)).unwrap();
+            }
+        }
+        assert!(game.funding.is_none());
+        assert_eq!(game.piece(taka).unwrap().credits, credits - from_card);
+        assert_eq!(game.piece(mantle).unwrap().credits, from_card - 1);
+        assert_eq!(game.runner.credits, g.runner.credits);
+    }
+}
+
+#[test]
 fn companion_upkeep_waits_for_runner_turn_end_then_tags_or_trashes() {
     let mut g = table();
     let taka = loaded(&mut g, "trickster_taka", 1);
-    for event in [Event::TurnStarted, Event::Stolen] {
-        runner::agenda(&mut g, event).unwrap();
-        g.settle().unwrap();
-    }
+    runner::agenda(&mut g, Event::TurnStarted).unwrap();
+    g.settle().unwrap();
+    let mut below = g.clone();
+    runner::turn_end(&mut below).unwrap();
+    below.settle().unwrap();
+    assert!(below.prompt.is_none());
+    runner::agenda(&mut g, Event::Stolen).unwrap();
+    g.settle().unwrap();
     assert_eq!(g.piece(taka).unwrap().credits, 3);
     g.active = Corp;
     runner::turn_end(&mut g).unwrap();

@@ -1,17 +1,36 @@
 use crate::shared::prelude::*;
 
+const DEREZ_AT: u8 = 3;
+
+fn tranquilizer(g: &dyn crate::reactions::Facts) -> Option<OrderHint> {
+    (g.viruses() < i16::from(DEREZ_AT) - 1 || !g.host_rezzed()).then_some(OrderHint::FIXED)
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "botulus",
         &Definition {
+            reactions: &[
+                Reaction::fixed(Event::Installed),
+                Reaction::fixed(Event::TurnStarted),
+            ],
             modifiers: &[Modifier::HostIce],
             triggers: &[
                 on(Event::Installed, Effect::AddVirus(1)),
                 on(Event::TurnStarted, Effect::AddVirus(1)),
             ],
-            abilities: &[action(
+            abilities: &[encounter(
                 Cost::Virus(1),
-                &[Effect::Runner(RunnerEffect::BreakHost(1))],
+                Encounter::Break {
+                    count: 1,
+                    host_only: true,
+                },
+                |_| Offer {
+                    label: Label::Custom(Key("Break 1 · spend a virus")),
+                    cost: Some(Key("1 virus")),
+                    badge: Badge::Hidden,
+                    ..Offer::new(Number("Break {0}", 1))
+                },
             )],
             ..Definition::EMPTY
         },
@@ -48,11 +67,18 @@ pub(crate) const CARDS: crate::Definitions = &[
         "conduit",
         &Definition {
             triggers: &[on(Event::SuccessfulRdEnded, Effect::OptionalVirus(1))],
-            abilities: &[click(&[Effect::StartRun(Run {
-                target: Target::Rd,
-                extra_access: AccessCount::Virus,
-                ..Run::ANY
-            })])],
+            abilities: &[click(
+                &[Effect::StartRun(Run {
+                    target: Target::Rd,
+                    extra_access: AccessCount::Virus,
+                    ..Run::ANY
+                })],
+                |_| Offer {
+                    label: Label::Brief,
+                    badge: Badge::Verb(Key("Run R&D")),
+                    ..Offer::new(Key("Run R&D · extra access per virus"))
+                },
+            )],
             ..Definition::EMPTY
         },
     ),
@@ -67,19 +93,36 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "fermenter",
         &Definition {
+            reactions: &[
+                Reaction::fixed(Event::Installed),
+                Reaction::fixed(Event::TurnStarted)
+                    .quoted(|_| crate::reactions::Quote::text("Place 1 virus counter here.")),
+            ],
             triggers: &[
                 on(Event::Installed, Effect::AddVirus(1)),
                 on(Event::TurnStarted, Effect::AddVirus(1)),
             ],
-            abilities: &[click(&[Effect::Runner(RunnerEffect::CashInVirus(2))])],
+            abilities: &[click(
+                &[Effect::Runner(RunnerEffect::CashInVirus(2))],
+                |p| Offer {
+                    quick: Some(Quick::Trash),
+                    ..Offer::gain(2 * i32::from(p.viruses))
+                },
+            )],
             ..Definition::EMPTY
         },
     ),
     (
         "leech",
         &Definition {
+            reactions: &[Reaction::fixed(Event::SuccessfulCentral)],
             triggers: &[on(Event::SuccessfulCentral, Effect::AddVirus(1))],
-            abilities: &[action(Cost::Virus(1), &[Effect::WeakenIce(1)])],
+            abilities: &[encounter(Cost::Virus(1), Encounter::Weaken(1), |_| Offer {
+                cue: Some("weaken"),
+                quick: Some(Quick::Spend),
+                badge: Badge::Verb(Key("Weaken")),
+                ..Offer::new(Number("This ice gets −{0} strength this encounter", 1))
+            })],
             ..Definition::EMPTY
         },
     ),
@@ -107,17 +150,21 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "tranquilizer",
         &Definition {
+            reactions: &[
+                Reaction::new(Event::Installed, tranquilizer),
+                Reaction::new(Event::TurnStarted, tranquilizer),
+            ],
             modifiers: &[Modifier::HostIce],
             triggers: &[
                 on(Event::Installed, Effect::AddVirus(1)),
                 on(
                     Event::Installed,
-                    Effect::Runner(RunnerEffect::DerezHostAt(3)),
+                    Effect::Runner(RunnerEffect::DerezHostAt(DEREZ_AT)),
                 ),
                 on(Event::TurnStarted, Effect::AddVirus(1)),
                 on(
                     Event::TurnStarted,
-                    Effect::Runner(RunnerEffect::DerezHostAt(3)),
+                    Effect::Runner(RunnerEffect::DerezHostAt(DEREZ_AT)),
                 ),
             ],
             ..Definition::EMPTY

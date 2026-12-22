@@ -1,3 +1,4 @@
+use crate::ice::{Hit, InstallFrom, Trash};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
@@ -10,7 +11,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             )],
             ice: Some(Ice {
                 break_clicks: 1,
-                ..ice(&[Subroutine::TrashProgram, Subroutine::CoreDamage(1)])
+                ..ice(&[
+                    Subroutine::Trash(Trash::PROGRAM),
+                    Subroutine::Damage(Hit::core(1)),
+                ])
             }),
             ..Definition::EMPTY
         },
@@ -20,11 +24,11 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             ice: Some(ice(&[
                 Subroutine::Tag(1),
-                Subroutine::NetDamage(1),
-                Subroutine::NetDamageIfTagged {
-                    minimum: 2,
-                    amount: 2,
-                },
+                Subroutine::Damage(Hit::net(1)),
+                Subroutine::Damage(Hit {
+                    minimum_tags: 2,
+                    ..Hit::net(2)
+                }),
             ])),
             ..Definition::EMPTY
         },
@@ -54,8 +58,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             modifiers: &[Modifier::BreakWithCredits(3)],
             ice: Some(ice(&[
                 Subroutine::EndRun,
-                Subroutine::EndAtThreat(2),
-                Subroutine::EndAtThreat(4),
+                Subroutine::EndIf(|g| g.threat >= 2),
+                Subroutine::EndIf(|g| g.threat >= 4),
             ])),
             ..Definition::EMPTY
         },
@@ -65,7 +69,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             modifiers: &[Modifier::StrengthWhenAlone(4)],
             ice: Some(ice(&[
-                Subroutine::OptionalInstallFromHq,
+                Subroutine::OptionalInstall(InstallFrom::Hq),
                 Subroutine::EndRun,
             ])),
             ..Definition::EMPTY
@@ -90,7 +94,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ice: Some(ice(&[
                 Subroutine::OptionalAdvance,
                 Subroutine::LoseCredits(2),
-                Subroutine::NetDamage(1),
+                Subroutine::Damage(Hit::net(1)),
             ])),
             ..Definition::EMPTY
         },

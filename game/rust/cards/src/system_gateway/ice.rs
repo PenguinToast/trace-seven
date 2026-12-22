@@ -1,3 +1,4 @@
+use crate::ice::{AfterDamage, Hit, InstallFrom, Trash};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
@@ -7,8 +8,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             ice: Some(Ice {
                 break_clicks: 1,
                 ..ice(&[
-                    Subroutine::TrashInstalledRunner,
-                    Subroutine::OptionalInstallFromHqOrArchives,
+                    Subroutine::Trash(Trash::INSTALLED),
+                    Subroutine::OptionalInstall(InstallFrom::HqOrArchives),
                     Subroutine::PreventStealTrash,
                 ])
             }),
@@ -18,7 +19,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "ballista",
         &Definition {
-            ice: Some(ice(&[Subroutine::TrashProgramOrEndRun])),
+            ice: Some(ice(&[Subroutine::Trash(Trash {
+                or_end_run: true,
+                ..Trash::PROGRAM
+            })])),
             ..Definition::EMPTY
         },
     ),
@@ -39,7 +43,18 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "diviner",
         &Definition {
-            ice: Some(ice(&[Subroutine::NetDamageEndIfOdd(1)])),
+            ice: Some(ice(&[Subroutine::Damage(Hit {
+                after: AfterDamage::EndIf {
+                    risk: "endOnOddCost",
+                    test: |hit| {
+                        hit.trashed
+                            .first()
+                            .and_then(|id| id.card().cost)
+                            .is_some_and(|cost| cost % 2 != 0)
+                    },
+                },
+                ..Hit::net(1)
+            })])),
             ..Definition::EMPTY
         },
     ),
@@ -58,8 +73,11 @@ pub(crate) const CARDS: crate::Definitions = &[
         "karuna",
         &Definition {
             ice: Some(ice(&[
-                Subroutine::NetDamageThenJackOut(2),
-                Subroutine::NetDamage(2),
+                Subroutine::Damage(Hit {
+                    after: AfterDamage::OfferJackOut,
+                    ..Hit::net(2)
+                }),
+                Subroutine::Damage(Hit::net(2)),
             ])),
             ..Definition::EMPTY
         },
@@ -101,7 +119,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "tithe",
         &Definition {
-            ice: Some(ice(&[Subroutine::NetDamage(1), Subroutine::Gain(1)])),
+            ice: Some(ice(&[Subroutine::Damage(Hit::net(1)), Subroutine::Gain(1)])),
             ..Definition::EMPTY
         },
     ),
@@ -110,7 +128,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             ice: Some(ice(&[
                 Subroutine::LoseCredits(3),
-                Subroutine::EndIfCreditsAtMost(6),
+                Subroutine::EndIf(|g| g.runner_credits <= 6),
             ])),
             ..Definition::EMPTY
         },

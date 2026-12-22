@@ -16,7 +16,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 on(Event::Installed, Effect::Load(12)),
                 on(Event::Emptied, Effect::TrashSelf),
             ],
-            abilities: &[click(&[Effect::Take(2)])],
+            abilities: &[collect::<2>()],
             ..Definition::EMPTY
         },
     ),
@@ -30,13 +30,8 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "data_folding",
         &Definition {
-            triggers: &[on(
-                Event::TurnStarted,
-                Effect::Runner(RunnerEffect::GainForUnusedMemory {
-                    minimum: 2,
-                    amount: 1,
-                }),
-            )],
+            reactions: &[Reaction::fixed(Event::TurnStarted).only_if(|g| g.unused_memory() >= 2)],
+            triggers: &[on(Event::TurnStarted, Effect::Gain(1))],
             ..Definition::EMPTY
         },
     ),
@@ -55,14 +50,21 @@ pub(crate) const CARDS: crate::Definitions = &[
                 on(Event::Installed, Effect::Load(16)),
                 on(Event::Emptied, Effect::TrashSelf),
             ],
-            abilities: &[click(&[Effect::Take(4)])],
+            abilities: &[collect::<4>()],
             ..Definition::EMPTY
         },
     ),
     (
         "professional_contacts",
         &Definition {
-            abilities: &[click(&[Effect::Gain(1), Effect::Draw(1)])],
+            abilities: &[click(&[Effect::Gain(1), Effect::Draw(1)], |_| Offer {
+                label: Label::Brief,
+                ..Offer::new(crate::ability::Text::Numbers(
+                    "Gain {0}₡, then draw {1} cards",
+                    1,
+                    1,
+                ))
+            })],
             ..Definition::EMPTY
         },
     ),

@@ -1,9 +1,11 @@
+use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "afterimage",
         &Definition {
+            turn_limits: &[TurnLimit::new("Sentry bypass", Usage::Source)],
             breaker: Some(fixed(Class::Sentry, 1, 2, 0, 0)),
             modifiers: &[Modifier::StealthPump(2), Modifier::OptionalBypassSentry(2)],
             ..Definition::EMPTY
@@ -21,37 +23,43 @@ pub(crate) const CARDS: crate::Definitions = &[
         "mantle",
         &Definition {
             modifiers: &[Modifier::AbilityCredits(1)],
-            triggers: &[
-                on(
-                    Event::Installed,
-                    Effect::Runner(RunnerEffect::RefreshCredits(1)),
-                ),
-                on(
-                    Event::TurnStarted,
-                    Effect::Runner(RunnerEffect::RefreshCredits(1)),
-                ),
-            ],
+            triggers: &[on(Event::Installed, Effect::Load(1))],
             ..Definition::EMPTY
         },
     ),
     (
         "self_modifying_code",
         &Definition {
-            paid: Some(|_, g| g.has_stack()),
             abilities: &[action(
                 Cost::TrashAndPay(2),
                 &[Effect::Runner(RunnerEffect::SearchProgram)],
-            )],
+                |_| Offer {
+                    cost: Some(Number("Pay {0}₡ + trash", 2)),
+                    detail: Some(Key("Pay the program’s install cost.")),
+                    cue: Some("install"),
+                    badge: Badge::Verb(Key("Install")),
+                    ..Offer::new(Key("Install a program from your stack"))
+                },
+            )
+            .requires(Requirement::Stack)],
             ..Definition::EMPTY
         },
     ),
     (
         "stargate",
         &Definition {
-            abilities: &[click(&[Effect::StartRun(Run {
-                target: Target::Rd,
-                ..Run::ANY
-            })])
+            turn_limits: &[TurnLimit::new("R&D run", Usage::Source)],
+            abilities: &[click(
+                &[Effect::StartRun(Run {
+                    target: Target::Rd,
+                    ..Run::ANY
+                })],
+                |_| Offer {
+                    detail: Some(Key("Instead of breaching R&D, reveal 3 · Trash 1")),
+                    cue: Some("run"),
+                    ..Offer::new(Key("Run R&D"))
+                },
+            )
             .once()],
             modifiers: &[Modifier::ReplaceRevealTrash(3)],
             ..Definition::EMPTY

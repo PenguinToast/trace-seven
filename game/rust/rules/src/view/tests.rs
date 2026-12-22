@@ -78,3 +78,60 @@ fn search_offers_are_private_and_hidden_grip_handles_are_not_physical_ids() {
         hidden["runner"]["hand"][0]["uid"]
     );
 }
+
+#[test]
+fn turn_limits_distinguish_turn_history_from_individual_activations() {
+    let mut g = table();
+    // The first successful run has already happened when the hardware enters play.
+    g.successful.push("hq".into());
+    install(&mut g, "endurance");
+    install(&mut g, "afterimage");
+    install(&mut g, "verbal_plasticity");
+    for seat in [Corp, Runner] {
+        let v = view(&g, seat, &[]);
+        assert_eq!(
+            v["rig"][0]["turnLimits"],
+            json!([{"label":"Power gain","used":true}])
+        );
+        assert_eq!(
+            v["rig"][1]["turnLimits"],
+            json!([{"label":"Sentry bypass","used":false}])
+        );
+        assert_eq!(
+            v["rig"][2]["turnLimits"],
+            json!([{"label":"Extra card","used":false}])
+        );
+    }
+    g.active = Corp;
+    g.serial += 1;
+    g.successful.clear();
+    let v = view(&g, Runner, &[]);
+    assert_eq!(v["rig"][0]["turnLimits"][0]["used"], false);
+    assert!(v["rig"][2].get("turnLimits").is_none());
+}
+
+#[test]
+fn turn_limits_require_a_rezzed_upgrade_even_when_the_runner_knows_its_print() {
+    let mut g = table();
+    let uid = install(&mut g, "the_holo_man");
+    let serial = g.serial;
+    let upgrade = g.piece_mut(uid).unwrap();
+    upgrade.runner_seen = true;
+    upgrade.used = Some(serial);
+    upgrade.rezzed = false;
+    for seat in [Corp, Runner] {
+        let v = view(&g, seat, &[]);
+        assert!(v["servers"][0]["root"][0].get("turnLimits").is_none());
+    }
+    g.piece_mut(uid).unwrap().rezzed = true;
+    for seat in [Corp, Runner] {
+        let v = view(&g, seat, &[]);
+        assert_eq!(
+            v["servers"][0]["root"][0]["turnLimits"],
+            json!([{"label":"Place advancement counters","used":true}])
+        );
+    }
+    g.serial += 1;
+    let v = view(&g, Corp, &[]);
+    assert_eq!(v["servers"][0]["root"][0]["turnLimits"][0]["used"], false);
+}

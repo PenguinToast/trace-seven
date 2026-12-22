@@ -19,50 +19,96 @@ pub(super) struct Board<'a> {
     pub seat: Side,
 }
 
-pub(super) fn subroutine(id: PrintId, index: usize, sub: Subroutine) -> Value {
-    let label = if definition(id).is_some_and(|d| d.modifiers.contains(&Modifier::EndRunPerPower)) {
-        if matches!(sub, Subroutine::EndRun) {
-            "End the run."
-        } else {
-            "Trash this ice."
-        }
-    } else {
-        card(id)
+pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
+    use trace7_cards::ice::RowLabel;
+    let sub = row.instruction;
+    let label = match row.label {
+        RowLabel::Granted(label) => label,
+        RowLabel::Printed(index) => card(id)
             .text
             .lines()
             .filter_map(|s| s.strip_prefix("[subroutine] "))
             .nth(index)
-            .unwrap_or(if matches!(sub, Subroutine::EndRun) {
-                "End the run."
-            } else {
-                "Subroutine"
-            })
+            .unwrap_or("Subroutine"),
     };
     let mut result = json!({"label":label,"labelMessage":{"key":label}});
     use Subroutine::*;
+    use trace7_cards::ice::{AfterDamage, InstallFrom};
     result["subEffect"] = match sub {
         EndRun => json!({"end":"run"}),
         TrashThisIce => json!({"selfTrash":true}),
-        GainAndEndRun(_) => json!({"credit":true,"end":"run"}),
-        NetDamage(n) | NetDamageThenJackOut(n) => json!({"damage":n}),
-        NetDamageEndIfOdd(n) => json!({"damage":n,"end":"conditional","endOnOddCost":true}),
+        Resolve { credit, end, .. } => {
+            let mut risk = json!({});
+            if credit {
+                risk["credit"] = true.into();
+            }
+            if end {
+                risk["end"] = "run".into();
+            }
+            risk
+        }
+        Damage(hit) => {
+            let mut risk = json!({"damage":hit.amount});
+            if hit.kind == trace7_cards::behavior::Damage::Core {
+                risk["core"] = true.into();
+            }
+            if let AfterDamage::EndIf { risk: key, .. } = hit.after {
+                risk["end"] = "conditional".into();
+                risk[key] = true.into();
+            }
+            risk
+        }
         InstallIceInward => json!({"installFrom":"hqArchives","iceOnly":"inward"}),
         Gain(_) => json!({"credit":true}),
         LoseCredits(n) => json!({"credit":true,"creditLoss":n}),
-        EndIfCreditsAtMost(_) | EndAtThreat(_) => json!({"end":"conditional"}),
-        CoreDamage(n) => json!({"core":true,"damage":n}),
-        NetDamageIfTagged { amount, .. } => json!({"damage":amount}),
+        EndIf(_) => json!({"end":"conditional"}),
         EndUnlessNetDamage(n) => json!({"end":"unless","damage":n}),
         OptionalAdvance => return result,
         Tag(_) | TagUnlessPay { .. } => json!({"tag":true}),
-        TrashProgramOrEndRun => json!({"trash":true, "end":"run"}),
-        TrashInstalledRunner | TrashProgram => json!({"trash":true}),
-        TrashInstalledRunnerAndGain(_) => json!({"trash":true,"credit":true}),
-        OptionalInstallFromHq => json!({"installFrom":"hq"}),
-        OptionalInstallFromHqOrArchives => json!({"installFrom":"hqArchives"}),
+        Trash(rule) => {
+            let mut risk = json!({"trash":true});
+            if rule.or_end_run {
+                risk["end"] = "run".into();
+            }
+            if rule.gain > 0 {
+                risk["credit"] = true.into();
+            }
+            risk
+        }
+        OptionalInstall(InstallFrom::Hq) => json!({"installFrom":"hq"}),
+        OptionalInstall(InstallFrom::HqOrArchives) => json!({"installFrom":"hqArchives"}),
         PreventStealTrash => json!({"noSteal":true}),
     };
     result
+}
+
+fn turn_limits(g: &Game, p: &Piece) -> Option<Value> {
+    use trace7_cards::limits::Usage;
+    let mut rows = Vec::new();
+    for limit in definition(p.id)?.turn_limits {
+        if limit.owner_turn_only && p.id.card().side != g.active {
+            continue;
+        }
+        let used = match limit.usage {
+            Usage::Source => p.used == Some(g.serial),
+            Usage::Tag => g.received_tag,
+            Usage::CoreDamage => g.runner_state.first_core == Some(g.serial),
+            Usage::StealOrTrash => g.stolen_this_turn || g.trashed_corp_this_turn,
+            Usage::SuccessfulRun => !g.successful.is_empty(),
+            Usage::Run(server) => g.ran.iter().any(|s| s == server),
+            Usage::Breach(server) => g.breached.iter().any(|s| s == server),
+            Usage::ProgramInstall => g.runner_state.installed_program == Some(g.serial),
+            Usage::GripOrStackTrash => g
+                .runner_state
+                .first_trash
+                .as_ref()
+                .is_some_and(|(turn, _)| *turn == g.serial),
+            Usage::RunnerDraw => g.runner_state.draw_turn == Some(g.serial),
+            Usage::BasicDraw => g.runner_state.drew == Some(g.serial),
+        };
+        rows.push(json!({"label":limit.label,"used":used}));
+    }
+    (!rows.is_empty()).then_some(Value::Array(rows))
 }
 
 impl Board<'_> {
@@ -146,125 +192,17 @@ impl Board<'_> {
         {
             f["scoreEffect"] = true.into();
         }
-        if zone == Zone::Identity && g.serial > 0 {
-            use trace7_cards::{Event, effects};
-            let mut limits = Vec::new();
-            for (event, label, used) in [
-                (Event::FirstTag, "Tag bonus", g.received_tag),
-                (
-                    Event::FirstAccessTrash,
-                    "Access trash bonus",
-                    p.used == Some(g.serial),
-                ),
-                (
-                    Event::CentralAccessEnded,
-                    "Access credits",
-                    p.used == Some(g.serial),
-                ),
-                (
-                    Event::FirstCore,
-                    "Draw and sabotage",
-                    g.runner_state.first_core == Some(g.serial),
-                ),
-                (Event::FirstRdRun, "Charge", g.ran.iter().any(|s| s == "rd")),
-            ] {
-                if effects(p.id, event).next().is_some() {
-                    limits.push(json!({"label":label,"used":used}));
-                }
-            }
-            if !limits.is_empty() {
-                f["turnLimits"] = limits.into();
-            }
-        }
-        if zone == Zone::Identity
-            && g.serial > 0
-            && definition(p.id).is_some_and(|d| {
-                d.modifiers
-                    .iter()
-                    .any(|m| matches!(m, Modifier::ExtraWithoutBreaking(_)))
-            })
+        // Visibility alone does not activate text on an unrezzed card.
+        let active = matches!(zone, Zone::Identity | Zone::CorpScored)
+            || (installed && (p.faceup || p.rezzed));
+        if g.serial > 0
+            && active
+            && let Some(limits) = turn_limits(g, p)
         {
-            f["turnLimits"] = json!([{"label":"Extra access","used":p.used==Some(g.serial)}]);
+            f["turnLimits"] = limits;
         }
         if !installed {
             return f;
-        }
-        if p.faceup
-            && let Some(d) = definition(p.id)
-        {
-            let mut limits = Vec::new();
-            if d.abilities.iter().any(|a| a.once) {
-                let label = if d
-                    .modifiers
-                    .iter()
-                    .any(|m| matches!(m, Modifier::RedirectArchivesWithStealth(_)))
-                {
-                    "Archives run"
-                } else if d
-                    .modifiers
-                    .iter()
-                    .any(|m| matches!(m, Modifier::ReplaceRevealTrash(_)))
-                {
-                    "R&D run"
-                } else if d
-                    .abilities
-                    .iter()
-                    .any(|a| a.once && matches!(a.effects, [Effect::WeakenIce(_)]))
-                {
-                    "Strength reduction"
-                } else {
-                    "Payout"
-                };
-                limits.push(json!({"label":label,"used":p.used==Some(g.serial)}));
-            }
-            for t in d.triggers {
-                use trace7_cards::{Event, Response, RunnerEffect};
-                let (label, used) = match (t.on, t.effect()) {
-                    (
-                        Event::FirstSuccessfulRun,
-                        Effect::Runner(RunnerEffect::Response(Response::DigitalOrLink { .. })),
-                    ) => ("Successful run bonus", !g.successful.is_empty()),
-                    (
-                        Event::FirstSuccessfulRun,
-                        Effect::Runner(RunnerEffect::Response(Response::PowerSabotage(_))),
-                    ) => ("Sabotage", !g.successful.is_empty()),
-                    (Event::FirstFullBreak, _) => ("Grip exchange", p.used == Some(g.serial)),
-                    (Event::FirstGripOrStackTrash, _) => (
-                        "Return to stack bottom",
-                        g.runner_state
-                            .first_trash
-                            .as_ref()
-                            .is_some_and(|(turn, _)| *turn == g.serial),
-                    ),
-                    _ => continue,
-                };
-                limits.push(json!({"label":label,"used":used}));
-            }
-            for m in d.modifiers {
-                let (label, used) = match m {
-                    Modifier::FilterFirstDraw => {
-                        ("Draw selection", g.runner_state.draw_turn == Some(g.serial))
-                    }
-                    Modifier::FirstDraw(_) if c.side == g.active => {
-                        ("Extra card", g.runner_state.drew == Some(g.serial))
-                    }
-                    Modifier::FirstBreachHq(_) => {
-                        ("Extra HQ access", g.breached.iter().any(|s| s == "hq"))
-                    }
-                    Modifier::AccessTrashWithGrip(_) => {
-                        ("Trash on access", p.used == Some(g.serial))
-                    }
-                    Modifier::FirstProgramDiscount(_) => (
-                        "Program discount",
-                        g.runner_state.installed_program == Some(g.serial),
-                    ),
-                    _ => continue,
-                };
-                limits.push(json!({"label":label,"used":used}));
-            }
-            if !limits.is_empty() {
-                f["turnLimits"] = Value::Array(limits);
-            }
         }
         if own && g.serial > 0 && p.installed == g.serial {
             f["installedThisTurn"] = true.into();
@@ -305,7 +243,7 @@ impl Board<'_> {
                 .enumerate()
                 .map(|(i, sub)| {
                     let status = live.and_then(|r| r.subs.get(i));
-                    let mut row = subroutine(p.id, i, sub);
+                    let mut row = subroutine(p.id, sub);
                     row["broken"] = status.is_some_and(|s| s.broken).into();
                     row["fired"] = status.is_some_and(|s| s.fired).into();
                     row

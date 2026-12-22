@@ -124,7 +124,7 @@ impl Replacement {
         }
         g.phase = self.resume;
         g.side = self.side;
-        corp_extra::campaign::installed(g, self.uid, &self.server)?;
+        g.remote_install_event(self.uid, &self.server)?;
         if from_hq {
             g.installed_hq = true;
         } else {
@@ -139,39 +139,63 @@ impl Replacement {
 }
 
 impl Game {
-    pub(crate) fn can_create_remote(&self) -> bool {
-        !definition(self.corp.identity.id).is_some_and(|d| d.modifiers.iter().any(|m|
-           matches!(m, cards::Modifier::RemoteLimit(n) if self.servers.iter().filter(|s| !run::central(&s.id)).count() >= usize::from(*n))))
+    /// Installation and swapping in a replacement both count. Consume
+    /// the first event before another install can trigger recursively.
+    pub(crate) fn remote_install_event(&mut self, uid: Uid, server: &str) -> Result<()> {
+        let identity = &self.corp.identity;
+        if run::central(server)
+            || !self.matches_trigger(identity, Event::FirstRemoteInstall)
+            || identity.used == Some(self.serial)
+        {
+            return Ok(());
+        }
+        let source = identity.uid;
+        self.corp.identity.used = Some(self.serial);
+        self.trigger_on(source, Event::FirstRemoteInstall, Some(uid))
     }
-    pub(crate) fn install_options(&self, p: &Piece, out: &mut Vec<Action>) {
-        let kind = p.id.card().kind;
-        if !matches!(kind, Kind::Asset | Kind::Agenda | Kind::Ice | Kind::Upgrade) {
-            return;
-        }
-        for site in &self.servers {
-            if !fits(p, &site.id) {
-                continue;
-            }
-            // Each existing ice can be trashed to lower the install price.
-            let cost = if kind == Kind::Ice {
-                site.ice.len() as i16
-            } else {
-                0
+
+    pub(crate) fn can_create_remote(&self) -> bool {
+        let Some(rule) = definition(self.corp.identity.id) else {
+            return true;
+        };
+        !rule.modifiers.iter().any(|m| {
+            let cards::Modifier::RemoteLimit(n) = m else {
+                return false;
             };
-            out.push(Action::Install {
-                uid: p.uid,
-                server: Some(site.id.clone()),
-                cost,
+            self.servers.iter().filter(|s| !run::central(&s.id)).count() >= usize::from(*n)
+        })
+    }
+
+    /// Quote the full price before any voluntary replacement. Keep server
+    /// names borrowed until a player-facing action needs an owned handle.
+    pub(crate) fn install_destinations<'a>(
+        &'a self,
+        p: &'a Piece,
+    ) -> impl Iterator<Item = (&'a str, i16)> + 'a {
+        let sites = self
+            .servers
+            .iter()
+            .filter(move |site| fits(p, &site.id))
+            .map(move |site| {
+                let cost = if p.id.card().kind == Kind::Ice {
+                    site.ice.len() as i16
+                } else {
+                    0
+                };
+                (site.id.as_str(), cost)
             });
-        }
-        if !self.can_create_remote() {
-            return;
-        }
-        out.push(Action::Install {
-            uid: p.uid,
-            server: Some("new".into()),
-            cost: 0,
-        });
+        sites.chain((fits(p, "new") && self.can_create_remote()).then_some(("new", 0)))
+    }
+
+    pub(crate) fn install_options(&self, p: &Piece, out: &mut Vec<Action>) {
+        out.extend(
+            self.install_destinations(p)
+                .map(|(server, cost)| Action::Install {
+                    uid: p.uid,
+                    server: Some(server.to_owned()),
+                    cost,
+                }),
+        );
     }
 
     pub(crate) fn install_inward(&mut self, uid: Uid, server: &str, index: usize) -> Result<()> {

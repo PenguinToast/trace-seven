@@ -1,10 +1,44 @@
+use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
+use crate::{Central, Redirect, RedirectOption};
 
 pub(crate) const CARDS: crate::Definitions = &[(
     "baker",
     &Definition {
-        abilities: &[click(&[ARCHIVES]).once()],
-        modifiers: &[Modifier::RedirectArchivesWithStealth(1)],
+        turn_limits: &[TurnLimit::new("Archives run", Usage::Source)],
+        abilities: &[click(&[ARCHIVES], |_| Offer {
+            detail: Some(Key(
+                "At Archives, may pay 1 stealth ₡ to switch to HQ or R&D",
+            )),
+            cue: Some("run"),
+            ..Offer::new(Key("Run Archives"))
+        })
+        .once()],
+        run_notes: crate::RunNotes {
+            redirect: Some(&Redirect::Optional {
+                from: Central::Archives,
+                stealth: 1,
+                prompt: "Pay 1 stealth credit to redirect the run past the ice on HQ or R&D?",
+                choices: &[
+                    RedirectOption {
+                        destination: Central::Archives,
+                        label: "Stay on Archives",
+                        mode: "stay",
+                    },
+                    RedirectOption {
+                        destination: Central::Hq,
+                        label: "HQ",
+                        mode: "hq",
+                    },
+                    RedirectOption {
+                        destination: Central::Rd,
+                        label: "R&D",
+                        mode: "rd",
+                    },
+                ],
+            }),
+            ..crate::RunNotes::STANDARD
+        },
         ..Definition::EMPTY
     },
 )];

@@ -56,6 +56,45 @@ pub(super) fn nested(key: &str, arg: Message) -> Message {
 }
 
 impl Message {
+    pub fn from_text(text: trace7_cards::ability::Text, source: Option<PrintId>) -> Self {
+        use trace7_cards::ability::Text;
+        match text {
+            Text::Key(key) => msg(key),
+            Text::Number(key, n) => number(key, n),
+            Text::Numbers(key, a, b) => Message {
+                text: key
+                    .replace("{0}", &a.to_string())
+                    .replace("{1}", &b.to_string()),
+                fields: json!({"key":key,"args":{"0":a,"1":b}}),
+            },
+            Text::Source(key) => nested(key, source.map_or_else(|| msg("this card"), printed)),
+            Text::Signed(key, n) => {
+                let signed = format!("{n:+}");
+                Message {
+                    text: key.replace("{0}", &signed),
+                    fields: json!({"key":key,"args":{"0":signed}}),
+                }
+            }
+        }
+    }
+    pub fn from_parts(
+        parts: impl IntoIterator<Item = trace7_cards::ability::Text>,
+        source: PrintId,
+    ) -> Option<Self> {
+        let mut parts = parts.into_iter().map(|p| Self::from_text(p, Some(source)));
+        let first = parts.next()?;
+        let Some(second) = parts.next() else {
+            return Some(first);
+        };
+        let mut joined = first.join(" · ", second);
+        for (i, part) in parts.enumerate() {
+            joined.text.push_str(" · ");
+            joined.text.push_str(&part.text);
+            joined.fields["args"][(i + 2).to_string()] = part.fields;
+        }
+        Some(joined)
+    }
+
     pub fn join(self, separator: &str, other: Self) -> Self {
         let mut wire = json!({"key":"@join","args":{"separator":separator}});
         wire["args"]["0"] = self.fields;

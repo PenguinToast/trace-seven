@@ -1,7 +1,7 @@
 //! Costs and target changes at a run's approach, success, and breach.
 //! The paid menu and the authority to debit use the same typed quote.
 use super::*;
-use trace7_cards::{Modifier, Target};
+use trace7_cards::{Modifier, Redirect, RedirectOption};
 
 fn modifiers(g: &Game, uid: Uid) -> &'static [Modifier] {
     g.piece(uid)
@@ -19,9 +19,14 @@ pub fn stealth_cost(g: &Game, action: &Action) -> Option<(Uid, i16)> {
     let r = g.run.as_ref()?;
     let uid = r.focus?;
     let price = match (r.phase, action) {
-        (Window::AccessCost | Window::Bypass, Action::Answer(true))
-        | (Window::Redirect, Action::Encounter(Choice::Redirect(Target::Hq | Target::Rd))) => {
-            r.stealth
+        (Window::AccessCost | Window::Bypass, Action::Answer(true)) => r.stealth,
+        (Window::Redirect, Action::Encounter(Choice::Redirect(target))) => {
+            let route = r.redirect_rule(g)?;
+            let choice = route.choice(*target)?;
+            if choice.destination == route.origin() || route.stealth() == 0 {
+                return None;
+            }
+            route.stealth()
         }
         _ => return None,
     };
@@ -55,22 +60,21 @@ fn approach_server(g: &mut Game) -> Result<()> {
     Ok(())
 }
 
-/// A forced redirection and a paid redirection both land inside all ice.
-/// Only the destination server's approach reactions are eligible.
-pub(super) fn redirect(g: &Game, r: &Run) -> Option<(Uid, Modifier)> {
-    let uid = r.source.filter(|_| r.server == "archives")?;
-    modifiers(g, uid)
-        .iter()
-        .copied()
-        .find(|m| match *m {
-            Modifier::RedirectArchivesToHq => true,
-            Modifier::RedirectArchivesWithStealth(n) => crate::pay::stealth(g, uid) >= n,
-            _ => false,
-        })
-        .map(|m| (uid, m))
+impl Run {
+    pub(crate) fn redirect_rule(&self, g: &Game) -> Option<Redirect> {
+        let source = g.piece(self.source?)?;
+        let route = *definition(source.id)?.run_notes.redirect?;
+        (self.server == route.origin().id()).then_some(route)
+    }
 }
 
-pub(super) fn early_redirect(g: &Game) -> Option<Uid> {
+pub(super) fn redirect(g: &Game, r: &Run) -> Option<(Uid, Redirect)> {
+    let route = r.redirect_rule(g)?;
+    let uid = r.source?;
+    (route.stealth() == 0 || crate::pay::stealth(g, uid) >= route.stealth()).then_some((uid, route))
+}
+
+pub(super) fn early_redirect(g: &Game) -> Option<(Uid, &'static [RedirectOption])> {
     let r = g.run.as_ref()?;
     if g.phase != Phase::Run
         || r.phase != Window::ApproachServer
@@ -80,8 +84,16 @@ pub(super) fn early_redirect(g: &Game) -> Option<Uid> {
     {
         return None;
     }
-    redirect(g, r)
-        .and_then(|(uid, m)| matches!(m, Modifier::RedirectArchivesWithStealth(_)).then_some(uid))
+    let (uid, Redirect::Optional { choices, .. }) = redirect(g, r)? else {
+        return None;
+    };
+    Some((uid, choices))
+}
+
+pub(super) fn destinations(choices: &[RedirectOption]) -> impl Iterator<Item = Choice> {
+    choices
+        .iter()
+        .map(|c| Choice::Redirect(c.destination.target()))
 }
 
 /// Only inspect potential destinations and visible root orientation when stopping priority.
@@ -92,28 +104,29 @@ pub(crate) fn root_at_risk(g: &Game, r: &Run, server: &str) -> bool {
         return server != r.server;
     }
     match redirect(g, r) {
-        Some((_, Modifier::RedirectArchivesToHq)) => server == "hq",
-        Some((_, Modifier::RedirectArchivesWithStealth(_))) => {
-            matches!(server, "archives" | "hq" | "rd")
+        Some((_, Redirect::Forced { to, .. })) => server == to.id(),
+        Some((_, Redirect::Optional { choices, .. })) => {
+            choices.iter().any(|c| server == c.destination.id())
         }
-        _ => server == r.server,
+        None => server == r.server,
     }
 }
 
-pub(super) const DESTINATIONS: [Choice; 3] = [
-    Choice::Redirect(Target::Archives),
-    Choice::Redirect(Target::Hq),
-    Choice::Redirect(Target::Rd),
-];
-
+/// Redirection lands inside all ice. Only the destination server's
+/// approach reactions are eligible.
 pub(super) fn approach(g: &mut Game) -> Result<()> {
     let r = active(g)?;
     match redirect(g, r) {
-        Some((_, Modifier::RedirectArchivesToHq)) => current(g)?.server = "hq".into(),
-        Some((source, Modifier::RedirectArchivesWithStealth(n))) => {
+        Some((_, Redirect::Forced { to, .. })) => current(g)?.server = to.id().into(),
+        Some((
+            source,
+            Redirect::Optional {
+                stealth, choices, ..
+            },
+        )) => {
             let r = current(g)?;
-            r.stealth = n;
-            r.ask(Window::Redirect, source, DESTINATIONS);
+            r.stealth = stealth;
+            r.ask(Window::Redirect, source, destinations(choices));
             if let Some((uid, toll::Answer::Spend(choice @ Choice::Redirect(_)))) = r.early.take()
                 && uid == source
                 && r.choices.contains(&choice)
@@ -241,14 +254,11 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
     let r = active(g)?;
     match (r.phase, a) {
         (Window::Redirect, Action::Encounter(Choice::Redirect(target))) => {
-            let r = current(g)?;
-            r.server = match target {
-                Target::Archives => "archives",
-                Target::Hq => "hq",
-                Target::Rd => "rd",
-                _ => return Err("Invalid destination"),
-            }
-            .into();
+            let choice = r
+                .redirect_rule(g)
+                .and_then(|route| route.choice(target))
+                .ok_or("Invalid destination")?;
+            current(g)?.server = choice.destination.id().into();
             approach_server(g)
         }
         (Window::Bypass, Action::Answer(yes)) => {

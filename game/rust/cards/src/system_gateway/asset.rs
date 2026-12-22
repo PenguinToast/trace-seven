@@ -34,7 +34,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 on(Event::Rezzed, Effect::Load(15)),
                 on(Event::Emptied, Effect::TrashSelf),
             ],
-            abilities: &[click(&[Effect::Take(3)])],
+            abilities: &[collect::<3>()],
             ..Definition::EMPTY
         },
     ),
@@ -54,11 +54,15 @@ pub(crate) const CARDS: crate::Definitions = &[
                 }),
                 ..Timing::DEFAULT
             },
-            paid: Some(crate::eligibility::always),
             triggers: &[on(Event::Rezzed, Effect::Draw(2))],
             abilities: &[action(
                 Cost::RemoveSelf,
                 &[Effect::Corp(CorpEffect::Recycle(2))],
+                |_| Offer {
+                    cue: Some("remove"),
+                    badge: Badge::Verb(Key("Remove")),
+                    ..Offer::new(Number("Shuffle up to {0} from Archives into R&D", 2))
+                },
             )],
             ..Definition::EMPTY
         },

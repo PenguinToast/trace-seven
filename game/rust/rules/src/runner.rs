@@ -12,6 +12,7 @@ mod reactions;
 mod returns;
 pub use reactions::{Trigger, agenda, triggers};
 pub(crate) use reactions::{interrupt, trashed};
+pub use returns::AfterInstall;
 pub(crate) use returns::discount;
 mod routes;
 pub use install::{
@@ -93,6 +94,8 @@ pub enum Pending {
     Discount {
         source: Uid,
         amount: i16,
+        #[serde(default)]
+        after_install: AfterInstall,
     },
     Mark {
         source: Uid,
@@ -249,16 +252,11 @@ pub fn basic_draw(g: &mut Game) -> usize {
 }
 
 fn allowed(g: &Game, p: &Piece, ability: &Ability) -> bool {
-    if ability.once && p.used == Some(g.serial) {
-        return false;
-    }
-    // Paid virus abilities require an ice target in the run interpreter.
     matches!(ability.cost,Cost::Click(n)|Cost::ClickAndTrash(n) if n<=g.runner.clicks)
-        && ability.effects.iter().all(|effect| match effect {
-            Effect::StartRun(spec) => routes::available(g, spec.target),
-            Effect::Tag(_) => g.runner.tags == 0,
-            _ => true,
-        })
+        && g.meets_requirements(p, ability)
+        && ability
+            .run_target()
+            .is_none_or(|target| routes::available(g, target))
 }
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
@@ -352,16 +350,7 @@ pub fn paid(g: &Game, out: &mut Vec<Action>) {
 /// A run whose activation can be interrupted while paying an additional
 /// cost cannot offer a direct server shortcut.
 pub(crate) fn additional_run_cost(p: &Piece) -> bool {
-    definition(p.id).is_some_and(|d| {
-        matches!(
-            d.play,
-            [
-                Effect::Runner(RunnerEffect::Response(trace7_cards::Response::Core(_))),
-                Effect::StartRun(_),
-                ..
-            ]
-        )
-    })
+    definition(p.id).is_some_and(|d| d.run_notes.additional_cost)
 }
 
 fn play(g: &mut Game, uid: Uid, price: i16, event: bool) -> Result<()> {
@@ -411,7 +400,7 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     if matches!(ability.cost, Cost::ClickAndTrash(_)) {
         g.trash(uid)?;
     }
-    g.effects(Runner, uid, ability.effects)?;
+    g.effects(Runner, uid, ability.effects())?;
     g.after_action()
 }
 
@@ -473,7 +462,9 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::TopFromHeap => resource::recover(g, uid, true),
         RunnerEffect::Charge { optional } => depths::charge(g, uid, optional),
         RunnerEffect::SearchProgram => depths::search(g, uid),
-        RunnerEffect::InstallThenCharge(amount) => returns::discount(g, uid, amount),
+        RunnerEffect::InstallThenCharge(amount) => {
+            returns::offer_install(g, uid, amount, AfterInstall::Charge)
+        }
         RunnerEffect::ExtraAccessForPower => depths::access(g, uid, 1),
         RunnerEffect::ExtraMultiAccess => depths::access(g, uid, 0),
         RunnerEffect::ChoosePerIce => depths::modes(g, uid),
@@ -485,9 +476,6 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             let v = p.power.checked_add(n).ok_or(INVALID)?;
             g.piece_mut(uid).ok_or(INVALID)?.power = v;
             Ok(())
-        }
-        RunnerEffect::BreakAny(_) | RunnerEffect::TrashEncounteredIce { .. } => {
-            Err("Requires an encounter")
         }
         RunnerEffect::ReturnCorpCard => returns::start(g, uid, Side::Corp),
         RunnerEffect::ReturnForDiscount => returns::start(g, uid, Runner),
@@ -554,7 +542,6 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             }
             Ok(())
         }
-        RunnerEffect::BreakHost(_) => Err("Choose a subroutine during the encounter"),
     }
 }
 
@@ -565,10 +552,8 @@ pub fn run_start(g: &mut Game) -> Result<()> {
 pub fn start(g: &mut Game) -> Result<()> {
     // Recurring credit accounts refill before start-of-turn triggers.
     for p in g.rig.iter_mut().filter(|p| p.faceup) {
-        for effect in trace7_cards::effects(p.id, Event::TurnStarted) {
-            if let Effect::Runner(RunnerEffect::RefreshCredits(n)) = effect {
-                p.credits = n;
-            }
+        if let Some(n) = definition(p.id).and_then(|d| d.recurring_credits()) {
+            p.credits = n;
         }
     }
     agenda(g, Event::TurnStarted)

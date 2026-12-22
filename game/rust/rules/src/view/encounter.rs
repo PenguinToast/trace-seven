@@ -109,7 +109,7 @@ impl Board<'_> {
                     .prompt(v);
                 }
                 Some(ApproachOffer::Corp { .. }) => corp_toll().prompt(v),
-                _ if r.source == Some(p.uid) => redirect().prompt(v),
+                _ if r.source == Some(p.uid) => redirect(g, r, v),
                 _ => (),
             }
         }
@@ -117,7 +117,7 @@ impl Board<'_> {
             v["focus"] = self.face(p, Zone::Installed);
         }
         match r.phase {
-            Window::Redirect => redirect().prompt(v),
+            Window::Redirect => redirect(g, r, v),
             Window::AdditionalAccess => msg("Access 1 additional card this breach?").prompt(v),
             Window::OtherRoot => {
                 msg("Access a card in the root of another server").prompt(v);
@@ -147,16 +147,16 @@ impl Board<'_> {
                 msg("Install ice directly inward, ignoring all costs").prompt(v)
             }
             Window::LeaveIce => msg("Jack out before the next subroutine?").prompt(v),
-            Window::Install => msg("Install from HQ or Archives?").prompt(v),
+            Window::Install => msg(r.install_source().prompt()).prompt(v),
             Window::CostCards => msg("Trash from HQ").prompt(v),
             Window::CorpToll => corp_toll().prompt(v),
-            Window::SelectTrash => msg("Trash a program").prompt(v),
+            Window::SelectTrash => msg(trace7_cards::ice::Trash::PROMPT).prompt(v),
             Window::SufferDamage => {
                 if let Some(p) = r.ice.and_then(|uid| g.piece(uid)) {
                     printed(p.id).prompt(v);
                 }
             }
-            Window::ApproachOrder => msg("Resolve which ability first?").prompt(v),
+            _ if r.order_key().is_some() => msg("Resolve which ability first?").prompt(v),
             Window::AvoidTag => number("Avoid {0} tag?", 1).prompt(v),
             Window::Enter | Window::TrashProgram | Window::ApproachCost => {
                 if let Some(p) = r.focus.and_then(|uid| g.piece(uid)) {
@@ -211,8 +211,10 @@ pub(super) fn pass(g: &Game) -> Value {
     label.action("continue")
 }
 
-fn redirect() -> Message {
-    msg("Pay 1 stealth credit to redirect the run past the ice on HQ or R&D?")
+fn redirect(g: &Game, r: &run::Run, v: &mut Value) {
+    if let Some(trace7_cards::Redirect::Optional { prompt, .. }) = r.redirect_rule(g) {
+        msg(prompt).prompt(v);
+    }
 }
 
 fn stealth(cost: i16) -> Message {
@@ -417,17 +419,17 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             let Some(sub) = run::live_subroutines(g, ice).nth(i) else {
                 return Value::Null;
             };
-            let mut row = cards::subroutine(ice.id, i, sub);
+            let mut row = cards::subroutine(ice.id, sub);
             row["kind"] = "choice".into();
             row["subIndex"] = i.into();
             row
         }
         Done => msg("Done").action("choice"),
         JackOut => msg("Jack out").action("jack-out"),
-        Redirect(trace7_cards::Target::Archives) => mode(msg("Stay on Archives"), "stay"),
-        Redirect(trace7_cards::Target::Hq) => mode(msg("HQ"), "hq"),
-        Redirect(trace7_cards::Target::Rd) => mode(msg("R&D"), "rd"),
-        Redirect(_) => Value::Null,
+        Redirect(target) => r
+            .redirect_rule(g)
+            .and_then(|route| route.choice(target))
+            .map_or(Value::Null, |c| mode(msg(c.label), c.mode)),
         Pay(n) => payment(n),
         Spend(n) => {
             let amount = Message {
@@ -558,9 +560,20 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             row["access"] = kind.into();
             row
         }
-        Order(uid) => g
-            .piece(uid)
-            .map_or(Value::Null, |p| pending::target(g, p, "choice", "order")),
+        Order(uid) => {
+            let Some((_, event)) = r.pending_order().find(|(id, _)| *id == uid) else {
+                return Value::Null;
+            };
+            g.piece(uid).map_or(Value::Null, |p| {
+                pending::order_entry(
+                    g,
+                    p,
+                    event,
+                    r.order_key(),
+                    r.pending_order().map(|(id, _)| id),
+                )
+            })
+        }
     }
 }
 

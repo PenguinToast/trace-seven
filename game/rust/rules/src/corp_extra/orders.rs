@@ -7,6 +7,7 @@ use cards::{
     CorpEffect,
     Orders::{self, *},
     Origin::{self, *},
+    orders::{Benefit, Installed, Reordered, Rule},
 };
 use serde::{Deserialize, Serialize};
 
@@ -85,7 +86,7 @@ pub(crate) fn abilities(g: &Game, p: &Piece, out: &mut Vec<Action>) {
             Cost::ClickCredits(n) => g.corp.clicks > 0 && g.corp.credits >= n,
             _ => false,
         };
-        if allowed && (!ability.once || p.used != Some(g.serial)) {
+        if allowed && g.meets_requirements(p, ability) {
             out.push(Action::Ability { uid: p.uid, index });
         }
     }
@@ -98,6 +99,10 @@ fn site(g: &Game, source: Uid) -> Option<&crate::Server> {
 }
 fn installed(g: &Game) -> impl Iterator<Item = &Piece> {
     g.servers.iter().flat_map(|s| s.root.iter().chain(&s.ice))
+}
+
+fn printed(g: &Game, source: Uid) -> Option<&'static Rule> {
+    definition(g.piece(source)?.id)?.order_rule
 }
 
 fn install_options(g: &Game, origin: Origin, out: &mut Vec<Action>) {
@@ -121,17 +126,24 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
     use Action::{Answer, CorpChoice, Select};
     match order {
         InstallFrom(origin) => install_options(g, origin, out),
-        Destination(origin) => {
-            if let Some(p) = g.piece(source) {
-                let start = out.len();
-                g.install_options(p, out);
-                if origin == HandOrArchives {
-                    for a in &mut out[start..] {
-                        if let Action::Install { cost, .. } = a {
-                            *cost = 0;
-                        }
-                    }
+        Destination(_) | DestinationFor { .. } => {
+            // A legacy destination retained the pile alone. Only the
+            // combined HQ/Archives offer waived costs in those frames.
+            let free = match order {
+                DestinationFor { source: by } => {
+                    matches!(printed(g, by), Some(Rule::Install { free: true, .. }))
                 }
+                _ => order == Destination(HandOrArchives),
+            };
+            if let Some(p) = g.piece(source) {
+                out.extend(
+                    g.install_destinations(p)
+                        .map(|(server, cost)| Action::Install {
+                            uid: p.uid,
+                            server: Some(server.to_owned()),
+                            cost: if free { 0 } else { cost },
+                        }),
+                );
             }
         }
         PayForRecovery | RemoveTags(_) => {
@@ -189,15 +201,10 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 .map(|p| Select(p.uid)),
         ),
         Predict(_) => {
-            if !g.corp.deck.is_empty() {
-                use Kind::*;
-                out.extend(
-                    [
-                        Agenda, Asset, Ice, Operation, Upgrade, Program, Resource, Hardware, Event,
-                        Identity,
-                    ]
-                    .map(|k| CorpChoice(Choice::Predict(k))),
-                );
+            if !g.corp.deck.is_empty()
+                && let Some(Rule::Prediction { kinds, .. }) = printed(g, source)
+            {
+                out.extend(kinds.iter().map(|&k| CorpChoice(Choice::Predict(k))));
                 out.push(Answer(false));
             }
         }
@@ -229,39 +236,77 @@ fn ask(g: &mut Game, source: Uid, e: Orders) -> Result<()> {
     g.ask(Corp, Corp, source, rule(e))
 }
 
-fn install(g: &mut Game, uid: Uid, origin: Origin) -> Result<()> {
-    match origin {
-        Hand => {
-            let serial = g.serial;
-            g.piece_mut(uid).ok_or("Missing card")?.cannot_score = Some(serial);
-        }
-        Score => {
-            let i = g
-                .runner
-                .scored
-                .iter()
-                .position(|p| p.uid == uid)
-                .ok_or("Missing stolen agenda")?;
-            let mut p = g.runner.scored.remove(i);
-            g.runner.points -= p
-                .score_value
-                .or(p.id.card().points)
-                .ok_or("Missing agenda value")?;
-            p.score_value = None;
-            p.agenda = 0;
-            p.advancement = 0;
-            p.used = None;
-            g.corp.resolving.push(p);
-            g.effects(Corp, uid, &[rule(AfterRecovery)])?;
-        }
-        _ => {}
+fn install(g: &mut Game, source: Uid, uid: Uid, origin: Origin) -> Result<()> {
+    if origin == Score {
+        let i = g
+            .runner
+            .scored
+            .iter()
+            .position(|p| p.uid == uid)
+            .ok_or("Missing stolen agenda")?;
+        let mut p = g.runner.scored.remove(i);
+        g.runner.points -= p
+            .score_value
+            .or(p.id.card().points)
+            .ok_or("Missing agenda value")?;
+        p.score_value = None;
+        p.agenda = 0;
+        p.advancement = 0;
+        p.used = None;
+        g.corp.resolving.push(p);
     }
-    ask(g, uid, Destination(origin))
+    ask(g, uid, DestinationFor { source })
 }
 
-fn extra_draw(g: &mut Game, source: Uid, looked: bool) -> Result<()> {
-    if site(g, source).is_some_and(|s| s.ice.is_empty()) {
-        ask(g, source, DrawIfBare(looked))?;
+/// Use the same legal destination and deferred benefits whether the
+/// player picks the server or the triggering event supplies it.
+pub(super) fn install_at(g: &mut Game, source: Uid, target: Uid, server: String) -> Result<()> {
+    let piece = g.piece(target).ok_or("Missing install target")?;
+    let (_, mut cost) = g
+        .install_destinations(piece)
+        .find(|(id, _)| *id == server)
+        .ok_or("Invalid install destination")?;
+    if let Some(Rule::Install { free, after, .. }) = printed(g, source) {
+        if *free {
+            cost = 0;
+        }
+        if after.is_some() {
+            // An installation can suspend for replacements and reactions.
+            g.effects(Corp, source, &[rule(AfterInstall { target })])?;
+        }
+    }
+    g.install_corp(target, server, cost)
+}
+
+fn after_install(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
+    let Some(Rule::Install { after: Some(f), .. }) = printed(g, source) else {
+        return Err("Missing post-install instruction");
+    };
+    if !installed(g).any(|p| p.uid == target) {
+        return Ok(());
+    }
+    let result = f(Installed {
+        tags: g.runner.tags,
+    });
+    let serial = g.serial;
+    let p = g.piece_mut(target).ok_or("Missing installed card")?;
+    match result {
+        Some(Benefit::PreventScore) => p.cannot_score = Some(serial),
+        Some(Benefit::Advance(n)) => p.advancement += n,
+        None => {}
+    }
+    Ok(())
+}
+
+fn after_order(g: &mut Game, source: Uid, looked: bool) -> Result<()> {
+    if let Some(Rule::Reorder(f)) = printed(g, source)
+        && let Some(server) = site(g, source)
+        && let Some(next) = f(Reordered {
+            looked,
+            protected: !server.ice.is_empty(),
+        })
+    {
+        ask(g, source, next)?;
     }
     Ok(())
 }
@@ -276,7 +321,7 @@ fn arrange(g: &mut Game, source: Uid, n: u8) -> Result<()> {
         let p = g.take(id)?;
         g.corp.deck.insert(0, p);
     }
-    extra_draw(g, source, true)
+    after_order(g, source, true)
 }
 
 pub(super) fn apply(
@@ -288,25 +333,33 @@ pub(super) fn apply(
     use Action::{Answer, CorpChoice, Select};
     let missing = "Missing Corp effect target";
     match (order, answer) {
-        (ThreatTag(n), None) => {
-            if g.corp.points.max(g.runner.points) >= n.into() {
-                g.tag(1)?;
-            }
+        // Legacy frames queued the printed reaction as a standalone
+        // instruction. Resolve it against the same physical source.
+        (ThreatTag(_), None) => {
+            return g.resolve_card(Corp, source, Event::TrashedRezzedByRunner, None);
         }
+        // Already queued in legacy checkpoints, where the agenda was
+        // the source instead of the ability that installed it.
         (AfterRecovery, None) => {
             if g.runner.tags > 0 && installed(g).any(|p| p.uid == source) {
                 g.piece_mut(source).ok_or(missing)?.advancement += 1;
             }
         }
-        (InstallFrom(origin), Some(Select(uid))) => return install(g, uid, origin),
+        (AfterInstall { target }, None) => return after_install(g, source, target),
+        (InstallFrom(origin), Some(Select(uid))) => return install(g, source, uid, origin),
         (
-            Destination(_),
+            Destination(_) | DestinationFor { .. },
             Some(Action::Install {
                 uid,
                 server: Some(server),
                 cost,
             }),
-        ) => return g.install_corp(uid, server, cost),
+        ) => {
+            if let DestinationFor { source: by } = order {
+                return install_at(g, by, uid, server);
+            }
+            return g.install_corp(uid, server, cost);
+        }
         (RevealAndAdvance(gain), Some(Answer(true))) => {
             let p = g.piece_mut(source).ok_or(missing)?;
             p.runner_seen = true;
@@ -340,7 +393,7 @@ pub(super) fn apply(
             g.runner.tags -= n as u8;
             return ask(g, source, Recover(n));
         }
-        (Recover(_), Some(Select(uid))) => return install(g, uid, Score),
+        (Recover(_), Some(Select(uid))) => return install(g, source, uid, Score),
         (ReturnResource, Some(Select(uid))) => {
             let mut p = g.detach(uid)?;
             p.faceup = false;
@@ -359,7 +412,7 @@ pub(super) fn apply(
                 p.runner_seen = true;
             }
         }
-        (Look(_), None) if g.corp.deck.is_empty() => return extra_draw(g, source, false),
+        (Look(_), None) if g.corp.deck.is_empty() => return after_order(g, source, false),
         (InstallFrom(Top(n)), None) => {
             g.corp_look
                 .extend(g.corp.deck.iter().take(n.into()).map(|p| p.id));
@@ -370,7 +423,7 @@ pub(super) fn apply(
                 .extend(g.corp.deck.iter().take(n.into()).map(|p| p.id));
             return arrange(g, source, n);
         }
-        (Look(_), Some(Answer(false))) => return extra_draw(g, source, false),
+        (Look(_), Some(Answer(false))) => return after_order(g, source, false),
         (Arrange(n), Some(Select(uid))) => {
             g.selected.push(uid);
             return arrange(g, source, n);

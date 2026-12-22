@@ -1,9 +1,12 @@
+use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "endurance",
         &Definition {
+            turn_limits: &[TurnLimit::new("Power gain", Usage::SuccessfulRun)],
+            reactions: &[Reaction::fixed(Event::FirstSuccessfulRun)],
             modifiers: &[Modifier::Memory(2)],
             triggers: &[
                 on(Event::Installed, Effect::Runner(RunnerEffect::Power(3))),
@@ -12,9 +15,20 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Effect::Runner(RunnerEffect::Power(1)),
                 ),
             ],
-            abilities: &[action(
+            abilities: &[encounter(
                 Cost::Power(2),
-                &[Effect::Runner(RunnerEffect::BreakAny(2))],
+                Encounter::Break {
+                    count: 2,
+                    host_only: false,
+                },
+                |_| Offer {
+                    label: Label::Custom(Key(
+                        "Spend 2 power counters to break up to 2 subroutines",
+                    )),
+                    cost: Some(Key("2 power")),
+                    badge: Badge::Hidden,
+                    ..Offer::new(Number("Break up to {0}", 2))
+                },
             )],
             ..Definition::EMPTY
         },

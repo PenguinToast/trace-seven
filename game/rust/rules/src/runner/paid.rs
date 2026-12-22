@@ -50,7 +50,7 @@ pub fn resolve_paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         Cost::Pay(_) => {}
         _ => return Err(INVALID),
     }
-    g.effects(Runner, uid, a.effects)
+    g.effects(Runner, uid, a.effects())
 }
 
 #[cfg(test)]

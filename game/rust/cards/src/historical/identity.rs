@@ -11,6 +11,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "gabriel_santiago_consummate_professional",
         &Definition {
+            reactions: &[Reaction::fixed(Event::FirstHqSuccess)],
             triggers: &[on(Event::FirstHqSuccess, Effect::Gain(2))],
             ..Definition::EMPTY
         },

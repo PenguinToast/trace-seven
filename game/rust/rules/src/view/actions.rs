@@ -249,7 +249,7 @@ fn offer(g: &Game, a: &Action) -> Value {
             if matches!(ability.cost, trace7_cards::Cost::Expend { .. }) {
                 row["kind"] = "expend".into();
             }
-            quote_targets(g, &mut row, ability.effects);
+            quote_targets(g, &mut row, ability.effects());
             row
         }
         Run(id) => {

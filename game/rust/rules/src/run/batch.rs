@@ -1,7 +1,7 @@
 //! A selected break uses the same paid activations and subroutine choices
 //! as manual play. Preserve remaining targets across a payment prompt.
 use super::*;
-use trace7_cards::RunnerEffect;
+use trace7_cards::ability::Encounter as Interaction;
 
 const INVALID: &str = "Invalid subroutine selection";
 
@@ -65,12 +65,10 @@ impl Batch {
                 let a = definition(g.piece(uid).ok_or(INVALID)?.id)
                     .and_then(|d| d.abilities.get(index))
                     .ok_or(INVALID)?;
-                let [Effect::Runner(RunnerEffect::BreakAny(n) | RunnerEffect::BreakHost(n))] =
-                    a.effects
-                else {
+                let Some(Interaction::Break { count, .. }) = a.encounter() else {
                     return Err(INVALID);
                 };
-                (uid, usize::from(*n))
+                (uid, usize::from(count))
             }
             _ => return Err(INVALID),
         };

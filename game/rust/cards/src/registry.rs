@@ -67,6 +67,15 @@ impl Definition {
                 );
             }
         }
+        for (index, order) in self.reactions.iter().enumerate() {
+            assert!(
+                self.reactions[..index]
+                    .iter()
+                    .all(|o| o.event != order.event),
+                "Duplicate reaction rule for {name}: {:?}",
+                order.event
+            );
+        }
         for (index, trigger) in self.triggers.iter().enumerate() {
             let earlier = &self.triggers[..index];
             if let Body::Callback(_) = trigger.body {
@@ -83,7 +92,9 @@ impl Definition {
             if trigger.on == Event::ApproachServer {
                 assert!(
                     !earlier.iter().any(|t| t.on == trigger.on)
-                        && trigger.effect().approach_offer().is_some(),
+                        && trigger
+                            .effect(None)
+                            .is_some_and(|effect| effect.approach_offer().is_some()),
                     "Unsupported approach offer for {name}"
                 );
             }

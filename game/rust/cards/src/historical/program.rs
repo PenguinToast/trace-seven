@@ -67,7 +67,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 mode: None,
                 payout: Payout::Fixed(2),
             }],
-            abilities: &[click(&[Effect::Gain(2)])],
+            abilities: &[click(&[Effect::Gain(2)], |_| Offer::gain(2))],
             ..Definition::EMPTY
         },
     ),

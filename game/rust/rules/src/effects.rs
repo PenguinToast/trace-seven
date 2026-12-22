@@ -79,13 +79,16 @@ impl Game {
         subject: Option<Uid>,
     ) -> Result<()> {
         let id = self.piece(source).ok_or("Missing trigger source")?.id;
-        self.queue
-            .extend(cards::effects(id, event).rev().map(|effect| Task::Apply {
-                owner: id.card().side,
-                source,
-                subject,
-                effect,
-            }));
+        self.queue.extend(
+            cards::effects_on(id, event, subject)
+                .rev()
+                .map(|effect| Task::Apply {
+                    owner: id.card().side,
+                    source,
+                    subject,
+                    effect,
+                }),
+        );
         Ok(())
     }
     pub fn tag(&mut self, n: u8) -> Result<()> {
@@ -281,11 +284,7 @@ impl Game {
                     self.trigger(source, Event::Emptied)?;
                 }
             }
-            Effect::CompanionUpkeep => {
-                if self.piece(source).is_some_and(|p| p.credits >= 3) {
-                    self.ask(Runner, Runner, source, effect)?;
-                }
-            }
+            Effect::CompanionUpkeep => self.ask(Runner, Runner, source, effect)?,
             Effect::TrashSelf => self.trash(source)?,
             Effect::BottomBeforeDraw(_) | Effect::OptionalDraw(_) | Effect::OptionalVirus(_) => {
                 self.ask(owner, owner, source, effect)?
@@ -318,8 +317,7 @@ impl Game {
             }
             Effect::StartRun(spec) => runner::choose_run(self, source, spec)?,
             Effect::SearchIcebreaker => runner::search(self, source)?,
-            Effect::WeakenIce(_)
-            | Effect::EndUnlessPay { .. }
+            Effect::EndUnlessPay { .. }
             | Effect::EndUnlessTagged(_)
             | Effect::EndForCreditsAndTrash { .. } => run::effect(self, source, effect)?,
             Effect::AddVirus(n) => self.piece_mut(source).ok_or(missing)?.virus += i16::from(n),

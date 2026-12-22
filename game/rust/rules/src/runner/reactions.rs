@@ -4,53 +4,28 @@
 use super::{Choice, INVALID, Pending, active, ask, finish, install};
 use crate::{Action, Effect, Event, Game, Piece, Result, Side::Runner, Uid, effects::Task};
 use serde::{Deserialize, Serialize};
-use trace7_cards::{RunnerEffect, effects};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Trigger {
     pub source: Uid,
-    event: Event,
+    pub(crate) event: Event,
     target: Option<Uid>,
+    /// The visible subset of a suspended Smart order is frozen until a
+    /// choice. Availability is checked again before the next offer.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(crate) deferred: bool,
 }
 
 impl Trigger {
     fn new(g: &Game, p: &Piece, event: Event, target: Option<Uid>) -> Option<Self> {
-        let mut matched = effects(p.id, event);
-        if !matched.any(|e| match e {
-            Effect::CompanionUpkeep => p.credits >= 3,
-            Effect::Take(_) => p.credits > 0,
-            Effect::Runner(RunnerEffect::RefreshCredits(_)) => false,
-            Effect::Runner(RunnerEffect::ExtraAccessForPower) => p.power > 0,
-            Effect::Runner(RunnerEffect::Charge { .. }) => g.rig.iter().any(|p| p.power > 0),
-            Effect::Runner(RunnerEffect::GainForUnusedMemory { minimum, .. }) => {
-                install::max_memory(g) - install::memory(g) >= minimum
-            }
-            _ => true,
-        }) {
+        if !g.matches_trigger(p, event) {
             return None;
         }
         Some(Self {
             source: p.uid,
             event,
             target,
-        })
-    }
-
-    fn automatic(self, g: &Game) -> bool {
-        let Some(p) = g.piece(self.source) else {
-            return false;
-        };
-        effects(p.id, self.event).all(|e| match e {
-            Effect::AddVirus(_) | Effect::Take(_) | Effect::Load(_) => true,
-            Effect::Runner(RunnerEffect::TakeAndTrashAt { minimum, .. }) => p.credits + 1 < minimum,
-            Effect::Runner(RunnerEffect::DerezHostAt(n)) => {
-                p.virus + 1 < i16::from(n)
-                    || !p
-                        .host
-                        .and_then(|uid| g.piece(uid))
-                        .is_some_and(|h| h.rezzed)
-            }
-            _ => false,
+            deferred: false,
         })
     }
 }
@@ -110,23 +85,27 @@ pub(super) fn installed(g: &mut Game, uid: Uid) -> Result<()> {
 /// The whole damage or trash batch moves before any reaction can
 /// interrupt it. Trigger order is the order the physical cards moved.
 pub(crate) fn trashed(g: &mut Game, start: usize) -> Result<()> {
-    let mut pending: Vec<_> = g.runner.discard[start..]
-        .iter()
-        .filter_map(|p| Trigger::new(g, p, Event::GripOrDeckTrash, None))
-        .collect();
-    if start < g.runner.discard.len()
+    let first = start < g.runner.discard.len()
         && g.runner_state
             .first_trash
             .as_ref()
-            .is_none_or(|(turn, _)| *turn != g.serial)
-    {
+            .is_none_or(|(turn, _)| *turn != g.serial);
+    if first {
         g.runner_state.first_trash = Some((
             g.serial,
             g.runner.discard[start..].iter().map(|p| p.uid).collect(),
         ));
-        pending.extend(
-            active(g).filter_map(|p| Trigger::new(g, p, Event::FirstGripOrStackTrash, None)),
-        );
+    }
+    // Each occurrence matches the trashed card first, then its observers.
+    // A once-per-batch observer follows the first card, not the entire batch.
+    let mut pending = Vec::new();
+    for (index, p) in g.runner.discard[start..].iter().enumerate() {
+        pending.extend(Trigger::new(g, p, Event::GripOrDeckTrash, None));
+        if first && index == 0 {
+            pending.extend(
+                active(g).filter_map(|p| Trigger::new(g, p, Event::FirstGripOrStackTrash, None)),
+            );
+        }
     }
     queue(g, pending)
 }
@@ -161,16 +140,29 @@ pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
     if pending.is_empty() {
         return Ok(());
     }
-    if pending.len() > 1
-        && (g.manual_windows[Runner as usize] || !pending.iter().all(|t| t.automatic(g)))
-    {
-        return interrupt(g, Pending::Order { remaining: pending });
+    let mut index = 0;
+    if pending.len() > 1 {
+        let manual = g.manual_windows[Runner as usize];
+        for t in &mut pending {
+            t.deferred = !manual && !g.trigger_available(t.source, t.event);
+        }
+        let ready = pending.iter().filter(|t| !t.deferred);
+        index = pending.iter().position(|t| !t.deferred).unwrap_or(0);
+        if manual
+            || (ready.clone().nth(1).is_some()
+                && !g.automatic_order(ready.map(|t| g.order_hint(t.source, t.event))))
+        {
+            return interrupt(g, Pending::Order { remaining: pending });
+        }
     }
-    take(g, pending, 0)
+    take(g, pending, index, false)
 }
 
-fn take(g: &mut Game, mut pending: Vec<Trigger>, index: usize) -> Result<()> {
+fn take(g: &mut Game, mut pending: Vec<Trigger>, index: usize, selected: bool) -> Result<()> {
     let chosen = pending.remove(index);
+    if chosen.event == Event::TurnStarted {
+        g.note_turn_trigger(Runner, chosen.source, selected)?;
+    }
     if !pending.is_empty() {
         g.queue.push(Task::RunnerTriggers(pending));
     }
@@ -265,6 +257,7 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
         Pending::Order { remaining } => out.extend(
             remaining
                 .iter()
+                .filter(|t| !t.deferred)
                 .map(|t| Action::Runner(Choice::Order(t.source))),
         ),
         Pending::Mark { .. }
@@ -319,10 +312,10 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
         (Pending::Order { remaining }, Choice::Order(source)) => {
             let index = remaining
                 .iter()
-                .position(|t| t.source == *source)
+                .position(|t| !t.deferred && t.source == *source)
                 .ok_or(INVALID)?;
             finish(g)?;
-            take(g, remaining, index)
+            take(g, remaining, index, true)
         }
         (Pending::AccessCredits { source, amount }, Choice::Confirm(yes)) => {
             if *yes {

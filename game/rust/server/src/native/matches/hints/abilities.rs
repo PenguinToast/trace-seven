@@ -1,8 +1,8 @@
 //! Printed click and paid abilities, including hosted programs.
 use super::*;
-use trace7_live::manual::{
-    cards::{Ability, RunnerEffect, Target},
-    view::ability_mode,
+use trace7_live::manual::cards::{
+    Ability, Target,
+    ability::{Encounter, Requirement},
 };
 
 fn counter(piece: &Value, name: &str) -> i16 {
@@ -23,12 +23,21 @@ fn missing_counter(piece: &Value, cost: Cost) -> Option<Value> {
             },
             n,
         ),
-        Cost::Power(n) => (
+        Cost::Power(n) | Cost::ClickPower(n) => (
             "power",
             if n == 1 {
                 "{n} power counter"
             } else {
                 "{n} power counters"
+            },
+            n,
+        ),
+        Cost::Agenda(n) => (
+            "agenda",
+            if n == 1 {
+                "{n} agenda counter"
+            } else {
+                "{n} agenda counters"
             },
             n,
         ),
@@ -42,83 +51,116 @@ fn missing_counter(piece: &Value, cost: Cost) -> Option<Value> {
 }
 
 impl Seat<'_> {
+    // A seat may inspect its own public ability, including target availability
+    // in its private zones. Bind the handle to the actual copy before asking.
+    fn source_requirement(&self, slot: &str, print: PrintId, a: &Ability) -> Option<Value> {
+        if !a.once && a.requirement.is_none() {
+            return None;
+        }
+        let owner = self.game.player(print.card().side);
+        let source = self
+            .game
+            .installed()
+            .filter(|p| p.rezzed || p.faceup)
+            .chain(&owner.scored)
+            .chain(std::iter::once(&owner.identity))
+            .find(|p| p.id == print && self.game.handle(p) == slot)?;
+        if a.once && source.used == Some(self.game.serial) {
+            return Some(msg("Already used this turn."));
+        }
+        let requirement = a.requirement?;
+        if self.game.requirement_met(source, requirement) {
+            return None;
+        }
+        Some(match requirement {
+            Requirement::Untagged => msg("The Runner must be untagged."),
+            Requirement::OtherServer => msg("Only during a run on another server."),
+            Requirement::CanCharge => msg("Requires an installed card with a power counter."),
+            Requirement::CanSwap if self.view["run"].is_null() => msg("Only during a run."),
+            Requirement::CanSwap => msg("No legal swap with HQ."),
+            Requirement::Heap | Requirement::Stack => {
+                let zone = if requirement == Requirement::Heap {
+                    "Heap"
+                } else {
+                    "Stack"
+                };
+                json!({"key":"{0} is empty.","args":{"0":msg(zone)}})
+            }
+        })
+    }
+
     fn printed_requirement(
         &self,
         slot: &str,
         piece: &Value,
+        print: PrintId,
         a: &Ability,
         host: Option<&Value>,
     ) -> Option<Value> {
         if piece["facedown"] == true {
             return Some(msg("Abilities require this card to be rezzed."));
         }
-        if let Cost::Click(n) | Cost::ClickAndTrash(n) = a.cost {
+        if let Some(n) = a.cost.clicks() {
             if let Some(reason) = self.click_reason(None, n.into()) {
                 return Some(reason);
             }
         } else if !self.view["window"].is_string() {
             return Some(msg("Requires priority in a paid ability window."));
         }
-        if self.phase != "encounter-ice"
-            && (matches!(a.cost, Cost::Virus(_) | Cost::Power(_) | Cost::TakeTags(_))
-                || matches!(
-                    a.effects,
-                    [Effect::Runner(RunnerEffect::TrashEncounteredIce { .. })]
-                ))
-        {
+        if a.encounter().is_some() && self.phase != "encounter-ice" {
             return Some(msg("Only while encountering ice."));
         }
-        if a.once
-            && self
-                .game
-                .installed()
-                .any(|q| q.used == Some(self.game.serial) && self.game.handle(q) == slot)
+        if a.run_target() == Some(Target::UnrunCentral)
+            && ["hq", "rd", "archives"]
+                .iter()
+                .all(|s| self.game.ran.iter().any(|id| id == *s))
         {
-            return Some(msg("Already used this turn."));
+            return Some(msg("You have run every central server this turn."));
         }
-        match a.effects {
-            [Effect::StartRun(spec)] if spec.target == Target::UnrunCentral => {
-                ["hq", "rd", "archives"]
-                    .iter()
-                    .all(|s| self.game.ran.iter().any(|id| id == *s))
-                    .then(|| msg("You have run every central server this turn."))
-            }
-            [Effect::Runner(RunnerEffect::BreakHost(_) | RunnerEffect::BreakAny(_))] => {
-                if host.is_some_and(|h| self.view["run"]["ice"] != h["uid"]) {
+        match a.encounter() {
+            Some(Encounter::Break { host_only, .. }) => {
+                if host_only && host.is_none_or(|h| self.view["run"]["ice"] != h["uid"]) {
                     return Some(msg("Only on the ice hosting this card."));
                 }
-                self.break_restriction(piece, self.encountered_ice()?)
+                if let Some(reason) = self.break_restriction(piece, self.encountered_ice()?) {
+                    return Some(reason);
+                }
             }
-            [Effect::Runner(RunnerEffect::TrashEncounteredIce { maximum })] => {
-                let threshold = i64::from(*maximum);
-                if self.encountered_ice()?["strength"].as_i64()? > threshold {
+            Some(Encounter::TrashIce { maximum }) => {
+                if self.encountered_ice()?["strength"].as_i64()? > i64::from(maximum) {
                     return Some(
-                        json!({"key":"Requires ice with strength {0} or less.","args":{"0":threshold}}),
+                        json!({"key":"Requires ice with strength {0} or less.","args":{"0":maximum}}),
                     );
                 }
-                None
             }
-            [Effect::Corp(trace7_live::manual::cards::CorpEffect::RemoveTagAndEndRun)] => {
-                let run = &self.view["run"];
-                if run.is_null()
-                    || rows(&self.view["servers"]).iter().any(|s| {
-                        s["id"] == run["server"]
-                            && rows(&s["root"]).iter().any(|p| p["uid"] == slot)
-                    })
-                {
-                    return Some(msg("Only during a run on another server."));
+            Some(Encounter::Weaken(_)) | None => {}
+        }
+        // Counter and payment checks precede target availability. A once-per-turn
+        // click ability checks usage before quoting its additional credit cost.
+        match a.cost {
+            Cost::Agenda(_) => {
+                if let Some(reason) = missing_counter(piece, a.cost) {
+                    return Some(reason);
                 }
-                (self.view["runner"]["tags"] == 0).then(|| msg("The Runner must be tagged."))
             }
+            Cost::Pay(n) | Cost::TrashAndPay(n) if n > 0 => {
+                let available = self.ability_credits(piece)?;
+                if n as u64 > available {
+                    return Some(short(credits(n as u64), credits(available)));
+                }
+            }
+            _ => {}
+        }
+        if let Some(reason) = self.source_requirement(slot, print, a) {
+            return Some(reason);
+        }
+        match a.cost {
+            Cost::RemoveTag if self.view["runner"]["tags"] == 0 => {
+                Some(msg("The Runner must be tagged."))
+            }
+            Cost::ClickCredits(n) => self.pool_reason(u64::try_from(n).ok()?),
             _ => None,
-        }.or_else(|| {
-            let (Cost::Pay(cost) | Cost::TrashAndPay(cost)) = a.cost else {
-                return None;
-            };
-            let price = u64::try_from(cost).ok()?;
-            let available = self.ability_credits(piece)?;
-            (price > available).then(|| short(credits(price), credits(available)))
-        })
+        }
     }
 
     pub(super) fn abilities(
@@ -128,12 +170,15 @@ impl Seat<'_> {
         print: PrintId,
         host: Option<&Value>,
     ) {
+        if self.view["side"] != print.card().side.name() {
+            return;
+        }
         let Some(d) = definition(print) else { return };
         for a in d.abilities {
             if matches!(a.cost, Cost::Expend { .. }) {
                 continue;
             }
-            let mode = ability_mode(a);
+            let mode = view::ability_mode(a);
             if rows(&self.view["actions"]).iter().any(|row| {
                 row["card"] == slot
                     && row["kind"] == "ability"
@@ -141,7 +186,7 @@ impl Seat<'_> {
             }) {
                 continue;
             }
-            let target = self.printed_requirement(slot, piece, a, host);
+            let target = self.printed_requirement(slot, piece, print, a, host);
             let can_highlight = target.is_none() && self.priority && self.phase == "encounter-ice";
             let Some(reason) = target
                 .or_else(|| missing_counter(piece, a.cost))
@@ -151,16 +196,17 @@ impl Seat<'_> {
             else {
                 continue;
             };
-            let terms = ability_terms(a, counter(piece, "credit"), counter(piece, "virus"));
+            let terms = view::ability_terms(
+                a,
+                print,
+                counter(piece, "credit"),
+                counter(piece, "virus"),
+                self.game.installed_hq,
+            );
             if terms.is_null() {
                 continue;
             }
-            let is_break = matches!(
-                a.effects,
-                [Effect::Runner(
-                    RunnerEffect::BreakHost(_) | RunnerEffect::BreakAny(_)
-                )]
-            );
+            let is_break = matches!(a.encounter(), Some(Encounter::Break { .. }));
             let ice = &self.view["run"]["ice"];
             let hint = self.add(slot, if is_break { "break" } else { "" }, terms, reason);
             if let Some((name, order)) = mode {
@@ -170,7 +216,9 @@ impl Seat<'_> {
             if can_highlight && ice.is_string() {
                 if is_break {
                     hint["encounterBreak"] = ice.clone();
-                } else if matches!(a.cost, Cost::Virus(_)) {
+                } else if matches!(a.encounter(), Some(Encounter::Weaken(_)))
+                    && matches!(a.cost, Cost::Virus(_))
+                {
                     hint["encounterAbility"] = ice.clone();
                 }
             }

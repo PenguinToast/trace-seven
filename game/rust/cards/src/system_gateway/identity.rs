@@ -1,3 +1,4 @@
+use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
@@ -19,6 +20,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "nbn_reality_plus",
         &Definition {
+            turn_limits: &[TurnLimit::new("Tag bonus", Usage::Tag)],
             triggers: &[on(
                 Event::FirstTag,
                 Effect::GainOrDraw {
@@ -34,6 +36,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "rene_loup_arcemont_party_animal",
         &Definition {
+            turn_limits: &[TurnLimit::new("Access trash bonus", Usage::Source)],
             triggers: &[
                 on(Event::FirstAccessTrash, Effect::Gain(1)),
                 on(Event::FirstAccessTrash, Effect::Draw(1)),
@@ -63,6 +66,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "zahya_sadeghi_versatile_smuggler",
         &Definition {
+            turn_limits: &[TurnLimit::new("Access credits", Usage::Source)],
+            run_notes: crate::RunNotes {
+                credit_alias: Some("Zahya"),
+                ..crate::RunNotes::STANDARD
+            },
             triggers: &[on(
                 Event::CentralAccessEnded,
                 Effect::Runner(RunnerEffect::OptionalAccessCredits),

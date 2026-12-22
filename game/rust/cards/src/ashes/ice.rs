@@ -1,3 +1,4 @@
+use crate::ice::{Hit, Trash};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
@@ -25,8 +26,11 @@ pub(crate) const CARDS: crate::Definitions = &[
             ice: Some(Ice {
                 break_clicks: 1,
                 ..ice(&[
-                    Subroutine::CoreDamage(2),
-                    Subroutine::TrashInstalledRunnerAndGain(3),
+                    Subroutine::Damage(Hit::core(2)),
+                    Subroutine::Trash(Trash {
+                        gain: 3,
+                        ..Trash::INSTALLED
+                    }),
                     Subroutine::EndRun,
                 ])
             }),

@@ -19,7 +19,7 @@ mod toll;
 pub(crate) use breach::viewed_access;
 pub use breach::{access_visible, finish_access};
 pub use breakers::{breaker, pump_options, strength};
-pub use encounter::{live_subroutines, subroutines};
+pub use encounter::live_subroutines;
 pub(crate) use events::finish;
 use events::{resolve, success};
 pub(super) use routes::root_at_risk;
@@ -515,7 +515,6 @@ pub fn effect(g: &mut Game, source: Uid, instruction: Effect) -> Result<()> {
     }
     match instruction {
         Effect::EndUnlessTagged(n) => current(g)?.ask(Window::Enter, source, [EndRun, TakeTags(n)]),
-        Effect::WeakenIce(n) => current(g)?.weakened += n,
         _ => return Err("Invalid run instruction"),
     }
     Ok(())

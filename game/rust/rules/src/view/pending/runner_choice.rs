@@ -7,9 +7,32 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
     match a {
         Choice::Resource(c) => resource::offer(g, *c),
         Choice::Mode(_) => modes::offer(g, a),
-        Choice::Order(uid) => g
-            .piece(*uid)
-            .map_or(Value::Null, |p| target(g, p, "choice", "order")),
+        Choice::Order(uid) => {
+            use crate::Event::*;
+            let Some(Pending::Order { remaining }) = &g.runner_pending else {
+                return Value::Null;
+            };
+            let offered = remaining.iter().filter(|t| !t.deferred);
+            let Some(trigger) = offered.clone().find(|t| t.source == *uid) else {
+                return Value::Null;
+            };
+            let key = match trigger.event {
+                TurnStarted => Some("turnStart"),
+                DiscardEnded | TurnEndsWithEqualHands | InstallationTurnEnded => Some("turnEnd"),
+                RunStarted | FirstRdRun => Some("runStart"),
+                GripOrDeckTrash | FirstGripOrStackTrash => Some("trash"),
+                Installed | VirusInstalled => Some("install"),
+                Scored => Some("score"),
+                Stolen => Some("steal"),
+                IceRezzed => Some("rez"),
+                RdBreach => Some("breach"),
+                RdMultiAccess => Some("accessCount"),
+                _ => None,
+            };
+            g.piece(*uid).map_or(Value::Null, |p| {
+                order_entry(g, p, Some(trigger.event), key, offered.map(|t| t.source))
+            })
+        }
         Choice::Pick(uid) => {
             let Some(p) = g.piece(*uid) else {
                 return Value::Null;
@@ -192,7 +215,11 @@ impl Board<'_> {
             Pending::AccessCredits { source, amount } => {
                 let source = g.piece(*source);
                 let name = source
-                    .and_then(|p| p.id.card().title.split_whitespace().next())
+                    .map(|p| {
+                        definition(p.id)
+                            .and_then(|d| d.run_notes.credit_alias)
+                            .unwrap_or_else(|| p.id.card().title.as_str())
+                    })
                     .unwrap_or_default();
                 let unit = if *amount == 1 { "credit" } else { "credits" };
                 let message = Message {
@@ -237,18 +264,10 @@ impl Board<'_> {
             ),
             Pending::Route { source, .. } => {
                 let p = g.piece(*source);
-                let other = p.and_then(|p| definition(p.id)).is_some_and(|d| {
-                    d.modifiers.contains(&Modifier::OtherRootAccess)
-                        || d.modifiers.contains(&Modifier::TrashBudget)
-                });
-                (
-                    msg(if other {
-                        "Choose a server"
-                    } else {
-                        "Choose a server to run"
-                    }),
-                    p,
-                )
+                let notes = p
+                    .and_then(|p| definition(p.id))
+                    .map_or(trace7_cards::RunNotes::STANDARD, |d| d.run_notes);
+                (msg(notes.server_prompt), p)
             }
             Pending::Memory {
                 incoming,

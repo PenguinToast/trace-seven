@@ -19,8 +19,8 @@ fn location(g: &Game, uid: Uid) -> Option<Message> {
 
 /// Reorder only the review list. Action indices still follow the current
 /// trigger order, and missing sources never contribute a card handle.
-fn order_review(g: &Game, order: &[Uid]) -> Value {
-    let prior = g.previous_order();
+fn order_review(g: &Game, order: &[Uid], learn: bool) -> Value {
+    let prior = if learn { g.previous_order(g.side) } else { &[] };
     let mut cards = Vec::with_capacity(order.len());
     let mut changed = Vec::new();
     let mut remaining = order.to_vec();
@@ -49,6 +49,27 @@ fn order_review(g: &Game, order: &[Uid]) -> Value {
 /// A public ordering window may be visible to both players. Only the
 /// deciding player sees the source list and any private choices.
 pub(super) fn reaction(g: &Game, seat: Side, v: &mut Value) {
+    if g.phase == Phase::Runner
+        && let Some(runner::Pending::Order { remaining }) = &g.runner_pending
+    {
+        let sources: Vec<_> = remaining
+            .iter()
+            .filter(|t| !t.deferred)
+            .map(|t| t.source)
+            .collect();
+        let learn = remaining
+            .iter()
+            .all(|t| t.event == crate::Event::TurnStarted);
+        show_order(g, seat, v, &sources, learn);
+        return;
+    }
+    if g.phase == Phase::Run
+        && let Some(run) = g.run.as_ref().filter(|r| r.order_key().is_some())
+    {
+        let sources: Vec<_> = run.pending_order().map(|(uid, _)| uid).collect();
+        show_order(g, seat, v, &sources, false);
+        return;
+    }
     let Some(prompt) = g.prompt.filter(|_| g.phase == Phase::Choice) else {
         return;
     };
@@ -67,9 +88,18 @@ pub(super) fn reaction(g: &Game, seat: Side, v: &mut Value) {
             return;
         }
     }
-    let order = g.trigger_order();
+    show_order(
+        g,
+        seat,
+        v,
+        g.trigger_order(),
+        prompt.effect == Effect::Order(crate::Event::TurnStarted),
+    );
+}
+
+fn show_order(g: &Game, seat: Side, v: &mut Value, order: &[Uid], learn: bool) {
     if seat == g.side {
-        v["reaction"] = json!({"ordering":true,"order":order_review(g,order)});
+        v["reaction"] = json!({"ordering":true,"order":order_review(g,order,learn)});
     } else if !order.is_empty()
         && order
             .iter()
@@ -80,43 +110,60 @@ pub(super) fn reaction(g: &Game, seat: Side, v: &mut Value) {
 }
 
 fn order_choice(g: &Game, p: &Piece, event: crate::Event) -> Value {
+    let key = (event == crate::Event::TurnStarted).then_some("turnStart");
+    order_entry(g, p, Some(event), key, g.trigger_order().iter().copied())
+}
+
+fn copy_label(g: &Game, p: &Piece) -> Option<Message> {
+    if p.id.card().side == Side::Corp {
+        return location(g, p.uid);
+    }
+    let mut group = g.rig.iter().filter(|q| q.host == p.host);
+    if let Some(uid) = p.host {
+        let host = g.piece(uid)?;
+        let title = if host.faceup || host.rezzed || host.id.card().side == g.side {
+            printed(host.id)
+        } else {
+            location(g, uid)?
+        };
+        let n = group.position(|q| q.uid == p.uid)? + 1;
+        return Some(Message {
+            text: format!("on {} · {n}", title.text),
+            fields: json!({"key":"on {0} · {1}","args":{"0":title.fields,"1":n}}),
+        });
+    }
+    // Count every face-up copy, including copies that have already resolved.
+    let n = group
+        .filter(|q| q.faceup && q.id == p.id)
+        .position(|q| q.uid == p.uid)?;
+    Some(number("#{0}", (n + 1) as i64))
+}
+
+pub(super) fn order_entry(
+    g: &Game,
+    p: &Piece,
+    event: Option<crate::Event>,
+    key: Option<&str>,
+    mut order: impl Iterator<Item = Uid>,
+) -> Value {
     let mut label = printed(p.id);
-    if g.trigger_order()
-        .iter()
-        .any(|&other| other != p.uid && g.piece(other).is_some_and(|q| q.id == p.id))
-        && let Some(site) = location(g, p.uid)
+    if order.any(|uid| uid != p.uid && g.piece(uid).is_some_and(|q| q.id == p.id))
+        && let Some(suffix) = copy_label(g, p)
     {
-        label = label.join(" · ", site);
+        label = label.join(" · ", suffix);
     }
     let mut row = actions::link(g, p, label.action("choice"));
     row["pickPurpose"] = "order".into();
-    if event == crate::Event::TurnStarted {
-        row["trigger"] = "turnStart".into();
-        if let Some(income) = definition(p.id).and_then(|d| d.turn_income) {
-            let quote = if p.credits > income.amount {
-                row["triggerIncome"] = income.amount.into();
-                number("Gain {0}₡.", income.amount)
-            } else {
-                let delta = format!("+{}", p.credits);
-                let mut quote = Message {
-                    text: format!("{delta}₡"),
-                    fields: json!({"key":"{0}₡","args":{"0":delta}}),
-                }
-                .join(" · ", msg("Trash this card"));
-                if income.draw_on_empty > 0 {
-                    let draw = if income.draw_on_empty == 1 {
-                        msg("Draw 1 card")
-                    } else {
-                        number("Draw {0} cards", income.draw_on_empty)
-                    };
-                    quote.text.push_str(" · ");
-                    quote.text.push_str(&draw.text);
-                    quote.fields["args"]["2"] = draw.fields;
-                }
-                quote
-            };
-            row["triggerText"] = quote.text.into();
-            row["triggerMessage"] = quote.fields;
+    if let Some(key) = key {
+        row["trigger"] = key.into();
+    }
+    if let Some(quote) = event.and_then(|event| g.order_quote(p, event)) {
+        if let Some(income) = quote.income {
+            row["triggerIncome"] = income.into();
+        }
+        if let Some(message) = Message::from_parts(quote.parts, p.id) {
+            row["triggerText"] = message.text.into();
+            row["triggerMessage"] = message.fields;
         }
     }
     row
@@ -154,10 +201,15 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             CorpEffect::Orders(Recover(_) | InstallFrom(_)) => "install",
             CorpEffect::Orders(AdvanceLocal { .. } | Place(_) | Distribute(_)) => "advance",
             CorpEffect::Orders(PairDerez) => "derez",
-            CorpEffect::Campaign(trace7_cards::CampaignEffect::SecondInstall(_)) => "install",
-            CorpEffect::Campaign(trace7_cards::CampaignEffect::AdvanceRoot) => "advance",
-            CorpEffect::Campaign(trace7_cards::CampaignEffect::TopOfDeck) => "returnToDeck",
-            CorpEffect::Campaign(trace7_cards::CampaignEffect::TrashForNet(_))
+            CorpEffect::SelectCards(trace7_cards::Selection::InstallInOtherRemote(_)) => "install",
+            CorpEffect::SelectCards(trace7_cards::Selection::AdvanceRoot) => "advance",
+            CorpEffect::SelectCards(trace7_cards::Selection::TopOfDeck) => {
+                let mut row = target(g, p, "select", "returnToDeck");
+                row["pickVerb"] = "Put on top".into();
+                row["pickVerbMessage"] = msg("Put on top").fields;
+                return row;
+            }
+            CorpEffect::SelectCards(trace7_cards::Selection::TrashForNet(_))
             | CorpEffect::OptionalRecover => "recover",
             CorpEffect::OptionalTrashResource
             | CorpEffect::OptionalTrashTrojan
@@ -247,7 +299,12 @@ impl Board<'_> {
                         msg("Resolve which ability first?").prompt(v);
                         return;
                     }
-                    let source = g.piece(prompt.source);
+                    let source = match prompt.effect {
+                        Effect::Corp(CorpEffect::SelectCards(
+                            trace7_cards::Selection::TopOfDeck,
+                        )) => None,
+                        _ => g.piece(prompt.source),
+                    };
                     if let Some(p) = source {
                         let accessed = g.run.as_ref().is_some_and(|r| r.access == Some(p.uid));
                         let installed = g.installed().any(|t| t.uid == p.uid);
@@ -345,7 +402,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
         }
         return row;
     };
-    use trace7_cards::{CampaignEffect::*, Orders::*};
+    use trace7_cards::{Orders::*, Selection::*};
     match prompt.effect {
         Effect::Corp(Orders(ChooseTagOrTake(rate))) => {
             if yes {
@@ -364,26 +421,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             row["pickPurpose"] = "draw".into();
             row
         }
-        Effect::Corp(Campaign(ChooseIncomeOrDamage { gain, draw, cap })) => {
-            if yes {
-                let mut row = encounter::mode(
-                    msg(&format!(
-                        "Gain {gain}₡, draw {draw}, then put 1 on top of R&D"
-                    )),
-                    "gain-4-credits-draw-2-return-1-to-r-d",
-                );
-                row["terms"] = json!({"effect":number("Gain {0}₡",gain).fields,"creditGain":true,"detail":number("Draw {0} cards, then put 1 from HQ on top of R&D.",draw).fields});
-                row
-            } else {
-                let mut row = encounter::mode(
-                    number("Deal {0} net damage", g.runner.tags.min(cap)),
-                    "deal-net-damage-per-tag-up-to-3",
-                );
-                row["terms"]["effect"] = row["labelMessage"].clone();
-                row
-            }
-        }
-        Effect::Corp(Campaign(JackOut { .. })) => {
+        Effect::Corp(SelectCards(JackOut { .. })) => {
             let mut row = actions::answer(yes);
             row["pickPurpose"] = "jackOut".into();
             row
@@ -429,7 +467,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
         Effect::OptionalRezIce
         | Effect::Corp(
             Orders(InstallFrom(_) | PairDerez | Move | Predict(_))
-            | Campaign(TrashForNet(_) | SecondInstall(_))
+            | SelectCards(TrashForNet(_) | InstallInOtherRemote(_))
             | DerezToLockBioroids
             | OptionalDerez
             | OptionalTrashResource

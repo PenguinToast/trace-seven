@@ -7,26 +7,10 @@ use crate::{
     corp::{Replacement, install::fits},
     run::{self, Window},
 };
-use trace7_cards::{
-    CampaignEffect::{self, *},
-    Modifier,
-};
+use trace7_cards::Selection::{self, *};
 
-const fn rule(effect: CampaignEffect) -> Effect {
-    Effect::Corp(Campaign(effect))
-}
-
-pub(crate) fn installed(g: &mut Game, uid: Uid, server: &str) -> Result<()> {
-    let id = &mut g.corp.identity;
-    if !run::central(server)
-        && id.used != Some(g.serial)
-        && definition(id.id).is_some_and(|d| d.modifiers.contains(&Modifier::SecondRemoteInstall))
-    {
-        id.used = Some(g.serial);
-        let identity = id.uid;
-        g.effects(Corp, identity, &[rule(SecondInstall(uid))])?;
-    }
-    Ok(())
+const fn rule(effect: Selection) -> Effect {
+    Effect::Corp(SelectCards(effect))
 }
 
 fn other_remote(g: &Game, uid: Uid) -> Option<&str> {
@@ -59,9 +43,9 @@ pub(crate) fn swappable(g: &Game) -> impl Iterator<Item = &Piece> {
     })
 }
 
-pub(super) fn options(g: &Game, source: Uid, effect: CampaignEffect, out: &mut Vec<Action>) {
+pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Action>) {
     match effect {
-        SecondInstall(uid) => {
+        InstallInOtherRemote(uid) => {
             if let Some(other) = other_remote(g, uid) {
                 out.extend(
                     g.corp
@@ -157,7 +141,7 @@ fn swap(g: &mut Game, source: Uid, outgoing: Uid, incoming: Uid) -> Result<()> {
         })],
     )?;
     g.installed_hq = true;
-    installed(g, incoming, &server)?;
+    g.remote_install_event(incoming, &server)?;
     g.trigger(incoming, Event::Installed)
 }
 
@@ -165,7 +149,7 @@ pub(super) fn apply(
     g: &mut Game,
     source: Uid,
     answer: Option<Action>,
-    effect: CampaignEffect,
+    effect: Selection,
 ) -> Result<()> {
     use Action::{Answer, Select};
     match (effect, answer) {
@@ -175,29 +159,18 @@ pub(super) fn apply(
             g.runner.credits = (g.runner.credits - n).max(0);
             Ok(())
         }
-        (SecondInstall(uid), Some(Select(next))) => {
+        (InstallInOtherRemote(uid), Some(Select(next))) => {
             let site = other_remote(g, uid)
                 .ok_or("Missing alternate server")?
                 .to_owned();
-            let turn = g.serial;
-            g.piece_mut(next)
-                .ok_or("Missing install target")?
-                .cannot_score = Some(turn);
-            g.install_corp(next, site, 0)
+            super::orders::install_at(g, source, next, site)
         }
         (Swap, Some(Select(uid))) => g.ask(Corp, Corp, source, rule(SwapIn(uid))),
         (SwapIn(old), Some(Select(next))) => swap(g, source, old, next),
         (JackOut { .. }, None) => g.ask(Runner, Corp, source, rule(effect)),
         (JackOut { .. }, Some(Answer(true))) => run::finish(g),
-        (ChooseIncomeOrDamage { gain, draw, .. }, Some(Answer(true))) => g.effects(
-            Corp,
-            source,
-            &[Effect::Gain(gain), Effect::Draw(draw), rule(TopOfDeck)],
-        ),
-        (ChooseIncomeOrDamage { cap, .. }, Some(Answer(false))) => g.damage(
-            usize::from(g.runner.tags.min(cap)),
-            trace7_cards::behavior::Damage::Net,
-        ),
+        // Only checkpoints from before the printed Played callback may queue this.
+        (ChooseIncomeOrDamage { .. }, None) => g.resolve_card(Corp, source, Event::Played, None),
         (TopOfDeck, Some(Select(uid))) => {
             let mut p = g.take(uid)?;
             g.rotate(&mut p);

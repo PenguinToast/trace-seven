@@ -27,6 +27,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "finality",
         &Definition {
+            run_notes: crate::RunNotes {
+                additional_cost: true,
+                ..crate::RunNotes::STANDARD
+            },
             play: &[
                 Effect::Runner(RunnerEffect::Response(Response::Core(1))),
                 Effect::StartRun(Run {
@@ -41,6 +45,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "into_the_depths",
         &Definition {
+            reactions: &[Reaction::when(Event::SuccessfulRun, |g| g.ice_passed() > 0)],
             modes: Some(&INTO_THE_DEPTHS),
             play: &[Effect::StartRun(Run::ANY)],
             triggers: &[on(
@@ -53,6 +58,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "pinhole_threading",
         &Definition {
+            run_notes: crate::RunNotes {
+                server_prompt: "Choose a server",
+                ..crate::RunNotes::STANDARD
+            },
             play: &[Effect::StartRun(Run::ANY)],
             modifiers: &[Modifier::OtherRootAccess],
             ..Definition::EMPTY

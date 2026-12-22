@@ -1,5 +1,7 @@
 use crate::shared::prelude::*;
 
+const JAILBREAK_DRAW: u8 = 1;
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "creative_commission",
@@ -16,9 +18,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "jailbreak",
         &Definition {
+            reactions: &[Reaction::new(Event::SuccessfulRun, |g| {
+                OrderHint::draw(g, Side::Runner, JAILBREAK_DRAW)
+            })],
             play: &[Effect::StartRun(Run {
                 target: Target::HqOrRd,
-                draw_on_success: 1,
+                draw_on_success: JAILBREAK_DRAW,
                 extra_access: AccessCount::Extra(1),
                 ..Run::ANY
             })],

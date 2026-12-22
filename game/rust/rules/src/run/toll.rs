@@ -33,7 +33,9 @@ fn preview(g: &Game) -> Option<(Uid, ApproachOffer)> {
 }
 
 pub fn early(g: &Game) -> Option<Uid> {
-    routes::early_redirect(g).or_else(|| preview(g).map(|(uid, _)| uid))
+    routes::early_redirect(g)
+        .map(|(uid, _)| uid)
+        .or_else(|| preview(g).map(|(uid, _)| uid))
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -65,8 +67,8 @@ fn costs(g: &Game, credits: i16, clicks: u8) -> impl Iterator<Item = Choice> {
 }
 
 pub(super) fn previews(g: &Game, out: &mut Vec<Action>) {
-    if routes::early_redirect(g).is_some() {
-        out.extend(routes::DESTINATIONS.map(Action::Encounter));
+    if let Some((_, choices)) = routes::early_redirect(g) {
+        out.extend(routes::destinations(choices).map(Action::Encounter));
         return;
     }
     match preview(g).map(|(_, offer)| offer) {

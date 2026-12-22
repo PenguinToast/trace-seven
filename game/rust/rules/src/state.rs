@@ -219,6 +219,7 @@ impl Game {
             prompt: None,
             queue: Vec::new(),
             turn_order: None,
+            runner_turn_order: None,
             passed: false,
             combined: false,
             selected: Vec::new(),
@@ -236,6 +237,18 @@ impl Game {
             || self.pool_version == 0
         {
             return Err("Unsupported rules checkpoint");
+        }
+        // Older saves kept the printed mode pair on the pending question.
+        // Rebind it to the same physical source and validate the respondent below.
+        if let Some(prompt) = &mut self.prompt
+            && matches!(
+                prompt.effect,
+                Effect::Corp(cards::CorpEffect::SelectCards(
+                    cards::Selection::ChooseIncomeOrDamage { .. }
+                ))
+            )
+        {
+            prompt.effect = Effect::Resolve(Event::Played);
         }
         if let Some(prompt) = self.prompt {
             match prompt.effect {

@@ -2,7 +2,8 @@
 //! Subroutine choices keep the current row marked fired until they resume.
 use super::breakers::{live, long_pump};
 use super::*;
-use trace7_cards::{Ice, Modifier, Subroutine};
+use trace7_cards::ice::{AfterDamage, InstallFrom, Trash};
+use trace7_cards::{Ice, Subroutine, ice::Row};
 
 pub(super) fn ice(g: &Game) -> Result<(Uid, Ice)> {
     let uid = active(g)?.ice.ok_or("Missing ice")?;
@@ -13,35 +14,14 @@ pub(super) fn ice(g: &Game) -> Result<(Uid, Ice)> {
     Ok((uid, d))
 }
 
-/// Expanded with current counters for both the board and resolution.
-pub fn subroutines(p: &Piece) -> impl Iterator<Item = Subroutine> {
-    let rule = definition(p.id);
-    let extra = if rule.is_some_and(|d| d.modifiers.contains(&Modifier::EndRunPerPower)) {
-        p.power.max(0) as usize
-    } else {
-        0
-    };
-    let printed = rule.and_then(|d| d.ice).map_or(&[][..], |ice| ice.subs);
-    std::iter::repeat_n(Subroutine::EndRun, extra).chain(printed.iter().copied())
-}
-
 pub(super) fn enter(g: &mut Game) -> Result<()> {
-    let (uid, _) = ice(g)?;
+    let (uid, text) = ice(g)?;
     let p = g.piece(uid).ok_or("Missing ice")?;
     if !p.rezzed {
         current(g)?.movement(Some(uid));
         return Ok(());
     }
-    let mut count = subroutines(p).count();
-    if let Some(text) = definition(p.id) {
-        for modifier in text.modifiers {
-            if let Modifier::ThreatEndRunPerTag(n) = modifier
-                && g.corp.points.max(g.runner.points) >= i16::from(*n)
-            {
-                count += usize::from(g.runner.tags);
-            }
-        }
-    }
+    let count = text.row_count(p.power, g.stats());
     let r = current(g)?;
     r.subs = vec![Sub::default(); count];
     r.open(Window::EncounterIce);
@@ -52,6 +32,24 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
 }
 
 impl Run {
+    // Keep the compact continuation fields used by existing saves. Once
+    // a target prompt is open, the player already chose to trash.
+    fn trash_target(&self) -> Trash {
+        Trash {
+            programs_only: self.programs_only,
+            gain: self.trash_reward,
+            ..Trash::INSTALLED
+        }
+    }
+
+    pub(crate) fn install_source(&self) -> InstallFrom {
+        if self.hq_only {
+            InstallFrom::Hq
+        } else {
+            InstallFrom::HqOrArchives
+        }
+    }
+
     pub(super) fn movement(&mut self, passed: Option<Uid>) {
         self.broke_subroutine |= self.subs.iter().any(|row| row.broken);
         if passed.is_some() {
@@ -67,17 +65,15 @@ impl Run {
     }
 }
 
-fn installable(g: &Game, hq_only: bool) -> impl Iterator<Item = &Piece> {
-    let more = if hq_only {
-        &[][..]
-    } else {
-        g.corp.discard.as_slice()
+fn installable(g: &Game, source: InstallFrom) -> impl Iterator<Item = &Piece> {
+    use crate::corp::install::fits;
+    let more = match source {
+        InstallFrom::Hq => &[][..],
+        InstallFrom::HqOrArchives => g.corp.discard.as_slice(),
     };
-    g.corp.hand.iter().chain(more).filter(|p| {
-        matches!(
-            p.id.card().kind,
-            Kind::Agenda | Kind::Asset | Kind::Upgrade | Kind::Ice
-        )
+    let new_remote = g.can_create_remote();
+    g.corp.hand.iter().chain(more).filter(move |p| {
+        (new_remote && fits(p, "new")) || g.servers.iter().any(|site| fits(p, &site.id))
     })
 }
 
@@ -86,11 +82,11 @@ pub(super) fn targets(g: &Game, r: &Run, out: &mut Vec<Action>) {
         Window::SelectTrash => out.extend(
             g.rig
                 .iter()
-                .filter(|p| !r.programs_only || p.id.card().kind == Kind::Program)
+                .filter(|p| r.trash_target().accepts(p.id.card().kind))
                 .map(|p| Action::Select(p.uid)),
         ),
         Window::Install => {
-            out.extend(installable(g, r.hq_only).map(|p| Action::Select(p.uid)));
+            out.extend(installable(g, r.install_source()).map(|p| Action::Select(p.uid)));
             out.push(Action::Encounter(Choice::Decline));
         }
         Window::InstallAt => {
@@ -136,6 +132,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
         (TrashProgram, Encounter(Choice::TrashProgram)) => current(g)?.phase = SelectTrash,
         (SelectTrash, Action::Select(uid)) => {
             let r = current(g)?;
+            // The effect stack resolves the payout after any trash triggers.
             if r.trash_reward != 0 {
                 let n = std::mem::take(&mut r.trash_reward);
                 let source = r.focus.ok_or("Missing trash source")?;
@@ -205,22 +202,27 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
     let instruction = live_subroutines(g, p)
         .nth(index)
         .ok_or("Invalid firing row")?;
-    match instruction {
+    match instruction.instruction {
         EndRun => finish(g)?,
         TrashThisIce => g.trash(uid)?,
-        GainAndEndRun(n) => {
-            g.corp.credits += n;
-            finish(g)?;
-        }
-        EndAtThreat(n) => {
-            if g.runner.points.max(g.corp.points) >= i16::from(n) {
+        Resolve { effects, .. } => g.effects(Side::Corp, uid, effects)?,
+        EndIf(test) => {
+            if test(g.stats()) {
                 finish(g)?;
             }
         }
-        CoreDamage(n) => g.damage(usize::from(n), trace7_cards::behavior::Damage::Core)?,
-        NetDamageIfTagged { minimum, amount } => {
-            if g.runner.tags >= minimum {
-                g.damage(usize::from(amount), trace7_cards::behavior::Damage::Net)?;
+        Damage(hit) => {
+            if g.runner.tags >= hit.minimum_tags {
+                let report = g.deal_damage(usize::from(hit.amount), hit.kind)?;
+                if g.winner.is_none() {
+                    if hit.ends_run(&report) {
+                        finish(g)?;
+                    } else if matches!(hit.after, AfterDamage::OfferJackOut) {
+                        let run = current(g)?;
+                        run.open(Window::LeaveIce);
+                        run.focus = Some(uid);
+                    }
+                }
             }
         }
         EndUnlessNetDamage(n) => {
@@ -240,76 +242,42 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
                 minimum: 0,
             })],
         )?,
-        NetDamage(n) => g.damage(usize::from(n), trace7_cards::behavior::Damage::Net)?,
-        NetDamageThenJackOut(n) => {
-            g.damage(usize::from(n), trace7_cards::behavior::Damage::Net)?;
-            if g.winner.is_none() {
-                current(g)?.open(Window::LeaveIce);
-                current(g)?.focus = Some(uid);
-            }
-        }
-        NetDamageEndIfOdd(n) => {
-            g.damage(usize::from(n), trace7_cards::behavior::Damage::Net)?;
-            if g.winner.is_none()
-                && g.runner
-                    .discard
-                    .last()
-                    .and_then(|p| p.id.card().cost)
-                    .is_some_and(|v| v % 2 != 0)
-            {
-                finish(g)?;
-            }
-        }
         Tag(n) => g.tag(n)?,
-        TrashProgramOrEndRun => {
-            if !g.rig.iter().any(|p| p.id.card().kind == Kind::Program) {
-                return finish(g);
+        Trash(rule) => {
+            if !g.rig.iter().any(|p| rule.accepts(p.id.card().kind)) {
+                if rule.or_end_run {
+                    return finish(g);
+                }
+                if rule.gain != 0 {
+                    g.effects(Side::Corp, uid, &[Effect::Gain(rule.gain)])?;
+                }
+                return Ok(());
             }
             let r = current(g)?;
-            r.programs_only = true;
-            r.ask(
-                Window::TrashProgram,
-                uid,
-                [Choice::EndRun, Choice::TrashProgram],
-            );
-            g.side = Side::Corp;
-        }
-        TrashProgram if g.rig.iter().any(|p| p.id.card().kind == Kind::Program) => {
-            let r = current(g)?;
-            r.programs_only = true;
-            r.open(Window::SelectTrash);
-            r.focus = Some(uid);
-            g.side = Side::Corp;
-        }
-        TrashInstalledRunner | TrashInstalledRunnerAndGain(_) => {
-            let reward = if let TrashInstalledRunnerAndGain(n) = instruction {
-                n
+            r.programs_only = rule.programs_only;
+            r.trash_reward = rule.gain;
+            if rule.or_end_run {
+                r.ask(
+                    Window::TrashProgram,
+                    uid,
+                    [Choice::EndRun, Choice::TrashProgram],
+                );
             } else {
-                0
-            };
-            if g.rig.is_empty() {
-                g.corp.credits += reward;
-                return Ok(());
+                r.open(Window::SelectTrash);
+                r.focus = Some(uid);
             }
-            let r = current(g)?;
-            r.trash_reward = reward;
-            r.programs_only = false;
-            r.open(Window::SelectTrash);
-            r.focus = Some(uid);
             g.side = Side::Corp;
         }
-        OptionalInstallFromHq | OptionalInstallFromHqOrArchives => {
-            let hq_only = instruction == OptionalInstallFromHq;
-            if installable(g, hq_only).next().is_none() {
+        OptionalInstall(source) => {
+            if installable(g, source).next().is_none() {
                 return Ok(());
             }
             let r = current(g)?;
-            r.hq_only = hq_only;
+            r.hq_only = source == InstallFrom::Hq;
             r.open(Window::Install);
             r.focus = Some(uid);
             g.side = Side::Corp;
         }
-        TrashProgram => {}
         PreventStealTrash => current(g)?.locked = true,
         InstallIceInward => {
             let mut choices = g
@@ -328,11 +296,6 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         }
         Gain(n) => g.corp.credits += n,
         LoseCredits(n) => g.runner.credits = (g.runner.credits - n).max(0),
-        EndIfCreditsAtMost(n) => {
-            if g.runner.credits <= n {
-                finish(g)?;
-            }
-        }
         TagUnlessPay { credits, tags } => {
             if credits > available(g) {
                 g.tag(tags)?;
@@ -348,14 +311,16 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
     Ok(())
 }
 
-/// Extra end-the-run rows are fixed when the encounter begins. Tags gained
-/// from this ice during resolution must not increase its own row count.
-pub fn live_subroutines(g: &Game, p: &Piece) -> impl Iterator<Item = Subroutine> {
-    let active_count = g
+/// Derive instructions from the printing, preserving the encounter snapshot.
+pub fn live_subroutines(g: &Game, p: &Piece) -> impl Iterator<Item = Row> {
+    let count = g
         .run
         .as_ref()
         .filter(|r| r.ice == Some(p.uid))
         .map_or(0, |r| r.subs.len());
-    let gained = active_count.saturating_sub(subroutines(p).count());
-    subroutines(p).chain(std::iter::repeat_n(Subroutine::EndRun, gained))
+    let power = p.power;
+    definition(p.id)
+        .and_then(|d| d.ice)
+        .into_iter()
+        .flat_map(move |ice| ice.rows(power, count))
 }

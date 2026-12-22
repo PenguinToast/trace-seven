@@ -14,13 +14,13 @@ pub(super) fn prompt(
         v["pickHint"] = key.into();
         v["pickHintMessage"] = msg(key).fields;
     };
-    use trace7_cards::CampaignEffect::*;
+    use trace7_cards::Selection::*;
     match effect {
-        Orders(rule) => instruction(g, source, rule),
-        Campaign(SecondInstall(_)) => msg("Install in the other remote for free?"),
-        Campaign(Swap) => msg("Return which card to HQ?"),
-        Campaign(SwapIn(_)) => msg("Choose a replacement from HQ"),
-        Campaign(JackOut { ice, position }) => {
+        Orders(orders) => instruction(g, source, orders, hint),
+        SelectCards(InstallInOtherRemote(_)) => install_prompt(source),
+        SelectCards(Swap) => msg("Return which card to HQ?"),
+        SelectCards(SwapIn(_)) => msg("Choose a replacement from HQ"),
+        SelectCards(JackOut { ice, position }) => {
             let slot = number(if ice { "ice {0}" } else { "root {0}" }, position as i64);
             let site = server(g.run.as_ref().map_or("", |r| &r.server));
             Message {
@@ -28,10 +28,12 @@ pub(super) fn prompt(
                 fields: json!({"key":"Corp replaced {0} in {1}. Jack out?","args":{"0":slot.fields,"1":site.fields}}),
             }
         }
-        Campaign(TrashForNet(n)) => msg(&format!("Trash a card from HQ to do {n} net damage")),
-        Campaign(AdvanceRoot) => msg("Advance a card in this root"),
-        Campaign(TopOfDeck) => msg("Put on top of R&D"),
-        Campaign(AdvanceForLoss(n)) => msg(&format!("Remove 1 advancement to drain {n} credits?")),
+        SelectCards(TrashForNet(n)) => msg(&format!("Trash a card from HQ to do {n} net damage")),
+        SelectCards(AdvanceRoot) => msg("Advance a card in this root"),
+        SelectCards(TopOfDeck) => msg("Put on top of R&D"),
+        SelectCards(AdvanceForLoss(n)) => {
+            msg(&format!("Remove 1 advancement to drain {n} credits?"))
+        }
         OptionalTrashResource => msg("Trash a resource?"),
         DerezToLockBioroids => msg("Derez a card to prevent bioroid click breaks"),
         OptionalDerez => msg("Derez a card"),
@@ -131,26 +133,59 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
     }
 }
 
-fn instruction(g: &Game, source: Option<&Piece>, instruction: trace7_cards::Orders) -> Message {
-    use trace7_cards::{Orders::*, Origin::*};
+fn install_prompt(source: Option<&Piece>) -> Message {
+    match source
+        .and_then(|p| definition(p.id))
+        .and_then(|d| d.order_rule)
+    {
+        Some(trace7_cards::orders::Rule::Install { prompt, .. }) => msg(prompt),
+        _ => msg("Install a card"),
+    }
+}
+
+fn instruction(
+    g: &Game,
+    source: Option<&Piece>,
+    instruction: trace7_cards::Orders,
+    hint: impl FnOnce(&str),
+) -> Message {
+    use trace7_cards::Orders::*;
     let name = || source.map_or_else(|| msg("this card"), |p| printed(p.id));
+    let rule = || {
+        source
+            .and_then(|p| definition(p.id))
+            .and_then(|d| d.order_rule)
+    };
     match instruction {
         Move => nested("Move {0}?", name()),
         AdvanceLocal { .. } => msg("Place advancement counters"),
         RevealAndAdvance(_) => nested("Reveal {0}?", name()),
-        Distribute(n) => number("Place advancement counter {0} of 4", 5 - n),
+        Distribute(n) => {
+            if let Some(trace7_cards::orders::Rule::Distribution {
+                total,
+                prompt,
+                hint: detail,
+            }) = rule()
+                && (1..=*total).contains(&n)
+            {
+                hint(detail);
+                number(prompt, total - n + 1)
+            } else {
+                msg("Place 1 advancement counter")
+            }
+        }
         Place(_) => msg("Place 1 advancement counter"),
-        InstallFrom(Hand) => msg("Install a card from HQ?"),
-        InstallFrom(Top(_)) => msg("Install from top of R&D?"),
-        InstallFrom(HandOrArchives) => msg("Install a card from HQ or Archives?"),
-        InstallFrom(Score) | Recover(_) => msg("Install a stolen agenda"),
-        Destination(_) => msg("Choose a server"),
+        InstallFrom(_) | Recover(_) => install_prompt(source),
+        Destination(_) | DestinationFor { .. } => msg("Choose a server"),
         PairDerez => nested("Derez {0} and another card?", name()),
         ChooseTagOrTake(_) => msg("Add a tag or take credits from the Runner?"),
         RemoveTags(_) => msg("How many tags will you remove?"),
         PayForRecovery => msg("Pay X credits and remove X tags"),
         ReturnResource => msg("Return a resource to the top of the stack"),
-        Predict(_) => msg("Predict the type of the top card of R&D"),
+        Predict(_) => match rule() {
+            Some(trace7_cards::orders::Rule::Prediction { prompt, .. }) => msg(prompt),
+            _ => name(),
+        },
         Reveal(n) => msg(&format!("Reveal for {n} credits?")),
         Look(n) => msg(&format!("Look at and arrange the top {n} of R&D?")),
         Arrange(_) => msg("Arrange the top cards of R&D"),
@@ -161,6 +196,6 @@ fn instruction(g: &Game, source: Option<&Piece>, instruction: trace7_cards::Orde
                 top.map_or_else(|| msg("a card"), |p| printed(p.id)),
             )
         }
-        ThreatTag(_) | AfterRecovery => name(),
+        ThreatTag(_) | AfterRecovery | AfterInstall { .. } => name(),
     }
 }

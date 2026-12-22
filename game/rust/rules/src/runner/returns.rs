@@ -2,6 +2,35 @@
 //! A cost based on the returned card uses its original printed price.
 use super::{Choice, INVALID, Pending, choose_run, finish, install, reactions::interrupt};
 use crate::{Action, Game, Kind, Piece, Result, Side, Side::Runner, Uid, effects::Task};
+use serde::{Deserialize, Serialize};
+
+/// The continuation belongs to the instruction offering the discount.
+/// It must survive the choice and run after any installation triggers.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+pub enum AfterInstall {
+    Done,
+    Charge,
+    #[default]
+    Legacy,
+}
+
+impl AfterInstall {
+    fn charge(self, g: &Game, source: Uid, amount: i16) -> bool {
+        match self {
+            Self::Done => false,
+            Self::Charge => true,
+            // Older checkpoints only saved the discount and source.
+            Self::Legacy => g
+                .piece(source)
+                .and_then(|p| crate::definition(p.id))
+                .is_some_and(|d| {
+                    d.play.contains(&crate::Effect::Runner(
+                        trace7_cards::RunnerEffect::InstallThenCharge(amount),
+                    ))
+                }),
+        }
+    }
+}
 
 fn hardware_or_program(p: &Piece) -> bool {
     matches!(p.id.card().kind, Kind::Hardware | Kind::Program)
@@ -25,9 +54,25 @@ fn can_install(g: &Game, p: &Piece) -> bool {
 }
 
 pub(crate) fn discount(g: &mut Game, source: Uid, amount: i16) -> Result<()> {
+    offer_install(g, source, amount, AfterInstall::Done)
+}
+
+pub(super) fn offer_install(
+    g: &mut Game,
+    source: Uid,
+    amount: i16,
+    after_install: AfterInstall,
+) -> Result<()> {
     g.runner_state.install_discount = amount;
     if g.runner.hand.iter().any(|p| can_install(g, p)) {
-        interrupt(g, Pending::Discount { source, amount })?;
+        interrupt(
+            g,
+            Pending::Discount {
+                source,
+                amount,
+                after_install,
+            },
+        )?;
     } else {
         g.runner_state.install_discount = 0;
     }
@@ -83,31 +128,27 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             }
             Ok(())
         }
-        (Pending::Discount { source, .. }, Choice::Pick(uid)) => {
-            if g.piece(source)
-                .and_then(|p| crate::definition(p.id))
-                .is_some_and(|def| {
-                    matches!(
-                        def.play,
-                        [crate::Effect::Runner(
-                            trace7_cards::RunnerEffect::InstallThenCharge(_)
-                        )]
-                    )
-                })
-            {
-                g.queue
-                    .push(Task::RunnerAfter(super::After::ChargeInstalled {
-                        source,
-                        target: *uid,
-                    }));
-            }
-
+        (
+            Pending::Discount {
+                source,
+                amount,
+                after_install,
+            },
+            Choice::Pick(uid),
+        ) => {
             let index = g
                 .runner
                 .hand
                 .iter()
                 .position(|p| p.uid == *uid && can_install(g, p))
                 .ok_or(INVALID)?;
+            if after_install.charge(g, source, amount) {
+                g.queue
+                    .push(Task::RunnerAfter(super::After::ChargeInstalled {
+                        source,
+                        target: *uid,
+                    }));
+            }
             let mut incoming = g.runner.hand.remove(index);
             incoming.faceup = true;
             install::begin(g, incoming)

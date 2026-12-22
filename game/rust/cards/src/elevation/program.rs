@@ -5,19 +5,14 @@ pub(crate) const CARDS: crate::Definitions = &[
         "azimat",
         &Definition {
             modifiers: &[Modifier::TrashCredits(2)],
-            triggers: &[
-                on(Event::Installed, Effect::Load(2)),
-                on(
-                    Event::TurnStarted,
-                    Effect::Runner(RunnerEffect::RefreshCredits(2)),
-                ),
-            ],
+            triggers: &[on(Event::Installed, Effect::Load(2))],
             ..Definition::EMPTY
         },
     ),
     (
         "devadatta_drone",
         &Definition {
+            reactions: &[Reaction::when(Event::RdBreach, |g| g.power() > 0)],
             triggers: &[
                 on(Event::Installed, Effect::Runner(RunnerEffect::Power(2))),
                 on(

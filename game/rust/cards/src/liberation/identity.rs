@@ -1,16 +1,34 @@
+use crate::limits::{TurnLimit, Usage};
+use crate::orders::{Benefit, Rule};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "a_teia_ip_recovery",
         &Definition {
-            modifiers: &[Modifier::RemoteLimit(2), Modifier::SecondRemoteInstall],
+            turn_limits: &[TurnLimit::new("Second install", Usage::Source)],
+            modifiers: &[Modifier::RemoteLimit(2)],
+            triggers: &[crate::on_subject(Event::FirstRemoteInstall, |installed| {
+                selection(Selection::InstallInOtherRemote(installed))
+            })],
+            order_rule: Some(&Rule::Install {
+                prompt: "Install in the other remote for free?",
+                free: true,
+                after: Some(|_| Some(Benefit::PreventScore)),
+            }),
             ..Definition::EMPTY
         },
     ),
     (
         "epiphany_analytica_nations_undivided",
         &Definition {
+            turn_limits: &[TurnLimit::new("Power gain", Usage::StealOrTrash)],
+            order_rule: Some(&Rule::Install {
+                prompt: "Install from top of R&D?",
+                free: false,
+                after: None,
+            }),
+            observes: |change, _| change == Change::Trash,
             triggers: &[on(
                 Event::FirstInterference,
                 Effect::Corp(CorpEffect::ChangePower(1)),
@@ -18,6 +36,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             abilities: &[action(
                 Cost::ClickPower(1),
                 &[order(Orders::InstallFrom(Origin::Top(3)))],
+                |_| Offer {
+                    detail: Some(Key("You may install 1 of those cards")),
+                    ..Offer::new(Key("Look at the top 3 cards of R&D"))
+                },
             )],
             ..Definition::EMPTY
         },
@@ -25,6 +47,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "mercury_chrome_libertador",
         &Definition {
+            turn_limits: &[TurnLimit::new("Extra access", Usage::Source)],
             modifiers: &[Modifier::ExtraWithoutBreaking(1)],
             ..Definition::EMPTY
         },

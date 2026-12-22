@@ -63,13 +63,35 @@ impl Account {
                 AbilityCredits(_) if matches!(kind, Some(Kind::Program | Kind::Hardware)) => {
                     a.recurring = true
                 }
-                CompanionCredits if running && kind == Some(Kind::Program) => a.upkeep = true,
+                CompanionCredits {
+                    ability, run_only, ..
+                } if kind == Some(*ability) && (!run_only || running) => a.upkeep = true,
                 RunCredits if running => a.empty = true,
                 _ => continue,
             }
             return Some(a);
         }
         None
+    }
+
+    // Pending splits already store a boolean. Derive the current threshold
+    // from the card, including when a saved payment is reopened.
+    fn excess(self, g: &Game) -> i16 {
+        let Source::Card(uid) = self.source else {
+            return 0;
+        };
+        if !self.upkeep {
+            return 0;
+        }
+        g.piece(uid)
+            .and_then(|p| definition(p.id))
+            .and_then(|d| {
+                d.modifiers.iter().find_map(|m| match *m {
+                    CompanionCredits { upkeep, .. } if upkeep > 0 => Some(upkeep),
+                    _ => None,
+                })
+            })
+            .map_or(0, |threshold| (self.total - (threshold - 1)).max(0))
     }
 }
 
@@ -111,15 +133,13 @@ fn needs_stealth(g: &Game) -> bool {
         .chain(&g.runner.discard)
         .any(|p| {
             definition(p.id).is_some_and(|d| {
-                d.modifiers.iter().any(|m| {
-                    matches!(
-                        m,
-                        StealthPump(_)
-                            | OptionalBypassSentry(_)
-                            | PayForCentralAccess { .. }
-                            | RedirectArchivesWithStealth(_)
-                    )
-                })
+                d.run_notes.redirect.is_some_and(|r| r.stealth() > 0)
+                    || d.modifiers.iter().any(|m| {
+                        matches!(
+                            m,
+                            StealthPump(_) | OptionalBypassSentry(_) | PayForCentralAccess { .. }
+                        )
+                    })
             })
         })
 }
@@ -128,7 +148,9 @@ fn needs_stealth(g: &Game) -> bool {
 /// reserve stealth if it may be needed later. Suggestions never authorize a
 /// debit and depend only on the owner's deck and visible balances.
 pub(super) fn suggest(g: &Game, accounts: &[Account], owed: i16) -> (Vec<i16>, bool) {
+    const UPKEEP: u8 = 2;
     let stealth = accounts.iter().any(|a| a.stealth) && needs_stealth(g);
+    let pool = accounts.last().is_some_and(|p| p.source == Source::Pool);
     let mut ask = stealth && accounts.iter().any(|a| !a.stealth);
     let mut parts = Vec::new();
     for (i, a) in accounts.iter().enumerate() {
@@ -142,9 +164,9 @@ pub(super) fn suggest(g: &Game, accounts: &[Account], owed: i16) -> (Vec<i16>, b
             Source::Card(_) if a.recurring => 3,
             Source::Card(_) => 4,
         };
-        let excess = if a.upkeep { (a.total - 2).max(0) } else { 0 };
+        let excess = a.excess(g);
         if excess > 0 {
-            parts.push((2, i, excess));
+            parts.push((UPKEEP, i, excess));
         }
         let ordinary = a.total - excess - i16::from(a.empty);
         if ordinary > 0 {
@@ -157,8 +179,9 @@ pub(super) fn suggest(g: &Game, accounts: &[Account], owed: i16) -> (Vec<i16>, b
     parts.sort_unstable();
     let mut split = vec![0; accounts.len()];
     let mut remaining = owed;
-    for (_, i, available) in parts {
+    for (rank, i, available) in parts {
         let paid = remaining.min(available);
+        ask |= rank == UPKEEP && paid > 0 && accounts[i].stealth && pool;
         split[i] += paid;
         remaining -= paid;
         if remaining == 0 {
@@ -167,10 +190,6 @@ pub(super) fn suggest(g: &Game, accounts: &[Account], owed: i16) -> (Vec<i16>, b
     }
     for (i, a) in accounts.iter().enumerate() {
         ask |= a.empty && owed >= a.total && split[i] >= a.total - 1;
-        ask |= a.upkeep
-            && a.total >= 3
-            && split[i] > 0
-            && accounts.last().is_some_and(|p| p.source == Source::Pool);
     }
     (split, ask)
 }

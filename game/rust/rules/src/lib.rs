@@ -224,6 +224,8 @@ pub struct Game {
     queue: Vec<effects::Task>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     turn_order: Option<Box<triggers::History>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    runner_turn_order: Option<Box<triggers::History>>,
     pub passed: bool,
     #[serde(default)]
     combined: bool,

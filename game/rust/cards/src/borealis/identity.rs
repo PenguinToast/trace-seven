@@ -1,10 +1,13 @@
 use crate::behavior::{Branch, Choice, Context, Damage, Decision, Label, Price, Prompt, when};
+use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "captain_padma_isbister_intrepid_explorer",
         &Definition {
+            reactions: &[Reaction::optional(Event::FirstRdRun, |g| g.can_charge())],
+            turn_limits: &[TurnLimit::new("Charge", Usage::Run("rd"))],
             triggers: &[on(
                 Event::FirstRdRun,
                 Effect::Runner(RunnerEffect::Charge { optional: true }),
@@ -15,6 +18,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "esa_afontov_eco_insurrectionist",
         &Definition {
+            turn_limits: &[TurnLimit::new("Draw and sabotage", Usage::CoreDamage)],
             triggers: &[on(
                 Event::FirstCore,
                 Effect::Runner(RunnerEffect::Response(Response::DrawSabotage {

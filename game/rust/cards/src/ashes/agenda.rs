@@ -10,9 +10,19 @@ pub(crate) const CARDS: crate::Definitions = &[
                 smart_bluff: Some(|w| approach(w) && w.agenda > 0 && w.hq > 0 && w.occupied),
                 ..Timing::DEFAULT
             },
-            paid: Some(|_, g| g.can_swap()),
             modifiers: &[Modifier::AgendaPerExcess(1)],
-            abilities: &[action(Cost::Agenda(1), &[rule(CampaignEffect::Swap)])],
+            abilities: &[action(
+                Cost::Agenda(1),
+                &[selection(Selection::Swap)],
+                |_| Offer {
+                    detail: Some(Key("The Runner may jack out")),
+                    cue: Some("move"),
+                    badge: Badge::Verb(Key("Swap")),
+                    ..Offer::new(Key(
+                        "Swap 1 card from HQ with 1 card in the root of or protecting the attacked server",
+                    ))
+                },
+            ).requires(Requirement::CanSwap)],
             ..Definition::EMPTY
         },
     ),

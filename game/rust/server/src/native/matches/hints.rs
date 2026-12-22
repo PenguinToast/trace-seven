@@ -3,8 +3,8 @@
 //! An absent offer alone does not establish which requirement failed.
 use super::language::{amount, credits, msg};
 use serde_json::{Map, Value, json};
-use trace7_live::manual::cards::{Condition, Cost, Effect, Modifier, definition};
-use trace7_live::manual::{Card, Game, Kind, PrintId, ability_terms, funding, id, printed_cost};
+use trace7_live::manual::cards::{Condition, Cost, Modifier, definition};
+use trace7_live::manual::{Card, Game, Kind, PrintId, funding, id, printed_cost, view};
 
 mod abilities;
 mod breakers;
@@ -108,7 +108,10 @@ impl Seat<'_> {
         {
             return Some(short(clicks(count), clicks(available)));
         }
-        let cost = price?;
+        self.pool_reason(price?)
+    }
+
+    fn pool_reason(&self, cost: u64) -> Option<Value> {
         let available = self.player["credits"].as_u64()?;
         (cost > available).then(|| short(credits(cost), credits(available)))
     }
@@ -143,7 +146,8 @@ impl Seat<'_> {
                 && !self.offered(slot, &["expend"])
                 && let Some(reason) = self.click_reason(credits.try_into().ok(), clicks.into())
             {
-                self.add(slot, "expend", ability_terms(a, 0, 0), reason);
+                let terms = view::ability_terms(a, print, 0, 0, self.game.installed_hq);
+                self.add(slot, "expend", terms, reason);
             }
         }
         if self.offered(slot, &["play", "install", "select"]) {
@@ -276,7 +280,10 @@ impl Seat<'_> {
         {
             self.add(slot, "advance", basic("Advance", 1, Some(1)), reason);
         }
-        self.abilities(slot, piece, print, None);
+        // A scored agenda has active text. The installed copy is a score target.
+        if c.kind != Kind::Agenda {
+            self.abilities(slot, piece, print, None);
+        }
     }
 
     fn trash_resources(&mut self) {
@@ -370,7 +377,15 @@ pub(super) fn explain(view: &Value, game: &Game) -> Option<Value> {
     for p in rows(&player["hand"]) {
         seat.hand(p, side);
     }
+    if let Some((slot, print)) = printed(&player["identity"]) {
+        seat.abilities(slot, &player["identity"], print, None);
+    }
     if side == "corp" {
+        for p in rows(&player["scored"]) {
+            if let Some((slot, print)) = printed(p) {
+                seat.abilities(slot, p, print, None);
+            }
+        }
         seat.trash_resources();
         for server in rows(&view["servers"]) {
             for zone in ["root", "ice"] {

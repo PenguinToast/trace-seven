@@ -1,9 +1,11 @@
+use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "abaasy",
         &Definition {
+            turn_limits: &[TurnLimit::new("Grip exchange", Usage::Source)],
             breaker: Some(fixed(Class::CodeGate, 1, 1, 2, 2)),
             triggers: &[on(
                 Event::FirstFullBreak,
@@ -27,13 +29,17 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "hyperbaric",
         &Definition {
-            paid: Some(crate::eligibility::always),
             breaker: Some(fixed(Class::CodeGate, 1, 1, 0, 0)),
             triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(1)))],
             modifiers: &[Modifier::StrengthPerPower],
             abilities: &[action(
                 Cost::Pay(2),
                 &[Effect::Runner(RunnerEffect::Power(1))],
+                |_| Offer {
+                    quick: Some(Quick::Pay),
+                    badge: Badge::Verb(Number("+{0} power", 1)),
+                    ..Offer::new(Number("Place {0} power counter", 1))
+                },
             )],
             ..Definition::EMPTY
         },
@@ -41,6 +47,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "nga",
         &Definition {
+            turn_limits: &[TurnLimit::new("Sabotage", Usage::SuccessfulRun)],
             triggers: &[
                 on(Event::Installed, Effect::Runner(RunnerEffect::Power(3))),
                 on(

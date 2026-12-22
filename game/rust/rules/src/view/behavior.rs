@@ -2,7 +2,7 @@
 use super::*;
 use trace7_cards::{
     Event,
-    behavior::{Damage, Decision, Detail, Label, Mode, Prompt},
+    behavior::{Damage, Decision, Detail, Label, Prompt},
 };
 
 pub(super) fn question(g: &Game, uid: Uid, event: Event, v: &mut Value) -> Message {
@@ -65,20 +65,20 @@ pub(super) fn answer(g: &Game, uid: Uid, event: Event, yes: bool) -> Value {
         }
         Label::Pay => encounter::payment(branch.price.credits),
         Label::TakeTags(n) => encounter::tag(n),
-        Label::Mode(&Mode {
-            id,
-            label,
-            effect,
-            ref detail,
-            damage,
-        }) => {
-            let mut row = encounter::mode(msg(label), id);
-            let detail = match detail {
-                Detail::Text(key) => msg(key).fields,
+        Label::Mode { id, label, terms } => {
+            let source = g.piece(uid).map(|p| p.id);
+            let mut row = encounter::mode(Message::from_text(label, source), id);
+            let Some(terms) = terms else { return row };
+            let detail = match terms.detail {
+                Detail::Text(text) => Message::from_text(text, source).fields,
                 Detail::Count(key, n) => json!({"key":key,"args":{"n":n}}),
             };
-            row["terms"] = json!({"effect":msg(effect).fields,"detail":detail});
-            if let Some((kind, amount)) = damage {
+            row["terms"] =
+                json!({"effect":Message::from_text(terms.effect, source).fields,"detail":detail});
+            if terms.credit_gain {
+                row["terms"]["creditGain"] = true.into();
+            }
+            if let Some((kind, amount)) = terms.damage {
                 row["subEffect"] = json!({"damage":amount});
                 if matches!(kind, Damage::Core) {
                     row["subEffect"]["core"] = true.into();

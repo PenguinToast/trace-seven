@@ -1,10 +1,15 @@
+use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "buffer_drive",
         &Definition {
-            paid: Some(|_, g| g.has_heap()),
+            turn_limits: &[TurnLimit::new(
+                "Return to stack bottom",
+                Usage::GripOrStackTrash,
+            )],
+            observes: |change, _| change == Change::Trash,
             modifiers: &[Modifier::RecycleTrashed],
             triggers: &[on(
                 Event::FirstGripOrStackTrash,
@@ -13,7 +18,14 @@ pub(crate) const CARDS: crate::Definitions = &[
             abilities: &[action(
                 Cost::RemoveSelf,
                 &[Effect::Runner(RunnerEffect::TopFromHeap)],
-            )],
+                |_| Offer {
+                    cost: Some(Source("Remove {0} from the game")),
+                    cue: Some("remove"),
+                    badge: Badge::Verb(Key("To stack")),
+                    ..Offer::new(Key("Put a heap card on top of your stack"))
+                },
+            )
+            .requires(Requirement::Heap)],
             ..Definition::EMPTY
         },
     ),

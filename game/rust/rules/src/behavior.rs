@@ -14,6 +14,8 @@ impl Game {
             core: self.runner.core,
             grip: self.runner.hand.len(),
             tags: self.runner.tags,
+            runner_credits: self.runner.credits,
+            threat: self.corp.points.max(self.runner.points),
             scored_this_turn: self.scored_points,
         }
     }
@@ -177,6 +179,10 @@ impl Resolution<'_> {
 impl Actions for Resolution<'_> {
     fn context(&self) -> Context {
         self.facts
+    }
+
+    fn queue(&mut self, effects: &[Effect]) -> Result<()> {
+        self.game.effects(self.owner, self.source, effects)
     }
 
     fn deal_damage(&mut self, amount: usize, kind: Damage) -> Result<DamageReport> {

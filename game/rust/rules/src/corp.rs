@@ -281,7 +281,7 @@ impl Game {
                     }
                     _ => return Err("Invalid Corp cost"),
                 }
-                self.effects(Corp, uid, a.effects)?;
+                self.effects(Corp, uid, a.effects())?;
             }
             Action::Purge => {
                 self.spend(Corp, 3)?;

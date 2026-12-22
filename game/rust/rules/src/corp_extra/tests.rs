@@ -334,17 +334,45 @@ fn swap_during_approach_rebinds_ice_and_offers_jack_out_without_a_second_install
 
 #[test]
 fn income_draws_before_the_private_return_and_damage_is_capped() {
+    use crate::{Side::Runner, cards::Selection, view::view};
     let mut g = corp();
     g.runner.tags = 5;
     let first = g.corp.deck[0].uid;
     play(&mut g, "mindscaping");
-    let mut damage = restore(&g);
+    let offer = view(&g, Corp, &g.actions());
+    assert_eq!(offer["prompt"], "Choose one effect");
+    assert_eq!(
+        offer["actions"][0]["mode"],
+        "gain-4-credits-draw-2-return-1-to-r-d"
+    );
+    assert_eq!(
+        offer["actions"][1]["mode"],
+        "deal-net-damage-per-tag-up-to-3"
+    );
+    assert_eq!(offer["actions"][1]["label"], "Deal 3 net damage");
+    assert!(offer["actions"][1].get("terms").is_none());
+    let mut old = g.clone();
+    old.prompt.as_mut().unwrap().effect =
+        Effect::Corp(SelectCards(Selection::ChooseIncomeOrDamage {
+            gain: 4,
+            draw: 2,
+            cap: 3,
+        }));
+    let mut damage = restore(&old);
+    assert_eq!(view(&damage, Corp, &damage.actions()), offer);
     damage.apply(Action::Answer(false)).unwrap();
     assert_eq!(damage.runner.hand.len(), 2);
     let credits = g.corp.credits;
     g.apply(Action::Answer(true)).unwrap();
     assert_eq!(g.corp.credits, credits + 4);
     assert_eq!(g.corp.hand.len(), 6);
+    let mut g = restore(&g);
+    let menu = g.actions();
+    let target = view(&g, Corp, &menu);
+    assert!(target.get("focus").is_none());
+    assert_eq!(target["actions"][0]["pickPurpose"], "returnToDeck");
+    assert_eq!(target["actions"][0]["pickVerb"], "Put on top");
+    assert_eq!(view(&g, Runner, &menu)["actions"], serde_json::json!([]));
     g.apply(Action::Select(first)).unwrap();
     assert_eq!(g.corp.deck[0].uid, first);
     assert!(g.revealed.is_empty());
@@ -387,6 +415,135 @@ fn first_interference_earns_power_and_top_install_resumes_before_the_reveal() {
     g.apply(Action::Select(target)).unwrap();
     assert_eq!(g.piece(target).unwrap().advancement, 1);
     assert_eq!(g.corp.credits, start + 2);
+}
+
+#[test]
+fn rezzed_trash_reaction_checks_both_scores_when_resolving() {
+    for (points, tags) in [(1, 0), (2, 1)] {
+        let mut g = corp();
+        let uid = install(&mut g, "public_access_plaza");
+        g.trash_by(crate::Side::Runner, uid).unwrap();
+        g.corp.points = points;
+        let mut old = g.clone();
+        let Some(crate::effects::Task::Apply { effect, .. }) = old.queue.last_mut() else {
+            panic!("expected a queued trash reaction");
+        };
+        *effect = Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::ThreatTag(2)));
+        for game in [g, old] {
+            let mut saved = restore(&game);
+            saved.settle().unwrap();
+            assert_eq!(saved.runner.tags, tags);
+        }
+    }
+}
+
+#[test]
+fn prediction_keeps_the_printed_order_and_looks_before_revealing() {
+    use super::orders::Choice;
+    let mut g = corp();
+    let source = install(&mut g, "balanced_coverage");
+    g.trigger(source, Event::TurnStarted).unwrap();
+    g.settle().unwrap();
+    let mut g = restore(&g);
+    let predict = |kind| Action::CorpChoice(Choice::Predict(kind));
+    let actions = g.actions();
+    assert_eq!(actions[0], predict(Kind::Agenda));
+    assert_eq!(actions[3], predict(Kind::Operation));
+    assert_eq!(actions[9], predict(Kind::Identity));
+    assert_eq!(actions[10], Action::Answer(false));
+    assert!(g.corp_look.is_empty());
+    let top = g.corp.deck[0].id;
+    g.apply(predict(Kind::Operation)).unwrap();
+    assert_eq!(g.corp_look, [top]);
+    assert!(g.revealed.is_empty());
+    let mut g = restore(&g);
+    let before = g.corp.credits;
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.revealed, [top]);
+    assert_eq!(g.corp.credits, before + 2);
+}
+
+#[test]
+fn distribution_resumes_with_the_next_counter_and_all_targets() {
+    let mut g = corp();
+    g.runner.tags = 2;
+    let first = install(&mut g, "pharos");
+    let second = install(&mut g, "pharos");
+    play(&mut g, "shipment_from_vladisibirsk");
+    g.apply(Action::Select(first)).unwrap();
+    let mut g = restore(&g);
+    let menu = g.actions();
+    let view = crate::view::view(&g, Corp, &menu);
+    assert_eq!(view["prompt"], "Place advancement counter 2 of 4");
+    assert_eq!(
+        view["pickHintMessage"]["key"],
+        "You can split the counters or keep choosing the same card."
+    );
+    assert!(
+        crate::view::view(&g, crate::Side::Runner, &menu)
+            .get("pickHint")
+            .is_none()
+    );
+    for target in [first, second, first] {
+        g.apply(Action::Select(target)).unwrap();
+    }
+    assert_eq!(g.piece(first).unwrap().advancement, 3);
+    assert_eq!(g.piece(second).unwrap().advancement, 1);
+}
+
+#[test]
+fn free_ice_quote_survives_destination_and_replacement_prompts() {
+    use trace7_cards::{Orders, Origin};
+    let mut g = corp();
+    let source = install(&mut g, "the_powers_that_be");
+    install(&mut g, "palisade");
+    g.corp.hand[0].id = id("tree_line").unwrap();
+    let uid = g.corp.hand[0].uid;
+    g.phase = Phase::Response;
+    g.trigger(source, Event::AgendaScored).unwrap();
+    g.settle().unwrap();
+    g.apply(Action::Select(uid)).unwrap();
+
+    let mut old = g.clone();
+    old.prompt.as_mut().unwrap().effect = Effect::Corp(CorpEffect::Orders(Orders::Destination(
+        Origin::HandOrArchives,
+    )));
+    assert_eq!(old.actions(), g.actions());
+    for game in [g, old] {
+        let mut g = restore(&game);
+        let credits = g.corp.credits;
+        g.apply(Action::Install {
+            uid,
+            server: Some("hq".into()),
+            cost: 0,
+        })
+        .unwrap();
+        let mut g = restore(&g);
+        g.apply(Action::Answer(false)).unwrap();
+        assert_eq!(g.corp.credits, credits);
+        assert_eq!(g.server("hq").unwrap().ice[1].uid, uid);
+    }
+}
+
+#[test]
+fn warm_reception_prevents_scoring_only_its_own_install() {
+    let mut g = corp();
+    let source = install(&mut g, "warm_reception");
+    g.corp.hand[0].id = id("offworld_office").unwrap();
+    let uid = g.corp.hand[0].uid;
+    g.phase = Phase::Response;
+    g.trigger(source, Event::TurnStarted).unwrap();
+    g.settle().unwrap();
+    g.apply(Action::Select(uid)).unwrap();
+    assert_eq!(g.piece(uid).unwrap().cannot_score, None);
+    let mut g = restore(&g);
+    g.apply(Action::Install {
+        uid,
+        server: Some("new".into()),
+        cost: 0,
+    })
+    .unwrap();
+    assert_eq!(g.piece(uid).unwrap().cannot_score, Some(g.serial));
 }
 
 #[test]

@@ -75,12 +75,12 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         Cost::RemoveTag => g.runner.tags -= 1,
         _ => return Err("Unavailable paid ability"),
     }
-    g.effects(Corp, uid, ability.effects)
+    g.effects(Corp, uid, ability.effects())
 }
 
-pub(crate) mod campaign;
 pub(crate) mod dividends;
 pub mod orders;
+pub(crate) mod selection;
 
 impl Game {
     pub(crate) fn purge(&mut self) {
@@ -123,7 +123,7 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
             return dividends::options(g, source, effect, out);
         }
         Orders(rule) => return orders::options(g, source, rule, out),
-        Campaign(rule) => return campaign::options(g, source, rule, out),
+        SelectCards(rule) => return selection::options(g, source, rule, out),
         OptionalDerez | DerezToLockBioroids => {
             out.extend(derez_targets(g, source).map(|p| Action::Select(p.uid)));
             out.push(Action::Answer(false));
@@ -220,7 +220,7 @@ pub(crate) fn apply(
             return dividends::apply(g, source, answer, effect);
         }
         Orders(rule) => return orders::apply(g, source, answer, rule),
-        Campaign(rule) => return campaign::apply(g, source, answer, rule),
+        SelectCards(rule) => return selection::apply(g, source, answer, rule),
         OptionalDerez | DerezToLockBioroids => {
             if answer.is_none() && derez_targets(g, source).next().is_some() {
                 return g.ask(Corp, Corp, source, Effect::Corp(effect));
@@ -252,7 +252,7 @@ pub(crate) fn apply(
                 g.tag(tags)?;
             }
         }
-        RemoveTagAndEndRun => crate::run::finish(g)?,
+        EndRun => crate::run::finish(g)?,
         Purge => g.purge(),
         ChangePower(amount) => {
             let p = g.piece_mut(source).ok_or("Missing hosted counter source")?;

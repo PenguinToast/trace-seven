@@ -3,20 +3,27 @@
 //! continuation can store an individual effect without a function pointer,
 //! static array index or the rest of the card's text.
 
+pub mod ability;
+pub use ability::{Ability, AbilityMode, Cost};
 pub mod ai;
 pub mod behavior;
 mod effect;
 pub mod eligibility;
-mod ice;
+pub mod ice;
+pub mod limits;
 pub mod modes;
+pub mod orders;
+pub mod reactions;
 mod registry;
 mod run;
 pub use effect::{CorpEffect, Dividend, Effect, Response, RunnerEffect};
 pub use ice::{Breaker, Class, Ice, Pump, Subroutine};
-pub use run::{Access, ApproachOffer, Run, Target};
+pub use run::{Access, ApproachOffer, Central, Redirect, RedirectOption, Run, RunNotes, Target};
 mod shared;
 pub use registry::definition;
-pub use shared::{CampaignEffect, Income, Orders, Origin};
+mod selection;
+pub use orders::{Orders, Origin};
+pub use selection::Selection;
 
 mod ashes;
 mod borealis;
@@ -33,20 +40,33 @@ type Definitions = &'static [(&'static str, &'static Definition)];
 /// Preserve declaration order for related instructions such as trashing
 /// an empty campaign before drawing. A resolver stacking work uses rev().
 pub fn effects(id: PrintId, event: Event) -> impl DoubleEndedIterator<Item = Effect> {
+    effects_on(id, event, None)
+}
+
+/// Bind the subject while it still identifies the particular copy that
+/// caused the event. Queues and checkpoints contain only the resulting data.
+pub fn effects_on(
+    id: PrintId,
+    event: Event,
+    subject: Option<u32>,
+) -> impl DoubleEndedIterator<Item = Effect> {
     definition(id)
         .into_iter()
         .flat_map(|rule| rule.triggers)
         .filter(move |trigger| trigger.on == event)
-        .map(Trigger::effect)
+        .filter_map(move |t| t.effect(subject))
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct Definition {
+    pub turn_limits: &'static [limits::TurnLimit],
+    pub run_notes: RunNotes,
     pub ai: &'static [ai::Hint],
-    pub turn_income: Option<Income>,
-    pub paid: Option<eligibility::Paid>,
+    pub reactions: &'static [reactions::Reaction],
+    pub observes: fn(reactions::Change, &dyn reactions::Facts) -> bool,
     pub timing: eligibility::Timing,
     pub modes: Option<&'static modes::Menu>,
+    pub order_rule: Option<&'static orders::Rule>,
     pub requirement: Option<fn(behavior::Stats) -> i16>,
     pub play: &'static [Effect],
     pub requires: &'static [Condition],
@@ -61,11 +81,14 @@ pub struct Definition {
 
 impl Definition {
     pub const EMPTY: Self = Self {
+        turn_limits: &[],
+        run_notes: RunNotes::STANDARD,
         ai: &[],
-        turn_income: None,
-        paid: None,
+        reactions: &[],
+        observes: |_, _| false,
         timing: eligibility::Timing::DEFAULT,
         modes: None,
+        order_rule: None,
         requirement: None,
         play: &[],
         requires: &[],
@@ -103,6 +126,7 @@ pub enum Warning {
 pub enum Event {
     Played,
     CardRezzed,
+    FirstRemoteInstall,
     FirstInterference,
     TrashedRezzedByRunner,
     InstalledOutsideHq,
@@ -161,19 +185,28 @@ pub struct Trigger {
 #[derive(Clone, Copy, Debug)]
 enum Body {
     Instruction(Effect),
+    Subject(fn(u32) -> Effect),
     Callback(behavior::Callback),
 }
 
 impl Trigger {
-    pub fn effect(&self) -> Effect {
+    fn effect(&self, subject: Option<u32>) -> Option<Effect> {
         match self.body {
-            Body::Instruction(effect) => effect,
-            Body::Callback(_) => Effect::Resolve(self.on),
+            Body::Instruction(effect) => Some(effect),
+            Body::Callback(_) => Some(Effect::Resolve(self.on)),
+            Body::Subject(bind) => subject.map(bind),
         }
     }
 }
 
 impl Definition {
+    pub fn recurring_credits(&self) -> Option<i16> {
+        self.modifiers.iter().find_map(|modifier| match *modifier {
+            Modifier::AbilityCredits(n) | Modifier::TrashCredits(n) => Some(n),
+            _ => None,
+        })
+    }
+
     pub fn callback(&self, event: Event) -> Option<behavior::Callback> {
         self.triggers.iter().find_map(|t| match t.body {
             Body::Callback(f) if t.on == event => Some(f),
@@ -182,50 +215,17 @@ impl Definition {
     }
 }
 
-/// Stable protocol identity for a printed ability with multiple choices.
-/// Its display order is independent of trigger resolution and translations.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AbilityMode {
-    pub id: &'static str,
-    pub order: u8,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Ability {
-    pub mode: Option<AbilityMode>,
-    pub cost: Cost,
-    pub once: bool,
-    pub effects: &'static [Effect],
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Cost {
-    ClickPower(u8),
-    ClickCredits(i16),
-    Agenda(u8),
-    ClickAndTrash(u8),
-    Pay(i16),
-    Power(u8),
-    TakeTags(u8),
-    TrashAndPay(i16),
-    RemoveTag,
-    Click(u8),
-    Virus(u8),
-    RemoveSelf,
-    Expend { clicks: u8, credits: i16 },
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Modifier {
     FilterFirstDraw,
     StealthPump(i16),
     OptionalBypassSentry(i16),
-    PayForCentralAccess { hq: i16, rd: i16 },
+    PayForCentralAccess {
+        hq: i16,
+        rd: i16,
+    },
     ExtraWithoutBreaking(u8),
-    RedirectArchivesToHq,
-    RedirectArchivesWithStealth(i16),
     OtherRootAccess,
-    SecondRemoteInstall,
     CoreStrength,
     RecycleTrashed,
     ReplaceSabotage(u8),
@@ -233,11 +233,14 @@ pub enum Modifier {
     TrashBudget,
     RemoteLimit(u8),
     RemoteOnly,
-    ThreatEndRunPerTag(u8),
     AbilityCredits(i16),
     RunCredits,
     DiscountAfterHq(i16),
-    CompanionCredits,
+    CompanionCredits {
+        ability: trace7_catalog::Kind,
+        run_only: bool,
+        upkeep: i16,
+    },
     TrashCredits(i16),
     StrengthOnInstall(i16),
     StrengthPerPower,
@@ -266,7 +269,6 @@ pub enum Modifier {
     HostIce,
     BreakWithCredits(i16),
     LoseStrengthPerVirus,
-    EndRunPerPower,
     LimitHqBreaks(u8),
     StrengthPerAdvancement,
     AgendaPerExcess(i16),
@@ -276,7 +278,17 @@ pub enum Modifier {
     SuccessfulBreakDiscount(i16),
     IcebreakerStrength,
     AccessTrashWithGrip(u8),
-    StrengthWhenAdvanced { minimum: i16, bonus: i16 },
+    StrengthWhenAdvanced {
+        minimum: i16,
+        bonus: i16,
+    },
+}
+
+const fn on_subject(on: Event, bind: fn(u32) -> Effect) -> Trigger {
+    Trigger {
+        on,
+        body: Body::Subject(bind),
+    }
 }
 
 const fn on(on: Event, effect: Effect) -> Trigger {

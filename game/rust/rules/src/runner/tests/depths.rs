@@ -6,6 +6,37 @@ use crate::{
 use Action::Runner as Pick;
 
 #[test]
+fn legacy_discount_choice_only_charges_the_program_for_the_original_instruction() {
+    for (event, offers_charge) in [("rigging_up", true), ("rejig", false)] {
+        let mut g = table();
+        let target = if offers_charge {
+            g.runner.hand[1].id = id("hyperbaric").unwrap();
+            g.runner.hand[1].uid
+        } else {
+            install(&mut g, "hyperbaric")
+        };
+        let source = play(&mut g, event);
+        if !offers_charge {
+            g.apply(Pick(Choice::Pick(target))).unwrap();
+        }
+        let mut old = serde_json::to_value(&g.runner_pending).unwrap();
+        assert_eq!(old["Discount"]["source"], source);
+        old["Discount"]
+            .as_object_mut()
+            .unwrap()
+            .remove("after_install")
+            .unwrap();
+        g.runner_pending = serde_json::from_value(old).unwrap();
+        g.apply(Pick(Choice::Pick(target))).unwrap();
+        assert_eq!(g.piece(target).unwrap().power, 1);
+        assert_eq!(
+            matches!(g.runner_pending, Some(Pending::ChargeInstalled { .. })),
+            offers_charge
+        );
+    }
+}
+
+#[test]
 fn installation_discount_precedes_the_counter_trigger_and_optional_charge() {
     let mut g = table();
     g.runner.credits = 0;

@@ -1,5 +1,7 @@
 use crate::eligibility::{Pass, Timing, Window};
+use crate::orders::{Benefit, Rule};
 use crate::shared::prelude::*;
+use trace7_catalog::Kind;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
@@ -11,17 +13,33 @@ pub(crate) const CARDS: crate::Definitions = &[
                 on_pass: Some(|w| tagged_elsewhere(w).then_some(Pass::UntilNextTag)),
                 ..Timing::DEFAULT
             },
-            paid: Some(|_, g| g.attacking_other_server()),
-            abilities: &[action(
-                Cost::RemoveTag,
-                &[Effect::Corp(CorpEffect::RemoveTagAndEndRun)],
-            )],
+            abilities: &[
+                action(Cost::RemoveTag, &[Effect::Corp(CorpEffect::EndRun)], |_| {
+                    Offer::new(Key("End the run"))
+                })
+                .requires(Requirement::OtherServer),
+            ],
             ..Definition::EMPTY
         },
     ),
     (
         "balanced_coverage",
         &Definition {
+            order_rule: Some(&Rule::Prediction {
+                kinds: &[
+                    Kind::Agenda,
+                    Kind::Asset,
+                    Kind::Ice,
+                    Kind::Operation,
+                    Kind::Upgrade,
+                    Kind::Program,
+                    Kind::Resource,
+                    Kind::Hardware,
+                    Kind::Event,
+                    Kind::Identity,
+                ],
+                prompt: "Predict the type of the top card of R&D",
+            }),
             triggers: &[on(Event::TurnStarted, order(Orders::Predict(2)))],
             ..Definition::EMPTY
         },
@@ -29,6 +47,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "federal_fundraising",
         &Definition {
+            order_rule: Some(&Rule::Reorder(|result| {
+                (!result.protected).then_some(Orders::DrawIfBare(result.looked))
+            })),
             triggers: &[on(Event::TurnStarted, order(Orders::Look(3)))],
             ..Definition::EMPTY
         },
@@ -36,6 +57,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "the_powers_that_be",
         &Definition {
+            order_rule: Some(&Rule::Install {
+                prompt: "Install a card from HQ or Archives?",
+                free: true,
+                after: None,
+            }),
             triggers: &[on(
                 Event::AgendaScored,
                 order(Orders::InstallFrom(Origin::HandOrArchives)),
@@ -56,6 +82,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "warm_reception",
         &Definition {
+            order_rule: Some(&Rule::Install {
+                prompt: "Install a card from HQ?",
+                free: false,
+                after: Some(|_| Some(Benefit::PreventScore)),
+            }),
             triggers: &[
                 on(Event::TurnStarted, order(Orders::InstallFrom(Origin::Hand))),
                 on(Event::TurnStarted, order(Orders::PairDerez)),
@@ -75,10 +106,19 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Effect::Corp(CorpEffect::ChangePower(1)),
             )],
             abilities: &[
-                action(Cost::ClickPower(1), &[Effect::Gain(3)]).mode("gain", 0),
+                action(Cost::ClickPower(1), &[Effect::Gain(3)], |_| {
+                    Offer::new(Number("Gain {0}₡", 3))
+                })
+                .mode("gain", 0),
                 action(
                     Cost::ClickPower(5),
                     &[Effect::Gain(6), order(Orders::ReturnResource)],
+                    |_| Offer {
+                        detail: Some(Key(
+                            "Put an installed resource on top of the Runner’s stack.",
+                        )),
+                        ..Offer::new(Number("Gain {0}₡", 6))
+                    },
                 )
                 .mode("return-resource", 1),
             ],

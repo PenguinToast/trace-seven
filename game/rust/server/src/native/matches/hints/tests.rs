@@ -377,3 +377,63 @@ fn active_run_and_rig_rez_taxes_are_identical_in_quotes_and_offers() {
     let view = trace7_live::manual::view::view(&g, Side::Corp, &menu);
     assert!(explain(&view, &g).is_none_or(|h| h.get(&slot).is_none()));
 }
+
+#[test]
+fn tagged_runner_sees_only_the_blocked_mode_and_the_corp_gets_no_hint() {
+    let mut g = runner();
+    let slot = install(&mut g, "friend_of_a_friend", 0);
+    g.runner.tags = 1;
+    let menu = g.actions();
+    let owner = view::view(&g, Side::Runner, &menu);
+    let hints = explain(&owner, &g).unwrap();
+    let modes = rows(&hints[&slot]);
+    assert_eq!(modes.len(), 1);
+    assert_eq!(modes[0]["abilityMode"], "take-tag");
+    assert_eq!(modes[0]["reason"], msg("The Runner must be untagged."));
+    let other = view::view(&g, Side::Corp, &[]);
+    assert!(explain(&other, &g).is_none_or(|h| h.get(&slot).is_none()));
+    g.runner.tags = 0;
+    let owner = view::view(&g, Side::Runner, &g.actions());
+    assert!(explain(&owner, &g).is_none_or(|h| h.get(&slot).is_none()));
+}
+
+#[test]
+fn one_click_can_require_additional_credits_or_several_power_counters() {
+    let mut g = boosted();
+    g.phase = Phase::Action;
+    g.corp.clicks = 1;
+    g.corp.credits = 3;
+    let mut upgrade = g.corp.deck.pop().unwrap();
+    upgrade.id = id("the_holo_man").unwrap();
+    upgrade.rezzed = true;
+    let grid = g.handle(&upgrade);
+    let mut asset = g.corp.deck.pop().unwrap();
+    asset.id = id("working_prototype").unwrap();
+    asset.rezzed = true;
+    asset.power = 1;
+    let prototype = g.handle(&asset);
+    let mut remote = g.servers[0].clone();
+    remote.id = "remote1".into();
+    remote.root.extend([upgrade, asset]);
+    g.servers.push(remote);
+    let owner = view::view(&g, Side::Corp, &g.actions());
+    let hints = explain(&owner, &g).unwrap();
+    assert_eq!(hints[&grid][0]["reason"], short(credits(4), credits(3)));
+    assert_eq!(rows(&hints[&prototype]).len(), 1);
+    let blocked = &hints[&prototype][0];
+    assert_eq!(blocked["abilityMode"], "return-resource");
+    assert_eq!(blocked["reason"]["args"]["0"]["args"]["n"], 5);
+    g.corp.credits = 4;
+    let owner = view::view(&g, Side::Corp, &g.actions());
+    let offer = rows(&owner["actions"])
+        .iter()
+        .find(|a| a["card"] == grid && a["kind"] == "ability")
+        .unwrap();
+    assert_eq!(hints[&grid][0]["terms"], offer["terms"]);
+    g.corp.clicks = 0;
+    let owner = view::view(&g, Side::Corp, &g.actions());
+    assert_eq!(
+        explain(&owner, &g).unwrap()[&grid][0]["reason"],
+        short(clicks(1), clicks(0))
+    );
+}

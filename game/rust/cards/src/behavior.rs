@@ -4,7 +4,7 @@
 //!
 //! A pending reaction is identified by the physical source and event.
 //! Functions and UI text never enter a checkpoint.
-use crate::Event;
+use crate::{Effect, Event, ability::Text};
 use trace7_catalog::{PrintId, Side};
 
 pub type Result<T = ()> = std::result::Result<T, &'static str>;
@@ -23,6 +23,9 @@ pub const fn when(on: Event, begin: Callback) -> crate::Trigger {
 #[derive(Clone, Copy)]
 pub struct Stats {
     pub tags: u8,
+    pub runner_credits: i16,
+    /// Higher of the two public agenda scores.
+    pub threat: i16,
     pub scored_this_turn: i16,
     pub grip: usize,
     pub core: u8,
@@ -40,6 +43,9 @@ pub struct Context {
 /// resulting triggers. A card never receives the underlying position.
 pub trait Actions {
     fn context(&self) -> Context;
+    /// Queue a sequence in printed order under this source and controller.
+    /// Each instruction and its reactions finish before the next starts.
+    fn queue(&mut self, effects: &[Effect]) -> Result;
     fn deal_damage(&mut self, amount: usize, kind: Damage) -> Result<DamageReport>;
     fn damage(&mut self, amount: usize, kind: Damage) -> Result {
         self.deal_damage(amount, kind).map(drop)
@@ -145,19 +151,22 @@ pub enum Label {
     Pay,
     TakeTags(u8),
     Prevent(Damage, u8),
-    Mode(&'static Mode),
+    Mode {
+        id: &'static str,
+        label: Text,
+        terms: Option<&'static ModeTerms>,
+    },
 }
 
-pub struct Mode {
-    pub id: &'static str,
-    pub label: &'static str,
-    pub effect: &'static str,
+pub struct ModeTerms {
+    pub effect: Text,
     pub detail: Detail,
+    pub credit_gain: bool,
     pub damage: Option<(Damage, u8)>,
 }
 
 pub enum Detail {
-    Text(&'static str),
+    Text(Text),
     Count(&'static str, i16),
 }
 

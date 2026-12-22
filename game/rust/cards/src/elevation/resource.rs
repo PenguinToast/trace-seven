@@ -1,8 +1,13 @@
 use crate::shared::prelude::*;
 
+const SIDE_HUSTLE_TARGET: i16 = 6;
+
 pub(crate) const CARDS: crate::Definitions = &[(
     "side_hustle",
     &Definition {
+        reactions: &[Reaction::new(Event::RunStarted, |g| {
+            (g.credits() < SIDE_HUSTLE_TARGET - 1).then_some(OrderHint::FIXED)
+        })],
         ai: &[Hint::DeferredIncome],
         triggers: &[
             on(Event::Installed, Effect::Load(1)),
@@ -10,7 +15,7 @@ pub(crate) const CARDS: crate::Definitions = &[(
             on(
                 Event::RunStarted,
                 Effect::Runner(RunnerEffect::TakeAndTrashAt {
-                    minimum: 6,
+                    minimum: SIDE_HUSTLE_TARGET,
                     draw: 1,
                 }),
             ),

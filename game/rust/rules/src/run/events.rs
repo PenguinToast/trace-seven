@@ -1,40 +1,40 @@
 //! Order simultaneous abilities by physical copy. A pending trigger
 //! survives nested access and payment choices without repeating its cost.
 use super::*;
-use trace7_cards::{Modifier, RunnerEffect};
 
-/// Smart timing can settle independent payouts, counters and unobserved
-/// Runner draws in source order. Recheck after each resolution. A payment,
-/// a draw filter or a final payout that trashes its source can change what
-/// the player wants to resolve next.
-pub(super) fn automatic_success(g: &Game, run: &Run) -> bool {
-    let unobserved_draw = || {
-        !g.rig.iter().any(|p| {
-            p.faceup
-                && definition(p.id)
-                    .is_some_and(|d| d.modifiers.contains(&Modifier::FilterFirstDraw))
-        })
-    };
-    run.pending.iter().all(|t| {
-        let Some(p) = g.piece(t.uid) else {
-            return false;
-        };
-        match t.event {
-            RunEvent::Emit(event) => effects(p.id, event).all(|effect| match effect {
-                Effect::Load(_)
-                | Effect::Gain(_)
-                | Effect::AddVirus(_)
-                | Effect::Runner(RunnerEffect::Power(_)) => true,
-                Effect::Draw(_) => unobserved_draw(),
-                _ => false,
-            }),
-            RunEvent::Source => {
-                (run.spec.draw_on_success == 0 || unobserved_draw())
-                    && (run.spec.take_on_success == 0 || p.credits > run.spec.take_on_success)
-            }
-            _ => false,
+impl RunEvent {
+    fn reaction(self) -> Option<Event> {
+        match self {
+            Self::Emit(event) => Some(event),
+            Self::Source => Some(Event::SuccessfulRun),
+            _ => None,
         }
-    })
+    }
+}
+
+impl Run {
+    pub(crate) fn order_key(&self) -> Option<&'static str> {
+        if self.pending.len() < 2 {
+            return None;
+        }
+        match self.phase {
+            Window::Success => Some("success"),
+            Window::RunEnd => Some("runEnd"),
+            Window::ApproachOrder => Some("approachServer"),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn pending_order(&self) -> impl Iterator<Item = (Uid, Option<Event>)> + '_ {
+        self.pending.iter().map(|t| (t.uid, t.event.reaction()))
+    }
+}
+
+pub(super) fn automatic_success(g: &Game, run: &Run) -> bool {
+    g.automatic_order(
+        run.pending_order()
+            .map(|(uid, event)| g.order_hint(uid, event?)),
+    )
 }
 
 pub(super) fn success(g: &mut Game) -> Result<()> {
@@ -43,33 +43,20 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
     let identity = &g.runner.identity;
     if run.server == "hq"
         && !g.successful.iter().any(|server| server == "hq")
-        && effects(identity.id, Event::FirstHqSuccess).next().is_some()
+        && g.matches_trigger(identity, Event::FirstHqSuccess)
     {
         pending.push(Trigger {
             uid: identity.uid,
             event: RunEvent::Emit(Event::FirstHqSuccess),
         });
     }
-    if let Some(source) = run.source.and_then(|uid| g.piece(uid))
-        && source.id.card().kind == Kind::Event
-        && effects(source.id, Event::SuccessfulRun).any(|e| {
-            !matches!(
-                e,
-                Effect::Runner(
-                    RunnerEffect::ChoosePerIce
-                        | RunnerEffect::Response(trace7_cards::Response::Rewards(_))
-                )
-            ) || definition(source.id)
-                .and_then(|d| d.modes)
-                .is_some_and(|menu| menu.limit(run.passed) > 0)
-        })
-    {
-        pending.push(Trigger {
-            uid: source.uid,
-            event: RunEvent::Emit(Event::SuccessfulRun),
-        });
-    }
-    for p in g.rig.iter().filter(|p| p.faceup) {
+    // Follow active-card order. An installed run source keeps its rig slot,
+    // while a resolving event follows the rig.
+    let event_source = run
+        .source
+        .and_then(|uid| g.piece(uid))
+        .filter(|p| p.id.card().kind == Kind::Event);
+    for p in g.rig.iter().filter(|p| p.faceup).chain(event_source) {
         pending.extend(routes::offer_access(g, run, p));
         for event in [
             Event::SuccessfulRun,
@@ -78,7 +65,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
         ] {
             if (event != Event::SuccessfulCentral || central(&run.server))
                 && (event != Event::FirstSuccessfulRun || g.successful.is_empty())
-                && effects(p.id, event).next().is_some()
+                && g.matches_trigger(p, event)
             {
                 pending.push(Trigger {
                     uid: p.uid,
@@ -86,14 +73,14 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
                 });
             }
         }
-    }
-    if (run.spec.draw_on_success > 0 || run.spec.take_on_success > 0)
-        && let Some(uid) = run.source
-    {
-        pending.push(Trigger {
-            uid,
-            event: RunEvent::Source,
-        });
+        if (run.spec.draw_on_success > 0 || run.spec.take_on_success > 0)
+            && run.source == Some(p.uid)
+        {
+            pending.push(Trigger {
+                uid: p.uid,
+                event: RunEvent::Source,
+            });
+        }
     }
     let server = run.server.clone();
     g.successful.push(server);
@@ -118,6 +105,31 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
         } else {
             0
         };
+    let identity = &g.runner.identity;
+    if run.index > 0
+        && matches!(run.server.as_str(), "hq" | "rd")
+        && identity.used != Some(g.serial)
+        && g.matches_trigger(identity, Event::CentralAccessEnded)
+    {
+        pending.push(Trigger {
+            uid: identity.uid,
+            event: RunEvent::Emit(Event::CentralAccessEnded),
+        });
+    }
+    for p in g.rig.iter().filter(|p| p.faceup) {
+        if run.used_breakers.contains(&p.uid) {
+            pending.push(Trigger {
+                uid: p.uid,
+                event: RunEvent::Trash,
+            });
+        }
+        if run.successful && run.server == "rd" && g.matches_trigger(p, Event::SuccessfulRdEnded) {
+            pending.push(Trigger {
+                uid: p.uid,
+                event: RunEvent::Emit(Event::SuccessfulRdEnded),
+            });
+        }
+    }
     if income > 0
         && let Some(uid) = run.source
     {
@@ -125,36 +137,6 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
             uid,
             event: RunEvent::Income(income),
         });
-    }
-    let identity = &g.runner.identity;
-    if run.index > 0
-        && matches!(run.server.as_str(), "hq" | "rd")
-        && identity.used != Some(g.serial)
-        && effects(identity.id, Event::CentralAccessEnded)
-            .next()
-            .is_some()
-    {
-        pending.push(Trigger {
-            uid: identity.uid,
-            event: RunEvent::Emit(Event::CentralAccessEnded),
-        });
-    }
-    for p in &g.rig {
-        if run.used_breakers.contains(&p.uid) {
-            pending.push(Trigger {
-                uid: p.uid,
-                event: RunEvent::Trash,
-            });
-        }
-        if run.successful
-            && run.server == "rd"
-            && effects(p.id, Event::SuccessfulRdEnded).next().is_some()
-        {
-            pending.push(Trigger {
-                uid: p.uid,
-                event: RunEvent::Emit(Event::SuccessfulRdEnded),
-            });
-        }
     }
     let run = current(g)?;
     run.open(Window::RunEnd);

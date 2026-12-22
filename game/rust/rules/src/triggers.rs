@@ -1,14 +1,14 @@
 //! Resolve all instructions from one source before the next simultaneous
 //! ability. The remaining sources stay below any nested payments or prompts.
-use crate::{
-    Effect, Event, Game, Piece, Result, Side::Corp, Uid, cards, definition, effects::Task,
-};
+mod ordering;
+
+use crate::{Effect, Event, Game, Piece, Result, Side, Side::Corp, Uid, effects::Task};
 
 use serde::{Deserialize, Serialize};
 
 /// A previous suggestion is only a display preference. It never authorizes
-/// a response. Capture which physical copy paid out and the terms shown
-/// before payment, so a final payout is marked for review next turn.
+/// a response. Capture each physical copy and its card-defined terms
+/// before resolution, so next turn can flag any change for review.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct History {
     serial: u32,
@@ -22,8 +22,11 @@ pub(super) struct Source {
     installed: u32,
     handle: u64,
     server: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    host: Option<Uid>,
     advancement: i16,
-    final_payout: Option<i16>,
+    #[serde(default, alias = "final_payout")]
+    review: Option<i16>,
 }
 
 impl Source {
@@ -33,45 +36,63 @@ impl Source {
             .iter()
             .find(|s| s.root.iter().chain(&s.ice).any(|q| q.uid == p.uid))
             .map(|s| s.id.clone());
-        let final_payout = definition(p.id)
-            .and_then(|d| d.turn_income)
-            .and_then(|income| (p.credits <= income.amount).then_some(p.credits));
         Self {
             uid: p.uid,
             id: p.id,
             installed: p.installed,
             handle: p.handle,
             server,
+            host: p.host,
             advancement: p.advancement,
-            final_payout,
+            review: g.order_quote(p, Event::TurnStarted).and_then(|q| q.review),
         }
     }
     pub(super) fn changed(&self, g: &Game) -> bool {
-        g.active_source(self.uid)
+        g.piece(self.uid)
             .is_none_or(|p| Self::capture(g, p) != *self)
     }
 }
 
 impl Game {
-    pub(super) fn previous_order(&self) -> &[Source] {
-        self.turn_order
-            .as_deref()
+    fn history(&self, side: Side) -> Option<&History> {
+        match side {
+            Corp => self.turn_order.as_deref(),
+            Side::Runner => self.runner_turn_order.as_deref(),
+        }
+    }
+
+    pub(super) fn previous_order(&self, side: Side) -> &[Source] {
+        self.history(side)
             .filter(|h| h.serial != self.serial)
             .map_or(&[], |h| &h.resolved)
     }
 
-    fn resolve_source(&mut self, event: Event, uid: Uid) -> Result<()> {
-        if let Some(history) = self.turn_order.as_deref()
-            && history.serial == self.serial
-            && event == Event::TurnStarted
-        {
-            let p = self.active_source(uid).ok_or("Missing trigger source")?;
-            let offer = Source::capture(self, p);
-            if let Some(history) = self.turn_order.as_deref_mut() {
-                history.resolved.push(offer);
-            }
+    /// Learn from the first explicit choice through the automatic tail.
+    /// A wholly automatic window leaves the prior preference intact.
+    pub(super) fn note_turn_trigger(&mut self, side: Side, uid: Uid, selected: bool) -> Result<()> {
+        let fresh = self.history(side).is_none_or(|h| h.serial != self.serial);
+        if fresh && !selected {
+            return Ok(());
         }
-        self.trigger(uid, event)
+        let p = match side {
+            Corp => self.active_source(uid),
+            Side::Runner => self.piece(uid),
+        }
+        .ok_or("Missing trigger source")?;
+        let offer = Source::capture(self, p);
+        let history = match side {
+            Corp => &mut self.turn_order,
+            Side::Runner => &mut self.runner_turn_order,
+        };
+        if fresh {
+            *history = Some(Box::new(History {
+                serial: self.serial,
+                resolved: vec![offer],
+            }));
+        } else if let Some(h) = history {
+            h.resolved.push(offer);
+        }
+        Ok(())
     }
 
     pub(super) fn corp_start_triggers(&mut self) -> Result<()> {
@@ -82,7 +103,7 @@ impl Game {
                     .flat_map(|s| s.root.iter().chain(&s.ice))
                     .filter(|p| p.rezzed),
             )
-            .filter(|p| cards::effects(p.id, Event::TurnStarted).next().is_some())
+            .filter(|p| self.matches_trigger(p, Event::TurnStarted))
             .map(|p| p.uid)
             .collect();
         self.order_triggers(Event::TurnStarted, sources)
@@ -93,27 +114,6 @@ impl Game {
             .filter(|p| p.uid == self.corp.identity.uid || p.rezzed)
     }
 
-    /// Ordinary installments commute. A final draw must be safe for every
-    /// copy, without inspecting the hidden deck or ignoring hosted cards.
-    fn automatic_income(&self, sources: &[Uid]) -> bool {
-        let mut draws = 0;
-        for &uid in sources {
-            let Some(p) = self.active_source(uid) else {
-                return false;
-            };
-            let Some(income) = definition(p.id).and_then(|d| d.turn_income) else {
-                return false;
-            };
-            if p.credits <= income.amount {
-                if self.rig.iter().any(|p| p.host == Some(uid)) {
-                    return false;
-                }
-                draws += usize::from(income.draw_on_empty);
-            }
-        }
-        self.corp.deck.len() >= draws
-    }
-
     pub(super) fn order_triggers(&mut self, event: Event, mut sources: Vec<Uid>) -> Result<()> {
         sources.retain(|uid| self.active_source(*uid).is_some());
         let Some(&first) = sources.first() else {
@@ -121,14 +121,16 @@ impl Game {
         };
         if sources.len() == 1
             || (!self.manual_windows[Corp as usize]
-                && event == Event::TurnStarted
-                && self.automatic_income(&sources))
+                && self.automatic_order(sources.iter().map(|&uid| self.order_hint(uid, event))))
         {
             if sources.len() > 1 {
                 sources.remove(0);
                 self.queue.push(Task::Triggers { event, sources });
             }
-            return self.resolve_source(event, first);
+            if event == Event::TurnStarted {
+                self.note_turn_trigger(Corp, first, false)?;
+            }
+            return self.trigger(first, event);
         }
         self.queue.push(Task::Triggers { event, sources });
         self.ask(Corp, Corp, first, Effect::Order(event))
@@ -164,18 +166,10 @@ impl Game {
             .position(|id| *id == uid)
             .ok_or("Unknown ability source")?;
         sources.remove(index);
-        if event == Event::TurnStarted
-            && self
-                .turn_order
-                .as_ref()
-                .is_none_or(|h| h.serial != self.serial)
-        {
-            self.turn_order = Some(Box::new(History {
-                serial: self.serial,
-                resolved: Vec::with_capacity(sources.len() + 1),
-            }));
+        if event == Event::TurnStarted {
+            self.note_turn_trigger(Corp, uid, true)?;
         }
-        self.resolve_source(event, uid)
+        self.trigger(uid, event)
     }
 }
 
@@ -187,6 +181,129 @@ mod tests {
         Side::Runner,
         test_support::{install, restore, table},
     };
+
+    fn start(g: &mut Game, side: crate::Side) {
+        g.begin_turn(side).unwrap();
+        g.apply(Action::Continue).unwrap();
+        g.apply(Action::Continue).unwrap();
+    }
+
+    fn campaigns(g: &mut Game, id: &str, payouts: [i16; 2]) -> [Uid; 2] {
+        payouts.map(|credits| {
+            let uid = install(g, id);
+            g.piece_mut(uid).unwrap().credits = credits;
+            uid
+        })
+    }
+
+    #[test]
+    fn smart_final_campaign_draws_share_the_same_rd_budget() {
+        for left in 1..=3 {
+            let mut g = table();
+            g.manual_windows = [false; 2];
+            let copies = campaigns(&mut g, "nico_campaign", [3, 3]);
+            let before = g.corp.credits;
+            g.corp.deck.truncate(left);
+            start(&mut g, Corp);
+            if left == 1 {
+                assert_eq!(g.trigger_order(), &copies);
+                assert_eq!(g.corp.credits, before);
+                g = restore(&g);
+                g.apply(Action::Select(copies[1])).unwrap();
+                assert_eq!(g.corp.discard[0].uid, copies[1]);
+            }
+            assert!(g.trigger_order().is_empty());
+            assert_eq!(g.corp.credits, before + 6);
+            assert_eq!(g.corp.discard.len(), 2);
+            // Only the two final installments count against Smart ordering.
+            // The mandatory turn draw can still lose the game afterward.
+            assert_eq!(g.winner, (left < 3).then_some(Runner));
+        }
+    }
+
+    #[test]
+    fn smart_preserves_order_for_hosted_cards_and_active_observers_only() {
+        let mut g = table();
+        g.manual_windows = [false; 2];
+        let copies = campaigns(&mut g, "nico_campaign", [3, 6]);
+        let observer = install(&mut g, "buffer_drive");
+        g.piece_mut(observer).unwrap().faceup = false;
+        let mut hidden = g.clone();
+        start(&mut hidden, Corp);
+        assert!(hidden.trigger_order().is_empty());
+        assert_eq!(hidden.corp.discard[0].uid, copies[0]);
+        assert_eq!(hidden.piece(copies[1]).unwrap().credits, 3);
+
+        let mut observed = g.clone();
+        observed.piece_mut(observer).unwrap().faceup = true;
+        start(&mut observed, Corp);
+        assert_eq!(observed.trigger_order(), &copies);
+
+        g.piece_mut(observer).unwrap().host = Some(copies[0]);
+        start(&mut g, Corp);
+        assert_eq!(g.trigger_order(), &copies);
+    }
+
+    #[test]
+    fn expiring_runner_income_respects_manual_and_trash_observers() {
+        for (manual, observer) in [(false, false), (true, false), (false, true)] {
+            let mut g = table();
+            g.manual_windows[Runner as usize] = manual;
+            let [last, other] = campaigns(&mut g, "daily_casts", [2, 4]);
+            let before = g.runner.credits;
+            if observer {
+                g.corp.identity.id = crate::id("epiphany_analytica_nations_undivided").unwrap();
+            }
+            start(&mut g, Runner);
+            if manual || observer {
+                assert_eq!(g.runner.credits, before);
+                g = restore(&g);
+                g.apply(Action::Runner(crate::runner::Choice::Order(other)))
+                    .unwrap();
+            }
+            assert_eq!(g.runner.credits, before + 4);
+            assert_eq!(g.runner.discard[0].uid, last);
+            assert_eq!(g.piece(other).unwrap().credits, 2);
+        }
+    }
+
+    #[test]
+    fn smart_success_draws_wait_only_while_the_first_draw_can_be_filtered() {
+        use crate::run::{Choice::Order, Window};
+
+        for spent in [false, true] {
+            let mut g = table();
+            g.manual_windows = [false; 2];
+            let resource = install(&mut g, "dreamnet");
+            install(&mut g, "the_class_act");
+            if spent {
+                g.draw(Runner, 1).unwrap();
+                g.apply(Action::Select(g.runner.deck[0].uid)).unwrap();
+            }
+            let before = g.runner.hand.len();
+            let uid = g.runner.hand[0].uid;
+            g.runner.hand[0].id = crate::id("jailbreak").unwrap();
+            g.apply(Action::Play { uid, cost: 0 }).unwrap();
+            g.apply(Action::Runner(crate::runner::Choice::Run("hq".into())))
+                .unwrap();
+            for _ in 0..8 {
+                if g.run.as_ref().is_some_and(|r| r.successful) {
+                    break;
+                }
+                g.apply(Action::Continue).unwrap();
+            }
+            if !spent {
+                assert_eq!(g.run.as_ref().unwrap().phase, Window::Success);
+                let pick = Action::Encounter(Order(resource));
+                assert!(g.actions().contains(&pick));
+                g.apply(pick).unwrap();
+                assert_eq!(g.prompt.unwrap().effect, Effect::BottomBeforeDraw(1));
+                g.apply(Action::Select(g.runner.deck[0].uid)).unwrap();
+            }
+            assert_eq!(g.run.as_ref().unwrap().phase, Window::Access);
+            assert_eq!(g.runner.hand.len(), before + 1);
+        }
+    }
 
     #[test]
     fn restoring_a_nested_turn_start_choice_preserves_the_unresolved_payout_and_draw() {
@@ -214,7 +331,7 @@ mod tests {
         assert!(resumed.trigger_order().is_empty());
         assert_eq!(resumed.active, Corp);
         resumed.begin_turn(Runner).unwrap();
-        let history: Vec<_> = resumed.previous_order().iter().map(|s| s.uid).collect();
+        let history: Vec<_> = resumed.previous_order(Corp).iter().map(|s| s.uid).collect();
         assert_eq!(history, [trap, income]);
     }
 }

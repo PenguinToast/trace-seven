@@ -1,5 +1,8 @@
 use crate::behavior::{Damage, Decision, when};
+use crate::orders::Rule;
 use crate::shared::prelude::*;
+
+const SHIPMENT: u8 = 4;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
@@ -18,8 +21,13 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "shipment_from_vladisibirsk",
         &Definition {
+            order_rule: Some(&Rule::Distribution {
+                total: SHIPMENT,
+                prompt: "Place advancement counter {0} of 4",
+                hint: "You can split the counters or keep choosing the same card.",
+            }),
             requires: &[Condition::MinimumTags(2)],
-            play: &[order(Orders::Distribute(4))],
+            play: &[order(Orders::Distribute(SHIPMENT))],
             ..Definition::EMPTY
         },
     ),
