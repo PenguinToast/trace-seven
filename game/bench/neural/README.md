@@ -895,6 +895,9 @@ improvement and checks for regressions against other opponents.
 - E1359 verifies 3.13 GB reclaimed on the worker. Use
   `after_outlook.py` for the unchanged continuation after a verified
   negative planning result. Positive results go to replication.
+- E1360 found five extra Runner wins in 864 outcomes after two-round
+  feedback. Only Past improved. The grids disagreed, so continue
+  unchanged self-play from all four Summit parents.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

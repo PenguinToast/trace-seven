@@ -54800,3 +54800,83 @@ The 27 Linux checks passed including that retirement case.
 - Traverse plan `5a69f5a184325c760d25891cc032d10571e8d60fe8e580b5c867b04fa5e2771b`
 - Traverse launch `ab8c7c7f4804b5960e687899cccbcd1be41d7b4107a958c69b7c396c57ae3b49`
 - Traverse inputs `77cf647fccc7496660728736d57d4dca64cfbaec0bf2e1718620f399e3b9a171`
+
+### E1360. Two rounds of delayed feedback did not reliably improve Runner
+
+Rebuild `outlook_results.py ATTEMPT` from the two final archives and
+compare the result with the complete publication. Then repeat with
+`--families`. All 69,120 training games and 160 updates passed E1351.
+Both initial pairs matched on actual choices, behavior, candidate
+labels and both pass orders before learning. There were 6,761 and
+6,668 eligible openings in those first updates. Across the full
+course the quarter blend changed 542,397 of 542,679 eligible Runner
+advantages. Neither control changed any of its 541,087. The learner
+saw the intended contrast.
+
+#### Unaided play after 17,280 training games per learner
+
+Two fixed teacher-free parents, each continued with and without
+the blend. Compare on two development grids of 144 openings each,
+one grid per parent. Each single opponent row has 288 games per
+column. The pooled rows contain the same 288 openings against
+Medium, Guarded and Past, for 864 outcomes. Hard control is Hard
+playing the evaluated seat. Effects in points are blend minus
+ordinary. Pair each deal across arms and opponents. The last
+column instead uses 8,000 common resamples of the twelve Corp and
+twelve Runner families on both grids. Both intervals condition
+on these learners.
+
+| Seat | Rival | Hard control | Parent | Ordinary | Blend | Net A, B | Change, paired 95% | Family 95% |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Runner | Medium | 175 | 165 | 179 | 176 | +1, −4 | −1.04 [−8.04, +5.95] | [−13.54, +12.15] |
+| Runner | Guarded | 202 | 205 | 201 | 199 | +5, −7 | −0.69 [−6.14, +4.75] | [−8.69, +8.68] |
+| Runner | Past | 227 | 232 | 217 | 227 | +11, −1 | +3.47 [−2.04, +8.98] | [−5.56, +13.54] |
+| Runner | Other three | 604 | 602 | 597 | 602 | +17, −12 | +0.58 [−2.90, +4.06] | [−4.75, +6.37] |
+| Runner | Hard | 139 | 123 | 123 | 115 | −4, −4 | −2.78 [−9.87, +4.31] | [−13.54, +8.68] |
+| Corp | Medium | 225 | 227 | 219 | 225 | +9, −3 | +2.08 [−4.15, +8.32] | [−7.99, +12.15] |
+| Corp | Guarded | 260 | 260 | 253 | 263 | +7, +3 | +3.47 [−0.49, +7.43] | [−2.43, +11.11] |
+| Corp | Past | 221 | 232 | 228 | 229 | −2, +3 | +0.35 [−4.80, +5.50] | [−7.64, +7.29] |
+| Corp | Other three | 706 | 719 | 700 | 717 | +14, +3 | +1.97 [−1.10, +5.04] | [−2.55, +6.25] |
+| Corp | Hard | 149 | 166 | 169 | 173 | +7, −3 | +1.39 [−5.49, +8.27] | [−7.99, +10.76] |
+
+The predeclared Runner comparison failed all three conditions for
+replication. Its lower bound was negative, grid B lost wins and
+only Past improved. Removing one family at a time allowed −0.25
+to +1.39 points. On Medium and Guarded alone the blend lost five
+wins. The parent and blend earned the same pooled total.
+
+At update 16 the Runner transfer gap was +0.46 points and Corp
+was −0.23. The Corp estimate changed sign. Against Hard the
+Runner had lost 22 wins at 16 (−7.64 [−14.48, −0.80]). Its
+family interval already included zero [−17.01, +2.78] and the
+gap shrank at 40. Avoid drawing a conclusion from that secondary
+midpoint or selecting an arm by Hard.
+
+#### Cost
+
+| Device | Games | Voluntary decisions | Games per training hour | Decisions/s | Games/h including panels | Pass two behavior KL, ordinary / blend |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 34,560 | 14,857,253 | 81,278 | 9,706 | 55,300 | 0.000601 / 0.000621 |
+| B | 34,560 | 14,508,529 | 84,173 | 9,816 | 56,291 | 0.000607 / 0.000633 |
+
+Count the shared device clock once per pair. Training took 3,008.85
+GPU seconds, **82,700 accepted games per GPU-hour** and 9,760
+voluntary decisions/s. Including panels took 4,460.05 GPU seconds,
+55,791 games/h and 6,584 decisions/s. At 0.209 mean training
+GPU-hours per learner the pooled Runner estimate corresponds to
++0.033 points per 1,000 games or +2.77 per GPU-hour. Corp was
++0.114 or +9.42 respectively. Both have large uncertainty on such
+a short comparison. These ratios describe this interval alone.
+
+Continue Traverse from the original four Summit endpoints. Changing
+the timescale of the feedback still gives each learner only one
+observed action at a time. The next distinct question is whether
+seeing a second possible continuation of **the same position**
+improves learning. Compare against the same single-action horizon
+as well as ordinary PPO. Measure added costs and the effect on the
+full update before scaling. Confirmation remains sealed.
+
+- Terminal A `5e667cb8a95ecc350e0c5bf580e9c68189ed7a16cf9777773b69c2ba76aeb5d6`
+- Terminal B `258bfa098cc92cbd48b3a49a0c7d6a44372c0919abff74e0c692be99405ea689`
+- Published report `d09f4bb5ade3bee84afcdd6ab6924e5549ad6afa9fc0393dcfeca749c0668878`
+- Sorted family analysis `df745814d8ecafc22d2990608d11a7975eafecb00d83d7d05452fff3c6c5a27b`
