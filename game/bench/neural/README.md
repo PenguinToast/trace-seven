@@ -666,6 +666,16 @@ improvement and checks for regressions against other opponents.
   update 40. See `stitch_plan.py`, `stitch_rehearsal.py`,
   `stitch_follow.py` and `stitch_results.py`. Keep Short as the
   matched control and Reach as the separate scaling baseline.
+- E1260 verified the four Reach midpoints. Runner gained 3.47 points
+  against Hard, concentrated in one grid, and was flat against the
+  three transfer opponents. Corp declined slightly. All intervals
+  crossed zero. Use `pooled_growth.py --reach --through 120 --midpoint
+  SHA256` to repeat the matched comparison with shared controls.
+- E1261 closed the E1258 memory comparison. Keeping recurrent state
+  across Runner main actions gained 30 wins over 1,152 paired starts,
+  23 against Medium. The paired interval crossed zero. On Hard the
+  two conditions tied among all 287 pairs with two terminal results.
+  Much of the memory benefit survived resets at every main menu.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

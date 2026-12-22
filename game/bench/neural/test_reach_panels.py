@@ -33,6 +33,21 @@ class ReachPanels(unittest.TestCase):
         self.assertEqual((len(deals), len(caches)), (16, 16))
         self.assertTrue({'reach-a-dev', 'reach-b-dev'} <= deals)
 
+    def test_midpoint_requires_its_own_pinned_report(self):
+        field = panels.study(reach=True)
+        with self.assertRaisesRegex(ValueError, 'pinned midpoint'):
+            pooled.read(field, 240, 'a'*64, midpoint=True)
+        with self.assertRaisesRegex(ValueError, 'pinned midpoint'):
+            pooled.read(field, 120, None, midpoint=True)
+        args = ['--reach', '--through', '120', '--midpoint', 'a'*64]
+        with patch.object(pooled, 'midpoint') as checked, redirect_stderr(StringIO()):
+            pooled.main(args)
+            with self.assertRaises(SystemExit):
+                pooled.main([*args, '--trend', 'b'*64])
+        checked.assert_called_once()
+        self.assertIs(checked.call_args.args[0].rule, field.rule)
+        self.assertEqual(checked.call_args.args[1:], (120, 'a'*64))
+
     def test_publications_and_scores_are_bound_to_reach(self):
         field = panels.study(reach=True)
         journal = [f'{job} backed up 1 480 ' + 'a'*64 + ' 1234' for job in ('grow-a', 'grow-b', 'reach-a')]

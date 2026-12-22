@@ -48625,3 +48625,109 @@ history and the game checks passed in the linked worktree,
 including all 12 languages. Node reported a module registration
 deprecation warning. Offline study only. No gameplay, release
 note, production or confirmation changes.
+
+### E1260. Does another 51,840 games per learner improve both seats?
+
+Reach kept four independent Grow continuations under the E1239
+schedule. Compare each midpoint to its own start on E1246's
+development deals. The two learners on a grid share 144 openings
+and all their controls. Average the two grids and pair changes
+within each opening. No caps. Intervals condition on these four
+policies. Each same-seat Hard baseline plays once per opening.
+
+| Seat | Opponent | Start → 120 /576 | Change in points [95%] | Hard in seat /288 | 120 minus Hard [95%] |
+|---|---|---|---:|---:|---:|
+| Corp | Hard | 311 → 304 | −1.22 [−6.19, +3.76] | 166 | −4.86 [−11.32, +1.60] |
+| Corp | Medium | 436 → 432 | −.69 [−4.86, +3.47] | 221 | −1.74 [−7.71, +4.23] |
+| Corp | Guarded | 524 → 513 | −1.91 [−4.90, +1.08] | 254 | +.87 [−3.67, +5.40] |
+| Corp | Past | 463 → 449 | −2.43 [−6.52, +1.65] | 209 | +5.38 [−.53, +11.29] |
+| Runner | Hard | 245 → 265 | +3.47 [−1.15, +8.09] | 122 | +3.65 [−2.80, +10.09] |
+| Runner | Medium | 351 → 346 | −.87 [−5.73, +4.00] | 180 | −2.43 [−9.51, +4.65] |
+| Runner | Guarded | 421 → 423 | +.35 [−3.36, +4.05] | 213 | −.52 [−6.37, +3.36] |
+| Runner | Past | 459 → 460 | +.17 [−3.94, +4.28] | 217 | +4.51 [−.95, +9.97] |
+
+Against Hard the midpoint policies won 52.8% as Corp and 46.0%
+as Runner. The Runner gain survived leaving out any one deck
+family, but its net wins split +20 and 0 across grids. Corp
+split −8 and +1. Against the three transfer opponents Corp went
+from 1,423 to 1,394/1,728, −1.68 [−4.00, +.64], with +2 and −31
+by grid. Runner went from 1,231 to 1,229/1,728, −.12 [−2.68,
++2.44], with −2 and 0. No clear evidence of general improvement
+or decline. Keep the scheduled 240-update endpoint. No change
+to the separate E1259 trial or the 70% goal for each seat.
+
+Through verified backup 13, A published 125,280 games in 5,324 s
+and B published 126,144 games in 5,355 s. From each worker's
+recorded start through that backup this is 84,711 and 84,796
+accepted games per GPU-hour. These interim rates include the
+latency to publish the last backup and exclude provisioning,
+staging and the independent CPU evaluation. Final time pending.
+
+Use `pooled_growth.py --reach --through 120 --midpoint SHA256`
+with CUDA hidden and the pinned runtime. The command checks the
+report, both ages, all controls, distinct weights and matched
+uncapped openings before computing paired intervals. It reproduced
+the initial independent comparison byte for byte in canonical JSON.
+
+- Midpoint `1aeb89a0296cd245ae2115724523719c51708bca6707f73a2684562afd938234`
+- Comparison `d66da328bd3e7983d37b71ecb226f1647d32d125cc8609758b40479a86067e07`
+
+### E1261. Where did the Runner's memory advantage come from?
+
+Close E1258 on both Grow parents, 2,304 new games paired across
+1,152 starts. All reached a second voluntary Runner main menu.
+Actions eventually differed on 1,148. First clears memory at the
+first such menu of each round. Each clears it at every main menu.
+Both also clear it when the public round changes. Hold all games
+on each of the 144 registered matchups together in 10,000 resamples.
+
+| Opponent | First | Each | Only First wins | Only Each wins | First minus Each in points [95%] |
+|---|---:|---:|---:|---:|---:|
+| Medium /288 | 160 | 137 | 61 | 38 | +7.99 [+1.74, +14.58] |
+| Guarded /288 | 176 | 173 | 46 | 43 | +1.04 [−4.51, +6.60] |
+| Past /288 | 206 | 203 | 44 | 41 | +1.04 [−4.86, +7.29] |
+| Hard /288 | 107 | 106 | 56 | 55 | +.35 [−7.29, +7.99] |
+| Transfer /864 | 542 | 513 | 151 | 122 | +3.36 [0, +6.71] |
+| All /1,152 | 649 | 619 | 207 | 177 | +2.60 [−.26, +5.47] |
+
+A gained 17 wins and B gained 13. The only 3,000-step cap was
+Each against Hard on B, paired with a First win. The table counts
+this as no Each win. Among the 287 Hard pairs with two terminal
+outcomes the policies tied at 106 wins each. Of 30 net wins across
+all opponents, 23 came against Medium. Opponent intervals are
+secondary and unadjusted. Resampling both deck-family dimensions
+gave [−2.43, +7.47] overall, [−2.08, +8.80] for transfer and
+[−12.15, +12.85] against Hard. Eight of 12 own and eight of 12
+opposing families favored First in the full sample.
+
+#### Compare the earlier memory conditions
+
+Reuse E1241 as planned. Current clears memory at every observation,
+including during a run. With Each the Runner still remembers
+intermediate choices and responses until the next main menu or
+round boundary. Each minus Current was +8.16 [+5.30, +10.94]
+overall, +6.83 [+3.82, +9.84] on transfer and +12.15 [+6.25,
++18.06] against Hard. Crossed-family intervals were [+3.04,
++13.28], [+1.39, +12.15] and [+2.78, +22.57] respectively.
+Round minus First was +2.60 [−.43, +5.73] and Full minus First
+was +5.73 [+2.52, +9.03] overall.
+
+A large part of the observed memory benefit survives a reset at
+every Runner main menu. That includes keeping context within runs
+and while responding on the Corp turn. E1241 also used a different
+batch size, so the secondary contrasts are approximate. The primary
+comparison leaves the extra benefit across Runner actions uncertain.
+Remembering the preceding move and planning a future one remain
+different questions. Continue the paired E1259 learning test and
+E1250's passive comparison of earlier and later decisions. Keep
+the normal full recurrent state at play time.
+
+- A `c55495ee1d182566d2f548d2a7886085332ecb6b2335ce50250c0dcdf1ae118e`
+- B `883d52e3ea79ab2df835a7d84a215c268d5885246c479593ce56bce727f90c8a`
+- Paired report `6e5bb8f324e796fbe16ad0e445dd0a0800b905464a78770d6ccf5fc785160935`
+- Family report `730035a796543a0c8add8985280f3c42b587f8b66a780e2042058fb247225d26`
+
+**Checks through E1261.** All 16 focused growth and panel checks
+passed. Release history and the game checks passed, including the
+12 languages. Node reported the same module registration warning.
+The changes concern offline analysis only.

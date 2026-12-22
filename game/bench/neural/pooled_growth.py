@@ -3,6 +3,8 @@
 Read the verified E851 panels with --through 120 or --through 240.
 Use --relay for E859, --stride for E900, --sweep for E1100, --sustain for E1148,
 --grow for E1201 or --reach for E1239.
+With --through 120 add --midpoint SHA256 for a verified comparison to
+both the matched starting policies and the shared same-seat control.
 With --through 240 add
 --trend SHA256 to verify the published terminal report and estimate
 both halves and opponent contrasts. Run the latter with CUDA hidden,
@@ -37,13 +39,16 @@ def pool(arms, rivals):
     return dict(games=2*len(rivals)*sum(map(len, paired)), **totals, gain=gain)
 
 
-def read(field, age, pin=None, *, weights=None):
+def read(field, age, pin=None, *, weights=None, midpoint=False):
+    if midpoint:
+        require(age == MID and pin is not None, 'Expected a pinned midpoint')
     weights = field.root/'weights' if weights is None else weights
     raw = (field.root/f'through-{age}.json').read_bytes()
     if pin is not None:
-        require(age == ROUNDS and sha256(raw).hexdigest() == pin, 'Expected pinned terminal report')
+        require(age == (MID if midpoint else ROUNDS) and sha256(raw).hexdigest() == pin,
+                'Expected pinned midpoint' if midpoint else 'Expected pinned terminal report')
     prior = json.loads(raw)
-    ages = (0, MID, ROUNDS) if pin is not None else (0, age)
+    ages = (0, MID, ROUNDS) if pin is not None and not midpoint else (0, age)
     if pin is not None:
         require(field.reference() == prior['reference'] and field.plan.REFERENCE == prior['linux_reference'],
                 'Changed scoring reference')
@@ -102,12 +107,12 @@ def periods(midpoint, endpoint, denominator):
                 second_minus_first=estimate(difference(endpoint, midpoint, 2), denominator))
 
 
-def against_control(rows, seat, rivals):
+def against_control(rows, seat, rivals, *, age=ROUNDS):
     """Count a shared Hard control once per opening, however many learners reuse it."""
     paired = []
     for group in rows.values():
         gaps = []
-        for left, right in zip(*(group[lane, ROUNDS]['games'] for lane in LANES), strict=True):
+        for left, right in zip(*(group[lane, age]['games'] for lane in LANES), strict=True):
             def score(game, player):
                 return tuple(game.winners[(player, r) if seat == 'corp' else (r, player)] == seat
                              for r in rivals)
@@ -116,6 +121,31 @@ def against_control(rows, seat, rivals):
             gaps.append(sum(score(left, 'net'))+sum(score(right, 'net'))-2*sum(baseline))
         paired.append(gaps)
     return estimate(paired, 2*len(rivals))
+
+
+def midpoint(field, age, pin):
+    """Compare matched siblings at the midpoint without reading terminal panels."""
+    from curve import family_effects
+    _, rows = read(field, age, pin, midpoint=True)
+
+    def deals(at):
+        return [game for group in rows.values() for lane in LANES for game in group[lane, at]['games']]
+
+    groups = {r: (r,) for r in FINAL} | {'transfer': TRANSFER, 'scripted': ('medium', 'guarded')}
+    out = {}
+    for seat in SIDES:
+        out[seat] = {}
+        for label, rivals in groups.items():
+            arms = series(rows, seat, rivals, age, field.rule)
+            totals = pool(arms, rivals)
+            control = against_control(rows, seat, rivals, age=age)
+            # The same Hard game occurs once in each arm of the pair.
+            hard = sum(row['hard'] for row in arms['base'])
+            require(sum(control['net_by_grid']) == totals['end']-2*hard, 'Unmatched midpoint control')
+            out[seat][label] = dict(totals, vs_control=control, same_seat=hard)
+            if label in ('hard', 'transfer'):
+                out[seat][label]['families'] = family_effects(deals(age), deals(0), seat, rivals)
+    return dict(report=pin, summary=out)
 
 
 def trend(field, age, pin):
@@ -164,10 +194,14 @@ def main(argv=None):
     group.add_argument('--reach', action='store_true', help='Read the E1239 development grids')
     group.add_argument('--grow', action='store_true', help='Read the E1201 development grids')
     group.add_argument('--sustain', action='store_true', help='Read the E1148 development grids')
-    cli.add_argument('--trend', metavar='SHA256')
+    proof = cli.add_mutually_exclusive_group()
+    proof.add_argument('--trend', metavar='SHA256')
+    proof.add_argument('--midpoint', metavar='SHA256')
     args = cli.parse_args(argv)
     field = panels.study(args.relay, stride=args.stride, sweep=args.sweep, sustain=args.sustain,
                          grow=args.grow, reach=args.reach)
+    if args.midpoint is not None:
+        return midpoint(field, args.through, args.midpoint)
     return trend(field, args.through, args.trend) if args.trend is not None else report(field, args.through)
 
 
