@@ -62756,3 +62756,52 @@ returned manifest, and run `voyage_plan.py ADVANCE_ATTEMPT
 `voyage_follow.py` handoff checks on the retained lease.
 Use `circuit_panels.py --voyage` for fresh development grids
 with shared parent weights and their own controls.
+
+### E1506. How often does the repetition signal fire in ordinary games?
+
+Run `turn_cycles.py` from the operator in the E1503 CPU
+environment. Take **all** 102 first-draw games in each arm.
+Drive the headless actor solely with the recorded choices.
+Match the original terminal records, every ordered observation
+and choice digest and the exact-visit summaries. Check E1473's
+coarse repetition detector without letting it change a move.
+Count only voluntary decisions on which the detector would add
+a uniform mixture beyond the existing exact rule.
+
+| Arm | Engine steps | Observations | Voluntary | Exact flags | Additional | Additional in first 2,400 observations |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Clean | 102,085 | 58,553 | 52,157 | 283 | 10,192 | 3,253 |
+| Hold | 109,615 | 64,695 | 58,397 | 136 | 14,891 | 1,946 |
+
+Only six of the 204 games reached this condition. All were
+Corporation choices in Unlimited games. Each affected menu had
+one choice and two to seven selections. The recorded action
+was a selection on 25,060 rows and a choice on 23. No Reboot
+or lesson game triggered it.
+
+| Arm | Deal | Corp turn | Observations | Additional flags |
+| --- | ---: | ---: | ---: | ---: |
+| Clean | 23 | 12 | 871 | 86 |
+| Clean | 30 | 4 | 568 | 5 |
+| Clean | 36 | 13 | 9,589 | 8,880 |
+| Clean | 62 | 19 | 2,580 | 1,221 |
+| Hold | 30 | 4 | 328 | 5 |
+| Hold | 36 | 13 | 15,575 | 14,886 |
+
+Three games longer than 2,400 policy observations account
+for 24,987 of 25,083 additional flags (99.62%). The other
+201 games had 96 in 95,504 observations (0.10%). In a
+separate replay of both deal 36 games, count the acting seat,
+public turn, phase, focus and legal action kinds on each view.
+Both reach repeated choices to rearrange ice from Mandatory
+Seed Replacement on Corp turn 13. The initial selection
+prompt alone appears 4,530 and 7,561 times. This helps
+explain why exact inputs can change despite little progress.
+
+The detector did not intervene. These counts cannot estimate
+speed savings, win changes or the number of genuine mistakes.
+Many flags could disappear after one different choice.
+Keep the original sampling rule for E1503 and measure the
+effect separately before changing any training recipe.
+Ordered row summary SHA-256
+`e40da022150ad12f1c99cb81f1e98fb90d17dcbdf7b7dac50fbec16c6b26b713`.
