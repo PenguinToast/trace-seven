@@ -55416,3 +55416,42 @@ training. They include independent checks, both passes and saving.
 They exclude the separate development evaluator. Use the completed
 courses for comparisons. Keep the 100,000 target and both strength
 criteria unchanged.
+
+### E1369. Reuse only the verified starting panels and development controls
+
+`fork_panels.py` uses the original E859 CPU scorer, frozen Past,
+the E1343 deal strings and both seats. Start from operator game/
+with the development Bun, CUDA hidden and the training Python
+using `-IB`. The default reads both starting assignments without
+running any games. `--follow --cpu-mask 65520` waits on both
+published archives for updates 120 and 240 in each wave. The
+terminal panels additionally require the full training report.
+Only a publication race gets an automatic retry on the opening
+comparison. The background CPU scorer is waiting for wave zero.
+
+Reconstructed the four starting records from the original raw
+games and matched the E1365 scores and zero-age summaries.
+Both packages contain those exact parents. Check their bytes
+against the four existing files in the Traverse field. Keep just
+one copy. A run with both gameplay entry points blocked verified
+these same 576 policy-opening pairs for both waves. No game in
+the starting panels reached the development step cap.
+
+- Raw starting outcomes, durations and checkpoint digest table
+  `e3b554c250e2630f4df1f58dea678e4bf0bcc0463c8f76606df6f3f2796c2292`.
+- Each grid has 1,008 cached control outcomes. Compare every
+  step count and result with the original cold panel before play.
+  Use private temporary copies and the E1155 warm-only guard.
+  Reject a changed key or a request to simulate a control.
+- A new checkpoint still plays all 1,152 live games. Preserve
+  development cap handling. Capped games count as non-wins,
+  with the usual maximum frequency and a separate count.
+  Check settings, exact lineups and shared results before
+  publishing each candidate. Recheck completed panels on resume.
+- Across both milestones and waves this schedules 18,432 new
+  development games. No opening from confirmation is used.
+  The two waves mix treatments. Only compare them after matching
+  the four learners by their original job and lane.
+
+48 local panel and scorecard checks passed. No updated planning
+policy has been evaluated yet.

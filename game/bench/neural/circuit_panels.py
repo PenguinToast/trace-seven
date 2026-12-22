@@ -70,6 +70,7 @@ class Field:
     reference: Callable
     receipt: str
     scorer: Path | None = None
+    initial_weights: Path | None = None
 
     @property
     def source(self):
@@ -277,7 +278,14 @@ def extract(attempt, through, jobs, course, scripts, field):
                     point = paths[m.name]
                     require(m.isfile() and 0 < m.size <= 64 << 20 and point not in output, 'Bad weight member')
                     sha = points[point][1]
-                    output[point] = (pin(field.root/'weights'/(sha+'.pt'), tar.extractfile(m).read(), sha), sha)
+                    raw = tar.extractfile(m).read()
+                    if point[2] == 0 and field.initial_weights is not None:
+                        from hashlib import sha256
+                        verified = regular(field.initial_weights/(sha+'.pt'))
+                        require(sha256(raw).hexdigest() == digest(verified) == sha, 'Changed shared start')
+                    else:
+                        verified = pin(field.root/'weights'/(sha+'.pt'), raw, sha)
+                    output[point] = (verified, sha)
     require(output.keys() == points.keys(), 'Weight missing from physical archive')
     hours = terminal['pooled']['gpu_seconds']/14400 if terminal and terminal['pooled'] else None
     return output, hours

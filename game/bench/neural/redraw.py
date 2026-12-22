@@ -154,9 +154,16 @@ def challenge(folder, endpoint, sha, controls):
 
 
 def play_one(field, job, lane, point, files, controls, play):
-    path, sha = point
     endpoint = field.root/job/(lane+'-0')
     folder = ROOT/job/(lane+'-0')
+    result = warm_panel(field, job, folder, point, files, play, lambda path: challenge(path, endpoint, point[1], controls))
+    print(job, lane, 'checked', result['seconds'], file=sys.stderr, flush=True)
+    return result
+
+
+def warm_panel(field, job, folder, point, files, play, check):
+    """Only run challengers. Validate before publication and on every readback."""
+    path, sha = point
     require(digest(path) == sha and folder.resolve() == folder.absolute(), 'Changed checkpoint or destination')
     if play and not folder.exists():
         folder.parent.mkdir(exist_ok=True)
@@ -175,12 +182,10 @@ def play_one(field, job, lane, point, files, controls, play):
                 raise RuntimeError((Path(tmp)/'panel.log').read_text(errors='replace')[-1400:])
             require({p.name: regular(p).read_bytes() for p in (cache/'dev').iterdir()} == files
                     and digest(path) == sha, 'Changed cache or policy')
-            challenge(new, endpoint, sha, controls)
+            check(new)
             (Path(tmp)/'panel.log').rename(new/'panel.log')
             new.rename(folder)
-    result = challenge(folder, endpoint, sha, controls)
-    print(job, lane, 'checked', result['seconds'], file=sys.stderr, flush=True)
-    return result
+    return check(folder)
 
 
 def screen(runner):
