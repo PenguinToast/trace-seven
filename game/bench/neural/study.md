@@ -62880,3 +62880,80 @@ check on deals already examined. One long game dominates the
 savings. It gives no reliable strength or GPU speed estimate.
 First tape SHA-256
 `bdd4e6dab959cf2e0bcd3120da41fea8bbc089c0206fc418e674110694d147d2`.
+
+### E1509. The Runner gains against Hard shrink on the second shuffle
+
+Use `fork_replication.py --through all` in E1376's CPU
+environment. Recount 36,864 neural games separately from
+the original and fresh development records. Require exactly
+one terminal result per seat, learner, opening and rival.
+Check the 16 policy hashes, registrations, same-seat control
+replays and absence of search. No evaluation game hit the
+limit. No confirmation deals enter this analysis.
+
+**Fresh shuffle.** Four policies per method play 144 games
+each in both seats against each rival, two siblings on each
+opening. The Hard control has 288 games per rival and seat.
+Transfer pools Medium, Guarded and Past with equal weights.
+The last two columns are percentage point differences with
+paired 95% intervals, conditional on these four learners.
+
+| Seat | Rival | Hard control | Parent | Ordinary | Single | Paired | Single vs ordinary | Paired vs ordinary |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Runner | Hard | 114 | 235 | 264 | 266 | 248 | +0.35 [−4.45, +5.14] | −2.78 [−7.74, +2.18] |
+| Runner | Transfer | 606 | 1,206 | 1,224 | 1,214 | 1,228 | −0.58 [−2.92, +1.76] | +0.23 [−2.19, +2.66] |
+| Corp | Hard | 174 | 331 | 344 | 350 | 349 | +1.04 [−3.78, +5.87] | +0.87 [−3.87, +5.61] |
+| Corp | Transfer | 704 | 1,429 | 1,432 | 1,422 | 1,416 | −0.58 [−2.70, +1.55] | −0.93 [−3.14, +1.29] |
+
+On the first shuffle both methods had 21 extra Runner wins
+against Hard. On the redraw Single gained 2 and Paired lost
+16. Single changed from four positive seeds to changes of
+−5, −8, +7 and +8 wins. Paired changed by +1, −9, −6 and −2.
+The ordinary policy itself won 23 more games on the redraw.
+
+**Both shuffles.** Count each Hard control once per seat
+and opening (576 per rival). Each neural arm has 1,152 games
+per rival and seat, 3,456 for transfer. Average both shuffles
+within each registration before computing paired intervals.
+Keep sibling results together. The redraw tests new chance
+outcomes with the same decks and weights. It adds no
+independent training seeds.
+
+| Seat | Rival | Hard control | Parent | Ordinary | Single | Paired | Single vs ordinary | Paired vs ordinary |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Runner | Hard | 227 | 472 | 505 | 528 | 510 | +2.00 [−1.41, +5.40] | +0.43 [−3.18, +4.05] |
+| Runner | Transfer | 1,232 | 2,428 | 2,460 | 2,443 | 2,459 | −0.49 [−2.25, +1.26] | −0.03 [−1.71, +1.65] |
+| Runner | Medium | 345 | 705 | 730 | 694 | 719 | −3.12 [−6.33, +0.08] | −0.95 [−4.12, +2.21] |
+| Runner | Guarded | 435 | 838 | 826 | 826 | 836 | 0.00 [−2.86, +2.86] | +0.87 [−1.73, +3.47] |
+| Runner | Past | 452 | 885 | 904 | 923 | 904 | +1.65 [−1.29, +4.59] | 0.00 [−2.77, +2.77] |
+| Corp | Hard | 349 | 663 | 673 | 693 | 690 | +1.74 [−1.61, +5.08] | +1.48 [−1.91, +4.86] |
+| Corp | Transfer | 1,399 | 2,849 | 2,838 | 2,819 | 2,809 | −0.55 [−2.09, +0.99] | −0.84 [−2.37, +0.69] |
+| Corp | Medium | 450 | 884 | 894 | 882 | 873 | −1.04 [−3.94, +1.86] | −1.82 [−4.74, +1.09] |
+| Corp | Guarded | 504 | 1,020 | 1,022 | 1,015 | 1,002 | −0.61 [−2.76, +1.55] | −1.74 [−4.08, +0.61] |
+| Corp | Past | 445 | 945 | 922 | 922 | 934 | 0.00 [−2.89, +2.89] | +1.04 [−1.68, +3.76] |
+
+On the primary Runner transfer comparison, paying for a
+second line gained 16 wins over Single (+0.46 points,
+[−1.29, +2.21]). Paired lost one game relative to ordinary
+on that comparison. The pooled Hard and non-Hard changes
+against ordinary remain compatible with no effect in both
+seats. Single lost 32 Runner games against Medium on the
+redraw (−5.56 points [−10.17, −0.94]), a secondary comparison
+among many. Its pooled interval also includes zero.
+
+Keep ordinary recurrent self-play as the default. E1504
+measured 4.67% more training time for Single, and restarted
+devices preclude a simple time comparison for Paired.
+Keep the separate time-matched experiment and the follow-up
+analysis. This rejects neither longer planning in general
+nor a benefit from scaling. These treatments changed the
+training credit assigned to an opening. Neither requires a
+learner to select or follow an entire sequence at evaluation.
+
+Resampling by deck family widens the pooled Runner intervals.
+For Paired vs Single on transfer the interval is [−2.43, +3.30].
+Against Hard the intervals versus ordinary are [−4.34, +8.25]
+for Single and [−6.08, +7.64] for Paired. The independent game
+recount agreed with the E1376 totals across all opponents.
+Report SHA-256
+`55a9d221a2406911e1f570245c047018bff4b8fc920e0ddd48511f2c7c7fadc7`.

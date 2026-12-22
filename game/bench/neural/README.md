@@ -54,6 +54,15 @@ Guarded and Past, then check each against ordinary self-play. Report
 Hard separately and check for a Corp regression. A gain that appears
 only against Hard is insufficient.
 
+[Both development shuffles](study.md#e1509-the-runner-gains-against-hard-shrink-on-the-second-shuffle)
+are complete at equal training games. Against Hard, the one-line
+and two-line learners each gained 21 Runner wins on the first
+shuffle. They gained 2 and lost 16 respectively on the second.
+Across the other three opponents, their combined changes from
+ordinary were −17 and −1 in 3,456 Runner games per method.
+Keep the ordinary course. The comparison leaves open whether a
+policy can learn to coordinate the actions after its opening.
+
 ## Current Scratch comparisons
 
 - E900 completed 414,720 games. The direct TypeScript verifier
@@ -1260,6 +1269,7 @@ only against Hard is insufficient.
   No changes to the actor, controls or learning.
 - E1507 preserves all observed Runner opportunities through the step limit and reports only completed pairs for the win sensitivity check.
 - E1508 runs the visible repetition check on the frozen CPU player. The first 102 games took 11,243 fewer engine steps, mostly in one game.
+- E1509 checks both planning arms on the second development shuffle. The extra simulated line gained 16/3,456 Runner transfer wins over Single and lost one versus ordinary.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
