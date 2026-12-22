@@ -55,7 +55,7 @@ fn approach_server(g: &mut Game) -> Result<()> {
             event: RunEvent::Emit(Event::ApproachServer),
         })
         .collect();
-    current(g)?.pending = costs;
+    current(g)?.replace_pending(costs);
     toll::next(g)?;
     Ok(())
 }

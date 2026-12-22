@@ -1,12 +1,12 @@
 //! Event resolutions, run targets, and private Runner installations.
 use super::*;
 use runner::{Choice, Pending};
-pub(super) mod modes;
+mod modes;
 
 pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
     match a {
         Choice::Resource(c) => resource::offer(g, *c),
-        Choice::Mode(_) => modes::offer(g, a),
+        Choice::Mode(key) => modes::offer(g, *key),
         Choice::Order(uid) => {
             use crate::Event::*;
             let Some(Pending::Order { remaining }) = &g.runner_pending else {
@@ -163,7 +163,7 @@ impl Board<'_> {
                 v["pickHintMessage"] = hint.fields;
                 (msg("Choose a card to install"), None)
             }
-            Pending::Modes { source, .. } => (modes::prompt(g, v), g.piece(*source)),
+            Pending::Modes(progress) => (modes::prompt(g, *progress, v), g.piece(progress.source)),
             Pending::AccessPower { source, cost } => (
                 msg(if *cost == 0 {
                     "Access an additional R&D card?"

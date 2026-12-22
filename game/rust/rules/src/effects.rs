@@ -5,6 +5,7 @@ use Side::{Corp, Runner};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Task {
+    Scheduled(crate::triggers::Schedule),
     FinishPlay {
         owner: Side,
         source: Uid,
@@ -22,7 +23,7 @@ pub enum Task {
     MandatoryDraw,
     EndTurn,
     CheckMission,
-    ThirdAction,
+    CorpAction,
     Apply {
         owner: Side,
         source: Uid,
@@ -41,6 +42,26 @@ pub struct Prompt {
     priority: Side,
 }
 
+impl Prompt {
+    /// A single public, mandatory target may skip review in Smart timing.
+    /// Hidden choices, trash costs and optional targets retain their menus.
+    pub(super) fn forced_target(&self) -> bool {
+        use cards::{CorpEffect, Orders, Selection};
+        matches!(
+            self.effect,
+            Effect::AdvancePrevious(_)
+                | Effect::Corp(
+                    CorpEffect::Orders(
+                        Orders::Recover(_)
+                            | Orders::Place(_)
+                            | Orders::Distribute(_)
+                            | Orders::AdvanceLocal { .. }
+                    ) | CorpEffect::SelectCards(Selection::AdvanceRoot)
+                )
+        )
+    }
+}
+
 impl Game {
     /// A played event or operation stays public through every nested
     /// decision, including the entire run it initiates. It is not yet a
@@ -49,6 +70,9 @@ impl Game {
         let owner = card.id.card().side;
         let source = card.uid;
         let rule = definition(card.id).ok_or("Missing play instructions")?;
+        if owner == Corp && card.id.card().has_subtype("double") {
+            self.played_double = Some(self.serial);
+        }
         card.faceup = true;
         self.player_mut(owner).resolving.push(card);
         self.queue.push(Task::FinishPlay { owner, source });
@@ -124,6 +148,8 @@ impl Game {
                 if self.run.as_ref().is_some_and(|r| r.source==Some(*source)));
             if !running && let Some(task) = self.queue.pop() {
                 match task {
+                    // The matching trigger list was exhausted or invalidated.
+                    Task::Scheduled(_) => (),
                     Task::FinishPlay { owner, source } => {
                         let player = self.player_mut(owner);
                         if let Some(i) = player.resolving.iter().position(|p| p.uid == source) {
@@ -139,7 +165,7 @@ impl Game {
                     Task::Triggers { event, sources } => self.order_triggers(event, sources)?,
                     Task::MandatoryDraw => self.draw(Corp, 1)?,
                     Task::CheckMission => self.resolve_mission(),
-                    Task::ThirdAction => corp_extra::orders::notify(self, Event::ThirdAction)?,
+                    Task::CorpAction => self.trigger_rezzed_roots(Event::CorpAction)?,
                     Task::EndTurn => {
                         self.check_mission(Some(self.active));
                         self.check_puzzle_expiry();

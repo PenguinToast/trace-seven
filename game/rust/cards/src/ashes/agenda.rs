@@ -1,10 +1,26 @@
 use crate::eligibility::{Timing, Window};
+use crate::orders::Rule;
+use crate::selection::{FollowUp, Swap};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "project_yagi_uda",
         &Definition {
+            order_rule: Some(&Rule::Swap(Swap {
+                outgoing: "Return which card to HQ?",
+                outgoing_hint: "Next, choose its replacement from HQ. The Runner may then jack out.",
+                incoming: "Choose a replacement from HQ",
+                incoming_hint: "Replace {0} in {1} · {2}.",
+                after: Some(FollowUp {
+                    prompt: "Corp replaced {0} in {1}. Jack out?",
+                    effect: |slot| selection(Selection::JackOut {
+                        ice: slot.ice,
+                        position: slot.position,
+                        site: slot.site,
+                    }),
+                }),
+            })),
             timing: Timing {
                 smart_stop: Some(approach),
                 smart_bluff: Some(|w| approach(w) && w.agenda > 0 && w.hq > 0 && w.occupied),

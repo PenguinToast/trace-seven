@@ -3,13 +3,29 @@ use super::*;
 use Side::{Corp, Runner};
 use cards::Cost;
 
+pub(crate) mod history;
 pub(crate) mod install;
 pub use install::Replacement;
 
 impl Game {
+    fn click_abilities(&self, p: &Piece, out: &mut Vec<Action>) {
+        let Some(def) = definition(p.id) else { return };
+        for (index, ability) in def.abilities.iter().enumerate() {
+            let allowed = match ability.cost {
+                Cost::Click(n) => n <= self.corp.clicks,
+                Cost::ClickPower(n) => self.corp.clicks > 0 && p.power >= i16::from(n),
+                Cost::ClickCredits(n) => self.corp.clicks > 0 && self.corp.credits >= n,
+                _ => false,
+            };
+            if allowed && self.meets_requirements(p, ability) {
+                out.push(Action::Ability { uid: p.uid, index });
+            }
+        }
+    }
+
     pub(crate) fn corp_options(&self, out: &mut Vec<Action>) {
         let credits = self.corp.credits;
-        corp_extra::orders::abilities(self, &self.corp.identity, out);
+        self.click_abilities(&self.corp.identity, out);
         for p in &self.corp.hand {
             let printed = p.id.card();
             if let Some(def) = definition(p.id) {
@@ -46,7 +62,7 @@ impl Game {
             if !p.rezzed {
                 continue;
             }
-            corp_extra::orders::abilities(self, p, out);
+            self.click_abilities(p, out);
         }
         if self.corp.clicks >= 3 {
             out.push(Action::Purge);
@@ -157,7 +173,7 @@ impl Game {
         }) {
             self.trigger(uid, Event::RezzedAgainstThisServer)?;
         }
-        corp_extra::orders::notify(self, Event::CardRezzed)?;
+        self.trigger_rezzed_roots(Event::CardRezzed)?;
         self.trigger(uid, Event::Rezzed)?;
         if print.card().kind == Kind::Ice && self.active == Runner {
             runner::agenda(self, Event::IceRezzed)?;
@@ -204,7 +220,7 @@ impl Game {
         }
         if seat == Corp {
             self.scored_points += points;
-            corp_extra::orders::notify(self, Event::AgendaScored)?;
+            self.trigger_rezzed_roots(Event::AgendaScored)?;
         }
         let event = if seat == Corp {
             Event::Scored
@@ -242,12 +258,14 @@ impl Game {
                 }
             }
             Action::Play { uid, cost } => {
-                let card = self.take(uid)?;
-                self.spend(Corp, Self::play_clicks(card.id))?;
-                self.pay(Corp, cost)?;
-                if card.id.card().has_subtype("double") {
-                    self.played_double = Some(self.serial);
+                let id = self.piece(uid).ok_or("Missing operation")?.id;
+                self.spend(Corp, Self::play_clicks(id))?;
+                if definition(id).is_some_and(|d| d.variable_play_cost()) {
+                    self.after_action()?;
+                    return corp_extra::orders::choose_amount(self, uid);
                 }
+                let card = self.take(uid)?;
+                self.pay(Corp, cost)?;
                 self.play_card(card)?;
             }
             Action::Ability { uid, index } if corp_extra::is_paid(self, uid, index) => {

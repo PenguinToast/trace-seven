@@ -9,6 +9,9 @@ use crate::{
 };
 use trace7_cards::Selection::{self, *};
 
+#[cfg(test)]
+mod tests;
+
 const fn rule(effect: Selection) -> Effect {
     Effect::Corp(SelectCards(effect))
 }
@@ -23,6 +26,28 @@ fn other_remote(g: &Game, uid: Uid) -> Option<&str> {
 
 fn attacked(g: &Game) -> Option<&Server> {
     g.server(&g.run.as_ref()?.server)
+}
+
+pub(crate) struct Placement<'a> {
+    pub site: &'a Server,
+    pub piece: &'a Piece,
+    pub ice: bool,
+    pub index: usize,
+}
+
+pub(crate) fn placement(g: &Game, uid: Uid) -> Option<Placement<'_>> {
+    let site = attacked(g)?;
+    [(false, &site.root), (true, &site.ice)]
+        .into_iter()
+        .find_map(|(ice, row)| {
+            let index = row.iter().position(|p| p.uid == uid)?;
+            Some(Placement {
+                site,
+                piece: &row[index],
+                ice,
+                index,
+            })
+        })
 }
 
 fn replacement(site: &Server, outgoing: &Piece, next: &Piece) -> bool {
@@ -59,12 +84,12 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
         }
         Swap => out.extend(swappable(g).map(|q| Action::Select(q.uid))),
         SwapIn(uid) => {
-            if let (Some(site), Some(p)) = (attacked(g), g.piece(uid)) {
+            if let Some(old) = placement(g, uid) {
                 out.extend(
                     g.corp
                         .hand
                         .iter()
-                        .filter(|q| replacement(site, p, q))
+                        .filter(|q| replacement(old.site, old.piece, q))
                         .map(|q| Action::Select(q.uid)),
                 );
             }
@@ -91,16 +116,15 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
 fn swap(g: &mut Game, source: Uid, outgoing: Uid, incoming: Uid) -> Result<()> {
     // The incoming card occupies the same slot without changing the number
     // of ice left to pass. Uninstalling disposes of any hosted programs.
-    let site = attacked(g).ok_or("Missing attacked server")?;
-    let ice = g
-        .piece(outgoing)
-        .is_some_and(|p| p.id.card().kind == Kind::Ice);
-    let row = if ice { &site.ice } else { &site.root };
-    let index = row
-        .iter()
-        .position(|p| p.uid == outgoing)
-        .ok_or("Missing swap target")?;
+    let Placement {
+        site, ice, index, ..
+    } = placement(g, outgoing).ok_or("Missing swap target")?;
     let server = site.id.clone();
+    let after = definition(g.piece(source).ok_or("Missing swap source")?.id)
+        .and_then(|d| d.swap())
+        .and_then(|rule| rule.after.as_ref())
+        .map(|follow| follow.bind(&server, ice, index + 1))
+        .transpose()?;
     let mut old = g.detach(outgoing)?;
     old.rezzed = false;
     old.faceup = false;
@@ -131,15 +155,10 @@ fn swap(g: &mut Game, source: Uid, outgoing: Uid, incoming: Uid) -> Result<()> {
     } else {
         site.root.insert(index, next);
     }
-    // Nested install reactions resolve before the Runner's jack-out prompt.
-    g.effects(
-        Corp,
-        source,
-        &[rule(JackOut {
-            ice,
-            position: index + 1,
-        })],
-    )?;
+    // Install reactions resolve before the originating card resumes.
+    if let Some(effect) = after {
+        g.effects(Corp, source, &[effect])?;
+    }
     g.installed_hq = true;
     g.remote_install_event(incoming, &server)?;
     g.trigger(incoming, Event::Installed)
@@ -153,12 +172,6 @@ pub(super) fn apply(
 ) -> Result<()> {
     use Action::{Answer, Select};
     match (effect, answer) {
-        (AdvanceForLoss(_), None) if !g.piece(source).is_some_and(|p| p.advancement > 0) => Ok(()),
-        (AdvanceForLoss(n), Some(Answer(true))) => {
-            g.piece_mut(source).ok_or("Missing ice")?.advancement -= 1;
-            g.runner.credits = (g.runner.credits - n).max(0);
-            Ok(())
-        }
         (InstallInOtherRemote(uid), Some(Select(next))) => {
             let site = other_remote(g, uid)
                 .ok_or("Missing alternate server")?
@@ -169,8 +182,6 @@ pub(super) fn apply(
         (SwapIn(old), Some(Select(next))) => swap(g, source, old, next),
         (JackOut { .. }, None) => g.ask(Runner, Corp, source, rule(effect)),
         (JackOut { .. }, Some(Answer(true))) => run::finish(g),
-        // Only checkpoints from before the printed Played callback may queue this.
-        (ChooseIncomeOrDamage { .. }, None) => g.resolve_card(Corp, source, Event::Played, None),
         (TopOfDeck, Some(Select(uid))) => {
             let mut p = g.take(uid)?;
             g.rotate(&mut p);

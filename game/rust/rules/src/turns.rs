@@ -1,6 +1,12 @@
 use super::*;
 use Side::{Corp, Runner};
 
+pub(crate) enum Batch {
+    Single,
+    Break(run::Batch),
+    Order(triggers::Schedule),
+}
+
 impl Phase {
     pub fn name(self) -> &'static str {
         match self {
@@ -139,7 +145,7 @@ impl Game {
     /// Deliver the exact menu that passed the progression check. This
     /// avoids a second enumeration of board targets and nameable prints.
     pub fn apply_and_offer(&mut self, action: Action) -> Result<Vec<Action>> {
-        self.perform(action, None)
+        self.perform(action, Batch::Single)
     }
 
     pub fn apply_break(
@@ -149,19 +155,26 @@ impl Game {
         rows: Vec<usize>,
     ) -> Result<Vec<Action>> {
         let batch = run::Batch::new(self, &action, ice, rows)?;
-        self.perform(action, Some(batch))
+        self.perform(action, Batch::Break(batch))
     }
 
-    fn perform(&mut self, action: Action, batch: Option<run::Batch>) -> Result<Vec<Action>> {
+    pub(crate) fn perform(&mut self, action: Action, batch: Batch) -> Result<Vec<Action>> {
         if self.winner.is_some() || self.chance.is_none() || !self.actions().contains(&action) {
             return Err("Invalid or stale action");
         }
         let mut next = self.clone();
         next.revealed.clear();
         next.corp_look.clear();
-        next.advance(action)?;
-        if let Some(batch) = batch {
-            batch.finish(&mut next)?;
+        match batch {
+            Batch::Single => next.advance(action)?,
+            Batch::Break(breaks) => {
+                next.advance(action)?;
+                breaks.finish(&mut next)?;
+            }
+            Batch::Order(order) => {
+                next.schedule(order)?;
+                next.advance(action)?;
+            }
         }
         let offer = next.resolve_forced()?;
         next.generation = next.generation.checked_add(1).ok_or("Decision limit")?;
@@ -185,10 +198,14 @@ impl Game {
                 [Action::Runner(runner::Choice::Pick(uid) | runner::Choice::Host(uid))] => {
                     runner::forced(self, *uid)
                 }
-                [Action::Select(_)] => matches!(
-                    self.prompt.map(|p| p.effect),
-                    Some(Effect::AdvancePrevious(_))
-                ),
+                [Action::Select(_)] => self.prompt.is_some_and(|p| p.forced_target()),
+                [
+                    Action::Install {
+                        uid,
+                        server: Some(server),
+                        cost: 0,
+                    },
+                ] if self.phase == Phase::Choice => self.uncontested_destination(*uid, server),
                 _ => false,
             };
             if !forced || self.manual_windows[self.side as usize] {
@@ -234,7 +251,7 @@ impl Game {
             self.phase = Phase::Response;
         }
         if seat == Corp && (self.combined || self.phase == Phase::Action) && !paid_corp {
-            corp_extra::orders::record(self, &action);
+            self.record_corp_action(&action);
         }
         self.combined = false;
         if action != Action::Continue {

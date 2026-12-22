@@ -6,8 +6,8 @@ mod paid;
 pub mod resource;
 pub use paid::{ability_price, is_paid, paid_abilities, resolve_paid};
 mod depths;
-pub use depths::{After, Mode, programs, rd_access};
-pub(crate) use depths::{after, mode_plan, mode_warning};
+pub use depths::{After, Mode, Modes, programs, rd_access};
+pub(crate) use depths::{after, mode_warning};
 mod reactions;
 mod returns;
 pub use reactions::{Trigger, agenda, triggers};
@@ -79,11 +79,7 @@ pub enum Pending {
         source: Uid,
         cost: u8,
     },
-    Modes {
-        source: Uid,
-        passed: u16,
-        taken: Vec<Mode>,
-    },
+    Modes(Modes),
     Return {
         source: Uid,
         owner: Side,
@@ -94,7 +90,6 @@ pub enum Pending {
     Discount {
         source: Uid,
         amount: i16,
-        #[serde(default)]
         after_install: AfterInstall,
     },
     Mark {
@@ -280,7 +275,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             | Pending::Charge { .. }
             | Pending::ChargeInstalled { .. }
             | Pending::AccessPower { .. }
-            | Pending::Modes { .. } => depths::options(g, pending, out),
+            | Pending::Modes(_) => depths::options(g, pending, out),
             _ => routes::options(g, pending, out),
         }
         return;
@@ -432,7 +427,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
             | Pending::Charge { .. }
             | Pending::ChargeInstalled { .. }
             | Pending::AccessPower { .. }
-            | Pending::Modes { .. } => depths::resume(g, pending, choice),
+            | Pending::Modes(_) => depths::resume(g, pending, choice),
             _ => routes::resume(g, pending, choice),
         };
     }
@@ -467,11 +462,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         }
         RunnerEffect::ExtraAccessForPower => depths::access(g, uid, 1),
         RunnerEffect::ExtraMultiAccess => depths::access(g, uid, 0),
-        RunnerEffect::ChoosePerIce => depths::modes(g, uid),
-        RunnerEffect::RefreshCredits(amount) => {
-            g.piece_mut(uid).ok_or(INVALID)?.credits = amount;
-            Ok(())
-        }
+        RunnerEffect::ChooseModes => depths::modes(g, uid),
         RunnerEffect::Power(n) => {
             let v = p.power.checked_add(n).ok_or(INVALID)?;
             g.piece_mut(uid).ok_or(INVALID)?.power = v;
@@ -507,11 +498,6 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
                 g.effects(Runner, uid, &[Effect::Gain(amount)])?;
             }
             Ok(())
-        }
-        // The memory condition belongs to the triggering event; resolving
-        // another ability first cannot undo a matched start-of-turn income.
-        RunnerEffect::GainForUnusedMemory { amount, .. } => {
-            g.effects(Runner, uid, &[Effect::Gain(amount)])
         }
         RunnerEffect::OptionalAccessCredits => reactions::access_credits(g, uid),
         RunnerEffect::OptionalInstall => reactions::grip(g, uid, false),

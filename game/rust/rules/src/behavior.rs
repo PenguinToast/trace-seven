@@ -181,12 +181,27 @@ impl Actions for Resolution<'_> {
         self.facts
     }
 
+    fn in_unprotected_root(&self) -> bool {
+        self.game
+            .servers
+            .iter()
+            .any(|s| s.ice.is_empty() && s.root.iter().any(|p| p.uid == self.source))
+    }
+
     fn queue(&mut self, effects: &[Effect]) -> Result<()> {
         self.game.effects(self.owner, self.source, effects)
     }
 
     fn deal_damage(&mut self, amount: usize, kind: Damage) -> Result<DamageReport> {
         self.game.deal_damage(amount, kind)
+    }
+
+    fn reveal_source(&mut self) -> Result<()> {
+        let p = self.game.piece_mut(self.source).ok_or("Missing source")?;
+        p.runner_seen = true;
+        let id = p.id;
+        self.game.revealed.push(id);
+        Ok(())
     }
 
     fn trash_source(&mut self) -> Result<()> {
@@ -204,6 +219,15 @@ impl Actions for Resolution<'_> {
             .tags
             .checked_sub(count)
             .ok_or("Missing tag")?;
+        Ok(())
+    }
+
+    fn spend_advancement(&mut self, count: u8) -> Result<()> {
+        let piece = self.game.piece_mut(self.source).ok_or("Missing source")?;
+        if piece.advancement < i16::from(count) {
+            return Err("Insufficient advancement counters");
+        }
+        piece.advancement -= i16::from(count);
         Ok(())
     }
 

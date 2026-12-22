@@ -46,6 +46,10 @@ impl Facts for Context<'_> {
             .any(|p| p.host == Some(self.source.uid))
     }
 
+    fn action_count(&self) -> usize {
+        self.game.action_count()
+    }
+
     fn runner_has_drawn(&self) -> bool {
         self.game.runner_state.draw_turn == Some(self.game.serial)
     }

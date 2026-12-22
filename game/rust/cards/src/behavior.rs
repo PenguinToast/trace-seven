@@ -43,6 +43,8 @@ pub struct Context {
 /// resulting triggers. A card never receives the underlying position.
 pub trait Actions {
     fn context(&self) -> Context;
+    /// Read the source's current location after intervening effects.
+    fn in_unprotected_root(&self) -> bool;
     /// Queue a sequence in printed order under this source and controller.
     /// Each instruction and its reactions finish before the next starts.
     fn queue(&mut self, effects: &[Effect]) -> Result;
@@ -50,9 +52,11 @@ pub trait Actions {
     fn damage(&mut self, amount: usize, kind: Damage) -> Result {
         self.deal_damage(amount, kind).map(drop)
     }
+    fn reveal_source(&mut self) -> Result;
     fn trash_source(&mut self) -> Result;
     fn tag(&mut self, count: u8) -> Result;
     fn remove_tags(&mut self, count: u8) -> Result;
+    fn spend_advancement(&mut self, count: u8) -> Result;
     fn gain_clicks(&mut self, side: Side, count: u8) -> Result;
     fn prevent_scoring_this_turn(&mut self);
     fn add_to_score(&mut self, side: Side, points: i16) -> Result;
@@ -138,8 +142,7 @@ impl Branch {
 }
 
 pub enum Prompt {
-    Text(&'static str),
-    Number(&'static str, i64),
+    Message(Text),
     NumberAndSource(&'static str, usize),
     PayToTrigger,
     Source,

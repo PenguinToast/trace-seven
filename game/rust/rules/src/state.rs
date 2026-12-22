@@ -167,7 +167,7 @@ impl Game {
             repeats: corp
                 .copies
                 .iter()
-                .any(|id| cards::effects(*id, Event::ThirdAction).next().is_some())
+                .any(|id| cards::effects(*id, Event::CorpAction).next().is_some())
                 .then(Vec::new),
             installed_hq: false,
             corp: Player::registered(Side::Corp, corp, &mut next, min_size)?,
@@ -230,7 +230,7 @@ impl Game {
     }
 
     /// Only after validating the authenticated game, revision, and scope.
-    pub fn bind(&mut self, seed: &str, formats: [&str; 2]) -> Result<()> {
+    pub fn bind_recording(&mut self, seed: &str, formats: [&str; 2]) -> Result<()> {
         if self.formats != formats
             || self.random_index > 9_007_199_254_740_991
             || self.pool_version > trace7_catalog::CURRENT_CARD_POOL
@@ -238,22 +238,26 @@ impl Game {
         {
             return Err("Unsupported rules checkpoint");
         }
-        // Older saves kept the printed mode pair on the pending question.
-        // Rebind it to the same physical source and validate the respondent below.
-        if let Some(prompt) = &mut self.prompt
-            && matches!(
-                prompt.effect,
-                Effect::Corp(cards::CorpEffect::SelectCards(
-                    cards::Selection::ChooseIncomeOrDamage { .. }
-                ))
-            )
-        {
-            prompt.effect = Effect::Resolve(Event::Played);
-        }
+        self.chance = Some(Chance::resume(seed.as_bytes(), self.random_index));
+        self.handles = Arc::new(Handles(seed.as_bytes().to_vec()));
+        Ok(())
+    }
+
+    /// Validate the active continuation only when resuming play. A historical
+    /// view needs the original handle key but never generates legal moves.
+    pub fn bind(&mut self, seed: &str, formats: [&str; 2]) -> Result<()> {
+        self.bind_recording(seed, formats)?;
         if let Some(prompt) = self.prompt {
             match prompt.effect {
                 Effect::Resolve(event) => {
                     self.decision_for(prompt.source, event)?;
+                }
+                Effect::Corp(cards::CorpEffect::Orders(cards::Orders::ChooseAmount))
+                    if self.side != Side::Corp
+                        || prompt.owner != Side::Corp
+                        || corp_extra::orders::amount(self, prompt.source).is_none() =>
+                {
+                    return Err("Invalid amount decision");
                 }
                 Effect::Order(_) if self.trigger_order().len() < 2 => {
                     return Err("Missing simultaneous abilities");
@@ -261,8 +265,6 @@ impl Game {
                 _ => {}
             }
         }
-        self.chance = Some(Chance::resume(seed.as_bytes(), self.random_index));
-        self.handles = Arc::new(Handles(seed.as_bytes().to_vec()));
         Ok(())
     }
     pub fn player(&self, seat: Side) -> &Player {

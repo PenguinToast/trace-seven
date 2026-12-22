@@ -49,6 +49,18 @@ fn order_review(g: &Game, order: &[Uid], learn: bool) -> Value {
 /// A public ordering window may be visible to both players. Only the
 /// deciding player sees the source list and any private choices.
 pub(super) fn reaction(g: &Game, seat: Side, v: &mut Value) {
+    current_reaction(g, seat, v);
+    if let Some(queued) = g.queued_order(seat) {
+        v["reaction"]["queued"] = Value::Array(
+            queued
+                .filter_map(|uid| g.piece(uid))
+                .map(|p| json!({"uid":g.handle(p),"id":p.id.name()}))
+                .collect(),
+        );
+    }
+}
+
+fn current_reaction(g: &Game, seat: Side, v: &mut Value) {
     if g.phase == Phase::Runner
         && let Some(runner::Pending::Order { remaining }) = &g.runner_pending
     {
@@ -200,7 +212,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
         Some(Effect::Corp(e)) => match e {
             CorpEffect::Orders(Recover(_) | InstallFrom(_)) => "install",
             CorpEffect::Orders(AdvanceLocal { .. } | Place(_) | Distribute(_)) => "advance",
-            CorpEffect::Orders(PairDerez) => "derez",
+            CorpEffect::Orders(DerezWithSource) => "derez",
             CorpEffect::SelectCards(trace7_cards::Selection::InstallInOtherRemote(_)) => "install",
             CorpEffect::SelectCards(trace7_cards::Selection::AdvanceRoot) => "advance",
             CorpEffect::SelectCards(trace7_cards::Selection::TopOfDeck) => {
@@ -305,7 +317,15 @@ impl Board<'_> {
                         )) => None,
                         _ => g.piece(prompt.source),
                     };
-                    if let Some(p) = source {
+                    if let Some(p) = source
+                        && !matches!(
+                            prompt.effect,
+                            Effect::Corp(CorpEffect::Orders(
+                                trace7_cards::Orders::ChooseAmount
+                                    | trace7_cards::Orders::Recover(_)
+                            ))
+                        )
+                    {
                         let accessed = g.run.as_ref().is_some_and(|r| r.access == Some(p.uid));
                         let installed = g.installed().any(|t| t.uid == p.uid);
                         let in_deck = g.corp.deck.iter().any(|t| t.uid == p.uid);
@@ -404,18 +424,6 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
     };
     use trace7_cards::{Orders::*, Selection::*};
     match prompt.effect {
-        Effect::Corp(Orders(ChooseTagOrTake(rate))) => {
-            if yes {
-                encounter::mode(msg("Give 1 tag"), "tag")
-            } else {
-                let mut row = encounter::mode(
-                    msg(&format!("Remove tags · take up to {rate}₡ each")),
-                    "take",
-                );
-                row["terms"] = json!({"effect":msg("Remove tags").fields,"detail":number("Take up to {0}₡ from the Runner per tag removed.",rate).fields});
-                row
-            }
-        }
         Effect::Corp(Orders(DrawIfBare(_))) => {
             let mut row = actions::answer(yes);
             row["pickPurpose"] = "draw".into();
@@ -466,7 +474,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
         }
         Effect::OptionalRezIce
         | Effect::Corp(
-            Orders(InstallFrom(_) | PairDerez | Move | Predict(_))
+            Orders(InstallFrom(_) | DerezWithSource | Move | Predict(_))
             | SelectCards(TrashForNet(_) | InstallInOtherRemote(_))
             | DerezToLockBioroids
             | OptionalDerez

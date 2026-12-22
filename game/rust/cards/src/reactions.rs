@@ -15,6 +15,7 @@ pub trait Facts {
     fn host_rezzed(&self) -> bool;
     fn has_hosted(&self) -> bool;
     fn runner_has_drawn(&self) -> bool;
+    fn action_count(&self) -> usize;
     fn observes(&self, change: Change) -> bool;
 }
 

@@ -14,63 +14,32 @@ use trace7_cards::{
     modes::{Menu, OptionText, Reward},
 };
 
-/// Both old prompt shapes refer to the same immutable set of printed
-/// alternatives. Checkpoint data holds only the source and progress.
-pub(crate) struct ModePlan {
-    pub menu: &'static Menu,
+/// Preserve the run's original count across nested installs and searches.
+/// The choice resolves by key, while a single bit records each spent slot.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Modes {
+    pub source: Uid,
     pub passed: u16,
-    pub used: u8,
+    pub picked: u8,
 }
 
-impl ModePlan {
-    pub(super) fn load(g: &Game, source: Uid, passed: u16, used: u8) -> Option<Self> {
-        let menu = definition(g.piece(source)?.id)?.modes?;
-        if (u16::from(used) >> menu.choices.len()) != 0 {
-            return None;
-        }
-        Some(Self { menu, used, passed })
+impl Modes {
+    pub fn count(self) -> usize {
+        self.picked.count_ones() as usize
     }
 
-    fn keyed(g: &Game, source: Uid, passed: u16, taken: &[Mode]) -> Option<Self> {
-        let mut plan = Self::load(g, source, passed, 0)?;
-        plan.used = plan.menu.mask(taken)?;
-        Some(plan)
+    pub(crate) fn menu(self, g: &Game) -> Option<&'static Menu> {
+        let menu = definition(g.piece(self.source)?.id)?.modes?;
+        ((u16::from(self.picked) >> menu.choices.len()) == 0
+            && self.count() < menu.limit(self.passed.into()))
+        .then_some(menu)
     }
 
-    pub fn count(&self) -> usize {
-        self.used.count_ones() as usize
+    pub(crate) fn option(self, g: &Game, key: Mode) -> Option<(u8, &'static OptionText)> {
+        self.menu(g)?
+            .available(self.picked)
+            .find(|(_, option)| option.reward.key() == key)
     }
-    pub fn limit(&self) -> usize {
-        self.menu.limit(usize::from(self.passed))
-    }
-    pub fn remaining(&self) -> impl Iterator<Item = (u8, &'static OptionText)> {
-        self.menu.available(self.used)
-    }
-
-    fn select(&self, index: u8) -> Result<Reward> {
-        self.remaining()
-            .find(|(i, _)| *i == index)
-            .map(|(_, o)| o.reward)
-            .ok_or(INVALID)
-    }
-}
-
-pub(crate) fn mode_plan(g: &Game, pending: &Pending) -> Option<ModePlan> {
-    let plan = match pending {
-        Pending::Modes {
-            source,
-            passed,
-            taken,
-        } => ModePlan::keyed(g, *source, *passed, taken)?,
-        Pending::Resource(p) => {
-            let resource::Question::Rewards(used) = p.question else {
-                return None;
-            };
-            ModePlan::load(g, p.source, 0, used)?
-        }
-        _ => return None,
-    };
-    (plan.count() < plan.limit()).then_some(plan)
 }
 
 /// An ineffective mode still consumes a choice. Evaluate warnings on
@@ -89,41 +58,23 @@ pub(crate) fn mode_warning(g: &Game, option: &OptionText) -> Option<&'static str
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum After {
-    Modes {
-        source: Uid,
-        passed: u16,
-        taken: Vec<Mode>,
-    },
-    ChargeInstalled {
-        source: Uid,
-        target: Uid,
-    },
+    Modes(Modes),
+    ChargeInstalled { source: Uid, target: Uid },
     CountAccess,
 }
 
 pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
     match next {
-        After::Modes {
-            source,
-            passed,
-            taken,
-        } => {
-            let plan = ModePlan::keyed(g, source, passed, &taken).ok_or(INVALID)?;
-            if plan.count() >= plan.limit() {
-                return Ok(());
+        After::Modes(progress) => {
+            let menu = progress.menu(g).ok_or(INVALID)?;
+            if progress.picked != 0
+                && progress.count() + 1 == menu.choices.len()
+                && !g.manual_windows[Runner as usize]
+            {
+                let (_, last) = menu.available(progress.picked).next().ok_or(INVALID)?;
+                return resolve_mode(g, progress.source, last.reward);
             }
-            if plan.count() + 1 == plan.menu.choices.len() && !g.manual_windows[Runner as usize] {
-                let (_, last) = plan.remaining().next().ok_or(INVALID)?;
-                return resolve_mode(g, source, last.reward);
-            }
-            interrupt(
-                g,
-                Pending::Modes {
-                    source,
-                    passed,
-                    taken,
-                },
-            )
+            interrupt(g, Pending::Modes(progress))
         }
         After::ChargeInstalled { source, target } => {
             if g.rig.iter().any(|p| p.uid == target && p.power > 0) {
@@ -141,29 +92,21 @@ pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
 }
 
 pub(super) fn modes(g: &mut Game, source: Uid) -> Result<()> {
-    let passed = u16::try_from(run::passed_count(g)).map_err(|_| INVALID)?;
+    let passed = run::passed_count(g);
+    let menu = definition(g.piece(source).ok_or(INVALID)?.id)
+        .and_then(|d| d.modes)
+        .ok_or(INVALID)?;
+    if menu.limit(passed) == 0 {
+        return Ok(());
+    }
     after(
         g,
-        After::Modes {
+        After::Modes(Modes {
             source,
-            passed,
-            taken: Vec::new(),
-        },
+            passed: u16::try_from(passed).map_err(|_| INVALID)?,
+            picked: 0,
+        }),
     )
-}
-
-pub(super) fn reward(g: &mut Game, source: Uid, used: u8, index: u8) -> Result<()> {
-    let plan = ModePlan::load(g, source, 0, used).ok_or(INVALID)?;
-    let reward = plan.select(index)?;
-    if plan.count() + 1 < plan.limit() {
-        let next = trace7_cards::Response::Rewards(used | (1 << index));
-        g.effects(
-            Runner,
-            source,
-            &[Effect::Runner(trace7_cards::RunnerEffect::Response(next))],
-        )?;
-    }
-    resolve_mode(g, source, reward)
 }
 
 fn resolve_mode(g: &mut Game, source: Uid, reward: Reward) -> Result<()> {
@@ -248,10 +191,10 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
         Pending::ChargeInstalled { .. } | Pending::AccessPower { .. } => {
             out.extend([true, false].map(|yes| Action::Runner(Choice::Confirm(yes))))
         }
-        Pending::Modes { .. } => {
-            if let Some(plan) = mode_plan(g, pending) {
+        Pending::Modes(progress) => {
+            if let Some(menu) = progress.menu(g) {
                 out.extend(
-                    plan.remaining()
+                    menu.available(progress.picked)
                         .map(|(_, option)| Action::Runner(Choice::Mode(option.reward.key()))),
                 );
             }
@@ -296,26 +239,15 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             }
             finish(g)
         }
-        (
-            Pending::Modes {
-                source,
-                passed,
-                mut taken,
-            },
-            Choice::Mode(mode),
-        ) => {
-            let plan = ModePlan::keyed(g, source, passed, &taken).ok_or(INVALID)?;
-            let reward = plan.select(plan.menu.slot(*mode).ok_or(INVALID)?)?;
+        (Pending::Modes(mut progress), Choice::Mode(key)) => {
+            let (slot, option) = progress.option(g, *key).ok_or(INVALID)?;
             finish(g)?;
-            taken.push(*mode);
-            if taken.len() < plan.limit() {
-                g.queue.push(Task::RunnerAfter(After::Modes {
-                    source,
-                    passed,
-                    taken,
-                }));
+            progress.picked |= 1 << slot;
+            if progress.menu(g).is_some() {
+                // Stack the next choice below this benefit and its reactions.
+                g.queue.push(Task::RunnerAfter(After::Modes(progress)));
             }
-            resolve_mode(g, source, reward)
+            resolve_mode(g, progress.source, option.reward)
         }
         _ => Err(INVALID),
     }

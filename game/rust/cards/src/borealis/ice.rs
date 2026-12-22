@@ -1,3 +1,4 @@
+use crate::behavior::{Branch, Choice, Decision, Label, Prompt, when};
 use crate::ice::Hit;
 use crate::shared::prelude::*;
 
@@ -52,10 +53,20 @@ pub(crate) const CARDS: crate::Definitions = &[
         "mestnichestvo",
         &Definition {
             advanceable: true,
-            triggers: &[on(
-                Event::Encountered,
-                selection(Selection::AdvanceForLoss(3)),
-            )],
+            triggers: &[when(Event::Encountered, |ice| {
+                if ice.advancement == 0 {
+                    return Decision::Done;
+                }
+                Decision::Choose(Choice {
+                    side: Side::Corp,
+                    prompt: Prompt::Message(Key("Remove 1 advancement to drain 3 credits?")),
+                    yes: Branch::new(Label::Optional, |game| {
+                        game.spend_advancement(1)?;
+                        game.queue(&[Effect::Corp(CorpEffect::LoseRunnerCredits(3))])
+                    }),
+                    no: Branch::new(Label::Optional, |_| Ok(())),
+                })
+            })],
             ice: Some(ice(&[Subroutine::LoseCredits(3), Subroutine::EndRun])),
             ..Definition::EMPTY
         },

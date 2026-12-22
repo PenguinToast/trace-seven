@@ -16,6 +16,7 @@ pub use runner::resource;
 pub mod setup;
 mod state;
 mod triggers;
+pub use triggers::TriggerPlan;
 mod turns;
 pub mod view;
 pub use corp::Replacement;
@@ -177,7 +178,7 @@ pub struct Game {
     #[serde(default)]
     pub runner_state: runner::State,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) repeats: Option<Vec<corp_extra::orders::Repeat>>,
+    pub(crate) repeats: Option<Vec<corp::history::Repeat>>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub installed_hq: bool,
     #[serde(default)]

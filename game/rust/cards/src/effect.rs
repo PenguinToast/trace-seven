@@ -76,16 +76,10 @@ pub enum Dividend {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CorpEffect {
     Orders(Orders),
-    #[serde(rename = "Campaign")]
     SelectCards(Selection),
     DerezToLockBioroids,
     OptionalDerez,
-    OptionalTagForCredits {
-        minimum: u8,
-        credits: i16,
-        tags: u8,
-    },
-    #[serde(alias = "RemoveTagAndEndRun")]
+    OptionalTagForCredits { minimum: u8, credits: i16, tags: u8 },
     EndRun,
     LoseRunnerCredits(i16),
     OptionalTrashTrojan,
@@ -105,9 +99,7 @@ pub enum CorpEffect {
     Recycle(u8),
     OptionalSearchNonAgenda,
     RevealNonAgenda,
-    OptionalAdvance {
-        minimum: i16,
-    },
+    OptionalAdvance { minimum: i16 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,7 +111,6 @@ pub enum Response {
     PowerSabotage(u8),
     Recycle,
     RemoveTags(u8),
-    Rewards(u8),
     Sabotage(u8),
 }
 
@@ -127,7 +118,6 @@ pub enum Response {
 pub enum RunnerEffect {
     Response(Response),
     TopFromHeap,
-    RefreshCredits(i16),
     Charge {
         optional: bool,
     },
@@ -135,7 +125,7 @@ pub enum RunnerEffect {
     SearchProgram,
     ExtraAccessForPower,
     ExtraMultiAccess,
-    ChoosePerIce,
+    ChooseModes,
     Power(i16),
     ReturnForDiscount,
     OptionalRun,
@@ -151,10 +141,6 @@ pub enum RunnerEffect {
     },
     OptionalAccessCredits,
     GainForLink {
-        minimum: i16,
-        amount: i16,
-    },
-    GainForUnusedMemory {
         minimum: i16,
         amount: i16,
     },

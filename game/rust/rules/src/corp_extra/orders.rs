@@ -1,13 +1,13 @@
 //! Corp instructions that manipulate R&D or defer to the standard install
 //! pipeline. Looking at cards is not a public reveal. Only the acting
 //! side gets the selection menu, and the chosen order survives a save.
-use super::{Action, Cost, Effect, Event, Game, Kind, Piece, Result, Uid, definition};
-use crate::{Side::Corp, cards, corp::install::fits, effects::Task};
+use super::{Action, Effect, Game, Kind, Piece, Result, Uid, definition};
+use crate::{Side::Corp, cards, corp::install::fits};
 use cards::{
     CorpEffect,
     Orders::{self, *},
     Origin::{self, *},
-    orders::{Benefit, Installed, Reordered, Rule},
+    orders::{Amount, Benefit, Budget, Installed, Reordered, Rule},
 };
 use serde::{Deserialize, Serialize};
 
@@ -16,80 +16,6 @@ pub enum Choice {
     Amount(i16),
     Predict(Kind),
     MoveTo(String),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum Repeat {
-    Credit,
-    Draw,
-    Install,
-    Play,
-    Advance,
-    Trash,
-    Purge,
-    Expend,
-    Ability(u64, usize),
-}
-
-// Only a deck that observes repeated actions keeps this history. Check for
-// active observers when the effect resolves, after any install reactions.
-pub(crate) fn record(g: &mut Game, action: &Action) {
-    if g.repeats.is_none() {
-        return;
-    }
-    let key = match action {
-        Action::Credit => Repeat::Credit,
-        Action::Draw => Repeat::Draw,
-        Action::Install { .. } => Repeat::Install,
-        Action::Play { .. } => Repeat::Play,
-        Action::Advance(_) => Repeat::Advance,
-        Action::Trash(_) => Repeat::Trash,
-        Action::Purge => Repeat::Purge,
-        Action::Ability { uid, index } => {
-            let Some(p) = g.piece(*uid) else { return };
-            if g.corp.hand.iter().any(|q| q.uid == *uid) {
-                Repeat::Expend
-            } else {
-                Repeat::Ability(p.handle, *index)
-            }
-        }
-        _ => return,
-    };
-    if let Some(history) = &mut g.repeats {
-        history.push(key);
-        if history.iter().filter(|&&k| k == key).count() == 3 {
-            g.queue.push(Task::ThirdAction);
-        }
-    }
-}
-
-pub(crate) fn notify(g: &mut Game, event: Event) -> Result<()> {
-    let ids: Vec<Uid> = g
-        .servers
-        .iter()
-        .flat_map(|s| s.root.iter())
-        .filter(|p| p.rezzed && cards::effects(p.id, event).next().is_some())
-        .map(|p| p.uid)
-        .collect();
-    for uid in ids.into_iter().rev() {
-        g.trigger(uid, event)?
-    }
-    Ok(())
-}
-
-pub(crate) fn abilities(g: &Game, p: &Piece, out: &mut Vec<Action>) {
-    let Some(def) = definition(p.id) else { return };
-    for (index, ability) in def.abilities.iter().enumerate() {
-        let allowed = match ability.cost {
-            Cost::Click(n) => n <= g.corp.clicks,
-            Cost::ClickPower(n) => g.corp.clicks > 0 && p.power >= i16::from(n),
-            Cost::ClickCredits(n) => g.corp.clicks > 0 && g.corp.credits >= n,
-            _ => false,
-        };
-        if allowed && g.meets_requirements(p, ability) {
-            out.push(Action::Ability { uid: p.uid, index });
-        }
-    }
 }
 
 fn site(g: &Game, source: Uid) -> Option<&crate::Server> {
@@ -103,6 +29,49 @@ fn installed(g: &Game) -> impl Iterator<Item = &Piece> {
 
 fn printed(g: &Game, source: Uid) -> Option<&'static Rule> {
     definition(g.piece(source)?.id)?.order_rule
+}
+
+pub(crate) fn amount(g: &Game, source: Uid) -> Option<(&'static Amount, Budget)> {
+    let printed = definition(g.piece(source)?.id)?.amount?;
+    let budget = Budget {
+        credits: g.corp.credits,
+        tags: g.runner.tags.into(),
+        runner_credits: g.runner.credits,
+    };
+    Some((printed, budget))
+}
+
+pub(crate) fn choose_amount(g: &mut Game, source: Uid) -> Result<()> {
+    let (printed, budget) = amount(g, source).ok_or("Missing amount instruction")?;
+    if (printed.limit)(budget) == 0 {
+        return commit_amount(g, source, 0);
+    }
+    g.ask(Corp, Corp, source, rule(ChooseAmount))
+}
+
+fn commit_amount(g: &mut Game, source: Uid, n: i16) -> Result<()> {
+    let (printed, budget) = amount(g, source).ok_or("Missing amount instruction")?;
+    if !(0..=(printed.limit)(budget)).contains(&n) {
+        return Err("Invalid amount");
+    }
+    let quote = (printed.quote)(budget, n);
+    let tags = g
+        .runner
+        .tags
+        .checked_sub(quote.remove_tags)
+        .ok_or("Missing tag")?;
+    if let Some(price) = quote.pay {
+        g.pay(Corp, price)?;
+    }
+    g.runner.tags = tags;
+    if printed.play_cost {
+        if !g.corp.hand.iter().any(|p| p.uid == source) {
+            return Err("Missing operation in HQ");
+        }
+        let card = g.take(source)?;
+        g.play_card(card)?;
+    }
+    g.effects(Corp, source, &quote.then)
 }
 
 fn install_options(g: &Game, origin: Origin, out: &mut Vec<Action>) {
@@ -126,15 +95,8 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
     use Action::{Answer, CorpChoice, Select};
     match order {
         InstallFrom(origin) => install_options(g, origin, out),
-        Destination(_) | DestinationFor { .. } => {
-            // A legacy destination retained the pile alone. Only the
-            // combined HQ/Archives offer waived costs in those frames.
-            let free = match order {
-                DestinationFor { source: by } => {
-                    matches!(printed(g, by), Some(Rule::Install { free: true, .. }))
-                }
-                _ => order == Destination(HandOrArchives),
-            };
+        DestinationFor { source: by } => {
+            let free = matches!(printed(g, by), Some(Rule::Install { free: true, .. }));
             if let Some(p) = g.piece(source) {
                 out.extend(
                     g.install_destinations(p)
@@ -146,13 +108,10 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 );
             }
         }
-        PayForRecovery | RemoveTags(_) => {
-            let max = if order == PayForRecovery {
-                g.corp.credits.min(g.runner.tags.into())
-            } else {
-                g.runner.tags.into()
-            };
-            out.extend((0..=max).map(|n| CorpChoice(Choice::Amount(n))));
+        ChooseAmount => {
+            if let Some((printed, budget)) = amount(g, source) {
+                out.extend((0..=(printed.limit)(budget)).map(|n| CorpChoice(Choice::Amount(n))));
+            }
         }
         Recover(n) => out.extend(
             g.runner
@@ -166,10 +125,8 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 .filter(|p| matches!(order, Place(_)) || g.advanceable(p))
                 .map(|p| Select(p.uid)),
         ),
-        PairDerez => {
-            if site(g, source).is_some_and(|s| {
-                s.ice.is_empty() && s.root.iter().any(|p| p.uid == source && p.rezzed)
-            }) {
+        DerezWithSource => {
+            if installed(g).any(|p| p.uid == source && p.rezzed) {
                 out.extend(
                     installed(g)
                         .filter(|p| p.rezzed && p.uid != source)
@@ -333,40 +290,16 @@ pub(super) fn apply(
     use Action::{Answer, CorpChoice, Select};
     let missing = "Missing Corp effect target";
     match (order, answer) {
-        // Legacy frames queued the printed reaction as a standalone
-        // instruction. Resolve it against the same physical source.
-        (ThreatTag(_), None) => {
-            return g.resolve_card(Corp, source, Event::TrashedRezzedByRunner, None);
-        }
-        // Already queued in legacy checkpoints, where the agenda was
-        // the source instead of the ability that installed it.
-        (AfterRecovery, None) => {
-            if g.runner.tags > 0 && installed(g).any(|p| p.uid == source) {
-                g.piece_mut(source).ok_or(missing)?.advancement += 1;
-            }
-        }
         (AfterInstall { target }, None) => return after_install(g, source, target),
         (InstallFrom(origin), Some(Select(uid))) => return install(g, source, uid, origin),
         (
-            Destination(_) | DestinationFor { .. },
+            DestinationFor { source: by },
             Some(Action::Install {
                 uid,
                 server: Some(server),
-                cost,
+                ..
             }),
-        ) => {
-            if let DestinationFor { source: by } = order {
-                return install_at(g, by, uid, server);
-            }
-            return g.install_corp(uid, server, cost);
-        }
-        (RevealAndAdvance(gain), Some(Answer(true))) => {
-            let p = g.piece_mut(source).ok_or(missing)?;
-            p.runner_seen = true;
-            let print = p.id;
-            g.revealed.push(print);
-            g.effects(Corp, source, &[rule(Place(1)), Effect::Gain(gain)])?;
-        }
+        ) => return install_at(g, by, uid, server),
         (AdvanceLocal { base, bonus }, Some(Select(uid))) => {
             let amount = base + if g.installed_hq { 0 } else { bonus };
             g.piece_mut(uid).ok_or(missing)?.advancement += i16::from(amount);
@@ -380,18 +313,11 @@ pub(super) fn apply(
                 return ask(g, source, Distribute(n - 1));
             }
         }
-        (ChooseTagOrTake(_), Some(Answer(true))) => g.tag(1)?,
-        (ChooseTagOrTake(n), Some(Answer(false))) => return ask(g, source, RemoveTags(n)),
-        (RemoveTags(n), Some(CorpChoice(Choice::Amount(count)))) => {
-            let take = (n * count).min(g.runner.credits);
-            g.runner.tags -= count as u8;
-            g.runner.credits -= take;
-            g.corp.credits += take;
+        (ChooseAmount, None) => {
+            return choose_amount(g, source);
         }
-        (PayForRecovery, Some(CorpChoice(Choice::Amount(n)))) => {
-            g.pay(Corp, n)?;
-            g.runner.tags -= n as u8;
-            return ask(g, source, Recover(n));
+        (ChooseAmount, Some(CorpChoice(Choice::Amount(n)))) => {
+            return commit_amount(g, source, n);
         }
         (Recover(_), Some(Select(uid))) => return install(g, source, uid, Score),
         (ReturnResource, Some(Select(uid))) => {
@@ -404,7 +330,7 @@ pub(super) fn apply(
             let p = g.take(source)?;
             g.server_mut(&destination).ok_or(missing)?.root.push(p);
         }
-        (PairDerez, Some(Select(uid))) => {
+        (DerezWithSource, Some(Select(uid))) => {
             for id in [source, uid] {
                 let p = g.piece_mut(id).ok_or(missing)?;
                 p.rezzed = false;

@@ -14,7 +14,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             play: &[Effect::StartRun(Run::ANY)],
             triggers: &[on(
                 Event::SuccessfulRun,
-                Effect::Runner(RunnerEffect::Response(Response::Rewards(0))),
+                Effect::Runner(RunnerEffect::ChooseModes),
             )],
             modifiers: &[Modifier::TrashBudget],
             ..Definition::EMPTY

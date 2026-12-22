@@ -1,5 +1,4 @@
 //! Actor-specific prompts for sabotage, replacement breaches and responses.
-use super::runner_choice::modes;
 use super::*;
 use crate::resource::{Choice, Pending, Question::*};
 use trace7_cards::Response;
@@ -59,7 +58,6 @@ pub(super) fn question<'a>(
             msg("Trash one of these cards")
         }
         Install => return (msg("Choose a card to install"), None),
-        Rewards(_) => modes::prompt(g, v),
         _ => msg("Choose one effect"),
     };
     (msg, source)
@@ -100,7 +98,6 @@ pub(super) fn offer(g: &Game, choice: Choice) -> Value {
             }
             row
         }
-        Choice::Choose(_) => modes::offer(g, &runner::Choice::Resource(choice)),
         Choice::Accept => actions::answer(true),
         Choice::Decline => {
             let (label, purpose, default) = match &p.question {

@@ -140,21 +140,26 @@ pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
     if pending.is_empty() {
         return Ok(());
     }
-    let mut index = 0;
-    if pending.len() > 1 {
-        let manual = g.manual_windows[Runner as usize];
-        for t in &mut pending {
-            t.deferred = !manual && !g.trigger_available(t.source, t.event);
-        }
-        let ready = pending.iter().filter(|t| !t.deferred);
-        index = pending.iter().position(|t| !t.deferred).unwrap_or(0);
-        if manual
-            || (ready.clone().nth(1).is_some()
-                && !g.automatic_order(ready.map(|t| g.order_hint(t.source, t.event))))
-        {
-            return interrupt(g, Pending::Order { remaining: pending });
-        }
+    let manual = g.manual_windows[Runner as usize];
+    for t in &mut pending {
+        t.deferred = !manual && !g.trigger_available(t.source, t.event);
     }
+    let ready = pending.iter().filter(|t| !t.deferred);
+    if let Some(uid) = g.scheduled(Runner, ready.clone().map(|t| t.source)) {
+        let i = pending
+            .iter()
+            .position(|t| !t.deferred && t.source == uid)
+            .ok_or(INVALID)?;
+        return take(g, pending, i, false);
+    }
+    if pending.len() > 1
+        && (manual
+            || (ready.clone().nth(1).is_some()
+                && !g.automatic_order(ready.map(|t| g.order_hint(t.source, t.event)))))
+    {
+        return interrupt(g, Pending::Order { remaining: pending });
+    }
+    let index = pending.iter().position(|t| !t.deferred).unwrap_or(0);
     take(g, pending, index, false)
 }
 

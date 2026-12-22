@@ -36,7 +36,7 @@ fn mindscaping(ctx: &Context) -> Decision {
     const DAMAGE_CAP: u8 = 3;
     Decision::Choose(Choice {
         side: Side::Corp,
-        prompt: Prompt::Text("Choose one effect"),
+        prompt: Prompt::Message(Key("Choose one effect")),
         yes: Branch::new(
             ChoiceLabel::Mode {
                 id: "gain-4-credits-draw-2-return-1-to-r-d",

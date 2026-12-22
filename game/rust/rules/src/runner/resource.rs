@@ -23,14 +23,12 @@ pub enum Question {
     Recover { top: bool },
     Exchange,
     Reveal(usize),
-    Rewards(u8),
     Install,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Choice {
     Card(Uid),
-    Choose(u8),
     Accept,
     Decline,
 }
@@ -118,7 +116,6 @@ pub fn resolve_effect(g: &mut Game, uid: Uid, e: Response) -> Result<()> {
         Exchange if g.runner.hand.is_empty() => Ok(()),
         Exchange => ask(g, uid, Question::Exchange),
         Recycle => recover(g, uid, false),
-        Rewards(used) => ask(g, uid, Question::Rewards(used)),
     }
 }
 
@@ -233,13 +230,6 @@ pub(super) fn options(g: &Game, p: &Pending, out: &mut Vec<Action>) {
             out.push(push(Choice::Decline));
         }
         Reveal(n) => out.extend(g.corp.deck.iter().take(*n).map(card)),
-        Rewards(used) => {
-            if let Some(plan) = super::depths::ModePlan::load(g, p.source, 0, *used)
-                && plan.count() < plan.limit()
-            {
-                out.extend(plan.remaining().map(|(i, _)| push(Choice::Choose(i))));
-            }
-        }
         Install => out.extend(install::from_grip(g).map(card)),
     }
 }
@@ -318,7 +308,6 @@ pub(super) fn resume(g: &mut Game, p: Pending, choice: &Pick) -> Result<()> {
             g.trash_by(Runner, target)?;
             run::finish(g)
         }
-        (Rewards(used), Choice::Choose(i)) => super::depths::reward(g, uid, used, i),
         (_, Choice::Decline) => Ok(()),
         _ => Err(INVALID),
     }

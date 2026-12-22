@@ -50,7 +50,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             play: &[Effect::StartRun(Run::ANY)],
             triggers: &[on(
                 Event::SuccessfulRun,
-                Effect::Runner(RunnerEffect::ChoosePerIce),
+                Effect::Runner(RunnerEffect::ChooseModes),
             )],
             ..Definition::EMPTY
         },

@@ -6,7 +6,7 @@ use crate::{
 use Action::Runner as Pick;
 
 #[test]
-fn legacy_discount_choice_only_charges_the_program_for_the_original_instruction() {
+fn discount_choice_only_charges_the_program_for_the_original_instruction() {
     for (event, offers_charge) in [("rigging_up", true), ("rejig", false)] {
         let mut g = table();
         let target = if offers_charge {
@@ -15,18 +15,11 @@ fn legacy_discount_choice_only_charges_the_program_for_the_original_instruction(
         } else {
             install(&mut g, "hyperbaric")
         };
-        let source = play(&mut g, event);
+        play(&mut g, event);
         if !offers_charge {
             g.apply(Pick(Choice::Pick(target))).unwrap();
         }
-        let mut old = serde_json::to_value(&g.runner_pending).unwrap();
-        assert_eq!(old["Discount"]["source"], source);
-        old["Discount"]
-            .as_object_mut()
-            .unwrap()
-            .remove("after_install")
-            .unwrap();
-        g.runner_pending = serde_json::from_value(old).unwrap();
+        g = restore(&g);
         g.apply(Pick(Choice::Pick(target))).unwrap();
         assert_eq!(g.piece(target).unwrap().power, 1);
         assert_eq!(
@@ -203,6 +196,13 @@ fn repeated_ice_rewards_honor_the_selected_order_across_search_and_charging() {
     );
     g.apply(Pick(Choice::Mode(Mode::Program))).unwrap();
     g = restore(&g);
+    // Smart timing resolves the last mode only after the new card
+    // has gained its first power counter and become a valid target.
+    let mut smart = restore(&g);
+    smart.manual_windows[Runner as usize] = false;
+    smart.apply(Pick(Choice::Pick(found))).unwrap();
+    assert_eq!(smart.piece(found).unwrap().power, 2);
+    assert!(smart.runner_pending.is_none());
     g.apply(Pick(Choice::Pick(found))).unwrap();
     assert_eq!(g.runner.credits, 1);
     assert_eq!(g.actions(), [Pick(Choice::Mode(Mode::Charge))]);

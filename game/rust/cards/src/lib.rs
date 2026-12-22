@@ -67,6 +67,7 @@ pub struct Definition {
     pub timing: eligibility::Timing,
     pub modes: Option<&'static modes::Menu>,
     pub order_rule: Option<&'static orders::Rule>,
+    pub amount: Option<&'static orders::Amount>,
     pub requirement: Option<fn(behavior::Stats) -> i16>,
     pub play: &'static [Effect],
     pub requires: &'static [Condition],
@@ -89,6 +90,7 @@ impl Definition {
         timing: eligibility::Timing::DEFAULT,
         modes: None,
         order_rule: None,
+        amount: None,
         requirement: None,
         play: &[],
         requires: &[],
@@ -130,7 +132,7 @@ pub enum Event {
     FirstInterference,
     TrashedRezzedByRunner,
     InstalledOutsideHq,
-    ThirdAction,
+    CorpAction,
     InstallationTurnEnded,
     FirstCore,
     FirstGripOrStackTrash,
@@ -307,10 +309,11 @@ mod tests {
     fn check_print(name: &str) {
         let print = id(name).unwrap();
         let d = definition(print).unwrap_or_else(|| panic!("Missing rules for {name}"));
+        let playable = !d.play.is_empty() || d.variable_play_cost();
         if print.card().kind != Kind::Identity {
             assert!(
                 d.requirement.is_some()
-                    || !d.play.is_empty()
+                    || playable
                     || !d.triggers.is_empty()
                     || !d.abilities.is_empty()
                     || !d.modifiers.is_empty()
@@ -322,7 +325,7 @@ mod tests {
         }
         match print.card().kind {
             Kind::Event | Kind::Operation => assert!(
-                !d.play.is_empty() || d.triggers.iter().any(|t| t.on == Event::Played),
+                playable || d.triggers.iter().any(|t| t.on == Event::Played),
                 "{name}"
             ),
             Kind::Ice => assert_eq!(

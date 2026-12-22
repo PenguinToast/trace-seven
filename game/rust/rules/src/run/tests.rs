@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    id,
+    TriggerPlan, id,
     test_support::{install, restore, table},
 };
 use Action::{Continue, Encounter};
@@ -14,6 +14,39 @@ fn pass(g: &mut Game, until: Window) {
         g.apply(Continue).unwrap();
     }
     panic!("Never reached {until:?}")
+}
+
+#[test]
+fn mestnichestvo_spends_only_on_acceptance_and_caps_the_loss_at_the_pool() {
+    let mut g = table();
+    let ice = install(&mut g, "mestnichestvo");
+    g.runner.credits = 2;
+    let mut unadvanced = g.clone();
+    unadvanced.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut unadvanced, Window::EncounterIce);
+    assert!(unadvanced.prompt.is_none());
+
+    g.piece_mut(ice).unwrap().advancement = 1;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    assert_eq!(g.side, Corp);
+    for action in g.actions() {
+        assert_eq!(crate::view::action(&g, &action)["pickPurpose"], "optional");
+    }
+    let mut accepted = restore(&g);
+    accepted.apply(Action::Answer(true)).unwrap();
+    assert_eq!(accepted.piece(ice).unwrap().advancement, 0);
+    assert_eq!(accepted.runner.credits, 0);
+    assert_eq!(active(&accepted).unwrap().phase, Window::EncounterIce);
+
+    let mut declined = restore(&g);
+    assert_eq!(
+        declined.prompt.unwrap().effect,
+        Effect::Resolve(Event::Encountered)
+    );
+    declined.apply(Action::Answer(false)).unwrap();
+    assert_eq!(declined.piece(ice).unwrap().advancement, 1);
+    assert_eq!(declined.runner.credits, 2);
 }
 
 #[test]
@@ -71,6 +104,111 @@ fn success_draws_and_counters_skip_ordering_only_when_independent() {
             assert_eq!(active(&g).unwrap().total, 2);
         }
     }
+}
+
+#[test]
+fn scheduled_success_resumes_across_questions_unless_an_install_removed_a_source() {
+    use crate::runner::{Choice as Pick, Mode, resource::Choice as Reward};
+    let mut g = table();
+    let console = install(&mut g, "pennyshaver");
+    let draw = install(&mut g, "dreamnet");
+    let virus = install(&mut g, "leech");
+    install(&mut g, "the_class_act");
+    g.runner.hand[0].id = id("bahia_bands").unwrap();
+    g.runner.hand[1].id = id("endurance").unwrap();
+    let event = g.runner.hand[0].uid;
+    let replacement = g.runner.hand[1].uid;
+    g.apply(Action::Play {
+        uid: event,
+        cost: 2,
+    })
+    .unwrap();
+    g.apply(Action::Runner(Pick::Run("hq".into()))).unwrap();
+    pass(&mut g, Window::Success);
+    let order = |uid| Encounter(Choice::Order(uid));
+    g.apply_order(
+        &[event, draw, virus, console].map(order),
+        TriggerPlan::Order,
+    )
+    .unwrap();
+    let mode = |key| Action::Runner(Pick::Mode(key));
+    let mut changed = restore(&g);
+    changed.apply(mode(Mode::Install)).unwrap();
+    changed
+        .apply(Action::Runner(Pick::Resource(Reward::Card(replacement))))
+        .unwrap();
+    changed.apply(mode(Mode::RemoveTags)).unwrap();
+    assert!(!changed.has_schedule());
+    assert_eq!(changed.actions(), [order(draw), order(virus)]);
+    assert!(changed.runner.discard.iter().any(|p| p.uid == console));
+
+    g.apply(mode(Mode::RemoveTags)).unwrap();
+    g.apply(mode(Mode::TrashBudget)).unwrap();
+    assert_eq!(g.prompt.unwrap().effect, Effect::BottomBeforeDraw(1));
+    assert_eq!(g.piece(console).unwrap().credits, 0);
+    assert_eq!(g.piece(virus).unwrap().virus, 0);
+    g = restore(&g);
+    g.apply(Action::Select(g.runner.deck[0].uid)).unwrap();
+    assert!(!g.has_schedule());
+    assert_eq!(g.piece(console).unwrap().credits, 1);
+    assert_eq!(g.piece(virus).unwrap().virus, 1);
+    assert_eq!(active(&g).unwrap().phase, Window::Access);
+}
+
+#[test]
+fn scheduled_approach_stays_private_during_runner_payment_and_expires_on_end() {
+    let mut g = table();
+    let corp = install(&mut g, "anoetic_void");
+    let runner = install(&mut g, "manegarm_skunkworks");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::ApproachOrder);
+    assert_eq!(g.side, Corp);
+    let picks = [runner, corp].map(|uid| Encounter(Choice::Order(uid)));
+    g.apply_order(&picks, TriggerPlan::Order).unwrap();
+    assert_eq!(g.side, Runner);
+    assert!(g.has_schedule());
+    assert!(g.queued_order(Runner).is_none());
+    assert!(g.cancel_order(Runner).is_err());
+    let mut ended = restore(&g);
+    ended.apply(Encounter(Choice::EndRun)).unwrap();
+    assert!(ended.run.is_none());
+    assert!(!ended.has_schedule());
+
+    g.apply(Encounter(Choice::Pay(5))).unwrap();
+    assert_eq!(g.side, Corp);
+    assert_eq!(active(&g).unwrap().focus, Some(corp));
+    assert!(!g.has_schedule());
+}
+
+#[test]
+fn scheduled_run_end_preserves_event_income_between_optional_reactions() {
+    let mut g = table();
+    g.runner.identity.id = id("zahya_sadeghi_versatile_smuggler").unwrap();
+    let program = install(&mut g, "conduit");
+    let event = g.runner.hand[0].uid;
+    g.runner.hand[0].id = id("dirty_laundry").unwrap();
+    g.apply(Action::Play {
+        uid: event,
+        cost: 2,
+    })
+    .unwrap();
+    g.apply(Action::Runner(crate::runner::Choice::Run("rd".into())))
+        .unwrap();
+    pass(&mut g, Window::Access);
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    let credits = g.runner.credits;
+    let picks = [program, event, g.runner.identity.uid].map(|uid| Encounter(Choice::Order(uid)));
+    g.apply_order(&picks, TriggerPlan::Order).unwrap();
+    assert_eq!(g.runner.credits, credits);
+    g = restore(&g);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.piece(program).unwrap().virus, 1);
+    assert_eq!(g.runner.credits, credits + 5);
+    g.apply(Action::Runner(crate::runner::Choice::Confirm(true)))
+        .unwrap();
+    assert_eq!(g.runner.credits, credits + 6);
+    assert!(g.run.is_none());
+    assert!(!g.has_schedule());
 }
 
 #[test]

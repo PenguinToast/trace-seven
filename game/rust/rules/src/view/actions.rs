@@ -37,9 +37,22 @@ fn quote_targets(g: &Game, row: &mut Value, effects: &[Effect]) {
 }
 
 fn play(g: &Game, p: &Piece, cost: i16) -> Value {
-    let mut label = nested("Play {0}", printed(p.id)).priced(cost);
+    let rule = definition(p.id);
+    let variable = rule.is_some_and(|d| d.variable_play_cost());
+    let title = nested("Play {0}", printed(p.id));
+    let mut label = if variable {
+        title.join(
+            " · ",
+            Message {
+                text: "X₡".into(),
+                fields: json!({"key":"{0}₡","args":{"0":"X"}}),
+            },
+        )
+    } else {
+        title.priced(cost)
+    };
     let mut row = json!({});
-    if let Some(d) = definition(p.id) {
+    if let Some(d) = rule {
         if !runner::additional_run_cost(p) {
             quote_targets(g, &mut row, d.play);
         }
@@ -78,7 +91,7 @@ fn play(g: &Game, p: &Piece, cost: i16) -> Value {
             label = label.join(" · ", msg(text));
         }
     }
-    row["creditCost"] = cost.into();
+    row["creditCost"] = (!variable).then_some(cost).into();
     row["kind"] = "play".into();
     let clicks = Game::play_clicks(p.id);
     if clicks != 1 {

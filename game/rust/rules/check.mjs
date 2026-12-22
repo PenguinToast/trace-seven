@@ -167,6 +167,22 @@ for (const size of [1, 3]) {
     ['draw', a => a.deckPosition === 1])
 }
 
+// The preferred quantity drains the available credits without wasting tags.
+const assets = puzzles.find(p => p.id === 'liquid-assets')
+fromPosition({ ...assets, id: 'remove-tags', servers: [],
+  corp: { ...assets.corp, hand: ['bigger_picture'] },
+  runner: { ...assets.runner, tags: 5, credits: 7 } }, [
+  a => a.id === 'bigger_picture', a => a.mode === 'take', a => a.mode === 2 && a.amountOffer?.preferred,
+])
+// Selecting a variable price leaves the card private in HQ. Paying it
+// installs the only matching agenda in a new remote before its reveal.
+const chain = puzzles.find(p => p.id === 'chain-of-title')
+for (const reveal of [false, true]) {
+  fromPosition({ ...chain, id: 'variable-target-' + reveal, servers: [] }, [
+    a => a.id === 'ip_enforcement', a => a.mode === 2 && a.amountOffer?.preferred, a => a.answer === reveal,
+  ])
+}
+
 const output = spawnSync('cargo', [
   'run', '--locked', '--offline', '--quiet', '-p', 'trace7-rules', '--example', 'check_views',
 ], {

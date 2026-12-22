@@ -1,5 +1,8 @@
 use super::*;
-use crate::test_support::{restore, table};
+use crate::{
+    runner::Mode,
+    test_support::{restore, table},
+};
 #[test]
 fn sabotage_hq_is_private_until_the_ordered_batch_finishes() {
     let mut g = table();
@@ -139,8 +142,7 @@ fn start_rewards(g: &mut Game) {
     g.apply(Action::Runner(Pick::Run("archives".into())))
         .unwrap();
     for _ in 0..12 {
-        if matches!(&g.runner_pending, Some(Waiting::Resource(p)) if matches!(p.question, Question::Rewards(0)))
-        {
+        if matches!(&g.runner_pending, Some(Waiting::Modes(p)) if p.picked == 0) {
             return;
         }
         g.apply(Action::Continue).unwrap();
@@ -167,7 +169,7 @@ fn unaffordable_install_consumes_only_the_reward_and_clears_its_discount() {
             .get("effectChoices")
             .is_none()
     );
-    answer(&mut g, Choice::Choose(1));
+    g.apply(Action::Runner(Pick::Mode(Mode::Install))).unwrap();
     g = restore(&g);
     let prompt = crate::view::view(&g, Runner, &g.actions());
     assert_eq!(prompt["effectChoices"]["rows"][1]["taken"], 1);
@@ -176,12 +178,35 @@ fn unaffordable_install_consumes_only_the_reward_and_clears_its_discount() {
     assert_eq!(g.runner_state.install_discount, 0);
     assert_eq!(
         g.actions(),
-        [0, 2, 3].map(|i| Action::Runner(Pick::Resource(Choice::Choose(i))))
+        [Mode::Draw, Mode::RemoveTags, Mode::TrashBudget]
+            .map(|key| Action::Runner(Pick::Mode(key)))
     );
-    answer(&mut g, Choice::Choose(3));
+    g.apply(Action::Runner(Pick::Mode(Mode::TrashBudget)))
+        .unwrap();
     assert!(g.run.is_none());
     assert!(g.rig.is_empty());
     assert_eq!(install::cost(&g, &g.runner.hand[0]), 3);
+}
+
+#[test]
+fn reward_install_finishes_before_the_next_mode_after_restore() {
+    let mut g = table();
+    g.runner.hand[1].id = crate::id("hyperbaric").unwrap();
+    let target = g.runner.hand[1].uid;
+    start_rewards(&mut g);
+    let install = Action::Runner(Pick::Mode(Mode::Install));
+    let draw = Action::Runner(Pick::Mode(Mode::Draw));
+    g.apply(install.clone()).unwrap();
+    g = restore(&g);
+    assert!(g.apply(draw.clone()).is_err());
+    answer(&mut g, Choice::Card(target));
+    assert_eq!(g.piece(target).unwrap().power, 1);
+    g = restore(&g);
+    assert!(g.apply(install).is_err());
+    let hand = g.runner.hand.len();
+    g.apply(draw).unwrap();
+    assert_eq!(g.runner.hand.len(), hand + 2);
+    assert!(g.run.is_none());
 }
 
 #[test]
@@ -195,11 +220,12 @@ fn reward_install_filters_costs_and_resumes_a_manual_split_before_installing() {
     g.runner.credits = 3;
     g.bad_pub = 2;
     start_rewards(&mut g);
-    answer(&mut g, Choice::Choose(3));
+    g.apply(Action::Runner(Pick::Mode(Mode::TrashBudget)))
+        .unwrap();
     let prompt = crate::view::view(&g, Runner, &g.actions());
     assert!(prompt["effectChoices"]["rows"][1].get("warning").is_none());
     // The trash credit reward does not increase installation funds.
-    answer(&mut g, Choice::Choose(1));
+    g.apply(Action::Runner(Pick::Mode(Mode::Install))).unwrap();
     assert_eq!(
         g.actions(),
         [Action::Runner(Pick::Resource(Choice::Card(target)))]

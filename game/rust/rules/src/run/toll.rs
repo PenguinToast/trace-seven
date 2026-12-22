@@ -102,6 +102,9 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
 }
 
 pub(super) fn next(g: &mut Game) -> Result<()> {
+    if let Some(uid) = events::scheduled(g) {
+        return resolve(g, uid);
+    }
     match active(g)?.pending.as_slice() {
         [] => {
             g.side = Side::Runner;

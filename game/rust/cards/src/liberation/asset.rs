@@ -1,3 +1,4 @@
+use crate::behavior::{Decision, when};
 use crate::eligibility::{Pass, Timing, Window};
 use crate::orders::{Benefit, Rule};
 use crate::shared::prelude::*;
@@ -72,8 +73,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "wage_workers",
         &Definition {
+            reactions: &[Reaction::fixed(Event::CorpAction).only_if(|g| g.action_count() == 3)],
             triggers: &[on(
-                Event::ThirdAction,
+                Event::CorpAction,
                 Effect::Corp(CorpEffect::GainClicks(1)),
             )],
             ..Definition::EMPTY
@@ -89,7 +91,15 @@ pub(crate) const CARDS: crate::Definitions = &[
             }),
             triggers: &[
                 on(Event::TurnStarted, order(Orders::InstallFrom(Origin::Hand))),
-                on(Event::TurnStarted, order(Orders::PairDerez)),
+                // The install above can itself protect this server.
+                when(Event::TurnStarted, |_| {
+                    Decision::Apply(|game| {
+                        if game.in_unprotected_root() {
+                            game.queue(&[order(Orders::DerezWithSource)])?;
+                        }
+                        Ok(())
+                    })
+                }),
             ],
             ..Definition::EMPTY
         },

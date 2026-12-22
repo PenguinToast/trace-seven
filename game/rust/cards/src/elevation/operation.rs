@@ -1,13 +1,79 @@
-use crate::behavior::{Branch, Choice, Damage, Decision, Label, Price, Prompt, when};
-use crate::orders::{Benefit, Rule};
+use crate::ability::Text::Numbers;
+use crate::behavior::{
+    Branch, Choice, Damage, Decision, Detail, Label, ModeTerms, Price, Prompt, when,
+};
+use crate::orders::{Amount, Benefit, Budget, Quote, Rule};
 use crate::shared::prelude::*;
+use smallvec::smallvec;
+
+const PER_TAG: i16 = 5;
+
+fn enforcement_limit(budget: Budget) -> i16 {
+    budget.credits.min(budget.tags)
+}
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "bigger_picture",
         &Definition {
             requires: &[Condition::RunnerTagged],
-            play: &[order(Orders::ChooseTagOrTake(5))],
+            triggers: &[when(Event::Played, |_| {
+                Decision::Choose(Choice {
+                    side: Side::Corp,
+                    prompt: Prompt::Message(Key("Add a tag or take credits from the Runner?")),
+                    yes: Branch::new(
+                        Label::Mode {
+                            id: "tag",
+                            label: Key("Give 1 tag"),
+                            terms: None,
+                        },
+                        |game| game.tag(1),
+                    ),
+                    no: Branch::new(
+                        Label::Mode {
+                            id: "take",
+                            label: Key("Remove tags · take up to 5₡ each"),
+                            terms: Some(&ModeTerms {
+                                effect: Key("Remove tags"),
+                                detail: Detail::Text(Number(
+                                    "Take up to {0}₡ from the Runner per tag removed.",
+                                    PER_TAG as i32,
+                                )),
+                                credit_gain: false,
+                                damage: None,
+                            }),
+                        },
+                        |game| game.queue(&[order(Orders::ChooseAmount)]),
+                    ),
+                })
+            })],
+            amount: Some(&Amount {
+                play_cost: false,
+                prompt: "How many tags will you remove?",
+                purpose: "removeTags",
+                limit: |b| b.tags,
+                preferred: |b, _| {
+                    b.tags.min(
+                        b.runner_credits / PER_TAG + i16::from(b.runner_credits % PER_TAG != 0),
+                    )
+                },
+                quote: |b, n| {
+                    let take = (n * PER_TAG).min(b.runner_credits);
+                    Quote {
+                        label: Some(if n == 0 {
+                            Key("Keep all tags")
+                        } else {
+                            Numbers("Remove {0} · take {1}₡", n.into(), take.into())
+                        }),
+                        pay: None,
+                        remove_tags: n as u8,
+                        then: smallvec![
+                            Effect::Corp(CorpEffect::LoseRunnerCredits(take)),
+                            Effect::Gain(take)
+                        ],
+                    }
+                },
+            }),
             ..Definition::EMPTY
         },
     ),
@@ -19,7 +85,25 @@ pub(crate) const CARDS: crate::Definitions = &[
                 free: false,
                 after: Some(|state| (state.tags > 0).then_some(Benefit::Advance(1))),
             }),
-            play: &[order(Orders::PayForRecovery)],
+            amount: Some(&Amount {
+                play_cost: true,
+                prompt: "Pay X credits and remove X tags",
+                purpose: "recoverAgenda",
+                limit: enforcement_limit,
+                // The price is printed. Prioritize the points actually removed.
+                preferred: |b, agendas| {
+                    agendas
+                        .filter(|p| (0..=enforcement_limit(b)).contains(&p.printed))
+                        .max_by_key(|p| (p.value, -p.printed))
+                        .map_or(0, |p| p.printed)
+                },
+                quote: |_, n| Quote {
+                    label: None,
+                    pay: Some(n),
+                    remove_tags: n as u8,
+                    then: smallvec![order(Orders::Recover(n))],
+                },
+            }),
             ..Definition::EMPTY
         },
     ),
@@ -30,10 +114,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[when(Event::Played, |ctx| {
                 Decision::Choose(Choice {
                     side: Side::Runner,
-                    prompt: Prompt::Number(
+                    prompt: Prompt::Message(Number(
                         "Prevent 4 meat damage? You have {0} in grip.",
-                        ctx.stats.grip as i64,
-                    ),
+                        ctx.stats.grip as i32,
+                    )),
                     yes: Branch::new(Label::Prevent(Damage::Meat, 4), |_| Ok(()))
                         .paying(Price::credits(8)),
                     no: Branch::new(Label::Prevent(Damage::Meat, 4), |game| {

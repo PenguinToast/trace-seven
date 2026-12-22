@@ -1,6 +1,8 @@
 //! Resolve all instructions from one source before the next simultaneous
 //! ability. The remaining sources stay below any nested payments or prompts.
 mod ordering;
+mod schedule;
+pub use schedule::{Schedule, TriggerPlan};
 
 use crate::{Effect, Event, Game, Piece, Result, Side, Side::Corp, Uid, effects::Task};
 
@@ -25,7 +27,7 @@ pub(super) struct Source {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     host: Option<Uid>,
     advancement: i16,
-    #[serde(default, alias = "final_payout")]
+    #[serde(default)]
     review: Option<i16>,
 }
 
@@ -95,6 +97,20 @@ impl Game {
         Ok(())
     }
 
+    pub(crate) fn trigger_rezzed_roots(&mut self, event: Event) -> Result<()> {
+        let sources: Vec<_> = self
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .filter(|p| p.rezzed && self.matches_trigger(p, event))
+            .map(|p| p.uid)
+            .collect();
+        for source in sources.into_iter().rev() {
+            self.trigger(source, event)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn corp_start_triggers(&mut self) -> Result<()> {
         let sources = std::iter::once(&self.corp.identity)
             .chain(
@@ -116,10 +132,17 @@ impl Game {
 
     pub(super) fn order_triggers(&mut self, event: Event, mut sources: Vec<Uid>) -> Result<()> {
         sources.retain(|uid| self.active_source(*uid).is_some());
+        let scheduled = self.scheduled(Corp, sources.iter().copied());
+        if let Some(uid) = scheduled
+            && let Some(index) = sources.iter().position(|&id| id == uid)
+        {
+            sources[..=index].rotate_right(1);
+        }
         let Some(&first) = sources.first() else {
             return Ok(());
         };
-        if sources.len() == 1
+        if scheduled.is_some()
+            || sources.len() == 1
             || (!self.manual_windows[Corp as usize]
                 && self.automatic_order(sources.iter().map(|&uid| self.order_hint(uid, event))))
         {

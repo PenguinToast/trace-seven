@@ -14,12 +14,12 @@ pub enum Count {
 #[derive(Clone, Copy, Debug)]
 pub struct Menu {
     pub count: Count,
-    /// Registration order also defines the slot numbers in older saves.
+    /// Choice order defines the slot numbers used in the menu.
     pub choices: &'static [OptionText],
 }
 
 impl Menu {
-    /// Existing saves record either a set of stable keys or a byte mask.
+    /// Decisions are keyed. A byte mask tracks resolved slots.
     /// Verify the correspondence once when constructing the registry.
     pub fn validate(&self) {
         assert!((1..=8).contains(&self.choices.len()));
@@ -35,13 +35,6 @@ impl Menu {
         }
     }
 
-    pub fn mask(&self, taken: &[Key]) -> Option<u8> {
-        taken.iter().try_fold(0u8, |used, key| {
-            let bit = 1 << self.slot(*key)?;
-            (used & bit == 0).then_some(used | bit)
-        })
-    }
-
     pub fn limit(&self, passed: usize) -> usize {
         self.choices.len().min(match self.count {
             Count::Fixed(n) => usize::from(n),
@@ -55,16 +48,9 @@ impl Menu {
             .enumerate()
             .filter_map(move |(i, option)| (used & (1 << i) == 0).then_some((i as u8, option)))
     }
-
-    pub fn slot(&self, key: Key) -> Option<u8> {
-        self.choices
-            .iter()
-            .position(|o| o.reward.key() == key)
-            .map(|i| i as u8)
-    }
 }
 
-/// Stable names in existing checkpoints, independent of translated text.
+/// Stable names in checkpoints, independent of translated text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Key {
     Gain,

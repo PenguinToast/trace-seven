@@ -19,9 +19,8 @@ pub(super) fn question(g: &Game, uid: Uid, event: Event, v: &mut Value) -> Messa
         _ => return title(),
     };
     match prompt.prompt {
-        Prompt::Text(key) => msg(key),
+        Prompt::Message(text) => Message::from_text(text, g.piece(uid).map(|p| p.id)),
         Prompt::Source => title(),
-        Prompt::Number(key, n) => number(key, n),
         Prompt::NumberAndSource(key, n) => {
             let source = title();
             Message {

@@ -211,6 +211,8 @@ pub struct Run {
     pub single_access: bool,
     choices: Vec<Choice>,
     pending: Vec<Trigger>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) schedule: Option<crate::triggers::Schedule>,
     persistent: Vec<Uid>,
     remaining: usize,
     visited: Vec<Uid>,
@@ -326,6 +328,7 @@ pub fn start(
         single_access: false,
         choices: Vec::new(),
         pending: Vec::new(),
+        schedule: None,
         persistent: Vec::new(),
         remaining: 0,
         visited: Vec::new(),
@@ -535,6 +538,13 @@ pub fn resume(g: &mut Game) -> Result<bool> {
         finish(g)?;
         return Ok(true);
     }
+    if matches!(r.phase, Success | RunEnd)
+        && let Some(uid) = events::scheduled(g)
+    {
+        resolve(g, uid)?;
+        return Ok(true);
+    }
+    let r = active(g)?;
     match r.phase {
         Fire => encounter::fire(g)?,
         Success | RunEnd
@@ -548,13 +558,14 @@ pub fn resume(g: &mut Game) -> Result<bool> {
         Breach => breach::next(g)?,
         RunEnd if r.stolen && !r.persistent.is_empty() => {
             let run = current(g)?;
-            run.pending = std::mem::take(&mut run.persistent)
+            let pending = std::mem::take(&mut run.persistent)
                 .into_iter()
                 .map(|uid| Trigger {
                     uid,
                     event: RunEvent::Emit(Event::RunEndedWithSteal),
                 })
                 .collect();
+            run.replace_pending(pending);
             g.side = Side::Corp;
         }
         RunEnd => {

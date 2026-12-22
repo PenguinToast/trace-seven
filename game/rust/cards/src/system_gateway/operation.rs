@@ -57,7 +57,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[when(Event::Played, |_| {
                 Decision::Choose(Choice {
                     side: Side::Runner,
-                    prompt: Prompt::Number("Avoid {0} tag?", 1),
+                    prompt: Prompt::Message(Number("Avoid {0} tag?", 1)),
                     yes: Branch::new(Label::Pay, |_| Ok(())).paying(Price::credits(8)),
                     no: Branch::new(Label::TakeTags(1), |game| game.tag(1)),
                 })

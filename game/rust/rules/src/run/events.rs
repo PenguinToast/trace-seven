@@ -13,6 +13,12 @@ impl RunEvent {
 }
 
 impl Run {
+    /// An order applies only to the particular group that offered it.
+    pub(super) fn replace_pending(&mut self, pending: Vec<Trigger>) {
+        self.schedule = None;
+        self.pending = pending;
+    }
+
     pub(crate) fn order_key(&self) -> Option<&'static str> {
         if self.pending.len() < 2 {
             return None;
@@ -28,6 +34,28 @@ impl Run {
     pub(crate) fn pending_order(&self) -> impl Iterator<Item = (Uid, Option<Event>)> + '_ {
         self.pending.iter().map(|t| (t.uid, t.event.reaction()))
     }
+}
+
+/// A nested choice may have moved or replaced a source. Drop a stale
+/// schedule and let the normal decision for the live group take over.
+pub(super) fn scheduled(g: &mut Game) -> Option<Uid> {
+    let run = g.run.as_mut()?;
+    // During a successful run a nested install can replace a console
+    // awaiting its own reaction. A trashed copy no longer participates,
+    // even though its UID still exists in the heap.
+    if matches!(run.phase, Window::Success | Window::RunEnd) && g.side == Side::Runner {
+        run.pending.retain(|t| {
+            t.uid == g.runner.identity.uid
+                || g.rig.iter().any(|p| p.uid == t.uid && p.faceup)
+                || (run.source == Some(t.uid) && g.runner.resolving.iter().any(|p| p.uid == t.uid))
+        });
+    }
+    let mut schedule = run.schedule.take()?;
+    let uid = schedule.next(g, g.run.as_ref()?.pending_order().map(|(uid, _)| uid))?;
+    if !schedule.is_empty() {
+        g.run.as_mut()?.schedule = Some(schedule);
+    }
+    Some(uid)
 }
 
 pub(super) fn automatic_success(g: &Game, run: &Run) -> bool {
@@ -87,7 +115,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
     let run = current(g)?;
     run.successful = true;
     run.open(Window::Success);
-    run.pending = pending;
+    run.replace_pending(pending);
     Ok(())
 }
 
@@ -143,7 +171,7 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
     run.credits = 0;
     run.boosts.clear();
     run.weakened = 0;
-    run.pending = pending;
+    run.replace_pending(pending);
     g.side = Side::Runner;
     Ok(())
 }

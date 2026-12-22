@@ -18,22 +18,57 @@ pub(super) fn prompt(
     match effect {
         Orders(orders) => instruction(g, source, orders, hint),
         SelectCards(InstallInOtherRemote(_)) => install_prompt(source),
-        SelectCards(Swap) => msg("Return which card to HQ?"),
-        SelectCards(SwapIn(_)) => msg("Choose a replacement from HQ"),
-        SelectCards(JackOut { ice, position }) => {
-            let slot = number(if ice { "ice {0}" } else { "root {0}" }, position as i64);
-            let site = server(g.run.as_ref().map_or("", |r| &r.server));
-            Message {
-                text: format!("Corp replaced {} in {}. Jack out?", slot.text, site.text),
-                fields: json!({"key":"Corp replaced {0} in {1}. Jack out?","args":{"0":slot.fields,"1":site.fields}}),
+        SelectCards(step @ (Swap | SwapIn(_) | JackOut { .. })) => {
+            let Some(rule) = source.and_then(|p| definition(p.id)).and_then(|d| d.swap()) else {
+                return msg("Choose one effect");
+            };
+            let slot =
+                |ice, position| number(if ice { "ice {0}" } else { "root {0}" }, position as i64);
+            match step {
+                Swap => {
+                    hint(rule.outgoing_hint);
+                    msg(rule.outgoing)
+                }
+                SwapIn(uid) => {
+                    if let Some(old) = crate::corp_extra::selection::placement(g, uid) {
+                        let card = printed(old.piece.id);
+                        let site = server(&old.site.id);
+                        let slot = slot(old.ice, old.index + 1);
+                        v["pickHint"] = rule
+                            .incoming_hint
+                            .replace("{0}", &card.text)
+                            .replace("{1}", &site.text)
+                            .replace("{2}", &slot.text)
+                            .into();
+                        v["pickHintMessage"] = json!({"key":rule.incoming_hint,
+                            "args":{"0":card.fields,"1":site.fields,"2":slot.fields}});
+                    }
+                    msg(rule.incoming)
+                }
+                JackOut {
+                    ice,
+                    position,
+                    site,
+                } => {
+                    let Some(after) = &rule.after else {
+                        return msg("Jack out?");
+                    };
+                    let slot = slot(ice, position);
+                    let site = server(&site.id());
+                    Message {
+                        text: after
+                            .prompt
+                            .replace("{0}", &slot.text)
+                            .replace("{1}", &site.text),
+                        fields: json!({"key":after.prompt,"args":{"0":slot.fields,"1":site.fields}}),
+                    }
+                }
+                _ => unreachable!(),
             }
         }
         SelectCards(TrashForNet(n)) => msg(&format!("Trash a card from HQ to do {n} net damage")),
         SelectCards(AdvanceRoot) => msg("Advance a card in this root"),
         SelectCards(TopOfDeck) => msg("Put on top of R&D"),
-        SelectCards(AdvanceForLoss(n)) => {
-            msg(&format!("Remove 1 advancement to drain {n} credits?"))
-        }
         OptionalTrashResource => msg("Trash a resource?"),
         DerezToLockBioroids => msg("Derez a card to prevent bioroid click breaks"),
         OptionalDerez => msg("Derez a card"),
@@ -96,38 +131,40 @@ pub(super) fn pay_or_damage(g: &Game, yes: bool, damage: u8, credits: i16, kind:
 }
 
 pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Value {
-    use crate::corp_extra::orders::Choice;
-    use trace7_cards::Orders;
+    use crate::corp_extra::orders::{Choice, amount};
+    use trace7_cards::orders::Scored;
     match choice {
         Choice::Predict(kind) => encounter::mode(msg(kind.name()), kind.name()),
         Choice::MoveTo(site) => encounter::mode(server(site), site),
         Choice::Amount(n) => {
-            let tag = if let Some(Effect::Corp(CorpEffect::Orders(Orders::RemoveTags(rate)))) =
-                g.prompt.map(|p| p.effect)
-            {
-                Some(rate)
-            } else {
-                None
+            let Some((printed, budget)) = g.prompt.and_then(|q| amount(g, q.source)) else {
+                return Value::Null;
             };
-            let label = match tag {
-                Some(_) if *n == 0 => msg("Keep all tags"),
-                Some(rate) => {
-                    let take = (*n * rate).min(g.runner.credits);
-                    Message {
-                        text: format!("Remove {n} · take {take}₡"),
-                        fields: json!({"key":"Remove {0} · take {1}₡","args":{"0":n,"1":take}}),
-                    }
-                }
-                None => number("{0}₡", *n),
+            let quote = (printed.quote)(budget, *n);
+            let label = match quote.label {
+                Some(text) => Message::from_text(text, None),
+                None => Message {
+                    text: n.to_string(),
+                    fields: json!({"key":"{0}","args":{"0":n.to_string()}}),
+                },
             };
             let mut row = label.action("choice");
             row["mode"] = (*n).into();
-            row["pickPurpose"] = if tag.is_some() {
-                "removeTags"
-            } else {
-                "recoverAgenda"
+            row["pickPurpose"] = printed.purpose.into();
+            let mut agendas = g.runner.scored.iter().filter_map(|p| {
+                let printed = p.id.card().points?;
+                Some(Scored {
+                    printed,
+                    value: p.score_value.unwrap_or(printed),
+                })
+            });
+            let preferred = *n == (printed.preferred)(budget, &mut agendas);
+            // Short unpriced menus use direct buttons (engine/amounts.ts).
+            if let Some(pay) = quote.pay {
+                row["amountOffer"] = json!({"value":n,"preferred":preferred,"pay":pay});
+            } else if preferred && (printed.limit)(budget) >= 4 {
+                row["amountOffer"] = json!({"value":n,"preferred":true});
             }
-            .into();
             row
         }
     }
@@ -159,7 +196,6 @@ fn instruction(
     match instruction {
         Move => nested("Move {0}?", name()),
         AdvanceLocal { .. } => msg("Place advancement counters"),
-        RevealAndAdvance(_) => nested("Reveal {0}?", name()),
         Distribute(n) => {
             if let Some(trace7_cards::orders::Rule::Distribution {
                 total,
@@ -176,11 +212,11 @@ fn instruction(
         }
         Place(_) => msg("Place 1 advancement counter"),
         InstallFrom(_) | Recover(_) => install_prompt(source),
-        Destination(_) | DestinationFor { .. } => msg("Choose a server"),
-        PairDerez => nested("Derez {0} and another card?", name()),
-        ChooseTagOrTake(_) => msg("Add a tag or take credits from the Runner?"),
-        RemoveTags(_) => msg("How many tags will you remove?"),
-        PayForRecovery => msg("Pay X credits and remove X tags"),
+        DestinationFor { .. } => msg("Choose a server"),
+        DerezWithSource => nested("Derez {0} and another card?", name()),
+        ChooseAmount => source
+            .and_then(|p| definition(p.id)?.amount)
+            .map_or_else(name, |a| msg(a.prompt)),
         ReturnResource => msg("Return a resource to the top of the stack"),
         Predict(_) => match rule() {
             Some(trace7_cards::orders::Rule::Prediction { prompt, .. }) => msg(prompt),
@@ -196,6 +232,6 @@ fn instruction(
                 top.map_or_else(|| msg("a card"), |p| printed(p.id)),
             )
         }
-        ThreatTag(_) | AfterRecovery | AfterInstall { .. } => name(),
+        AfterInstall { .. } => name(),
     }
 }

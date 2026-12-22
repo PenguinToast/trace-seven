@@ -334,7 +334,7 @@ fn swap_during_approach_rebinds_ice_and_offers_jack_out_without_a_second_install
 
 #[test]
 fn income_draws_before_the_private_return_and_damage_is_capped() {
-    use crate::{Side::Runner, cards::Selection, view::view};
+    use crate::{Side::Runner, view::view};
     let mut g = corp();
     g.runner.tags = 5;
     let first = g.corp.deck[0].uid;
@@ -351,14 +351,7 @@ fn income_draws_before_the_private_return_and_damage_is_capped() {
     );
     assert_eq!(offer["actions"][1]["label"], "Deal 3 net damage");
     assert!(offer["actions"][1].get("terms").is_none());
-    let mut old = g.clone();
-    old.prompt.as_mut().unwrap().effect =
-        Effect::Corp(SelectCards(Selection::ChooseIncomeOrDamage {
-            gain: 4,
-            draw: 2,
-            cap: 3,
-        }));
-    let mut damage = restore(&old);
+    let mut damage = restore(&g);
     assert_eq!(view(&damage, Corp, &damage.actions()), offer);
     damage.apply(Action::Answer(false)).unwrap();
     assert_eq!(damage.runner.hand.len(), 2);
@@ -424,16 +417,9 @@ fn rezzed_trash_reaction_checks_both_scores_when_resolving() {
         let uid = install(&mut g, "public_access_plaza");
         g.trash_by(crate::Side::Runner, uid).unwrap();
         g.corp.points = points;
-        let mut old = g.clone();
-        let Some(crate::effects::Task::Apply { effect, .. }) = old.queue.last_mut() else {
-            panic!("expected a queued trash reaction");
-        };
-        *effect = Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::ThreatTag(2)));
-        for game in [g, old] {
-            let mut saved = restore(&game);
-            saved.settle().unwrap();
-            assert_eq!(saved.runner.tags, tags);
-        }
+        let mut saved = restore(&g);
+        saved.settle().unwrap();
+        assert_eq!(saved.runner.tags, tags);
     }
 }
 
@@ -493,7 +479,6 @@ fn distribution_resumes_with_the_next_counter_and_all_targets() {
 
 #[test]
 fn free_ice_quote_survives_destination_and_replacement_prompts() {
-    use trace7_cards::{Orders, Origin};
     let mut g = corp();
     let source = install(&mut g, "the_powers_that_be");
     install(&mut g, "palisade");
@@ -504,25 +489,18 @@ fn free_ice_quote_survives_destination_and_replacement_prompts() {
     g.settle().unwrap();
     g.apply(Action::Select(uid)).unwrap();
 
-    let mut old = g.clone();
-    old.prompt.as_mut().unwrap().effect = Effect::Corp(CorpEffect::Orders(Orders::Destination(
-        Origin::HandOrArchives,
-    )));
-    assert_eq!(old.actions(), g.actions());
-    for game in [g, old] {
-        let mut g = restore(&game);
-        let credits = g.corp.credits;
-        g.apply(Action::Install {
-            uid,
-            server: Some("hq".into()),
-            cost: 0,
-        })
-        .unwrap();
-        let mut g = restore(&g);
-        g.apply(Action::Answer(false)).unwrap();
-        assert_eq!(g.corp.credits, credits);
-        assert_eq!(g.server("hq").unwrap().ice[1].uid, uid);
-    }
+    let mut g = restore(&g);
+    let credits = g.corp.credits;
+    g.apply(Action::Install {
+        uid,
+        server: Some("hq".into()),
+        cost: 0,
+    })
+    .unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(g.corp.credits, credits);
+    assert_eq!(g.server("hq").unwrap().ice[1].uid, uid);
 }
 
 #[test]
@@ -547,6 +525,37 @@ fn warm_reception_prevents_scoring_only_its_own_install() {
 }
 
 #[test]
+fn warm_reception_checks_protection_after_the_install_even_on_resume() {
+    let mut g = corp();
+    let source = install(&mut g, "warm_reception");
+    let target = install(&mut g, "nico_campaign");
+    g.corp.hand[0].id = id("palisade").unwrap();
+    let ice = g.corp.hand[0].uid;
+    g.phase = Phase::Response;
+    g.trigger(source, Event::TurnStarted).unwrap();
+    g.settle().unwrap();
+    let mut decline = restore(&g);
+    decline.apply(Action::Answer(false)).unwrap();
+    assert!(decline.actions().contains(&Action::Select(target)));
+    decline.apply(Action::Select(target)).unwrap();
+    assert!(!decline.piece(source).unwrap().rezzed);
+    assert!(!decline.piece(target).unwrap().rezzed);
+
+    g.apply(Action::Select(ice)).unwrap();
+    let mut resumed = restore(&g);
+    resumed
+        .apply(Action::Install {
+            uid: ice,
+            server: Some("hq".into()),
+            cost: 0,
+        })
+        .unwrap();
+    assert!(resumed.prompt.is_none());
+    assert!(resumed.piece(source).unwrap().rezzed);
+    assert!(resumed.piece(target).unwrap().rezzed);
+}
+
+#[test]
 fn arranging_and_drawing_before_mandatory_draw_preserves_the_other_cards() {
     let mut g = corp();
     install(&mut g, "federal_fundraising");
@@ -567,8 +576,42 @@ fn arranging_and_drawing_before_mandatory_draw_preserves_the_other_cards() {
 }
 
 #[test]
+fn taking_credits_requotes_the_pool_and_restores_mode_and_amount_choices() {
+    use super::orders::Choice;
+    use crate::view::view;
+    let mut g = corp();
+    g.runner.tags = 6;
+    g.runner.credits = 7;
+    play(&mut g, "bigger_picture");
+    let modes = view(&g, Corp, &g.actions());
+    assert_eq!(modes["actions"][0]["mode"], "tag");
+    assert_eq!(modes["actions"][1]["mode"], "take");
+    assert_eq!(modes["actions"][1]["terms"]["detail"]["args"]["0"], 5);
+    let mut tagged = restore(&g);
+    assert_eq!(view(&tagged, Corp, &tagged.actions()), modes);
+    tagged.apply(Action::Answer(true)).unwrap();
+    assert_eq!(tagged.runner.tags, 7);
+
+    let mut g = restore(&g);
+    g.apply(Action::Answer(false)).unwrap();
+    let offer = view(&g, Corp, &g.actions());
+    assert!(offer.get("focus").is_none());
+    assert_eq!(offer["actions"][2]["label"], "Remove 2 · take 7₡");
+    assert_eq!(offer["actions"][2]["amountOffer"]["preferred"], true);
+    assert!(offer["actions"][3].get("amountOffer").is_none());
+    let mut g = restore(&g);
+    assert_eq!(view(&g, Corp, &g.actions()), offer);
+    let before = g.corp.credits;
+    g.runner.credits = 3;
+    g.apply(Action::CorpChoice(Choice::Amount(2))).unwrap();
+    assert_eq!((g.runner.tags, g.runner.credits), (4, 0));
+    assert_eq!(g.corp.credits, before + 3);
+}
+
+#[test]
 fn recovering_a_stolen_agenda_spends_printed_points_then_checks_the_remaining_tags() {
     use super::orders::Choice;
+    use crate::view::view;
     let mut g = corp();
     g.corp.credits = 8;
     g.runner.tags = 3;
@@ -577,7 +620,24 @@ fn recovering_a_stolen_agenda_spends_printed_points_then_checks_the_remaining_ta
     let uid = p.uid;
     g.runner.points = 2;
     g.runner.scored.push(p);
+    let operation = g.corp.hand[0].uid;
     play(&mut g, "ip_enforcement");
+    let mut g = restore(&g);
+    assert_eq!(g.corp.hand[0].uid, operation);
+    assert!(g.corp.resolving.is_empty());
+    let opponent = view(&g, crate::Side::Runner, &g.actions());
+    assert!(!opponent.to_string().contains("ip_enforcement"));
+    let offer = view(&g, Corp, &g.actions());
+    assert_eq!(
+        offer["actions"][2]["amountOffer"],
+        serde_json::json!({"value":2,"preferred":true,"pay":2})
+    );
+    assert_eq!(offer["actions"][2]["pickPurpose"], "recoverAgenda");
+    assert!(offer.get("focus").is_none());
+    let mut short = g.clone();
+    short.corp.credits = 1;
+    assert!(short.apply(Action::CorpChoice(Choice::Amount(2))).is_err());
+    assert_eq!((short.corp.credits, short.runner.tags), (1, 3));
     let credits = g.corp.credits;
     g.apply(Action::CorpChoice(Choice::Amount(2))).unwrap();
     assert_eq!(g.corp.credits, credits - 2);

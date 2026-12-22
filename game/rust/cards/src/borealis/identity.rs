@@ -41,7 +41,7 @@ pub(crate) const CARDS: crate::Definitions = &[
 fn thule(_: &Context) -> Decision {
     Decision::Choose(Choice {
         side: Side::Runner,
-        prompt: Prompt::Text("Spend 1 click and 2 credits to avoid 1 core damage?"),
+        prompt: Prompt::Message(Key("Spend 1 click and 2 credits to avoid 1 core damage?")),
         yes: Branch::new(Label::Answer, |_| Ok(())).paying(Price {
             clicks: 1,
             credits: 2,

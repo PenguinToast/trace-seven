@@ -187,6 +187,21 @@ impl Game {
         sites.chain((fits(p, "new") && self.can_create_remote()).then_some(("new", 0)))
     }
 
+    /// A single free destination can still require a replacement choice.
+    pub(crate) fn uncontested_destination(&self, uid: Uid, server: &str) -> bool {
+        if server == "new" {
+            return true;
+        }
+        let (Some(site), Some(card)) = (self.server(server), self.piece(uid)) else {
+            return false;
+        };
+        if card.id.card().kind == Kind::Ice {
+            site.ice.is_empty()
+        } else {
+            site.root.is_empty()
+        }
+    }
+
     pub(crate) fn install_options(&self, p: &Piece, out: &mut Vec<Action>) {
         out.extend(
             self.install_destinations(p)

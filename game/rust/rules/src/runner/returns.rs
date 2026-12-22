@@ -6,30 +6,10 @@ use serde::{Deserialize, Serialize};
 
 /// The continuation belongs to the instruction offering the discount.
 /// It must survive the choice and run after any installation triggers.
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub enum AfterInstall {
     Done,
     Charge,
-    #[default]
-    Legacy,
-}
-
-impl AfterInstall {
-    fn charge(self, g: &Game, source: Uid, amount: i16) -> bool {
-        match self {
-            Self::Done => false,
-            Self::Charge => true,
-            // Older checkpoints only saved the discount and source.
-            Self::Legacy => g
-                .piece(source)
-                .and_then(|p| crate::definition(p.id))
-                .is_some_and(|d| {
-                    d.play.contains(&crate::Effect::Runner(
-                        trace7_cards::RunnerEffect::InstallThenCharge(amount),
-                    ))
-                }),
-        }
-    }
 }
 
 fn hardware_or_program(p: &Piece) -> bool {
@@ -131,8 +111,8 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
         (
             Pending::Discount {
                 source,
-                amount,
                 after_install,
+                ..
             },
             Choice::Pick(uid),
         ) => {
@@ -142,7 +122,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                 .iter()
                 .position(|p| p.uid == *uid && can_install(g, p))
                 .ok_or(INVALID)?;
-            if after_install.charge(g, source, amount) {
+            if matches!(after_install, AfterInstall::Charge) {
                 g.queue
                     .push(Task::RunnerAfter(super::After::ChargeInstalled {
                         source,
