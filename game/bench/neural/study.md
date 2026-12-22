@@ -62504,3 +62504,69 @@ also ran. Attribute only the verified file sizes above to E1501.
 Receipt `121222d193c67586085e0e806f1b1ef7a5665b6865e80cf130a32b74c1e7e264`.
 All 40 retirement tests passed under Linux Python 3.13. On
 Windows 35 passed and five Linux-specific tests skipped.
+
+### E1502. Where do the nine missing Runner offers stop?
+
+Runner had 1,104 registrable nonidentity prints in E1498 and
+1,095 reached ordinary play menus. Take the entire difference.
+Do not filter by observed result. Replay only games in which
+the Runner saw at least one of these nine prints in hand at a
+voluntary main menu. This is an exploratory diagnosis selected
+from training data. It is unsuitable as a win-rate estimate.
+
+| Event | Games in list | Games observed in hand |
+| --- | ---: | ---: |
+| Apocalypse | 16 | 5 |
+| Chain Reaction | 32 | 18 |
+| Deep Dive | 32 | 14 |
+| Encore | 24 | 12 |
+| Exploit | 32 | 12 |
+| Notoriety | 48 | 18 |
+| Quest Completed | 40 | 22 |
+| Reboot Apocalypse | 8 | 5 |
+| Reboot Notoriety | 24 | 2 |
+
+Run `catalog_prerequisite.py` from operator game/ under E1490.
+Restore the original receipts and bind the exposure report to
+each tape. For each of the nine events invoke the archived
+play restriction on every subset of public central success
+flags. All nine require successful runs on HQ, R&D and Archives
+in the same turn. This checks one restriction. Other conditions,
+such as paying costs or finding a valid target, can still matter.
+
+The 108 print-game observations overlap in 95 games. Replay
+the original 91,621 steps in both TS modes. Require matching
+choices, pre-action hand counts, terminal digests and per-turn
+records. Use structured success flags after the preceding
+engine transition with the acting seat's current view.
+Measure the largest number of distinct successful centrals
+at an eligible main menu while any of the events is still in
+hand. Count each public Runner turn once. No private card,
+event-log wording or future play is an input to a policy.
+
+| Turns | Total | Menus | Zero | One | Two | Three |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Event present at any main | 623 | 2,184 | 387 | 217 | 19 | 0 |
+| Present at the first main | 572 | 2,083 | 357 | 196 | 19 | 0 |
+| First main, at least four clicks, no successes yet | 552 | 2,035 | 348 | 185 | 19 | 0 |
+
+On the last row 204 turns reached at least one success with a
+subsequent decision still available, just 19 reached two and
+none reached three. No play offer means the policy had no
+direct experience choosing these events from hand at such a
+menu. A turn ending with the third run would also fail to
+supply this decision. The counts do not imply 552 profitable
+lines or even 552 feasible ones. Costs, defenses and game state
+matter. Many observations share one deal or repeat the same
+held card. No selection or reward should depend on reaching
+this particular state.
+
+This points to a general test of exploration across a turn.
+Measure whether longer ordinary self-play reaches infrequent
+legal actions more often on the same registrations. Compare
+with exploration that persists across clicks, keeping the
+one-step action distribution as a control. Select only on
+unaided wins, both seats and fresh matchups. Treat this family
+of events as a diagnostic and avoid directing the actor toward
+specific servers. Replayed turn records
+`5380f2e6ed642a8c6fb9de026178366be6ec1373eb8009ede16da680fdcf0650`.
