@@ -770,6 +770,17 @@ improvement and checks for regressions against other opponents.
 - E1288 added `unroll_wait.py`. It creates no attempt before a
   verified negative Sequence result. A positive screen preserves
   the next training slot for replication.
+- E1289 tested adding a peer's overlooked move to the Runner's
+  two usual proposals. Playing that move gained 16 wins in 864
+  games. Letting the peer continue left a gain of four and a
+  loss of seven against Hard. Keep the ordinary learning recipe.
+- E1290 verified 103,200 new ordinary matchups for Summit. Its
+  two verifier modes matched 112 complete reference games. This
+  schedule needs the final Ascent evidence before training.
+- E1291 compared expanded games by legal action key across two
+  engine versions. E1292 let the restored network play all 102
+  matchups again on `62306a7b1`. One extra option moved Pass from
+  slot 1 to 2. The policy still passed. All 102 winners matched.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

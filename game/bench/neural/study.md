@@ -50712,3 +50712,273 @@ or the $30 daily project limit.
 and eight Bun game-worker tests passed. Release history and the
 project checks passed, including all 12 languages. Node still
 warns about module registration. Offline research only.
+
+### E1289. Does an overlooked move need a different follow-through?
+
+E1287's two choices exclude most of the legal menu. E1238
+sampled some alternatives uniformly. E1231 compared early and
+late policies from the same learner. Here use the other frozen
+Scratch learner's **favorite** when the usual two proposals miss
+it. Test whether the peer can use that move more effectively.
+Neither policy receives the other's predictions as features.
+There is no search, fitting to a scripted opponent or new reward.
+
+Use the same Reach A0 and B1 endpoints as E1287. On grid A the
+first is the ordinary Runner and the second is its peer. Reverse
+the roles on B. These learners share history and cannot be counted
+as separate random initializations. Give each grid a fresh shuffle
+of 144 development registrations. Play Medium, Guarded and Hard
+as Corp. No Past or confirmation games. Use temperature .6 and
+keep the six copies of each deal on identical Runner draws by
+decision number. The same uniform can select a different move
+under a different distribution.
+
+Starting on Runner turn three, inspect just the first voluntary
+main choice with at least two clicks left on each turn. At that
+menu let a be the ordinary draw and b the highest-probability
+other action. Use stable menu order for ties. If the peer's top
+choice c lies outside the pair, intervene once. Until then keep
+playing a. Do not omit games without a disagreement. In particular
+c can be second in the original ranking if a ranks third or lower.
+
+Play a, b and c each with two continuations. Suffix 0 keeps the
+ordinary network. Suffix 1 follows the peer for the remaining
+decisions of this round and throughout the following round, then
+returns to the ordinary network. Include responses on Corp turns.
+Both GRUs advance on each branch's actual visible history from
+the start. Never transplant an action index into a new menu.
+
+Require equal observations and both networks' scores on shared
+prefixes. Check identical offers until the first trigger, actual
+opening actions, the first differing follow-up and its window.
+Without a differing choice require identical full Runner traces
+and outcomes. Reconstruct the sample and all three nominations
+from the stored log probabilities and draw at every inspected
+opening. Use E1284 sharing separately for each network. These
+checks compare the real copies on the same TypeScript worker.
+They do not constitute an independent simulator replay.
+
+The primary contrast is (c1 − a1) − (c0 − a0). Check the absolute
+change c1 − a0 as well. A positive interaction alone can occur if
+the peer simply plays a poorly. Compare against b separately.
+Use all 864 groups, count caps as no Runner win and keep grids
+and opponents together in 10,000 bootstrap draws of registration
+pairs. Also resample the two sides' deck families separately.
+These intervals condition on two policies. Treat all secondary
+contrasts as exploratory.
+
+#### Observed follow-through
+
+There were 6,381 inspected menus across 858 groups with at least
+one eligible turn. The peer nominated an omitted action in 472
+groups, 230 on A and 242 on B. Of these, 145 were against Medium,
+157 Guarded and 170 Hard. The median trigger was turn seven.
+The proposal had a different action kind from both alternatives
+in 325 cases. In 110 cases it ranked second for the ordinary
+network. Its median rank was third.
+
+| Policy on that menu | Median probability of c | Below 1% |
+|---|---:|---:|
+| Ordinary at .6 | 10.46% | 49 |
+| Ordinary at unit temperature | 15.13% | 9 |
+| Peer at .6 | 53.41% | 0 |
+
+Compute the unit-temperature probabilities by multiplying the
+stored log probabilities by .6 and normalizing over all legal
+options. This holds the exact menu and preceding play fixed.
+Only nine proposals were especially unlikely at training
+temperature. This does not establish how often training visits
+these positions or discovers the entire action sequence.
+
+After c the follow-up policy made at least one different choice
+in 399 of 472 groups. In 110 of those groups the first difference
+came in the following round. After c with peer continuation, 440
+games included further voluntary main choices in both rounds.
+The observed differences include reaction decisions.
+
+| Runner wins | a0 | b0 | c0 | a1 | b1 | c1 |
+|---|---:|---:|---:|---:|---:|---:|
+| Medium /288 | 173 | 168 | 176 | 174 | 177 | 185 |
+| Guarded /288 | 196 | 198 | 206 | 193 | 199 | 195 |
+| Hard /288 | 114 | 117 | 117 | 112 | 112 | 107 |
+| All /864 | 483 | 483 | 499 | 479 | 488 | 487 |
+
+Seven of 5,184 games hit 3,000 steps, all against Medium on B.
+All six copies of registration 43 and b0 of 103 reached the cap. Even assigning opposite
+outcomes to individual caps can change the primary contrast
+by at most two net wins in either direction.
+
+| Change in percentage points | Net wins A, B | Estimate | Paired 95% | Crossed families 95% |
+|---|---|---:|---:|---:|
+| Interaction with peer follow-through | +6, −14 | −.93 | [−3.70, +1.85] | [−5.90, +3.70] |
+| Interaction using b instead of a | −3, −14 | −1.97 | [−4.86, +.93] | [−7.18, +2.89] |
+| Peer move alone vs ordinary (c0 − a0) | −1, +17 | +1.85 | [−.46, +4.17] | [−2.08, +6.02] |
+| Peer move and follow-through (c1 − a0) | −4, +8 | +.46 | [−1.85, +2.78] | [−3.94, +5.09] |
+| Follow-through after peer move (c1 − c0) | −3, −9 | −1.39 | [−3.70, +.93] | [−6.71, +3.13] |
+
+The peer move alone gained 13 wins across Medium and Guarded
+and three against Hard. Adding follow-through reduced those
+totals to +11 and −7. The main interaction split +8 against
+Medium, −8 against Guarded and −8 against Hard. The apparent
+advantage of the one-off suggestion depends heavily on which
+policy is acting. Neither contrast supports replacing ordinary
+self-play or teaching the learner to copy the peer. Continue
+testing unaided learning and scaling. A menu limitation is
+distinct from a rare move under ordinary self-play.
+
+#### Reproduction
+
+Use `turn_peer.py GRID FIRST OUTPUT` on CPU from operator game/
+with Bun 1.4.4. Each of six workers plays three batches spaced
+48 apart. The pilot results are excluded. Read the complete
+outputs with `turn_peer_read.py .neural PINS...` in this order.
+The independent counts matched all win totals, opportunity
+counts, package gain and both interactions. There were
+2,817,864 network rows requested across both observers and
+1,285,356 evaluated after sharing equal inputs.
+
+- a-0 `7ac18a77ccecc1f230819555a6c55afcb7266cafebf303b4ed1ca79ec142e43d`
+- b-0 `80b6dc778e1fd18f236897d897e3c2b72405f46572c76f758ee0744a6098cdcc`
+- a-16 `53e6b5d2d46cf152e42f6d8a24a7ec3b8dad1ba406016a89f4204c22dd3f5ddc`
+- b-16 `78886ca549264f27c5019ebeb4c5104f6ca70fc75e423882010fb9203f6bcd57`
+- a-32 `f6fedda6b08743208c508a885244c2271512a21095623447bde80253aa2d191d`
+- b-32 `909cd9c058ab645b346fe1857e4e34e3c2c2428fa678a559791085ddc530e2cd`
+- Sorted summary plus LF `d9dfe3a2119af71fa02f25ed0ce6238d43d67e212e7a3ebe691faea11735594f`
+
+### E1290. Verify fresh Summit deals and the two independent audit paths
+
+Prepare a possible tenth unchanged course for the four Scratch
+learners. Reserve rounds 3712–3951, after all the deals reserved
+for Unroll even if the click-order result warrants replication.
+No checkpoint is eligible until the final Ascent evidence and
+the four optimizer histories have been verified. This is a
+schedule and verifier check only. No launch or new lease.
+
+The 103,200 ordinary matchups are unique by identity and physical
+card counts. They avoid the 767,347 earlier pairings, 808,400
+recent ones through Unroll and 11,898 additional Context pairings.
+Individual lists can recur. All four learners get the same lists
+with different chance streams. Each round contains 161 Standard
+games, 269 Open games and two lessons. Every round covers the
+frozen course's 613 prints. The expanded 2,653-print path remains
+separate. Four times 240 updates of 432 games is 414,720 games.
+
+Reconstruct each workload in Python and with the frozen E859
+expander. Each result has 99,567,239 bytes. Run
+`test_summit_registration.py --audit` from the operator game
+directory with Bun 1.4.4. The four digests and seeds 1907, 1913,
+1931 and 1933 are in `summit_registration.py`.
+
+For `test_summit_referee.py --audit`, stage the new labels in a
+disposable copy of the pinned referee package. Compare the
+ordinary reference path with the actual persistent TypeScript
+worker. Use legal random plays on deals 0, 161, 430 and 431
+for all four streams at updates 0, 1, 16, 32, 48, 64 and 239.
+Check each selected index, packed observation digest, pass count,
+step count and winner through game end. Give the worker an
+invalid first index as a separate mismatch test each time.
+
+The initial test expected only generation and count at close.
+All 28 close messages additionally attest the direct and compact
+modes. Require the same flags as at open. With the corrected test
+and unchanged verifier, all 112 games agreed over 72,141 steps
+including 50,166 forced passes. Fourteen of 28 sessions used
+the compact path. All 28 invalid indices were reported at step
+zero. This checks the two TypeScript paths. Rust trajectories
+still require independent verification during actual learning.
+
+- Registrations `af0a0d2180317c11c8db9ce476523e5892705481ae66847a44e4b8fb3632d6c9`
+- Referee tree `44705464324801f7f44ce06889822f6727412fecf2cbde711508ba05759495d5`
+- Replay receipts `c9c86996013a8e05f6f805f2a59faca5d5c4a430a030e534eb48d077c7c074ee`
+
+### E1291. Does a change to a menu invalidate the earlier games?
+
+Replaying the E1254 action **indices** on main stopped at deal 14,
+step 1,071. The first menu difference was seven steps earlier.
+After an operation in round 25, the Corp originally chose Pass at
+index 1. In `62306a7b1` that position offers Bioroid Work Crew's
+install ability. Pass moved to index 2. The earlier move would
+still be legal. Replaying the old number silently picked a different
+action before the later illegal choice.
+
+This follows the intended timing change in `11bf71adb`. See
+`engine/cards/historical/redCorp.ts`, `Match.afterOperation` and
+the current and prior timing fixtures in `rootsActions.test.ts`
+and `rootsInvestments.test.ts`. Do not change the learner to
+prefer a particular label, position or card.
+
+Use `catalog_drift.py` from operator game/ with Bun 1.4.4. Extract
+only the same Git source paths as E1243 into temporary directories.
+First reproduce all original E1254 receipts in headless and full
+Match. Then compare the ordered legal keys before every action,
+including automatic passes. Carry an earlier choice only when
+its key is still unique. Stop a pair on loss of that key, split
+acting seats or different time to terminal. Never pick the nearest
+index. Record every menu change. For any completed mapping,
+replay the remapped tape under the new rules with both encoders.
+A matching key alone cannot establish identical card behavior. No remapped action enters training.
+
+The identity comparison completed all 102 pairs over 101,672
+engine steps. Exactly one menu differed. On deal 14 at step
+1,064, index 1 became 2 for the same Pass action. Its packed
+trace changed. The other 101 games had identical digests.
+No selected action was missing. Every winner stayed the same.
+
+The first draft of the new checker counted only calls to the
+policy. Full Match reads the recorded tape directly, so it failed
+on the first game. Count and check decisions when applied in both
+modes, excluding only automatic passes. Require the original
+observation hashes on all 102 games before assessing drift.
+
+- Original rules `e0c74d51a9021833b5e775d25a683fddd27892e9`, 668 files
+- Current rules `62306a7b13f8016ee145f00bed84c204d15b2335`, 673 files
+- Current manifest `669d4ec4bb137e5909fde51f65492ded26b82f77918730a99a9dc69e1e9d7961`
+- Input tape `3762ff74368d9a2d4bfa5543fae40e4a08d6dfc525d008054ff5813805892c84`
+- Sorted comparison plus LF `7644da75b4334cfae1e440ece301cdb021a33feb7933b90cc493a4c74e549db1`
+
+### E1292. Give the expanded policy the new decisions
+
+Restore the E1243 child and both optimizer receipts. Verify the
+two catalogues, ordered card features, registered pairs and policy
+schema. Play the original E1254 deal seeds and both seats on the
+E1291 successor. Keep match temperature .6, the same visit mixture,
+per-seat random streams and recurrent histories. The policy chooses
+from the current legal menu at each step. Replaying the old actions
+would answer a different question.
+
+From operator game/ use `catalog_refresh.py NEW_OUTPUT` with CUDA
+hidden and Bun 1.4.4. The two original teaching pairs remain in
+the schedule. No fitting, teacher moves or changes to cloud weights.
+Require every headless trajectory to match full Match replay of
+its decisions through terminal, including the ordered observation
+and action digest. Compare corresponding final receipts with E1254.
+
+All 102 games reached terminal and passed independent replay.
+The policy produced 55,099 observations across 101,672 engine
+steps. The longest game took 2,630 steps. Only indices 30 and
+62 triggered the visit mixture. All step counts, forced passes
+and winners agreed with E1254. The only changed action index
+was observation 576 on deal 14, using zero-based counts. The
+policy chose Pass at its new index of 2. The new menu and selected
+index changed the digest of exactly that game.
+
+- New tape `c10847cf026c0af90a5f36183771cca2455c0de31b078f2123408885bc2a95bb`
+- Verified replay `db374164d24fb31498bfcb81d9c822ef9ae1606e0a29b3b753f32ff016edd8f7`
+- Report `0b38c303bfcef3bc946619a87e12a1909ad196e6e18723bb06a61c371f8c47fd`
+
+On the same 673-file snapshot, `offline/catalog_coverage.ts`
+generated legal pairs covering 2,637 registered prints and all
+187 identities. `offline/catalog_faces.ts` verified the 16 remaining
+prints stay hidden when private and encode correctly when revealed.
+Its public observation hash matched E1228. This is input coverage.
+Exercising every rule on those cards remains a separate question.
+
+The active Rust course remains on its pinned 613 prints and
+reference. Keep the expanded trajectory audit separate. The
+E1292 games measure compatibility, with no comparison to Hard
+and no evidence for or against a change in playing strength.
+
+**Checks.** 148 planning tests, 427 training and control tests,
+24 expanded and verifier tests and 19 Bun tests passed. The release
+history and project checks passed for all 12 locales. Node still
+warns about module registration. No changes to player matches.
