@@ -81,6 +81,10 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Verification lookup tracing · December 22, 2026
+
+- Reproduced the timing failure in `tests/server/gameTelemetry.test.ts` by blocking a storage-size query on the same table while delaying the verification request at the rate limiter. The test now waits for the proof lookup itself. Both PostgreSQL tests passed normally and in two runs with the competing query. The proof span must still exceed 250 ms.
+
 ### Paying for triggered abilities · December 21, 2026
 
 - Reproduced the Algernon payment failure with Adam on two credits and Drug Dealer first. The [turn-start scenarios](tests/matches/triggerCosts.test.ts) check the three-credit control, reversed and scheduled orders, a payout, restricted funds and a saved question. A separate Bun check exercised 120 combinations of order, starting credits, timing mode and answer with Rezeki in the same window.
