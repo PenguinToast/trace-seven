@@ -1453,7 +1453,7 @@ pub(crate) fn trash_removals_done(g: &mut Game) -> Result {
 fn after_removals(g: &mut Game, event: &'static str) -> Result {
     if !g.reactions.0.last().is_some_and(|frame| {
         matches!(frame.state, FrameState::WaitingForRemovals) && frame.window.event == event
-    }) || g.rig.memory() > g.rig.max_memory()
+    }) || g.rig.memory() > g.max_memory()
     {
         return Err("Missing or incomplete memory selection");
     }

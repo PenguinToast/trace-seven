@@ -288,15 +288,7 @@ impl Game {
             #[cfg(feature = "listener-audit")]
             run_events: None,
             selected: Vec::new(),
-            #[cfg(not(feature = "catalog-probe"))]
             rig: Default::default(),
-            #[cfg(feature = "catalog-probe")]
-            rig: {
-                let mut rig = crate::rig::Rig::default();
-                rig.identity_mu =
-                    crate::catalog_probe::capacity::modifiers(runner.identity).map_or(0, |m| m.mu);
-                rig
-            },
             servers: Default::default(),
             run: None,
             success: false,
@@ -711,6 +703,19 @@ impl Game {
                 .map(|m| m.link)
                 .sum::<i16>();
         base + bonus
+    }
+
+    /// Identity text can be suspended even when no rig card moves.
+    /// Check the limit at the normal rules windows, never on a read.
+    pub fn max_memory(&self) -> u8 {
+        let base = 4 + self.rig.installed_mu();
+        #[cfg(feature = "catalog-probe")]
+        if let Some(m) = crate::catalog_probe::capacity::modifiers(self.identities[1])
+            && !crate::identity::text(self, Side::Runner).is_empty()
+        {
+            return base + m.mu;
+        }
+        base
     }
 
     pub fn hand_limit(&self, side: Side) -> usize {

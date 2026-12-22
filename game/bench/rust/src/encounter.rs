@@ -1354,7 +1354,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
 pub(crate) fn finish_printed(g: &mut Game) -> Result<(), &'static str> {
     // A successful trace can remove a memory provider just like a direct
     // printed instruction. Resolve memory before the next arrow fires.
-    if g.rig.memory() > g.rig.max_memory() {
+    if g.rig.memory() > g.max_memory() {
         return crate::rig::encounter_memory(g);
     }
     // Trashing includes restoring legal memory. The pending instruction
@@ -5406,7 +5406,7 @@ mod tests {
                 for name in ["cleaver", "cleaver", "buzzsaw", "buzzsaw"] {
                     crate::rig::place(&mut g, id(name).unwrap(), 0, None).unwrap();
                 }
-                assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 5));
+                assert_eq!((g.rig.memory(), g.max_memory()), (5, 5));
             }
             let mut g = begin(g);
             current_mut(&mut g).broken = 1;
@@ -5417,7 +5417,7 @@ mod tests {
                 assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Runner));
                 assert_eq!(g.credits[0], before);
                 select(&mut g, |a| a.rig == Some(4));
-                assert_eq!(g.rig.memory(), g.rig.max_memory());
+                assert_eq!(g.rig.memory(), g.max_memory());
             }
             assert_eq!(g.credits[0], before + 3);
             assert!(g.run.is_none());
@@ -5472,7 +5472,7 @@ mod tests {
                 piece.id = id(program).unwrap();
                 g.rig.pieces.push(piece);
             }
-            assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 5));
+            assert_eq!((g.rig.memory(), g.max_memory()), (5, 5));
             let mut g = begin(g);
             crate::breakers::boost(&mut g, 1, 2);
             if name == "winchester" {
@@ -5499,7 +5499,7 @@ mod tests {
                 a.kind == "select" && a.purpose == Some("trash") && a.rig == Some(i)
             }));
             g.apply(options[4]).unwrap();
-            assert_eq!((g.rig.memory(), g.rig.max_memory()), (4, 4));
+            assert_eq!((g.rig.memory(), g.max_memory()), (4, 4));
             if name == "winchester" {
                 assert_eq!((g.side, g.phase), (Side::Corp, Phase::EncounterChoice));
                 select(&mut g, |a| a.contribution == Some(0));
@@ -5539,7 +5539,7 @@ mod tests {
         for program in ["cleaver", "cleaver", "buzzsaw", "buzzsaw"] {
             crate::rig::place(&mut g, id(program).unwrap(), 0, None).unwrap();
         }
-        assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 5));
+        assert_eq!((g.rig.memory(), g.max_memory()), (5, 5));
         let mut g = begin(g);
         assert_eq!(current(&g).printed_limit, Some(2));
         fire(&mut g);
@@ -7660,7 +7660,7 @@ mod tests {
             ] {
                 crate::rig::place(&mut g, id(name).unwrap(), 0, None).unwrap();
             }
-            assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 5));
+            assert_eq!((g.rig.memory(), g.max_memory()), (5, 5));
             let mut g = begin(g);
             if approach {
                 for _ in 0..3 {
@@ -7694,7 +7694,7 @@ mod tests {
                 assert_eq!((action.purpose, action.rig), (Some("trash"), Some(slot)));
                 let mut b = g.clone();
                 b.apply(action).unwrap();
-                assert_eq!((b.rig.memory(), b.rig.max_memory()), (4, 4));
+                assert_eq!((b.rig.memory(), b.max_memory()), (4, 4));
                 assert_eq!(
                     b.discard[1],
                     [id("dzmz_optimizer").unwrap(), action.id.unwrap()]

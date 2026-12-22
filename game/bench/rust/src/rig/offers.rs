@@ -336,7 +336,7 @@ impl Offer {
             if eligible && super::can_pay_install(g, id, pool + discount) {
                 let fee = (super::price(g, id) - discount).max(0);
                 let review = card(id).id == "principia"
-                    && g.rig.memory() + card(id).memory.unwrap_or(0) > g.rig.max_memory();
+                    && g.rig.memory() + card(id).memory.unwrap_or(0) > g.max_memory();
                 out.push(Action {
                     kind: "select",
                     id: Some(id),

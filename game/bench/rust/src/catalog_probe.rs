@@ -362,10 +362,16 @@ pub(crate) fn is_ice(id: CardId) -> bool {
 }
 
 pub(crate) fn empty_identity(id: CardId) -> bool {
-    // Direct Access must fail closed for passive identities. The MU
-    // bonus is constant in this probe and cannot be suspended during a run.
     extra(id).is_some_and(|e| {
         e.card.card.kind == Kind::Identity && matches!(e.rules, Rules::Vanilla { .. })
+    })
+}
+
+// The capacity registry admits only hand-size modifiers on Corp
+// identities and memory on Runner identities. Both read live text.
+pub(crate) fn capacity_identity(id: CardId) -> bool {
+    extra(id).is_some_and(|e| {
+        e.card.card.kind == Kind::Identity && matches!(e.rules, Rules::Capacity { .. })
     })
 }
 

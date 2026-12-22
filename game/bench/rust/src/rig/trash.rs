@@ -99,7 +99,7 @@ pub(crate) fn resolve_removals(g: &mut Game, mut w: Window) -> Result<(), &'stat
     if let Some(source) = take_draw(g)? {
         w.push(source, "trash", aniccam);
     }
-    if g.rig.memory() > g.rig.max_memory() {
+    if g.rig.memory() > g.max_memory() {
         w.wait_for_removals(g)?;
         super::effect_memory(g, reactions::trash_removals_done)
     } else {

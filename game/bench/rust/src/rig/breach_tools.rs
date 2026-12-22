@@ -260,7 +260,7 @@ impl Prompt {
                     kind: card(g.rig.pieces[i].id).kind,
                 };
                 trash_source(g, i);
-                if g.rig.memory() > g.rig.max_memory() {
+                if g.rig.memory() > g.max_memory() {
                     return nested::tree_memory(g, search);
                 }
                 search.resume(g)
@@ -942,7 +942,7 @@ mod tests {
         g.deal.runner.deck = vec![diamond, tree];
         run(&mut g, "archives");
         pick(&mut g, |a| a.rig == Some(0) && a.purpose == Some("trash"));
-        assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 4));
+        assert_eq!((g.rig.memory(), g.max_memory()), (5, 4));
         assert_eq!(choice_phase(&g), "success");
         for slot in [0, 2] {
             let mut b = g.clone();
@@ -964,7 +964,7 @@ mod tests {
             assert_eq!(menu.len(), 2);
             assert_eq!(menu[0].id, Some(diamond));
             b.apply(menu[0]).unwrap();
-            assert_eq!(b.rig.max_memory(), 5);
+            assert_eq!(b.max_memory(), 5);
             assert!(b.success && b.run.is_none() && b.rig.installs.is_empty());
         }
     }

@@ -128,7 +128,7 @@ pub(super) fn resolve(g: &mut Game, slot: usize, a: Action) -> Result<(), &'stat
             trash_source(g, a.rig.unwrap());
             // Resolve the game-mandated program trash before the next
             // turn-end trigger. Removing a host may already have freed MU.
-            if g.rig.memory() > g.rig.max_memory() {
+            if g.rig.memory() > g.max_memory() {
                 return super::nested::upkeep_memory(g);
             }
         }
@@ -423,14 +423,14 @@ mod tests {
         g.rig.bling.extend([event, other]);
         g.rig.pieces[0].credit = 3;
         g.rig.pieces[1].credit = 3;
-        assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 5));
+        assert_eq!((g.rig.memory(), g.max_memory()), (5, 5));
         crate::rig::test_turn_end(&mut g).unwrap();
         pick(&mut g, |a| a.trigger == Some("turnEnd") && a.rig == Some(0));
         pick(&mut g, |a| a.purpose == Some("trash") && a.rig == Some(2));
         assert_eq!(g.discard[RUNNER], [id("bling").unwrap(), event, other]);
         assert!(g.rig.bling.is_empty());
         assert_eq!(g.rig.first_event_trash, Some(g.serial));
-        assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 4));
+        assert_eq!((g.rig.memory(), g.max_memory()), (5, 4));
         pick(&mut g, |a| a.id == id("cezve").ok());
         assert_eq!(crate::rig::focus_id(&g), id("trickster_taka").ok());
         pick(&mut g, |a| a.answer == Some(false));
@@ -444,13 +444,13 @@ mod tests {
         for name in ["cezve", "shibboleth", "shibboleth", "revolver", "revolver"] {
             crate::rig::place(&mut g, id(name).unwrap(), 0, None).unwrap();
         }
-        assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 5));
+        assert_eq!((g.rig.memory(), g.max_memory()), (5, 5));
         g.rig.pieces[0].credit = 3;
         g.rig.pieces[2].credit = 3;
         crate::rig::test_turn_end(&mut g).unwrap();
         pick(&mut g, |a| a.trigger == Some("turnEnd") && a.rig == Some(0));
         pick(&mut g, |a| a.rig == Some(1));
-        assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 4));
+        assert_eq!((g.rig.memory(), g.max_memory()), (5, 4));
         let mut options = Vec::new();
         g.actions(&mut options);
         assert_eq!(options.len(), 5);

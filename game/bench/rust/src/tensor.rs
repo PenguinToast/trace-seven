@@ -434,7 +434,7 @@ impl Encoder {
         state[12] = i16::from(g.bad_pub);
         state[20] = g.tags as i16;
         state[21] = g.rig.memory() as i16;
-        state[22] = g.rig.max_memory() as i16;
+        state[22] = g.max_memory() as i16;
         self.installed.start = board.len();
         self.rig_rows.clear();
         self.rig_rows.resize(g.rig.pieces.len(), 0);

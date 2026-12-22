@@ -21,7 +21,7 @@ pub(super) fn affordable(
     let reserved = host
         .and_then(|i| card(g.rig.pieces[i].id).memory)
         .unwrap_or(0);
-    let Some(free) = g.rig.max_memory().checked_sub(incoming + reserved) else {
+    let Some(free) = g.max_memory().checked_sub(incoming + reserved) else {
         return false;
     };
     if next.is_none() && picked.is_empty() && g.rig.memory() <= free {

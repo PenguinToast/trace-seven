@@ -364,7 +364,7 @@ impl Checks<'_> {
             check("other", other);
             if !side.is_corp() {
                 check("memory", json!(g.rig.memory()));
-                check("maxMemory", json!(g.rig.max_memory()));
+                check("maxMemory", json!(g.max_memory()));
             }
             if view {
                 check("deck", json!(piles.deck.len()));

@@ -125,13 +125,14 @@ struct PendingProgram {
 }
 
 impl PendingProgram {
-    fn fits(&self, rig: &Rig) -> bool {
+    fn fits(&self, g: &Game) -> bool {
+        let rig = &g.rig;
         let freed: u8 = self
             .trash
             .iter()
             .filter_map(|&i| card(rig.pieces[i].id).memory)
             .sum();
-        rig.memory() - freed + card(self.id).memory.unwrap_or(0) <= rig.max_memory()
+        rig.memory() - freed + card(self.id).memory.unwrap_or(0) <= g.max_memory()
     }
 
     fn eligible(&self, g: &Game, i: usize) -> bool {
@@ -165,8 +166,6 @@ pub(crate) enum Charge {
 
 #[derive(Default, Clone, Debug)]
 pub struct Rig {
-    #[cfg(feature = "catalog-probe")]
-    pub(crate) identity_mu: u8,
     next_instance: u32,
     pub pieces: Vec<Installed>,
     muted: Vec<(usize, u32)>,
@@ -391,12 +390,8 @@ impl Rig {
         )
     }
 
-    pub fn max_memory(&self) -> u8 {
-        let base = 4;
-        #[cfg(feature = "catalog-probe")]
-        let base = base + self.identity_mu;
-        base + self
-            .pieces
+    pub(crate) fn installed_mu(&self) -> u8 {
+        self.pieces
             .iter()
             .map(|p| equipment::memory(p.id))
             .sum::<u8>()
@@ -1207,7 +1202,7 @@ pub fn replacements(g: &Game, out: &mut Vec<Action>) {
             out.push(select(i, p));
         }
     }
-    if pending.fits(&g.rig) {
+    if pending.fits(g) {
         out.push(decline());
     }
 }
@@ -1255,7 +1250,7 @@ pub fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if g.rig.pending.as_ref().unwrap().has_target(g) {
             return Ok(());
         }
-    } else if a != decline() || !pending.fits(&g.rig) {
+    } else if a != decline() || !pending.fits(g) {
         return Err("Invalid program replacement");
     }
 
@@ -1466,7 +1461,7 @@ pub(crate) fn trash_rotary(g: &mut Game, a: Action) -> Result<(), &'static str> 
     g.credits[0] -= 2;
     g.clicks[0] -= 1;
     crate::servers::roots::corp_trash(g, slot)?;
-    if g.rig.memory() > g.rig.max_memory() {
+    if g.rig.memory() > g.max_memory() {
         nested::corp_memory(g)?;
     }
     Ok(())
@@ -3706,7 +3701,7 @@ mod tests {
                 let release = action(&g, "select");
                 assert_eq!(release.purpose, Some("trash"));
                 g.apply(release).unwrap();
-                assert!(g.rig.memory() <= g.rig.max_memory());
+                assert!(g.rig.memory() <= g.max_memory());
             }
             assert_eq!(focus_id(&g), id("the_class_act").ok());
             assert!(g.deal.runner.hand.is_empty());
@@ -6102,11 +6097,11 @@ mod tests {
     fn only_first_keiko_install_is_rewarded_and_console_limits_apply() {
         let mut g = game(&["keiko", "keiko", "pennyshaver"]);
         play(&mut g, "play");
-        assert_eq!((g.credits[1], g.rig.max_memory()), (18, 6));
+        assert_eq!((g.credits[1], g.max_memory()), (18, 6));
         play(&mut g, "play");
-        assert_eq!((g.credits[1], g.rig.max_memory()), (15, 6));
+        assert_eq!((g.credits[1], g.max_memory()), (15, 6));
         play(&mut g, "play");
-        assert_eq!(g.rig.max_memory(), 5);
+        assert_eq!(g.max_memory(), 5);
         assert_eq!(g.discard[1], vec![id("keiko").unwrap(); 2]);
     }
 
@@ -6351,14 +6346,14 @@ mod tests {
     fn t400_stacks_both_limits_for_each_installed_copy() {
         let mut g = game(&["t400_memory_diamond", "t400_memory_diamond"]);
         for count in 0..=2 {
-            assert_eq!(g.rig.max_memory(), 4 + count);
+            assert_eq!(g.max_memory(), 4 + count);
             assert_eq!(g.rig.hand_limit(g.serial), 5 + usize::from(count));
             if count < 2 {
                 play(&mut g, "play");
             }
         }
         g.rig.pieces.remove(0);
-        assert_eq!((g.rig.max_memory(), g.rig.hand_limit(g.serial)), (5, 6));
+        assert_eq!((g.max_memory(), g.rig.hand_limit(g.serial)), (5, 6));
     }
 
     #[test]
@@ -7795,7 +7790,7 @@ mod tests {
             g.apply(action(&g, "play")).unwrap();
             play(&mut g, "choice");
         }
-        assert_eq!(g.rig.memory(), g.rig.max_memory());
+        assert_eq!(g.rig.memory(), g.max_memory());
         g.apply(action(&g, "run")).unwrap();
         for _ in 0..7 {
             g.apply(action(&g, "continue")).unwrap();
@@ -7936,7 +7931,7 @@ mod tests {
         let mut g = game(&["dzmz_optimizer", "dzmz_optimizer", "carmen", "cleaver"]);
         play(&mut g, "play");
         play(&mut g, "play");
-        assert_eq!(g.rig.max_memory(), 6);
+        assert_eq!(g.max_memory(), 6);
         assert_eq!(action(&g, "play").credit_cost, Some(3));
         play(&mut g, "play");
         assert_eq!(g.rig.memory(), 1);

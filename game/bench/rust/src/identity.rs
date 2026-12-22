@@ -84,6 +84,10 @@ pub(crate) fn can_blank(id: CardId) -> bool {
     if triggers(id).empty_identity {
         return true;
     }
+    #[cfg(feature = "catalog-probe")]
+    if crate::catalog_probe::capacity_identity(id) {
+        return true;
+    }
     match print.side {
         Side::Corp => matches!(
             print.id.as_str(),
@@ -283,7 +287,7 @@ pub(crate) fn dewi_success(g: &mut Game) {
     // The identity participates in the order menu even if there is no
     // target. Check memory only when its trigger reaches resolution.
     let memory = g.rig.memory();
-    let limit = g.rig.max_memory();
+    let limit = g.max_memory();
     let eligible = if g.identity.dewi_back {
         memory < limit
     } else {

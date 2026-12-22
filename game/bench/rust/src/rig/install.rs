@@ -602,12 +602,12 @@ mod tests {
         ] {
             place(&mut g, id(name).unwrap(), 0, None).unwrap();
         }
-        assert_eq!((g.rig.memory(), g.rig.max_memory()), (6, 6));
+        assert_eq!((g.rig.memory(), g.max_memory()), (6, 6));
         pick(&mut g, |a| a.kind == "end-turn");
         pick(&mut g, |a| a.hand == Some(0));
         pick(&mut g, |a| a.id == id("madani").ok());
         assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Runner));
-        assert_eq!((g.rig.memory(), g.rig.max_memory()), (6, 4));
+        assert_eq!((g.rig.memory(), g.max_memory()), (6, 4));
         assert_eq!(g.discard[RUNNER], [id("supercorridor").unwrap()]);
         assert_eq!(g.rig.pieces[4].power, None);
         assert_eq!(menu(&g).len(), 4);

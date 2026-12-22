@@ -148,10 +148,67 @@ function fixture({ decks: [corp, runner], target, rig }: Trial): Check {
   }
 }
 
-if (mode === '--catalog') console.log(JSON.stringify({ capacity }))
+// Both answers see the same run. Blanking suppresses both identities
+// for the entire run and the shuffle prompt. No card leaves the rig.
+async function suspension() {
+  const [corp, runner] = pair('', cyber)
+  runner.cards = Object.fromEntries(Object.entries(runner.cards)
+    .map(([id, count]) => [id === 'box_e' ? 'direct_access' : id, count]))
+  assert.deepEqual(catalog.validate(runner), [])
+  assert.ok(lists.canPair(corp, runner))
+  const seed = 'capacity-da-362/0'
+  const script = ['self_modifying_code', 'self_modifying_code', 'corroder', 'direct_access']
+  return replay(engine, [[corp, runner], [corp, runner]], {
+    seeds: [seed, seed],
+    start(i): Check {
+      let played = 0, installed = 0, entered = false, answered = false, suspended = 0
+      const shuffle = i === 1
+      return {
+        choose(v) {
+          const m = v.actions
+          const next = m.find(a => a.kind === 'play' && a.id === script[played])
+          const replace = m.find(a => a.pickPurpose === 'replace' && a.mode === 'decline')
+          const start = m.find(a => a.mode === 'archives')
+          const choice = entered && !answered && m.find(a => a.answer === shuffle)
+          return m.indexOf(next || replace || start || choice ||
+            m.find(a => a.kind === (answered && v.side === 'corp' ? 'draw' : 'credit')) ||
+            m.find(a => a.kind === 'continue') || m[0])
+        },
+        observe(g, v, selected) {
+          const a = v.actions[selected]
+          if (a.kind === 'play') {
+            assert.equal(a.id, script[played++])
+            if (played === 1) installed++
+            if (played === 4) assert.equal(installed, 3)
+          }
+          if (a.mode === 'archives') {
+            assert.ok(played === 4 && !entered)
+            entered = true
+          }
+          if (entered && !answered && a.answer !== undefined) {
+            assert.equal(a.answer, shuffle)
+            answered = true
+          }
+          const blank = played === 4 && !answered
+          if (blank) suspended++
+          if (a.pickPurpose === 'replace' && a.mode === 'decline') installed++
+          assert.equal(g.memory(), [0, 2, 4, 5][installed])
+          assert.deepEqual([g.maxMemory(), g.handSize('corp'), g.handSize('runner')],
+            blank ? [4, 5, 5] : [5, 4, 4])
+        },
+        finish(g) {
+          assert.ok(entered && answered && suspended > 1 && g.winner === 'runner')
+        },
+      }
+    },
+  })
+}
+
+if (mode === '--suspension') console.log(JSON.stringify(await suspension()))
+else if (mode === '--catalog') console.log(JSON.stringify({ capacity }))
 else if (mode === '--decks') console.log(JSON.stringify(workload(pairs)))
 else if (mode === '--audit') console.log(JSON.stringify(await replay(engine, pairs, { auditPath: rest[0] })))
 else if (mode === '--tapes') console.log(JSON.stringify(await replay(engine, pairs, {
   seeds: trials.map(opening), start: i => fixture(trials[i]),
 })))
-else throw Error('Expected --catalog, --decks, --tapes or --audit PATH.json')
+else throw Error('Expected --catalog, --decks, --tapes, --suspension or --audit PATH.json')

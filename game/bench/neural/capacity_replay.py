@@ -19,6 +19,7 @@ from catalog_revision import EXPECTED, HERE, NEW, stage
 
 CAPACITY = '7d8f1690a1316d9c26d9e83e93a82ee1bcbba05f943bd71fa1add6db4d871542'
 DECKS = '62ad82c7112c331f22324162af422d02ee9e80e24c01cbdaa40d264f063ef191'
+SUSPENSION = '72b86285ddf9365d34a40c0b8c71157f60d7adf3128226a670275780922bf38a'
 FIXTURE = 'e31efc5dfa99d044c655a36678b41d242858bd6bac9c4d6791979f37cfbd0253'
 
 
@@ -47,6 +48,10 @@ def run(exe):
         def oracle(*args):
             return subprocess.check_output([*base, HERE/'offline/capacity.ts', game, *args], timeout=180).strip()
 
+        suspended = oracle('--suspension')
+        require(sha256(suspended).hexdigest() == SUSPENSION, 'Different identity suspension traces')
+        branches = prior.scripted(exe, path, json.loads(suspended), files, 2)
+
         fixture, decks = oracle('--tapes'), oracle('--decks')
         require(sha256(fixture).hexdigest() == FIXTURE and sha256(decks).hexdigest() == DECKS,
                 'Different capacity fixtures')
@@ -65,7 +70,7 @@ def run(exe):
                                  input=b'', capture_output=True, timeout=10)
         require(refusal.returncode and not refusal.stdout and b'Unverified capacity registry' in refusal.stderr,
                 'Changed memory allowance accepted')
-        return dict(revision=NEW, scripted=prior.result(data['checked']), ordinary=playing)
+        return dict(revision=NEW, suspension=branches, scripted=prior.result(data['checked']), ordinary=playing)
 
 
 if __name__ == '__main__':

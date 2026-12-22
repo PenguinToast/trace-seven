@@ -61748,3 +61748,40 @@ opponents including Hard, edition splits and win reversals
 as diagnostics. Only 16 distinct expanded registrations are
 paired. Even a benefit from the correct bag could reflect card
 recognition or associations with familiar designs.
+
+### E1485. Resolve memory from current identity text during a run
+
+The optional catalogue rejected Direct Access with E1422
+passive identities. Memory had been cached at deal creation.
+Read installed modifiers and the live Runner identity at the
+game level instead. Use that total for replacement, trash,
+nested installations, other legality checks, verification and
+the observation. Keep passive identities distinct from those
+with no text. The extra permission to suspend applies only
+to the verified identity capacity registry.
+
+Build `cargo build --release --locked --offline --features catalog-probe --target-dir target/probe-e1485`
+from bench/rust. Run `capacity_replay.py EXE` under the E1422 CPU
+environment. The new Unlimited registration replaces Box-E
+with Direct Access. Keep both hands on seed capacity-da-362/0,
+install two Self-modifying Codes and Corroder, then play the
+event on Archives. At the replacement prompts the new program
+has yet to consume memory. After installation the Runner uses
+five units. The limit changes from five to four, then back to
+five. Cybernetics Division's two hand limits change from four
+to five and back. Preserve the temporary excess through the
+shuffle choice without asking the Runner to trash a program.
+Exercise both answers from the identical opening.
+
+Both TS modes and the native replay agreed through 812 steps
+including 284 forced passes, through the end of each game.
+The paired result digest is
+`c99f5e956ca8fe26f85e7c11c489f3e017914fcc99907620df2166c71157b770`.
+The 12 original scripted games retained their pinned inputs and
+matched on one and four native slots (5,185 steps). Twelve
+ordinary neural games matched as well (12,833 steps). A changed
+MU registry was refused. Both native suites passed, 1,287
+default and 1,289 with the probe. No new prints were admitted.
+The probe still covers 697 of 2,653 and the locked GPU workers
+use their original 613-print binaries. No production game or
+human-facing changes.

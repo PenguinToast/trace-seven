@@ -112,7 +112,7 @@ pub fn hand_options(g: &Game, out: &mut Vec<Action>) {
             });
         }
         if p.kind == Kind::Identity
-            || p.memory.is_some_and(|mu| mu > g.rig.max_memory())
+            || p.memory.is_some_and(|mu| mu > g.max_memory())
             || !(available(g, name)
                 || (rig_hosted.is_some() && name == "moshing" && grip.len() == 3))
         {

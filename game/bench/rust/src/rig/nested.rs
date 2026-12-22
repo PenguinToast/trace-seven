@@ -429,7 +429,7 @@ fn install(g: &Game, id: CardId, discount: i16) -> Option<Action> {
         return None;
     }
     let review = card(id).id == "principia"
-        && g.rig.memory() + card(id).memory.unwrap_or(0) > g.rig.max_memory();
+        && g.rig.memory() + card(id).memory.unwrap_or(0) > g.max_memory();
     Some(Action {
         kind: "select",
         id: Some(id),
@@ -469,7 +469,7 @@ pub(crate) fn effect_memory(
     g: &mut Game,
     resume: fn(&mut Game) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
-    if g.rig.memory() > g.rig.max_memory() {
+    if g.rig.memory() > g.max_memory() {
         return free_memory(g, AfterMemory::Effect(resume));
     }
     resume(g)
@@ -515,7 +515,7 @@ fn free_memory(g: &mut Game, after: AfterMemory) -> Result<(), &'static str> {
 
 fn memory_choices(g: &Game, out: &mut Vec<Action>) {
     let selected = &g.rig.nested.selected;
-    let mut need = g.rig.memory() - g.rig.max_memory();
+    let mut need = g.rig.memory() - g.max_memory();
     let mut smallest = u8::MAX;
     let mut remaining = Vec::new();
     for (i, p) in g.rig.pieces.iter().enumerate() {
@@ -811,7 +811,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 .iter()
                 .filter_map(|&i| card(g.rig.pieces[i].id).memory)
                 .sum();
-            if freed < g.rig.memory() - g.rig.max_memory() {
+            if freed < g.rig.memory() - g.max_memory() {
                 g.rig.nested.selected = selected;
                 offer(g, choice);
                 return Ok(());
@@ -842,7 +842,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             if let Some(i) = a.rig {
                 let printed = card(g.rig.pieces[i].id).cost.unwrap_or(0);
                 trash_source(g, i);
-                if g.rig.memory() > g.rig.max_memory() {
+                if g.rig.memory() > g.max_memory() {
                     offer(g, Choice::FreeMemory(AfterMemory::Knickknack(printed)));
                     return Ok(());
                 }
@@ -1111,11 +1111,11 @@ mod tests {
         let mut g = test_game(Side::Corp, &[], 3, 2);
         g.rig = runner.rig;
         g.tags = 1;
-        assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 5));
+        assert_eq!((g.rig.memory(), g.max_memory()), (5, 5));
         pick(&mut g, |a| a.kind == "ability" && a.rig == Some(0));
         assert_eq!((g.clicks[0], g.credits[0]), (2, 0));
         assert_eq!((g.side, g.phase), (Side::Runner, Phase::RigChoice));
-        assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 4));
+        assert_eq!((g.rig.memory(), g.max_memory()), (5, 4));
         assert_eq!(g.discard[1], [id("rotary").unwrap()]);
         assert_eq!(focus(&g), Value::Null);
         assert_eq!(menu(&g).len(), 3);
@@ -1219,7 +1219,7 @@ mod tests {
             pass(&mut runner);
             pass(&mut runner);
         }
-        assert_eq!((runner.rig.memory(), runner.rig.max_memory()), (5, 5));
+        assert_eq!((runner.rig.memory(), runner.max_memory()), (5, 5));
         let optimizer = id("dzmz_optimizer").unwrap();
         let mut corp = test_game(Side::Corp, &["scapegoat"], 3, 5);
         corp.rig = runner.rig.clone();
@@ -1253,7 +1253,7 @@ mod tests {
             a.id == Some(optimizer) && a.credit_cost == Some(0)
         });
         assert_eq!(runner.discard[1][1], id("rejig").unwrap());
-        assert_eq!(runner.rig.max_memory(), 5);
+        assert_eq!(runner.max_memory(), 5);
     }
 
     #[test]
@@ -1294,7 +1294,7 @@ mod tests {
         let mut g = test_game(Side::Corp, &["retribution"], 3, 1);
         g.rig = runner.rig;
         g.tags = 1;
-        assert_eq!((g.rig.memory(), g.rig.max_memory()), (6, 6));
+        assert_eq!((g.rig.memory(), g.max_memory()), (6, 6));
         install_first(&mut g);
         pick(&mut g, |a| a.rig == Some(0));
         assert_eq!(g.side, Side::Runner);
@@ -1613,7 +1613,7 @@ mod tests {
         for name in ["dzmz_optimizer", "mayfly", "devadatta_drone", "euler"] {
             place_paid(&mut g, id(name).unwrap(), 0, None).unwrap();
         }
-        assert_eq!((g.rig.memory(), g.rig.max_memory()), (6, 6));
+        assert_eq!((g.rig.memory(), g.max_memory()), (6, 6));
         g.tags = 1;
         install_first(&mut g);
         for via_memory in [false, true] {
@@ -1622,7 +1622,7 @@ mod tests {
             if via_memory {
                 // The parent matched before the mandatory game trash.
                 assert_eq!(b.servers.get(site).unwrap().power, 0);
-                assert_eq!((b.rig.memory(), b.rig.max_memory()), (6, 5));
+                assert_eq!((b.rig.memory(), b.max_memory()), (6, 5));
                 pick(&mut b, |a| a.rig == Some(0));
             }
             // Only a direct trash has both listeners in the same batch.
@@ -1654,7 +1654,7 @@ mod tests {
         for name in ["borrowed_goods", "stargate", "leech", "stargate"] {
             place_paid(&mut g, id(name).unwrap(), 0, None).unwrap();
         }
-        assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 5));
+        assert_eq!((g.rig.memory(), g.max_memory()), (5, 5));
         g.credits[RUNNER] = 0;
         g.rig.stole = true;
         let mut removed = g.clone();
