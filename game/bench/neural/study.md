@@ -48968,3 +48968,144 @@ a positive lower paired bound over Broad and A before expanding
 repeated sampling. This is a training allocation diagnostic on a fixed
 candidate pair. It cannot certify an unaided playing gain on fresh
 opponents. `plan_repeat_report.py` computes it in the same audit pass.
+
+### E1268. Reserve a fresh rotation for the unchanged scaling baseline
+
+The planning comparisons need a continuing baseline even if the Round
+treatment in E1259 succeeds. Keep all four ordinary optimizers and
+their lane-specific rates from the **end** of Reach. The active
+experiment and its subsequent matched treatment keep their original
+order. Stitch reserves its own 40 rounds but supplies no parents
+to this baseline.
+
+Reserve rounds 3392–3631 for Ascent with independent training seeds
+1847, 1861, 1867 and 1871, in A0, A1, B0, B1 order. Each round has
+161 Standard, 269 Open and two recurring starter pairings. All 240
+rounds cover all 613 registered printings across their lists.
+This measures registration coverage only. It does not imply that
+each card was played, strategically understood or exercised in
+every trigger sequence.
+
+The historical check found 103,200 distinct ordinary physical
+pairings with no intersection with the 767,347 earlier, 670,800
+recent or 11,898 additional Context pairings. Compare identities
+and copy counts independently of names, formats and card order.
+The four workloads have identical registrations and different
+chance labels. The frozen expander matched every expected digest
+and length of 99,525,153 bytes. Each learner would receive
+103,680 games including the starters.
+
+Reproduce with `test_ascent_registration.py` and separately with
+`--audit` on the pinned operator runtime. The latter rebuilds
+the historical rotation and expands the actual workloads. This
+reserves only the registrations. Parent pinning, package rehearsal,
+lease admission and assignment depend on the final Reach and
+Stitch handoffs.
+
+- Table `4580c15858c1179a7b8d85461a4e17158826302bd0f81bd6121fdada234d32ac`
+- Ordered lists `0ce972543aa96a75fb74bc05eba1a49a371fc5d21be614a46d803bc7962b57a4`
+
+### E1269. Which consequences of changing the opening move persist?
+
+All eight E1264 repetitions passed. The independent TypeScript
+verifier matched all 6,880 new games. A second native replay checked
+the complete action tapes including 44,781 voluntary Runner main
+actions in the two windows. Each fork retained its original opening
+and interventions. The E1262 report reproduced byte for byte. The
+following intervals are paired 95% bootstrap intervals over 144
+registration indices. They condition on the same four earlier
+policies and fitted predictors. The extra draws add no new deals.
+
+#### Repetition and prediction
+
+| Difference after A vs B | Squared expected difference [95%] | Repeatable share [95%] | Additional error reduction from features [95%] |
+|---|---:|---:|---:|
+| Current counts | .95990 [.82591, 1.09695] | 34.8% [30.7, 38.6] | +.04094 [+.02633, +.05590] |
+| Current, other kinds | .34171 [.25706, .43429] | 24.8% [19.5, 29.9] | +.01183 [+.00304, +.02057] |
+| Next counts | .27708 [.14814, .41099] | 7.7% [4.2, 11.3] | −.01005 [−.02040, +.00035] |
+| Next, other kinds | .16756 [.07617, .26325] | 8.4% [3.8, 13.0] | −.00562 [−.01307, +.00193] |
+| Current order | .32262 [.27005, .37774] | 27.7% [23.7, 31.8] | +.01658 [+.01031, +.02291] |
+| Next order | .06530 [.03303, .09827] | 6.6% [3.3, 9.9] | −.00005 [−.00216, +.00209] |
+
+The ratios compare cross-draw signal with same-draw squared gaps
+at 557 eligible roots. Both horizons show recurring effects of
+the opening action, even for other kinds. Private cards and chance
+were fixed, so repeatability need not be accessible to a player.
+The last column tests that separate question on the two new draws,
+using the frozen root features beyond the opening kinds. The
+reduction amounted to 4.26% [2.76, 5.86] of the repeatable current
+count signal. On the next round all four point estimates for this
+error reduction were negative. The primary predictive test failed.
+
+E1266's actual minus shuffled order signal was +.33420 [+.26281,
++.40802] now and +.07167 [+.01866, +.12627] next. The corresponding
+gains from features beyond the shuffled control were +.02273
+[+.01504, +.03038] and +.00417 [−.00043, +.00876]. All four
+current-round fits improved over types for both order and counts.
+The evidence for within-turn structure warrants a learning test.
+It does not establish deliberate planning or a playing improvement.
+
+#### Does the distinction matter to the winner?
+
+For terminal wins the squared expected difference was .01197
+[−.00179, .02610] compared to .23339 within a draw. A single
+changed winner often did not repeat. Keep the negative interval
+endpoint from the unbiased estimator.
+
+| Frozen selector | Changed openings /576 | Gained | Lost | Wins /1,152 | Change vs A in points [95%] |
+|---|---:|---:|---:|---:|---:|
+| A | 0 | 0 | 0 | 539 | — |
+| E1262 next-round directions | 163 | 40 | 35 | 544 | +.43 [−.95, +1.91] |
+| E1238 terminal regression | 182 | 42 | 44 | 537 | −.17 [−1.65, +1.39] |
+
+Always choosing B won 522. The next-round selector gained five
+wins in the first draw and zero in the second. Its advantage over
+the terminal regression was +.61 [−.26, +1.56] points. The two
+new draws remain self-play with the same worlds and candidate pairs.
+
+#### E1267 training allocation
+
+Broad used 1,114 eligible pairs per fit. Deep used 1,119, 1,110
+and 1,113. The two allocations used the identical 3,342 eligible
+pairs in total. Combined used all of them in one fit. Measure
+the change in win percentage points on the 1,152 held outcomes.
+Keep each fit equally weighted within its allocation.
+
+| Label | Broad vs A [95%] | Deep vs A [95%] | Deep minus Broad [95%] | Combined vs A [95%] |
+|---|---:|---:|---:|---:|
+| One turn | −.35 [−1.59, +.90] | −.32 [−1.51, +.90] | +.03 [−.52, +.58] | −.17 [−1.48, +1.13] |
+| Two turns | −.64 [−2.03, +.75] | −.23 [−1.62, +1.22] | +.41 [−.12, +.95] | −.52 [−2.08, +1.04] |
+| Terminal | −.90 [−2.49, +.72] | −.43 [−2.03, +1.19] | +.46 [−.17, +1.16] | −.43 [−2.26, +1.39] |
+
+The primary two-turn comparison split +.23, +1.27, −.46 and +.58
+points across learners. Terminal contrast errors with two-turn
+labels were .23971 Broad, .23972 Deep and .23968 Combined. Two
+turns minus one gave −.29 [−.93, +.32] for Broad, +.09 [−.49,
++.67] for Deep and −.35 [−1.13, +.43] for Combined. Even tripling
+the per-fit samples gave no clear win over A. Keep ordinary training
+breadth, full recurrent play and the E1259 comparison. Any use of
+within-turn order supervision needs its own equal-budget treatment
+and independent opponents. No change to the policy, sampling at
+play time or confirmation.
+
+**Reproduction.** Use the E1264 command with these proof hashes in
+order. An independent calculation reconstructed the repeated moments
+from the events using the square of the sum minus the sum of squares,
+recounted the frozen selectors' wins and matched all seven two-turn
+fit totals with augmented least squares.
+
+- 0/1 `8d1f771d278c4b1aebfd3cc0a1eabbccda35ccca23e5a73a3f7968c1dd1503e7`
+- 0/2 `9f3b4fdac391c5727d8d12450bf126ca88426f84af8ee90e39cce94d77cf6095`
+- 1/1 `62b7df8a03f44b4f1ccf76063051f99595cfb490717792a93ad4181171408013`
+- 1/2 `1409e5462a2dd5c9c4d3fb3944748cc0c016e78c20c1b5009bdd82b366301881`
+- 2/1 `fb5fe004144dc72f2ae82c14bf8a98d8defe49e8409a38347b0e9b70515d997c`
+- 2/2 `9d77668163f9177397e096e1777e07ab4bb2624a3d87752b3129b159a5505d1a`
+- 3/1 `057e267bf2c613430da673f58eb00b05bfd0896a4a758a8b4b3ff1eedaa87b8f`
+- 3/2 `de693ff31685fb0cbc53a1fac1b294bcc71761a7b8bd700cfd9413ce20f61f73`
+- Combined report `3d0311666287a9494cf0fcd6adfd8ecac2477fe97b2271a633d6bf37ec2f265c`
+
+**Validation through E1269.** 155 focused CPU tests, the E1268
+historical and frozen workload audit, the append-only release
+history and game checks passed, including all 12 languages.
+Node issued the existing module registration deprecation warning.
+No changes to gameplay, UI, the release catalog or live matches.

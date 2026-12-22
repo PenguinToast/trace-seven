@@ -690,6 +690,15 @@ improvement and checks for regressions against other opponents.
   414,720 games per learner after the final Reach panels arrive.
 - E1267 compares learning from more openings with repeating the
   same openings under the same aggregate simulation budget.
+- E1268 reserves 240 more rounds for the unchanged baseline.
+  `test_ascent_registration.py --audit` checks all prior pairings
+  and all four workloads. It never launches a worker.
+- E1269 verified 6,880 new games. Changing the first click affected
+  both rounds. The frozen features improved forecasts of the moves
+  and their order only during the current round. The next-round
+  selector gained five wins in 1,152 outcomes. Neither repeated
+  sampling nor tripling the samples per fit beat keeping the
+  original favorite reliably. Continue the paired learning trial.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
