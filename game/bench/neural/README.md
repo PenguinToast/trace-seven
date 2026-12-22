@@ -991,6 +991,9 @@ only against Hard is insufficient.
   and Guarded. Switching policies within or across turns had no clear cost.
 - E1400 checked 49,248 planning games. The only replacement and
   both continuations from the old stop matched the E1390 actor.
+- E1401 halves local time for the extra two-round lines on one
+  frozen batch by overlapping independent replay. All transcripts
+  and training targets matched. Both live recipes stay fixed.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

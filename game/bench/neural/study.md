@@ -56937,3 +56937,70 @@ print(check(exe, 'node', (job, files, window)))
 - Original prefix `f099d771dc7c6229b29e836f1d40cd5e97fc425e8aa83a813c675e615832d205`
 - Trash `d61d73df12789a77bf11f6405b83d7dd42e4fd54ddd91f34dd993b704446dfa7`
 - Decline `6413198881c8a2dd1ff7307fe3d13705df3a314c3674a14d9fd85b607d8d5190`
+
+### E1401. Replay the known part of each alternative during inference
+
+For the first 48 paired updates of E1400, read the final log entry
+of each ready marker in order. Across those overlapping learners
+the mean native actor time was 3.55 s and the mean independent
+replay wait was 13.49 s. The median wait was 12.70 s and the
+range 6.88 to 21.67 s. These durations overlap other work on the
+same GPU. Adding them does not measure end-to-end elapsed time.
+
+Test a separate Bun worker pool outside both fixed packages.
+Each generation checks the exact schedule digest, registrations,
+ordered deals and prefix. Reconstruct each match independently
+from the seed, both lists and the played ordinals, through the
+alternative and its forced passes. Preserve the TS match, public
+and private histories and the digest inside that worker only.
+Finish after the actor supplies the continuation. Include the
+unplayed final observation at the first eligible bootstrap.
+No prefix receipt or retirement can authorize a training target.
+Strict replacement checks cannot request another replacement.
+The existing E1340 referee remains the serial control.
+
+On the E1363 capture, 39,416 of 63,224 applied actions were
+known at dispatch. There were also 61,708 forced passes and 412
+bootstrap observations. Serial checks with persistent processes
+reduced startup cost. In an initial six-worker run the combined
+resident footprint sampled after each group went from 1,176 to
+1,810 MiB over eight groups. Bound worker lifetimes to eight
+sealed groups and check clean rotation. This short test cannot
+establish a memory leak.
+
+#### Measured overlap with the actual frozen 4090 actor
+
+Run `fork_session_bench.py` in E1365's local environment. Rebuild
+the ordinary rollout once. Require the original 208,300 observations,
+187,242 voluntary decisions and behavior hash. Restart both memories
+and the draw clocks from each verified opening for every trial.
+The first cold and first split trial warm the code. Then time
+cold, persistent, split, split, persistent, cold. Each column below
+is the mean of the two timed trials. All settings use six Bun
+verifiers, the same 24,220 extra network rows, no replacement,
+and synchronize the GPU before and after each attempt.
+
+| Replay mode | Actor s | Remaining check s | Total s | Individual totals s |
+| --- | ---: | ---: | ---: | --- |
+| Fresh processes after inference | 3.47 | 9.02 | 12.49 | 12.48, 12.50 |
+| Persistent after inference | 3.68 | 6.00 | 9.68 | 9.69, 9.67 |
+| Persistent with opening overlap | 3.63 | 2.42 | 6.05 | 6.04, 6.07 |
+
+Both warmups and all six timed trials reproduced all 424 E1363
+transcripts and the E1365 paired target table byte for byte.
+The 2.06× factor applies to alternative generation and verification
+on this one workload with local CPU contention. It excludes the
+common rollout, PPO, saves, evaluation and pool rotation. No claim
+about cloud throughput or playing strength. Keep both active
+packages unchanged. Consider the split if paired labels earn
+a further trial.
+
+Use `fork_parallel.run` in a temporary directory under its
+device lock for a CPU replay fixture. Copy the returned workload
+and sorted JSON cuts into the ignored directory
+`.neural/verify-e1401` as `work.json` and `cuts.json`. Pass this
+directory to the benchmark for fixed replay only. Run
+`test_fork_session.py` there from the operator game root.
+Five tests cover rejection of malformed evidence, moves, ordering,
+generation and opening commitments, strict rechecks, discard,
+missing or unsealed batches and pool rotation.
