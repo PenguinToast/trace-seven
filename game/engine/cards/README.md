@@ -395,6 +395,8 @@ For a server's additional steal costs use `serverSteal` with `credits`, `clicks`
 
 Annotate a Corp installation subroutine with `risk({ installFrom: ... }, effect)`. Specify `hq`, `archives`, `hqArchives` or `rd5` and, for an ice-only install, `iceOnly` with `outer`, `inward` or `inwardBioroid`. Set `installRequired` only when the Corp must install if able. The hint describes the choice. The Runner estimates candidates from its own observations.
 
+For an install directly inward from ice, pair `pickInwardIce` with `installInward`. Both use `icePosition(g, p)` to locate the exact piece in a server's ice row. Hosted ice and ice firing from Archives have no position (CR 6.2.1a, 8.5.14). Skip the relative install and continue resolving the encounter. An effect referring to “this server” can still have a destination, so check that instruction separately.
+
 For programs fetched during an encounter, describe where the installer can take a card from and what it costs (`installHeapProgram`, `installHostedDiscount` or `stackSearchCost`). The planner charges memory and install costs before pricing any breaks. A breaker fetched at the outer ice can still be used at the inner ice. Its one-use installer is gone. For weakening viruses, distinguish immediate trash at zero strength from trash on encounter (`virus.trashAtZero`). A future growth counter can't remove an ice on the current run.
 
 ### Planning effects

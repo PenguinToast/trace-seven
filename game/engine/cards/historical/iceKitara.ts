@@ -38,9 +38,11 @@ import {
   end,
   eSubs,
   firstFullBreak,
+  installInward,
   mayDraw,
   net,
   payEnd,
+  pickInwardIce,
   tag,
   trash,
   trashProgram,
@@ -70,20 +72,22 @@ const bloomServer = ask(
 )
 const bloomIce = ask(
   { card: 'bloom', choose: 'install-ice' },
-  ({ g, p, inside }: CardContext & { inside: boolean }) =>
-    g.pick(
+  (data: CardContext & { inside: boolean }) => {
+    if (data.inside) return pickInwardIce(data, 'hq')
+    const { g, p } = data
+    return g.pick(
       'corp',
-      inside ? msg('Install ice inward from {0} for free?', cardName(p)) : msg('Choose ice'),
-      g.corp.hand.filter(q => q.card.type === 'ice' && g.canInstall(q, Infinity) && (inside || bloomSites(g, p, q).length)),
+      msg('Choose ice'),
+      g.corp.hand.filter(q => q.card.type === 'ice' && g.canInstall(q, Infinity) && bloomSites(g, p, q).length),
       true,
       p,
-      { installDiscount: Infinity, ...(inside ? { inwardFrom: p.uid, server: p.server } : {}) },
-    ),
+      { installDiscount: Infinity },
+    )
+  },
   function* ({ g, p, inside }, t): Flow {
     if (!t) return
     if (!inside) return yield* bloomServer({ g, p, t })
-    const site = g.servers.find(s => s.ice.includes(p))
-    if (site) yield* g.install(t, site.id, Infinity, site.ice.indexOf(p))
+    yield* installInward({ g, p }, t)
   },
 )
 const bloom = (inside: boolean) =>

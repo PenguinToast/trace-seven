@@ -81,6 +81,13 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Hosted ice · December 22, 2026
+
+- Reproduced the Brân 1.0 crash with a legal Unlimited deal in which Awakening Center hosted Brân on R&D. Of 1,000 synthetic deals with the same two decks, 72 could reach the encounter on the first run with ice left in HQ. All 72 runs ended without an install and all 101 candidate cards stayed in HQ.
+- The [inward install cases](tests/matches/inwardIce.test.ts) cover hosted Brân, ice firing from Archives, and the difference between firing and copying another piece of ice’s subroutine. The [Caïssa cases](tests/engine/spinRunner.test.ts) check movement, promotion and rez costs after a swap onto Awakening Center. All 1,368 tests in the affected files passed with the gameplay audit enabled.
+- Restored a pre-fix Brân prompt through the server archive loader. The old install key was rejected and Decline continued play. All 270 printed-rule, frozen-position and prior-outcome tests passed.
+- The card audit passed 5,319 cases. All 2,465 match tests passed and their assertions caught all 2,345 answer substitutions, including the three choices when Wormhole fires a subroutine on Brân.
+
 ### Paying for triggered abilities · December 21, 2026
 
 - Reproduced the Algernon payment failure with Adam on two credits and Drug Dealer first. The [turn-start scenarios](tests/matches/triggerCosts.test.ts) check the three-credit control, reversed and scheduled orders, a payout, restricted funds and a saved question. A separate Bun check exercised 120 combinations of order, starting credits, timing mode and answer with Rezeki in the same window.

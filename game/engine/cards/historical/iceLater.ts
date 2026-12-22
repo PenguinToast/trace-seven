@@ -13,7 +13,7 @@ import { addCounters } from '../shared/counters.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { derez } from '../shared/extras.ts'
 import { click } from '../shared/gateway.ts'
-import { adv, arrow, breaker, canPayIceDamage, core, customBreak, defenses, eligible, end, eSub, loss, net, payEnd, payOr, spendOr, stealthPump, trashProgram, when } from '../shared/ice.ts'
+import { adv, arrow, breaker, canPayIceDamage, core, customBreak, defenses, eligible, end, eSub, installInward, loss, net, payEnd, payOr, pickInwardIce, spendOr, stealthPump, trashProgram, when } from '../shared/ice.ts'
 import { traced, type PrintedTrace } from './traced.ts'
 
 const bioroid = { iceBreakCost: -1 }
@@ -59,12 +59,9 @@ const howler = cardRule('howler', function* ({ g, p, q, ending }: CardContext & 
   }
 }, (child, { ending }) => ending ? child.trash : child.install)
 const howlerInstall = ask({ card: 'howler', choose: 'install-bioroid' },
-  ({ g, p }: CardContext) => g.pick('corp', msg('Install ice inward from {0} for free?', cardName(p)),
-    [...g.corp.hand, ...g.corp.discard].filter(q => q.card.type === 'ice' && g.subtype(q, 'bioroid')),
-    true, p, { server: p.server, inwardFrom: p.uid, installDiscount: Infinity }),
-  function* ({ g, p }, q): Flow {
-    const site = g.servers.find(s => s.ice.includes(p))
-    if (q && site) return yield* howler.resolve({ g, p, q }, g.install(q, site.id, Infinity, site.ice.indexOf(p)))
+  (data: CardContext) => pickInwardIce(data, 'hqArchives', 'bioroid'),
+  function* (data, q): Flow {
+    if (q) return yield* howler.resolve({ ...data, q }, installInward(data, q))
   })
 const himitsu = termsOffer({ effect: msg('Add to HQ'), cost: msg('{0}₡', 1) })
 const himitsuPaid = cardRule('himitsu_bako', function* ({ g, p }: CardContext): Flow {
@@ -113,7 +110,7 @@ export const iceLater: Record<string, Definition> = {
   heimdall_2_0: { ...version2, subs: [core(), damageAndEnd('heimdall_2_0', 1, 'core'), end] },
   howler: {
     subs: [arrow(risk({ installFrom: 'hqArchives', iceOnly: 'inwardBioroid' },
-      function* (g, p) { if (p.server) yield* howlerInstall({ g, p }) }), child => !!child.card || child.choice === 'install-bioroid' || child.rez)],
+      (g, p) => howlerInstall({ g, p })), child => !!child.card || child.choice === 'install-bioroid' || child.rez)],
     when: { runEnd: (_g, p) => !!p.marks.howler },
     on: { runEnd: function* (g, p) {
       const all = defenses(g)

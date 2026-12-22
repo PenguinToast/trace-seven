@@ -4,9 +4,9 @@ import { basics } from '../../engine/actions.ts'
 import { canRez, rezFee } from '../../engine/rez.ts'
 import { registry } from '../../registry.ts'
 import { type Decision } from '../../engine/api.ts'
-import { add, activate, exercise, fixture, identity, install, pass, pick, use } from '../rulings/corpRulingsHelpers.ts'
+import { add, activate, exercise, fixture, identity, install, live, pass, pick, use } from '../rulings/corpRulingsHelpers.ts'
 
-function runner() {
+function runner(id = 'reina_roja_freedom_fighter') {
   const g = fixture()
   g.serial = 7
   g.active = 'runner'
@@ -17,7 +17,7 @@ function runner() {
   g.corp.hand = []
   g.corp.deck = []
   for (let i = 0; i < 10; i++) add(g, 'hedge_fund', 'deck')
-  identity(g, 'reina_roja_freedom_fighter')
+  identity(g, id)
   return g
 }
 const yes = (d: Decision) => d.options.some(o => o.answer) ? d.options.findIndex(o => o.answer) : pass(d)
@@ -59,6 +59,44 @@ test('Pawn moves inward on a run anywhere, then promotes into a different piece 
   assert.equal(pawn.zone, 'discard')
   assert.equal(next.zone, 'installed')
   assert.equal(g.runner.credits, 30)
+})
+
+function swapOntoCenter(id: string) {
+  const g = runner('tao_salonga_telepresence_magician')
+  const center = live(g, 'awakening_center', 'rd')
+  const hosted = install(g, 'eli_1_0', 'host/' + center.uid)
+  const ice = live(g, 'viktor_1_0', 'hq'), program = install(g, id)
+  use(g, program, d => pick(d, ice))
+  exercise(g.emit('score'), d => pick(d, hosted, ice))
+  assert.equal(program.host, ice)
+  assert.equal(ice.host, center)
+  return { g, center, program }
+}
+
+test('Pawn promotes when Tāo moves its host onto Awakening Center and there is no inward position', () => {
+  const { g, program } = swapOntoCenter('pawn')
+  const next = add(g, 'knight', 'discard')
+  exercise(g.makeRun('archives'), d => d.options.some(o => o.card === next.uid) ? pick(d, next) : pass(d))
+  assert.equal(program.zone, 'discard')
+  assert.equal(next.zone, 'installed')
+})
+
+test('Rook on hosted ice has no matching position but still taxes ice protecting the host server', () => {
+  const { g, center, program } = swapOntoCenter('rook')
+  const wall = install(g, 'ice_wall', 'rd'), other = install(g, 'eli_1_0', 'host/' + center.uid)
+  assert.equal(registry.rook.abilities!(g, program, 'runner', 'action').length, 0)
+  assert.equal(rezFee(g, wall), 3)
+  assert.equal(rezFee(g, other), other.card.cost)
+})
+
+test('Bishop on hosted ice can move to either central or remote ice', () => {
+  const { g, program } = swapOntoCenter('bishop')
+  const central = install(g, 'ice_wall', 'rd'), remote = install(g, 'ice_wall', 'new')
+  use(g, program, d => {
+    assert.ok(d.options.some(o => o.card === central.uid))
+    return pick(d, remote)
+  })
+  assert.equal(program.host, remote)
 })
 
 test('Gorman Drip counts basic Corp actions, never a mandatory draw or operation payout', () => {

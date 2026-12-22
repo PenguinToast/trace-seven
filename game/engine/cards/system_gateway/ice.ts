@@ -2,14 +2,9 @@ import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
 import { orderAs } from '../../api.ts'
-import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
+import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { attacked, central, gain, tag, tagUnless, trashRunner } from '../shared/gateway.ts'
-import { adv, arrow, eligible, end, lockAccess, net, trash } from '../shared/ice.ts'
-
-const bran: Effect = function* (g, p) {
-  if (p.zone !== 'installed') return
-  return yield* branIce({ g, p })
-}
+import { adv, arrow, eligible, end, installInward, lockAccess, net, pickInwardIce, trash } from '../shared/ice.ts'
 
 export const iceCards: Record<string, Definition> = {
   ansel_1_0: {
@@ -22,7 +17,10 @@ export const iceCards: Record<string, Definition> = {
       lockAccess,
     ],
   },
-  bran_1_0: { subs: [risk({ installFrom: 'hqArchives', iceOnly: 'inward' }, bran), end, end], iceBreakCost: -1 },
+  bran_1_0: {
+    subs: [risk({ installFrom: 'hqArchives', iceOnly: 'inward' }, (g, p) => branIce({ g, p })), end, end],
+    iceBreakCost: -1,
+  },
   diviner: {
     subs: [
       arrow(risk({ damage: 1, end: 'conditional', endOnOddCost: true }, function* (g, p) {
@@ -82,17 +80,8 @@ export const iceCards: Record<string, Definition> = {
 }
 
 const branIce = ask({ card: 'bran_1_0', choose: 'install-inward-ice-for-free' },
-  ({ g, p }: CardContext) => g.pick(
-    'corp',
-    msg('Install ice inward from {0} for free?', cardName(p)),
-    [...g.corp.hand, ...g.corp.discard].filter((c) => c.card.type === 'ice'),
-    true,
-    p,
-    { installDiscount: Infinity, server: p.server, inwardFrom: p.uid },
-  ),
-  function* ({ g, p }, q): Flow {
-    if (q) yield* g.install(q, p.server, Infinity, g.servers.find((s) => s.id === p.server)!.ice.indexOf(p))
-  })
+  (data: CardContext) => pickInwardIce(data, 'hqArchives'),
+  function* (data, q): Flow { if (q) yield* installInward(data, q) })
 
 const anselInstall = ask({ card: 'ansel_1_0', choose: 'install-from-hq-or-archives' },
   ({ g, p }: CardContext) => g.pick(

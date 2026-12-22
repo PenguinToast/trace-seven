@@ -2029,5 +2029,13 @@
       "When abilities trigger together, you can now use credits from one to pay for another. The game skips optional abilities you can no longer afford.",
       "The Corp no longer reveals a newly drawn card for an install it can’t afford."
     ]
+  },
+  {
+    "id": "hosted-ice-positions",
+    "title": "Hosted ice",
+    "changes": [
+      "A hosted Brân 1.0 no longer offers an impossible install that could crash the game.",
+      "Swapping ice with a Caïssa program onto another card no longer freezes the game."
+    ]
   }
 ]

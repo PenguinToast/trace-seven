@@ -1,4 +1,4 @@
-import { resolveTrace, type TraceOrigin } from './events.ts'
+import { canInstallAt, resolveTrace, type TraceOrigin } from './events.ts'
 import { activated, needCounter } from '../../activated.ts'
 import { needPayment, preventsDamageCost } from '../../requirements.ts'
 import { runChoice } from '../../persistentChoices.ts'
@@ -10,7 +10,7 @@ import { reply, ask, mechanic } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, creditMessage, joinMessages, labeled, msg, type Message } from '../../messages.ts'
 import { choiceLabel, counterStrength, type StealthChange, type PumpCounter } from '../../gameplayMessages.ts'
-import { def, canAdvance, hasPrintedType as is } from '../../pieces.ts'
+import { def, canAdvance, icePosition, hasPrintedType as is } from '../../pieces.ts'
 import { combined, conditional, plainStop, risk } from '../../encounterData.ts'
 import { Piece, choiceValue, combineAbilities, duringRun, includesBreakFees, orderAs, registry, wrapEffect } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, TraceRule, Value } from '../../api.ts'
@@ -56,6 +56,25 @@ export function advanceToDiscount(amount: number): Definition {
 }
 
 export const defenses = (g: Game) => g.servers.flatMap((s) => s.ice)
+
+// CR 8.5.14. A relative install needs the firing ice's position. An empty
+// optional pick skips the question and leaves a decline on older open saves.
+export function pickInwardIce({ g, p }: CardContext, from: 'hq' | 'hqArchives', subtype?: string) {
+  const slot = icePosition(g, p)
+  const cards = from === 'hq' ? g.corp.hand : g.corp.hand.concat(g.corp.discard)
+  const eligible = slot ? cards.filter(q => q.card.type === 'ice' && (!subtype || g.subtype(q, subtype)) &&
+    canInstallAt(g, q, slot.site.id, Infinity)) : []
+  return g.pick('corp', msg('Install ice inward from {0} for free?', cardName(p)), eligible, true, p, {
+    installDiscount: Infinity, server: slot?.site.id, inwardFrom: p.uid,
+    // With no targets, a restored pick cannot infer the source zone.
+    declineLabel: eligible.length ? undefined : msg('Decline'),
+  })
+}
+
+export function* installInward({ g, p }: CardContext, ice: Piece): Flow {
+  const slot = icePosition(g, p)
+  if (slot) yield* g.install(ice, slot.site.id, Infinity, slot.index)
+}
 
 // A subtype granted by Panchatantra or copied by Loki need not appear on
 // any installed ice. Check the current card, including changes and losses.

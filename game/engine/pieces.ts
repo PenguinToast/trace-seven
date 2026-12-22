@@ -144,6 +144,15 @@ export function preventRunEnd(g: Game, p: Piece, source?: Piece) {
   const effect = source ? L.text('Prevented {card} from ending the run', { card: L.card(source) }) : L.msg('Prevented the run from ending')
   prevented(g, p, effect, p.owner, 'endRun')
 }
+// CR 6.2.1. Hosted ice may be installed, and ice in Archives can refer
+// to a server. Only an actual member of a server's ice row has a position.
+export function icePosition(g: Game, p: Piece) {
+  const site = g.servers.find(s => s.id === p.server)
+  if (!site) return
+  const index = site.ice.indexOf(p)
+  if (index >= 0) return { site, index }
+}
+
 export function accessOrigin(p: Piece) {
   if (p.zone === 'installed') return p.server
   if (p.zone === 'hand') return 'hq'
