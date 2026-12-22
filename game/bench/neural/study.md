@@ -61108,3 +61108,96 @@ and responses from opponents. Even a gain from the second turn
 cannot by itself establish anticipation. E1367 tests whether
 teaching a longer return improves unaided play against a matched
 self-play continuation. Keep those tests and confirmation separate.
+
+### E1475. Keep both verified lines through the last Runner click
+
+E1367 compares two ways of teaching the opening. Its extra line
+supplies one scalar, even if many other decisions were simulated.
+Here the question is whether to learn the later actions from both
+trajectories. Keep the opening term fixed in all subsequent
+comparisons. A new strategy can then change the rest of the turn
+and the following turn in response to the moves actually played.
+
+Run `fork_followthrough.py` from the operator game directory with
+the E1342 CPU environment. Restore its original Ascent A0 learner
+and reproduce all twelve primary games. Use the existing E1341
+branch actor and conditional clocks. Observe each original
+forward pass and sampled reply, including forced observations
+and both seats. Copy memory before each action. Verify the exact
+prefix, actions, packed bytes, ending and digest. Require the
+independent TypeScript audit on both branches and the original
+E1342 and E1344 fixture digests before making a training label.
+
+The alternative starts with the same history, the other opening
+move and the corresponding frozen log probability. After the
+fork each line uses its own actual observations and recurrent
+memory. Keep the original 16-observation block boundaries.
+Label **only** subsequent voluntary Runner main decisions strictly
+before the next two-round boundary. A forced observation or
+reaction still advances memory. The cutoff observation supplies
+a value, never a new action. A terminal line uses the actual
+signed outcome. An empty continuation contributes zero.
+
+| After the opening | Runner observations before cutoff | Main choices this turn | Main choices next turn | Blocks with labels |
+| --- | ---: | ---: | ---: | ---: |
+| Played | 523 | 36 | 46 | 38 |
+| Alternative | 521 | 36 | 50 | 36 |
+
+The 12 primary games held 6,915 observations. The paired branches
+recovered **168 additional actor labels**, 82 on played lines
+and 86 on alternatives. The last pair had three eligible mains
+on the following played turn and seven on the alternative.
+Using one shared list of subsequent moves would lose training
+rows or apply actions to incompatible positions.
+
+- Primary games `f5dbf5376dd36bf9caceebe9793873dd1994750887a360027537d4efd06359f4`
+- Verified cuts `019a5b3bd3b66c8d82f309cc671af0de0b1ef004e36a7450f52c6f3beeeebd7e`
+- Per-line coverage `0410d18da58b0c8e9ae2346c7bba5ac85ab3ad3410df4bb808921b20378610fa`
+
+### E1476. How much does pairing change the follow-up gradient?
+
+Run `fork_follow_loss.py` on E1475's inputs. For each later
+main choice take the signed endpoint forecast or outcome minus
+the value immediately before that choice on its own line.
+Use the current probability of the recorded action divided by
+its own behavior probability. Apply PPO clipping at .8 and 1.2
+to each term before adding over the line. Keep variable numbers
+of moves. Do not normalize each line by its length.
+
+Let X and Y be the two full parameter gradients of those sums,
+and let p be the opening policy mass of the stratum represented
+by the played line. This is the favorite's probability or the
+probability of its entire complement, depending on the draw.
+Conditional on this fixed pair, compare a fresh random choice of
+one line with the probability-weighted sum.
+
+    One-line second moment = p ||X||² + (1−p) ||Y||²
+    Paired second moment   = ||p X + (1−p) Y||²
+    Difference             = p (1−p) ||X−Y||²
+
+The identity also holds for correlated lines. This conditional
+calculation describes a draw from the two recorded strata. It
+does not establish that the variance of a complete PPO update
+will fall by the same fraction. Other training terms, coverage,
+the number of live actions and clipping of the overall gradient
+can change that relationship.
+
+| Check on 12 paired openings | Result |
+| --- | ---: |
+| Sum of conditional one-line second moments | 3,524.37 |
+| Sum for the paired scores | 2,481.71 |
+| Reduction | 29.58% |
+| Gradient change relative to using played follow-ups alone | 38.07% |
+| Cosine between the two summed gradients | .92774 |
+| Relative error of one batched backward vs separate lines | 1.69 × 10⁻⁶ |
+| Maximum log-probability error | 6.20 × 10⁻⁶ |
+| Maximum behavior-value error | 1.79 × 10⁻⁷ |
+
+One pair contributed 554.09 of the 1,042.66 reduction. This is
+too concentrated to infer a typical saving. Test on a larger
+rotation using the later Scratch policies before funding another
+GPU comparison. No strength estimate or new weights came from
+this calculation.
+
+Sorted JSON before newline
+`9acb11b3aaccdd8268eeaa2f03122ccda52d5253426c924f84c4e554d5205ebf`.

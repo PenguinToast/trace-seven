@@ -1164,6 +1164,9 @@ only against Hard is insufficient.
   the first turn, the second turn and both. The mulligan and
   rival registration stay intact. The two-turn training comparison
   remains independent of this frozen-policy experiment.
+- E1475–E1476 recovered later main choices from both simulated
+  lines of the same opening. The [gradient test](study.md#e1476-how-much-does-pairing-change-the-follow-up-gradient)
+  separates a lower second moment from evidence of stronger play.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
