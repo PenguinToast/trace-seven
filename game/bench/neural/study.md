@@ -61001,3 +61001,43 @@ Isolate access on different turns with an intact mulligan next.
 - Lane A manifest evidence `ef20949c0c17369e0964251e9ac15690f697a7d5844b92d87f7ee96190080810`
 - Lane B manifest evidence `1c8d4acfe7cbd927627ab05afab66a535c1908b08a78758ca7c8f83af30bdef1`
 - Sorted compact report `c948ebfd973baa463f15014279020611f4840f6bff7751ca4d0c08898fbd2e80`
+
+### E1473. Can a repeated choice escape detection when the board order changes?
+
+Use `catalog_cycles.py` with E1471's frozen parent, original
+AgInfusion and Exile deal, chance and original two sampling
+streams. Run each variant in its own batch of one, with the
+same deterministic CPU settings. A single-row forward can differ
+numerically from E1465's 102-game batch. Stop each diagnostic
+after 2,400 policy observations. This is separate from the
+24,000 **engine step** training cap.
+
+The original policy repeatedly rearranged ice with Mandatory Seed
+Replacement. In the final 500 observed rows the two menus had
+nine and ten choices. There were 472 distinct exact inputs, none
+appearing more than three times in that tail. E1251 widened only
+three of 1,981 Corp observations through the diagnostic cutoff.
+
+Keep the exact visit rule. Also count visits per game and acting
+seat to the same 48 state features, multiset of visible board
+designs and zones excluding the previous action, and multiset of
+offered designs and move kinds. At visit 16 and later, use the
+existing 25% uniform legal mixture on voluntary choices. No card
+names, hidden labels or preferred moves are used. Do not alter
+the ordered inputs, history or recurrent state.
+
+| Frozen diagnostic | First extra eligible row, zero based | Extra eligible rows | Total rows | Outcome |
+| --- | ---: | ---: | ---: | --- |
+| Original, monitor only | 690 | 1,604 | 2,400 | Censored |
+| Enable additional widening | 690 | 24 | 985 | Corp, 1,300 steps |
+
+The pre-choice hashes and prior moves agreed through the first
+changed draw on row 690. The completed variant had 315 automatic
+passes and passed independent full and headless replays. A
+completed line has no paired win comparison against a censored
+line. Different positions and costs can share the coarse key.
+This isolated example cannot measure false alarms in ordinary
+play. Keep this outside all training and strength evaluations.
+
+- Original prefix `5d8aea84d5cd61dbd9432fcd09267fa43df394684cc10161478964ceedd5e263`
+- Completed trajectory `1f22bdc15b03092a6941ad9fa88a1dbdb732f6b2f1e68fdab5fd99bc9c5e0c11`

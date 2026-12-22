@@ -1157,6 +1157,9 @@ only against Hard is insufficient.
   Runner gained an estimated 6.57 points from its own list on the
   non-Hard field, positive for all four learners. Masking at
   inference also changes the distribution of inputs.
+- E1473 isolated a long rearrangement loop on one training
+  deal. A coarser visit counter let the frozen policy finish.
+  The counter is diagnostic only.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
