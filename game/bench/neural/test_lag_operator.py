@@ -113,10 +113,10 @@ class LagOperator(unittest.TestCase):
                           {'id': space.shared_failed.INSTANCE}, order, None, lambda: None, None)
         with (patch.object(space, 'scope', return_value=(prior, 'sustain.verified.json')),
               patch.object(space.d, 'credentials') as creds):
-            with self.assertRaisesRegex(RuntimeError, 'Sustain lease or deployment'):
+            with self.assertRaisesRegex(RuntimeError, 'Changed predecessor lease or deployment'):
                 prepare(devices[::-1])
             (self.after/'claimed.json').write_bytes(b'other')
-            with self.assertRaisesRegex(RuntimeError, 'Sustain lease or deployment'):
+            with self.assertRaisesRegex(RuntimeError, 'Changed predecessor lease or deployment'):
                 prepare(devices)
             creds.assert_not_called()
 

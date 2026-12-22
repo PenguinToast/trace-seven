@@ -33,6 +33,7 @@ MINIMUM = LIVE_BYTES + UPLOAD_BYTES
 MIXED = 'cloud-mixed-e1205'
 GROW = 'cloud-grow-e1201'
 REACH = 'cloud-reach-e1239'
+STITCH = 'cloud-stitch-e1259'
 MIXED_SELECTION = '9fa025dd3a8d78e0a04fc997bbdfa495946ec872cb33a42c3e2bfce5e532a8ad'
 GROW_REPORT = 'ed47764421341a82d6ce62c813fd3278e38e634f1b12c802ca194d87b55f835c'
 RESPONSE = 'cloud-response-e1189'
@@ -93,7 +94,7 @@ def upload_limit(root):
     # sooner while old terminal backups and their delta bases stay intact.
     # E851 publishes and retires during training. Preserve the same space
     # for both trainers and bound concurrent frozen copies separately.
-    if root in (GROW, REACH, 'cloud-circuit-e851', RELAY, STRIDE, LAG, ROUTE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE, SUSTAIN):
+    if root in (GROW, REACH, STITCH, 'cloud-circuit-e851', RELAY, STRIDE, LAG, ROUTE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE, SUSTAIN):
         return 2_000_000_000
     check(root in ('cloud-stream-e844', 'cloud-frontier-e849'), 'Unknown streamed workspace')
     return UPLOAD_BYTES if root == 'cloud-stream-e844' else 3_000_000_000

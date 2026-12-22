@@ -125,6 +125,9 @@ def window_reader(root):
     if root == 'cloud-lag-e1165':
         import lag_results
         return lag_results
+    if root == 'cloud-stitch-e1259':
+        import stitch_results
+        return stitch_results
     if root == 'cloud-age-e1115':
         import age_results
         return age_results

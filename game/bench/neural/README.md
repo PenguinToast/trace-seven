@@ -659,6 +659,13 @@ improvement and checks for regressions against other opponents.
   An isolated 64-step training comparison had no clear advantage.
   E1258 separates memory across main choices from memory inside one
   action, preserving the original policy and controls.
+- E1259 compares two ways to train Runner memory over 69,120 games.
+  Both start each pair from the same Grow optimizer and carry up to
+  64 Runner positions. Compare cuts at public round changes with
+  fixed 16-row cuts. The primary test is unaided Runner transfer at
+  update 40. See `stitch_plan.py`, `stitch_rehearsal.py`,
+  `stitch_follow.py` and `stitch_results.py`. Keep Short as the
+  matched control and Reach as the separate scaling baseline.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

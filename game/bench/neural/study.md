@@ -48509,3 +48509,119 @@ separate family sensitivity check, pass the same two hashes to
 history check and game check passed, including all 12 languages.
 Node warned about the deprecated module registration API. All changes
 are offline research. No release entry or gameplay change.
+
+### E1259. Does learning within whole rounds improve unaided Runner play?
+
+E1257's four local fits all favored Round over Short on one
+Runner estimate, with a pooled interval crossing zero. The
+uninterrupted 64-step alternative was mixed. Test the Round idea
+in ordinary self-play. E1258 is a separate inference ablation.
+Neither E1258 outcomes nor the Reach midpoint select these arms.
+
+#### Paired training
+
+Use Grow A0 and B1 at a fixed 3e−6, with 1,006,560 and 993,708
+AdamW steps carried over respectively. Make two identical copies
+of each complete state. Use seed 1823 for both A learners and
+1831 for both B learners. On A run Short in lane zero and Round
+in lane one. Reverse on B. Each pair gets the same registrations,
+shuffles and starting random streams. Require identical initial
+actions, rollout and behavior commitments, block population, both
+pass orders and hypothetical cut counts within each pair. Expect
+different trajectories after the first optimization.
+
+Run 40 updates of 432 games per learner, 69,120 games total.
+Each update retains both PPO passes and the independent TypeScript
+checks before learning. The 17,200 distinct ordinary registrations
+in rounds 3352–3391 avoid earlier physical pairings including
+Reach. The two recurring starters per round are additional. The
+frozen Bun expansion matched the table and all four workloads.
+Each round covers the 613 prints in this fixed native training
+slice. The broader E1227–28 catalogue is a separate coverage test.
+
+Both arms pack the same 16-row units into groups of four. Keep up
+to 64 consecutive Runner rows together, including partial tails.
+New bundles and each Corp block load their recorded starting
+memory. This retains the ordinary 16-row forward horizon for Corp,
+a difference from the E1257 fit. During these Runner segments,
+both arms carry the current recurrent state forward. Short stops
+the gradient every 16 rows. Round stops it where the visible round
+counter changes, including inside a 16-row block. This can shorten
+a path as well as lengthen it. Neither arm can backpropagate across
+the 64-row limit. All losses using the Runner GRU are affected.
+Shared weights can still change Corp play.
+
+Both arms use the same FP32 GRU cells, grouping and local shape
+ordering. Short is a matched experimental control. Its Runner
+forward history and minibatch order differ from routine training.
+At play time both use the normal uninterrupted policy. No search,
+teacher, strategy bonus, hidden labels or extra features enter play.
+
+#### Decision rule
+
+Compare Round minus Short at update 40 on Runner wins over Medium,
+Guarded and Past. Hold each development opening together across
+opponents and arms, with 144 openings per grid. A replication
+candidate needs a positive lower paired 95% bound, positive net
+wins on both grids and improvement on at least two of the three
+opponents. Review each grid, both seats, Hard and its matched
+controls separately, including caps, Corp losses and reversals
+since update 16. The interval conditions on two trained pairs.
+Require independent replication and an equal-cost comparison to
+routine self-play before changing the default. Keep confirmation
+sealed.
+
+Report verified games and voluntary decisions per GPU-hour, with
+the evaluation overhead separate. Compare gains per game and per
+mean training GPU-hour. Drop efficiency estimates if a restart
+interrupts the clocks. Count each shared control only once.
+
+#### Reproduction and handoff
+
+From the operator game directory, use `stitch_plan.py GROW_ATTEMPT
+--check --deals` and `stitch_rehearsal.py --slot N` for N = 0
+and 1. The Windows CPU trials use the hash-verified Grow inputs with a
+local actor and shortened workloads. `stitch_follow.py` validates
+the current Reach assignment and original two-device lease.
+Only `--run` may queue work. Wait for both verified Reach archives
+and the exclusive handoff before deployment. No additional rental.
+Read a completed comparison with `stitch_results.py ATTEMPT`.
+
+Recheck local records, R2 receipts, SSH identity, devices and the
+authenticated four-package staging chain before reclaiming space.
+The read-only rehearsal found that both sparring experiments
+hard-link their source and simulator into the working directories.
+Keep all of those links. Only private Bun and input archives
+qualify there. Together with Route's expired shared deployment
+package the preview covered 1,333,958,104 bytes. The two Reach
+workers have 735,480,506 bytes of private package and source
+duplicates. Their exact tape inventory requires both completed
+terminal archives. Require the same inventory during removal and
+check at least 9 GB free before staging. Preserve the measured
+weights, recovery archives and all four current staging bases.
+
+- Plan `39d37fb87b3d68db2fa31525b016c0efeef85164ca544a82b37adef7317d5acb`
+- Launch `9e7932f7409c6c086aec44dd0dd819987fdfbff722466e0c1dddbc9bd2aed05e`
+- Origins `6836fa1d83f496c1af6d655b5342e3d9c3af1fe5d1e46a2b17dedab41b15edf7`
+- Inputs `8fe4db754f734faf724bfb80489d80f3901a09d2639dad74d884c4ed6a3e34cf`
+
+#### Validation
+
+Both CPU comparisons passed an interruption after the fifth
+marker. Each resumed three updates, reproduced all five panels,
+and matched the uninterrupted training evidence. The optimizer
+advanced 10 steps per learner on A and 12 on B. The first A
+batch had 25 Short versus 31 Round cuts over 680 decisions. B had
+40 versus 39 over 947 decisions. This illustrates why the test
+concerns the placement of cuts. The CPU trials do not check CUDA
+graph replay or full-batch performance.
+
+The dry run verified the predecessor and the operator queued a
+single waiter behind Reach. No Stitch training scores yet.
+
+**Local validation through E1259.** 216 focused tests passed,
+including the Linux-only mock removal test in Ubuntu. Release
+history and the game checks passed in the linked worktree,
+including all 12 languages. Node reported a module registration
+deprecation warning. Offline study only. No gameplay, release
+note, production or confirmation changes.

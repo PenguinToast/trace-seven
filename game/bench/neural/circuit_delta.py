@@ -65,6 +65,12 @@ SUSTAIN_BASE = '97992327e8da14397c609fc7e009a9285c6cbb2d5e4c21fe795be0f57fb483c8
 GROW_END = '36cec8efe6bf52fc3c3b9313440adba97700fd63b273611b4cdcd71b0ccc8dd9'
 GROW_BASE = 'b09c291f9aa4c11669e1ee4c393cb604f28ef70704f8a6f85255b7fc2ca27300'
 FORK_SOURCES = {
+    # Reach hands over the worker. Stitch restarts the two lower-rate Grow optimizers.
+    'stitch': {
+        f'.neural/study/stitch-{arm}/parent.pt':
+            f'{directory(slot, GROW_END)}/.neural/grow-{arm}/lane{slot}/0239.pt'
+        for slot, arm in enumerate('ab')
+    },
     'reach': {
         f'.neural/study/reach-{arm}/{name}.pt':
             f'{directory(slot, GROW_END)}/.neural/grow-{arm}/lane{lane}/0239.pt'
@@ -141,7 +147,8 @@ FORKS = {'cloud-tempo-e983': 'tempo', 'cloud-forecast-e907': 'forecast', 'cloud-
          'cloud-credit-e991': 'credit', 'cloud-anchor-e1010': 'anchor', 'cloud-cache-e1027': 'cache',
          'cloud-context-e1047': 'context', 'cloud-placement-e1056': 'placement', 'cloud-sweep-e1100': 'sweep',
          'cloud-age-e1115': 'age', 'cloud-sustain-e1148': 'sustain', 'cloud-lag-e1165': 'lag',
-         'cloud-route-e1174': 'route', 'cloud-grow-e1201': 'grow', 'cloud-reach-e1239': 'reach'}
+         'cloud-route-e1174': 'route', 'cloud-grow-e1201': 'grow', 'cloud-reach-e1239': 'reach',
+         'cloud-stitch-e1259': 'stitch'}
 ENDPOINT_RUNS = frozenset({'cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900', *FORKS})
 
 
@@ -151,7 +158,7 @@ def _route(relay, stride, fork=None):
     if fork is not None:
         if relay or stride or type(fork) is not str or fork not in FORK_SOURCES:
             raise ValueError('Unknown or ambiguous endpoint fork')
-        if fork == 'reach':
+        if fork in ('reach', 'stitch'):
             return GROW_END, GROW_BASE, FORK_SOURCES[fork]
         if fork == 'grow':
             return SUSTAIN_END, SUSTAIN_BASE, FORK_SOURCES[fork]
