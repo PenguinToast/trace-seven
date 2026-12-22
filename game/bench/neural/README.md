@@ -1228,6 +1228,9 @@ only against Hard is insufficient.
 - E1496 `plan_reliability.py .neural` fits the weight on a
   second turn using separate hidden worlds. The ranking
   reversed between the earlier and later panels.
+- E1497 verifies 829,440 planning games and 403,077
+  additional lines. Both paired jobs resumed. Use equal-game
+  strength for those policies and exclude their clocks.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

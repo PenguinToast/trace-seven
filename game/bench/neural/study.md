@@ -62262,3 +62262,64 @@ from one sample of worlds can easily point the wrong way on
 another panel. Leave plan scoring unchanged.
 Report SHA-256
 `a05f48dd7c3605698849d80515645bdba8ec2776a2277c4de85f384d6e253dc1`.
+
+### E1497. Both training waves closed with the original opening checks intact
+
+Run `fork_progress.py --through 1` from operator game/. Require
+all four matched first batches and the shared opening evidence
+of E1368. Check both job archives against each signed selection
+and terminal report. The second report SHA-256 is
+`9bd839cd1cc08a6997dbec323796f4922e585dbd7874ba285467bd7a067fd643`.
+The original and reversed assignments together added 829,440
+independently audited training games and 357,511,226 voluntary
+decisions. E1447's separate candidate Rust replay started on
+the reversed wave after publication.
+
+| Course and device | Method | Accepted | Decisions | Eligible openings | Additional lines | Terminal lines | Primary / alternative recoveries |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Traverse A | Ordinary | 207,360 | 92,091,461 | — | — | — | 1 / — |
+| Traverse B | Ordinary | 207,360 | 87,764,996 | — | — | — | 3 / — |
+| Wave 0 A | Paired | 207,360 | 90,225,192 | 201,481 | 201,481 | 8,234 | 2 / 2 |
+| Wave 0 B | Single | 207,360 | 89,477,276 | 202,133 | 0 | 0 | 1 / — |
+| Wave 1 A | Single | 207,360 | 90,217,921 | 201,263 | 0 | 0 | 2 / — |
+| Wave 1 B | Paired | 207,360 | 87,590,837 | 201,596 | 201,596 | 7,986 | 1 / 1 |
+
+Each method has four independent teacher-free learners at
+103,680 new games apiece, two learners per device. The extra
+403,077 continuations supplied 16,220 terminal outcomes and
+386,857 bootstraps. They contribute no additional accepted games.
+Only one eligible Runner opening per game gets this intervention.
+The policy still has to generalize from these targets to other
+decisions and play both seats unaided.
+
+#### Cost of the unchanged and single-line learners
+
+Use E1370 device totals, which include the final save and
+shutdown. The earlier E1447 value of 84,958 used B's last
+training marker. Exclude restarted clocks in both waves.
+
+| Device | Seconds | Games per GPU-hour | Decisions per second | Mean GPU activity during overlap |
+| --- | ---: | ---: | ---: | ---: |
+| Traverse A | 8,753.17 | 85,283 | 10,521 | 67.6% |
+| Traverse B | 8,576.27 | 87,042 | 10,233 | 62.8% |
+| Wave 0 A | — | — | — | 44.2% |
+| Wave 0 B | 8,790.78 | 84,918 | 10,179 | 58.5% |
+| Wave 1 A | 9,348.03 | 79,856 | 9,651 | 61.3% |
+| Wave 1 B | — | — | — | 44.4% |
+
+Single averaged 1.260 training GPU-hours per learner versus
+1.203 for ordinary (+4.67%). These measurements include host
+contention with the other job on the node. They exclude separate
+CPU strength panels. During overlap, both devices showed at least
+80% activity in 16.8% of 3,772 samples on wave zero and 15.2%
+of 4,560 samples on wave one. The slower activity followed the
+paired method onto the opposite device. CPU use averaged 21.05
+and 20.53 cores respectively against a quota of 30.72. The
+container saw throttling in 13.8% and 10.5% of periods. Device
+activity alone cannot attribute stalls or measure achieved FLOPs.
+
+Retain the predeclared E1370 and E1375 equal-game comparisons.
+Neither paired job is eligible for an E1386 equal-time claim.
+The locked development panels and additional Rust replay can
+continue while the next ordinary course runs. No selection or
+confirmation inference follows from the training receipts.
