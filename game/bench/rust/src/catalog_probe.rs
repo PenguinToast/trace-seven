@@ -1,4 +1,4 @@
-//! E1181/E1185/E1190/E1325. Opt-in replay of verified supplemental prints.
+//! E1181/E1185/E1190/E1325/E1328. Opt-in replay of verified supplemental prints.
 //!
 //! The deal engine uses contiguous internal IDs for array indexing. The
 //! compact policy sees E1170 IDs, including gaps for unsupported designs.
@@ -67,8 +67,18 @@ impl Effect {
 
 const INCOME: &str = "94686c7036afb6e5ba7cb27a3b672c7aa84d4a36792c69d014b417b9edc730cd";
 
+const CONDITIONAL: &str = "c56a3bff3cae174290d9dd469ea0311b4318cc539b28799e569a4cd299779136";
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Condition {
+    Unprotected,
+    RezzedAsset,
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Income {
+    pub condition: Option<Condition>,
     pub load: u8,
     pub payout: u8,
 }
@@ -109,6 +119,10 @@ enum Rules {
         load: u8,
         payout: u8,
     },
+    Conditional {
+        condition: Condition,
+        payout: u8,
+    },
 }
 
 #[derive(Deserialize)]
@@ -118,6 +132,7 @@ enum Extra {
     Vanilla(Vec<Entry>),
     Reboot(Vec<Entry>),
     Income(Vec<Entry>),
+    Conditional(Vec<Entry>),
 }
 
 fn decode(bytes: &[u8], pin: &str) -> Result<Vec<Entry>, String> {
@@ -125,6 +140,8 @@ fn decode(bytes: &[u8], pin: &str) -> Result<Vec<Entry>, String> {
     if format!("{:x}", Sha256::digest(bytes)) != pin || primary_count() != 613 {
         return Err(if pin == MANIFEST {
             "Unverified breaker registry".into()
+        } else if pin == CONDITIONAL {
+            "Unverified conditional income registry".into()
         } else if pin == INCOME {
             "Unverified income registry".into()
         } else if pin == REBOOT {
@@ -139,6 +156,7 @@ fn decode(bytes: &[u8], pin: &str) -> Result<Vec<Entry>, String> {
         Extra::Vanilla(rows) if pin == VANILLA && rows.len() == 20 => Ok(rows),
         Extra::Reboot(rows) if pin == REBOOT && rows.len() == 11 => Ok(rows),
         Extra::Income(rows) if pin == INCOME && rows.len() == 5 => Ok(rows),
+        Extra::Conditional(rows) if pin == CONDITIONAL && rows.len() == 4 => Ok(rows),
         _ => Err("Wrong supplemental card group".into()),
     }
 }
@@ -146,28 +164,17 @@ fn decode(bytes: &[u8], pin: &str) -> Result<Vec<Entry>, String> {
 // Freeze the table before any graph, preview or reaction index uses it.
 static TABLE: OnceLock<Vec<Entry>> = OnceLock::new();
 
-pub fn install(
-    bytes: &[u8],
-    vanilla: Option<&[u8]>,
-    reboot: Option<&[u8]>,
-    income: Option<&[u8]>,
-) -> Result<(), String> {
-    if income.is_some() && reboot.is_none() {
-        return Err("Expected the complete income fixture".into());
+/// Accept only a nonempty prefix of the reviewed manifest sequence.
+pub fn install(tables: &[Vec<u8>]) -> Result<(), String> {
+    const PINS: [&str; 5] = [MANIFEST, VANILLA, REBOOT, INCOME, CONDITIONAL];
+    if tables.is_empty() || tables.len() > PINS.len() {
+        return Err("Wrong number of supplemental tables".into());
     }
-    let mut rows = decode(bytes, MANIFEST)?;
-    if let Some(data) = vanilla {
-        rows.extend(decode(data, VANILLA)?);
-        if let Some(data) = reboot {
-            rows.extend(decode(data, REBOOT)?);
-            if let Some(data) = income {
-                rows.extend(decode(data, INCOME)?);
-            }
-        }
-        rows.sort_unstable_by_key(|e| e.index);
-    } else if reboot.is_some() {
-        return Err("Expected the complete Reboot fixture".into());
+    let mut rows = Vec::new();
+    for (bytes, pin) in tables.iter().zip(PINS) {
+        rows.extend(decode(bytes, pin)?);
     }
+    rows.sort_unstable_by_key(|e| e.index);
     if rows
         .windows(2)
         .any(|p| p[0].id >= p[1].id || p[0].index >= p[1].index)
@@ -218,6 +225,17 @@ pub fn install(
                     && c.trash.is_some()
                     && *payout > 0
                     && load.is_multiple_of(*payout) => {}
+            Rules::Conditional { condition, payout }
+                if c.side == Side::Corp
+                    && c.printed.rows == 0
+                    && c.cost.is_some()
+                    && c.trash.is_some()
+                    && *payout > 0
+                    && c.kind
+                        == match condition {
+                            Condition::Unprotected => Kind::Asset,
+                            Condition::RezzedAsset => Kind::Upgrade,
+                        } => {}
             _ => return Err("Invalid supplemental effect".into()),
         }
         c.compact_title = std::mem::take(&mut b.card.title);
@@ -276,14 +294,23 @@ pub(crate) fn interface(id: CardId) -> Option<Interface> {
 pub(crate) fn sub(name: &str, index: u8) -> Option<Sub> {
     match &extra(id(name)?)?.rules {
         Rules::Vanilla { subs } => subs.get(usize::from(index)).copied(),
-        Rules::Breaker { .. } | Rules::Reboot { .. } | Rules::Income { .. } => None,
+        Rules::Breaker { .. }
+        | Rules::Reboot { .. }
+        | Rules::Income { .. }
+        | Rules::Conditional { .. } => None,
     }
 }
 
 pub(crate) fn income(id: CardId) -> Option<Income> {
     match &extra(id)?.rules {
         Rules::Income { load, payout } => Some(Income {
+            condition: None,
             load: *load,
+            payout: *payout,
+        }),
+        Rules::Conditional { condition, payout } => Some(Income {
+            condition: Some(*condition),
+            load: 0,
             payout: *payout,
         }),
         _ => None,

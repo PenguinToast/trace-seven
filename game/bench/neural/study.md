@@ -53281,3 +53281,52 @@ From operator game/ with CPU Torch and CUDA hidden run
 paired tapes are pinned in the script. The sorted report before
 the newline hashes to
 `e971b06b0d083180c15efa17da5b814abc2dfe9674cc13a3d49f7d06a98e7d9d`.
+
+### E1328. Evaluate the live server when an ordered reaction resolves
+
+Extend the E1325 native probe to four reviewed prints in the same
+pinned TypeScript archive. Use the existing turn-start window.
+Both conditions below affect payment after ordering. Neither
+condition suppresses the ordering choice. The optional Rust reader
+requires a contiguous prefix of pinned supplemental manifests and
+checks the kind of card that can use each condition.
+
+| Print | Physical index | Condition at resolution | Payment |
+|---|---:|---|---:|
+| Commercial Bankers Group | 848 | No protecting ice | 3 |
+| Expo Grid | 1043 | Rezzed asset in this root | 1 |
+| Commercial Bankers Group (Reboot) | 1756 | No protecting ice | 3 |
+| Expo Grid (Reboot) | 1843 | Rezzed asset in this root | 1 |
+
+E1325's income pairs could often be reordered without affecting the
+total. Here install a campaign before Expo Grid on the same server.
+Resolve both orders from the same legal opening. While funded, both
+orders pay the extra credit. On the last payout, resolving Expo
+first gives one more credit. Resolving the campaign first trashes
+the asset and shifts Expo's physical position in the root. Its
+listener still needs to resolve against the correct server. Check
+the turns before the asset is rezzed and after it leaves. In the
+other two pairs add unrezzed protecting ice. Both orders still
+appear and the protected server stops paying the extra three.
+
+Compare full and headless TypeScript against Rust on every packed
+choice, index, step count, forced pass, digest and result. Then use
+the same registrations for fresh neural play with seeds `e1328/0`
+through `e1328/7`. Replay the neural games with both TypeScript
+paths and with four native slots. Reject an altered payment.
+
+| Schedule | Games | Packed choices | Forced passes | Steps |
+|---|---:|---:|---:|---:|
+| Two orders per opening | 8 | 1,408 | 2,776 | 4,184 |
+| Neural self-play | 8 | 3,354 | 2,686 | 6,040 |
+
+The E1325 checks reproduced both original digests on all 28 games.
+The opt-in build admits 675 of 2,653 prints. This is partial
+interaction evidence. No training, rollout speed or general strength
+claim. Keep the separately frozen training executable unchanged.
+Use E1325's build and environment and run `income_replay.py EXE --conditional`
+then `income_replay.py EXE` from operator game/.
+
+- Registry `c56a3bff3cae174290d9dd469ea0311b4318cc539b28799e569a4cd299779136`
+- Orders `4f95edc9f3cafc30d2fd4542a44aa57e32e48bf1bafa6843a3e797368f635565`
+- Neural games `2c09a26203d907e04876a68570965fcc2eea6fd203b1f2461567c9d613272175`

@@ -489,13 +489,33 @@ fn transactions(g: &Game) -> impl Iterator<Item = (usize, CardId)> + '_ {
 
 /// Pure turn-start income. Zero load draws from the bank, otherwise
 /// exhaust stored credits and trash the physical copy without a bonus.
-fn income(id: CardId) -> Result<(u8, u8), &'static str> {
+fn income(_g: &Game, _site: Site, id: CardId) -> Result<Option<(u8, u8)>, &'static str> {
     #[cfg(feature = "catalog-probe")]
     if let Some(rule) = crate::catalog_probe::income(id) {
-        return Ok((rule.load, rule.payout));
+        if let Some(condition) = rule.condition {
+            // The listener always matches an own start. Test the live
+            // server here, after previous reactions in the same window.
+            use crate::catalog_probe::Condition;
+            let server = _g
+                .servers
+                .iter()
+                .find(|s| s.id == _site.0)
+                .ok_or("Missing income server")?;
+            let eligible = match condition {
+                Condition::Unprotected => server.ice.is_empty(),
+                Condition::RezzedAsset => server
+                    .root
+                    .iter()
+                    .any(|p| p.rezzed && card(p.id).kind == Kind::Asset),
+            };
+            if !eligible {
+                return Ok(None);
+            }
+        }
+        return Ok(Some((rule.load, rule.payout)));
     }
     match card(id).id.as_str() {
-        "refuge_campaign" => Ok((0, 2)),
+        "refuge_campaign" => Ok(Some((0, 2))),
         _ => Err("Missing campaign rule"),
     }
 }
@@ -585,7 +605,9 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
                 Otto => (2, AfterTrash::GainClicks(2)),
                 Anthill => (4, AfterTrash::Draw),
                 Income => {
-                    let (load, payout) = income(id)?;
+                    let Some((load, payout)) = income(g, s, id)? else {
+                        return Ok(());
+                    };
                     if load == 0 {
                         g.credits[0] += i16::from(payout);
                         return Ok(());
