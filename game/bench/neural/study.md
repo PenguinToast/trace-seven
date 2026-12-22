@@ -62323,3 +62323,40 @@ Neither paired job is eligible for an E1386 equal-time claim.
 The locked development panels and additional Rust replay can
 continue while the next ordinary course runs. No selection or
 confirmation inference follows from the training receipts.
+
+### E1498. Exposure is uneven even with every registrable card in every batch
+
+`catalog_exposure.py --read` restored the E1495 terminal optimizer
+and verified the eight E1490 replays, 816 games and 744,811 steps.
+All original choices and end records matched. The course used 187
+identities and 2,450 nonidentity prints. Count the latter once per
+game at each stage of E1490. These counts are distinct prints over
+the course. Repeated means selected in at least four games.
+Missed means offered in at least four and never selected.
+
+| Group | Registered | Hand | Offered | Selected | Once | Repeated | Missed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original Corp | 312 | 312 | 312 | 283 | 18 | 227 | 22 |
+| Historical Corp | 719 | 719 | 718 | 680 | 43 | 526 | 29 |
+| Reboot Corp | 315 | 314 | 313 | 303 | 13 | 237 | 8 |
+| Original Runner | 251 | 251 | 249 | 159 | 26 | 105 | 87 |
+| Historical Runner | 596 | 596 | 591 | 492 | 60 | 363 | 90 |
+| Reboot Runner | 257 | 257 | 255 | 221 | 21 | 147 | 30 |
+| Combined | 2,450 | 2,449 | 2,438 | 2,138 | 181 | 1,605 | 266 |
+
+The 71,648 distinct print-game registrations produced 34,791
+print-games with an offer. Corp selected at least one play of
+1,266/1,346 prints across 11,849 print-games. Runner selected
+872/1,104 across 6,647. Of the unselected prints, 59 Corp and
+207 Runner prints received offers in four or more games.
+These are exposure counts. A rational player may pass on
+many of those offers, or use a different route to play a card.
+
+Independently recounting titles from the original registration
+tapes found just one absent from the hand at all eligible
+menus, Reboot Corporate War. All nine Runner prints without a
+single offer appeared in hand. Inspect the preconditions that
+the policy reaches before attributing that gap to its move
+selection. No changes to rewards or to the registered lists.
+Eight-round receipt hash
+`13e6c86f168224102bd713f52715023dca41dfc9ad41ddb97d1c5086bbfffa27`.
