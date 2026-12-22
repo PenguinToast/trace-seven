@@ -1,6 +1,8 @@
 import { flip } from './flip.ts'
 import { type CardContext, type Definition, type Game, duringRun } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
+import { optionalQuestion } from '../../publicQuestion.ts'
+import { abilityCost } from '../shared/abilityRules.ts'
 import { risk } from '../../encounterData.ts'
 import { ruleIndex } from '../../ruleIndex.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
@@ -49,15 +51,18 @@ const redCarpet = ask({ card: 'reboot_red_carpet', choose: 'toll' },
     g.endRun()
   })
 const signal = cardRule('reboot_almenara', ({ g, p }: CardContext) => g.tag(1, false, p), child => child.paying)
-const almenara = ask({ card: 'reboot_almenara', choose: 'tag' },
-  ({ g, p }: CardContext) => g.yes('corp', { prompt: cardName(p), yesTerms: {
-    effect: msg('Give 1 tag'), cost: joinMessages([L.counter(1, 'power'), msg('Pay {0}₡', 1)]),
+const tagCost = abilityCost(1)
+const almenara = optionalQuestion({ card: 'reboot_almenara', choose: 'tag' }, {
+  ready: d => d.p.counters.power > 0 && tagCost.ready(d),
+  offer: ({ g, p }) => g.yes('corp', { prompt: cardName(p), yesTerms: {
+    effect: msg('Give 1 tag'), cost: joinMessages([L.counter(1, 'power'), tagCost.cost]),
   } }, p),
-  function* (d, yes) {
+  resolve: function* (d, yes) {
     if (!yes) return
     addCounters(d.g, d.p, 'power', -1)
-    return yield* signal.resolve(d, d.g.fund('corp', 1, { purpose: 'ability', target: d.p }))
-  })
+    return yield* signal.resolve(d, tagCost.pay(d))
+  },
+})
 
 export const rebootCorpIce: Record<string, Definition> = {
   reboot_waldemar_1_0: {
@@ -156,10 +161,10 @@ export const rebootCorpIce: Record<string, Definition> = {
   reboot_mastiff: { ai: { tollPerSub: 1 }, subs: [1, 2, 3].map(i => payOr('reboot_mastiff', i, 1, 'net1')) },
   reboot_tulpa: { ai: { strengthOnClickLoss: 2 }, tracksRunClickLoss: true, strength: g => g.run?.flags.clickLost ? 2 : 0, subs: [end] },
   reboot_almenara: {
-    ai: { passPowerTagCost: 1 },
+    ai: { passPowerTagCost: tagCost.amount },
     rez: function* (g, p) { g.loadCounters(p, 'power', 1, 'rez') },
-    when: { passIce: (g, p, t) => p === t && !!p.counters.power && g.money('corp', 'ability', p) > 0 },
-    on: { passIce: (g, p) => almenara({ g, p }) }, subs: [end],
+    when: { passIce: (_g, p, t) => p === t },
+    on: { passIce: almenara }, subs: [end],
   },
   reboot_billboard: {
     ai: { rezDiscountIfInstalled: { side: 'corp', subtype: 'advertisement', amount: 2 } },

@@ -5,20 +5,24 @@ import type { CardContext, Definition, Game, Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, joinMessages, msg } from '../../messages.ts'
 import { accessOrigin } from '../../pieces.ts'
+import { optionalQuestion } from '../../publicQuestion.ts'
 import { isTagged } from '../../requirements.ts'
 import { atStart } from '../shared/assets.ts'
 import { flip } from '../shared/characters.ts'
+import { canInstallFromDiscard } from '../shared/events.ts'
 import { gain, mayDraw, net, payEnd, tag } from '../shared/ice.ts'
 import { rebootCorpIce } from './corpIce.ts'
 
 const echo = cardRule('reboot_echo_memvaults_reality_reimagined',
   function* ({ g, p }: CardContext) { flip(g, p) }, child => child.damage)
 
-const thistle = ask({ card: 'reboot_thistle', choose: 'install' },
-  ({ g, p }: CardContext) => g.yes('corp', msg('Install'), p, 'optional'),
-  function* ({ g, p }, yes) {
-    if (yes && p.zone === 'discard') return yield* g.installRevealed(p)
-  })
+const thistle = optionalQuestion({ card: 'reboot_thistle', choose: 'install' }, {
+  ready: canInstallFromDiscard,
+  offer: ({ g, p }) => g.yes('corp', msg('Install'), p, 'optional'),
+  resolve: function* ({ g, p }, yes) {
+    if (yes) return yield* g.installRevealed(p)
+  },
+})
 const kampala = ask({ card: 'reboot_kampala_city_grid', choose: 'return' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Add to HQ'), p, 'optional'),
   function* ({ g, p }, yes) {
@@ -81,9 +85,9 @@ export const rebootCorp: Record<string, Definition> = {
     when: {
       turnStart: g => g.active === 'corp',
       selfTrash: (_g, p) => !!p.marks.runnerTrash && !!p.marks.fromInstalled,
-      score: (g, p) => p.zone === 'discard' && g.canInstall(p),
+      score: (_g, p) => p.zone === 'discard',
     },
-    on: { turnStart: gain(1), score: (g, p) => thistle({ g, p }) },
+    on: { turnStart: gain(1), score: thistle },
     trash: net(1),
   },
   reboot_kampala_city_grid: {

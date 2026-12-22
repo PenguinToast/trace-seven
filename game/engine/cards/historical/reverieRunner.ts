@@ -3,6 +3,8 @@ import { publicQuote } from '../shared/abilityDisplay.ts'
 import { cardPool } from '../../cardPool.ts'
 import { registry, type CardContext, type Game, type Piece, type Definition, type Effect } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
+import { optionalQuestion } from '../../publicQuestion.ts'
+import { abilityCost } from '../shared/abilityRules.ts'
 import { msg, labeled, cardName, joinMessages } from '../../messages.ts'
 import { counter } from '../../logMessages.ts'
 import { discountTarget } from '../../pieces.ts'
@@ -171,14 +173,14 @@ const startClick = cardRule(
   },
   child => child.paying,
 )
-const algernon = ask(
-  { card: 'algernon', choose: 'click' },
-  ({ g, p }: CardContext) =>
-    g.yes(R, { prompt: cardName(p), yesTerms: { effect: msg('Gain 1 click'), cost: msg('Pay {0}₡', 2) } }, p),
-  function* (d, yes) {
-    if (yes) return yield* startClick.resolve(d, d.g.fund(R, 2, { purpose: 'ability', target: d.p }))
+const clickCost = abilityCost(2)
+const algernon = optionalQuestion({ card: 'algernon', choose: 'click' }, {
+  ready: clickCost.ready,
+  offer: ({ g, p }) => g.yes(R, { prompt: cardName(p), yesTerms: { effect: msg('Gain 1 click'), cost: clickCost.cost } }, p),
+  resolve: function* (d, yes) {
+    if (yes) return yield* startClick.resolve(d, clickCost.pay(d))
   },
-)
+})
 const reboot = selectCards(
   'reboot',
   ({ g, p }: CardContext) => ({
@@ -404,12 +406,12 @@ export const reverieRunner: Record<string, Definition> = {
   },
   algernon: {
     when: {
-      turnStart: (g, p) => turnStart(g) && g.money(R, 'ability', p) >= 2,
+      turnStart,
       turnEnd: (g, p) => turnStart(g) && !g.flags.success && !!p.marks.untilEndOfTurn
         && g.rig.some(t => t.uid === p.uid && t.marks.used === g.serial),
     },
     on: {
-      turnStart: (g, p) => algernon({ g, p }),
+      turnStart: algernon,
       turnEnd: function* (g, p) {
         const live = g.rig.find(t => t.uid === p.uid && t.marks.used === g.serial)
         if (live) yield* g.trash(live)

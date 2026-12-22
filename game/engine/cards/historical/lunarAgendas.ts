@@ -1,6 +1,7 @@
 import { duringRun, registry, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { needRun, needUnused } from '../../activated.ts'
 import { ask, cardRule } from '../../effects.ts'
+import { optionalQuestion } from '../../publicQuestion.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
 import { msg } from '../../messages.ts'
 import { canAdvance } from '../../pieces.ts'
@@ -17,14 +18,16 @@ export const boost = (type: string, strength = 1, credits = 1): Definition => ({
   mod: { strength: (g, _p, t) => strength * +(!!t && t.card.type === 'ice' && g.subtype(t, type)) },
   score: (g, p) => gain(credits * g.installed(C).filter(t => t.card.type === 'ice' && t.rezzed && g.subtype(t, type)).length)(g, p),
 })
-const lock = ask({ card: 'labyrinthine_servers', choose: 'prevent-jack-out' },
-  ({ g, p }: CardContext) => g.yes(C, { prompt: msg('Prevent jack out?'), yes: msg('Spend 1 power counter') }, p),
-  function* ({ g, p }, yes) {
+const lock = optionalQuestion({ card: 'labyrinthine_servers', choose: 'prevent-jack-out' }, {
+  ready: ({ g, p }) => p.counters.power > 0 && !!g.run && !g.run.flags.stopJack,
+  offer: ({ g, p }) => g.yes(C, { prompt: msg('Prevent jack out?'), yes: msg('Spend 1 power counter') }, p),
+  resolve: function* ({ g, p }, yes) {
     if (yes && g.run) {
       addCounters(g, p, 'power', -1)
       g.run.flags.stopJack = g.run.flags.noJackOut = 1
     }
-  })
+  },
+})
 const hades = ask({ card: 'hades_fragment', choose: 'bottom-of-deck' },
   ({ g, p }: CardContext) => g.pick(C, msg('Bottom of R&D'), g.corp.discard, true, p),
   function* ({ g }, t) {
@@ -112,7 +115,7 @@ export const lunarAgendas: Record<string, Definition> = {
   labyrinthine_servers: {
     score: function* (g,p) { addCounters(g,p,'power',2) },
     when: { jackOut: (g,p) => !!p.counters.power && !g.run?.flags.stopJack },
-    on: { jackOut: (g,p) => lock({g,p}) },
+    on: { jackOut: lock },
   },
   hades_fragment: { when: {turnStart: g => g.active === C && !!g.corp.discard.length}, on: {turnStart: (g,p) => hades({g,p})} },
   bifrost_array: { score: (g,p) => bifrost({g,p}) },

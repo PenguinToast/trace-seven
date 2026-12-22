@@ -81,6 +81,13 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Paying for triggered abilities · December 21, 2026
+
+- Reproduced the Algernon payment failure with Adam on two credits and Drug Dealer first. The [turn-start scenarios](tests/matches/triggerCosts.test.ts) check the three-credit control, reversed and scheduled orders, a payout, restricted funds and a saved question. A separate Bun check exercised 120 combinations of order, starting credits, timing mode and answer with Rezeki in the same window.
+- The [eligibility cases](tests/engine/triggerEligibility.test.ts) cover nested costs, prevention and exhausted clicks and counters. The [install cases](tests/matches/triggerInstalls.test.ts) cover cards that leave the discard pile, server taxes, hidden draws and losing the source of payment during replacement. All 3,100 tests in the affected files passed with the gameplay audit enabled.
+- Restored two pre-fix Algernon decisions through the server archive loader. With one remaining credit, the old Yes key was rejected and No continued play. With two credits, the original choices and keys survived and Yes paid for the click. All 270 printed-rule, frozen-position and prior-outcome tests passed.
+- Easy, Medium and Hard each declined the unaffordable saved offer and bought the click in the control. All 31 focused AI tests passed and the 1,567 exported card hints matched the previous build. The card audit passed 5,316 cases and 2,461 match tests, covering all 2,890 reviewed answers.
+
 ### Corp decisions after a remote disappears · December 21, 2026
 
 - The [Spin Doctor regression](tests/ai/psiAccess.test.ts) reproduced the crash from the seeded game `receipts/nrdb97711/worlds26-02-runner/16` at decision 48. All 32 focused bid and access tests passed on Node and Bun after the fix.

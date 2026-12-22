@@ -44,10 +44,13 @@ function runCredits(g: Game, side: Side, purpose: string) {
 
 // Affordability checks run for each prospective action. Avoid building
 // a funding menu or ordering the sources until a cost is actually paid.
-export function money(g: Game, side: Side, purpose: string, target?: Piece) {
+export function money(g: Game, side: Side, purpose: string, target?: Piece, removing?: Piece[]) {
   if (side === 'runner' && (g.flags.noSpend || g.run?.flags.noSpend)) return 0
   let n = poolCredits(g, side, purpose) + runCredits(g, side, purpose)
-  for (const p of creditSources(g, side, purpose, target)) n += p.counters.credit
+  for (const p of creditSources(g, side, purpose, target)) {
+    if (removing?.includes(p) || (p.host && removing?.includes(p.host))) continue
+    n += p.counters.credit
+  }
   return n
 }
 

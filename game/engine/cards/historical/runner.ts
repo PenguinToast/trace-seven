@@ -18,6 +18,8 @@ import { genesisRunner } from './genesisRunner.ts'
 import { exposeChoice } from '../shared/expose.ts'
 import { duringRun, type CardContext, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
+import { optionalQuestion } from '../../publicQuestion.ts'
+import { abilityCost } from '../shared/abilityRules.ts'
 import { boardCosts, gainCredits, preventDamage } from '../../actionTerms.ts'
 import { cardName, joinMessages, labeled, msg, opaque } from '../../messages.ts'
 import { needPayment } from '../../requirements.ts'
@@ -198,16 +200,19 @@ const djinnRule = cardRule('djinn', ({ g, p }: CardContext) => djinnSearch(g, p)
 const weakHost = (g: Game, p: Piece) => p.faceup && !!p.host?.rezzed && g.strength(p.host) <= 0 &&
   !immuneToTrash(p.host) && !g.mod('cannotTrash', p.host) && !g.mod('trashGrip', p.host)
 
-const netShield = ask({ card: 'net_shield', choose: 'prevent-net' },
-  ({ g, p }: CardContext) => g.yes(R, {
-    prompt: cardName(p), yesTerms: preventDamage(1, { cost: msg('{0}₡', 1) }),
+const shieldCost = abilityCost(1)
+const netShield = optionalQuestion({ card: 'net_shield', choose: 'prevent-net' }, {
+  ready: shieldCost.ready,
+  offer: ({ g, p }) => g.yes(R, {
+    prompt: cardName(p), yesTerms: preventDamage(1, { cost: msg('{0}₡', shieldCost.amount) }),
   }, p, 'preventDamage'),
-  function* ({ g, p }, yes) {
+  resolve: function* (data, yes) {
     if (yes) {
-      g.flags['damage:net']--
-      return yield* g.fund(R, 1, { purpose: 'ability', target: p })
+      data.g.flags['damage:net']--
+      return yield* shieldCost.pay(data)
     }
-  })
+  },
+})
 const crashSpace = ask({ card: 'crash_space', choose: 'prevent-meat' },
   ({ g, p }: CardContext) => g.choose(R, cardName(p), Array.from(
     { length: Math.min(3, g.flags['damage:meat']) + 1 },
@@ -320,8 +325,8 @@ export const runner: Record<string, Definition> = {
   },
   net_shield: {
     firstDamage: 'net',
-    when: { beforeDamage: (g, p) => g.flags['attempt:net'] === 1 && g.flags['damage:net'] > 0 && g.money(R, 'ability', p) >= 1 },
-    on: { beforeDamage: function* (g, p) { return yield* netShield({ g, p }) } },
+    when: { beforeDamage: g => g.flags['attempt:net'] === 1 && g.flags['damage:net'] > 0 },
+    on: { beforeDamage: netShield },
   },
   crash_space: {
     recurring: 2, creditFor: (_g, _p, purpose) => purpose === 'removeTag',

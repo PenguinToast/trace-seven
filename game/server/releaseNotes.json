@@ -2021,5 +2021,13 @@
       "When you breach Archives, you can inspect every card that just turned faceup, even after it leaves the pile.",
       "In new games, Archives Quick picks stays open for the last card, including any Host or Remove actions."
     ]
+  },
+  {
+    "id": "triggered-ability-costs",
+    "title": "Paying for triggered abilities",
+    "changes": [
+      "When abilities trigger together, you can now use credits from one to pay for another. The game skips optional abilities you can no longer afford.",
+      "The Corp no longer reveals a newly drawn card for an install it can’t afford."
+    ]
   }
 ]

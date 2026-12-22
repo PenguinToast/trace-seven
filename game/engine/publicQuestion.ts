@@ -60,6 +60,31 @@ export function publicQuestion<T, D extends CardContext = CardContext>(id: Choic
   return trigger(key, question, rule)
 }
 
+// Only the occurrence belongs in "when". A sibling reaction can enable or
+// disable the Yes answer before this question resolves. No early preview.
+export function optionalQuestion<D extends CardContext = CardContext>(id: Choice, rule: {
+  data?: (g: Game, p: Piece, target?: Piece) => D
+  ready: (data: D) => boolean
+  offer: (data: D) => Offer<boolean>
+  resolve: (data: D, yes: boolean) => Flow
+}): Effect {
+  const data = rule.data ?? ((g: Game, p: Piece) => ({ g, p }) as D)
+  const question = ask<D, boolean, void>(id, d => {
+    const offer = rule.offer(d)
+    if (rule.ready(d)) return offer
+    // Older saves can already be inside the question. Reprojection skips
+    // the trigger guard. Preserve No and any grouped decline, with their keys.
+    return { ...offer, open() {
+      const menu = offer.open()
+      return { ...menu, options: menu.options.filter(o => o.answer !== true) }
+    } }
+  }, rule.resolve)
+  return optionalWhen(
+    (g, p, t) => rule.ready(data(g, p, t)),
+    (g, p, t) => question(data(g, p, t)),
+  )
+}
+
 // A repeating menu has one saved choice identity. Only its first step
 // starts a trigger. Later steps use the same question with accumulated facts.
 export function repeatedQuestion<D extends CardContext, T>(

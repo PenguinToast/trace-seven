@@ -2,6 +2,8 @@ import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { preventDamage } from '../../actionTerms.ts'
 import { registry, type CardContext, type Definition, type Flow, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
+import { optionalQuestion } from '../../publicQuestion.ts'
+import { abilityCost } from '../shared/abilityRules.ts'
 import type { Match } from '../../match.ts'
 import { joinMessages, labeled, msg, opaque } from '../../messages.ts'
 import { turnChoice } from '../../persistentChoices.ts'
@@ -69,14 +71,17 @@ const tori = cardRule('tori_hanzo', function* ({ g, p }: CardContext): Flow {
   g.flags['damage:net'] = 0
   return yield* g.damage(1, 'core', p)
 }, child => child.paying)
-const toriAsk = ask({ card: 'tori_hanzo', choose: 'replace' },
-  ({ g, p }: CardContext) => {
-    const terms = preventDamage(g.flags['damage:net'], { cost: msg('Pay {0}₡', 2), detail: msg('Do 1 core damage') })
+const toriCost = abilityCost(2)
+const toriAsk = optionalQuestion({ card: 'tori_hanzo', choose: 'replace' }, {
+  ready: toriCost.ready,
+  offer: ({ g, p }) => {
+    const terms = preventDamage(g.flags['damage:net'], { cost: toriCost.cost, detail: msg('Do 1 core damage') })
     return g.yes(C, { prompt: msg('Pay 2₡ to do 1 core damage?'), yes: terms.effect, yesTerms: terms, no: msg('Decline') }, p)
   },
-  function* ({ g, p }, yes): Flow {
-    if (yes) return yield* tori.resolve({ g, p }, g.fund(C, 2, { purpose: 'ability', target: p }))
-  })
+  resolve: function* (data, yes) {
+    if (yes) return yield* tori.resolve(data, toriCost.pay(data))
+  },
+})
 
 const plan = ask({ card: 'plan_b', choose: 'score' },
   ({ g, p }: CardContext) => g.pick(C, msg('Score an agenda.'), g.corp.hand.filter(t =>
@@ -122,8 +127,8 @@ export const honorCorp: Record<string, Definition> = {
   tori_hanzo: {
     smartRez: threatened, firstNetThisRun: true,
     when: { beforeDamage: (g, p) => !!g.run && g.run.server === p.server && g.run.flags.firstCorpNet === g.flags.damageBatch &&
-      g.flags['damage:net'] > 0 && g.money(C, 'ability', p) >= 2 },
-    on: { beforeDamage: (g, p) => toriAsk({ g, p }) },
+      g.flags['damage:net'] > 0 },
+    on: { beforeDamage: toriAsk },
   },
   plan_b: { advanceable: true, access: (g, p) => plan({ g, p }) },
   diversified_portfolio: { play: (g, p) => g.gainFrom(p, g.servers.filter(s => remote(s) && s.root.length).length) },

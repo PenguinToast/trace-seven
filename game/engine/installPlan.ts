@@ -12,7 +12,7 @@ import type { ProgramInstall } from '../programInstall.ts'
 import { immuneToTrash, action, def, priced, printed, sub, title, discountFunding } from './pieces.ts'
 import { central } from './state.ts'
 import { addedCost, collectPrice, grantedAdjustment, menuPrice, quotePrice, type PricePart } from './priceDetails.ts'
-import { creditSources, poolAfter } from './payments.ts'
+import { creditSources, money, poolAfter } from './payments.ts'
 
 export { InvalidInstall }
 
@@ -132,17 +132,24 @@ export function destinations(g: Game, p: Piece): InstallLocation[] {
   return [...sites, ...hosts, ...last]
 }
 
+// Replacements leave play before payment. Their credits cannot fund the
+// incoming card, whether the replacement is mandatory or voluntary.
+export function canFundRootInstall(g: Game, p: Piece, fee: number, replacing: Piece[]) {
+  return fee <= g.corp.credits || fee <= money(g, 'corp', 'install', p, replacing)
+}
+
 // Installing ice may include trashing existing ice first. Only the
 // untrashable defenders impose an unavoidable positional surcharge.
 export function affordableSite(g: Game, p: Piece, id: string, discount = 0, fee?: number) {
-  if (g.cardPoolVersion < 6 || discount === Infinity) return true
+  if (discount === Infinity) return true
   const price = fee ?? installFee(g, p, discount, id)
   if (price <= g.corp.credits) return true
-  const row = p.card.type === 'ice' && g.servers.find(s => s.id === id)?.ice
+  if (p.card.type !== 'ice') return canFundRootInstall(g, p, price, conflicts(g, p, id))
+  const row = g.servers.find(s => s.id === id)?.ice
   let minimum = price
   if (row && row.length) {
     const removable = row.filter(i => !immuneToTrash(i)).length
-    minimum -= removable
+    if (!g.mod('freeIceInstall', p)) minimum -= removable
     if (removable === row.length && !p.marks.innermostInstall) minimum -= g.mod('outerIceTax', p)
     minimum = Math.max(minimum, additionalInstall(g, p, id))
   }
@@ -360,17 +367,18 @@ function quoteServerInstall(g: Game, a: Option, p: Piece, server: string, fee: n
     zone === 'ice' && fee > g.corp.credits ? Math.max(0, fee -
       g.money('corp', 'install', p.snapshot({ marks: { ...p.marks, ['installing:' + server]: 1 } }))) : 0
   if (tax && minimum > row.length && minimum <= row.length + tax) minimum = row.length
+  const replacing = conflicts(g, p, server)
+  if (replacing.length) a.replaces = replacing.map(title)
+  // A bulk plan can trash any subset of the row. Use the step-by-step
+  // picker instead if the choice changes which credits remain available.
+  if (zone === 'root' && !canFundRootInstall(g, p, fee, row)) return
   a.serverInstall = { server, zone, minimum }
   if (!split) a.serverInstall.cost = fee
   if (zone === 'ice' && fee && !split) {
     const emptyCost = Math.max(additionalInstall(g, p, server), fee - row.length - tax)
     if (emptyCost !== Math.max(0, fee - row.length)) a.serverInstall.emptyCost = emptyCost
   }
-  const replacing = conflicts(g, p, server)
-  if (replacing.length) {
-    a.replaces = replacing.map(title)
-    a.serverInstall.required = replacing.map((q) => q.uid)
-  }
+  if (replacing.length) a.serverInstall.required = replacing.map((q) => q.uid)
 }
 
 export function planServerInstall(g: Game, current: Decision, a: Option, uids: string[]): InstallPlan {

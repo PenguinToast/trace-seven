@@ -16,6 +16,7 @@ import type { Match } from '../../match.ts'
 import { cardName, msg } from '../../messages.ts'
 import { turnChoice } from '../../persistentChoices.ts'
 import { def, printed } from '../../pieces.ts'
+import { optionalQuestion } from '../../publicQuestion.ts'
 import { needPayment } from '../../requirements.ts'
 import { canRez } from '../../rez.ts'
 import { ability, adv, advancementTransfer, atStart, C, gain, install, power, R } from '../shared/assets.ts'
@@ -232,16 +233,17 @@ const clone = ask(
     g.move(t, 'hand')
   },
 )
-const political = ask(
-  { card: 'political_dealings', choose: 'install' },
-  ({ g, p, t }: Target) => g.yes(C, msg('Install {0}?', cardName(t)), p, 'optional'),
-  function* ({ g, t }, yes): Flow {
+const political = optionalQuestion<Target>({ card: 'political_dealings', choose: 'install' }, {
+  data: (g, p, t) => ({ g, p, t: t! }),
+  ready: ({ g, t }) => t.zone === 'hand' && g.canInstall(t),
+  offer: ({ g, p, t }) => g.yes(C, msg('Install {0}?', cardName(t)), p, 'optional'),
+  resolve: function* ({ g, t }, yes) {
     if (yes) {
       g.revealCards(C, [t])
       return yield* g.installRevealed(t)
     }
   },
-)
+})
 const deckSearch = (card: string, alliance: boolean) =>
   ask(
     { card, choose: 'search' },
@@ -342,12 +344,8 @@ const firstHalf: Record<string, Definition> = {
     threatensTurnStartDamage: (g, p) => !iceAt(g, p.server).length,
   },
   political_dealings: {
-    when: { cardDrawn: (g, _p, t) => t?.card.type === 'agenda' && g.canInstall(t) },
-    on: {
-      cardDrawn: function* (g, p, t) {
-        if (t?.zone === 'hand') return yield* political({ g, p, t })
-      },
-    },
+    when: { cardDrawn: (_g, _p, t) => t?.card.type === 'agenda' },
+    on: { cardDrawn: political },
   },
   clones_are_not_people: {
     on: {

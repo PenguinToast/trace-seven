@@ -165,7 +165,8 @@ function effectCall(node) {
   if (!declaration) return
   const module = declaration.getSourceFile()
   const name = (ts.isVariableDeclaration(declaration.parent) ? declaration.parent : declaration).name?.getText()
-  if (module === effects || module === publicQuestions && name === 'publicQuestion') return name
+  if (module === effects) return name
+  if (module === publicQuestions && (name === 'publicQuestion' || name === 'optionalQuestion')) return 'publicQuestion'
   if (module === publicQuestions && name === 'repeatedQuestion') return 'ask'
 }
 

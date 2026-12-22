@@ -10,6 +10,7 @@ import {
   historicalModes,
   choosePrints,
   duringRun,
+  optionalWhen,
   registry,
 } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -685,15 +686,9 @@ export const mumbadRunner: Record<string, Definition> = {
   },
   akshara_sareen: { mod: { clicks: () => 1, opposingClicks: () => 1 } },
   councilman: {
-    when: {
-      rez: (g, p, t) => !!t?.rezzed && ['asset', 'upgrade'].includes(t.card.type) && money(g, p) >= costRez(g, t),
-    },
-    on: { rez: function* (g, p, t) {
-      // Spark can take a credit after the trigger queues but before
-      // Councilman resolves.
-      if (t && money(g, p) < costRez(g, t)) return
-      return yield* bribe({ g, p, t: t! })
-    } },
+    when: { rez: (_g, _p, t) => !!t?.rezzed && ['asset', 'upgrade'].includes(t.card.type) },
+    on: { rez: optionalWhen((g, p, t) => !!t?.rezzed && money(g, p) >= costRez(g, t),
+      (g, p, t) => bribe({ g, p, t: t! })) },
   },
   making_an_entrance: {
     ai: { firstAction: true },

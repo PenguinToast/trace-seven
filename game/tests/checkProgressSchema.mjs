@@ -111,7 +111,7 @@ function inspect(call) {
   const name = decl.name?.getText()
   const direct = module === effects && ['ask', 'domainQuestion', 'mechanic', 'cardRule'].includes(name)
   const helper = (module === selection || module === events) && Object.hasOwn(helpers, name)
-  const question = module === publicQuestions && name === 'publicQuestion'
+  const question = module === publicQuestions && (name === 'publicQuestion' || name === 'optionalQuestion')
   const repeated = module === publicQuestions && name === 'repeatedQuestion'
   if (call.getSourceFile() === publicQuestions || !(direct || helper || question || repeated)) return
   const [id] = call.arguments
@@ -135,7 +135,7 @@ function inspect(call) {
   } else if ((source === events && ['install-card', 'search-deck'].includes(pattern.choose)) ||
     (source === selection && !pattern.choose)) return
   if (!pattern.choose) throw Error('Unidentified game decision')
-  // A public trigger returns an Effect. Its ordinary answer is saved
+  // A trigger question returns an Effect. Its ordinary answer is saved
   // with the same typed facts that the resolver accepts.
   const owner = question
     ? checker.getTypeOfPropertyOfType(checker.getTypeOfSymbol(signature.parameters[1]), 'resolve')

@@ -1,5 +1,6 @@
 import { enforceMemory } from '../../memory.ts'
-import { optionalWhen, type CardContext, type Definition, type Flow, type Game, type Piece, type Effect } from '../../api.ts'
+import type { CardContext, Definition, Flow, Game, Piece, Effect } from '../../api.ts'
+import { optionalQuestion } from '../../publicQuestion.ts'
 import { activated, needUnused } from '../../activated.ts'
 import { cardRule, ask } from '../../effects.ts'
 import { cardName, msg, labeled, joinMessages } from '../../messages.ts'
@@ -426,14 +427,14 @@ const oversee = cardRule(
   ({ g, p }: CardContext) => g.tag(1, false, p),
   child => child.paying,
 )
-const matrix = ask(
-  { card: 'overseer_matrix', choose: 'tag' },
-  ({ g, p }: CardContext) =>
+const matrix = optionalQuestion({ card: 'overseer_matrix', choose: 'tag' }, {
+  ready: ({ g }) => g.money(C) > 0,
+  offer: ({ g, p }) =>
     g.yes(C, { prompt: cardName(p), yesTerms: { effect: msg('Give 1 tag'), cost: msg('Pay {0}₡', 1) } }, p),
-  function* (d, yes) {
+  resolve: function* (d, yes) {
     if (yes) return yield* oversee.resolve(d, d.g.fund(C, 1))
   },
-)
+})
 const pad = cardRule(
   'pad_tap',
   ({ g, p }: CardContext) => g.trashMany([p], C),
@@ -623,14 +624,13 @@ export const kitaraRuns: Record<string, Definition> = {
     when: {
       trash: (g, p, t) =>
         !!t?.marks.runnerTrash &&
-        (g.cardPoolVersion >= 6 || g.money(C) > 0) &&
         !!(
           g.flags['trashedRoot:' + p.server + ':' + t.uid] === t.marks.trashBatch ||
           (p.server === 'hq' && t.marks.fromHand) ||
           (p.server === 'rd' && t.marks.fromDeck)
         ),
     },
-    on: { trash: optionalWhen(g => g.cardPoolVersion < 6 || g.money(C) > 0, (g, p) => matrix({ g, p })) },
+    on: { trash: matrix },
   },
   pad_tap: {
     runnerPayoff: { credits: true },

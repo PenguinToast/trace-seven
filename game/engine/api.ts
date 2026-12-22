@@ -472,6 +472,8 @@ export type Effect = {
   (g: Game, p: Piece, target?: Piece): Flow
   // Opt in only for fixed, target-independent optional counter placements.
   repeatCounters?: (g: Game, p: Piece, copies: number) => Flow
+  // A live restriction on an optional effect, separate from event matching.
+  ready?: (g: Game, p: Piece, target?: Piece) => boolean
   order?: OrderHint
   subEffect?: SubEffect
   // The installed arrow owns any special restrictions on its interruption.
@@ -493,13 +495,12 @@ export function orderAs(order: OrderHint, effect: Effect): Effect {
 }
 // An optional instruction can become usable during the same reaction window.
 // Leave it pending until then. Its controller can still decline it later.
-export function optionalWhen(ready: (g: Game, p: Piece, target?: Piece) => boolean, effect: Effect): Effect {
-  return orderAs(
-    (g, p, target) => ready(g, p, target) ? undefined : 'unavailable',
-    function* (g, p, target) {
-      if (ready(g, p, target)) yield* effect(g, p, target)
-    },
-  )
+export function optionalWhen(ready: NonNullable<Effect['ready']>, effect: Effect): Effect {
+  const guarded: Effect = function* (g, p, target) {
+    if (ready(g, p, target)) yield* effect(g, p, target)
+  }
+  guarded.ready = ready
+  return guarded
 }
 export type Value = (g: Game, p: Piece, target?: Piece) => number
 // A mandatory replacement with no breach or single access suppresses the

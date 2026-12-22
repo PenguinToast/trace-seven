@@ -1,5 +1,5 @@
 import { stackSearch } from '../shared/stackSearch.ts'
-import { abilityMode, historicalModes, type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
+import { abilityMode, historicalModes, optionalWhen, type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { needHosted } from '../../activated.ts'
 import { needPayment } from '../../requirements.ts'
@@ -39,7 +39,7 @@ const uplinkTargets = selectCards('satellite_uplink', ({ g, p }: CardContext) =>
 
 const feedbackCost = 1
 const canBreak = (g: Game, p: Piece) => !!g.run?.ice?.rezzed && g.run.subs.some(s => !s.broken && !s.fired) &&
-  g.breakLimit(g.run.ice, p) > 0 && g.money(R, 'ability', p) >= feedbackCost
+  g.breakLimit(g.run.ice, p) > 0
 const feedback = cardRule('e3_feedback_implants', function* ({ g, p }: CardContext) {
   return yield* g.breakSubs(p, 1, undefined, feedbackCost)
 }, child => child.paying)
@@ -144,11 +144,9 @@ export const genesisChoices: Record<string, Definition> = {
   satellite_uplink: { play: (g, p) => uplinkTargets({ g, p }) },
   e3_feedback_implants: {
     conditionalBreak: true,
-    when: { break: canBreak }, on: { break: function* (g, p) {
-      if (canBreak(g, p)) return yield* feedbackOffer({
-        g, p, ...(g.groupBreakDeclines(R) && { declineForBreak: true }),
-      })
-    } },
+    when: { break: canBreak },
+    on: { break: optionalWhen((g, p) => canBreak(g, p) && g.money(R, 'ability', p) >= feedbackCost,
+      (g, p) => feedbackOffer({ g, p, ...(g.groupBreakDeclines(R) && { declineForBreak: true }) })) },
   },
   joshua_b: {
     when: { turnStart: g => g.active === R, turnEnd: (_g, p) => !!p.marks.untilEndOfTurn },

@@ -196,7 +196,13 @@ Both seats share the [source comparison](../interchangeable.ts). Smart timing ca
 
 For these direct confirmations, `declineRest` replaces the ordinary decline with one that covers all remaining copies in this window. Keep every way to use the ability and preserve the original answer indices for card rules. Older pending menus keep their per-copy decline. This also supports `runStart`, `score`, `steal` and `turnEnd`. If one copy is the subject of the trigger, it stays distinct unless the card declares `sameOnSelf: true`. For example, [Salvo Testing](liberation/agenda.ts) offers the same damage when the Corp scores it or another agenda. Never opt in a trigger that marks itself used or has another effect before asking, such as Sisyphus Protocol. An encounter or Archives order picker can still offer a shared decline when using each copy would have different consequences.
 
-`when` decides whether an ability matches an occurrence. To simplify ordering without changing that rule, wrap the effect in `orderAs(hint, effect)`. The hint may be a constant or a pure function of the current game, source and target. Leave it undefined unless a suitable guarantee holds. The [resolver](../reactions.ts) rechecks after each effect, including nested windows and removals. It executes the chosen ability normally.
+`when` decides which abilities match the event as it happens. Keep changing costs and targets in a separate check. For example, [Algernon](historical/reverieRunner.ts) matches the start of the Runner’s turn. Drug Dealer can spend the second credit before Algernon resolves, or Rezeki can supply it.
+
+Use [`optionalQuestion`](../publicQuestion.ts) for a triggered Yes or No whose availability can change. Its pure `ready` check controls ordering, damage prevention and the offer at resolution. If a saved game already has the question open and Yes has become illegal, the player can still decline. For other optional effects use `optionalWhen(ready, effect)`. Keep mandatory instructions outside that guard.
+
+Use [`abilityCost`](shared/abilityRules.ts) to check and pay the same price with the same eligible credit sources. For an install, check the card’s current zone and any required server with [`canInstallAt`](shared/events.ts) before revealing it. Funding must survive the [required replacements](../installPlan.ts). Test both spending and gaining credits earlier in the window, including a saved order.
+
+To simplify ordering without changing the matching rule, wrap the effect in `orderAs(hint, effect)`. The hint may be a constant or a pure function of the current game, source and target. Leave it undefined unless a suitable guarantee holds. The [resolver](../reactions.ts) rechecks after each effect, including nested windows and removals. It executes the chosen ability normally.
 
 | Hint | Required guarantee |
 | --- | --- |

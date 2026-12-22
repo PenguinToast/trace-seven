@@ -4,6 +4,7 @@ import { termsOffer } from '../../actionTerms.ts'
 import { forfeit } from '../../agenda.ts'
 import {
   duringRun,
+  registry,
   type CardContext,
   type Definition,
   type Effect,
@@ -12,6 +13,8 @@ import {
   type Piece,
 } from '../../api.ts'
 import { ask, cardRule, publish } from '../../effects.ts'
+import { optionalQuestion } from '../../publicQuestion.ts'
+import { abilityCost } from '../shared/abilityRules.ts'
 import { risk } from '../../encounterData.ts'
 import { refreshSubs } from '../../encounterSubs.ts'
 import * as L from '../../logMessages.ts'
@@ -658,26 +661,23 @@ const painted = function* ({ g, p, type }: CardContext & { type: 'barrier' | 'co
     ),
   )
 }
-const laamb = cardRule('laamb', painted, (child, { p }) => child.pays('runner', p, 2, 'ability'))
-const engolo = cardRule('engolo', painted, (child, { p }) => child.pays('runner', p, 2, 'ability'))
-const paint = ask(
-  { mechanic: 'ice', choose: 'buy-subtype' },
-  ({ g, p, type }: CardContext & { type: 'barrier' | 'code gate' }) =>
-    g.yes('runner', joinMessages([msg('Pay {0}₡', 2), msg(type)]), p),
-  function* (data, yes): Flow {
-    if (yes)
-      yield* (data.type === 'barrier' ? laamb : engolo).resolve(
-        data,
-        data.g.fund('runner', 2, { purpose: 'ability', target: data.p }),
-      )
+const paintCost = abilityCost(2)
+const laamb = cardRule('laamb', painted, (child, { p }) => child.pays('runner', p, paintCost.amount, 'ability'))
+const engolo = cardRule('engolo', painted, (child, { p }) => child.pays('runner', p, paintCost.amount, 'ability'))
+const paint = optionalQuestion<CardContext & { type: 'barrier' | 'code gate' }>({ mechanic: 'ice', choose: 'buy-subtype' }, {
+  data: (g, p) => ({ g, p, type: registry[p.id].breaker!.type === 'barrier' ? 'barrier' : 'code gate' }),
+  ready: d => d.p.marks.painted !== d.g.serial && paintCost.ready(d),
+  offer: ({ g, p, type }) => g.yes('runner', joinMessages([paintCost.cost, msg(type)]), p),
+  resolve: function* (data, yes) {
+    if (yes) yield* (data.type === 'barrier' ? laamb : engolo).resolve(data, paintCost.pay(data))
   },
-)
-function painter(base: Definition, type: 'barrier' | 'code gate'): Definition {
+})
+function painter(base: Definition): Definition {
   return {
     ...base,
     declineRest: { timing: 'encounter', since: 6 },
-    when: { encounter: (g, p) => p.marks.painted !== g.serial && g.money('runner', 'ability', p) >= 2 },
-    on: { encounter: (g, p) => paint({ g, p, type }) },
+    when: { encounter: (g, p) => p.marks.painted !== g.serial },
+    on: { encounter: paint },
   }
 }
 const grow = ask(
@@ -725,8 +725,8 @@ export const breakersKitara: Record<string, Definition> = {
     strength: (_g, p) => p.counters.power || 0,
     abilities: spendClick({ effect: msg('Power counters') }, msg('Counter'), (g, p) => puffer({ g, p })),
   },
-  laamb: painter(breaker('barrier', 2, 999, 3, 6), 'barrier'),
-  engolo: painter(breaker('code gate', 1, 1, 2, 4), 'code gate'),
+  laamb: painter(breaker('barrier', 2, 999, 3, 6)),
+  engolo: painter(breaker('code gate', 1, 1, 2, 4)),
   amina: {
     ...breaker('code gate', 2, 3, 2, 3),
     ...firstFullBreak('Refund', function* (g) {

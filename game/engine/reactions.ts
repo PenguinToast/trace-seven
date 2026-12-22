@@ -301,6 +301,7 @@ function orderHint(g: Match, entry: Pending) {
   if (entry.intrinsic && entry.trigger === 'encounter') return undefined
   const { card, target } = entry
   const effect = matchedEffect(entry)
+  if (effect.ready?.(g, card, target) === false) return 'unavailable'
   return typeof effect.order === 'function' ? effect.order(g, card, target) : effect.order
 }
 

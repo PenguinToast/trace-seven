@@ -2,7 +2,7 @@ import { stackSearch } from '../shared/stackSearch.ts'
 import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { isTagged } from '../../requirements.ts'
 import { viruses, useVirus } from '../shared/viruses.ts'
-import { abilityMode, duringRun, historicalModes, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
+import { abilityMode, duringRun, historicalModes, optionalWhen, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { boardCosts, describe, preventDamage, trashOneBadge } from '../../actionTerms.ts'
 import { needEncounter, needUnused } from '../../activated.ts'
@@ -259,7 +259,10 @@ export const genesisRunner: Record<string, Definition> = {
     on: { success: place(1, 'virus'), turnStart: (g, p) => deep({ g, p }) },
   },
   new_angeles_city_hall: {
-    when: { beforeTag: (g, p) => g.flags.incomingTags > 0 && money(g, p) >= 2 },
-    on: { beforeTag: (g, p) => hall({ g, p }), steal: (g, p) => g.trash(p) },
+    when: { beforeTag: g => g.flags.incomingTags > 0 },
+    on: {
+      beforeTag: optionalWhen((g, p) => g.flags.incomingTags > 0 && money(g, p) >= 2, (g, p) => hall({ g, p })),
+      steal: (g, p) => g.trash(p),
+    },
   },
 }

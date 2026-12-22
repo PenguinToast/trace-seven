@@ -6,9 +6,11 @@ import { ask, cardRule } from '../../effects.ts'
 import { installFee } from '../../installPlan.ts'
 import { counter } from '../../logMessages.ts'
 import { cardName, joinMessages, msg } from '../../messages.ts'
+import { optionalQuestion } from '../../publicQuestion.ts'
 import { needPayment, sourcedReason } from '../../requirements.ts'
 import { central } from '../../state.ts'
 import { addCounters } from '../shared/counters.ts'
+import { canInstallFromDiscard } from '../shared/events.ts'
 import { breaker, customBreak } from '../shared/ice.ts'
 import { pay, paid } from '../shared/rig.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
@@ -72,9 +74,9 @@ function klesha(add: typeof moha, type: string, mark: number, pumpCost: number, 
     ),
   }
 }
-const vipaka = ask(
-  { card: 'reboot_vipaka', choose: 'install' },
-  ({ g, p }: CardContext) =>
+const vipaka = optionalQuestion({ card: 'reboot_vipaka', choose: 'install' }, {
+  ready: canInstallFromDiscard,
+  offer: ({ g, p }) =>
     g.yes(
       'runner',
       {
@@ -86,10 +88,10 @@ const vipaka = ask(
       },
       p,
     ),
-  function* ({ g, p }, yes) {
-    if (yes && p.zone === 'discard') return yield* g.install(p)
+  resolve: function* ({ g, p }, yes) {
+    if (yes) return yield* g.install(p)
   },
-)
+})
 const removeVipaka = abilityOffer({ effect: msg('Trash this card') }, 1)
 
 const installed = (g: Game) => [...g.installed('runner'), ...g.installed('corp')]
@@ -162,14 +164,14 @@ export const runnerBreakers: Record<string, Definition> = {
   reboot_vipaka: {
     ai: { strengthenSubtype: 'klesha' },
     discardTriggers: ['score'],
-    when: { score: (g, p) => p.zone === 'discard' && g.canInstall(p) },
-    on: { score: (g, p) => vipaka({ g, p }) },
+    when: { score: (_g, p) => p.zone === 'discard' },
+    on: { score: vipaka },
     mod: { strength: (g, _p, t) => +(!!t && g.subtype(t, 'icebreaker') && g.subtype(t, 'klesha')) },
     abilities: activated({ side: 'corp', clicks: 1, terms: removeVipaka.terms! }, (g, p) => [
       {
         kind: 'ability',
         ...removeVipaka,
-        pickVerbMessage: msg('Trash'),
+        pickVerb: 'Trash',
         singleClick: true,
         exec: function* () {
           g.spendClicks('corp', 1, p)

@@ -53,6 +53,16 @@ export function counterCost(type: 'power' | 'advancement', amount: number) {
   }
 }
 
+// Quote and fund the same printed ability, including credits restricted
+// to its card type or host. The resolving card owns any post-payment work.
+export function abilityCost(amount: number) {
+  return {
+    amount, cost: msg('Pay {0}₡', amount),
+    ready: ({ g, p }: CardContext) => g.money(p.owner, 'ability', p) >= amount,
+    pay: ({ g, p }: CardContext) => g.fund(p.owner, amount, { purpose: 'ability', target: p }),
+  }
+}
+
 export function spendCounters(type: 'power' | 'advancement', amount: number) {
   const price = counterCost(type, amount)
   return {

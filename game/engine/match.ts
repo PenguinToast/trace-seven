@@ -1853,10 +1853,9 @@ export class Match implements Game {
   }
   // CR 9.2.9. Pending conditional interrupts may resolve once. Paid
   // interrupts remain available if priority returns after the other side acts.
-  private canPreventDamage(p: Piece) {
-    const d = def(p)
-    return d.on?.beforeDamage && !(d.paidPrevention && programLocked(this, p)) &&
-      d.when?.beforeDamage?.(this, p) !== false
+  private damageInterrupt(p: Piece, d = def(p)) {
+    if (d.on?.beforeDamage && !(d.paidPrevention && programLocked(this, p)) &&
+        d.when?.beforeDamage?.(this, p) !== false) return d.on.beforeDamage
   }
   private *preventDamage(type: DamageType, corpMeat: boolean): Flow {
     if (this.runner.identity.marks.preventDamage) {
@@ -1865,13 +1864,18 @@ export class Match implements Game {
       return
     }
     const pending = new Map(this.activeCards().filter(p =>
-      (corpMeat || !def(p).mod?.corpMeatBonus) && this.canPreventDamage(p)).map(p => [p, p.marks]))
+      (corpMeat || !def(p).mod?.corpMeatBonus) && this.damageInterrupt(p)).map(p => [p, p.marks]))
     if (!pending.size) return
     return yield* this.offerPrevention({ g: this, type, pending, side: this.active, passes: 0, asked: new Set() })
   }
   private preventionSources({ side, asked, pending }: Prevention) {
-    return this.activeCards(side).filter(p => !asked.has(p) &&
-      this.canPreventDamage(p) && (def(p).paidPrevention || pending.get(p) === p.marks))
+    // An earlier prevention can fund a pending interrupt or spend its credits.
+    return this.activeCards(side).filter(p => {
+      const d = def(p)
+      if (asked.has(p) || (!d.paidPrevention && pending.get(p) !== p.marks)) return false
+      const interrupt = this.damageInterrupt(p, d)
+      return interrupt && interrupt.ready?.(this, p) !== false
+    })
   }
   private *offerPrevention(state: Prevention): Flow {
     const { asked, type } = state

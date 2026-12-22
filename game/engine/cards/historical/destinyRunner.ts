@@ -2,6 +2,7 @@ import { cards, historicalFormat } from '../../../catalog.ts'
 import { cardPool } from '../../cardPool.ts'
 import { type CardContext, type Definition, type Game, type Piece, duringRun, choosePrints } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
+import { optionalQuestion } from '../../publicQuestion.ts'
 import { boardCosts, preventDamage } from '../../actionTerms.ts'
 import { needUnused } from '../../activated.ts'
 import { cardName, msg } from '../../messages.ts'
@@ -173,21 +174,21 @@ const truth = ask(
     if (yes) peek(g)
   },
 )
-const clearance = ask(
-  { card: 'globalsec_security_clearance', choose: 'look' },
-  ({ g, p }: CardContext) =>
+const clearance = optionalQuestion({ card: 'globalsec_security_clearance', choose: 'look' }, {
+  ready: ({ g }) => g.runner.clicks > 0,
+  offer: ({ g, p }) =>
     g.yes(
       R,
       { prompt: cardName(p), yesTerms: { effect: msg('Look at the top card of R&D'), cost: msg('Lose 1 click') } },
       p,
     ),
-  function* ({ g, p }, yes) {
+  resolve: function* ({ g, p }, yes) {
     if (yes) {
       g.changeClicks(R, -1, p)
       peek(g)
     }
   },
-)
+})
 const nexusEnd = cardRule(
   'security_nexus',
   function* ({ g }: CardContext) {
@@ -404,8 +405,8 @@ export const destinyRunner: Record<string, Definition> = {
   },
   globalsec_security_clearance: {
     playRestriction: g => (link(g) >= 2 ? undefined : msg('Requires 2 link')),
-    when: { turnStart: g => g.active === R && g.runner.clicks > 0 },
-    on: { turnStart: (g, p) => clearance({ g, p }) },
+    when: { turnStart: ownerTurn },
+    on: { turnStart: clearance },
   },
   jak_sinclair: {
     cost: g => -link(g),

@@ -6,6 +6,7 @@ import { pickGroup } from './selection.ts'
 import { addCounters } from './counters.ts'
 import { drawCards } from './abilityRules.ts'
 import { gainCredits, termsOffer } from '../../actionTerms.ts'
+import { affordableSite } from '../../installPlan.ts'
 import { repeatedQuestion } from '../../publicQuestion.ts'
 import type { Activity } from '../../effects.ts'
 import type { Interruption } from '../../interruption.ts'
@@ -17,7 +18,7 @@ import { canAdvance, def, printed, reverseIdentity } from '../../pieces.ts'
 import { centralIds as central, other } from '../../state.ts'
 import type { Side } from '../../../types.ts'
 import { amounts, choiceValue, choosePrints, orderAs, promptFields, registry } from '../../api.ts'
-import type { CardModes, Decision, Definition, Effect, Flow, Game, Option, PickDetails, Piece, Site } from '../../api.ts'
+import type { CardContext, CardModes, Decision, Definition, Effect, Flow, Game, Option, PickDetails, Piece, Site } from '../../api.ts'
 
 export const C = 'corp'
 
@@ -277,6 +278,14 @@ const psiGame = mechanic('psi', function* (data: PsiPayment): Flow {
   return revealed ? child.event === 'secretBid' : payingBid(child)
 })
 
+// The matched copy may have left the heap or Archives during an earlier reaction.
+export const canInstallFromDiscard = ({ g, p }: CardContext) => p.zone === 'discard' && g.canInstall(p)
+
+// canInstall alone only requires one affordable destination, which can be a
+// different server from the one required by the ability.
+export const canInstallAt = (g: Game, t: Piece, server: string, discount = 0) =>
+  g.canInstall(t, discount) && g.installServers(t).some(s => s.id === server) && affordableSite(g, t, server, discount)
+
 type InstallOffer = {
   cards: Piece[]; discount?: number; optional?: boolean; server?: string; source?: Piece
   prompt?: Message; hint?: Message; declineLabel?: Message
@@ -303,7 +312,7 @@ export function defineInstall<D extends { g: Game }>(
   return ask({ ...source, choose: 'install-card' }, (data: D) => {
     const { g } = data
     const { cards, discount = 0, optional = true, server, source, prompt, hint, declineLabel } = build(data)
-    const eligible = cards.filter(t => g.canInstall(t, discount) && (!server || g.installServers(t).some(s => s.id === server)))
+    const eligible = cards.filter(t => server ? canInstallAt(g, t, server, discount) : g.canInstall(t, discount))
     return g.pick(side, prompt ?? msg('Choose a card to install'), eligible, optional, source, {
       installDiscount: discount, server,
       declineLabel: declineLabel ?? (search ? 'Shuffle only' : 'Skip install'),

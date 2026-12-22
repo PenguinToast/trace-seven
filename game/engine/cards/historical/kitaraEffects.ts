@@ -3,13 +3,14 @@ import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { cardTypeLabels, chooseCardType } from '../shared/typeChoices.ts'
 import { type CardContext, type Definition, type Flow, type Piece, type Game, type Effect } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
+import { optionalQuestion } from '../../publicQuestion.ts'
 import { cardName, labeled, msg, joinMessages } from '../../messages.ts'
 import { counter, corp, runner } from '../../logMessages.ts'
 import { C, R, ability, adv, advancementTransfer, atStart } from '../shared/assets.ts'
 import { addCounters } from '../shared/counters.ts'
 import { needCounter, needUnused } from '../../activated.ts'
 import { canAdvance } from '../../pieces.ts'
-import { defineInstall, searchAndInstall, needFirstAction, resolveTrace, amounts } from '../shared/events.ts'
+import { canInstallAt, defineInstall, searchAndInstall, needFirstAction, resolveTrace, amounts } from '../shared/events.ts'
 import { source } from '../shared/gateway.ts'
 import { expose } from '../shared/expose.ts'
 import { mayGain } from '../shared/optionalRewards.ts'
@@ -31,19 +32,21 @@ const firstCorpInstall = (g: Game, _p: Piece, t?: Piece) =>
 const asa = defineInstall('asa_group_security_through_vigilance', C, ({ g, p, t }: Target) => ({
   source: p,
   server: t.server,
-  cards: g.corp.hand.filter(q => q.card.type !== 'agenda' && g.installServers(q).some(s => s.id === t.server)),
+  cards: t.server ? g.corp.hand.filter(q => q.card.type !== 'agenda') : [],
   optional: true,
 }))
-const jinja = ask(
-  { card: 'jinja_city_grid', choose: 'install' },
-  ({ g, p, t }: Target) => g.yes(C, msg('Install {0}?', cardName(t)), p),
-  function* ({ g, p, t }, yes) {
-    if (yes && t.zone === 'hand') {
+const jinjaDiscount = 4
+const jinja = optionalQuestion<Target>({ card: 'jinja_city_grid', choose: 'install' }, {
+  data: (g, p, t) => ({ g, p, t: t! }),
+  ready: ({ g, p, t }) => t.zone === 'hand' && !!p.server && canInstallAt(g, t, p.server, jinjaDiscount),
+  offer: ({ g, p, t }) => g.yes(C, msg('Install {0}?', cardName(t)), p),
+  resolve: function* ({ g, p, t }, yes) {
+    if (yes) {
       g.revealCards(C, [t], { by: p })
-      return yield* g.install(t, p.server, 4)
+      return yield* g.install(t, p.server, jinjaDiscount)
     }
   },
-)
+})
 const scam = ask(
   { card: '419_amoral_scammer', choose: 'pay' },
   ({ g, p, t }: Target) => g.yes(C, msg('Pay {0}₡', 1), t),
@@ -461,7 +464,7 @@ export const kitaraEffects: Record<string, Definition> = {
   emergent_creativity: { play: (g, p) => materials({ g, p }) },
   jinja_city_grid: {
     when: { cardDrawn: (_g, _p, t) => t?.card.type === 'ice' },
-    on: { cardDrawn: (g, p, t) => jinja({ g, p, t: t! }) },
+    on: { cardDrawn: jinja },
   },
   crypt: {
     when: { success: g => g.run?.server === 'archives' },

@@ -1,7 +1,7 @@
 import { stackSearch } from '../shared/stackSearch.ts'
 import { cardTypeLabels, cardTypeOptions, chooseCardType } from '../shared/typeChoices.ts'
 import { access } from './access.ts'
-import { choiceValue, type CardContext, type Definition, type EncounterSub, type Flow, type Game, type Piece } from '../../api.ts'
+import { choiceValue, optionalWhen, type CardContext, type Definition, type EncounterSub, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { gainCredits, termsOffer } from '../../actionTerms.ts'
 import { breakTargetReason } from '../../breakRequirements.ts'
@@ -182,8 +182,11 @@ export const honorRunner: Record<string, Definition> = {
       return yield* g.draw(R, 1)
     }),
   },
-  bug: { playRestriction: needHQ, when: { cardDrawn: (g, p, t) => t?.owner === C && money(g, p) >= bugCost(p) },
-    on: { cardDrawn: function* (g, p, t) { if (money(g, p) >= bugCost(p) && t?.zone === 'hand') return yield* bug({ g, p, t }) } } },
+  bug: {
+    playRestriction: needHQ, when: { cardDrawn: (_g, _p, t) => t?.owner === C },
+    on: { cardDrawn: optionalWhen((g, p, t) => t?.zone === 'hand' && money(g, p) >= bugCost(p),
+      (g, p, t) => bug({ g, p, t: t! })) },
+  },
   grappling_hook: { abilities: hook },
   push_your_luck: { play: (g, p) => luck({ g, p }) },
   security_testing: {

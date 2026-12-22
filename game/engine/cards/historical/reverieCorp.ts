@@ -9,6 +9,8 @@ import {
   duringRun,
 } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
+import { optionalQuestion } from '../../publicQuestion.ts'
+import { abilityCost } from '../shared/abilityRules.ts'
 import { needCounter } from '../../activated.ts'
 import { cardName, msg, labeled, joinMessages } from '../../messages.ts'
 import { counter } from '../../logMessages.ts'
@@ -206,13 +208,14 @@ const neuroPick = selectCards(
     return yield* removeNext({ g, p, list: list.sort((t, q) => depth(q) - depth(t)) })
   },
 )
-const neuro = ask(
-  { card: 'neurostasis', choose: 'pay' },
-  ({ g, p }: CardContext) => g.yes(C, msg('Pay {0}₡', 3), p),
-  function* (d, yes) {
-    if (yes) return yield* neuroRule.resolve(d, d.g.fund(C, 3, { purpose: 'ability', target: d.p }))
+const neuroCost = abilityCost(3)
+const neuro = optionalQuestion({ card: 'neurostasis', choose: 'pay' }, {
+  ready: d => adv(d.p) > 0 && neuroCost.ready(d),
+  offer: ({ g, p }) => g.yes(C, neuroCost.cost, p),
+  resolve: function* (d, yes) {
+    if (yes) return yield* neuroRule.resolve(d, neuroCost.pay(d))
   },
-)
+})
 const hangekiRule = cardRule(
   'hangeki',
   function* ({ g, p }: CardContext) {
@@ -425,18 +428,16 @@ const embolus = cardRule(
   ({ g, p }: CardContext) => power(g, p),
   child => child.paying,
 )
-const charge = ask(
-  { card: 'embolus', choose: 'counter' },
-  ({ g, p }: CardContext) =>
-    g.yes(
-      C,
-      { prompt: cardName(p), yesTerms: { cost: msg('Pay {0}₡', 1), effect: msg('+{0}', counter(1, 'power')) } },
-      p,
-    ),
-  function* (d, yes) {
-    if (yes) return yield* embolus.resolve(d, d.g.fund(C, 1, { purpose: 'ability', target: d.p }))
+const chargeCost = abilityCost(1)
+const charge = optionalQuestion({ card: 'embolus', choose: 'counter' }, {
+  ready: chargeCost.ready,
+  offer: ({ g, p }) => g.yes(C, {
+    prompt: cardName(p), yesTerms: { cost: chargeCost.cost, effect: msg('+{0}', counter(1, 'power')) },
+  }, p),
+  resolve: function* (d, yes) {
+    if (yes) return yield* embolus.resolve(d, chargeCost.pay(d))
   },
-)
+})
 const needsAgenda = (g: Game, p: Piece, s: string) => p.server === s && !g.flags['success:hq']
 export const reverieCorp: Record<string, Definition> = {
   sportsmetal_go_big_or_go_home: { on: { score: sportsPay, steal: sportsPay } },
@@ -476,8 +477,8 @@ export const reverieCorp: Record<string, Definition> = {
   api_s_keeper_isobel: atStart((g, p) => isobel({ g, p })),
   neurostasis: {
     advanceable: true,
-    when: { access: (g, p) => adv(p) > 0 && g.money(C, 'ability', p) >= 3 },
-    access: (g, p) => neuro({ g, p }),
+    when: { access: (_g, p) => adv(p) > 0 },
+    access: neuro,
   },
   hangeki: {
     playRestriction: g =>
@@ -548,11 +549,11 @@ export const reverieCorp: Record<string, Definition> = {
   },
   embolus: {
     when: {
-      turnStart: (g, p) => g.active === C && g.money(C, 'ability', p) > 0,
+      turnStart: g => g.active === C,
       success: (_g, p) => p.counters.power > 0,
     },
     on: {
-      turnStart: (g, p) => charge({ g, p }),
+      turnStart: charge,
       success: function* (g, p) {
         addCounters(g, p, 'power', -1)
       },

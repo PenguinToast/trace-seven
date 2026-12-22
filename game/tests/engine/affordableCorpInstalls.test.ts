@@ -107,6 +107,21 @@ test('Eden Fragment ignores the Network Exchange surcharge but still pays the ad
   assert.equal(g.corp.credits, 29)
 })
 
+test('In pool 5 trashing free ice cannot fund Diwan, but an install discount can', () => {
+  const g = board()
+  Object.assign(g, { cardPoolVersion: 5 })
+  const ice = live(g, 'ice_wall', 'hq')
+  exercise(g.install(add(g, 'diwan')), d => pick(d, 'HQ'))
+  scored(g, 'eden_fragment')
+  g.flags['install:ice'] = g.corp.credits = 0
+  const card = add(g, 'archer')
+  exercise(g.install(card, 'hq'), () => assert.fail('Cannot fund this server'))
+  assert.equal(card.zone, 'hand')
+  exercise(g.install(card, 'hq', 1), d => pick(d, 'Decline'))
+  assert.equal(card.server, 'hq')
+  assert.equal(ice.zone, 'installed')
+})
+
 test('Minelayer needs one credit for Diwan, whereas Timely Public Release ignores all costs', () => {
   const g = board(), mine = live(g, 'minelayer', 'rd')
   exercise(g.install(add(g, 'diwan')), d => pick(d, 'R&D'))

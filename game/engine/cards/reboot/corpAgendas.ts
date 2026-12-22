@@ -4,6 +4,8 @@ import { splitGroups, termsOffer } from '../../actionTerms.ts'
 import { scoreRestriction } from '../../agenda.ts'
 import { nameCard } from '../../cardPool.ts'
 import { ask, cardRule, offer } from '../../effects.ts'
+import { optionalQuestion } from '../../publicQuestion.ts'
+import { abilityCost } from '../shared/abilityRules.ts'
 import * as L from '../../logMessages.ts'
 import type { Match } from '../../match.ts'
 import { cardName, joinMessages, labeled, msg, named } from '../../messages.ts'
@@ -32,15 +34,18 @@ const gallop = ask({ card: 'reboot_gish_gallop', choose: 'score' },
 const lockSteal = cardRule('reboot_plausible_deniability', function* ({ g, p }: CardContext) {
   g.flags['lockSteal:' + p.id] = 1
 }, child => child.paying)
-const deny = ask({ card: 'reboot_plausible_deniability', choose: 'prevent-steal' },
-  ({ g, p }: CardContext) => g.yes(C, {
-    prompt: cardName(p), yesTerms: { cost: msg('Pay {0}₡', 2), effect: msg('Can’t steal') },
+const denyCost = abilityCost(2)
+const deny = optionalQuestion({ card: 'reboot_plausible_deniability', choose: 'prevent-steal' }, {
+  ready: d => !d.g.corp.identity.marks.deniability && denyCost.ready(d),
+  offer: ({ g, p }) => g.yes(C, {
+    prompt: cardName(p), yesTerms: { cost: denyCost.cost, effect: msg('Can’t steal') },
   }, p),
-  function* (d, yes) {
+  resolve: function* (d, yes) {
     if (!yes) return
     d.g.corp.identity.marks.deniability = 1
-    return yield* lockSteal.resolve(d, d.g.fund(C, 2, { purpose: 'ability', target: d.p }))
-  })
+    return yield* lockSteal.resolve(d, denyCost.pay(d))
+  },
+})
 
 const reroute = ask({ card: 'reboot_power_grid_reroute', choose: 'type' },
   ({ g, p }: CardContext) => g.choose(C, msg('Trash'), [
@@ -209,11 +214,11 @@ export const rebootCorpAgendas: Record<string, Definition> = {
     on: { turnStart: (g, p) => gallop({ g, p }) },
   },
   reboot_plausible_deniability: {
-    ai: { denyCentralSteal: 2 },
+    ai: { denyCentralSteal: denyCost.amount },
     revealFromRD: true,
-    when: { access: (g, p) => !g.corp.identity.marks.deniability && g.money(C, 'ability', p) >= 2 &&
+    when: { access: (g, p) => !g.corp.identity.marks.deniability &&
       ['hq', 'rd', 'archives'].includes(accessOrigin(p) ?? '') },
-    access: (g, p) => deny({ g, p }),
+    access: deny,
   },
   reboot_power_grid_reroute: {
     ai: { trashCategory: [{ type: 'hardware' }, { type: 'resource', subtype: 'virtual' }] },

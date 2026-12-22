@@ -5,8 +5,9 @@ import { customBreakFee, breakTargetReason, needIce, needIceType, needStrength, 
 import { ask, mechanic } from '../../effects.ts'
 import { cardName, joinMessages, msg } from '../../messages.ts'
 import { def } from '../../pieces.ts'
+import { optionalQuestion } from '../../publicQuestion.ts'
 import { needPayment } from '../../requirements.ts'
-import { amounts } from './events.ts'
+import { amounts, canInstallFromDiscard } from './events.ts'
 import { derez } from './extras.ts'
 import { breaker } from './ice.ts'
 
@@ -77,9 +78,11 @@ export function mixedPump(type: string, fee: number): Definition {
   }
 }
 
-const heapInstall = ask({ mechanic: 'ice', choose: 'install-breaker-from-heap' },
-  ({ g, p }: CardContext) => g.yes('runner', msg('Install {0}?', cardName(p)), p),
-  function*({ g, p }, yes): Flow { if (yes) yield* g.install(p) })
+const heapInstall = optionalQuestion({ mechanic: 'ice', choose: 'install-breaker-from-heap' }, {
+  ready: canInstallFromDiscard,
+  offer: ({ g, p }) => g.yes('runner', msg('Install {0}?', cardName(p)), p),
+  resolve: function* ({ g, p }, yes) { if (yes) yield* g.install(p) },
+})
 type Combined = CardContext & { boost: number; fee: number; type: string; phase: string }
 const combinedPaid = mechanic('boost-and-break', function*({ g, p, boost, type, phase }: Combined): Flow {
   g.boost(p, boost)
@@ -107,8 +110,8 @@ export function combinedBreaker(type: string, fee: number): Definition {
     breaker: { ...breaker(type, 0, 0, 0, 0).breaker!, boostAndBreak: true },
     declineRest: { timing: 'encounter', since: 6 },
     discardTriggers: ['encounter'],
-    when: { encounter: (g, p, t) => p.zone === 'discard' && !!t && g.subtype(t, type) && g.canInstall(p) },
-    on: { encounter: (g, p) => heapInstall({ g, p }) },
+    when: { encounter: (g, p, t) => p.zone === 'discard' && !!t && g.subtype(t, type) },
+    on: { encounter: heapInstall },
     // CR 9.5.6a,c applies to the entire combined ability, even if a
     // separate effect would let this program retain the strength increase.
     abilities: activated({
