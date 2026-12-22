@@ -1,7 +1,7 @@
-//! The v3 patch language in engine/stateDelta.ts. Append values directly
-//! from the JSON input. Roll back unchanged fields and speculative edits.
+//! The v3 patch language in engine/stateDelta.ts. Roll back speculative
+//! edits if the nested changes reduce to an empty patch.
 use crate::document::Value;
-use std::io::Write;
+use crate::encoding::{Map, Output};
 
 fn same(a: Value, b: Value) -> bool {
     if a.raw == b.raw {
@@ -17,35 +17,18 @@ fn same(a: Value, b: Value) -> bool {
     }
 }
 
-fn splice(out: &mut Vec<u8>, at: isize, remove: usize, b: Value, start: usize, end: usize) {
-    write!(out, "[{at},{remove}").unwrap();
-    for i in start..end {
-        out.push(b',');
-        out.extend_from_slice(b.at(i).raw);
+fn edit<const F: u8>(out: &mut Output<F>, map: &mut Map, i: usize, a: Value, b: Value) {
+    if a.raw != b.raw {
+        out.field(map, i.to_string().as_bytes(), |out| {
+            changes(out, Some(a), b);
+        });
     }
-    out.push(b']');
-}
-
-fn edit(out: &mut Vec<u8>, start: usize, i: usize, a: Value, b: Value) -> bool {
-    if a.raw == b.raw {
-        return false;
-    }
-    let before = out.len();
-    if before > start + 1 {
-        out.push(b',');
-    }
-    write!(out, "\"{i}\":").unwrap();
-    if changes(out, Some(a), b) {
-        return true;
-    }
-    out.truncate(before);
-    false
 }
 
 // Count changes before encoding nested edits. A rolling transcript often
 // changes every slot while retaining all but one full entry. Use the same
 // threshold and first matching overlap as the reference state delta.
-fn roll(out: &mut Vec<u8>, a: Value, b: Value, end: usize) -> bool {
+fn roll<const F: u8>(out: &mut Output<F>, a: Value, b: Value, end: usize) -> bool {
     if end < 2 || a.len() < 3 {
         return false;
     }
@@ -64,29 +47,24 @@ fn roll(out: &mut Vec<u8>, a: Value, b: Value, end: usize) -> bool {
             prefix -= 1;
         }
         if prefix == 0 {
-            splice(out, -1, first, b, keep, b.len());
+            out.splice(-1, first, b, keep, b.len());
             return true;
         }
         // The oldest retained entries can lose one of their audiences.
         if prefix <= 2 && keep - prefix >= 4 {
-            let start = out.len();
-            out.push(b'{');
+            let mut map = out.map();
             for i in 0..prefix {
-                edit(out, start, first + i, a.at(first + i), b.at(i));
+                edit(out, &mut map, first + i, a.at(first + i), b.at(i));
             }
-            if out.len() > start + 1 {
-                out.push(b',');
-            }
-            out.extend_from_slice(b"\"\":");
-            splice(out, -1, first, b, keep, b.len());
-            out.push(b'}');
+            out.field(&mut map, b"", |out| out.splice(-1, first, b, keep, b.len()));
+            out.finish_map(map);
             return true;
         }
     }
     false
 }
 
-fn array(out: &mut Vec<u8>, a: Value, b: Value) -> bool {
+fn array<const F: u8>(out: &mut Output<F>, a: Value, b: Value) -> bool {
     let mut end = a.len().min(b.len());
     let mut tail = 0;
     if a.len() != b.len() {
@@ -98,52 +76,29 @@ fn array(out: &mut Vec<u8>, a: Value, b: Value) -> bool {
     if roll(out, a, b, end) {
         return true;
     }
-    let start = out.len();
-    out.push(b'{');
-    let mut count = 0;
+    let mut map = out.map();
     for i in 0..end {
-        if edit(out, start, i, a.at(i), b.at(i)) {
-            count += 1;
-        }
-    }
-    if count == 0 {
-        out.truncate(start);
+        edit(out, &mut map, i, a.at(i), b.at(i));
     }
     if a.len() != b.len() {
-        if count > 0 {
-            out.extend_from_slice(b",\"\":");
+        let splice = |out: &mut Output<F>| {
+            out.splice(end as isize, a.len() - tail - end, b, end, b.len() - tail);
+        };
+        if map.fields == 0 {
+            out.finish_map(map);
+            splice(out);
+            return true;
         }
-        splice(
-            out,
-            end as isize,
-            a.len() - tail - end,
-            b,
-            end,
-            b.len() - tail,
-        );
+        out.field(&mut map, b"", splice);
     }
-    if count > 0 {
-        out.push(b'}');
-    }
-    out.len() > start
+    out.finish_map(map)
 }
 
-fn key(out: &mut Vec<u8>, start: usize, name: &[u8]) {
-    if out.len() > start + 1 {
-        out.push(b',');
-    }
-    out.push(b'"');
-    out.extend_from_slice(name);
-    out.extend_from_slice(b"\":");
-}
-
-fn object(out: &mut Vec<u8>, a: Value, b: Value) -> bool {
-    let start = out.len();
-    out.push(b'{');
+fn object<const F: u8>(out: &mut Output<F>, a: Value, b: Value) -> bool {
+    let mut map = out.map();
     for i in 0..a.len() {
         if b.field(i, a.key(i)).is_none() {
-            key(out, start, a.key(i));
-            out.extend_from_slice(b"null");
+            out.field(&mut map, a.key(i), Output::null);
         }
     }
     for i in 0..b.len() {
@@ -151,21 +106,14 @@ fn object(out: &mut Vec<u8>, a: Value, b: Value) -> bool {
         if prev.is_some_and(|v| v.raw == b.at(i).raw) {
             continue;
         }
-        let before = out.len();
-        key(out, start, b.key(i));
-        if !changes(out, prev, b.at(i)) {
-            out.truncate(before);
-        }
+        out.field(&mut map, b.key(i), |out| {
+            changes(out, prev, b.at(i));
+        });
     }
-    if out.len() == start + 1 {
-        out.truncate(start);
-        return false;
-    }
-    out.push(b'}');
-    true
+    out.finish_map(map)
 }
 
-pub fn changes(out: &mut Vec<u8>, old: Option<Value>, next: Value) -> bool {
+pub fn changes<const F: u8>(out: &mut Output<F>, old: Option<Value>, next: Value) -> bool {
     if let Some(a) = old {
         if a.raw == next.raw {
             return false;
@@ -176,8 +124,6 @@ pub fn changes(out: &mut Vec<u8>, old: Option<Value>, next: Value) -> bool {
             _ => {}
         }
     }
-    out.push(b'[');
-    out.extend_from_slice(next.raw);
-    out.push(b']');
+    out.replacement(Some(next));
     true
 }

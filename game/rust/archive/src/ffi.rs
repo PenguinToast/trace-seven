@@ -3,6 +3,50 @@
 use crate::{Branch, Purpose, reader::Error};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+/// Decode one packed row for a trusted worker without advancing a branch.
+/// Return the JSON byte length or zero. Never expose a partial row.
+///
+/// # Safety
+/// The caller provides a readable input of `len` bytes and an exclusively
+/// writable output of `capacity` bytes, both valid for this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn trace7_archive_unpack(
+    input: *const u8,
+    len: u32,
+    output: *mut u8,
+    capacity: u32,
+) -> u32 {
+    if input.is_null()
+        || output.is_null()
+        || len == 0
+        || len as usize > crate::MAX_BYTES
+        || capacity == 0
+        || capacity as usize > crate::MAX_BYTES
+    {
+        return 0;
+    }
+    catch_unwind(|| {
+        // SAFETY: the caller guarantees the full input is readable.
+        let frame = unsafe { std::slice::from_raw_parts(input, len as usize) };
+        if !matches!(frame, [b'T', b'7', 4 | 5, ..]) {
+            return 0;
+        }
+        let Ok(node) = crate::Reader::new().inflate(frame) else {
+            return 0;
+        };
+        let mut bytes = Vec::with_capacity(frame.len().min(capacity as usize));
+        node.write(&mut bytes);
+        if bytes.len() > capacity as usize {
+            return 0;
+        }
+        // SAFETY: the local vector is disjoint from the caller's buffer
+        // and the byte count is bounded by its declared capacity.
+        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), output, bytes.len()) };
+        bytes.len() as u32
+    })
+    .unwrap_or(0)
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn trace7_archive_open(viewer: u8) -> *mut Branch {
     let purpose = match viewer {

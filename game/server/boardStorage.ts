@@ -15,12 +15,13 @@ import { wireTerms } from '../engine/choices.ts'
 import { stableJSON } from '../stableJSON.ts'
 import { positionEncoder } from './positionJSON.ts'
 import { nativeRecord } from './nativeRecord.ts'
+import { unpackPosition } from './packedPosition.ts'
 import { winLabels } from '../outcomes.ts'
 import { validRecordedAt } from '../protocol.ts'
 import type { Frame, View } from '../types.ts'
 import type { Recording, Step } from './recording.ts'
 import { captureEngine, type EngineImage } from '../engine/restore/engineState.ts'
-import { check, isRecord } from './validation.ts'
+import { check, Invalid, isRecord } from './validation.ts'
 import { annotateStep, traceStep, traceSync, tracingActive, verificationTotals } from './tracing.ts'
 
 // Distinct from both the recovery schema and the downloadable file format.
@@ -53,8 +54,16 @@ function compress(value: Archived) {
 }
 
 export function readStored(bytes: Uint8Array): Archived {
-  check(signature.every((b, i) => bytes[i] === b), broken)
-  const value: Archived = JSON.parse(inflateSync(bytes.subarray(signature.length)).toString())
+  // The binary envelope stores the same logical v3 delta. Keep the checks
+  // and digest shared across both formats and on mixed-version branches.
+  let value: Archived
+  if (bytes[2] === 4 || bytes[2] === 5) {
+    try { value = unpackPosition(bytes) as Archived }
+    catch { throw new Invalid(broken) }
+  } else {
+    check(signature.every((b, i) => bytes[i] === b), broken)
+    value = JSON.parse(inflateSync(bytes.subarray(signature.length)).toString())
+  }
   check(value?.formatVersion === storageVersion, broken)
   // Validate but preserve the exact header for the position checksum.
   readPlaybackMove(value.playback)
@@ -75,7 +84,7 @@ type Header = Omit<Archived, 'hash' | 'delta'>
 // One checksum catches reconstruction and attribution mistakes. PostgreSQL
 // is trusted. Nothing mutable on the match (sharing, retention, head) enters
 // the digest.
-function positionRecord(rev: number, state: Position, header: Header) {
+export function positionRecord(rev: number, state: Position, header: Header) {
   const { formatVersion, base, build, playback, caption, offer, reversible } = header
   return { formatVersion, rev, base, build, playback, caption, offer, reversible, state }
 }
@@ -125,7 +134,9 @@ export function playbackCompactor() {
     checkPosition(rev, base.state, saved, saved.hash, canonical)
     const { hash, delta, offer, ...header } = saved
     const parent = previous && { rev: previous.rev, state: strip(previous.state) }
-    const bytes = encodePosition(header, rev, strip(base.state), parent, canonical)
+    const state = strip(base.state)
+    const bytes = nativeRecord?.(positionRecord(rev, state, header), parent?.state)
+      ?? encodePosition(header, rev, state, parent, canonical)
     return { base, bytes }
   }
 }

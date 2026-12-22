@@ -4,10 +4,19 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[features]
+bench-codecs = []
+
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[[bin]]
+name = "trace7-storage-bench"
+path = "src/bin/storage-bench.rs"
+required-features = ["bench-codecs"]
+
 [dependencies]
+base64 = "0.22"
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 serde_json = { version = "1", features = ["raw_value"] }
 trace7-archive = { path = "../archive" }

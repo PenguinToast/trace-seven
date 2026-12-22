@@ -127,7 +127,9 @@ impl Index {
     }
 
     fn read(raw: &[u8], old: Option<Value<'_>>, depth: usize) -> Option<Self> {
-        if depth > 120 {
+        // Reserve two levels for the delta envelope and a replacement
+        // or a splice around a changed subtree. Deeper inputs use v3.
+        if depth >= trace7_archive::wire::MAX_DEPTH - 2 {
             return None;
         }
         if let Some(old) = old

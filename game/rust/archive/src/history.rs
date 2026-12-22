@@ -39,7 +39,7 @@ impl MatchHistory {
         }
     }
 
-    /// Append a database step, including its three-byte T7 v3 prefix.
+    /// Append a database step, including its T7 envelope.
     pub fn push(&mut self, rev: i32, parent: i32, frame: &[u8]) -> Result<(), Error> {
         let step = self.cursor.advance(
             rev,

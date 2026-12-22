@@ -1,9 +1,12 @@
 # Archive reader
 
 The Bun worker loads `TRACE7_NATIVE_ARCHIVE` from the Rust server's build.
-Node and standalone TypeScript retain the reference reader. Both paths read
-the same T7 v3 bytes, including pre-timestamp positions. No database rewrite
-is required.
+Node and standalone TypeScript retain the reference reader. All readers
+accept T7 v3 bytes, including pre-timestamp positions. Rust also handles
+[Postcard](src/native.rs) and experimental [CBOR](src/packed.rs) in the
+same branch. The Bun worker uses the Rust decoder for a single binary
+row as well as entire branches. No database rewrite is required. The v3
+logical fields, checksum and delta rules apply to all envelopes.
 
 Each branch owns its inflater, immutable state and cache. Delta edits clone
 only changed paths. The custom Serde visitor preserves the writer's integer
@@ -27,7 +30,7 @@ per-build mismatch diagnosis.
 `trace7_archive::MatchHistory` reads the same frames directly in Rust, with
 no worker or database dependency. Give each match branch its own history.
 Append records in parent order starting at revision 0 with parent −1. Pass
-the complete T7 v3 frame, including the prefix. Revisions may have gaps
+the complete T7 frame, including the prefix. Revisions may have gaps
 after a rewind.
 
 ```rust

@@ -1,11 +1,15 @@
-use crate::history::Position;
 use crate::state::{Node, apply};
+use crate::{history::Position, wire::MAX_ROW};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use flate2::{Decompress, FlushDecompress, Status};
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 pub fn digest(json: &[u8]) -> String {
+    URL_SAFE_NO_PAD.encode(digest_bytes(json))
+}
+
+pub fn digest_bytes(json: &[u8]) -> [u8; 32] {
     #[cfg(target_os = "macos")]
     if let Ok(len) = u32::try_from(json.len()) {
         unsafe extern "C" {
@@ -16,10 +20,10 @@ pub fn digest(json: &[u8]) -> String {
         unsafe {
             CC_SHA256(json.as_ptr(), len, bytes.as_mut_ptr());
         }
-        return URL_SAFE_NO_PAD.encode(bytes);
+        return bytes;
     }
     use sha2::{Digest, Sha256};
-    URL_SAFE_NO_PAD.encode(Sha256::digest(json))
+    Sha256::digest(json).into()
 }
 
 fn canonical_position(
@@ -69,7 +73,6 @@ fn canonical_position(
 
 // Limits on native scratch space, not on the on-disk format. A caller can
 // retry a branch with the old reader when a historic row exceeds them.
-const MAX_ROW: usize = 1024 * 1024;
 const MAX_STATE: usize = 8 * 1024 * 1024;
 
 #[derive(Debug, PartialEq)]
@@ -143,8 +146,14 @@ impl Reader {
         }
     }
 
-    fn inflate(&mut self, frame: &[u8]) -> Result<Node, Error> {
-        let bytes = frame.strip_prefix(b"T7\x03").ok_or(Error::Invalid)?;
+    pub(crate) fn inflate(&mut self, frame: &[u8]) -> Result<Node, Error> {
+        let (bytes, version) = match frame {
+            [b'T', b'7', 3, bytes @ ..] => (bytes, 3),
+            [b'T', b'7', 4, 0, raw @ ..] => return crate::packed::decode(raw),
+            [b'T', b'7', 5, 0, raw @ ..] => return crate::native::decode(raw),
+            [b'T', b'7', v @ (4 | 5), 1, bytes @ ..] => (bytes, *v),
+            _ => return Err(Error::Invalid),
+        };
         self.inflater.reset(true);
         loop {
             let start = self.inflater.total_in() as usize;
@@ -159,6 +168,15 @@ impl Reader {
                 .map_err(|_| Error::Invalid)?;
             let len = self.inflater.total_out() as usize;
             if status == Status::StreamEnd {
+                if version != 3 {
+                    if self.inflater.total_in() != bytes.len() as u64 {
+                        return Err(Error::Invalid);
+                    }
+                    if version == 5 {
+                        return crate::native::decode(&self.raw[..len]);
+                    }
+                    return crate::packed::decode(&self.raw[..len]);
+                }
                 // Older JavaScript strings may include isolated UTF-16
                 // surrogates unsupported by Serde. Let the original checked
                 // reader handle those or report malformed JSON.

@@ -4,6 +4,10 @@ This branch runs a Rust listener and a private Bun application worker. It is an
 intermediate migration. Keep Bun and the existing PostgreSQL schema available.
 The Kubernetes release still launches the TypeScript server.
 
+See the [performance comparison](PERFORMANCE.md) for standalone engine,
+two-seat WebSocket and PostgreSQL timings, including a binary alternative
+to compressed JSON. Each measures a different portion of a move.
+
 ## Local play
 
 From the repository root run `./play`. Use a current stable Rust toolchain
@@ -16,7 +20,25 @@ install `libsqlite3-dev` and `pkg-config`.
 | --- | --- |
 | `./play` | Build the optimized workspace and start the Rust listener |
 | `TRACE7_BACKEND=rust-dev ./play` | Iterate on one crate with quick incremental builds |
-| `TRACE7_BACKEND=typescript ./play` | Run the original listener and engine on the same saves |
+| `TRACE7_STORAGE_FORMAT=postcard ./play` | Opt in to Rust Postcard writes and retained replay compaction |
+| `TRACE7_BACKEND=typescript ./play` | Run the original listener on a v3-only database |
+
+Existing v3 rows and branches remain readable. The default writer still
+uses v3 so a benchmark or development restart won't change a database's
+format. After opting in, always run the Rust reader against that database,
+including on every replica and for maintenance. Clearing the option only
+affects future writes. Standalone TypeScript cannot read Postcard rows.
+The browser replay format is unchanged. No migration or backfill runs
+at startup.
+
+To check playable saves with the native reader on this Mac, run from
+`game/` after building the release workspace. Use `.so` on Linux. The
+ordinary `npm run check:saves` uses Node and only handles v3 databases.
+
+```sh
+env -u DATABASE_URL TRACE7_NATIVE_ARCHIVE="$PWD/rust/target/release/libtrace7_archive.dylib" \
+  ./with-bun ./postgres run bun --no-env-file --no-install server/checkSaves.ts
+```
 
 The server locates its libraries beside the executable. Build the whole
 workspace before launching it manually. Rebuild and restart after a native
@@ -91,10 +113,10 @@ profile for all components.
   [Entropy](entropy/src/lib.rs) shares the deterministic random stream,
   opening deals and mulligans with the manual interpreter. It implements
   copy handles, shuffling, offer authentication and choice verification.
-* [record](record/src/lib.rs) and [archive](archive/README.md) write, check,
-  restore and project T7 v3 recordings. The existing binary framing, digest,
-  deltas and audience masks keep mixed-version branches readable. No rows
-  are rewritten at startup. Moving four full seat views across the bridge for
+* [record](record/src/lib.rs) and [archive](archive/README.md) write T7 v3
+  or Postcard recordings and read mixed histories. Both envelopes share
+  the digest, delta language and audience masks. No rows are rewritten
+  at startup. Moving four full seat views across the bridge for
   merging cost more than merging in the worker. The writer takes one merged
   record. [Scorecards](record/src/scores.rs) advance both seats' counters
   from new events. Each branch retains its own immutable counters. The
@@ -113,9 +135,9 @@ messages and opaque handles outside these calculations.
 
 The recording reader handles older branches and validates the expanded
 position before projection. Preserve that check when changing the codec.
-The existing rows already use compressed, versioned deltas. A second
-database format would require every supported reader, including the
-rollback server, to recognize it before the first write.
+Postcard uses typed Serde records, with compact binary fields for the
+checksum and offer. The worker delegates binary reads to Rust. The
+CBOR writer is available only in the storage experiments.
 
 ### Remaining TypeScript
 
@@ -160,7 +182,7 @@ target/release/trace7-live runner 2 < branch.t7
   this interface private. The local index carries no network authority.
 * [Recovery](live/src/checkpoint.rs) consumes an ordered branch, with a
   signed little-endian 32-bit revision, parent and byte count before each
-  original v3 frame. The opening parent is -1. With no arguments the
+  original T7 frame. The opening parent is -1. With no arguments the
   command outputs a summary. A seat name selects its authorized projection,
   optionally at an earlier revision. A caller must authorize the viewer
   before invoking this API. Playable checkpoints resolve the physical
@@ -243,7 +265,10 @@ milliseconds. Cold numbers cover round one in each process. The overall
 numbers include all rounds. Opening measures delivery of both watched
 boards after connecting. It excludes browser rendering and asset downloads.
 
-#### Local comparison of `6a8d6c470` with `d0f8d37146`
+For balanced three-way comparisons against the unmodified server and
+both write formats, see [measured results and commands](PERFORMANCE.md).
+
+#### Earlier comparison of `6a8d6c470` with `d0f8d37146`
 
 On Apple silicon with Bun 1.4.4, Rust 1.97.0 and the same local PostgreSQL
 instance, four pairs produced the same two-seat digest
@@ -290,8 +315,8 @@ AI planning and transport.
 | All 685 compressed frames | 691,666 bytes | 691,552 bytes |
 
 Update CPU varied from 1,686 to 2,611 ms in the original and from 1,543
-to 2,077 ms with Rust. These samples overlap. The byte counts support
-retaining the existing storage format.
+to 2,077 ms with Rust. These samples overlap. Both writers in this
+earlier comparison used the same JSON format.
 
 With a warm development target, touching `engine/src/flow.rs` rebuilt
 only `trace7-engine` in 1.33 s locally. The next unchanged workspace

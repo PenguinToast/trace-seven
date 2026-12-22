@@ -1,17 +1,45 @@
-//! Write the same T7v3 rows as the TypeScript server. Hash the entire new
-//! position independently of its delta. The caller supplies both inputs,
+//! Write v3 JSON and compact binary rows for the same logical position.
+//! Hash the entire position independently of its delta. The caller supplies both inputs,
 //! so changing tables, recovering or rewinding cannot reuse another branch.
 mod delta;
 mod document;
+mod encoding;
 mod scores;
 
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use document::{Index, Value};
+use encoding::{CBOR, JSON, POSTCARD};
 use flate2::{Compress, Compression, FlushCompress, Status};
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use trace7_archive::digest;
+use trace7_archive::digest_bytes;
 
-struct Writer {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Codec {
+    Json,
+    JsonFast,
+    CborRaw,
+    CborFast,
+    Cbor,
+    PostcardRaw,
+    PostcardFast,
+    Postcard,
+}
+
+impl Codec {
+    fn prefix(self) -> &'static [u8] {
+        match self {
+            Self::Json | Self::JsonFast => b"T7\x03",
+            Self::PostcardRaw => b"T7\x05\x00",
+            Self::PostcardFast | Self::Postcard => b"T7\x05\x01",
+            Self::CborRaw => b"T7\x04\x00",
+            Self::CborFast | Self::Cbor => b"T7\x04\x01",
+        }
+    }
+}
+
+pub struct Writer {
+    codec: Codec,
     recent: VecDeque<(Vec<u8>, Index)>,
     scratch: Vec<u8>,
     compressor: Compress,
@@ -19,14 +47,48 @@ struct Writer {
 
 impl Writer {
     fn new() -> Self {
+        // The benchmark can also select raw CBOR, raw Postcard and level 6.
+        // Outside it, binary writes require the paired Rust reader.
+        if std::env::var("TRACE7_STORAGE_FORMAT").as_deref() == Ok("postcard")
+            && std::env::var("TRACE7_WORKER").as_deref() == Ok("1")
+            && std::env::var_os("TRACE7_NATIVE_ARCHIVE").is_some()
+        {
+            return Self::with_codec(Codec::PostcardFast);
+        }
+        #[cfg(feature = "bench-codecs")]
+        if std::env::var("PORT").as_deref() == Ok("0")
+            && std::env::var("DATABASE_URL").is_ok_and(|url| url.contains("nr_test_"))
+        {
+            match std::env::var("TRACE7_TEST_RECORD_CODEC").as_deref() {
+                Ok("native") => return Self::with_codec(Codec::PostcardRaw),
+                Ok("native-fast") => return Self::with_codec(Codec::PostcardFast),
+                Ok("native-default") => return Self::with_codec(Codec::Postcard),
+                Ok("packed") => return Self::with_codec(Codec::CborRaw),
+                Ok("packed-fast") => return Self::with_codec(Codec::CborFast),
+                Ok("packed-default") => return Self::with_codec(Codec::Cbor),
+                _ => {}
+            }
+        }
+        Self::with_codec(Codec::Json)
+    }
+
+    pub fn with_codec(codec: Codec) -> Self {
+        let level = match codec {
+            Codec::JsonFast | Codec::CborFast | Codec::PostcardFast => Compression::fast(),
+            _ => Compression::new(6),
+        };
         Self {
+            codec,
             recent: VecDeque::new(),
             scratch: Vec::new(),
-            compressor: Compress::new(Compression::new(6), true),
+            compressor: Compress::new(level, true),
         }
     }
 
-    fn encode(&mut self, previous: &[u8], input: &[u8], out: &mut [u8]) -> Option<usize> {
+    /// Both inputs must be compact JSON.stringify records from the trusted
+    /// game runtime. Use an empty previous slice for openings. On failure
+    /// discard the output and retry the entire row with the reference writer.
+    pub fn encode(&mut self, previous: &[u8], input: &[u8], out: &mut [u8]) -> Option<usize> {
         // Exact bytes locate a previous tip. This is only a parse cache.
         // Missing parents (cold games and forks) work without it.
         let parent = if previous.is_empty() {
@@ -49,38 +111,51 @@ impl Writer {
         let raw = &mut self.scratch;
         raw.clear();
         record.canonical(raw);
-        let checksum = digest(raw);
+        let checksum = digest_bytes(raw);
         raw.clear();
-        raw.push(b'{');
-        for i in 0..record.len() {
-            let key = record.key(i);
-            if matches!(key, b"state" | b"rev") {
-                continue;
+        match self.codec {
+            Codec::Json | Codec::JsonFast => row::<JSON>(raw, record, checksum, prior, state)?,
+            Codec::CborRaw | Codec::CborFast | Codec::Cbor => {
+                row::<CBOR>(raw, record, checksum, prior, state)?
             }
-            raw.push(b'"');
-            raw.extend_from_slice(key);
-            raw.extend_from_slice(b"\":");
-            raw.extend_from_slice(record.at(i).raw);
-            raw.push(b',');
+            Codec::PostcardRaw | Codec::PostcardFast | Codec::Postcard => {
+                row::<POSTCARD>(raw, record, checksum, prior, state)?
+            }
         }
-        raw.extend_from_slice(b"\"hash\":\"");
-        raw.extend_from_slice(checksum.as_bytes());
-        raw.extend_from_slice(b"\",\"delta\":");
-        if !delta::changes(raw, prior, state) {
-            raw.extend_from_slice(b"[]");
+        // In the compact encoding a short byte string can describe many
+        // nodes. Before persisting an unusually large row, also check its
+        // expanded allocation budget. A smaller row cannot exhaust it,
+        // even with a container and dictionary name for each input byte.
+        if raw.len() > 32 * 1024 {
+            match self.codec {
+                Codec::Json | Codec::JsonFast => {}
+                Codec::PostcardRaw | Codec::PostcardFast | Codec::Postcard => {
+                    trace7_archive::native::decode(raw).ok()?;
+                }
+                _ => {
+                    trace7_archive::packed::decode(raw).ok()?;
+                }
+            }
         }
-        raw.push(b'}');
-        out.get_mut(..3)?.copy_from_slice(b"T7\x03");
-        self.compressor.reset();
-        if self
-            .compressor
-            .compress(raw, &mut out[3..], FlushCompress::Finish)
-            .ok()?
-            != Status::StreamEnd
-        {
-            return None;
-        }
-        let size = self.compressor.total_out() as usize + 3;
+        let prefix = self.codec.prefix();
+        let (header, body) = out.split_at_mut_checked(prefix.len())?;
+        header.copy_from_slice(prefix);
+        let size = prefix.len()
+            + if matches!(self.codec, Codec::CborRaw | Codec::PostcardRaw) {
+                body.get_mut(..raw.len())?.copy_from_slice(raw);
+                raw.len()
+            } else {
+                self.compressor.reset();
+                if self
+                    .compressor
+                    .compress(raw, body, FlushCompress::Finish)
+                    .ok()?
+                    != Status::StreamEnd
+                {
+                    return None;
+                }
+                self.compressor.total_out() as usize
+            };
         // A board index is larger than its JSON, especially for narrow
         // arrays. Bound the number and combined input size of retained tips.
         const CACHE: usize = 512 * 1024;
@@ -102,6 +177,39 @@ impl Writer {
         }
         Some(size)
     }
+}
+
+fn row<const F: u8>(
+    raw: &mut Vec<u8>,
+    record: Value,
+    hash: [u8; 32],
+    prior: Option<Value>,
+    state: Value,
+) -> Option<()> {
+    let mut out = encoding::Output::<F>::new(raw);
+    let patch = |out: &mut encoding::Output<F>| {
+        if !delta::changes(out, prior, state) {
+            out.replacement(None);
+        }
+    };
+    if F == POSTCARD {
+        out.native_header(record, hash)?;
+        patch(&mut out);
+    } else {
+        let mut map = out.map();
+        for i in 0..record.len() {
+            let key = record.key(i);
+            if !matches!(key, b"state" | b"rev") {
+                out.field(&mut map, key, |out| out.value(record.at(i)));
+            }
+        }
+        out.field(&mut map, b"hash", |out| {
+            out.checksum(&URL_SAFE_NO_PAD.encode(hash))
+        });
+        out.field(&mut map, b"delta", patch);
+        out.finish_map(map);
+    }
+    (out.valid() && raw.len() <= trace7_archive::wire::MAX_ROW).then_some(())
 }
 
 // One bounded, replaceable scratch space per runtime thread. Only compact
@@ -148,6 +256,7 @@ mod tests {
     use super::*;
     use flate2::read::ZlibDecoder;
     use serde_json::{Value as Json, json};
+    use trace7_archive::digest;
 
     fn saved(writer: &mut Writer, old: &[u8], input: &[u8]) -> Json {
         let mut output = [0; 4096];
@@ -186,5 +295,45 @@ mod tests {
             row["delta"],
             json!({"log":{"1":{"$v":{"0":[1]}},"":[-1,1,"b"]}})
         );
+    }
+
+    #[test]
+    fn binary_edits_preserve_ordered_rolls_and_fall_back_on_unpaired_surrogates() {
+        let mut writer = Writer::with_codec(Codec::CborRaw);
+        let old = br#"{"state":{"log":[{"$v":[3,"a"]},{"$v":[3,"a"]},2,3,4,5]}}"#;
+        let new = br#"{"state":{"log":[{"$v":[1,"a"]},2,3,4,5,"b\n"],"cost":1e-7}}"#;
+        let mut out = [0; 4096];
+        let size = writer.encode(old, new, &mut out).unwrap();
+        assert_eq!(&out[..4], b"T7\x04\x00");
+        let row = trace7_archive::packed::decode(&out[4..size]).unwrap();
+        assert_eq!(row.to_json(), saved(&mut Writer::new(), old, new));
+
+        let unsupported = br#"{"state":{"log":["\ud800"]}}"#;
+        assert_eq!(writer.encode(new, unsupported, &mut out), None);
+        assert!(Writer::new().encode(new, unsupported, &mut out).is_some());
+        assert_eq!(writer.encode(old, new, &mut out), Some(size));
+    }
+
+    #[test]
+    fn native_writer_never_persists_a_row_larger_than_the_reader_can_open() {
+        let mut writer = Writer::with_codec(Codec::PostcardFast);
+        let mut output = vec![0; 1024 * 1024];
+        let position = |data: &str| {
+            format!(
+                r#"{{"formatVersion":3,"rev":0,"playback":{{"kind":"opening"}},"reversible":true,"state":{{"facts":{{"board":{{"extension":{data}}},"audience":3}}}}}}"#
+            )
+        };
+        let deep = format!("{}0{}", "[".repeat(117), "]".repeat(117));
+        let wide = format!("[{}0]", "0,".repeat(400_000));
+        for extra in [deep, wide] {
+            let input = position(&extra);
+            assert!(input.len() < output.len());
+            assert!(writer.encode(&[], input.as_bytes(), &mut output).is_none());
+        }
+        let legal = position(&format!("[{}0]", "0,".repeat(34_000)));
+        let n = writer.encode(&[], legal.as_bytes(), &mut output).unwrap();
+        trace7_archive::MatchHistory::new()
+            .push(0, -1, &output[..n])
+            .unwrap();
     }
 }

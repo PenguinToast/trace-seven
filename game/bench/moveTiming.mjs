@@ -94,6 +94,19 @@ test('WebSocket move, takeback and finish latency', { timeout: 180000 }, async t
     assert(saved.winner)
     assert.equal(saved.revision, trace.length - 1)
     assert.equal(saved.branch, undos)
+    if (process.env.TRACE7_TEST_RECORD_CODEC) {
+      // The fixture opens in the reference process with v3. Verify that
+      // the native server really did append the requested representation.
+      const codec = process.env.TRACE7_TEST_RECORD_CODEC
+      const flag = codec.includes('-') ? 1 : 0
+      const version = codec.startsWith('native') ? 5 : 4
+      const frames = await db.query('SELECT rev,substring(frame for 4) AS prefix FROM steps WHERE id=$1 AND length(frame)>0', [id])
+      assert(frames.rows.some(row => row.rev > 0))
+      for (const { rev, prefix } of frames.rows) {
+        if (rev === 0) assert.equal(prefix[2], 3)
+        else assert.deepEqual(prefix, Buffer.from([0x54, 0x37, version, flag]), 'Expected binary writer. Rebuild with trace7-record/bench-codecs.')
+      }
+    }
   }
   const timings = {}
   for (const kind of ['opening', 'first', 'early', 'late', 'undo', 'replay', 'terminal']) {

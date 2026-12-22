@@ -1,7 +1,7 @@
 // The Rust reader runs synchronously in the same thread as its caller.
 // Keep grants, database reads, semantic validators and wire redaction in
 // their existing owners. No client input can select a library or a viewer.
-import { createRequire } from 'node:module'
+import { archiveLibrary as library, type Library } from './packedPosition.ts'
 import type { Client } from 'pg'
 import { recordedMessage } from '../engine/messages.ts'
 import { viewerBit } from '../engine/observables.ts'
@@ -22,29 +22,7 @@ type Row = Pick<Step, 'rev' | 'parent' | 'frame'>
 type Projected = [Header, number?, number?]
 type Recovered = [Header, ArchiveBase['state']?, PieceBindings?]
 type Batch<T> = [T[], Board[], number, number, number]
-type Library = {
-  symbols: {
-    trace7_archive_open(viewer: number): number
-    trace7_archive_read(reader: number, input: Buffer, length: number, last: number): number
-    trace7_archive_response(reader: number): number
-    trace7_archive_close(reader: number): void
-  }
-  toBuffer(address: number, offset: number, size: number): Buffer
-}
 
-function load(path: string): Library {
-  const { dlopen, toBuffer } = createRequire(import.meta.url)('bun:ffi')
-  const { symbols } = dlopen(path, {
-    trace7_archive_open: { args: ['u8'], returns: 'ptr' },
-    trace7_archive_read: { args: ['ptr', 'buffer', 'u32', 'u8'], returns: 'i32' },
-    trace7_archive_response: { args: ['ptr'], returns: 'ptr' },
-    trace7_archive_close: { args: ['ptr'], returns: 'void' },
-  })
-  return { symbols, toBuffer }
-}
-
-const library = process.versions.bun && process.env.TRACE7_NATIVE_ARCHIVE
-  ? load(process.env.TRACE7_NATIVE_ARCHIVE) : undefined
 const broken = 'This recording is incomplete.'
 
 // Re-read from the opening for historical JS strings or positions outside

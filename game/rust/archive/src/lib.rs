@@ -1,9 +1,11 @@
-//! Read T7v3 deltas in parent order. [MatchHistory] keeps every verified
+//! Read T7 deltas in parent order. [MatchHistory] keeps every verified
 //! revision for native recovery. The worker streams one branch and
 //! perspective with the same cursor, retaining only its latest state and
 //! current response. The engine still validates moves and captions.
 mod ffi;
 mod history;
+pub mod native;
+pub mod packed;
 pub mod pieces;
 mod project;
 mod reader;
@@ -13,10 +15,11 @@ mod seat;
 mod state;
 pub mod timing;
 mod visibility;
+pub mod wire;
 
 pub use history::{MatchHistory, Position, Viewer};
 use project::Projector;
-pub use reader::{Error, digest};
+pub use reader::{Error, digest, digest_bytes};
 use reader::{Read, Reader, Verification};
 pub use runtime::Runtime;
 pub use state::Node;
@@ -28,7 +31,9 @@ enum Purpose {
     Playback { viewer_bit: u8 },
 }
 
-struct Branch {
+/// A streaming reader for one authorized perspective or trusted recovery.
+/// Discard it on error. Never send recovery output to a player.
+pub struct Branch {
     purpose: Purpose,
     reader: Reader,
     generation: u32,
@@ -63,7 +68,17 @@ fn header(saved: &Node, out: &mut Vec<u8>, head: bool) {
 }
 
 impl Branch {
-    pub fn new(purpose: Purpose) -> Self {
+    pub fn recovery() -> Self {
+        Self::new(Purpose::Recover)
+    }
+
+    pub fn playback(viewer: Viewer) -> Self {
+        Self::new(Purpose::Playback {
+            viewer_bit: viewer as u8,
+        })
+    }
+
+    fn new(purpose: Purpose) -> Self {
         Self {
             purpose,
             reader: Reader::new(),

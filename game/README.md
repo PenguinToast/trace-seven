@@ -15,7 +15,7 @@ Trace Seven is an unofficial, local-first Netrunner game for one or two players.
 
 From the repository root, run `./play` and open [the local game](http://127.0.0.1:4310). Keep the process running. Stop it with Ctrl+C. On first launch, `./play` installs dependencies from your configured npm registry. Art, fonts and voices are included. Local matches can run offline after setup. Requires Bun 1.4.4 for the game server, Node 22.13+ and npm 10+ for development tools, and PostgreSQL. The [launcher](with-bun) uses Bun on your PATH or a local copy at `game/.runtime/bun-1.4.4-<platform>-<arch>/bin/bun` (ignored by Git). It does not download Bun. The launcher starts a private cluster inside `game/.postgres` when `DATABASE_URL` is unset.
 
-On this branch, `./play` builds the [Rust backend](rust/README.md) and starts its Bun worker. Install a current Rust toolchain and the SQLite development headers. Use `TRACE7_BACKEND=rust-dev ./play` for fast rebuilds or `TRACE7_BACKEND=typescript ./play` to run the reference server. Both can open the same saves.
+On this branch, `./play` builds the [Rust backend](rust/README.md) and starts its Bun worker. Install a current Rust toolchain and the SQLite development headers. Use `TRACE7_BACKEND=rust-dev ./play` for fast rebuilds or `TRACE7_BACKEND=typescript ./play` to run the reference server. Both read the default v3 saves. If you opt into [Postcard storage](rust/README.md#local-play), keep using the Rust reader for that database.
 
 The launcher builds missing files. After editing browser code, translations or artwork, run `npm run build` in `game/` and restart the local game. To reinstall dependencies and run the full local checks, use the following commands in `game/`.
 
@@ -137,7 +137,7 @@ The [lockfile](package-lock.json) pins npm versions and integrity checksums. Kee
 
 Eligible finished matches can reopen for 30 minutes. The [retention worker](REPLAY.md#retention) then removes recovery state while preserving the recorded views.
 
-Run `./with-bun npm run check:saves` to [check active games and playable rewind targets](REPLAY.md#checking-an-update) before changing builds. It reports aggregate counts and leaves the saves untouched.
+Before changing builds, [check active games and playable rewind targets](REPLAY.md#checking-an-update) with `./with-bun npm run check:saves` for v3-only databases or the [Rust-backed command](rust/README.md#local-play) for binary saves. It reports aggregate counts and leaves the saves untouched.
 
 [Match persistence](server/saveMatch.ts) stores a decision, its compressed step and the updated match in a single statement. The surrounding transaction also protects the retry receipt and notifies other pods on commit. [Receipt pruning](server/receipts.ts) checks for excess before ordering old entries, preserving the 512-entry limit per owner. Only signed-in players take multiplayer presence leases. The separate report mail pool keeps its one connection across quiet polls.
 
@@ -317,7 +317,7 @@ For a mobile layout adjustment, skip a note about click counters lining up. If t
 
 The local launcher needs the PostgreSQL command-line tools on the path and a regular Unix user. It uses peer authentication and a private Unix socket. The game connects as a non-superuser. The database keeps running after the game stops. Run `./postgres status` or `./postgres stop` inside `game`. Alternatively set `DATABASE_URL` to a dedicated PostgreSQL database where the game can create tables. `TEST_DATABASE_URL` can point tests at a separate database with permission to create temporary schemas. Standalone play takes an exclusive lock on the game schema.
 
-All stored matches require [v3 storage](REPLAY.md#what-ships-today). For a pre-v3 backup, [convert an isolated restored copy with release 183](REPLAY.md#upgrading-stored-recordings) before starting this build. For backups preceding the message migration, [convert the v3 recordings with release 197](REPLAY.md#migrating-v3-messages). Run `./with-bun npm run check:saves` to verify active games and playable rewind targets on any restored database.
+All stored matches require [v3 storage](REPLAY.md#what-ships-today). For a pre-v3 backup, [convert an isolated restored copy with release 183](REPLAY.md#upgrading-stored-recordings) before starting this build. For backups preceding the message migration, [convert the v3 recordings with release 197](REPLAY.md#migrating-v3-messages). Run the [save check for the restored database’s format](REPLAY.md#checking-an-update) to verify active games and playable rewind targets.
 
 For a private backup of the launcher-managed cluster, use the following commands inside `game`. Keep a protected copy of the dump on a separate disk, outside `public`. It includes private hands, chat, hashed credentials and the state of recovery keys at backup time.
 
