@@ -51,7 +51,7 @@ def resolve(bun, rules, pairs):
     return result
 
 
-def play(bun, rules, pairs, policies, *, label, temperature=1., retry=None):
+def play(bun, rules, pairs, policies, *, label, temperature=1., retry=None, visits=None):
     """Return trajectories only after a separate headless and full Match agree."""
     require(os.environ.get('CUDA_VISIBLE_DEVICES') == '-1' and not torch.cuda.is_available()
             and isinstance(label, str) and label and math.isfinite(temperature)
@@ -67,7 +67,8 @@ def play(bun, rules, pairs, policies, *, label, temperature=1., retry=None):
         with subprocess.Popen([*cmd, '--play', source], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
             try:
                 ends, choices, histories = batch.collect(proc, pairs, ids, net, policies=policies,
-                                                        label=label, temperature=temperature, retry=retry)
+                                                        label=label, temperature=temperature, retry=retry,
+                                                        visits=visits)
                 proc.stdin.close()
                 require(proc.wait(timeout=30) == 0 and not proc.stdout.read(), 'Unexpected worker exit')
             finally:

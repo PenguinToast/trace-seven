@@ -644,6 +644,15 @@ improvement and checks for regressions against other opponents.
   compare earlier first clicks to later decisions near the public
   score goal. `stakes_growth.py` tests learning on those same
   visible histories once both studies finish.
+- E1251 and E1253–54 tested an opt-in exploration floor after repeated
+  observations. It recovered the capped expanded game on its original
+  draws, did not trigger on 1,720 ordinary games and triggered in two
+  of 102 additional expanded games. The full referee accepted them.
+- E1252 found no benefit from an extra two-click probability product
+  on held registrations. E1255 measured the recurrent paths cut by
+  16-step training. E1256 found mixed effects from deeper search near
+  the points goal. Comparing two actual moves on the same final draw
+  greatly overstated how often ranking them saved a game.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

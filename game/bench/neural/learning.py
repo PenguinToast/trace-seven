@@ -495,7 +495,7 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
            slots=None, detached=False, hazard=None, resident=None, runner_barrier=0., exploration=None,
            *, backward_only=False, change_indices=CHANGES, mechanics_weight=DEFAULT_MECHANICS_WEIGHT,
            critic_share=1., memory_credit=None, draw=None, critic_loss=None, self_clone=None, bounded_hedge=False,
-           reference_kl=False):
+           reference_kl=False, policy_logits=None):
     if reference_kl and (not rl or not backward_only or draw is not None or self_clone or bounded_hedge
                          or length != 16 or resident is None):
         raise ValueError('Reference KL requires ordinary queued PPO on 16-step histories')
@@ -566,6 +566,10 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
             error = F.smooth_l1_loss(output[4], delta, reduction='none').mean(1)
             effect_errors = error * valid_effects
             effect_loss = effect_errors.sum() / valid_effects.sum().clamp_min(1)
+        if policy_logits is not None:
+            if not rl or device.type != 'cpu' or resident is not None or backward_only:
+                raise ValueError('Expected CPU rollout replay')
+            logits = policy_logits(logits, blocks, length)
         logp = logits.log_softmax(1)
         selected = logp.gather(1, answer[:, None]).squeeze(1)
         error = (value - y).square() * valid
@@ -731,6 +735,7 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
                           runner_barrier=coefficient, exploration=exploration, mechanics_weight=mechanics_weight,
                           critic_share=getattr(args, 'critic_share', 1.) if rl else 1.,
                           backward_only=queued, change_indices=indices, memory_credit=getattr(args, 'memory_credit', None),
+                          **(dict(policy_logits=args.policy_logits) if hasattr(args, 'policy_logits') else {}),
                           **(dict(critic_loss=args.critic_loss) if hasattr(args, 'critic_loss') else {}),
                           **(dict(draw=draw) if sampler is not None else {}))
         if queued:

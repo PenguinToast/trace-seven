@@ -47997,3 +47997,349 @@ finite. E1244 at `b0e2a3d1a` predates this additional validation.
 The operator reran 60 focused tests and reproduced the E1245
 and E1248 report hashes. Release-note validation and the game
 check passed. All runs and changes here are research only.
+
+### E1251. Can the learner leave a reversible decision without a forced move?
+
+**Diagnosis.** Reproduced E1243 deal 31 on the frozen rules and
+original draws. At steps 1,090 and 1,091, round 9, the Corp saw
+a choice between two pieces of ice and Decline, then three pieces
+and Done. These are the two stages of Mandatory Seed Replacement
+in `engine/cards/historical/redSandAgendas.ts`. Completing a swap
+or declining the second pick returns to the first stage. Finishing
+the effect requires Done. The tensor distinguishes the card rows
+from the choice. At one four-option decision the chance of Done
+was about 1.14e−6. The 24-bit sampler can also lose tiny intervals
+to rounding. There was no evidence that the referee froze.
+
+**Intervention.** In this opt-in CPU experiment, count visits per
+game and seat to the same compact row. Include the clock, both
+registrations, board, previous move, history features and all legal
+actions in order. Exclude the answer, result and belief targets.
+Use a 128-bit digest of those observations. Recurrent memory is
+unchanged. Observations can repeat even when the full game state
+differs. At the fourth and subsequent visits to a voluntary menu,
+mix 75% of the policy distribution with 25% uniform mass over
+legal actions. Apply the mixture after temperature and before
+the existing draw. It does not consult the mechanism, action kind
+or identity of the card. All legal actions remain available.
+
+Rebuild visit counts from each independently verified chronological
+seat tape before shuffling the recurrent blocks. Check the entire
+visit log and use the same differentiable mixture for PPO likelihood,
+entropy and clipping. Do not widen padding or singleton decisions.
+The ordinary training and evaluation paths do not request this rule.
+
+**Original capped sample.** Rerun E1243 round 0 without changing
+any policy draws or seeds. The previously capped game ended with a
+Runner win in 689 steps, including 327 sole passes. Just 23 Corp
+rows met the condition, starting at zero-based seat row 83. All
+other 50 games reproduced their entire action tapes, observation
+digests and results from E1243. Independent full Match replay
+verified 51 games, 24,111 policy rows and 21,125 voluntary decisions.
+
+Before updating, recorded behavior KL and clipped fraction were
+zero. Two passes in memory went from AdamW step 1,006,560 to
+1,006,950 with pass-end reported KL .006006 and .007970. The
+second clipped fraction was .06073. Rollout and audit took 116.75 s
+and the whole measured interval was 362.03 s under concurrent CPU
+load. Nothing replaced the original checkpoints. Finishing a
+known capped game cannot demonstrate stronger play.
+
+Run `visit_course.py RULES E1243_OUTPUT NEW_OUTPUT` from the CPU
+operator using the E1243 parent and reference. Do not use a previous
+failed output as the reference.
+
+- Tape `0dcb370e718b0f1c8183e0b82802c3fe7cff871fe78ca03faa6f28d4fd444975`
+- Audit `897b7b0771ffab5641cef99957edbacfeb4d9edaf1108d9a001f529a185077ba`
+- Report `e6466eb85c31b293f26a1c2d62ce75b5ed4d3741e793107a18ced988889ce288`
+
+### E1252. Does rewarding coordinated changes to consecutive clicks help?
+
+E1232 fitted a shared direction at fixed opening probabilities.
+Here allow the entire policy to move, including the opening. For
+each training action let d be the ratio of new to recorded action
+probability clipped to [.8, 1.2], minus one. For successive voluntary
+Runner main choices i and j in the same round, add dᵢ dⱼ Aⱼ to the
+maximized surrogate with the usual mixed-seat choice denominator.
+Aⱼ is the ordinary .8 actor advantage. This is the interaction term
+in the product of two changes in probability. Its derivative vanishes
+at identical probabilities. No new observation or hand-written goal
+is used. Intervening prompts remain in the GRU stream. A pair must
+fit inside the same 16-row block. Count excluded boundary cases.
+
+Compare ordinary PPO, the extra interaction and a shuffled control
+that preserves both endpoint sets but changes the correspondence
+between them. The shuffled control deliberately permits endpoints
+from different Runner trajectories. The actual interaction never
+crosses games or seats. Add the analytic derivative at the logits
+before gradient clipping, preserving the ordinary KL, entropy, value
+and mechanics losses. A direct differentiation test checks both
+the sign and the denominator. Ordinary PPO loss logging does not
+include the extra derivative.
+
+For each E1168 Scratch start reconstruct both seats from the first
+108 ordinary registrations in the verified batch. Hold multiples
+of three out together for all four policies. Exclude from fitting
+any registration using a physical deck in that held set. Rebuild
+FP32 recurrent states and chosen probabilities on CPU. These are
+reconstructions of archived trajectories and can differ from their
+original BF16 sampling probabilities. Start every arm from the
+identical weights and AdamW state. Take the same twelve successive
+steps of 128 randomly ordered 16-row blocks, retaining the parent's
+learning rate. Keep entropy .003, KL penalty .2 and the original
+unit gradient norm cap. Do not publish model weights.
+
+On each held voluntary decision use the **unclipped** change in
+selected probability ratio times its ordinary advantage. For the
+combined measure add the product of the two changes times the
+later advantage at each eligible pair. Report the same quantities
+against terminal sign minus pre-action value. This local approximation
+omits unobserved actions and longer products. It cannot establish
+a win-rate improvement. Use the same pre-block memory for all arms.
+Measure exact forward KL over the full legal menus. Also rescale
+the whole parameter change to match ordinary mean KL to within
+.1%, using no outcome to set the scale.
+
+Primary screen is paired minus ordinary on Runner combined advantage
+at matched movement, with shuffled pairs, Corp, raw movement and
+terminal residuals as checks. Average per choice within each game
+and seat. Resample 36 registration indices 10,000 times with all
+four fits together. Report effects multiplied by one million.
+Require agreement across fits and controls before moving beyond
+this exploratory local diagnostic. No evaluation opponent or
+confirmation result enters the experiment.
+
+Run `click_fit.py .neural 0 1` and `click_fit.py .neural 3 2` on
+the operator with CUDA hidden. Use `click_fit_score.py .neural`
+with the four authenticated digests in numerical slot order.
+
+#### Completed comparison
+
+9,931 of 12,736 eligible training pairs stayed in one block.
+The twelve-step samples used 1,820 / 1,523 / 1,707 / 1,766 pairs.
+The mean correction norm was .58% to 1.32% of the original logit
+gradient across fits. The resulting parameter changes differed
+from ordinary PPO by .40% to .61% of the baseline step norm.
+The shuffled arm can include reversed or more distant clicks
+from the same turn. The intervals condition on these four fits
+and on their fitted KL scales.
+
+| Paired minus control at matched KL | Combined advantage [95%] | Combined terminal residual [95%] |
+|---|---:|---:|
+| Runner vs ordinary | −.173 [−.468, +.095] | −1.996 [−3.971, −.130] |
+| Runner vs shuffle | −.276 [−.966, +.281] | −3.227 [−7.114, +.010] |
+| Corp vs ordinary | +.068 [−.044, +.188] | +.124 [−.924, +1.059] |
+| Corp vs shuffle | −.023 [−.292, +.202] | +.656 [−.597, +1.867] |
+
+The primary Runner contrast was −.059, −.047, −.533 and −.053 by
+fit. With unscaled steps the pooled contrast was −.159 [−.448, +.106].
+No positive signal for adding this particular term. Park it. The
+terminal check is one of several comparisons. It does not establish
+a decline in game wins.
+
+- A0 `753a842e12463952562afc9155d83e55e163a782fb1bfbcc26c60f73b6a43ac0`
+- A1 `902e2ca820cf4752be5c9bddb36bb91853302dae302c8068ace724dd2da9152a`
+- B0 `0998314fe191cbc8a9a85dbd581c40919ef5854c554d2bbba720e1a38f40b2bb`
+- B1 `28ca0f936f240d43514c984ccc9b4485a9bd55c6c0ecb225bfd73203e71ccde8`
+- Report `b43996deb18d3e90f5fb2e978779f1e14a61a2404c4ce76233ce579a63677ab6`
+
+### E1253. Would the loop treatment change ordinary self-play?
+
+Stream both seats through the E1251 visit key on the four audited
+E1168 training batches, 430 ordinary games per learner. Do not
+rerun the policies or draw new moves. Since the first trigger
+would change the distribution, only the incidence of that first
+trigger can be interpreted without new continuations.
+
+| Learner | Corp voluntary decisions | Runner voluntary decisions | Games meeting condition |
+|---|---:|---:|---:|
+| A0 | 48,987 | 123,967 | 0/430 |
+| A1 | 58,201 | 129,643 | 0/430 |
+| B0 | 50,991 | 130,550 | 0/430 |
+| B1 | 53,111 | 127,741 | 0/430 |
+
+Zero in 723,191 voluntary decisions. The visits would leave all
+1,720 observed games unchanged. These use the smaller 613-print
+workload. This is weak evidence about the expanded pool and cannot
+establish zero risk of disrupting a legitimate repeated decision.
+
+- `visit_exposure.py` sorted JSON SHA-256 `1674a50d9f46e74b806f228dd0290893373159361d15f3a68556c0bd679bc780`
+
+### E1254. Check repeat exposure at match temperature across both expanded formats
+
+Restore the E1243 child from round 1 with both receipts and the
+optimizer checks from E1244. Rotate the E1243 Runner registrations
+one more place inside each edition. Compare physical deck contents,
+including identities. Only the two fixed teaching matchups repeat.
+Revalidate all 102 pairs, covering the same 2,637 registerable
+prints. The 100 new pairings reuse individual lists. Play the restored
+policy on both sides at temperature .6 with the E1251 visit mixture.
+No redraw, fallback or extra learning.
+
+Every game ended and passed independent full Match verification,
+including the ordered inputs and actions. There were 101,672 engine
+steps, 55,099 policy observations and a longest game of 2,630 steps.
+
+| Zero-based deal | First eligible Corp row | Eligible rows | Game steps | Winner |
+|---:|---:|---:|---:|---|
+| 30 | 254 | 8 | 1,173 | Corp |
+| 62 | 267 | 42 | 1,606 | Runner |
+
+Only these two games triggered. The other 100 games never invoked
+the mixture. This measures exposure under the changed distribution,
+not how many games would have reached the cap. No comparison against
+Hard, a different policy or the unmodified probability rule was made.
+Keep this separate from the ongoing ordinary Scratch comparison.
+
+- `visit_expanded.py RULES E1243_OUTPUT/round-1 NEW_OUTPUT`
+- Course `babfb9e297317c94d87dde69edcc46552878552cb41380b7c1c490a2ca600379`
+- Transcript `3762ff74368d9a2d4bfa5543fae40e4a08d6dfc525d008054ff5813805892c84`
+- Full replay `025c2a32cc3a5c3fc59acf7b911f69160cf9a4abeb6e08d54247759196c4c562`
+- Report `2d96b79212d526c3a7b18dada14277b95197463d75a3ae0cfb02e5c558d95737`
+
+### E1255. Does a 16-step training block cut important recurrent paths?
+
+**Scope.** Use the first 108 verified E1168 training games from each
+of the four teacher-free policies. Count every Runner observation
+including singleton prompts. For each round with at least two voluntary
+main choices, locate the last such menu and the first one. For the
+longer measure require a main choice in the immediately preceding
+round and start with that round's first one. This measures observed
+main menus, including interrupted turns. It does not assume every
+turn has four separate menus.
+
+The GRU carries its state across training blocks when playing.
+The gradient of a loss stops at the beginning of a training block.
+Whole-game outcome and advantage calculations also continue across
+the boundary. Count whether each span fits within a fixed partition
+starting at seat row zero and whether it could fit with ideal placement.
+
+**Derivative.** At each final menu above, differentiate the log
+probability of the recorded action and separately the scalar value
+with respect to each earlier GRU input. Detach the output of each
+recurrent step for the readout first. Each readout uses only its
+own row. Then replay up to 128 observations ending at that menu,
+starting from the actual preceding memory. Backpropagate its two
+output derivatives independently through this prefix. Verify the
+state at the end against uninterrupted forward execution. Compare
+against ordinary full differentiation in a small separate test
+with overlapping prefixes, mixed lengths and a nonzero initial state.
+
+Sum squared derivatives over the input channels and earlier
+observations. Omit the current observation entirely. Measure the
+fraction of that sum lost to each partition, pooling numerator
+and denominator. Also compute a fraction for each nonzero menu.
+These are local sensitivities to independent perturbations of the
+encoded input. Shared-weight gradients can cancel or add. This
+cannot identify how much an earlier decision affects a later win,
+how much information the current state supplies about past events,
+or whether longer unrolls improve learning.
+
+Use `turn_gradient.py .neural` with CUDA hidden. Check each Runner
+choice count against the sum of the two E1168 probability bins.
+The initial check indexed the unsummed array and stopped before
+measurement. No training or evaluation changed.
+
+#### Results
+
+Every checked endpoint matched within 1.79e−6. Across 432 games,
+6,661 multi-choice rounds had a median span of seven observations
+from the first main choice to the last, measured by index difference.
+The 6,229 adjacent-round spans had a median of 29.
+
+| Block length | Entire main sequence | Two rounds' main sequences | Policy sensitivity cut | Value sensitivity cut |
+|---:|---:|---:|---:|---:|
+| 16 | 2,983 / 6,661 | 385 / 6,229 | 28.18% | 15.75% |
+| 32 | 4,558 / 6,661 | 1,571 / 6,229 | 15.99% | 7.11% |
+| 64 | 5,645 / 6,661 | 3,458 / 6,229 | 7.75% | 3.19% |
+| 128 | 6,229 / 6,661 | 5,005 / 6,229 | 2.70% | 1.11% |
+
+At length 16, the pooled fraction of policy sensitivity cut ranged
+from 25.24% to 30.20% by learner. Just 11.25% of policy and 3.28%
+of value sensitivity came from at least 16 observations back.
+Much of the truncation therefore affects recent steps near a cut.
+20.18% of policy sensitivity preceded the current round's first
+main choice. That includes reactions to the Corp within the round.
+Even ideal placement of a 16-row block would cover only 1,247 of
+the longer spans. This motivates E1257. E170 did not show a reliable
+strength gain from joining two 16-step blocks on earlier learners.
+
+- Report `e2a46aed712002e6e0e71cd7b36e66d698ea69a111fb274ec009c4969b2c16a8`
+
+### E1256. What could a better ranking of two actions save in an ordinary game?
+
+**E1249 results.** 864 scheduled games per time, 144 registration
+pairs, both frozen policies and three opponents. Every eligible
+root had a forecast. No cap. On Early there were 833 roots and
+523 different winners in 2,592 paired continuations. On Close
+there were 767 roots and 312 different winners. Estimated squared
+win differences were .00270 and .00887. The primary Close minus
+Early difference, +.00617 [−.00810, +.02045], is inconclusive.
+
+| Opponent | Time | Next choice vs sample | One turn | Two turns | Two turns minus next [paired 95%] |
+|---|---|---:|---:|---:|---:|
+| All | Early | +.89 | +.96 | −.04 | −.93 [−2.16, +.27] |
+| All | Close | .00 | +.73 | +.69 | +.69 [−.31, +1.74] |
+| Medium and Guarded | Early | +.87 | +.69 | −.23 | −1.10 [−2.60, +.41] |
+| Medium and Guarded | Close | −.23 | +1.50 | +1.45 | +1.68 [+.35, +3.13] |
+| Hard | Early | +.93 | +1.50 | +.35 | −.58 [−2.55, +1.50] |
+| Hard | Close | +.46 | −.81 | −.81 | −1.27 [−2.78, +.12] |
+
+These are win changes in points over **all scheduled games**.
+The secondary Close minus Early change in the benefit of depth
+was +1.62 [+.04, +3.16] overall. By opponent it was +4.98 for
+Medium, +.58 for Guarded and −.69 for Hard. The pattern includes a
+loss on earlier Medium decisions. There is no shared improvement
+to promote. These secondary intervals are unadjusted.
+
+**How much can one decision change?** Let g be the expected change
+in win probability for switching to the alternative on the same
+full deal with the same continuation policy. A selector knowing
+the entire state and both expectations would gain max(g,0).
+Real players know less. This ideal still cannot switch to a third
+action, change future play, or act on another turn.
+
+Compare choosing by the better total over two real continuations
+(ties stay with the original), scoring on the third and cycling
+through all three splits, with choosing on the **very same** future
+used to score. The former can use the real hidden state indirectly
+through the two outcomes. It is an offline benchmark only. The
+latter counts every lucky flip and gives an optimistic ceiling in
+expectation. Both methods assign zero to games without a choice.
+
+For a second upper estimate use the identity
+(g² + 2sg + s²)/(4s) − max(g,0) = (|g| − s)²/(4s) at each root.
+Estimate g² using distinct repeat products and g by the mean
+paired change. Use s = .05, .10 and .20. For each panel resample
+144 registration groups 40,000 times. For a rough upper limit
+take the smallest of four one-sided percentile bounds, allowing
+eight comparisons for four estimators at two times (1 − .05/8
+quantile). This relies on independent future draws conditional on
+the deal and on registration resampling. Individual plug-in estimates
+can be negative through noise. The limits are approximate and do
+not adjust for choosing an opponent subgroup.
+
+| Opponent | Time | Always switch | Two futures to choose, third to score [95%] | Same future | Approximate upper limit |
+|---|---|---:|---:|---:|---:|
+| All | Early | +2.28 | +.62 [−.46, +1.77] | +11.23 | 7.86 |
+| All | Close | +1.00 | +.85 [−.08, +1.85] | +6.52 | 8.06 |
+| Medium and Guarded | Early | +1.39 | +.87 [−.46, +2.26] | +10.42 | 8.93 |
+| Medium and Guarded | Close | +1.56 | +1.45 [+.29, +2.66] | +6.48 | 8.39 |
+| Hard | Early | +4.05 | +.12 [−2.08, +2.43] | +12.85 | 9.58 |
+| Hard | Close | −.12 | −.35 [−1.74, +1.39] | +6.60 | 7.70 |
+
+Always switching on the Early Hard panel gave +4.05 [+1.04, +7.18].
+The analogous earlier E1206 comparison on three fresh futures with
+older policies gave +1.04 [−2.08, +4.28] against Hard and only
++.29 [−1.79, +2.37] against Medium and Guarded. No always-switch
+rule enters play. A one-time oracle over these two actions has
+limited scope compared with the Runner deficit. The estimates
+cannot bound improvements from a different policy over many turns.
+
+- Use `turn_headroom.py .neural A_EARLY A_CLOSE B_EARLY B_CLOSE` with the four hashes below.
+- A early `0bf8193d7dbdb9a39045c953bcc73502b479791e40c9ad4669206c0ba0e56d47`
+- A close `d089d0ac676659ebedbba257571517e609b61a789dbfd0b42f98c0e21d90353f`
+- B early `c091bc5375da66ab9b04894ac0464101223993b61d7a4028bf401b598f9d23a0`
+- B close `7ec3b5558dd6cf00b2d03c2142f7fe64c8091f15d478df4d3a436fa07a4c7018`
+- E1249 score `bbf1cc53572199c13841bb745cc964bf4d59aea176a17c04fc030fa0a93ce34c`
+- E1256 score `b5611dcc56e8b30b32843543eeefc30499b1a45fe0a8fb6bab20b35a78ef4449`

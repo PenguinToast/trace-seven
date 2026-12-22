@@ -65,7 +65,7 @@ def parents(course):
     return seen
 
 
-def replay(exe, work, moves, evidence, count):
+def replay(exe, work, moves, evidence, count, *, both=False):
     env = {k: v for k, v in os.environ.items() if not k.startswith('TRACE7_')}
     env['TRACE7_POLICY_THREADS'] = '2'
     with TemporaryDirectory() as tmp:
@@ -85,7 +85,7 @@ def replay(exe, work, moves, evidence, count):
                     child.kill()
     for i, pair in enumerate(stream.seats):
         require(sum(map(len, pair)) == len(moves[i]) and all(pair), 'Incomplete seat history')
-    return [pair[1] for pair in stream.seats]
+    return stream.seats if both else [pair[1] for pair in stream.seats]
 
 
 def registration(cards, board):

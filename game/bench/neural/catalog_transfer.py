@@ -237,7 +237,7 @@ def update_check(cmd, doc, parent, net, opt):
     return train_sample(doc, parent, net, opt, results, trainees, formats=('historical', 'reboot'))
 
 
-def train_sample(doc, parent, net, opt, results, trainees, *, formats, seed=1171, entropy=0.):
+def train_sample(doc, parent, net, opt, results, trainees, *, formats, seed=1171, entropy=0., visits=None):
     """Check behavior replay, two PPO epochs and gradient reach on an in-memory fork."""
     import native
     from learning import epoch
@@ -257,6 +257,8 @@ def train_sample(doc, parent, net, opt, results, trainees, *, formats, seed=1171
     start = int(opt.state[net.design.weight]['step'])
     # Check credit and stored recurrent inputs before fitting anything.
     args = SimpleNamespace(length=16, batch=128, entropy=entropy, kl_penalty=0., belief_mode='none')
+    if visits is not None:
+        args.policy_logits = visits.prepare(seqs)
     rng = random.Random(seed)
     # Before the first expanded update these rows are all zero. On later
     # rounds AdamW can also move prior rows through momentum and decay.

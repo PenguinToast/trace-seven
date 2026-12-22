@@ -64,7 +64,7 @@ def frame(packet, expected, ids, first):
     return row
 
 
-def dispatch(seats, rows, memory, rng, policies, temperature):
+def dispatch(seats, rows, memory, rng, policies, temperature, visits=None):
     """Only matched CPU simulations. Group by network and restore original game order."""
     require(0 < temperature <= 1 and len(rows) == len(seats) == len(set(seats)), 'Invalid batch')
     groups = {}
@@ -78,7 +78,11 @@ def dispatch(seats, rows, memory, rng, policies, temperature):
         h = torch.stack([memory[k] for k in keys])
         logits, values, _, after = net(*transfer.model.batch_rows(selected, net.device, net.spec),
                                        h, compute_belief=False)
-        scores = (logits/temperature).log_softmax(-1).numpy()
+        scores = logits/temperature
+        if visits is not None:
+            from repeat_visits import widen
+            scores = widen(scores, [visits.observe(k,r) for k,r in zip(keys,selected,strict=True)])
+        scores = scores.log_softmax(-1).numpy()
         require(scores.ndim == 2 and scores.shape[0] == len(selected)
                 and all(0 < r[1] <= scores.shape[1] for r in selected)
                 and torch.isfinite(values).all() and torch.isfinite(after).all()
@@ -100,7 +104,7 @@ def streams(keys, label, retry):
 
 
 @torch.inference_mode()
-def collect(proc, pairs, ids, net, *, policies=None, label='e1227', temperature=1., retry=None):
+def collect(proc, pairs, ids, net, *, policies=None, label='e1227', temperature=1., retry=None, visits=None):
     if policies is None:
         policies = [(net, net)]*len(pairs)
     require(len(policies) == len(pairs) and all(len(p) == 2 for p in policies), 'Missing seat policy')
@@ -135,7 +139,7 @@ def collect(proc, pairs, ids, net, *, policies=None, label='e1227', temperature=
             break
         seats = [(f['i'], f['side']) for f in batch]
         rows = [frame(f, registered[k[0]], ids, not histories[k]) for f,k in zip(batch,seats,strict=True)]
-        replies = dispatch(seats, rows, memory, rng, policies, temperature)
+        replies = dispatch(seats, rows, memory, rng, policies, temperature, visits)
         actions = [r[0] for r in replies]
         for k, row, (a, score, value, after) in zip(seats, rows, replies, strict=True):
             i = k[0]
