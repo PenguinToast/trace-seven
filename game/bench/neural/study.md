@@ -56178,3 +56178,40 @@ both ages produced 9, 10 and 9 trajectories respectively
 - Ten-course history `edc5b442e932657873ae4581e411916a7efea75115ce6c4c4dc22385491e1f41`
 - Planning reference `38eae06d0f35b8afd8fcd6180aeeebcdeba4d3ed4e391ab0d73c7b18022a95f5`
 - Assignment and worker driver `c7154607a3b5d503479dbb4c30aa5b4f7b1008da87ce398960e7048fd526c682`
+
+### E1383. Check every change of control before scoring games
+
+Run `turn_blocks_score.py --progress` under E1382's operator
+environment. This verifies complete batches without reporting
+win rates. Recompute controller timing directly from the public
+turn numbers and segment lengths. Verify the digest covering
+**every** row, including forced observations, and the number
+assigned to the later checkpoint. A missed main menu keeps
+the previous controller until the next observed opening.
+
+Eight idle-priority worker processes started on the trusted
+Windows operator with CUDA disabled. The first batch from
+each worker accounted for 720 completed games. All 185,112
+Runner assignments matched the second calculation. The jobs
+are independent of the ongoing training and reference panels.
+
+After all eight completion receipts exist, omit `--progress`.
+Check the driver, referee, runtime, assignments and each batch
+digest. Pool complementary block orientations before averaging
+the effects by registration. Each physical pair carries both
+shuffles, all four training histories and all three opponents
+through 10,000 resamples. Use the same paired and crossed-family
+draws for each contrast. Report exposure, shifts and each
+learner separately. The support indicator checks a positive
+paired lower bound and positive means on both grids. The only
+primary comparison is E1382's within-turn effect against Medium
+and Guarded. All other signals need new data for a decision.
+
+Ten focused tests passed. An in-memory outcome check on the real
+family grid assigned a win to each consistent schedule on 54 of
+144 registrations against Medium and Guarded, and each split
+schedule on 25 against Hard. The within-turn effects were exactly
++37.50 and −17.36 points respectively, to two decimals. The
+separate growth check recovered all 800 injected later-policy
+wins on the other two opponents. No synthetic outcomes were
+written to the live batches.
