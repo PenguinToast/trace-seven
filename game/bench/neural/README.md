@@ -918,6 +918,7 @@ improvement and checks for regressions against other opponents.
 - E1368 verified all 1,728 original opening games and bound the comparison to their accepted action traces and outcomes.
 - E1369 checks both planning waves against the original development panels and runs only new candidates, with the CPU evaluator waiting for the midpoint.
 - E1370 measured the four starting policies on the new deals and fixed the paired comparison by learner, seat, family, games and GPU time.
+- E1371 found that action distance preserved 77% of the readout noise reduction at 52% of the extra simulated rows. Playing strength remains open.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -55517,3 +55517,70 @@ These descriptive rates cannot establish equal-budget superiority.
 recovered a deliberately injected 505-win difference in 1,728
 outcomes with one cap and zero effect on the other seat or Hard.
 Those test scores never entered the panels.
+
+### E1371. Which decisions benefit most from a second continuation?
+
+A paired draw can reduce noise without changing the expected
+opening gradient. Let A be the most probable action, p its
+probability, B a proportional draw from the remaining menu,
+and gA and gB the two opening gradients for their sampled
+two-round returns. Conditional on these draws, averaging over
+the live stratum reduces the gradient second moment by
+p(1−p) times the squared distance between gA and gB.
+
+Before reading results, choose the top half of eligible menus
+per learner, rounding down, with ties in original registration
+order. The primary rule ranks by p(1−p). The second multiplies
+that by the mean squared distance from A to every alternative
+in the policy's final action representation, weighted by the
+conditional probability of that alternative. Both use only
+the visible menu and current network outputs available before
+sampling. No action result, hidden card or future duration
+enters either priority. Unchosen menus keep the ordinary live
+two-round gradient.
+
+Reanalyze the E1337 Ascent and E1336 Sustain samples with
+`fork_allocation.py` on CPU with one BLAS thread from operator
+game/. No gameplay or new training. On Ascent the extra cost is
+the recorded two-round rows averaged over which action would be
+live. Charge the complementary branch on each draw. Compare
+with random thinning at the same expected row count for each
+learner. In each of 10,000 resamples draw 430 registrations with
+replacement, keep the four learners together, rerank within the
+draw, and recalculate the random comparator. The intervals
+condition on the observed continuations and policies.
+
+| Ascent, 843 of 1,688 eligible | Extra rows | Full readout saving retained | Random | Lift in points [95%] | Logit lift |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Action probability | 47,953 | 61.47% | 50.72% | +10.74 [4.54, 18.23] | +13.69 |
+| Probability and action distance | 48,858 | 77.27% | 51.69% | +25.58 [18.03, 30.68] | +18.54 |
+
+The full comparison used 94,570 extra rows on top of 830,502
+ordinary rows. Distance selection used 51.66% of that extra
+work. The additional rows would fall from 11.39% to 5.88% of
+ordinary rows before accounting for the cost of selection.
+Readout second moments relative to the single action were
+.308 with full pairing, .465 with distance selection and .642
+with cost-matched random selection. These are per training
+position, without E1337's factor of two for continuation count.
+The four individual distance lifts were +21.95, +31.44, +28.62
+and +22.77 points.
+
+Sustain only supports cost matching by branch count. It has no
+recorded two-round cut times. Reweight both moments by v/u using
+the last two visibly coupled suffixes, and keep 836 of 1,675
+eligible positions. The probability rule gained 6.96 points
+[−1.10, 16.47] over random. Distance gained 29.76 [23.99, 35.41].
+This is a second archive with a different proposal.
+
+If paired credit improves play, test the distance rule against
+random allocation at the same budget. The current trainer does
+not export all legal action representations during rollout.
+Measure that extra cost. This experiment measures the local
+opening gradient at the behavior policy. It establishes neither
+PPO improvement after both epochs nor a wall-clock speedup.
+Keep both queued comparison arms unchanged.
+
+Four focused checks passed. Independent executions produced
+sorted JSON SHA-256
+`0c3dac6e7054ee3b63becab6a66efc70e84a6e401f23ba9e8e218a936a8f8afc`.
