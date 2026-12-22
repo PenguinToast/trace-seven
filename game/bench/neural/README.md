@@ -1285,6 +1285,7 @@ support a matched comparison.
 - E1513 compares Single to ordinary within the ordinary training clock. The Runner gained 27/1,728 transfer wins but lost one against Hard. Both Paired devices restarted.
 - E1514 shares the trash install continuation across access, run end and non-run batches. All six recovered planning updates matched TypeScript on the Linux candidate.
 - E1515 tested 1,728 openings. An extra round of follow-through changed the opening effect by +0.04 points against Medium and Guarded [−0.77, +0.84].
+- E1516 isolates opening selection from follow-through. Picking the better continuation after fixing the opening captured 31 of 33 extra wins on archived deals. See `plan_margins.py`.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

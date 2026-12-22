@@ -63357,3 +63357,54 @@ Ordered batch digest
 `e9f3e35d38a5f623b45881873d6f7c50cbb55a711ac05859dd5d6c2a30eb506c`.
 Report SHA-256
 `6bc480f807945096532ba602052010124d377a5cfb8da088b20961d0d2ca7381`.
+
+### E1516. Does the chosen continuation need to change the opening?
+
+Reanalyse the two E1219/E1222 shuffles with `plan_margins.py` under
+the E1223 CPU environment. Use the same two candidate openings,
+two Runner random streams and four scenarios per opening and stream
+(two sampled worlds crossed with two Corp streams). Every selector
+gets the same forecasts. Score at one or two rounds, then always
+execute the selected stream for two rounds. No new training or games.
+The archived selector and corpus must reproduce before scoring.
+
+* First chooses an opening by averaging across streams and uses
+  a uniform continuation. Fractional wins integrate that draw.
+* Sequential chooses the same opening, then its better continuation.
+* Joint maximizes over all four combinations in one step.
+
+Two rounds used 2,621,676 preview steps. Keep all 1,728 starts
+including 85 without a usable comparison. Intervals resample the
+144 registration pairs together across shuffles, learners and rivals.
+The second interval independently resamples the two deck family axes.
+
+| Corp | Starts | First | Sequential | Joint | Changed opening | Joint minus sequential, pp | 95% paired | 95% families |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Medium | 576 | 343.5 | 359 | 358 | 73 | −0.17 | [−1.22, 0.87] | |
+| Guarded | 576 | 388.5 | 392 | 393 | 73 | +0.17 | [−1.04, 1.39] | |
+| Both transfer opponents | 1,152 | 732 | 751 | 751 | 146 | 0.00 | [−0.78, 0.87] | [−1.22, 1.13] |
+| Hard | 576 | 232 | 244 | 246 | 63 | +0.35 | [−1.04, 1.74] | [−2.08, 2.60] |
+| All | 1,728 | 964 | 995 | 997 | 209 | +0.12 | [−0.58, 0.81] | [−0.87, 1.16] |
+
+The continuation alone accounted for 31 of the 33 added wins.
+Joint changed 209 openings, gaining 21 wins and losing 19.
+The one capped outcome cannot change this contrast. Sequential
+versus first gained 1.65 points on transfer and 2.08 against Hard,
+but both family intervals include zero. With a one-round forecast,
+joint tied sequential on transfer (744 each) and gained one game
+on Hard (231 vs 230). Extending the forecast gave no clear additional
+advantage to choosing both parts together.
+
+A secondary check fits each selector on one scenario, tests on its
+paired alternatives and averages the four rotations within a start.
+The two-round joint forecast advantage in win percentage points
+was +0.115 in sample, +0.018 after swapping the Corp stream,
+−0.002 after swapping worlds, and −0.054 after changing both
+[−0.159, +0.053]. The corresponding real-game difference was
+−0.333 [−0.738, +0.072]. This weakens the case for optimizing
+the opening around one lucky stream. The archive cannot answer
+whether explicitly comparing multiple later clicks helps an
+up-to-date Runner. Test those choices directly on new deals.
+
+Sorted JSON SHA-256
+`8e109b3f444ced83fcd00bbad6f6c9192cd484c0d49e0bd7d93b988d6ee37b01`.
