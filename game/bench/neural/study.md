@@ -55772,3 +55772,38 @@ environment. Sorted JSON SHA-256 before the newline
 `55fec0a007ca84260b922c56ac8a4b0bcfe95a1de3e239624e29df89aa59362d`.
 69 focused tests passed, including repeated opponent records,
 perfectly correlated siblings and unchanged handoff contrasts.
+
+### E1375. Replicate every endpoint on fresh development shuffles
+
+Commit to the repeat before any planning candidates have trained.
+This is supplementary to E1365. Use two additional deal prefixes
+`redraw1375-a-dev` and `redraw1375-b-dev`. Keep the 144 pairs
+of physical lists, siblings, original opponent identities, both
+seats, .6 temperature and frozen scorer on each grid. Keep the
+original E1370 result and the repeat separate. A pooled comparison
+should first average each learner's paired changes on the two
+shuffles of each list pair. Shared families remain shared.
+
+From operator game/ use `fork_redraw.py` in the E1369 CPU
+environment. No flags verifies all four starting weights and the
+pinned evaluation reference without playing. Add
+`--follow --cpu-mask 65520` for the dedicated Windows scorer.
+Wait for the original ordinary midpoint before scoring the four
+starting policies. Then wait for the original terminal panel
+before each group of four endpoints. Check each group's real
+inputs against the original evaluation and launch receipts.
+
+Create a cold panel for the first parent on each new grid.
+Publish only after validating the complete panel, all four cache
+files and every physical deck pair. Keep the new controls
+separate from the original experiment and from each other.
+The other parent and all candidates must hit the cache for
+every non-candidate game. On restart verify any existing
+publication before reuse. In total this schedules 18,432 new
+candidate games and 2,016 controls across two grids. No reroll
+of a completed grid and no change to the GPU controller.
+
+All four parent files verified before scheduling. The new CPU
+follower started while E1343 was scoring its midpoint. The
+80 focused checks include incomplete publication, changed decks,
+repeated control evidence and scheduling order. Results are pending.

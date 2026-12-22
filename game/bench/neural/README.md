@@ -922,6 +922,7 @@ improvement and checks for regressions against other opponents.
 - E1372 replayed only eligible pre-click inputs, reproduced all 843 archived selections in FP32 and verified selective two-round PPO with repairs on CPU.
 - E1373 found no reliable transfer gain for a single two-round action projection update on other registrations. The full-network test remains scheduled.
 - E1374 estimates that a three-point Runner gain has a 64% chance of clearing the paired interval against the other three rivals. Repeat endpoints on fresh development deals.
+- E1375 schedules a second development shuffle for all four parents and twelve endpoints, with isolated controls and no change to the training jobs.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
