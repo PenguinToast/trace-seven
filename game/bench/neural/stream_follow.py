@@ -522,7 +522,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
 
             ssh = connect()
             check(d.devices(ssh, lease['gpu']) == devices, 'Device assignment changed')
-            if streamed:
+            if streamed or mixed:
                 stream_space.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
             if root.name == 'cloud-interaction-e815':
                 # Reattachment checks the completed handoff. Never repeat

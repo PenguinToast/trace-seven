@@ -47144,3 +47144,59 @@ them with the original thread count before rerunning the fit or
 signal readers.
 
 - E1233 report SHA-256 `e1dc6b9a8f2547710cb7de74b55f5db31592384acf3d991682ed628de8eff445`
+
+### E1234. Finish the four Grow continuations and resume the matched sparring experiment
+
+All 414,720 games and 174,091,800 voluntary decisions reached the
+two archived terminal receipts. Four Scratch learners each added
+103,680 games, with 240 updates per learner at the original two passes.
+There were two recovery replays on device A and none on B, no remaining
+disputes and no training restarts.
+
+| Clock | A | B |
+|---|---:|---:|
+| Accepted games | 207,360 | 207,360 |
+| Training wall seconds | 8,511.8 | 8,454.1 |
+| Voluntary decisions per training second | 10,321 | 10,201 |
+| Accepted games per training hour | 87,701 | 88,300 |
+| Accepted games per hour through verified terminal archive | 86,458 | 86,682 |
+| Mean sampled GPU activity during overlap | 66.2% | 62.3% |
+
+Use the audited training clocks for rollout, recovery, staging, credit,
+PPO and saves. The longer clock starts at each device assignment in
+`campaign.log` and ends at its completed generation 21. The two together
+achieved 172,916 games/hour from first assignment through last completion.
+Initial deployment, post-run handoff and separate CPU strength panels
+are outside these clocks. Neither device sustained 100,000 games/hour.
+In 4,241 overlapping samples both 4090s were at least 80% active 32.3%
+of the time. Sampled kernel activity does not measure FLOP utilization.
+
+The first Mixed controller acquired the original worker and stopped
+before staging. Free space was 8,145,498,112 bytes. Live training and
+eight pending snapshots require 9,147,483,648. Resume only the same
+selection, lease, exclusive stream, Grow proof and device pair. Use
+`stream_follow.py` with the existing attempt, predecessor, sealed
+plan, quoted transfer budget and original claim. Never use the
+pre-claim waiting path to reopen an owned attempt.
+
+Bind the finished Grow jobs to their two verified archives, upload
+journals and measured checkpoints. Check all 240 rounds in each of the
+four lanes, including repairs, against the worker before applying the
+preview. Retire only these duplicate private copies. Keep the shared
+staging base, parent weights, measured weights, reports, terminal
+archives and the original recovery path. An incomplete cleanup requires
+inspection. A complete one is rechecked from receipts on reattachment.
+
+The worker confirmed removal of 2,882 duplicate histories (1,094,817,431
+bytes) and 665 staged files per device (734,095,336 bytes). The next
+measurement showed 9,982,447,616 bytes free. The new deployment reused
+the shared package, sending an 83,528 byte delta for a 189,574,343 byte
+archive. Neither the disk threshold nor the original budget changed.
+
+- Grow training receipt SHA-256 `ed47764421341a82d6ce62c813fd3278e38e634f1b12c802ca194d87b55f835c`
+- A terminal SHA-256 `459fd0d874449ae315e25e59191b1b04874303e4f145c7a0f1a533affd4808a9`
+- B terminal SHA-256 `8cbfac6887774edf70ea3668cf988c451c75be8f26a7f89ebf222600d10bc523`
+
+Both devices started Mixed on the retained worker at zero restored
+markers. The four learners in this control start from the frozen
+parents used for the specialist comparison. No Grow weights enter it.

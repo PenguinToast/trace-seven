@@ -28,6 +28,45 @@ def previews():
     return dict(tapes=tapes, inputs=inputs)
 
 
+class GrowHandoff(unittest.TestCase):
+    def test_closed_pair_includes_exact_repairs_and_both_private_packages(self):
+        import grow_plan as grow
+        evidence = previews()
+        inputs, tapes = evidence['inputs'], evidence['tapes']
+        for row in (inputs, tapes, *tapes['batches']):
+            row['launch'] = grow.LAUNCH
+        inputs.update(slots={s: dict(files=665, bytes=367_047_668, missing=0) for s in '01'},
+                      total_bytes=734_095_336)
+        tapes['batches'][3]['slots']['1']['files'] -= 1
+        tapes['batches'][0]['slots']['0']['bytes'] -= 5_182_569
+        tapes['batches'][0]['total_bytes'] -= 5_182_569
+        tapes.update(files=2882, total_bytes=1_094_817_431)
+        space.inventory(evidence, grow)
+        # Even self-consistent totals cannot authorize another file.
+        for name in ('inputs', 'tapes'):
+            changed = deepcopy(evidence)
+            item = changed[name]
+            if name == 'inputs':
+                for slot in item['slots'].values():
+                    slot['bytes'] += 1
+                item['total_bytes'] += 2
+            else:
+                item['batches'][3]['slots']['1']['files'] += 1
+                item['files'] += 1
+            with self.assertRaises(RuntimeError):
+                space.inventory(changed, grow)
+
+    def test_mixed_rejects_substituted_selection_and_training_proof(self):
+        import mixed_follow as mixed
+        folder = Path('work')/space.MIXED/'attempt'
+        proof = Path('grow.verified.json')
+        for selected, result in (('wrong', space.GROW_REPORT), (space.MIXED_SELECTION, 'wrong')):
+            with patch.object(space.d, 'digest', side_effect=[selected, result]), \
+                    patch.object(mixed, 'contract', return_value=(proof, None)), \
+                    self.assertRaises(RuntimeError):
+                space.scope(folder, mixed.plan.LAUNCH, None, None, 123, verify_archive=False)
+
+
 class SparseHandoff(unittest.TestCase):
     def setUp(self):
         self.enterContext(chdir(self.enterContext(TemporaryDirectory())))

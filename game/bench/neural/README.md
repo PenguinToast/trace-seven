@@ -608,6 +608,9 @@ improvement and checks for regressions against other opponents.
   separate self-play samples agree on what to reinforce. Only
   the single-action update carried to the other pairs, driven by
   sharper policy preferences. See `plan_signal.py` for the test.
+- E1234 closed Grow at 414,720 verified games and reclaimed 1.83 GB
+  of authenticated worker duplicates before staging Mixed on the same
+  lease. Preserve the shared delta base and both terminal receipts.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

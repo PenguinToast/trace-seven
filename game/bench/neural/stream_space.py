@@ -30,6 +30,10 @@ SIGNED = '81482a6ff87218f8048ddadaef415416c17fcad26b8879fb795ce7de73676cb5'
 LIVE_BYTES = 7_000_000_000
 UPLOAD_BYTES = 4_000_000_000
 MINIMUM = LIVE_BYTES + UPLOAD_BYTES
+MIXED = 'cloud-mixed-e1205'
+GROW = 'cloud-grow-e1201'
+MIXED_SELECTION = '9fa025dd3a8d78e0a04fc997bbdfa495946ec872cb33a42c3e2bfce5e532a8ad'
+GROW_REPORT = 'ed47764421341a82d6ce62c813fd3278e38e634f1b12c802ca194d87b55f835c'
 RESPONSE = 'cloud-response-e1189'
 ROUTE = 'cloud-route-e1174'
 ROUTE_ATTEMPT = 'attempt-f7a6d66e932b40a9942500422782542e'
@@ -81,14 +85,14 @@ CIRCUIT_SELECTION = '924eb00366a6e4a70816346f367d3372c31f8f38ac2a95578b818f5de41
 
 
 def upload_limit(root):
-    if root in (RESPONSE, 'cloud-mixed-e1205'):
+    if root in (RESPONSE, MIXED):
         # Eight outstanding snapshots, each capped by async_cloud.freeze.
         return 8 * (256 << 20)
     # Keep the full 7 GB training reserve. E849 backpressures the uploader
     # sooner while old terminal backups and their delta bases stay intact.
     # E851 publishes and retires during training. Preserve the same space
     # for both trainers and bound concurrent frozen copies separately.
-    if root in ('cloud-grow-e1201', 'cloud-circuit-e851', RELAY, STRIDE, LAG, ROUTE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE, SUSTAIN):
+    if root in (GROW, 'cloud-circuit-e851', RELAY, STRIDE, LAG, ROUTE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE, SUSTAIN):
         return 2_000_000_000
     check(root in ('cloud-stream-e844', 'cloud-frontier-e849'), 'Unknown streamed workspace')
     return UPLOAD_BYTES if root == 'cloud-stream-e844' else 3_000_000_000
@@ -183,6 +187,16 @@ def _sustain_origins(root, target):
 
 
 def scope(folder, key, after, receipt, instance, *, verify_archive=True):
+    if folder.parent.name == MIXED:
+        # This control inherits a lease, never Grow's trained weights.
+        import mixed_follow as mixed
+        check(key == mixed.plan.LAUNCH and d.digest(folder/'selection.json') == MIXED_SELECTION,
+              'Changed mixed selection')
+        proof, reader = mixed.contract(folder, receipt, instance, after)
+        check(d.digest(proof) == GROW_REPORT, 'Changed Grow terminal report')
+        if verify_archive:
+            mixed.prior.verify_prior(proof, reader)
+        return mixed.previous.plan, proof.name
     if folder.parent.name in (RELAY, STRIDE, FORECAST, TEMPO, CREDIT, ANCHOR, CACHE, CONTEXT, PLACEMENT, SWEEP, AGE, SUSTAIN, LAG, ROUTE):
         if folder.parent.name == ROUTE:
             import lag_plan as source
@@ -391,10 +405,14 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
 
 def inventory(previews, source=late_plan):
     t, i = previews['tapes'], previews['inputs']
-    if source.TARGET.name in ('cloud-circuit-e851', RELAY, STRIDE, SUSTAIN):
+    if source.TARGET.name in ('cloud-circuit-e851', RELAY, STRIDE, SUSTAIN, GROW):
         # Each device has one private inputs.tar.gz in addition to the
         # authorized deployed files. The shared staging archive is excluded.
-        if source.TARGET.name == SUSTAIN:
+        if source.TARGET.name == GROW:
+            import grow_plan as expected
+            lane = dict(files=665, bytes=367_047_668, missing=0)
+            check((t['files'], t['total_bytes']) == (2882, 1_094_817_431), 'Changed Grow tapes')
+        elif source.TARGET.name == SUSTAIN:
             import sustain_plan as expected
             # Retain the shared package and all four staged parent weights.
             lane = dict(files=665, bytes=366_195_997, missing=0)
@@ -619,16 +637,16 @@ def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budg
     evidence = [folder/'selection.json', folder/'claimed.json', after/'selection.json',
                 after/'deployed.json', after/report, after/'outbox/uploads.json',
                 *(after/(job+'.tar.gz') for job in source.SEEDS)]
-    if folder.parent.name == LAG:
+    if folder.parent.name in (LAG, MIXED):
         import closed_generations as closed
         evidence.extend((after/'claimed.json', after/'campaign.log'))
         check(d.digest(closed._regular(after/'claimed.json')) == d.digest(closed._regular(folder/'claimed.json'))
               == shared_failed.PINS['claimed.json']
               and owner._read(after/'deployed.json') == dict(key=source.LAUNCH, devices=devices, attempt=after.name),
-              'Changed Sustain lease or deployment')
+              'Changed predecessor lease or deployment')
     # These predecessors already retire unmeasured checkpoints with each
     # verified generation. Never schedule another pass over those weights.
-    online = folder.parent.name in (RELAY, STRIDE, FORECAST, LAG)
+    online = folder.parent.name in (RELAY, STRIDE, FORECAST, LAG, MIXED)
     copies = [tuple(folder/f'{source.TARGET.name}.{label}.{stage}.json' for stage in ('preview', 'done'))
               for label in ('tapes', 'inputs')]
     receipts = copies if online else [(after/'retire-window.intent.json', after/'retire-window.done.json'), *copies]
@@ -668,7 +686,7 @@ def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budg
     budget.reserve(8_388_608)
     secret, = d.credentials(tools, ['r2-checkpoints'])
     archive = d.archives(source.TARGET.name, secret)['scratch']
-    if folder.parent.name == LAG:
+    if folder.parent.name in (LAG, MIXED):
         check(archive.bucket == closed.BUCKET, 'Unexpected checkpoint storage')
     args = ssh, after, source.LAUNCH, archive
     calls = dict(tapes=partial(retire_tapes.retire, *args, devices=devices, guard=verify, report=after/report),
