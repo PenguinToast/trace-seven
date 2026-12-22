@@ -54133,3 +54133,55 @@ endpoints on these same deals and test the value of longer-horizon
 learning against an equal-cost continuation. Keep confirmation sealed.
 
 - Midpoint `0723bc98f3b6c20c73b25bda529aa130ae32351e4a1035c80513ef80f494d0fa`
+
+### E1346. Carry the four unchanged optimizers across the Summit handoff
+
+Reserve four independent teacher-free lineages as the scaling
+comparison. No selection on E1345 scores. Maintain the exact
+E859 two-pass settings, rate assignments, historical Adam ages and
+separate chance streams. Continue the E1147 simulator with both
+independent verifier assignments. The new rules for branching
+are absent from this comparison. Do not count the unlaunched
+registration toward training or extrapolate either midpoint.
+
+From the trusted operator, require the original Summit selection
+and the complete `summit.verified.json` with 414,720 games. Pin its
+file digest in `traverse_parents.REPORT` after review. Run
+`traverse_parents.review(attempt)` and check the resulting four
+origin records and two terminal archives before pinning PARENTS.
+Run `traverse_plan.py SUMMIT_ATTEMPT --preview --deals`, check the
+plan and launch identities before publishing, then repeat with
+`--check`. The CPU rehearsal uses temporary E849 weights. None of
+the synthetic inputs can be admitted to the GPU recipe.
+The plan refuses publication before all four pins exist.
+
+Use `traverse_follow.py` for a single authorized claim after
+the exact Summit predecessor on the retained lease. Keep its
+original deadline, two-device cost check and transfer reserve.
+Use the separate `--traverse` development panels, with the
+unchanged scorer, fresh control caches and both seats. The
+previous deployment still hashes to
+`4704bad44aa339cd8378109c818bc408f0a6d22121f69edcf30cbfda50c5d1c9`.
+
+#### Storage checks
+
+Worker free space varied from 4.85 to 6.17 GB in two live samples.
+Staging requires 7 GB for training plus 2 GB for pending uploads.
+Only reclaim after terminal evidence, with the new lease claim
+bound to the same host and devices. Verify the identity of all
+four shared bases before and after cleanup. Verify closed local
+archives against R2 records and object sizes and ETags, including
+the previously checked full readbacks. Keep the four Summit
+endpoints, all shared staging seeds and original input archives
+on the operator. The command previews exact hashed targets before
+each retirement and keeps a receipt per batch outside the worker
+directory. A missing or altered target blocks a new deletion.
+
+Preflight matched 18 historical terminal archives across nine
+closed studies. Potential scope includes 3.91 GB of redundant
+private input files, 729 MB of short-study action tapes and the
+eventual Summit tapes. Stop after the first complete study with
+at least 9 GB free. These are upper bounds pending a live worker
+inventory. The Windows checks and local Linux retirement tests
+used temporary data. This preparation neither changed the lease
+nor reclaimed space on Vast.

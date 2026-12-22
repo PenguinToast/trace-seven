@@ -866,6 +866,8 @@ improvement and checks for regressions against other opponents.
   Traverse reserves fresh deals for the unchanged learning comparison.
 - E1345 Summit midpoint scored 55.7% Corp and 45.7% Runner vs Hard.
   All paired learning-change intervals include zero on these 288 openings.
+- E1346 prepares the unchanged four-optimizer Traverse comparison and
+  verified disk reclamation. Both require the full Summit handoff.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

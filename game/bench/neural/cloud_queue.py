@@ -51,7 +51,7 @@ def build(root, jobs, extra, bun):
     compact = [dict(name=j['name'], args=j['args'], outputs=j['outputs']) for j in jobs]
     review(compact)
     names_at_start = tuple(j['name'] for j in compact)
-    stream = names_at_start in (STREAM, FRONTIER, CIRCUIT, RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, STITCH, SEQUENCE, UNROLL, CADENCE, LAG, ROUTE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN, GROW, REACH, ASCENT, SUMMIT)
+    stream = names_at_start in (STREAM, FRONTIER, CIRCUIT, RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, STITCH, SEQUENCE, UNROLL, CADENCE, LAG, ROUTE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN, GROW, REACH, ASCENT, SUMMIT, TRAVERSE)
     names = set(extra)
     for job in jobs:
         if job['args'][0] not in job['inputs']:
@@ -77,11 +77,11 @@ def build(root, jobs, extra, bun):
                     re.fullmatch(r'\.neural/(?:long-[def]|study|native-b|native-c2)/[\w./-]+\.(?:pt|json|jsonl)', name)
                     or name in ('.neural/libframe_pack.so', '.neural/libboard_pack.so', '.neural/libactor_guard.so',
                                 '.neural/libunion_pack.so') or exe
-                    or (names_at_start in (CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN, GROW, REACH, ASCENT, SUMMIT) and name == '.neural/libcredit_stream.so')
+                    or (names_at_start in (CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN, GROW, REACH, ASCENT, SUMMIT, TRAVERSE) and name == '.neural/libcredit_stream.so')
                     or (names_at_start == ROUTE and name == '.neural/libactor_route.so')
                     or (names_at_start == CACHE_STAGE and name == '.neural/libcredit_cache.so')
                     or (stream and name in ('.neural/libframe_offsets.so', '.neural/libcompact_stream.so'))
-                    or (names_at_start in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, STITCH, SEQUENCE, UNROLL, CADENCE, LAG, ROUTE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN, GROW, REACH, ASCENT, SUMMIT) and name == '.neural/libcompleted_stream.so')):
+                    or (names_at_start in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, STITCH, SEQUENCE, UNROLL, CADENCE, LAG, ROUTE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN, GROW, REACH, ASCENT, SUMMIT, TRAVERSE) and name == '.neural/libcompleted_stream.so')):
                     raise ValueError('Disallowed file: ' + name)
                 elif not file.exists():
                     file = Path(name)
@@ -132,6 +132,10 @@ REACH = ('reach-a', 'reach-b')
 REACH_WORKERS = ('queue_reach.py', 'reach_rule.py', 'reach_parents.py', 'reach_registration.py',
                 'sustained_fork.py', 'reach_window.py', 'stride_gate.py', 'credit_gate.py', 'cache_gate.py',
                 'sweep_gate.py')
+TRAVERSE = ('traverse-a', 'traverse-b')
+TRAVERSE_WORKERS = ('queue_traverse.py', 'traverse_rule.py', 'traverse_parents.py', 'traverse_registration.py',
+                  'sustained_fork.py', 'traverse_window.py', 'stride_gate.py', 'credit_gate.py', 'cache_gate.py',
+                  'sweep_gate.py')
 SUMMIT = ('summit-a', 'summit-b')
 SUMMIT_WORKERS = ('queue_summit.py', 'summit_rule.py', 'summit_parents.py', 'summit_registration.py',
                   'sustained_fork.py', 'summit_window.py', 'stride_gate.py', 'credit_gate.py', 'cache_gate.py',
@@ -198,7 +202,7 @@ def window_loader(job=None):
     modules = ['checkpoint_window', 'window_archive']
     if job is not None and span_job(job):
         modules.append('span_window')
-        if job['name'] in CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP + SUSTAIN + GROW + REACH + ASCENT + SUMMIT:
+        if job['name'] in CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP + SUSTAIN + GROW + REACH + ASCENT + SUMMIT + TRAVERSE:
             modules.append('circuit_window')
         if job['name'] in RELAY:
             modules.append('relay_window')
@@ -216,6 +220,8 @@ def window_loader(job=None):
             modules.append('grow_window')
         if job['name'] in REACH:
             modules.append('reach_window')
+        if job['name'] in TRAVERSE:
+            modules.append('traverse_window')
         if job['name'] in SUMMIT:
             modules.append('summit_window')
         if job['name'] in ASCENT:
@@ -259,9 +265,9 @@ print(json.dumps(native_snapshot(job,{mode == 'complete'!r},{count!r},runpy.run_
 
 
 def span_job(job):
-    return (job.get('name') in ('span-a', 'span-b', *RANGE, *CIRCUIT, *RELAY, *STRIDE, *CREDIT_STAGE, *CACHE_STAGE, *SWEEP, *SUSTAIN, *GROW, *REACH, *ASCENT, *SUMMIT)
+    return (job.get('name') in ('span-a', 'span-b', *RANGE, *CIRCUIT, *RELAY, *STRIDE, *CREDIT_STAGE, *CACHE_STAGE, *SWEEP, *SUSTAIN, *GROW, *REACH, *ASCENT, *SUMMIT, *TRAVERSE)
             and harness_for(job) in ('queue_span.py', 'queue_range.py', 'queue_circuit.py', 'queue_relay.py', 'queue_stride.py', 'queue_credit_stage.py',
-                                      'queue_cache_stage.py', 'queue_sweep.py', 'queue_sustain.py', 'queue_grow.py', 'queue_reach.py', 'queue_ascent.py', 'queue_summit.py'))
+                                      'queue_cache_stage.py', 'queue_sweep.py', 'queue_sustain.py', 'queue_grow.py', 'queue_reach.py', 'queue_ascent.py', 'queue_summit.py', 'queue_traverse.py'))
 
 
 @cache
@@ -297,6 +303,9 @@ def window_validator(job):
         if job['name'] in REACH:
             import reach_window
             return reach_window
+        if job['name'] in TRAVERSE:
+            import traverse_window
+            return traverse_window
         if job['name'] in SUMMIT:
             import summit_window
             return summit_window
@@ -330,7 +339,7 @@ def window_harness(job):
                        'queue_late.py', 'queue_stream.py', 'queue_frontier.py', 'queue_circuit.py',
                        'queue_relay.py', 'queue_stride.py', 'queue_credit_stage.py', 'queue_cache_stage.py',
                        'queue_forecast.py', 'queue_tempo.py', 'queue_anchor.py', 'queue_context.py',
-                       'queue_placement.py', 'queue_sweep.py', 'queue_age.py', 'queue_sustain.py', 'queue_grow.py', 'queue_reach.py', 'queue_ascent.py', 'queue_summit.py', 'queue_lag.py',
+                       'queue_placement.py', 'queue_sweep.py', 'queue_age.py', 'queue_sustain.py', 'queue_grow.py', 'queue_reach.py', 'queue_ascent.py', 'queue_summit.py', 'queue_traverse.py', 'queue_lag.py',
                        'queue_route.py', 'queue_stitch.py', 'queue_sequence.py', 'queue_unroll.py', 'queue_cadence.py'):
         raise ValueError('Invalid sparse recovery job')
     return harness
@@ -393,13 +402,13 @@ def harness_for(job):
                 or job['outputs'] != [args[1], args[1]+'-controls']):
             raise ValueError('Mismatched E834 delayed-switch learner')
         return 'queue_late.py'
-    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-', 'frontier-', 'circuit-', 'relay-', 'stride-', 'forecast-', 'tempo-', 'anchor-', 'context-', 'placement-', 'cache-', 'sweep-', 'age-', 'sustain-', 'grow-', 'reach-', 'ascent-', 'summit-', 'lag-', 'route-', 'stitch-', 'sequence-', 'unroll-', 'cadence-')
+    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-', 'frontier-', 'circuit-', 'relay-', 'stride-', 'forecast-', 'tempo-', 'anchor-', 'context-', 'placement-', 'cache-', 'sweep-', 'age-', 'sustain-', 'grow-', 'reach-', 'ascent-', 'summit-', 'traverse-', 'lag-', 'route-', 'stitch-', 'sequence-', 'unroll-', 'cadence-')
     paths = tuple('.neural/'+prefix for prefix in prefixes)
     if name in CREDIT_STAGE or (name or '').startswith(prefixes) or any(
             (p.startswith(paths) or p in {'.neural/'+job for job in CREDIT_STAGE}) for p in [*args[1:2], *job.get('outputs', ())]):
         # The CPU rehearsal substitutes the local simulator after checking the sealed pair.
-        length = '240' if name in CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP + SUSTAIN + GROW + REACH + ASCENT + SUMMIT else '40'
-        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM + FRONTIER + CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP + SUSTAIN + GROW + REACH + ASCENT + SUMMIT + FORECAST + TEMPO + ANCHOR + CONTEXT + PLACEMENT + AGE + STITCH + SEQUENCE + UNROLL + CADENCE + LAG + ROUTE
+        length = '240' if name in CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP + SUSTAIN + GROW + REACH + ASCENT + SUMMIT + TRAVERSE else '40'
+        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM + FRONTIER + CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP + SUSTAIN + GROW + REACH + ASCENT + SUMMIT + TRAVERSE + FORECAST + TEMPO + ANCHOR + CONTEXT + PLACEMENT + AGE + STITCH + SEQUENCE + UNROLL + CADENCE + LAG + ROUTE
                 or len(args) != 10
                 or args[:9] != ['.neural/bounded-ab-source/bench/neural/native_trial.py', '.neural/'+name,
                                 '--window-curve', length, '--scratch', f'.neural/study/{name}/parent.pt',
@@ -412,6 +421,8 @@ def harness_for(job):
             return 'queue_grow.py'
         if name in REACH:
             return 'queue_reach.py'
+        if name in TRAVERSE:
+            return 'queue_traverse.py'
         if name in SUMMIT:
             return 'queue_summit.py'
         if name in ASCENT:
@@ -806,6 +817,7 @@ def plan_inputs(root):
         'cloud-circuit-e851': ('queue_circuit.py', CIRCUIT, '.neural/progress-e850'),
         'cloud-relay-e859': ('queue_relay.py', RELAY, '.neural/progress-e869'),
         'cloud-grow-e1201': ('queue_grow.py', GROW, '.neural/progress-e1147'),
+        'cloud-traverse-e1343': ('queue_traverse.py', TRAVERSE, '.neural/progress-e1147'),
         'cloud-summit-e1293': ('queue_summit.py', SUMMIT, '.neural/progress-e1147'),
         'cloud-ascent-e1268': ('queue_ascent.py', ASCENT, '.neural/progress-e1147'),
         'cloud-reach-e1239': ('queue_reach.py', REACH, '.neural/progress-e1147'),
@@ -842,6 +854,8 @@ def plan_inputs(root):
                 raise ValueError('Incomplete paired pilot verification schedule')
         if pair == GROW:
             payload.extend(here / name for name in GROW_WORKERS)
+        if pair == TRAVERSE:
+            payload.extend(here / name for name in TRAVERSE_WORKERS)
         if pair == SUMMIT:
             payload.extend(here / name for name in SUMMIT_WORKERS)
         if pair == ASCENT:
@@ -882,7 +896,7 @@ def plan_inputs(root):
             payload.extend(here / name for name in TEMPO_WORKERS)
         if pair == FORECAST:
             payload.extend(here / name for name in FORECAST_WORKERS)
-        if pair in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, STITCH, SEQUENCE, UNROLL, CADENCE, LAG, ROUTE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN, GROW, REACH, ASCENT, SUMMIT):
+        if pair in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, STITCH, SEQUENCE, UNROLL, CADENCE, LAG, ROUTE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN, GROW, REACH, ASCENT, SUMMIT, TRAVERSE):
             payload.extend(here / name for name in RELAY_WORKERS)
         payload.extend(here / name for name in (
             'queue_circuit.py', 'circuit_gate.py', 'queue_span.py', 'span_window.py', 'circuit_window.py',

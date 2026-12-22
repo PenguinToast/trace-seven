@@ -60,7 +60,7 @@ def _layout(root, key):
     if root.name in ('cloud-forecast-e907', 'cloud-tempo-e983', 'cloud-credit-e991', 'cloud-anchor-e1010',
                      'cloud-cache-e1027', 'cloud-context-e1047', 'cloud-placement-e1056', 'cloud-sweep-e1100', 'cloud-age-e1115',
                      'cloud-sustain-e1148', 'cloud-lag-e1165', 'cloud-route-e1174', 'cloud-grow-e1201', 'cloud-reach-e1239', 'cloud-stitch-e1259',
-                     'cloud-ascent-e1268', 'cloud-summit-e1293', 'cloud-sequence-e1276', 'cloud-unroll-e1278', 'cloud-cadence-e1304'):
+                     'cloud-ascent-e1268', 'cloud-summit-e1293', 'cloud-traverse-e1343', 'cloud-sequence-e1276', 'cloud-unroll-e1278', 'cloud-cadence-e1304'):
         if root.name == 'cloud-stitch-e1259':
             import stitch_results as reader
         elif root.name == 'cloud-cadence-e1304':
@@ -69,6 +69,8 @@ def _layout(root, key):
             import unroll_results as reader
         elif root.name == 'cloud-sequence-e1276':
             import sequence_results as reader
+        elif root.name == 'cloud-traverse-e1343':
+            import traverse_results as reader
         elif root.name == 'cloud-summit-e1293':
             import summit_results as reader
         elif root.name == 'cloud-ascent-e1268':
@@ -326,6 +328,7 @@ def retirement_plan(after, then, launch):
     check(after.parent.name != 'cloud-lag-e1165',
           'E1165 intermediates require the guarded E1174 space check')
     check(after.parent.name != 'cloud-grow-e1201', 'Grow retires checkpoints online')
+    check(after.parent.name != 'cloud-traverse-e1343', 'Traverse retires checkpoints online')
     check(after.parent.name != 'cloud-summit-e1293', 'Summit retires checkpoints online')
     check(after.parent.name != 'cloud-ascent-e1268', 'Ascent retires checkpoints online')
     check(after.parent.name != 'cloud-reach-e1239', 'Reach retires checkpoints online')
@@ -466,6 +469,12 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
         check(stitch and quoted and not then and retire_window is None and after is not None
               and not retry_preflight and not retry_after_retirement, 'Expected one standalone Stitch comparison')
         stitch_follow.gate(folder, receipt, key, instance, after)
+    traverse = folder.parent.name == 'cloud-traverse-e1343'
+    if traverse or any(p.parent.name == 'cloud-traverse-e1343' for p, _ in then):
+        check(traverse and quoted and not then and retire_window is None and after is not None
+              and not retry_preflight and not retry_after_retirement, 'Expected one standalone Traverse continuation')
+        import traverse_follow
+        traverse_follow.gate(folder, receipt, key, instance, after)
     summit = folder.parent.name == 'cloud-summit-e1293'
     if summit or any(p.parent.name == 'cloud-summit-e1293' for p, _ in then):
         check(summit and quoted and not then and retire_window is None and after is not None
@@ -509,7 +518,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
     # The standalone frozen-Runner study has its own predecessor gate and
     # archive format. Share only the disk budget and guarded pilot cleanup.
     response_route = (folder.parent.name == 'cloud-response-e1189' and after.parent.name == 'cloud-route-e1174')
-    if response_route or grow or reach or ascent or summit or mixed or stitch or sequence_pilot or unroll or cadence:
+    if response_route or grow or reach or ascent or summit or traverse or mixed or stitch or sequence_pilot or unroll or cadence:
         import stream_space
         upload_limit = stream_space.upload_limit(folder.parent.name)
     if streamed or any(p.parent.name in streamed_roots for p, _ in then):
@@ -600,6 +609,8 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
             if stitch:
                 import stitch_space
                 stitch_space.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
+            if traverse:
+                traverse_follow.storage.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
             if summit:
                 summit_operator.storage.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
             if ascent:
@@ -674,7 +685,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                 check(quoted and not then and cleanup is None and after is not None, 'Unexpected E803 chain')
                 after_mechanics_space.release(ssh, folder, key, after, receipt, lease, devices, tools,
                                               guard, budget, successor=menu_cost_plan)
-            if streamed or response_route or grow or reach or ascent or summit or mixed or stitch or sequence_pilot or unroll or cadence:
+            if streamed or response_route or grow or reach or ascent or summit or traverse or mixed or stitch or sequence_pilot or unroll or cadence:
                 check(schedule.upload_bytes == upload_limit, 'Unexpected snapshot budget')
                 pilots = {stream_space.CONTEXT: stream_space.context_space,
                           stream_space.PLACEMENT: stream_space.placement_space,
@@ -786,7 +797,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
     schedule = Schedule(plans, devices, folder / 'outbox', session, guard, budget, prepare, finish,
                         poll=10, period=240 if mixed or folder.parent.name == 'cloud-response-e1189' else 420,
                         paired=bool(then),
-                        **({'upload_bytes': upload_limit} if streamed or response_route or grow or reach or ascent or summit or mixed or stitch or sequence_pilot or unroll or cadence else {}))
+                        **({'upload_bytes': upload_limit} if streamed or response_route or grow or reach or ascent or summit or traverse or mixed or stitch or sequence_pilot or unroll or cadence else {}))
     records = schedule.run()
     guard()
     d.lease.check(vast, receipt, lease)
@@ -825,6 +836,9 @@ def terminal_reporter(target):
     elif root == 'cloud-stitch-e1259':
         from stitch_results import report
         group = 'stitch'
+    elif root == 'cloud-traverse-e1343':
+        from traverse_results import report
+        group = 'traverse'
     elif root == 'cloud-summit-e1293':
         from summit_results import report
         group = 'summit'

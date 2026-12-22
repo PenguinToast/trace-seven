@@ -193,6 +193,7 @@ def main(argv=None):
     group.add_argument('--sweep', action='store_true', help='Read the E1100 development grids')
     group.add_argument('--reach', action='store_true', help='Read the E1239 development grids')
     group.add_argument('--summit', action='store_true', help='Read the E1293 development grids')
+    group.add_argument('--traverse', action='store_true', help='Read the E1343 development grids')
     group.add_argument('--ascent', action='store_true', help='Read the E1268 development grids')
     group.add_argument('--grow', action='store_true', help='Read the E1201 development grids')
     group.add_argument('--sustain', action='store_true', help='Read the E1148 development grids')
@@ -201,7 +202,8 @@ def main(argv=None):
     proof.add_argument('--midpoint', metavar='SHA256')
     args = cli.parse_args(argv)
     field = panels.study(args.relay, stride=args.stride, sweep=args.sweep, sustain=args.sustain,
-                         grow=args.grow, reach=args.reach, ascent=args.ascent, summit=args.summit)
+                         grow=args.grow, reach=args.reach, ascent=args.ascent, summit=args.summit,
+                         traverse=args.traverse)
     if args.midpoint is not None:
         return midpoint(field, args.through, args.midpoint)
     return trend(field, args.through, args.trend) if args.trend is not None else report(field, args.through)
