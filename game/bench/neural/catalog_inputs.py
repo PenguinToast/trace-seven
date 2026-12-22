@@ -22,7 +22,7 @@ import torch
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from async_snapshot import _claim
 import catalog_rivals as field
-from catalog_rivals import duel,game,regular,require,wide,_bind
+from catalog_rivals import duel,game,regular,require,wide
 
 ROOT = Path('.neural/catalog-inputs-e1484')
 ARMS = ('shuffled','stats','fresh')
@@ -125,6 +125,55 @@ def compare(table,base):
         require(rows[:8]==prior[:8],f'Changed Standard trace {r} {s} {a}')
 
 
+# Draw zero finished and published all 18 panels before the original
+# coordinator miscounted controls. Accept only that complete immutable set.
+FIRST_CODE = '1ec3f3d534d5f571ef9bb065d19059da511a2d08c6d0f9cd81863e9c80582bc7'
+FIRST_SET = '422b282354a79b4604faf54578a03aaf5f7f9c1b2148f76b8f54079f34d45095'
+
+
+def first_draw():
+    folder = ROOT/'draw-0'
+    require(folder.resolve()==folder.absolute(), 'Linked input draw')
+    contents = [(p.name,json.loads(regular(p).read_bytes())) for p in sorted(folder.glob('*.json'))]
+    if not any(r['key']['field']['code_inputs']==FIRST_CODE for _,r in contents):
+        return False
+    require(game.hash_json([[n,r['digest']] for n,r in contents])==FIRST_SET, 'Different initial draw')
+    return True
+
+
+def block(bun,root,original,draw,nets,pool,read,base,identity):
+    # The five controls are already authenticated in the E1467 read.
+    # Schedule only the new actors. Reuse field.actor's two-engine check.
+    label = f'catalog-rivals-e1467-{draw}'
+    pairs = [dict(p,seed=f'{label}/{i}') for i,p in enumerate(original)]
+    require(game.resolve(bun,root,pairs)==pairs, 'Wrong deals')
+    session = identity(bun,pairs,label)
+    folder = ROOT/f'draw-{draw}'
+    require(folder.resolve()==folder.absolute(), 'Linked draw path')
+    if not read:
+        folder.mkdir(exist_ok=True)
+
+    def play(job):
+        rival,seat,arm = job
+        pin,model = nets[arm]
+        key = dict(session,rival=rival,test_seat=seat)
+        def simulate():
+            require(not read and model is not None,'Missing cached input panel')
+            ends = field.actor(label,rival,seat)(bun,root,pairs,deepcopy(model),seat)
+            require(identity(bun,pairs,label)==session, 'Changed input evaluator')
+            return ends
+        rows = duel.collect(folder/f'{rival}-{seat}-{pin}.json',seat,key,pin,simulate)
+        print('Verified',draw,rival,seat,arm,game.hash_json(rows),file=sys.stderr,flush=True)
+        return rows
+
+    jobs = [(r,s,a) for r,s,fixed in field.jobs() if not fixed for a in nets]
+    group = dict(zip(jobs,pool.map(play,jobs),strict=True))
+    require(identity(bun,pairs,label)==session, 'Changed input draw')
+    field.current(root)
+    compare(group,base)
+    return {**base,**group}
+
+
 def run(mode):
     require(mode in ('--check','--read','--run') and os.environ.get('CUDA_VISIBLE_DEVICES')=='-1'
             and not torch.cuda.is_available() and ROOT.resolve()==ROOT.absolute(),'Expected CPU field')
@@ -151,18 +200,16 @@ def run(mode):
         print('Features',json.dumps(audit,sort_keys=True),flush=True)
         if mode=='--check':
             return
-        def identity(bun,rows,label):
-            code = sha256(regular(Path(__file__)).read_bytes().replace(b'\r\n',b'\n')).hexdigest()
-            return dict(field.identity(bun,rows,label),interventions=audit,code_inputs=code)
-        def jobs():
-            return (v for v in field.jobs() if not v[2])
-        play = _bind(field.block,ROOT=ROOT,jobs=jobs,identity=identity)
         with _claim(ROOT):
+            original = first_draw()
             result = []
             for i,base in enumerate(baseline):
-                group = play(bun,root,pairs,i,actors,pool,mode=='--read')
-                compare(group,base)
-                result.append({**base,**group})
+                frozen = original and i==0
+                def identity(bun,rows,label):
+                    code = sha256(regular(Path(__file__)).read_bytes().replace(b'\r\n',b'\n')).hexdigest()
+                    return dict(field.identity(bun,rows,label),interventions=audit,
+                                code_inputs=FIRST_CODE if frozen else code)
+                result.append(block(bun,root,pairs,i,actors,pool,frozen or mode=='--read',base,identity))
                 print('Verified draw',i,flush=True)
             return result
 

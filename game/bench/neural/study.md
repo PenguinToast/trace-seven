@@ -61785,3 +61785,24 @@ default and 1,289 with the probe. No new prints were admitted.
 The probe still covers 697 of 2,653 and the locked GPU workers
 use their original 613-print binaries. No production game or
 human-facing changes.
+
+### E1486. Count reused controls separately in E1484
+
+The first draw published and verified all 18 intervention panels,
+then stopped at E1467's final counter. That counter expected five
+additional controls even though they were already verified in
+the baseline pass. A first attempt to substitute the reader failed
+the existing function interface guard before play. Keep the
+original E1467 reader and actor. Give the interventions their own
+scheduler and count all roles after combining them.
+
+Bind the first publication to its original source hash and the
+complete manifest of 18 file names and digests. Independently
+recheck each original key, policy, deal, outcome digest and
+Standard trajectory before proceeding. Require read-only use
+of that generation. Fresh fields can run from scratch with
+the current code on every draw. All 432 games from the first
+draw survived and all 144 corresponding Standard traces matched.
+No new simulation for any of them. Resume with the same
+`catalog_inputs.py --run` command. The comparison and endpoints
+are unchanged.

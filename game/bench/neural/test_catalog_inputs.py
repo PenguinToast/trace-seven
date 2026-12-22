@@ -57,6 +57,29 @@ class CardInputs(unittest.TestCase):
                  for k in (('control',) if a=='control' else ('parent', *trial.ARMS))}
                 for t in games()]
 
+    def test_field_counts_cached_controls_without_replaying_them(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        import json
+        with TemporaryDirectory() as tmp, ThreadPoolExecutor(max_workers=2) as pool:
+            folder = Path(tmp)
+            table = self.tables()[0]
+            baseline = {k:v for k,v in table.items() if k[-1] in ('parent','control')}
+            jobs = {a:(a,None) for a in trial.ARMS}
+            with patch.object(trial,'ROOT',folder), patch.object(trial.field,'current'), \
+                    patch.object(trial.game,'resolve',side_effect=lambda bun,root,pairs:pairs), \
+                    patch.object(trial.duel,'collect',side_effect=lambda path,arm,key,pin,simulate:
+                        table[key['rival'],key['test_seat'],pin]) as read:
+                result = trial.block(None,None,[{}]*24,0,jobs,pool,False,baseline,lambda *args: {})
+                self.assertEqual(read.call_count,18)
+                self.assertEqual(result,table)
+                self.assertFalse(trial.first_draw())
+                (folder/'draw-0/partial.json').write_text(json.dumps(dict(
+                    key=dict(field=dict(code_inputs=trial.FIRST_CODE)),digest='0'*64)))
+                with self.assertRaisesRegex(ValueError,'initial draw'):
+                    trial.first_draw()
+
     def test_gate_whole_trajectory_and_rotation(self):
         tables = self.tables()
         sample = tables[1]['medium','runner','stats'][2]
