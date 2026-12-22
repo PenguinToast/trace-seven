@@ -620,6 +620,9 @@ improvement and checks for regressions against other opponents.
 - E1237 closes the E1209 observer comparison. The two original moves
   now cover 87.97% of probability. Changes in their relative odds
   do not explain the longer-run strength trend.
+- E1238 fits value differences from paired self-play branches.
+  All 3,440 games passed the rules audit. On the 576 check games
+  the two-turn model gained 15 wins and lost 16 against the favorite.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

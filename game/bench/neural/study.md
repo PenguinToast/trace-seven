@@ -47405,3 +47405,75 @@ narrow probe to infer a cause for the full-game trend or to pick
 a recipe.
 
 - Observer comparison SHA-256 `b64b2dc148fcd8b27372b34c8363c538decb54083c5d482e0a8136d5f6042da1`
+
+### E1238. Do paired self-play alternatives teach a better opening decision?
+
+For each of the four frozen Sustain starting policies replay the 430
+training registrations from E1168. Pick a Runner turn uniformly from
+2 through 7 before play. Fork on the first voluntary main choice at or
+after that turn. Keep games ending before that point. At the fork, play
+the highest-scoring move in A. For B, flip a fair coin between the next
+highest and a uniform draw from **all** other legal moves. The latter
+can also select the next highest. The question is about choosing
+between candidates at one decision. A forces the favorite once and
+uses ordinary sampled play thereafter.
+
+The branches match on both private memories, masked observations,
+registrations, physical state and action history through that menu.
+Afterward both seats sample normally at unit temperature. Match future
+policy uniforms by game, seat and voluntary choice number. Game events
+and choices can diverge. Use FP32 CPU inference, store the final 192
+action features in half precision after checking the move projection,
+and do not share any post-fork memory. The independently implemented
+TypeScript rules checked all 3,440 Rust trajectories through terminal
+results, including ordered inputs and legal choices. This check does
+not recompute the policy or the value labels.
+
+**Fitting.** Compute A minus B differences in readout and in three
+targets. Use the frozen Runner value converted to win probability at
+the first voluntary main menu at least one or two rounds later, or the
+terminal win indicator if no such menu occurs. The third head uses
+the terminal result alone. Train all three linear heads on paired
+differences with no intercept and a ridge penalty of trace(XᵀX)/16.
+A negative predicted gap picks B. Check on training registration
+indices divisible by three, preserving the E1232 split. Entire
+registration pairs are separate, individual decks can recur, and
+these indices have been used for earlier diagnostics. No development
+opponents or confirmation games enter training.
+
+Of 1,720 pairs, 1,118 training pairs and 557 check pairs had a choice.
+Use all 576 check games, including 19 with no change possible. Cluster
+10,000 paired bootstrap draws by registration, keeping the four learners
+together. These intervals condition on the policies and fitted heads.
+
+| Selector | Switches | Gained | Lost | Runner wins /576 | Change vs A in points [95%] |
+|---|---:|---:|---:|---:|---:|
+| A, favorite | 0 | 0 | 0 | 271 | — |
+| B, alternative | 557 | 56 | 67 | 260 | −1.91 [−5.38, +1.56] |
+| One turn | 122 | 9 | 17 | 263 | −1.39 [−2.95, +0.17] |
+| Two turns | 150 | 15 | 16 | 270 | −0.17 [−1.91, +1.56] |
+| Terminal | 182 | 17 | 16 | 272 | +0.17 [−1.56, +1.91] |
+
+There were 57 winner changes in 295 runner-up proposals (135 vs 130
+wins), and 66 in 262 uniform proposals (122 vs 116). A changed winner
+does not establish a repeatable mistake. Each alternative received
+only one future. Two turns beat one by 1.22 points [0.00, +2.60],
+but trailed the terminal head by 0.35 [−1.74, +1.04]. No head shows
+a clear gain over the original favorite. Before increasing the number
+of forks, test the ordinary self-play heads from E1236 on exactly
+these same realized alternatives.
+
+**Reproduction.** Use the operator game directory with CUDA hidden.
+Use the E1237 checkout at `89f918e20` for the existing replay and
+audit dependencies, Python 3.13.9 with `-IB`, Torch 2.9.1+cu130,
+NumPy 2.3.5 and Bun 1.4.4. Run `opening_pairs.py SLOT` for each
+slot 0–3, then `opening_pairs_score.py .neural` with the four
+ordered proof digests below and one BLAS thread. A 24-pair rehearsal
+matched 48/48 independent audits after correcting duplicate hook
+capture. No rehearsal games enter the comparison.
+
+- 0 `7a1bb23c04a32f77bef330bfd88714116304b4447ee49b2c42feedc298349c2f`
+- 1 `54bfb6bebb982ba1aec22643fe8a916189e53c79eb097dbece6befc3f6e2bca8`
+- 2 `788337240e85b64950c557a3ba17b03660a9885b260b529bbec59e4695d9c8c2`
+- 3 `bd4825a5efc1fa23ab51d2cf6261137e3a12af429ecfb118599eaf0c2b1b859a`
+- Sorted report SHA-256 `85b9d562bee81433391dd9ba84562b358ace7e5cc427568748856f516399e5d1`
