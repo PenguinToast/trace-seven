@@ -6,6 +6,7 @@ import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import fork_horizon as trial
+import fork_horizon_check as checked
 from fork_horizon import require, FIELD
 from turn_shift_score import effects
 from turn_precision import summarize
@@ -49,11 +50,11 @@ def score(records):
 def report():
     records,hashes = {},{}
     for origin in trial.ORIGINS:
-        stamp = trial.identity(origin)
+        stamp = checked.identity(origin)
         for start in range(0,144,trial.WIDTH):
             config = trial.schedule(origin,start)
             path = trial.ROOT/origin[0]/f'{origin}-{start}.json'
-            doc = trial.read(path,stamp,config)
+            doc = checked.read(path,stamp,config)
             hashes[path.name] = doc['hash']
             for i,job in enumerate(config['jobs']):
                 key = origin,job['index'],job['corp']

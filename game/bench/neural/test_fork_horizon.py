@@ -21,6 +21,20 @@ def row(winners,prefix='d'*64):
 
 
 class Horizon(unittest.TestCase):
+    def test_normalize_both_directions_when_the_best_move_rounds_to_one(self):
+        from fork_horizon_check import proposals
+        label = 'fork-horizon-dev-e1487-b0'
+        job = dict(index=12,corp='guarded',turn=6)
+        p,q = [9.321012711671628e-11,1.0],[2.947714294876391e-11,1.0]
+        tv,moves = trial.shift.pair(p,q,trial.key(label,job))
+        self.assertGreater(tv,0)
+        f = dict(tv=tv,moves=moves,p=p,q=q)
+        self.assertEqual(proposals(label,job,f),[0,1])
+        with self.assertRaisesRegex(ValueError,'residual sample'):
+            proposals(label,job,dict(f,moves=[1,0]))
+        with self.assertRaisesRegex(ValueError,'residual sample'):
+            proposals(label,job,dict(f,tv=0))
+
     def test_balanced_schedule_all_anchors_both_grids(self):
         counts = Counter()
         seeds = {}
@@ -40,7 +54,7 @@ class Horizon(unittest.TestCase):
         config = dict(jobs=[dict(index=3,corp='hard',turn=6)])
         data = {a:dict(rows=[row(['corp','runner'])],later=i)
                 for i,a in enumerate(trial.shift.ARMS)}
-        trial.validate('test',config,data)
+        score.checked.validate('test',config,data)
         for k in ('prefix','fork','ends'):
             edited = deepcopy(data)
             case = edited['two']['rows'][0]
@@ -51,7 +65,7 @@ class Horizon(unittest.TestCase):
             else:
                 case[k].reverse()
             with self.assertRaisesRegex(ValueError,'Changed opening|swapped'):
-                trial.validate('test',config,edited)
+                score.checked.validate('test',config,edited)
 
     def test_compare_new_and_old_moves_then_difference_between_rounds(self):
         rows = [row(['corp','corp']),row(['runner','corp']),row(['corp','runner'])]

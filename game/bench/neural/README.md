@@ -1204,6 +1204,9 @@ only against Hard is insufficient.
 - E1488 replays the first planning wave's recorded training gates
   in `fork_schedule.py`. Mixing both costs on each GPU did not
   improve the projected time to complete the experiment.
+- E1489 uses `fork_horizon_check.py` to run or resume either
+  E1487 grid. Check both residual probability supports after
+  normalization, including a menu with two rounded unit maxima.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

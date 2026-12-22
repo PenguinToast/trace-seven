@@ -61912,3 +61912,29 @@ For future independent waves, prioritize a per-device handoff
 once that device's inputs and output snapshot are safe. Keep
 one owner for the lease and distinct recovery records. Do not
 change the active, preregistered wave or its successor here.
+
+### E1489. Check the normalized move probabilities used for both forks
+
+The second grid stopped before publishing its first batch.
+Replay of the original visible prefix at registration 12,
+Guarded, turn six identified the arithmetic discrepancy. The
+float32 probabilities for move nine both rounded to 1.0.
+The raw sums were 1.0000000000984095 and 1.000000000042759.
+The E1231 sampler normalizes each first, so the probabilities
+of move nine were 0.9999999999015905 and 0.9999999999572411.
+It correctly selected moves ten and nine with total variation
+6.57 × 10⁻¹¹. The original audit compared raw probabilities and
+rejected the tie.
+
+Use `fork_horizon_check.py a` or `b` for new collection or
+recovery. Keep the E1487 sampler, full menu, original seed and
+unmodified horizon code. Regenerate both indices and the weight,
+then check positive support using the normalized distributions.
+No tolerance introduced and no rows excluded. Rerun the
+unpublished batch on the original deals. Bind new batches to
+the validator hash as well. The updated `fork_horizon_score.py`
+applies this check to both generations and rechecks the
+original publication digest. The first 48 openings from A
+passed with the same hash. They assigned 0, 1,149 and 2,933
+later decisions to single under the three schedules.
+No interim outcome comparison.
