@@ -46,3 +46,28 @@ class PrivateWave(unittest.TestCase):
                     for lane in (0,1) for step,k in [('0119','a'), ('0239','b')]})
             with self.assertRaises(RuntimeError):
                 list(retire.private_batches(root, retire.fork_plan.PINS[1][1], names, rows, report))
+
+    def test_second_inventory_rejects_repeated_paths_and_protects_evaluated_weights(self):
+        names = [['traverse-a'], ['traverse-b']]
+        def scores(k):
+            return {f'lane{i}': k*64 for i in range(2)}
+        report = dict(devices=[dict(job=j, midpoints=scores('a'), endpoints=scores('b')) for j, in names])
+        rows = []
+        for i in range(10):
+            targets = {s: {f'tape-{i}-{k}': 'f'*64 for k in range(144 + 4*(i == 0))} for s in '01'}
+            protected = {s: {f'marker-{i}-{k}': 'c'*64 for k in range(48)} for s in '01'}
+            rows.append((targets, protected, {'0': 1506193269 if i == 0 else 0, '1': 0}))
+        root = retire.fork_plan.TARGETS[1].absolute()
+        launch = retire.fork_plan.PINS[1][1]
+        def inventory(path):
+            staged = [({s: {path: 'd'*64} for s in '01'}, {}, {})]
+            with patch.object(retire, 'private_inputs', return_value=staged):
+                return list(retire.second_batches(root, launch, names, rows, report))
+
+        self.assertEqual(len(inventory('bun')), 11)
+        for path in ['tape-8-9', 'marker-9-12', '.neural/traverse-b/lane0/0119.pt',
+                     '.neural/traverse-a/lane1/0239.pt']:
+            with self.assertRaises(RuntimeError):
+                inventory(path)
+        with self.assertRaises(RuntimeError):
+            list(retire.second_batches(root, retire.fork_plan.PINS[0][1], names, rows, report))

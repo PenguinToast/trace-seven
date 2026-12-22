@@ -54,9 +54,10 @@ def _training_reader(root):
     if root == 'cloud-grow-e1201':
         import grow_results as reader
         return reader, 'grow.verified.json'
-    if root == 'cloud-forkfirst-e1367':
+    if root in ('cloud-forkfirst-e1367', 'cloud-forksecond-e1367'):
         import fork_plan
-        return fork_plan.readers(0), 'forkfirst.verified.json'
+        wave = fork_plan.ROOTS.index(root)
+        return fork_plan.readers(wave), fork_plan.GROUPS[wave]+'.verified.json'
     if root == 'cloud-traverse-e1343':
         import traverse_results as reader
         return reader, 'traverse.verified.json'
@@ -158,7 +159,7 @@ def _archive(path, job, sha, device, rounds):
         for lane in ('lane0', 'lane1'):
             stem = f'{lane}/{i:04d}'
             protected[root+'/'+stem+'.ready.json'] = manifest['markers'][stem]
-            if training and training[1] == 'forkfirst.verified.json' and i == 0:
+            if training and training[1] in ('forkfirst.verified.json', 'forksecond.verified.json') and i == 0:
                 # Each planning output also contains its own copy of the
                 # workload. The terminal archive and marker bind this copy.
                 # Keep the staging inputs and the four scored weights intact.

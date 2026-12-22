@@ -1240,6 +1240,9 @@ only against Hard is insufficient.
 - E1500 closes the expanded-pool comparison. Each seat
   gained six transfer wins on Reboot. The aggregate effects
   remain uncertain, and Corp lost seven on Standard.
+- E1501 retired 2,564,163,919 duplicate bytes in the closed
+  second planning deployment. The two-GPU Advance course
+  continued with 11.14 GB free at readback.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

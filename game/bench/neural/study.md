@@ -62462,3 +62462,45 @@ for Runner. Equal game counts also cost different amounts
 of training time in E1495. Keep the ordinary scaling reference.
 The Reboot result warrants a fresh test of coverage and retention
 before any change to the training distribution.
+
+### E1501. Reclaim the second planning deployment during ordinary self-play
+
+Advance claimed the idle worker after E1497. The local check
+of the second pair of backups covered 23 updates per device.
+A had 9,936 accepted games and 4,375,546 voluntary decisions.
+B had 9,936 and 4,279,272. The cumulative rates were 74,796 and
+75,043 games per GPU-hour, including startup. The next long
+comparison still has to measure sustained performance.
+
+The worker had 8,723,337,216 free bytes during the first
+generation. Retire only the private worker copies from the
+completed second planning wave. Use the E1455 operator with
+`fork_retire.py --second --receipt LEASE --ssm-tools TOOLS`
+for inventory. E1501 ran once with `--apply` after verifying the
+complete local inventory, current Advance claim, host, watchdog,
+GPU assignments, traffic allowance and closed deployment.
+
+Use the original two study locks. The two wave-specific readers
+reject the other launch and the original Traverse launch.
+Before sending any retirement request, verify the sealed
+E1497 report and copies in R2, both local terminal archives,
+the shared staging base, per-file commitments and both scopes.
+Protect all 960 training markers and all eight midpoint and
+endpoint weights on the worker. Each remote transaction
+checks its own inventory, removes only matching copies and
+checks absence. Preserve the earlier wave and every Advance
+path. The independent E1447 replay reads the local archives.
+
+| Scope | Duplicate files | Bytes |
+| --- | ---: | ---: |
+| Workloads and round records | 2,888 | 1,506,193,269 |
+| Two private input copies | 2,380 | 1,057,970,650 |
+| Total | 5,268 | 2,564,163,919 |
+
+Read back all 14 committed transactions and checked the shared
+package again. Free space went from 7,806,095,360 to
+11,142,369,280 bytes during the operation. Live backup retention
+also ran. Attribute only the verified file sizes above to E1501.
+Receipt `121222d193c67586085e0e806f1b1ef7a5665b6865e80cf130a32b74c1e7e264`.
+All 40 retirement tests passed under Linux Python 3.13. On
+Windows 35 passed and five Linux-specific tests skipped.

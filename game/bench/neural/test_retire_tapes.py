@@ -46,17 +46,18 @@ class RangeTapeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'training deployment'):
                 tapes._archive(plan.TARGET/'attempt'/'job.tar.gz', other.jobs()[0], None, {}, 240)
 
-    def test_first_planning_wave_excludes_its_successor_and_original(self):
+    def test_each_planning_wave_excludes_its_sibling_and_original(self):
         import fork_plan
         first, second = (fork_plan.course(i) for i in (0, 1))
-        root = first.TARGET.name
-        self.assertEqual(tapes._protocol(root, first.LAUNCH).root, root)
-        self.assertIsNone(tapes._training_reader(second.TARGET.name))
-        for other in (second, fork_plan.original):
-            with self.assertRaisesRegex(ValueError, 'Unknown launch'):
-                tapes._protocol(root, other.LAUNCH)
-            with self.assertRaisesRegex(ValueError, 'training deployment'):
-                tapes._archive(first.TARGET/'attempt'/'job.tar.gz', other.jobs()[0], None, {}, 240)
+        for source, sibling, label in ((first, second, 'forkfirst'), (second, first, 'forksecond')):
+            root = source.TARGET.name
+            self.assertEqual(tapes._protocol(root, source.LAUNCH).root, root)
+            self.assertEqual(tapes._training_reader(root)[1], label+'.verified.json')
+            for other in (sibling, fork_plan.original):
+                with self.assertRaisesRegex(ValueError, 'Unknown launch'):
+                    tapes._protocol(root, other.LAUNCH)
+                with self.assertRaisesRegex(ValueError, 'training deployment'):
+                    tapes._archive(source.TARGET/'attempt'/'job.tar.gz', other.jobs()[0], None, {}, 240)
 
     def test_long_studies_cannot_borrow_each_others_launch_or_jobs(self):
         import range_plan
