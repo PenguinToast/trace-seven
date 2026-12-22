@@ -56774,3 +56774,36 @@ payloads have 302,025,156 and 300,246,737 bytes.
 
 - Traverse report `8fdc89aed92eedac449dfc4f864cfc032165089c28955afca97535da03f29f2d`
 - Locked inventory `dd73ac8e98e3fffcfe38a7e67568ce50f24bd091a93d96e5b05f6e19c96604a2`
+
+### E1398. Can the older policy still rescue games from the newer one?
+
+Secondary analysis of E1393, specified before its first batch.
+The Shapley calculation averages over all orders in which policies
+could improve. Here keep the newest Runner on two of the three
+classes. Replace it with its own earlier checkpoint throughout
+the remaining class. Compare masks 011, 101 and 110 separately
+against 111. Keep every game including those with the same result
+and those with no change of action. Use the same 13,824 games.
+The pilot and synthetic data are excluded.
+
+For each fixed replacement, count losses converted to wins and
+wins converted to losses, then take their difference divided by
+all games. Report the number of distinct games that changed in
+either direction under any of these three substitutions. Multiple
+successful substitutions for the same loss count once in the
+union. That number is a hindsight diagnostic. Choosing the best
+controller after seeing the outcome is unavailable in real play.
+A changed result can also reflect divergence in later actions.
+
+Use E1394's paired and crossed-family draws. Adjust the intervals
+for the three fixed substitutions on Medium and Guarded combined
+with Bonferroni tails of .025/3. Look for a positive adjusted
+paired lower bound and agreement across grids before investigating
+a reversal of growth. Read individual rivals including Hard as
+diagnostics. Keep the E1394 primary question unchanged.
+
+Four score tests passed. On the E1394 synthetic transfer panel the
+opening substitution saved 288 and lost 288 games out of 1,152.
+The later-main substitution lost 864, and the nonmain substitution
+changed none. Checking the union recovered 288 unique rescues and
+864 unique losses. No new simulation was needed.

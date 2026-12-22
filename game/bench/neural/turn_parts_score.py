@@ -64,6 +64,33 @@ def exposure(row):
                    **{k: tally[k] for k in (*PHASES, 'forced')})
 
 
+def swaps(field, weights):
+    """Replace one class of the late policy everywhere. Keep all paired games."""
+    require(field.ndim == 4 and field.shape[-1] == 8 and np.isin(field, (0,1)).all(),
+            'Bad assignment grid')
+    late = field[..., 7].astype(bool)
+    changed = {}
+    rescued = np.zeros_like(late)
+    lost = np.zeros_like(late)
+    for phase, mask in zip(PHASES, (3, 5, 6), strict=True):
+        other = field[..., mask].astype(bool)
+        gain = other & ~late
+        harm = late & ~other
+        rescued |= gain
+        lost |= harm
+        net = gain.astype(float)-harm
+        effect = net.mean(axis=(1, 2))
+        # Three prespecified single-phase replacements on Medium + Guarded.
+        # Apply the same conservative bounds descriptively to the other panels.
+        bounds = [np.quantile(100*(w @ effect), [.025/3, 1-.025/3]).tolist() for w in weights]
+        changed[phase] = dict(mask=study.ARMS[mask], rescued=int(gain.sum()), lost=int(harm.sum()),
+                              net_pp=100*float(net.mean()), paired_adjusted_pp=bounds[0],
+                              family_adjusted_pp=bounds[1],
+                              by_origin=dict(zip(study.ORIGINS, (100*net.mean(axis=(0,2))).tolist(), strict=True)))
+    return dict(games=late.size, late_wins=int(late.sum()), any_rescue=int(rescued.sum()),
+                any_loss=int(lost.sum()), replacements=changed)
+
+
 def analyze(wins, keys):
     require(wins.shape == (144, 4, 3, 8) and np.isin(wins, (0, 1)).all()
             and len(keys) == 144, 'Incomplete outcome panel')
@@ -79,7 +106,7 @@ def analyze(wins, keys):
             for key, value in effects(per_origin[:, indices].mean(axis=1)).items():
                 estimates[key].setdefault('by_origin', {})[group] = 100*float(value.mean())
         counts = dict(zip(study.ARMS, field.sum(axis=(0,1,2)).tolist(), strict=True))
-        result[label] = dict(n_each=field.size//8, wins=counts, effects=estimates)
+        result[label] = dict(n_each=field.size//8, wins=counts, effects=estimates, swaps=swaps(field, weights))
     return result
 
 

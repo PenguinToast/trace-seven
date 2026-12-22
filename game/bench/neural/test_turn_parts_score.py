@@ -26,6 +26,21 @@ class Attribution(unittest.TestCase):
         np.testing.assert_allclose(scores['main_interaction'], [1, .5])
         np.testing.assert_allclose(scores['later_minus_first'], [0, 0])
 
+    def test_overlapping_rescues_and_losses_keep_unchanged_games_in_denominator(self):
+        # Two origins each rescue the same game under both earlier main roles.
+        x = np.zeros((2, 4, 1, 8), dtype=np.int8)
+        x[0, :2, 0, [3, 5]] = 1
+        x[1, :3, 0, 7] = 1
+        x[1, :3, 0, 5] = 1
+        weights = np.array([[1,0],[.5,.5],[0,1]])
+        data = score.swaps(x, (weights, weights))
+        self.assertEqual((data['games'], data['late_wins'], data['any_rescue'], data['any_loss']),
+                         (8, 3, 2, 3))
+        a,b,c = [data['replacements'][k] for k in score.PHASES]
+        self.assertEqual((a['mask'], a['rescued'], a['lost'], a['net_pp']), ('011', 2, 3, -12.5))
+        self.assertEqual((b['mask'], b['rescued'], b['lost'], b['net_pp']), ('101', 2, 0, 25))
+        self.assertEqual((c['mask'], c['rescued'], c['lost'], c['net_pp']), ('110', 0, 3, -37.5))
+
     def test_wrong_assignment_with_same_observation_counts(self):
         row = dict(steps=12, arm='101', phases='30122',
                    tally=dict(forced=1, first=1, later=1, other=2, late_rows=3),
