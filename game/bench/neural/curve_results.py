@@ -110,6 +110,9 @@ def study_for(root):
     if root.name == 'cloud-lag-e1165':
         import lag_results
         return lag_results.protocol()
+    if root.name == 'cloud-sequence-e1276':
+        import sequence_results
+        return sequence_results.protocol()
     if root.name == 'cloud-stitch-e1259':
         import stitch_results
         return stitch_results.protocol()

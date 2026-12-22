@@ -49556,3 +49556,95 @@ frozen expansions, the full-pool and smoke workload test and
 54 further focused CPU tests passed. The release history and
 game checks passed with all 12 languages and the existing Node
 module registration warning. No player-visible change.
+
+### E1276. Does learning click order improve the unaided Runner?
+
+E1269 found that different first choices produced repeatable
+differences in the ordering of later actions. E1272 predicted part
+of this signal. Here the outcome is **winning an ordinary game**.
+Better predictions alone cannot pass the screen.
+
+#### Matched intervention
+
+Start both A learners at the lower-rate Reach A0 endpoint with
+1,102,564 optimizer steps. Start both B learners at Reach B1 with
+1,091,374. Neither pair descends from Stitch or learns from Hard.
+On each device give both learners the same parent's weights and
+optimizer, registered lists, deals, chance and sampling seed.
+Reverse treatment order across devices. Keep both PPO passes,
+the independent referee and the ordinary 3e-6 policy rate. The
+two paired E1275 streams use seeds 1873 and 1879. Each learner
+gets 40 updates of 432 games, 17,280 games apiece.
+
+The common head reads the chosen action representation relative
+to the menu at the first voluntary Runner main decision each round.
+After an audited rollout, compare the later main actions within
+groups matched on opening kind and exact later counts. Assign
+larger positive weights to earlier positions and negative weights
+to later ones, normalize and subtract the group mean. Keep the
+zero targets. Exclude the two lesson games. Train the head with
+a separate clipped AdamW at 3e-4 and loss weight .02.
+
+Only the shared arm passes that loss into the policy network.
+The control detaches the same features. Neither the targets nor
+the predictions are used at play time. A gain would show useful
+transfer from ordering actions. It would leave open whether the
+player compares complete plans or anticipates the opponent's next
+turn. Ascent continues unchanged to measure the return from scale.
+
+Compare shared minus detached at updates 16 and 40. Keep 144
+development openings per grid together across opponents. The
+primary screen requires a positive lower paired 95% bound on
+Runner transfer at 40, a positive net count in both grids and
+improvement against at least two of Medium, Guarded and Past.
+Review Corp, Hard, reversals, elapsed time and caps separately.
+Require independent replication and an equal-cost comparison to
+ordinary self-play before changing defaults. Keep confirmation
+sealed.
+
+#### Reproduction and safeguards
+
+From operator `game/`, use `sequence_plan.py REACH_ATTEMPT --preview --deals`, then build without `--preview` and recheck with
+`--check --deals`. The three readings matched. The worker receives
+the E1275 private referee, the E1272 learner changes and the exact
+two parents. `sequence_follow.py` requires a verified negative
+E1259 replication screen before admitting this trial and rechecks
+it at handoff. The supervised pair must finish Ascent and its
+verified backups first. No additional rental or extension.
+
+- Parent manifest `3e5e5968daf56ce8f11034edd06e36a8b19bd48129006d2186240402a039c213`
+- Launch `9da57d5eaa85e3ca08bbaa79bab2c76b79bdef7efeeb26545f834cc5da3f74c0`
+- Package `28fcf0238f2ee4644b6a2319c03c6e7e2cb5b3376c022694d0153fa0c69aa4bd`
+
+Re-run `click_smoke.py` and `sequence_rehearsal.py` on CPU.
+On 199,966 rows, 4,769 of 6,874 opening menus carried nonzero
+targets. The detached probe preserved the ordinary model and
+optimizer hashes exactly. Shared training changed both. In each
+paired restart test, the first two games matched on action and
+behavior hashes, decisions, label commitments and PPO order.
+Restoring five of eight updates reproduced the remaining three
+and all five evaluation panels, including the non-candidate cache.
+Both A optimizers gained 10 steps and both B optimizers gained 14.
+This tests CPU recovery, without establishing CUDA equivalence
+or any change in playing strength.
+
+#### Capacity for the handoff
+
+The live worker had 3.63 GB available before the normal Stitch
+retirement. Even 148 additional intermediate weights would leave
+it below the 9 GB staging requirement. `closed_schedules.py`
+authenticated the predecessor chain and pinned reports for the
+nine completed 240-update courses from Circuit through Reach.
+It restricted removal to two matching deal JSONs per closed
+device. A separate preview, repeated digest checks, terminal
+exits, idle worker checks, upload locks and protected final weights preceded
+removal. Readback verified all 36 files absent, reclaiming
+3,583,037,920 bytes. The worker then had 7,209,857,024 bytes free.
+This left all staging bases, checkpoints and recovery archives
+unchanged. Regenerate the schedules from the corresponding pinned
+registrations if replaying a historical course.
+
+**Validation.** 382 CPU research tests, seven Linux storage tests,
+the release history and game checks passed, including all 12
+languages. Node emitted the existing module registration warning.
+The work is isolated to training and offline evaluation.

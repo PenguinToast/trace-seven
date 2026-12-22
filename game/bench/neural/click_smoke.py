@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from checkpoint_window import regular, require
 import click_overlay as order
 import click_stage
+from sequence_overlay import render
 import future_smoke as smoke
 
 
@@ -32,14 +33,14 @@ def exercise():
     initial = torch.load(BytesIO(raw), weights_only=True, map_location='cpu')
     require(initial['metadata']['teacher_free'] is True and initial['optimizer']
             and initial['config'] == dict(width=192, depth=3, mechanics=True), 'Wrong history')
-    order.render('native.py', (smoke.SOURCE/'native.py').read_bytes())
+    render('native.py', (smoke.SOURCE/'native.py').read_bytes())
     layout, results, audit = smoke.batch()
     receipt = click_stage.stage(layout.cache, results)
     require(receipt['stats']['nonzero'] > 0, 'No order signal')
     print('Staged', json.dumps(receipt, sort_keys=True), flush=True)
     control = smoke.run(layout, None, initial)
     with patch.object(smoke, 'Forecast', order.OrderForecast):
-        probe, shared = [smoke.run(layout, mode, initial, render=order.render)
+        probe, shared = [smoke.run(layout, mode, initial, render=render)
                          for mode in ('probe', 'shared')]
     for key in ('model', 'optimizer'):
         require(control[key] == probe[key] and shared[key] != control[key], 'Unexpected PPO influence')

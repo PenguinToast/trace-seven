@@ -67,6 +67,11 @@ GROW_BASE = 'b09c291f9aa4c11669e1ee4c393cb604f28ef70704f8a6f85255b7fc2ca27300'
 REACH_END = '6a86e15e392992eb885d3e5f7884732215f48b19ceb1b5a5b8f5c9dd1d0480c8'
 REACH_BASE = 'a9d1803dcfb51ea32ef364c0e38da363a2cb16ab633a977d904b8b79436c6389'
 FORK_SOURCES = {
+    'sequence': {
+        f'.neural/study/sequence-{arm}/parent.pt':
+            f'{directory(slot, REACH_END)}/.neural/reach-{arm}/lane{slot}/0239.pt'
+        for slot, arm in enumerate('ab')
+    },
     'ascent': {
         f'.neural/study/ascent-{arm}/{name}.pt':
             f'{directory(slot, REACH_END)}/.neural/reach-{arm}/lane{lane}/0239.pt'
@@ -155,7 +160,8 @@ FORKS = {'cloud-tempo-e983': 'tempo', 'cloud-forecast-e907': 'forecast', 'cloud-
          'cloud-context-e1047': 'context', 'cloud-placement-e1056': 'placement', 'cloud-sweep-e1100': 'sweep',
          'cloud-age-e1115': 'age', 'cloud-sustain-e1148': 'sustain', 'cloud-lag-e1165': 'lag',
          'cloud-route-e1174': 'route', 'cloud-grow-e1201': 'grow', 'cloud-reach-e1239': 'reach',
-         'cloud-stitch-e1259': 'stitch', 'cloud-ascent-e1268': 'ascent'}
+         'cloud-stitch-e1259': 'stitch', 'cloud-ascent-e1268': 'ascent',
+         'cloud-sequence-e1276': 'sequence'}
 ENDPOINT_RUNS = frozenset({'cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900', *FORKS})
 
 
@@ -165,7 +171,7 @@ def _route(relay, stride, fork=None):
     if fork is not None:
         if relay or stride or type(fork) is not str or fork not in FORK_SOURCES:
             raise ValueError('Unknown or ambiguous endpoint fork')
-        if fork == 'ascent':
+        if fork in ('ascent', 'sequence'):
             return REACH_END, REACH_BASE, FORK_SOURCES[fork]
         if fork in ('reach', 'stitch'):
             return GROW_END, GROW_BASE, FORK_SOURCES[fork]

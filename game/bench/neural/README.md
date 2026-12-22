@@ -721,6 +721,11 @@ improvement and checks for regressions against other opponents.
   E1275 reserves 17,200 fresh physical pairings after Ascent
   for a matched planning experiment. See `sequence_registration.py`
   and `test_sequence_registration.py --audit`.
+- E1276 tests whether learning the order of later Runner clicks
+  improves wins. `sequence_plan.py` pairs a detached probe with
+  shared training on two Reach parents. Both CPU restarts matched.
+  Only a failed E1259 replication screen admits this comparison.
+  Removing obsolete deal schedules recovered 3.58 GB on the worker.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
