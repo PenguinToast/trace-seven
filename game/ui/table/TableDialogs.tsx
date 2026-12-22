@@ -1,3 +1,4 @@
+import { ArchivesExit } from '../cards/ArchivesExit.ts'
 import { cardLabel, title as originalTitle } from '../cards/names.ts'
 import { catalogKey } from '../i18n/messages.ts'
 import { pending } from '../disabled.ts'
@@ -277,6 +278,8 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
           commit={controls.board.commitPicks}
           choose={a => pressed(a.key)} close={() => showPicks(false)} disabled={pending(busy || !!waiting)} />
       )}
+      <ArchivesExit table={controls.motion.table} timeline={controls.board.timeline}
+        step={snap.step ?? b.revision} quote={v.archivesQuote} />
       {(popup === 'rd' || popup === 'stack') && (
         <DeckInspector side={popup === 'rd' ? 'corp' : 'runner'} snap={snap} controls={controls.board} review={!!review} />
       )}

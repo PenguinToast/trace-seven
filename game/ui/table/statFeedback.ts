@@ -77,6 +77,8 @@ export function statFeedback(view: View, change: StatChange, name?: Message): Bo
   const logAt = cause.kind === 'event' ? captionOrdinal(view, cause.event) : cause.kind === 'entry' ? cause.at : undefined
   return {
     side, target, uid, ...labeled(source ? join([source, body], ' → ') : body),
+    ...(stat === 'faceup' && cause.kind === 'rule' && cause.rule === 'breach-archives' &&
+      view.archivesRevealed && { captioned: true }),
     ...(logAt ? { logAt } : { standalone: statReasons[stat] }),
   }
 }

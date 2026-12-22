@@ -563,7 +563,7 @@ export const flashpointCorp: Record<string, Definition> = {
   },
   psychokinesis: {
     play: function* (g, p) {
-      g.lookAtTop(C, g.corp.deck.slice(0, 5))
+      g.lookAtTop(C, g.corp.deck.slice(0, 5), { publicCount: true })
       return yield* psycho({ g, p })
     },
   },

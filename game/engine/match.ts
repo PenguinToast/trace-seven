@@ -612,9 +612,10 @@ export class Match implements Game {
     return entry
   }
   turnFace(p: Piece, faceup: boolean) { this.transcript.turnFace(p, faceup) }
-  lookAtTop(deck: Side, top: Piece[], { side = deck, text, revealed }: LookOptions = {}) {
+  lookAtTop(deck: Side, top: Piece[], { side = deck, text, revealed, publicCount }: LookOptions = {}) {
     text ??= L.event(deck === 'corp' ? L.text('Top of {server}', { server: L.msg('R&D') }) : L.msg('Top of stack'), L.list(top))
     this.report({ kind: 'look', side, deck, ids: top.map(p => p.id), ...(revealed && { revealed }) }, text, side)
+    if (publicCount && top.length) this.transcript.peekCount(side, deck, top.length)
   }
   revealCards(side: Side, pieces: Piece[], options?: RevealOptions) {
     if (!pieces.length) return
@@ -3105,6 +3106,7 @@ export class Match implements Game {
 
   private *startTurn(side = this.active, pl = this[side]): Flow {
     this.serial++
+    this.transcript.archivesRevealed = undefined
     if (side === 'runner') delete this.runner.identity.marks.preventDamage
     if (side === 'corp') this.turn++
     const prev = this.flags
@@ -4224,6 +4226,7 @@ export class Match implements Game {
       ...(resources ? { resources } : {}),
       ...(boardReceipts && { boardReceipts }),
       ...(statChanges && { statChanges }),
+      ...(this.transcript.archivesRevealed && { archivesRevealed: this.transcript.archivesRevealed }),
       ...(clickChanges && { clickChanges }),
       ...(advancements ? { advancements } : {}),
       ...(cascades ? { cascades } : {}),

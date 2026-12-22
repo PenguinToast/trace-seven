@@ -322,7 +322,7 @@ const cataloguerRule = cardRule('cataloguer', function* (state: CataloguerProgre
     case 'replace-breach': {
       const { g, p } = state
       const top = g.corp.deck.slice(0, 4)
-      g.lookAtTop('corp', top, { side: 'runner' })
+      g.lookAtTop('corp', top, { side: 'runner', publicCount: true })
       return yield* cataloguerRule.resolve({ ability: 'arrange', ordered: [], g }, cataloguerOrder({ g, top, source: p }))
     }
     case 'arrange': {

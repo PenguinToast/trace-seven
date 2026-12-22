@@ -5,7 +5,7 @@ import type { View } from '../types.ts'
 export const playbackFields = [
   'side', 'turn', 'active', 'decision', 'phase', 'corp', 'runner', 'rig', 'servers',
   'mission', 'puzzleCount', 'heist', 'decklist', 'centralRuns', 'choices', 'receipts', 'boardReceipts', 'resources', 'clickChanges',
-  'statChanges', 'advancements', 'cascades', 'events', 'eventCount', 'logMessages', 'logCount', 'incomingDamage',
+  'statChanges', 'archivesRevealed', 'advancements', 'cascades', 'events', 'eventCount', 'logMessages', 'logCount', 'incomingDamage',
   'focus', 'accessing', 'priorAccess', 'runSource', 'run', 'traceBid', 'psiBid',
   'agendaWin', 'failedDraw', 'winner', 'winCondition', 'reason', 'flatline', 'resultAction', 'resultCause',
 ] as const satisfies readonly (keyof View)[]

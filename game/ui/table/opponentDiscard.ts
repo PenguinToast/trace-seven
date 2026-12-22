@@ -118,7 +118,11 @@ function discardSpread(table: HTMLElement, side: Side, group: Face[], art: Artwo
     if (archives) layer.classList.add('archivesFlip')
     // Seats are above the mat or to its left. Let cards cross the
     // gutter and tuck behind the seat without covering its counters.
-    layer.style.clipPath = seats.right <= mat.left
+    // On a hinged screen the seats may be in the lower pane. An
+    // Archives flip starts at the pile and stays on the mat.
+    layer.style.clipPath = archives
+      ? `inset(${mat.top}px ${innerWidth - mat.right}px ${innerHeight - mat.bottom}px ${mat.left}px)`
+      : seats.right <= mat.left
       ? `inset(0 0 0 ${seats.right}px)` : `inset(${seats.bottom}px 0 0)`
     const compact = mat.height < 240
     if (compact) layer.dataset.compact = mat.height < 172 ? 'tiny' : ''
@@ -136,10 +140,19 @@ function discardSpread(table: HTMLElement, side: Side, group: Face[], art: Artwo
     const height = compact ? Math.min(138, mat.height - captionHeight - 4) : mat.height - 102
     const total = group.length
     // One simultaneous Archives flip, even if the entire pile turns over.
-    // Keep the full count and let the player inspect the pile for the rest.
+    // If space runs out, show distinct prints and the size of each group.
     // Public Grip discards still paginate in choice order.
     const perPage = hidden ? 5 : Math.max(archives ? 3 : 1, Math.min(5, Math.floor(room / (archives ? 88 : 106))))
-    const shown = hidden || archives ? Math.min(perPage, total) : total
+    const overflow = archives && total > perPage
+    const copies = new Map<string, number>()
+    const printKey = (f: Face) => f.id + '/' + (f.face ?? '')
+    const display = overflow ? group.filter(f => {
+      const key = printKey(f), n = copies.get(key) ?? 0
+      copies.set(key, n + 1)
+      return !n
+    }) : group
+    const shown = hidden || archives ? Math.min(perPage, display.length) : total
+    let control: HTMLElement | undefined
     function fade(el: HTMLElement, start: number, end: number) {
       if (still) {
         el.style.opacity = '0'
@@ -165,11 +178,37 @@ function discardSpread(table: HTMLElement, side: Side, group: Face[], art: Artwo
       header.textContent = archives
         ? motionText(msg('Archives')) + ' · ' + motionText(msg('Faceup')) + ' +' + total
         : motionText(msg('Discarded {0}', total))
-      if (!hidden && total > perPage) header.append(' · ' + (i + 1) + '–' + (i + n))
+      if (!hidden && !archives && total > perPage) header.append(' · ' + (i + 1) + '–' + (i + n))
       const canWrap = !compact && y - half - mat.top >= 50
       if (!archives) pilePath(header, hidden ? 'HQ' : 'Grip', { showOrigin: canWrap || room >= 400 })
       const start = arrival
       const leave = start + (hidden ? 470 + 75 * (n - 1) : n === 1 ? release : release + 160 * n)
+      // A sighted shortcut to the persistent, keyboard-accessible receipt.
+      // Keep its target steady during a long press. Never intercept the mat
+      // outside this label or leave an invisible target once the fan folds.
+      if (overflow && table.querySelector('[data-archives-review]')) {
+        const viewAll = document.createElement('span')
+        viewAll.textContent = motionText(msg('View all')) + ' ›'
+        header.textContent = motionText(msg('Faceup')) + ' +' + total
+        header.classList.add('archivesOverflow')
+        header.append(viewAll)
+        control = header
+        header.onpointerdown = e => {
+          if (!e.isPrimary || e.button) return
+          header.setPointerCapture(e.pointerId)
+          for (const move of batch.moves) if (move.playState === 'running') move.pause()
+        }
+        header.onlostpointercapture = () => {
+          for (const move of batch.moves) if (move.playState === 'paused') move.play()
+        }
+        header.onclick = e => {
+          e.stopPropagation()
+          if (e.detail && !header.contains(document.elementFromPoint(e.clientX, e.clientY))) return
+          table.querySelector<HTMLButtonElement>('[data-archives-review]')?.click()
+          stop()
+        }
+        if (!still) fx(header, [{ visibility: 'visible' }, { visibility: 'hidden' }], leave + 85)
+      }
       const stagger = archives ? 0 : 44
       arrival = leave + (still ? 0 : 255 + stagger / 2 * (n - 1))
       if (still) fade(page, start, arrival)
@@ -178,7 +217,7 @@ function discardSpread(table: HTMLElement, side: Side, group: Face[], art: Artwo
         fade(titles, start + face - 76 + (n - 1) * stagger, leave + 85)
       }
       for (let j = 0; j < n; j++) {
-        const f = group[i + j]
+        const f = display[i + j]
         const id = f.id
         const card = id && cards[id]
         const u = j - (n - 1) / 2
@@ -187,6 +226,12 @@ function discardSpread(table: HTMLElement, side: Side, group: Face[], art: Artwo
         if (card || (hidden && !j)) {
           const tag = part(titles, 'discardTitle', hidden ? cx : x, y + half + 4)
           tag.textContent = card ? motionCard({ id, face: f.face }) : motionText(msg('Facedown'))
+          const copiesShown = overflow && copies.get(printKey(f))
+          if (copiesShown && copiesShown > 1) {
+            const count = document.createElement('b')
+            count.textContent = ' ×' + copiesShown
+            tag.append(count)
+          }
           tag.style.width = (hidden || n === 1 ? Math.min(245, room) : step - 4) + 'px'
         }
         const at = { x, y: y + Math.abs(u) * 3, width, angle }
@@ -209,6 +254,7 @@ function discardSpread(table: HTMLElement, side: Side, group: Face[], art: Artwo
     if (pile.el && !still)
       batch.moves.push(boardFlash(pile.el, { color: light, style: 'halo', ms: 263, delay: arrival, peak: .24 }))
     appendEffect(table, layer)
-    return trackReceipt(batch, stage, { anchors: pile.el ? [pile.el] : [], still })
+    const stop = trackReceipt(batch, stage, { anchors: pile.el ? [pile.el] : [], still, control })
+    return stop
   }, { receipt: true, hold })
 }

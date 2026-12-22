@@ -27,6 +27,7 @@ import { DiscardHand } from './DiscardHand.tsx'
 import { Hand } from './Hand.tsx'
 import { RunTracer } from './RunTracer.tsx'
 import { ServerMark } from './ServerMark.tsx'
+import { ArchivesReceipt } from './ArchivesReview.tsx'
 import { ActivePlayPlate } from './ActivePlayPlate.tsx'
 import { useServerMotion } from './serverMotion.ts'
 import { ServerFlights } from './serverFlights.ts'
@@ -60,7 +61,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
   } = controls
   const side = v.side
   function aimRun(e: React.SyntheticEvent<HTMLElement>) {
-    if ((e.target as Element).closest('.sitename, .icebank .cardWrap')) preview.clear()
+    if ((e.target as Element).closest('.sitename, .archivesReceiptTab, .icebank .cardWrap')) preview.clear()
     else preview.show(e)
   }
   const hosts = hostDrop(play, controls.taught)?.iceHosts
@@ -174,6 +175,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                 else inspectSite()
               }}
             >
+              {archives && <ArchivesReceipt key={controls.timeline} view={v} />}
               {s.marked && <ServerMark />}
               <button
                 className="bare sitename"

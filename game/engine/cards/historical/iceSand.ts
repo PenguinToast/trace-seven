@@ -56,7 +56,7 @@ const bleed = ask({ card: 'bloodletter', choose: 'mill-or-program' }, ({ g, p }:
   function*(data, mill): Flow { if (mill) yield* data.g.trashMany(data.g.runner.deck.slice(0, 2), 'runner'); else yield* own(data) })
 export const iceSand: Record<string, Definition> = {
   shiro: {
-    subs: [arrow(function*(g, p) { const top = g.corp.deck.slice(0, 3); g.lookAtTop('corp', top); yield* order({ g, top, source: p }) }, child => child.choice === 'arrange-rd'),
+    subs: [arrow(function*(g, p) { const top = g.corp.deck.slice(0, 3); g.lookAtTop('corp', top, { publicCount: true }); yield* order({ g, top, source: p }) }, child => child.choice === 'arrange-rd'),
     arrow(function*(g, p) { if (g.money('corp')) yield* shiro({ g, p }); else yield* g.breach('rd', undefined, true) }, child => child.choice === 'pay-to-deny-breach' || child.paying || child.mechanic === 'breach-server')]
   },
   kitsune: { subs: [arrow((g, p) => kitsune({ g, p }), child => child.choice === 'card-to-access' || !!child.card || child.trash)] },

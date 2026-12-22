@@ -220,6 +220,7 @@ function game(c: string, r: string, index: number) {
           if (e.kind === 'play') checkAction(e.grantedBy)
           if (e.kind === 'run' && e.replacedBy) checkHandle(e.replacedBy.uid)
           if (e.kind === 'look') assert.ok(viewer === e.side || viewer === 'omni', 'Private look exposed')
+          if (e.kind === 'peek') assert.ok(viewer === (e.side === 'runner' ? 'corp' : 'runner') && !('ids' in e))
           checkSource(e.cause, eventNumber(view, e)! - 1)
           if ('role' in e) links.get(viewer)!.push(e)
         }
@@ -291,9 +292,19 @@ function checkLook() {
   const before = g.frame()
   g.apply('runner', before.runner.actions.find(a => a.answer === true)!.key)
   for (const viewer of viewers) {
-    const looks = boardEvents(before[viewer]!, g.project(viewer)).filter(e => e.kind === 'look')
+    const events = boardEvents(before[viewer]!, g.project(viewer))
+    assert.ok(!events.some(e => e.kind === 'peek'), 'Private Q-Loop answer exposed')
+    const looks = events.filter(e => e.kind === 'look')
     assert.deepEqual(looks.map(e => e.ids), viewer === 'runner' || viewer === 'omni' ? [expected] : [])
     if (looks.length) coverage.get(viewer)!.events.add('look')
+  }
+  for (const side of ['corp', 'runner'] as const) {
+    const other = side === 'corp' ? 'runner' : 'corp'
+    const prior = g.project(other)
+    g.lookAtTop(side, g[side].deck.slice(0, 2), { publicCount: true })
+    const peek = boardEvents(prior, g.project(other)).find(e => e.kind === 'peek')
+    assert.equal(peek?.count, 2)
+    coverage.get(other)!.events.add('peek')
   }
 }
 
@@ -372,7 +383,7 @@ async function parallel(count: number) {
 const eventKinds: Record<BoardEvent['kind'], true> = {
   effect: true, recover: true, transfer: true, prevent: true, psi: true, trace: true, play: true, resolve: true,
   forfeit: true, remove: true, score: true, steal: true, addToScore: true, discard: true, mulligan: true,
-  reveal: true, aside: true, look: true, shuffle: true, order: true, turn: true,
+  reveal: true, aside: true, look: true, peek: true, shuffle: true, order: true, turn: true,
   purge: true, iceSwap: true, run: true, successfulRun: true,
   damage: true, draw: true, trash: true, sabotage: true, install: true, return: true,
 }
@@ -393,6 +404,7 @@ if (isMainThread) {
   for (const [viewer, { events, resources, facts }] of coverage) {
     const expected = new Set(Object.keys(eventKinds))
     if (viewer === 'spectator') expected.delete('look')
+    if (viewer === 'omni' || viewer === 'spectator') expected.delete('peek')
     assert.deepEqual(events, expected, viewer + ' event coverage')
     assert.deepEqual(resources, new Set(Object.keys(resourceKinds)), viewer + ' resource coverage')
     assert.deepEqual(facts, new Set(Object.keys(detailKinds)), viewer + ' board detail coverage')

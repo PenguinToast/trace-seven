@@ -185,6 +185,8 @@ const events = {
   reveal: event({ side, source: opt(card), ids: opt(list(card)), from: opt(oneOf('deck', 'hand', 'discard', 'installed', 'aside')) }),
   aside: event({ side, from: opt(oneOf('deck')), ids: opt(list(card)) }),
   look: event({ side, deck: side, ids: list(card), revealed: opt(v => v === true) }),
+  peek: shape({ kind: token, at: count, offset: opt(count), side, deck: side, count: ordinal,
+    cause: opt(shape({ kind: oneOf('rule'), rule: oneOf('look') })) }),
   shuffle: event({ side, source: opt(card), from: opt(oneOf('hand', 'discard')), count: opt(count) }),
   purge: event({ side, clickCost: opt(clickCost), removed: opt(list(shape({ uid: token, amount: count }))) }),
   iceSwap: event({ side, first: token, second: token }),
@@ -333,6 +335,7 @@ const viewShape = shape({
     centralRuns: opt(list(oneOf('hq', 'rd', 'archives'), 3)),
   } satisfies Fields<HeistView>)),
   receipts: opt(v => v === true), boardReceipts: opt(list(boardReceipt)), statChanges: opt(list(statChange)),
+  archivesRevealed: opt(list(shape({ uid: token, id: card }))),
   resources: opt(list(shape({
     owner: opt(v => ordinal(v) || (typeof v === 'string' && Object.hasOwn(resourceReasons, v))),
     cause: opt(validEffectCause), action: opt(validCardAction),

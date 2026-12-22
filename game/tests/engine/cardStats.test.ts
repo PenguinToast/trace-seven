@@ -155,9 +155,14 @@ test('An Archives breach records each newly faceup card with the breach as its s
   g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'archives')!.key)
   while (!hidden.faceup && g.run) step(g, 'continue')
   for (const game of [g, reopen(g)]) {
-    for (const seat of ['corp', 'runner', 'spectator'] as const)
+    for (const seat of ['corp', 'runner', 'spectator'] as const) {
+      assert.deepEqual(game.project(seat).archivesRevealed, [{ id: hidden.id, uid: hidden.uid }])
       assert.deepEqual(game.project(seat).statChanges!.filter(s => s.stat === 'faceup'), [
         { stat: 'faceup', side: 'corp', uid: hidden.uid, from: 0, to: 1, cause: { kind: 'rule', rule: 'breach-archives' } },
       ])
+    }
+    while (game.runner.clicks) step(game, 'credit')
+    step(game, 'end-turn')
+    assert.equal(game.project('runner').archivesRevealed, undefined)
   }
 })

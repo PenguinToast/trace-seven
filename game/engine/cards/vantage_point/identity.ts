@@ -3,12 +3,13 @@ import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, msg } from '../../messages.ts'
 import { describe } from '../../actionTerms.ts'
+import { publicCard } from '../../projection.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { C, R, central, first, identityAbility, look, type } from '../shared/characters.ts'
 
-const inspectTop: Effect = orderAs(g => g.corp.deck.length ? 'soloChoice' : 'noTargets', function* (g, p) {
-  look(g, p, g.corp.deck.slice(0, 1))
+const inspectTop: Effect = orderAs(g => g.corp.deck.length ? 'soloChoice' : 'noTargets', function* (g, p, hardware) {
+  look(g, p, g.corp.deck.slice(0, 1), publicCard(hardware) ? { publicCount: true } : undefined)
 })
 
 const drawAndUntag: Effect = function* (g, p) {

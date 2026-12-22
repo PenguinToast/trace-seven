@@ -65,7 +65,7 @@ export const eventCards: Record<string, Definition> = {
     runnerPayoff: { draw: true },
     play: function* (g, p) {
       const list = g.runner.deck.slice(0, 2)
-      if (list.length) g.lookAtTop(R, list)
+      if (list.length) g.lookAtTop(R, list, { publicCount: true })
       return yield* blueberryDrawTarget({ g, p })
     },
   },

@@ -9,7 +9,7 @@ import { activated, needUnused, type Requirement } from '../../activated.ts'
 import { needPayment } from '../../requirements.ts'
 import { registry } from '../../api.ts'
 import { abilityDisplay } from './abilityDisplay.ts'
-import type { CardContext, AbilityLimit, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
+import type { CardContext, AbilityLimit, Definition, Effect, Flow, Game, LookOptions, Piece } from '../../api.ts'
 import { once, turnLimit } from '../../turnLimits.ts'
 
 export const C = 'corp'
@@ -102,10 +102,10 @@ export function install(id: string, test: (g: Game, c: Piece) => boolean, discou
   return (g, p) => choose({ g, p })
 }
 
-export const look = (g: Game, p: Piece, arr: Piece[]) => {
+export const look = (g: Game, p: Piece, arr: Piece[], visibility?: Pick<LookOptions, 'publicCount'>) => {
   if (!arr.length) return
   const text = L.source(p, ...arr.map(c => L.card(c)))
-  g.lookAtTop(arr[0].owner, arr, { side: p.owner, text })
+  g.lookAtTop(arr[0].owner, arr, { side: p.owner, text, ...visibility })
 }
 
 export const first = (
@@ -126,10 +126,10 @@ export const first = (
   ),
 })
 
-export const topInstall = (allowAgenda: boolean): Effect =>
+export const topInstall = (allowAgenda: boolean, visibility?: Pick<LookOptions, 'publicCount'>): Effect =>
   function* (g, p) {
     const top = g.corp.deck.slice(0, 3)
-    look(g, p, top)
+    look(g, p, top, visibility)
     return yield* sharedTopInstallResolveTarget({ g, p, allowAgenda })
   }
 

@@ -103,6 +103,7 @@ function transcript(game: Game, boards: Boards): Codec<Wire<typeof history>> {
         const source = boards[h.viewer]
         expect(source, 'history for ' + h.viewer)
         const board = restoreView({ ...structuredClone(source), actions: [] })
+        if (h.viewer === 'runner') result.archivesRevealed = board.archivesRevealed
         game.resources.restore(h.viewer, board)
         Object.assign(h, {
           logMessages: board.logMessages, events: board.events ?? [], count: board.logCount,

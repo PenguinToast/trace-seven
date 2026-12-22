@@ -74,6 +74,7 @@ test('An older encounter order keeps its keys. A direct confirmation can skip th
 
 test('An older Archives picker keeps its keys. A later hosting decline survives recovery and private replay.', () => {
   let game = deal(table)
+  Object.assign(game, { cardPoolVersion: 9 })
   start(game)
   for (const kind of ['credit', 'credit', 'credit', 'end-turn']) step(game, kind)
   step(game, 'select', game.corp.hand.find(p => p.id === 'offworld_office'))

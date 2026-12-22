@@ -161,12 +161,12 @@ export function startTogether(moves: Animation[]) {
 // Automatic moves can leave a readable receipt in place. A reframe
 // invalidates its screen coordinates even if the same cards are present.
 export function trackReceipt({ layer, moves }: { layer: Element; moves: Animation[] }, mat: FlightMat,
-  { bounds, anchors, still, restore }: { bounds?: Map<Element, DOMRect>; anchors: Element[]; still?: boolean; restore?: () => void }) {
+  { bounds, anchors, still, restore, control }: { bounds?: Map<Element, DOMRect>; anchors: Element[]; still?: boolean; restore?: () => void; control?: Element }) {
   if (!still) startTogether(moves)
   const stop = trackFlight(moves, () => {
     layer.remove()
     restore?.()
-  }, [mat, ...(bounds?.keys() ?? []), ...anchors], { input: still ? undefined : 'finish' })
+  }, [mat, ...(bounds?.keys() ?? []), ...anchors], { input: still ? undefined : 'finish', control })
   stop.advance = () => {
     if (!layer.isConnected || reframed(mat.arena, mat.box)) return false
     if (bounds) for (const [el, box] of bounds) if (reframed(el, box)) return false
@@ -186,11 +186,12 @@ function reframed(el: Element, box: DOMRect) {
 type FlightOptions = {
   end?: Animation
   input?: 'keep' | 'finish'
+  control?: Element
   advance?: () => boolean
 }
 
 export function trackFlight(moves: Animation[], remove: () => void, anchors: Anchor[] | undefined,
-  { end, input, advance }: FlightOptions = {}): FlightStop {
+  { end, input, advance, control }: FlightOptions = {}): FlightStop {
   let last = end
   let longest = -1
   for (const move of moves) {
@@ -217,7 +218,9 @@ export function trackFlight(moves: Animation[], remove: () => void, anchors: Anc
   const clear: FlightStop = watchFlight(last, () => {
     for (const move of moves) move.cancel()
     remove()
-  }, anchors, input && (event => {
+  }, anchors, (input || control) && (event => {
+    if (event.type === 'pointerdown' && control && event.target instanceof Node && control.contains(event.target)) return true
+    if (!input) return false
     if (event.type !== 'keydown' && event.type !== 'pointerdown') return false
     if (input === 'finish') {
       if (event instanceof KeyboardEvent && event.key === 'Escape') return false

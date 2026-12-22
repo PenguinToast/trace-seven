@@ -85,7 +85,7 @@ export const runnerPatches: Record<string, Definition> = {
   },
   reboot_savoir_faire: savoirFaire(1),
   reboot_express_delivery: { ai: { selectFromStack: { look: 6, take: 2 } }, play: function* (g, p) {
-    g.lookAtTop(R, g.runner.deck.slice(0, 6))
+    g.lookAtTop(R, g.runner.deck.slice(0, 6), { publicCount: true })
     return yield* delivery({ g, p })
   } },
   reboot_collective_consciousness: { ...runner.collective_consciousness, ai: { iceRezDraw: 2 }, on: { rez: g => g.draw(R, 2) } },

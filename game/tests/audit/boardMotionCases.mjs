@@ -111,8 +111,16 @@ const cases = [
     add(g, 'cyberdex_virus_suite', 'discard')
     return archives(g, true, true)
   }],
+  ['archives-last', 'Archives · Last card', g => {
+    put(g, 'archives_interface')
+    put(g, 'cupellation')
+    add(g, 'hedge_fund', 'discard')
+    add(g, 'offworld_office', 'discard')
+    start(g, 'archives')
+    return [pass]
+  }],
   ['archives-large', 'Archives · Eight turned faceup', g => {
-    for (const id of ['palisade', 'seamless_launch', 'ice_wall', 'hedge_fund', 'ice_wall'])
+    for (const id of ['wall_of_static', 'seamless_launch', 'ice_wall', 'enigma', 'ice_wall'])
       add(g, id, 'discard')
     return archives(g, false, false)
   }],

@@ -156,7 +156,7 @@ test('Declining every Heliamphora for one card preserves the steal and offers ev
   const last = add(g, 'hedge_fund', 'discard')
   let offers = 0
   exercise(g.breach('archives'), d => {
-    if (d.options[0].pickPurpose === 'access') return idx(d, agenda)
+    if (d.options[0].pickPurpose === 'access') return idx(d, offers ? last : agenda)
     if (d.phase === 'access') return d.options.findIndex(o => o.access === 'steal')
     const skip = d.options.findIndex(o => o.id === 'heliamphora' && o.mode === 'skip-card')
     assert.deepEqual(d.options.map(o => o.answer ?? o.mode), [true, 'skip-card'])

@@ -129,7 +129,7 @@ export const identityCards: Record<string, Definition> = {
       function* (g, p) {
         increase(p, 'power', -1)
         g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -1 }, L.corp(L.text('Corp spends {counter} to look at {server}', { counter: L.counter(1, 'power'), server: L.msg('R&D') }), L.card(p)))
-        yield* topInstall(true)(g, p)
+        yield* topInstall(true, { publicCount: true })(g, p)
       },
       (_g, p) => needCounter(p, 'power'),
     ),

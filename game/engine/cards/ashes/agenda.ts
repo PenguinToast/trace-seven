@@ -48,7 +48,7 @@ export const agendaCards: Record<string, Definition> = {
     interrupted: (_, child) => !child.install,
     score: function* (g, p) {
       const top = g.corp.deck.slice(0, 5)
-      g.lookAtTop('corp', top, { text: L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(top, ' / ')) })
+      g.lookAtTop('corp', top, { publicCount: true, text: L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(top, ' / ')) })
       return yield* architectInstallFreeTarget({ g, p })
     },
   },

@@ -162,7 +162,7 @@ export const honorRunner: Record<string, Definition> = {
     },
   },
   early_bird: { ai: { firstAction: true }, playRestriction: needFirstAction, play: runOn('early_bird', undefined, { refund: 1 }) },
-  express_delivery: { play: function* (g, p) { g.lookAtTop(R, g.runner.deck.slice(0, 4)); return yield* deliver({ g, p }) } },
+  express_delivery: { play: function* (g, p) { g.lookAtTop(R, g.runner.deck.slice(0, 4), { publicCount: true }); return yield* deliver({ g, p }) } },
   feint: { play: runAt('hq'),
     when: { encounter: (g, p) => source(g, p) && g.run!.flags.encounters <= 2,
       success: (g, p) => source(g, p) && g.run!.server === 'hq' },

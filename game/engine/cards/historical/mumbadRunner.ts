@@ -238,7 +238,7 @@ const cameraOrder = selectCards('spy_camera', orderSelection, orderStack, 'order
 const camera = cardRule(
   'spy_camera',
   function* ({ g }: CardContext) {
-    g.lookAtTop(C, g.corp.deck.slice(0, 1), { side: R })
+    g.lookAtTop(C, g.corp.deck.slice(0, 1), { side: R, publicCount: true })
   },
   child => child.trash,
 )
@@ -660,7 +660,7 @@ export const mumbadRunner: Record<string, Definition> = {
     abilities: historicalModes(
       abilityMode('stack-order', click(msg('Apply order'), undefined, function* (g, p) {
         const cards = g.runner.deck.slice(0, copies(g, p))
-        g.lookAtTop(R, cards)
+        g.lookAtTop(R, cards, { publicCount: true })
         return yield* cameraOrder({ g, p, cards })
       })),
       abilityMode('look-rd', paid({ cost: trash, effect: msg('Look at the top card of R&D') }, (g, p) =>
@@ -700,7 +700,7 @@ export const mumbadRunner: Record<string, Definition> = {
     playRestriction: needFirstAction,
     play: function* (g, p) {
       const cards = g.runner.deck.slice(0, 6)
-      g.lookAtTop(R, cards)
+      g.lookAtTop(R, cards, { publicCount: true })
       return yield* enter({ g, p, cards })
     },
   },

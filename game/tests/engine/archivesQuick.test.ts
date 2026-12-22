@@ -268,6 +268,65 @@ test('The last chosen replacement still uses the correct copy when only one acce
   assert.ok(one.marks.breach && !two.marks.breach)
 })
 
+test('The final Archives row keeps its live Access, Host and Remove choices across a restore', () => {
+  const { g, tools: [cup, remove], cards: [agenda, op], pick, access } =
+    breach(['cupellation', 'archives_interface'], ['offworld_office', 'hedge_fund'])
+  const stale = g.project('runner').archivesQuote!
+  execute(g, [pick(agenda)])
+  const last = access(op)
+  assert.equal(g.run!.accessed, 1)
+  assert.equal(g.runner.points, 2)
+  assert.deepEqual(last.archives!.tools.map(t => t.action).sort(), ['host', 'remove'])
+  assert.throws(() => boardMoves(g, last.key, { archives: { quote: stale, picks: [pick(op)] } }).next())
+  for (const tool of [cup, remove, undefined]) {
+    const saved = reopen(g)
+    saved.upgradeMenu('archives', 0, 'test')
+    assert.equal(saved.project('runner').archivesQuote, g.project('runner').archivesQuote)
+    assert.equal(saved.project('corp').archivesQuote, undefined)
+    const run = saved.run!, copy = saved.corp.discard.find(c => c.uid === op.uid)!
+    execute(saved, [pick(op, tool)])
+    assert.ok(!saved.run)
+    assert.equal(run.accessed, tool === remove ? 1 : 2)
+    assert.equal(!!copy.marks.removed, tool === remove)
+    assert.equal(copy.host?.uid, tool === cup ? cup.uid : undefined)
+  }
+})
+
+test('An older Archives recording still goes straight to the last replacement question', () => {
+  const { g, cards: [agenda], pick } = breach(['archives_interface'], ['offworld_office', 'hedge_fund'],
+    game => { Object.assign(game, { cardPoolVersion: 9 }) })
+  const saved = reopen(g)
+  saved.upgradeMenu('archives', 0, 'test')
+  const moves = execute(g, [pick(agenda)])
+  for (const move of moves) saved.apply('runner', move.key)
+  const last = saved.project('runner')
+  assert.equal(last.archivesQuote, undefined)
+  assert.equal(last.focus?.id, 'archives_interface')
+  assert.ok(last.actions.some(o => o.answer === true))
+  assert.deepEqual(last.actions, g.project('runner').actions)
+})
+
+test('Spending the last host leaves a free steal available but never pays an extra steal cost', () => {
+  for (const paid of [false, true]) {
+    const { g, tools: [cup], cards: [op, agenda], pick, access } =
+      breach(['cupellation'], ['hedge_fund', paid ? 'napd_contract' : 'offworld_office'])
+    execute(g, [pick(op, cup)])
+    const last = access(agenda).archives!
+    assert.equal(last.safe, !paid)
+    assert.equal(!!last.steal, !paid)
+    assert.deepEqual(last.tools, [])
+    execute(g, [pick(agenda)])
+    assert.equal(g.runner.credits, 4)
+    if (paid) {
+      assert.equal(g.runner.points, 0)
+      assert.equal(g.project('runner').actions.find(o => o.access === 'steal')?.creditCost, 4)
+    } else {
+      assert.equal(g.runner.points, 2)
+      assert.ok(!g.run)
+    }
+  }
+})
+
 test('A competing Immolation Script interrupts a quick access before the Runner orders replacement effects', () => {
   const { g, run, tools: [remove], cards: [ice, op], pick, access } =
     breach(['archives_interface'], ['ice_wall', 'hedge_fund', 'project_atlas'],

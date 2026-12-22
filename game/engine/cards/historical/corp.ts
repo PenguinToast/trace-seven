@@ -226,7 +226,7 @@ const core: Record<string, Definition> = {
   },
   precognition: { play: function* (g, p) {
     const top = g.corp.deck.slice(0, p.id === 'reboot_precognition' ? 7 : 5)
-    g.lookAtTop(C, top)
+    g.lookAtTop(C, top, { publicCount: true })
     yield* order({ g, top, source: p })
   } },
   akitaro_watanabe: {

@@ -76,3 +76,22 @@
 @media (max-width: 850px), (max-height: 480px) {
   .opponentDiscard { font-size: 17px; }
 }
+.discardHeading.archivesOverflow {
+  z-index: 2;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.archivesOverflow span {
+  display: inline-block;
+  border-inline-start: 1px solid #ffc2956b;
+  margin-inline-start: 8px;
+  padding-inline-start: 8px;
+}
+.archivesOverflow::before {
+  content: '';
+  position: absolute;
+  inset: -6px -2px;
+}
+.archivesOverflow span, .archivesFlip .discardTitle b { color: var(--light); }
+.archivesOverflow:hover span { text-decoration: underline; }

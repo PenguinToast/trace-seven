@@ -256,7 +256,7 @@ export const spinRunner: Record<string, Definition> = {
     on: { replaceBreach: function* (g, p) {
       if (g.run!.flags.noBreach) return
       replaceBreach(g, p)
-      g.lookAtTop(C, g.corp.deck.slice(0, 3), { side: R })
+      g.lookAtTop(C, g.corp.deck.slice(0, 3), { side: R, publicCount: true })
       return yield* keyhole({ g, p })
     } },
   },

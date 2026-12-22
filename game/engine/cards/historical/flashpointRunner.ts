@@ -600,7 +600,7 @@ export const flashpointRunner: Record<string, Definition> = {
     play: function* (g, p) {
       const cards = g.runner.deck.slice(0, 10)
       if (!g.legacyChoices) for (const t of cards) p.marks['coding:' + t.uid] = 1
-      g.lookAtTop(R, cards)
+      g.lookAtTop(R, cards, { publicCount: true })
       return yield* coding({ g, p, cards })
     },
   },

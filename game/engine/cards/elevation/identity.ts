@@ -52,7 +52,7 @@ const auCoFilter = publicQuestion({ card: 'au_co_the_gold_standard_in_clones', c
       increase(p, 'power', -2)
       g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -2 }, L.corp(L.text('Corp spends {counter} to look at {server}', { counter: L.counter(2, 'power'), server: L.msg('R&D') }), L.card(p)))
       const top = g.corp.deck.slice(0, cloneFilter.look)
-      look(g, p, top)
+      look(g, p, top, { publicCount: true })
       return yield* auCoTrashCardTarget({ g, p })
     }
   },
@@ -98,7 +98,7 @@ export const identityCards: Record<string, Definition> = {
     ...trigger('turnStart', orderAs(g => g.runner.deck.length ? 'soloChoice' : 'noTargets', function* (g, p) {
       const q = g.runner.deck[0]
       if (!q) return
-      look(g, p, [q])
+      look(g, p, [q], { publicCount: true })
       if (type(q, 'icebreaker') || (type(q, 'run') && type(q, 'event')))
         return yield* muslihatRevealConfirm({ g, q })
     })),

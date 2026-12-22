@@ -1,5 +1,5 @@
 import { StatTracker } from './statChanges.ts'
-import type { CardAction, EffectEvent, StatChange } from '../types.ts'
+import type { CardAction, EffectEvent, StatChange, View } from '../types.ts'
 import type { Match } from './match.ts'
 import type { CardTitle } from './messages.ts'
 import { cardOrigin, originAction, projectOrigin, ruleOrigin, type ActionOrigin, type LogOrigin } from './logOrigin.ts'
@@ -106,6 +106,7 @@ function shuffleMessage(side: Side, { count: n, from }: ShuffleBatch, card?: L.M
 }
 
 export class Transcript {
+  archivesRevealed?: View['archivesRevealed']
   // A resumed frame retains the capabilities of the recording that made it.
   hasReceipts = true
   private stats?: StatTracker
@@ -191,6 +192,13 @@ export class Transcript {
     this.append(text, undefined, undefined, origin)
   }
 
+  // The other seat learns only a count. Never forward the private
+  // caption, action coordinates, or ordered list of printings.
+  peekCount(side: Side, deck: Side, count: number) {
+    const other = this.seats[side === 'runner' ? 'corp' : 'runner']
+    other.silent({ kind: 'peek', side, deck, count }, ruleOrigin('look'))
+  }
+
   private claimBasic(entry: EventRef, kind: 'draw' | 'run', side: Side) {
     const cost = this.basicCost
     if (cost?.kind !== kind || cost.side !== side) return
@@ -214,6 +222,19 @@ export class Transcript {
       const playAt = p.playEntry?.[history.viewer]
       history.push(playAt ? { ...text, playAt } : text)
     }
+  }
+
+  turnArchives() {
+    const turned = this.game.corp.discard.filter(p => !p.faceup)
+    const cause = ruleOrigin('breach-archives')
+    for (const p of turned) this.turnFace(p, true, cause)
+    // Freeze the public group before any reactions or automatic access.
+    // A breach with nothing new clears the previous group's reminder.
+    this.archivesRevealed = turned.length && !this.game.headless
+      ? turned.map(({ uid, id }) => ({ uid, id })) : undefined
+    if (this.archivesRevealed)
+      this.append(L.run(L.msg('Archives'), L.msg('Faceup'), L.list(turned)), undefined, undefined, cause)
+    return turned.length
   }
 
   turnFace(p: Piece, faceup: boolean, cause = this.origin()) {

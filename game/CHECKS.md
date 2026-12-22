@@ -97,6 +97,25 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 - Live guest games on desktop Chromium and phone WebKit covered both sides, switching modes, inspecting a payout, switching language and refreshing a paused lesson. Older tables kept their settings. The opening lesson prelude played without extra stops. These were emulated browsers without a physical device or screen reader.
 - The 22 server tests in `opponentSteps`, `networkSolo` and `moveStorage` covered access, private actions, nested choices, stale timers, repeated requests, rewind and restart. The 75 focused UI tests covered the input guard, card shortcuts, receipts and restoring the log. All 3,762 pauses sampled in 26 games had a public caption.
 
+### Last Archives pick, review and private looks · December 21, 2026
+
+- Run `CASE='archives-(last|large)|peek|stack' node --experimental-strip-types tests/audit/boardMotion.mjs` for the [last pick, eight-card reveal and private looks](tests/audit/boardMotionCases.mjs). All 80 emulated Chromium and WebKit profiles passed. Both seats and preferred hands cover a private choice, a public look with concealed faces, inspection of a moved copy, an immediate action on the last card, and a noninteractive exit. Reduced motion leaves the review and actions available. Clipping the Archives fan to the mat fixed an inaccessible View all on a hinged screen with the seats below the mat.
+- The 86 focused Archives, pool, puzzle, recovery and printed-rule checks passed. The 50 engine checks also passed on Bun. The 35 peek, decision metadata and public receipt checks covered unobservable choices, redacted replays and private selectors. The event history checks and affected card scenarios also passed.
+- The 17 focused receipt checks included cold resume. Six Archives cases across both seats and all 13 languages produced 156 log captions with the correct copies and no duplicate visibility entries. The full `audit:log` stops in the PSI evaluation after Spin Doctor removes the last card from a remote. The same crash occurs on the unmodified baseline at step 48 of `receipts/nrdb97711/worlds26-02-runner/16`.
+
+#### Rendering a completed breach
+
+Headless Chromium 149 at 390×844, DPR 2 and normal CPU speed compared the prior ordered picker to the new effects on the same engine decisions. Four alternating fresh contexts per build took 18 requests and 10–11 layouts to mount. The median time to the second animation frame after DOMContentLoaded was 628 and 647 ms. This local board preview excludes production startup.
+
+| Decision | Prior layouts | Revised layouts | Prior paints | Revised paints |
+| --- | ---: | ---: | ---: | ---: |
+| Steal with one card left | 13 | 12 | 225 | 180 |
+| Host the final card | 11 | 15 | 71 | 72 |
+| Flip eight cards | 103 | 106 | 242.5 | 247.5 |
+| Opponent sees a public look | 12 | 13 | 166 | 171 |
+
+The table gives median events in the first second after confirmation. With the existing successful-run animation hidden, the eight-card update used 12 and 15 layouts. The extra request was for an SVG. No frame interval exceeded 30 ms in these samples. The host was busy, and physical-device performance and screen reader behavior remain untested.
+
 ### Ordered Archives Quick picks · December 21, 2026
 
 - Run `CASE='score|archives-(picks|tools)' node --experimental-strip-types tests/audit/boardMotion.mjs` to exercise both [Archives pickers](tests/audit/boardMotionCases.mjs). The walkthrough covers the help tooltip, individual and grouped reordering, canceled drops over Access all, signed actions on specific copies, a noninteractive departing row and a new offer in the same open dialog, and an ordered batch on Enter. The 382×580 cover returned from 669×867 with its order intact. The 80 profiles used both seats and both preferred hands in German, plus reduced motion. Chromium used touch drags on touch profiles. WebKit used mouse drags and touch taps. A Chromium 844×390 timeout on expanding copies passed on retry. The final help placement and moving-target adjustment passed a separate nine-profile check.

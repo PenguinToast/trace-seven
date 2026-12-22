@@ -9,7 +9,8 @@ import { Modal, richText } from '../shared.tsx'
 import type { cardChoices } from '../table/board.ts'
 import { cardLocations, rigCopies } from '../table/choiceLabels.ts'
 import { useFaceArt } from '../table/presentation.ts'
-import { archivesFlips } from '../table/zoneMoves.ts'
+import { latestArchivesFlips } from '../table/zoneMoves.ts'
+import { ArchivesReview } from '../table/ArchivesReview.tsx'
 import type { BoardControls } from '../table/useTableControls.ts'
 import { CopyBadge } from './CopyBadge.tsx'
 import { useArchivesOrder } from './useArchivesOrder.ts'
@@ -20,8 +21,18 @@ import './quickArchives.css'
 type Tool = ArchivesOffer['tools'][number]
 export function ArchivesFlipCount({ view }: { view: View }) {
   const { t } = useLanguage()
-  const count = useMemo(() => archivesFlips(view)?.length, [view])
-  return count ? <span className="archivesFlipCount">{t('Faceup')} +{count}</span> : null
+  const [review, show] = useState(false)
+  const server = view.run?.replacement?.target ?? view.run?.server
+  const faces = useMemo(() => server === 'archives' || view.archivesQuote ? latestArchivesFlips(view) : undefined, [view, server])
+  if (!faces?.length) return null
+  return <>
+    <button className="bare archivesFlipCount" data-picker-review aria-haspopup="dialog"
+      aria-label={t('View all') + ' · ' + t('Faceup') + ' +' + faces.length}
+      onClick={() => show(true)}>
+      {t('Faceup')} +{faces.length}<Glyph name="chevron" />
+    </button>
+    {review && <ArchivesReview faces={faces} close={() => show(false)} />}
+  </>
 }
 
 type Menu = { a: Action; tools: Tool[] }
@@ -40,7 +51,7 @@ function sources(v: View, items: Items) {
   const source = (s: Tool) => places.get(s.uid)?.face ?? s
   const copies = rigCopies(v.rig)
   const discards = rigCopies(v.corp.discard)
-  const flipped = new Set(archivesFlips(v)?.map(f => f.uid))
+  const flipped = new Set(latestArchivesFlips(v)?.map(f => f.uid))
   return { tools, places, source, copies, discards, flipped }
 }
 
@@ -200,11 +211,11 @@ export const QuickArchives = memo(function QuickArchives({ board, items, inspect
     </ol>
     <footer>
       <span aria-live="polite">{quantity(actions.length, 'card')}</span>
-      <button data-rest-archives data-shortcut-command={'archives/' + v.archivesQuote}
+      {actions.length > 1 && <button data-rest-archives data-shortcut-command={'archives/' + v.archivesQuote}
         className="primary" disabled={disabled} onClick={() => submit(actions.slice(0, count))}>
         {count === actions.length ? t('Access all') : t('Access {0}', { 0: count })}
         {!actions[count - 1].archives?.safe && ' · ' + t('Pause')}
-      </button>
+      </button>}
     </footer>
     <ArchivesMotion list={drag.list} rows={rows} quote={v.archivesQuote!} />
     {menu && <Modal close={() => setTool(undefined)} label={label(menu.a)}>

@@ -31,7 +31,8 @@
   opacity: .8;
 }
 .quickArchives .quickCards .archivesHandle:disabled { cursor: auto; }
-.quickCards > li:only-child .archivesHandle::before { visibility: hidden; }
+.quickArchives .quickCards > li:only-child .archivesHandle { opacity: .72; }
+.quickCards > li:only-child .archivesHandle::before { display: none; }
 .quickCards .archivesHandle:is(:hover:not(:disabled), :focus-visible, [aria-pressed=true]),
 .quickCards [data-lifted] .archivesHandle { color: var(--mint); background: #60efcd20; }
 .quickArchives .quickCards .archivesHandle[aria-pressed=true] { border-color: var(--mint); }

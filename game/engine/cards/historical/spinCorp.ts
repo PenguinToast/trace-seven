@@ -192,7 +192,7 @@ export const spinCorp: Record<string, Definition> = {
   isabel_mcguire: { abilities: ability({ effect: msg('Return a card to HQ') }, msg('To HQ'), 1, (g, p) => isabel({ g, p })) },
   accelerated_diagnostics: { play: function* (g, p) {
     const top = g.corp.deck.slice(0, p.id === 'reboot_accelerated_diagnostics' ? 2 : 3)
-    g.lookAtTop(C, top)
+    g.lookAtTop(C, top, { publicCount: true })
     return yield* chooseOperation({ g, p, top })
   } },
   sundew: {

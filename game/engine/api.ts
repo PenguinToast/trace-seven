@@ -113,7 +113,11 @@ export type ReturnContext = 'privateSwap' | 'hqSwap' | 'hostedShuffle'
 export type MoveContext = ReturnContext | 'draw' | 'trash' | 'shuffle'
 export type ShuffleBatch = { from: 'hand' | 'discard'; count: number }
 export type RevealOptions = { by?: Piece; capitalized?: boolean; hideOrigin?: boolean }
-export type LookOptions = { side?: Side; text?: L.StructuredLog; revealed?: true }
+export type LookOptions = {
+  side?: Side; text?: L.StructuredLog; revealed?: true
+  // Only when both the look and its size follow from a public action.
+  publicCount?: true
+}
 export type CostReason = 'removeTag' | 'trash' | 'expend' | 'avoidTag' | 'avoidCore' | 'giveTags' | 'removeClick' | 'gainClick' | 'shuffle'
 export type FundingOptions =
   | { purpose?: 'cost'; clicks?: number; reason?: CostReason; receipt?: 'included' }

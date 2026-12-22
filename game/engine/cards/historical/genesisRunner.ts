@@ -85,7 +85,7 @@ const indexReplace = ask({ card: 'indexing', choose: 'replace-breach' },
     if (!yes) return
     replaceBreach(g, p)
     const top = g.corp.deck.slice(0, 5)
-    g.lookAtTop('corp', top, { side: R })
+    g.lookAtTop('corp', top, { side: R, publicCount: true })
     yield* index({ g, top, source: p })
   })
 const vampDrain = cardRule('vamp', function* ({ g, p, amount }: CardContext & { amount: number }) {

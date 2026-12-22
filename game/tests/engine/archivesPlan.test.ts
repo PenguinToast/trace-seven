@@ -56,6 +56,7 @@ test('An Archives plan skips only the offered tools on the selected copies. The 
     choose(a => a.id === 'project_atlas')
     choose(a => a.access === 'steal')
     assert.equal(m.runner.points, 2)
+    choose(a => a.id === 'offworld_office' && !!a.archives)
     choose(a => a.answer === false)
     choose(a => a.answer === true)
     assert.equal(m.hosted(m.installed('runner').find(p => p.id === 'film_critic')!)[0]?.id, 'offworld_office')
@@ -70,9 +71,9 @@ test('Declining several Archives tools preserves both ordinary steals, independe
     g.apply('runner', pickKeys[0], { pickKeys })
     const m = reopen(g)
     const breach = m.run!
-    const first = m.project('runner').actions.find(a => a.id === 'offworld_office')!
-    m.apply('runner', first.key)
-    for (let i = 0; i < 2; i++) {
+    for (const id of ['offworld_office', 'project_atlas']) {
+      const access = m.project('runner').actions.find(a => a.id === id && a.pickPurpose === 'access')!
+      m.apply('runner', access.key)
       const steal = m.project('runner').actions.find(a => a.access === 'steal')!
       m.apply('runner', steal.key)
     }

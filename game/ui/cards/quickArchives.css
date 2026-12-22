@@ -1,4 +1,4 @@
-dialog.wide[open]:has(> div > .quickArchives) {
+dialog.wide:is([open], .archivesLeaving):has(> div > .quickArchives) {
   --pad: 16px;
   --quick-height: min(720px + 2 * var(--pad) + 4px, 94dvh, var(--dialog-height));
   /* Expanding copies or changing the order shouldn't recenter the
@@ -9,6 +9,15 @@ dialog.wide[open]:has(> div > .quickArchives) {
   border-top: 2px solid var(--mint);
   container-type: inline-size;
 }
+.archivesExit {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  background: #04111ce0;
+}
+.archivesExit .archivesLeaving { display: block; position: absolute; }
+.archivesExit button:disabled { opacity: 1; }
 .quickArchives, .quickTools {
   display: flex;
   flex-direction: column;
@@ -26,8 +35,16 @@ dialog.wide[open]:has(> div > .quickArchives) {
 }
 .quickArchives header { justify-content: space-between; padding-right: 38px; }
 .quickArchives h2, .quickTools h2 { font: 1.55rem/1.1 cond, sans-serif; margin: 0; }
-.archivesFlipCount {
-  display: inline-block;
+.archivesFlipCount.bare {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  border: 1px solid #ffad7440;
+  padding: 3px 6px;
+  min-height: 30px;
+  border-radius: 5px;
+  background: #ffad740b;
+  text-transform: none;
   margin-inline-start: .5em;
   color: var(--ember);
   font: 1rem/1.1 cond, sans-serif;
@@ -164,7 +181,7 @@ dialog:has(> .archivesFrame) .quickCards { overflow: visible; }
   .quickArchives footer button { flex: 1; }
 }
 @media (max-height: 540px), (max-width: 540px) {
-  dialog.wide[open]:has(> div > .quickArchives) { --pad: 8px; }
+  dialog.wide:is([open], .archivesLeaving):has(> div > .quickArchives) { --pad: 8px; }
   .quickArchives { gap: 4px; }
   .quickArchives button:not(.exit) { font-size: 1rem; min-height: 34px; }
   .quickArchives h2, .quickTools h2 { font-size: 1.22rem; }

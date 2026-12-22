@@ -32,6 +32,13 @@
   border-radius: 7px;
 }
 .peekHeading + .peekEntry { border-color: var(--visibility); }
+.peekSleeve {
+  position: absolute;
+  top: 34px;
+  aspect-ratio: .715;
+  border-radius: 6%;
+  box-shadow: 0 0 0 1px #93b0cc, 0 5px 13px #020812b3;
+}
 .peekEntry .lossThumb { width: calc(1.25 * var(--row)); }
 .peekNumber {
   flex: none;

@@ -27,10 +27,20 @@ export function archivesFlips(view: View) {
     c.from === 0 && c.to === 1 && c.cause.kind === 'rule' && c.cause.rule === 'breach-archives')
   if (!flipped?.length) return
   const slots = new Set(flipped.map(c => c.uid))
+  // A reaction may already have moved one of these copies. Use the
+  // public printings captured at the breach, never their new locations.
+  const group = view.archivesRevealed
+  if (group?.length && group.every(f => slots.has(f.uid))) return group
   const faces = view.corp.discard.filter(f => slots.has(f.uid) && f.id && !f.facedown)
   // A subsequent move or an older recording may leave holes. Don't
   // substitute an identical printing or report a partial flip count.
   if (faces.length === flipped.length) return faces
+}
+
+// Inspection outlives the animation. Older recordings have only the
+// decision's visibility changes, which expire after that single step.
+export function latestArchivesFlips(view: View): Face[] | undefined {
+  return view.archivesRevealed ?? archivesFlips(view)
 }
 
 // Only the Corp and full-information views have this receipt's printings.

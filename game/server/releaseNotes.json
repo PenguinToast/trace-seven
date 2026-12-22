@@ -2013,5 +2013,13 @@
     "changes": [
       "Campaign, Heist, Skirmish and puzzles now share one opponent pace. If you haven’t picked one, you’ll be asked once whether to keep Auto or pause after each play. Lessons keep their own setting."
     ]
+  },
+  {
+    "id": "archives-reveal-review",
+    "title": "Review Archives reveals",
+    "changes": [
+      "When you breach Archives, you can inspect every card that just turned faceup, even after it leaves the pile.",
+      "In new games, Archives Quick picks stays open for the last card, including any Host or Remove actions."
+    ]
   }
 ]

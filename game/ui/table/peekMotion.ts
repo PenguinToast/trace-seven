@@ -18,18 +18,22 @@ function block(parent: Element, name: string, text?: string) {
   return el
 }
 
-export function showDeckPeek(table: HTMLElement, { deck, ids }: DeckPeek, art: Artwork) {
+export function showDeckPeek(table: HTMLElement, peek: DeckPeek, art: Artwork) {
   const stop = afterBoardScroll(table, () => {
+    const { deck } = peek, ids = peek.kind === 'look' ? peek.ids : []
     const still = document.documentElement.classList.contains('still')
     const mat = measureFlightMat(table.querySelector('.arena')!)
     const pile = pileDestination(table, deck, mat.box, 'deck')
     const area = receiptArea(mat.box)
-    const width = Math.min(285, area.width - 10)
+    const width = Math.min(peek.kind === 'peek' ? 190 : 285, area.width - 10)
     const rows = Math.min(ids.length, 5, Math.max(1, Math.floor((area.height - 35) / 38)))
-    const size = Math.min(58, Math.floor((area.height - 35) / rows))
-    const height = 27 + size * rows
+    const size = rows ? Math.min(58, Math.floor((area.height - 35) / rows)) : 0
+    const height = rows ? 27 + size * rows : Math.min(125, area.height - 8)
     const direction = pile.x <= midX(area) ? -1 : 1
-    const preferred = direction < 0 ? pile.x + 43 : pile.x - 43 - width
+    // Keep the short anonymous fan over its deck. The longer reading
+    // list sits to one side so the looking player can still see the pile.
+    const preferred = peek.kind === 'peek' ? pile.x - width / 2
+      : direction < 0 ? pile.x + 43 : pile.x - 43 - width
     const left = Math.max(area.left + 5, Math.min(preferred, area.right - 5 - width))
     const top = Math.max(area.top + 4, Math.min(pile.y - height / 2, area.bottom - 4 - height))
     const slide = Math.min(16, direction < 0 ? left - area.left : area.right - left - width)
@@ -43,12 +47,33 @@ export function showDeckPeek(table: HTMLElement, { deck, ids }: DeckPeek, art: A
     if (rows < ids.length) header.append(' +' + (ids.length - rows))
     // Stagger out from the pile, then tuck away last entry first. Leave
     // the reading time and the underlying pile independent of that motion.
-    const hold = (1450 + 230 * rows) / Math.max(1, duration(1))
+    const hold = (rows ? 1450 + 230 * rows : 950) / Math.max(1, duration(1))
     const span = hold + (still ? 0 : 300 + 70 * rows)
     fx(layer, still ? [{ opacity: 1 }, { opacity: 1 }] : [
       { opacity: 0 }, { opacity: 1, offset: 95 / span },
       { opacity: 1, offset: 1 - 95 / span }, { opacity: 0 },
     ], span)
+    if (peek.kind === 'peek') {
+      header.append(' · ' + peek.count)
+      header.style.margin = 'auto'
+      layer.style.height = height + 'px'
+      // Fan identical backs together. No ordinal, copy handle or artwork
+      // lookup belongs in the opponent's view, even with open hands.
+      const n = Math.min(5, peek.count)
+      const w = Math.min((height - 42) * .715, width / (1.4 + .45 * (n - 1)))
+      for (let i = 0; i < n; i++) {
+        const back = block(layer, 'peekSleeve')
+        back.append(previousFace(deck))
+        const pos = i - (n - 1) / 2
+        const fan = { transform: `translateX(${pos * .45 * w}px) rotate(${pos * 5}deg)` }
+        Object.assign(back.style, { ...fan, left: (width - w) / 2 + 'px', width: w + 'px' })
+        const closed = { transform: 'translateY(6px) scale(.74)' }
+        if (!still) fx(back, [
+          { ...closed, easing: 'ease-out' }, { ...fan, offset: .2 },
+          { ...fan, offset: .83, easing: 'ease-in' }, closed,
+        ], span)
+      }
+    }
     for (const [i, id] of ids.slice(0, rows).entries()) {
       const card = cards[id]
       const entry = block(layer, 'peekEntry')

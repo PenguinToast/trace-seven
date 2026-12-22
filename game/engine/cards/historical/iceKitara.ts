@@ -547,7 +547,7 @@ iceKitara.anansi = {
     arrow(
       function* (g, p) {
         const top = g.corp.deck.slice(0, 5)
-        g.lookAtTop('corp', top)
+        g.lookAtTop('corp', top, { publicCount: true })
         yield* reorder({ g, top, source: p })
       },
       child => child.choice === 'arrange-rd',
@@ -564,7 +564,7 @@ iceKitara.sadaka = {
     arrow(
       function* (g, p) {
         const top = g.corp.deck.slice(0, 3)
-        g.lookAtTop('corp', top)
+        g.lookAtTop('corp', top, { publicCount: true })
         yield* chooseOrder({ g, p, top })
       },
       child => !!child.card || child.choice === 'shuffle-or-order' || child.choice === 'draw' || child.draw,

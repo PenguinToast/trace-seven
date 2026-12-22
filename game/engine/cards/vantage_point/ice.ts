@@ -124,7 +124,7 @@ export const iceCards: Record<string, Definition> = {
       function* (g, p) {
         const q = g.corp.deck[0]
         if (!q) return
-        g.lookAtTop('corp', [q])
+        g.lookAtTop('corp', [q], { publicCount: true })
         return yield* ezamBottom({ g, q })
       },
       upAll(1),
@@ -147,7 +147,7 @@ export const iceCards: Record<string, Definition> = {
       },
       arrow(function* (g, p) {
         const options = g.corp.deck.slice(0, 4)
-        g.lookAtTop('corp', options)
+        g.lookAtTop('corp', options, { publicCount: true })
         return yield* knowledgeSeekerRule.resolve({ action: 'arrange', ordered: [], g }, orderKnowledgeSeeker({ g, top: options, source: p }))
       }, child => !!child.card && Reflect.get(child.selection, 'action') === 'arrange'),
       end,

@@ -570,6 +570,7 @@ export const effectTypes = ['payment', 'funding', 'gain', 'board', 'runEnd', 'ha
 export type EffectType = typeof effectTypes[number]
 export type EffectEvent = { kind: 'effect'; type: EffectType }
 export type SeatEvent = EffectEvent | PlayEvent | DamageHit | DrawEvent | TrashEvent | SabotageEvent | InstallEvent | ReturnEvent
+  | { kind: 'peek'; side: Side; deck: Side; count: number }
 // One public invocation, shared across perspectives and independent of captions.
 export type CardAction = Readonly<{ kind: 'play' | 'ability' | 'subroutine'; key: string; id: string; uid: string }>
 export type PublicOutcome = (Exclude<PlayEvent, { kind: 'look' }> | SabotageEvent) & { action?: CardAction }
@@ -719,6 +720,9 @@ export type View = {
   resources?: ResourceChange[]
   boardReceipts?: BoardReceipt[]
   statChanges?: StatChange[]
+  // Public printings and slots when the last Archives breach this turn
+  // turned them faceup. A later move never updates these old handles.
+  archivesRevealed?: { uid: string; id: string }[]
   clickChanges?: ClickChange[]
   advancements?: Advancement[]
   cascades?: Cascade[]

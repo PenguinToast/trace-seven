@@ -178,8 +178,7 @@ const breachTiming = mechanic('breach', function* (data: BreachProgress): Flow {
   const breach: Breach = { g, site, origin, remaining: r.flags.skipHQCards ? 0 : n, start, visited: new Set() }
   delete r.flags.skipHQCards
   if (server === 'archives') {
-    g.flags.archivesFlipped = g.corp.discard.filter((c) => !c.faceup).length
-    for (const p of g.corp.discard) g.transcript.turnFace(p, true, { rule: 'breach-archives' })
+    g.flags.archivesFlipped = g.transcript.turnArchives()
     if (g.flags.archivesFlipped) {
       g.disclose()
       return yield* breachTiming.resolve(breach, g.emit('archivesFlipped'))
@@ -187,6 +186,11 @@ const breachTiming = mechanic('breach', function* (data: BreachProgress): Flow {
   }
   return yield* nextAccess(breach)
 }, (child, state) => child.event === ('event' in state ? state.event : 'archivesFlipped'))
+
+function continuingArchivesPicks(g: Match) {
+  const picked = g.run!.flags.archivesPicks
+  return !!picked && picked === g.flags['breach:archives']
+}
 
 function accessCandidates(breach: Breach, excluded?: Set<string>) {
   const { g, site, remaining: n, individualOrder, visited } = breach
@@ -202,11 +206,12 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
     (!limited || !r.flags.othersAccessed || limited.uid === p.uid)
   const visible = r.flags.skipRoot ? [] : site.root.filter(p => newCard(p) && !(p.rezzed && def(p).noAccess))
   const automatic: Piece[] = []
-  let independent = false, shortcuts = false
+  let independent = false, shortcuts = false, keepPicks = false
   if (server === 'archives') {
     const smart = !r.flags.accessPenalty && !excluded && !individualOrder && !limited && !r.flags.accessLimit && !r.flags.singleAccess && !g.manualTiming('runner')
     const observers = smart ? archivesObservers(g) : []
-    shortcuts = observers.some(t => {
+    keepPicks = smart && continuingArchivesPicks(g)
+    shortcuts = keepPicks || observers.some(t => {
       const timing = declineTiming(g, t)
       return timing === 'access' || timing === 'beforeArchivesAccess'
     })
@@ -215,7 +220,7 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
       if (excluded ? excluded.has(p.uid) : smart && !needsAccessOrder(g, p, observers)) automatic.push(p)
       else visible.push(p)
     }
-    independent = smart && visible.length > 1 && visible.every(p => independentAccess(g, p, observers))
+    independent = smart && (visible.length > 1 || keepPicks) && visible.every(p => independentAccess(g, p, observers))
   }
   if (!r.flags.accessPenalty && !excluded && individualOrder && visible.length && !limited && !r.flags.accessLimit && !r.flags.singleAccess && !g.manualWindows.runner &&
       visible.every(p => p.faceup && p.zone === 'discard' && p.card.type !== 'agenda' && !def(p).access) &&
@@ -239,7 +244,7 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
   if (!left && r.flags.accessPenalty) visible.length = hidden.length = 0
   const total = limited || r.flags.accessLimit || r.flags.singleAccess ? undefined
     : accessed + left
-  return { breach, visible, hidden, limited, independent, shortcuts, automatic, accessed, total }
+  return { breach, visible, hidden, limited, independent, shortcuts, keepPicks, automatic, accessed, total }
 }
 
 function* nextAccess(breach: Breach): Flow {
@@ -255,16 +260,16 @@ function* nextAccess(breach: Breach): Flow {
   // choice before it) must never project a card to the other seat.
   if (r.replacement?.target === server && r.replacement.total !== total)
     r.replacement = Object.freeze({ ...r.replacement, total })
-  if (visible.length + Number(!!hidden.length) > 1) {
-    if (!independent) {
-      // Preserve the automatic Archives partition. Reopening an order must
-      // not reapply timing policy or copy either central pile into the save.
-      const pending = { breach, automatic: automatic.length ? automatic.map(p => p.uid) : undefined }
-      // Older pending orders keep their exact offer and keys on recovery.
-      if (order.shortcuts) r.flags.archivesShortcuts = g.cardPoolVersion >= 7 ? 3 : 2
-      return yield* chooseOrder(pending)
-    }
-    return yield* takeAccess(order, 0)
+  // A final public discard can still offer a steal, host or replacement.
+  // Keep those actions together if this breach already offered Quick picks.
+  const lastPick = order.keepPicks && visible[0]?.zone === 'discard' && visible[0].faceup
+  if (!independent && (visible.length + Number(!!hidden.length) > 1 || lastPick)) {
+    // Preserve the automatic Archives partition. Reopening an order must
+    // not reapply timing policy or copy either central pile into the save.
+    const pending = { breach, automatic: automatic.length ? automatic.map(p => p.uid) : undefined }
+    // Older pending orders keep their exact offer and keys on recovery.
+    if (order.shortcuts) r.flags.archivesShortcuts = g.cardPoolVersion >= 7 ? 3 : 2
+    return yield* chooseOrder(pending)
   }
   return yield* takeAccess(order, 0)
 }
@@ -320,9 +325,7 @@ function orderMenu({ breach, visible, hidden, limited, total, accessed, automati
     pickPurpose: 'access',
     card: p.uid,
     ...(p.zone === 'discard' && p.faceup && { pickByTitle: true }),
-    ...(p.zone === 'discard' && p.faceup && p.card.type === 'agenda' && {
-      pickVerb: archivesStealHint(g, p),
-    }),
+    ...(p.zone === 'discard' && p.faceup && p.card.type === 'agenda' && archivesStealHint(g, p)),
     ...accessCardDisplay(g, p),
   }))
   if (hidden.length)
@@ -336,7 +339,7 @@ function orderMenu({ breach, visible, hidden, limited, total, accessed, automati
   if (server === 'archives' && shortcuts) {
     if (shortcuts >= 3) {
       const observers = archivesObservers(g)
-      if (observers.some(c => def(c).declineRest?.quick))
+      if (continuingArchivesPicks(g) || observers.some(c => def(c).declineRest?.quick))
         visible.forEach((p, i) => {
           const offer = archivesOffer(g, p, observers)
           if (offer) options[i].archives = offer
@@ -370,6 +373,11 @@ const onOrder = reply(function* (order: AccessOrder, { decision, index }: { deci
   const { breach } = order, { g } = breach
   const candidates = offeredAccess(order)
   const { accessSource: tool, card } = decision.options[index]
+  // Scope to this breach, even if a replacement left the access count
+  // unchanged. Old recordings skip the final order and replay their keys.
+  if (tool) delete g.run!.flags.archivesPicks
+  else if (g.cardPoolVersion >= 10 && decision.options.some(o => o.archives))
+    g.run!.flags.archivesPicks = g.flags['breach:archives']
   delete g.run!.flags.archivesShortcuts
   if (!tool) {
     // The central pile is one anonymous choice. Root and Archives
@@ -507,11 +515,12 @@ function basicAccess(access: 'leave' | 'steal' | 'trash') {
 function archivesStealHint(g: Match, p: Piece) {
   const d = g.abilitiesOf(p)
   if (accessAbility(g, p) || g.run?.freeStealTitles?.has(p.id) || observedAccess(g, p, archivesObservers(g))) return
-  if (g.protectedBy(p) || g.mod('noSteal', p) || g.run?.flags.noSteal) return 'Access · can’t steal'
+  if (g.protectedBy(p) || g.mod('noSteal', p) || g.run?.flags.noSteal) return { pickVerb: 'Access · can’t steal' }
   const fee = (d.stealFee?.(g, p) ?? 0) + g.mod('stealCost', p)
   if (g.mod('stealNet', p) || g.mod('stealGrip', p) || g.mod('stealClicks', p)) return
-  if (fee && !d.stealLabel) return 'Access · ' + fee + '₡ to steal'
-  if (!fee && d.stealLabel) return 'Access · ' + english(d.stealLabel) + ' to steal'
+  const hint = fee && !d.stealLabel ? msg('Access · {0}₡ to steal', fee)
+    : !fee && d.stealLabel ? msg('Access · {0} to steal', d.stealLabel) : undefined
+  if (hint) return { pickVerb: english(hint), ...(g.cardPoolVersion >= 10 && { pickVerbMessage: hint }) }
 }
 
 // A free steal is mandatory. Offer a decline only when there is an
