@@ -11,7 +11,7 @@ import { archiveStep, expandArchive, readStored, type ArchiveBase } from '../../
 import type { Match } from '../../server/model.ts'
 import { deal, restorePosition } from '../../server/recording.ts'
 import { eventsSince } from '../../engine/eventWindow.ts'
-import type { BoardEvent, Side } from '../../types.ts'
+import type { BoardEvent, Side, View } from '../../types.ts'
 
 // Captured from uninterrupted play on release 183 (1dba96b2). Each cold
 // restore must reproduce the ordered semantic choices and full-information
@@ -47,6 +47,8 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
   Reflect.deleteProperty(game, 'timingVersion')
   let base: ArchiveBase | undefined
   let previous: Side | undefined
+  const captions: NonNullable<View['logMessages']> = []
+  const ordinals = [0]
   let historicalEvents: BoardEvent[] = []
   let eventCount = 0
   let priorBoard: ReturnType<typeof packBoard> | undefined
@@ -63,9 +65,20 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
     // oracle unchanged by hashing exactly the fields release 183 published.
     const restored = game.project('omni')
     assert.deepEqual(packBoard(restored), written.boards.omni, 'Cold restore at revision ' + rev)
-    // Rebuild release 183's caption-sized window from consecutive moves.
-    const floor = restored.logCount! - restored.log.length
-    historicalEvents.push(...eventsSince(restored, { eventCount }))
+    // Release 183 had no Archives reveal caption. Rebuild its window
+    // and event coordinates before comparing the historical digest.
+    const first = restored.logCount! - restored.log.length
+    assert.ok(ordinals.length - 1 >= first, 'Missing captions between consecutive moves')
+    for (const line of restored.logMessages!.slice(ordinals.length - 1 - first)) {
+      if (line.cause?.kind !== 'rule' || line.cause.rule !== 'breach-archives') captions.push(line)
+      ordinals.push(captions.length)
+    }
+    historicalEvents.push(...eventsSince(restored, { eventCount }).map(e => ({ ...e, at: ordinals[e.at] })))
+    delete restored.archivesRevealed
+    restored.logCount = captions.length
+    restored.logMessages = captions.slice(-restored.log.length)
+    restored.log = restored.logMessages.map(line => line.raw)
+    const floor = restored.logCount - restored.log.length
     historicalEvents = historicalEvents.filter(e => e.at > floor || (e.at === floor && e.offset))
     eventCount = restored.eventCount!
     delete restored.eventCount

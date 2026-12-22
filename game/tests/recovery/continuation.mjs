@@ -69,9 +69,12 @@ function settlement(item) {
 // step can now expire earlier events while their captions are still there.
 // Track just that missing prefix, separately for every cold fork and viewer.
 const prefixes = new WeakMap()
-const inWindow = (v, e) => {
-  const floor = v.logCount - v.log.length
-  return e.at > floor || (e.at === floor && e.offset)
+const inWindow = v => {
+  // The frozen window predates the extra caption for cards turned
+  // faceup in Archives. Keep the events that caption displaced.
+  const reveals = v.logMessages.filter(m => m.cause?.kind === 'rule' && m.cause.rule === 'breach-archives')
+  const floor = v.logCount - v.log.length - reveals.length
+  return e => e.at > floor || (e.at === floor && e.offset)
 }
 const piece = p => [p.uid, p.id, p.rezzed, p.faceup, p.zone, p.host?.uid, p.counters, p.marks]
 // Old fixtures hash each menu in the order in which it was displayed.
@@ -107,9 +110,9 @@ export function position(g, d = g.winner ? null : g.current, frame) {
       // These observations were caption-only in the frozen format.
       // Preserve every original event and the independent board comparison.
       const prefix = prefixes.get(g)?.[sides[i]] ?? []
-      const events = prefix.concat(v.events ?? []).filter(e => inWindow(v, e))
+      const events = prefix.concat(v.events ?? []).filter(inWindow(v))
         .map(e => e.kind === 'look' && e.revealed ? { kind: 'reveal', side: e.side } : e)
-        .filter(e => e.kind !== 'effect' && e.kind !== 'look' && e.kind !== 'order' && e.kind !== 'turn')
+        .filter(e => e.kind !== 'effect' && e.kind !== 'look' && e.kind !== 'peek' && e.kind !== 'order' && e.kind !== 'turn')
       return events.length ? events.map(e =>
         [e.kind, e.side, e.id, e.uid, e.uids, e.amount, e.corp, e.runner]) : undefined
     }),
@@ -170,7 +173,7 @@ function rememberEvents(game, prior, frame) {
     const added = next.eventCount - (before.eventCount ?? events.length)
     const expired = events.length + added - (next.events?.length ?? 0)
     assert.ok(added >= 0 && expired >= 0 && expired <= events.length, 'Invalid successor event window')
-    prefix[side] = (prefixes.get(game)?.[side] ?? []).concat(events.slice(0, expired)).filter(e => inWindow(next, e))
+    prefix[side] = (prefixes.get(game)?.[side] ?? []).concat(events.slice(0, expired)).filter(inWindow(next))
   }
   prefixes.set(game, prefix)
   return prefix

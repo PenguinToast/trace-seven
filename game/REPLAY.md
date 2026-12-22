@@ -301,6 +301,8 @@ The live piece has one orientation. The save format still carries two booleans f
 
 The match log's extra access line changes one Warehouse successor (input 163, zero-based). It pushes a run event out of the 18-line window. Reinserting that event in each view reproduced the old answer checksum. The input positions, coverage and the four release 183 game checksums are unchanged.
 
+The Archives reveal caption displaced a trash event at Warehouse input 18. The [frozen comparison](tests/recovery/continuation.mjs) keeps that event in the historical window and omits the newer public deck-peek counts. The [release 183 check](tests/server/priorOutcomes.test.ts) compares the complete restored board first, then reconstructs the original captions and event positions for its digest. All 1,839 frozen examples and four release 183 games still match their original checksums.
+
 In the original 580-position sample, orientation and Seen changes affected 330 examples. Of those, 318 stored both booleans on at least one piece. Reinstating the old flags on those pieces and omitting the new memory mark reproduced the previous checksums. Only the expected checksums changed. The input positions and coverage remain intact.
 
 | Level | What the test exercises |
