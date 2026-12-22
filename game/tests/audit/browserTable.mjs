@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { stop } from 'esbuild-wasm'
 import { readFile } from 'node:fs/promises'
 import { bundleBrowser } from '../../ui/bundle.ts'
@@ -18,26 +19,48 @@ const { js, css } = await bundleBrowser(media, {
       import { CardPreview } from './ui/cards/cardPreview.tsx'
       import { MotionPreferences } from './ui/motionPreferences.tsx'
       import { Table } from './ui/table/Table.tsx'
+      import { TableHeader } from './ui/table/TablePreferences.tsx'
       import './ui/style.css'
       import { LanguageProvider, useLanguage } from './ui/i18n/language.tsx'
       import { ArtworkContext, artworkFor } from './ui/cards/artwork.ts'
-      import { useMemo } from 'react'
+      import { useMemo, useState } from 'react'
       function Probe({children}) {
         const lang = window.lang = useLanguage()
         const art = useMemo(() => artworkFor([], false, lang.locale), [lang.locale])
         return <ArtworkContext.Provider value={art}>{children}</ArtworkContext.Provider>
       }
+      // A tip referring to Match must find the desktop portal or the
+      // handheld Menu, just as it does inside the app's Frame.
+      function WithHeader({children}) {
+        const [slot, setSlot] = useState(null)
+        const header = useMemo(() => ({slot, settings() {}}), [slot])
+        return <><nav><span className="grow" /><span className="tableHeader" ref={setSlot} /></nav>
+          <TableHeader value={header}>{children}</TableHeader></>
+      }
+      // A native double-tap can be redirected to the replacement control.
+      // Keep its timing deterministic even while new fonts or images load.
+      window.tapAt = function(touch, time, [clientX, clientY], target = document.elementFromPoint(clientX, clientY)) {
+        const init = { clientX, clientY, bubbles: true, cancelable: true, pointerType: touch ? 'touch' : 'mouse' }
+        for (const event of [new PointerEvent('pointerdown', init), new PointerEvent('pointerup', init),
+          new MouseEvent('click', { ...init, detail: 1 })]) {
+          Object.defineProperty(event, 'timeStamp', { value: time += 25 })
+          window.flush(() => target.dispatchEvent(event))
+        }
+        return time
+      }
       window.flush = flushSync
       const root = createRoot(document.querySelector('main'))
       flushSync(() => root.render(<LanguageProvider><Probe /></LanguageProvider>))
-      window.show = (view, match, revision = 0, snapshot, opponentPace) => {
+      window.show = (view, match, revision = 0, snapshot, opponentPace, frame) => {
         window.moved = []
         const brief = {id: match || crypto.randomUUID(), revision, side: view.side, level: 0}
         const snap = snapshot ?? {view, brief, chat: [], step: revision}
+        const table = <Table key={brief.id} snap={snap} opponentPace={opponentPace} {...frame}
+          navigation={frame && {render: () => null}}
+          command={async (key, plan) => window.moved.push({key, plan})} />
         flushSync(() => root.render(<LanguageProvider><Probe><MotionPreferences>
           {match && <CardPreview />}
-          <Table key={brief.id} snap={snap} opponentPace={opponentPace}
-            command={async (key, plan) => window.moved.push({key, plan})} />
+          {frame ? <WithHeader>{table}</WithHeader> : table}
         </MotionPreferences></Probe></LanguageProvider>))
       }`
   },
@@ -140,4 +163,38 @@ export async function tablePage(width, height, motion = true, options = {}) {
   const press = control => touch ? control.tap() : control.click()
   const sent = () => p.evaluate(() => window.moved)
   return { p, press, sent, touch, errors }
+}
+
+export async function walkTableSeats(name, seats, walk) {
+  let count = 0
+  await walkTableGroups(name, async profiles => {
+    const first = profiles[0]
+    const { p, touch, errors } = await tablePage(...first.layout.slice(0, 2), false, first)
+    try {
+      await p.evaluate(data => { window.seats = data }, seats)
+      for (const [i, locale] of locales.entries()) {
+        await setLocale(p, locale)
+        for (const { layout, index, label, mixedPrimary } of profiles) {
+          try {
+            if (profiles.length > 1) {
+              const [width, height] = layout
+              await p.setViewportSize({ width, height })
+              await p.evaluate(() => new Promise(requestAnimationFrame))
+              await checkLayout(p, layout)
+            }
+            for (const side of Object.keys(seats))
+              await p.evaluate(walk, { side, touch: touch || mixedPrimary === 'touch', hand: (index + i) % 2 ? 'left' : 'right' })
+            assert.deepEqual(errors, [])
+            count++
+          } catch (error) {
+            console.error(label, locale)
+            throw error
+          }
+        }
+      }
+    } finally {
+      await p.close()
+    }
+  })
+  console.log(name, count, 'layout and language pairs passed for both seats')
 }

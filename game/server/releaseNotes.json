@@ -2006,5 +2006,12 @@
     "changes": [
       "In Archives Quick picks, drag the numbers to set the access order. Tap a card’s action to resolve it immediately."
     ]
+  },
+  {
+    "id": "pace-of-solo-games",
+    "title": "Pace of solo games",
+    "changes": [
+      "Campaign, Heist, Skirmish and puzzles now share one opponent pace. If you haven’t picked one, you’ll be asked once whether to keep Auto or pause after each play. Lessons keep their own setting."
+    ]
   }
 ]

@@ -54,7 +54,7 @@ function TableView(match: TableProps) {
   const art = useCardArt()
   const controls = useTableControls(match)
   const keyboard = useTableShortcuts(match, controls)
-  const gameTip = useGameTip(match, controls, keyboard)
+  const { tip: gameTip, pendingHand } = useGameTip(match, controls, keyboard)
   const { keyboardMove, motion, covered, decision, board } = controls
   const { matPool } = motion.frame
   useEffect(() => {
@@ -140,7 +140,7 @@ function TableView(match: TableProps) {
         <FarHand value={opponent?.hand}>
           <Mat intro={lessonBoard} controls={board} stage={decision.stage} covered={covered} />
         </FarHand>
-        {match.editor?.panel ?? <DecisionPanel keyboard={keyboard} match={match} controls={controls} changes={changes} />}
+        {match.editor?.panel ?? <DecisionPanel keyboard={keyboard} match={match} controls={controls} changes={changes} pendingHand={pendingHand} />}
         {controls.popup === 'shortcuts' && <ShortcutDialog keyboard={keyboard} close={() => board.open('')} />}
         <TableDialogs changes={changes} match={match} controls={controls} keyboard={keyboard} />
       </HostedBoard>

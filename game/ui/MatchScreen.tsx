@@ -122,7 +122,7 @@ export function MatchScreen({ frame, snap: received, puzzles = [], reviewed, mar
   const fromBriefing = b.runId === 'lessons' && nav.route.page === 'table' && nav.route.fromBriefing
   const puzzle = b.puzzle ? puzzles.find(p => p.id === b.puzzle) : undefined
   const showResult = !!b.winner && (!puzzle || review.puzzleStats)
-  const opponentPace = useOpponentPace(snap, !review.active && !showResult)
+  const opponentPace = useOpponentPace(snap, !review.active && !showResult, profile)
   const [guideTip, setGuideTip] = useState<GameTipId>()
   const tips = useMemo(() => ({
     claimTip: (id: GameTipId) => profile.saveTip(id, b.id),

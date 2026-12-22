@@ -35,6 +35,16 @@ test('Simultaneous setup choices in different modes merge without changing or bl
   assert.deepEqual(result.data.custom, { runner })
 })
 
+test('An explicit Auto choice merges with a new deck without a conflict, even on first use', () => {
+  const base = { user: 'player', version: 1, data: {} }
+  const remote = { ...base, version: 2, data: { soloSteps: true, custom: { runner } } }
+  const result = reconcile({ base, data: { soloSteps: false } }, remote)
+  assert.deepEqual(result.conflicts, [])
+  assert.equal(result.data.soloSteps, false)
+  assert.deepEqual(result.data.custom, { runner })
+  assert.equal(reconcile({ base, data: {} }, remote).data.soloSteps, true)
+})
+
 const primary = 'spar-anarch', other = 'spar-hb'
 const empty: DeckPrefs = { decks: {}, labels: {} }
 

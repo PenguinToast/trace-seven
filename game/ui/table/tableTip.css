@@ -54,11 +54,24 @@ dialog.tipLayer::backdrop { background: transparent; backdrop-filter: none; }
   font: 16px/1.15 cond;
 }
 .tableTip button.bare { padding: 0; color: #addcff; text-align: left; text-decoration: underline; }
-.tableTip button[data-dismiss-tip] {
+.tableTip:not([data-choice]) button[data-dismiss-tip],
+.tableTip button[data-accept-tip] {
   padding: 7px 14px;
   color: #092531;
   background: var(--mint);
   border-radius: 4px;
+}
+.tableTip[data-choice] small { text-transform: uppercase; }
+.tableTip[data-choice] footer {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.tableTip[data-choice] button {
+  min-height: 44px;
+  border-radius: 4px;
+  padding: 4px 8px;
+  overflow-wrap: anywhere;
 }
 @media (max-height: 480px) {
   .tableTip { padding: 8px 12px; }

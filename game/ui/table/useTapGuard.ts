@@ -8,8 +8,9 @@ function stop(e: MouseEvent | KeyboardEvent) {
 }
 
 function target(element: EventTarget, board: BoardControls) {
-  const button = (element as Element).closest<HTMLElement>('button, .subRow')
+  const button = (element as Element).closest<HTMLElement>('button, .subRow, .tipLayer')
   if (!button) return
+  const tip = button.closest('.tipLayer')
   const { action: key, sub, effect, shortcutCommand, opponentPace } = button.dataset
   const batch = button.matches('[data-effect], [data-collect], .triggerOrder > button')
   const third = button.matches('.basicCell:is([data-kind=purge], [data-kind=remove-tag])')
@@ -23,7 +24,12 @@ function target(element: EventTarget, board: BoardControls) {
     key: !executes ? undefined : key ?? sub ?? effect ?? shortcutCommand ?? opponentPace ?? 'batch',
     sub, action,
   }
-  if (active && opponentPace === 'next' && !key) {
+  if (tip) {
+    // Both the backdrop and local choices can close the tip. Neither
+    // authorizes the control revealed by closing it.
+    press.progress = 'explicit'
+    press.control = button
+  } else if (active && opponentPace === 'next' && !key) {
     press.progress = { kind: 'next', scope: board.timeline, decision: press.decision }
   } else if (button.dataset.progress === 'ordinary' && action?.kind === 'continue' && !shortcutCommand) {
     // The timeline includes the table, branch and seat. Crossing into
@@ -38,7 +44,7 @@ function target(element: EventTarget, board: BoardControls) {
     // pass if priority comes back before a second tap.
     press.progress = 'explicit'
   }
-  return { button, batch, third, ability, executes, press }
+  return { button, batch, third, ability, executes, press, tip }
 }
 
 export function useTapGuard(board: BoardControls, drawOnly: boolean) {
@@ -50,19 +56,23 @@ export function useTapGuard(board: BoardControls, drawOnly: boolean) {
   // Native Enter fires on keydown and Space on keyup. Focus may move to
   // a dialog or a new decision in between, even if the button is reused.
   function keyDown(e: KeyboardEvent) {
-    if (e.key !== 'Enter' && e.key !== ' ') {
+    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Escape') {
       activation.current = undefined
       return
     }
     const previous = activation.current
     const t = target(e.target, board)
+    // Focus can land on the newly opened tip during a held key, or
+    // return to another dialog while Escape is still down.
+    if (t?.tip && e.repeat) return stop(e)
     if (e.key === ' ' && e.repeat && heldSpace.current) return stop(e)
     if (previous?.key === e.key && (e.repeat ||
         progressSpill(previous.press.progress, t?.press.progress, e.timeStamp - previous.at))) {
       previous.at = e.timeStamp
       return stop(e)
     }
-    activation.current = t?.press.progress ? { key: e.key, press: t.press, at: e.timeStamp } : undefined
+    activation.current = t?.press.progress && (e.key !== 'Escape' || t.tip)
+      ? { key: e.key, press: t.press, at: e.timeStamp } : undefined
     // Tab or a pointer can end a burst while Space is still held.
     if (e.key === ' ') heldSpace.current = activation.current?.press
   }
@@ -85,7 +95,7 @@ export function useTapGuard(board: BoardControls, drawOnly: boolean) {
     const previous = last.current
     // Puzzle recording and planning have custom follow-ups, but whenever
     // the shared progress button appears it needs the same protection.
-    const t = !drawOnly || (e.target as Element).closest('.progressDock')
+    const t = !drawOnly || (e.target as Element).closest('.progressDock, .tipLayer')
       ? target(e.target, board) : undefined
     // The next screen may be a card, drag handle or modal with no
     // command key. Intercept the down event before it starts a gesture.
@@ -120,7 +130,7 @@ export function useTapGuard(board: BoardControls, drawOnly: boolean) {
       return stop(e)
     }
     const t = target(e.target, board)
-    const progress = !drawOnly || t?.button.closest('.progressDock') ? t?.press.progress : undefined
+    const progress = !drawOnly || t?.tip || t?.button.closest('.progressDock') ? t?.press.progress : undefined
     if (!progress && !previous?.progress && !start?.press?.progress && (e.shiftKey || e.ctrlKey)) return
     const tap = start?.touch && e.timeStamp - start.touch.at < 500
       ? { ...start.touch, at: e.timeStamp } : { x: e.clientX, y: e.clientY, at: e.timeStamp }
@@ -139,9 +149,10 @@ export function useTapGuard(board: BoardControls, drawOnly: boolean) {
     // Help, artwork inspection and keyboard presses stay available. A
     // disabled or review row might become executable after the receipt.
     const buffer = !drawOnly && action && canBuffer(board.v, action)
-    // Next can give way to a full-width game command. A second tap
-    // anywhere on the old button still belongs to that handoff.
-    const bounds = t?.button.dataset.opponentPace === 'next' ? t.button.getBoundingClientRect() : undefined
+    // Guard the whole vacated button. Backdrop dismissal protects only
+    // the tap location, so the rest of the table remains usable.
+    const bounds = t && (t.button.dataset.opponentPace === 'next' || t.tip && t.button !== t.tip)
+      ? t.button.getBoundingClientRect() : undefined
     if (progress || t?.third || !drawOnly && (buffer || t?.press.sub !== undefined || t?.batch || t?.ability || action?.paidSub || action?.splitMask))
       last.current = { ...tap, sub, progress, bounds, drawOnly, repeat: buffer ? action : undefined }
   }

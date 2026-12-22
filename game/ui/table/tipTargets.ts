@@ -27,6 +27,12 @@ export function tipTargets(id: TableTipId, { board, picker, tips, motion }: Tabl
     return first ? [first] : []
   }
   switch (id) {
+    case 'opponent-moves': {
+      // The desktop Match button is portaled into the page header.
+      const page = table.closest('.tablePage') ?? table
+      return one([...page.querySelectorAll<HTMLElement>('.matchOptions, .playMenu')]
+        .filter(el => el.offsetWidth && el.offsetHeight))
+    }
     case 'board-jumps': return one(all('.runnerJump'))
     case 'keyboard-hints': {
       const current = focused?.closest<HTMLElement>('[data-keycap]')

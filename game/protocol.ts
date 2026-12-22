@@ -249,9 +249,8 @@ export type Brief = {
 export function isSkirmish(b: Pick<Brief, 'room' | 'heist' | 'puzzle' | 'chapter' | 'lesson' | 'runId'>) {
   return !b.room && !b.heist && !b.puzzle && !b.chapter && !b.lesson && !b.runId
 }
-export function opponentPaceMode(b: Parameters<typeof isSkirmish>[0]) {
-  if (isSkirmish(b)) return 'skirmish'
-  if (b.runId === 'lessons' && !b.room && !b.heist && !b.puzzle) return 'lessons'
+export function opponentPaceMode(b: Pick<Brief, 'room' | 'runId'>) {
+  if (!b.room) return b.runId === 'lessons' ? 'lessons' : 'solo'
 }
 export function accountTimingMatch(b: Pick<Brief, 'lesson' | 'runId' | 'puzzle'>) {
   // Scripted positions and lesson free play keep their own timing.
@@ -402,8 +401,10 @@ export type Snapshot = {
   openHands?: boolean
   lessonBoard?: LessonFeature[]
   lessonWatch?: string
-  /** Only for the player in a live lesson or Skirmish. */
+  /** Only for the human seat in a solo game. */
   opponentSteps?: 'auto' | 'step' | 'paused'
+  /** Opening human decision in a non-lesson solo game, including puzzles. */
+  opponentPaceOpening?: true
   /** Recording step just before the opponent's visible move. */
   opponentMoveFrom?: number
   decklist?: Record<string, number>

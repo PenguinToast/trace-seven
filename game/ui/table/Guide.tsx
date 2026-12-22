@@ -100,7 +100,8 @@ export function Guide({ mission, chapter, goal = 7, firstTip }: { mission?: Miss
     if (!words) return true
     const variants = 'pickerInstruction' in tip ? [tip.pickerInstruction]
       : id === 'board-jumps' ? [boardJumpMessage('hand'), boardJumpMessage('servers')] : []
-    const text = ['Tips', id === 'discord' ? 'Join Discord' : 'Optional shortcut', tip.title, tip.message, tip.instruction, ...tip.guide, ...variants] as const
+    const kind = id === 'discord' ? 'Join Discord' : id === 'opponent-moves' ? 'Opponent moves' : 'Optional shortcut'
+    const text = ['Tips', kind, tip.title, tip.message, tip.instruction, ...tip.guide, ...variants] as const
     const index = normalize([...text, ...text.map(s => t(catalogKey(s), { key })), tip.keywords].join(' '))
     return parts.every(word => index.includes(word))
   })
@@ -318,7 +319,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
       </details>
       <details hidden={!show.has(topics.controls)}>
         <summary>{t(topics.controls.title)}</summary>
-        <p><LessonText>In Lessons or Skirmish, choose Match (Menu on mobile) → Opponent moves → Step by step to pause and read each play. Next move advances only your opponent’s play. Auto turns off these pauses.</LessonText></p>
+        <p><LessonText>{gameTips['opponent-moves'].guide[0]}</LessonText></p>
         <p><LessonText>Open Settings → Animation speed and choose Relaxed for more time to follow each play. Reduce motion keeps the readouts still.</LessonText></p>
         <p><LessonText>{'Right-click a playable card for its actions. Double right-click, Shift-click or use {info} to inspect it. Open Settings → Table to turn off one-click actions. Use Timing to choose which credits to spend. The back arrow leaves the table without conceding.'}</LessonText></p>
         <p><LessonText>{'Between clicks in multiplayer, choose Respond to act before the next play. Pause next {pause} stops once at your next chance to act. Use the arrow beside it to open Timing and choose when to pause, even on the other player’s turn.'}</LessonText></p>

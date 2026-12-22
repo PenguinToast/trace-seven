@@ -83,6 +83,7 @@ function encode(data: Fields) {
 export function claimProfileTip(id: unknown, saved: string) {
   if (!isGameTipId(id)) throw new AccountError(400, 'Unknown tip.')
   const profile = JSON.parse(saved)
+  if (id === 'opponent-moves' && typeof profile.soloSteps === 'boolean') return saved
   const tips: string[] = profile.seenTips ?? []
   if (tips.includes(id)) return saved
   delete profile.tipMatches
@@ -113,6 +114,7 @@ export function serializeProfile(data: unknown, previous?: string, rewards: stri
   // Older tabs can omit cosmetics when saving a deck. Resetting a
   // design is explicit (Classic for backs, an empty map for animations).
   const old = previous ? JSON.parse(previous) : {}
+  const soloSteps = typeof data.soloSteps === 'boolean' ? data.soloSteps : old.soloSteps
   const { deckChoice = old.deckChoice, skirmishChoice = old.skirmishChoice } = data
   if ((deckChoice !== undefined && !validChoice(deckChoice, 'deck')) ||
       (skirmishChoice != null && !validChoice(skirmishChoice, 'skirmish')))
@@ -169,5 +171,6 @@ export function serializeProfile(data: unknown, previous?: string, rewards: stri
   const tips = [...new Set([...(old.seenTips ?? []), ...seenTips(data.seenTips)])].sort()
   return encode({ custom, campaign, cardBack, cardAnimations, portrait, banner, playmat, heist, cardStyles: owned,
     printings, deckChoice, skirmishChoice, deckPrefs,
+    ...(typeof soloSteps === 'boolean' && { soloSteps }),
     ...(tips.length && { seenTips: tips }) })
 }

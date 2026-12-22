@@ -472,8 +472,9 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
               if (match !== undefined) return { claimed: false }
             } else if (!identifier(match) || !(await db.query(
               `SELECT 1 FROM matches WHERE id=$1 AND (c=$2 OR r=$2)
-                AND data::json->>'lesson' IS NULL AND (data::json->>'runId') IS DISTINCT FROM 'lessons'`,
-              [match, signed.owner])).rowCount) return { claimed: false }
+                AND data::json->>'lesson' IS NULL AND (data::json->>'runId') IS DISTINCT FROM 'lessons'
+                AND (NOT $3::boolean OR (c='AI' OR r='AI') AND data::json->>'room' IS NULL)`,
+              [match, signed.owner, p.claimTip === 'opponent-moves'])).rowCount) return { claimed: false }
             data = traceSync('auth.profile', () => claimProfileTip(p.claimTip, signed.profile))
           } else {
             const rewards = isRecord(p.data) && (p.data.cardAnimations || p.data.cardStyles)

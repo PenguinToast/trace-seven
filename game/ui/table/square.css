@@ -62,10 +62,10 @@
       .inlineLog, .puzzleIntel { display: none; }
       .compactIntel, .compactLog { display: inline-flex; }
     }
-    /* Let the desk scroll a shared heading and its choices together.
+    /* Give grouped choices and opponent receipts room above the dock.
        A :has() on the table here invalidates unrelated board cards
        whenever a tally or log entry changes, even outside this layout. */
-    &:not(.replay) > .desk:has(.commands .abilityOffer[data-shared], .upfrontEffects) {
+    &:not(.replay) > .desk:has(.commands .abilityOffer[data-shared], .upfrontEffects, .opponentPlay) {
       --decision-limit: calc(var(--mat-height) * .62);
       .task { max-height: none; padding: 6px 8px; }
     }

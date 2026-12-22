@@ -161,7 +161,9 @@ The review opens during installation, after choosing a host and before paying. M
 
 ### Help at the table
 
-**Field guide → Tips** lists every gameplay tip. Search for a topic such as *overinstall*, or follow the link in a tip to read that topic first. Each pop-up says **Optional shortcut** and explains the usual controls alongside the shortcut. It highlights the relevant part of the table and blocks input until dismissed. Choose **Got it**, press Escape or tap outside to dismiss it without playing a card. Several different tips can appear in the same match, one at a time. Each appears once per player. Using a shortcut yourself skips its tip. Lessons, including free play with coaching off, leave that history untouched. Signed-in players share it across devices. Guests keep it in this browser and carry it into a new account.
+**Field guide → Tips** lists every gameplay tip. Search for a topic such as *overinstall*, or follow the link in a tip to read that topic first. Shortcut tips say **Optional shortcut** and explain the usual controls alongside the shortcut. Each highlights the relevant part of the table and blocks input until dismissed. Choose **Got it**, press Escape or tap outside to dismiss it without playing a card. The [opponent moves tip](#opponent-moves) lets you choose the pace directly.
+
+Several different tips can appear in the same match, one at a time. Each appears once per player. Using a shortcut yourself skips its tip. Lessons, including free play with coaching off, leave that history untouched. Signed-in players share it across devices. Guests keep it in this browser and carry it into a new account.
 
 The install tip highlights **ⓘ** on an eligible program in the picker or a visible pair of programs you can drag to replace. For the one-install shortcut, hover, focus or hold the memory meter to read its tooltip. The other tips wait for your turn and use what you did at this table.
 
@@ -438,9 +440,13 @@ Cards overlap more as your hand fills. A faded edge and an arrow mean there are 
 
 ## Opponent moves
 
-New lessons start in **Step by step**. After a visible opponent play, the board waits so you can read what happened and inspect any public card in the receipt. Select **Next move** when you're ready. When you have a choice to make, the game shows it right away. Next move never spends your clicks or passes your priority.
+In **Step by step**, the board waits after a visible opponent play so you can read what happened and inspect any public card in the receipt. Select **Next move** when you’re ready. When you have a choice to make, the game shows it right away. Next move never spends your clicks or passes your priority.
 
-Choose **Auto** beside Next move to let your opponent keep playing. The extra controls disappear. Skirmish starts in Auto. In either mode, open **Match → Opponent moves** (**Menu** on a small screen) to change the pace. Your browser remembers your choice for future lessons and Skirmishes separately. Each open game keeps its own pace and resumes where you left it. **Animation speed** still sets the pace of automatic moves.
+Choose **Auto** beside Next move to let your opponent keep playing. The extra controls disappear. Open **Match → Opponent moves** (**Menu** on a small screen) to change the pace. **Animation speed** still sets the pace of automatic moves.
+
+New lessons start in Step by step unless you’ve chosen Auto for lessons in this browser.
+
+Campaign, Heist, Skirmish and puzzles default to Auto. Unless you’ve already chosen a pace outside lessons, a tip in a live game offers **Keep Auto** or **Step by step** once. Your choice applies to new games in all four modes. Signed-in players share that choice across devices. Guests keep it in this browser. Each open game keeps its own pace and resumes where you left it.
 
 ## Smart timing
 

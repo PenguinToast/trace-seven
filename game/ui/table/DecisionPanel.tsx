@@ -107,6 +107,7 @@ function actionShortcut(a: Action): Shortcut | undefined {
 }
 
 type Props = {
+  pendingHand?: boolean
   keyboard: TableShortcuts
   match: TableProps
   changes: Feedback
@@ -115,14 +116,14 @@ type Props = {
 
 // Menus, tip claims and full log requests have separate lifetimes from
 // the current decision. Pass only the state the desk actually displays.
-function useDeskProps({ match, controls, changes, keyboard }: Props) {
+function useDeskProps({ match, controls, changes, keyboard, pendingHand }: Props) {
   const { snap, chapter, waiting, review, puzzle, editor, opponentOnline, viewingControls } = match
   const { board, decision, lesson, options, covered, busy, onMove, back } = controls
   const { picks, showPicks } = controls.picker
   const { latest, liveStep, incoming } = changes
   const { retry } = useTableEvents({ retry: () => match.retry?.() })
   return {
-    keyboard,
+    keyboard, pendingHand,
     match: useShallowStable({ snap, chapter, waiting, review, puzzle, editor, opponentOnline, viewingControls,
       retry: match.retry && retry, command: !!match.command, navigation: !!match.navigation, warning: match.navigation?.warning }),
     controls: useShallowStable({ board, decision, lesson, options, covered, busy, onMove, back, picks, showPicks,
@@ -138,7 +139,7 @@ export function DecisionPanel(props: Props) {
 
 const Desk = memo(DecisionDesk)
 
-function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof useDeskProps>) {
+function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: ReturnType<typeof useDeskProps>) {
   const language = useLanguage()
   const { t, title, locale, text, translate } = language
   const faceArt = useFaceArt()
@@ -331,7 +332,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const only = chosen && commandsShown.length === 1 ? commandsShown[0] : undefined
   const repeatable = only?.kind === 'ability' && only.card === chosen?.uid && canBuffer(v, only) ? only : undefined
   const acceptingRepeat = repeatable && controls.board.repeatOffer === repeatable
-  const commandsDisabled = (!acceptingRepeat && disabled) || visibleLimit(selecting, 'selection')
+  const commandsDisabled = pendingRequest(pendingHand) || (!acceptingRepeat && disabled) || visibleLimit(selecting, 'selection')
   const separate = !!commandsDisabled
   const inline = advance ? commandsShown.filter(a => a !== advance) : commandsShown
   const rows = chosen && !separate ? cardRows(inline, unavailable) : effectSlots(effects, inline)

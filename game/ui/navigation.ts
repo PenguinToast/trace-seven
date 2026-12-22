@@ -13,7 +13,7 @@ import type { AdminRequest } from '../admin.ts'
 import type { AdminTable } from './routeUrl.ts'
 import { readRoute, routeUrl, spectatorRoute, type Route, type ReturnContext, type ArchivePosition, type ReplayStart } from './routeUrl.ts'
 import { AccountStorage, tab } from './storage.ts'
-import { defaultOpponentSteps } from './opponentPace.ts'
+import { defaultOpponentSteps } from './pacePreference.ts'
 export type { ArchivePosition } from './routeUrl.ts'
 
 export { matchTitle } from '../matchSearch.ts'
@@ -31,7 +31,7 @@ export const destinations = {
 } as const
 type Popup = 'learn' | 'help' | 'tips' | 'settings' | 'report'
 type Solo =
-  | { puzzle: string }
+  | { puzzle: string; puzzleKey?: string; restartPuzzle?: string }
   | { heist: { edition: typeof heistEdition; contact?: Heist['lender']; lender?: Heist['lender']; collection?: Collection; runner: Heist['runner']; sideboard?: string[]; signature: string; security: Security; gear?: string[]; job: Prep; attempt: number } |
       { previous: string; job?: Prep; reward?: string; focus?: string; lead?: string; gear?: string[]; sideboard?: string[] } }
   | { deck: Deck; enemy: Deck | string; side: Side; level: number }
@@ -72,7 +72,7 @@ export function seatAppearance({ cardBack, cardAnimations, printings }: SeatAppe
   return { cardBack, cardAnimations, printings }
 }
 
-export function useNavigation(conn: Connection, profile: SeatAppearance) {
+export function useNavigation(conn: Connection, profile: SeatAppearance & Pick<PlayerProfile, 'soloSteps'>) {
   const player = useContext(AccountStorage)
   const [route, setRoute] = useState(browserRoute)
   const current = useRef(route)
@@ -288,21 +288,21 @@ export function useNavigation(conn: Connection, profile: SeatAppearance) {
       starting.current = false
     }
   }
-  function solo(setup: Solo, fromBriefing = false) {
-    const mode = 'lesson' in setup ? 'lessons' : 'enemy' in setup ? 'skirmish' : undefined
-    const opponentSteps = mode && defaultOpponentSteps(player, mode)
-    return deal(() => rpc<string>('solo', { ...setup, ...seatAppearance(profile), opponentSteps }), fromBriefing)
+  function soloPreferences(b: Pick<Brief, 'room' | 'runId'>) {
+    const mode = opponentPaceMode(b)
+    return { ...seatAppearance(profile), opponentSteps: mode && defaultOpponentSteps(player, mode, profile.soloSteps) }
+  }
+  function solo(setup: Solo, fromBriefing = false, visit?: PuzzleVisit) {
+    const preferences = soloPreferences('runId' in setup ? setup : {})
+    return deal(() => rpc<string>('solo', { ...setup, ...preferences }), fromBriefing, visit)
   }
   function playPuzzle(puzzle: string, visit?: PuzzleVisit, puzzleKey?: string, restartPuzzle?: string) {
     if (puzzleKey) invitation.current = { puzzle, key: puzzleKey }
     else if (puzzle === invitation.current?.puzzle) puzzleKey = invitation.current.key
-    return deal(() => rpc<string>('solo', { puzzle, puzzleKey, restartPuzzle, ...seatAppearance(profile) }), false, visit)
+    return solo({ puzzle, puzzleKey, restartPuzzle }, false, visit)
   }
   function soloRematch(b: Brief) {
-    const mode = opponentPaceMode(b)
-    return deal(() => boardCommand<string>(b, 'rematch', {
-      ...seatAppearance(profile), opponentSteps: mode && defaultOpponentSteps(player, mode),
-    }))
+    return deal(() => boardCommand<string>(b, 'rematch', soloPreferences(b)))
   }
   function startLesson({ key, side }: Exercise) {
     const active = pendingLesson(games, key)

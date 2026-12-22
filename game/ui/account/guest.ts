@@ -3,22 +3,25 @@ import { accountStorageKey, guestToken, local, sameJson, stored, tab, uid } from
 import type { Save } from '../campaign/save.ts'
 import type { Library } from '../deckPicker.tsx'
 import { guestChoices } from '../useRuleChoices.ts'
+import { opponentPaceKey, savedOpponentSteps } from '../pacePreference.ts'
 
 export function guestSignup(save?: Save) {
   const heist = guestHeist(), cardStyles = guestCardStyles(), seenTips = guestTips()
   const playmat = guestPlaymat(), cardAnimations = guestCardAnimations(), printings = guestPrintings()
   const { deckChoice, skirmishChoice } = guestChoices()
+  const soloSteps = savedOpponentSteps(null, 'solo')
   const deckSnapshot = local.get('deckPrefs')
   const custom = stored<Library>('custom', {})
   const deckPrefs = guestDeckPreferences(custom)
   return {
     token: guestToken(),
     data: { ...(deckChoice && { deckChoice }), ...(skirmishChoice !== undefined && { skirmishChoice }),
+      ...(soloSteps !== undefined && { soloSteps }),
       ...(heist && { heist }), custom, campaign: stored(campaignKey, save),
       ...(deckPrefs && { deckPrefs }),
       ...(printings && { printings }),
       ...(cardAnimations && { cardAnimations }), cardBack: guestCardBack(), ...(playmat && { playmat }), ...(cardStyles && { cardStyles }), ...(seenTips.length && { seenTips }) },
-    deckSnapshot, draft: local.get('draft'),
+    deckSnapshot, draft: local.get('draft'), legacyPace: local.get(opponentPaceKey(null, 'skirmish')),
     'chapter-loadout': local.get('chapter-loadout'),
     nickname: local.get('nickname'),
   }
@@ -53,6 +56,13 @@ export function moveGuestSaves(account: Session, submitted?: ReturnType<typeof g
     if (data[key] === undefined || !sameJson(preferences[key], data[key])) continue
     if (sameJson(account.data[key], data[key])) clear(key)
     else retainedGuestData = true
+  }
+  if (data.soloSteps !== undefined && savedOpponentSteps(null, 'solo') === data.soloSteps) {
+    if (account.data.soloSteps === data.soloSteps) {
+      const legacy = opponentPaceKey(null, 'skirmish')
+      if (local.get(legacy) === submitted.legacyPace) clear(legacy)
+      clear(opponentPaceKey(null, 'solo'))
+    } else retainedGuestData = true
   }
   if (data.heist && sameJson(guestHeist(), data.heist)) clear('heist')
   if (data.cardBack && guestCardBack() === data.cardBack) clear('cardBack')

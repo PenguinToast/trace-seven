@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { decks } from '../../catalog.ts'
+import { heistEdition } from '../../heist/model.ts'
 import type { Snapshot } from '../../protocol.ts'
+import { claimProfileTip, serializeProfile } from '../../server/accounts/profile.ts'
 import { planOpponentStep, playBotTurn, stepBotTurn } from '../../server/botTurn.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { snapshot } from '../../server/model.ts'
@@ -9,6 +11,15 @@ import { opponentSteps, recordOpponentMove } from '../../server/opponentSteps.ts
 import type { BoardEvent, Side } from '../../types.ts'
 import { gameSchema } from '../../server/schema.ts'
 import { localServer, session, testDB } from './testServer.ts'
+
+test('An older tab cannot erase an explicit solo pace or claim its hint', () => {
+  for (const enabled of [false, true]) {
+    const saved = serializeProfile({ soloSteps: enabled })
+    for (const soloSteps of [undefined, null, 'true'])
+      assert.equal(JSON.parse(serializeProfile({ soloSteps }, saved)).soloSteps, enabled)
+    assert.equal(claimProfileTip('opponent-moves', saved), saved)
+  }
+})
 
 // Wait for either a public opponent checkpoint or the learner's own decision.
 async function settled(watch: () => Promise<Snapshot>) {
@@ -31,6 +42,7 @@ test('A lesson pauses after each visible play; a stale or duplicate Next cannot 
   const current = () => settled(() => watch(player))
   const opening = await current()
   assert.equal(opening.opponentSteps, 'step')
+  assert.equal(opening.opponentPaceOpening, undefined)
   assert.equal(opening.instruction?.number, 1)
   await move(player, 'keep')
   const install = await current()
@@ -74,7 +86,7 @@ test('A lesson pauses after each visible play; a stale or duplicate Next cannot 
   assert.equal((await current()).opponentSteps, 'auto')
 })
 
-test('Stepping is optional for Skirmish and its rematch, unavailable for campaign games', async t => {
+test('Skirmish, campaign, rematches and heists take the requested pace without changing the deal', async t => {
   const { peer } = await localServer(t)
   const player = await peer('player')
   const setup = { side: 'corp', level: 1, deck: decks['starter-corp'], enemy: decks['starter-runner'] }
@@ -87,8 +99,57 @@ test('Stepping is optional for Skirmish and its rematch, unavailable for campaig
   const replay = await player.send('rematch', { match, opponentSteps: true })
   assert.equal((await session(replay).watch(player)).opponentSteps, 'step')
   const story = await player.send('solo', { chapter: 4, side: 'corp', level: 0, opponentSteps: true })
-  assert.equal((await session(story).watch(player)).opponentSteps, undefined)
-  await assert.rejects(player.send('opponentSteps', { match: story, enabled: true }))
+  const campaign = session(story)
+  const first = await settled(() => campaign.watch(player))
+  assert.equal(first.opponentSteps, 'step')
+  assert.equal(first.opponentPaceOpening, true)
+  assert.equal(first.brief.chapter, 4)
+  assert.equal(first.opponentDecklist, undefined)
+  await player.send('opponentSteps', { match: story, enabled: false })
+  assert.equal((await campaign.watch(player)).opponentSteps, 'auto')
+  await campaign.move(player, 'concede')
+  const retry = await player.send('rematch', { match: story, opponentSteps: true })
+  assert.equal((await session(retry).watch(player)).opponentSteps, 'step')
+
+  const heist = { edition: heistEdition, signature: 'docklands_pass', security: 1, job: 'warehouse', attempt: 1 }
+  const raid = session(await player.send('solo', { heist, opponentSteps: true }))
+  const start = await raid.watch(player)
+  assert.equal(start.opponentSteps, 'step')
+  assert.equal(start.opponentPaceOpening, true)
+  assert.equal(start.view.runner.hand[0].id, heist.signature)
+  assert.equal(start.view.phase, 'mulligan')
+  assert.equal(start.opponentDecklist, undefined)
+})
+
+test('Stepped puzzle replies retain the authored line when a solver reopens the puzzle', async t => {
+  const { peer } = await localServer(t)
+  const player = await peer('solver')
+  const puzzle = 'branch-office'
+  const match = await player.send('solo', { puzzle, opponentSteps: true })
+  const s = session(match)
+  assert.equal((await s.watch(player)).opponentPaceOpening, true)
+  await s.move(player, 'credit')
+  assert.equal((await s.watch(player)).opponentPaceOpening, undefined)
+  await s.move(player, 'end-turn')
+  const current = () => settled(() => s.watch(player))
+  const first = await current()
+  assert.equal(first.opponentSteps, 'paused')
+  assert.equal(first.opponentPaceOpening, undefined)
+  assert.equal(first.view.corp.other[0]?.id, 'napd_cordon')
+  assert.equal(first.view.corp.clicks, 2)
+  assert(first.view.corp.hand.every(c => !c.id))
+  assert.equal(await player.send('solo', { puzzle, opponentSteps: false }), match)
+  assert.equal((await current()).opponentSteps, 'paused')
+  await player.send('opponentNext', s.stamp(first))
+  const second = await current()
+  assert.equal(second.opponentSteps, 'paused')
+  assert.equal(second.view.corp.clicks, 1)
+  assert.equal(second.view.corp.credits, first.view.corp.credits - 1)
+  await player.send('opponentSteps', { match, enabled: false })
+  const turn = await current()
+  assert.equal(turn.view.decision, 'runner')
+  assert.equal(turn.view.corp.credits, first.view.corp.credits - 2)
+  assert.equal(turn.view.corp.other[0].id, first.view.corp.other[0].id)
 })
 
 async function practice(t: TestContext) {

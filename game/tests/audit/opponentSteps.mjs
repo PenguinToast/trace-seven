@@ -1,10 +1,11 @@
 // Exercise the player's inputs against real seat-specific snapshots. A
 // request to see another opponent move must never submit a game action.
 import assert from 'node:assert/strict'
+import { findPuzzle } from '../../puzzles/index.ts'
+import { puzzleListing } from '../../puzzles/listing.ts'
 import { privateBoard } from '../../server/model.ts'
 import { deal, ready, run, until } from '../matches/resourceBoard.ts'
-import { locales, setLocale, tablePage, walkTableGroups } from './browserTable.mjs'
-import { checkLayout } from './responsive.mjs'
+import { walkTableSeats } from './browserTable.mjs'
 
 const game = deal(['cleaver'], ['sure_gamble', 'cache'], {
   servers: [{ id: 'rd', ice: ['palisade'] }],
@@ -28,7 +29,8 @@ for (const side of ['runner', 'corp']) {
   move('play', card)
   const play = project(side)
   move('credit')
-  seats[side] = { before, card, play, credit: project(side) }
+  const position = puzzleListing(findPuzzle(side === 'corp' ? 'pocket-change' : 'seed-money'))
+  seats[side] = { before, card, play, credit: project(side), position }
 }
 move('play', 'cache')
 run(game, 'rd')
@@ -54,16 +56,16 @@ async function walk({ touch, side, hand }) {
   const requests = []
   let stage, time = performance.now()
   const check = (ok, why) => { if (!ok) throw Error(side + ' ' + stage + ': ' + why) }
-  function show(frame, step, opponentSteps, busy = false) {
+  function show(frame, step, opponentSteps, busy = false, puzzle) {
     stage = frame
     const view = views[frame]
     const id = side + (view.run ? 'run' : 'turn')
-    const brief = { id, side, revision: step, level: 0 }
+    const brief = { id, side, revision: step, level: 0, puzzle: puzzle?.position.id }
     window.show(view, id, step, {
       view, brief, step, recordedAt: Date.now(), chat: [], opponentSteps,
       opponentMoveFrom: opponentSteps === 'paused' ? step - 1 : undefined,
       lastDecisionBy: side === 'runner' ? 'corp' : 'runner',
-    }, { busy, next: () => requests.push('next'), set: enabled => requests.push(enabled) })
+    }, { busy, next: () => requests.push('next'), set: async enabled => { requests.push(enabled) } }, puzzle && { puzzle })
   }
   function point(button, x = .5, y = .5) {
     const r = button.getBoundingClientRect()
@@ -71,16 +73,7 @@ async function walk({ touch, side, hand }) {
     check(button.contains(document.elementFromPoint(...at)), 'obscured ' + button.textContent)
     return at
   }
-  // A native double-tap can be redirected to the replacement control.
-  // Keep its timing deterministic even while new fonts or images load.
-  function tap([clientX, clientY], target = document.elementFromPoint(clientX, clientY)) {
-    const init = { clientX, clientY, bubbles: true, cancelable: true, pointerType: touch ? 'touch' : 'mouse' }
-    for (const event of [new PointerEvent('pointerdown', init), new PointerEvent('pointerup', init),
-      new MouseEvent('click', { ...init, detail: 1 })]) {
-      Object.defineProperty(event, 'timeStamp', { value: time += 25 })
-      window.flush(() => target.dispatchEvent(event))
-    }
-  }
+  const tap = (at, target) => { time = window.tapAt(touch, time, at, target) }
   function stable(element, old) {
     const r = element.getBoundingClientRect()
     if (old) for (const k of ['x', 'y', 'width', 'height'])
@@ -182,35 +175,16 @@ async function walk({ touch, side, hand }) {
   time += 500
   tap(at)
   check(window.moved.length === 1 && window.moved[0].key === key, 'deliberate pass failed')
+
+  // The puzzle goal shares the same space as a move receipt. Replay the
+  // paid move inside that frame, particularly on short landscape screens.
+  const puzzle = { position: views.position, revealed: 0, demonstrate() {} }
+  show('before', 0, 'step', false, puzzle)
+  show('play', 1, 'paused', false, puzzle)
+  check(find('.puzzleDesk'), 'missing puzzle controls')
+  controls()
+  amount('−5')
+  amount('+9')
 }
 
-let count = 0
-await walkTableGroups('Opponent steps', async profiles => {
-  const first = profiles[0]
-  const { p, touch, errors } = await tablePage(...first.layout.slice(0, 2), false, first)
-  try {
-    await p.evaluate(data => { window.seats = data }, seats)
-    for (const [i, locale] of locales.entries()) {
-      await setLocale(p, locale)
-      for (const { layout, index, label, mixedPrimary } of profiles) {
-        try {
-          if (profiles.length > 1) {
-            const [width, height] = layout
-            await p.setViewportSize({ width, height })
-            await checkLayout(p, layout)
-          }
-          for (const side of Object.keys(seats))
-            await p.evaluate(walk, { side, touch: touch || mixedPrimary === 'touch', hand: (index + i) % 2 ? 'left' : 'right' })
-          assert.deepEqual(errors, [])
-          count++
-        } catch (error) {
-          console.error(label, locale)
-          throw error
-        }
-      }
-    }
-  } finally {
-    await p.close()
-  }
-})
-console.log(count, 'layout and language pairs passed for opponent steps in both seats')
+await walkTableSeats('Opponent steps', seats, walk)

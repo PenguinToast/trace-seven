@@ -48,6 +48,24 @@ test('Guest per-deck rules persist through signup without capturing later deck p
   assert.deepEqual(guestSignup().data.deckChoice, { current: 'startup' })
 })
 
+test('Signup transfers an explicit solo pace, including an older Skirmish choice, independently of lessons', t => {
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { localStorage: browserStorage() } })
+  t.after(() => Reflect.deleteProperty(globalThis, 'window'))
+  local.set('guest.opponentSteps.lessons', 'true')
+  assert.equal(guestSignup().data.soloSteps, undefined)
+  local.set('guest.opponentSteps.skirmish', 'true')
+  const older = guestSignup()
+  assert.equal(older.data.soloSteps, true)
+  local.set('guest.opponentSteps.solo', 'false')
+  const account = { user: 'Player', accountId: 'new', version: 1, data: older.data }
+  moveGuestSaves(account, older)
+  const newer = guestSignup()
+  assert.equal(newer.data.soloSteps, false)
+  moveGuestSaves({ ...account, data: newer.data }, newer)
+  assert.equal(guestSignup().data.soloSteps, undefined)
+  assert.equal(local.get('guest.opponentSteps.lessons'), 'true')
+})
+
 test('A failed guest save keeps the previous preferences on disk and the label deletion in memory for retry', t => {
   const disk = browserStorage()
   Object.defineProperty(globalThis, 'window', { configurable: true, value: { localStorage: disk } })

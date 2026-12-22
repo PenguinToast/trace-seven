@@ -316,11 +316,17 @@
   .task .inlineIce { min-width: 0; }
   .table .task:has(.breakPicker) .commands [data-kind=continue] { min-height: 38px; }
   .table .breakConfirm { min-height: 40px; }
-  .desk[data-break-picker] .puzzleDesk > strong,
-  .desk[data-break-picker] .puzzleDesk .compactIntel { display: none; }
-  .desk[data-break-picker] .puzzleDesk > .puzzleActions button[aria-haspopup=dialog]:not([data-goal-only])::before { content: var(--goal-prefix); }
   .table .task:has(.clickCount) .commands { margin-top: 4px; }
   .players:not([data-expanded]) .objectiveTrack:not([data-show-progress]) .checks { display: none; }
+}
+/* On book folds the seats share a display with the desk. Keep the
+   puzzle goal one tap away when break choices or move receipts need
+   the space, just as on a short phone. */
+@media (max-height: 650px), (horizontal-viewport-segments: 2) and (max-height: 939px) {
+  .desk:is([data-break-picker], :has(> .progressDock > [data-opponent-pace])) .puzzleDesk {
+    > strong, .puzzleScope, .puzzleIntel, .compactIntel { display: none; }
+    > .puzzleActions button[aria-haspopup=dialog]:not([data-goal-only])::before { content: var(--goal-prefix); }
+  }
 }
 @media (max-height: 650px) and (min-width: 500px) and (orientation: landscape),
        (vertical-viewport-segments: 2) and (min-width: 500px) {

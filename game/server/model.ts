@@ -1,4 +1,4 @@
-import { opponentSteps } from './opponentSteps.ts'
+import { opponentPaceOpening, opponentSteps } from './opponentSteps.ts'
 import { english, joinMessages, msg, recordedMessage, serverName, type Message } from '../engine/messages.ts'
 import type { MatchTotals } from '../engine/matchStats.ts'
 import { compactAction, restoreAction } from '../engine/recordedMessages.ts'
@@ -677,6 +677,7 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
     view,
     instruction: lessonStep(m, view),
     opponentSteps: pace,
+    opponentPaceOpening: opponentPaceOpening(m, view),
     opponentMoveFrom: pace === 'paused' ? m.opponentMove?.from : undefined,
     independent: m.lesson && !lesson,
     openHands,

@@ -39,12 +39,16 @@ export function spillsIntoAction(previous: Tap | undefined, next: Tap) {
   return !(next.repeat && previous.repeat && sameOffer(previous.repeat, next.repeat))
 }
 
-export type PressTarget = { decision: string; key?: string; sub?: string; action?: Action; progress?: Progress }
+export type PressTarget = {
+  decision: string; key?: string; sub?: string; action?: Action; progress?: Progress
+  // A modal and its local buttons have no move keys.
+  control?: HTMLElement
+}
 
 // A button kept mounted for layout or focus can receive pointerdown
 // before a receipt and click afterwards. The DOM node is not a command.
 export function retargeted(down: PressTarget, click: PressTarget, repeat?: Action) {
-  if (down.sub !== click.sub) return true
+  if (down.sub !== click.sub || down.control !== click.control) return true
   if (down.progress || click.progress)
     return down.decision !== click.decision || down.key !== click.key || !sameJSON(down.progress, click.progress)
   if (down.decision === click.decision && down.key === click.key) return false

@@ -12,11 +12,19 @@ export function opponentSteps(m: Match, human: Side): Snapshot['opponentSteps'] 
   return !m.winner && m.opponentMove?.at === m.revision && !m.opponentMove.pending ? 'paused' : 'step'
 }
 
+// Scripted opponent puzzle openings can span several recorded decisions.
+// Keep the invitation with the solver's first choice, never the bot's turn.
+export function opponentPaceOpening(m: Match, v: View): true | undefined {
+  if (m.winner || v.decision !== v.side || opponentPaceMode(m) !== 'solo' || !canStepOpponent(m, v.side)) return
+  if (m.puzzle ? m.head === (m.puzzleOpeningThrough ?? 0) : v.phase === 'mulligan' || m.head === 0) return true
+}
+
 // Only the player's own event stream can tell them the opponent did
 // something. A private look, priority pass or bookkeeping entry cannot.
 function visiblePlay(event: BoardEvent) {
   switch (event.kind) {
     case 'order': case 'look': case 'mulligan': case 'turn': case 'resolve': return false
+    case 'draw': return event.cause?.kind !== 'rule' || event.cause.rule !== 'turn'
     case 'effect': return !['system', 'audit', 'handLimit', 'funding'].includes(event.type)
     default: return true
   }

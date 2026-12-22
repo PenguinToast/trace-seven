@@ -100,6 +100,11 @@ test('distinct tips in one match stay learned across devices and older profile s
   const next = await player.send('solo', { puzzle: 'low-tide' })
   for (const id of saved.data.seenTips) assert.equal((await claim(id, next)).value.claimed, false)
   assert.equal((await claim('run-drag', match, false, device)).value.claimed, true)
+  // Lessons have their own pace. Two devices in different AI games
+  // still get just one chance to introduce the shared setting.
+  assert.equal((await claim('opponent-moves', lesson)).value.claimed, false)
+  const pace = await Promise.all([claim('opponent-moves', match), claim('opponent-moves', next, false, device)])
+  assert.deepEqual(pace.map(r => r.value.claimed).sort(), [false, true])
   // The Multiplayer spotlight can appear before a player has taken a seat.
   assert.equal((await claim('keyboard-hints')).value.claimed, false)
   assert.equal((await claim('discord', lesson)).value.claimed, false)

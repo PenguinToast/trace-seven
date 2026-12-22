@@ -7,6 +7,13 @@ const jumpInstruction = 'You can still scroll. Neither spends a click.'
 
 // IDs live on player profiles. Keep them stable when revising the copy.
 export const gameTips = {
+  'opponent-moves': {
+    title: 'Pause after each opponent play?',
+    message: 'You can inspect cards, then choose Next move when you’re ready.',
+    instruction: '',
+    guide: ['In games against the AI, choose Match (Menu on mobile) → Opponent moves → Step by step to pause and read each play. Next move advances only your opponent’s play. Auto turns off these pauses.'],
+    keywords: 'pace auto bot step skirmish pause opponent',
+  },
   'program-install': {
     title: 'Trashing programs during installation',
     message: 'When installing a program, you can trash any number of installed programs, even with memory to spare.',

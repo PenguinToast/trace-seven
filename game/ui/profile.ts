@@ -1,6 +1,7 @@
 import { formatLabel } from './formatLabel.ts'
 import { defaultChoice, type RuleChoice } from '../ruleChoice.ts'
 import { guestChoices, setupPreferences, type SetupPreferences } from './useRuleChoices.ts'
+import { opponentPaceKey, savedOpponentSteps } from './pacePreference.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { accountStorageKey, tab, local, sameJson as same, stored } from './storage.ts'
 import { catalogKey, type Translate } from './i18n/messages.ts'
@@ -26,6 +27,7 @@ import type { Library } from './deckPicker.tsx'
 export const campaignKey = 'campaign.' + campaignId
 type Data = Partial<Appearance> & SetupPreferences & {
   seenTips?: GameTipId[]; heist?: Collection; custom?: Library; campaign?: Save
+  soloSteps?: boolean
   deckPrefs?: DeckPrefs
   cardStyles?: CardStyles; printings?: Printings; autoShareReplay?: boolean
 }
@@ -102,6 +104,7 @@ async function claimTip(session: Session, id: GameTipId, match?: string) {
     return result.claimed
   }
   const claim = () => {
+    if (id === 'opponent-moves' && savedOpponentSteps(null, 'solo') !== undefined) return false
     const tips = guestTips()
     if (tips.includes(id)) return false
     local.set('tipHistory', JSON.stringify({ seenTips: [...tips, id].sort() }))
@@ -114,6 +117,7 @@ async function claimTip(session: Session, id: GameTipId, match?: string) {
 // Keep the rest of its pending changes available for reconciliation.
 function pendingData(data: Data) {
   data = { ...data, ...setupPreferences(data) }
+  if (typeof data.soloSteps !== 'boolean') delete data.soloSteps
   if (data.cardAnimations) data = { ...data, cardAnimations: sanitizeCardAnimations(data.cardAnimations) }
   if (!validPrintings(data.printings)) delete data.printings
   if (!validDeckPrefs(data.deckPrefs)) delete data.deckPrefs
@@ -238,13 +242,15 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
   const tips = seenTips(base.data.seenTips, data.seenTips, remote.data.seenTips)
   // Last-used setup defaults should never interrupt deck or campaign sync.
   // Commit a local change in its own mode; otherwise follow the server.
-  const savedChoice = <K extends keyof SetupPreferences>(k: K) =>
+  const savedChoice = <K extends keyof SetupPreferences | 'soloSteps'>(k: K) =>
     data[k] !== undefined && !same(data[k], base.data[k]) ? data[k] : remote.data[k]
   const deckChoice = savedChoice('deckChoice'), skirmishChoice = savedChoice('skirmishChoice')
+  const soloSteps = savedChoice('soloSteps')
   const deckPrefs = mergeDeckPrefs(custom, base.data, data, remote.data)
   return { conflicts, data: { custom, campaign, ...(heist && { heist }), ...(cardBack && { cardBack }),
     ...(deckPrefs && { deckPrefs }),
     ...(deckChoice && { deckChoice }), ...(skirmishChoice !== undefined && { skirmishChoice }),
+    ...(soloSteps !== undefined && { soloSteps }),
     ...(cardAnimations && { cardAnimations }),
     ...(printings && { printings }),
     ...(portrait && { portrait }), ...(banner && { banner }), ...(playmat && { playmat }),
@@ -260,15 +266,23 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
   const [dataState, set] = useState<{ data: Data; base?: Profile; remote?: Profile }>(() => {
     if (!session.user)
       return { data: { heist: guestHeist(), custom: stored('custom', {}), campaign: stored(campaignKey, initial),
-        deckPrefs: guestDeckPreferences(),
+        deckPrefs: guestDeckPreferences(), soloSteps: savedOpponentSteps(null, 'solo'),
         cardStyles: guestCardStyles(), printings: guestPrintings(), seenTips: guestTips(), ...guestChoices() } }
+    // Import an explicit browser choice only until a synced preference exists.
+    const saved = session.data.soloSteps ?? savedOpponentSteps(accountStorageKey(session), 'solo')
+    const withPace = (data: Data) => data.soloSteps === undefined && saved !== undefined
+      ? { ...data, soloSteps: saved } : data
     const local = stored<Changes | null>(key, null, tab)
     if (local && (session.accountId || local.base.user === session.user))
-      return { data: pendingData(local.data), remote: session,
+      return { data: withPace(pendingData(local.data)), remote: session,
         base: { ...local.base, user: session.user, data: pendingData(local.base.data) } }
-    return { base: session, data: session.data }
+    return { base: session, data: withPace(session.data) }
   })
   const { data, base, remote } = dataState
+  const setSoloSteps = useCallback((soloSteps: boolean) => {
+    if (!user) local.set(opponentPaceKey(null, 'solo'), String(soloSteps))
+    set(s => s.data.soloSteps === soloSteps ? s : { ...s, data: { ...s.data, soloSteps } })
+  }, [user])
   const ruleChoices = useMemo(() => {
     const { deckChoice, skirmishChoice } = setupPreferences(data)
     function remember(key: keyof SetupPreferences, choice: RuleChoice | null) {
@@ -406,6 +420,8 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     if (user) return
     function refresh(e: StorageEvent) {
       if (e.key === 'deckChoice' || e.key === 'skirmishChoice' || e.key === null) change(guestChoices())
+      if (e.key === opponentPaceKey(null, 'solo') || e.key === opponentPaceKey(null, 'skirmish') || e.key === null)
+        change({ soloSteps: savedOpponentSteps(null, 'solo') })
       if (e.key === 'heist' || e.key === null) change({ heist: guestHeist() })
       if (e.key === 'custom' || e.key === null) change({ custom: stored('custom', {}) })
       if (e.key === 'custom' || e.key === 'deckPrefs' || e.key === null)
@@ -507,6 +523,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     custom: data.custom ?? emptyLibrary,
     deckOrganization,
     ruleChoices,
+    soloSteps: data.soloSteps, setSoloSteps,
     save: data.campaign || initial,
     cardBack: isCardBack(data.cardBack) ? data.cardBack : defaultCardBack,
     canPersonalize: !!user, cardAnimations, rewards,

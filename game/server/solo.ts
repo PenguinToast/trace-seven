@@ -1,4 +1,3 @@
-import { canStepOpponent } from './opponentSteps.ts'
 import { randomInt } from 'node:crypto'
 import { puzzlePlan } from '../puzzles/moves.ts'
 import { availableRunners, signaturesFor } from '../heist/roster.ts'
@@ -10,7 +9,7 @@ import { drawOpponent } from '../heist/corp.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
 import { skirmishTitle } from '../matchSearch.ts'
-import { legacyAdaptiveLevel, campaignId, difficulty, isSkirmish, levels, opponentPaceMode, rival, sides } from '../protocol.ts'
+import { legacyAdaptiveLevel, campaignId, difficulty, isSkirmish, levels, rival, sides } from '../protocol.ts'
 import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { chapterCount, getChapter } from '../story/index.ts'
@@ -37,7 +36,7 @@ function seatsFor(side: Side, player: Seat, bot: Seat) {
 // Puzzle decks describe a position and need not be legal constructed lists.
 // Only checked publications may enter this branch. Existing seats retain
 // their snapshot even after the author revokes the grant for new attempts.
-async function startPuzzle(store: MatchStore, quota: Limits, player: Seat, { puzzle: id, puzzleKey, restartPuzzle }: Fields) {
+async function startPuzzle(store: MatchStore, quota: Limits, player: Seat, { puzzle: id, puzzleKey, restartPuzzle }: Fields, pace: Pick<MatchOptions, 'opponentSteps'>) {
   check(identifier(id), 'Unknown puzzle')
   const existing = await store.puzzleAttempt(player.owner, id)
   // Keep the result available for review until the solver asks to restart
@@ -57,7 +56,7 @@ async function startPuzzle(store: MatchStore, quota: Limits, player: Seat, { puz
   const bot = { owner: 'AI', ready: true, name: difficulty[2], deck: decks[rival(puzzle.side)] }
   const tieBreak = puzzle.alternatives?.length ? randomInt(1 + puzzle.alternatives.length) : 0
   const match = await store.create(seatsFor(puzzle.side, player, bot), puzzle.title, {
-    puzzle: id, seed: puzzleSeed(puzzle), level: 2,
+    puzzle: id, seed: puzzleSeed(puzzle), level: 2, ...pace,
     puzzlePlan: puzzlePlan(puzzle, tieBreak),
   }, { ...puzzle, id })
   if (edition) await store.recordEdition(match.id, edition)
@@ -66,7 +65,7 @@ async function startPuzzle(store: MatchStore, quota: Limits, player: Seat, { puz
 
 // Permanent unlocks live with the player's solo profile. Only the server
 // chooses the package and carries earned loot from one board to the next.
-async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unknown) {
+async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unknown, pace: Pick<MatchOptions, 'opponentSteps'>) {
   check(isRecord(p))
   check(p.division === undefined, 'The Corp identity is drawn at entry.')
   check(p.suppliers === undefined && p.kitCount === undefined && p.guests === undefined, 'Sideboard contacts and kits come from your collection.')
@@ -161,7 +160,7 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
     // Latest heist is ordered by start time, including retries of the
     // same attempt. Keep that order even if two starts share a millisecond.
     at: Math.max(Date.now(), (latest?.at ?? 0) + 1),
-    heist, heistSeed, setup, level,
+    heist, heistSeed, setup, level, ...pace,
   })
   return { match, value: match.id }
 }
@@ -182,10 +181,18 @@ async function soloAppearance(store: MatchStore, seat: Seat, choices: Fields) {
     choices.cardAnimations === undefined ? seat.cardAnimations : choices.cardAnimations)
 }
 
+// Apply the client's pace preference only on a new deal. Resuming a
+// puzzle or another saved board keeps the table's own setting.
+function paceOptions(p: Fields): Pick<MatchOptions, 'opponentSteps'> {
+  check(p.opponentSteps === undefined || typeof p.opponentSteps === 'boolean')
+  return p.opponentSteps ? { opponentSteps: true } : {}
+}
+
 export async function startSolo(store: MatchStore, quota: Limits, player: Seat, p: Fields) {
   await soloAppearance(store, player, p)
-  if (p.heist !== undefined) return startHeist(store, quota, player, p.heist)
-  if (p.puzzle !== undefined) return startPuzzle(store, quota, player, p)
+  const pace = paceOptions(p)
+  if (p.heist !== undefined) return startHeist(store, quota, player, p.heist, pace)
+  if (p.puzzle !== undefined) return startPuzzle(store, quota, player, p, pace)
 
   const { chapter } = p
   // A tab opened before retirement may still request Adaptive.
@@ -234,18 +241,13 @@ export async function startSolo(store: MatchStore, quota: Limits, player: Seat, 
     title = c.title
   }
 
-  if (opponentPaceMode(options)) {
-    check(p.opponentSteps === undefined || typeof p.opponentSteps === 'boolean')
-    if (p.opponentSteps) options.opponentSteps = true
-  }
-
   check(isRecord(enemy) && enemy.side === rival(side), 'Choose an opponent deck for the other side')
   player.deck = cleanDeck(deck, side)
   const botDeck = cleanDeck(enemy, rival(side))
   check(canPair(player.deck, botDeck), 'Pick matching introductory or constructed decks')
   const bot: Seat = { owner: 'AI', ready: true, name: difficulty[level], deck: botDeck }
   await quota.start(player.owner)
-  const match = await store.create(seatsFor(side, player, bot), title, { ...options, level })
+  const match = await store.create(seatsFor(side, player, bot), title, { ...options, level, ...pace })
   return { match, value: match.id }
 }
 
@@ -266,9 +268,8 @@ export async function soloRematch(store: MatchStore, quota: Limits, m: Match, si
   for (const side of sides) cleanDeck(seats[side].deck, side)
   await quota.start(seats[side].owner)
   const title = isSkirmish(m) && m.level !== undefined ? skirmishTitle(m.level) : m.title
-  check(p.opponentSteps === undefined || typeof p.opponentSteps === 'boolean')
   const match = await store.create(seats, title, {
-    ...(p.opponentSteps && canStepOpponent(m, side) && { opponentSteps: true as const }),
+    ...paceOptions(p),
     level: m.level,
     chapter: m.chapter,
     campaign: m.campaign,

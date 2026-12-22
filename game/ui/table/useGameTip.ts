@@ -10,9 +10,10 @@ export function useGameTip(match: TableProps, controls: TableControls, keyboard:
   const { tips, board, picker } = controls
   const { decisionId, v } = board
   const { claimTip, seenTips } = match
-  const turn = controls.onMove && v.phase === 'action' && !v.run && !v.prompt &&
-    !board.chosen && !board.reading && !picker.picking && !board.discard
+  const clear = controls.onMove && !board.chosen && !board.reading && !picker.picking && !board.discard
+  const turn = clear && v.phase === 'action' && !v.run && !v.prompt
   const offers: Record<TableTipId, boolean> = {
+    'opponent-moves': clear && !!match.snap.opponentPaceOpening && !!controls.opponentPace?.shouldOffer,
     'program-install': tips.program,
     'board-jumps': turn && !!tips.jumps,
     'run-drag': turn && tips.run,
@@ -33,6 +34,16 @@ export function useGameTip(match: TableProps, controls: TableControls, keyboard:
     !(deferred?.decision === decisionId && deferred.ids.includes(id)) &&
     (claims.current.get(id) === 'reserved' || (!claims.current.has(id) && !seenTips?.includes(id))))
   const waiting = !active && ready && candidates.length > 0
+  // Keep and Redraw must not race the profile claim. Release the hand
+  // on a failed or slow connection even if the request never settles.
+  const [released, releaseHand] = useState<string>()
+  const pendingHand = !active && ready && released !== decisionId && v.phase === 'mulligan' &&
+    eligible('opponent-moves') && (candidates.includes('opponent-moves') || claims.current.get('opponent-moves') === 'pending')
+  useEffect(() => {
+    if (!pendingHand) return
+    const timer = setTimeout(() => releaseHand(decisionId), 1200)
+    return () => clearTimeout(timer)
+  }, [decisionId, pendingHand])
 
   // The profile reply can arrive in the middle of a gesture or while
   // another dialog owns focus. Recheck after the click and dialog close.
@@ -85,17 +96,17 @@ export function useGameTip(match: TableProps, controls: TableControls, keyboard:
     })
   })
 
-  if (!active) return
+  if (!active) return { pendingHand }
   const { id } = active
   if (active.decision !== decisionId || !ready || !eligible(id)) {
     show(undefined)
-    return
+    return { pendingHand }
   }
   const tip = gameTips[id]
-  return {
+  return { pendingHand, tip: {
     id, keys: keyboard.keys, title: tip.title, instruction: tip.instruction,
     message: id === 'board-jumps' ? boardJumpMessage(tips.jumps!) : tip.message,
     key: id === 'keyboard-hints' ? keyLabel(keyboard.hintKey!) : undefined,
     dismiss: () => show(undefined),
-  }
+  } }
 }

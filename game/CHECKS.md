@@ -13,7 +13,7 @@ From the repository root, run `python3 -B game/deploy/check_release_notes.py` to
 | Change | What to run and check |
 | --- | --- |
 | Game code or translation | `npm run check` covers packaging, types, saved decisions, campaign audio, messages, card names and decision controls. Run the affected tests. |
-| Solo opponent pace | Run `tests/server/opponentSteps.test.ts` with the database wrapper below and `node --experimental-strip-types tests/audit/opponentSteps.mjs`. Check public costs and outcomes, duplicate Next, handoff to a real decision, Auto and reconnect on both sides. |
+| Solo opponent pace | Run `tests/server/opponentSteps.test.ts` with the database wrapper below. Run `node --experimental-strip-types tests/audit/opponentTip.mjs` and `node --experimental-strip-types tests/audit/opponentSteps.mjs`. Check the opening tip and untouched hand, the shared preference across AI modes, public costs and outcomes, repeated taps, Auto and reconnect on both sides. |
 | Priced ability badges | Run `node --experimental-strip-types tests/audit/abilityBadges.mjs`. Check costs, translated effects, both sides of the tap target and the exposed copy in a stack. Include wrapped double-digit counters and keyboard focus on Inspect in every locale. |
 | Card shortcuts and repeats | Run `node --experimental-strip-types --test tests/ui/{cardIntent,counterExchanges,repeatAction}.test.ts` and `node --experimental-strip-types tests/audit/counterPayouts.mjs`. Check the board, selected card and right-click menu before and after a receipt, including the last counter on a duplicate. |
 | Run controls | Run `node --experimental-strip-types tests/audit/runProgression.mjs` for both seats in every layout and language. Also run `node --experimental-strip-types tests/audit/runSequences.mjs` for deliberate clicks and taps during encounters. |
@@ -80,6 +80,14 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
 ## Results since build 268
+
+### Opening pace choice in AI games · December 21, 2026
+
+- Both walkthroughs passed for Corp and Runner in all 13 languages on 45 Chromium and 35 WebKit profiles. After adjusting the space for paused puzzle receipts, we repeated all 208 square and 52 hinged layout and language combinations. These walkthroughs simulate input on engine-generated boards.
+- The [opening tip](tests/audit/opponentTip.mjs) and [opponent play](tests/audit/opponentSteps.mjs) walkthroughs use private board views. Both seats get the opening hand, a puzzle decision, a pending tip claim and a handoff to a real action. The second walkthrough also puts a payment and its payout beside the puzzle controls. Check the spotlight after fonts load, the centered fallback when Menu is offscreen, and both amounts on short and square screens.
+- Eighteen live English walkthroughs in desktop Chromium and phone WebKit checked all four AI modes as the first game, guest and signed-in play after a lesson, both legacy Skirmish preferences, choosing or dismissing the tip, account sync and returning to pinned games. A 400 ms profile delay left Keep and Redraw unavailable. The opening hand unlocks after 1.2 seconds if the claim stalls.
+- Native input checks in both browsers on 320×568, 568×320 and 1280×720 covered both seats, held keys, backdrop dismissal and a second tap 19 pixels away over Keep. These devices were emulated. No physical device or screen reader was tested.
+- The 50 focused UI tests covered profile merges, guest registration, card shortcuts and repeated input. The 38 server tests in `opponentSteps`, `networkSolo`, `heist` and `puzzles` passed along with the concurrent tip claim test in `auth`.
 
 ### Solo opponent moves · December 21, 2026
 
