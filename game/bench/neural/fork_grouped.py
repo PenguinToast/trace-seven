@@ -111,7 +111,7 @@ def check(net, sequences, selected):
     return metrics
 
 
-def run(exe, pin):
+def run(exe, pin, *, scorer=check):
     require(os.environ.get('CUDA_VISIBLE_DEVICES') == '-1' and not torch.cuda.is_available()
             and pilot.base.pin(exe) == pin, 'Expected CPU and pinned executable')
     torch.set_num_threads(1)
@@ -128,7 +128,7 @@ def run(exe, pin):
             and epoch.sha256(json.dumps(cuts, sort_keys=True).encode()).hexdigest() == CUTS
             and pilot.base.pin(exe) == pin and pilot.base.pin(pilot.base.source.EXE) == stamp['actor'],
             'Expected same audited trajectories')
-    return check(net, seqs, selected)
+    return scorer(net, seqs, selected)
 
 
 if __name__ == '__main__':

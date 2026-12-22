@@ -54185,3 +54185,151 @@ at least 9 GB free. These are upper bounds pending a live worker
 inventory. The Windows checks and local Linux retirement tests
 used temporary data. This preparation neither changed the lease
 nor reclaimed space on Vast.
+
+### E1347. How much does one planning target change a minibatch?
+
+Run `fork_signal.py EXE SHA256` on the identical audited E1342
+trajectories. Shuffle all 443 blocks once with seed 1347, taking
+64 blocks per minibatch and all remaining blocks in the last.
+Hold weights fixed for every comparison. Include the critic and
+all unchanged losses. Accumulate squared norms of the pre-clipping
+gradient differences, divide by the sum of squared ordinary
+gradient norms and take the square root. No ordinary norm exceeded
+one. This is a sensitivity check before Adam, with only 12 games.
+
+The 12 changed decisions were 0.19% of 6,254 voluntary choices,
+0.26% of 4,544 Runner choices and 1.38% of 870 voluntary Runner
+main choices. Batches contained 1, 2, 3, 0, 1, 4 and 1 targets.
+The change from ordinary was 2.39% for two-round live credit and
+1.85% for paired credit. The difference between the two longer
+targets was 3.46% of the ordinary gradient norm by the same
+measure. This says nothing about which direction wins more games.
+
+On the original .8 actor clock, after n intervening voluntary
+Runner decisions the remaining weight on forecasts from that
+point forward is .8 to the power n. All 12 reached both future
+openings. The medians were 23 intervening decisions and 0.605%
+remaining weight to the next Runner opening, and 46.5 and
+0.00329% to the second. Earlier value estimates can already
+anticipate later rewards. This measures the direct route only.
+E1279 covers many more openings. Test cheaper, more frequent
+long-horizon labels separately from the extra simulation.
+
+### E1348. Bound the amount of live history a branch needs
+
+Run `fork_bounded.py EXE SHA256` from the E1342 operator environment.
+Key the requested round (2 through 7), supplementary draw and
+conditional races separately by learner, update and original deal.
+Save a copy of both post-observation memories at the fork. Keep
+only visible action identities and real legal log probabilities
+until the first eligible menu two rounds later or an earlier end.
+The bootstrap itself contributes a value and no coupling draw.
+Bound retained continuation menus by 4,096 options per deal.
+Process at most 32 menus per padded clock table. Fail on overflow,
+a changed trace or a replaced repair history. Recollect repairs
+with their original identifiers. The ordinary policy has no access
+to this evidence.
+
+All 6,915 primary rows reproduced the earlier full-game digests.
+The 12 additional branches needed 819 observations (+11.84%).
+Eleven reached a forecast and one terminated. Both referees agreed
+on all twelve. The collector retained 3,595 options in total,
+at most 510 in one game. These branches use new random streams,
+so the difference from E1342's row count cannot measure a speedup.
+The CPU adapter rehashes the original input and action bytes.
+CUDA collection and the repair path remain to be exercised.
+
+- Supplemental receipts `425b86a08401aab417d65b2db6521588dee4e2adead926a49227412e6b698ecb`
+
+### E1349. How much two-round credit can we get from the game already played?
+
+Use the unchanged, authenticated E1279 training captures across all
+four policies, 430 ordinary registrations each. The 513,607 voluntary
+Runner decisions are from 1,720 games on 430 distinct matchups.
+As in E1279 the forecasts are CPU reconstructions on the recorded
+moves. No additional simulator or model calls are required to
+compute the new training labels from existing behavior values.
+
+For each eligible main decision use the signed change between the
+current forecast and the first voluntary Runner main choice at
+least one or two rounds later. Use the final outcome for an earlier
+finish. Either change just the first eligible decision of each
+round or cover every voluntary main choice. Apply after ordinary
+credit, before packing. Retain the old critic, all Corp decisions
+and all other Runner choices. Mix the long target into the ordinary
+advantage with the same coefficient at every selected row. There
+is no change to the deployed policy input or search.
+
+| Selection | Rounds | Labels | Ended early | Old RMS | Long RMS | Opposite signs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Opening | 1 | 27,348 | 1,720 | .0657 | .2190 | 27.30% |
+| Opening | 2 | 27,348 | 3,440 | .0657 | .3099 | 32.39% |
+| All main | 1 | 103,361 | 4,617 | .0642 | .1690 | 24.98% |
+| All main | 2 | 103,361 | 11,187 | .0642 | .2780 | 30.97% |
+
+Sum the squared advantages over **all** voluntary Runner decisions,
+including the untouched ones, and divide by the ordinary sum.
+
+| Selection | Rounds | 25% blend | 50% blend | Full replacement | Full range across learners |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Opening | 1 | 1.031 | 1.095 | 1.322 | 1.309–1.331 |
+| Opening | 2 | 1.056 | 1.188 | 1.676 | 1.655–1.698 |
+| All main | 1 | 1.067 | 1.203 | 1.681 | 1.665–1.717 |
+| All main | 2 | 1.174 | 1.572 | 3.039 | 2.999–3.092 |
+
+The full two-round label is much more variable. A disagreement
+can be useful delayed evidence or simply another random choice.
+Repeated targets from one turn are correlated. These are measures
+of dispersion, without an independent estimate of the contribution
+of noise. Try a quarter blend first. Compare its actual gradient
+impact to E1347 before deciding how much simulation to fund.
+
+Run `opening_scale.py` from the trusted game directory with one BLAS
+thread. Sorted JSON SHA-256 before the newline
+`b0d86369295ee8bf3d9026848c4353348c9682ed2ca6898cc5fd8080ae45fc8e`.
+
+### E1350. Test more frequent two-round credit in the grouped learner
+
+Compare the two quarter blends with ordinary self-play on **identical**
+E1347 games, weights, 16-step sequences and seven randomly assembled
+minibatches. Keep all hands and game histories on their original
+seat. No supplementary simulation. Reproduce the complete E1342 game
+hashes and independent referee checks first. Require the exact selected
+float32 labels in the packed table, unchanged Corp advantages and value
+targets, and identical non-actor totals for each batch. Score with
+E1344's pinned grouped encoder. As in E1347 measure the norm of the
+change relative to ordinary training before clipping and Adam.
+
+| Two-round weight | Selected Runner decisions | Batches changed | Relative gradient change |
+| --- | ---: | ---: | ---: |
+| 0% | 0 | 0/7 | 0% |
+| 25% at turn opening | 232 | 7/7 | 14.10% |
+| 25% at every main choice | 870 | 7/7 | 25.61% |
+
+Run `opening_rehearsal.py` in the same CPU environment as E1342.
+These are twelve ordinary training games. More frequent credit can
+move the gradient substantially at the same simulation count.
+The magnitude does not tell us whether the changed direction helps.
+Nearby clicks often share the same noisy future. For this reason
+start with **one target per Runner turn**, keeping 75% of ordinary
+credit and adding 25% of the two-round change. It reached all
+batches with the smaller increase in label dispersion in E1349.
+
+#### Next controlled test
+
+Use two independent teacher-free parents at the inherited 0.000003
+rate (A0 and B1), each cloned with both Adam moments. Compare the
+opening blend to an unchanged continuation for 40 updates each,
+432 registered games per update, two passes, matching training
+deals and chance streams within a pair. Reverse device-local order
+between pairs. Keep the long unchanged course intact. Confirm
+complete ordinary trajectories before applying labels, including
+after any repair. Publish a per-update checksum of selected rows
+and labels in both arms. Measure accepted games and voluntary
+choices per GPU-hour, KL and both seats' strength per game and hour.
+Score unaided on fresh paired development deals. Primary contrast
+is Runner change against Medium, Guarded and Past together. Report
+each separately, Hard separately, and check for any Corp cost.
+Replicate before adopting. Keep confirmation closed. Neither this
+comparison nor the more expensive paired simulation has produced
+a playing-strength result yet.

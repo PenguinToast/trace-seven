@@ -42,8 +42,9 @@ def watch(info, row, value, tick):
 
 
 @torch.inference_mode()
-def rollout(net, path, seed, *, primary=None, record=None):
+def rollout(net, path, seed, *, primary=None, record=None, evidence=None):
     ordinary = primary is None
+    require(ordinary or evidence is None, 'Only primary games may supply live evidence')
     config = dict(version=2, parallel=N, maxSteps=base.POLICY_LIMIT, seed=seed)
     jobs = [dict(index=i, corp='net', runner='net') for i in range(N)]
     sim = base.Manual(path, base.source.EXE, shadow=True)
@@ -98,6 +99,10 @@ def rollout(net, path, seed, *, primary=None, record=None):
                     replies[i] = action
                     if ordinary and record is not None:
                         record(i, t, row, action, float(logp[j, action]), float(values[j]), hidden[j])
+                    if evidence is not None:
+                        evidence.append(i, t, row, action, logp[j, :row[1]], float(values[j]),
+                                        driver.hashes[i], policy._history[2*i:2*i+2])
+                        continue
                     info = data[i]
                     if 'tick' in info:
                         watch(info, row, values[j], t)
@@ -118,6 +123,8 @@ def rollout(net, path, seed, *, primary=None, record=None):
     arm = dict(trace=sim.trace, ends=ends, digests=sim.digests)
     audit = base.audit_games(path, 'bun', 2, ends, sim.trace, sim.digests)
     _bind(trial.audit.verify_arm, N=N)(arm, audit)
+    if evidence is not None:
+        return dict(**arm, data=evidence.finish(arm), rows=seen)
     for i, info in enumerate(data):
         if ordinary:
             rng = np.random.default_rng([1339, i])

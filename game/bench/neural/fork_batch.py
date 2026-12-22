@@ -106,10 +106,10 @@ def supplement(net, exe, work, live):
     return forecasts, cuts, seen
 
 
-def collect(net, exe, work, seed):
+def collect(net, exe, work, seed, *, evidence=None):
     history = Capture(pilot.N)
     begin = perf_counter()
-    live = pilot.rollout(net, work, seed, record=history.append)
+    live = pilot.rollout(net, work, seed, record=history.append, evidence=evidence)
     history.credit(live)
     done = perf_counter()
     values, cuts, count = supplement(net, exe, work, live)

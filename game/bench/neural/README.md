@@ -868,6 +868,11 @@ improvement and checks for regressions against other opponents.
   All paired learning-change intervals include zero on these 288 openings.
 - E1346 prepares the unchanged four-optimizer Traverse comparison and
   verified disk reclamation. Both require the full Summit handoff.
+- E1347–49 measure the full gradient effect of a single fork and check
+  compact history capture. Dense two-round targets change direction on
+  32% of openings in 1,720 ordinary training games.
+- E1350 checks two-round targets on all seven packed minibatches. Test
+  the quarter blend once per Runner turn against unchanged self-play.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
