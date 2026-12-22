@@ -50328,3 +50328,165 @@ isolation, complete cohort verification, unchanged controls and
 near-tie adjudication. This correction touches the offline reader
 and CPU inference only. The game, release catalog and TypeScript
 worker are unchanged since E1283.
+
+### E1285. Preserve the original batch when verifying a small difference
+
+E1284 selected 196 of the 864 matched groups. In the originals, 177
+had at least one nonidentical candidate probability, 129 had a
+nonidentical shared value forecast and the largest absolute difference
+was .00000340. Three earlier rankings would change if evaluated on
+the deeper arm's duplicate scores. The 668 unaffected groups keep
+their original games.
+
+The compact replay checked a different batch shape against the
+original. It stopped in four jobs. A restarted job flagged one
+more batch. In the A80 diagnostic replay, registration 95 against
+Hard on turn 18 reproduced a change from .50897545 to .50897980 for
+the probability of move 8. The difference exceeded the .00000381
+guard. The move, alternatives, full live traces and all six outcomes
+agreed. This was a cross-batch change, separate from agreement
+among the duplicates **within** a batch.
+
+Do not widen the guard. In each blocked batch replay all 48 groups
+in the original slots. For byte-identical model inputs including
+GRU state, propagate the first network output to all copies while
+retaining the original number and order of rows. No reuse across
+forward calls or between real and hypothetical play. Repeat the
+original E1284 comparison on each group. Check the unaffected
+groups for unchanged decisions and keep only the preselected
+replacements. Discard no matchups. Record the interrupted jobs
+and their evidence separately.
+
+| Grid and batch offset | Groups checked | Replacements |
+|---|---:|---:|
+| A80 | 48 | 11 |
+| A112 | 48 | 8 |
+| B32 | 48 | 14 |
+| B112 | 48 | 5 |
+| B128 | 48 | 12 |
+
+The other 146 replacements use the compact method. The verification
+cost includes the 190 unaffected groups in these five batches.
+Three independent files per interrupted job preserve the original
+order. Use the already verified batches strictly before the failure,
+the full-position files at the five listed offsets and the original
+compact procedure on the remaining offsets. B128 required both
+layouts as described below.
+
+For B128 the compact replay rejected groups 141 vs Guarded and
+143 vs Medium. The full-position replay rejected group 141 vs
+Medium. Keep the first compact replay wherever it passed and
+use the full-position replay for the two compact rejections, always
+as a six-game unit. These fallback checks were added after seeing
+the numerical failures. Require the same outcome across layouts
+for every arm. Require identical full live traces between all three
+versions of the group rejected by the full-position check. Verify
+the chosen groups again under the original limits.
+
+All 196 accepted replacements passed unchanged E1284 checks.
+The corrected runs differed in a first decision in 18 search games
+across 13 groups. **All 5,184 original winners or caps stayed the
+same.** There were 1,850 identical early landmarks for Turn vs
+Next, 2,635 for Two vs Turn and 1,815 for Two vs Next. These are
+overlapping checks. The comparison survives the choice of how to
+handle the duplicate reads. For future comparisons, evaluate
+identical recurrent inputs together from the outset.
+
+#### E1282 completed field
+
+Play the opening of each eligible Runner turn with the assigned
+method. No other controller or reward change. Every game reached
+at least one opportunity. The unit in each score column is wins,
+including the pilot in the fixed sample.
+
+| Runner | All /864 | Medium /288 | Guarded /288 | Hard /288 | Caps | Live inputs | Simulated inputs |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Sample | 502 | 182 | 210 | 110 | 1 | 239,010 | 0 |
+| Greedy | 509 | 179 | 209 | 121 | 2 | 238,785 | 0 |
+| Coin | 496 | 165 | 201 | 130 | 0 | 237,642 | 0 |
+| Next | 491 | 169 | 207 | 115 | 0 | 235,779 | 68,266 |
+| Turn | 505 | 182 | 206 | 117 | 0 | 247,887 | 1,585,418 |
+| Two | 471 | 155 | 193 | 123 | 0 | 239,305 | 2,902,394 |
+
+Next, Turn and Two used the original draw on 4, 4 and 3
+incomplete searches. The 11,667 eligible positions of the unaided
+player put an average 91.88% of policy probability on the compared
+pair. Median coverage was 98.44%. At 250 positions the pair covered
+less than half. A low-probability setup outside these two proposals
+is still invisible to search. The original 18 mixed CPU batches
+took 13,755 seconds summed across concurrent jobs, before review.
+Live plus simulated inputs cost 1.27, 7.67 and 13.14 times the
+unaided count. These ratios measure policy rows, not elapsed time.
+
+| Runner gain, pp | A and B net wins | Estimate [paired 95%] | Crossed families [95%] |
+|---|---:|---:|---:|
+| **Turn minus Next** | −4, +18 | +1.62 [−1.85, +5.09] | [−3.94, +6.71] |
+| Turn minus Sample | −2, +5 | +.35 [−3.59, +4.05] | [−5.67, +5.79] |
+| Turn minus Greedy | −8, +4 | −.46 [−3.82, +2.89] | [−6.48, +4.98] |
+| Turn minus Coin | −16, +25 | +1.04 [−2.78, +4.86] | [−5.21, +6.94] |
+| Two minus Turn | −19, −15 | −3.94 [−7.75, −.12] | [−10.19, +2.43] |
+| Two minus Sample | −21, −10 | −3.59 [−7.41, +.12] | [−9.03, +1.97] |
+| Two minus Sample, Medium and Guarded | −27, −17 | −7.64 [−11.98, −3.30] | [−14.76, −.87] |
+| Two minus Sample, Hard | +6, +7 | +4.51 [−2.08, +10.76] | [−3.82, +12.50] |
+
+Turn won 132 games Next lost and lost 118 games Next won.
+Their first difference came after the first opportunity in 469
+of 854 changed games. The direction varies by grid. Two gained
+13 wins over Sample against Hard but lost 27 against Medium and
+17 against Guarded. Even Coin beat Two on this Hard sample.
+These are two frozen policies and reused development families.
+Secondary comparisons do not adjust for multiplicity.
+
+#### Is the apparent advantage reproducible on the other draw?
+
+Use E1282's one-draw choice test on 11,681 opportunities in Two.
+Each row includes 23,362 directions, of which six were unavailable.
+Units in the last two columns are **predicted** win probability
+points per opportunity, not game results.
+
+| Deeper vs shallower | Changes | Supported | Opposed | Tied | Same draw | Other draw [95%] |
+|---|---:|---:|---:|---:|---:|---:|
+| Turn vs Next | 10,735 | 5,545 | 4,677 | 513 | +2.15 | +.04 [−.07, +.14] |
+| Two vs Turn | 7,146 | 3,228 | 3,319 | 599 | +1.56 | −.02 [−.13, +.09] |
+| Two vs Next | 11,129 | 5,233 | 4,817 | 1,079 | +3.31 | +.07 [−.09, +.22] |
+
+Do not scale this two-world controller or select it on Hard.
+Scoring on the future that picked the move exaggerates the
+apparent benefit. Neither the paired game results nor the second
+draw establishes a reliable gain over ordinary play. This does
+not settle the value of planning. The simulated next opening still
+draws from the frozen policy, while the real player can plan again.
+Keep the unchanged self-play baseline and prioritize learning
+click order and longer recurrent credit, judging both by unaided
+wins against independent opponents. A useful follow-up for search
+would cross the initial action with the ability to replan at the
+next opening and measure their interaction.
+
+#### Verification
+
+Use `turn_aligned.py .neural GRID OFFSET ORIGINAL_PIN` for the
+listed positions. It writes the raw replay before reconciliation.
+Retain a rejected raw record for review. Use `turn_review.py
+.neural ORIGINALS... REPLAYS...` in the E1282 order. The four
+interrupted jobs use a `turn-review-e1285-GRID-FIRST.json` record
+with source pin, E1284 evidence, blocked offset and individual
+batch hashes. The review reader checks the pinned A80 and B128
+diagnostic files too. Results are conditional on the archived
+records. A different CPU implementation can require a new audit.
+
+| Grid, first offset | Original | Replay or reviewed parts |
+|---|---|---|
+| A0 | `78c19e9f200eefcc18d55580ed0bbe6ab99025b2865bbb3f92c4c8f3ff85a5ea` | `71b9bbfa59796b578750158559181f2af6ff32c00d6ec5b5c7b407051f4ff491` |
+| B0 | `770dba851c55fb79fb52c95c4856792cd50b43e608a0994ada8fb4777c85fb0b` | `dc0659e9456324086dee2425c57c0e60e7868dbe331d43c982b13532206ce52d` |
+| A16 | `fcffb7e921be62686210643bd3df666f762b925111647ab2527448319622a564` | `96a7300aae24ff003997f9c032c8cf30e1d3e9bba79d5349736f299f7f7ee724` |
+| B16 | `a6ebea878a50c9e8510e368a76b25d5806c69e1cea9485f07606fb664a907805` | `8de23852902b28cfced26f8ecfb9546ae242127c2c43f352a284fcc5d5f7df7c` |
+| A32 | `d9d1bc692b505cc24bffd5b853431e4af65a09621aea40d5a4f424922f6eae29` | `2346b99c9b9fa54df7817c0e5f779f7dccf79774a696d000567eaba309d32fa3` |
+| B32 | `a496ce88d11f85ad610de0b610d3f4d507a893645a2aad0c2f00d067e250f86f` | `b09e73db3f578f137d09d5d671fada692effb0de237289e30ddff78c805e3875` |
+| A48 | `3502fb63b00cdd37275d4e87328e408066ac2c60990866ae25b65f5187dbf728` | `8b36b12f9ad0635907bad08f081ea0e5b51842eb3a591cb563017c3dbdddf4dc` |
+| B48 | `46b877184c8b48fc98137281e46c99c017b6236191362dd11a06647550f272d7` | `be98a5176d54b3858d3adb6761e3a3ecc5c0d9884c534bd49ca7a5ed3f67a50b` |
+
+- Sorted report plus LF `2efb8dcd64e15db875966ae179f8f61d0c9dd2378c8e00ed3b6026fab86a4ec6`
+
+Independent reconstruction from the individual files matched all
+six totals and the primary interval. All 130 CPU planning tests
+passed. No change to game play, release notes or production.

@@ -755,6 +755,11 @@ improvement and checks for regressions against other opponents.
   E1282 pilot. Replaying only the 28 affected groups with identical
   inputs evaluated once restored exact agreement. No winner changed.
   Turn won 53/96 and Next 54/96. Keep the fixed 864 games per arm.
+- E1285 completed E1282 on 864 games per method. Turn won 505,
+  next-choice search 491 and the unaided policy 502. Two turns
+  gained 13 wins against Hard and lost 44 against Medium and
+  Guarded combined. Keep the unchanged learning baseline. The
+  full numerical review changed no winners.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

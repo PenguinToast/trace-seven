@@ -47,6 +47,11 @@ def verify_batch(rows, replacements):
 
 
 def report(directory, pins, *, pilot=False):
+    return assemble(directory, pins, pilot=pilot)
+
+
+def assemble(directory, pins, *, pilot=False, reviewed=None):
+    """The E1285 reader also accounts for explicitly pinned interrupted jobs."""
     jobs = [(g, batch) for batch in (course.WORK[:1] if pilot else course.WORK) for g in 'ab']
     n = len(jobs)
     require(len(set(pins)) == len(pins) == 2*n, 'Wrong number of pins')
@@ -58,14 +63,19 @@ def report(directory, pins, *, pilot=False):
     evidence = {g: replay.evidence(g, shutil.which('bun')) for g in 'ab'}
     fixed = {}
     for (grid, offsets), pin, source in zip(jobs, pins[n:], pins[:n], strict=True):
-        root = directory/f'turn-exact-e1284-{grid}-{offsets[0]}'
-        manifest = course.read(root/'result.json', pin)
-        require(manifest['pin'] == source and manifest['evidence'] == evidence[grid] and
-                set(manifest['files']) == {f'{i}.json' for i in offsets}, 'Wrong repair inputs')
+        tag = (grid, offsets[0])
+        if reviewed and tag in reviewed:
+            batches = reviewed[tag](directory, offsets, pin, source, evidence[grid], rows)
+            require(set(batches) == set(offsets), 'Incomplete reviewed job')
+            manifest = None
+        else:
+            root = directory/f'turn-exact-e1284-{grid}-{offsets[0]}'
+            manifest = course.read(root/'result.json', pin)
+            require(manifest['pin'] == source and manifest['evidence'] == evidence[grid] and
+                    set(manifest['files']) == {f'{i}.json' for i in offsets}, 'Wrong repair inputs')
+            batches = {k: course.read(root/f'{k}.json', manifest['files'][f'{k}.json']) for k in offsets}
         total = 0
-        for offset in offsets:
-            name = f'{offset}.json'
-            batch = course.read(root/name, manifest['files'][name])
+        for offset, batch in batches.items():
             require(0 <= batch['elapsed'] < 86400, 'Bad elapsed time')
             proof['seconds'][grid+'-'+str(offset)] = batch['elapsed']
             expected = [r for (g, i, _), r in targets.items() if g == grid and
@@ -75,6 +85,9 @@ def report(directory, pins, *, pilot=False):
                 require(key(row) not in fixed, 'Repeated replay')
                 fixed[key(row)] = row
                 total += sum(row[a]['counts'].get(k, 0) for a in course.ARMS for k in ('live','sample'))
+        if manifest is None:
+            proof.setdefault('reviewed_rows', {})[grid+'-'+str(offsets[0])] = total
+            continue
         require(total == manifest['seen'] and int(total > 0) <= manifest['unique'] <= total,
                 'Unaccounted replay inputs')
         proof['rows'] += total
