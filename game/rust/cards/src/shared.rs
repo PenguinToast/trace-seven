@@ -76,7 +76,7 @@ pub(crate) const fn ice(subs: &'static [Subroutine]) -> Ice {
     Ice {
         subs,
         extra: None,
-        remote_strength: 0,
+        server_label: None,
         break_clicks: 0,
     }
 }

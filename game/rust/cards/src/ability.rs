@@ -16,7 +16,8 @@ pub struct AbilityMode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Cost {
     ClickPower(u8),
-    ClickCredits(i16),
+    /// Spend the click now. The choice commits the credits and usage.
+    ClickThenPay(i16),
     Agenda(u8),
     ClickAndTrash(u8),
     Pay(i16),
@@ -27,14 +28,18 @@ pub enum Cost {
     Click(u8),
     Virus(u8),
     RemoveSelf,
-    Expend { clicks: u8, credits: i16 },
+    Expend {
+        clicks: u8,
+        credits: i16,
+    },
+    Advancement(u8),
 }
 
 impl Cost {
     pub fn clicks(self) -> Option<u8> {
         match self {
             Self::Click(n) | Self::ClickAndTrash(n) | Self::Expend { clicks: n, .. } => Some(n),
-            Self::ClickPower(_) | Self::ClickCredits(_) => Some(1),
+            Self::ClickPower(_) | Self::ClickThenPay(_) => Some(1),
             _ => None,
         }
     }
@@ -44,12 +49,25 @@ impl Cost {
 /// if several modes use the same price or share part of their effects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Requirement {
+    OwnTurn,
     Untagged,
     OtherServer,
     Heap,
     Stack,
     CanCharge,
     CanSwap,
+}
+
+/// Facts needed to renew a declined Smart start-window offer. Abilities
+/// without an explicit rule always require a fresh decision.
+#[derive(Clone, Copy, Debug)]
+pub enum PassCoverage {
+    /// The printed mode, cost, usage and hosted counters are sufficient.
+    Counters,
+    /// A search of the entire stack also depends on install discounts.
+    StackInstall,
+    /// A pending draw can introduce new stack or heap targets.
+    BeforeDraw,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -65,17 +83,37 @@ enum Activation {
     Encounter(Encounter),
 }
 
+/// A click ability can have an additional cost with its own reactions.
+/// The quote and payment are both owned by the printed ability.
+#[derive(Clone, Copy, Debug)]
+pub struct ExtraCost {
+    pub effects: &'static [Effect],
+    pub label: Text,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Ability {
     pub mode: Option<AbilityMode>,
     pub cost: Cost,
+    pub extra: Option<&'static ExtraCost>,
     pub once: bool,
     pub requirement: Option<Requirement>,
+    pub pass_coverage: Option<PassCoverage>,
     activation: Activation,
     pub quote: fn(Counters) -> Offer,
 }
 
 impl Ability {
+    pub(crate) const fn keep_pass(mut self, coverage: PassCoverage) -> Self {
+        self.pass_coverage = Some(coverage);
+        self
+    }
+
+    pub(crate) const fn pay_extra(mut self, cost: &'static ExtraCost) -> Self {
+        self.extra = Some(cost);
+        self
+    }
+
     pub(crate) const fn once(mut self) -> Self {
         self.once = true;
         self
@@ -123,8 +161,10 @@ pub(crate) const fn action(
         quote,
         activation: Activation::Resolve(effects),
         mode: None,
+        extra: None,
         once: false,
         requirement: None,
+        pass_coverage: None,
     }
 }
 

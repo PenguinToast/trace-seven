@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { lstatSync } from 'node:fs'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { cards } from '../catalog.ts'
 import { playbackBoard } from '../engine/playback.ts'
 import { collectLog } from '../logEvents.ts'
 import { compactReplayVersion, playbackVersion } from '../protocol.ts'
@@ -69,21 +70,27 @@ async function recordings(peer, match, side, views) {
   return { original, tape }
 }
 
+async function openStarter(t) {
+  const isolated = await testDB(t)
+  const { db } = isolated
+  const schema = (await db.query('SELECT current_schema() AS name')).rows[0].name
+  assert.match(schema, /^nr_test_[0-9a-f]{32}$/)
+  const server = await localServer(t, { TRACE7_BACKEND: 'native', PATH: '/usr/bin:/bin', DATABASE_URL: isolated.url }, isolated)
+  const connect = () => both(side => server.peer(side === 'corp' ? 'north' : 'south'))
+  const peers = await connect()
+  await optOutOfReplaySharing(db, peers.corp, peers.runner)
+  const room = await peers.corp.send('room', { format: 'starter', side: 'corp', private: true, spectators: 'off' })
+  await peers.runner.send('join', { room, side: 'runner' })
+  await both(side => peers[side].send('ready', { room, ready: true }))
+  const { match } = await peers.corp.send('inspect', { room })
+  assert(match)
+  return { db, server, connect, peers, match }
+}
+
 test('seat-private native timelines survive restart, branch from the selected parent and reject tampering',
   { timeout: 60000 }, async t => {
-    const isolated = await testDB(t)
-    const { db } = isolated
-    const schema = (await db.query('SELECT current_schema() AS name')).rows[0].name
-    assert.match(schema, /^nr_test_[0-9a-f]{32}$/)
-    const server = await localServer(t, { TRACE7_BACKEND: 'native', PATH: '/usr/bin:/bin', DATABASE_URL: isolated.url }, isolated)
-    const connect = () => both(side => server.peer(side === 'corp' ? 'north' : 'south'))
-    let peers = await connect()
-    await optOutOfReplaySharing(db, peers.corp, peers.runner)
-    const room = await peers.corp.send('room', { format: 'starter', side: 'corp', private: true, spectators: 'off' })
-    await peers.runner.send('join', { room, side: 'runner' })
-    await both(side => peers[side].send('ready', { room, ready: true }))
-    const { match } = await peers.corp.send('inspect', { room })
-    assert(match)
+    const { db, server, connect, match, peers: initial } = await openStarter(t)
+    let peers = initial
     const { stamp, watch, history } = session(match)
     const read = () => both(side => watch(peers[side]))
     const seen = [await read()]
@@ -171,4 +178,57 @@ test('seat-private native timelines survive restart, branch from the selected pa
       }
     }
     assert.deepEqual((await history(peers.corp)).map(d => d.rev), seen.slice(0, -1).map(pair => pair.corp.step))
+  })
+
+test('a private turn pass and its cancellation survive a restart without changing the other seat',
+  { timeout: 60000 }, async t => {
+    const { server, connect, match, peers: initial } = await openStarter(t)
+    let peers = initial
+    const { stamp, watch, move } = session(match)
+    // Reach a genuine Smart stop by installing one facedown root. Any
+    // agenda or asset suffices, without controlling the server's shuffle.
+    let installed = false
+    for (let i = 0; i < 170; i++) {
+      const north = await watch(peers.corp)
+      const side = north.view.decision
+      const state = side === 'corp' ? north : await watch(peers.runner)
+      const menu = state.view.actions
+      if (installed && side === 'corp' && state.view.window === 'start-window') break
+      const find = kind => menu.find(a => a.kind === kind)
+      const root = side === 'corp' && !installed && menu.find(a =>
+        a.kind === 'play' && a.server === 'new' && ['agenda', 'asset'].includes(cards[a.id]?.type))
+      const choice = root || find('keep') || find('continue') ||
+        (side === 'corp' && !installed && find('draw')) || find('credit') || find('end-turn') || menu[0]
+      assert(choice, 'Expected a legal move while seeking a concealed installation')
+      if (root) installed = true
+      await peers[side].send('move', { ...stamp(state), key: choice.key })
+    }
+    const start = await watch(peers.corp)
+    assert(installed)
+    const pass = start.view.actions.find(a => a.keepTurnPass)
+    assert(pass)
+    const plan = { ...stamp(start), key: 'keep-turn/' + pass.key, keepTurnPass: true }
+    await assert.rejects(peers.corp.send('move', { ...plan, key: pass.key }))
+    await assert.rejects(peers.corp.send('move', { ...plan, keepTurnPass: undefined }))
+    await peers.corp.send('move', plan)
+    const kept = await watch(peers.corp)
+    assert.deepEqual(kept.view.turnPasses, ['corp'])
+    const waiting = await watch(peers.runner)
+    assert(!waiting.view.turnPasses)
+    await server.restart()
+    peers = await connect()
+    assert.deepEqual((await watch(peers.corp)).view.turnPasses, ['corp'])
+    await assert.rejects(move(peers.runner, 'forget-turn/corp'))
+    await move(peers.corp, 'forget-turn/corp')
+    await assert.rejects(move(peers.corp, 'forget-turn/corp'))
+    assert.deepEqual((await watch(peers.runner)).view, waiting.view)
+    await server.restart()
+    peers = await connect()
+    const cancelled = await watch(peers.corp)
+    assert.equal(cancelled.brief.revision, kept.brief.revision)
+    assert(!cancelled.view.turnPasses)
+    await move(peers.corp, 'credit')
+    await move(peers.corp, 'concede')
+    const tape = await peers.corp.send('replay', { match, perspective: 'corp' })
+    assert.doesNotMatch(JSON.stringify(tape), /keepTurnPass|turnPasses|forget-turn/)
   })

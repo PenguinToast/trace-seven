@@ -17,6 +17,8 @@ pub mod setup;
 mod state;
 mod triggers;
 pub use triggers::TriggerPlan;
+mod start;
+mod turn_pass;
 mod turns;
 pub mod view;
 pub use corp::Replacement;
@@ -54,6 +56,9 @@ pub struct Piece {
     pub faceup: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub advancement: i16,
+    /// Spending the last counter leaves a public zero until the card moves.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub(crate) advancement_spent: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub agenda: i16,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -228,6 +233,14 @@ pub struct Game {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     runner_turn_order: Option<Box<triggers::History>>,
     pub passed: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    turn_passes: turn_pass::Passes,
+    #[serde(default, skip_serializing_if = "is_default")]
+    start_interrupted: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    start_smart: Option<[bool; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    start_answer: Option<Box<start::Answer>>,
     #[serde(default)]
     combined: bool,
     #[serde(default)]
@@ -235,6 +248,10 @@ pub struct Game {
     /// Public reveals to be recorded with this decision.
     #[serde(default)]
     pub revealed: Vec<PrintId>,
+    /// Last Archives breach this turn. Keep the handle at disclosure, never
+    /// a physical UID that could follow the card back into a hidden zone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    archives_revealed: Vec<(PrintId, u64)>,
     /// Only the Corp transcript may include these prints.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub corp_look: Vec<PrintId>,

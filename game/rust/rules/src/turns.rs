@@ -55,7 +55,7 @@ impl Game {
         self.combined
     }
 
-    fn paid(&self, side: Side, out: &mut Vec<Action>) {
+    pub(crate) fn paid(&self, side: Side, out: &mut Vec<Action>) {
         match side {
             Corp => self.corp_paid(out),
             Runner => runner::paid(self, out),
@@ -98,6 +98,9 @@ impl Game {
             Phase::Finished => {}
             Phase::Mulligan => out.extend([Action::Keep, Action::Mulligan]),
             Phase::Start | Phase::Response | Phase::End => {
+                if let Some(question) = self.start_question() {
+                    question.options(self, &mut out);
+                }
                 self.paid(self.side, &mut out);
                 out.push(Action::Continue);
             }
@@ -235,6 +238,15 @@ impl Game {
         if self.phase == Phase::Runner {
             return runner::resolve(self, &action);
         }
+        if self.phase == Phase::Start && action != Action::Continue {
+            if let Some(question) = self.start_question()
+                && let Some(answer) = question.queue(self, &action)
+            {
+                self.start_answer = Some(answer);
+                return self.pass();
+            }
+            self.interrupt_start(&action);
+        }
         let seat = self.side;
         let paid_runner = seat == Runner
             && matches!(action,Action::Ability{uid,index} if runner::is_paid(self,uid,index));
@@ -323,6 +335,8 @@ impl Game {
         self.active = seat;
         self.side = seat;
         self.phase = Phase::Start;
+        self.start_interrupted = false;
+        self.start_answer = None;
         self.passed = false;
         if seat == Corp {
             self.turn += 1;
@@ -332,6 +346,7 @@ impl Game {
         self.successful.clear();
         self.ran.clear();
         self.breached.clear();
+        self.archives_revealed.clear();
         self.stolen_this_turn = false;
         self.trashed_corp_this_turn = false;
         let base = if seat == Corp { 3 } else { 4 };
@@ -353,7 +368,9 @@ impl Game {
                 if self.active == Corp {
                     self.queue.push(effects::Task::MandatoryDraw);
                     self.corp_start_triggers()?;
+                    self.resolve_start_answer()?;
                 } else {
+                    self.queue_stolen_triggers(Event::TurnStarted);
                     runner::start(self)?;
                 }
             }

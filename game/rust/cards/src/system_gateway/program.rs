@@ -1,9 +1,14 @@
+use crate::eligibility::Timing;
 use crate::shared::prelude::*;
 
 const DEREZ_AT: u8 = 3;
 
+fn derez_on_next_virus(viruses: i16, host_rezzed: bool) -> bool {
+    host_rezzed && viruses >= i16::from(DEREZ_AT) - 1
+}
+
 fn tranquilizer(g: &dyn crate::reactions::Facts) -> Option<OrderHint> {
-    (g.viruses() < i16::from(DEREZ_AT) - 1 || !g.host_rezzed()).then_some(OrderHint::FIXED)
+    (!derez_on_next_virus(g.viruses(), g.host_rezzed())).then_some(OrderHint::FIXED)
 }
 
 pub(crate) const CARDS: crate::Definitions = &[
@@ -86,7 +91,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "echelon",
         &Definition {
             breaker: Some(breaker(Class::Sentry, 3, Pump::Fixed(2))),
-            modifiers: &[Modifier::IcebreakerStrength],
+            strength: Some(|p| p.icebreakers()),
             ..Definition::EMPTY
         },
     ),
@@ -150,6 +155,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "tranquilizer",
         &Definition {
+            timing: Timing {
+                purge_at_start: Some(derez_on_next_virus),
+                ..Timing::DEFAULT
+            },
             reactions: &[
                 Reaction::new(Event::Installed, tranquilizer),
                 Reaction::new(Event::TurnStarted, tranquilizer),

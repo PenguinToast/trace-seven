@@ -1,9 +1,34 @@
+use crate::behavior::{Decision, Scoring, when};
 use crate::eligibility::{Timing, Window};
 use crate::orders::Rule;
 use crate::selection::{FollowUp, Swap};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "project_vacheron",
+        &Definition {
+            scoring: Some(&Scoring {
+                added_counters: |entry| {
+                    if entry.side == Side::Runner && !entry.from_archives {
+                        4
+                    } else {
+                        0
+                    }
+                },
+                active: |side, counters| side == Side::Runner && counters > 0,
+                points: |_| 0,
+            }),
+            // The last counter can win the game before another trigger resolves.
+            reactions: &[Reaction::new(Event::TurnStarted, |g| {
+                (g.agenda() > 1).then_some(OrderHint::FIXED)
+            })],
+            triggers: &[when(Event::TurnStarted, |_| {
+                Decision::Apply(|g| g.remove_agenda_counters(Side::Runner, 1))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "project_yagi_uda",
         &Definition {
@@ -46,6 +71,15 @@ pub(crate) const CARDS: crate::Definitions = &[
         "vulnerability_audit",
         &Definition {
             modifiers: &[Modifier::CannotScoreOnInstallTurn],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "bellona",
+        &Definition {
+            reactions: &[Reaction::score_credits::<5>()],
+            triggers: &[on(Event::Scored, Effect::Gain(5))],
+            steal_fee: 5,
             ..Definition::EMPTY
         },
     ),

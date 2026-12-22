@@ -6,26 +6,37 @@ use trace7_cards::{
     Cost,
 };
 
-/// Capture the scoring server before the agenda moves. Only rezzed cards
-/// at that location can react to the server-local event.
-pub(crate) fn score_upgrades(g: &mut Game, agenda: Uid) -> Result<()> {
-    let Some(site) = g
-        .servers
-        .iter()
-        .find(|s| s.root.iter().any(|p| p.uid == agenda))
-    else {
-        return Ok(());
+/// The agenda's own text and all matching observers resolve in a single
+/// Corp window, before the Runner's score reactions. Match local observers
+/// to the server the agenda left, even if a later effect moves a card.
+pub(crate) fn score_reactions(g: &mut Game, agenda: Uid, origin: Option<usize>) -> Result<()> {
+    let mut sources = Vec::new();
+    let mut observers = Vec::new();
+    let mut add = |p: &Piece, event| {
+        if g.matches_trigger(p, event) {
+            sources.push(p.uid);
+            if event != Event::Scored {
+                observers.push((p.uid, event));
+            }
+        }
     };
-    let upgrades: Vec<_> = site
-        .root
-        .iter()
-        .filter(|p| p.rezzed && p.id.card().kind == Kind::Upgrade)
-        .map(|p| p.uid)
-        .collect();
-    for uid in upgrades.into_iter().rev() {
-        g.trigger(uid, Event::ScoredFromServer)?;
+    add(
+        g.piece(agenda).ok_or("Missing scored agenda")?,
+        Event::Scored,
+    );
+    add(&g.corp.identity, Event::Scored);
+    for (i, site) in g.servers.iter().enumerate() {
+        for p in site.root.iter().filter(|p| p.rezzed) {
+            add(p, Event::AgendaScored);
+            if Some(i) == origin {
+                add(p, Event::ScoredFromServer);
+            }
+        }
     }
-    Ok(())
+    for p in &g.corp.scored {
+        add(p, Event::AgendaScored);
+    }
+    g.order_triggers(Event::Scored, sources, observers)
 }
 
 fn paid_sources(g: &Game) -> impl Iterator<Item = &Piece> {
@@ -58,8 +69,12 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         g.piece_mut(uid).ok_or("Missing ability source")?.used = Some(serial);
     }
     match ability.cost {
+        Cost::Advancement(n) => g
+            .piece_mut(uid)
+            .ok_or("Missing ability source")?
+            .spend_advancement(n)?,
         Cost::Agenda(n) => {
-            let card = g.piece_mut(uid).ok_or("Missing agenda")?;
+            let card = g.piece_mut(uid).ok_or("Missing ability source")?;
             card.agenda = card
                 .agenda
                 .checked_sub(i16::from(n))
@@ -277,7 +292,6 @@ pub(crate) fn apply(
                     .advancement += i16::from(count);
             }
         }
-        GainClicks(n) => g.corp.clicks = g.corp.clicks.checked_add(n).ok_or("Click limit")?,
         TrashFromHand | DiscardAny | Recycle(_) | ShuffleFromHand(_) => {
             return group(g, source, effect, answer);
         }

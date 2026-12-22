@@ -27,7 +27,7 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
         RowLabel::Printed(index) => card(id)
             .text
             .lines()
-            .filter_map(|s| s.strip_prefix("[subroutine] "))
+            .filter_map(|s| s.strip_prefix("[subroutine]").map(str::trim_start))
             .nth(index)
             .unwrap_or("Subroutine"),
     };
@@ -63,7 +63,7 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
         LoseCredits(n) => json!({"credit":true,"creditLoss":n}),
         EndIf(_) => json!({"end":"conditional"}),
         EndUnlessNetDamage(n) => json!({"end":"unless","damage":n}),
-        OptionalAdvance => return result,
+        OptionalAdvance | LoseClicks(_) => return result,
         Tag(_) | TagUnlessPay { .. } => json!({"tag":true}),
         Trash(rule) => {
             let mut risk = json!({"trash":true});
@@ -125,8 +125,22 @@ impl Board<'_> {
                 Zone::Identity | Zone::Scored | Zone::CorpScored | Zone::Revealed
             );
         let mut f = json!({"uid":g.handle(p)});
+        // The public run source is visible on *every* affected card.
+        // Set the marker before returning an opaque facedown card.
+        let suppressed = installed && g.suppressed(p.uid);
+        if suppressed
+            && let Some(source) = g
+                .run
+                .as_ref()
+                .and_then(|r| r.source)
+                .and_then(|uid| g.piece(uid))
+        {
+            f["suppressed"] = json!({"source":source.id,"until":"run"});
+        }
+        if p.advancement != 0 || p.advancement_spent {
+            f["counters"]["advancement"] = p.advancement.into();
+        }
         for (name, n) in [
-            ("advancement", p.advancement),
             ("agenda", p.agenda),
             ("credit", p.credits),
             ("power", p.power),
@@ -180,8 +194,16 @@ impl Board<'_> {
                 f["overadvanceBenefit"] = true.into();
             }
         }
-        if matches!(zone, Zone::Scored | Zone::CorpScored) && p.agenda > 0 {
-            f["scoreEffect"] = (zone == Zone::CorpScored).into();
+        if matches!(zone, Zone::Scored | Zone::CorpScored) {
+            let side = if zone == Zone::CorpScored {
+                Side::Corp
+            } else {
+                Side::Runner
+            };
+            let active = p.score_active(side);
+            if active || p.agenda > 0 {
+                f["scoreEffect"] = active.into();
+            }
         }
         if zone == Zone::CorpScored
             && definition(p.id).is_some_and(|d| {
@@ -194,7 +216,7 @@ impl Board<'_> {
         }
         // Visibility alone does not activate text on an unrezzed card.
         let active = matches!(zone, Zone::Identity | Zone::CorpScored)
-            || (installed && (p.faceup || p.rezzed));
+            || (installed && !suppressed && (p.faceup || p.rezzed));
         if g.serial > 0
             && active
             && let Some(limits) = turn_limits(g, p)
@@ -207,26 +229,29 @@ impl Board<'_> {
         if own && g.serial > 0 && p.installed == g.serial {
             f["installedThisTurn"] = true.into();
         }
-        if c.strength.is_some()
-            && let Some(n) = run::strength(g, p.uid).or(c.strength)
-        {
-            f["strength"] = n.into();
+        if c.strength.is_some() {
+            use run::StrengthSource::*;
+            let mut sources = Vec::new();
+            let total = run::with_sources(g, p, |source, amount| {
+                let label = match source {
+                    Printed => printed(p.id),
+                    Server(key, site) => nested(key, server(site)),
+                    Run => msg("This run"),
+                    Encounter => msg("This encounter"),
+                };
+                let mut row = json!({"label":label.fields,"amount":amount});
+                if matches!(source, Run) {
+                    row["until"] = "run".into();
+                }
+                sources.push(row);
+            });
+            f["strength"] = total.or(c.strength).into();
+            if !sources.is_empty() {
+                f["strengthSources"] = Value::Array(sources);
+            }
         }
-        if g.runner.core > 0
-            && definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::CoreStrength))
-        {
-            f["strengthSources"] = json!([{"label":printed(p.id).fields,"amount":g.runner.core}]);
-        }
-        let Some(ice) = definition(p.id).and_then(|d| d.ice) else {
+        if definition(p.id).and_then(|d| d.ice).is_none() {
             return f;
-        };
-        if ice.remote_strength != 0
-            && g.servers
-                .iter()
-                .any(|s| s.id.starts_with("remote") && s.ice.iter().any(|q| q.uid == p.uid))
-        {
-            f["strengthSources"] =
-                json!([{"label":printed(p.id).fields,"amount":ice.remote_strength}]);
         }
         let live = g.run.as_ref().filter(|r| r.ice == Some(p.uid));
         if live.is_some() {

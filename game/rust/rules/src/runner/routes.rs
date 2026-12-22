@@ -4,9 +4,16 @@ use super::{Choice, INVALID, Pending, ask, install};
 use crate::{Action, Game, Piece, Result, Side::Runner, Uid, run};
 use trace7_cards::{Run, Target};
 
+impl Game {
+    pub fn has_run_target(&self, target: Target) -> bool {
+        targets(self, target).next().is_some()
+    }
+}
+
 fn eligible(g: &Game, target: Target, server: &str) -> bool {
     match target {
         Target::Any => true,
+        Target::Remote => !run::central(server),
         Target::Protected => g.server(server).is_some_and(|s| !s.ice.is_empty()),
         Target::HqOrRd => matches!(server, "hq" | "rd"),
         Target::UnrunCentral => {
@@ -23,10 +30,6 @@ pub fn targets(g: &Game, target: Target) -> impl Iterator<Item = &str> {
         .iter()
         .map(|s| s.id.as_str())
         .filter(move |server| eligible(g, target, server))
-}
-
-pub(super) fn available(g: &Game, target: Target) -> bool {
-    targets(g, target).next().is_some()
 }
 
 pub fn choose_run(g: &mut Game, source: Uid, spec: Run) -> Result<()> {

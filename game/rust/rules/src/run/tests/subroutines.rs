@@ -76,3 +76,44 @@ fn installed_trash_filters_programs_and_preserves_the_pending_payout() {
         assert_eq!(g.corp.credits, before + gain);
     }
 }
+
+#[test]
+fn mandatory_encounter_payment_resumes_without_replaying_the_encounter() {
+    let mut g = table();
+    install(&mut g, "tollbooth");
+    g.runner.credits = 3;
+    g.bad_pub = 2;
+    g.manual_funding[Runner as usize] = true;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    assert_eq!(
+        g.actions(),
+        [Action::Funding(2), Action::Funding(1), Action::Funding(0)]
+    );
+    assert_eq!(g.runner.credits, 3);
+    for run_spent in [0, 2] {
+        let mut paid = restore(&g);
+        paid.apply(Action::Funding(run_spent)).unwrap();
+        assert_eq!(paid.runner.credits, run_spent);
+        assert_eq!(active(&paid).unwrap().credits, 2 - run_spent);
+        assert_eq!(active(&paid).unwrap().phase, Window::EncounterIce);
+        assert!(paid.funding.is_none());
+        assert!(paid.actions().contains(&Continue));
+    }
+}
+
+#[test]
+fn unaffordable_encounter_ends_before_breaking_without_partial_payment() {
+    let mut g = table();
+    install(&mut g, "tollbooth");
+    install(&mut g, "unity");
+    g.runner.credits = 2;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::ApproachIce);
+    while g.run.is_some() {
+        assert!(g.actions().contains(&Continue));
+        assert_ne!(active(&g).unwrap().phase, Window::EncounterIce);
+        g.apply(Continue).unwrap();
+    }
+    assert_eq!(g.runner.credits, 2);
+}

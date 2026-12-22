@@ -173,7 +173,9 @@ impl Seat {
     fn score(&self, player: &mut Player, agendas: &mut Vec<Piece>) -> Result<()> {
         for slot in &self.scored {
             let p = slot.take(agendas, true)?;
-            player.points += p.id.card().points.ok_or(UNSUPPORTED)?;
+            player.points += p
+                .score_points(player.identity.id.card().side)
+                .ok_or(UNSUPPORTED)?;
             player.scored.push(p);
         }
         Ok(())

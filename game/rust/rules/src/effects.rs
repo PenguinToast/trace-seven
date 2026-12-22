@@ -14,6 +14,13 @@ pub enum Task {
     Triggers {
         event: Event,
         sources: Vec<Uid>,
+        /// Only present when the visible order choices omit deferred sources.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        offered: Option<Box<[Uid]>>,
+        /// A score window combines the intrinsic effect and observers.
+        /// Preserve which rule matched before any sibling changes the board.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        observers: Vec<(Uid, Event)>,
     },
     RunnerAfter(runner::After),
     DiscountedInstall {
@@ -29,6 +36,8 @@ pub enum Task {
         source: Uid,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         subject: Option<Uid>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        event: Option<Event>,
         effect: Effect,
     },
 }
@@ -38,6 +47,10 @@ pub struct Prompt {
     pub owner: Side,
     pub source: Uid,
     pub effect: Effect,
+    /// The event that opened this question. An ordinary activation can
+    /// have the very same instruction as a trigger on the same card.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub event: Option<Event>,
     resume: Phase,
     priority: Side,
 }
@@ -55,7 +68,7 @@ impl Prompt {
                         Orders::Recover(_)
                             | Orders::Place(_)
                             | Orders::Distribute(_)
-                            | Orders::AdvanceLocal { .. }
+                            | Orders::AdvanceLocal
                     ) | CorpEffect::SelectCards(Selection::AdvanceRoot)
                 )
         )
@@ -77,18 +90,31 @@ impl Game {
         self.player_mut(owner).resolving.push(card);
         self.queue.push(Task::FinishPlay { owner, source });
         self.effects(owner, source, rule.play)?;
-        self.trigger(source, Event::Played)
+        self.trigger(source, Event::Played)?;
+        // Last queued, first resolved. Reactions to a cost can suspend the
+        // play, and fatal damage cancels it before any benefits are granted.
+        self.effects(owner, source, rule.pay_extra)
     }
 
     pub fn effects(&mut self, owner: Side, source: Uid, effects: &[Effect]) -> Result<()> {
+        self.enqueue(owner, source, None, effects);
+        Ok(())
+    }
+    pub(crate) fn enqueue(
+        &mut self,
+        owner: Side,
+        source: Uid,
+        event: Option<Event>,
+        effects: &[Effect],
+    ) {
         self.queue
             .extend(effects.iter().rev().map(|&effect| Task::Apply {
                 owner,
                 source,
                 subject: None,
+                event,
                 effect,
             }));
-        Ok(())
     }
     pub fn trigger(&mut self, source: Uid, event: Event) -> Result<()> {
         self.trigger_on(source, event, None)
@@ -102,6 +128,9 @@ impl Game {
         event: Event,
         subject: Option<Uid>,
     ) -> Result<()> {
+        if self.suppressed(source) {
+            return Ok(());
+        }
         let id = self.piece(source).ok_or("Missing trigger source")?.id;
         self.queue.extend(
             cards::effects_on(id, event, subject)
@@ -110,6 +139,7 @@ impl Game {
                     owner: id.card().side,
                     source,
                     subject,
+                    event: Some(event),
                     effect,
                 }),
         );
@@ -138,6 +168,7 @@ impl Game {
             self.servers
                 .retain(|s| !s.root.is_empty() || !s.ice.is_empty() || run::central(&s.id));
             if self.winner.is_some()
+                || self.funding.is_some()
                 || self.prompt.is_some()
                 || self.runner_pending.is_some()
                 || self.phase == Phase::Replace
@@ -162,7 +193,12 @@ impl Game {
                     }
                     Task::RunnerAfter(next) => runner::after(self, next)?,
                     Task::RunnerTriggers(pending) => runner::triggers(self, pending)?,
-                    Task::Triggers { event, sources } => self.order_triggers(event, sources)?,
+                    Task::Triggers {
+                        event,
+                        sources,
+                        observers,
+                        ..
+                    } => self.order_triggers(event, sources, observers)?,
                     Task::MandatoryDraw => self.draw(Corp, 1)?,
                     Task::CheckMission => self.resolve_mission(),
                     Task::CorpAction => self.trigger_rezzed_roots(Event::CorpAction)?,
@@ -194,8 +230,17 @@ impl Game {
                         owner,
                         source,
                         effect,
+                        event,
                         ..
-                    } => self.instruction(owner, source, effect)?,
+                    } => {
+                        self.instruction(owner, source, effect)?;
+                        if let Some(prompt) = &mut self.prompt
+                            && prompt.source == source
+                            && prompt.event.is_none()
+                        {
+                            prompt.event = event;
+                        }
+                    }
                 }
                 continue;
             }
@@ -220,6 +265,7 @@ impl Game {
             owner,
             source,
             effect,
+            event: None,
             resume: self.phase,
             priority: self.side,
         });
@@ -291,6 +337,7 @@ impl Game {
         let missing = "Missing effect source";
         match effect {
             Effect::Gain(n) => self.player_mut(owner).credits += n,
+            Effect::GainClicks(n) => self.gain_clicks(owner, n)?,
             Effect::Draw(n) => self.draw(owner, n.into())?,
             Effect::LoseClick => {
                 self.player_mut(owner).clicks = self.player(owner).clicks.saturating_sub(1)
@@ -344,6 +391,7 @@ impl Game {
             Effect::StartRun(spec) => runner::choose_run(self, source, spec)?,
             Effect::SearchIcebreaker => runner::search(self, source)?,
             Effect::EndUnlessPay { .. }
+            | Effect::PayIfAbleOrEndRun(_)
             | Effect::EndUnlessTagged(_)
             | Effect::EndForCreditsAndTrash { .. } => run::effect(self, source, effect)?,
             Effect::AddVirus(n) => self.piece_mut(source).ok_or(missing)?.virus += i16::from(n),
@@ -362,6 +410,7 @@ impl Game {
             effect,
             resume,
             priority,
+            ..
         } = self.prompt.take().ok_or("No decision")?;
         let respondent = self.side;
         self.phase = resume;

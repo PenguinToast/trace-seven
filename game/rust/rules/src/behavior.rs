@@ -55,7 +55,24 @@ impl Game {
         Ok((facts, decision))
     }
 
+    pub(crate) fn public_question(&self, uid: Uid, event: Event) -> bool {
+        use trace7_cards::behavior::Label;
+        let Ok((_, Decision::Choose(choice))) = self.card_instruction(uid, event, Side::Corp, None)
+        else {
+            return false;
+        };
+        choice.side == Side::Corp
+            && [choice.yes, choice.no].iter().all(|branch| {
+                matches!(branch.label, Label::Preview(_)) && self.can_pay(choice.side, branch.price)
+            })
+    }
+
     pub(crate) fn decision_for(&self, uid: Uid, event: Event) -> Result<Decision> {
+        if event == Event::ApproachIce && run::ice_preview(self) == Some(uid) {
+            return self
+                .card_instruction(uid, event, Side::Corp, None)
+                .map(|(_, decision)| decision);
+        }
         let prompt = self
             .prompt
             .filter(|p| p.source == uid && p.effect == Effect::Resolve(event))
@@ -189,7 +206,9 @@ impl Actions for Resolution<'_> {
     }
 
     fn queue(&mut self, effects: &[Effect]) -> Result<()> {
-        self.game.effects(self.owner, self.source, effects)
+        self.game
+            .enqueue(self.owner, self.source, Some(self.event), effects);
+        Ok(())
     }
 
     fn deal_damage(&mut self, amount: usize, kind: Damage) -> Result<DamageReport> {
@@ -208,6 +227,25 @@ impl Actions for Resolution<'_> {
         self.game.trash(self.source)
     }
 
+    fn trash_attacked_root(&mut self) -> Result<()> {
+        let game = &mut self.game;
+        let run = game.run.as_ref().ok_or("Missing run")?;
+        let Some(site) = game.server(&run.server) else {
+            return Ok(());
+        };
+        // All targets leave before any resulting reaction or server cleanup.
+        let targets: Vec<_> = site
+            .root
+            .iter()
+            .filter(|p| self.owner != Side::Runner || !game.runner_trash_blocked(p))
+            .map(|p| p.uid)
+            .collect();
+        for uid in targets {
+            game.trash_installed(Some(self.owner), uid)?;
+        }
+        Ok(())
+    }
+
     fn tag(&mut self, count: u8) -> Result<()> {
         self.game.tag(count)
     }
@@ -223,18 +261,14 @@ impl Actions for Resolution<'_> {
     }
 
     fn spend_advancement(&mut self, count: u8) -> Result<()> {
-        let piece = self.game.piece_mut(self.source).ok_or("Missing source")?;
-        if piece.advancement < i16::from(count) {
-            return Err("Insufficient advancement counters");
-        }
-        piece.advancement -= i16::from(count);
-        Ok(())
+        self.game
+            .piece_mut(self.source)
+            .ok_or("Missing source")?
+            .spend_advancement(count)
     }
 
     fn gain_clicks(&mut self, side: Side, count: u8) -> Result<()> {
-        let player = self.game.player_mut(side);
-        player.clicks = player.clicks.checked_add(count).ok_or("Click limit")?;
-        Ok(())
+        self.game.gain_clicks(side, count)
     }
 
     fn prevent_scoring_this_turn(&mut self) {
@@ -242,12 +276,34 @@ impl Actions for Resolution<'_> {
     }
 
     fn add_to_score(&mut self, side: Side, points: i16) -> Result<()> {
+        let from_archives = self.game.corp.discard.iter().any(|p| p.uid == self.source);
         let mut piece = self.detach()?;
         // Adding a card directly does not count as scoring or stealing.
         piece.score_value = Some(points);
+        self.game.enter_score_area(piece, side, from_archives)?;
+        if self.game.player(side).points >= self.game.goal {
+            self.game.win(side, "points");
+        }
+        Ok(())
+    }
+
+    fn remove_agenda_counters(&mut self, side: Side, count: i16) -> Result<()> {
         let player = self.game.player_mut(side);
-        player.points += points;
-        player.scored.push(piece);
+        let card = player
+            .scored
+            .iter_mut()
+            .find(|p| p.uid == self.source)
+            .ok_or("Missing scored card")?;
+        if count < 0 || count > card.agenda {
+            return Err("Insufficient agenda counters");
+        }
+        let before = card.score_points(side).ok_or("Missing score value")?;
+        card.agenda -= count;
+        let after = card.score_points(side).ok_or("Missing score value")?;
+        player.points = player
+            .points
+            .checked_add(after - before)
+            .ok_or("Point limit")?;
         if player.points >= self.game.goal {
             self.game.win(side, "points");
         }
@@ -272,6 +328,7 @@ impl Actions for Resolution<'_> {
                     owner: self.owner,
                     source: self.source,
                     subject: None,
+                    event: Some(self.event),
                     effect: Effect::Resolve(self.event),
                 },
             );

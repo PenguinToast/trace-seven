@@ -1,14 +1,28 @@
 use trace7_catalog::Side;
 
+/// Evaluate the public board only if a paid option needs this information.
+pub trait RunnerTiming {
+    fn stack_read(&self, window: &str) -> bool;
+    fn turn_start_threat(&self) -> bool;
+    fn charge_at_start(&self) -> bool;
+    fn encounter_effect(&self) -> bool;
+}
+
 /// Smart timing must never depend on private targets in HQ. This is a
 /// separate input from paid eligibility so even an unpayable ability can
 /// keep a bluff open without exposing whether a replacement exists.
 pub struct Window<'a> {
     pub name: &'a str,
     pub active: Side,
+    pub mode: Option<&'static str>,
+    pub runner: &'a dyn RunnerTiming,
+    pub stack: usize,
+    pub first_success: bool,
+    pub advancement: i16,
     pub server: Option<&'a str>,
     pub at_server: bool,
     pub occupied: bool,
+    pub has_ice_ahead: bool,
     pub hq: usize,
     pub rd: usize,
     pub archives: usize,
@@ -28,9 +42,18 @@ pub enum Pass {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Timing {
+    /// A hidden root may change the next approach. Preserve the same
+    /// paid window for every hidden card in an eligible public pool.
+    pub before_approach: bool,
     pub smart_stop: Option<Stop>,
     pub smart_rez: Option<Stop>,
     pub smart_bluff: Option<Stop>,
+    pub reads_stack: Option<Stop>,
+    pub threatens_start: Option<Stop>,
+    /// A purge before the next trigger changes its outcome.
+    pub purge_at_start: Option<fn(viruses: i16, host_rezzed: bool) -> bool>,
+    /// A charge at this exact counter count changes a start-of-turn effect.
+    pub charge_at_start: Option<i16>,
     /// Passing a usable response can suppress repeated stops until the
     /// Runner takes a new tag. It never prevents a manual activation.
     pub on_pass: Option<fn(&Window<'_>) -> Option<Pass>>,
@@ -38,9 +61,14 @@ pub struct Timing {
 
 impl Timing {
     pub const DEFAULT: Self = Self {
+        before_approach: false,
         smart_stop: None,
         smart_rez: None,
         smart_bluff: None,
+        reads_stack: None,
+        threatens_start: None,
+        purge_at_start: None,
+        charge_at_start: None,
         on_pass: None,
     };
 }

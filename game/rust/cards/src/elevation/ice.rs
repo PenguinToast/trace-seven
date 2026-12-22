@@ -67,11 +67,20 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "scatter_field",
         &Definition {
-            modifiers: &[Modifier::StrengthWhenAlone(4)],
-            ice: Some(ice(&[
-                Subroutine::OptionalInstall(InstallFrom::Hq),
-                Subroutine::EndRun,
-            ])),
+            strength: Some(|p| if p.only_ice() { 4 } else { 0 }),
+            ice: Some(Ice {
+                server_label: Some(|amount| {
+                    if amount == 0 {
+                        "Other ice on {0}"
+                    } else {
+                        "Only ice on {0}"
+                    }
+                }),
+                ..ice(&[
+                    Subroutine::OptionalInstall(InstallFrom::Hq),
+                    Subroutine::EndRun,
+                ])
+            }),
             ..Definition::EMPTY
         },
     ),

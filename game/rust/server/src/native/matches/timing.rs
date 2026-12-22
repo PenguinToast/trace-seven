@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use tokio_postgres::Transaction;
+use trace7_live::manual::Phase;
 use trace7_live::manual::priority::{self, Decision, Mode, WINDOWS};
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -16,15 +17,17 @@ struct Seat {
     review_programs: bool,
     #[serde(default)]
     manual_funding: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    forget: Vec<Side>,
     stops: BTreeMap<String, Mode>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Timing([Seat; 2]);
 
-impl Default for Timing {
-    fn default() -> Self {
-        // All openings written before policy support used manual timing.
+impl Timing {
+    /// Imported TypeScript checkpoints record every manual pass.
+    pub(super) fn manual() -> Self {
         Self(SIDES.map(|_| Seat {
             manual: true,
             ..Seat::default()
@@ -83,6 +86,22 @@ impl Timing {
     }
 
     pub(super) fn configure(&self, game: &mut ManualMatch) {
+        // A held stop has already consumed the hold flag. Preserve its
+        // original menu until the owner acts, even after a reconnect.
+        let state = game.trusted_game();
+        let preserve = (state.phase == Phase::Start).then(|| (state.side, state.smart_start()));
+        self.configure_start(game, preserve);
+    }
+
+    pub(super) fn reconfigure(&self, game: &mut ManualMatch, key: &str) {
+        if key == "windows" || key.starts_with("stop/start-window/") {
+            self.configure_start(game, None);
+        } else {
+            self.configure(game);
+        }
+    }
+
+    fn configure_start(&self, game: &mut ManualMatch, preserve: Option<(Side, bool)>) {
         let runner = &self.0[Side::Runner as usize];
         game.set_priority(
             SIDES.map(|side| self.0[side as usize].manual),
@@ -93,10 +112,41 @@ impl Timing {
             runner.smart("movement"),
             SIDES.map(|side| self.0[side as usize].smart("approach-server")),
         );
+        let mut start = SIDES.map(|side| self.0[side as usize].smart("start-window"));
+        if let Some((seat, mode)) = preserve {
+            start[seat as usize] = mode;
+        }
+        game.set_start_smart(start);
         game.set_manual_funding(SIDES.map(|side| {
             let seat = &self.0[side as usize];
             seat.manual || seat.mode("payment") == Mode::Always
         }));
+    }
+
+    // Cancellations belong to the live head only. A reconnect re-applies
+    // them, then the next checkpoint carries the changed game itself.
+    pub(super) fn forget(&mut self, game: &mut ManualMatch, side: Side, turn: Side) -> Result<()> {
+        game.forget_turn_pass(side, turn)?;
+        self.0[side as usize].forget.push(turn);
+        Ok(())
+    }
+
+    pub(super) fn resume_pending(&self, game: &mut ManualMatch) -> Result<()> {
+        self.configure(game);
+        for side in SIDES {
+            for &turn in &self.0[side as usize].forget {
+                game.forget_turn_pass(side, turn)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn committed(&self) -> Self {
+        let mut timing = self.clone();
+        for seat in &mut timing.0 {
+            seat.forget.clear();
+        }
+        timing
     }
 
     pub(super) async fn initial(tx: &Transaction<'_>, m: &Match) -> Result<Self> {

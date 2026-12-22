@@ -131,7 +131,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "nanomanagement",
         &Definition {
-            play: &[Effect::Corp(CorpEffect::GainClicks(2))],
+            play: &[Effect::GainClicks(2)],
             ..Definition::EMPTY
         },
     ),

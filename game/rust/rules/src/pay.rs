@@ -66,6 +66,10 @@ fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
             Some((Purpose::Ordinary, cost))
         }
         Action::Encounter(Choice::Trash(cost)) => Some((Purpose::Trash, cost)),
+        Action::Encounter(Choice::Steal) => {
+            let agenda = g.piece(g.run.as_ref()?.access?)?;
+            Some((Purpose::Ordinary, g.steal_fee(agenda)))
+        }
         Action::Ability { uid, index } => {
             match definition(g.piece(uid)?.id)?.abilities.get(index)?.cost {
                 Cost::TrashAndPay(cost) => Some((Purpose::Ability(uid), cost)),
@@ -86,9 +90,17 @@ fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
     }
 }
 
+/// An elected payment resumes its original command. For a mandatory
+/// payment, the effect that requested it has already left the queue.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+enum Resume {
+    Action(Action),
+    Debit,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Pending {
-    action: Action,
+    resume: Resume,
     purpose: Purpose,
     pub(crate) cost: i16,
     pub(crate) sources: Vec<Account>,
@@ -98,7 +110,17 @@ pub struct Pending {
 }
 
 impl Pending {
+    pub(crate) fn is_steal(&self) -> bool {
+        matches!(
+            self.resume,
+            Resume::Action(Action::Encounter(Choice::Steal))
+        )
+    }
+
     pub(crate) fn reason(&self) -> &'static str {
+        if self.is_steal() {
+            return "Steal cost";
+        }
         match self.purpose {
             Purpose::Install => "Install",
             Purpose::Trash => "Trash",
@@ -162,6 +184,20 @@ pub(crate) fn reserve(g: &mut Game, action: &Action) -> bool {
     let Some((purpose, cost)) = price(g, action) else {
         return false;
     };
+    review(g, purpose, cost, || Resume::Action(action.clone()))
+}
+
+pub(crate) fn mandatory(g: &mut Game, cost: i16) -> Result<()> {
+    if g.side != Runner || g.funding.is_some() {
+        return Err(INVALID);
+    }
+    if review(g, Purpose::Ordinary, cost, || Resume::Debit) {
+        return Ok(());
+    }
+    debit(g, cost)
+}
+
+fn review(g: &mut Game, purpose: Purpose, cost: i16, resume: impl FnOnce() -> Resume) -> bool {
     if cost <= 0 {
         return false;
     }
@@ -176,7 +212,7 @@ pub(crate) fn reserve(g: &mut Game, action: &Action) -> bool {
         return false;
     }
     g.funding = Some(Box::new(Pending {
-        action: action.clone(),
+        resume: resume(),
         purpose,
         cost,
         sources,
@@ -190,11 +226,21 @@ pub(crate) fn resume(g: &mut Game, amount: i16) -> Result<()> {
     let mut pending = g.funding.take().ok_or(INVALID)?;
     if g.side != Runner
         || !pending.bounds().contains(&amount)
-        || !g.actions().contains(&pending.action)
-        || price(g, &pending.action) != Some((pending.purpose, pending.cost))
         || !accounts(g, pending.purpose).eq(pending.sources.iter().copied())
     {
         return Err(INVALID);
+    }
+    if let Resume::Action(action) = &pending.resume
+        && (!g.actions().contains(action)
+            || price(g, action) != Some((pending.purpose, pending.cost)))
+    {
+        return Err(INVALID);
+    }
+    if let Some(batch) = &pending.batch {
+        let Resume::Action(action) = &pending.resume else {
+            return Err(INVALID);
+        };
+        batch.validate(g, action)?;
     }
     pending.assigned.push(amount);
     while pending.owed() > 0 {
@@ -209,10 +255,14 @@ pub(crate) fn resume(g: &mut Game, amount: i16) -> Result<()> {
         pending.assigned.push(*bounds.end());
     }
     let batch = pending.batch.take();
-    let action = pending.action.clone();
+    let resume = pending.resume.clone();
+    let cost = pending.cost;
     pending.assigned.resize(pending.sources.len(), 0);
     g.funding = Some(pending);
-    g.advance(action)?;
+    match resume {
+        Resume::Action(action) => g.advance(action)?,
+        Resume::Debit => debit(g, cost)?,
+    }
     if g.funding.is_some() {
         return Err("Payment did not settle");
     }

@@ -7,6 +7,11 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             modifiers: &[Modifier::MaxHand(1)],
             triggers: &[on(Event::Scored, Effect::Corp(CorpEffect::OptionalRecover))],
+            reactions: &[Reaction::new(Event::Scored, |_| Some(OrderHint::CHOICE))
+                .available_if(|g| !g.archives_empty())
+                .quoted(|_| {
+                    crate::reactions::Quote::text("May return 1 card from Archives to HQ.")
+                })],
             ..Definition::EMPTY
         },
     ),
@@ -20,7 +25,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "nbn_reality_plus",
         &Definition {
+            prompt_alias: Some("Reality Plus"),
             turn_limits: &[TurnLimit::new("Tag bonus", Usage::Tag)],
+            reactions: &[Reaction::new(Event::FirstTag, |_| Some(OrderHint::CHOICE))],
             triggers: &[on(
                 Event::FirstTag,
                 Effect::GainOrDraw {
@@ -67,10 +74,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "zahya_sadeghi_versatile_smuggler",
         &Definition {
             turn_limits: &[TurnLimit::new("Access credits", Usage::Source)],
-            run_notes: crate::RunNotes {
-                credit_alias: Some("Zahya"),
-                ..crate::RunNotes::STANDARD
-            },
+            prompt_alias: Some("Zahya"),
             triggers: &[on(
                 Event::CentralAccessEnded,
                 Effect::Runner(RunnerEffect::OptionalAccessCredits),

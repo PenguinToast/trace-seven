@@ -5,11 +5,22 @@ use trace7_cards::ability::Encounter as Interaction;
 
 const INVALID: &str = "Invalid subroutine selection";
 
+/// While paying pumps, keep the authorized activation count and the
+/// subsequent break terms. A changed price must never buy a different break.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Pumps {
+    remaining: i16,
+    price: i16,
+    per: u8,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Batch {
     ice: Uid,
     source: Uid,
     activation: Action,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pumps: Option<Pumps>,
     rows: Vec<usize>,
 }
 
@@ -42,21 +53,27 @@ impl Batch {
         {
             return Err(INVALID);
         }
-        let money = if let Action::Encounter(Choice::Break { uid, .. }) = action {
-            crate::pay::ability(g, *uid)
-        } else {
-            available(g)
-        };
-        let capacity = |n: u8, cost: i16| {
-            if cost == 0 {
-                usize::MAX
-            } else {
-                (money / cost) as usize * usize::from(n)
-            }
-        };
+        let mut pumps = None;
         let (source, max) = match *action {
-            Action::Encounter(Choice::Break { uid, cost, count }) => (uid, capacity(count, cost)),
-            Action::Encounter(Choice::CreditBreak(cost)) => (ice, capacity(1, cost)),
+            Action::Encounter(Choice::Pump { uid, .. }) => {
+                let plan = break_plan(g, uid).filter(|p| p.times > 0).ok_or(INVALID)?;
+                pumps = Some(Pumps {
+                    remaining: plan.times,
+                    price: plan.price,
+                    per: plan.per,
+                });
+                (uid, plan.max)
+            }
+            Action::Encounter(Choice::Break { uid, .. }) => {
+                let plan = break_plan(g, uid).filter(|p| p.times == 0).ok_or(INVALID)?;
+                (uid, plan.max)
+            }
+            Action::Encounter(Choice::CreditBreak(cost)) => (
+                ice,
+                available(g)
+                    .checked_div(cost)
+                    .map_or(usize::MAX, |n| n as usize),
+            ),
             Action::Encounter(Choice::ClickBreak(cost)) => (
                 ice,
                 usize::from(g.runner.clicks.checked_div(cost).ok_or(INVALID)?),
@@ -80,8 +97,23 @@ impl Batch {
             ice,
             source,
             activation: action.clone(),
+            pumps,
             rows,
         })
+    }
+
+    // Recheck a suspended payment before debiting. A pump can remain a
+    // legal standalone action even after the original plan becomes stale.
+    pub(crate) fn validate(&self, g: &Game, action: &Action) -> Result<()> {
+        if self.activation != *action || active(g)?.ice != Some(self.ice) {
+            return Err(INVALID);
+        }
+        let rows = self.rows.iter().rev().copied().collect();
+        let current = Self::new(g, action, &g.uid(self.ice), rows)?;
+        if self.source != current.source || self.pumps != current.pumps {
+            return Err(INVALID);
+        }
+        Ok(())
     }
 
     pub(crate) fn finish(mut self, g: &mut Game) -> Result<()> {
@@ -94,7 +126,28 @@ impl Batch {
             if r.ice != Some(self.ice) || g.side != Side::Runner {
                 return Err(INVALID);
             }
-            if r.phase == Window::Break {
+            if let Some(pumps) = &mut self.pumps {
+                let plan = break_plan(g, self.source).ok_or(INVALID)?;
+                if plan.times >= pumps.remaining
+                    || plan.price != pumps.price
+                    || plan.per != pumps.per
+                    || self.rows.len() > plan.max
+                {
+                    return Err(INVALID);
+                }
+                if plan.times > 0 {
+                    pumps.remaining = plan.times;
+                } else {
+                    // Never fall through to FullBreak, even when all rows
+                    // are affordable. Only the selected indices are signed.
+                    self.activation = Action::Encounter(Choice::Break {
+                        uid: self.source,
+                        cost: pumps.price,
+                        count: pumps.per,
+                    });
+                    self.pumps = None;
+                }
+            } else if r.phase == Window::Break {
                 while active(g)?.phase == Window::Break {
                     let choice = self.rows.pop().map_or(Choice::Done, Choice::Sub);
                     apply(g, Action::Encounter(choice))?;
@@ -144,6 +197,115 @@ mod tests {
         panic!("No encounter");
     }
 
+    fn pump_action(g: &Game) -> Action {
+        g.actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Encounter(Choice::Pump { .. })))
+            .unwrap()
+    }
+
+    #[test]
+    fn quoted_boosts_buy_only_the_selected_row_even_when_a_full_break_is_available() {
+        for (breaker, boost, price) in [("cleaver", 8, 1), ("battering_ram", 4, 2)] {
+            let (mut g, ice, uid) = encounter("hadrians_wall", breaker);
+            let pump = pump_action(&g);
+            let before = g.runner.credits;
+            let quote = view::action(&g, &pump);
+            assert_eq!(
+                quote["breakQuote"],
+                serde_json::json!({
+                    "ice": ice, "eligible":[0,1], "boost":boost, "price":price, "per":2, "max":2
+                })
+            );
+            assert!(quote["fullBreakActivation"].is_null());
+            let full = g
+                .actions()
+                .into_iter()
+                .find(|a| matches!(a, Action::Encounter(Choice::FullBreak { .. })))
+                .unwrap();
+            assert!(g.apply_break(full, &ice, vec![1]).is_err());
+            g.apply_break(pump.clone(), &ice, vec![1]).unwrap();
+            let mut g = restore(&g);
+            assert_eq!(g.runner.credits, before - boost - price);
+            assert!(view::action(&g, &pump)["breakQuote"].is_null());
+            assert!(g.apply_break(pump, &ice, vec![0]).is_err());
+            let r = active(&g).unwrap();
+            assert_eq!(r.subs[1].by, Some(uid));
+            assert!(!r.subs[0].broken);
+            assert_eq!(strength(&g, uid), strength(&g, r.ice.unwrap()));
+        }
+    }
+
+    #[test]
+    fn a_legal_standalone_boost_cannot_start_an_unaffordable_or_incompatible_plan() {
+        let (mut g, ice, _) = encounter("pharos", "cleaver");
+        let pump = pump_action(&g);
+        g.runner.credits = 4;
+        assert!(g.actions().contains(&pump));
+        assert!(view::action(&g, &pump)["breakQuote"].is_null());
+        assert!(g.apply_break(pump.clone(), &ice, vec![1]).is_err());
+        g.runner.credits = 5;
+        assert_eq!(view::action(&g, &pump)["breakQuote"]["max"], 2);
+        assert!(
+            !g.actions()
+                .iter()
+                .any(|a| matches!(a, Action::Encounter(Choice::FullBreak { .. })))
+        );
+        assert!(g.apply_break(pump.clone(), &ice, vec![0, 1, 2]).is_err());
+        assert_eq!(g.runner.credits, 5);
+        g.apply_break(pump, &ice, vec![1, 2]).unwrap();
+        assert_eq!(g.runner.credits, 0);
+        assert_eq!(
+            active(&g)
+                .unwrap()
+                .subs
+                .iter()
+                .map(|s| s.broken)
+                .collect::<Vec<_>>(),
+            [false, true, true]
+        );
+
+        let (mut g, ice, _) = encounter("hadrians_wall", "echelon");
+        let pump = pump_action(&g);
+        assert!(view::action(&g, &pump)["breakQuote"].is_null());
+        assert!(g.apply_break(pump, &ice, vec![1]).is_err());
+    }
+
+    #[test]
+    fn selective_pumps_and_break_each_resume_their_own_payment() {
+        let (mut g, ice, uid) = encounter("pharos", "cleaver");
+        let pump = pump_action(&g);
+        g.runner.credits = 4;
+        current(&mut g).unwrap().credits = 2;
+        g.manual_funding[Side::Runner as usize] = true;
+        g.apply_break(pump, &ice, vec![1]).unwrap();
+        for (cost, part, power) in [(2, 1, 3), (2, 0, 4), (1, 1, 5)] {
+            g = restore(&g);
+            assert_eq!(g.funding.as_ref().unwrap().cost, cost);
+            assert_eq!(strength(&g, uid), Some(power));
+            assert!(active(&g).unwrap().subs.iter().all(|s| !s.broken));
+
+            let mut stale = g.clone();
+            current(&mut stale).unwrap().subs[1].fired = true;
+            assert!(stale.apply(Action::Funding(part)).is_err());
+            assert_eq!(stale.runner.credits, g.runner.credits);
+            assert_eq!(active(&stale).unwrap().credits, active(&g).unwrap().credits);
+            g.apply(Action::Funding(part)).unwrap();
+        }
+        assert!(g.funding.is_none());
+        assert_eq!(g.runner.credits, 1);
+        assert_eq!(active(&g).unwrap().credits, 0);
+        assert_eq!(
+            active(&g)
+                .unwrap()
+                .subs
+                .iter()
+                .map(|s| s.broken)
+                .collect::<Vec<_>>(),
+            [false, true, false]
+        );
+    }
+
     #[test]
     fn manual_splits_resume_only_the_signed_rows_and_charge_once_per_activation() {
         let (mut g, target, _) = encounter("bran_1_0", "cleaver");
@@ -155,10 +317,7 @@ mod tests {
             {
                 break;
             }
-            let pump = menu
-                .into_iter()
-                .find(|a| matches!(a, Action::Encounter(Choice::Pump { .. })))
-                .unwrap();
+            let pump = pump_action(&g);
             g.apply(pump).unwrap();
         }
         g.runner.credits = 4;

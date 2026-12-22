@@ -64,10 +64,11 @@ grant to those projections. Signed choices are issued only for live play.
   [Built-in puzzles](server/src/native/rooms/puzzle.rs) use pinned definitions.
   The server keeps solver progress and checks a demonstration against the
   legal choices in a fresh position. Community attempts pin a published
-  edition to the solver. Only nine of the 54 bundled puzzles currently
+  edition to the solver. Fifteen of the 54 bundled puzzles currently
   admit a complete solution through the native socket checks.
-* Registry coverage currently includes 234 of 2,709 prints across all editions,
-  including all 75 System Gateway prints. Of 120 Skirmish lists, 24 register.
+* Registry coverage currently includes 266 of 2,709 prints across all editions,
+  including all 75 System Gateway prints. Of 120 Skirmish lists, 25 register.
+  All 112 compatible pairings of these lists open, including Advanced Anarch.
   The 21 distinct campaign setups and nine guided lesson openings pass the
   comparison against TypeScript. These checks cover the deal. Gameplay,
   public logs, bot strategy and arbitrary interactions need further comparison.
@@ -172,6 +173,7 @@ Readers ignore unfamiliar optional fields. Give a new optional field
 a Serde default if it may be absent. Require a capability bit or a new
 envelope for mandatory semantics. Bits 0 and 1 mark puzzle and mission
 objectives. Bit 2 protects an interrupted order of triggered abilities.
+Bit 3 protects an answer waiting for the other player to pass priority.
 The browser continues to use JSON. Protect database access and backups
 separately from frame authentication.
 

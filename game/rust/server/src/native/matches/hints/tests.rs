@@ -177,6 +177,32 @@ fn score_uses_effective_requirement_and_rez_respects_the_window() {
 }
 
 #[test]
+fn bellona_steal_shortfall_is_private_and_uses_the_masked_rd_handle() {
+    let mut game = runner();
+    game.corp.deck[0].id = id("bellona").unwrap();
+    game.runner.credits = 3;
+    game.bad_pub = 1;
+    game.apply(Action::Run("rd".into())).unwrap();
+    for _ in 0..20 {
+        if game.phase_name() == "access" {
+            break;
+        }
+        game.apply(Action::Continue).unwrap();
+    }
+    let seat = view::view(&game, Side::Runner, &game.actions());
+    let slot = seat["focus"]["uid"].as_str().unwrap();
+    let hints = explain(&seat, &game).unwrap();
+    let blocked = &hints[slot][0];
+    assert_eq!(blocked["access"], "steal");
+    assert_eq!(blocked["terms"]["cost"], credits(5));
+    assert_eq!(blocked["reason"], seat["pickHintMessage"]);
+    assert_eq!(blocked["reason"]["args"]["1"], 4);
+    assert!(blocked.get("key").is_none());
+    let corp = view::view(&game, Side::Corp, &[]);
+    assert!(explain(&corp, &game).is_none_or(|h| h.get(slot).is_none()));
+}
+
+#[test]
 fn runner_payment_and_strength_use_only_disclosed_run_values() {
     let mut game = runner();
     game.runner.credits = 0;
@@ -395,6 +421,47 @@ fn tagged_runner_sees_only_the_blocked_mode_and_the_corp_gets_no_hint() {
     g.runner.tags = 0;
     let owner = view::view(&g, Side::Runner, &g.actions());
     assert!(explain(&owner, &g).is_none_or(|h| h.get(&slot).is_none()));
+}
+
+#[test]
+fn drago_checks_counters_before_turn_and_quotes_the_same_payment_when_disabled() {
+    let mut g = boosted();
+    g.phase = Phase::Response;
+    g.active = Side::Runner;
+    g.side = Side::Corp;
+    let mut asset = g.corp.deck.pop().unwrap();
+    asset.id = id("drago_ivanov").unwrap();
+    asset.rezzed = true;
+    asset.advancement = 1;
+    let slot = g.handle(&asset);
+    let mut remote = g.servers[0].clone();
+    remote.id = "remote1".into();
+    remote.root.push(asset);
+    g.servers.push(remote);
+    let disabled = |g: &Game| {
+        let owner = view::view(g, Side::Corp, &g.actions());
+        rows(&explain(&owner, g).unwrap()[&slot])
+            .iter()
+            .find(|a| a["terms"]["cue"] == "tag")
+            .unwrap()
+            .clone()
+    };
+    let blocked = disabled(&g);
+    assert_eq!(blocked["reason"]["key"], "Requires {0} on this card.");
+    let cost = &blocked["terms"]["cost"];
+    assert_eq!(cost["key"], "Spend {0}");
+    assert_eq!(cost["args"]["0"], blocked["reason"]["args"]["0"]);
+    g.servers.last_mut().unwrap().root[0].advancement = 2;
+    assert_eq!(disabled(&g)["reason"], msg("Only during your turn."));
+    let other = view::view(&g, Side::Runner, &[]);
+    assert!(explain(&other, &g).is_none_or(|h| h.get(&slot).is_none()));
+    g.active = Side::Corp;
+    let owner = view::view(&g, Side::Corp, &g.actions());
+    let offer = rows(&owner["actions"])
+        .iter()
+        .find(|a| a["card"] == slot && a["kind"] == "ability")
+        .unwrap();
+    assert_eq!(blocked["terms"], offer["terms"]);
 }
 
 #[test]

@@ -98,6 +98,7 @@ fn search_excludes_agendas_and_reveals_only_the_selected_print() {
     let found = g.corp.deck[1].uid;
     let before = g.random_index;
     g.apply(Action::Score(scored)).unwrap();
+    g.apply(Action::Select(scored)).unwrap();
     g.apply(Action::Answer(true)).unwrap();
     assert!(!g.actions().contains(&Action::Select(secret)));
     g.apply(Action::Select(found)).unwrap();
@@ -106,6 +107,139 @@ fn search_excludes_agendas_and_reveals_only_the_selected_print() {
     assert!(g.corp.hand.iter().any(|p| p.uid == found && !p.faceup));
     g.apply(Action::Continue).unwrap();
     assert!(g.revealed.is_empty());
+}
+
+fn grid_server(name: &str) -> (Game, Uid, Uid) {
+    let mut g = corp();
+    let grid = install(&mut g, "djupstad_grid");
+    let scored = agenda(&mut g, name);
+    let mut remote = crate::Server::new("remote1".into());
+    remote.root = std::mem::take(&mut g.server_mut("hq").unwrap().root);
+    g.servers.push(remote);
+    g.next_remote = 2;
+    (g, grid, scored)
+}
+
+#[test]
+fn smart_scoring_pays_office_before_recovery_and_manual_keeps_the_order_choice() {
+    for (manual, empty) in [(false, true), (false, false), (true, true)] {
+        let mut g = corp();
+        g.manual_windows = [manual; 2];
+        g.corp.identity.id = id("haas_bioroid_precision_design").unwrap();
+        let design = g.corp.identity.uid;
+        let office = agenda(&mut g, "offworld_office");
+        if !empty {
+            g.corp.discard.push(g.corp.hand.pop().unwrap());
+        }
+        let credits = g.corp.credits;
+        g.phase = Phase::Response;
+        g.apply(Action::Score(office)).unwrap();
+        if manual {
+            assert_eq!(g.trigger_order(), &[office, design]);
+            g.apply(Action::Select(design)).unwrap();
+        }
+        assert_eq!(g.corp.credits, credits + 7);
+        if !empty {
+            assert_eq!(g.prompt.unwrap().source, design);
+            g.apply(Action::Answer(false)).unwrap();
+        }
+        assert_eq!(g.phase, Phase::Response);
+    }
+}
+
+#[test]
+fn deferred_recovery_can_gain_a_target_during_a_saved_score_order() {
+    let (mut g, grid, serum) = grid_server("longevity_serum");
+    g.manual_windows = [false; 2];
+    g.corp.identity.id = id("haas_bioroid_precision_design").unwrap();
+    let design = g.corp.identity.uid;
+    let target = g.corp.hand[0].uid;
+    g.phase = Phase::Response;
+    g.apply(Action::Score(serum)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.trigger_order(), &[serum, grid]);
+    assert!(g.apply(Action::Select(design)).is_err());
+    g.apply(Action::Select(serum)).unwrap();
+    g.apply(Action::Select(target)).unwrap();
+    g.apply(Action::Answer(false)).unwrap();
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(g.trigger_order(), &[design, grid]);
+    g.apply(Action::Select(design)).unwrap();
+    g.apply(Action::Select(target)).unwrap();
+    assert!(g.corp.hand.iter().any(|p| p.uid == target));
+    assert_eq!(g.runner.core, 1);
+    assert_eq!(g.phase, Phase::Response);
+}
+
+#[test]
+fn scoring_orders_the_grid_with_other_effects_and_restores_the_remaining_sources() {
+    let (mut g, grid, salvo) = grid_server("salvo_testing");
+    g.manual_windows = [false; 2];
+    g.corp.identity.id = id("haas_bioroid_precision_design").unwrap();
+    let identity = g.corp.identity.uid;
+    g.corp.discard.push(g.corp.hand.pop().unwrap());
+    g.piece_mut(grid).unwrap().rezzed = false;
+    g.phase = Phase::Response;
+    g.apply(Action::Rez { uid: grid, cost: 4 }).unwrap();
+    g.apply(Action::Score(salvo)).unwrap();
+    assert_eq!(g.trigger_order(), &[identity, grid, salvo]);
+    let board = crate::view::view(&g, Corp, &g.actions());
+    assert_eq!(board["actions"][1]["trigger"], "score");
+    assert_eq!(board["actions"][1]["pickPurpose"], "order");
+    g.apply(Action::Select(salvo)).unwrap();
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.runner.core, 1);
+    let mut g = restore(&g);
+    assert_eq!(g.trigger_order(), &[identity, grid]);
+    g.apply(Action::Select(grid)).unwrap();
+    assert_eq!(g.runner.core, 2);
+    assert_eq!(g.runner.hand.len(), 3);
+    assert_eq!(g.prompt.unwrap().source, identity);
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(g.phase, Phase::Response);
+}
+
+#[test]
+fn replacing_a_region_removes_the_old_score_trigger_without_removing_the_agenda() {
+    let (mut g, grid, scored) = grid_server("ontological_dependence");
+    g.corp.hand[0].id = id("djupstad_grid").unwrap();
+    let incoming = g.corp.hand[0].uid;
+    g.apply(Action::Install {
+        uid: incoming,
+        server: Some("remote1".into()),
+        cost: 0,
+    })
+    .unwrap();
+    assert_eq!(g.actions(), [Action::Select(scored), Action::Answer(false)]);
+    g.apply(Action::Answer(false)).unwrap();
+    assert!(g.corp.discard.iter().any(|p| p.uid == grid));
+    g.apply(Action::Score(scored)).unwrap();
+    assert_eq!(g.runner.core, 0);
+}
+
+#[test]
+fn grid_only_damages_on_a_local_score_after_rez_and_before_the_point_goal() {
+    let (mut g, grid, scored) = grid_server("ontological_dependence");
+    g.phase = Phase::Response;
+    g.runner.hand.clear();
+    let mut other = g.clone();
+    let moved = other.take(grid).unwrap();
+    other.server_mut("hq").unwrap().root.push(moved);
+    let mut hidden = g.clone();
+    hidden.piece_mut(grid).unwrap().rezzed = false;
+    let mut winning = g.clone();
+    winning.corp.points = winning.goal - 1;
+    let mut stolen = g.clone();
+    stolen.steal(scored).unwrap();
+    stolen.settle().unwrap();
+    assert_eq!(stolen.runner.core, 0);
+    for board in [&mut other, &mut hidden, &mut winning] {
+        board.apply(Action::Score(scored)).unwrap();
+        assert_eq!(board.runner.core, 0);
+    }
+    assert_eq!(winning.reason.as_deref(), Some("points"));
+    g.apply(Action::Score(scored)).unwrap();
+    assert_eq!(g.reason.as_deref(), Some("flatline"));
 }
 
 #[test]
@@ -125,6 +259,41 @@ fn removal_cost_keeps_the_source_out_of_recycle_options() {
     assert!(g.corp.deck.iter().any(|p| p.uid == target));
     assert_eq!(g.corp.clicks, 3);
     assert_eq!(g.phase, Phase::Response);
+}
+
+#[test]
+fn drago_spends_only_hosted_advancement_on_the_corps_turn() {
+    use crate::priority::smart_stop;
+
+    let mut g = corp();
+    g.corp.identity.id = id("nbn_reality_plus").unwrap();
+    g.corp.credits = 1;
+    let uid = install(&mut g, "drago_ivanov");
+    g.piece_mut(uid).unwrap().advancement = 3;
+    g.apply(Action::Advance(uid)).unwrap();
+    let tag = Action::Ability { uid, index: 0 };
+    let menu = g.actions();
+    assert!(menu.contains(&tag));
+    assert!(!smart_stop(&g, Corp, "start-window", &menu));
+    assert!(smart_stop(&g, Corp, "response", &menu));
+    let offer = crate::view::action(&g, &tag);
+    assert_eq!(offer["label"], "Spend 2 advancement counters · Give 1 tag");
+    assert_eq!(offer["pickVerb"], "Tag");
+    assert_eq!(offer["terms"]["cue"], "tag");
+    g.active = crate::Side::Runner;
+    assert!(g.apply(tag.clone()).is_err());
+    g.active = Corp;
+    g.apply(tag.clone()).unwrap();
+    assert_eq!(g.piece(uid).unwrap().advancement, 2);
+    assert_eq!(g.runner.tags, 1);
+    g.apply(Action::Answer(true)).unwrap();
+    let mut g = restore(&g);
+    g.apply(tag.clone()).unwrap();
+    assert_eq!(g.piece(uid).unwrap().advancement, 0);
+    assert_eq!(g.runner.tags, 2);
+    assert_eq!((g.corp.credits, g.corp.clicks), (2, 2));
+    assert!(g.prompt.is_none());
+    assert!(g.apply(tag).is_err());
 }
 
 #[test]

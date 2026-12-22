@@ -9,9 +9,14 @@ pub trait Facts {
     fn credits(&self) -> i16;
     fn viruses(&self) -> i16;
     fn power(&self) -> i16;
+    fn agenda(&self) -> i16;
     fn can_charge(&self) -> bool;
     fn unused_memory(&self) -> i16;
     fn ice_passed(&self) -> usize;
+    fn archives_flipped(&self) -> usize;
+    fn archives_empty(&self) -> bool;
+    fn has_unrezzed_ice(&self) -> bool;
+    fn has_resource(&self) -> bool;
     fn host_rezzed(&self) -> bool;
     fn has_hosted(&self) -> bool;
     fn runner_has_drawn(&self) -> bool;
@@ -22,6 +27,7 @@ pub trait Facts {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Change {
     Trash,
+    AgendaOpCredit,
     BeforeDraw(Side),
     Draw(Side),
 }
@@ -32,6 +38,8 @@ pub enum Change {
 pub enum Group {
     Draw(Side),
     SelfTrash,
+    /// One optional decision may follow independent mandatory instructions.
+    SingleChoice,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -43,6 +51,11 @@ pub struct Hint {
 impl Hint {
     pub const FIXED: Self = Self {
         group: None,
+        corp_draws: 0,
+    };
+
+    pub const CHOICE: Self = Self {
+        group: Some(Group::SingleChoice),
         corp_draws: 0,
     };
 
@@ -103,14 +116,29 @@ impl Reaction {
     }
 
     pub(crate) const fn optional(event: Event, available: fn(&dyn Facts) -> bool) -> Self {
-        Self {
-            available,
-            ..Self::new(event, |_| None)
-        }
+        Self::new(event, |_| None).available_if(available)
+    }
+
+    pub(crate) const fn available_if(mut self, available: fn(&dyn Facts) -> bool) -> Self {
+        self.available = available;
+        self
     }
 
     pub(crate) const fn fixed(event: Event) -> Self {
         Self::new(event, |_| Some(Hint::FIXED))
+    }
+
+    /// A score payout is independent unless it can open another window.
+    /// Quote it without adding it to the batchable turn-start income.
+    pub(crate) const fn score_credits<const N: i16>() -> Self {
+        Self::new(Event::Scored, |g| {
+            (!g.observes(Change::AgendaOpCredit)).then_some(Hint::FIXED)
+        })
+        .quoted(|_| Quote {
+            parts: smallvec::smallvec![crate::ability::Text::Number("Gain {0}₡.", N.into())],
+            income: None,
+            review: None,
+        })
     }
 
     pub(crate) const fn quoted(mut self, quote: fn(&dyn Facts) -> Quote) -> Self {

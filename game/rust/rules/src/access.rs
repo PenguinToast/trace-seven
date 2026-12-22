@@ -20,6 +20,124 @@ fn breach(g: &mut Game, server: &str) {
 }
 
 #[test]
+fn bellona_blocks_an_unaffordable_steal_without_revealing_rd() {
+    let mut g = table();
+    g.corp.deck[0].id = id("bellona").unwrap();
+    let agenda = g.corp.deck[0].uid;
+    g.runner.credits = 4;
+    let trash_bank = install(&mut g, "azimat");
+    g.piece_mut(trash_bank).unwrap().credits = 1;
+    breach(&mut g, "rd");
+    let mut g = restore(&g);
+    let leave = Action::Encounter(Choice::Leave);
+    assert_eq!(g.actions(), std::slice::from_ref(&leave));
+    let v = view::view(&g, Runner, &g.actions());
+    assert_eq!(v["pickHint"], "Can’t steal · need 5₡ · 4₡ available.");
+    let hidden = view::view(&g, Corp, &[]);
+    assert!(hidden.get("pickHint").is_none());
+    assert!(hidden.get("accessing").is_none());
+    assert!(g.apply(Action::Encounter(Choice::Steal)).is_err());
+    g.apply(leave).unwrap();
+    assert_eq!(g.corp.deck[0].uid, agenda);
+    assert_eq!((g.runner.credits, g.runner.points), (4, 0));
+}
+
+#[test]
+fn bellona_quotes_an_optional_fee_and_charges_before_a_winning_steal() {
+    let mut g = table();
+    g.corp.deck[0].id = id("bellona").unwrap();
+    let agenda = g.corp.deck[0].uid;
+    g.runner.credits = 6;
+    g.goal = 3;
+    breach(&mut g, "rd");
+    let steal = Action::Encounter(Choice::Steal);
+    let leave = Action::Encounter(Choice::Leave);
+    assert_eq!(g.actions(), [steal.clone(), leave.clone()]);
+    let offer = view::action(&g, &steal);
+    assert_eq!(offer["label"], "Steal Bellona · 5₡");
+    assert_eq!(offer["creditCost"], 5);
+    assert_eq!(offer["poolAfter"], 1);
+    let mut decline = restore(&g);
+    decline.apply(leave).unwrap();
+    assert_eq!(decline.corp.deck[0].uid, agenda);
+    assert_eq!(decline.runner.credits, 6);
+    let mut accept = restore(&g);
+    accept.apply(steal).unwrap();
+    assert_eq!(accept.runner.credits, 1);
+    assert_eq!(accept.runner.scored[0].uid, agenda);
+    assert_eq!(accept.winner, Some(Runner));
+}
+
+#[test]
+fn bellona_allows_run_credits_and_restores_a_pending_steal_payment() {
+    let mut g = table();
+    g.corp.deck[0].id = id("bellona").unwrap();
+    g.manual_funding[Runner as usize] = true;
+    g.runner.credits = 4;
+    g.bad_pub = 2;
+    breach(&mut g, "rd");
+    let steal = Action::Encounter(Choice::Steal);
+    assert!(view::action(&g, &steal).get("poolAfter").is_none());
+    g.apply(steal).unwrap();
+    assert_eq!((g.runner.credits, g.runner.points), (4, 0));
+    assert_eq!(
+        view::view(&g, Runner, &[])["funding"]["reason"],
+        "Steal cost · Bellona"
+    );
+    assert!(view::view(&g, Corp, &[]).get("funding").is_none());
+    let mut g = restore(&g);
+    g.apply(Action::Funding(2)).unwrap();
+    assert_eq!((g.runner.credits, g.runner.points), (1, 3));
+    assert!(g.funding.is_none());
+}
+
+#[test]
+fn bellona_archives_preview_is_repriced_after_the_first_steal() {
+    let mut g = table();
+    g.runner.credits = 6;
+    g.corp.discard = g.corp.hand.split_off(3);
+    g.corp.discard.truncate(2);
+    for p in &mut g.corp.discard {
+        p.id = id("bellona").unwrap();
+    }
+    g.apply(Action::Run("archives".into())).unwrap();
+    for _ in 0..20 {
+        if g.run
+            .as_ref()
+            .is_some_and(|r| r.phase == Window::SelectAccess)
+        {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    let first = Action::Encounter(Choice::Archives(g.corp.discard[0].uid));
+    let picker = view::action(&g, &first);
+    assert_eq!(picker["pickVerb"], "Access · 5₡ to steal");
+    assert_eq!(picker["pickVerbMessage"]["args"]["0"], 5);
+    g.apply(first).unwrap();
+    g.apply(Action::Encounter(Choice::Steal)).unwrap();
+    assert_eq!(g.runner.credits, 1);
+    assert_eq!(g.actions(), [Action::Encounter(Choice::Leave)]);
+    assert_eq!(g.corp.discard.len(), 1);
+}
+
+#[test]
+fn bellona_pays_the_corp_only_when_scored() {
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.phase = Phase::Response;
+    g.corp.clicks = 3;
+    let uid = install(&mut g, "bellona");
+    let agenda = g.piece_mut(uid).unwrap();
+    agenda.rezzed = false;
+    agenda.advancement = agenda.id.card().advancement.unwrap();
+    let before = g.corp.credits;
+    g.apply(Action::Score(uid)).unwrap();
+    assert_eq!((g.corp.credits, g.corp.points), (before + 5, 3));
+}
+
+#[test]
 fn an_access_can_score_a_non_agenda_without_stealing_or_offer_to_remove_it() {
     let mut g = table();
     g.corp.deck[0].id = id("nightmare_archive").unwrap();

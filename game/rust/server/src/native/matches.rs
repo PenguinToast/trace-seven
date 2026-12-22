@@ -205,9 +205,20 @@ impl Match {
         board::omit_nulls(&mut result);
         result
     }
+    fn allow_turn_pass(&self) -> bool {
+        !self.option("puzzle").is_string()
+            && (!self.option("lesson").is_string() || self.option("unguided") == true)
+    }
+
     fn snapshot(&self, game: &ManualMatch, point: &Point, side: Side) -> Value {
         let mut view = point.views[side as usize].clone();
         point.timing.expose(side, &mut view);
+        if self.winner.is_none() && self.allow_turn_pass() {
+            let turns = game.trusted_game().kept_turns(side);
+            if !turns.is_empty() {
+                view["turnPasses"] = json!(turns);
+            }
+        }
         playback::populate_log(&mut view);
         if self.winner.is_none() && game.trusted_game().side == side {
             view["actions"] = Value::Array(board::menu(self, game, side));
@@ -506,11 +517,22 @@ pub(super) async fn handle(
                 Input::Concede
             } else if key == "cancel-order" {
                 Input::CancelOrder
-            } else if Timing::preference(key) {
-                if m.option("room").is_string() && game.trusted_game().side != side {
-                    // A waiting seat may tune its stops without invalidating the
-                    // active offer. Coalesce the change into the next decision.
-                    point.timing.change(tx, &m, side, key).await?;
+            } else if Timing::preference(key) || key.starts_with("forget-turn/") {
+                let forget = key.strip_prefix("forget-turn/");
+                if forget.is_some()
+                    || m.option("room").is_string() && game.trusted_game().side != side
+                {
+                    // Neither cancelling a saved pass nor changing an off-turn
+                    // stop invalidates the other seat's live offer.
+                    if let Some(owner) = forget {
+                        let turn = SIDES
+                            .into_iter()
+                            .find(|s| s.name() == owner)
+                            .ok_or(INVALID)?;
+                        point.timing.forget(&mut game, side, turn)?;
+                    } else {
+                        point.timing.change(tx, &m, side, key).await?;
+                    }
                     m.pending_timing = Some(point.timing.clone());
                     m.persist(tx).await?;
                     let mut update = reply(m.revision.into());

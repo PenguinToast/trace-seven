@@ -18,6 +18,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "jailbreak",
         &Definition {
+            timing: crate::eligibility::Timing {
+                reads_stack: Some(|w| {
+                    w.name == "approach-server" && matches!(w.server, Some("hq" | "rd"))
+                }),
+                ..crate::eligibility::Timing::DEFAULT
+            },
             reactions: &[Reaction::new(Event::SuccessfulRun, |g| {
                 OrderHint::draw(g, Side::Runner, JAILBREAK_DRAW)
             })],

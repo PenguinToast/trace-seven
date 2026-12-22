@@ -59,6 +59,7 @@ pub(super) fn printings(seats: &Value, snapshot: &Value) -> Value {
             }
         }
         pile(&view["rig"], &mut add);
+        pile(&view["archivesRevealed"], &mut add);
         if let Some(sites) = view["servers"].as_array() {
             for site in sites {
                 pile(&site["ice"], &mut add);
@@ -160,6 +161,9 @@ pub(super) fn project(views: &[Value; 2], perspective: &str) -> Result<Value, St
         "corp" | "runner" => {
             let mut seat = if perspective == "corp" { corp } else { runner }.clone();
             seat["actions"] = json!([]);
+            // Following a seat, even with both players' permission, does
+            // not grant access to its uncommitted or interrupted answer.
+            seat.as_object_mut().ok_or(INVALID)?.remove("earlyChoice");
             return Ok(seat);
         }
         "public" => false,
@@ -177,10 +181,11 @@ pub(super) fn project(views: &[Value; 2], perspective: &str) -> Result<Value, St
         "mission",
         "logCount",
         "run",
+        "archivesRevealed",
     ] {
         if corp.get(key) != runner.get(key) {
-            // The acting seat alone can preselect an answer during
-            // approach. The public run stays in the paid window.
+            // An early question belongs to its controller. The public
+            // board remains in the underlying paid window.
             let (actor, waiting) = if corp["decision"] == "corp" {
                 (corp, runner)
             } else {
@@ -189,8 +194,14 @@ pub(super) fn project(views: &[Value; 2], perspective: &str) -> Result<Value, St
             if key == "phase"
                 && actor["phase"] == "choice"
                 && actor["earlyChoice"]["state"] == "open"
-                && waiting["phase"] == "approach-server"
-                && actor["run"]["phase"] == "approach-server"
+                && ((waiting["phase"] == "approach-server"
+                    && actor["run"]["phase"] == "approach-server")
+                    || (actor["side"] == "corp"
+                        && actor["active"] == "corp"
+                        && waiting["phase"] == "start-window"
+                        && actor["window"] == "start-window"
+                        && waiting["window"] == "start-window"
+                        && actor["run"].is_null()))
             {
                 out[key] = waiting[key].clone();
                 continue;
@@ -200,6 +211,11 @@ pub(super) fn project(views: &[Value; 2], perspective: &str) -> Result<Value, St
         if let Some(value) = corp.get(key) {
             out[key] = value.clone();
         }
+    }
+    // Do not pass through arbitrary private counter changes. Recreate only
+    // the public flips independently recorded for both seats.
+    if out["archivesRevealed"].is_array() && views.iter().all(super::receipts::archives::occurred) {
+        super::receipts::archives::append(&mut out);
     }
     if full {
         // Each owner has all faces for their piles and installations.

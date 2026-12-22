@@ -6,6 +6,7 @@ use trace7_cards::{Ability, Cost, ability::Requirement};
 impl Game {
     pub fn requirement_met(&self, source: &Piece, requirement: Requirement) -> bool {
         match requirement {
+            Requirement::OwnTurn => self.active == source.id.card().side,
             Requirement::Untagged => self.runner.tags == 0,
             Requirement::Heap => !self.runner.discard.is_empty(),
             Requirement::Stack => !self.runner.deck.is_empty(),
@@ -26,7 +27,8 @@ impl Game {
     }
 
     pub(crate) fn meets_requirements(&self, source: &Piece, ability: &Ability) -> bool {
-        (!ability.once || source.used != Some(self.serial))
+        !self.suppressed(source.uid)
+            && (!ability.once || source.used != Some(self.serial))
             && ability
                 .requirement
                 .is_none_or(|r| self.requirement_met(source, r))
@@ -39,6 +41,7 @@ impl Game {
         match (source.id.card().side, ability.cost) {
             (_, Cost::RemoveSelf) => true,
             (Side::Corp, Cost::Agenda(n)) => source.agenda >= i16::from(n),
+            (Side::Corp, Cost::Advancement(n)) => source.advancement >= i16::from(n),
             (Side::Corp, Cost::RemoveTag) => self.runner.tags > 0,
             (Side::Runner, Cost::Pay(n) | Cost::TrashAndPay(n)) => {
                 n == 0 || (n > 0 && n <= pay::ability(self, source.uid))

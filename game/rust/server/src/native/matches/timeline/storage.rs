@@ -217,7 +217,7 @@ impl Match {
             && let Some(pending) = &self.pending_timing
         {
             point.timing = pending.clone();
-            point.timing.configure(&mut game);
+            point.timing.resume_pending(&mut game)?;
         }
         Ok((game, point))
     }

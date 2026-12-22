@@ -250,7 +250,7 @@ async fn transfer(tx: &Transaction<'_>, id: &str) -> Result<()> {
                 step.parent,
                 step.decision,
                 previous.as_ref(),
-                Default::default(),
+                super::Timing::manual(),
             )
             .await?,
         );

@@ -133,7 +133,13 @@ fn compare_library_decks() {
         "spar-weyland",
         "switchyard",
     ] {
-        for runner in ["nightshift", "spar-anarch", "spar-criminal", "spar-shaper"] {
+        for runner in [
+            "nightshift",
+            "spar-anarch",
+            "spar-criminal",
+            "spar-shaper",
+            "adv-anarch",
+        ] {
             compare(corp, runner, 3);
         }
     }

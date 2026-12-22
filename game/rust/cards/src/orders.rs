@@ -6,7 +6,19 @@ use trace7_catalog::Kind;
 
 #[derive(Debug)]
 pub enum Rule {
+    AdvanceLocal {
+        cost: i16,
+        counters: fn(bool) -> i16,
+        prompt: &'static str,
+    },
     Swap(crate::selection::Swap),
+    ReplaceIce {
+        archives: bool,
+        prompt: &'static str,
+        hint: &'static str,
+        verb: &'static str,
+        decline: &'static str,
+    },
     Install {
         prompt: &'static str,
         free: bool,
@@ -87,10 +99,7 @@ pub enum Orders {
     InstallFrom(Origin),
     ReturnResource,
     Move,
-    AdvanceLocal {
-        base: u8,
-        bonus: u8,
-    },
+    AdvanceLocal,
     Predict(i16),
     Reveal(i16),
     Look(u8),

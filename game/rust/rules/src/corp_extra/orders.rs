@@ -146,7 +146,7 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 out.push(Answer(false));
             }
         }
-        AdvanceLocal { .. } => {
+        AdvanceLocal => {
             if let Some(s) = site(g, source) {
                 out.extend(s.ice.iter().chain(&s.root).map(|p| Select(p.uid)));
             }
@@ -203,12 +203,11 @@ fn install(g: &mut Game, source: Uid, uid: Uid, origin: Origin) -> Result<()> {
             .ok_or("Missing stolen agenda")?;
         let mut p = g.runner.scored.remove(i);
         g.runner.points -= p
-            .score_value
-            .or(p.id.card().points)
+            .score_points(crate::Side::Runner)
             .ok_or("Missing agenda value")?;
         p.score_value = None;
         p.agenda = 0;
-        p.advancement = 0;
+        p.clear_advancement();
         p.used = None;
         g.corp.resolving.push(p);
     }
@@ -300,9 +299,14 @@ pub(super) fn apply(
                 ..
             }),
         ) => return install_at(g, by, uid, server),
-        (AdvanceLocal { base, bonus }, Some(Select(uid))) => {
-            let amount = base + if g.installed_hq { 0 } else { bonus };
-            g.piece_mut(uid).ok_or(missing)?.advancement += i16::from(amount);
+        (AdvanceLocal, Some(Select(uid))) => {
+            let Some(Rule::AdvanceLocal { cost, counters, .. }) = printed(g, source) else {
+                return Err("Missing advancement terms");
+            };
+            let amount = counters(g.installed_hq);
+            g.pay(Corp, *cost)?;
+            g.piece_mut(source).ok_or(missing)?.used = Some(g.serial);
+            g.piece_mut(uid).ok_or(missing)?.advancement += amount;
         }
         (Place(n), Some(Select(uid))) => {
             g.piece_mut(uid).ok_or(missing)?.advancement += i16::from(n)

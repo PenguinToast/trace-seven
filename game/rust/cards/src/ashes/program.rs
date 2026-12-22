@@ -1,3 +1,4 @@
+use crate::ability::PassCoverage;
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
@@ -15,7 +16,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "gauss",
         &Definition {
             breaker: Some(fixed(Class::Barrier, 1, 1, 2, 2)),
-            modifiers: &[Modifier::StrengthOnInstall(3)],
+            strength: Some(|p| if p.installed_this_turn() { 3 } else { 0 }),
             ..Definition::EMPTY
         },
     ),
@@ -41,7 +42,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ..Offer::new(Key("Install a program from your stack"))
                 },
             )
-            .requires(Requirement::Stack)],
+            .requires(Requirement::Stack)
+            .keep_pass(PassCoverage::StackInstall)],
             ..Definition::EMPTY
         },
     ),

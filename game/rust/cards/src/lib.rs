@@ -20,7 +20,7 @@ pub use effect::{CorpEffect, Dividend, Effect, Response, RunnerEffect};
 pub use ice::{Breaker, Class, Ice, Pump, Subroutine};
 pub use run::{Access, ApproachOffer, Central, Redirect, RedirectOption, Run, RunNotes, Target};
 mod shared;
-pub use registry::definition;
+pub use registry::{before_approach_defenses, definition};
 mod selection;
 pub use orders::{Orders, Origin};
 pub use selection::Selection;
@@ -59,6 +59,8 @@ pub fn effects_on(
 
 #[derive(Clone, Copy, Debug)]
 pub struct Definition {
+    /// A shorter printed name for prompts that use a card alias.
+    pub prompt_alias: Option<&'static str>,
     pub turn_limits: &'static [limits::TurnLimit],
     pub run_notes: RunNotes,
     pub ai: &'static [ai::Hint],
@@ -69,6 +71,12 @@ pub struct Definition {
     pub order_rule: Option<&'static orders::Rule>,
     pub amount: Option<&'static orders::Amount>,
     pub requirement: Option<fn(behavior::Stats) -> i16>,
+    pub strength: Option<fn(&dyn ice::Strength) -> i16>,
+    pub scoring: Option<&'static behavior::Scoring>,
+    /// Printed credit cost to steal this agenda, including a winning steal.
+    pub steal_fee: i16,
+    /// Paid after credits and before the card becomes active.
+    pub pay_extra: &'static [Effect],
     pub play: &'static [Effect],
     pub requires: &'static [Condition],
     pub warning: Option<Warning>,
@@ -82,6 +90,7 @@ pub struct Definition {
 
 impl Definition {
     pub const EMPTY: Self = Self {
+        prompt_alias: None,
         turn_limits: &[],
         run_notes: RunNotes::STANDARD,
         ai: &[],
@@ -92,6 +101,10 @@ impl Definition {
         order_rule: None,
         amount: None,
         requirement: None,
+        strength: None,
+        scoring: None,
+        steal_fee: 0,
+        pay_extra: &[],
         play: &[],
         requires: &[],
         warning: None,
@@ -102,6 +115,10 @@ impl Definition {
         breaker: None,
         advanceable: false,
     };
+}
+
+pub fn steal_fee(id: PrintId) -> i16 {
+    definition(id).map_or(0, |rule| rule.steal_fee)
 }
 
 /// Play restrictions are checked before any cost is paid. A legal card
@@ -140,20 +157,25 @@ pub enum Event {
     FirstRdRun,
     RdBreach,
     RdMultiAccess,
+    ArchivesFlipped,
     FirstSuccessfulRun,
     TurnEndsWithEqualHands,
     PassedWithoutDecoder,
     AgendaScored,
     IceRezzed,
+    /// A rezzed root card's own server is being attacked.
+    ApproachIce,
     RunStarted,
     Installed,
     Rezzed,
     Scored,
     Stolen,
-    /// Start of the controller's own turn.
+    /// Start of the active player's turn.
     TurnStarted,
     Emptied,
     SuccessfulRun,
+    /// A run's source can react even after leaving play to pay its cost.
+    OwnRunSuccessful,
     SuccessfulCentral,
     DiscardEnded,
     Forfeited,
@@ -187,14 +209,33 @@ pub struct Trigger {
 #[derive(Clone, Copy, Debug)]
 enum Body {
     Instruction(Effect),
+    PublicQuestion(CorpEffect),
     Subject(fn(u32) -> Effect),
     Callback(behavior::Callback),
 }
 
 impl Trigger {
+    /// A choice with public terms can also be offered while passing priority.
+    /// This declaration is the trigger itself, so the preview and resolution
+    /// cannot point at different instructions.
+    pub(crate) const fn question(on: Event, effect: CorpEffect) -> Self {
+        Self {
+            on,
+            body: Body::PublicQuestion(effect),
+        }
+    }
+
+    pub fn public_question(&self) -> Option<CorpEffect> {
+        match self.body {
+            Body::PublicQuestion(effect) => Some(effect),
+            _ => None,
+        }
+    }
+
     fn effect(&self, subject: Option<u32>) -> Option<Effect> {
         match self.body {
             Body::Instruction(effect) => Some(effect),
+            Body::PublicQuestion(effect) => Some(Effect::Corp(effect)),
             Body::Callback(_) => Some(Effect::Resolve(self.on)),
             Body::Subject(bind) => subject.map(bind),
         }
@@ -228,7 +269,6 @@ pub enum Modifier {
     },
     ExtraWithoutBreaking(u8),
     OtherRootAccess,
-    CoreStrength,
     RecycleTrashed,
     ReplaceSabotage(u8),
     ReplaceRevealTrash(u8),
@@ -244,16 +284,13 @@ pub enum Modifier {
         upkeep: i16,
     },
     TrashCredits(i16),
-    StrengthOnInstall(i16),
-    StrengthPerPower,
     RevealFromRd,
-    StrengthWhenAlone(i16),
     NextClickOnClickBreak(u8),
     HqIceDiscount(i16),
     IcebreakerDiscount(i16),
     TrashToAccessTrashDraw(u8),
     RunEventPumpDiscount(i16),
-    HeapFracterStrength,
+    EventDiscount(i16),
     MaxHand(i16),
     Link(i16),
     BasicDraw(u8),
@@ -270,20 +307,13 @@ pub enum Modifier {
     FirstDraw(u8),
     HostIce,
     BreakWithCredits(i16),
-    LoseStrengthPerVirus,
     LimitHqBreaks(u8),
-    StrengthPerAdvancement,
     AgendaPerExcess(i16),
     CannotScoreOnInstallTurn,
     OnlyFracter,
     CannotRunnerTrash,
     SuccessfulBreakDiscount(i16),
-    IcebreakerStrength,
     AccessTrashWithGrip(u8),
-    StrengthWhenAdvanced {
-        minimum: i16,
-        bonus: i16,
-    },
 }
 
 const fn on_subject(on: Event, bind: fn(u32) -> Effect) -> Trigger {

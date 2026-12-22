@@ -24,6 +24,8 @@ enum Submission<'a> {
 enum Plan {
     #[default]
     Single,
+    #[serde(skip)]
+    KeepTurnPass,
     Discards(Vec<String>),
     Review(Option<String>),
     Install(Vec<String>),
@@ -151,7 +153,9 @@ impl<'a> Request<'a> {
         if wire.starts_with("order/") {
             return triggers("orderKeys", TriggerPlan::Order);
         }
-        let plan = if wire.starts_with("discard/") {
+        let plan = if wire.starts_with("keep-turn/") {
+            Plan::KeepTurnPass
+        } else if wire.starts_with("discard/") {
             Plan::Discards(ids("discards")?)
         } else if wire.starts_with("review-programs/") {
             Plan::Review(frame["reviewPrograms"].as_str().map(str::to_owned))
@@ -223,6 +227,13 @@ impl<'a> Request<'a> {
                 Plan::Triggers { indices, kind }
             }
         };
+        if matches!(plan, Plan::KeepTurnPass)
+            && (!m.allow_turn_pass()
+                || game.menu(side)[index] != Action::Continue
+                || !game.trusted_game().can_keep_turn_pass())
+        {
+            return Err("Cannot keep that pass.".into());
+        }
         if let Plan::Target(target) = &plan {
             target.validate(&trace7_live::manual::view::action(
                 game.trusted_game(),
@@ -264,7 +275,9 @@ pub(super) struct Selected {
 
 impl Plan {
     fn single(&self) -> bool {
-        matches!(self, Self::Single)
+        // Only the pass itself belongs in the recording. Future consent
+        // is a private preference held by the seat.
+        matches!(self, Self::Single | Self::KeepTurnPass)
     }
 }
 
@@ -314,6 +327,7 @@ impl Choice {
         let generation = game.revision();
         match self.plan {
             Plan::Single => {}
+            Plan::KeepTurnPass => return Ok(game.apply_kept_pass(side, generation, index)?),
             Plan::Triggers { indices, kind } => {
                 return Ok(game.apply_order(side, generation, &indices, kind)?);
             }

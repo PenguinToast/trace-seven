@@ -104,6 +104,7 @@ fn capabilities(g: &Game) -> u64 {
     u64::from(g.objective.is_some())
         | (u64::from(g.mission.is_some()) << 1)
         | (u64::from(g.has_schedule()) << 2)
+        | (u64::from(g.queued_start().is_some()) << 3)
 }
 
 pub struct Binding<'a> {

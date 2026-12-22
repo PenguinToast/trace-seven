@@ -18,6 +18,19 @@ pub(super) fn prompt(
     match effect {
         Orders(orders) => instruction(g, source, orders, hint),
         SelectCards(InstallInOtherRemote(_)) => install_prompt(source),
+        SelectCards(SwapApproached) => {
+            let Some(trace7_cards::orders::Rule::ReplaceIce {
+                prompt, hint: note, ..
+            }) = source
+                .and_then(|p| definition(p.id))
+                .and_then(|d| d.order_rule)
+            else {
+                return msg("Choose ice");
+            };
+            hint(note);
+            let ice = crate::corp_extra::selection::approached(g).and_then(|uid| g.piece(uid));
+            nested(prompt, ice.map_or_else(|| msg("ice"), |p| printed(p.id)))
+        }
         SelectCards(step @ (Swap | SwapIn(_) | JackOut { .. })) => {
             let Some(rule) = source.and_then(|p| definition(p.id)).and_then(|d| d.swap()) else {
                 return msg("Choose one effect");
@@ -135,7 +148,11 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
     use trace7_cards::orders::Scored;
     match choice {
         Choice::Predict(kind) => encounter::mode(msg(kind.name()), kind.name()),
-        Choice::MoveTo(site) => encounter::mode(server(site), site),
+        Choice::MoveTo(site) => {
+            let mut row = encounter::mode(server(site), site);
+            row["pickPurpose"] = "moveUpgrade".into();
+            row
+        }
         Choice::Amount(n) => {
             let Some((printed, budget)) = g.prompt.and_then(|q| amount(g, q.source)) else {
                 return Value::Null;
@@ -155,7 +172,7 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
                 let printed = p.id.card().points?;
                 Some(Scored {
                     printed,
-                    value: p.score_value.unwrap_or(printed),
+                    value: p.score_points(Side::Runner)?,
                 })
             });
             let preferred = *n == (printed.preferred)(budget, &mut agendas);
@@ -195,7 +212,10 @@ fn instruction(
     };
     match instruction {
         Move => nested("Move {0}?", name()),
-        AdvanceLocal { .. } => msg("Place advancement counters"),
+        AdvanceLocal => match rule() {
+            Some(trace7_cards::orders::Rule::AdvanceLocal { prompt, .. }) => msg(prompt),
+            _ => msg("Choose a card"),
+        },
         Distribute(n) => {
             if let Some(trace7_cards::orders::Rule::Distribution {
                 total,

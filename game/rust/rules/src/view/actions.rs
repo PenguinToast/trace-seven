@@ -185,6 +185,14 @@ pub(super) fn answer(yes: bool) -> Value {
 
 pub fn action(g: &Game, a: &Action) -> Value {
     let mut row = offer(g, a);
+    if g.phase == Phase::Start {
+        if *a == Action::Continue && g.can_keep_turn_pass() {
+            row["keepTurnPass"] = true.into();
+        }
+        if matches!(a, Action::CorpChoice(_) | Action::Answer(_)) && g.start_question().is_some() {
+            row["earlyAnswer"] = true.into();
+        }
+    }
     if matches!(a, Action::Encounter(run::Choice::Redirect(_))) {
         row["pickPurpose"] = "targetServer".into();
     }
@@ -262,7 +270,10 @@ fn offer(g: &Game, a: &Action) -> Value {
             if matches!(ability.cost, trace7_cards::Cost::Expend { .. }) {
                 row["kind"] = "expend".into();
             }
-            quote_targets(g, &mut row, ability.effects());
+            // A nonrefundable additional cost must resolve before the choice.
+            if ability.extra.is_none() {
+                quote_targets(g, &mut row, ability.effects());
+            }
             row
         }
         Run(id) => {

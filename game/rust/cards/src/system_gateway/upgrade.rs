@@ -24,6 +24,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "malapert_data_vault",
         &Definition {
+            reactions: &[Reaction::new(Event::ScoredFromServer, |_| {
+                Some(OrderHint::CHOICE)
+            })],
             triggers: &[on(
                 Event::ScoredFromServer,
                 Effect::Corp(CorpEffect::OptionalSearchNonAgenda),

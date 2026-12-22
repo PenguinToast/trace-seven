@@ -123,6 +123,34 @@ impl ManualMatch {
         trace7_rules::run::set_smart(&mut self.game, movement, approach_server);
     }
 
+    pub fn set_start_smart(&mut self, smart: [bool; 2]) {
+        self.game.set_start_smart(smart);
+        if self.game.phase == Phase::Start {
+            self.menu = self.game.actions();
+        }
+    }
+
+    pub fn forget_turn_pass(&mut self, seat: Side, owner: Side) -> Result<(), &'static str> {
+        self.game.forget_turn_pass(seat, owner)
+    }
+
+    /// Save consent for this seat and active turn only if the pass succeeds.
+    pub fn apply_kept_pass(
+        &mut self,
+        seat: Side,
+        generation: u64,
+        index: usize,
+    ) -> Result<(), &'static str> {
+        if self.revision != generation || self.menu(seat).get(index) != Some(&Action::Continue) {
+            return Err("Invalid or stale input");
+        }
+        let mut next = self.clone();
+        next.game.keep_turn_pass()?;
+        next.apply(seat, generation, index)?;
+        *self = next;
+        Ok(())
+    }
+
     /// A program replacement requested on an install is a *suggestion*.
     /// Host choice and memory checks still run before the player confirms it.
     pub fn apply_review(

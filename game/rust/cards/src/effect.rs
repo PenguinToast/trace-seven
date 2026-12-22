@@ -12,6 +12,7 @@ pub enum Effect {
     /// The Runner selects one of the top n+1 cards before drawing n.
     BottomBeforeDraw(u16),
     Gain(i16),
+    GainClicks(u8),
     Draw(u8),
     LoseClick,
     Load(i16),
@@ -37,6 +38,7 @@ pub enum Effect {
     Tag(u8),
     BadPublicity(u8),
     EndUnlessTagged(u8),
+    PayIfAbleOrEndRun(i16),
     StartRun(Run),
     SearchIcebreaker,
     AddVirus(u8),
@@ -88,7 +90,6 @@ pub enum CorpEffect {
     ConfirmFreeInstall,
     FreeInstall,
     Purge,
-    GainClicks(u8),
     AdvanceIce(u8),
     ChangePower(i16),
     OptionalTrashResource,
@@ -104,7 +105,6 @@ pub enum CorpEffect {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Response {
-    Core(u8),
     Exchange,
     DigitalOrLink { link: i16, gain: i16 },
     DrawSabotage { draw: u8, sabotage: u8 },

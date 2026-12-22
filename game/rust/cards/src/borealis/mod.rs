@@ -1,3 +1,7 @@
+use crate::{Effect, behavior::Damage};
+
+const CORE_COST: &[Effect] = &[Effect::Damage(Damage::Core, 1)];
+
 mod agenda;
 mod asset;
 mod event;
@@ -7,6 +11,7 @@ mod identity;
 mod operation;
 mod program;
 mod resource;
+mod upgrade;
 
 pub(super) const SETS: &[&str] = &["midnight_sun", "parhelion"];
 
@@ -20,4 +25,5 @@ pub(super) const TYPES: &[(trace7_catalog::Kind, crate::Definitions)] = &[
     (trace7_catalog::Kind::Operation, operation::CARDS),
     (trace7_catalog::Kind::Program, program::CARDS),
     (trace7_catalog::Kind::Resource, resource::CARDS),
+    (trace7_catalog::Kind::Upgrade, upgrade::CARDS),
 ];

@@ -9,6 +9,21 @@ pub(super) struct Payment {
     selected: Vec<Uid>,
 }
 
+impl Payment {
+    fn remaining<'a>(&'a self, grip: &'a [Piece]) -> impl Iterator<Item = Uid> + 'a {
+        grip.iter()
+            .map(|p| p.uid)
+            .filter(|uid| !self.selected.contains(uid))
+    }
+}
+
+impl Run {
+    pub(crate) fn grip_progress(&self) -> Option<(u8, &[Uid])> {
+        let cost = self.grip.as_ref()?;
+        Some((cost.count, &cost.selected))
+    }
+}
+
 pub fn access_visible(g: &Game, side: Side) -> bool {
     let Some(uid) = g.run.as_ref().and_then(|r| r.access) else {
         return false;
@@ -18,6 +33,24 @@ pub fn access_visible(g: &Game, side: Side) -> bool {
         || g.piece(uid)
             .and_then(|p| definition(p.id))
             .is_some_and(|d| d.modifiers.contains(&Modifier::RevealFromRd))
+}
+
+impl Game {
+    /// The same private quote drives the Runner's access hint and disabled
+    /// steal action. Only quote the actual, already disclosed agenda.
+    pub fn steal_shortfall(&self, print: crate::PrintId) -> Option<(i16, i16)> {
+        let r = self.run.as_ref()?;
+        if r.locked || r.phase != Window::Access || self.side != Side::Runner {
+            return None;
+        }
+        let p = self.piece(r.access?)?;
+        if p.id != print || p.id.card().kind != Kind::Agenda {
+            return None;
+        }
+        let cost = self.steal_fee(p);
+        let funds = available(self);
+        (cost > funds).then_some((cost, funds))
+    }
 }
 
 /// The access decision closes before its consequences. Keep the Runner's
@@ -85,15 +118,14 @@ pub(super) fn begin(g: &mut Game) -> Result<()> {
     let persistent = site
         .root
         .iter()
-        .filter(|p| p.rezzed && effects(p.id, Event::RunEndedWithSteal).next().is_some())
+        .filter(|p| {
+            p.rezzed
+                && !g.suppressed(p.uid)
+                && effects(p.id, Event::RunEndedWithSteal).next().is_some()
+        })
         .map(|p| p.uid)
         .collect();
     let server = run.server.clone();
-    if server == "archives" {
-        for p in &mut g.corp.discard {
-            p.faceup = true;
-        }
-    }
     if let Some(m) = &mut g.mission {
         m.begin_breach(g.corp.discard.len());
     }
@@ -175,13 +207,7 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
         return;
     }
     if let Some(cost) = &r.grip {
-        out.extend(
-            g.runner
-                .hand
-                .iter()
-                .filter(|p| !cost.selected.contains(&p.uid))
-                .map(|p| Action::Select(p.uid)),
-        );
+        out.extend(cost.remaining(&g.runner.hand).map(Action::Select));
         return;
     }
     let Some(p) = r.access.and_then(|uid| g.piece(uid)) else {
@@ -189,14 +215,17 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
     };
     let c = p.id.card();
     let discard = g.corp.discard.iter().any(|q| q.uid == p.uid);
-    let blocked = r.locked
-        || (p.rezzed
-            && definition(p.id)
-                .is_some_and(|d| d.modifiers.contains(&Modifier::CannotRunnerTrash)));
+    let blocked = g.runner_trash_blocked(p);
     if blocked {
         out.push(Encounter(Choice::Leave));
     } else if c.kind == Kind::Agenda {
-        out.push(Encounter(Choice::Steal));
+        let fee = g.steal_fee(p);
+        if fee == 0 || fee <= available(g) {
+            out.push(Encounter(Choice::Steal));
+        }
+        if fee > 0 {
+            out.push(Encounter(Choice::Leave));
+        }
     } else {
         out.push(Encounter(Choice::Leave));
         if let Some(cost) = c.trash
@@ -254,6 +283,10 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
         return Ok(());
     }
     let uid = run.access.ok_or("Missing access")?;
+    if choice == Choice::Steal {
+        let fee = g.steal_fee(g.piece(uid).ok_or("Missing agenda")?);
+        payment(g, fee)?;
+    }
     finish_access(g, uid)?;
     match choice {
         Choice::TrashToDraw { uid: source, count } => {
@@ -275,25 +308,32 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
 }
 
 pub(super) fn select(g: &mut Game, uid: Uid) -> Result<()> {
-    let run = current(g)?;
+    let run = g.run.as_mut().ok_or("Missing run")?;
     let cost = run.grip.as_mut().ok_or("Missing grip cost")?;
     cost.selected.push(uid);
+    // The first loss always needs confirmation. After it, only a lone
+    // forced final card can be selected automatically under Smart timing.
+    if !g.manual_windows[Side::Runner as usize]
+        && cost.selected.len() + 1 == usize::from(cost.count)
+        && g.runner.hand.len() == usize::from(cost.count)
+    {
+        let last = cost
+            .remaining(&g.runner.hand)
+            .next()
+            .ok_or("Missing grip card")?;
+        cost.selected.push(last);
+    }
     if cost.selected.len() != usize::from(cost.count) {
         return Ok(());
     }
     let paid = run.grip.take().ok_or("Missing grip cost")?;
     let uid = run.access.take().ok_or("Missing access")?;
-    let locked = run.locked;
     run.open(Window::Breach);
     for card in paid.selected {
         g.trash(card)?;
     }
     // Under a prohibition the Runner may still pay the cost.
-    let prevented = g.piece(uid).is_some_and(|p| {
-        p.rezzed
-            && definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::CannotRunnerTrash))
-    });
-    if !locked && !prevented {
+    if g.piece(uid).is_some_and(|p| !g.runner_trash_blocked(p)) {
         trash(g, uid)?;
     }
     Ok(())

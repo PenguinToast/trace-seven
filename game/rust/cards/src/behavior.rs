@@ -12,6 +12,30 @@ pub type Handler = fn(&mut dyn Actions) -> Result;
 
 pub type Callback = fn(&Context) -> Decision;
 
+/// Adding a card to a score area is distinct from scoring or stealing it.
+/// Existing counters survive transfers and a puzzle starts after placement.
+#[derive(Debug)]
+pub struct Scoring {
+    pub added_counters: fn(ScoreEntry) -> i16,
+    pub active: fn(Side, i16) -> bool,
+    pub points: fn(i16) -> i16,
+}
+
+pub struct ScoreEntry {
+    pub side: Side,
+    pub from_archives: bool,
+}
+
+impl Scoring {
+    pub fn value(&self, side: Side, counters: i16, printed: i16) -> i16 {
+        if (self.active)(side, counters) {
+            (self.points)(printed)
+        } else {
+            printed
+        }
+    }
+}
+
 pub const fn when(on: Event, begin: Callback) -> crate::Trigger {
     crate::Trigger {
         on,
@@ -54,12 +78,15 @@ pub trait Actions {
     }
     fn reveal_source(&mut self) -> Result;
     fn trash_source(&mut self) -> Result;
+    /// Snapshot the attacked server at resolution, then apply one trash batch.
+    fn trash_attacked_root(&mut self) -> Result;
     fn tag(&mut self, count: u8) -> Result;
     fn remove_tags(&mut self, count: u8) -> Result;
     fn spend_advancement(&mut self, count: u8) -> Result;
     fn gain_clicks(&mut self, side: Side, count: u8) -> Result;
     fn prevent_scoring_this_turn(&mut self);
     fn add_to_score(&mut self, side: Side, points: i16) -> Result;
+    fn remove_agenda_counters(&mut self, side: Side, count: i16) -> Result;
     fn remove_from_game(&mut self) -> Result;
     /// After nested effects have resolved, repeat this instruction.
     fn repeat(&mut self);
@@ -150,6 +177,8 @@ pub enum Prompt {
 
 pub enum Label {
     Answer,
+    /// An explicitly public yes/no choice. Only the preview uses this label.
+    Preview(&'static str),
     Optional,
     Pay,
     TakeTags(u8),

@@ -3,6 +3,22 @@ use std::sync::Arc;
 use trace7_cards::behavior::{Damage, DamageReport};
 use trace7_entropy::{HANDLE, handles};
 
+impl Piece {
+    pub(crate) fn spend_advancement(&mut self, count: u8) -> Result<()> {
+        if self.advancement < i16::from(count) {
+            return Err("Insufficient advancement counters");
+        }
+        self.advancement -= i16::from(count);
+        self.advancement_spent = self.advancement == 0;
+        Ok(())
+    }
+
+    pub(crate) fn clear_advancement(&mut self) {
+        self.advancement = 0;
+        self.advancement_spent = false;
+    }
+}
+
 impl Player {
     fn registered(side: Side, deck: Deck, next: &mut u32, min_size: usize) -> Result<Self> {
         if deck.identity.card().side != side
@@ -35,6 +51,7 @@ impl Player {
                 faceup: id.card().kind == Kind::Identity,
                 rezzed: false,
                 advancement: 0,
+                advancement_spent: false,
                 agenda: 0,
                 credits: 0,
                 power: 0,
@@ -221,9 +238,14 @@ impl Game {
             turn_order: None,
             runner_turn_order: None,
             passed: false,
+            turn_passes: Default::default(),
+            start_interrupted: false,
+            start_smart: None,
+            start_answer: None,
             combined: false,
             selected: Vec::new(),
             revealed: Vec::new(),
+            archives_revealed: Vec::new(),
             corp_look: Vec::new(),
             pool_version: trace7_catalog::CURRENT_CARD_POOL,
         })
@@ -247,6 +269,7 @@ impl Game {
     /// view needs the original handle key but never generates legal moves.
     pub fn bind(&mut self, seed: &str, formats: [&str; 2]) -> Result<()> {
         self.bind_recording(seed, formats)?;
+        self.validate_start_answer()?;
         if let Some(prompt) = self.prompt {
             match prompt.effect {
                 Effect::Resolve(event) => {
@@ -325,8 +348,11 @@ impl Game {
         self.handle(card)
     }
     pub fn handle(&self, card: &Piece) -> String {
+        self.public_handle(card.handle)
+    }
+    pub(crate) fn public_handle(&self, handle: u64) -> String {
         let mut out = [0; HANDLE];
-        handles(&self.handles.0, card.handle, &mut out);
+        handles(&self.handles.0, handle, &mut out);
         String::from_utf8(out.to_vec()).expect("base64 handle")
     }
     pub fn rotate(&mut self, p: &mut Piece) {
@@ -409,6 +435,11 @@ impl Game {
         p.clicks = p.clicks.checked_sub(clicks).ok_or("Insufficient clicks")?;
         Ok(())
     }
+    pub(crate) fn gain_clicks(&mut self, side: Side, count: u8) -> Result<()> {
+        let player = self.player_mut(side);
+        player.clicks = player.clicks.checked_add(count).ok_or("Click limit")?;
+        Ok(())
+    }
     pub fn win(&mut self, side: Side, reason: &str) {
         if self.winner.is_some() {
             return;
@@ -424,6 +455,7 @@ impl Game {
         self.phase = Phase::Finished;
         self.funding = None;
         self.prompt = None;
+        self.start_answer = None;
         self.queue.clear();
     }
     pub fn damage(&mut self, amount: usize, kind: Damage) -> Result<()> {
@@ -433,6 +465,12 @@ impl Game {
     pub(crate) fn deal_damage(&mut self, amount: usize, kind: Damage) -> Result<DamageReport> {
         let core = kind == Damage::Core;
         let mut report = DamageReport::default();
+        // Lethal damage ends the game before sampling any cards, revealing
+        // the grip to the opponent or changing the Runner's hand limit.
+        if amount > self.runner.hand.len() {
+            self.win(Side::Corp, "flatline");
+            return Ok(report);
+        }
         if core {
             self.runner.core = self
                 .runner
@@ -440,17 +478,12 @@ impl Game {
                 .saturating_add(u8::try_from(amount).unwrap_or(u8::MAX));
         }
         let start = self.runner.discard.len();
-        let fatal = amount > self.runner.hand.len();
-        for _ in 0..amount.min(self.runner.hand.len()) {
+        for _ in 0..amount {
             let i = self.random(self.runner.hand.len());
             let mut p = self.runner.hand.remove(i);
             report.trashed.push(p.id);
             p.faceup = true;
             self.runner.discard.push(p);
-        }
-        if fatal {
-            self.win(Side::Corp, "flatline");
-            return Ok(report);
         }
         if core && amount > 0 && self.runner_state.first_core != Some(self.serial) {
             self.runner_state.first_core = Some(self.serial);
@@ -498,7 +531,7 @@ impl Game {
         p.runner_seen = false;
         p.host = None;
         p.credits = 0;
-        p.advancement = 0;
+        p.clear_advancement();
         p.agenda = 0;
         p.power = 0;
         p.virus = 0;
@@ -508,8 +541,22 @@ impl Game {
         Ok(p)
     }
     pub(crate) fn trash_by(&mut self, actor: Side, uid: Uid) -> Result<()> {
-        let objective = self.trash_target(actor, uid);
-        if actor == Side::Runner
+        self.trash_card(Some(actor), uid, true)
+    }
+
+    pub fn trash(&mut self, uid: Uid) -> Result<()> {
+        self.trash_card(None, uid, true)
+    }
+
+    /// Replacement and bulk trash do not expose an unrezzed Corp card.
+    /// A trash during access instead carries its own disclosure.
+    pub(crate) fn trash_installed(&mut self, actor: Option<Side>, uid: Uid) -> Result<()> {
+        self.trash_card(actor, uid, false)
+    }
+
+    fn trash_card(&mut self, actor: Option<Side>, uid: Uid, reveal: bool) -> Result<()> {
+        let objective = actor.and_then(|side| self.trash_target(side, uid));
+        if actor == Some(Side::Runner)
             && let Some(p) = self.piece(uid)
             && p.id.card().side == Side::Corp
         {
@@ -522,12 +569,6 @@ impl Game {
                 self.trigger(uid, Event::TrashedRezzedByRunner)?;
             }
         }
-        self.trash(uid)?;
-        self.trashed_objective(actor, objective);
-        Ok(())
-    }
-
-    pub fn trash(&mut self, uid: Uid) -> Result<()> {
         let grip_or_stack = self
             .runner
             .hand
@@ -540,11 +581,14 @@ impl Game {
         if p.id.card().side == Side::Corp && !p.faceup && !p.rezzed {
             self.rotate(&mut p);
         }
-        p.faceup = true;
+        p.faceup = reveal || p.faceup || p.rezzed || p.id.card().side == Side::Runner;
         p.rezzed = false;
         self.player_mut(p.id.card().side).discard.push(p);
         if grip_or_stack {
             runner::trashed(self, self.runner.discard.len() - 1)?;
+        }
+        if let Some(side) = actor {
+            self.trashed_objective(side, objective);
         }
         Ok(())
     }

@@ -32,13 +32,14 @@ history and the outer transcript are checked at the server boundary.
 Use the [same organization as TypeScript](../engine/cards/README.md#modern-cycles).
 Find the card's cycle and open the file for its type. Keep its eligibility,
 timing hints, modes, effects and custom functions in that file. For example,
-these four designs illustrate where to find access and scoring behavior.
+these designs illustrate where to find access and scoring behavior.
 
 | Card | Where to change it |
 | --- | --- |
 | Ontological Dependence | [Borealis agendas](cards/src/borealis/agenda.rs) calculate the advancement requirement from the Runner’s core damage. |
 | Thule | [Borealis identities](cards/src/borealis/identity.rs) offer the Runner a choice after a steal, including the price and the consequence of declining. |
 | Cerebral Overwriter | [Ashes assets](cards/src/ashes/asset.rs) decide when to offer payment and how much core damage to deal. |
+| Bellona and Project Vacheron | [Ashes agendas](cards/src/ashes/agenda.rs) specify a steal price, score payouts, the value of counters and the consequence of the final countdown. |
 | Nightmare Archive | [Borealis assets](cards/src/borealis/asset.rs) define both branches and their inspection text. |
 
 1. The [catalog](catalog/src/lib.rs) supplies printed data and stable IDs.
@@ -80,7 +81,11 @@ these four designs illustrate where to find access and scoring behavior.
 | --- | --- |
 | An effect needs the exact copy that caused the event | Use `on_subject` to bind its ID at trigger time. [A Teia](cards/src/liberation/identity.rs) declares its target, price and scoring restriction. The [installer](rules/src/corp_extra/orders.rs) resumes after replacement choices. |
 | Timing changes with counters or available targets | A [reaction](cards/src/reactions.rs) separates matching the event, availability at resolution, the displayed terms and safe automatic ordering. [Smart timing](rules/src/triggers/ordering.rs) checks all active observers and the combined draw count. Manual timing preserves the player's choice. |
+| A public turn-start question can be answered while passing | Declare the question on the trigger in the card definition. The [turn-start rules](rules/src/start.rs) offer it only for a single eligible source in Smart timing. |
 | A once-per-turn indicator is needed | Declare the label and the usage fact on the card using [turn limits](cards/src/limits.rs). The board projects them only for active copies. |
+| Strength depends on the position | Put the calculation and any custom label on the card. [Strength](rules/src/run/strength.rs) supplies public facts on demand and uses the same calculation for break costs and both seat views. |
+| A mandatory payment interrupts an effect | [Payments](rules/src/pay.rs) capture eligible accounts and the unspent balance. On resumption a mandatory cost debits once, while a voluntary cost resumes its checked command. |
+| An unrezzed card could change the approach to ice | The card declares its timing in its cycle. [Priority](rules/src/priority.rs) checks eligible defenses against the public format and identity, never the print in a hidden slot. |
 | A row is gained during an encounter | [Ice](cards/src/ice.rs) describes printed, continuous and encounter rows. [Starlit Knight](cards/src/liberation/ice.rs) counts tags on encounter. The saved number of rows stays fixed when one of them gives another tag. |
 | A subroutine depends on damage | Inspect the report for that hit. [Diviner](cards/src/system_gateway/ice.rs) checks the first trashed card even if a later effect moved it. |
 
@@ -90,6 +95,18 @@ in the cycle module. Share the operations for transferring counters, paying
 and moving cards. Never infer a card's identity from a price, the exact
 sequence of its effects or its translated label. Test interrupted decisions
 after restore. Retired prototype prompt variants have no place in the rules.
+
+The [start window](rules/src/start.rs) gives each player a chance to act
+before the turn begins. A pass leaves the upcoming question unanswered.
+An early selection passes priority and records a private intent. Both
+players must pass before that selection can resolve. The game checks the
+source, event, instruction and legal options again. A paid intervention
+cancels the intent. No credits or target changes take effect on the preview.
+
+A [kept pass](rules/src/turn_pass.rs) applies to a particular player and
+turn owner. It records which opportunities the player agreed to skip.
+A new opportunity, increased exposure or an intervening action requires
+another decision. The other player cannot see these preferences.
 
 ## Server boundary
 

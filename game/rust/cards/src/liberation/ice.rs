@@ -25,7 +25,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "tree_line",
         &Definition {
             advanceable: true,
-            modifiers: &[Modifier::StrengthPerAdvancement],
+            strength: Some(|p| p.advancement()),
             abilities: &[action(
                 Cost::Expend {
                     clicks: 1,

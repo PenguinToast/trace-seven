@@ -57,7 +57,13 @@ pub(super) fn prompt(g: &Game, pending: &Pending, view: &mut Value) {
             row
         })
         .collect::<Vec<_>>();
-    view["funding"] = json!({"cost":pending.cost,"reason":pending.reason(),"reasonMessage":{"key":pending.reason()},"sources":sources});
+    let mut reason = msg(pending.reason());
+    if pending.is_steal()
+        && let Some(agenda) = run::viewed_access(g, Side::Runner)
+    {
+        reason = reason.join(" · ", printed(agenda.id));
+    }
+    view["funding"] = json!({"cost":pending.cost,"reason":reason.text,"reasonMessage":reason.fields,"sources":sources});
 }
 
 pub(super) fn offer(g: &Game, amount: i16) -> Value {

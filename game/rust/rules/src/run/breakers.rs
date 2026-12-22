@@ -11,78 +11,7 @@ pub(super) struct Selection {
     optional: bool,
 }
 
-fn boosted(r: &Run, uid: Uid) -> i16 {
-    r.boosts
-        .iter()
-        .find(|(source, _)| *source == uid)
-        .map_or(0, |(_, amount)| *amount)
-}
-
-pub fn strength(g: &Game, uid: Uid) -> Option<i16> {
-    let p = g.piece(uid)?;
-    let c = p.id.card();
-    let mut value = c.strength?;
-    let rule = definition(p.id)?;
-    if let Some(ice) = rule.ice {
-        for modifier in rule.modifiers {
-            match modifier {
-                Modifier::LoseStrengthPerVirus => value -= p.virus,
-                Modifier::StrengthPerAdvancement => value += p.advancement,
-                Modifier::StrengthWhenAlone(n)
-                    if g.servers
-                        .iter()
-                        .any(|s| matches!(s.ice.as_slice(),[only] if only.uid==uid)) =>
-                {
-                    value += n
-                }
-                Modifier::StrengthWhenAdvanced { minimum, bonus } if p.advancement >= *minimum => {
-                    value += bonus
-                }
-                _ => {}
-            }
-        }
-        if ice.remote_strength != 0
-            && g.servers
-                .iter()
-                .any(|s| !central(&s.id) && s.ice.iter().any(|q| q.uid == uid))
-        {
-            value += ice.remote_strength;
-        }
-        if let Some(r) = &g.run
-            && r.ice == Some(uid)
-        {
-            value -= r.weakened;
-        }
-    } else {
-        for &m in rule.modifiers {
-            match m {
-                Modifier::StrengthOnInstall(n) if p.installed == g.serial => value += n,
-                Modifier::StrengthPerPower => value += p.power,
-                _ => {}
-            }
-        }
-        if rule.modifiers.contains(&Modifier::CoreStrength) {
-            value += i16::from(g.runner.core)
-        }
-        if rule.modifiers.contains(&Modifier::IcebreakerStrength) {
-            value += amount(g, Pump::Icebreakers);
-        }
-        if rule.modifiers.contains(&Modifier::HeapFracterStrength) {
-            value += g
-                .runner
-                .discard
-                .iter()
-                .filter(|p| p.id.card().has_subtype("fracter"))
-                .count() as i16;
-        }
-        if let Some(r) = &g.run {
-            value += boosted(r, uid);
-        }
-    }
-    Some(value)
-}
-
-fn amount(g: &Game, pump: Pump) -> i16 {
+pub(super) fn amount(g: &Game, pump: Pump) -> i16 {
     match pump {
         Pump::Fixed(n) => n,
         Pump::Icebreakers => g
@@ -179,17 +108,96 @@ pub(super) fn printed_limit(r: &Run, modifiers: &[Modifier]) -> usize {
         .unwrap_or(usize::from(u8::MAX))
 }
 
+/// One ordinary, repeatable credit interface. The same quote drives the
+/// full shortcut, the selectable rows and a plan resumed after funding.
+pub(crate) struct BreakPlan {
+    pub times: i16,
+    pub boost: i16,
+    pub price: i16,
+    pub per: u8,
+    pub max: usize,
+    full: Option<i16>,
+}
+
+struct Target<'a> {
+    ice: &'a Piece,
+    strength: i16,
+    left: usize,
+    limit: usize,
+    fracter: bool,
+}
+
+impl<'a> Target<'a> {
+    fn new(g: &'a Game, r: &Run) -> Option<Self> {
+        let ice = g.piece(r.ice?)?;
+        if r.phase != Window::EncounterIce || !ice.rezzed {
+            return None;
+        }
+        let modifiers = definition(ice.id)?.modifiers;
+        Some(Self {
+            ice,
+            strength: strength(g, ice.uid)?,
+            left: r.subs.iter().filter(|s| live(s)).count(),
+            limit: printed_limit(r, modifiers),
+            fracter: modifiers.contains(&Modifier::OnlyFracter),
+        })
+    }
+
+    fn accepts(&self, p: &Piece) -> bool {
+        self.left > 0 && self.limit > 0 && (!self.fracter || p.id.card().has_subtype("fracter"))
+    }
+
+    fn plan(&self, g: &Game, p: &Piece, b: Breaker, gain: i16, money: i16) -> Option<BreakPlan> {
+        if !self.accepts(p) || !matches(self.ice, b.class) || b.break_count == 0 {
+            return None;
+        }
+        let diff = self.strength.saturating_sub(strength(g, p.uid)?);
+        let times = if diff > 0 {
+            (diff - 1).checked_div(gain)? + 1
+        } else {
+            0
+        };
+        let boost = times.checked_mul(b.pump_cost)?;
+        let price = b.break_cost;
+        let budget = money - boost;
+        if budget < price {
+            return None;
+        }
+        let per = b.break_count.min(self.limit as u8);
+        let affordable = budget
+            .checked_div(price)
+            .map_or(self.left, |n| n as usize * usize::from(per));
+        let max = self.left.min(self.limit).min(affordable);
+        let full =
+            (max == self.left).then(|| boost + price * self.left.div_ceil(usize::from(per)) as i16);
+        Some(BreakPlan {
+            times,
+            boost,
+            price,
+            per,
+            max,
+            full,
+        })
+    }
+}
+
+pub(crate) fn break_plan(g: &Game, uid: Uid) -> Option<BreakPlan> {
+    let p = g.rig.iter().find(|p| p.uid == uid && p.faceup)?;
+    let b = breaker(g, p.id)?;
+    Target::new(g, g.run.as_ref()?)?.plan(g, p, b, amount(g, b.pump), crate::pay::ability(g, uid))
+}
+
 pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
     let Ok((ice_uid, d)) = ice(g) else { return };
-    let Some(ice) = g.piece(ice_uid) else { return };
+    let Some(target) = Target::new(g, r) else {
+        return;
+    };
+    let ice = target.ice;
     let Some(text) = definition(ice.id) else {
         return;
     };
-    let fracter = text.modifiers.contains(&Modifier::OnlyFracter);
-    let left = r.subs.iter().filter(|s| live(s)).count();
-    let limit = printed_limit(r, text.modifiers);
+    let left = target.left;
     let money = available(g);
-    let ice_strength = strength(g, ice_uid).unwrap_or_default();
     for p in g.rig.iter().filter(|p| p.faceup) {
         let Some(card) = definition(p.id) else {
             continue;
@@ -211,14 +219,13 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
             if !affordable {
                 continue;
             }
-            let can_break =
-                left > 0 && limit > 0 && (!fracter || p.id.card().has_subtype("fracter"));
+            let can_break = target.accepts(p);
             let legal = match interaction {
                 Interaction::Weaken(_) => true,
                 Interaction::Break { host_only, .. } => {
                     can_break && (!host_only || p.host == Some(ice_uid))
                 }
-                Interaction::TrashIce { maximum } => ice_strength <= maximum,
+                Interaction::TrashIce { maximum } => target.strength <= maximum,
             };
             if legal {
                 out.push(Action::Ability { uid: p.uid, index });
@@ -242,27 +249,20 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
         let uid = p.uid;
         let money = crate::pay::ability(g, uid);
         let pump = amount(g, b.pump);
-        if left > 0
-            && limit > 0
-            && matches(ice, b.class)
-            && b.break_count > 0
-            && (!fracter || p.id.card().has_subtype("fracter"))
-        {
-            let diff = ice_strength - strength(g, uid).unwrap_or_default();
-            if diff <= 0 || pump > 0 {
-                let times = if diff > 0 { (diff - 1) / pump + 1 } else { 0 };
-                let boost = times * b.pump_cost;
-                let cost = boost + b.break_cost * left.div_ceil(usize::from(b.break_count)) as i16;
-                if cost <= money && left <= limit {
-                    out.push(Action::Encounter(Choice::FullBreak { uid, cost, boost }));
-                }
-                if diff <= 0 && b.break_cost <= money {
-                    out.push(Action::Encounter(Choice::Break {
-                        uid,
-                        cost: b.break_cost,
-                        count: b.break_count.min(limit as u8),
-                    }));
-                }
+        if let Some(plan) = target.plan(g, p, b, pump, money) {
+            if let Some(cost) = plan.full {
+                out.push(Action::Encounter(Choice::FullBreak {
+                    uid,
+                    cost,
+                    boost: plan.boost,
+                }));
+            }
+            if plan.times == 0 {
+                out.push(Action::Encounter(Choice::Break {
+                    uid,
+                    cost: plan.price,
+                    count: plan.per,
+                }));
             }
         }
         if pump > 0 && b.pump_cost <= money {

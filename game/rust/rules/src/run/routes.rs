@@ -49,7 +49,7 @@ fn approach_server(g: &mut Game) -> Result<()> {
     let site = g
         .server(&active(g)?.server)
         .ok_or("Missing attacked server")?;
-    let costs = toll::approach_offers(site)
+    let costs = toll::approach_offers(g, site)
         .map(|(uid, _)| Trigger {
             uid,
             event: RunEvent::Emit(Event::ApproachServer),
@@ -243,6 +243,17 @@ fn continue_breach(g: &mut Game) -> Result<()> {
     run.open(Window::Breach);
     if run.server == "rd" {
         crate::runner::rd_access(g)?;
+    } else if run.server == "archives" {
+        // Reveal the whole batch before any response can interrupt access.
+        // Already public cards and later discards aren't part of this event.
+        g.archives_revealed.clear();
+        for p in g.corp.discard.iter_mut().filter(|p| !p.faceup) {
+            p.faceup = true;
+            g.archives_revealed.push((p.id, p.handle));
+        }
+        if !g.archives_revealed.is_empty() {
+            crate::runner::agenda(g, Event::ArchivesFlipped)?;
+        }
     }
     Ok(())
 }

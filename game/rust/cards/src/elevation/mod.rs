@@ -6,6 +6,7 @@ mod identity;
 mod operation;
 mod program;
 mod resource;
+mod upgrade;
 
 pub(super) const SETS: &[&str] = &["elevation"];
 
@@ -18,4 +19,5 @@ pub(super) const TYPES: &[(trace7_catalog::Kind, crate::Definitions)] = &[
     (trace7_catalog::Kind::Operation, operation::CARDS),
     (trace7_catalog::Kind::Program, program::CARDS),
     (trace7_catalog::Kind::Resource, resource::CARDS),
+    (trace7_catalog::Kind::Upgrade, upgrade::CARDS),
 ];

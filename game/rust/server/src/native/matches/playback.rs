@@ -327,21 +327,43 @@ fn pile(cards: Option<&mut Value>) {
     }
 }
 
+fn log_rows(view: &Value, expanded: bool) -> Result<Value, String> {
+    use super::receipts::archives;
+    let lines = view["log"].as_array().ok_or(INCOMPLETE)?;
+    let detail = if archives::occurred(view) {
+        archives::entry(view)
+    } else {
+        super::receipts::RootMove::recorded(view)
+    };
+    let mut detail = detail
+        .map(|entry| messages::english(&entry["message"]).map(|text| (text, entry)))
+        .transpose()?;
+    let mut rows = Vec::with_capacity(lines.len());
+    for line in lines {
+        let text = line.as_str().ok_or(INCOMPLETE)?;
+        let mut entry = detail.take_if(|(raw, _)| raw == text).map_or_else(
+            || json!({"kind":"other","message":literal(text)}),
+            |(_, entry)| entry,
+        );
+        if expanded {
+            entry["raw"] = line.clone();
+        }
+        rows.push(entry);
+    }
+    Ok(Value::Array(rows))
+}
+
 // Expanded live boards and expanded recordings use the same message shape.
 pub(super) fn populate_log(view: &mut Value) {
-    if let Some(lines) = view["log"].as_array() {
-        let messages = lines
-            .iter()
-            .filter_map(Value::as_str)
-            .map(|text| json!({"kind":"other","message":literal(text),"raw":text}))
-            .collect();
-        view["logMessages"] = Value::Array(messages);
+    if let Ok(messages) = log_rows(view, true) {
+        view["logMessages"] = messages;
     }
 }
 
 // Match engine/playbackBoard.ts for native browser projections. Opt in to
 // visible fields. A future live control cannot expand the archive by default.
 pub(super) fn compact(mut view: Value) -> Result<Value, String> {
+    let messages = log_rows(&view, false)?;
     let fields = view.as_object_mut().ok_or(INCOMPLETE)?;
     if let Some(label) = fields
         .get("winCondition")
@@ -350,14 +372,6 @@ pub(super) fn compact(mut view: Value) -> Result<Value, String> {
         && fields.get("reason").and_then(Value::as_str) == Some(label)
     {
         fields.remove("reason");
-    }
-    let lines = fields
-        .get("log")
-        .and_then(Value::as_array)
-        .ok_or(INCOMPLETE)?;
-    let mut messages = Vec::with_capacity(lines.len());
-    for text in lines {
-        messages.push(json!({"kind":"other","message":literal(text.as_str().ok_or(INCOMPLETE)?)}));
     }
 
     fields.retain(|name, v| {
@@ -393,6 +407,7 @@ pub(super) fn compact(mut view: Value) -> Result<Value, String> {
                     | "eventCount"
                     | "events"
                     | "receipts"
+                    | "boardReceipts"
                     | "resources"
                     | "resultAction"
                     | "resultCause"
@@ -400,7 +415,7 @@ pub(super) fn compact(mut view: Value) -> Result<Value, String> {
                     | "decklist"
             )
     });
-    fields.insert("logMessages".into(), Value::Array(messages));
+    fields.insert("logMessages".into(), messages);
     if let Some(resources) = fields.get_mut("resources").and_then(Value::as_array_mut) {
         for resource in resources {
             let row = resource.as_object_mut().ok_or(INCOMPLETE)?;

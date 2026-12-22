@@ -157,10 +157,96 @@ record('starter', 'view1', [
 // Existing authored positions begin in the action phase. Compare hidden
 // copy identities, solver-only progress and the first legal commands.
 for (const id of ['cover-charge', 'change-of-address', 'late-edition', 'third-from-the-top',
-  'seed-money', 'stress-fracture', 'after-hours', 'fresh-coat', 'paid-overtime']) {
+  'seed-money', 'stress-fracture', 'after-hours', 'fresh-coat', 'paid-overtime',
+  'side-channel', 'critical-mass', 'paid-in-full', 'express-delivery', 'double-exposure', 'incubation']) {
   fromPosition(puzzles.find(p => p.id === id))
 }
 const opening = puzzles.find(p => p.id === 'cover-charge')
+const remoteRun = a => a.kind === 'run' && a.server === 'remote1'
+const server = (root, ice = []) => ({id: 'remote1', root, ice})
+// Compare every printed row before the approach, on encounter, and after
+// it fires. A mandatory cost may end the run before the break window.
+for (const ice of [
+  'heimdall_1_0', 'viktor_1_0', 'rototurret', 'neural_katana', 'wall_of_thorns',
+  'tollbooth', 'hadrians_wall', 'ice_wall', 'enigma', 'wall_of_static', 'janus_1_0',
+  'hourglass', 'eli_1_0', 'bastion', 'quandary', 'rainbow', 'fire_wall', 'pachinko',
+  'spiderweb', 'cobra', 'vanilla', 'battlement', 'envelope', 'scatter_field',
+]) {
+  const advanced = ['ice_wall', 'hadrians_wall', 'fire_wall'].includes(ice)
+  const piece = {id: ice, rezzed: true, ...(advanced && {counters: {advancement: 2}})}
+  const encounter = { ...opening, id: 'encounter-' + ice, servers: [server([], [piece])],
+    runner: { ...opening.runner, credits: 3, hand: Array(4).fill('sure_gamble') } }
+  fromPosition(encounter, [remoteRun, 'continue'])
+  if (ice === 'tollbooth') {
+    fromPosition({...encounter, id: 'unaffordable', runner: {...encounter.runner, credits: 2}},
+      [remoteRun])
+  }
+}
+
+// Even an agenda in the root must allow the Corp to bluff a defensive
+// upgrade before approaching rezzed ice. The installed identity stays hidden.
+for (const root of ['offworld_office', 'mitra_aman']) {
+  fromPosition({ ...opening, id: 'bluff-' + root,
+    servers: [server([root], [{id: 'enigma', rezzed: true}])] },
+    [remoteRun, 'continue', 'continue'])
+}
+
+// Accepting the approach reaction may swap in ice from a private zone.
+// Declining goes straight to the old encounter.
+for (const answer of [false, true]) {
+  const replace = answer ? [a => a.id === 'ice_wall', 'rez'] : []
+  fromPosition({ ...opening, id: 'swap-' + answer, corp: { ...opening.corp, credits: 8, hand: ['ice_wall'] },
+    servers: [server([{id: 'mitra_aman', rezzed: true}], [{id: 'enigma', rezzed: true}])] },
+    [remoteRun, a => a.answer === answer, ...replace, 'continue'])
+}
+
+// Visible strength changes and break quotes must use the same modifiers.
+// These positions have no hidden root and therefore no pre-approach stop.
+for (const breaker of ['cleaver', 'battering_ram', 'echelon']) {
+  fromPosition({ ...opening, id: 'boost-' + breaker, rig: [breaker],
+    runner: { ...opening.runner, hand: ['sure_gamble'], credits: 12 },
+    servers: [server([], [{id: 'hadrians_wall', rezzed: true}])] },
+    [remoteRun, a => a.dynamic === 'pump', a => a.dynamic === 'pump'])
+}
+
+// Cover exact funding, declining an affordable steal and a points delay
+// when the same type of cost-free access normally ends the game.
+for (const [id, credits, access] of [
+  ['bellona', 5, 'steal'], ['bellona', 5, 'leave'], ['bellona', 4, 'leave'],
+  ['project_vacheron', 0, 'steal'],
+]) {
+  fromPosition({ ...opening, id: 'steal-' + id + '-' + credits + '-' + access,
+    servers: [server([id])], runner: { ...opening.runner, credits } },
+    [remoteRun, 'continue', 'continue', a => a.access === access])
+}
+for (const id of ['ghosttongue', 'running_hot']) {
+  fromPosition({ ...opening, id: 'cost-' + id, servers: [],
+    runner: { ...opening.runner, credits: 6, hand: [id, 'sure_gamble', 'sure_gamble'] } },
+    [a => a.id === id, a => a.id === 'sure_gamble'])
+}
+fromPosition({ ...opening, id: 'remote-abilities', rig: ['light_the_fire'],
+  runner: { ...opening.runner, hand: ['sure_gamble', 'sure_gamble'] } },
+  [a => a.id === 'light_the_fire', 'continue', 'continue'])
+// The click commits before picking a local target. Only the selection
+// spends the credits and marks this activation used for the turn.
+const exposure = puzzles.find(p => p.id === 'double-exposure')
+const toStart = [
+  a => a.id === 'the_holo_man', a => a.id === 'offworld_office', 'score', 'end-turn',
+  'credit', 'credit', 'credit', 'credit', 'end-turn',
+]
+// Early answers are optional. A pass alone must still ask at turn start.
+for (const pass of [[], ['continue']]) {
+  fromPosition(exposure, [
+    ...toStart, ...pass, a => a.mode === 'remote2',
+    a => a.id === 'the_holo_man', a => a.id === 'project_vacheron',
+    a => a.kind === 'advance' && a.id === 'project_vacheron',
+    a => a.kind === 'advance' && a.id === 'project_vacheron', 'score',
+  ])
+  fromPosition(exposure, [...toStart, ...pass, a => a.mode === 'decline'])
+}
+const drago = puzzles.find(p => p.id === 'paid-in-full')
+fromPosition(drago, ['advance', a => a.id === 'drago_ivanov' && a.kind === 'ability'])
+
 for (const size of [1, 3]) {
   fromPosition({ ...opening, id: 'draw-selection-' + size, rig: ['the_class_act'],
     runner: { ...opening.runner, deck: ['sure_gamble', 'carmen', 'jailbreak'].slice(0, size) } },

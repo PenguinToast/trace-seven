@@ -13,19 +13,24 @@ mod breakers;
 mod encounter;
 mod events;
 mod routes;
+mod strength;
 #[cfg(test)]
 mod tests;
 mod toll;
 pub(crate) use breach::viewed_access;
 pub use breach::{access_visible, finish_access};
-pub use breakers::{breaker, pump_options, strength};
+pub(crate) use breakers::break_plan;
+pub use breakers::{breaker, pump_options};
 pub use encounter::live_subroutines;
 pub(crate) use events::finish;
 use events::{resolve, success};
 pub(super) use routes::root_at_risk;
 pub use routes::{extra_access, passed_count, remaining, stealth_cost};
+pub use strength::strength;
+pub(crate) use strength::{Source as StrengthSource, with_sources};
 pub(crate) use toll::approach_offers;
 pub use toll::early;
+pub(crate) use toll::ice_preview;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Window {
@@ -246,6 +251,7 @@ pub(crate) fn central(server: &str) -> bool {
 /// window. The active menu must stay stable across reconnects.
 pub fn configure(g: &mut Game, manual: [bool; 2]) {
     g.manual_windows = manual;
+    g.start_smart = None;
     g.run_timing = None;
 }
 
@@ -343,6 +349,36 @@ pub(crate) fn available(g: &Game) -> i16 {
 pub use crate::pay::debit as payment;
 
 impl Game {
+    /// Losing abilities depends on the current root, not the original
+    /// server or the cards installed when the run started.
+    pub(crate) fn suppressed(&self, uid: Uid) -> bool {
+        self.run.as_ref().is_some_and(|r| {
+            r.spec.suppress_root
+                && r.phase != Window::RunEnd
+                && self
+                    .server(&r.server)
+                    .is_some_and(|s| s.root.iter().any(|p| p.uid == uid))
+        })
+    }
+
+    pub fn steal_fee(&self, p: &Piece) -> i16 {
+        if self.suppressed(p.uid) {
+            0
+        } else {
+            trace7_cards::steal_fee(p.id)
+        }
+    }
+
+    pub(crate) fn runner_trash_blocked(&self, p: &Piece) -> bool {
+        self.run.as_ref().is_some_and(|r| r.locked)
+            || (p.rezzed
+                && !self.suppressed(p.uid)
+                && definition(p.id).is_some_and(|d| {
+                    d.modifiers
+                        .contains(&trace7_cards::Modifier::CannotRunnerTrash)
+                }))
+    }
+
     /// The active run's resolved terms can differ from its printed source.
     pub fn ice_rez_tax(&self) -> i16 {
         self.run.as_ref().map_or(0, |r| r.spec.rez_tax) + self.rig_ice_rez_tax()
@@ -361,6 +397,8 @@ pub fn actions(g: &Game, out: &mut Vec<Action>) {
         }
         if run.phase == ApproachServer {
             toll::previews(g, out);
+        } else if ice_preview(g).is_some() {
+            out.extend([Action::Answer(true), Action::Answer(false)]);
         }
         if g.side == Side::Corp {
             crate::corp_extra::paid_options(g, out);
@@ -403,7 +441,11 @@ pub fn apply(g: &mut Game, mut a: Action) -> Result<()> {
         current(g)?.moving = Some(a == Action::Continue);
         a = Action::Continue;
     }
-    if g.run.as_ref().is_some_and(|r| r.phase == ApproachServer) && a != Action::Continue {
+    if g.run
+        .as_ref()
+        .is_some_and(|r| matches!(r.phase, ApproachServer | Initiation | Inward))
+        && a != Action::Continue
+    {
         // An early answer is just a pass until the opponent also passes.
         // Intervening paid or rez actions invalidate the original quote.
         current(g)?.early = None;
@@ -488,6 +530,9 @@ fn advance(g: &mut Game, phase: Window) -> Result<()> {
             let r = current(g)?;
             r.ice = uid;
             r.open(if uid.is_some() { ApproachIce } else { Movement });
+            if uid.is_some() {
+                toll::approach_ice(g)?;
+            }
         }
         ApproachIce => encounter::enter(g)?,
         EncounterIce | Displaced => current(g)?.open(Fire),
@@ -517,6 +562,12 @@ pub fn effect(g: &mut Game, source: Uid, instruction: Effect) -> Result<()> {
         return toll::offer(g, source, offer);
     }
     match instruction {
+        Effect::PayIfAbleOrEndRun(cost) => {
+            if crate::pay::ordinary(g) < cost {
+                return finish(g);
+            }
+            crate::pay::mandatory(g, cost)?;
+        }
         Effect::EndUnlessTagged(n) => current(g)?.ask(Window::Enter, source, [EndRun, TakeTags(n)]),
         _ => return Err("Invalid run instruction"),
     }
@@ -534,7 +585,9 @@ pub fn resume(g: &mut Game) -> Result<bool> {
     };
     current(g)?.manual = manual;
     let r = active(g)?;
-    if r.phase != RunEnd && g.server(&r.server).is_none() {
+    // Destruction cancels a future breach, but simultaneous success
+    // reactions have already matched and must finish in the chosen order.
+    if !matches!(r.phase, Success | RunEnd) && g.server(&r.server).is_none() {
         finish(g)?;
         return Ok(true);
     }
@@ -554,6 +607,7 @@ pub fn resume(g: &mut Game) -> Result<bool> {
             return Ok(false);
         }
         Success | RunEnd if !r.pending.is_empty() => resolve(g, r.pending[0].uid)?,
+        Success if g.server(&r.server).is_none() => finish(g)?,
         Success => breach::begin(g)?,
         Breach => breach::next(g)?,
         RunEnd if r.stolen && !r.persistent.is_empty() => {

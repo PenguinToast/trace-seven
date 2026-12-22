@@ -32,6 +32,15 @@ fn missing_counter(piece: &Value, cost: Cost) -> Option<Value> {
             },
             n,
         ),
+        Cost::Advancement(n) => (
+            "advancement",
+            if n == 1 {
+                "{n} advancement counter"
+            } else {
+                "{n} advancement counters"
+            },
+            n,
+        ),
         Cost::Agenda(n) => (
             "agenda",
             if n == 1 {
@@ -73,6 +82,7 @@ impl Seat<'_> {
             return None;
         }
         Some(match requirement {
+            Requirement::OwnTurn => msg("Only during your turn."),
             Requirement::Untagged => msg("The Runner must be untagged."),
             Requirement::OtherServer => msg("Only during a run on another server."),
             Requirement::CanCharge => msg("Requires an installed card with a power counter."),
@@ -97,6 +107,17 @@ impl Seat<'_> {
         a: &Ability,
         host: Option<&Value>,
     ) -> Option<Value> {
+        if piece["suppressed"]["until"] == "run"
+            && let Some(source) = piece["suppressed"]["source"]
+                .as_str()
+                .and_then(|s| id(s).ok())
+        {
+            return Some(json!({
+                "key":"{0} · Abilities disabled {1}",
+                "args":{"0":{"key":"@card","args":{"0":source.card().title}},
+                        "1":msg("while this run targets this server")}
+            }));
+        }
         if piece["facedown"] == true {
             return Some(msg("Abilities require this card to be rezzed."));
         }
@@ -110,12 +131,16 @@ impl Seat<'_> {
         if a.encounter().is_some() && self.phase != "encounter-ice" {
             return Some(msg("Only while encountering ice."));
         }
-        if a.run_target() == Some(Target::UnrunCentral)
-            && ["hq", "rd", "archives"]
-                .iter()
-                .all(|s| self.game.ran.iter().any(|id| id == *s))
+        if let Some(target) = a.run_target()
+            && !self.game.has_run_target(target)
         {
-            return Some(msg("You have run every central server this turn."));
+            match target {
+                Target::Remote => return Some(msg("Requires a remote server.")),
+                Target::UnrunCentral => {
+                    return Some(msg("You have run every central server this turn."));
+                }
+                _ => (),
+            }
         }
         match a.encounter() {
             Some(Encounter::Break { host_only, .. }) => {
@@ -138,7 +163,7 @@ impl Seat<'_> {
         // Counter and payment checks precede target availability. A once-per-turn
         // click ability checks usage before quoting its additional credit cost.
         match a.cost {
-            Cost::Agenda(_) => {
+            Cost::Agenda(_) | Cost::Advancement(_) => {
                 if let Some(reason) = missing_counter(piece, a.cost) {
                     return Some(reason);
                 }
@@ -158,7 +183,7 @@ impl Seat<'_> {
             Cost::RemoveTag if self.view["runner"]["tags"] == 0 => {
                 Some(msg("The Runner must be tagged."))
             }
-            Cost::ClickCredits(n) => self.pool_reason(u64::try_from(n).ok()?),
+            Cost::ClickThenPay(n) => self.pool_reason(u64::try_from(n).ok()?),
             _ => None,
         }
     }

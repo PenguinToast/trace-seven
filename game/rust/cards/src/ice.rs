@@ -10,9 +10,25 @@ use trace7_catalog::Kind;
 pub struct Ice {
     pub subs: &'static [Subroutine],
     pub extra: Option<ExtraRows>,
-    pub remote_strength: i16,
+    /// For ice whose strength depends on the protected server, emit a
+    /// localized explanation even when the current adjustment is zero.
+    pub server_label: Option<fn(i16) -> &'static str>,
     /// Zero disables the Runner's click-to-break ability.
     pub break_clicks: u8,
+}
+
+/// Read public facts on demand. Computing a counter bonus needs no
+/// traversal of the rig, heap or servers.
+pub trait Strength {
+    fn advancement(&self) -> i16;
+    fn viruses(&self) -> i16;
+    fn power(&self) -> i16;
+    fn installed_this_turn(&self) -> bool;
+    fn core(&self) -> i16;
+    fn icebreakers(&self) -> i16;
+    fn heap_subtype(&self, subtype: &str) -> i16;
+    fn protects_remote(&self) -> bool;
+    fn only_ice(&self) -> bool;
 }
 
 /// A continuous prefix follows the counters on the copy. A grant on
@@ -105,6 +121,7 @@ pub enum Subroutine {
     PreventStealTrash,
     Gain(i16),
     LoseCredits(i16),
+    LoseClicks(u8),
     TagUnlessPay {
         credits: i16,
         tags: u8,

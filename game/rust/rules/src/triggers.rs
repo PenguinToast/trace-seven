@@ -111,8 +111,8 @@ impl Game {
         Ok(())
     }
 
-    pub(super) fn corp_start_triggers(&mut self) -> Result<()> {
-        let sources = std::iter::once(&self.corp.identity)
+    pub(super) fn corp_start_sources(&self) -> impl Iterator<Item = &Piece> {
+        std::iter::once(&self.corp.identity)
             .chain(
                 self.servers
                     .iter()
@@ -120,56 +120,138 @@ impl Game {
                     .filter(|p| p.rezzed),
             )
             .filter(|p| self.matches_trigger(p, Event::TurnStarted))
+    }
+
+    pub(super) fn corp_start_triggers(&mut self) -> Result<()> {
+        let sources = self.corp_start_sources().map(|p| p.uid).collect();
+        self.order_triggers(Event::TurnStarted, sources, Vec::new())
+    }
+
+    // Active stolen cards still belong to the Corp. Match them now but
+    // let the active Runner finish their own reactions before ordering.
+    pub(super) fn queue_stolen_triggers(&mut self, event: Event) {
+        let sources: Vec<_> = self
+            .runner
+            .scored
+            .iter()
+            .filter(|p| p.score_active(Side::Runner) && self.matches_trigger(p, event))
             .map(|p| p.uid)
             .collect();
-        self.order_triggers(Event::TurnStarted, sources)
+        if !sources.is_empty() {
+            self.queue.push(Task::Triggers {
+                event,
+                sources,
+                offered: None,
+                observers: Vec::new(),
+            });
+        }
     }
 
     fn active_source(&self, uid: Uid) -> Option<&Piece> {
-        self.piece(uid)
-            .filter(|p| p.uid == self.corp.identity.uid || p.rezzed)
+        self.piece(uid).filter(|p| {
+            p.uid == self.corp.identity.uid
+                || p.rezzed
+                || self.corp.scored.iter().any(|agenda| agenda.uid == uid)
+                || (p.score_active(Side::Runner) && self.runner.scored.iter().any(|a| a.uid == uid))
+        })
     }
 
-    pub(super) fn order_triggers(&mut self, event: Event, mut sources: Vec<Uid>) -> Result<()> {
+    pub(super) fn order_triggers(
+        &mut self,
+        event: Event,
+        mut sources: Vec<Uid>,
+        observers: Vec<(Uid, Event)>,
+    ) -> Result<()> {
         sources.retain(|uid| self.active_source(*uid).is_some());
-        let scheduled = self.scheduled(Corp, sources.iter().copied());
-        if let Some(uid) = scheduled
-            && let Some(index) = sources.iter().position(|&id| id == uid)
-        {
-            sources[..=index].rotate_right(1);
-        }
-        let Some(&first) = sources.first() else {
+        if sources.is_empty() {
             return Ok(());
+        }
+        // Preserve the original matched order. A sibling can add a target
+        // (e.g. Longevity Serum trashes a card for Precision Design).
+        let manual = self.manual_windows[Corp as usize];
+        let available = |&uid: &Uid| self.trigger_available(uid, matched(event, uid, &observers));
+        let offered = if manual || sources.len() == 1 || sources.iter().all(available) {
+            None
+        } else {
+            Some(
+                sources
+                    .iter()
+                    .copied()
+                    .filter(available)
+                    .collect::<Box<[_]>>(),
+            )
         };
-        if scheduled.is_some()
-            || sources.len() == 1
-            || (!self.manual_windows[Corp as usize]
-                && self.automatic_order(sources.iter().map(|&uid| self.order_hint(uid, event))))
-        {
+        let ready = offered.as_deref().unwrap_or(&sources);
+        let selected = self
+            .scheduled(Corp, ready.iter().copied())
+            .or_else(|| match ready {
+                [] => Some(sources[0]),
+                [uid] => Some(*uid),
+                _ if manual => None,
+                _ => self
+                    .automatic_first(
+                        ready
+                            .iter()
+                            .map(|&uid| self.order_hint(uid, matched(event, uid, &observers))),
+                    )
+                    .map(|index| ready[index]),
+            });
+        if let Some(first) = selected {
+            let effect = matched(event, first, &observers);
             if sources.len() > 1 {
-                sources.remove(0);
-                self.queue.push(Task::Triggers { event, sources });
+                sources.remove(
+                    sources
+                        .iter()
+                        .position(|&uid| uid == first)
+                        .ok_or("Unknown ability source")?,
+                );
+                self.queue.push(Task::Triggers {
+                    event,
+                    sources,
+                    offered: None,
+                    observers,
+                });
             }
             if event == Event::TurnStarted {
                 self.note_turn_trigger(Corp, first, false)?;
             }
-            return self.trigger(first, event);
+            return self.trigger(first, effect);
         }
-        self.queue.push(Task::Triggers { event, sources });
+        let first = ready[0];
+        self.queue.push(Task::Triggers {
+            event,
+            offered,
+            sources,
+            observers,
+        });
         self.ask(Corp, Corp, first, Effect::Order(event))
     }
 
     pub(crate) fn trigger_order(&self) -> &[Uid] {
         match (self.prompt, self.queue.last()) {
-            (Some(prompt), Some(Task::Triggers { event, sources }))
-                if self.side == Corp
-                    && prompt.owner == Corp
-                    && prompt.effect == Effect::Order(*event)
-                    && sources.first() == Some(&prompt.source) =>
+            (
+                Some(prompt),
+                Some(Task::Triggers {
+                    event,
+                    sources,
+                    offered,
+                    ..
+                }),
+            ) if self.side == Corp
+                && prompt.owner == Corp
+                && prompt.effect == Effect::Order(*event)
+                && offered.as_deref().unwrap_or(sources).first() == Some(&prompt.source) =>
             {
-                sources
+                offered.as_deref().unwrap_or(sources)
             }
             _ => &[],
+        }
+    }
+
+    pub(crate) fn ordered_event(&self, event: Event, uid: Uid) -> Event {
+        match self.queue.last() {
+            Some(Task::Triggers { observers, .. }) => matched(event, uid, observers),
+            _ => event,
         }
     }
 
@@ -177,6 +259,8 @@ impl Game {
         let Some(Task::Triggers {
             event: pending,
             sources,
+            observers,
+            offered,
         }) = self.queue.last_mut()
         else {
             return Err("No pending abilities");
@@ -184,16 +268,28 @@ impl Game {
         if *pending != event {
             return Err("Unexpected trigger event");
         }
+        if offered.as_deref().is_some_and(|ids| !ids.contains(&uid)) {
+            return Err("Unavailable ability source");
+        }
+        *offered = None;
         let index = sources
             .iter()
             .position(|id| *id == uid)
             .ok_or("Unknown ability source")?;
         sources.remove(index);
+        let effect = matched(event, uid, observers);
         if event == Event::TurnStarted {
             self.note_turn_trigger(Corp, uid, true)?;
         }
-        self.trigger(uid, event)
+        self.trigger(uid, effect)
     }
+}
+
+fn matched(event: Event, uid: Uid, observers: &[(Uid, Event)]) -> Event {
+    observers
+        .iter()
+        .find(|(source, _)| *source == uid)
+        .map_or(event, |(_, matched)| *matched)
 }
 
 #[cfg(test)]

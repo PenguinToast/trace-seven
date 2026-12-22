@@ -85,10 +85,8 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "palisade",
         &Definition {
-            ice: Some(Ice {
-                remote_strength: 2,
-                ..ice(&[Subroutine::EndRun])
-            }),
+            strength: Some(|p| if p.protects_remote() { 2 } else { 0 }),
+            ice: Some(ice(&[Subroutine::EndRun])),
             ..Definition::EMPTY
         },
     ),
@@ -96,10 +94,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "pharos",
         &Definition {
             advanceable: true,
-            modifiers: &[Modifier::StrengthWhenAdvanced {
-                minimum: 3,
-                bonus: 5,
-            }],
+            strength: Some(|p| if p.advancement() >= 3 { 5 } else { 0 }),
             ice: Some(ice(&[
                 Subroutine::Tag(1),
                 Subroutine::EndRun,

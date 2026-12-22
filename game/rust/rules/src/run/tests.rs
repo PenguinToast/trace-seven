@@ -78,6 +78,80 @@ fn archives_defers_only_public_inert_cards_under_smart_timing() {
 }
 
 #[test]
+fn nurse_hanh_counts_only_new_archives_flips_on_each_breach() {
+    let position = serde_json::json!({
+        "id":"archive-batches", "target":{"kind":"points"}, "side":"runner", "clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,
+                "discard":["hedge_fund", {"id":"hedge_fund","faceup":false}],
+                "deck":vec!["hedge_fund"; 4]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":2,
+                  "deck":vec!["sure_gamble"; 4]},
+        "rig":["nurse_hanh"]
+    });
+    let mut g = serde_json::from_value::<crate::puzzle::Position>(position)
+        .unwrap()
+        .open()
+        .unwrap();
+    configure(&mut g, [false; 2]);
+    assert!(g.corp.discard[0].faceup && !g.corp.discard[1].faceup);
+    for (new, drawn) in [(0, 0), (2, 2), (0, 2), (2, 4)] {
+        while g.phase == Phase::Response {
+            g.apply(Continue).unwrap();
+        }
+        g.corp.discard.extend(g.corp.deck.drain(..new));
+        g.apply(Action::Run("archives".into())).unwrap();
+        while g.run.is_some() {
+            g.apply(Continue).unwrap();
+        }
+        assert!(g.corp.discard.iter().all(|p| p.faceup));
+        assert_eq!(g.runner.hand.len(), drawn);
+        assert_eq!(g.archives_revealed.len(), if drawn == 0 { 1 } else { new });
+    }
+    g.begin_turn(Corp).unwrap();
+    assert!(g.archives_revealed.is_empty());
+}
+
+#[test]
+fn nurse_hanh_draw_resumes_after_a_private_filter_before_the_first_access() {
+    let mut g = table();
+    install(&mut g, "nurse_hanh");
+    install(&mut g, "the_class_act");
+    let before = g.runner.hand.len();
+    g.corp.discard = g.corp.deck.drain(..3).collect();
+    let agenda = &mut g.corp.discard[0];
+    agenda.id = id("offworld_office").unwrap();
+    let uid = agenda.uid;
+    g.apply(Action::Run("archives".into())).unwrap();
+    for _ in 0..20 {
+        if g.prompt.is_some() {
+            break;
+        }
+        g.apply(Continue).unwrap();
+    }
+    assert!(g.corp.discard.iter().all(|p| p.faceup));
+    assert_eq!(active(&g).unwrap().index, 0);
+    let mut g = restore(&g);
+    assert_eq!(g.actions().len(), 3);
+    assert!(crate::view::view(&g, Corp, &[]).get("pickHint").is_none());
+    let bottom = g.runner.deck[1].uid;
+    g.apply(Action::Select(bottom)).unwrap();
+    assert_eq!(g.runner.deck.last().unwrap().uid, bottom);
+    assert_eq!(g.runner.hand.len(), before + 2);
+    assert_eq!(active(&g).unwrap().phase, Window::SelectAccess);
+    let mut g = restore(&g);
+    g.apply(Encounter(Choice::Archives(uid))).unwrap();
+    assert_eq!(g.actions(), [Encounter(Choice::Steal)]);
+    assert_eq!(g.runner.hand.len(), before + 2);
+    let frozen = crate::view::view(&g, Runner, &[])["archivesRevealed"].clone();
+    g.apply(Encounter(Choice::Steal)).unwrap();
+    assert_eq!(g.runner.scored[0].uid, uid);
+    assert_eq!(
+        crate::view::view(&g, Runner, &[])["archivesRevealed"],
+        frozen
+    );
+}
+
+#[test]
 fn success_draws_and_counters_skip_ordering_only_when_independent() {
     for (manual, filter) in [(false, false), (true, false), (false, true)] {
         let mut g = table();
@@ -387,6 +461,51 @@ fn a_paid_response_interrupts_an_early_answer_before_any_payment() {
 }
 
 #[test]
+fn only_the_lone_remaining_grip_cost_is_automatic_in_smart_timing() {
+    let mut g = table();
+    let tool = install(&mut g, "carnivore");
+    g.runner.hand.truncate(2);
+    let [first, last] = [1, 0].map(|i| g.runner.hand[i].uid);
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::Access);
+    let target = active(&g).unwrap().access.unwrap();
+    let pay = Encounter(Choice::TrashWithGrip {
+        uid: tool,
+        count: 2,
+    });
+    for manual in [false, true] {
+        let mut trial = g.clone();
+        configure(&mut trial, [false, manual]);
+        trial.apply(pay.clone()).unwrap();
+        let picker = crate::view::view(&trial, Runner, &trial.actions());
+        assert_eq!(picker["prompt"], "Trash 2 cards from your grip");
+        assert_eq!(picker["pickHint"], "Pay this cost to trash Hedge Fund.");
+        assert_eq!(picker["actions"][0]["pickVerb"], "Trash");
+        assert_eq!(
+            trial.actions(),
+            [Action::Select(last), Action::Select(first)]
+        );
+        trial.apply(Action::Select(first)).unwrap();
+        if manual {
+            assert_eq!(trial.actions(), [Action::Select(last)]);
+            assert!(trial.runner.discard.is_empty());
+            assert_eq!(trial.corp.deck[0].uid, target);
+            trial = restore(&trial);
+            let actor = crate::view::view(&trial, Runner, &trial.actions());
+            assert_eq!(actor["pickProgress"]["picked"][0], trial.uid(first));
+            let other = crate::view::view(&trial, Corp, &[]);
+            for field in ["focus", "pickProgress", "pickHint", "prompt", "accessing"] {
+                assert!(other.get(field).is_none());
+            }
+            trial.apply(Action::Select(last)).unwrap();
+        }
+        assert!(trial.runner.hand.is_empty());
+        assert_eq!(trial.runner.discard.len(), 2);
+        assert_eq!(trial.corp.discard.last().unwrap().uid, target);
+    }
+}
+
+#[test]
 fn grip_cost_and_trash_bonus_survive_a_save_without_leaking_rd() {
     let mut g = table();
     let tool = install(&mut g, "carnivore");
@@ -596,5 +715,6 @@ fn bioroid_breaks_apply_to_next_turn_and_derezzing_can_lock_them() {
     assert_eq!(g.runner.clicks, 4);
 }
 
+mod roots;
 mod routes;
 mod subroutines;

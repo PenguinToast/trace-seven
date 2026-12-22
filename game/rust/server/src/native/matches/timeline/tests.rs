@@ -10,6 +10,124 @@ use std::{
 };
 use tokio_postgres::Client;
 
+#[test]
+fn start_answer_remains_a_pass_until_the_public_move_and_draw() {
+    use super::super::{board, events::Events, plan::Choice, playback};
+    use super::{Chosen, Decision};
+    use trace7_live::manual::{Action, Binding, Phase, Side::*};
+
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"priority", "target":{"kind":"points"}, "side":"corp","active":"runner","clicks":1,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5, "deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":2},
+        "servers":[{"id":"hq","root":[{"id":"the_holo_man","rezzed":true}]}]
+    })).unwrap();
+    game.set_priority([false, true], false, false);
+    game.set_start_smart([true, false]);
+    for _ in 0..8 {
+        let state = game.trusted_game();
+        if state.phase == Phase::Start {
+            break;
+        }
+        let actor = state.side;
+        let i = game
+            .menu(actor)
+            .iter()
+            .position(|a| matches!(a, Action::Continue | Action::Credit | Action::EndTurn))
+            .unwrap();
+        game.apply(actor, game.revision(), i).unwrap();
+    }
+    let opened = SIDES.map(|s| board::view(&game, s));
+    assert_eq!(opened[0]["earlyChoice"]["state"], "open");
+    assert!(opened[1].get("earlyChoice").is_none());
+    assert_eq!(
+        perspective::project(&opened, "public").unwrap()["phase"],
+        "start-window"
+    );
+    let mut wrong_owner = opened.clone();
+    for v in &mut wrong_owner {
+        v["decision"] = "runner".into();
+    }
+    assert!(perspective::project(&wrong_owner, "public").is_err());
+    let actions = game.acting_view(Corp).unwrap();
+    let rows = actions["actions"].as_array().unwrap();
+    let i = rows
+        .iter()
+        .position(|a| a["mode"] == "rd" && a["earlyAnswer"] == true)
+        .unwrap();
+    let selected = Choice::from(i)
+        .selected(&game.menu(Corp)[i], &rows[i])
+        .unwrap();
+    game.apply(Corp, game.revision(), i).unwrap();
+    let decision = Decision {
+        by: Corp,
+        turn: game.trusted_game().turn,
+        phase: "start-window".into(),
+        choice: Chosen::Move(selected).after_start(&game, true),
+        reversible: false,
+    };
+    assert_eq!(decision.kind(), "pass");
+    let queued = SIDES.map(|s| board::view(&game, s));
+    assert_eq!(queued[0]["earlyChoice"]["state"], "queued");
+    let facts = Events::capture(&game, Corp, decision.kind(), Some(&opened), &queued);
+    for seat in SIDES {
+        let mut view = queued[seat as usize].clone();
+        assert_eq!(decision.caption(seat), "Pass priority");
+        facts.project(
+            &game,
+            seat,
+            Corp,
+            decision.kind(),
+            decision.caption(seat),
+            &mut view,
+        );
+        assert_eq!(view["log"], json!([]));
+        assert_eq!(view["events"], json!([]));
+    }
+    for p in ["public", "corp", "runner", "omni"] {
+        let observed = perspective::project(&queued, p).unwrap();
+        assert!(observed.get("earlyChoice").is_none());
+    }
+    let binding = Binding {
+        key: &[5; 32],
+        id: "priority",
+        seed: "puzzle/priority",
+        formats: ["puzzle"; 2],
+        step: game.revision() as u32,
+    };
+    let (_, frame) = binding.save_step(&game, &decision, None).unwrap();
+    let (mut game, decision) = binding.resume_step::<Decision>(&frame).unwrap();
+    assert_eq!(decision.kind(), "pass");
+    let i = game
+        .menu(Runner)
+        .iter()
+        .position(|a| *a == Action::Continue)
+        .unwrap();
+    game.apply(Runner, game.revision(), i).unwrap();
+    let after = SIDES.map(|s| board::view(&game, s));
+    let events = Events::capture(&game, Runner, "pass", Some(&queued), &after);
+    for (seat, mut view) in SIDES.into_iter().zip(after) {
+        events.project(
+            &game,
+            seat,
+            Runner,
+            "pass",
+            "Pass priority".into(),
+            &mut view,
+        );
+        let replay = playback::compact(view.clone()).unwrap();
+        assert_eq!(
+            view["log"],
+            json!(["The Holo Man moves to R&D", "corp draws 1 card"])
+        );
+        assert_eq!(replay["boardReceipts"][0]["kind"], "move");
+        assert_eq!(replay["boardReceipts"][0]["uid"], opened[0]["focus"]["uid"]);
+        assert_eq!(replay["events"][0]["at"], 1);
+        assert_eq!(replay["events"][1]["at"], 2);
+        assert_eq!(replay["events"][1]["kind"], "draw");
+    }
+}
+
 struct Original {
     private: [Value; 2],
     public: Value,
@@ -74,7 +192,7 @@ async fn record(db: &mut Client) -> (Match, BTreeMap<i32, Original>) {
     }))
     .unwrap();
     let mut game = fixed_game(&m.seed, "boosted");
-    let timing = Timing::default();
+    let timing = Timing::manual();
     timing.configure(&mut game);
     m.track(&game);
     let tx = db.transaction().await.unwrap();

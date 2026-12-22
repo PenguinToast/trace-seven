@@ -56,7 +56,7 @@ pub struct State {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) draw_turn: Option<u32>,
     pub(crate) installed_program: Option<u32>,
-    installed_hardware: Option<u32>,
+    pub(crate) installed_hardware: Option<u32>,
 }
 
 /// The incoming card already left the grip. Memory replacement choices
@@ -251,7 +251,7 @@ fn allowed(g: &Game, p: &Piece, ability: &Ability) -> bool {
         && g.meets_requirements(p, ability)
         && ability
             .run_target()
-            .is_none_or(|target| routes::available(g, target))
+            .is_none_or(|target| g.has_run_target(target))
 }
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
@@ -345,7 +345,7 @@ pub fn paid(g: &Game, out: &mut Vec<Action>) {
 /// A run whose activation can be interrupted while paying an additional
 /// cost cannot offer a direct server shortcut.
 pub(crate) fn additional_run_cost(p: &Piece) -> bool {
-    definition(p.id).is_some_and(|d| d.run_notes.additional_cost)
+    definition(p.id).is_some_and(|d| !d.pay_extra.is_empty())
 }
 
 fn play(g: &mut Game, uid: Uid, price: i16, event: bool) -> Result<()> {
@@ -392,10 +392,15 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     g.spend(Runner, n)?;
     let serial = g.serial;
     g.piece_mut(uid).ok_or(INVALID)?.used = Some(serial);
+    // Put the continuation below all cost reactions. In particular a
+    // core hit can interrupt the activation before a run target is chosen.
+    g.effects(Runner, uid, ability.effects())?;
+    if let Some(extra) = ability.extra {
+        g.effects(Runner, uid, extra.effects)?;
+    }
     if matches!(ability.cost, Cost::ClickAndTrash(_)) {
         g.trash(uid)?;
     }
-    g.effects(Runner, uid, ability.effects())?;
     g.after_action()
 }
 

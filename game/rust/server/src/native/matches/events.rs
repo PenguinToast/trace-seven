@@ -35,6 +35,8 @@ pub(super) struct Events {
     pub(super) turn: bool,
     #[serde(skip_serializing_if = "empty")]
     pub(super) mandatory_draw: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) movement: Option<receipts::RootMove>,
     #[serde(skip_serializing_if = "empty")]
     pub(super) finished_access: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -46,7 +48,11 @@ pub(super) struct Events {
     #[serde(skip_serializing_if = "empty")]
     changed: [bool; 2],
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) counters: Vec<receipts::Counter>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) scores: Vec<receipts::Score>,
+    #[serde(skip_serializing_if = "empty")]
+    pub(super) archives_flipped: bool,
 }
 
 fn empty<T: Default + PartialEq>(v: &T) -> bool {
@@ -121,8 +127,9 @@ impl Events {
             mulligan: if kind == "mulligan" { hand as u64 } else { 0 },
             turn,
             mandatory_draw: state.active.is_corp()
-                && ((state.turn > 0 && turn) || old["phase"] == "start-window")
+                && ((state.turn > 0 && turn) || old["window"] == "start-window")
                 && drawn[Side::Corp as usize] > 0,
+            movement: receipts::RootMove::capture(previous, runner, kind),
             finished_access: kind == "choice" && old["phase"] == "access" && after["run"].is_null(),
             run,
             simple_pass: prior["ice"].is_null()
@@ -134,7 +141,12 @@ impl Events {
                     .is_some_and(|value| value > i64::from(state.player(s).credits))
             }),
             changed: std::array::from_fn(|i| receipts::changed(&previous[i], &boards[i])),
+            counters: receipts::counter_changes(old, after),
             scores: receipts::scores(old, after),
+            // The rules freeze only handles and prints actually disclosed.
+            // This receipt lasts one decision, unlike the inspection panel.
+            archives_flipped: after["archivesRevealed"].is_array()
+                && after["archivesRevealed"] != old["archivesRevealed"],
         }
     }
 

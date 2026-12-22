@@ -55,7 +55,8 @@ pub(super) fn lines(
         }
         "select" if state.phase == Phase::Discard => (),
         "select" if !state.revealed.is_empty() => (),
-        "continue" | "end-turn" => (),
+        "continue" | "pass" | "end-turn" => (),
+        "choice" if before.movement.is_some() => (),
         "choice" if before.finished_access => (),
         _ => log.push(caption),
     }
@@ -81,6 +82,12 @@ pub(super) fn lines(
     if new_turn {
         log.push(format!("Turn {} · {}", state.turn, state.active.name()));
     }
+    log.extend(before.counters.iter().filter_map(|c| c.line(view)));
+    if let Some(movement) = &before.movement
+        && let Some(line) = movement.caption(view)
+    {
+        log.push(line);
+    }
     if before.mandatory_draw {
         log.push(draw("corp", 1));
     }
@@ -88,6 +95,11 @@ pub(super) fn lines(
         && let Some(s) = site()
     {
         log.push(format!("Successful run on {s}"));
+    }
+    if before.archives_flipped
+        && let Some(line) = super::receipts::archives::caption(view)
+    {
+        log.push(line);
     }
     if let Some(access) = &before.disclosed {
         // Keep rows aligned for spectator intersection and both-seat playback.

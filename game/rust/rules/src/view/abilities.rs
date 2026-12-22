@@ -35,9 +35,17 @@ fn price(cost: Cost) -> Message {
     match cost {
         Cost::Click(n) => clicks(n),
         Cost::ClickPower(n) | Cost::Power(n) => number("{0} power", n),
-        Cost::ClickCredits(n) => number("{0}₡", n),
+        Cost::ClickThenPay(n) => plus(clicks(1), number("{0}₡", n)),
         Cost::Agenda(1) => msg("1 agenda counter"),
         Cost::Agenda(n) => number("{0} agenda counters", n),
+        Cost::Advancement(n) => {
+            let key = if n == 1 {
+                "{n} advancement counter"
+            } else {
+                "{n} advancement counters"
+            };
+            nested("Spend {0}", counter(key, n))
+        }
         Cost::ClickAndTrash(n) => plus(clicks(n), msg("Trash this card")),
         Cost::Pay(n) => number("Pay {0}₡", n),
         Cost::TakeTags(1) => msg("Take 1 tag"),
@@ -51,16 +59,20 @@ fn price(cost: Cost) -> Message {
             } else {
                 "{n} virus counters"
             };
-            Message {
-                text: key.replace("{n}", &n.to_string()),
-                fields: json!({"key":key,"args":{"n":n}}),
-            }
+            counter(key, n)
         }
         Cost::RemoveSelf => msg("Remove from game"),
         Cost::Expend { clicks: n, credits } => plus(
             clicks(n),
             plus(number("{0}₡", credits), msg("Reveal and trash")),
         ),
+    }
+}
+
+fn counter(key: &str, n: u8) -> Message {
+    Message {
+        text: key.replace("{n}", &n.to_string()),
+        fields: json!({"key":key,"args":{"n":n}}),
     }
 }
 
@@ -79,6 +91,13 @@ impl Terms {
             .cost
             .map(render)
             .unwrap_or_else(|| price(ability.cost));
+        if let Some(extra) = ability.extra {
+            let additional = render(extra.label);
+            cost = match ability.cost {
+                Cost::ClickAndTrash(n) => plus(clicks(n), plus(msg("Trash this card"), additional)),
+                _ => plus(cost, additional),
+            };
+        }
         if matches!(quote.quick, Some(Quick::Trash)) {
             cost = plus(cost, msg("Trash this card"));
         }
@@ -156,10 +175,6 @@ impl Terms {
         match ability.cost {
             Cost::Click(1) if terms.get("boardPrice").is_none() => row["singleClick"] = true.into(),
             Cost::ClickPower(_) => row["clickCost"] = 1.into(),
-            Cost::ClickCredits(n) => {
-                row["clickCost"] = 1.into();
-                row["creditCost"] = n.into();
-            }
             _ => (),
         }
         match (self.quote.quick, ability.cost) {

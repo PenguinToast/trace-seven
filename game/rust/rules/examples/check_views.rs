@@ -56,7 +56,13 @@ fn compare(case: Case, out: &mut impl Write) -> Result<(), Box<dyn std::error::E
                 let Some(i) = choices.next() else {
                     return Ok(());
                 };
-                game.apply(actions.get(i).ok_or("Missing option")?.clone())?;
+                let action = actions.get(i).ok_or_else(|| {
+                    format!(
+                        "{} step {} has no option {i} in {actions:?}",
+                        case.seed, game.generation
+                    )
+                })?;
+                game.apply(action.clone())?;
             }
         }
     }

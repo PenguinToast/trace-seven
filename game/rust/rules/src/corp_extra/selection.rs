@@ -83,6 +83,28 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
             out.push(Action::Answer(false));
         }
         Swap => out.extend(swappable(g).map(|q| Action::Select(q.uid))),
+        SwapApproached => {
+            let Some(trace7_cards::orders::Rule::ReplaceIce { archives, .. }) = g
+                .piece(source)
+                .and_then(|p| definition(p.id))
+                .and_then(|d| d.order_rule)
+            else {
+                return;
+            };
+            if approached(g).is_some() {
+                out.extend(
+                    g.corp
+                        .hand
+                        .iter()
+                        .chain(g.corp.discard.iter().filter(|_| *archives))
+                        .filter(|p| p.id.card().kind == Kind::Ice)
+                        .map(|p| Action::Select(p.uid)),
+                );
+                if !out.is_empty() {
+                    out.push(Action::Answer(false));
+                }
+            }
+        }
         SwapIn(uid) => {
             if let Some(old) = placement(g, uid) {
                 out.extend(
@@ -113,6 +135,12 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
     }
 }
 
+pub(crate) fn approached(g: &Game) -> Option<Uid> {
+    let r = g.run.as_ref()?;
+    let ice = attacked(g)?.ice.get(r.position.checked_sub(1)?)?;
+    (r.phase == Window::ApproachIce && r.ice == Some(ice.uid)).then_some(ice.uid)
+}
+
 fn swap(g: &mut Game, source: Uid, outgoing: Uid, incoming: Uid) -> Result<()> {
     // The incoming card occupies the same slot without changing the number
     // of ice left to pass. Uninstalling disposes of any hosted programs.
@@ -125,11 +153,18 @@ fn swap(g: &mut Game, source: Uid, outgoing: Uid, incoming: Uid) -> Result<()> {
         .and_then(|rule| rule.after.as_ref())
         .map(|follow| follow.bind(&server, ice, index + 1))
         .transpose()?;
+    let archives = g.corp.discard.iter().any(|p| p.uid == incoming);
     let mut old = g.detach(outgoing)?;
+    old.faceup = archives && (old.rezzed || old.faceup);
     old.rezzed = false;
-    old.faceup = false;
-    g.rotate(&mut old);
-    g.corp.hand.push(old);
+    if !old.faceup {
+        g.rotate(&mut old);
+    }
+    if archives {
+        g.corp.discard.push(old);
+    } else {
+        g.corp.hand.push(old);
+    }
     let mut next = g.take(incoming)?;
     g.rotate(&mut next);
     next.installed = g.serial;
@@ -159,8 +194,12 @@ fn swap(g: &mut Game, source: Uid, outgoing: Uid, incoming: Uid) -> Result<()> {
     if let Some(effect) = after {
         g.effects(Corp, source, &[effect])?;
     }
-    g.installed_hq = true;
     g.remote_install_event(incoming, &server)?;
+    if archives {
+        g.trigger(incoming, Event::InstalledOutsideHq)?;
+    } else {
+        g.installed_hq = true;
+    }
     g.trigger(incoming, Event::Installed)
 }
 
@@ -180,6 +219,10 @@ pub(super) fn apply(
         }
         (Swap, Some(Select(uid))) => g.ask(Corp, Corp, source, rule(SwapIn(uid))),
         (SwapIn(old), Some(Select(next))) => swap(g, source, old, next),
+        (SwapApproached, Some(Select(next))) => {
+            let old = approached(g).ok_or("Missing approached ice")?;
+            swap(g, source, old, next)
+        }
         (JackOut { .. }, None) => g.ask(Runner, Corp, source, rule(effect)),
         (JackOut { .. }, Some(Answer(true))) => run::finish(g),
         (TopOfDeck, Some(Select(uid))) => {

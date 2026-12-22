@@ -19,6 +19,13 @@ use message::{Message, msg, nested, number, printed, server};
 use serde_json::{Value, json};
 use trace7_cards::{Effect, Modifier};
 
+/// An activation paid by trashing its source has no focus until
+/// the selected server becomes a live run with a public source.
+fn route_focus(g: &Game, source: Uid) -> Option<&Piece> {
+    g.piece(source)
+        .filter(|_| !g.runner.discard.iter().any(|q| q.uid == source))
+}
+
 /// The compact playback format omits standard captions and keeps custom
 /// wording. Keep in sync with the public outcome names in outcomes.ts.
 pub fn win_label(condition: &str) -> Option<&'static str> {
@@ -50,6 +57,13 @@ pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
     }
     if let Some(mission) = g.mission_view() {
         v["mission"] = mission;
+    }
+    if !g.archives_revealed.is_empty() {
+        v["archivesRevealed"] = g
+            .archives_revealed
+            .iter()
+            .map(|&(id, handle)| json!({"id":id,"uid":g.public_handle(handle)}))
+            .collect();
     }
     if g.phase == Phase::Discard {
         v["phase"] = "choice".into();
@@ -101,12 +115,19 @@ pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
     if let Some(run) = &g.run {
         b.run(&mut v, run);
     } else if let Some(runner::Pending::Route { source, .. }) = g.runner_pending.as_ref()
-        && let Some(p) = g.piece(*source)
+        && let Some(p) = route_focus(g, *source)
         && p.faceup
     {
         v["runSource"] = json!({"id":p.id.name(),"uid":g.handle(p)});
     }
     pending::reaction(g, seat, &mut v);
+    if g.winner.is_none() {
+        let turns = g.kept_turns(seat);
+        if !turns.is_empty() {
+            v["turnPasses"] = json!(turns);
+        }
+        pending::start_intent(g, seat, &mut v);
+    }
     if let Some(winner) = g.winner {
         v["winner"] = winner.name().into();
         if let Some(reason) = &g.reason {

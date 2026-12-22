@@ -15,9 +15,20 @@ pub(super) fn msg(key: &str) -> Message {
 }
 
 pub(super) fn printed(id: PrintId) -> Message {
-    let title = &card(id).title;
+    title(&card(id).title)
+}
+
+pub(super) fn alias(id: PrintId) -> Message {
+    title(
+        definition(id)
+            .and_then(|d| d.prompt_alias)
+            .unwrap_or(&card(id).title),
+    )
+}
+
+fn title(title: &str) -> Message {
     Message {
-        text: title.clone(),
+        text: title.into(),
         fields: json!({"key":"@card","args":{"0":title}}),
     }
 }

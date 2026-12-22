@@ -5,6 +5,43 @@ use crate::{
 };
 
 #[test]
+fn first_tag_reveals_the_trigger_but_only_the_corp_chooses_the_reward() {
+    let mut g = table();
+    g.corp.identity.id = crate::id("nbn_reality_plus").unwrap();
+    let uid = install(&mut g, "drago_ivanov");
+    g.active = Corp;
+    g.side = Corp;
+    g.phase = Phase::Response;
+    g.piece_mut(uid).unwrap().advancement = 2;
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    let mut g = restore(&g);
+    let menu = g.actions();
+    let corp = view(&g, Corp, &menu);
+    let runner = view(&g, Runner, &menu);
+    for seat in [&corp, &runner] {
+        assert_eq!(seat["reaction"], json!({"source":"nbn_reality_plus"}));
+        assert_eq!(seat["servers"][0]["root"][0]["counters"]["advancement"], 0);
+    }
+    assert_eq!(corp["focus"], corp["corp"]["identity"]);
+    assert_eq!(
+        corp["focus"]["turnLimits"],
+        json!([{"label":"Tag bonus","used":true}])
+    );
+    assert_eq!(corp["prompt"], "Reality Plus");
+    assert_eq!(
+        corp["promptMessage"],
+        json!({"key":"@card","args":{"0":"Reality Plus"}})
+    );
+    assert!(runner.get("focus").is_none() && runner.get("prompt").is_none());
+    assert_eq!(runner["actions"], json!([]));
+    g.apply(Action::Answer(true)).unwrap();
+    g.trash(uid).unwrap();
+    let out = view(&g, Corp, &g.actions());
+    assert!(out.get("reaction").is_none());
+    assert!(out["corp"]["discard"][0].get("counters").is_none());
+}
+
+#[test]
 fn opponent_never_sees_a_private_menu_or_an_unrezzed_ice_print() {
     let mut g = table();
     let ice = install(&mut g, "palisade");

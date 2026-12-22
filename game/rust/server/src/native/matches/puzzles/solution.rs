@@ -1,36 +1,164 @@
 //! A demonstration starts from the authored position with its own bot and
 //! priority state. It cannot see live player choices, deck order or progress.
 use super::super::{Timing, board, bot, playback};
-use super::{ManualMatch, Plan, Print, Result, Side};
+use super::{ManualMatch, Plan, PrintId, Result, Side};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 const UNAVAILABLE: &str = "This puzzle has no demonstration.";
 
+/// Puzzle references name a print and, only for duplicate copies, a one-based
+/// location in the solver's board. Never look up a supplied live handle.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Print {
+    id: PrintId,
+    uid: Option<String>,
+}
+
+fn location<'a>(view: &'a Value, path: &str) -> Option<&'a Value> {
+    fn slot(s: &str) -> Option<usize> {
+        if s.starts_with('0') || !s.bytes().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        s.parse::<usize>().ok()?.checked_sub(1)
+    }
+    let mut parts = path.split(".hosted.");
+    let (name, position) = parts.next()?.rsplit_once('.')?;
+    let index = slot(position)?;
+    let mut face = match name {
+        "rig" => &view["rig"][index],
+        "grip" => &view["runner"]["hand"][index],
+        "heap" => &view["runner"]["discard"][index],
+        "hq" => &view["corp"]["hand"][index],
+        "archives" => &view["corp"]["discard"][index],
+        "encounter" if index == 0 => &view["run"]["temporaryIce"],
+        _ => match name.split_once('.')? {
+            (seat @ ("corp" | "runner"), "identity") if index == 0 => &view[seat]["identity"],
+            (seat @ ("corp" | "runner"), zone @ ("scored" | "other")) => &view[seat][zone][index],
+            (server, zone @ ("root" | "ice")) => {
+                let site = view["servers"]
+                    .as_array()?
+                    .iter()
+                    .find(|s| s["id"] == server)?;
+                &site[zone][index]
+            }
+            _ => return None,
+        },
+    };
+    for child in parts {
+        face = &face["hosted"][slot(child)?];
+    }
+    face["uid"].is_string().then_some(face)
+}
+
+impl Print {
+    fn matches(&self, view: &Value, id: &Value, uid: &Value) -> bool {
+        id == self.id.name()
+            && self.uid.as_ref().is_none_or(|path| {
+                location(view, path).is_some_and(|face| face["uid"] == *uid && face["id"] == *id)
+            })
+    }
+
+    fn action(&self, view: &Value, action: &Value) -> bool {
+        self.matches(view, &action["id"], &action["card"])
+    }
+}
+
+fn current_ice(view: &Value) -> Option<&Value> {
+    let uid = view["run"]["ice"].as_str()?;
+    view["servers"]
+        .as_array()?
+        .iter()
+        .flat_map(|s| s["ice"].as_array().into_iter().flatten())
+        .find(|ice| ice["uid"] == uid)
+}
+
+#[derive(Deserialize)]
 struct Step {
-    kind: String,
     actor: Side,
-    card: Option<Print>,
-    source: Option<Print>,
-    breaker: Option<Print>,
-    ice: Option<Print>,
-    server: Option<String>,
-    mode: Option<String>,
-    answer: Option<bool>,
     credits: Option<i16>,
     clicks: Option<u8>,
-    purpose: Option<String>,
-    targets: Option<Vec<Target>>,
-    subroutines: Option<Vec<usize>>,
+    #[serde(flatten)]
+    command: Command,
+}
+
+// Only interpret fields belonging to the recorded command. In particular,
+// an amount, mode or subroutine index cannot silently turn into a pass.
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+enum Command {
+    Advance {
+        card: Print,
+    },
+    Score {
+        card: Print,
+    },
+    Rez {
+        card: Print,
+    },
+    Play {
+        card: Print,
+    },
+    Install {
+        card: Print,
+        server: Option<String>,
+    },
+    EndTurn {},
+    Credit {},
+    Draw {},
+    Run {
+        server: String,
+    },
+    Pass {},
+    Approach {
+        server: String,
+    },
+    Steal {
+        card: Print,
+    },
+    Trash {
+        card: Print,
+        source: Option<Print>,
+    },
+    Leave {
+        card: Print,
+    },
+    Choice {
+        source: Option<Print>,
+        purpose: Option<String>,
+        mode: Option<String>,
+        amount: Option<u16>,
+        server: Option<String>,
+        answer: Option<bool>,
+    },
+    Ability {
+        source: Print,
+        mode: Option<String>,
+        index: Option<usize>,
+    },
+    Select {
+        source: Option<Print>,
+        purpose: Option<String>,
+        targets: [Target; 1],
+    },
+    Subroutine {
+        ice: Print,
+        index: usize,
+        effect: String,
+    },
+    Break {
+        ice: Print,
+        breaker: Print,
+        subroutines: Vec<usize>,
+    },
 }
 
 #[derive(Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 enum Target {
     Card(Print),
-    Root {
+    Slot {
         server: String,
         zone: String,
         position: usize,
@@ -40,8 +168,8 @@ enum Target {
 impl Target {
     fn matches(&self, v: &Value, action: &Value) -> bool {
         match self {
-            Self::Card(card) => action["id"] == card.id.name(),
-            Self::Root {
+            Self::Card(card) => card.action(v, action),
+            Self::Slot {
                 server,
                 zone,
                 position,
@@ -49,121 +177,166 @@ impl Target {
                 let Some(index) = position.checked_sub(1) else {
                     return false;
                 };
-                zone == "root"
-                    && !action["card"].is_null()
-                    && v["servers"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .any(|s| s["id"] == *server && s["root"][index]["uid"] == action["card"])
+                matches!(zone.as_str(), "root" | "ice")
+                    && action["card"].is_string()
+                    && v["servers"].as_array().is_some_and(|sites| {
+                        sites
+                            .iter()
+                            .any(|s| s["id"] == *server && s[zone][index]["uid"] == action["card"])
+                    })
             }
         }
     }
 }
-impl Step {
+
+impl Command {
     fn matches(&self, v: &Value, a: &Value) -> bool {
-        if v["side"] != self.actor.name()
-            || self
-                .credits
-                .is_some_and(|n| a["creditCost"].as_i64().unwrap_or(0) != i64::from(n))
-            || self
-                .clicks
-                .is_some_and(|n| a["clickCost"].as_u64().unwrap_or(0) != u64::from(n))
-        {
-            return false;
-        }
-        let card = self.card.as_ref().map(|p| p.id.name());
-        let source = self.source.as_ref().map(|p| p.id.name());
-        let server = self.server.as_deref();
-        let focus = v["focus"]["id"].as_str();
-        match self.kind.as_str() {
-            "advance" | "score" | "rez" | "play" => {
-                a["kind"] == self.kind && card == a["id"].as_str()
+        use Command::*;
+        let focus = &v["focus"];
+        let focused = |p: &Print| p.matches(v, &focus["id"], &focus["uid"]);
+        let access = |p: &Print| {
+            if v["access"]["id"].is_string() {
+                p.matches(v, &v["access"]["id"], &v["access"]["uid"])
+            } else {
+                focused(p)
             }
-            "install" => {
+        };
+        match self {
+            Advance { card } => a["kind"] == "advance" && card.action(v, a),
+            Score { card } => a["kind"] == "score" && card.action(v, a),
+            Rez { card } => a["kind"] == "rez" && card.action(v, a),
+            Play { card } => a["kind"] == "play" && card.action(v, a),
+            Install { card, server } => {
                 (a["kind"] == "play" || a["kind"] == "select" && a["pickPurpose"] == "install")
-                    && card == a["id"].as_str()
-                    && server
+                    && card.action(v, a)
+                    && server.as_deref()
                         == a["server"]
                             .as_str()
                             .or(a["fixedServer"].as_str())
                             .or(a["serverInstall"]["server"].as_str())
             }
-            "end-turn" | "credit" | "draw" => a["kind"] == self.kind,
-            "run" => {
-                (a["kind"] == "run" && server == a["server"].as_str())
-                    || (a["pickPurpose"] == "run" && server == a["mode"].as_str())
+            EndTurn {} => a["kind"] == "end-turn",
+            Credit {} => a["kind"] == "credit",
+            Draw {} => a["kind"] == "draw",
+            Run { server } => {
+                (a["kind"] == "run" && a["server"] == *server)
+                    || (a["pickPurpose"] == "run" && a["mode"] == *server)
             }
-            "pass" => a["kind"] == "continue",
-            "approach" => a["kind"] == "continue" && server == v["run"]["server"].as_str(),
-            "steal" | "trash" | "leave" => {
-                a["access"] == self.kind
-                    && source == a["accessSource"].as_str()
-                    && card == v["access"]["id"].as_str().or(focus)
+            Pass {} => a["kind"] == "continue",
+            Approach { server } => a["kind"] == "continue" && v["run"]["server"] == *server,
+            Steal { card } => a["access"] == "steal" && access(card),
+            Leave { card } => a["access"] == "leave" && access(card),
+            Trash { card, source } => {
+                a["access"] == "trash"
+                    && access(card)
+                    && match source {
+                        None => a["accessSource"].is_null(),
+                        Some(s) => s.matches(v, &a["accessSource"], &a["accessUid"]),
+                    }
             }
-            "choice" => {
+            Choice {
+                source,
+                purpose,
+                mode,
+                amount,
+                server,
+                answer,
+            } => {
                 a["kind"] == "choice"
-                    && source.is_none_or(|s| focus == Some(s) || a["id"] == s)
-                    && self.mode.as_deref() == a["mode"].as_str()
-                    && self.answer == a["answer"].as_bool()
+                    && source.as_ref().is_none_or(focused)
+                    && purpose.as_deref() == a["pickPurpose"].as_str()
+                    && *answer == a["answer"].as_bool()
+                    && match (amount, server, mode) {
+                        (Some(n), None, None) => a["mode"] == *n,
+                        (None, Some(site), None) => a["mode"] == *site || a["server"] == *site,
+                        (None, None, Some(id)) => a["mode"] == *id,
+                        (None, None, None) => a["mode"].is_null() && a["subIndex"].is_null(),
+                        _ => false,
+                    }
             }
-            "ability" => {
+            Ability {
+                source,
+                mode,
+                index,
+            } => {
+                let offered = a["abilityMode"]
+                    .as_str()
+                    .or_else(|| a["breakCount"].is_number().then_some("break"));
                 a["kind"] == "ability"
-                    && source == a["id"].as_str()
-                    && self.mode.as_deref() == a["abilityMode"].as_str()
+                    && source.action(v, a)
+                    && mode.as_deref() == offered
+                    && *index == a["abilityIndex"].as_u64().map(|n| n as usize)
             }
-            "select" => {
+            Select {
+                source,
+                purpose,
+                targets: [target],
+            } => {
                 matches!(a["kind"].as_str(), Some("select" | "choice"))
-                    && self.purpose.as_ref().is_none_or(|p| {
-                        a["pickPurpose"] == *p
-                            || a["pickPurpose"].is_null() && source.is_some() && source == focus
-                    })
-                    && self
-                        .targets
-                        .as_deref()
-                        .is_some_and(|targets| matches!(targets,[target] if target.matches(v,a)))
+                    && source.as_ref().is_none_or(focused)
+                    && purpose.as_deref() == a["pickPurpose"].as_str()
+                    && target.matches(v, a)
             }
-            "break" => {
-                if a["kind"] != "dynamic-ability"
-                    || a["dynamic"] != "auto-pump-and-break"
-                    || !self
-                        .breaker
-                        .as_ref()
-                        .is_some_and(|p| a["id"] == p.id.name())
-                {
-                    return false;
-                }
-                let Some(ice) = v["servers"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .flat_map(|s| s["ice"].as_array().into_iter().flatten())
-                    .find(|c| c["uid"] == v["run"]["ice"])
-                else {
+            Subroutine { ice, index, effect } => {
+                let Some(live) = current_ice(v) else {
                     return false;
                 };
-                self.ice.as_ref().is_some_and(|p| ice["id"] == p.id.name())
-                    && self.subroutines.as_ref().is_some_and(|subs| {
-                        ice["subs"]
-                            .as_array()
-                            .into_iter()
-                            .flatten()
-                            .enumerate()
-                            .filter_map(|(i, r)| {
-                                (r["broken"] != true && r["fired"] != true).then_some(i)
-                            })
-                            .eq(subs.iter().copied())
-                    })
+                let row = &live["subs"][*index];
+                a["kind"] == "choice"
+                    && a["subIndex"] == *index
+                    && effect == "break"
+                    && ice.matches(v, &live["id"], &live["uid"])
+                    && row["broken"] == false
+                    && row["fired"] == false
             }
-            _ => false,
+            Break {
+                ice,
+                breaker,
+                subroutines,
+            } => {
+                let Some(live) = current_ice(v) else {
+                    return false;
+                };
+                a["kind"] == "dynamic-ability"
+                    && a["dynamic"] == "auto-pump-and-break"
+                    && breaker.action(v, a)
+                    && ice.matches(v, &live["id"], &live["uid"])
+                    && !subroutines.is_empty()
+                    && live["subs"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .enumerate()
+                        .filter_map(|(i, row)| {
+                            (row["broken"] != true && row["fired"] != true).then_some(i)
+                        })
+                        .eq(subroutines.iter().copied())
+            }
         }
     }
+}
+
+impl Step {
     fn resolve(&self, v: &Value) -> Option<usize> {
+        if v["side"] != self.actor.name() {
+            return None;
+        }
         let mut choices = v["actions"]
             .as_array()?
             .iter()
             .enumerate()
-            .filter(|(_, a)| self.matches(v, a));
+            .filter(|(_, a)| {
+                self.credits.is_none_or(|n| {
+                    a["creditCost"]
+                        .as_i64()
+                        .or(a["installCost"].as_i64())
+                        .unwrap_or(0)
+                        == i64::from(n)
+                }) && self
+                    .clicks
+                    .is_none_or(|n| a["clickCost"].as_u64().unwrap_or(0) == u64::from(n))
+                    && self.command.matches(v, a)
+            });
         let (i, _) = choices.next()?;
         choices.next().is_none().then_some(i)
     }
@@ -282,9 +455,50 @@ pub(super) fn tape(def: &Value, side: Side, line: usize, request: &Value) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn duplicate_choices_require_a_visible_position_on_the_acting_board() {
+        let v = json!({
+            "side":"runner",
+            "runner":{"hand":[{"uid":"one","id":"botulus"},{"uid":"two","id":"botulus"}]},
+            "corp":{"hand":[{"uid":"one"}]},
+            "actions":[
+                {"kind":"play","id":"botulus","card":"two","creditCost":1},
+                {"kind":"play","id":"botulus","card":"one","creditCost":1}
+            ]
+        });
+        let mut install =
+            json!({"actor":"runner","kind":"install","card":{"id":"botulus"},"credits":1});
+        let resolve = |m: &Value| Step::deserialize(m).unwrap().resolve(&v);
+        assert_eq!(resolve(&install), None);
+        for invalid in [
+            "one",
+            "grip.0",
+            "grip.3",
+            "hq.1",
+            "stack.1",
+            "grip.1.hosted.1",
+        ] {
+            install["card"]["uid"] = invalid.into();
+            assert_eq!(resolve(&install), None);
+        }
+        install["card"]["uid"] = "grip.1".into();
+        assert_eq!(resolve(&install), Some(1));
+        install["credits"] = 0.into();
+        assert_eq!(resolve(&install), None);
+        install["amount"] = 1.into();
+        assert!(Step::deserialize(&install).is_err());
+    }
+
     #[test]
     fn completed_solutions_are_solver_only_and_cannot_advertise_an_invalid_line() {
         let mut cases = vec![
+            "express-delivery",
+            "double-exposure",
+            "incubation",
+            "side-channel",
+            "paid-in-full",
+            "critical-mass",
             "cover-charge",
             "change-of-address",
             "paid-overtime",

@@ -1,3 +1,4 @@
+use crate::ability::PassCoverage;
 use crate::behavior::{Branch, Choice, Context, Damage, Decision, Label, Prompt, when};
 use crate::eligibility::{Timing, Window};
 use crate::shared::prelude::*;
@@ -6,6 +7,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "clearinghouse",
         &Definition {
+            timing: Timing {
+                threatens_start: Some(|w| w.advancement > 0),
+                ..Timing::DEFAULT
+            },
             advanceable: true,
             triggers: &[when(Event::TurnStarted, |source| {
                 Decision::Choose(Choice {
@@ -63,7 +68,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     badge: Badge::Verb(Key("Remove")),
                     ..Offer::new(Number("Shuffle up to {0} from Archives into R&D", 2))
                 },
-            )],
+            )
+            .keep_pass(PassCoverage::Counters)],
             ..Definition::EMPTY
         },
     ),

@@ -5,6 +5,7 @@ use cards::Cost;
 
 pub(crate) mod history;
 pub(crate) mod install;
+mod scoring;
 pub use install::Replacement;
 
 impl Game {
@@ -14,7 +15,7 @@ impl Game {
             let allowed = match ability.cost {
                 Cost::Click(n) => n <= self.corp.clicks,
                 Cost::ClickPower(n) => self.corp.clicks > 0 && p.power >= i16::from(n),
-                Cost::ClickCredits(n) => self.corp.clicks > 0 && self.corp.credits >= n,
+                Cost::ClickThenPay(n) => self.corp.clicks > 0 && self.corp.credits >= n,
                 _ => false,
             };
             if allowed && self.meets_requirements(p, ability) {
@@ -25,7 +26,6 @@ impl Game {
 
     pub(crate) fn corp_options(&self, out: &mut Vec<Action>) {
         let credits = self.corp.credits;
-        self.click_abilities(&self.corp.identity, out);
         for p in &self.corp.hand {
             let printed = p.id.card();
             if let Some(def) = definition(p.id) {
@@ -51,21 +51,17 @@ impl Game {
             }
             self.install_options(p, out);
         }
-        for p in self
-            .servers
-            .iter()
-            .flat_map(|s| s.root.iter().chain(&s.ice))
-        {
-            if credits >= 1 && self.advanceable(p) {
-                out.push(Action::Advance(p.uid));
-            }
-            if !p.rezzed {
-                continue;
-            }
-            self.click_abilities(p, out);
-        }
-        if self.corp.clicks >= 3 {
-            out.push(Action::Purge);
+        let installed = || {
+            self.servers
+                .iter()
+                .flat_map(|s| s.root.iter().chain(&s.ice))
+        };
+        if credits >= 1 {
+            out.extend(
+                installed()
+                    .filter(|p| self.advanceable(p))
+                    .map(|p| Action::Advance(p.uid)),
+            );
         }
         if self.runner.tags > 0 && credits >= 2 {
             out.extend(
@@ -74,6 +70,13 @@ impl Game {
                     .filter(|p| p.id.card().kind == Kind::Resource)
                     .map(|p| Action::Trash(p.uid)),
             );
+        }
+        if self.corp.clicks >= 3 {
+            out.push(Action::Purge);
+        }
+        self.click_abilities(&self.corp.identity, out);
+        for p in installed().filter(|p| p.rezzed) {
+            self.click_abilities(p, out);
         }
     }
     pub(crate) fn advanceable(&self, p: &Piece) -> bool {
@@ -196,45 +199,44 @@ impl Game {
                 self.mission_collect(uid);
             }
         }
-        if seat == Corp {
-            corp_extra::score_upgrades(self, uid)?;
-        }
+        // Removing a root card does not destroy the empty server until settle.
+        let origin = if seat == Corp {
+            self.servers
+                .iter()
+                .position(|site| site.root.iter().any(|p| p.uid == uid))
+        } else {
+            None
+        };
+        let suppressed = self.suppressed(uid);
         let solved = self.collected_for_puzzle(seat, uid);
+        let from_archives = self.corp.discard.iter().any(|p| p.uid == uid);
         let mut agenda = self.take(uid)?;
         let points = agenda.id.card().points.ok_or("Expected agenda")?;
         if seat == Corp {
             corp_extra::dividends::load(&mut agenda);
         }
         agenda.faceup = true;
-        agenda.advancement = 0;
-        let p = self.player_mut(seat);
-        p.scored.push(agenda);
-        p.points += points;
+        agenda.clear_advancement();
+        self.enter_score_area(agenda, seat, from_archives)?;
         if solved {
             self.win(seat, "puzzleSolved");
             return Ok(());
         }
-        if p.points >= self.goal {
+        if self.player(seat).points >= self.goal {
             self.win(seat, "points");
             return Ok(());
         }
         if seat == Corp {
             self.scored_points += points;
-            self.trigger_rezzed_roots(Event::AgendaScored)?;
+            runner::agenda(self, Event::Scored)?;
+            return corp_extra::score_reactions(self, uid, origin);
         }
-        let event = if seat == Corp {
-            Event::Scored
-        } else {
-            Event::Stolen
-        };
-        runner::agenda(self, event)?;
-        self.trigger(self.corp.identity.uid, event)?;
-        if seat == Corp {
-            for i in (0..self.corp.scored.len()).rev() {
-                self.trigger(self.corp.scored[i].uid, Event::AgendaScored)?;
-            }
+        runner::agenda(self, Event::Stolen)?;
+        self.trigger(self.corp.identity.uid, Event::Stolen)?;
+        if !suppressed {
+            self.trigger(uid, Event::Stolen)?;
         }
-        self.trigger(uid, event)
+        Ok(())
     }
     pub(crate) fn corp_apply(&mut self, a: Action) -> Result<()> {
         match a {
@@ -281,11 +283,7 @@ impl Game {
                         self.spend(Corp, 1)?;
                         self.piece_mut(uid).ok_or("Missing source")?.power -= i16::from(n);
                     }
-                    Cost::ClickCredits(n) => {
-                        self.spend(Corp, 1)?;
-                        self.pay(Corp, n)?;
-                        self.piece_mut(uid).ok_or("Missing source")?.used = Some(self.serial);
-                    }
+                    Cost::ClickThenPay(_) => self.spend(Corp, 1)?,
                     Cost::Click(count) => {
                         self.spend(Corp, count)?;
                         self.piece_mut(uid).ok_or("Missing source")?.used = Some(self.serial);

@@ -5,10 +5,13 @@ use trace7_cards::ApproachOffer;
 
 /// Count every rezzed source, including optional payments that might
 /// become affordable before priority closes.
-pub(crate) fn approach_offers(site: &crate::Server) -> impl Iterator<Item = (Uid, ApproachOffer)> {
+pub(crate) fn approach_offers<'a>(
+    g: &'a Game,
+    site: &'a crate::Server,
+) -> impl Iterator<Item = (Uid, ApproachOffer)> + 'a {
     site.root
         .iter()
-        .filter(|p| p.rezzed)
+        .filter(|p| p.rezzed && !g.suppressed(p.uid))
         .filter_map(|p| Some((p.uid, definition(p.id)?.approach_offer()?)))
 }
 
@@ -24,7 +27,7 @@ fn preview(g: &Game) -> Option<(Uid, ApproachOffer)> {
     {
         return None;
     }
-    let mut matches = approach_offers(g.server(&run.server)?);
+    let mut matches = approach_offers(g, g.server(&run.server)?);
     let (uid, offer) = matches.next()?;
     (matches.next().is_none()
         && g.side == offer.payer()
@@ -36,6 +39,49 @@ pub fn early(g: &Game) -> Option<Uid> {
     routes::early_redirect(g)
         .map(|(uid, _)| uid)
         .or_else(|| preview(g).map(|(uid, _)| uid))
+        .or_else(|| ice_preview(g))
+}
+
+fn ice_sources<'a>(g: &'a Game, site: &'a crate::Server) -> impl Iterator<Item = Uid> + 'a {
+    site.root
+        .iter()
+        .filter(|p| p.rezzed && g.matches_trigger(p, Event::ApproachIce))
+        .map(|p| p.uid)
+}
+
+pub(crate) fn ice_preview(g: &Game) -> Option<Uid> {
+    let r = g.run.as_ref()?;
+    if g.phase != Phase::Run
+        || g.side != Side::Corp
+        || !matches!(r.phase, Window::Initiation | Window::Inward)
+        || r.manual
+        || r.early.is_some()
+    {
+        return None;
+    }
+    let site = g.server(&r.server)?;
+    site.ice.get(r.position.checked_sub(1)?)?;
+    let mut sources = ice_sources(g, site);
+    let uid = sources.next()?;
+    (sources.next().is_none() && g.public_question(uid, Event::ApproachIce)).then_some(uid)
+}
+
+pub(super) fn approach_ice(g: &mut Game) -> Result<()> {
+    let r = active(g)?;
+    let site = g.server(&r.server).ok_or("Missing approached server")?;
+    let sources = ice_sources(g, site).collect::<Vec<_>>();
+    if let Some((source, Answer::Optional(yes))) = current(g)?.early.take()
+        && sources == [source]
+        && g.public_question(source, Event::ApproachIce)
+    {
+        return g.resolve_card(
+            Side::Corp,
+            source,
+            Event::ApproachIce,
+            Some((Side::Corp, Action::Answer(yes))),
+        );
+    }
+    g.order_triggers(Event::ApproachIce, sources, Vec::new())
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]

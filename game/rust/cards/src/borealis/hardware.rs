@@ -34,13 +34,24 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     (
+        "ghosttongue",
+        &Definition {
+            modifiers: &[Modifier::EventDiscount(1)],
+            triggers: &[on(
+                Event::Installed,
+                Effect::Damage(crate::behavior::Damage::Core, 1),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "marrow",
         &Definition {
             modifiers: &[Modifier::Memory(1), Modifier::MaxHand(3)],
             triggers: &[
                 on(
                     Event::Installed,
-                    Effect::Runner(RunnerEffect::Response(Response::Core(1))),
+                    Effect::Damage(crate::behavior::Damage::Core, 1),
                 ),
                 on(
                     Event::Scored,

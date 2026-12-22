@@ -87,16 +87,7 @@ impl Replacement {
         }
         let fee = self.cost();
         for uid in self.selected {
-            let p = g.piece(uid).ok_or("Missing replacement")?;
-            let exposed = p.rezzed || p.faceup;
-            g.trash(uid)?;
-            if !exposed {
-                g.corp
-                    .discard
-                    .last_mut()
-                    .ok_or("Missing trashed copy")?
-                    .faceup = false;
-            }
+            g.trash_installed(None, uid)?;
         }
         g.pay(Corp, fee)?;
         let from_hq = g.corp.hand.iter().any(|p| p.uid == self.uid);

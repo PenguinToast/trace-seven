@@ -5,7 +5,7 @@ use crate::{
     Action, Effect, Event, Game, Phase, Piece, Side, Uid,
     cards::{
         effects,
-        eligibility::{Pass, Window},
+        eligibility::{Pass, RunnerTiming, Window},
     },
     definition,
     run::{Choice, Window as RunWindow},
@@ -64,6 +64,22 @@ fn board_stop(g: &Game, side: Side, window: &str) -> bool {
         (Side::Corp, "start-window") => {
             g.active == Side::Corp && g.servers.iter().any(|site| hidden_root(&site.root))
         }
+        (Side::Corp, "initiation" | "inward") => g.run.as_ref().is_some_and(|r| {
+            !crate::run::central(&r.server)
+                && g.server(&r.server).is_some_and(|site| {
+                    hidden_root(&site.root)
+                        && r.position
+                            .checked_sub(1)
+                            .and_then(|i| site.ice.get(i))
+                            .is_some_and(|ice| ice.rezzed)
+                })
+                && trace7_catalog::Scope::solo(g.pool_version, &g.formats[0], &g.formats[1])
+                    .is_ok_and(|pool| {
+                        trace7_cards::before_approach_defenses()
+                            .iter()
+                            .any(|&print| pool.defense(print, g.corp.identity.id))
+                    })
+        }),
         (Side::Corp, "approach-ice") => g
             .run
             .as_ref()
@@ -88,7 +104,7 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
     let site = g.run.as_ref().and_then(|r| g.server(&r.server));
     let approach_cards = site
         .into_iter()
-        .flat_map(crate::run::approach_offers)
+        .flat_map(|s| crate::run::approach_offers(g, s))
         .map(|(_, offer)| offer.hq_cost())
         .max()
         .unwrap_or(0);
@@ -101,9 +117,15 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
     Window {
         name,
         active: g.active,
+        mode: None,
+        runner: g,
+        stack: g.runner.deck.len(),
+        first_success: g.successful.is_empty(),
+        advancement: p.advancement,
         server: site.map(|s| s.id.as_str()),
         at_server: site.is_some_and(|s| s.root.iter().chain(&s.ice).any(|q| p.uid == q.uid)),
         occupied: site.is_some_and(|s| !s.root.is_empty() || !s.ice.is_empty()),
+        has_ice_ahead: g.run.as_ref().is_some_and(|r| r.position > 0),
         hq: g.corp.hand.len(),
         rd: g.corp.deck.len(),
         archives: g.corp.discard.len(),
@@ -115,15 +137,83 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
     }
 }
 
-fn card_stop(g: &Game, uid: Uid, window: &str, rez: bool) -> Option<bool> {
-    let p = g.piece(uid)?;
-    let timing = definition(p.id)?.timing;
-    let check = if rez {
-        timing.smart_rez
-    } else {
-        timing.smart_stop
-    }?;
-    Some(check(&window_facts(g, p, window)))
+pub(crate) fn threatens_damage(g: &Game, p: &Piece) -> bool {
+    p.rezzed
+        && !g.suppressed(p.uid)
+        && definition(p.id)
+            .and_then(|d| d.timing.threatens_start)
+            .is_some_and(|check| check(&window_facts(g, p, "start-window")))
+}
+
+pub(crate) fn charge_before(g: &Game, p: &Piece) -> bool {
+    p.faceup
+        && !g.suppressed(p.uid)
+        && definition(p.id).and_then(|d| d.timing.charge_at_start) == Some(p.power)
+}
+
+impl RunnerTiming for Game {
+    fn turn_start_threat(&self) -> bool {
+        self.servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .any(|p| threatens_damage(self, p))
+    }
+
+    fn charge_at_start(&self) -> bool {
+        self.rig.iter().any(|p| charge_before(self, p))
+    }
+
+    fn stack_read(&self, window: &str) -> bool {
+        let source = self.run.as_ref().and_then(|r| r.source).and_then(|uid| {
+            self.runner
+                .resolving
+                .iter()
+                .find(|p| p.uid == uid && p.faceup)
+        });
+        std::iter::once(&self.runner.identity)
+            .chain(self.rig.iter().filter(|p| p.faceup))
+            .chain(source)
+            .any(|p| {
+                definition(p.id)
+                    .and_then(|d| d.timing.reads_stack)
+                    .is_some_and(|check| check(&window_facts(self, p, window)))
+            })
+    }
+
+    fn encounter_effect(&self) -> bool {
+        let Some(r) = &self.run else { return false };
+        let Some(ice) = r.ice.and_then(|uid| self.piece(uid)).filter(|p| p.rezzed) else {
+            return false;
+        };
+        let reacts =
+            |p: &Piece| !self.suppressed(p.uid) && self.matches_trigger(p, Event::Encountered);
+        reacts(ice)
+            || self
+                .server(&r.server)
+                .is_some_and(|s| s.root.iter().any(|p| p.rezzed && reacts(p)))
+    }
+}
+
+fn smart_rez(g: &Game, uid: Uid, window: &str) -> bool {
+    !g.suppressed(uid)
+        && g.piece(uid).is_some_and(|p| {
+            definition(p.id)
+                .and_then(|d| d.timing.smart_rez)
+                .is_some_and(|check| check(&window_facts(g, p, window)))
+        })
+}
+
+pub(crate) fn smart_ability(g: &Game, uid: Uid, index: usize, window: &str) -> bool {
+    let Some(p) = g.piece(uid) else { return false };
+    let Some(def) = definition(p.id).filter(|_| !g.suppressed(uid)) else {
+        return false;
+    };
+    let Some(check) = def.timing.smart_stop else {
+        return true;
+    };
+    let mut facts = window_facts(g, p, window);
+    facts.mode = def.abilities.get(index).and_then(|a| a.mode).map(|m| m.id);
+    check(&facts)
 }
 
 pub(crate) fn record_pass(g: &mut Game) {
@@ -135,7 +225,7 @@ pub(crate) fn record_pass(g: &mut Game) {
         .servers
         .iter()
         .flat_map(|s| &s.root)
-        .filter(|p| p.rezzed)
+        .filter(|p| p.rezzed && !g.suppressed(p.uid))
         .find_map(|p| {
             let on_pass = definition(p.id)?.timing.on_pass?;
             on_pass(&window_facts(g, p, window))
@@ -152,8 +242,8 @@ pub fn smart_stop(g: &Game, side: Side, window: &str, actions: &[Action]) -> boo
         || actions.iter().any(|a| match a {
             Action::Continue | Action::Encounter(Choice::Pump { .. }) => false,
             _ if window == "response" && side == g.active => true,
-            Action::Rez { uid, .. } => card_stop(g, *uid, window, true).unwrap_or(false),
-            Action::Ability { uid, .. } => card_stop(g, *uid, window, false).unwrap_or(true),
+            Action::Rez { uid, .. } => smart_rez(g, *uid, window),
+            Action::Ability { uid, index } => smart_ability(g, *uid, *index, window),
             _ => true,
         })
 }
@@ -205,7 +295,7 @@ pub fn policy(g: &Game, menu: &[Action], mode: Mode, both_smart: bool) -> Decisi
         Mode::Always => true,
         Mode::Pass => false,
         Mode::Able => menu.iter().any(|a| *a != Action::Continue),
-        Mode::Smart => smart_stop(g, g.side, window, menu),
+        Mode::Smart => !g.kept_start() && smart_stop(g, g.side, window, menu),
     };
     if stop {
         Decision::Stop
@@ -218,6 +308,76 @@ pub fn policy(g: &Game, menu: &[Action], mode: Mode, both_smart: bool) -> Decisi
 mod tests {
     use super::*;
     use crate::test_support::{install, table};
+
+    #[test]
+    fn charge_and_draw_use_public_deadlines_without_removing_paid_actions() {
+        let mut g = table();
+        let room = install(&mut g, "stoneship_chart_room");
+        let program = install(&mut g, "hyperbaric");
+        g.piece_mut(program).unwrap().power = 2;
+        let threat = install(&mut g, "clearinghouse");
+        g.phase = Phase::Start;
+        let actions = g.actions();
+        for (uid, index) in [(room, 0), (room, 1), (program, 0)] {
+            assert!(actions.contains(&Action::Ability { uid, index }));
+        }
+        assert!(matches!(
+            policy(&g, &actions, Mode::Smart, false),
+            Decision::Pass(_)
+        ));
+        assert_eq!(policy(&g, &actions, Mode::Able, false), Decision::Stop);
+        assert!(smart_ability(&g, program, 0, "response"));
+        g.active = Side::Corp;
+        assert!(!smart_ability(&g, program, 0, "response"));
+        assert!(!smart_stop(&g, Side::Runner, "start-window", &actions));
+        g.piece_mut(threat).unwrap().advancement = 1;
+        g.piece_mut(threat).unwrap().rezzed = false;
+        assert!(!smart_stop(&g, Side::Runner, "start-window", &actions));
+        g.piece_mut(threat).unwrap().rezzed = true;
+        assert!(smart_ability(&g, room, 0, "start-window"));
+        assert!(!smart_ability(&g, room, 1, "start-window"));
+        assert_eq!(policy(&g, &actions, Mode::Smart, false), Decision::Stop);
+        g.runner.deck.clear();
+        assert!(!smart_stop(&g, Side::Runner, "start-window", &actions));
+        assert!(smart_ability(&g, room, 1, "approach-server"));
+        assert!(!smart_ability(&g, room, 0, "approach-server"));
+    }
+
+    #[test]
+    fn buffer_drive_only_interrupts_before_an_active_success_reader() {
+        for event in [false, true] {
+            let mut g = table();
+            let drive = install(&mut g, "buffer_drive");
+            g.runner.discard.push(g.runner.hand.pop().unwrap());
+            if event {
+                let uid = g.runner.hand[0].uid;
+                g.runner.hand[0].id = crate::id("jailbreak").unwrap();
+                g.apply(Action::Play { uid, cost: 0 }).unwrap();
+                g.apply(Action::Runner(crate::runner::Choice::Run("hq".into())))
+                    .unwrap();
+            } else {
+                g.apply(Action::Run("hq".into())).unwrap();
+            }
+            for _ in 0..12 {
+                if g.window() == Some("approach-server") && g.side == Side::Runner {
+                    break;
+                }
+                g.apply(Action::Continue).unwrap();
+            }
+            assert_eq!(g.window(), Some("approach-server"));
+            assert!(g.actions().contains(&Action::Ability {
+                uid: drive,
+                index: 0
+            }));
+            assert_eq!(smart_ability(&g, drive, 0, "approach-server"), event);
+            if !event {
+                install(&mut g, "dreamnet");
+                assert!(smart_ability(&g, drive, 0, "approach-server"));
+                g.successful.push("archives".into());
+                assert!(!smart_ability(&g, drive, 0, "approach-server"));
+            }
+        }
+    }
 
     #[test]
     fn smart_opening_reaches_first_click_only_after_mandatory_draw() {

@@ -15,8 +15,14 @@ const CYCLES: &[Cycle] = &[
     (vantage_point::SETS, vantage_point::TYPES),
 ];
 
-static DEFINITIONS: LazyLock<Box<[Option<&'static Definition>]>> = LazyLock::new(|| {
+struct Registry {
+    by_print: Box<[Option<&'static Definition>]>,
+    before_approach: Vec<PrintId>,
+}
+
+static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
     let mut by_print = vec![None; trace7_catalog::all().len()];
+    let mut before_approach = Vec::new();
     let mut claimed = HashSet::new();
     for &(sets, types) in CYCLES {
         for &set in sets {
@@ -35,10 +41,16 @@ static DEFINITIONS: LazyLock<Box<[Option<&'static Definition>]>> = LazyLock::new
                     "Duplicate definition for {name}"
                 );
                 rule.validate(name);
+                if rule.timing.before_approach {
+                    before_approach.push(id);
+                }
             }
         }
     }
-    by_print.into_boxed_slice()
+    Registry {
+        by_print: by_print.into_boxed_slice(),
+        before_approach,
+    }
 });
 
 impl Definition {
@@ -105,5 +117,9 @@ impl Definition {
 /// Catalog presence alone never enables play. Even the introductory
 /// identities with no printed ability are registered explicitly.
 pub fn definition(id: PrintId) -> Option<&'static Definition> {
-    DEFINITIONS[id.index()]
+    REGISTRY.by_print[id.index()]
+}
+
+pub fn before_approach_defenses() -> &'static [PrintId] {
+    &REGISTRY.before_approach
 }

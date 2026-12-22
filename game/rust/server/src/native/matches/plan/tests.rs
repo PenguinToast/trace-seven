@@ -2,6 +2,89 @@ use super::*;
 use serde_json::json;
 
 #[test]
+fn keeping_a_turn_pass_authenticates_the_exact_smart_offer_and_cancels_privately() {
+    use super::super::Timing;
+    use Side::{Corp, Runner};
+    crate::native::KEY.get_or_init(|| [42; 32]);
+    let mut m: Match = serde_json::from_value(json!({
+        "id":"pass", "title":"Pass", "seed":"seed", "at":10,
+        "revision":5,"branch":0,"head":5,"score":null,"seats":{}
+    }))
+    .unwrap();
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"pass","target":{"kind":"points"},"side":"corp","active":"runner","clicks":0,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5},
+        "servers":[{"id":"remote1","root":["nico_campaign"]}]
+    }))
+    .unwrap();
+    let mut timing = Timing::smart();
+    timing.configure(&mut game);
+    timing.settle(&mut game).unwrap();
+    let index = game
+        .menu(Runner)
+        .iter()
+        .position(|a| *a == Action::EndTurn)
+        .unwrap();
+    game.apply(Runner, game.revision(), index).unwrap();
+    timing.settle(&mut game).unwrap();
+    let menu = board::menu(&m, &game, Corp);
+    let pass = menu.iter().find(|a| a["keepTurnPass"] == true).unwrap();
+    let rez = menu.iter().find(|a| a["kind"] == "rez").unwrap();
+    let plan = |action: &Value| {
+        json!({
+            "key":format!("keep-turn/{}",action["key"].as_str().unwrap()),"keepTurnPass":true
+        })
+    };
+    let frame = plan(pass);
+    let request = || Request::parse(Corp, &frame).unwrap();
+    assert!(Request::parse(Corp, &json!({"key":frame["key"]})).is_err());
+    assert!(Request::parse(Corp, &json!({"key":pass["key"],"keepTurnPass":true})).is_err());
+    assert!(
+        Request::parse(Corp, &plan(rez))
+            .unwrap()
+            .resolve(&m, &game, Corp)
+            .is_err()
+    );
+    assert!(request().resolve(&m, &game, Runner).is_err());
+    m.branch += 1;
+    assert!(request().resolve(&m, &game, Corp).is_err());
+    m.branch -= 1;
+    for key in ["puzzle", "lesson"] {
+        m.settings.insert(key.into(), "restricted".into());
+        assert!(request().resolve(&m, &game, Corp).is_err());
+        assert!(
+            board::menu(&m, &game, Corp)
+                .iter()
+                .all(|a| a.get("keepTurnPass").is_none())
+        );
+        m.settings.remove(key);
+    }
+    game.set_start_smart([false; 2]);
+    assert!(request().resolve(&m, &game, Corp).is_err());
+    game.set_start_smart([true; 2]);
+    let choice = request().resolve(&m, &game, Corp).unwrap();
+    choice.apply(&mut game, Corp, pass).unwrap();
+    assert_eq!(game.trusted_game().kept_turns(Corp), ["corp"]);
+    assert!(game.trusted_game().kept_turns(Runner).is_empty());
+    assert!(board::view(&game, Corp).get("turnPasses").is_none());
+    let mut restored = game.clone();
+    let before = game.revision();
+    assert!(timing.forget(&mut game, Runner, Corp).is_err());
+    timing.forget(&mut game, Corp, Corp).unwrap();
+    assert!(timing.forget(&mut game, Corp, Corp).is_err());
+    let pending: Timing = serde_json::from_value(json!(timing)).unwrap();
+    pending.resume_pending(&mut restored).unwrap();
+    assert_eq!(restored.revision(), before);
+    assert!(restored.trusted_game().kept_turns(Corp).is_empty());
+    assert_eq!(
+        board::menu(&m, &game, Runner),
+        board::menu(&m, &restored, Runner)
+    );
+    assert_eq!(json!(pending.committed()), json!(Timing::smart()));
+}
+
+#[test]
 fn funding_requires_one_exact_pair_and_cannot_stand_in_for_an_ordinary_move() {
     let key = format!("0.{}", "a".repeat(43));
     let run = json!({"source":"run","amount":0});

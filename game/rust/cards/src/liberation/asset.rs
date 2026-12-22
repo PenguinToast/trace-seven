@@ -74,10 +74,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "wage_workers",
         &Definition {
             reactions: &[Reaction::fixed(Event::CorpAction).only_if(|g| g.action_count() == 3)],
-            triggers: &[on(
-                Event::CorpAction,
-                Effect::Corp(CorpEffect::GainClicks(1)),
-            )],
+            triggers: &[on(Event::CorpAction, Effect::GainClicks(1))],
             ..Definition::EMPTY
         },
     ),

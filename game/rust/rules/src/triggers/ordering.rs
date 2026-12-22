@@ -1,7 +1,7 @@
 //! Shared Smart ordering for simultaneous reactions. Resolve one source,
 //! then query the remaining sources again against the updated board.
 use crate::{Event, Game, Piece, Uid, definition};
-use trace7_cards::reactions::{Change, Facts, Hint, Quote};
+use trace7_cards::reactions::{Change, Facts, Group, Hint, Quote};
 
 struct Context<'a> {
     game: &'a Game,
@@ -21,6 +21,10 @@ impl Facts for Context<'_> {
         self.source.power
     }
 
+    fn agenda(&self) -> i16 {
+        self.source.agenda
+    }
+
     fn can_charge(&self) -> bool {
         self.game.rig.iter().any(|p| p.power > 0)
     }
@@ -31,6 +35,29 @@ impl Facts for Context<'_> {
 
     fn ice_passed(&self) -> usize {
         self.game.run.as_ref().map_or(0, |run| run.passed)
+    }
+
+    fn archives_flipped(&self) -> usize {
+        self.game.archives_revealed.len()
+    }
+
+    fn archives_empty(&self) -> bool {
+        self.game.corp.discard.is_empty()
+    }
+
+    fn has_unrezzed_ice(&self) -> bool {
+        self.game
+            .servers
+            .iter()
+            .flat_map(|s| &s.ice)
+            .any(|p| !p.rezzed)
+    }
+
+    fn has_resource(&self) -> bool {
+        self.game
+            .rig
+            .iter()
+            .any(|p| p.id.card().kind == crate::Kind::Resource)
     }
 
     fn host_rezzed(&self) -> bool {
@@ -62,7 +89,7 @@ impl Facts for Context<'_> {
             .servers
             .iter()
             .flat_map(|s| s.root.iter().chain(&s.ice))
-            .filter(|p| p.rezzed);
+            .filter(|p| p.rezzed && !g.suppressed(p.uid));
         let run_event = g
             .run
             .as_ref()
@@ -85,11 +112,12 @@ impl Game {
     /// Check eligibility once, when the triggering event occurs. An earlier
     /// resolution can change the ordering hints without unmatching a trigger.
     pub(crate) fn matches_trigger(&self, source: &Piece, event: Event) -> bool {
-        definition(source.id).is_some_and(|d| {
-            d.triggers.iter().any(|t| t.on == event)
-                && d.reaction(event)
-                    .is_none_or(|rule| (rule.eligible)(&Context { game: self, source }))
-        })
+        !self.suppressed(source.uid)
+            && definition(source.id).is_some_and(|d| {
+                d.triggers.iter().any(|t| t.on == event)
+                    && d.reaction(event)
+                        .is_none_or(|rule| (rule.eligible)(&Context { game: self, source }))
+            })
     }
 
     pub(crate) fn trigger_available(&self, uid: Uid, event: Event) -> bool {
@@ -118,18 +146,33 @@ impl Game {
     /// Independent instructions can resolve alongside one compatible group.
     /// Count all required draws together to avoid choosing who decks out.
     pub(crate) fn automatic_order(&self, hints: impl Iterator<Item = Option<Hint>>) -> bool {
+        self.automatic_first(hints).is_some()
+    }
+
+    pub(super) fn automatic_first(
+        &self,
+        hints: impl Iterator<Item = Option<Hint>>,
+    ) -> Option<usize> {
         let mut group = None;
         let mut draws = 0;
-        for hint in hints {
-            let Some(hint) = hint else { return false };
+        let mut first_fixed = None;
+        for (i, hint) in hints.enumerate() {
+            let hint = hint?;
             if let Some(next) = hint.group {
-                if group.is_some_and(|current| current != next) {
-                    return false;
+                if group.is_some_and(|current| current != next || next == Group::SingleChoice) {
+                    return None;
                 }
                 group = Some(next);
+            } else {
+                first_fixed.get_or_insert(i);
             }
             draws += usize::from(hint.corp_draws);
         }
-        self.corp.deck.len() >= draws
+        let first = if group == Some(Group::SingleChoice) {
+            first_fixed.unwrap_or(0)
+        } else {
+            0
+        };
+        (self.corp.deck.len() >= draws).then_some(first)
     }
 }

@@ -1,3 +1,4 @@
+use crate::eligibility::Timing;
 use crate::shared::prelude::*;
 
 const JOY_RIDE_DRAW: u8 = 5;
@@ -6,6 +7,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "bahia_bands",
         &Definition {
+            timing: Timing {
+                reads_stack: Some(|w| w.name == "approach-server"),
+                ..Timing::DEFAULT
+            },
             run_notes: crate::RunNotes {
                 server_prompt: "Choose a server",
                 ..crate::RunNotes::STANDARD
@@ -23,6 +28,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "joy_ride",
         &Definition {
+            timing: Timing {
+                reads_stack: Some(|w| w.name == "approach-server" && w.server == Some("rd")),
+                ..Timing::DEFAULT
+            },
             reactions: &[Reaction::new(Event::SuccessfulRun, |g| {
                 OrderHint::draw(g, Side::Runner, JOY_RIDE_DRAW)
             })

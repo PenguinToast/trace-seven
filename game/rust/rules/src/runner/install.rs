@@ -44,6 +44,15 @@ fn contributes(p: &Piece) -> bool {
 /// Trashing a breaker to make room can increase the eventual price.
 fn quote(g: &Game, id: PrintId) -> (i16, i16) {
     let card = id.card();
+    if card.kind == Kind::Event {
+        let discount: i16 = bonuses(g)
+            .filter_map(|m| match m {
+                Modifier::EventDiscount(n) => Some(n),
+                _ => None,
+            })
+            .sum();
+        return ((card.cost.unwrap_or_default() - discount).max(0), 0);
+    }
     let mut value = card.cost.unwrap_or_default() - g.runner_state.install_discount;
     let mut per_breaker = 0;
     if let Some(d) = definition(id) {

@@ -5,6 +5,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "above_the_law",
         &Definition {
+            reactions: &[Reaction::optional(Event::Scored, |g| g.has_resource())],
             triggers: &[on(
                 Event::Scored,
                 Effect::Corp(CorpEffect::OptionalTrashResource),
@@ -25,6 +26,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "luminal_transubstantiation",
         &Definition {
+            reactions: &[Reaction::fixed(Event::Scored)],
             triggers: &[when(Event::Scored, |_| {
                 Decision::Apply(|game| {
                     game.gain_clicks(Side::Corp, 3)?;
@@ -38,6 +40,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "offworld_office",
         &Definition {
+            reactions: &[Reaction::score_credits::<7>()],
             triggers: &[on(Event::Scored, Effect::Gain(7))],
             ..Definition::EMPTY
         },
@@ -58,6 +61,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "send_a_message",
         &Definition {
+            reactions: &[Reaction::optional(Event::Scored, |g| g.has_unrezzed_ice())],
             triggers: &[
                 on(Event::Scored, Effect::OptionalRezIce),
                 on(Event::Stolen, Effect::OptionalRezIce),

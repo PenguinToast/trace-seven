@@ -27,6 +27,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 IceRezzed => Some("rez"),
                 RdBreach => Some("breach"),
                 RdMultiAccess => Some("accessCount"),
+                ArchivesFlipped => Some("archivesFlipped"),
                 _ => None,
             };
             g.piece(*uid).map_or(Value::Null, |p| {
@@ -214,19 +215,13 @@ impl Board<'_> {
             }
             Pending::AccessCredits { source, amount } => {
                 let source = g.piece(*source);
-                let name = source
-                    .map(|p| {
-                        definition(p.id)
-                            .and_then(|d| d.run_notes.credit_alias)
-                            .unwrap_or_else(|| p.id.card().title.as_str())
-                    })
-                    .unwrap_or_default();
+                let alias = source.map_or_else(|| msg("this card"), |p| message::alias(p.id));
                 let unit = if *amount == 1 { "credit" } else { "credits" };
                 let message = Message {
-                    text: format!("Use {name} to gain {amount} {unit}? Once per turn."),
+                    text: format!("Use {} to gain {amount} {unit}? Once per turn.", alias.text),
                     fields: json!({"key":"Use {1} to gain {0}? Once per turn.","args":{
                         "0":{"key":format!("{{n}} {unit}"),"args":{"n":amount}},
-                        "1":{"key":"@card","args":{"0":name}}
+                        "1":alias.fields
                     }}),
                 };
                 (message, source)
@@ -267,7 +262,7 @@ impl Board<'_> {
                 let notes = p
                     .and_then(|p| definition(p.id))
                     .map_or(trace7_cards::RunNotes::STANDARD, |d| d.run_notes);
-                (msg(notes.server_prompt), p)
+                (msg(notes.server_prompt), route_focus(g, *source))
             }
             Pending::Memory {
                 incoming,

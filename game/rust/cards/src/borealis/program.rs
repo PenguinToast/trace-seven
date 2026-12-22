@@ -20,18 +20,22 @@ pub(crate) const CARDS: crate::Definitions = &[
             breaker: Some(fixed(Class::Barrier, 1, u8::MAX, 0, 0)),
             triggers: &[on(
                 Event::Installed,
-                Effect::Runner(RunnerEffect::Response(Response::Core(1))),
+                Effect::Damage(crate::behavior::Damage::Core, 1),
             )],
-            modifiers: &[Modifier::CoreStrength],
+            strength: Some(|p| p.core()),
             ..Definition::EMPTY
         },
     ),
     (
         "hyperbaric",
         &Definition {
+            timing: crate::eligibility::Timing {
+                smart_stop: Some(|w| w.name == "response" && w.active == Side::Runner),
+                ..crate::eligibility::Timing::DEFAULT
+            },
             breaker: Some(fixed(Class::CodeGate, 1, 1, 0, 0)),
             triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(1)))],
-            modifiers: &[Modifier::StrengthPerPower],
+            strength: Some(|p| p.power()),
             abilities: &[action(
                 Cost::Pay(2),
                 &[Effect::Runner(RunnerEffect::Power(1))],

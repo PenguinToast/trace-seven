@@ -9,25 +9,21 @@ use trace7_catalog::Side;
 pub struct RunNotes {
     pub server_prompt: &'static str,
     pub redirect: Option<&'static Redirect>,
-    /// Finish paying this event's additional cost before choosing a server
-    /// or recording a run event as played.
-    pub additional_cost: bool,
-    /// Optional printed alias for an access-credit offer.
-    pub credit_alias: Option<&'static str>,
 }
 
 impl RunNotes {
     pub const STANDARD: Self = Self {
         server_prompt: "Choose a server to run",
         redirect: None,
-        additional_cost: false,
-        credit_alias: None,
     };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Run {
     pub target: Target,
+    /// Cards currently installed in the attacked root have no abilities.
+    #[serde(default)]
+    pub suppress_root: bool,
     pub rez_tax: i16,
     pub credits: i16,
     pub draw_on_success: u8,
@@ -44,6 +40,7 @@ pub struct Run {
 impl Run {
     pub const ANY: Self = Self {
         target: Target::Any,
+        suppress_root: false,
         rez_tax: 0,
         credits: 0,
         draw_on_success: 0,
@@ -63,6 +60,7 @@ pub enum Target {
     Protected,
     Hq,
     UnrunCentral,
+    Remote,
     Rd,
 }
 

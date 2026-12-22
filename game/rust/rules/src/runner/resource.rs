@@ -96,7 +96,6 @@ fn discard(g: &mut Game, mut selected: Vec<Uid>, count: usize) -> Result<()> {
 pub fn resolve_effect(g: &mut Game, uid: Uid, e: Response) -> Result<()> {
     use Response::*;
     match e {
-        Core(n) => g.damage(n.into(), trace7_cards::behavior::Damage::Core),
         DigitalOrLink { link, gain } => {
             if g.runner.identity.id.card().has_subtype("digital") || super::link(g) >= link {
                 g.runner.credits += gain;

@@ -1,3 +1,4 @@
+use super::CORE_COST;
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
@@ -27,18 +28,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "finality",
         &Definition {
-            run_notes: crate::RunNotes {
-                additional_cost: true,
-                ..crate::RunNotes::STANDARD
-            },
-            play: &[
-                Effect::Runner(RunnerEffect::Response(Response::Core(1))),
-                Effect::StartRun(Run {
-                    target: Target::Rd,
-                    extra_access: AccessCount::Extra(3),
-                    ..Run::ANY
-                }),
-            ],
+            pay_extra: CORE_COST,
+            play: &[Effect::StartRun(Run {
+                target: Target::Rd,
+                extra_access: AccessCount::Extra(3),
+                ..Run::ANY
+            })],
             ..Definition::EMPTY
         },
     ),
@@ -82,6 +77,14 @@ pub(crate) const CARDS: crate::Definitions = &[
         "rigging_up",
         &Definition {
             play: &[Effect::Runner(RunnerEffect::InstallThenCharge(3))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "running_hot",
+        &Definition {
+            pay_extra: CORE_COST,
+            play: &[Effect::GainClicks(3)],
             ..Definition::EMPTY
         },
     ),

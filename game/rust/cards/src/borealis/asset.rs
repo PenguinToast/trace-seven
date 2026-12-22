@@ -1,6 +1,7 @@
 use crate::behavior::{
     Branch, Choice, Context, Damage, Decision, Detail, Label, ModeTerms, Prompt, when,
 };
+use crate::eligibility::Timing;
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
@@ -15,6 +16,23 @@ pub(crate) const CARDS: crate::Definitions = &[
                     game.tag(count)
                 })
             })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "drago_ivanov",
+        &Definition {
+            advanceable: true,
+            timing: Timing {
+                smart_stop: Some(|_| false),
+                ..Timing::DEFAULT
+            },
+            abilities: &[action(Cost::Advancement(2), &[Effect::Tag(1)], |_| Offer {
+                badge: Badge::Verb(Key("Tag")),
+                cue: Some("tag"),
+                ..Offer::new(Number("Give {0} tag", 1))
+            })
+            .requires(Requirement::OwnTurn)],
             ..Definition::EMPTY
         },
     ),

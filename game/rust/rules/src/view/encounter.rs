@@ -54,13 +54,22 @@ impl Board<'_> {
                 v["accessing"] = json!({"id":p.id.name(),"from":site.id,"index":r.index});
             }
             if self.seat == g.side && g.phase == Phase::Run && r.phase == Window::Access {
+                if let Some((cost, available)) = g.steal_shortfall(p.id) {
+                    let hint = Message::from_text(
+                        trace7_cards::ability::Text::Numbers(
+                            "Can’t steal · need {0}₡ · {1}₡ available.",
+                            cost.into(),
+                            available.into(),
+                        ),
+                        None,
+                    );
+                    v["pickHint"] = hint.text.into();
+                    v["pickHintMessage"] = hint.fields;
+                }
                 if self.seat == Side::Runner
                     && let Some(cost) = p.id.card().trash
-                    && !r.locked
+                    && !g.runner_trash_blocked(p)
                     && !g.corp.discard.iter().any(|q| q.uid == p.uid)
-                    && !(p.rezzed
-                        && definition(p.id)
-                            .is_some_and(|d| d.modifiers.contains(&Modifier::CannotRunnerTrash)))
                 {
                     let available = crate::pay::trash(g);
                     if cost > available {
@@ -89,6 +98,16 @@ impl Board<'_> {
                 nested("Access · {0}", printed(p.id)).prompt(v);
             }
         }
+        // A replacement breach can suspend while the Runner pays a cost.
+        // Both sources are public. Only the payer sees the chosen cards.
+        if g.phase == Phase::Run
+            && r.phase == Window::GripCost
+            && r.single_access
+            && let Some(tool) = g.rig.iter().find(|p| p.faceup && Some(p.uid) == r.focus)
+            && let Some(source) = r.source.and_then(|uid| g.piece(uid))
+        {
+            v["reaction"] = json!({"source":tool.id.name(), "parent":source.id.name()});
+        }
         if self.seat != g.side || g.phase != Phase::Run {
             return;
         }
@@ -109,6 +128,9 @@ impl Board<'_> {
                     .prompt(v);
                 }
                 Some(ApproachOffer::Corp { .. }) => corp_toll().prompt(v),
+                _ if run::ice_preview(g).is_some() => {
+                    behavior::question(g, p.uid, crate::Event::ApproachIce, v).prompt(v)
+                }
                 _ if r.source == Some(p.uid) => redirect(g, r, v),
                 _ => (),
             }
@@ -149,6 +171,25 @@ impl Board<'_> {
             Window::LeaveIce => msg("Jack out before the next subroutine?").prompt(v),
             Window::Install => msg(r.install_source().prompt()).prompt(v),
             Window::CostCards => msg("Trash from HQ").prompt(v),
+            Window::GripCost => {
+                if let Some((count, selected)) = r.grip_progress()
+                    && let Some(target) = run::viewed_access(g, self.seat)
+                {
+                    let prompt = number("Trash {0} cards from your grip", count);
+                    let hint = if g.runner_trash_blocked(target) {
+                        number("Trash {0} cards from your grip", count)
+                    } else {
+                        nested("Pay this cost to trash {0}.", printed(target.id))
+                    };
+                    v["pickHint"] = hint.text.into();
+                    v["pickHintMessage"] = hint.fields;
+                    v["pickProgress"] = json!({
+                        "limit": count,
+                        "picked": selected.iter().map(|uid|g.uid(*uid)).collect::<Vec<_>>(),
+                    });
+                    prompt.prompt(v);
+                }
+            }
             Window::CorpToll => corp_toll().prompt(v),
             Window::SelectTrash => msg(trace7_cards::ice::Trash::PROMPT).prompt(v),
             Window::SufferDamage => {
@@ -229,6 +270,19 @@ fn stealth(cost: i16) -> Message {
     }
 }
 
+fn eligible(r: &run::Run) -> Vec<usize> {
+    r.subs
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| (!s.broken && !s.fired).then_some(i))
+        .collect()
+}
+
+fn break_count(per: u8) -> u16 {
+    // The browser represents an unbounded activation with a 999 quote.
+    if per == u8::MAX { 999 } else { u16::from(per) }
+}
+
 fn pump(g: &Game, p: &Piece, cost: i16, amount: i16) -> Value {
     let effect = number("+{0} strength", amount);
     let stealth_only = run::stealth_cost(
@@ -290,6 +344,17 @@ fn pump(g: &Game, p: &Piece, cost: i16, amount: i16) -> Value {
                         .is_none_or(|t| ice.id.card().has_subtype(t))
                 })
         });
+    if can_help
+        && !stealth_only
+        && let Some(r) = &g.run
+        && let Some(ice) = r.ice
+        && let Some(plan) = run::break_plan(g, p.uid)
+    {
+        row["breakQuote"] = json!({
+            "ice":g.uid(ice), "eligible":eligible(r), "boost":plan.boost,
+            "price":plan.price, "per":break_count(plan.per), "max":plan.max,
+        });
+    }
     if !can_help && !run::combined_movement(g) {
         row["secondary"] = true.into();
     }
@@ -301,14 +366,8 @@ fn activate(g: &Game, r: &run::Run, source: Uid, price: i16, per: u8, clicks: u8
         return Value::Null;
     };
     let Some(ice) = r.ice else { return Value::Null };
-    let live = r
-        .subs
-        .iter()
-        .enumerate()
-        .filter_map(|(i, s)| (!s.broken && !s.fired).then_some(i))
-        .collect::<Vec<_>>();
-    // The browser represents an unbounded activation with a 999 quote.
-    let per = if per == u8::MAX { 999 } else { u16::from(per) };
+    let live = eligible(r);
+    let per = break_count(per);
     let effect = number(
         if per > 1 {
             "Break up to {0}"
@@ -484,6 +543,16 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             row["cardPick"] = true.into();
             if matches!(a, Archives(_)) && p.faceup {
                 row["pickByTitle"] = true.into();
+                if p.id.card().kind == Kind::Agenda {
+                    let cost = g.steal_fee(p);
+                    if r.locked {
+                        row["pickVerb"] = "Access · can’t steal".into();
+                    } else if cost > 0 {
+                        let hint = number("Access · {0}₡ to steal", cost);
+                        row["pickVerb"] = hint.text.into();
+                        row["pickVerbMessage"] = hint.fields;
+                    }
+                }
             }
             row
         }
@@ -541,8 +610,18 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                     let Some(p) = r.access.and_then(|uid| g.piece(uid)) else {
                         return Value::Null;
                     };
-                    let mut row = nested("Steal {0}", printed(p.id)).action("choice");
-                    row["creditCost"] = 0.into();
+                    let cost = g.steal_fee(p);
+                    let label = nested("Steal {0}", printed(p.id));
+                    let mut row = if cost > 0 {
+                        actions::priced("choice", label, cost)
+                    } else {
+                        let mut row = label.action("choice");
+                        row["creditCost"] = 0.into();
+                        row
+                    };
+                    if cost > 0 && crate::pay::ordinary(g) == g.runner.credits {
+                        row["poolAfter"] = (g.runner.credits - cost).into();
+                    }
                     (row, "steal")
                 }
                 Trash(cost) => {

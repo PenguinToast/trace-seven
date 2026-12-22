@@ -42,7 +42,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "rising_tide",
         &Definition {
             breaker: Some(fixed(Class::Barrier, 1, 1, 1, 1)),
-            modifiers: &[Modifier::HeapFracterStrength],
+            strength: Some(|p| p.heap_subtype("fracter")),
             ..Definition::EMPTY
         },
     ),

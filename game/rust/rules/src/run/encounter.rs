@@ -32,8 +32,7 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
 }
 
 impl Run {
-    // Keep the compact continuation fields used by existing saves. Once
-    // a target prompt is open, the player already chose to trash.
+    // Once a target prompt is open, the player already chose to trash.
     fn trash_target(&self) -> Trash {
         Trash {
             programs_only: self.programs_only,
@@ -204,6 +203,7 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         .ok_or("Invalid firing row")?;
     match instruction.instruction {
         EndRun => finish(g)?,
+        LoseClicks(n) => g.runner.clicks = g.runner.clicks.saturating_sub(n),
         TrashThisIce => g.trash(uid)?,
         Resolve { effects, .. } => g.effects(Side::Corp, uid, effects)?,
         EndIf(test) => {

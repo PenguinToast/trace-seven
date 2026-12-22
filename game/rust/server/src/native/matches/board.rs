@@ -17,6 +17,11 @@ pub(super) fn omit_nulls(value: &mut Value) {
 pub(super) fn view(game: &ManualMatch, side: Side) -> Value {
     // Checkpoints never contain action capabilities or private menu terms.
     let mut out = manual::view::view(game.trusted_game(), side, &[]);
+    // Live seat controls must never follow the seat into a spectated
+    // perspective or a shared recording.
+    if let Some(fields) = out.as_object_mut() {
+        fields.remove("turnPasses");
+    }
     out["actions"] = json!([]);
     out["log"] = json!([]);
     omit_nulls(&mut out);
@@ -78,6 +83,12 @@ pub(super) fn menu(m: &Match, game: &ManualMatch, side: Side) -> Vec<Value> {
         .enumerate()
         .map(|(i, a)| {
             let mut offer = manual::view::action(game.trusted_game(), a);
+            if offer["keepTurnPass"] == true
+                && !m.allow_turn_pass()
+                && let Some(fields) = offer.as_object_mut()
+            {
+                fields.remove("keepTurnPass");
+            }
             offer["key"] = capability(m, game, side, i).into();
             offer
         })

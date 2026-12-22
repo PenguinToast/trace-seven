@@ -330,7 +330,22 @@ impl Seat<'_> {
             || self.phase != "access"
             || access["id"] != print.name()
             || !access["from"].is_string()
-            || access["from"] == "archives"
+        {
+            return;
+        }
+        if print.card().kind == Kind::Agenda {
+            if let Some((cost, _)) = self.game.steal_shortfall(print)
+                && let Some(reason) = self.view.get("pickHintMessage")
+            {
+                let terms = basic("Steal", 0, Some(cost as u64));
+                self.hints.insert(
+                    slot.into(),
+                    json!([{"access":"steal","terms":terms,"reason":reason}]),
+                );
+            }
+            return;
+        }
+        if access["from"] == "archives"
             || rows(&self.view["actions"])
                 .iter()
                 .any(|a| a["access"] == "trash")

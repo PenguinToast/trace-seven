@@ -48,10 +48,97 @@ fn answer(g: &mut Game, choice: Choice) {
 }
 
 #[test]
+fn ghosttongue_discounts_events_only_and_rechecks_prices_against_the_live_rig() {
+    let mut g = table();
+    g.runner.credits = 6;
+    let hardware = play(&mut g, "ghosttongue");
+    assert_eq!((g.runner.core, g.runner.hand.len()), (1, 3));
+    g.apply(Action::Continue).unwrap();
+    g.apply(Action::Continue).unwrap();
+    let uid = g.runner.hand[0].uid;
+    let gamble = Action::Play { uid, cost: 4 };
+    assert!(g.actions().contains(&gamble));
+    let row = crate::view::action(&g, &gamble);
+    assert_eq!(row["creditCost"], 4);
+    assert_eq!(row["label"], "Play Sure Gamble · 4₡");
+    assert!(row.get("costExplanation").is_none());
+    assert_eq!(
+        crate::runner::printed_cost(&g, crate::id("hyperbaric").unwrap()),
+        3
+    );
+    let mut lost = restore(&g);
+    lost.trash(hardware).unwrap();
+    assert!(lost.apply(gamble.clone()).is_err());
+    assert_eq!((lost.runner.credits, lost.runner.clicks), (4, 3));
+    g.apply(gamble).unwrap();
+    assert_eq!(g.runner.credits, 9);
+}
+
+#[test]
+fn running_hot_pays_core_even_at_zero_credits_then_resumes_after_the_reaction() {
+    let mut g = table();
+    crate::test_support::install(&mut g, "ghosttongue");
+    g.runner.hand.truncate(2);
+    g.runner.hand[0].id = crate::id("running_hot").unwrap();
+    g.runner.hand[1].id = crate::id("steelskin_scarring").unwrap();
+    g.runner.credits = 0;
+    g.runner.clicks = 1;
+    let uid = g.runner.hand[0].uid;
+    let action = Action::Play { uid, cost: 0 };
+    assert!(g.actions().contains(&action));
+    let offer = crate::view::action(&g, &action);
+    assert_eq!(offer["label"], "Play Running Hot · 0₡");
+    assert_eq!(offer["creditCost"], 0);
+    g.apply(action).unwrap();
+    assert_eq!((g.runner.core, g.runner.clicks), (1, 0));
+    assert_eq!(g.runner.resolving[0].uid, uid);
+    assert_eq!(g.runner.discard[0].id.name(), "steelskin_scarring");
+    let mut g = restore(&g);
+    g.apply(Action::Runner(Pick::Confirm(true))).unwrap();
+    assert_eq!((g.runner.hand.len(), g.runner.clicks), (2, 3));
+    assert_eq!(g.runner.discard.last().unwrap().uid, uid);
+    assert!(g.runner.resolving.is_empty());
+}
+
+#[test]
+fn running_hot_cannot_use_itself_for_damage_or_gain_clicks_after_flatline() {
+    let mut g = table();
+    g.runner.hand.truncate(1);
+    play(&mut g, "running_hot");
+    assert_eq!(g.winner, Some(Corp));
+    assert_eq!((g.runner.credits, g.runner.clicks), (11, 3));
+    assert_eq!(g.runner.core, 0);
+}
+
+#[test]
+fn flatline_does_not_randomly_discard_or_disclose_the_remaining_grip() {
+    let mut g = table();
+    let before = g.random_index;
+    let hand = g.runner.hand.len();
+    g.damage(hand + 1, trace7_cards::behavior::Damage::Net)
+        .unwrap();
+    assert_eq!(g.winner, Some(Corp));
+    assert_eq!(g.random_index, before);
+    assert_eq!(g.runner.hand.len(), hand);
+    assert!(g.runner.discard.is_empty());
+}
+
+#[test]
 fn core_cost_interrupts_an_event_once_then_resumes_the_exact_run() {
     let mut g = table();
+    crate::test_support::install(&mut g, "ghosttongue");
     g.runner.identity.id = crate::id("esa_afontov_eco_insurrectionist").unwrap();
-    let event = play(&mut g, "finality");
+    g.runner.hand[0].id = crate::id("finality").unwrap();
+    let event = g.runner.hand[0].uid;
+    let action = Action::Play {
+        uid: event,
+        cost: 1,
+    };
+    let offer = crate::view::action(&g, &action);
+    assert_eq!(offer["label"], "Play Finality · 1₡");
+    assert!(offer.get("runTargets").is_none());
+    g.apply(action).unwrap();
+    assert_eq!(g.runner_state.played_run, None);
     assert_eq!(g.runner.core, 1);
     assert!(g.run.is_none());
     assert_eq!(g.runner.hand.len(), 3);
@@ -61,6 +148,7 @@ fn core_cost_interrupts_an_event_once_then_resumes_the_exact_run() {
     assert_eq!(g.side, Corp);
     answer(&mut g, Choice::Decline);
     let run = g.run.as_ref().unwrap();
+    assert_eq!(g.runner_state.played_run, Some(g.serial));
     assert_eq!(run.source, Some(event));
     assert_eq!(run.server, "rd");
     assert_eq!(g.corp.discard.len(), 2);

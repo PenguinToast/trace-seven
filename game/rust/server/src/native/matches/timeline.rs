@@ -11,7 +11,7 @@ use super::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio_postgres::Transaction;
-use trace7_live::manual::Frame;
+use trace7_live::manual::{Frame, Phase};
 
 pub(super) enum Input<'a> {
     Move(super::plan::Choice),
@@ -47,6 +47,23 @@ enum Chosen {
     CancelOrder,
     Preference,
     Imported(String),
+    Pass,
+}
+
+impl Chosen {
+    // The authenticated game keeps any queued choice for its controller.
+    // An intervening pass never owns that answer, even if it later resolves.
+    fn after_start(self, game: &ManualMatch, early: bool) -> Self {
+        match &self {
+            Self::Move(m)
+                if m.kind == "continue"
+                    || (early && game.trusted_game().queued_start().is_some()) =>
+            {
+                Self::Pass
+            }
+            _ => self,
+        }
+    }
 }
 
 impl Decision {
@@ -67,6 +84,7 @@ impl Decision {
             Chosen::CancelOrder => "cancel-order",
             Chosen::Preference => "preference",
             Chosen::Imported(kind) => kind,
+            Chosen::Pass => "pass",
         }
     }
     fn caption(&self, viewer: Side) -> String {
@@ -78,6 +96,7 @@ impl Decision {
                 Chosen::CancelOrder => "Stop planned order".into(),
                 Chosen::Preference => "Timing preferences".into(),
                 Chosen::Imported(kind) => board::caption(&json!({"kind":kind})),
+                Chosen::Pass => "Pass priority".into(),
             };
         }
         // Never include a private target or amount (e.g. a psi bid) in the
@@ -89,6 +108,7 @@ impl Decision {
             "mulligan" => "Take a mulligan",
             "end-turn" => "End turn",
             "continue" => "Continue",
+            "pass" => "Pass priority",
             _ if self.by.is_corp() => "Corp decision",
             _ => "Runner decision",
         }
@@ -133,10 +153,11 @@ impl Match {
         let turn = state.turn;
         let phase = state.phase_name().to_owned();
         let before = state.player(side).credits;
-        let mut timing = previous.timing.clone();
+        let mut timing = previous.timing.committed();
         self.pending_timing = None;
         let chosen = match input {
             Input::Move(choice) => {
+                let start = state.phase == Phase::Start;
                 let action = game.menu(side).get(choice.index).ok_or(INVALID)?;
                 let progress = self.follow(game, side, &choice)?;
                 let option = trace7_live::manual::view::action(state, action);
@@ -158,7 +179,11 @@ impl Match {
                 choice.apply(game, side, &option).map_err(|_| INVALID)?;
                 timing.settle(game)?;
                 self.completed(progress, game)?;
-                selected
+                if start {
+                    selected.after_start(game, option["earlyAnswer"] == true)
+                } else {
+                    selected
+                }
             }
             Input::Concede => {
                 game.concede(side)?;
@@ -173,7 +198,7 @@ impl Match {
                 if self.option("lesson").is_string() {
                     self.leave_guide();
                 }
-                timing.configure(game);
+                timing.reconfigure(game, key);
                 Chosen::Preference
             }
         };

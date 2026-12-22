@@ -79,6 +79,7 @@ pub enum Selection {
     InstallInOtherRemote(u32),
     Swap,
     SwapIn(u32),
+    SwapApproached,
     JackOut {
         ice: bool,
         position: usize,

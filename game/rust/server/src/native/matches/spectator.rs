@@ -326,7 +326,7 @@ mod tests {
             for side in ["corp","runner"]{m.seats[side]["deck"]["format"]="starter".into();}
             let game=super::super::fixed_game(&m.seed,"starter");
             tx.execute("INSERT INTO native_matches(id,data,owners,updated) VALUES('game',$1,ARRAY['player1','player2'],100)",&[&Json(&m)]).await.unwrap();
-            m.record(&tx,&game,-1,None,None,Default::default()).await.unwrap();
+            m.record(&tx,&game,-1,None,None,super::super::Timing::manual()).await.unwrap();
             let p=json!({"admin":true,"match":"game","revision":0,"branch":0,"formatVersion":3});
             assert!(matches!(board(&tx,&who,None,"adminSpectate",&p).await,Err(Error::Message(e)) if e=="Admin access required."));
             tx.batch_execute("INSERT INTO admin_accounts(owner) VALUES('staff')").await.unwrap();
@@ -392,7 +392,7 @@ mod tests {
             .save_step(&game, &(), None)
             .unwrap()
             .1,
-            timing: Default::default(),
+            timing: super::super::Timing::manual(),
             parent: -1,
             at: 100,
             decision: None,

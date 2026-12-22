@@ -14,7 +14,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "sandstone",
         &Definition {
             triggers: &[on(Event::Encountered, Effect::AddVirus(1))],
-            modifiers: &[Modifier::LoseStrengthPerVirus],
+            strength: Some(|p| -p.viruses()),
             ice: Some(ice(&[Subroutine::EndRun])),
             ..Definition::EMPTY
         },

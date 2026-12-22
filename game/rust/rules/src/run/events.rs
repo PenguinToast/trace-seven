@@ -47,7 +47,9 @@ pub(super) fn scheduled(g: &mut Game) -> Option<Uid> {
         run.pending.retain(|t| {
             t.uid == g.runner.identity.uid
                 || g.rig.iter().any(|p| p.uid == t.uid && p.faceup)
-                || (run.source == Some(t.uid) && g.runner.resolving.iter().any(|p| p.uid == t.uid))
+                || (run.source == Some(t.uid)
+                    && (matches!(t.event, RunEvent::Emit(Event::OwnRunSuccessful))
+                        || g.runner.resolving.iter().any(|p| p.uid == t.uid)))
         });
     }
     let mut schedule = run.schedule.take()?;
@@ -109,6 +111,14 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
                 event: RunEvent::Source,
             });
         }
+    }
+    if let Some(source) = run.source.and_then(|uid| g.piece(uid))
+        && g.matches_trigger(source, Event::OwnRunSuccessful)
+    {
+        pending.push(Trigger {
+            uid: source.uid,
+            event: RunEvent::Emit(Event::OwnRunSuccessful),
+        });
     }
     let server = run.server.clone();
     g.successful.push(server);

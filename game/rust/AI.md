@@ -42,28 +42,28 @@ Apprentice, Operator and Architect.
 
 ## Reference run
 
-All 84 games finished in 50,414 decisions. The Corp won 32 and the Runner
-won 52. The table gives Corp wins followed by Runner wins.
+All 99 games finished in 59,477 decisions. The Corp won 39 and the Runner
+won 60. The table gives Corp wins followed by Runner wins.
 
 | Lists | Games | Wins | Decisions |
 | --- | ---: | ---: | ---: |
 | Starter | 12 | 3–9 | 3,308 |
 | Boosted | 12 | 6–6 | 4,999 |
-| Standard pairings below | 60 | 23–37 | 42,107 |
+| Standard pairings below | 75 | 30–45 | 51,170 |
 
-| Corp list | Night Shift | Spar Anarch | Spar Criminal | Spar Shaper |
-| --- | ---: | ---: | ---: | ---: |
-| Spar HB | 0–3 | 1–2 | 0–3 | 2–1 |
-| Spar Jinteki | 2–1 | 2–1 | 1–2 | 2–1 |
-| Spar NBN | 1–2 | 2–1 | 1–2 | 1–2 |
-| Spar Weyland | 0–3 | 1–2 | 0–3 | 2–1 |
-| Switchyard | 2–1 | 2–1 | 1–2 | 0–3 |
+| Corp list | Night Shift | Spar Anarch | Spar Criminal | Spar Shaper | Advanced Anarch |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Spar HB | 0–3 | 1–2 | 0–3 | 2–1 | 1–2 |
+| Spar Jinteki | 2–1 | 2–1 | 1–2 | 2–1 | 1–2 |
+| Spar NBN | 1–2 | 2–1 | 1–2 | 1–2 | 1–2 |
+| Spar Weyland | 0–3 | 1–2 | 0–3 | 2–1 | 2–1 |
+| Switchyard | 2–1 | 2–1 | 1–2 | 0–3 | 2–1 |
 
-In the preceding run before the public hints, the same seeds produced
-35 Corp wins and 49 Runner wins in 50,826 decisions. Spar HB against Spar
-Criminal and Spar Jinteki against Night Shift and Spar Criminal each changed
-by one win. The Starter and Boosted win totals stayed the same. Other
-timing and eligibility corrections landed alongside the hints.
+The existing 84 games kept their previous win totals, 32 Corp and 52 Runner.
+They took 50,419 decisions, up from 50,414. Only the three Spar HB pairings
+against the other Spar lists changed in length. Precision Design now shares
+score ordering with the agenda and any eligible upgrades. The new Advanced
+Anarch games took 9,058 decisions across five opponents.
 
 Compare the same seeds before and after a change to investigate large
 swings in decision counts or results. Three deals per Standard pairing
