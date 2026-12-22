@@ -22,7 +22,7 @@ from plan_features import partition
 REFERENCE = '85b9d562bee81433391dd9ba84562b358ace7e5cc427568748856f516399e5d1'
 
 
-def queries(folder, pins):
+def queries(folder, pins, *, include_fit=False):
     """Only the menus available *before* executing either proposed move."""
     entries, moves, features, logits = [], [], [], []
     for slot, pin in enumerate(pins):
@@ -38,7 +38,7 @@ def queries(folder, pins):
             if root is None:
                 continue
             n = len(root['scores'])
-            if i % 3 == 0:
+            if include_fit or i % 3 == 0:
                 entries.append((slot, i))
                 moves.append(root['actions'])
                 logits.append(root['scores'])

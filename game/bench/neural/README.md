@@ -849,6 +849,10 @@ improvement and checks for regressions against other opponents.
   baseline at the second opening. No reliable gain in paired wins.
   Keep the unchanged scaling comparison. See the E1329–31 reproduction
   commands in [the study](study.md#reproducing-e132931).
+- E1332 trained on the differences between two realized futures.
+  Across five seeds this improved resource forecasts over fitting
+  the two arms separately. Every fit still lost ground to the
+  policy favorite on these deals. See `paired_resources.py`.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -58,7 +58,7 @@ class Context(atoms.Forecast):
         return self.output(self.hidden(features, mean))
 
 
-def inputs(folder, data, entries, n_query):
+def inputs(folder, data, entries, n_query, *, include_fit=False):
     raw = regular(folder/capture.FILE).read_bytes()
     require(sha256(raw).hexdigest() == PIN, 'Different observation history')
     with np.load(BytesIO(raw), allow_pickle=False) as pack:
@@ -70,7 +70,7 @@ def inputs(folder, data, entries, n_query):
             and np.all((actions[:, [ACTION, ACTION+19]] >= 0) & (actions[:, [ACTION, ACTION+19]] < 32)),
             'Changed state, kind or link')
     ids = data['game'][rows]
-    keep = data['match'][rows] % 3 == 0
+    keep = np.ones(len(rows), bool) if include_fit else data['match'][rows] % 3 == 0
     require([(int(i//430), int(i%430)) for i in ids[keep]] == entries
             and np.array_equal(n[rows[keep]], n_query), 'Wrong counterfactual menus')
     x = torch.zeros(len(n), int(n.max()), WIDTH, dtype=torch.int16)

@@ -53465,3 +53465,82 @@ before the trailing newline.
 - Menu archive `daa49ffac3eecab55fcde7eef089c0a4c7396a12f412fcd7d5aedd26618c76a7`
 - Context report `4c3ccb0a0cc303553038be42cd828db1da057842a172e324b10e8438cbff2c69`
 - Resources report `1079e244491bddc8ba8fb0af35caae2ef6225999abf6adb3cd0a0e3e0dfbaa5d`
+
+### E1332. Can paired consequence training tell which click is better?
+
+Train a tied scoring function on a genuine choice between moves.
+Use the E1330 visible inputs for each of the two E1238 options,
+including the full original menu average. Verify the signed feature
+difference at all 1,675 eligible forks. Predict the difference in
+two-round Runner win probability by subtracting two scalar scores.
+Swapping the moves negates the prediction. Apply squared loss to
+the average gap over the three E1295 draws, divided by the training
+RMS before fitting. Keep all 1,118 fit pairs in this objective,
+including games that already ended by that horizon.
+
+Take E1331's resource targets on the very same pairs. Mask a draw
+and resource horizon unless both arms reach the opening. There
+are 3,245 observed pairs at the first later opening and 3,110
+at the second, counting draws. Use training RMS for each field
+and horizon across both arms with a .1 floor. Keep the mask and
+scale identical across all three treatments. For the two scaled
+errors a and b the mean of their squares is
+
+```
+((a + b)/2)^2 + ((a - b)/2)^2
+```
+
+- **Detached** fits both terms without gradients to the scoring
+  features.
+- **Levels** fits both terms with shared gradients.
+- **Contrast** shares only the second term. This removes error
+  common to both moves without increasing the weight on differences.
+  The shared offset cancels. Evaluate differences only.
+
+Use the same 32-unit context network, zero-initialized scalar and
+resource readouts and AdamW at .002 in each arm. Fit 16 passes of
+128 pairs per batch, including the last short batch. Only the sign
+of the scalar gap can change the move. No opponent information,
+resource labels or later observations are supplied at selection.
+
+After inspecting the first fit, check sensitivity to four additional
+initializations and minibatch orders. Keep deals, suffixes, labels
+and policy features fixed. The last row averages predictions of
+the four additional fits before selecting. Use E1331's paired
+survivors for resource accuracy and all 576 held assignments on
+each of five suffixes for win differences. No confirmation data.
+
+| Seed | Resource error reduction vs Levels, first / second | Contrast vs Levels, pp | Contrast vs Detached, pp | Contrast vs favorite, pp |
+|---|---:|---:|---:|---:|
+| 1332 | +.01301 / +.02350 | +.03 | −.21 | −1.08 |
+| 2332 | +.01551 / +.02302 | +.83 | +.28 | −.10 |
+| 3332 | +.02137 / +.03991 | −.56 | 0 | −1.22 |
+| 4332 | +.01615 / +.02947 | 0 | −.14 | −1.15 |
+| 5332 | +.02058 / +.01795 | −.35 | −.03 | −1.39 |
+| Additional mean | +.01413 / +.01067 | 0 | +.10 | −.94 |
+
+**What changed.** In the first fit, Contrast changed 111 choices
+relative to Levels for one extra win over 2,880 correlated comparisons,
++.03 points [−.73, +.76]. On the two newer suffixes alone the change
+was +.43 [−.69, +1.65]. The additional mean changed 85 choices for
+zero net wins [−.76, +.73] and gave −.35 [−1.22, +.61] on those
+two suffixes. Against the favorite it lost 27 net wins,
+−.94 points [−2.15, +.24]. The resampling unit is still
+one of 144 registration indices. New initializations add no new
+evidence about the distribution of deals.
+
+For the additional mean, Contrast beat predicting zero difference
+at the first later opening by .01720 [.00610, .02899] on 536 pairs.
+By the second the change was −.00489 [−.01493, +.00520] on 504.
+Both horizons favor removing the common term over fitting Levels
+in every seed. Better resource prediction did not improve play
+reliably. Retire this readout as a candidate for live training.
+These tests evaluate selecting one opening with a frozen continuation
+policy. They leave open whether the learner can coordinate an entire
+sequence of actions.
+
+Use `paired_resources.py` from operator game/ with E1331's inputs
+and CPU environment. `test_paired_resources.py` checks the gradient
+decomposition, missing outcomes and reversal of the two options.
+Sorted report before newline
+`f5528f6d9baa54c2309be18727b5d8274e3ac9cb2dd3d3c8ea06f94d26566154`.
