@@ -63217,3 +63217,70 @@ establish a reliable rate interaction.
 
 Sorted E1387 report SHA-256 without trailing newline
 `4074d2df0251dd9db8e0b176b93450364c23ac67dcd4933230790a4b04190514`.
+
+### E1514. Preserve the install continuation for trash outside access
+
+Check all six ordinary updates that needed any independent
+recovery across the two completed planning experiments. Read
+only the four terminal archives verified against their content
+hashes. Verify all 1,920 accepted update markers. Select on
+the referee replay list alone. Keep the additional planning
+lines, weights and confirmation deals outside this test.
+
+E1510 matched the first five updates. In the sixth, Traverse
+B in the second wave, lane 0, update 143, deal 147 stopped
+at step 484. After the Archives run, Charm Offensive trashed
+a rezzed Vaporframe Fabricator in remote 3. Both independent
+TypeScript engines reproduced the prompt after 343 moves
+and 141 passes. The Corp could choose one of three cards in
+HQ or decline. It declined. The originally recovered result
+was a Corp win after 1,279 steps.
+
+The access path had kept the selected HQ index on the
+current run. The same printed effect can occur outside a
+breach or entirely outside a run. Use the resolving physical
+Archives copy for the prompt and preserve the server from
+which that copy was removed. A batch must remove all targets
+before matching the appropriate order of reactions. Carry
+the actual install continuation until nested windows return.
+
+The owning trash frame now determines whether an install
+resumes an access or an ordinary trigger. A suspended
+ancestor access cannot capture a nested install. Keep
+the selected hand slot in the install state even when no
+run is active. The regression checks both answers at run
+end, the destination restriction for an old server and
+the exception for ice.
+
+Both Rust suites passed, 1,290 default and 1,292 with
+`catalog-probe`. The Windows verifier matched TypeScript
+through all 1,279 accepted steps and nine separate 487-step
+prefixes trying every alternative install destination. This
+covered 5,662 steps, including their prompt and tensor checks.
+
+Build `linux_actor.py e1514 --commit 6d7f07157d7f8b8ae273da2b0584c5f79a9e5b73`
+and verify with `--check`. Run `fork_recovered.py` under
+Ubuntu in the operator game directory. The new candidate
+matched every accepted observation, move and result in
+2,592 games, with 1,293,492 policy rows and 968,195 automatic
+passes across 2,261,687 engine steps.
+
+| Wave | Device | Lane | Update | Steps | Recovered games |
+| --- | --- | ---: | ---: | ---: | ---: |
+| First | A | 1 | 60 | 364,128 | 1 |
+| First | A | 1 | 220 | 377,357 | 1 |
+| First | B | 0 | 31 | 380,283 | 1 |
+| Second | A | 1 | 2 | 376,996 | 1 |
+| Second | A | 1 | 115 | 380,326 | 1 |
+| Second | B | 0 | 143 | 382,597 | 1 |
+
+This targeted check covers all six previously recovered
+ordinary games and their batch neighbors. It does not
+establish parity over the entire 829,440-game schedule.
+Leave the active training executable and pre-update
+TypeScript requirement unchanged.
+
+Linux executable SHA-256
+`37b9ad8f724f4a6577105529e96d544af728f15eee73a19cbf9094a79ac445f0`.
+Source manifest SHA-256
+`1fc8401c6ae9c98fd09c4d39d1822e9575a62cd4b12f9576b8b9d91f56dc25a3`.

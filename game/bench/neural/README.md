@@ -1282,6 +1282,7 @@ support a matched comparison.
 - E1511 finds a clear increase in within-turn alignment but no gain in late event offers across 306 paired self-play deals. Keep the ordinary sampler.
 - E1512 changed one late Runner decision in 64 of 306 games, gaining one win overall [+0.33 points, paired 95% interval −1.96 to +2.61].
 - E1513 compares Single to ordinary within the ordinary training clock. The Runner gained 27/1,728 transfer wins but lost one against Hard. Both Paired devices restarted.
+- E1514 shares the trash install continuation across access, run end and non-run batches. All six recovered planning updates matched TypeScript on the Linux candidate.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
