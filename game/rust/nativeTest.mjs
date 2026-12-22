@@ -333,10 +333,10 @@ test('native server authorizes and restores both seats without a JS worker', { t
   assert.deepEqual(restored.map(b => b.view), advanced.map(b => b.view))
   assert.equal(await corp.request('move', request, id), ack)
   assert.equal((await db.query('SELECT 1 FROM native_steps WHERE id=$1', [match])).rowCount, 2)
-  // Random access must authenticate both the selected position and its
-  // opening dictionary, even when the selected step itself is intact.
+  // Random access must authenticate both the selected position and the
+  // full checkpoint from which this first delta is reconstructed.
   const frames = (await db.query('SELECT frame FROM native_steps WHERE id=$1 ORDER BY rev', [match])).rows
-  assert.deepEqual(frames.map(({ frame }) => frame[3]), [1, 2])
+  assert.deepEqual(frames.map(({ frame }) => frame[3]), [3, 4])
   const setOpening = frame => db.query('UPDATE native_steps SET frame=$1 WHERE id=$2 AND rev=0', [frame, match])
   const altered = Buffer.from(frames[0].frame)
   altered[altered.length - 1] ^= 1

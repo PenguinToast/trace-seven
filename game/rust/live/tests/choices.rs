@@ -34,7 +34,8 @@ fn exercise(format: &str, pair: &[u8], deal: u64) {
         formats: [format; 2],
         step: 0,
     };
-    let anchor = binding.anchor(&binding.save(&m, &()).unwrap()).unwrap();
+    let (opening, _) = binding.save_step(&m, &(), None).unwrap();
+    let mut parent = binding.open_step(&opening, None).unwrap();
     for step in 0..400 {
         let seat = m.trusted_game().side;
         if m.trusted_game().winner.is_some() {
@@ -43,8 +44,9 @@ fn exercise(format: &str, pair: &[u8], deal: u64) {
         }
         if step % 47 == 13 {
             binding.step = step;
-            let frame = binding.save_with(&m, &(), &anchor).unwrap();
-            let (resumed, ()): (_, ()) = binding.restore_with(&frame, &anchor).unwrap();
+            let (bytes, _) = binding.save_step(&m, &(), Some(&parent)).unwrap();
+            parent = binding.open_step(&bytes, Some(&parent)).unwrap();
+            let (resumed, ()): (_, ()) = binding.resume_step(&parent).unwrap();
             assert_eq!(resumed.menu(seat), m.menu(seat));
             assert_eq!(
                 resumed.trusted_game().random_index,

@@ -2,6 +2,7 @@
 //! decision frames, the public revision and the socket's idempotency receipt.
 mod board;
 mod bot;
+mod events;
 mod hints;
 pub(in crate::native) mod import;
 mod language;
@@ -503,6 +504,8 @@ pub(super) async fn handle(
                 m.rewind = None;
                 m.settings.remove("rewindPrivate");
                 Input::Concede
+            } else if key == "cancel-order" {
+                Input::CancelOrder
             } else if Timing::preference(key) {
                 if m.option("room").is_string() && game.trusted_game().side != side {
                     // A waiting seat may tune its stops without invalidating the

@@ -2,25 +2,47 @@
 //! choice must still be legal after all intervening triggers. PostgreSQL
 //! commits the resulting decision once, with no intermediate publication.
 use super::{INVALID, ManualMatch, Match, Result, Side, board};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use trace7_command::board_move::{self, Discard};
-use trace7_live::manual::{Action, Phase};
+use trace7_live::manual::{Action, Phase, TriggerPlan};
 
 pub(super) struct Request<'a> {
     pub key: &'a str,
-    plan: Plan,
+    submission: Submission<'a>,
 }
 
+enum Submission<'a> {
+    Direct(Plan),
+    Triggers {
+        keys: &'a [Value],
+        kind: TriggerPlan,
+    },
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
 enum Plan {
+    #[default]
     Single,
     Discards(Vec<String>),
     Review(Option<String>),
     Install(Vec<String>),
-    Break { ice: String, subs: Vec<usize> },
+    Break {
+        ice: String,
+        subs: Vec<usize>,
+    },
     Target(Target),
     Funding(Vec<(String, i16)>),
+    // Menu indices expire at the end of this request. The recording
+    // stores the authenticated ordered physical references instead.
+    #[serde(skip)]
+    Triggers {
+        indices: Vec<usize>,
+        kind: TriggerPlan,
+    },
 }
 
+#[derive(Clone, Serialize, Deserialize)]
 enum Target {
     Run(String),
     Host(String),
@@ -111,6 +133,24 @@ impl<'a> Request<'a> {
                 })
                 .collect()
         };
+        // Only signed decisions can carry a plan. Never let a prefixed
+        // action fall through to a preference or concession.
+        if wire != key && !key.contains('.') {
+            return Err(INVALID.into());
+        }
+        let triggers = |field: &str, kind| {
+            let keys = frame[field].as_array().ok_or(INVALID)?;
+            Ok(Self {
+                key,
+                submission: Submission::Triggers { keys, kind },
+            })
+        };
+        if wire.starts_with("pick/") {
+            return triggers("pickKeys", TriggerPlan::Collect);
+        }
+        if wire.starts_with("order/") {
+            return triggers("orderKeys", TriggerPlan::Order);
+        }
         let plan = if wire.starts_with("discard/") {
             Plan::Discards(ids("discards")?)
         } else if wire.starts_with("review-programs/") {
@@ -150,12 +190,40 @@ impl<'a> Request<'a> {
         if !matches!(plan, Plan::Single) && !key.contains('.') {
             return Err(INVALID.into());
         }
-        Ok(Self { key, plan })
+        Ok(Self {
+            key,
+            submission: Submission::Direct(plan),
+        })
     }
 
     pub fn resolve(self, m: &Match, game: &ManualMatch, side: Side) -> Result<Choice> {
         let index = board::authorize(m, game, side, self.key)?;
-        if let Plan::Target(target) = &self.plan {
+        let plan = match self.submission {
+            Submission::Direct(plan) => plan,
+            Submission::Triggers { keys, kind } => {
+                // selection binds the first key. Authenticate every other key
+                // against this same seat, branch, head and original menu.
+                let menu = game.menu(side);
+                if keys.len() > menu.len() {
+                    return Err(INVALID.into());
+                }
+                let mut seen = std::collections::HashSet::with_capacity(keys.len());
+                let mut indices = Vec::with_capacity(keys.len());
+                for (step, key) in keys.iter().enumerate() {
+                    let i = if step == 0 {
+                        index
+                    } else {
+                        board::authorize(m, game, side, key.as_str().ok_or(INVALID)?)?
+                    };
+                    if !seen.insert(i) {
+                        return Err(INVALID.into());
+                    }
+                    indices.push(i);
+                }
+                Plan::Triggers { indices, kind }
+            }
+        };
+        if let Plan::Target(target) = &plan {
             target.validate(&trace7_live::manual::view::action(
                 game.trusted_game(),
                 &game.menu(side)[index],
@@ -164,10 +232,7 @@ impl<'a> Request<'a> {
                 return Ok(index.into());
             }
         }
-        Ok(Choice {
-            index,
-            plan: self.plan,
-        })
+        Ok(Choice { index, plan })
     }
 }
 
@@ -185,7 +250,44 @@ impl From<usize> for Choice {
     }
 }
 
+/// Private historical terms. The original quote can include a target
+/// that was moved or masked while resolving the choice. Neither an offer
+/// index nor a signed browser capability belongs in the recording.
+#[derive(Serialize, Deserialize)]
+pub(super) struct Selected {
+    action: Action,
+    #[serde(default, skip_serializing_if = "Plan::single")]
+    plan: Plan,
+    pub kind: String,
+    pub quote: String,
+}
+
+impl Plan {
+    fn single(&self) -> bool {
+        matches!(self, Self::Single)
+    }
+}
+
 impl Choice {
+    pub(super) fn selected(&self, action: &Action, offer: &Value) -> Result<Selected> {
+        if self.group().is_some() {
+            return Err(INVALID.into());
+        }
+        Ok(Selected {
+            action: action.clone(),
+            plan: self.plan.clone(),
+            kind: offer["kind"].as_str().ok_or(INVALID)?.to_owned(),
+            quote: offer["label"].as_str().ok_or(INVALID)?.to_owned(),
+        })
+    }
+
+    pub(super) fn group(&self) -> Option<(&[usize], TriggerPlan)> {
+        match &self.plan {
+            Plan::Triggers { indices, kind } => Some((indices, *kind)),
+            _ => None,
+        }
+    }
+
     pub(super) fn break_subs(&self) -> Option<&[usize]> {
         match &self.plan {
             Plan::Break { subs, .. } => Some(subs),
@@ -212,6 +314,9 @@ impl Choice {
         let generation = game.revision();
         match self.plan {
             Plan::Single => {}
+            Plan::Triggers { indices, kind } => {
+                return Ok(game.apply_order(side, generation, &indices, kind)?);
+            }
             Plan::Review(target) => {
                 return Ok(game.apply_review(side, generation, index, target.as_deref())?);
             }
@@ -315,93 +420,4 @@ impl Choice {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn funding_requires_one_exact_pair_and_cannot_stand_in_for_an_ordinary_move() {
-        let key = format!("0.{}", "a".repeat(43));
-        let run = json!({"source":"run","amount":0});
-        let pool = json!({"source":"pool","amount":5});
-        let mut frame = json!({"key":format!("fund/{key}"),"fundingPlan":[pool,run]});
-        let request = Request::parse(Side::Runner, &frame).unwrap();
-        assert_eq!(request.key, key);
-        assert!(matches!(&request.plan, Plan::Funding(parts) if parts.len()==2));
-        let mut game = super::super::fixed_game("unrelated", "starter");
-        let before = game.view(Side::Corp);
-        let choice = Choice {
-            index: 0,
-            plan: request.plan,
-        };
-        assert!(choice.apply(&mut game, Side::Corp, &Value::Null).is_err());
-        assert_eq!(game.view(Side::Corp), before);
-        for invalid in [
-            json!([pool]),
-            json!([pool, run, run]),
-            json!([pool,{"source":"run","amount":-1}]),
-            json!([pool,{"source":"run","amount":65536}]),
-        ] {
-            frame["fundingPlan"] = invalid;
-            assert!(Request::parse(Side::Runner, &frame).is_err());
-        }
-        for key in ["concede", "windows", "funding"] {
-            assert!(Request::parse(Side::Corp, &json!({"key":key,"trashInstalled":[]})).is_err());
-        }
-    }
-
-    #[test]
-    fn discard_batch_uses_original_slots_and_rejects_repeat_before_end_turn() {
-        let mut game = super::super::fixed_game("discard-batch", "starter");
-        let side = Side::Corp;
-        for _ in 0..30 {
-            let actor = game.trusted_game().side;
-            let menu = game.menu(actor);
-            if let Some(index) = menu.iter().position(|a| *a == Action::EndTurn) {
-                let offer = &game.acting_view(actor).unwrap()["actions"][index];
-                let count = offer["discardCount"].as_u64().unwrap() as usize;
-                assert!(count > 1);
-                let before = game.revision();
-                let hand = |game: &ManualMatch| {
-                    game.trusted_game()
-                        .player(side)
-                        .hand
-                        .iter()
-                        .map(|p| p.uid)
-                        .collect::<Vec<_>>()
-                };
-                let uids = hand(&game);
-                assert!(
-                    Choice {
-                        index,
-                        plan: Plan::Discards(vec![game.trusted_game().uid(uids[0]); count])
-                    }
-                    .apply(&mut game, side, offer)
-                    .is_err()
-                );
-                assert_eq!(game.revision(), before);
-                let keep = uids[count..].to_vec();
-                Choice {
-                    index,
-                    plan: Plan::Discards(
-                        uids[..count]
-                            .iter()
-                            .rev()
-                            .map(|slot| game.trusted_game().uid(*slot))
-                            .collect(),
-                    ),
-                }
-                .apply(&mut game, side, offer)
-                .unwrap();
-                assert_eq!(hand(&game), keep);
-                return;
-            }
-            let i = menu
-                .iter()
-                .position(|a| matches!(a, Action::Keep | Action::Continue | Action::Draw))
-                .unwrap();
-            game.apply(actor, game.revision(), i).unwrap();
-        }
-        panic!("missing end turn");
-    }
-}
+mod tests;

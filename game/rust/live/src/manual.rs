@@ -4,7 +4,7 @@ use serde_json::{Value, value::RawValue};
 pub use trace7_rules::run::breaker;
 pub use trace7_rules::view;
 pub use trace7_rules::{
-    Action, Card, Game, Kind, Phase, PrintId, Side, card, cards, id, priority,
+    Action, Card, Game, Kind, Phase, PrintId, Side, TriggerPlan, card, cards, id, priority,
     runner::printed_cost, view::ability_terms,
 };
 use trace7_rules::{Deck, definition};
@@ -24,7 +24,7 @@ pub mod puzzle;
 #[cfg(feature = "checkpoint")]
 mod save;
 #[cfg(feature = "checkpoint")]
-pub use save::{Anchor, Binding, Failure};
+pub use save::{Binding, Failure, Frame, MAX_DELTAS};
 
 #[derive(Clone)]
 pub struct ManualMatch {
@@ -252,6 +252,36 @@ impl ManualMatch {
             .ok_or("Invalid or stale input")?
             .clone();
         self.menu = self.game.apply_break(action, ice, rows)?;
+        self.revision = self.game.generation;
+        Ok(())
+    }
+
+    pub fn apply_order(
+        &mut self,
+        seat: Side,
+        generation: u64,
+        indices: &[usize],
+        plan: TriggerPlan,
+    ) -> Result<(), &'static str> {
+        if self.revision != generation {
+            return Err("Invalid or stale input");
+        }
+        let actions = indices
+            .iter()
+            .map(|&i| {
+                self.menu(seat)
+                    .get(i)
+                    .cloned()
+                    .ok_or("Invalid or stale input")
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        self.menu = self.game.apply_order(&actions, plan)?;
+        self.revision = self.game.generation;
+        Ok(())
+    }
+
+    pub fn cancel_order(&mut self, seat: Side) -> Result<(), &'static str> {
+        self.game.cancel_order(seat)?;
         self.revision = self.game.generation;
         Ok(())
     }

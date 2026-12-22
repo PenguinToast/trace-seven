@@ -1,27 +1,28 @@
-//! Keep the exact two private boards recorded at decision time. Never rebuild
-//! an old replay by re-running a newer rules implementation on prior inputs.
+//! A timeline is a chain of authenticated positions and historical facts.
+//! Derive each view from its own step, without replaying old moves.
+mod storage;
+#[cfg(test)]
+mod tests;
+
 use super::{
     ARCHIVE, INVALID, ManualMatch, Match, Result, SIDES, Side, Timing, board, bot, now, playback,
-    random, store::database,
+    random,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio_postgres::Transaction;
-use trace7_live::manual::Anchor;
+use trace7_live::manual::Frame;
 
 pub(super) enum Input<'a> {
     Move(super::plan::Choice),
     Concede,
+    CancelOrder,
     Preference(&'a str),
 }
 
-#[derive(Serialize, Deserialize)]
+/// Transaction-local materialization. Never serialize a board or a menu.
 pub(super) struct Point {
-    // Shared within an append batch. This never enters a checkpoint or the
-    // public projections, and it never outlives the transaction.
-    #[serde(skip)]
-    pub anchor: Option<Anchor>,
-    #[serde(default)]
+    pub frame: Frame,
     pub timing: Timing,
     pub parent: i32,
     pub at: u64,
@@ -34,29 +35,54 @@ pub(super) struct Decision {
     pub by: Side,
     turn: u32,
     phase: String,
-    kind: String,
-    label: String,
+    choice: Chosen,
     reversible: bool,
 }
+
+#[derive(Serialize, Deserialize)]
+enum Chosen {
+    Move(super::plan::Selected),
+    Group(playback::Group),
+    Concede,
+    CancelOrder,
+    Preference,
+    Imported(String),
+}
+
 impl Decision {
     pub(super) fn imported(by: Side, turn: u32, phase: &str, kind: &str) -> Self {
-        let label = board::caption(&json!({"kind":kind}));
         Self {
             by,
             turn,
             phase: phase.to_owned(),
-            kind: kind.to_owned(),
-            label,
+            choice: Chosen::Imported(kind.to_owned()),
             reversible: false,
         }
     }
+    fn kind(&self) -> &str {
+        match &self.choice {
+            Chosen::Move(m) => &m.kind,
+            Chosen::Group(group) => group.kind(),
+            Chosen::Concede => "concede",
+            Chosen::CancelOrder => "cancel-order",
+            Chosen::Preference => "preference",
+            Chosen::Imported(kind) => kind,
+        }
+    }
     fn caption(&self, viewer: Side) -> String {
-        if self.by == viewer || self.kind == "concede" {
-            return self.label.clone();
+        if self.by == viewer || matches!(self.choice, Chosen::Concede) {
+            return match &self.choice {
+                Chosen::Move(m) => m.quote.clone(),
+                Chosen::Group(group) => group.caption(),
+                Chosen::Concede => "Concede".into(),
+                Chosen::CancelOrder => "Stop planned order".into(),
+                Chosen::Preference => "Timing preferences".into(),
+                Chosen::Imported(kind) => board::caption(&json!({"kind":kind})),
+            };
         }
         // Never include a private target or amount (e.g. a psi bid) in the
         // other player's log or a public rewind request.
-        match self.kind.as_str() {
+        match self.kind() {
             "draw" => "Draw 1 card",
             "credit" => "Gain 1 credit",
             "keep" => "Keep hand",
@@ -70,8 +96,12 @@ impl Decision {
     }
     fn info(&self, parent: i32, viewer: Side) -> Value {
         let label = self.caption(viewer);
+        let message = match &self.choice {
+            Chosen::Group(group) if viewer == self.by => group.message(),
+            _ => json!({"key":label}),
+        };
         json!({"rev":parent,"turn":self.turn,"phase":self.phase,"side":self.by,"label":label,
-            "labelMessage":{"key":label}})
+            "labelMessage":message})
     }
 }
 
@@ -90,111 +120,6 @@ impl Point {
 }
 
 impl Match {
-    pub(super) async fn record(
-        &self,
-        tx: &Transaction<'_>,
-        game: &ManualMatch,
-        parent: i32,
-        decision: Option<Decision>,
-        previous: Option<&Point>,
-        timing: Timing,
-    ) -> Result<Point> {
-        let views = SIDES.map(|s| {
-            let mut v = board::view(game, s);
-            let prior = previous.map_or(&Value::Null, |p| &p.views[s as usize]);
-            let (actor, kind, label) = decision
-                .as_ref()
-                .map(|d| (d.by, d.kind.as_str(), d.caption(s)))
-                .unwrap_or((Side::Corp, "opening", String::new()));
-            let lines = super::transcript::lines(game, s, actor, kind, label, &v, prior);
-            v["log"] = Value::Array(lines.into_iter().map(Value::String).collect());
-            let count = prior["logCount"].as_u64().unwrap_or_default();
-            let added = v["log"].as_array().map_or(0, Vec::len);
-            v["logCount"] = (count + added as u64).into();
-            super::receipts::append(actor, kind, prior, &mut v);
-            v
-        });
-        let mut point = Point {
-            anchor: None,
-            timing,
-            parent,
-            at: self.activity(),
-            decision,
-            views,
-        };
-        let binding = self.binding(self.head);
-        let bytes = if let Some(previous) = previous {
-            let anchor = previous.anchor.as_ref().ok_or(ARCHIVE)?;
-            let bytes = binding
-                .save_with(game, &point, anchor)
-                .map_err(|e| e.to_string())?;
-            point.anchor = Some(anchor.clone());
-            bytes
-        } else {
-            let bytes = binding.save(game, &point).map_err(|e| e.to_string())?;
-            point.anchor = Some(binding.anchor(&bytes).map_err(|_| ARCHIVE)?);
-            bytes
-        };
-        tx.execute(
-            "INSERT INTO native_steps(id,rev,parent,frame) VALUES($1,$2,$3,$4)",
-            &[&self.id, &self.head, &parent, &bytes],
-        )
-        .await
-        .map_err(database)?;
-        Ok(point)
-    }
-    fn unpack(
-        &self,
-        rev: i32,
-        parent: i32,
-        bytes: &[u8],
-        anchor: &Anchor,
-    ) -> Result<(ManualMatch, Point)> {
-        let binding = self.binding(rev);
-        let (game, mut point) = if rev == 0 {
-            binding.restore::<Point>(bytes)
-        } else {
-            binding.restore_with::<Point>(bytes, anchor)
-        }
-        .map_err(|_| ARCHIVE)?;
-        point.anchor = Some(anchor.clone());
-        if point.parent != parent
-            || parent >= rev
-            || (parent < 0) != (rev == 0)
-            || point.decision.is_none() != (rev == 0)
-        {
-            return Err(ARCHIVE.into());
-        }
-        Ok((game, point))
-    }
-    pub(super) async fn position(
-        &self,
-        tx: &Transaction<'_>,
-        rev: i32,
-    ) -> Result<(ManualMatch, Point)> {
-        let row = tx
-            .query_opt(
-                "SELECT s.parent,s.frame,CASE WHEN s.rev<>0 THEN opening.frame END
-                 FROM native_steps s JOIN native_steps opening ON opening.id=s.id AND opening.rev=0
-                 WHERE s.id=$1 AND s.rev=$2",
-                &[&self.id, &rev],
-            )
-            .await
-            .map_err(database)?
-            .ok_or(ARCHIVE)?;
-        let opening = self
-            .binding(0)
-            .anchor(row.get(if rev == 0 { 1 } else { 2 }))
-            .map_err(|_| ARCHIVE)?;
-        let (mut game, mut point) = self.unpack(rev, row.get(0), row.get(1), &opening)?;
-        if rev == self.head
-            && let Some(pending) = &self.pending_timing
-        {
-            point.timing = pending.clone();
-            point.timing.configure(&mut game);
-        }
-        Ok((game, point))
-    }
     pub(super) async fn advance(
         &mut self,
         tx: &Transaction<'_>,
@@ -210,22 +135,38 @@ impl Match {
         let before = state.player(side).credits;
         let mut timing = previous.timing.clone();
         self.pending_timing = None;
-        let (kind, label) = match input {
+        let chosen = match input {
             Input::Move(choice) => {
                 let action = game.menu(side).get(choice.index).ok_or(INVALID)?;
                 let progress = self.follow(game, side, &choice)?;
                 let option = trace7_live::manual::view::action(state, action);
-                let kind = option["kind"].as_str().ok_or(INVALID)?.to_owned();
-                let caption = option["label"].as_str().ok_or(INVALID)?.to_owned();
+                // Resolve every authenticated menu index against the same
+                // board, before the first payout can move a physical copy.
+                let selected = if let Some((indices, plan)) = choice.group() {
+                    let offers = indices.iter().map(|&i| {
+                        game.menu(side)
+                            .get(i)
+                            .map_or(Value::Null, |a| trace7_live::manual::view::action(state, a))
+                    });
+                    let plan =
+                        playback::Group::capture(&previous.views[side as usize], offers, plan)?;
+                    Chosen::Group(plan)
+                } else {
+                    Chosen::Move(choice.selected(action, &option)?)
+                };
                 timing.configure(game);
                 choice.apply(game, side, &option).map_err(|_| INVALID)?;
                 timing.settle(game)?;
                 self.completed(progress, game)?;
-                (kind, caption)
+                selected
             }
             Input::Concede => {
                 game.concede(side)?;
-                ("concede".into(), "Concede".into())
+                Chosen::Concede
+            }
+            Input::CancelOrder => {
+                game.cancel_order(side)?;
+                Chosen::CancelOrder
             }
             Input::Preference(key) => {
                 timing.change(tx, self, side, key).await?;
@@ -233,13 +174,13 @@ impl Match {
                     self.leave_guide();
                 }
                 timing.configure(game);
-                ("preference".into(), "Timing preferences".into())
+                Chosen::Preference
             }
         };
         let state = game.trusted_game();
         // Grant unilateral undo only for a plain public gain. Unknown
         // disclosures and all opposing decisions require both seats' consent.
-        let reversible = kind == "credit"
+        let reversible = matches!(&chosen, Chosen::Move(m) if m.kind == "credit")
             && state.winner.is_none()
             && state.turn == turn
             && state.random_index == chance
@@ -249,8 +190,7 @@ impl Match {
             by: side,
             turn,
             phase,
-            kind,
-            label,
+            choice: chosen,
             reversible,
         };
         self.bump()?;
@@ -262,13 +202,13 @@ impl Match {
             self.settings
                 .insert("puzzleOpeningThrough".into(), self.head.into());
         }
-        if decision.kind != "preference" {
+        let preference = matches!(decision.choice, Chosen::Preference);
+        if !preference {
             self.track(game);
             if self.winner.is_some() && self.option("room").is_string() {
                 self.snapshot_sharing(tx).await?;
             }
         }
-        let preference = decision.kind == "preference";
         let next = self
             .record(tx, game, parent, Some(decision), Some(previous), timing)
             .await?;
@@ -326,30 +266,6 @@ impl Match {
                 .is_some_and(|d| d.by == side && d.reversible)
     }
 
-    async fn branch(&self, tx: &Transaction<'_>) -> Result<Vec<(i32, i32)>> {
-        // Only return ancestors of the current head. Other branches may
-        // contain hidden information from a later, discarded timeline.
-        let rows = tx
-            .query(
-                "WITH RECURSIVE path(rev,parent) AS (
-            SELECT rev,parent FROM native_steps WHERE id=$1 AND rev=$2
-            UNION ALL SELECT s.rev,s.parent FROM native_steps s JOIN path p ON s.rev=p.parent
-              WHERE s.id=$1 AND p.parent<p.rev)
-            SELECT rev,parent FROM path ORDER BY rev",
-                &[&self.id, &self.head],
-            )
-            .await
-            .map_err(database)?;
-        let path: Vec<(i32, i32)> = rows
-            .into_iter()
-            .map(|row| (row.get(0), row.get(1)))
-            .collect();
-        if path.first() != Some(&(0, -1)) || path.last().map(|x| x.0) != Some(self.head) {
-            return Err(ARCHIVE.into());
-        }
-        Ok(path)
-    }
-
     pub(super) async fn history(
         &self,
         tx: &Transaction<'_>,
@@ -400,80 +316,89 @@ impl Match {
         brief: &Value,
     ) -> Result<Value> {
         let path = self.branch(tx).await?;
+        let page = playback::projection_range(op, p, brief, &path)?;
         let mut history = Vec::new();
-        let mut steps = Vec::new();
-        let mut opening = None;
+        let mut stream = (op != "history")
+            .then(|| playback::Stream::new(op, p, brief))
+            .transpose()?;
         let mut puzzle_turn = None;
-        for chunk in path.chunks(64) {
-            let ids: Vec<i32> = chunk.iter().map(|p| p.0).collect();
-            let rows=tx.query("SELECT rev,parent,frame FROM native_steps WHERE id=$1 AND rev=ANY($2) ORDER BY rev",
-                &[&self.id,&ids]).await.map_err(database)?;
-            if rows.len() != ids.len() {
-                return Err(ARCHIVE.into());
+        self.visit_branch(tx, &path, |index, frame| {
+            // Keep the opening, the preceding board and the requested
+            // decisions. Every omitted link is still authenticated.
+            let rev = frame.step() as i32;
+            if rev != 0 && !page.contains(&index) {
+                return Ok(());
             }
-            for row in rows {
-                let rev = row.get(0);
-                let bytes: &[u8] = row.get(2);
-                if rev == 0 {
-                    opening = Some(self.binding(0).anchor(bytes).map_err(|_| ARCHIVE)?);
+            let (game, point) = self.read(frame, storage::Mode::Playback)?;
+            if let Some(out) = &mut stream {
+                let mut view = super::perspective::project(&point.views, perspective)?;
+                if perspective == "omni" {
+                    super::perspective::reveal_decks(&game, &mut view);
+                    view["side"] = side.name().into();
                 }
-                let (game, point) =
-                    self.unpack(rev, row.get(1), bytes, opening.as_ref().ok_or(ARCHIVE)?)?;
-                if op == "history" {
-                    if let Some(d) = &point.decision {
-                        let mut info = point.info(d, side);
-                        if let Some(turn) = puzzle_turn {
-                            info["turn"] = Value::from(turn);
+                let (label, kind) = point
+                    .decision
+                    .as_ref()
+                    .map(|d| {
+                        if perspective == "public" {
+                            return (d.caption(d.by.other()), String::new());
                         }
-                        if rev == self.head && self.can_take_back(&point, side) {
-                            info["free"] = true.into();
-                        }
-                        history.push(info);
+                        let viewer = match perspective {
+                            "corp" => Side::Corp,
+                            "runner" => Side::Runner,
+                            _ => d.by,
+                        };
+                        let kind = if viewer == d.by
+                            || matches!(d.kind(), "draw" | "credit" | "preference" | "concede")
+                        {
+                            d.kind().to_owned()
+                        } else {
+                            String::new()
+                        };
+                        (d.caption(viewer), kind)
+                    })
+                    .unwrap_or_default();
+                let by = point.decision.as_ref().map(|d| d.by);
+                let group = point.decision.and_then(|d| match d.choice {
+                    Chosen::Group(group) if perspective == "omni" || perspective == d.by.name() => {
+                        Some(group)
                     }
-                    if brief["puzzle"].is_string() {
-                        puzzle_turn = Some(super::puzzle_turn(
-                            &point.views[side as usize],
-                            side.name(),
-                        )?);
+                    _ => None,
+                });
+                out.push(playback::Step {
+                    rev,
+                    at: point.at,
+                    label,
+                    view,
+                    kind,
+                    by,
+                    group,
+                })?;
+            } else {
+                if let Some(d) = &point.decision {
+                    let mut info = point.info(d, side);
+                    if let Some(turn) = puzzle_turn {
+                        info["turn"] = Value::from(turn);
                     }
-                } else {
-                    let mut view = super::perspective::project(&point.views, perspective)?;
-                    if perspective == "omni" {
-                        super::perspective::reveal_decks(&game, &mut view);
-                        view["side"] = side.name().into();
+                    if rev == self.head && self.can_take_back(&point, side) {
+                        info["free"] = true.into();
                     }
-                    let (label, kind) = point
-                        .decision
-                        .as_ref()
-                        .map(|d| {
-                            if perspective == "public" {
-                                return (d.caption(d.by.other()), String::new());
-                            }
-                            let viewer = match perspective {
-                                "corp" => Side::Corp,
-                                "runner" => Side::Runner,
-                                _ => d.by,
-                            };
-                            let kind = if viewer == d.by
-                                || matches!(
-                                    d.kind.as_str(),
-                                    "draw" | "credit" | "preference" | "concede"
-                                ) {
-                                d.kind.clone()
-                            } else {
-                                String::new()
-                            };
-                            (d.caption(viewer), kind)
-                        })
-                        .unwrap_or_default();
-                    steps.push((rev, point.at, label, view, kind));
+                    history.push(info);
+                }
+                if brief["puzzle"].is_string() {
+                    puzzle_turn = Some(super::puzzle_turn(
+                        &point.views[side as usize],
+                        side.name(),
+                    )?);
                 }
             }
+            Ok(())
+        })
+        .await?;
+        match stream {
+            Some(out) => out.finish(),
+            None => Ok(json!({"history":history})),
         }
-        if op == "history" {
-            return Ok(json!({"history":history}));
-        }
-        playback::reply(op, p, brief, steps)
     }
 
     pub(super) async fn rewind(
@@ -528,6 +453,9 @@ impl Match {
             .iter()
             .position(|x| x.1 == to)
             .ok_or("Choose an earlier decision on this timeline")?;
+        // A valid position may belong to a discarded future. Checking only
+        // the requested target cannot establish membership in this branch.
+        self.visit_branch(tx, &path, |_, _| Ok(())).await?;
         let count = path.len() - index;
         self.bump()?;
         if !approved

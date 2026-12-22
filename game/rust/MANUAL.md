@@ -88,18 +88,35 @@ Some older search, install and run continuations still combine several
 operations. When touching one, keep its printed conditions and follow-ups
 in the cycle module. Share the operations for transferring counters, paying
 and moving cards. Never infer a card's identity from a price, the exact
-sequence of its effects or its translated label. Keep historical wire names
-at the serialization boundary and test interrupted decisions after restore.
+sequence of its effects or its translated label. Test interrupted decisions
+after restore. Retired prototype prompt variants have no place in the rules.
 
 ## Server boundary
+
+For simultaneous triggers, the [server](server/src/native/matches/plan.rs)
+checks every signed key against one menu, seat, branch and revision.
+`orderKeys` supplies a permutation of the whole menu. `pickKeys` can collect
+fixed turn-start income from a subset. Other grouped picks and ambiguous
+repetitions of one physical source are unsupported.
+
+The [rules](rules/src/triggers/schedule.rs) bind the remaining order to
+physical copies and their current installation. A nested choice pauses a
+full order. The next step rechecks the live sources before applying it.
+Only the deciding player can inspect or cancel a visible queue. A fixed
+income request stops at a new question. Both paths publish a single revision.
+The [replay](server/src/native/matches/playback.rs) uses the actor's prior
+board for references, so removing a card during resolution cannot substitute
+another copy. Signed keys stay out of recordings.
 
 [ManualMatch](live/src/manual.rs) owns one game, its current menu and
 decision generation. The [server](server/src/native/matches/board.rs)
 binds each signed choice to the match, branch, seat, step and typed terms.
-An invalid transition must leave the original game intact. Saved boards
-hold seat projections without live capabilities. The
-[checkpoint tests](live/src/manual/save.rs) cover corruption, new optional
-and required fields, substitution and independent restores after mulligans.
+An invalid transition must leave the original game intact. The
+[checkpoint tests](live/src/manual/save/step/tests.rs) cover corruption,
+new optional and required fields, substitution and forks after mulligans.
+Signed frames contain game state and historical facts. [The timeline
+test](server/src/native/matches/timeline/tests.rs) compares the original
+seat and spectator projections to random reads on both sides of a rewind.
 
 Use the [socket and restart checks](README.md#native-checkpoint-format)
 for server or persistence changes. The [benchmark](PERFORMANCE.md) compares

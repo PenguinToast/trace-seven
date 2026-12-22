@@ -41,8 +41,9 @@ play. It rejects public and multi-active startup. [Rooms](server/src/native/room
 and [matches](server/src/native/matches.rs) share the socket transaction and
 command receipt. The server authenticates a session, locks the current row on
 writes and checks a seat-scoped offer before applying a decision. Publication
-follows commit. Rewinds reissue offers on a new branch. The two saved
-projections keep private hands and menu terms separate from spectators.
+follows commit. Rewinds reissue offers on a new branch. Seat projections come
+from the authenticated position. Spectator views apply the current viewing
+grant to those projections. Signed choices are issued only for live play.
 
 * Start with Starter or Boosted. A native match requires an executable
   [definition](cards/src/lib.rs) for every print in both decks. Knowing a title
@@ -93,7 +94,7 @@ projections keep private hands and menu terms separate from spectators.
 | Legal commands and plans | [shared command crate](command/src/lib.rs), [native choices](server/src/native/matches/plan.rs) | Check revision, branch, seat, target and all supplied options before publishing a result. |
 | Rules | [controller](live/src/manual.rs), [rules](rules/src/lib.rs), [cards](cards/src/lib.rs) | Interpret the signed action. Advance through automatic windows before saving. |
 | Player data | [projection](server/src/native/matches/board.rs), [other perspectives](server/src/native/matches/perspective.rs) | Filter by seat before adding private timing controls or hints. |
-| Storage | [timeline](server/src/native/matches/timeline.rs), [checkpoint](live/src/manual/save.rs) | Verify the opening and selected step. Keep the room metadata, signing key and entire branch together. |
+| Storage | [timeline](server/src/native/matches/timeline.rs), [checkpoint](live/src/manual/save.rs) | Verify each link from a full position to the selected step. Keep the signing key, room metadata and ancestry together. |
 
 For a controller change, run the [differential driver](MANUAL.md#server-boundary).
 For changes to a server operation, use the [socket checks below](#native-checkpoint-format)
@@ -127,31 +128,52 @@ cross-server synchronization exists.
 
 ### Native checkpoint format
 
-[The codec](live/src/manual/save.rs) serializes typed state directly as
-named CBOR maps through Serde. The same frame holds immutable seat views and
-a decision annotation, so a recording does not depend on executing an older
-rule implementation. The opening is an independent zlib frame (T7R v1).
-Later positions use fast DEFLATE (T7R v2) with the final 32 KiB of the
-authenticated opening bytes as a preset dictionary. A direct seek reads the
-opening and the selected step in one query, with no intervening decisions.
-A branch scan reuses the same dictionary throughout. Keep the original
-opening byte-for-byte when copying or pruning. Its signature is part of
-every v2 step's authentication. The reader also accepts independent v1
-steps. Compression and inflation are bounded to 2 MiB per position.
+[The timeline](server/src/native/matches/timeline/storage.rs) saves game
+state, private timing, the actor's choice and the [event facts](server/src/native/matches/events.rs)
+needed to explain each decision. For example, an access can disclose a
+print to the Runner alone. The original quote and any selected group keep
+their decision-time references even when the target leaves play.
+[Seat boards](server/src/native/matches/board.rs), spectator views, log
+lines, receipts and replays are derived on demand. None of the boards,
+action menus or signed choice keys are part of a native step.
 
-[Restoration](rules/src/state.rs) rebinds the deterministic stream with the
-seed and random counter. Suspended prompts and effect queues are typed
-data. [Print IDs](catalog/src/lib.rs) use stable string names on disk and
-compact integer indices in memory. The loader verifies an HMAC over the
-envelope, match, seed, registration formats, step, length and compressed bytes
-before inflation. Protect database access and backups separately.
+[Serde](live/src/manual/save.rs) encodes typed state as named CBOR maps.
+[The frame codec](live/src/manual/save/step.rs) stores the opening as a
+full zlib checkpoint. Each [binary patch](live/src/manual/save/patch.rs)
+copies ranges from its actual parent and inserts changed bytes. Small
+patches stay uncompressed. Larger patches use raw DEFLATE when it saves
+space. The writer checkpoints again after at most 16 consecutive patches
+or sooner for large replacements. Count physical links along the branch.
+Revision numbers can skip after a rewind, vote or settings change.
 
-Older readers ignore unfamiliar optional fields. Add a Serde default for
-a new field if older frames can omit it. Gate new mandatory semantics via
-the `requires` mask or a new envelope. Bits 0 and 1 require support for
-puzzle and mission objectives respectively. Preserve aliases or migrate records
-before renaming persisted fields, variants or card identifiers. The browser
-protocol continues to use JSON.
+The T7R tags 3 and 4 distinguish full positions and patches. Both include
+the decoded length, an HMAC and the logical parent, even at a checkpoint.
+The HMAC binds the match, seed, formats, step, type, length and body.
+A patch also authenticates the exact parent signature. The decoder checks
+these before expansion and enforces 2 MiB limits on the body, decompressed
+patch and resulting position. A seek fetches the chain in one bounded SQL
+query. It only deserializes the requested game. Log pages authenticate
+the branch and materialize the opening, requested boards and immediate
+context. The [playback stream](server/src/native/matches/playback/stream.rs)
+retains only the previous board while making a v3 replay. It enforces the
+32 MiB expanded size limit during traversal.
+Discarded experimental Rust formats have no reader. Start new native
+games when switching from a build that wrote those tables.
+
+[Restoration](rules/src/state.rs) binds physical handles and the random
+stream to the original seed and counter. A live resume validates the
+suspended instructions and generates a new menu. Playback reads state
+without executing the old decisions or generating moves. [Print
+IDs](catalog/src/lib.rs) use stable names on disk and small integers in
+memory. Treat changes to visibility as format changes when they would
+reinterpret a recorded disclosure.
+
+Readers ignore unfamiliar optional fields. Give a new optional field
+a Serde default if it may be absent. Require a capability bit or a new
+envelope for mandatory semantics. Bits 0 and 1 mark puzzle and mission
+objectives. Bit 2 protects an interrupted order of triggered abilities.
+The browser continues to use JSON. Protect database access and backups
+separately from frame authentication.
 
 From `game/`, run the isolated socket and restart check against the checkout's
 private PostgreSQL cluster. The harness uses a temporary schema and strips
@@ -160,6 +182,7 @@ Bun and Node from the server's PATH. The client uses Node.
 ```sh
 cargo build --manifest-path rust/Cargo.toml --release --locked -p trace7-server --features native
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node rust/nativeTest.mjs
+env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkTimeline.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkImport.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkLessons.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkPuzzles.mjs

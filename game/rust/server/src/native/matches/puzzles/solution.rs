@@ -210,33 +210,41 @@ pub(super) fn tape(def: &Value, side: Side, line: usize, request: &Value) -> Res
     }
     let moves = script["moves"].as_array().ok_or(UNAVAILABLE)?;
     let mut used = 0;
-    let mut steps = vec![frame(
+    let mut options = json!({"perspective":side});
+    for field in ["compression", "formatVersion", "legacyMove"] {
+        if let Some(v) = request.get(field) {
+            options[field] = v.clone();
+        }
+    }
+    let brief = json!({"side":side,"branch":0,"winner":side});
+    let mut stream = playback::Stream::new("replay", &options, &brief)?;
+    let mut rev = 0;
+    let mut latest = frame(
         &game,
         side,
         0,
         json!({"kind":"opening"}),
         "Starting position".into(),
-    )?];
-    // Limit the expanded board data while constructing the demonstration,
-    // before the replay encoder begins allocating its own output.
+    )?;
+    // Puzzle demonstrations have a stricter limit than full games.
     let mut scratch = Vec::new();
     let mut remaining = 16 * 1024 * 1024usize;
     loop {
         scratch.clear();
-        let latest = steps.last().ok_or(UNAVAILABLE)?;
         serde_json::to_writer(&mut scratch, &latest.view).map_err(|_| UNAVAILABLE)?;
         remaining = remaining
             .checked_sub(scratch.len())
             .ok_or("This puzzle is too large. Shorten the solution, notes or card lists.")?;
+        stream.position(latest)?;
         if game.trusted_game().winner.is_some() {
             break;
         }
         let actor = game.trusted_game().side;
         let view = game.acting_view(actor).ok_or(UNAVAILABLE)?;
-        if steps.len() > moves.len() + 100 {
+        rev += 1;
+        if rev as usize > moves.len() + 100 {
             return Err(UNAVAILABLE.into());
         }
-        let rev = steps.len() as i32;
         let (i, movement, label) = if actor == side {
             let movement = moves.get(used).ok_or(UNAVAILABLE)?;
             let step = Step::deserialize(movement).map_err(|_| UNAVAILABLE)?;
@@ -263,24 +271,12 @@ pub(super) fn tape(def: &Value, side: Side, line: usize, request: &Value) -> Res
         game.apply(actor, game.revision(), i)
             .map_err(|_| UNAVAILABLE)?;
         timing.settle(&mut game)?;
-        steps.push(frame(&game, side, rev, movement, label)?);
+        latest = frame(&game, side, rev, movement, label)?;
     }
     if game.trusted_game().winner != Some(side) || used != moves.len() {
         return Err(UNAVAILABLE.into());
     }
-    let mut options = json!({"perspective":side});
-    for field in ["compression", "formatVersion", "legacyMove"] {
-        if let Some(v) = request.get(field) {
-            options[field] = v.clone();
-        }
-    }
-    playback::recorded(
-        "replay",
-        &options,
-        &json!({"side":side,"branch":0,"winner":side}),
-        steps,
-        None,
-    )
+    stream.finish()
 }
 
 #[cfg(test)]

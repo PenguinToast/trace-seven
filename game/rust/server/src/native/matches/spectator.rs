@@ -382,7 +382,16 @@ mod tests {
         let m = table();
         let game = super::super::fixed_game("spectator", "starter");
         let point = Point {
-            anchor: None,
+            frame: trace7_live::manual::Binding {
+                id: &m.id,
+                key: &[37; 32],
+                seed: "spectator",
+                formats: ["starter"; 2],
+                step: 0,
+            }
+            .save_step(&game, &(), None)
+            .unwrap()
+            .1,
             timing: Default::default(),
             parent: -1,
             at: 100,

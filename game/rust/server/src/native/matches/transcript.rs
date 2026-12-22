@@ -1,9 +1,10 @@
 //! Log the public consequences of a decision, including automatic priority
 //! passes. Only seat-projected cards and explicit public reveal events can
 //! supply names. A private search offer never identifies the selected copy.
+use super::events::{Access, Events, Run};
 use super::{ManualMatch, Side, language};
 use serde_json::Value;
-use trace7_live::manual::{Phase, card, id};
+use trace7_live::manual::Phase;
 
 fn draw(side: &str, n: u64) -> String {
     let noun = if n == 1 { "card" } else { "cards" };
@@ -14,11 +15,6 @@ fn hand(view: &Value, player: &str) -> usize {
     view[player]["hand"].as_array().map_or(0, Vec::len)
 }
 
-fn drawn(before: &Value, after: &Value, player: &str) -> u64 {
-    let deck = |v: &Value| v[player]["deck"].as_u64().unwrap_or_default();
-    deck(before).saturating_sub(deck(after))
-}
-
 pub(super) fn lines(
     game: &ManualMatch,
     viewer: Side,
@@ -26,7 +22,7 @@ pub(super) fn lines(
     kind: &str,
     caption: String,
     view: &Value,
-    previous: &Value,
+    before: &Events,
 ) -> Vec<String> {
     if kind == "opening" {
         return ["corp", "runner"]
@@ -40,18 +36,16 @@ pub(super) fn lines(
     let player = actor.name();
     let mut log = Vec::new();
     let run = &view["run"];
-    let prior = &previous["run"];
     let site = || run["server"].as_str().map(language::server_label);
-    let new_turn = state.turn > 0
-        && (view["turn"] != previous["turn"] || view["active"] != previous["active"]);
-    let discarded = hand(previous, player).saturating_sub(hand(view, player));
+    let new_turn = state.turn > 0 && before.turn;
+    let discarded = before.discarded;
     match kind {
         "credit" => log.push(format!("{player} gains 1 credit")),
-        "draw" => log.push(draw(player, drawn(previous, view, player).max(1))),
+        "draw" => log.push(draw(player, before.drawn[actor as usize].max(1))),
         "keep" => log.push(format!("{player} keeps their hand")),
         "mulligan" => {
             log.push(format!("{player} takes a mulligan"));
-            log.push(draw(player, hand(previous, player) as u64));
+            log.push(draw(player, before.mulligan));
         }
         "run" if let Some(s) = site() => log.push(format!("Runner runs {s}")),
         // A multi-card discard happens atomically. Never use the actor's
@@ -62,7 +56,7 @@ pub(super) fn lines(
         "select" if state.phase == Phase::Discard => (),
         "select" if !state.revealed.is_empty() => (),
         "continue" | "end-turn" => (),
-        "choice" if previous["phase"] == "access" && run.is_null() => (),
+        "choice" if before.finished_access => (),
         _ => log.push(caption),
     }
     if kind != "concede" {
@@ -87,36 +81,24 @@ pub(super) fn lines(
     if new_turn {
         log.push(format!("Turn {} · {}", state.turn, state.active.name()));
     }
-    if state.active.is_corp()
-        && (new_turn || previous["phase"] == "start-window")
-        && drawn(previous, view, "corp") > 0
-    {
+    if before.mandatory_draw {
         log.push(draw("corp", 1));
     }
-    let successful = |r: &Value| matches!(r["phase"].as_str(), Some("success" | "breach"));
-    if successful(run)
-        && !successful(prior)
+    if before.run == Some(Run::Succeeded)
         && let Some(s) = site()
     {
         log.push(format!("Successful run on {s}"));
     }
-    if view["phase"] == "access" && view["decision"] == "runner" {
-        // The two recordings stay aligned, so public/omni merging never
-        // pairs a private access with an unrelated line in the other view.
-        log.push(
-            if viewer == Side::Runner
-                && let Some(s) = view["accessing"]["id"].as_str()
-                && let Ok(n) = id(s)
-            {
-                format!("Access {}", card(n).title)
-            } else {
-                "Opponent decision".into()
-            },
-        );
+    if let Some(access) = &before.disclosed {
+        // Keep rows aligned for spectator intersection and both-seat playback.
+        log.push(match (access, viewer) {
+            (Access::Runner(print), Side::Runner) => format!("Access {}", print.card().title),
+            _ => "Opponent decision".into(),
+        });
     }
-    if prior.is_object() && run.is_null() {
+    if let Some(Run::Ended { successful }) = before.run {
         log.push(
-            if successful(prior) {
+            if successful {
                 "Run ends · successful"
             } else {
                 "Run ends"
@@ -129,24 +111,28 @@ pub(super) fn lines(
 
 #[cfg(test)]
 mod tests {
-    use super::super::{SIDES, board, fixed_game};
+    use super::super::{SIDES, board, fixed_game, perspective};
     use super::*;
+    use trace7_live::manual::Binding;
 
     #[test]
     fn opening_to_rd_access_masks_discard_and_card_across_priority_passes() {
         let mut game = fixed_game("private-archives", "starter");
         let mut previous = SIDES.map(|viewer| board::view(&game, viewer));
-        let mut logs = SIDES.map(|viewer| {
-            lines(
+        let mut logs = SIDES.map(|_| Vec::new());
+        let opening = Events::capture(&game, Side::Corp, "opening", None, &previous);
+        for viewer in SIDES {
+            let i = viewer as usize;
+            opening.project(
                 &game,
                 viewer,
                 Side::Corp,
                 "opening",
                 String::new(),
-                &previous[viewer as usize],
-                &Value::Null,
-            )
-        });
+                &mut previous[i],
+            );
+            logs[i].extend_from_slice(previous[i]["log"].as_array().unwrap());
+        }
         for _ in 0..50 {
             let actor = game.trusted_game().side;
             let acting = game.acting_view(actor).unwrap();
@@ -161,20 +147,41 @@ mod tests {
                 .unwrap_or(0);
             let kind = menu[pick]["kind"].as_str().unwrap();
             game.apply(actor, game.revision(), pick).unwrap();
+            let boards = SIDES.map(|viewer| board::view(&game, viewer));
+            let events = Events::capture(&game, actor, kind, Some(&previous), &boards);
+            // Replay has no menu or prior boards. An independently restored
+            // decision must retain the original disclosure and log offsets.
+            let binding = Binding {
+                key: &[1; 32],
+                id: "rd",
+                seed: "private-archives",
+                formats: ["starter"; 2],
+                step: game.revision() as u32,
+            };
+            let (_, frame) = binding.save_step(&game, &events, None).unwrap();
+            let (restored, events) = binding.read_step::<Events>(&frame).unwrap();
+            let mut next = SIDES.map(|viewer| board::view(&restored, viewer));
             for viewer in SIDES {
-                let v = board::view(&game, viewer);
                 let i = viewer as usize;
-                logs[i].extend(lines(
-                    &game,
+                events.project(
+                    &restored,
                     viewer,
                     actor,
                     kind,
                     "private choice".into(),
-                    &v,
-                    &previous[i],
-                ));
-                previous[i] = v;
+                    &mut next[i],
+                );
+                logs[i].extend_from_slice(next[i]["log"].as_array().unwrap());
+                assert_eq!(next[i]["logCount"], logs[i].len());
+                let count = previous[i]["eventCount"].as_u64().unwrap()
+                    + next[i]["events"].as_array().unwrap().len() as u64;
+                assert_eq!(next[i]["eventCount"], count);
+                if kind == "credit" {
+                    assert_eq!(next[i]["resources"][0]["owner"], next[i]["logCount"]);
+                    assert_eq!(next[i]["receipts"], true);
+                }
             }
+            previous = next;
             if previous[1]["phase"] == "access" {
                 break;
             }
@@ -196,6 +203,16 @@ mod tests {
         ];
         assert_eq!(logs[0].pop().unwrap(), "Opponent decision");
         assert_eq!(logs[1].pop().unwrap(), "Access Urtica Cipher");
+        let public = perspective::project(&previous, "public").unwrap();
+        let full = perspective::project(&previous, "omni").unwrap();
+        assert_eq!(
+            public["log"].as_array().unwrap().last().unwrap(),
+            "Decision"
+        );
+        assert_eq!(
+            full["log"].as_array().unwrap().last().unwrap(),
+            "Access Urtica Cipher"
+        );
         for log in logs {
             assert_eq!(log, common);
         }

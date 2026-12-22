@@ -29,33 +29,86 @@ installed cards, counters, hands, discards and scores before continuing.
 
 The board policy installs cards, takes credits, rezzes cards when available
 and runs undefended centrals. Each pair plays 100 moves and concedes.
-Ready measures the last ready request through inspection and both watches.
-Resume measures both watches after restart. A move ends when its acknowledgement
-and both updated seats arrive. Times exclude process startup, authentication
-and browser rendering. The first three timing columns show medians over six games.
-The warm columns use 480 samples per row, excluding the first 20 moves per game.
+Ready runs from the last ready request through inspection and both watches.
+Opening resume measures both watches after a restart. The first three timing
+columns are medians of six games. Each warm column uses 480 moves per row,
+excluding the first 20 moves per game. Ack ends when the sender receives
+confirmation. Delivery ends when the acknowledgement and both updated seats
+have arrived. Timings are in milliseconds and exclude browser rendering.
 
-| Timing | Server | Ready ms | Resume ms | First move ms | Warm median ms | Warm p95 ms | Mean frame bytes per game |
+| Timing | Server | Ready | Opening resume | First move | Warm ack | Warm delivery | Warm p95 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Smart | TypeScript | 20.228 | 18.460 | 17.207 | 5.391 | 11.162 | 71,896 |
-| Smart | Rust | 5.555 | 10.874 | 3.446 | 2.552 | 8.813 | 112,195 |
-| Manual | TypeScript | 19.249 | 14.042 | 12.338 | 3.756 | 6.195 | 53,391 |
-| Manual | Rust | 4.664 | 9.130 | 2.732 | 1.684 | 2.197 | 85,056 |
+| Smart | TypeScript | 19.147 | 15.544 | 12.798 | 5.472 | 5.554 | 13.527 |
+| Smart | Rust | 5.172 | 11.858 | 3.334 | 2.332 | 2.717 | 7.597 |
+| Manual | TypeScript | 19.908 | 14.026 | 11.884 | 3.761 | 3.853 | 6.251 |
+| Manual | Rust | 5.494 | 9.332 | 2.822 | 1.635 | 1.854 | 2.569 |
 
-Median warm delivery was 2.11× faster in Smart timing and 2.23× faster
-in manual timing. The total stored frame payload increased by 56% and
-59% respectively. The byte count sums the opening, 100 moves and concession
-using `octet_length(frame)`. It excludes other columns, indexes and PostgreSQL
-page overhead. Results vary with the random deals. These measurements cover
-two local players and a narrow action mix. They cannot predict production
-throughput or performance for constructed decks.
+Median warm delivery was 2.04× faster with Smart timing and 2.08× faster
+with manual timing. These local two-player games exercise a narrow set of
+actions. Throughput under contention and results on constructed decks may differ.
 
-Native [checkpoints](README.md#native-checkpoint-format) store named fields
-through Serde and CBOR. A reader can skip new optional fields, while a
-required capability that it lacks blocks resumption. The opening acts as a
-compression dictionary for independently seekable moves. The reference
-stores compressed deltas. The codec and retained state both differ, so the
-frame increase cannot be attributed to CBOR alone.
+### Checkpoints and database space
+
+[Native steps](README.md#native-checkpoint-format) store the game and
+historical facts as authenticated deltas against the parent. This replaces
+the experimental writer that saved both seat boards and used the opening
+as a compression dictionary. The TypeScript reference uses compressed deltas.
+
+| Timing | Server | Frame bytes | Table bytes | Index bytes | Total bytes |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Smart | TypeScript | 71,301 | 132,437 | 16,384 | 148,821 |
+| Smart | Rust | 27,250 | 88,747 | 16,384 | 105,131 |
+| Manual | TypeScript | 53,832 | 114,688 | 16,384 | 131,072 |
+| Manual | Rust | 26,432 | 92,843 | 16,384 | 109,227 |
+
+Numbers are arithmetic means over six separate step relations, rounded to
+whole bytes. Each has 102 rows including the opening and concession. Frame
+bytes sum `octet_length(frame)`. The other columns are PostgreSQL’s
+`pg_table_size`, `pg_indexes_size` and `pg_total_relation_size` for
+`native_steps` or `steps`. These include allocated pages and TOAST overhead.
+They exclude accounts, other tables, WAL and backups. Small relations are
+sensitive to page rounding. Against TypeScript, frame payloads fell by
+61.8% in Smart and 50.9% in manual. Allocated space fell by 29.4%
+and 16.7% respectively.
+
+### Recovery and playback
+
+Each time is a median in milliseconds over six games. Restart covers shutdown
+and boot. Recovery measures both watches over newly authenticated sockets
+after 100 moves. Log measures both clients requesting the same random step
+in the last quarter with its parent. Replay measures both complete v3
+downloads after concession. Client expansion and verification are untimed.
+
+| Timing | Server | Restart | Recovery | Log | Replay |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Smart | TypeScript | 544.967 | 38.614 | 20.927 | 36.803 |
+| Smart | Rust | 73.366 | 14.262 | 1.749 | 12.712 |
+| Manual | TypeScript | 514.864 | 33.997 | 18.959 | 26.553 |
+| Manual | Rust | 69.758 | 12.570 | 1.671 | 9.698 |
+
+The harness compares both private boards and signed menus before and after
+restart, checks every replay position against live gameplay facts and
+verifies that reads leave the revision rows untouched. The separate
+[timeline check](checkTimeline.mjs) covers private access, rewind branches,
+stale keys and tamper refusal.
+
+To isolate database and codec costs from sockets, run the [direct timeline
+test](server/src/native/matches/timeline/tests.rs) with this checkout’s
+private PostgreSQL instance running, from `game/rust/`.
+
+```sh
+cargo test --locked --release -p trace7-server --features native --bin trace7-server -- native::matches::timeline::tests::random_seeks_restore_both_seats_across_rewind_and_reject_damaged_deltas --ignored --exact --nocapture
+```
+
+One seeded Boosted run stored 96 patches and six full positions over
+102 rows including a fork. Payloads totaled 28,575 bytes and the relation
+used 122,880 bytes. From a loaded head, 100 transactions including move
+resolution, projection, step insert, match update and commit took a median
+of 187 µs and a p95 of 345 µs. Shuffled reads of all 102 positions in a
+single transaction took a median of 172 µs and a p95 of 243 µs. Each read
+started without a decoded parent. This is a warm local database measurement.
+The test checked both seat views, public visibility, menus, decision facts,
+and recovery on both sides of the fork.
 
 ### Incremental checks
 

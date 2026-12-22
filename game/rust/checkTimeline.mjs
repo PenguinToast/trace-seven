@@ -1,0 +1,174 @@
+// From game/ after building the native server and browser assets:
+// ./postgres run node --experimental-strip-types rust/checkTimeline.mjs [--debug]
+import assert from 'node:assert/strict'
+import { lstatSync } from 'node:fs'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { playbackBoard } from '../engine/playback.ts'
+import { collectLog } from '../logEvents.ts'
+import { compactReplayVersion, playbackVersion } from '../protocol.ts'
+import { localServer, optOutOfReplaySharing, session, testDB } from '../tests/server/testServer.ts'
+import { openReplay } from '../ui/table/replayFile.ts'
+
+const game = fileURLToPath(new URL('../', import.meta.url))
+const socket = game + '.postgres'
+const local = 'postgresql://nr_game@localhost:55431/netrunner?host=' + Buffer.from(socket).toString('hex').replace(/../g, '%$&')
+if (process.env.TEST_DATABASE_URL || process.env.DATABASE_URL !== local || !lstatSync(socket).isDirectory())
+  throw Error('Run ./postgres run with DATABASE_URL and TEST_DATABASE_URL unset on this checkout.')
+if (process.argv.length > 3 || (process.argv[2] && process.argv[2] !== '--debug'))
+  throw Error('Usage: node rust/checkTimeline.mjs [--debug]')
+process.env.TRACE7_SERVER = game + 'rust/target/' + (process.argv[2] ? 'debug' : 'release') + '/trace7-server'
+
+const sides = ['corp', 'runner']
+const other = side => side === 'corp' ? 'runner' : 'corp'
+const both = async read => Object.fromEntries(await Promise.all(sides.map(async side => [side, await read(side)])))
+
+function checkPrivate(views, side) {
+  for (const v of views) {
+    assert.equal(v.side, side)
+    assert(v[other(side)].hand.every(card => !card.id))
+    assert(!v.corp.deckOrder && !v.runner.deckOrder)
+    if (v.decision !== side) assert.deepEqual(v.actions, [])
+  }
+  const accesses = views.filter(v => v.phase === 'access')
+  assert(accesses.length > 0)
+  for (const view of accesses) {
+    if (side === 'runner') {
+      assert(view.focus?.id)
+      assert.equal(view.accessing?.id, view.focus.id)
+    } else {
+      assert.equal(view.focus, undefined)
+      assert.equal(view.accessing, undefined)
+    }
+  }
+  assert.equal(collectLog(views).some(line => line.startsWith('Access ')), side === 'runner')
+}
+
+async function recordings(peer, match, side, views) {
+  const replay = (perspective, extras) => peer.send('replay', { match, perspective, ...extras })
+  await assert.rejects(replay(other(side)), /shared/)
+  await assert.rejects(replay('omni'), /share/)
+  const original = await replay(side)
+  const compressed = await replay(side, { formatVersion: compactReplayVersion, compression: 'gzip' })
+  assert.equal(compressed.encoding, 'gzip')
+  assert.deepEqual((await openReplay(compressed)).tape, original)
+  const current = await replay(side, { formatVersion: playbackVersion, compression: 'gzip' })
+  assert.equal(current.encoding, 'gzip')
+  const { tape } = await openReplay(current)
+  assert.equal(tape.perspective, side)
+  assert(tape.moves.some(m => m.kind === 'private' && m.actor === other(side)))
+  for (const recording of [original, tape]) {
+    checkPrivate(recording.views, side)
+    assert.equal(recording.views.length, views.length)
+    for (const [i, recorded] of recording.views.entries()) {
+      assert.deepEqual(recorded.actions, [])
+      assert.deepEqual(recorded.log, views[i].log)
+      assert.deepEqual(playbackBoard(recorded), playbackBoard(views[i]), side + ' board at position ' + i)
+    }
+  }
+  return { original, tape }
+}
+
+test('seat-private native timelines survive restart, branch from the selected parent and reject tampering',
+  { timeout: 60000 }, async t => {
+    const isolated = await testDB(t)
+    const { db } = isolated
+    const schema = (await db.query('SELECT current_schema() AS name')).rows[0].name
+    assert.match(schema, /^nr_test_[0-9a-f]{32}$/)
+    const server = await localServer(t, { TRACE7_BACKEND: 'native', PATH: '/usr/bin:/bin', DATABASE_URL: isolated.url }, isolated)
+    const connect = () => both(side => server.peer(side === 'corp' ? 'north' : 'south'))
+    let peers = await connect()
+    await optOutOfReplaySharing(db, peers.corp, peers.runner)
+    const room = await peers.corp.send('room', { format: 'starter', side: 'corp', private: true, spectators: 'off' })
+    await peers.runner.send('join', { room, side: 'runner' })
+    await both(side => peers[side].send('ready', { room, ready: true }))
+    const { match } = await peers.corp.send('inspect', { room })
+    assert(match)
+    const { stamp, watch, history } = session(match)
+    const read = () => both(side => watch(peers[side]))
+    const seen = [await read()]
+    const last = () => seen.at(-1)
+    const offer = (side, kind, server) => {
+      const action = last()[side].view.actions.find(a => a.kind === kind && (!server || a.server === server))
+      assert(action, 'missing ' + side + ' ' + kind)
+      return action.key
+    }
+    const play = async (side, key) => {
+      const rev = await peers[side].send('move', { ...stamp(last()[side]), key })
+      const next = await read()
+      for (const seat of sides) assert.equal(next[seat].step, rev)
+      seen.push(next)
+    }
+    const move = (side, kind, server) => play(side, offer(side, kind, server))
+    const archive = () => both(async side => {
+      const peer = peers[side], views = seen.map(pair => pair[side].view)
+      checkPrivate(views, side)
+      const log = await peer.send('log', stamp(last()[side]))
+      const decisions = await history(peer)
+      assert.deepEqual(log, collectLog(views))
+      assert.deepEqual(decisions.map(d => d.rev), seen.slice(0, -1).map(pair => pair[side].step))
+      const replays = last()[side].brief.winner && await recordings(peer, match, side, views)
+      return { log, decisions, replays }
+    })
+    const resume = async () => {
+      const before = await archive()
+      await server.restart()
+      peers = await connect()
+      assert.deepEqual(await read(), last())
+      assert.deepEqual(await archive(), before)
+    }
+
+    await move('corp', 'keep')
+    await move('runner', 'keep')
+    for (let i = 0; i < 3; ++i) await move('corp', 'credit')
+    await move('corp', 'end-turn')
+    if (last().corp.view.actions.length) await play('corp', last().corp.view.actions[0].key)
+    const fork = last(), oldKey = offer('runner', 'run', 'rd')
+    await play('runner', oldKey)
+    await move('runner', 'continue')
+    const abandoned = last()
+    await resume()
+
+    await peers.corp.send('rewind', { ...stamp(abandoned.corp), to: fork.corp.step })
+    const pending = await watch(peers.runner)
+    await peers.runner.send('answer', { ...stamp(pending), proposal: pending.rewind.proposal, agree: true })
+    const rewound = await read()
+    for (const side of sides) {
+      assert.equal(rewound[side].step, fork[side].step)
+      assert.equal(rewound[side].brief.branch, fork[side].brief.branch + 1)
+      assert.deepEqual(playbackBoard(rewound[side].view), playbackBoard(fork[side].view))
+    }
+    await assert.rejects(peers.runner.send('log', stamp(abandoned.runner)), /rewound/)
+    await assert.rejects(peers.runner.send('move', { ...stamp(rewound.runner), key: oldKey }))
+    seen.splice(seen.indexOf(fork), Infinity, rewound)
+    await move('runner', 'credit')
+    const child = last().runner.step
+    const { rows: [saved] } = await db.query('SELECT parent,frame FROM native_steps WHERE id=$1 AND rev=$2', [match, child])
+    assert.equal(saved.parent, fork.runner.step)
+    assert(child > abandoned.runner.step && abandoned.runner.step > fork.runner.step)
+    await move('runner', 'run', 'rd')
+    await move('runner', 'continue')
+    const access = last().runner
+    assert.equal(access.view.phase, 'access')
+    await resume()
+    await play('runner', access.view.actions[0].key)
+    await play('corp', 'concede')
+    await resume()
+
+    // A plausible older revision is still the wrong parent. A damaged child
+    // must also fail even when the head and opening are perfectly intact.
+    const replace = ({ parent, frame }) => db.query(
+      'UPDATE native_steps SET parent=$1,frame=$2 WHERE id=$3 AND rev=$4', [parent, frame, match, child])
+    const damaged = Buffer.from(saved.frame)
+    damaged[damaged.length - 1] ^= 1
+    for (const altered of [{ ...saved, parent: abandoned.runner.step }, { ...saved, frame: damaged }]) {
+      try {
+        assert.equal((await replace(altered)).rowCount, 1)
+        await assert.rejects(history(peers.corp), /recording/)
+        await assert.rejects(peers.runner.send('replay', { match, perspective: 'runner' }), /recording/)
+      } finally {
+        await replace(saved)
+      }
+    }
+    assert.deepEqual((await history(peers.corp)).map(d => d.rev), seen.slice(0, -1).map(pair => pair.corp.step))
+  })

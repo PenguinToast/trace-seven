@@ -1,14 +1,19 @@
 // From game/ with a --release --features native trace7-server:
 // env -u DATABASE_URL -u TEST_DATABASE_URL ./with-bun ./postgres run node --experimental-strip-types rust/matchBench.mjs [pairs] [moves] [smart|manual] [--debug] [--board]
-// Two signed WebSocket peers per server. Each fresh process owns a separate
-// disposable schema. Use the native test deal as a private fixture for the
-// TypeScript reference so every pair starts with identical cards.
+// Two signed WebSocket peers per server. Each server restarts against its
+// own disposable schema. Use the native test deal as a private fixture for
+// the TypeScript reference so every pair starts with identical cards.
 import assert from 'node:assert/strict'
+import { randomInt } from 'node:crypto'
 import { lstatSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 import { decks, cards } from '../catalog.ts'
+import { restorePlayback } from '../engine/playback.ts'
+import { applyBoard } from '../engine/playbackDelta.ts'
+import { playbackVersion } from '../protocol.ts'
 import { matchStore } from '../server/matchStore.ts'
 import { saveTiming } from '../server/accounts/timing.ts'
 import { localServer, nextRevision, peerSeat, session } from '../tests/server/testServer.ts'
@@ -37,10 +42,18 @@ const build = lstatSync(binary).mtimeMs
 const samples = { typescript: [], native: [] }
 const choices = {}
 const bytes = { native: [], typescript: [] }
+const physical = { native: [], typescript: [] }
+const reads = { native: [], typescript: [] }
+const seekRevisions = []
+const relations = { native: 'native_steps', typescript: 'steps' }
 
-async function start(t, kind) {
+function selectServer(kind) {
   if (kind === 'native') process.env.TRACE7_SERVER = binary
   else delete process.env.TRACE7_SERVER
+}
+
+async function start(t, kind) {
+  selectServer(kind)
   const server = await localServer(t, { TRACE7_BACKEND: kind === 'native' ? 'native' : '' })
   return connect(server, kind)
 }
@@ -86,16 +99,88 @@ async function pairedReference(table, native) {
 }
 
 async function opening(table, stage) {
-  const { players, id, times } = table
+  table.times.push({ stage, ms: await watchBoth(table, 0) })
+}
+
+async function watchBoth(table, revision) {
+  const { players, id } = table
   const { watch } = session(id)
   const start = performance.now()
   const [corp, runner] = await Promise.all([watch(players.corp), watch(players.runner)])
-  times.push({ stage, ms: performance.now() - start })
-  assert.equal(corp.brief.revision, 0)
-  assert.equal(runner.brief.revision, 0)
+  const ms = performance.now() - start
+  assert.equal(corp.brief.revision, revision)
+  assert.equal(runner.brief.revision, revision)
   assert.equal(corp.view.side, 'corp')
   assert.equal(runner.view.side, 'runner')
   table.boards = { corp, runner }
+  return ms
+}
+
+// A read must leave every persisted revision untouched, even when the
+// server has no in-process state. xmin also catches identical rewrites.
+async function revisions(table, name) {
+  const { rows } = await table.db.query(`SELECT rev,parent,xmin FROM ${relations[name]} WHERE id=$1 ORDER BY rev`, [table.id])
+  return rows
+}
+
+async function recover(table, name) {
+  const before = table.boards
+  const saved = await revisions(table, name)
+  assert.equal(saved.length, moves + 1)
+  table.disconnect()
+  selectServer(name)
+  const start = performance.now()
+  await table.server.restart()
+  const restart = performance.now() - start
+  Object.assign(table, await connect(table.server, name))
+  const deepResume = await watchBoth(table, moves)
+  const { stamp } = session(table.id)
+  for (const side of sides) {
+    assert.deepEqual(stamp(table.boards[side]), stamp(before[side]))
+    // Check the complete private menu without printing signed choices on failure.
+    assert(isDeepStrictEqual(table.boards[side].view, before[side].view), `${name} ${side} changed on recovery`)
+  }
+  assert.deepEqual(await revisions(table, name), saved)
+  return { restart, deepResume }
+}
+
+// Fetch the board at one revision, including its parent for context.
+// This times the socket log operation, not the underlying DB seek.
+async function archives(table, name, expected, revision) {
+  const saved = await revisions(table, name)
+  const { branch } = table.boards.corp.brief
+  const match = table.id
+  const start = performance.now()
+  const pages = await Promise.all(sides.map(side => table.players[side].send('log',
+    { match, branch, revision, after: revision - 1, details: true })))
+  const logSeek = performance.now() - start
+  const seek = {}
+  for (const [i, { previous, steps }] of pages.entries()) {
+    assert.equal(previous.step, revision - 1)
+    assert.equal(steps.length, 1)
+    assert.equal(steps[0].step, revision)
+    const view = applyBoard(previous.board, steps[0].board)
+    assert.equal(view.side, sides[i])
+    seek[sides[i]] = { view }
+  }
+  assert.deepEqual(facts({ boards: seek }), expected[revision])
+  const begin = performance.now()
+  const files = await Promise.all(sides.map(side => table.players[side].send('replay',
+    { match, perspective: side, formatVersion: playbackVersion })))
+  const replay = performance.now() - begin
+  const [corp, runner] = files.map((file, i) => {
+    assert.equal(file.perspective, sides[i])
+    assert.equal(file.branch, branch)
+    assert.equal(file.steps.length, moves + 2)
+    return restorePlayback(file).views
+  })
+  for (let step = 0; step < expected.length; step++) {
+    const boards = { corp: { view: corp[step] }, runner: { view: runner[step] } }
+    assert.deepEqual(facts({ boards }), expected[step], `${name} replay mismatch at step ${step}`)
+  }
+  for (const views of [corp, runner]) assert.equal(views.at(-1).winner, 'corp')
+  assert.deepEqual(await revisions(table, name), saved)
+  return { logSeek, replay }
 }
 
 async function move(table, side, index, step) {
@@ -156,7 +241,7 @@ function summary(values) {
   values.sort((a, b) => a - b)
   const n = values.length, mean = values.reduce((sum, x) => sum + x, 0) / n
   const mid = (n - 1) / 2
-  return { n, median: +((values[Math.floor(mid)] + values[Math.ceil(mid)]) / 2).toFixed(3),
+  return { n, mean: +mean.toFixed(3), median: +((values[Math.floor(mid)] + values[Math.ceil(mid)]) / 2).toFixed(3),
     p95: +values[Math.ceil(n * .95) - 1].toFixed(3), perSecond: +(1000 / mean).toFixed(1) }
 }
 
@@ -177,16 +262,18 @@ test('Matched two-seat move timing', { timeout: 180000 }, async t => {
     tables.typescript = await start(t, 'typescript')
     const { typescript, native } = tables
     const seed = await pairedReference(typescript, native)
-    process.env.TRACE7_SERVER = binary
+    selectServer('native')
     await native.server.restart()
     Object.assign(native, await connect(native.server, 'native'))
     for (const kind of order) await opening(tables[kind], 'resume')
     // Spend the remaining clicks on credits. Skip the second run after a
     // three-point steal so the six-point starter game cannot finish early.
     const targets = ['archives', 'rd']
+    const expected = []
     let ran
     for (let step = 0; step < moves; step++) {
-      assert.deepEqual(facts(native), facts(typescript), `Gameplay mismatch at step ${step} (${seed})`)
+      expected.push(facts(native))
+      assert.deepEqual(expected[step], facts(typescript), `Gameplay mismatch at step ${step} (${seed})`)
       const side = native.boards.corp.view.decision
       const { actions, turn } = native.boards[side].view
       const target = ran !== turn && native.boards.runner.view.runner.points < 3 && targets[0]
@@ -219,27 +306,38 @@ test('Matched two-seat move timing', { timeout: 180000 }, async t => {
         await move(table, side, index, step)
       }
     }
-    assert.deepEqual(facts(native), facts(typescript))
+    expected.push(facts(native))
+    assert.deepEqual(expected.at(-1), facts(typescript))
     if (moves >= 100) {
       assert(native.boards.corp.view.turn > 1)
       assert(!targets.length || native.boards.runner.view.runner.points >= 3)
     }
+    // Request the same random non-head revision from both engines in
+    // the final quarter of each branch. Keep reads outside move timings.
+    const revision = randomInt(Math.ceil(moves * .75), moves)
+    seekRevisions.push(revision)
     for (const name of order) {
       const table = tables[name]
+      const resume = await recover(table, name)
       await move(table, 'runner', -1, moves)
       assert.equal(table.boards.corp.brief.winner, 'corp')
-      const rows = name === 'native' ? 'native_steps' : 'steps'
-      const result = await table.db.query('SELECT count(*) AS n, sum(octet_length(frame)) AS bytes FROM ' +
-        rows + ' WHERE id=$1', [table.id])
+      const rows = relations[name]
+      // Each measured schema holds only the paired game in this relation.
+      const result = await table.db.query(`SELECT count(*) AS n, sum(octet_length(frame)) AS bytes,
+        pg_table_size('${rows}') AS storage, pg_indexes_size('${rows}') AS indexes,
+        pg_total_relation_size('${rows}') AS total FROM ${rows} WHERE id=$1`, [table.id])
       assert.equal(Number(result.rows[0].n), moves + 2)
       bytes[name].push(Number(result.rows[0].bytes))
+      const { storage, indexes, total } = result.rows[0]
+      physical[name].push({ table: Number(storage), indexes: Number(indexes), total: Number(total) })
+      reads[name].push({ ...resume, ...await archives(table, name, [...expected, facts(table)], revision) })
       table.disconnect()
     }
   })
   assert.equal(lstatSync(binary).mtimeMs, build, 'Native build changed during benchmark')
   assert.equal(samples.native.length, pairs * (moves + 5))
   assert.equal(samples.typescript.length, samples.native.length)
-  console.log(JSON.stringify({ pairs, moves, timing, profile, board, choices, bytes, build: new Date(build) }))
+  console.log(JSON.stringify({ pairs, moves, timing, profile, board, choices, bytes, physical, seekRevisions, build: new Date(build) }))
   for (const [name, series] of Object.entries(samples)) {
     const metrics = {}
     for (const stage of ['ready', 'newWatch', 'readyToWatch', 'resume', 'first', 'warm', 'terminal']) {
@@ -247,6 +345,9 @@ test('Matched two-seat move timing', { timeout: 180000 }, async t => {
       if (rows.length) metrics[stage] = summary(rows.map(r => r.ms))
       if (stage === 'warm') metrics.warmAck = summary(rows.map(r => r.ack))
     }
+    assert.equal(reads[name].length, pairs)
+    for (const stage of ['restart', 'deepResume', 'logSeek', 'replay'])
+      metrics[stage] = summary(reads[name].map(row => row[stage]))
     console.log(JSON.stringify({ name, pairs, moves, metrics }))
   }
 })

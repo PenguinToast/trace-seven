@@ -286,7 +286,11 @@ fn respond(
     } else {
         None
     };
-    let mut steps = Vec::with_capacity(history.len());
+    brief["version"] = header.version.into();
+    brief["head"] = header.head.into();
+    let mut stream = (op != "history")
+        .then(|| playback::Stream::new(op, p, &brief))
+        .transpose()?;
     let mut previous = None;
     let mut points = Vec::new();
     for (position, actor) in history.positions().zip(actors) {
@@ -312,21 +316,22 @@ fn respond(
         } else {
             String::new()
         };
-        steps.push(playback::Position {
-            rev,
-            at: position.recorded_at().map(|t| t as u64),
-            movement,
-            label,
-            view,
-        });
+        stream
+            .as_mut()
+            .ok_or(ARCHIVE)?
+            .position(playback::Position {
+                rev,
+                at: position.recorded_at().map(|t| t as u64),
+                movement,
+                label,
+                view,
+            })?;
     }
     if op == "history" {
         check_history(&brief)?;
         return Ok(json!({"history":points}));
     }
-    brief["version"] = header.version.into();
-    brief["head"] = header.head.into();
-    playback::recorded(op, p, &brief, steps, clicks)
+    stream.ok_or(ARCHIVE)?.finish_with(clicks)
 }
 
 // Rewind points describe the position before the decision. The actor's

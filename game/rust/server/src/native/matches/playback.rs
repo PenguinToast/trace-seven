@@ -2,13 +2,150 @@
 //! authorized for this request and its visible log line.
 //! The live menu and its signed credentials never belong to a recording.
 pub(super) mod messages;
+mod stream;
+mod tape;
+pub(super) use stream::Stream;
 
-use base64::{Engine, engine::general_purpose::STANDARD};
-use flate2::{Compression, write::GzEncoder};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use std::io::Write;
+use std::collections::HashMap;
+use trace7_live::manual::{PrintId, Side, TriggerPlan};
 
-type Step = (i32, u64, String, Value, String);
+#[derive(Clone)]
+pub(super) struct Step {
+    pub rev: i32,
+    pub at: u64,
+    pub label: String,
+    pub view: Value,
+    pub kind: String,
+    pub by: Option<Side>,
+    pub group: Option<Group>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct CardRef {
+    id: PrintId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    uid: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    face: Option<u64>,
+}
+
+/// An ordered list of authenticated public references from the acting
+/// seat's *previous* board. Cards may already be gone in the new position.
+#[derive(Clone, Serialize, Deserialize)]
+pub(super) struct Group {
+    targets: Vec<CardRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    credits: Option<u32>,
+}
+
+impl Group {
+    pub(super) fn capture(
+        view: &Value,
+        offers: impl Iterator<Item = Value>,
+        plan: TriggerPlan,
+    ) -> Result<Self, &'static str> {
+        fn index<'a>(card: &'a Value, visible: &mut HashMap<&'a str, &'a Value>) {
+            if let Some(pile) = card.as_array() {
+                for entry in pile {
+                    index(entry, visible);
+                }
+                return;
+            }
+            if let Some(uid) = card["uid"].as_str()
+                && card["id"].is_string()
+            {
+                visible.insert(uid, card);
+            }
+            for hosted in card["hosted"].as_array().into_iter().flatten() {
+                index(hosted, visible);
+            }
+        }
+        let mut visible = HashMap::new();
+        index(&view["run"]["temporaryIce"], &mut visible);
+        for server in view["servers"].as_array().into_iter().flatten() {
+            index(&server["ice"], &mut visible);
+            index(&server["root"], &mut visible);
+        }
+        for side in ["corp", "runner"] {
+            for zone in ["identity", "hand", "scored", "discard", "other"] {
+                index(&view[side][zone], &mut visible);
+            }
+        }
+        index(&view["rig"], &mut visible);
+        let mut targets = Vec::new();
+        let mut credits = (plan == TriggerPlan::Collect).then_some(0u32);
+        for offer in offers {
+            let face = offer["card"].as_str().and_then(|uid| visible.get(uid));
+            let id = face
+                .and_then(|p| p["id"].as_str())
+                .or_else(|| offer["id"].as_str())
+                .ok_or(INVALID)?
+                .parse()
+                .map_err(|_| INVALID)?;
+            targets.push(CardRef {
+                id,
+                uid: face.and_then(|p| p["uid"].as_str()).map(str::to_owned),
+                face: face.and_then(|p| p["face"].as_u64()).filter(|n| *n != 0),
+            });
+            if let Some(total) = &mut credits {
+                let n = offer["triggerIncome"]
+                    .as_u64()
+                    .and_then(|n| u32::try_from(n).ok())
+                    .filter(|n| *n > 0)
+                    .ok_or(INVALID)?;
+                *total = total.checked_add(n).ok_or(INVALID)?;
+            }
+        }
+        if targets.is_empty() {
+            return Err(INVALID);
+        }
+        Ok(Self { targets, credits })
+    }
+
+    pub(super) fn kind(&self) -> &'static str {
+        if self.credits.is_some() {
+            "collect"
+        } else {
+            "order"
+        }
+    }
+
+    pub(super) fn caption(&self) -> String {
+        let (prefix, separator) = match self.credits {
+            Some(n) => (format!("Collect {n}₡"), ", "),
+            None => ("Resolve in order".to_owned(), " → "),
+        };
+        let titles = self
+            .targets
+            .iter()
+            .map(|t| t.id.card().title.as_str())
+            .collect::<Vec<_>>();
+        format!("{prefix} · {}", titles.join(separator))
+    }
+
+    pub(super) fn message(&self) -> Value {
+        let (prefix, separator) = match self.credits {
+            Some(n) => (json!({"key":"Collect {0}₡","args":{"0":n}}), ", "),
+            None => (json!({"key":"Resolve in order"}), " → "),
+        };
+        let mut names = json!({"key":"@join","args":{"separator":separator}});
+        for (i, target) in self.targets.iter().enumerate() {
+            names["args"][i.to_string()] =
+                json!({"key":"@card","args":{"0":target.id.card().title}});
+        }
+        json!({"key":"@join","args":{"separator":" · ","0":prefix,"1":names}})
+    }
+
+    fn movement(&self, actor: &str) -> Value {
+        match self.credits {
+            Some(n) => json!({"kind":"collect","actor":actor,"credits":n,"targets":self.targets}),
+            None => json!({"kind":"order","actor":actor,"deck":false,"targets":self.targets}),
+        }
+    }
+}
+
 type Board = Map<String, Value>;
 
 // Both the legacy verifier and the native checkpoint adapter emit compact,
@@ -25,6 +162,7 @@ const INCOMPLETE: &str = "This recording is incomplete.";
 const TOO_LARGE: &str = "Replay exceeds 32 MiB. Open the final board or match log instead.";
 const MAX_BYTES: usize = 32 * 1024 * 1024;
 const RECENT: usize = 64;
+const PAGE_SIZE: usize = 1024;
 
 #[derive(Copy, Clone, PartialEq, Eq)]
 enum Format {
@@ -99,107 +237,53 @@ pub(super) fn log_through(frame: &Value, brief: &Value) -> Result<i64, String> {
     Ok(through)
 }
 
-pub(super) fn reply(
-    op: &str,
-    frame: &Value,
-    brief: &Value,
-    mut steps: Vec<Step>,
-) -> Result<Value, String> {
-    available(brief)?;
-    let side = seat(&brief["side"])?;
-    let selected = match op {
-        "log" => {
-            let through = log_through(frame, brief)?;
-            steps.truncate(steps.partition_point(|s| i64::from(s.0) <= through));
-            side
+fn detail_start<T>(frame: &Value, steps: &[T], rev: impl Fn(&T) -> i32) -> Result<usize, String> {
+    let after = frame.get("after").map(integer).transpose()?;
+    let start = match after {
+        None => steps.len().saturating_sub(RECENT),
+        Some(-1) => 0,
+        Some(n) if n >= 0 && n < integer(&frame["revision"])? => {
+            steps
+                .binary_search_by_key(&n, |s| i64::from(rev(s)))
+                .map_err(|_| INCOMPLETE)?
+                + 1
         }
-        "adminReplay" => "omni",
-        "replay" => perspective(frame, brief)?,
-        _ => return Err("Unknown request".into()),
-    };
-    let mut actor = side;
-    let mut clicks = (frame["stats"] == true && selected == side).then_some((0usize, 0usize));
-    let mut positions = Vec::with_capacity(steps.len());
-    for (rev, at, label, view, kind) in steps {
-        // A concession is legal even while the opponent has priority.
-        if kind == "concede" {
-            actor = if seat(&brief["winner"])? == "corp" {
-                "runner"
-            } else {
-                "corp"
-            };
-        }
-        if actor != side
-            && let Some((draw, credit)) = &mut clicks
-        {
-            match kind.as_str() {
-                "draw" => *draw += 1,
-                "credit" => *credit += 1,
-                "legacy" | "private" => clicks = None,
-                _ => (),
-            }
-        }
-        let movement = if rev == 0 {
-            json!({"kind":"opening"})
-        } else if kind == "preference" {
-            json!({"kind":"preference","actor":actor})
-        } else {
-            playback_move(actor, selected, &kind, &label)
-        };
-        actor = seat(&view["decision"])?;
-        positions.push(Position {
-            rev,
-            at: Some(at),
-            view: compact(view)?,
-            movement,
-            label,
-        });
-    }
-    recorded(op, frame, brief, positions, clicks)
-}
-
-pub(super) fn recorded(
-    op: &str,
-    frame: &Value,
-    brief: &Value,
-    steps: Vec<Position>,
-    clicks: Option<(usize, usize)>,
-) -> Result<Value, String> {
-    available(brief)?;
-    let side = seat(&brief["side"])?;
-    // A full spectator log is granted by the connection subscription.
-    // The request itself can neither add this grant nor choose a new seat.
-    let selected = match op {
-        "log" if brief["spectatorPerspective"] == "omni" => "omni",
-        "log" => side,
-        "adminReplay" => "omni",
-        "replay" => perspective(frame, brief)?,
         _ => return Err(INVALID.into()),
     };
-    let orientation = if selected == "omni" { side } else { selected };
-    if steps.first().map(|s| s.rev) != Some(0) || steps.windows(2).any(|s| s[0].rev >= s[1].rev) {
+    if start == steps.len() {
         return Err(INCOMPLETE.into());
     }
-    for position in &steps {
-        let view = &position.view;
-        if view["side"] != orientation
-            || (selected != "omni"
-                && ["corp", "runner"]
-                    .iter()
-                    .any(|seat| view[seat].get("deckOrder").is_some()))
-        {
-            return Err("Seat view unavailable".into());
-        }
-        if position.at.is_some_and(|at| at > 8_640_000_000_000_000)
-            || !view["logMessages"].is_array()
-        {
-            return Err(INCOMPLETE.into());
-        }
+    Ok(start)
+}
+
+/// Limit board construction to the requested log page. Include the previous
+/// board as context for the first browser delta. Branch links are still
+/// checked across the whole recording before any of the result is returned.
+pub(super) fn projection_range(
+    op: &str,
+    frame: &Value,
+    brief: &Value,
+    path: &[(i32, i32)],
+) -> Result<std::ops::Range<usize>, String> {
+    if op != "log" {
+        return Ok(0..path.len());
     }
-    if op == "log" {
-        return log(frame, steps);
+    let through = log_through(frame, brief)?;
+    let end = path.partition_point(|&(rev, _)| i64::from(rev) <= through);
+    if frame["details"] != true {
+        return Ok(0..end);
     }
-    replay(frame, brief, selected, steps, clicks)
+    let start = detail_start(frame, &path[..end], |s| s.0)?;
+    Ok(start.saturating_sub(1)..end.min(start + PAGE_SIZE))
+}
+
+#[cfg(test)]
+fn reply(op: &str, frame: &Value, brief: &Value, steps: Vec<Step>) -> Result<Value, String> {
+    let mut stream = Stream::new(op, frame, brief)?;
+    for step in steps {
+        stream.push(step)?;
+    }
+    stream.finish()
 }
 
 // Preserve assembled English literally, including braces in printed titles.
@@ -493,42 +577,8 @@ pub(super) fn first_new_line(
 }
 
 fn log(frame: &Value, steps: Vec<Position>) -> Result<Value, String> {
-    if frame["details"] != true {
-        let mut lines = Vec::new();
-        let mut previous: &[Value] = &[];
-        let mut count = None;
-        for position in &steps {
-            let next = position.view["logMessages"].as_array().ok_or(INCOMPLETE)?;
-            let end = position.view["logCount"].as_u64();
-            let keep = first_new_line(previous, next, count, end);
-            for item in &next[keep..] {
-                let mut entry = messages::line(item.clone())?;
-                lines.push(if frame["structured"] == true {
-                    entry
-                } else {
-                    entry["raw"].take()
-                });
-            }
-            count = end;
-            previous = next;
-        }
-        return Ok(Value::Array(lines));
-    }
-    let after = frame.get("after").map(integer).transpose()?;
-    let start = match after {
-        None => steps.len().saturating_sub(RECENT),
-        Some(-1) => 0,
-        Some(n) if n >= 0 && n < integer(&frame["revision"])? => {
-            steps
-                .binary_search_by_key(&n, |s| i64::from(s.rev))
-                .map_err(|_| INCOMPLETE)?
-                + 1
-        }
-        _ => return Err(INVALID.into()),
-    };
-    if start == steps.len() {
-        return Err(INCOMPLETE.into());
-    }
+    let after = frame.get("after");
+    let start = detail_start(frame, &steps, |s| s.rev)?;
     let context = start.saturating_sub(1);
     let mut previous = None;
     let mut entries = Vec::new();
@@ -538,7 +588,7 @@ fn log(frame: &Value, steps: Vec<Position>) -> Result<Value, String> {
         .into_iter()
         .enumerate()
         .skip(context)
-        .take(1024 + start - context)
+        .take(PAGE_SIZE + start - context)
     {
         let Position { rev, at, view, .. } = position;
         let Value::Object(mut current) = view else {
@@ -599,173 +649,6 @@ fn legacy_caption(actor: &str, side: &str, label: &str, opening: bool) -> (Strin
     (format!("{actor} · {label}"), message)
 }
 
-fn replay(
-    frame: &Value,
-    brief: &Value,
-    side: &str,
-    steps: Vec<Position>,
-    clicks: Option<(usize, usize)>,
-) -> Result<Value, String> {
-    let format = match integer(&frame["formatVersion"]) {
-        Ok(3) => Format::Playback,
-        Ok(2) => Format::Compact,
-        _ => Format::Expanded,
-    };
-    let target = if format == Format::Playback
-        && let Some(m) = frame.get("legacyMove")
-    {
-        Some(
-            usize::try_from(integer(m)?)
-                .map_err(|_| INVALID)?
-                .min(steps.len() - 1),
-        )
-    } else {
-        None
-    };
-    let last = steps.last().ok_or(INCOMPLETE)?;
-    if (brief["archivedBranch"] != true && last.view["winner"] != brief["winner"])
-        || brief.get("head").is_some_and(|head| *head != last.rev)
-    {
-        return Err(INCOMPLETE.into());
-    }
-    let mut tape = json!({
-        "formatVersion":format as u8, "perspective":side, "branch":brief["branch"],
-        "version":brief["version"].as_str().unwrap_or("native"),
-    });
-    for name in ["deckFormats", "cardBacks", "cardAnimations"] {
-        if !brief[name].is_null() {
-            tape[name] = brief[name].clone();
-        }
-    }
-    if let Some(reported) = brief.get("reportedRevision") {
-        let rev = integer(reported)?;
-        let before = steps
-            .iter()
-            .position(|s| i64::from(s.rev) == rev)
-            .ok_or("The reported position is no longer available.")?;
-        let cursor = if format == Format::Playback {
-            steps[..=before]
-                .iter()
-                .filter(|s| s.movement["kind"] != "preference")
-                .count()
-                .saturating_sub(1)
-        } else {
-            before
-        };
-        tape["reportedMove"] = cursor.into();
-    }
-    let mut bookmark = None;
-    let mut entries = Vec::with_capacity(steps.len());
-    let mut messages = Vec::new();
-    let mut labels = Vec::new();
-    let mut previous = None;
-    let mut expanded = 0;
-    let mut scratch = Vec::new();
-    for (i, position) in steps.into_iter().enumerate() {
-        let Position {
-            at,
-            label,
-            mut view,
-            movement,
-            ..
-        } = position;
-        let kind = movement["kind"].as_str().ok_or(INCOMPLETE)?;
-        let actor = if i == 0 {
-            side
-        } else {
-            seat(&movement["actor"])?
-        };
-        if (kind == "opening") != (i == 0)
-            || (actor != side && side != "omni" && !matches!(kind, "private" | "preference"))
-        {
-            return Err(INCOMPLETE.into());
-        }
-        if format == Format::Playback && i != 0 && kind == "preference" {
-            if target == Some(i) {
-                bookmark = Some(entries.len() - 1);
-            }
-            continue;
-        }
-        if format == Format::Expanded {
-            messages::expand(&mut view)?;
-        }
-        if format != Format::Playback {
-            view["actions"] = json!([]);
-        }
-        let Value::Object(current) = view else {
-            return Err(INCOMPLETE.into());
-        };
-        // Charge the restored board even for a tiny patch. The browser
-        // reconstructs each v3 position with an empty actions array.
-        scratch.clear();
-        serde_json::to_writer(&mut scratch, &current).map_err(|_| INCOMPLETE)?;
-        expanded += scratch.len()
-            + if format == Format::Playback {
-                b",\"actions\":[]".len()
-            } else {
-                0
-            };
-        if expanded > MAX_BYTES || entries.len() >= 30_000 {
-            return Err(TOO_LARGE.into());
-        }
-        if format == Format::Playback {
-            entries.push(append(
-                &mut previous,
-                current,
-                json!({"move":movement}),
-                at,
-                kind == "private",
-            ));
-            if target == Some(i) {
-                bookmark = Some(entries.len() - 1);
-            }
-        } else {
-            let (caption, message) = legacy_caption(actor, side, &label, i == 0);
-            expanded += serde_json::to_vec(&caption).unwrap().len()
-                + serde_json::to_vec(&message).unwrap().len()
-                + 3;
-            if format == Format::Expanded {
-                labels.push(Value::String(caption));
-            }
-            messages.push(message);
-            entries.push(Value::Object(current));
-        }
-    }
-    if format == Format::Playback {
-        tape["steps"] = Value::Array(entries);
-        if let Some((draw, credit)) = clicks
-            && frame["stats"] == true
-            && side == brief["side"]
-        {
-            tape["opponentClicks"] = json!({"basicDraw":draw,"basicCredit":credit});
-        }
-    } else {
-        tape["views"] = Value::Array(entries);
-        tape["decisionMessages"] = Value::Array(messages);
-        if format == Format::Expanded {
-            tape["decisions"] = Value::Array(labels);
-        }
-    }
-    let bytes = serde_json::to_vec(&tape).map_err(|_| INCOMPLETE)?;
-    if bytes.len() + 1024 > MAX_BYTES || expanded > MAX_BYTES {
-        return Err(TOO_LARGE.into());
-    }
-    if frame["compression"] == "gzip" {
-        let mut encoder = GzEncoder::new(Vec::new(), Compression::new(3));
-        encoder.write_all(&bytes).map_err(|_| INCOMPLETE)?;
-        let compressed = encoder.finish().map_err(|_| INCOMPLETE)?;
-        if compressed.len().div_ceil(3) * 4 + 32 < bytes.len() {
-            tape = json!({"encoding":"gzip","data":STANDARD.encode(compressed)});
-        }
-    }
-    if let Some(bookmark) = bookmark {
-        let mut wrapper = json!({"bookmark":bookmark});
-        wrapper["replay"] = tape;
-        return Ok(wrapper);
-    }
-    Ok(tape)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -788,21 +671,119 @@ mod tests {
         (
             brief,
             vec![
-                (0, 100, String::new(), opening, String::new()),
-                (1, 101, "Draw".into(), first, "draw".into()),
-                (4, 104, "hidden choice".into(), last, "select".into()),
+                Step {
+                    rev: 0,
+                    at: 100,
+                    label: String::new(),
+                    view: opening,
+                    kind: String::new(),
+                    by: None,
+                    group: None,
+                },
+                Step {
+                    rev: 1,
+                    at: 101,
+                    label: "Draw".into(),
+                    view: first,
+                    kind: "draw".into(),
+                    by: Some(Side::Runner),
+                    group: None,
+                },
+                Step {
+                    rev: 4,
+                    at: 104,
+                    label: "hidden choice".into(),
+                    view: last,
+                    kind: "select".into(),
+                    by: Some(Side::Runner),
+                    group: None,
+                },
             ],
         )
     }
 
     #[test]
+    fn grouped_payouts_keep_duplicate_copy_order_and_only_reveal_it_to_the_actor() {
+        let prior = json!({"rig":[
+            {"uid":"a", "id":"daily_casts"}, {"uid":"b", "id":"daily_casts"}
+        ]});
+        let offers = ["b", "a"].map(|uid| {
+            json!({
+                "id":"daily_casts","card":uid,"triggerIncome":2,"key":"private-capability"
+            })
+        });
+        for side in ["runner", "corp"] {
+            let (brief, mut steps) = recording(side);
+            let group =
+                Group::capture(&prior, offers.clone().into_iter(), TriggerPlan::Collect).unwrap();
+            assert_eq!(group.caption(), "Collect 4₡ · Daily Casts, Daily Casts");
+            steps[1].label = group.caption();
+            steps[1].kind = group.kind().into();
+            steps[1].group = Some(group);
+            let tape = reply(
+                "replay",
+                &json!({"formatVersion":3,"perspective":side}),
+                &brief,
+                steps,
+            )
+            .unwrap();
+            let expected = if side == "runner" {
+                json!({"kind":"collect","actor":"runner","credits":4,"targets":[
+                    {"id":"daily_casts","uid":"b"},{"id":"daily_casts","uid":"a"}
+                ]})
+            } else {
+                assert!(!tape.to_string().contains("daily_casts"));
+                json!({"kind":"private","actor":"runner"})
+            };
+            assert_eq!(tape["steps"][1]["move"], expected);
+            assert!(!tape.to_string().contains("private-capability"));
+        }
+    }
+
+    #[test]
+    fn order_uses_visible_hosted_copies_and_cancellation_uses_the_recorded_actor() {
+        let prior = json!({"servers":[{"ice":[{"uid":"hidden-slot",
+            "hosted":[{"uid":"program","id":"botulus"}]
+        }]}]});
+        let offers = [
+            json!({"id":"botulus","card":"program"}),
+            json!({"id":"fermenter","card":"not-on-board"}),
+        ];
+        let order = Group::capture(&prior, offers.into_iter(), TriggerPlan::Order).unwrap();
+        assert_eq!(order.caption(), "Resolve in order · Botulus → Fermenter");
+        let (brief, mut steps) = recording("runner");
+        steps[1].kind = order.kind().into();
+        steps[1].group = Some(order);
+        steps[1].view["decision"] = "corp".into();
+        steps[2].kind = "cancel-order".into();
+        let tape = reply(
+            "replay",
+            &json!({"formatVersion":3,"perspective":"runner"}),
+            &brief,
+            steps,
+        )
+        .unwrap();
+        assert_eq!(
+            tape["steps"][1]["move"],
+            json!({
+                "kind":"order","actor":"runner","deck":false,
+                "targets":[{"id":"botulus","uid":"program"},{"id":"fermenter"}]
+            })
+        );
+        assert_eq!(
+            tape["steps"][2]["move"],
+            json!({"kind":"cancel-order","actor":"runner"})
+        );
+    }
+
+    #[test]
     fn empty_event_windows_round_trip_without_dating_hidden_moves() {
         let (brief, mut steps) = recording("corp");
-        steps[0].3["events"] = json!([]);
-        steps[0].3["eventCount"] = json!(0);
-        steps[1].3 = steps[0].3.clone();
-        steps[2].3["events"] = json!([]);
-        steps[2].3["eventCount"] = json!(0);
+        steps[0].view["events"] = json!([]);
+        steps[0].view["eventCount"] = json!(0);
+        steps[1].view = steps[0].view.clone();
+        steps[2].view["events"] = json!([]);
+        steps[2].view["eventCount"] = json!(0);
         let frame = json!({"formatVersion":3,"perspective":"corp"});
         let tape = reply("replay", &frame, &brief, steps).unwrap();
         let quiet = &tape["steps"][1];
@@ -820,7 +801,7 @@ mod tests {
             json!({"formatVersion":3,"admin":true,"perspective":"omni","reportedRevision":0});
         assert!(reply("replay", &frame, &brief, steps.clone()).is_err());
         brief["reportedRevision"] = 4.into();
-        steps[1].4 = "preference".into();
+        steps[1].kind = "preference".into();
         let tape = reply("adminReplay", &frame, &brief, steps.clone()).unwrap();
         assert_eq!(tape["reportedMove"], 1);
         assert_eq!(tape["steps"].as_array().unwrap().len(), 2);
@@ -862,7 +843,7 @@ mod tests {
     #[test]
     fn spectator_logs_never_include_draw_order_even_with_full_visibility() {
         let (mut brief, mut steps) = recording("runner");
-        steps[0].3["corp"]["deckOrder"] = json!(["hidden"]);
+        steps[0].view["corp"]["deckOrder"] = json!(["hidden"]);
         let frame = json!({"details":true,"branch":1,"revision":4,"spectatorPerspective":"omni"});
         assert!(reply("log", &frame, &brief, steps.clone()).is_err());
         brief["spectatorPerspective"] = "omni".into();
@@ -894,12 +875,13 @@ mod tests {
 
     #[test]
     fn older_files_and_compact_private_moves_hide_targets_and_capabilities() {
-        let (brief, mut steps) = recording("corp");
+        let (mut brief, mut steps) = recording("corp");
         let mut quiet = steps[0].clone();
-        quiet.0 = 2;
-        quiet.4 = "preference".into();
+        quiet.rev = 2;
+        quiet.kind = "preference".into();
+        quiet.by = Some(Side::Runner);
         steps.insert(2, quiet);
-        steps[1].3 = steps[0].3.clone();
+        steps[1].view = steps[0].view.clone();
         for format in 1..=3 {
             let frame =
                 json!({"formatVersion":format,"perspective":"corp","stats":true,"legacyMove":2});
@@ -922,5 +904,10 @@ mod tests {
                 assert_eq!(data["views"][0].get("log").is_some(), format == 1);
             }
         }
+        brief["reportedRevision"] = 2.into();
+        let frame = json!({"formatVersion":3,"perspective":"corp","legacyMove":999});
+        let tail = reply("replay", &frame, &brief, steps).unwrap();
+        assert_eq!(tail["bookmark"], 2);
+        assert_eq!(tail["replay"]["reportedMove"], 1);
     }
 }

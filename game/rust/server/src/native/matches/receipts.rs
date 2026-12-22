@@ -1,15 +1,71 @@
 //! Narrow public events for replay jumps and opponent pacing. Only read
 //! the viewer's board. A card leaving a hidden zone cannot be identified by
 //! comparing private hands, deck order or the acting seat's menu.
-use super::{SIDES, Side};
+use super::{
+    SIDES, Side,
+    events::{Events, Run},
+};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use trace7_live::manual::id;
+use trace7_live::manual::{PrintId, id};
 
 fn pile(v: &Value) -> &[Value] {
     v.as_array().map_or(&[], Vec::as_slice)
 }
 
-fn score_events(events: &mut Vec<Value>, before: &Value, after: &Value) {
+// New scores reference the checkpoint's public pile. A forfeit is
+// different: its previous public copy handle can rotate on departure.
+#[derive(Serialize, Deserialize)]
+pub(super) enum Score {
+    Forfeit {
+        side: Side,
+        print: PrintId,
+        uid: String,
+        points: i64,
+    },
+    Added {
+        side: Side,
+        index: usize,
+        points: i64,
+        from: Option<String>,
+    },
+}
+
+impl Score {
+    fn project(&self, board: &Value) -> Option<Value> {
+        match self {
+            Self::Forfeit {
+                side,
+                print,
+                uid,
+                points,
+            } => Some(json!({"kind":"forfeit","side":side,"id":print,"uid":uid,"points":points})),
+            Self::Added {
+                side,
+                index,
+                points,
+                from,
+            } => {
+                let card = &board[side.name()]["scored"][*index];
+                let print = id(card["id"].as_str()?).ok()?;
+                let kind = match (print.card().points, side) {
+                    (None, _) => "addToScore",
+                    (_, Side::Corp) => "score",
+                    (_, Side::Runner) => "steal",
+                };
+                let mut row =
+                    json!({"kind":kind,"side":side,"id":print,"uid":card["uid"],"points":points});
+                if let Some(server) = from {
+                    row["from"] = server.as_str().into();
+                }
+                Some(row)
+            }
+        }
+    }
+}
+
+pub(super) fn scores(before: &Value, after: &Value) -> Vec<Score> {
+    let mut events = Vec::new();
     for side in SIDES {
         let name = side.name();
         let old = pile(&before[name]["scored"]);
@@ -18,7 +74,7 @@ fn score_events(events: &mut Vec<Value>, before: &Value, after: &Value) {
             continue;
         }
         for (cards, other, added) in [(old, new, false), (new, old, true)] {
-            for card in cards {
+            for (index, card) in cards.iter().enumerate() {
                 if other.iter().any(|c| c["uid"] == card["uid"]) {
                     continue;
                 }
@@ -26,13 +82,6 @@ fn score_events(events: &mut Vec<Value>, before: &Value, after: &Value) {
                     continue;
                 };
                 let value = print.card().points;
-                let kind = match (added, value, side) {
-                    (false, _, _) => "forfeit",
-                    (_, None, _) => "addToScore",
-                    (_, _, Side::Corp) => "score",
-                    (_, _, Side::Runner) => "steal",
-                };
-                let mut row = json!({"kind":kind,"side":side,"id":print,"uid":card["uid"]});
                 let points = if let Some(n) = value {
                     if added { i64::from(n) } else { -i64::from(n) }
                 } else {
@@ -47,24 +96,36 @@ fn score_events(events: &mut Vec<Value>, before: &Value, after: &Value) {
                     }
                     to - from
                 };
-                row["points"] = points.into();
-                if kind == "steal"
-                    && let Some(server) = before["run"]["server"].as_str()
-                {
-                    row["from"] = server.into();
+                if added {
+                    let from = if side == Side::Runner && value.is_some() {
+                        before["run"]["server"].as_str().map(str::to_owned)
+                    } else {
+                        None
+                    };
+                    events.push(Score::Added {
+                        side,
+                        index,
+                        points,
+                        from,
+                    });
+                } else if let Some(uid) = card["uid"].as_str() {
+                    events.push(Score::Forfeit {
+                        side,
+                        print,
+                        uid: uid.into(),
+                        points,
+                    });
                 }
-                events.push(row);
             }
         }
     }
+    events
 }
 
-fn draw(events: &mut Vec<Value>, before: &Value, after: &Value, side: Side, mandatory: bool) {
-    let seat = side.name();
-    if let (Some(old), Some(new)) = (before[seat]["deck"].as_u64(), after[seat]["deck"].as_u64())
-        && old > new
-    {
-        let mut event = json!({"kind":"draw","side":side,"count":old-new});
+fn draw(events: &mut Vec<Value>, before: &Events, side: Side, mandatory: bool) {
+    let count = before.drawn[side as usize];
+    if count > 0 {
+        let mut event = json!({"kind":"draw","side":side,"count":count});
         if mandatory {
             event["cause"] = json!({"kind":"rule","rule":"turn"});
         }
@@ -72,7 +133,7 @@ fn draw(events: &mut Vec<Value>, before: &Value, after: &Value, side: Side, mand
     }
 }
 
-fn changed(before: &Value, after: &Value) -> bool {
+pub(super) fn changed(before: &Value, after: &Value) -> bool {
     if before["rig"] != after["rig"] || before["servers"] != after["servers"] {
         return true;
     }
@@ -88,30 +149,32 @@ fn changed(before: &Value, after: &Value) -> bool {
     })
 }
 
-pub(super) fn append(actor: Side, kind: &str, before: &Value, after: &mut Value) {
+pub(super) fn append(
+    actor: Side,
+    kind: &str,
+    before: &Events,
+    changed: bool,
+    count: u64,
+    after: &mut Value,
+) {
     let mut events = Vec::new();
     let mut complete = true;
     if kind != "opening" {
         let run = &after["run"];
-        let prior = &before["run"];
-        let next_turn = before["turn"] != after["turn"] || before["active"] != after["active"];
-        let success = |r: &Value| matches!(r["phase"].as_str(), Some("success" | "breach"));
+        let next_turn = before.turn;
         match kind {
             "keep" | "preference" | "concede" | "end-turn" => (),
             "mulligan" => events.push(json!({"kind":"mulligan","side":actor})),
             "credit" => {
                 events.push(json!({"kind":"effect","type":"gain"}));
             }
-            "draw" => draw(&mut events, before, after, actor, false),
+            "draw" => draw(&mut events, before, actor, false),
             "run" if run["server"].is_string() => {
                 events.push(json!({"kind":"run","side":actor,"start":{"server":run["server"]}}));
             }
-            "continue" if prior.is_object() && prior["ice"].is_null() => (),
-            "choice" if before["phase"] == "access" && prior["ice"].is_null() => (),
-            "select" if before[actor.name()]["hand"].is_array() && next_turn => {
-                let n = pile(&before[actor.name()]["hand"])
-                    .len()
-                    .saturating_sub(pile(&after[actor.name()]["hand"]).len());
+            "continue" | "choice" if before.simple_pass => (),
+            "select" if next_turn => {
+                let n = before.discarded;
                 if n > 0 {
                     events.push(json!({"kind":"discard","side":actor,"count":n}));
                 }
@@ -121,26 +184,23 @@ pub(super) fn append(actor: Side, kind: &str, before: &Value, after: &mut Value)
             // subroutines. Never infer complete totals from its net delta.
             _ => complete = false,
         }
-        if !success(prior) && success(run) {
+        if before.run == Some(Run::Succeeded) {
             let remote = run["server"]
                 .as_str()
                 .is_some_and(|id| id.starts_with("remote"));
             events.push(json!({"kind":"successfulRun","remote":remote}));
         }
-        score_events(&mut events, before, after);
+        events.extend(before.scores.iter().filter_map(|s| s.project(after)));
         if next_turn {
             events.push(json!({"kind":"turn","side":after["active"],"turn":after["turn"]}));
             if after["active"] == "corp" {
-                draw(&mut events, before, after, Side::Corp, true);
+                draw(&mut events, before, Side::Corp, true);
             }
-        } else if events.is_empty() && changed(before, after) {
+        } else if events.is_empty() && changed {
             events.push(json!({"kind":"effect","type":"board"}));
             complete = false;
         }
-        if SIDES
-            .iter()
-            .any(|s| before[s.name()]["credits"].as_i64() > after[s.name()]["credits"].as_i64())
-        {
+        if before.spent {
             complete = false;
         }
     }
@@ -157,7 +217,6 @@ pub(super) fn append(actor: Side, kind: &str, before: &Value, after: &mut Value)
     if complete {
         after["receipts"] = true.into();
     }
-    after["eventCount"] =
-        (before["eventCount"].as_u64().unwrap_or_default() + events.len() as u64).into();
+    after["eventCount"] = (count + events.len() as u64).into();
     after["events"] = Value::Array(events);
 }
