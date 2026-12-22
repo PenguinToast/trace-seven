@@ -51645,3 +51645,140 @@ with two Linux cases verified under WSL. Release history and game
 checks passed in all 12 locales. Node emitted the existing module
 registration warning. No production, player UI or confirmation
 changes.
+
+### E1303. Does learning click order improve the Runner?
+
+Sequence passed the E1276 screen for replication. The shared head
+gained 39 Runner wins relative to the detached control, including
+18 on grid A and 21 on grid B. **The shared model also finished
+one win behind its parent.** A drop in the control can explain
+the observed advantage. This is a reason to replicate before
+changing the default.
+
+Both arms trained an identical head to predict order among later
+actions matched for opening kind and counts. Only the shared arm
+allowed this loss to train the underlying policy. The extra head
+played no role in choosing actions during evaluation. The two
+learners on each GPU started from the same Reach weights, Adam
+state and random streams. Probes here mean detached controls.
+
+| Seat and opponent | Games per arm | Parent | Same-seat Hard | Probe | Shared | Shared − Probe, points [paired 95%] |
+|---|---:|---:|---:|---:|---:|---:|
+| Runner vs Medium | 288 | 166 | 174 | 158 | 172 | +4.86 [−1.97, +11.69] |
+| Runner vs Guarded | 288 | 205 | 210 | 187 | 200 | +4.51 [−.96, +9.99] |
+| Runner vs Past | 288 | 228 | 218 | 214 | 226 | +4.17 [−1.59, +9.93] |
+| Runner transfer | 864 | 599 | 602 | 559 | 598 | +4.51 [+.93, +8.10] |
+| Runner vs Hard | 288 | 128 | 110 | 125 | 122 | −1.04 [−7.48, +5.39] |
+| Corp vs Medium | 288 | 211 | 225 | 208 | 214 | +2.08 [−3.62, +7.79] |
+| Corp vs Guarded | 288 | 249 | 243 | 247 | 254 | +2.43 [−2.04, +6.90] |
+| Corp vs Past | 288 | 228 | 221 | 231 | 219 | −4.17 [−10.07, +1.74] |
+| Corp transfer | 864 | 688 | 689 | 686 | 687 | +.12 [−3.01, +3.24] |
+| Corp vs Hard | 288 | 152 | 178 | 162 | 162 | 0 [−6.61, +6.61] |
+
+These are update 40 development results. The two 144-opening grids
+use independent deals. Pair all opponents on each opening within
+a grid, conditional on these trained learners. The transfer
+comparison excludes Hard. All later panels reused 1,008 controls
+per device. No caps. For Runner transfer, nine own families
+improved and three declined. Dropping any one own family gave
++3.66 to +5.43 points. Dropping any opposing family gave +3.41
+to +5.43. Recompute by summing the grids' family differences and
+dividing remaining net wins by 792.
+
+At update 16 the Runner gap was −1.74 points [−5.19, +1.72],
+negative in both grids. At 40 relative to the parent, the probe
+was −4.63 [−7.97, −1.29] and Shared was −.12 [−3.66, +3.43].
+The Corp transfer gap at 16 was +.23 [−2.96, +3.42]. Shared
+finished at 56.25% Corp and 42.36% Runner against Hard, short of
+70% in each seat. Neither the selected screening result nor the
+small auxiliary errors demonstrate that the agent plans a turn.
+
+| Concurrent load | GPU A | GPU B |
+|---|---:|---:|
+| Training seconds | 1,545.18 | 1,469.50 |
+| Accepted games / training hour | 80,519 | 84,666 |
+| Voluntary decisions / second | 9,596 | 9,671 |
+| Games / hour through panels | 56,115 | 57,272 |
+
+All 69,120 games and 29,040,384 voluntary choices passed independent
+verification. No disputed games or replays. Both PPO passes and
+training saves included. Pooled 82,540 accepted games per GPU-hour,
+56,688 including panels. The Runner difference was +.261 points
+per 1,000 games or +21.56 per mean training GPU-hour over this
+short interval. Do not extrapolate either rate. On second passes
+after the midpoint the shared head reduced squared error from a
+zero forecast by .68% and .77% on A and B. The probe achieved .63%
+and .64% respectively. These use each learner's own trajectories.
+
+Recomputed the complete publication from both archives using
+`sequence_results.py SEQUENCE_ATTEMPT` and matched the operator
+report after JSON normalization. Both terminal backups verified.
+The Unroll and Summit waiters exited before claiming or launching.
+
+- Report `f28bfab267a500a2c58da1e466c5331c19430dcf4749ed504d26fb2775571b6b`
+- A `0027239e31a51dd4217ffdf191ec7c2cda2b33130826eb0338664fc38ff65589`
+- B `a453ee5ea0a85ac288cb8423c06028934bbc6378bab1cae2188d709682a8dd9d`
+
+### E1304. Replicate Sequence independently before choosing a default
+
+**Cadence.** Reopen Reach A0 and B1 including their own Adam states.
+Neither Sequence endpoint is a parent. Preserve the frozen simulator,
+learner, order labels, loss weights, detached control, two passes,
+3e−6 rate, 40 updates of 432 games, midpoint at 16 and the original
+arm order. A puts Shared second, B puts it first. The new seeds
+are 1993 and 1997, identical across arms on each device. A fresh
+replication tests sensitivity to training, deals and evaluation
+draws. It cannot remove dependence on these same two ancestors.
+
+Use table positions 3,952–3,991 after the reserved Summit slice.
+All 17,200 ordinary pairs are distinct and absent from the checked
+early, recent and additional Context schedules. Each round includes
+161 Standard and 269 Open pairs plus two lessons. The training set
+covers the same 613 prints, a subset of the expanded collection.
+Each pair shares a chance stream. Both development grids get new
+shuffles and controls keyed by the new job names. Keep the same
+evaluation rival outside training. Confirmation stays sealed.
+
+**Decision.** Test only these two fresh pairs first. As in E1276
+use Shared minus Probe at 40, a positive lower paired 95% bound on
+Runner transfer, net gains in both grids and improvement against at
+least two of Medium, Guarded and Past. Then compare to E1303. Report
+each arm against the parent as well as the other arm, examine the
+16-update direction, deck families, Corp costs and Hard separately.
+Even a repeated relative gain needs a comparison to ordinary training
+at equal cost before promotion. Do not select a checkpoint on Hard.
+
+**Reproduction.** From operator game/ run
+`test_cadence_registration.py --audit` and
+`cadence_plan.py REACH_ATTEMPT --preview --deals`. Verify the pins
+and rebuild without `--preview`. The two derivations reproduced
+1,191 files and a 146,416,807-byte package. The only referee change
+from E1276 accepts the new job labels. The label code, predictor
+and PPO overlays match exactly. For later admission, check the
+two complete parent archives by digest against the pinned origins
+and completion receipts, verify the original Reach publication
+and both launches, and check the sealed package again. This avoids
+reconstructing identical Reach updates during each handoff.
+
+- Plan `50c30735d9de81756d2c121bc5aed730897a406ef60ccbfbb8b6ac7d2072268f`
+- Launch `8250e0974ccb782ba15f2280683ae34a096d0b8c7cef16e1318f8eca955fda00`
+- Package `fba7211a0a4d74e0244e4d6d600f940fc6b87967cc684b57dc4a5c426989b0f2`
+- Origins `6dee0863905757f2e9bcb80036d75e40b24db95dee253db9baa6c313cb1f51a2`
+
+In the CPU environment run `cadence_rehearsal.py --slot 0` and
+`--slot 1`. All four learners reproduced final weight and choice
+bytes after restoring five markers. Opening order labels matched
+between arms. The campaign checks passed on Windows, with the
+Linux-only test exercised under WSL. The release history and
+`npm run check` passed for the research branch.
+
+From operator game/ use absolute paths with
+`cadence_follow.py NEW_ATTEMPT --receipt LEASE --instance ID --after SEQUENCE_ATTEMPT --ssm-tools TOOLS`.
+Use `--run` only for the admitted handoff. The controller independently
+recomputed the positive Sequence result and checked recovery before
+retiring 148 unscored intermediate checkpoints on the retained worker,
+freeing 4,675,926,208 bytes. It kept the original archives, scored
+checkpoints and all four staging bases. Both devices accepted the
+pinned launch after a 1,593,310-byte differential upload. Read the
+completed pair with
+`cadence_results.py CADENCE_ATTEMPT`.

@@ -60,9 +60,11 @@ def _layout(root, key):
     if root.name in ('cloud-forecast-e907', 'cloud-tempo-e983', 'cloud-credit-e991', 'cloud-anchor-e1010',
                      'cloud-cache-e1027', 'cloud-context-e1047', 'cloud-placement-e1056', 'cloud-sweep-e1100', 'cloud-age-e1115',
                      'cloud-sustain-e1148', 'cloud-lag-e1165', 'cloud-route-e1174', 'cloud-grow-e1201', 'cloud-reach-e1239', 'cloud-stitch-e1259',
-                     'cloud-ascent-e1268', 'cloud-summit-e1293', 'cloud-sequence-e1276', 'cloud-unroll-e1278'):
+                     'cloud-ascent-e1268', 'cloud-summit-e1293', 'cloud-sequence-e1276', 'cloud-unroll-e1278', 'cloud-cadence-e1304'):
         if root.name == 'cloud-stitch-e1259':
             import stitch_results as reader
+        elif root.name == 'cloud-cadence-e1304':
+            import cadence_results as reader
         elif root.name == 'cloud-unroll-e1278':
             import unroll_results as reader
         elif root.name == 'cloud-sequence-e1276':
@@ -435,6 +437,12 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
         check(grow and quoted and not then and retire_window is None and after is not None
               and not retry_preflight and not retry_after_retirement, 'Expected one standalone Grow continuation')
         grow_follow.gate(folder, receipt, key, instance, after)
+    cadence = folder.parent.name == 'cloud-cadence-e1304'
+    if cadence or any(p.parent.name == 'cloud-cadence-e1304' for p, _ in then):
+        import cadence_follow
+        check(cadence and quoted and not then and retire_window is None and after is not None
+              and not retry_preflight and not retry_after_retirement, 'Expected one standalone Cadence comparison')
+        cadence_follow.gate(folder, receipt, key, instance, after)
     unroll = folder.parent.name == 'cloud-unroll-e1278'
     if unroll or any(p.parent.name == 'cloud-unroll-e1278' for p, _ in then):
         import unroll_follow
@@ -494,7 +502,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
     # The standalone frozen-Runner study has its own predecessor gate and
     # archive format. Share only the disk budget and guarded pilot cleanup.
     response_route = (folder.parent.name == 'cloud-response-e1189' and after.parent.name == 'cloud-route-e1174')
-    if response_route or grow or reach or ascent or summit or mixed or stitch or sequence_pilot or unroll:
+    if response_route or grow or reach or ascent or summit or mixed or stitch or sequence_pilot or unroll or cadence:
         import stream_space
         upload_limit = stream_space.upload_limit(folder.parent.name)
     if streamed or any(p.parent.name in streamed_roots for p, _ in then):
@@ -574,6 +582,9 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
 
             ssh = connect()
             check(d.devices(ssh, lease['gpu']) == devices, 'Device assignment changed')
+            if cadence:
+                import cadence_space
+                cadence_space.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
             if unroll:
                 import unroll_space
                 unroll_space.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
@@ -658,7 +669,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                 check(quoted and not then and cleanup is None and after is not None, 'Unexpected E803 chain')
                 after_mechanics_space.release(ssh, folder, key, after, receipt, lease, devices, tools,
                                               guard, budget, successor=menu_cost_plan)
-            if streamed or response_route or grow or reach or ascent or summit or mixed or stitch or sequence_pilot or unroll:
+            if streamed or response_route or grow or reach or ascent or summit or mixed or stitch or sequence_pilot or unroll or cadence:
                 check(schedule.upload_bytes == upload_limit, 'Unexpected snapshot budget')
                 pilots = {stream_space.CONTEXT: stream_space.context_space,
                           stream_space.PLACEMENT: stream_space.placement_space,
@@ -770,7 +781,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
     schedule = Schedule(plans, devices, folder / 'outbox', session, guard, budget, prepare, finish,
                         poll=10, period=240 if mixed or folder.parent.name == 'cloud-response-e1189' else 420,
                         paired=bool(then),
-                        **({'upload_bytes': upload_limit} if streamed or response_route or grow or reach or ascent or summit or mixed or stitch or sequence_pilot or unroll else {}))
+                        **({'upload_bytes': upload_limit} if streamed or response_route or grow or reach or ascent or summit or mixed or stitch or sequence_pilot or unroll or cadence else {}))
     records = schedule.run()
     guard()
     d.lease.check(vast, receipt, lease)
@@ -797,6 +808,9 @@ def terminal_reporter(target):
     elif root == 'cloud-grow-e1201':
         from grow_results import report
         group = 'grow'
+    elif root == 'cloud-cadence-e1304':
+        from cadence_results import report
+        group = 'cadence'
     elif root == 'cloud-unroll-e1278':
         from unroll_results import report
         group = 'unroll'

@@ -113,6 +113,9 @@ def study_for(root):
     if root.name == 'cloud-lag-e1165':
         import lag_results
         return lag_results.protocol()
+    if root.name == 'cloud-cadence-e1304':
+        import cadence_results
+        return cadence_results.protocol()
     if root.name == 'cloud-unroll-e1278':
         import unroll_results
         return unroll_results.protocol()

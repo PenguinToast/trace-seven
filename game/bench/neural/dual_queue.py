@@ -51,6 +51,8 @@ def partition(jobs, lanes):
         raise ValueError('Expected the E1148 endpoint order')
     if any(j['name'] in queue.GROW for j in jobs) and lanes != [[name] for name in queue.GROW]:
         raise ValueError('Expected the E1201 endpoint order')
+    if any(j['name'] in queue.CADENCE for j in jobs) and lanes != [[name] for name in queue.CADENCE]:
+        raise ValueError('Expected one matched Cadence pair per device')
     if any(j['name'] in queue.UNROLL for j in jobs) and lanes != [[name] for name in queue.UNROLL]:
         raise ValueError('Expected one matched Unroll pair per device')
     if any(j['name'] in queue.SEQUENCE for j in jobs) and lanes != [[name] for name in queue.SEQUENCE]:

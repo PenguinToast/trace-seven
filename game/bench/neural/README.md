@@ -807,6 +807,14 @@ improvement and checks for regressions against other opponents.
   All 208 CPU games passed independent verification. After three
   updates the learned manager barely changed the marginal opening
   probabilities. The pilot cannot establish a strength gain.
+- E1303 finished 69,120 independently verified games. Learning
+  the order of later clicks beat the detached control by 39 Runner
+  wins across 864 non-Hard games. It trailed the parent by one win
+  and scored 122/288 against Hard. Keep ordinary PPO as the default.
+- E1304 repeats the comparison from the same Reach parents on fresh
+  training seeds, deals and development shuffles. Evaluate the two
+  new grids on their own with `cadence_results.py CADENCE_ATTEMPT`
+  before comparing to E1303. Confirmation remains sealed.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

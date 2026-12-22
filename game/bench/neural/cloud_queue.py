@@ -51,7 +51,7 @@ def build(root, jobs, extra, bun):
     compact = [dict(name=j['name'], args=j['args'], outputs=j['outputs']) for j in jobs]
     review(compact)
     names_at_start = tuple(j['name'] for j in compact)
-    stream = names_at_start in (STREAM, FRONTIER, CIRCUIT, RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, STITCH, SEQUENCE, UNROLL, LAG, ROUTE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN, GROW, REACH, ASCENT, SUMMIT)
+    stream = names_at_start in (STREAM, FRONTIER, CIRCUIT, RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, STITCH, SEQUENCE, UNROLL, CADENCE, LAG, ROUTE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN, GROW, REACH, ASCENT, SUMMIT)
     names = set(extra)
     for job in jobs:
         if job['args'][0] not in job['inputs']:
@@ -81,7 +81,7 @@ def build(root, jobs, extra, bun):
                     or (names_at_start == ROUTE and name == '.neural/libactor_route.so')
                     or (names_at_start == CACHE_STAGE and name == '.neural/libcredit_cache.so')
                     or (stream and name in ('.neural/libframe_offsets.so', '.neural/libcompact_stream.so'))
-                    or (names_at_start in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, STITCH, SEQUENCE, UNROLL, LAG, ROUTE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN, GROW, REACH, ASCENT, SUMMIT) and name == '.neural/libcompleted_stream.so')):
+                    or (names_at_start in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, STITCH, SEQUENCE, UNROLL, CADENCE, LAG, ROUTE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN, GROW, REACH, ASCENT, SUMMIT) and name == '.neural/libcompleted_stream.so')):
                     raise ValueError('Disallowed file: ' + name)
                 elif not file.exists():
                     file = Path(name)
@@ -169,6 +169,9 @@ UNROLL_WORKERS = ('queue_unroll.py', 'unroll_rule.py', 'unroll_registration.py',
 SEQUENCE = ('sequence-a', 'sequence-b')
 SEQUENCE_WORKERS = ('queue_sequence.py', 'sequence_rule.py', 'sequence_parents.py', 'sequence_registration.py',
                     'sequence_gate.py', *TEMPO_WORKERS)
+CADENCE = ('cadence-a', 'cadence-b')
+CADENCE_WORKERS = ('queue_cadence.py', 'cadence_rule.py', 'cadence_parents.py',
+                   'cadence_registration.py', *SEQUENCE_WORKERS)
 STITCH = ('stitch-a', 'stitch-b')
 STITCH_WORKERS = ('queue_stitch.py', 'stitch_rule.py', 'stitch_parents.py', 'stitch_registration.py', 'stitch_gate.py',
                   'stitch_memory.py', *TEMPO_WORKERS)
@@ -328,7 +331,7 @@ def window_harness(job):
                        'queue_relay.py', 'queue_stride.py', 'queue_credit_stage.py', 'queue_cache_stage.py',
                        'queue_forecast.py', 'queue_tempo.py', 'queue_anchor.py', 'queue_context.py',
                        'queue_placement.py', 'queue_sweep.py', 'queue_age.py', 'queue_sustain.py', 'queue_grow.py', 'queue_reach.py', 'queue_ascent.py', 'queue_summit.py', 'queue_lag.py',
-                       'queue_route.py', 'queue_stitch.py', 'queue_sequence.py', 'queue_unroll.py'):
+                       'queue_route.py', 'queue_stitch.py', 'queue_sequence.py', 'queue_unroll.py', 'queue_cadence.py'):
         raise ValueError('Invalid sparse recovery job')
     return harness
 
@@ -390,13 +393,13 @@ def harness_for(job):
                 or job['outputs'] != [args[1], args[1]+'-controls']):
             raise ValueError('Mismatched E834 delayed-switch learner')
         return 'queue_late.py'
-    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-', 'frontier-', 'circuit-', 'relay-', 'stride-', 'forecast-', 'tempo-', 'anchor-', 'context-', 'placement-', 'cache-', 'sweep-', 'age-', 'sustain-', 'grow-', 'reach-', 'ascent-', 'summit-', 'lag-', 'route-', 'stitch-', 'sequence-', 'unroll-')
+    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-', 'frontier-', 'circuit-', 'relay-', 'stride-', 'forecast-', 'tempo-', 'anchor-', 'context-', 'placement-', 'cache-', 'sweep-', 'age-', 'sustain-', 'grow-', 'reach-', 'ascent-', 'summit-', 'lag-', 'route-', 'stitch-', 'sequence-', 'unroll-', 'cadence-')
     paths = tuple('.neural/'+prefix for prefix in prefixes)
     if name in CREDIT_STAGE or (name or '').startswith(prefixes) or any(
             (p.startswith(paths) or p in {'.neural/'+job for job in CREDIT_STAGE}) for p in [*args[1:2], *job.get('outputs', ())]):
         # The CPU rehearsal substitutes the local simulator after checking the sealed pair.
         length = '240' if name in CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP + SUSTAIN + GROW + REACH + ASCENT + SUMMIT else '40'
-        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM + FRONTIER + CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP + SUSTAIN + GROW + REACH + ASCENT + SUMMIT + FORECAST + TEMPO + ANCHOR + CONTEXT + PLACEMENT + AGE + STITCH + SEQUENCE + UNROLL + LAG + ROUTE
+        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM + FRONTIER + CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP + SUSTAIN + GROW + REACH + ASCENT + SUMMIT + FORECAST + TEMPO + ANCHOR + CONTEXT + PLACEMENT + AGE + STITCH + SEQUENCE + UNROLL + CADENCE + LAG + ROUTE
                 or len(args) != 10
                 or args[:9] != ['.neural/bounded-ab-source/bench/neural/native_trial.py', '.neural/'+name,
                                 '--window-curve', length, '--scratch', f'.neural/study/{name}/parent.pt',
@@ -423,6 +426,8 @@ def harness_for(job):
             return 'queue_route.py'
         if name in LAG:
             return 'queue_lag.py'
+        if name in CADENCE:
+            return 'queue_cadence.py'
         if name in UNROLL:
             return 'queue_unroll.py'
         if name in SEQUENCE:
@@ -809,6 +814,7 @@ def plan_inputs(root):
         'cloud-cache-e1027': ('queue_cache_stage.py', CACHE_STAGE, '.neural/progress-e1007'),
         'cloud-credit-e991': ('queue_credit_stage.py', CREDIT_STAGE, '.neural/progress-e979'),
         'cloud-stride-e900': ('queue_stride.py', STRIDE, '.neural/progress-e869'),
+        'cloud-cadence-e1304': ('queue_cadence.py', CADENCE, '.neural/progress-e1147'),
         'cloud-unroll-e1278': ('queue_unroll.py', UNROLL, '.neural/progress-e1147'),
         'cloud-sequence-e1276': ('queue_sequence.py', SEQUENCE, '.neural/progress-e1147'),
         'cloud-stitch-e1259': ('queue_stitch.py', STITCH, '.neural/progress-e1147'),
@@ -856,6 +862,8 @@ def plan_inputs(root):
             payload.extend(here / name for name in ROUTE_WORKERS)
         if pair == LAG:
             payload.extend(here / name for name in LAG_WORKERS)
+        if pair == CADENCE:
+            payload.extend(here / name for name in CADENCE_WORKERS)
         if pair == UNROLL:
             payload.extend(here / name for name in UNROLL_WORKERS)
         if pair == SEQUENCE:
@@ -874,7 +882,7 @@ def plan_inputs(root):
             payload.extend(here / name for name in TEMPO_WORKERS)
         if pair == FORECAST:
             payload.extend(here / name for name in FORECAST_WORKERS)
-        if pair in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, STITCH, SEQUENCE, UNROLL, LAG, ROUTE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN, GROW, REACH, ASCENT, SUMMIT):
+        if pair in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, STITCH, SEQUENCE, UNROLL, CADENCE, LAG, ROUTE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN, GROW, REACH, ASCENT, SUMMIT):
             payload.extend(here / name for name in RELAY_WORKERS)
         payload.extend(here / name for name in (
             'queue_circuit.py', 'circuit_gate.py', 'queue_span.py', 'span_window.py', 'circuit_window.py',
