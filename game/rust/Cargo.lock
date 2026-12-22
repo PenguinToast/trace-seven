@@ -1247,6 +1247,7 @@ dependencies = [
  "trace7-archive",
  "trace7-chance",
  "trace7-formats",
+ "trace7-record",
  "trace7-sim",
 ]
 

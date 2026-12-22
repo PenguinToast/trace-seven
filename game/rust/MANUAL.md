@@ -37,6 +37,29 @@ The Rust and TypeScript engines consume local revision and index commands.
 The signed reference checks every selected action. This benchmark omits
 network credentials, full presentation fields, database work and transport.
 
+### Preparing manual replays
+
+Add `record` for a separate comparison that also prepares both outbound
+messages and a compressed replay row for each opening, move and result.
+
+```sh
+./with-bun bun --no-env-file --no-install rust/live/engineBench.mjs 16 8 1 controller-v1 random record
+./with-bun bun --no-env-file --no-install rust/live/engineBench.mjs 16 8 1 controller-v1 hard record
+```
+
+The [native path](live/src/bin/engine-bench/record.rs) merges two
+seat-specific views into [observable facts](live/src/manual/facts.rs).
+It reopens every new Postcard row as the head of its branch in the
+untimed verification pass. [The TypeScript check](live/manualRecord.mjs)
+compares that result against `captureFacts` on the same pair of wire
+boards, then reconstructs each seat independently with `projectFacts`.
+
+Only the trusted controller can see both seats. The resulting rows
+contain manual menus and private hands. They are temporary benchmark
+data and use a smaller schema than browser replays. They have no live
+engine image and cannot resume a suspended game. Never put them in a
+player database. See [measurements](PERFORMANCE.md) for the tested scope.
+
 ## Broader checks
 
 Use release builds for a longer check. `--verify` selects the executable

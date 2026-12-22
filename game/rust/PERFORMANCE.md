@@ -2,12 +2,14 @@
 
 The clearest win is repeated simulation. The native manual interpreter spends
 roughly a microsecond advancing a decision in the random workload. Adding
-both projections takes most of the resulting time. The live worker used
-16% less CPU per update in a four-game comparison. For a live player, the
-current migration saved about half a millisecond on ordinary moves in the
-starter match. Opening the stored game takes a little longer. The Worlds
-match was sensitive to system load. The current hybrid does not establish
-a reliable speedup across live games.
+both projections takes most of the resulting time. Including both wire
+messages and a replay-only save, the Rust path was 2.87–3.21× faster.
+
+The live worker used 16% less CPU per update in a four-game comparison.
+In the starter match, the current migration saved about half a millisecond
+on ordinary moves. Opening the stored game took a little longer. The Worlds
+match was sensitive to system load. The live measurements do not establish
+a reliable speedup across games.
 
 Use **Postcard with fast DEFLATE** for Rust-managed saves. Both binary
 formats give a similar improvement. Postcard derives the wire layout
@@ -67,6 +69,40 @@ TypeScript computes additional presentation fields. The [manual interpreter](MAN
 supports a subset of cards and timing options. These tests establish
 throughput on the checked games, with no extrapolation to unsupported cards,
 full UI projections or the AI planner.
+
+### Including replay preparation
+
+The [recording run](MANUAL.md#preparing-manual-replays) uses the same
+32 deals and command hashes as above. It times each engine applying
+the move, projecting each seat, serializing both messages and combining
+the views into audience-filtered facts. It includes the full position
+hash, delta and compressed bytes for every revision. TypeScript writes
+v3. Rust writes fast Postcard in the same process as the engine. The
+Rust writer still indexes a JSON representation of the merged facts.
+Two warmups preceded eight alternating pairs of one pass per runtime.
+
+| Work | TypeScript µs | Rust µs | Paired speedup |
+| --- | ---: | ---: | ---: |
+| Random opening | 400.09 | 84.88 | 5.05× |
+| Random update | 131.36 | 46.26 | 2.87× |
+| Hard opening | 438.41 | 86.91 | 5.10× |
+| Hard update | 187.42 | 58.06 | 3.21× |
+
+Per-pair update speedups ranged from 2.71× to 4.14× on random games
+and 2.83× to 3.53× on Hard games. The verification pass reopened all
+21,669 rows, including the 32 openings. It checked the playback metadata
+and state and compared each Rust merge and both resulting seat projections
+with the TypeScript visibility functions applied to the same wire boards.
+
+This compares two implementations of a smaller manual replay contract.
+The TypeScript side also computes UI fields and normalizes them through
+the oracle. The Rust side omits some display details and uses explicit
+nulls for absent options. Both record only the outcome at terminal.
+Neither side writes a resumable engine image. In particular, some native
+[suspended effects](../bench/rust/src/reactions.rs) still hold function
+pointers. They need stable identifiers before they can be restored across
+processes or builds. The timing excludes the browser's full log, two
+additional perspectives, network credentials, SQL and socket I/O.
 
 ## Live worker CPU
 
@@ -290,6 +326,8 @@ cargo build --manifest-path rust/Cargo.toml --release --locked --workspace \
   --features trace7-live/manual,trace7-record/bench-codecs
 ./with-bun bun --no-env-file --no-install rust/live/engineBench.mjs 16 10 2 controller-v1 random
 ./with-bun bun --no-env-file --no-install rust/live/engineBench.mjs 16 10 2 controller-v1 hard
+./with-bun bun --no-env-file --no-install rust/live/engineBench.mjs 16 8 1 controller-v1 random record
+./with-bun bun --no-env-file --no-install rust/live/engineBench.mjs 16 8 1 controller-v1 hard record
 
 dir=$(mktemp -d)
 ./with-bun bun --no-env-file --no-install rust/captureStorage.mjs "$dir" --expanded

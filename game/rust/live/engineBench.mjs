@@ -1,6 +1,6 @@
 // From game/
 // cargo build --release --locked --offline -j2 --manifest-path rust/Cargo.toml -p trace7-live --features manual --bin trace7-engine-bench
-// ./with-bun bun rust/live/engineBench.mjs [games=8] [samples=7] [loops=1] [seed=controller-v1] [random|hard]
+// ./with-bun bun rust/live/engineBench.mjs [games=8] [samples=7] [loops=1] [seed=controller-v1] [random|hard] [record]
 // Set samples to 0 for correctness checks only. No recorded board leaves the local pipes.
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
@@ -14,7 +14,9 @@ import { decks } from '../../catalog.ts'
 import { randomChoice, trace } from '../../bench/rust/oracle.ts'
 import { matchups } from '../../bench/neural/decks.ts'
 
-const [count = '8', trials = '7', repeats = '1', seed = 'controller-v1', policy = 'random'] = process.argv.slice(2)
+const [count = '8', trials = '7', repeats = '1', seed = 'controller-v1', policy = 'random', mode] = process.argv.slice(2)
+if (mode !== undefined && mode !== 'record') throw Error('Optional final argument is record')
+const recording = mode === 'record' ? await import('./manualRecord.mjs') : undefined
 const games = Number(count), samples = Number(trials), loops = Number(repeats)
 if (![games, samples, loops].every(Number.isSafeInteger) || games < 1 || samples < 0 || loops < 1)
   throw Error('Expected positive games and loops, and nonnegative samples')
@@ -93,21 +95,31 @@ function prepare(index) {
   const moves = steps.map(row => [row.side, row.choice])
   const input = { seed: header.seed, ...(names ? { names } : { decks: pair }), moves, terminal: result }
   digest.update(JSON.stringify(input))
-  const native = spawnSync(binary, [], { input: JSON.stringify([input]) + '\ncheck\n',
+  const native = spawnSync(binary, [], { input: JSON.stringify([input]) + (recording ? '\ncheck-record\n' : '\ncheck\n'),
     encoding: 'utf8', maxBuffer: 128 * 1024 * 1024 })
   if (native.error) throw native.error
   if (native.status !== 0) throw Error('Rust preflight failed for game ' + index + ': ' + native.stderr)
   const frames = native.stdout.trimEnd().split('\n')
   assert.equal(frames.pop(), 'ok')
+  if (recording) {
+    const [corp, runner, facts] = JSON.parse(frames.pop())
+    for (const board of [corp, runner]) {
+      assert.equal(board.winner, result.winner)
+      assert.equal(board.turn, result.turn)
+      assert.equal(board.winCondition, result.winCondition)
+    }
+    recording.checkFacts([corp, runner], facts)
+  }
   assert.equal(frames.length, steps.length)
   const local = open({ seed: header.seed, pair })
   const keys = []
   for (let i = 0; i < steps.length; i++) {
     const row = steps[i], actor = Number(row.side === 'runner')
     const boards = JSON.parse(frames[i])
+    if (recording) recording.checkFacts(boards, boards[2])
     const here = index + '.' + i
     const current = boards[actor], waiting = boards[1 - actor]
-    for (const board of boards) assert.ok(board.corp && board.runner && board.turn === row.view.turn)
+    for (const board of [current, waiting]) assert.ok(board.corp && board.runner && board.turn === row.view.turn)
     assert.equal(current.side, row.side)
     assert.equal(current.actions.length, row.actions.length)
     assert.ok(!('actions' in waiting || 'focus' in waiting || 'accessing' in waiting))
@@ -126,7 +138,7 @@ function prepare(index) {
     local.apply(row.side, action.key)
   }
   assert.deepEqual(terminal(local), result)
-  return { pair, input, keys }
+  return { pair, input, keys, kinds: signed.map(a => a.kind) }
 }
 
 const cases = Array.from({ length: games }, (_, i) => prepare(i))
@@ -139,6 +151,11 @@ const report = {
   opening: 'New game and first menu, plus both initial views for boards. Rust also validates custom deck bytes.',
   updates: 'All moves through terminal. Boards adds two views after every nonterminal move. Rust projects the normalized subset.',
 }
+if (recording) {
+  report.workload = 'Manual replay-only. Includes both outbound messages, audience masks, checksum, delta and compression.'
+  report.opening = 'New game, initial messages and opening save.'
+  report.updates = 'All moves and saves including terminal result. No recovery image, networking, database or HMACs.'
+}
 if (!samples) {
   console.log(JSON.stringify(report))
   process.exit(0)
@@ -150,23 +167,27 @@ function project(g) {
   sink += corp.actions.length + runner.actions.length
 }
 
-function bunSample(boards) {
-  let opening = 0, updates = 0
-  for (let n = 0; n < loops; n++) for (const { pair, input, keys } of cases) {
+function bunSample(lane) {
+  let opening = 0, updates = 0, bytes = 0
+  const boards = lane === 'boards'
+  for (let n = 0; n < loops; n++) for (const { pair, input, keys, kinds } of cases) {
     const args = { pair, seed: input.seed }
+    const save = recording?.recorder()
     const start = Bun.nanoseconds()
     const game = open(args)
     if (boards) project(game)
+    if (save) bytes += save(game, { kind: 'opening' })
     const ready = Bun.nanoseconds()
     for (let i = 0; i < keys.length; i++) {
       game.apply(input.moves[i][0], keys[i])
+      if (save) bytes += save(game, { actor: input.moves[i][0], kind: kinds[i] })
       if (boards && i + 1 < keys.length) project(game)
     }
     updates += Bun.nanoseconds() - ready
     opening += ready - start
     assert.deepEqual(terminal(game), input.terminal)
   }
-  return [opening, updates]
+  return [opening, updates, bytes]
 }
 
 const child = spawn(binary, [], { stdio: ['pipe', 'pipe', 'inherit'] })
@@ -176,8 +197,8 @@ const done = new Promise((resolve, reject) => {
 })
 const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
 child.stdin.write(JSON.stringify(cases.map(c => c.input)) + '\n')
-async function rustSample(boards) {
-  child.stdin.write((boards ? 'boards ' : 'engine ') + loops + '\n')
+async function rustSample(lane) {
+  child.stdin.write(lane + ' ' + loops + '\n')
   const response = await lines.next()
   if (response.done) throw Error('Missing native sample')
   return JSON.parse(response.value)
@@ -198,15 +219,15 @@ function summarize(rows, field, denominator) {
 
 // Each lane gets two full unmeasured passes. Alternate which implementation
 // runs first within pairs and which lane opens a round. Never run concurrently.
-const results = { engine: [], boards: [] }
+const results = recording ? { record: [] } : { engine: [], boards: [] }
+const lanes = Object.keys(results)
 try {
   for (let i = -2; i < samples; i++) {
-    for (const lane of i % 2 ? ['boards', 'engine'] : ['engine', 'boards']) {
-      const boards = lane === 'boards'
+    for (const lane of i % 2 ? lanes.toReversed() : lanes) {
       const pair = {}
-      if (i % 2) pair.rust = await rustSample(boards)
-      pair.bun = bunSample(boards)
-      if (!(i % 2)) pair.rust = await rustSample(boards)
+      if (i % 2) pair.rust = await rustSample(lane)
+      pair.bun = bunSample(lane)
+      if (!(i % 2)) pair.rust = await rustSample(lane)
       if (i >= 0) results[lane].push(pair)
     }
   }
@@ -214,7 +235,15 @@ try {
   child.stdin.end()
   await done
 }
-assert.equal(sink, offers * loops * (samples + 2))
+if (!recording) assert.equal(sink, offers * loops * (samples + 2))
+else {
+  report.frameBytes = {}
+  for (const runtime of ['bun', 'rust']) {
+    const sizes = results.record.map(row => row[runtime][2] / loops)
+    assert.ok(sizes[0] > 0 && sizes.every(size => size === sizes[0]))
+    report.frameBytes[runtime] = sizes[0]
+  }
+}
 for (const [lane, rows] of Object.entries(results)) report[lane] = {
   openingPerGame: summarize(rows, 0, games),
   updatePerDecision: summarize(rows, 1, decisions),

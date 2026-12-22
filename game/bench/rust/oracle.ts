@@ -55,7 +55,7 @@ function player(p: Player) {
   }
 }
 
-function piece(f: Face): object {
+export function piece(f: Face): object {
   return {
     id: id(f), seenId: f.seenId, rezzed: f.rezzed, facedown: f.facedown, counters: f.counters,
     strength: f.strength, advancement: f.advancement, face: f.face, hosted: f.hosted?.map(piece),
@@ -63,7 +63,7 @@ function piece(f: Face): object {
   }
 }
 
-function board(v: View) {
+export function board(v: View) {
   return {
     turn: v.turn, active: v.active, corp: player(v.corp), runner: player(v.runner),
     servers: v.servers.map(s => ({ id: s.id, ice: s.ice.map(piece), root: s.root.map(piece) })),
@@ -80,7 +80,7 @@ function referee(g: Match) {
 
 // Resolve references only inside the projection. Pile and board indices
 // are zero-based. An unseen copy has no address outside its current menu.
-function legal(v: View) {
+export function legal(v: View) {
   const paths = new Map<string, string>()
   function visit(list: Face[], path: string) {
     list.forEach((f, i) => {

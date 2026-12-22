@@ -6,6 +6,8 @@ use trace7_sim::catalog::{Deck, Registration, registered_pair};
 pub use trace7_sim::catalog::{Side, card, registered};
 pub use trace7_sim::game::{Action, Game};
 
+pub mod facts;
+
 pub struct ManualMatch {
     game: Game,
     menu: Vec<Action>,

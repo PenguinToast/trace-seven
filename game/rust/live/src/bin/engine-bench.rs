@@ -7,6 +7,10 @@ use std::time::{Duration, Instant};
 use trace7_live::manual::{ManualMatch, Side, registered};
 use trace7_sim::catalog::Registration;
 
+#[path = "engine-bench/record.rs"]
+mod record;
+use record::Recorder;
+
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 enum Pair {
@@ -97,12 +101,40 @@ impl Case {
         sample.opening += ready - start;
         self.verify_terminal(&game)
     }
+
+    fn record(
+        &self,
+        writer: &mut Recorder,
+        sample: &mut Sample,
+        mut check: Option<&mut dyn Write>,
+    ) -> Result<()> {
+        let mut branch = check.as_ref().map(|_| trace7_archive::Branch::recovery());
+        let mut save = |game: &ManualMatch, played| {
+            let verify = branch
+                .as_mut()
+                .zip(check.as_mut().map(|out| &mut **out as &mut dyn Write));
+            writer.save(game, played, verify)
+        };
+        let start = Instant::now();
+        let mut game = self.open()?;
+        sample.bytes += save(&game, None)?;
+        let ready = Instant::now();
+        for (revision, &(side, choice)) in self.moves.iter().enumerate() {
+            let kind = game.menu(side).get(choice).ok_or("Missing choice")?.kind;
+            game.apply(side, revision as u64, choice)?;
+            sample.bytes += save(&game, Some((side, kind)))?;
+        }
+        sample.updates += ready.elapsed();
+        sample.opening += ready - start;
+        self.verify_terminal(&game)
+    }
 }
 
 #[derive(Default)]
 struct Sample {
     opening: Duration,
     updates: Duration,
+    bytes: usize,
 }
 
 fn main() -> Result<()> {
@@ -121,29 +153,38 @@ fn main() -> Result<()> {
     // trials, keeping process startup, pipes and scheduling out of the data.
     for line in lines {
         let command = line?;
-        if command == "check" {
+        if command == "check-record" {
+            let mut writer = Recorder::new();
+            for case in &cases {
+                case.record(&mut writer, &mut Sample::default(), Some(&mut out))?;
+            }
+            writeln!(out, "ok")?;
+        } else if command == "check" {
             for case in &cases {
                 case.check(&mut out)?;
             }
             writeln!(out, "ok")?;
         } else {
             let (lane, loops) = command.split_once(' ').ok_or("Expected <lane> <loops>")?;
-            let boards = match lane {
-                "engine" => false,
-                "boards" => true,
-                _ => return Err("Unknown lane".into()),
-            };
+            let mut writer = (lane == "record").then(Recorder::new);
             let mut sample = Sample::default();
             for _ in 0..loops.parse::<usize>()? {
                 for case in &cases {
-                    case.measure(boards, &mut sample)?;
+                    if let Some(writer) = &mut writer {
+                        case.record(writer, &mut sample, None)?;
+                    } else if matches!(lane, "engine" | "boards") {
+                        case.measure(lane == "boards", &mut sample)?;
+                    } else {
+                        return Err("Unknown lane".into());
+                    }
                 }
             }
             writeln!(
                 out,
-                "[{},{}]",
+                "[{},{},{}]",
                 sample.opening.as_nanos(),
-                sample.updates.as_nanos()
+                sample.updates.as_nanos(),
+                sample.bytes
             )?;
         }
         out.flush()?;
