@@ -1003,6 +1003,12 @@ only against Hard is insufficient.
 - E1405 traced the memory failure to one 251-option menu.
   Isolating wide menus reduced local peak memory but changed
   BF16 probabilities, so it remains an offline experiment.
+- E1406 restarts the paired learner at the second memory
+  failure with more rollout headroom inside the same combined
+  allocation. Keep every legal move and the dense computation.
+- E1407 replicated ordinary scaling on fresh shuffles. Across
+  both draws Scratch won 58.42% as Corp and 43.84% as Runner
+  against Hard. Every gain interval included zero.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

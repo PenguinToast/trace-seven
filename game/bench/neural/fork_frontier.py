@@ -56,7 +56,14 @@ def interrupted(traces, width, size, digest):
         s <= lo < s+len(t) for s, t in zip(starts, traces, strict=True)))
 
 
-def verify():
+SECOND = '2f06dae6be965889336784d4682c147c78ba8f871c9f7e6337e5e8314b5e90e5'
+SECOND_FAILED = '2e4696250a1971d7fef528b3f8f589e20187cb426f46b47187b6847e60ac5533'
+
+
+def verify(*, second=False):
+    count, stem, expected, size, failed = (
+        (74, 'lane1/0037', SECOND, 239452, SECOND_FAILED) if second else
+        (61, 'lane1/0030', WINDOW, SIZE, FAILED))
     _, _, attempt = fork_panels.study(0)
     reader = fork_plan.readers(0)
     jobs, course, scripts = reader.inputs(attempt)
@@ -64,21 +71,21 @@ def verify():
     files, manifest, archive, physical = published_window.read_with_hashes(attempt, job)
     checked = reader.review(files, manifest, job, course, scripts)
     n = manifest['count']
-    require(n >= 62 and checked['games'] == n*432, 'Restart has no verified successor')
-    keys = [f'lane{i%2}/{i//2:04d}' for i in range(61)]
+    require(n >= 2*(count//2+1) and checked['games'] == n*432, 'Restart has no verified successor')
+    keys = [f'lane{i%2}/{i//2:04d}' for i in range(count)]
     hashes = physical | manifest['omitted']
-    window = dict(manifest, count=61, terminal=False, markers={k: pin(files[k+'.ready.json']) for k in keys},
+    window = dict(manifest, count=count, terminal=False, markers={k: pin(files[k+'.ready.json']) for k in keys},
                   omitted={k+'.pt': hashes[k+'.pt'] for k in keys[:-2]})
-    require(pin(encode(window)) == WINDOW, 'Changed original restart window')
-    stem = 'lane1/0030'
+    require(pin(encode(window)) == expected, 'Changed original restart window')
     work = json.loads(files[stem+'.json'])
     traces = json.loads(files.get(stem+'.provisional.json', files.get(
         stem+'.disputed.json', files[stem+'.choices.json'])))
     require(len(traces) == work['games'] == 432, 'Changed batch size')
     return dict(archive=archive, updates=n, recovered=checked['replays'], games=checked['games'],
-                prior=WINDOW, failed=FAILED, successor=hashes[stem+'.ready.json'],
-                prefix=interrupted(traces, work['parallel'], SIZE, FAILED))
+                prior=expected, failed=failed, successor=hashes[stem+'.ready.json'],
+                prefix=interrupted(traces, work['parallel'], size, failed))
 
 
 if __name__ == '__main__':
-    print(json.dumps(verify(), sort_keys=True))
+    require(sys.argv[1:] in ([], ['--second']), 'Expected only --second')
+    print(json.dumps(verify(second=len(sys.argv) == 2), sort_keys=True))

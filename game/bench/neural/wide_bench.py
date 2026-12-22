@@ -63,20 +63,22 @@ def compare(net, inputs, counts):
 
 
 @torch.inference_mode()
-def run(tmp):
+def run(tmp, *, second=False):
     _, _, attempt = frontier.fork_panels.study(0)
     job = json.loads((attempt.parent/'jobs.json').read_bytes())['jobs'][0]
     files, _, archive = frontier.published_window.read(attempt, job)
-    stem = 'lane1/0030'
-    require(frontier.pin(files[stem+'.ready.json']) ==
-            'a64b510283bb4305fca696ae0ffd88752481ccdc6b74608250ec7fb5a8517174', 'Wrong E1404 update')
+    stem, size, failed = ('lane1/0037', 239452, frontier.SECOND_FAILED) if second else (
+        'lane1/0030', frontier.SIZE, frontier.FAILED)
+    expected = ('031fb8a99c37a89f4809ee20ef1d5face2b4aeaed7a7b1e6fb1ace8ea7405b74' if second else
+                'a64b510283bb4305fca696ae0ffd88752481ccdc6b74608250ec7fb5a8517174')
+    require(frontier.pin(files[stem+'.ready.json']) == expected, 'Wrong recovery marker')
     work = tmp/'width.json'
     work.write_bytes(files[stem+'.json'])
     spec = json.loads(work.read_bytes())
     traces = json.loads(files[stem+'.choices.json'])
     proof = json.loads(files[stem+'.audit.json'])['checked']
-    cut = frontier.interrupted(traces, spec['parallel'], frontier.SIZE, frontier.FAILED)
-    require(len(traces) == spec['games'] == len(proof) == 432 and cut['frames'] == 453,
+    cut = frontier.interrupted(traces, spec['parallel'], size, failed)
+    require(len(traces) == spec['games'] == len(proof) == 432 and (second or cut['frames'] == 453),
             'Different shadow schedule')
     del files
     trial.pins()
@@ -115,10 +117,10 @@ def run(tmp):
     require(simulator.trace == traces and all(
         row['deal'] == i and row['digest'] == simulator.digests[i] for i, row in enumerate(proof)),
         'Changed seat observations or actions')
-    require(record is not None and len(areas) == 1536 and areas.index(max(areas)) == cut['frames'],
+    require(record is not None and (second or len(areas) == 1536) and areas.index(max(areas)) == cut['frames'],
             'Changed peak frame')
     trial.pins()
-    trial.emit(archive=archive, base=trial.PARENT, peak=record, largest=sorted(areas)[-2:],
+    trial.emit(archive=archive, base=trial.PARENT, peak=record, frames=len(areas), largest=sorted(areas)[-2:],
                spill=sum(a > wide.LIMIT for a in areas))
 
 
@@ -128,4 +130,5 @@ if __name__ == '__main__':
             and torch.cuda.is_bf16_supported() and torch.cuda.mem_get_info()[0] >= 14*2**30,
             'Use an available 4090 in the E1365 deterministic environment')
     with trial.device_lock(), TemporaryDirectory(dir=Path('.neural').absolute()) as tmp:
-        run(Path(tmp))
+        require(sys.argv[1:] in ([], ['--second']), 'Expected only --second')
+        run(Path(tmp), second=len(sys.argv) == 2)

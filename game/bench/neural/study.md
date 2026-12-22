@@ -57204,3 +57204,135 @@ path offline and give the dense actor more headroom separately.
 Three CPU tests cover intact menus, preserved order and history,
 mask disagreement, the observed partition and 19,530 short
 synthetic shapes, including single menus larger than the budget.
+
+### E1406. Move the rollout memory limit without changing the policy computation
+
+At lane 1 update 37 the same paired device again reached
+its 6.14 GiB per-process limit. The failed request was 142 MiB,
+with 6.56 GiB free on the card. Retain the original dense path.
+Restart at 74 committed updates (37 per learner). Both 0036
+checkpoint and marker hashes were confirmed. Reconstruct the
+window against the preceding 61-update restart and authenticated
+66-update retirement. Keep the original launch directory and
+the two previous start claims. The interrupted lane 0 update 37 had
+already produced ordinary choices but had no committed model.
+Replay both unfinished updates from their own optimizer and
+random states.
+
+For this recovery only, invoke `fork_headroom.py` on the
+original Linux worker with the original queue arguments and
+authenticated window. It checks the job, first planning
+executable, two child starts and expected original limits,
+then dispatches to the existing queue. Both children assign
+34% of device memory to rollout and 58% to learning. Combined
+limit 92%, unchanged. The earlier split was 26% and 66%.
+Do not change model shape, precision, order, seeds, actions,
+independent verification or either PPO pass. Keep the
+original clock exclusion and the equal-game strength test.
+No timing comparison can be inferred from this restart.
+The simultaneously running B device and second wave retain
+their original packages.
+
+Run `fork_frontier.py --second` on a publication containing
+both replacements. Reconstruct the interrupted decision history by
+commit identity and frame boundary. The original 61-update
+check remains available without flags.
+
+The 74 markers and all **78,336** previously recorded choices
+on lane 1 matched exactly, through 204 full frames. There were
+384 live rows at the next observation. The restored controller
+verified the next publications on R2 for both devices. Reattach
+the original development scorer after the new publication.
+Check the original starting controls before waiting for the
+120-update milestone. The other development readers and the
+next-wave waiter remained active.
+
+| Same machine | Updates | Accepted | Voluntary | Eligible | Additional lines | Ordinary replacements |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Paired A | 81 | 34,992 | 15,406,620 | 34,024 | 34,024 | 0 |
+| Played only B | 217 | 93,744 | 40,159,147 | 91,370 | 0 | 1 |
+
+Neither device had a dispute. Of the 34,024 independently checked
+alternatives, 1,380 terminated before bootstrap. None needed
+replacement. B averaged 91,202 accepted games per GPU-hour.
+Its 3,700.32 s includes periods with the other device idle.
+There is no comparable speed for A.
+
+- Window `2f06dae6be965889336784d4682c147c78ba8f871c9f7e6337e5e8314b5e90e5`
+- Failed choices `2e4696250a1971d7fef528b3f8f589e20187cb426f46b47187b6847e60ac5533`
+- Verified successor `031fb8a99c37a89f4809ee20ef1d5face2b4aeaed7a7b1e6fb1ace8ea7405b74`
+- A generation 6 `2cdecb64ac43de18950ce5162ec1a3041cf7671371949a19b038228d69fc00b4`
+- B generation 10 `784757af0cea983abbb29ab8aaeb11bcfd99e65340ddd7f4caa12c8e9a5d55c7`
+
+
+Repeat E1405 with `wide_bench.py --second`. All 432 action
+histories and independent TS observation digests matched.
+Frame 204 was the only oversized frame of 1,510. Deal 49 had
+251 options and the next largest menu had 32. Padding 2,080
+actual choices to 384 × 251 produced 96,384 slots. The next
+largest frame had 19,584 slots.
+
+| Frame 204 on local 4090 | Peak extra allocation | Median forward time |
+| --- | ---: | ---: |
+| Dense | 937.76 MiB | 14.68 ms |
+| Split | 209.71 MiB | 40.03 ms |
+
+On the E1365 frozen policy all greedy choices matched, but
+1,160 legal logits and 15,369 recurrent memory entries differed.
+Maximum total variation was 0.0214. Keep the split offline.
+
+After verifying the successor, remove the redundant recovery
+archive and matching copies from the isolated staging area.
+The second staging directory measured 2,277,254 bytes after
+cleanup, including the original exception and partial traces.
+Lane 0 update 37 reproduced the complete choices file
+(`3963b464cb9a33f0af68bff00a70857d1fbf1ed2a8ce8f8c407f0c32b3a7e1ae`).
+Compare the two decoded audits field by field. Only `native_s`,
+`recovery_s` and `audit_s` changed. The complete checked rows,
+replay and dispute lists and streaming flag were identical.
+
+### E1407. Ordinary self-play on the independent development shuffle
+
+Run `fork_replication.py --through ordinary` under E1376.
+Keep the four fixed Scratch learners and both starting and ending
+weights of E1395. The second draw shuffles the same registered
+decks. Average shuffles within a registration before resampling.
+Each single rival has 576 candidate games per shuffle and 288
+Hard controls playing the same seat. Siblings share controls.
+The other-three rows pool Medium, Guarded and Past. All
+differences below are endpoint minus parent in percentage
+points. The final two columns pool both draws.
+
+| Seat | Rival | Fresh parent | Fresh end | Fresh Hard control | First change | Fresh change | Pooled change [paired 95%] | Family 95% |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Corp | Hard | 331 | 344 | 174 | −0.52 | +2.26 | +0.87 [−2.34, +4.08] | [−5.38, +7.12] |
+| Corp | Medium | 445 | 460 | 225 | −0.87 | +2.60 | +0.87 [−2.19, +3.93] | [−3.91, +5.30] |
+| Corp | Guarded | 511 | 516 | 256 | −0.52 | +0.87 | +0.17 [−1.97, +2.31] | [−3.12, +3.04] |
+| Corp | Past | 473 | 456 | 223 | −1.04 | −2.95 | −2.00 [−4.65, +0.65] | [−6.42, +2.52] |
+| Corp | Other three | 1,429 | 1,432 | 704 | −0.81 | +0.17 | −0.32 [−1.83, +1.20] | [−2.78, +1.94] |
+| Runner | Hard | 235 | 264 | 114 | +0.69 | +5.03 | +2.86 [−0.70, +6.43] | [−3.30, +9.55] |
+| Runner | Medium | 352 | 365 | 168 | +2.08 | +2.26 | +2.17 [−1.16, +5.50] | [−4.34, +8.68] |
+| Runner | Guarded | 415 | 411 | 212 | −1.39 | −0.69 | −1.04 [−3.78, +1.70] | [−5.47, +2.95] |
+| Runner | Past | 439 | 448 | 226 | +1.74 | +1.56 | +1.65 [−1.24, +4.53] | [−3.21, +6.60] |
+| Runner | Other three | 1,206 | 1,224 | 606 | +0.81 | +1.04 | +0.93 [−0.85, +2.70] | [−2.29, +4.17] |
+
+Against Hard the pooled endpoints were 673/1,152 as Corp
+(58.42%) and 505/1,152 as Runner (43.84%). Hard played those
+seats at 349/576 (60.59%) and 227/576 (39.41%). The paired
+comparison with the same-seat control was −2.17 points
+[−6.88, +2.54] as Corp and +4.43 [−0.50, +9.35] as Runner.
+Against the other three rivals together it was +1.16
+[−1.34, +3.66] and −0.12 [−2.68, +2.44]. The Runner
+gain against Hard changed by +4.34 points between shuffles, paired interval
+[−2.83, +11.51], family interval [−8.68, +17.19].
+Every pooled interval for the 103,680 additional games per
+learner includes zero. Use these controls for the upcoming
+planning comparisons. Keep the longer E1399 comparison
+separate, and leave confirmation sealed.
+
+Summed fresh panel time was 2,445.85 s for the endpoints and
+1,949.61 s for the parents. No caps. No new training cost.
+Endpoint evidence
+`9d44f2c41d09ff2d5626772bd73d94a7d4881702cb49c2764bba797f9ec31b19`.
+Sorted report excluding newline
+`0250525e45e3a99d4ec92c896bbfd07267b75cabddaa0a19e662e8bdc9287ee3`.
