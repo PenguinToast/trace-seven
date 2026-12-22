@@ -61480,3 +61480,86 @@ No search policy, checkpoint or scoring panel changed here.
 
 - E1478 sorted report `0b49118ba9874abc83550a03dff31788bd2340917aa050778305bec7b411c4e5`
 - E1480 sorted report `c22c18420cf2547773a054384173525ac6cc6d5781a62759bb900afdbc4c96b0`
+
+### E1481. Which half of the simulated lines reproduces a full GPU update?
+
+Run `fork_sparse_cuda.py` in the E1365 Windows environment
+on one 4090, logical CPU mask 65520. Use the authenticated
+Ascent A0 training batch only. The E1362 observation, behavior
+and coverage checks reproduced on all 432 games. They contained
+370,567 engine steps, 208,300 neural observations and 187,242
+voluntary decisions. All eight games without a second proposal
+retained ordinary PPO credit. Count no new training games here.
+
+Give all 424 eligible Runner openings at least the two-round
+return from the played line. Select a subset for supplementary
+simulation. Preserve every deal index, original likelihood and
+memory. For the unselected openings train only on the original
+move. Keep the original minibatches and live target column.
+Use E1372's mixed CUDA objective, except for the two original
+full and single baselines.
+
+- **Full** simulates a second opening move at all 424 positions.
+- **Mass** takes the 212 highest E1480 probability products.
+- **Random** draws 212 without replacement using seed 1481.
+- **Distance** takes 212 using E1372's BF16 action representation
+  and distance-weighted priority. Include its extra forward pass.
+
+#### Cost including verification
+
+Run each selection through E1364's serial path with six independent
+TypeScript workers. Re-run it twice with E1401 overlapping verification
+and GPU inference. Warm each six-worker pool with one full rollout,
+then use forward and reverse order. For the same selection require
+exactly the same forecast values and accepted trajectories as serial.
+All checks passed without retirement, dispute or replacement.
+The two full warmups took 8.60 and 8.89 seconds.
+
+| Method | Extra neural rows | Serial s | Overlap s, both orders | Mean selection ms | Mean actor s | Mean remaining verification s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Full | 24,220 | 12.12 | 5.96, 5.85 | .16 | 3.70 | 2.20 |
+| Mass | 12,573 | 6.24 | 3.33, 3.24 | .60 | 2.17 | 1.12 |
+| Random | 12,244 | 6.31 | 3.21, 3.27 | .26 | 2.11 | 1.13 |
+| Distance | 12,556 | 7.32 | 3.26, 3.37 | 81.41 | 2.08 | 1.15 |
+
+Mass saved **2.61 s (44.3%) of the alternative phase** relative
+to full in this rehearsal. The shared primary rollout took 42.75 s
+including the 22.69 s wait for three independent ordinary workers,
+1.44 s credit and .62 s of history processing. Other CPU trials
+ran concurrently. The rollout was shared and the local verifier
+layout differs from Vast. Do not treat the savings as an end-to-end
+or cloud throughput result.
+
+#### Recurrent optimizer changes
+
+Load the same teacher-free parent and all 1,102,564 AdamW steps
+for each of five learners. Run two passes of 210 minibatches
+each with the same permutations, BF16 CUDA graphs and per-batch
+optimizer steps. Save, read back and remove each temporary state.
+Both baseline model and optimizer digests exactly match E1365.
+
+For each learner measure its weight change and its change in the
+log odds of the two actions at **all 424** menus with fixed incoming
+histories. Subtract single from both the full result F and each
+partial result P. Report P·F/‖F‖², cosine similarity and
+‖P−F‖/‖F‖. A projection near one can coexist with a large error.
+
+| Method | Weight projection | Cosine | Error | Log odds projection | Cosine | Error |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mass | .804 | .807 | .621 | .794 | .851 | .532 |
+| Random | .447 | .582 | .833 | .367 | .592 | .806 |
+| Distance | .752 | .777 | .658 | .791 | .859 | .517 |
+
+Mass and distance each tracked the full update better than the
+one random draw. The full update itself has no established
+advantage in playing strength. This comparison also includes
+an inference effect. Relative to the full run on the selected
+deals, 14, 14 and 16 trajectories respectively changed. A total
+of 60, 70 and 66 endpoint estimates differed, by up to 1.2432
+on the signed value scale. Preserve that observation when
+interpreting the fixed-layout comparison.
+
+E1483's `fork_sparse_layout.py` records the four exact label
+hashes and four model plus optimizer hashes. The E1481 program
+subsequently gained an in-memory return of its completed metrics
+for that comparison. All temporary learner files remain disposable.

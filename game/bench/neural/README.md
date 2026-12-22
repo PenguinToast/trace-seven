@@ -1181,6 +1181,9 @@ only against Hard is insufficient.
   openings by probability balance retains 75.3% of the reduction in
   the follow-up gradient's second moment using 184/371 extra lines.
   Equal-count uniform selection retains 49.6%. No strength claim.
+- E1481 measured five matched two-pass GPU updates. Balancing
+  opening probabilities cut the independently checked extra phase
+  from 5.90 s to 3.29 s. Changing batch shape also changed play.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
