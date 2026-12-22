@@ -50538,3 +50538,177 @@ The separate click-order comparison keeps its fixed Reach parents. Confirmation 
 
 - Through-120 PIN `60df9fe86a7dee749bdf274723b5d5b0d87bfdb88767ee519ac39ecf13061718`
 - Sorted summary plus LF `fa9ee7c146a4084cf50eb6a7714eb456d89b07ab289567dda4b843bf695f710c`
+
+### E1287. Does the next turn change which opening plays better?
+
+E1285 ranked today's moves with ordinary follow-through even when
+the live player searched again. To test how much this mismatch
+matters, play **both** possible openings under **three** rules for
+the next turn. Evaluate the change in relative wins across all
+864 matched groups. No change to training.
+
+Use the frozen E1282 Reach A0 and B1 Runners. Each plays all
+144 development registrations against Medium, Guarded and Hard.
+Use a new live seed per grid. Designate Runner round three or six,
+alternating by registration and reversing on the other grid.
+Take the first voluntary main choice with at least two clicks and
+two options in exactly that round. Keep the temperature .6 sample
+(a) or play the highest-probability different action (b). No
+intervention if there is no such opening. Play out all six games.
+
+| Suffix | At the next round's first eligible choice only |
+|---|---|
+| 0 | Keep the ordinary draw |
+| 1 | Search to the following Runner turn and pick between the draw and its alternative |
+| 2 | Choose between the same two by a fair bit shared across a and b |
+
+Everywhere else use the frozen Runner. Never delay a missed
+opportunity to a later round. Keep the same live random streams
+and account for branches where just one opening leaves a second
+opportunity. Check all 15 pairs of arms for identical Runner
+input and choice histories through their first divergence, including
+the proposal probabilities at common roots. Require identical final
+traces and outcomes without divergence. This does not independently
+replay hidden states or simulated actions. Use E1284's exact input
+sharing from the start.
+
+Search compares both actions on two common hidden worlds rebuilt
+from Runner evidence, observed history and registered lists. Carry
+Runner memory and start the simulated neural Corp with blank memory.
+The real Corp remains scripted. Use the terminal result if reached
+early. Keep the sample on ties or incomplete comparisons. The
+placement sampler retains E1282's draw indices by registration
+and opportunity. Live deals and policy draws change. Do not treat
+this as independent replication of the placement randomness.
+
+A separate forecast on a0 compares both openings at one and two
+turns on the same simulated paths. It never controls the games.
+It assumes ordinary play after the opening. The two horizons share
+work and have different costs. This tests whether those forecasts
+transfer to a player who later replans, without nesting a second
+search inside the first.
+
+The primary contrast is (b1 − a1) − (b0 − a0). A positive result
+means later search made b relatively better. It need not mean that
+search improved wins. Average (a1 − a0) and (b1 − b0) to measure
+the direct benefit. Resample 144 registration pairs 10,000 times,
+keeping grids, opponents and all interventions together. Check
+sensitivity to resampling Corp and Runner deck families separately.
+All estimates condition on these two policies. Secondary comparisons
+are exploratory. No Past or confirmation games.
+
+#### Completed comparison
+
+All six workers passed, with no capped games. An independent
+count from the 18 batch files matched all six win totals, the
+primary contrast, the average effect of replanning and the change
+in the horizon contrast.
+
+| Runner wins | a0 | b0 | a1 | b1 | a2 | b2 |
+|---|---:|---:|---:|---:|---:|---:|
+| Medium /288 | 167 | 171 | 177 | 175 | 170 | 169 |
+| Guarded /288 | 208 | 202 | 210 | 201 | 209 | 199 |
+| Hard /288 | 119 | 115 | 119 | 116 | 119 | 122 |
+| Total /864 | 494 | 488 | 506 | 492 | 498 | 490 |
+
+Of 864 groups, 34 missed the first opening. Of the remaining
+830, both branches reached the follow-up in 799, only a in nine,
+only b in ten and neither in 12. Search changed the draw on
+404 of 808 opportunities after a and 386 of 809 after b. Two
+searches after b had incomplete paths and kept the draw.
+
+| Change in percentage points | Estimate | Paired 95% | Crossed families 95% |
+|---|---:|---:|---:|
+| Change in b's advantage with search | −.93 | [−3.13, +1.39] | [−4.86, +2.66] |
+| Change in b's advantage vs coin | −.69 | [−3.24, +1.85] | [−5.67, +3.94] |
+| Average search gain over ordinary play | +.93 | [−.46, +2.43] | [−1.62, +3.47] |
+| Average search gain over coin | +.58 | [−1.04, +2.20] | [−1.97, +3.07] |
+| Average gain over ordinary play vs Medium | +2.43 | [+.17, +4.69] | [−1.39, +6.77] |
+| Same vs Guarded | +.17 | [−1.91, +2.43] | [−3.13, +3.30] |
+| Same vs Hard | +.17 | [−2.95, +3.30] | [−5.39, +5.90] |
+
+The observed win difference between openings changed in 119
+groups. In seven of those, the winner of the comparison reversed.
+These are single paired outcomes. They cannot identify a better
+move in any one position. Overall b trailed by six wins before
+replanning and 14 after. The primary change was −7 wins on grid
+A and −1 on B. Averaging both openings instead, search gained
+19 wins on A and lost three on B across 864 games each. Medium
+accounted for 14 of the 16 net additional wins. Its gain did
+not survive resampling families.
+
+The first forecast would change the sample 388 times at one
+turn and 441 times at two. The recommendations differed 275
+times. Applying the two-turn forecast to the observed forks
+would cost four wins relative to a alone under either continuation.
+The change in that gain was .00 points [−1.97, +1.97]. Comparing
+two turns to one gave +12 wins without later search and +9 with
+it, a change of −.35 points [−1.85, +1.16].
+
+Across a1 and b1 the extra 203,737 simulated inputs amounted to
+42.2% of their 482,955 live inputs. The separate a0 diagnostics
+used another 190,103 simulated inputs. Counting all arms and
+diagnostics, sharing exact observations and memories reduced
+1,834,245 requested rows to 1,077,730 actual network inputs.
+This 41.2% saving is specific to synchronized forks. Ordinary self-play throughput and wall time
+would need separate measurement.
+
+There is no clear case here for increasing the search budget
+to account for replanning. The result leaves open broader move
+proposals, stronger simulated follow-through and whether the
+learner itself can learn useful multi-turn plans. Keep the
+unchanged scaling run and judge the click-order objective on
+unaided play across opponents.
+
+#### Reproduction
+
+Run `turn_recourse.py GRID FIRST OUTPUT` on CPU with Bun 1.4.4
+as in E1282. Each worker plays three batches spaced 48 apart.
+Use `turn_recourse_read.py .neural PINS...` with the following
+`result.json` hashes in order. The reader verifies the source,
+reference, weights, runtime, schedule, registrations, batch
+contents and paired traces before scoring.
+
+- a-0 `0ff96471cc421c505c1adf8af7d1329b23a94cbbeb828da42d7836ee9bcf9285`
+- b-0 `e2b52b32868ab0d897a9ef60828e4cd9bf5f4cf153cf55f1d58e542593fdeb92`
+- a-16 `ad222358c4073b617f4e82652ad6d8ca8744155788d8a69f32d85432092aaa7f`
+- b-16 `cfa307f871658360413c018d25d350824df1666c39c47d9d4a6312e65b83b247`
+- a-32 `5c40a94fbb261abb727348ded414c63c10ca1040c4d389bf314ec949e504e43f`
+- b-32 `67ea01f3c0588aadbded7680d7e67d7ee18c39c16a92a8baedc1f969fd5405ad`
+- Sorted summary plus LF `340a959b1df1f73551d241acc3c8b3d3e627958991fceac213936b52571617e4`
+
+### E1288. Let the click-order comparison determine the next training slot
+
+Use `unroll_wait.py ABSENT_ATTEMPT --after SEQUENCE --receipt LEASE
+--instance ID --ssm-tools DIRECTORY` from the operator game directory.
+Default validates and exits. With `--run` the operator waits locally.
+The launch checks the E1278 package, the exact E1276 assignment and
+the retained pair. Waiting creates no Unroll attempt, selection or
+GPU claim. Stop if another attempt appears or the original lease
+or supervisor becomes unavailable.
+
+Wait for the atomic Sequence report and require agreement with a
+fresh computation from its evidence. A positive screen leaves the
+slot for replication. Only an explicit negative can pass the normal
+E1278 controller, which rechecks the decision before creating an
+attempt and again before training. Missing, malformed or disputed
+evidence never counts as a negative result.
+
+The screen uses Runner wins at update 40 against Medium, Guarded
+and Past. Require a positive paired 95% lower bound, gains on
+both grids and improvements against at least two opponents.
+Neither Hard nor auxiliary accuracy decides what runs. Unroll
+would compare gradients over 16 vs 64 Runner observations on
+the original Reach parents, with 69,120 matched training games.
+Both conditions already carry recurrent memory during play.
+This tests learning across longer stretches of experience.
+
+Verified the waiting state on the existing pair during Ascent.
+Sequence still waits for the verified Ascent endpoint. No new
+rental or change to admission, recovery, backups, the watchdog
+or the $30 daily project limit.
+
+**Checks.** 425 controller and training tests, 140 planning tests
+and eight Bun game-worker tests passed. Release history and the
+project checks passed, including all 12 languages. Node still
+warns about module registration. Offline research only.

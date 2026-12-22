@@ -763,6 +763,13 @@ improvement and checks for regressions against other opponents.
 - E1286 verified the unchanged Ascent midpoint at 57.81% Corp
   and 44.97% Runner vs Hard. The matched Runner gain was +3.47
   points [−1.40, +8.35]. Keep all four learners through the endpoint.
+- E1287 played both openings with and without a later replan.
+  Replanning gained 16 wins over 1,728 paired games, 14 against
+  Medium. The relative advantage of the alternative changed by
+  −.93 points [−3.13, +1.39]. Keep testing learning and scaling.
+- E1288 added `unroll_wait.py`. It creates no attempt before a
+  verified negative Sequence result. A positive screen preserves
+  the next training slot for replication.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
