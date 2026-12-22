@@ -62106,3 +62106,51 @@ parity across all interactions. The locked GPU actors retain
 their original 613. Rust tests with and without the feature,
 formatting, 206 Python tests, release history and the game
 checks passed. Offline research only.
+
+### E1494. Access to both opening turns changed 457 transfer outcomes
+
+Run `list_window_report.py` from operator game/ with the E1474
+runtime. Both complete manifests matched all 192 batches,
+9,216 games and 6,948,883 steps. Recounted the wins by arm,
+the first divergence by phase and the opposite winner flips
+from individual validated games. Report fingerprint
+`71d8299d59dad61495e854828a8fdf2289578d48786c74c36f680e9c58a47573`.
+
+Wins for the frozen Runner. The column names identify turns
+with anonymous titles on its own registration only. Keep the
+cards, legality, full prior memory and opponent list intact.
+
+| Rival | Games per column | Open | First | Second | Both |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Medium | 576 | 343 | 365 | 345 | 343 |
+| Guarded | 576 | 401 | 395 | 402 | 409 |
+| Past | 576 | 453 | 455 | 442 | 456 |
+| Transfer | 1,728 | 1,197 | 1,215 | 1,189 | 1,208 |
+| Hard | 576 | 280 | 268 | 276 | 271 |
+
+#### Direct effects on the first two Runner turns
+
+Percentages below are differences in points. Keep the four
+learners, masks and opponents together across 8,000 resamples
+of the 144 registration pairs and of the crossed deck families.
+Adjust the primary family intervals for both transfer contrasts.
+
+| Transfer contrast | Points | Paired 95% | Adjusted family 95% |
+| --- | ---: | --- | --- |
+| Open minus Both | −0.64 | [−2.78, +1.56] | [−4.57, +3.30] |
+| First minus Both | +0.41 | [−1.74, +2.55] | [−3.59, +4.57] |
+
+The second row restores access on turn two after masking turn
+one. Both primary effects had opposite signs across learners.
+The interaction was +0.06 [−4.11, +3.99] by family, pointwise.
+Open minus Both against Hard was +1.56 [−8.33, +11.63] and
+First minus Both was −0.52 [−8.68, +7.47].
+
+With both turns masked, 1,605 transfer games first changed on
+turn one and 109 more on turn two. Only 14 matched throughout.
+Of those turn-one changes 596 came at the first main, 919 at
+later mains and 90 elsewhere. Restoring access gained 223 wins
+and lost 234. Against Hard it gained 96 and lost 87. That much
+movement in sampled decisions gives little net evidence about
+early list access. The mulligan and recurrent history already
+carry information. Keep both registered lists for every move.

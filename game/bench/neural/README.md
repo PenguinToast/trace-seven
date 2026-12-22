@@ -1219,6 +1219,9 @@ only against Hard is insufficient.
 - E1493 adds 14 direct damage and click-break ice prints
   to the isolated Rust probe. `packet_replay.py EXE` checks
   28 paired fixtures and 28 ordinary games against TS.
+- E1494 completes the E1474 test on 9,216 games. Hiding
+  Runner's own titles during the first two turns changed play
+  on nearly every transfer deal, with no reliable net gain.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
