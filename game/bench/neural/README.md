@@ -836,6 +836,7 @@ improvement and checks for regressions against other opponents.
 - E1317 and E1319 cross two frozen Runner fits with two development shuffles. Grouped won 747/1,152 against Medium and Guarded, Plain 746. All 864 repeated parent traces matched. Use `option_transfer_results.py` for paired and crossed-family intervals.
 - E1318 checks trigger ordering on the expanded TS catalogue. One of 102 games required a new decision at zero credits. Use `catalog_revision.py` for the old tape and fresh play and `trigger_ready.py` for optional bypass triggers.
 - E1320 used 864 fresh pairs to isolate the link between turns while preserving plans within each turn. Keeping the code changed the second-turn action law by under 0.5% TV on average. Keep ordinary self-play and test longer recurrent learning separately.
+- E1321 removed 1.34 GB of superseded click-order backups on R2. `closed_generations.py` verified and preserved both devices' final generation for each experiment.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

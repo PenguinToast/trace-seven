@@ -52810,3 +52810,30 @@ Sorted JSON before newline hashes to
   "79293ea3e82cc0ef2667b307311eafc6ca63850cb3c228439ab9d4a3164ac00c"
 ]
 ```
+
+### E1321. Retire superseded click-order backups on R2
+
+Use the E1297 operator path in `closed_generations.py` on the two
+closed experiments. Verify the Sequence → Cadence and Cadence →
+Unroll deployments separately on the same two devices. Recompute
+both completed reports, the lane counts and the publication
+journals. Reconcile both local terminal files and all 12 private
+objects per campaign before reviewing. Under both original locks
+rebuild the inventory, compare the preview hash, condition each
+delete on its verified entity tag and check absence. Remove the old
+payloads before their publication markers. Require exactly the two
+original terminal payloads and two markers after each cleanup.
+
+| Run | Removed generations | Retained | Removed objects | Bytes freed |
+|---|---|---:|---:|---:|
+| Sequence | 4 and 5 | 6 | 8 | 671,501,712 |
+| Cadence | 4 and 5 | 6 | 8 | 671,706,518 |
+
+The full training count at generation 5 still lacks the terminal
+panels. Protect generation 6 on each device. Verified 1,343,208,230
+logical bytes removed in total. Live Unroll and the queued Summit
+are excluded. No training job, local endpoint or controller was
+modified by this cleanup.
+
+- Sequence review `750695eea82432f1d55225444f1f67fc05d40d69ca4069454008878fc0610fb0`
+- Cadence review `ef1870614404e68a30875ca85ea0fd57d3d159d6d9211b58d2180d27f2419fec`

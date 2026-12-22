@@ -80,6 +80,9 @@ class Closed(unittest.TestCase):
         import ascent_follow
         import sequence_follow
         import unroll_follow
+        import cadence_follow
+        import after_cadence
+        import after_unroll
         earlier, following = {
             'cloud-credit-e991': ((space, 'CREDIT_SELECTION'), (space, 'ANCHOR_SELECTION')),
             'cloud-anchor-e1010': ((space, 'ANCHOR_SELECTION'), (closed, 'CACHE_SELECTION')),
@@ -94,8 +97,14 @@ class Closed(unittest.TestCase):
             'cloud-reach-e1239': ((stitch_follow, 'SELECTION'), (ascent_follow, 'SELECTION')),
             'cloud-stitch-e1259': ((ascent_follow, 'SELECTION'), (sequence_follow, 'SELECTION')),
             'cloud-ascent-e1268': ((sequence_follow, 'SELECTION'), (unroll_follow, 'SELECTION')),
+            'cloud-sequence-e1276': ((cadence_follow, 'SELECTION'), (after_cadence, 'SELECTION')),
+            'cloud-cadence-e1304': ((after_cadence, 'SELECTION'), (after_unroll, 'SELECTION')),
         }[self.run_name]
         tmp = Path(self.enterContext(TemporaryDirectory())).resolve()
+        # These plans pin their relative paths. Validate the real protocol
+        # before redirecting the fake storage into the temporary directory.
+        if spec.run in (space.SEQUENCE, space.CADENCE):
+            self.enterContext(patch.object(reader, 'protocol', return_value=reader.protocol()))
         for plan in (reader.plan, spec.following):
             self.enterContext(patch.object(plan, 'TARGET', tmp/plan.TARGET.name))
         self.attempt = a = reader.plan.TARGET.absolute()/spec.attempt
@@ -282,7 +291,7 @@ class ClosedReplay(Closed):
         self.assertFalse(self.storage.actions)
 
     def test_reject_wrong_final_count_or_unreviewed_successor(self):
-        for unreviewed in (space.ROUTE, space.MIXED, space.SEQUENCE, space.UNROLL):
+        for unreviewed in (space.ROUTE, space.MIXED, space.UNROLL, space.SUMMIT):
             with self.assertRaisesRegex(ValueError, 'scope'):
                 closed._scope(unreviewed)
         self.journal[-1]['item']['metadata']['count'] = 480
@@ -410,12 +419,24 @@ class Reach(Closed):
 class Stitch(ClosedReplay):
     run_name = 'cloud-stitch-e1259'
 
-    def test_keep_both_terminal_pilot_archives_after_ascent_deployment(self):
-        self.assertEqual(self.next.parent.name, 'cloud-ascent-e1268')
+    successor = 'cloud-ascent-e1268'
+
+    def test_keep_both_terminal_pilot_archives_after_successor_deployment(self):
+        self.assertEqual(self.next.parent.name, self.successor)
         before = self.preview()
         result = self.apply(before['sha256'])
         self.assertEqual({row['step'] for row in result['retained'].values()}, {6})
         self.assertEqual({before['objects'][key]['step'] for key in result['retired']}, {4, 5})
+
+
+class Sequence(Stitch):
+    run_name = 'cloud-sequence-e1276'
+    successor = 'cloud-cadence-e1304'
+
+
+class Cadence(Stitch):
+    run_name = 'cloud-cadence-e1304'
+    successor = 'cloud-unroll-e1278'
 
 
 class Ascent(Reach):

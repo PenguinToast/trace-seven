@@ -139,6 +139,20 @@ def _scope(run):
         return Scope(run, ascent_results, sequence_follow.ATTEMPT, sequence_follow.SELECTION,
                      sequence_follow.plan, unroll_follow.ATTEMPT, unroll_follow.SELECTION,
                      ('ascent-a', 'ascent-b'), 480, (21, 21))
+    if run == space.SEQUENCE:
+        import sequence_results
+        import cadence_follow
+        import after_cadence
+        return Scope(run, sequence_results, cadence_follow.ATTEMPT, cadence_follow.SELECTION,
+                     cadence_follow.plan, after_cadence.ATTEMPT, after_cadence.SELECTION,
+                     ('sequence-a', 'sequence-b'), 80, (6, 6))
+    if run == space.CADENCE:
+        import cadence_results
+        import after_cadence
+        import after_unroll
+        return Scope(run, cadence_results, after_cadence.ATTEMPT, after_cadence.SELECTION,
+                     after_cadence.plan, after_unroll.ATTEMPT, after_unroll.SELECTION,
+                     ('cadence-a', 'cadence-b'), 80, (6, 6))
     raise ValueError('Unknown retirement scope')
 
 
@@ -255,9 +269,11 @@ def _local(path, report_sha, spec):
         final = jobs[name][-1]
         archive = _regular(path/(name+'.tar.gz'))
         games = row['totals']['games'] if spec.run in (
-            space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.AGE, space.LAG, space.STITCH) else row['games']
+            space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.AGE, space.LAG, space.STITCH,
+            space.SEQUENCE, space.CADENCE) else row['games']
         if spec.run in (space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.CACHE, space.SWEEP, space.AGE,
-                        space.SUSTAIN, space.LAG, space.GROW, space.REACH, space.STITCH, space.ASCENT):
+                        space.SUSTAIN, space.LAG, space.GROW, space.REACH, space.STITCH, space.ASCENT,
+                        space.SEQUENCE, space.CADENCE):
             require({k: v['games'] for k, v in row['training'].items()} ==
                     {lane: spec.updates//2*432 for lane in ('lane0', 'lane1')},
                     'Incomplete matched replay lanes')
