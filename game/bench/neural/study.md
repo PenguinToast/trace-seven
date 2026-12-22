@@ -55584,3 +55584,68 @@ Keep both queued comparison arms unchanged.
 Four focused checks passed. Independent executions produced
 sorted JSON SHA-256
 `0c3dac6e7054ee3b63becab6a66efc70e84a6e401f23ba9e8e218a936a8f8afc`.
+
+### E1372. Can we select continuations from the saved pre-click inputs?
+
+Yes on the CPU training path. After the ordinary games pass the
+independent referee, take the visible Runner observation and the
+incoming memory at each eligible opening. Run one batched forward
+with the frozen policy and no belief labels. Capture the input to
+the final action projection just for this batch. Rank by E1371's
+distance score, breaking ties in original deal order. A separate
+random arm samples the same number without replacement using its
+own seed. Neither rule reads the sampled move, its stratum, the
+result, the actual duration or whether the simulator needed repair.
+
+The unchanged rollout still records coupling data at all eligible
+openings. Only the selected half get a simulated alternative.
+Keep original ordinals and re-simulate any selected repaired
+deals with the reference. All eligible openings use the same
+two-round horizon. In the paired PPO graph give the live term
+coefficient one at unpaired openings and zero advantage to a
+second gather of the same legal move. Retain the recorded behavior
+logs, live histories and ordinary objective everywhere else.
+Compare identical fields across the two rules before scheduling
+a future training trial. Neither locked comparison imports this
+module.
+
+#### Verification
+
+Use the E1364 CPU environment and executable with
+`fork_selective_check.py EXE SHA256` from operator game/.
+For the archived menus use
+`fork_selective_check.archives(Path('.neural').resolve())`.
+FP32 scores selected the same 843 of 1,688 menus as the E1371
+double-precision reference across all four learners. Rounding
+just the archived readouts to BF16 exchanged one selected menu
+on A1. This does not measure a full BF16 forward.
+
+On 12 E1361 games, force the same replacements at indices 2, 7
+and 10. The packed histories comprised 6,492 rows and 5,935
+voluntary decisions. Replaying 12 menus took 10.85 ms median
+over 11 warm CPU batches. Maximum absolute score difference to
+the double-precision formula was 4.17e−6 or less. The selected
+action log probability shifted by at most 4.06e−6 on replay.
+PPO always uses the original likelihood.
+
+| Allocation | Extra lines | Native rows | Reference rows | Total extra rows |
+| --- | ---: | ---: | ---: | ---: |
+| Full | 12 | 535 | 151 | 686 |
+| Distance | 6 | 263 | 66 | 329 |
+| Random, seed 1372 | 6 | 399 | 0 | 399 |
+
+Distance selected 1, 4, 5, 7, 8 and 11. Only 7 required the
+reference simulator. Random selected 1, 4, 5, 6, 9 and 11.
+Every selected trace matched its counterpart under full pairing.
+The largest forecast difference was 2.09e−7 with the different
+batch shapes. Two disposable PPO passes took 36 optimizer steps
+over 12,984 rows, including 12 paired and 12 single terms.
+The final model digest was
+`fa3024b43220e277de8fb637cb280ce7b149a47c889753a1edef38fb2da8cc07`.
+No checkpoint was kept. All 38 focused checks passed, including
+clipped values and gradients for both advantage signs.
+
+This is feasibility evidence. Even equal branch counts can incur
+different work. Test improvement in unaided play and the full
+GPU cost before adopting selective allocation. Keep the E1370
+test of full pairing ahead of any selective training.
