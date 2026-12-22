@@ -14,7 +14,10 @@ impl Game {
             core: self.runner.core,
             grip: self.runner.hand.len(),
             tags: self.runner.tags,
+            bad_pub: self.bad_pub,
+            corp_credits: self.corp.credits,
             runner_credits: self.runner.credits,
+            successful_run: !self.successful.is_empty(),
             threat: self.corp.points.max(self.runner.points),
             scored_this_turn: self.scored_points,
         }
@@ -36,7 +39,12 @@ impl Game {
             .ok_or("Unrecognized card instruction")?;
         let facts = Context {
             stats: self.stats(),
-            advancement: piece.advancement.max(0) as usize,
+            advancement: if event == Event::Scored {
+                piece.scored_advancement
+            } else {
+                piece.advancement
+            }
+            .max(0) as usize,
             skip_ineffective: respondent.is_none() && !self.manual_windows[owner as usize],
         };
         let decision = hook(&facts);
@@ -68,7 +76,14 @@ impl Game {
     }
 
     pub(crate) fn decision_for(&self, uid: Uid, event: Event) -> Result<Decision> {
-        if event == Event::ApproachIce && run::ice_preview(self) == Some(uid) {
+        let preview = match event {
+            Event::ApproachIce => run::ice_preview(self) == Some(uid),
+            Event::TurnStarted if self.prompt.is_none() => self
+                .start_question()
+                .is_some_and(|q| q.source == uid && q.effect.is_none()),
+            _ => false,
+        };
+        if preview {
             return self
                 .card_instruction(uid, event, Side::Corp, None)
                 .map(|(_, decision)| decision);
@@ -90,10 +105,10 @@ impl Game {
                     }
                 }
             }
-            Ok(Decision::Name { .. }) => {
+            Ok(Decision::Name { historical, .. }) => {
                 if let Ok(pool) = Scope::solo(self.pool_version, &self.formats[0], &self.formats[1])
                 {
-                    out.extend(pool.nameable(false).iter().copied().map(Action::Name));
+                    out.extend(pool.nameable(historical).iter().copied().map(Action::Name));
                 }
             }
             _ => (),
@@ -224,7 +239,7 @@ impl Actions for Resolution<'_> {
     }
 
     fn trash_source(&mut self) -> Result<()> {
-        self.game.trash(self.source)
+        self.game.trash_by(self.owner, self.source)
     }
 
     fn trash_attacked_root(&mut self) -> Result<()> {
@@ -271,8 +286,118 @@ impl Actions for Resolution<'_> {
         self.game.gain_clicks(side, count)
     }
 
+    fn count(&self, what: trace7_cards::behavior::Count) -> i16 {
+        use trace7_cards::behavior::Count::*;
+        let game = &self.game;
+        let copies = |cards: &[Piece]| {
+            game.piece(self.source).map_or(0, |source| {
+                cards.iter().filter(|p| p.id == source.id).count()
+            })
+        };
+        let n = match what {
+            Hq => game.corp.hand.len(),
+            FaceupArchiveTypes => game
+                .corp
+                .discard
+                .iter()
+                .filter(|p| p.faceup)
+                .fold(0u16, |mask, p| mask | (1 << p.id.card().kind as u8))
+                .count_ones() as usize,
+            FaceupAgendas => game
+                .corp
+                .discard
+                .iter()
+                .filter(|p| p.faceup && p.id.card().kind == trace7_catalog::Kind::Agenda)
+                .count(),
+            RunnerAgendas => game.runner.scored.len(),
+            LastStolenPoints => return game.last_stolen_points,
+            ScoredCopies(side) => copies(&game.player(side).scored),
+            RootedRemotes => game
+                .servers
+                .iter()
+                .filter(|s| !run::central(&s.id) && !s.root.is_empty())
+                .count(),
+            AdvancedCards => game.installed().filter(|p| p.advancement > 0).count(),
+            ProtectingIce => game
+                .servers
+                .iter()
+                .find(|s| s.root.iter().any(|p| p.uid == self.source))
+                .map_or(0, |s| s.ice.len()),
+            RezzedIce => game
+                .servers
+                .iter()
+                .flat_map(|s| &s.ice)
+                .filter(|p| p.rezzed)
+                .count(),
+            RezzedSubtype(subtype) => game
+                .installed()
+                .filter(|p| p.rezzed && p.id.card().has_subtype(subtype))
+                .count(),
+            Connections => game
+                .rig
+                .iter()
+                .filter(|p| {
+                    p.faceup
+                        && p.id.card().kind == trace7_catalog::Kind::Resource
+                        && p.id.card().has_subtype("connection")
+                })
+                .count(),
+            GripLimit => game.hand_limit(Side::Runner),
+            RunnerClicks => return i16::from(game.runner.clicks),
+            UnusedMemory => {
+                return (crate::runner::max_memory(game) - crate::runner::memory(game)).max(0);
+            }
+            DoublesInHeap => game
+                .runner
+                .discard
+                .iter()
+                .filter(|p| p.id.card().has_subtype("double"))
+                .count(),
+            CopiesInHeap => copies(&game.runner.discard),
+        };
+        n as i16
+    }
+
+    fn gain(&mut self, side: Side, amount: i16) -> Result<()> {
+        let balance = &mut self.game.player_mut(side).credits;
+        *balance = balance.checked_add(amount).ok_or("Credit limit")?;
+        Ok(())
+    }
+
+    fn change_next_clicks(&mut self, delta: i16) -> Result<()> {
+        self.game.next_clicks = self
+            .game
+            .next_clicks
+            .checked_add(delta)
+            .ok_or("Click limit")?;
+        Ok(())
+    }
+
     fn prevent_scoring_this_turn(&mut self) {
         self.game.scoring_blocked = true;
+    }
+
+    fn prevent_advance_this_turn(&mut self) {
+        self.game.advance_blocked = true;
+    }
+
+    fn skip_discard_this_turn(&mut self) {
+        self.game.skip_discard = true;
+    }
+
+    fn shuffle_hq_into_rd(&mut self) {
+        self.game.shuffle_hand_back(Side::Corp);
+    }
+
+    fn shuffle_from_score(&mut self) -> Result<()> {
+        let g = &mut self.game;
+        let side = g.score_owner(self.source).ok_or("Missing scored card")?;
+        let mut card = g.take_scored(side, self.source)?;
+        card.faceup = false;
+        g.rotate(&mut card);
+        g.corp.deck.insert(0, card);
+        g.shuffle(Side::Corp);
+        Ok(())
     }
 
     fn add_to_score(&mut self, side: Side, points: i16) -> Result<()> {
@@ -287,26 +412,103 @@ impl Actions for Resolution<'_> {
         Ok(())
     }
 
-    fn remove_agenda_counters(&mut self, side: Side, count: i16) -> Result<()> {
-        let player = self.game.player_mut(side);
-        let card = player
+    fn add_agenda_counters(&mut self, side: Side, count: i16) -> Result<()> {
+        if count < 0 {
+            return Err("Invalid agenda counters");
+        }
+        self.game.change_agenda_counters(self.source, side, count)
+    }
+
+    fn add_counters_to_agendas(&mut self, side: Side, count: u8) -> Result<()> {
+        // Scored non-agendas contribute points but do not receive counters.
+        let agendas: Vec<_> = self
+            .game
+            .player(side)
             .scored
-            .iter_mut()
-            .find(|p| p.uid == self.source)
-            .ok_or("Missing scored card")?;
-        if count < 0 || count > card.agenda {
-            return Err("Insufficient agenda counters");
+            .iter()
+            .filter(|p| p.id.card().kind == crate::Kind::Agenda)
+            .map(|p| p.uid)
+            .collect();
+        for uid in agendas {
+            self.game.change_agenda_counters(uid, side, count.into())?;
         }
-        let before = card.score_points(side).ok_or("Missing score value")?;
-        card.agenda -= count;
-        let after = card.score_points(side).ok_or("Missing score value")?;
-        player.points = player
-            .points
-            .checked_add(after - before)
-            .ok_or("Point limit")?;
-        if player.points >= self.game.goal {
-            self.game.win(side, "points");
+        Ok(())
+    }
+
+    fn remove_agenda_counters(&mut self, side: Side, count: i16) -> Result<()> {
+        if count < 0 {
+            return Err("Invalid agenda counters");
         }
+        self.game.change_agenda_counters(self.source, side, -count)
+    }
+
+    fn remove_from_heap(&mut self, named: Option<trace7_catalog::PrintId>) {
+        let runner = &mut self.game.runner;
+        if let Some(id) = named {
+            runner
+                .removed
+                .extend(runner.discard.extract_if(.., |p| p.id == id));
+        } else {
+            runner.removed.append(&mut runner.discard);
+        }
+    }
+
+    fn shuffle_and_top(&mut self, side: Side) -> Option<trace7_catalog::PrintId> {
+        self.game.shuffle(side);
+        self.game.player(side).deck.first().map(|p| p.id)
+    }
+
+    fn lose_credits(&mut self, side: Side, amount: i16) -> i16 {
+        let pool = &mut self.game.player_mut(side).credits;
+        let lost = amount.clamp(0, *pool);
+        *pool -= lost;
+        lost
+    }
+
+    fn mark_used(&mut self) -> Result<()> {
+        let serial = self.game.serial;
+        self.game
+            .piece_mut(self.source)
+            .ok_or("Missing source")?
+            .used = Some(serial);
+        Ok(())
+    }
+    fn add_run_strength(&mut self, amount: i16) -> Result<()> {
+        let run = self.game.run.as_mut().ok_or("Missing run")?;
+        run.breaks.strengthen(self.source, amount)
+    }
+    fn remember_encountered_ice(&mut self) -> Result<()> {
+        let run = self.game.run.as_mut().ok_or("Missing run")?;
+        if let Some(ice) = run.ice {
+            run.breaks.remember(self.source, ice);
+        }
+        Ok(())
+    }
+    fn return_encountered_ice(&mut self) -> Result<()> {
+        let run = self.game.run.as_ref().ok_or("Missing run")?;
+        if let Some(ice) = run.ice
+            && self.game.installed().any(|p| p.uid == ice)
+        {
+            self.game.return_to_hand(ice)?;
+        }
+        Ok(())
+    }
+    fn prevent_access(&mut self) -> Result<()> {
+        self.game
+            .run
+            .as_mut()
+            .ok_or("Missing run")?
+            .breaks
+            .no_access = true;
+        Ok(())
+    }
+    fn skip_next_subroutines(&mut self, count: u8) -> Result<()> {
+        self.game
+            .run
+            .as_mut()
+            .ok_or("Missing run")?
+            .breaks
+            .skip_next = count;
         Ok(())
     }
 

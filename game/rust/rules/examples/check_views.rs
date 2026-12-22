@@ -71,6 +71,13 @@ fn compare(case: Case, out: &mut impl Write) -> Result<(), Box<dyn std::error::E
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut out = io::BufWriter::new(io::stdout().lock());
+    if std::env::args().nth(1).as_deref() == Some("--prints") {
+        let prints: Vec<_> = trace7_catalog::prints()
+            .filter(|id| trace7_cards::definition(*id).is_some())
+            .collect();
+        serde_json::to_writer(&mut out, &prints)?;
+        return Ok(());
+    }
     for line in io::stdin().lock().lines() {
         compare(serde_json::from_str(&line?)?, &mut out)?;
     }

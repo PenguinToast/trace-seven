@@ -6,6 +6,16 @@ use trace7_catalog::Kind;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "behold",
+        &Definition {
+            modifiers: &[Modifier::RevealFromRd],
+            triggers: &[when(Event::AccessedOutsideArchives, |_| {
+                crate::behavior::paid_trigger(Side::Corp, 4, |g| g.tag(2))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "b_1001",
         &Definition {
             timing: Timing {

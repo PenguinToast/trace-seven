@@ -18,6 +18,13 @@ pub(super) fn prompt(
     match effect {
         Orders(orders) => instruction(g, source, orders, hint),
         SelectCards(InstallInOtherRemote(_)) => install_prompt(source),
+        SelectCards(TagToPreventTrash) => nested(
+            "Take a tag to prevent trashing {0}?",
+            source.map_or_else(|| msg("this card"), |p| printed(p.id)),
+        ),
+        SelectCards(Installed { .. }) => msg(source
+            .and_then(|p| definition(p.id)?.target())
+            .map_or("Choose a card", |t| t.prompt)),
         SelectCards(SwapApproached) => {
             let Some(trace7_cards::orders::Rule::ReplaceIce {
                 prompt, hint: note, ..
@@ -91,9 +98,68 @@ pub(super) fn prompt(
         },
         OptionalTrashTrojan => msg("Trash an installed Runner card"),
         OptionalRecover => msg("Return a card from Archives to HQ?"),
-        TrashFromHand | DiscardAny => msg("Trash from HQ"),
-        ShuffleFromHand(_) => msg("Shuffle from HQ into R&D"),
-        Recycle(_) => msg("Shuffle from Archives into R&D"),
+        ToHq(trace7_cards::orders::Search::Many { .. }) => {
+            pending::pick_group(g, v, "To HQ");
+            msg("Add a card to HQ")
+        }
+        ToHq(search) => msg(match search {
+            trace7_cards::orders::Search::OptionalArchives => "Return an Archives card to HQ",
+            trace7_cards::orders::Search::Reveal => "Search for a card to reveal",
+            trace7_cards::orders::Search::Any | trace7_cards::orders::Search::Unrestricted => {
+                "Add to HQ"
+            }
+            _ => "Add a card to HQ",
+        }),
+        TrashFromHand => msg("Trash from HQ"),
+        DiscardAny => {
+            if let Some(n) = source.and_then(|p| {
+                trace7_cards::effects(p.id, trace7_cards::Event::Scored).find_map(|effect| {
+                    if let Effect::Corp(Recycle(n)) = effect {
+                        Some(n)
+                    } else {
+                        None
+                    }
+                })
+            }) {
+                let next = number(
+                    "Next, shuffle up to {0} cards from Archives into R&D, including cards you trash now.",
+                    n,
+                );
+                v["pickHint"] = next.text.into();
+                v["pickHintMessage"] = next.fields;
+            }
+            pending::pick_group(g, v, "Trash");
+            msg("Trash any number of cards from HQ")
+        }
+        ShuffleFromHand(n) => {
+            pending::pick_group(g, v, "Shuffle");
+            number(
+                "Shuffle {0} from HQ into R&D",
+                usize::from(n).min(g.corp.hand.len()) as i64,
+            )
+        }
+        ShuffleAnyFromHand => {
+            hint("You can choose cards you just drew, too.");
+            pending::pick_group(g, v, "Shuffle");
+            number(
+                "Shuffle up to {0} from HQ into R&D",
+                g.corp.hand.len() as i32,
+            )
+        }
+        OptionalAgendaCounter => msg("Agenda counter"),
+        Recycle(n) => {
+            pending::pick_group(g, v, "Shuffle");
+            number(
+                "Shuffle up to {0} from Archives into R&D",
+                usize::from(n).min(g.corp.discard.len()) as i64,
+            )
+        }
+        BottomFromArchives(limit) => {
+            if limit > 1 {
+                pending::pick_group(g, v, "Bottom of R&D");
+            }
+            msg("Bottom of R&D")
+        }
         OptionalSearchNonAgenda => msg("Search R&D for a non-agenda?"),
         RevealNonAgenda => msg("Reveal 1 non-agenda"),
         OptionalAdvance { .. } => msg("Place 1 advancement counter"),
@@ -166,8 +232,12 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
                 },
             };
             let mut row = label.action("choice");
-            row["mode"] = (*n).into();
-            row["pickPurpose"] = printed.purpose.into();
+            if printed.numeric {
+                row["mode"] = (*n).into();
+            }
+            if !printed.purpose.is_empty() {
+                row["pickPurpose"] = printed.purpose.into();
+            }
             let mut agendas = g.runner.scored.iter().filter_map(|p| {
                 let printed = p.id.card().points?;
                 Some(Scored {
@@ -235,8 +305,9 @@ fn instruction(
         DestinationFor { .. } => msg("Choose a server"),
         DerezWithSource => nested("Derez {0} and another card?", name()),
         ChooseAmount => source
-            .and_then(|p| definition(p.id)?.amount)
-            .map_or_else(name, |a| msg(a.prompt)),
+            .and_then(|p| crate::corp_extra::orders::amount(g, p.uid))
+            .and_then(|(a, budget)| (a.prompt)(budget))
+            .map_or_else(name, |text| Message::from_text(text, source.map(|p| p.id))),
         ReturnResource => msg("Return a resource to the top of the stack"),
         Predict(_) => match rule() {
             Some(trace7_cards::orders::Rule::Prediction { prompt, .. }) => msg(prompt),

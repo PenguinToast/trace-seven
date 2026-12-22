@@ -1,10 +1,36 @@
-use crate::behavior::{Decision, Scoring, when};
+use crate::behavior::{Actions, Count, Damage, Decision, Scoring, when};
 use crate::eligibility::{Timing, Window};
 use crate::orders::Rule;
 use crate::selection::{FollowUp, Swap};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "sting",
+        &Definition {
+            triggers: &[
+                when(Event::Scored, |_| Decision::Apply(|g| sting(g, Side::Runner))),
+                when(Event::Stolen, |_| Decision::Apply(|g| sting(g, Side::Corp))),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "megaprix_qualifier",
+        &Definition {
+            scoring: Some(&Scoring::COUNTER_BONUS),
+            reactions: &[Reaction::optional(Event::Scored, |g| g.other_scored_copy())],
+            triggers: &[when(Event::Scored, |_| Decision::Apply(|game| {
+                let copies = game.count(Count::ScoredCopies(Side::Corp))
+                    + game.count(Count::ScoredCopies(Side::Runner));
+                if copies > 1 {
+                    game.add_agenda_counters(Side::Corp, 1)?;
+                }
+                Ok(())
+            }))],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "project_vacheron",
         &Definition {
@@ -17,12 +43,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                     }
                 },
                 active: |side, counters| side == Side::Runner && counters > 0,
-                points: |_| 0,
+                points: |_, _| 0,
+                ..Scoring::DEFAULT
             }),
             // The last counter can win the game before another trigger resolves.
             reactions: &[Reaction::new(Event::TurnStarted, |g| {
                 (g.agenda() > 1).then_some(OrderHint::FIXED)
-            })],
+            })
+            .only_if(|g| g.stolen())],
             triggers: &[when(Event::TurnStarted, |_| {
                 Decision::Apply(|g| g.remove_agenda_counters(Side::Runner, 1))
             })],
@@ -87,4 +115,9 @@ pub(crate) const CARDS: crate::Definitions = &[
 
 fn approach(w: &Window<'_>) -> bool {
     matches!(w.name, "approach-ice" | "approach-server")
+}
+
+fn sting(g: &mut dyn Actions, opponent: Side) -> crate::behavior::Result {
+    let copies = g.count(Count::ScoredCopies(opponent));
+    g.damage(1 + copies as usize, Damage::Net)
 }

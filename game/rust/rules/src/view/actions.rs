@@ -59,7 +59,7 @@ fn play(g: &Game, p: &Piece, cost: i16) -> Value {
         if row["runTargets"].as_array().is_some_and(Vec::is_empty)
             && d.play.iter().any(|e| matches!(e, Effect::StartRun(spec) if spec.target == trace7_cards::Target::Protected))
         {
-            let clicks=number("{0}[click]",Game::play_clicks(p.id));
+            let clicks=number("{0}[click]",g.play_clicks(p.id));
             let paid=if cost > 0 {
                 Message { text: format!("{} + {cost}₡",clicks.text),
                     fields: json!({"key":"{first} + {second}","args":{"first":clicks.fields,"second":number("{0}₡",cost).fields}}) }
@@ -70,30 +70,28 @@ fn play(g: &Game, p: &Piece, cost: i16) -> Value {
             row["playWarningMessage"] = warning.fields;
         }
         let warning = match d.warning {
+            Some(Warning::NoScoredPoints) if g.scored_points == 0 => Some(number("{0} damage", 0)),
             Some(Warning::NoPreviousInstall) if g.installed().all(|q| q.installed == g.serial) => {
-                Some("No eligible installed card")
+                Some(msg("No eligible installed card"))
             }
             Some(Warning::NoProgramOrHardware)
-                if !g
-                    .rig
-                    .iter()
-                    .any(|q| matches!(q.id.card().kind, Kind::Program | Kind::Hardware)) =>
+                if g.installed_hardware_or_programs().next().is_none() =>
             {
-                Some("Nothing to trash")
+                Some(msg("Nothing to trash"))
             }
             _ => None,
         };
-        if let Some(text) = warning {
+        if let Some(warning) = warning {
             row["secondary"] = true.into();
-            row["playWarning"] = text.into();
-            row["playWarningMessage"] = msg(text).fields;
+            row["playWarning"] = warning.text.as_str().into();
+            row["playWarningMessage"] = warning.fields.clone();
             row["poolAfter"] = (g.player(g.side).credits - cost).into();
-            label = label.join(" · ", msg(text));
+            label = label.join(" · ", warning);
         }
     }
     row["creditCost"] = (!variable).then_some(cost).into();
     row["kind"] = "play".into();
-    let clicks = Game::play_clicks(p.id);
+    let clicks = g.play_clicks(p.id);
     if clicks != 1 {
         row["clickCost"] = clicks.into();
     }
@@ -103,11 +101,23 @@ fn play(g: &Game, p: &Piece, cost: i16) -> Value {
 }
 
 fn install(g: &Game, p: &Piece, destination: Option<&str>, cost: i16) -> Value {
-    let mut label = nested("Install {0}", printed(p.id));
-    if let Some(site) = destination {
-        label = label.join(" → ", server(site));
-    }
-    let mut row = link(g, p, priced("play", label, cost));
+    // A subroutine has already picked the card. Sign just its destination
+    // and quote the cost as part of that choice, without another play.
+    let mut row = if let Some(site) = destination
+        && g.phase == Phase::Run
+        && g.run.as_ref().is_some_and(|r| r.installing == Some(p.uid))
+    {
+        let mut row = server(site).action("choice");
+        row["pickPurpose"] = "install".into();
+        row["installCost"] = cost.into();
+        row
+    } else {
+        let mut label = nested("Install {0}", printed(p.id));
+        if let Some(site) = destination {
+            label = label.join(" → ", server(site));
+        }
+        link(g, p, priced("play", label, cost))
+    };
     if let Some(id) = destination {
         row["server"] = id.into();
         if let Some(site) = g.server(id) {
@@ -167,6 +177,36 @@ pub(super) fn install_runner(g: &Game, p: &Piece, row: &mut Value) {
             );
         }
     }
+}
+
+/// Stack and grip picks share the same install quote. A pool balance is
+/// definite only if no replacement or credit allocation can change it.
+pub(super) fn pick_install(g: &Game, p: &Piece) -> Value {
+    let mut row = select(g, p, "install");
+    install_runner(g, p, &mut row);
+    let cost = runner::cost(g, p);
+    if p.id.card().kind == Kind::Program {
+        let review = runner::needs_memory(g, p, &[]);
+        if review
+            && definition(p.id).is_some_and(|d| {
+                d.modifiers
+                    .iter()
+                    .any(|m| matches!(m, Modifier::IcebreakerDiscount(_)))
+            })
+        {
+            return row;
+        }
+        if !review
+            && runner::conflicts(g, p).next().is_none()
+            && cost > 0
+            && cost <= g.runner.credits
+            && crate::pay::install(g, p.id) == g.runner.credits
+        {
+            row["poolAfter"] = (g.runner.credits - cost).into();
+        }
+    }
+    row["installCost"] = cost.into();
+    row
 }
 
 pub(super) fn select(g: &Game, p: &Piece, purpose: &str) -> Value {
@@ -298,6 +338,10 @@ fn offer(g: &Game, a: &Action) -> Value {
             row
         }
         Answer(yes) => pending::response(g, *yes),
+        Bid(n) => {
+            let label = format!("{n}₡");
+            json!({"kind":"choice","mode":n,"label":label,"labelMessage":{"key":"{0}","args":{"0":label}}})
+        }
         Both(gain_first) => {
             let Some(Effect::GainOrDraw { credits, cards, .. }) = g.prompt.map(|d| d.effect) else {
                 return Value::Null;

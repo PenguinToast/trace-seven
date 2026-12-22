@@ -18,11 +18,25 @@ const CYCLES: &[Cycle] = &[
 struct Registry {
     by_print: Box<[Option<&'static Definition>]>,
     before_approach: Vec<PrintId>,
+    before_steal: Vec<PrintId>,
+}
+
+fn register(
+    by_print: &mut [Option<&'static Definition>],
+    id: PrintId,
+    kind: Kind,
+    rule: &'static Definition,
+) {
+    assert_eq!(id.card().kind, kind, "Wrong type for {id}");
+    assert!(
+        by_print[id.index()].replace(rule).is_none(),
+        "Duplicate definition for {id}"
+    );
+    rule.validate(id.name());
 }
 
 static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
     let mut by_print = vec![None; trace7_catalog::all().len()];
-    let mut before_approach = Vec::new();
     let mut claimed = HashSet::new();
     for &(sets, types) in CYCLES {
         for &set in sets {
@@ -35,21 +49,32 @@ static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
                     sets.contains(&id.card().set.as_str()),
                     "Wrong cycle for {name}"
                 );
-                assert_eq!(id.card().kind, kind, "Wrong type for {name}");
-                assert!(
-                    by_print[id.index()].replace(rule).is_none(),
-                    "Duplicate definition for {name}"
-                );
-                rule.validate(name);
-                if rule.timing.before_approach {
-                    before_approach.push(id);
-                }
+                register(&mut by_print, id, kind, rule);
             }
         }
     }
+    // Reboot editions span multiple existing cycles. They have their own
+    // physical prints and their own replacements for individual rules.
+    for &(kind, rows) in reboot::TYPES {
+        for &(name, rule) in rows {
+            let id = trace7_catalog::id(name).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(id.card().designer, "reboot", "Wrong designer for {name}");
+            register(&mut by_print, id, kind, rule);
+        }
+    }
+    // Resolve only confirmed shared rules. Derive the timing index after
+    // registration so defenses are filtered against the exact legal print.
+    reboot::inherit(&mut by_print);
+    let before_approach = trace7_catalog::prints()
+        .filter(|id| by_print[id.index()].is_some_and(|rule| rule.timing.before_approach))
+        .collect();
+    let before_steal = trace7_catalog::prints()
+        .filter(|id| by_print[id.index()].is_some_and(|rule| rule.timing.before_steal))
+        .collect();
     Registry {
         by_print: by_print.into_boxed_slice(),
         before_approach,
+        before_steal,
     }
 });
 
@@ -60,12 +85,13 @@ impl Definition {
         }
         for (index, ability) in self.abilities.iter().enumerate() {
             let Some(mode) = ability.mode else { continue };
-            assert!(!mode.id.is_empty(), "Empty ability mode for {name}");
+            assert_ne!(mode.id, Some(""), "Empty ability mode for {name}");
             assert!(
                 self.abilities[..index]
                     .iter()
                     .filter_map(|other| other.mode)
-                    .all(|other| other.id != mode.id && other.order != mode.order),
+                    .all(|other| (mode.id.is_none() || other.id != mode.id)
+                        && other.order != mode.order),
                 "Duplicate ability mode or order for {name}"
             );
         }
@@ -74,7 +100,7 @@ impl Definition {
                 assert!(
                     self.abilities
                         .iter()
-                        .any(|a| a.mode.is_some_and(|mode| mode.id == *id)),
+                        .any(|a| a.mode.is_some_and(|mode| mode.id == Some(*id))),
                     "Unknown economy mode {id} for {name}"
                 );
             }
@@ -122,4 +148,8 @@ pub fn definition(id: PrintId) -> Option<&'static Definition> {
 
 pub fn before_approach_defenses() -> &'static [PrintId] {
     &REGISTRY.before_approach
+}
+
+pub fn before_steal_defenses() -> &'static [PrintId] {
+    &REGISTRY.before_steal
 }

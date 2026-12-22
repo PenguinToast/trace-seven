@@ -14,7 +14,7 @@ pub(super) struct Request<'a> {
 
 enum Submission<'a> {
     Direct(Plan),
-    Triggers {
+    Group {
         keys: &'a [Value],
         kind: TriggerPlan,
     },
@@ -27,6 +27,7 @@ enum Plan {
     #[serde(skip)]
     KeepTurnPass,
     Discards(Vec<String>),
+    Picks(Vec<u32>),
     Review(Option<String>),
     Install(Vec<String>),
     Break {
@@ -140,18 +141,18 @@ impl<'a> Request<'a> {
         if wire != key && !key.contains('.') {
             return Err(INVALID.into());
         }
-        let triggers = |field: &str, kind| {
+        let group = |field: &str, kind| {
             let keys = frame[field].as_array().ok_or(INVALID)?;
             Ok(Self {
                 key,
-                submission: Submission::Triggers { keys, kind },
+                submission: Submission::Group { keys, kind },
             })
         };
         if wire.starts_with("pick/") {
-            return triggers("pickKeys", TriggerPlan::Collect);
+            return group("pickKeys", TriggerPlan::Collect);
         }
         if wire.starts_with("order/") {
-            return triggers("orderKeys", TriggerPlan::Order);
+            return group("orderKeys", TriggerPlan::Order);
         }
         let plan = if wire.starts_with("keep-turn/") {
             Plan::KeepTurnPass
@@ -204,7 +205,7 @@ impl<'a> Request<'a> {
         let index = board::authorize(m, game, side, self.key)?;
         let plan = match self.submission {
             Submission::Direct(plan) => plan,
-            Submission::Triggers { keys, kind } => {
+            Submission::Group { keys, kind } => {
                 // selection binds the first key. Authenticate every other key
                 // against this same seat, branch, head and original menu.
                 let menu = game.menu(side);
@@ -224,7 +225,23 @@ impl<'a> Request<'a> {
                     }
                     indices.push(i);
                 }
-                Plan::Triggers { indices, kind }
+                if let Some(left) = game.trusted_game().picks_remaining() {
+                    if kind != TriggerPlan::Collect || indices.is_empty() || indices.len() > left {
+                        return Err(INVALID.into());
+                    }
+                    // Persist physical references only. Menu indices and
+                    // signed keys are valid solely for this one decision.
+                    let mut picks = Vec::with_capacity(indices.len());
+                    for i in indices {
+                        let Action::Select(uid) = menu[i] else {
+                            return Err(INVALID.into());
+                        };
+                        picks.push(uid);
+                    }
+                    Plan::Picks(picks)
+                } else {
+                    Plan::Triggers { indices, kind }
+                }
             }
         };
         if matches!(plan, Plan::KeepTurnPass)
@@ -327,6 +344,7 @@ impl Choice {
         let generation = game.revision();
         match self.plan {
             Plan::Single => {}
+            Plan::Picks(ids) => return Ok(game.apply_picks(side, generation, ids)?),
             Plan::KeepTurnPass => return Ok(game.apply_kept_pass(side, generation, index)?),
             Plan::Triggers { indices, kind } => {
                 return Ok(game.apply_order(side, generation, &indices, kind)?);

@@ -1,0 +1,243 @@
+//! Staged choices. A pick only records a physical copy. The final answer
+//! commits the group, so reactions cannot change the remaining options.
+use super::*;
+
+impl Game {
+    pub(super) fn free_ice_targets(&self) -> impl Iterator<Item = Uid> + '_ {
+        self.servers
+            .iter()
+            .flat_map(|s| &s.ice)
+            .filter(|p| !p.rezzed && !p.faceup && !self.selected.contains(&p.uid))
+            .map(|p| p.uid)
+    }
+
+    /// Maximum additional selections for the current staged pick. A client
+    /// can submit a prefix only if the prompt permits declining the rest.
+    pub fn picks_remaining(&self) -> Option<usize> {
+        match self.prompt?.effect {
+            Effect::SelectRezIce(limit) => {
+                let left = usize::from(limit).checked_sub(self.selected.len())?;
+                Some(self.free_ice_targets().take(left).count())
+            }
+            Effect::Corp(effect) => {
+                corp_extra::group_limit(self, effect)?.checked_sub(self.selected.len())
+            }
+            _ => None,
+        }
+    }
+
+    /// Check every choice before the first mutation. A short batch is a
+    /// commitment to stop, so the ordinary Decline action must be legal.
+    pub fn apply_picks(&mut self, mut picks: Vec<Uid>) -> Result<Vec<Action>> {
+        const INVALID: &str = "Invalid card selection";
+        let remaining = self.picks_remaining().ok_or(INVALID)?;
+        if picks.is_empty() || picks.len() > remaining {
+            return Err(INVALID);
+        }
+        let offered = self.actions();
+        for (index, &uid) in picks.iter().enumerate() {
+            if !offered.contains(&Action::Select(uid)) || picks[..index].contains(&uid) {
+                return Err(INVALID);
+            }
+        }
+        // Only the last answer advances the game. Never replay the rest
+        // of a submitted list into a new prompt opened by the outcome.
+        let commit = if picks.len() == remaining {
+            Action::Select(picks.pop().ok_or(INVALID)?)
+        } else {
+            Action::Answer(false)
+        };
+        self.perform(commit, crate::turns::Batch::Picks(picks))
+    }
+
+    pub(super) fn select_rez_ice(
+        &mut self,
+        owner: Side,
+        source: Uid,
+        limit: u8,
+        action: Action,
+    ) -> Result<()> {
+        match action {
+            Action::Select(uid) if self.free_ice_targets().any(|id| id == uid) => {
+                self.selected.push(uid);
+                if self.selected.len() < usize::from(limit)
+                    && self.free_ice_targets().next().is_some()
+                {
+                    return self.ask(Corp, owner, source, Effect::SelectRezIce(limit));
+                }
+            }
+            Action::Answer(false) => {}
+            _ => return Err("Invalid ice selection"),
+        }
+
+        let chosen = std::mem::take(&mut self.selected);
+        // Free group rezzes waive credits and additional costs. Flip all
+        // copies in selection order before observing the first rez.
+        for &id in &chosen {
+            self.activate(id)?;
+        }
+        // The queue is LIFO. Keep all of the active player's reactions
+        // ahead of the other player's, with one occurrence for each rez.
+        for seat in [self.active.other(), self.active] {
+            for &id in chosen.iter().rev() {
+                if seat == Runner {
+                    runner::notify(self, Event::IceRezzed)?;
+                } else if self.piece(id).is_some_and(|p| p.rezzed) {
+                    self.rez_triggers(id)?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{install, restore, table};
+    use crate::view::view;
+
+    fn free_rez() -> (Game, [Uid; 3]) {
+        let mut g = table();
+        g.active = Corp;
+        g.side = Corp;
+        g.phase = Phase::Response;
+        g.corp.credits = 0;
+        g.goal = 7;
+        let copies = ["ice_wall", "ice_wall", "enigma"].map(|print| {
+            let uid = install(&mut g, print);
+            g.piece_mut(uid).unwrap().rezzed = false;
+            uid
+        });
+        install(&mut g, "reboot_collective_consciousness");
+        let id = install(&mut g, "reboot_priority_requisition");
+        let p = g.piece_mut(id).unwrap();
+        p.advancement = 5;
+        p.rezzed = false;
+        g.apply(Action::Score(id)).unwrap();
+        (g, copies)
+    }
+
+    #[test]
+    fn restore_a_private_selection_before_rezzing_both_copies_and_triggering_draws() {
+        let (mut g, [a, b, c]) = free_rez();
+        let size = g.runner.hand.len();
+        g.apply(Action::Select(b)).unwrap();
+        assert!(!g.piece(b).unwrap().rezzed);
+        assert_eq!(g.runner.hand.len(), size);
+        let mut g = restore(&g);
+        assert!(!g.actions().contains(&Action::Select(b)));
+        let own = view(&g, Corp, &g.actions());
+        assert_eq!(own["pickGroup"]["commit"], "Rez");
+        assert_eq!(own["pickProgress"]["limit"], 2);
+        assert_eq!(own["pickProgress"]["picked"][0], g.uid(b));
+        let other = view(&g, Runner, &[]);
+        assert!(other.get("pickProgress").is_none());
+        assert!(other.get("pickGroup").is_none());
+        g.apply(Action::Select(a)).unwrap();
+        assert!(g.piece(a).unwrap().rezzed && g.piece(b).unwrap().rezzed);
+        assert!(!g.piece(c).unwrap().rezzed);
+        assert_eq!(g.corp.credits, 0);
+        assert_eq!(g.runner.hand.len(), size + 4);
+        assert!(g.selected.is_empty());
+    }
+
+    #[test]
+    fn batch_validates_before_committing_and_can_decline_the_remainder() {
+        let (mut g, [a, b, c]) = free_rez();
+        let before = g.generation;
+        for invalid in [
+            vec![],
+            vec![a, a],
+            vec![a, b, c],
+            vec![b, g.corp.identity.uid],
+        ] {
+            assert!(g.apply_picks(invalid).is_err());
+            assert_eq!(g.generation, before);
+            assert!(!g.piece(a).unwrap().rezzed);
+        }
+        let mut decline = g.clone();
+        decline.apply(Action::Answer(false)).unwrap();
+        assert!(!decline.piece(a).unwrap().rezzed);
+        let mut short = g.clone();
+        short.apply_picks(vec![c]).unwrap();
+        assert!(short.piece(c).unwrap().rezzed);
+        assert!(!short.piece(a).unwrap().rezzed);
+        assert_eq!(short.picks_remaining(), None);
+        g.apply_picks(vec![a, b]).unwrap();
+        assert_eq!(g.generation, before + 1);
+        assert!(g.piece(a).unwrap().rezzed && g.piece(b).unwrap().rezzed);
+        assert!(!g.piece(c).unwrap().rezzed);
+    }
+
+    #[test]
+    fn mandatory_search_cannot_submit_a_prefix_and_private_copies_stay_distinct() {
+        let mut g = table();
+        g.active = Corp;
+        g.side = Corp;
+        g.phase = Phase::Action;
+        g.corp.clicks = 3;
+        let print = id("reboot_aggressive_negotiation").unwrap();
+        g.corp.hand[0].id = print;
+        let action = Action::Play {
+            uid: g.corp.hand[0].uid,
+            cost: print.card().cost.unwrap_or_default(),
+        };
+        assert!(!g.actions().contains(&action));
+        g.scored_this_turn = true;
+        g.apply(action).unwrap();
+        assert_eq!(g.picks_remaining(), Some(2));
+        let a = g.corp.deck[0].uid;
+        let b = g.corp.deck[1].uid;
+        let random = g.random_index;
+        let generation = g.generation;
+        assert!(g.apply_picks(vec![b]).is_err());
+        assert_eq!(g.generation, generation);
+        assert_eq!(g.random_index, random);
+        g.apply_picks(vec![b, a]).unwrap();
+        assert!(g.corp.hand.iter().any(|p| p.uid == a));
+        assert!(g.corp.hand.iter().any(|p| p.uid == b));
+        assert!(g.random_index > random);
+        assert_eq!(g.picks_remaining(), None);
+    }
+
+    #[test]
+    fn returning_archives_to_the_bottom_keeps_the_order_without_shuffling() {
+        for (print, count) in [("hades_fragment", 1), ("reboot_hades_fragment", 2)] {
+            let mut g = table();
+            g.active = Corp;
+            g.side = Corp;
+            g.phase = Phase::Response;
+            let mut agenda = g.corp.deck.pop().unwrap();
+            agenda.id = id(print).unwrap();
+            agenda.faceup = true;
+            g.corp.scored.push(agenda);
+            let mut a = g.corp.deck.pop().unwrap();
+            let b = g.corp.deck.pop().unwrap();
+            let picks = [b.uid, a.uid];
+            a.faceup = true;
+            g.corp.discard.extend([a, b]);
+            let top = g.corp.deck[0].uid;
+            let random = g.random_index;
+            g.corp_start_triggers().unwrap();
+            g.settle().unwrap();
+            if count == 1 {
+                assert_eq!(g.picks_remaining(), None);
+                g.apply(Action::Select(picks[0])).unwrap();
+            } else {
+                g.apply_picks(picks.to_vec()).unwrap();
+            }
+            let bottom = &g.corp.deck[g.corp.deck.len() - count..];
+            assert!(bottom.iter().all(|p| !p.faceup));
+            assert!(
+                bottom
+                    .iter()
+                    .map(|p| p.uid)
+                    .eq(picks[..count].iter().copied())
+            );
+            assert_eq!(g.corp.deck[0].uid, top);
+            assert_eq!(g.random_index, random);
+            assert_eq!(g.corp.discard.len(), 2 - count);
+        }
+    }
+}

@@ -1,9 +1,11 @@
+use crate::behavior::{Count, Decision, when};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "clean_getaway",
         &Definition {
+            run_notes: crate::RunNotes::CHOOSE,
             reactions: &[Reaction::fixed(Event::SuccessfulRun)],
             play: &[Effect::StartRun(Run::ANY)],
             triggers: &[on(Event::SuccessfulRun, Effect::Gain(6))],
@@ -21,6 +23,31 @@ pub(crate) const CARDS: crate::Definitions = &[
                 }),
                 ..crate::RunNotes::STANDARD
             },
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ritual",
+        &Definition {
+            triggers: &[when(Event::Played, |_| {
+                Decision::Apply(|g| g.queue(&[Effect::Draw(g.count(Count::RunnerClicks) as u8)]))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "transfer_of_wealth",
+        &Definition {
+            play: &[Effect::StartRun(Run {
+                target: Target::Hq,
+                ..Run::ANY
+            })],
+            triggers: &[when(Event::OwnRunSuccessful, |_| {
+                Decision::Apply(|g| {
+                    let loss = g.lose_credits(Side::Corp, 3);
+                    g.queue(&[Effect::Tag(1), Effect::Gain(2 * loss)])
+                })
+            })],
             ..Definition::EMPTY
         },
     ),

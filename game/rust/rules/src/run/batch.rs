@@ -76,7 +76,8 @@ impl Batch {
             ),
             Action::Encounter(Choice::ClickBreak(cost)) => (
                 ice,
-                usize::from(g.runner.clicks.checked_div(cost).ok_or(INVALID)?),
+                usize::from(g.runner.clicks.checked_div(cost).ok_or(INVALID)?)
+                    * usize::from(encounter::ice(g)?.1.break_count),
             ),
             Action::Ability { uid, index } => {
                 let a = definition(g.piece(uid).ok_or(INVALID)?.id)

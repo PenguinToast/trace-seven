@@ -24,6 +24,37 @@ fn advance(g: &mut Game) {
 }
 
 #[test]
+fn two_click_draws_spend_counters_and_trash_the_source_on_the_last_payment() {
+    let mut g = table();
+    let uid = install(&mut g, "dr_nuka_vrolyck");
+    g.trigger(uid, Event::Installed).unwrap();
+    g.settle().unwrap();
+    let before = g.runner.hand.len();
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    assert_eq!(g.piece(uid).unwrap().power, 1);
+    advance(&mut g);
+    let mut g = restore(&g);
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    assert_eq!(g.runner.clicks, 2);
+    assert_eq!(g.runner.hand.len(), before + 6);
+    assert!(g.runner.discard.iter().any(|p| p.uid == uid));
+}
+
+#[test]
+fn genetics_counts_damage_instances_across_a_saved_checkpoint() {
+    let mut g = table();
+    install(&mut g, "synthetic_blood");
+    install(&mut g, "gene_conditioning_shoppe");
+    for (n, draws) in [(2, 1), (1, 1), (1, 0)] {
+        let before = g.runner.hand.len();
+        g.damage(n, trace7_cards::behavior::Damage::Net).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.runner.hand.len(), before - n + draws);
+        g = restore(&g);
+    }
+}
+
+#[test]
 fn stack_search_replays_the_shuffled_result_and_discounted_install_without_an_extra_click() {
     let mut g = table();
     install(&mut g, "dzmz_optimizer");
@@ -223,7 +254,7 @@ fn score_can_suspend_corp_priority_through_grip_install_host_and_memory() {
     g.side = Side::Corp;
     g.active = Side::Corp;
     g.phase = Phase::Response;
-    agenda(&mut g, Event::Scored).unwrap();
+    notify(&mut g, Event::Scored).unwrap();
     g.settle().unwrap();
     assert_eq!(g.runner.credits, cost);
     assert_eq!(
@@ -257,7 +288,7 @@ fn swapping_ice_across_servers_preserves_the_physical_host_and_its_counters() {
     g.piece_mut(program).unwrap().host = Some(a);
     g.piece_mut(program).unwrap().virus = 2;
     g.phase = Phase::Response;
-    agenda(&mut g, Event::Stolen).unwrap();
+    notify(&mut g, Event::Stolen).unwrap();
     g.settle().unwrap();
     let mut smart = g.clone();
     smart.manual_windows = [false; 2];
@@ -364,7 +395,8 @@ fn damage_trash_draw_resolves_before_the_next_name_is_requested() {
     assert_eq!(g.runner.hand.len(), 2);
     g.apply(Action::Name(print)).unwrap();
     assert!(g.winner.is_none());
-    assert_eq!(g.phase, Phase::Response);
+    // Complete Image is Terminal. Its final naming choice ends the action phase.
+    assert_eq!(g.phase, Phase::End);
     assert_eq!(g.runner.hand.len(), 1);
     assert_eq!(g.corp.clicks, 0);
     assert_eq!(g.corp.discard[0].uid, operation);

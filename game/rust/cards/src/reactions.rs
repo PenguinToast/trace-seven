@@ -6,6 +6,8 @@ use smallvec::SmallVec;
 use trace7_catalog::Side;
 
 pub trait Facts {
+    fn hq_at_limit(&self) -> bool;
+    fn runner_credits(&self) -> i16;
     fn credits(&self) -> i16;
     fn viruses(&self) -> i16;
     fn power(&self) -> i16;
@@ -17,11 +19,18 @@ pub trait Facts {
     fn archives_empty(&self) -> bool;
     fn has_unrezzed_ice(&self) -> bool;
     fn has_resource(&self) -> bool;
+    fn other_scored_copy(&self) -> bool;
+    fn stolen(&self) -> bool;
+    fn tagged(&self) -> bool;
     fn host_rezzed(&self) -> bool;
     fn has_hosted(&self) -> bool;
     fn runner_has_drawn(&self) -> bool;
+    fn has_mark(&self) -> bool;
     fn action_count(&self) -> usize;
     fn observes(&self, change: Change) -> bool;
+    fn corp_credits(&self) -> i16;
+    fn advancement(&self) -> i16;
+    fn used(&self) -> bool;
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -37,7 +46,12 @@ pub enum Change {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Group {
     Draw(Side),
+    OptionalCorpDraw,
+    RevealRd,
     SelfTrash,
+    Mark,
+    /// Resolution cannot change the board, even after another reaction.
+    Inert,
     /// One optional decision may follow independent mandatory instructions.
     SingleChoice,
 }

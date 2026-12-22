@@ -3,6 +3,32 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "oracle_thinktank",
+        &Definition {
+            scoring: Some(&crate::behavior::Scoring {
+                score_effect: Some(Side::Runner),
+                ability_area: Some(Side::Runner),
+                ..crate::behavior::Scoring::DEFAULT
+            }),
+            triggers: &[
+                on(Event::Stolen, Effect::Tag(1)),
+                when(Event::Activated, |_| {
+                    Decision::Apply(|g| g.shuffle_from_score())
+                }),
+            ],
+            abilities: &[action(
+                Cost::ClickRemoveTag,
+                &[Effect::Resolve(Event::Activated)],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Recover")),
+                    cue: Some("return"),
+                    ..Offer::new(Key("Shuffle this agenda into R&D"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "fujii_asset_retrieval",
         &Definition {
             triggers: &[
@@ -21,6 +47,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "salvo_testing",
         &Definition {
+            scoring: Some(&crate::behavior::Scoring::CORP_EFFECT),
             triggers: &[when(Event::AgendaScored, |_| {
                 Decision::Choose(Choice {
                     side: Side::Corp,

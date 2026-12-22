@@ -115,6 +115,12 @@ impl Replacement {
         }
         g.phase = self.resume;
         g.side = self.side;
+        g.trigger_rezzed_roots(Event::CorpInstalled)?;
+        if g.piece(self.uid)
+            .is_some_and(|p| p.id.card().kind == Kind::Ice)
+        {
+            g.trigger_rezzed_roots(Event::IceInstalled)?;
+        }
         g.remote_install_event(self.uid, &self.server)?;
         if from_hq {
             g.installed_hq = true;
@@ -226,6 +232,9 @@ impl Game {
             server = format!("remote{}", self.next_remote);
             self.next_remote = self.next_remote.checked_add(1).ok_or("Too many servers")?;
             self.servers.push(Server::new(server.clone()));
+            // The server is reserved exactly once, before the incoming
+            // (unrezzed) card becomes part of it.
+            self.trigger_rezzed_roots(Event::RemoteCreated)?;
         }
         let incoming = self.piece(uid).ok_or("Unknown install")?.id.card();
         let site = self.server(&server).ok_or("Unknown server")?;

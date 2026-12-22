@@ -1,28 +1,13 @@
 // Compare the two seats after the same ordered choices in both engines.
 // From game/ run node --experimental-strip-types rust/rules/check.mjs
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { native } from './driver.mjs'
 import { decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { puzzles } from '../../puzzles/index.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 
-const sides = ['corp', 'runner']
-const fields = [
-  'side', 'turn', 'active', 'decision', 'phase', 'window', 'winner', 'winCondition',
-  'corp', 'runner', 'servers', 'rig', 'actions', 'focus', 'prompt', 'promptMessage',
-  'earlyChoice', 'reaction', 'run', 'runSource', 'accessing', 'centralRuns', 'successfulRun', 'lastSuccessfulRun',
-  'manualWindows', 'manualFunding', 'holding', 'stops', 'reviewPrograms', 'programInstall',
-  'pickHint', 'pickHintMessage', 'funding', 'naming', 'puzzleCount',
-]
-
-// The server attaches signatures, transcripts and history after projection.
-// Compare the complete actor offer including localization, except its MAC.
-function projection(view) {
-  const values = Object.fromEntries(fields.filter(k => view[k] !== undefined).map(k => [k, view[k]]))
-  values.actions = values.actions.map(({ key, ...action }) => action)
-  return JSON.parse(JSON.stringify(values))
-}
+import { projection, sides } from './projection.mjs'
 
 function deck(list) {
   return {
@@ -154,6 +139,31 @@ record('starter', 'view1', [
   a => a.kind === 'run' && a.server === 'remote1', 'continue', 'continue', a => a.answer === true,
 ], { corpFixture: 'cerebral_overwriter' })
 
+// An operation stays public across both bids, but only the current bidder
+// can commit a price. Compare ties, tag rewards and installed-card choices.
+const operationBase = puzzles.find(p => p.id === 'liquid-assets')
+const opBid = n => a => a.kind === 'choice' && a.mode === n
+for (const [card, ...answers] of [
+  ['hatchet_job', opBid(0), opBid(0), a => a.id === 'akamatsu_mem_chip'],
+  ['enforcing_loyalty', opBid(1), opBid(1), a => a.id === 'the_class_act'],
+  ['snatch_and_grab', opBid(0), opBid(0), a => a.answer === false],
+  ['snatch_and_grab', opBid(0), opBid(0), a => a.answer === true],
+  ['threat_level_alpha', opBid(0), opBid(0)],
+  ['threat_level_alpha', opBid(2), opBid(3)],
+  ['nonequivalent_exchange', a => a.answer === true],
+  ['nonequivalent_exchange', a => a.answer === false],
+  ['best_defense', a => a.id === 'akamatsu_mem_chip'],
+  ['retribution', a => a.id === 'akamatsu_mem_chip'],
+  ['market_forces'],
+  ['witness_tampering', opBid(0)],
+]) {
+  fromPosition({ ...operationBase, id: 'operation-' + card, servers: [],
+    rig: ['akamatsu_mem_chip', 'the_class_act'],
+    corp: { ...operationBase.corp, identity: 'the_syndicate_profit_over_principle', credits: 8, hand: [card] },
+    runner: { ...operationBase.runner, identity: 'the_catalyst_convention_breaker', credits: 4, tags: 2 } },
+    [a => a.id === card, ...answers])
+}
+
 // Existing authored positions begin in the action phase. Compare hidden
 // copy identities, solver-only progress and the first legal commands.
 for (const id of ['cover-charge', 'change-of-address', 'late-edition', 'third-from-the-top',
@@ -181,6 +191,22 @@ for (const ice of [
     fromPosition({...encounter, id: 'unaffordable', runner: {...encounter.runner, credits: 2}},
       [remoteRun])
   }
+}
+
+// A trace pauses a firing sequence twice, even when the Corp is broke.
+// Compare the public bid, private offer and next row after funding and ties.
+const bid = amount => a => a.kind === 'choice' && a.mode === amount
+for (const [ice, bids] of [
+  ['hunter', [0, 0]], ['hunter', [0, 3]], ['shadow', [1, 0]],
+  ['viper', [0, 0, 0, 3]], ['caduceus', [0, 0, 2, 3]],
+  ['turnpike', [0, 0]], ['veritas', [1, 0]], ['resistor', [0, 0]],
+  ['muckraker', [0, 1, 0, 2, 0, 0]], ['gutenberg', [0, 0]],
+  ['executive_functioning', [0, 0]], ['ichi_1_0', [0, 1]],
+]) {
+  fromPosition({ ...opening, id: 'trace-' + ice,
+    servers: [server([], [{id: ice, rezzed: true}])],
+    runner: { ...opening.runner, credits: 3, hand: Array(4).fill('sure_gamble') } },
+    [remoteRun, 'continue', ...bids.map(bid)])
 }
 
 // Even an agenda in the root must allow the Corp to bluff a defensive
@@ -269,16 +295,7 @@ for (const reveal of [false, true]) {
   ])
 }
 
-const output = spawnSync('cargo', [
-  'run', '--locked', '--offline', '--quiet', '-p', 'trace7-rules', '--example', 'check_views',
-], {
-  cwd: new URL('../', import.meta.url), encoding: 'utf8',
-  input: requests.join('\n'), maxBuffer: 64 * 1024 * 1024,
-})
-if (output.status !== 0 && output.stderr) throw Error(output.stderr)
-if (output.error) throw output.error
-if (output.status !== 0) throw Error(`Cargo failed (${output.status})`)
-const rows = output.stdout.trim().split('\n')
+const rows = native([], requests).split('\n')
 assert.equal(rows.length, expected.length, 'Incorrect number of projected positions')
 let mismatches = 0
 for (const [index, { label, views }] of expected.entries()) {

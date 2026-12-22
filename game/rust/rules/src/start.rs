@@ -8,7 +8,9 @@ use trace7_cards::{CorpEffect, Effect};
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(super) struct Question {
     pub source: Uid,
-    pub effect: CorpEffect,
+    // Existing orders store their typed effect. A card-owned yes/no prompt
+    // is identified by source and TurnStarted, as in Effect::Resolve.
+    pub effect: Option<CorpEffect>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -22,7 +24,11 @@ pub(super) struct Answer {
 
 impl Question {
     pub fn options(self, g: &Game, out: &mut Vec<Action>) {
-        corp_extra::options(g, self.source, self.effect, out);
+        if let Some(effect) = self.effect {
+            corp_extra::options(g, self.source, effect, out);
+        } else {
+            g.card_options(self.source, Event::TurnStarted, out);
+        }
     }
 
     pub fn queue(self, g: &Game, selection: &Action) -> Option<Box<Answer>> {
@@ -67,13 +73,20 @@ impl Game {
         if sources.next().is_some() || !self.trigger_available(p.uid, Event::TurnStarted) {
             return None;
         }
-        let trigger = definition(p.id)?
+        let mut triggers = definition(p.id)?
             .triggers
             .iter()
-            .find(|t| t.on == Event::TurnStarted)?;
+            .filter(|t| t.on == Event::TurnStarted);
+        let effect = triggers.next()?.public_question();
+        // Multiple instructions may change the offer before it resolves.
+        if triggers.next().is_some()
+            || (effect.is_none() && !self.public_question(p.uid, Event::TurnStarted))
+        {
+            return None;
+        }
         Some(Question {
             source: p.uid,
-            effect: trigger.public_question()?,
+            effect,
         })
     }
 
@@ -125,7 +138,11 @@ impl Game {
             && self.prompt.is_some_and(|prompt| {
                 prompt.source == answer.question.source
                     && prompt.event == Some(Event::TurnStarted)
-                    && prompt.effect == Effect::Corp(answer.question.effect)
+                    && prompt.effect
+                        == answer
+                            .question
+                            .effect
+                            .map_or(Effect::Resolve(Event::TurnStarted), Effect::Corp)
             })
             && self.actions() == answer.options
         {
@@ -152,6 +169,48 @@ mod tests {
         g.manual_windows = [false, true];
         g.begin_turn(Corp).unwrap();
         (g, uid)
+    }
+
+    #[test]
+    fn a_public_draw_offer_waits_for_priority_and_survives_a_checkpoint() {
+        let mut g = table();
+        let uid = install(&mut g, "csr_campaign");
+        g.manual_windows = [false, true];
+        g.begin_turn(Corp).unwrap();
+        assert_eq!(g.start_question().unwrap().source, uid);
+        let before = g.corp.hand.len();
+        let mut declined = g.clone();
+        g.apply(Action::Answer(true)).unwrap();
+        declined.apply(Action::Answer(false)).unwrap();
+        assert_eq!(g.corp.hand.len(), before);
+        assert_eq!(
+            view(&g, Runner, &g.actions()),
+            view(&declined, Runner, &declined.actions())
+        );
+        let mut g = restore(&g);
+        g.apply(Continue).unwrap();
+        declined.apply(Continue).unwrap();
+        assert_eq!(g.corp.hand.len(), before + 2);
+        assert_eq!(declined.corp.hand.len(), before + 1);
+        assert!(g.prompt.is_none());
+    }
+
+    #[test]
+    fn ordering_income_before_a_damage_trigger_changes_the_outcome() {
+        let mut g = table();
+        let damage = install(&mut g, "bladderwort");
+        let income = install(&mut g, "refuge_campaign");
+        g.corp.credits = 3;
+        g.begin_turn(Corp).unwrap();
+        g.apply(Continue).unwrap();
+        g.apply(Continue).unwrap();
+        let before = g.runner.hand.len();
+        let mut safe = g.clone();
+        g.apply(Action::Select(damage)).unwrap();
+        safe.apply(Action::Select(income)).unwrap();
+        assert_eq!((g.corp.credits, safe.corp.credits), (6, 6));
+        assert_eq!(g.runner.hand.len(), before - 1);
+        assert_eq!(safe.runner.hand.len(), before);
     }
 
     #[test]

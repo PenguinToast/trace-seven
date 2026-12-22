@@ -30,7 +30,7 @@ pub(super) fn start(g: &mut Game, source: Uid, owner: Side) -> Result<()> {
 fn can_install(g: &Game, p: &Piece) -> bool {
     hardware_or_program(p)
         && install::eligible(g, p)
-        && install::cost(g, p) <= crate::pay::install(g)
+        && install::cost(g, p) <= crate::pay::install(g, p.id)
 }
 
 pub(crate) fn discount(g: &mut Game, source: Uid, amount: i16) -> Result<()> {
@@ -94,12 +94,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             Ok(())
         }
         (Pending::Return { source, owner }, Choice::Pick(uid)) => {
-            let mut returned = g.detach(*uid)?;
-            let amount = returned.id.card().cost.unwrap_or_default();
-            g.rotate(&mut returned);
-            returned.rezzed = false;
-            returned.faceup = false;
-            g.player_mut(owner).hand.push(returned);
+            let amount = g.return_to_hand(*uid)?;
             finish(g)?;
             if owner == Runner {
                 // A lost memory bonus must be resolved before the new install.

@@ -4,6 +4,7 @@ pub use trace7_cards as cards;
 #[cfg(test)]
 mod access;
 mod behavior;
+mod bonus;
 mod corp;
 mod eligibility;
 pub mod mission;
@@ -18,6 +19,7 @@ mod state;
 mod triggers;
 pub use triggers::TriggerPlan;
 mod start;
+mod trace;
 mod turn_pass;
 mod turns;
 pub mod view;
@@ -56,9 +58,13 @@ pub struct Piece {
     pub faceup: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub advancement: i16,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub scored_advancement: i16,
     /// Spending the last counter leaves a public zero until the card moves.
     #[serde(default, skip_serializing_if = "is_default")]
     pub(crate) advancement_spent: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub(crate) credit_spent: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub agenda: i16,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -118,6 +124,7 @@ pub enum Phase {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum Action {
+    Bid(i16),
     Keep,
     Mulligan,
     Continue,
@@ -207,10 +214,34 @@ pub struct Game {
     pub bioroid_lock: Option<u32>,
     #[serde(default)]
     pub scoring_blocked: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub advance_blocked: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub skip_discard: bool,
     pub ran: Vec<String>,
     pub breached: Vec<String>,
     pub successful: Vec<String>,
     pub successful_last_turn: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub ran_last_turn: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub stolen_last_turn: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub acted: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub traced: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failed_run: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accessed_turn: Option<u32>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub scored_this_turn: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub stolen_points: i16,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub last_stolen_points: i16,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub central_extra_access: u16,
     pub stolen_this_turn: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub trashed_corp_this_turn: bool,

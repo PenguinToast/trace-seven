@@ -12,6 +12,7 @@ pub enum Rule {
         prompt: &'static str,
     },
     Swap(crate::selection::Swap),
+    Target(crate::selection::Target),
     ReplaceIce {
         archives: bool,
         prompt: &'static str,
@@ -55,6 +56,7 @@ pub struct Reordered {
 #[derive(Clone, Copy)]
 pub struct Budget {
     pub credits: i16,
+    pub bad_pub: i16,
     pub tags: i16,
     pub runner_credits: i16,
 }
@@ -69,11 +71,39 @@ pub struct Amount {
     /// Variable costs are chosen before the operation leaves HQ. Other
     /// amounts are instructions on an already resolving card.
     pub play_cost: bool,
-    pub prompt: &'static str,
+    pub confirm_zero: bool,
+    /// Expose an explicit numeric value for amount pickers.
+    pub numeric: bool,
+    pub prompt: fn(Budget) -> Option<Text>,
     pub purpose: &'static str,
     pub limit: fn(Budget) -> i16,
     pub preferred: fn(Budget, &mut dyn Iterator<Item = Scored>) -> i16,
     pub quote: fn(Budget, i16) -> Quote,
+}
+
+impl Amount {
+    pub(crate) const fn confirm_zero(mut self) -> Self {
+        self.confirm_zero = true;
+        self
+    }
+
+    pub(crate) const fn remove_publicity<const N: i16>(prompt: fn(Budget) -> Option<Text>) -> Self {
+        Self {
+            play_cost: false,
+            confirm_zero: false,
+            numeric: true,
+            prompt,
+            purpose: "",
+            limit: |b| b.bad_pub.min(N),
+            preferred: |b, _| b.bad_pub.min(N),
+            quote: |_, n| Quote {
+                label: None,
+                pay: None,
+                remove_tags: 0,
+                then: smallvec::smallvec![Effect::RemoveBadPublicity(n as u8)],
+            },
+        }
+    }
 }
 
 impl crate::Definition {
@@ -122,6 +152,33 @@ pub enum Origin {
     Top(u8),
     HandOrArchives,
     Score,
+}
+
+/// Searches have different disclosure and failure rules even when they
+/// choose from the same pile. Every R&D search finishes with a shuffle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Search {
+    Archives,
+    OptionalArchives,
+    Deck,
+    Agenda,
+    Reveal,
+    Any,
+    Unrestricted,
+    Many { count: u8, optional: bool },
+}
+
+impl Search {
+    pub fn from_archives(self) -> bool {
+        matches!(self, Self::Archives | Self::OptionalArchives)
+    }
+
+    pub fn optional(self, pool_version: u8) -> bool {
+        matches!(
+            self,
+            Self::Agenda | Self::OptionalArchives | Self::Many { optional: true, .. }
+        ) || (self == Self::Any && pool_version < 5)
+    }
 }
 
 pub(crate) const fn order(effect: Orders) -> Effect {

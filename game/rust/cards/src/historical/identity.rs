@@ -1,6 +1,61 @@
+use crate::behavior::{Decision, when};
+use crate::bonuses::{Bonuses, Spend};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "andromeda_dispossessed_ristie",
+        &Definition {
+            bonuses: Bonuses {
+                opening_hand: 4,
+                ..Bonuses::NONE
+            },
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ele_smoke_scovak_cynosure_of_the_net",
+        &Definition {
+            bonuses: Bonuses::recurring(
+                1,
+                |purpose| matches!(purpose, Spend::Ability(id) if id.card().has_subtype("icebreaker")),
+            ),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "nathaniel_gnat_hall_one_of_a_kind",
+        &Definition {
+            triggers: &[when(Event::TurnStarted, |ctx| {
+                if ctx.stats.grip <= 2 {
+                    Decision::Apply(|g| g.gain(Side::Runner, 1))
+                } else {
+                    Decision::Done
+                }
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    // Sunny's two link are printed. The Professor changes influence at deck registration.
+    ("sunny_lebeau_security_specialist", &Definition::EMPTY),
+    ("the_professor_keeper_of_knowledge", &Definition::EMPTY),
+    (
+        "valencia_estevez_the_angel_of_cayambe",
+        &Definition {
+            bonuses: Bonuses {
+                starting_bad_pub: 1,
+                ..Bonuses::NONE
+            },
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "whizzard_master_gamer",
+        &Definition {
+            modifiers: &[Modifier::TrashCredits(3)],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "chaos_theory_wunderkind",
         &Definition {

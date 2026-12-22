@@ -1,7 +1,7 @@
 //! Power counters, program searches and ordered run rewards.
 //! A choice can suspend another reward or a paid window. Follow-ups run
 //! only after the chosen installation and its own triggers have resolved.
-use super::{Choice, INVALID, Pending, agenda, finish, install, reactions::interrupt};
+use super::{Choice, INVALID, Pending, finish, install, notify, reactions::interrupt};
 use crate::{
     Action, Effect, Event, Game, Kind, Piece, Result, Side::Runner, Uid, effects::Task, pay, run,
 };
@@ -84,7 +84,7 @@ pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
         }
         After::CountAccess => {
             if run::remaining(g) >= 2 {
-                agenda(g, Event::RdMultiAccess)?;
+                notify(g, Event::RdMultiAccess)?;
             }
             Ok(())
         }
@@ -147,7 +147,7 @@ fn add_power(g: &mut Game, uid: Uid) -> Result<()> {
 /// conditional on the *final* access quota, even if R&D has fewer cards.
 pub fn rd_access(g: &mut Game) -> Result<()> {
     g.queue.push(Task::RunnerAfter(After::CountAccess));
-    agenda(g, Event::RdBreach)
+    notify(g, Event::RdBreach)
 }
 
 pub(super) fn access(g: &mut Game, source: Uid, cost: u8) -> Result<()> {
@@ -161,7 +161,7 @@ pub fn programs(g: &Game) -> impl Iterator<Item = &Piece> {
     g.runner.deck.iter().filter(|p| {
         p.id.card().kind == Kind::Program
             && install::eligible(g, p)
-            && install::cost(g, p) <= pay::install(g)
+            && install::cost(g, p) <= pay::install(g, p.id)
     })
 }
 

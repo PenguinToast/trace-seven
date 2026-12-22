@@ -4,6 +4,17 @@ use trace7_cards::behavior::{Damage, DamageReport};
 use trace7_entropy::{HANDLE, handles};
 
 impl Piece {
+    pub(crate) fn spend_hosted_credits(&mut self, n: i16) -> Result<()> {
+        if n < 0 || n > self.credits {
+            return Err("Insufficient hosted credits");
+        }
+        self.credits -= n;
+        if n > 0 {
+            self.credit_spent = self.credits == 0;
+        }
+        Ok(())
+    }
+
     pub(crate) fn spend_advancement(&mut self, count: u8) -> Result<()> {
         if self.advancement < i16::from(count) {
             return Err("Insufficient advancement counters");
@@ -51,7 +62,9 @@ impl Player {
                 faceup: id.card().kind == Kind::Identity,
                 rezzed: false,
                 advancement: 0,
+                scored_advancement: 0,
                 advancement_spent: false,
+                credit_spent: false,
                 agenda: 0,
                 credits: 0,
                 power: 0,
@@ -110,23 +123,42 @@ impl Server {
 
 impl Game {
     /// The basic click and any additional clicks for an event or operation.
-    pub fn play_clicks(id: PrintId) -> u8 {
+    pub fn play_clicks(&self, id: PrintId) -> u8 {
         let c = id.card();
         if !matches!(c.kind, Kind::Event | Kind::Operation) {
             return 1;
         }
         if c.has_subtype("double") {
-            2
+            if c.kind == Kind::Operation
+                && self.played_double != Some(self.serial)
+                && self.servers.iter().flat_map(|s| &s.root).any(|p| {
+                    p.rezzed
+                        && !self.suppressed(p.uid)
+                        && definition(p.id).is_some_and(|d| {
+                            d.modifiers.contains(&cards::Modifier::FirstDoubleDiscount)
+                        })
+                })
+            {
+                1
+            } else {
+                2
+            }
         } else if c.has_subtype("triple") {
             3
         } else {
-            1
+            1 + definition(id).map_or(0, |d| d.extra_play_clicks)
         }
     }
     /// Printed play restrictions apply before payment on either side.
     pub(crate) fn can_play(&self, id: PrintId) -> bool {
-        self.player(id.card().side).clicks >= Self::play_clicks(id)
+        self.player(id.card().side).clicks >= self.play_clicks(id)
             && definition(id).is_some_and(|d| self.unmet_requirement(d).is_none())
+    }
+
+    pub(crate) fn installed_hardware_or_programs(&self) -> impl Iterator<Item = &Piece> {
+        self.rig
+            .iter()
+            .filter(|p| p.faceup && matches!(p.id.card().kind, Kind::Hardware | Kind::Program))
     }
 
     /// The order of printed restrictions determines which failure to display.
@@ -134,15 +166,33 @@ impl Game {
         use cards::Condition;
         d.requires.iter().copied().find(|c| !match *c {
             Condition::StoleThisTurn => self.stolen_this_turn,
-            Condition::HardwareOrProgramInstalled => self
-                .rig
+            Condition::ScoredThisTurn => self.scored_this_turn,
+            Condition::ResourceInstalledLastTurn => self
+                .runner_state
+                .installed_resource
+                .is_some_and(|turn| turn.checked_add(1) == Some(self.serial)),
+            Condition::AccessedLastTurn => self
+                .accessed_turn
+                .is_some_and(|turn| turn.checked_add(1) == Some(self.serial)),
+            Condition::StoleLastTurn => self.stolen_last_turn,
+            Condition::FirstAction => !self.acted,
+            Condition::AllCentrals => ["hq", "rd", "archives"]
                 .iter()
-                .any(|p| p.faceup && matches!(p.id.card().kind, Kind::Hardware | Kind::Program)),
+                .all(|id| self.successful.iter().any(|server| server == id)),
+            Condition::OtherCardInHq => self.corp.hand.len() >= 2,
+            Condition::HardwareOrProgramInstalled => {
+                self.installed_hardware_or_programs().next().is_some()
+            }
             Condition::Threat(n) => self.runner.points.max(self.corp.points) >= n.into(),
             Condition::RunnerTagged => self.runner.tags > 0,
-            Condition::MinimumTags(n) => self.runner.tags >= n,
+            Condition::MinimumTags(n, _) => self.runner.tags >= n,
             Condition::InterferenceLastTurn => self.interference_last_turn,
             Condition::SuccessfulLastTurn => self.successful_last_turn,
+            Condition::CreditsBelow(n) => self.corp.credits < n,
+            Condition::RanLastTurn(_) => self.ran_last_turn,
+            Condition::UnsuccessfulLastTurn => self
+                .failed_run
+                .is_some_and(|serial| serial.checked_add(1) == Some(self.serial)),
             Condition::RunnerPoints(n) => self.runner.points >= n.into(),
         })
     }
@@ -221,10 +271,22 @@ impl Game {
             next_clicks: 0,
             bioroid_lock: None,
             scoring_blocked: false,
+            advance_blocked: false,
+            skip_discard: false,
             ran: Vec::new(),
             breached: Vec::new(),
             successful: Vec::new(),
             successful_last_turn: false,
+            ran_last_turn: false,
+            stolen_last_turn: false,
+            acted: false,
+            traced: false,
+            failed_run: None,
+            accessed_turn: None,
+            scored_this_turn: false,
+            stolen_points: 0,
+            last_stolen_points: 0,
+            central_extra_access: 0,
             stolen_this_turn: false,
             trashed_corp_this_turn: false,
             interference_last_turn: false,
@@ -375,16 +437,47 @@ impl Game {
         }
         self.player_mut(seat).deck = deck;
     }
-    pub(crate) fn deal(&mut self, seat: Side) -> Result<()> {
+    pub(crate) fn shuffle_hand_back(&mut self, seat: Side) {
         let hand = std::mem::take(&mut self.player_mut(seat).hand);
         self.next_handle += hand.len() as u64;
         self.player_mut(seat)
             .deck
             .splice(0..0, hand.into_iter().rev());
         self.shuffle(seat);
-        self.draw(seat, 5)
+    }
+    pub(crate) fn deal(&mut self, seat: Side) -> Result<()> {
+        self.shuffle_hand_back(seat);
+        let opening = 5 + crate::bonus::printed(&self.player(seat).identity).opening_hand;
+        self.draw(seat, opening)
+    }
+
+    pub(crate) fn trash_hand(&mut self, seat: Side) -> Result<()> {
+        let mut hand = std::mem::take(&mut self.player_mut(seat).hand);
+        if seat.is_corp() {
+            for p in &mut hand {
+                p.faceup = false;
+                self.rotate(p);
+            }
+            self.corp.discard.append(&mut hand);
+            Ok(())
+        } else {
+            // Simultaneous trash effects resolve only after the entire grip
+            // has reached the heap, in its original order.
+            let start = self.runner.discard.len();
+            for p in &mut hand {
+                p.faceup = true;
+            }
+            self.runner.discard.append(&mut hand);
+            runner::trashed(self, start)
+        }
     }
     pub fn draw(&mut self, seat: Side, count: usize) -> Result<()> {
+        self.prepare_draw(seat, count, false)
+    }
+    pub(crate) fn draw_together(&mut self, count: usize) -> Result<()> {
+        self.prepare_draw(Side::Runner, count, true)
+    }
+    fn prepare_draw(&mut self, seat: Side, count: usize, shared: bool) -> Result<()> {
         if seat == Side::Runner
             && self.serial > 0
             && count > 0
@@ -402,9 +495,27 @@ impl Game {
                 .map(|p| p.uid)
         {
             let n = u16::try_from(count).map_err(|_| "Draw limit")?;
-            return self.ask(seat, seat, source, Effect::BottomBeforeDraw(n));
+            let effect = if shared {
+                Effect::BottomBeforeSharedDraw(n)
+            } else {
+                Effect::BottomBeforeDraw(n)
+            };
+            return self.ask(seat, seat, source, effect);
+        }
+        if shared {
+            return self.shared_draw_into_hand(count);
         }
         self.draw_into_hand(seat, count)
+    }
+    /// Check exhaustion after any before-draw effects, before either
+    /// player moves a card. Handles are issued in active-player order.
+    pub(crate) fn shared_draw_into_hand(&mut self, count: usize) -> Result<()> {
+        if self.corp.deck.len() < count {
+            self.win(Side::Runner, "exhaustion");
+            return Ok(());
+        }
+        self.draw_into_hand(self.active, count)?;
+        self.draw_into_hand(self.active.other(), count)
     }
 
     pub(crate) fn draw_into_hand(&mut self, seat: Side, count: usize) -> Result<()> {
@@ -433,6 +544,11 @@ impl Game {
     pub fn spend(&mut self, side: Side, clicks: u8) -> Result<()> {
         let p = self.player_mut(side);
         p.clicks = p.clicks.checked_sub(clicks).ok_or("Insufficient clicks")?;
+        // Paying a click before the action phase also precludes Priority
+        // cards. A lost click is not a payment and does not enter here.
+        if self.active == side && clicks > 0 {
+            self.acted = true;
+        }
         Ok(())
     }
     pub(crate) fn gain_clicks(&mut self, side: Side, count: u8) -> Result<()> {
@@ -450,6 +566,7 @@ impl Game {
             }
             _ => (side, reason),
         };
+        self.side = side;
         self.winner = Some(side);
         self.reason = Some(reason.to_string());
         self.phase = Phase::Finished;
@@ -484,6 +601,12 @@ impl Game {
             report.trashed.push(p.id);
             p.faceup = true;
             self.runner.discard.push(p);
+        }
+        if amount > 0 {
+            self.runner_state.damage_hits = self.runner_state.damage_hits.saturating_add(1);
+            if runner::genetics(self, self.runner_state.damage_hits) {
+                runner::notify(self, Event::GeneticsDamage)?;
+            }
         }
         if core && amount > 0 && self.runner_state.first_core != Some(self.serial) {
             self.runner_state.first_core = Some(self.serial);
@@ -531,7 +654,9 @@ impl Game {
         p.runner_seen = false;
         p.host = None;
         p.credits = 0;
+        p.credit_spent = false;
         p.clear_advancement();
+        p.scored_advancement = 0;
         p.agenda = 0;
         p.power = 0;
         p.virus = 0;
@@ -540,6 +665,44 @@ impl Game {
         p.used = None;
         Ok(p)
     }
+
+    /// A faceup card can replace its destination when it leaves the rig.
+    /// Trash from grip/stack never qualifies, even for the same design.
+    pub(crate) fn leave_play(&mut self, uid: Uid) -> Result<Option<Piece>> {
+        let remove = self.rig.iter().any(|p| {
+            p.uid == uid
+                && p.faceup
+                && definition(p.id)
+                    .is_some_and(|d| d.modifiers.contains(&cards::Modifier::RemoveOnUninstall))
+        });
+        let mut p = self.detach(uid)?;
+        if remove {
+            p.rezzed = false;
+            self.runner.removed.push(p);
+            return Ok(None);
+        }
+        Ok(Some(p))
+    }
+
+    /// Reinstall effects count the printed cost even if the returned card
+    /// replaces its own move to hand.
+    pub(crate) fn return_to_hand(&mut self, uid: Uid) -> Result<i16> {
+        let price = self
+            .piece(uid)
+            .ok_or("Missing card")?
+            .id
+            .card()
+            .cost
+            .unwrap_or_default();
+        if let Some(mut p) = self.leave_play(uid)? {
+            self.rotate(&mut p);
+            p.faceup = false;
+            p.rezzed = false;
+            self.player_mut(p.id.card().side).hand.push(p);
+        }
+        Ok(price)
+    }
+
     pub(crate) fn trash_by(&mut self, actor: Side, uid: Uid) -> Result<()> {
         self.trash_card(Some(actor), uid, true)
     }
@@ -556,6 +719,9 @@ impl Game {
 
     fn trash_card(&mut self, actor: Option<Side>, uid: Uid, reveal: bool) -> Result<()> {
         let objective = actor.and_then(|side| self.trash_target(side, uid));
+        if self.rig.iter().any(|p| p.uid == uid && p.faceup) {
+            self.trigger(uid, Event::TrashedFromRig)?;
+        }
         if actor == Some(Side::Runner)
             && let Some(p) = self.piece(uid)
             && p.id.card().side == Side::Corp
@@ -575,7 +741,12 @@ impl Game {
             .iter()
             .chain(&self.runner.deck)
             .any(|p| p.uid == uid);
-        let mut p = self.detach(uid)?;
+        if actor == Some(Side::Runner) && self.rig.iter().any(|p| p.uid == uid) {
+            self.runner_state.trashed_own = Some(self.serial);
+        }
+        let Some(mut p) = self.leave_play(uid)? else {
+            return Ok(());
+        };
         // A facedown Corp card gets a new handle when it moves to
         // Archives, even if trashing during access reveals it immediately.
         if p.id.card().side == Side::Corp && !p.faceup && !p.rezzed {

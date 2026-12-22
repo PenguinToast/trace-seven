@@ -22,28 +22,66 @@ pub(super) struct Board<'a> {
 pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
     use trace7_cards::ice::RowLabel;
     let sub = row.instruction;
-    let label = match row.label {
-        RowLabel::Granted(label) => label,
-        RowLabel::Printed(index) => card(id)
-            .text
-            .lines()
-            .filter_map(|s| s.strip_prefix("[subroutine]").map(str::trim_start))
-            .nth(index)
-            .unwrap_or("Subroutine"),
+    let mut result = match row.label {
+        RowLabel::Granted(text) => {
+            let label = Message::from_text(text, Some(id));
+            json!({"label": label.text, "labelMessage": label.fields, "granted": true})
+        }
+        RowLabel::Printed(index) => {
+            let label = card(id)
+                .text
+                .lines()
+                .filter_map(|s| s.strip_prefix("[subroutine]").map(str::trim_start))
+                .nth(index)
+                .unwrap_or("Subroutine");
+            json!({"label":label,"labelMessage":{"key":label}})
+        }
     };
-    let mut result = json!({"label":label,"labelMessage":{"key":label}});
     use Subroutine::*;
-    use trace7_cards::ice::{AfterDamage, InstallFrom};
+    use trace7_cards::ice::{AfterDamage, InstallFrom, Penalty, Risk};
     result["subEffect"] = match sub {
         EndRun => json!({"end":"run"}),
-        TrashThisIce => json!({"selfTrash":true}),
-        Resolve { credit, end, .. } => {
+        TrashThisIce => json!({"selfTrash":true,"safeToFire":true}),
+        PayOr { penalty, .. } => match penalty {
+            Penalty::EndRun => json!({"end":"unless"}),
+            Penalty::Tag => json!({"tag":true}),
+            Penalty::NetDamage(n) => json!({"damage":n}),
+        },
+        NetUnlessJackOut(n) => json!({"damage":n}),
+        MandatoryPayment(n) => json!({"end":"conditional","creditLoss":n}),
+        RunnerGain(n) => json!({"safeToFire":true,"runnerGain":n}),
+        OnFire(Risk::None) => return result,
+        OnFire(Risk::Credits) => json!({"credit":true}),
+        OnFire(Risk::DamageAndTagsPerTag) => json!({"damagePerTag":true,"tag":true}),
+        OnFire(Risk::Damage(n)) => json!({"damage":n}),
+        Resolve(_) | Trace(_) => {
+            let (effects, end) = match sub {
+                Resolve(effects) => (effects, "run"),
+                Trace(trace) => (trace.success, "conditional"),
+                _ => unreachable!(),
+            };
             let mut risk = json!({});
-            if credit {
-                risk["credit"] = true.into();
+            for effect in effects {
+                use trace7_cards::{CorpEffect, Effect};
+                match effect {
+                    Effect::Gain(_) => risk["credit"] = true.into(),
+                    Effect::Corp(CorpEffect::EndRun) => risk["end"] = end.into(),
+                    Effect::Damage(kind, n) => {
+                        risk["damage"] = (*n).into();
+                        if *kind == trace7_cards::behavior::Damage::Core {
+                            risk["core"] = true.into();
+                        }
+                    }
+                    Effect::Tag(_) => risk["tag"] = true.into(),
+                    Effect::Corp(CorpEffect::LoseRunnerCredits(n)) => {
+                        risk["creditLoss"] = (*n).into()
+                    }
+                    Effect::TrashSelf => risk["selfTrash"] = true.into(),
+                    _ => (),
+                }
             }
-            if end {
-                risk["end"] = "run".into();
+            if risk.as_object().is_some_and(|v| v.is_empty()) {
+                return result;
             }
             risk
         }
@@ -63,7 +101,7 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
         LoseCredits(n) => json!({"credit":true,"creditLoss":n}),
         EndIf(_) => json!({"end":"conditional"}),
         EndUnlessNetDamage(n) => json!({"end":"unless","damage":n}),
-        OptionalAdvance | LoseClicks(_) => return result,
+        OptionalAdvance | LoseClicks(_) | Strengthen(_) => return result,
         Tag(_) | TagUnlessPay { .. } => json!({"tag":true}),
         Trash(rule) => {
             let mut risk = json!({"trash":true});
@@ -76,7 +114,9 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
             risk
         }
         OptionalInstall(InstallFrom::Hq) => json!({"installFrom":"hq"}),
-        OptionalInstall(InstallFrom::HqOrArchives) => json!({"installFrom":"hqArchives"}),
+        OptionalInstall(InstallFrom::HqOrArchives | InstallFrom::FreeFromHqOrArchives) => {
+            json!({"installFrom":"hqArchives"})
+        }
         PreventStealTrash => json!({"noSteal":true}),
     };
     result
@@ -95,6 +135,8 @@ fn turn_limits(g: &Game, p: &Piece) -> Option<Value> {
             Usage::CoreDamage => g.runner_state.first_core == Some(g.serial),
             Usage::StealOrTrash => g.stolen_this_turn || g.trashed_corp_this_turn,
             Usage::SuccessfulRun => !g.successful.is_empty(),
+            Usage::RunStarted => !g.ran.is_empty(),
+            Usage::DoubleOperation => g.played_double == Some(g.serial),
             Usage::Run(server) => g.ran.iter().any(|s| s == server),
             Usage::Breach(server) => g.breached.iter().any(|s| s == server),
             Usage::ProgramInstall => g.runner_state.installed_program == Some(g.serial),
@@ -140,6 +182,9 @@ impl Board<'_> {
         if p.advancement != 0 || p.advancement_spent {
             f["counters"]["advancement"] = p.advancement.into();
         }
+        if p.credit_spent && p.credits == 0 {
+            f["counters"]["credit"] = 0.into();
+        }
         for (name, n) in [
             ("agenda", p.agenda),
             ("credit", p.credits),
@@ -174,6 +219,13 @@ impl Board<'_> {
             return f;
         }
         f["id"] = p.id.name().into();
+        if (zone == Zone::Identity || installed && (p.faceup || p.rezzed))
+            && definition(p.id)
+                .and_then(|d| d.recurring_credits())
+                .is_some()
+        {
+            f["recurringCredit"] = true.into();
+        }
         if p.rezzed {
             f["rezzed"] = true.into();
         } else if !p.faceup && (installed || c.side == Side::Corp && zone == Zone::Discard) {
@@ -186,9 +238,10 @@ impl Board<'_> {
                 && installed
                 && p.advancement >= threshold
                 && definition(p.id).is_some_and(|d| {
-                    d.modifiers
-                        .iter()
-                        .any(|m| matches!(m, Modifier::AgendaPerExcess(_)))
+                    d.scoring.is_some_and(|s| s.overadvance.is_some())
+                        || d.modifiers
+                            .iter()
+                            .any(|m| matches!(m, Modifier::AgendaPerExcess(_)))
                 })
             {
                 f["overadvanceBenefit"] = true.into();
@@ -200,19 +253,12 @@ impl Board<'_> {
             } else {
                 Side::Runner
             };
-            let active = p.score_active(side);
+            let active = definition(p.id)
+                .and_then(|d| d.scoring?.score_effect)
+                .map_or_else(|| p.agenda > 0 && p.score_active(side), |area| side == area);
             if active || p.agenda > 0 {
                 f["scoreEffect"] = active.into();
             }
-        }
-        if zone == Zone::CorpScored
-            && definition(p.id).is_some_and(|d| {
-                d.modifiers
-                    .iter()
-                    .any(|m| matches!(m, Modifier::MaxHand(_)))
-            })
-        {
-            f["scoreEffect"] = true.into();
         }
         // Visibility alone does not activate text on an unrezzed card.
         let active = matches!(zone, Zone::Identity | Zone::CorpScored)
@@ -235,6 +281,7 @@ impl Board<'_> {
             let total = run::with_sources(g, p, |source, amount| {
                 let label = match source {
                     Printed => printed(p.id),
+                    Card(id) => printed(id),
                     Server(key, site) => nested(key, server(site)),
                     Run => msg("This run"),
                     Encounter => msg("This encounter"),
@@ -290,6 +337,18 @@ impl Board<'_> {
             "goal":g.goal,"points":p.points,"handSize":limit(g,owner)
         });
         out["identity"] = self.face(&p.identity, Zone::Identity);
+        if self.seat == owner
+            && let Some(d) = definition(p.identity.id)
+            && let Some(caption) = d.identity_caption
+            && let Some(ability) = d.abilities.first()
+            && let Some(cost) = ability.cost.clicks()
+        {
+            let mut profile = json!({"caption":caption,"clickCost":cost});
+            if ability.once && p.identity.used == Some(g.serial) {
+                profile["used"] = true.into();
+            }
+            out["identityAbility"] = profile;
+        }
         out["other"] = Value::Array(
             p.removed
                 .iter()
@@ -334,16 +393,10 @@ impl Board<'_> {
             },
         );
         if owner == Side::Corp {
-            let mut sources = Vec::new();
-            for card in std::iter::once(&p.identity).chain(&p.scored) {
-                for modifier in definition(card.id).into_iter().flat_map(|d| d.modifiers) {
-                    if let Modifier::MaxHand(amount) = modifier {
-                        sources.push(
-                            json!({"id":card.id.name(),"uid":g.handle(card),"amount":amount}),
-                        );
-                    }
-                }
-            }
+            let sources: Vec<_> = g
+                .corp_hand_sources()
+                .map(|(p, amount)| json!({"id":p.id.name(),"uid":g.handle(p),"amount":amount}))
+                .collect();
             if !sources.is_empty() {
                 out["handSizeSources"] = Value::Array(sources);
             }
@@ -360,19 +413,15 @@ impl Board<'_> {
             out["tags"] = p.tags.into();
             out["memory"] = runner::memory(g).into();
             out["maxMemory"] = runner::max_memory(g).into();
-            let mut hand = Vec::new();
-            let mut memory = Vec::new();
-            for p in &g.rig {
-                for modifier in definition(p.id).into_iter().flat_map(|d| d.modifiers) {
-                    match modifier {
-                        Modifier::MaxHand(n) => {
-                            hand.push(json!({"id":p.id.name(),"uid":g.handle(p),"amount":n}))
-                        }
-                        Modifier::Memory(n) => memory.push(json!({"uid":g.handle(p),"amount":n})),
-                        _ => (),
-                    }
-                }
-            }
+            let hand: Vec<_> = g
+                .runner_hand_sources()
+                .map(|(p, amount)| json!({"id":p.id.name(),"uid":g.handle(p),"amount":amount}))
+                .collect();
+            let memory: Vec<_> = g
+                .runner_sources(g.runner.hand.len())
+                .filter(|(_, change)| change.memory != 0)
+                .map(|(p, change)| json!({"uid":g.handle(p),"amount":change.memory}))
+                .collect();
             if !hand.is_empty() {
                 out["handSizeSources"] = Value::Array(hand);
             }

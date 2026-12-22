@@ -3,6 +3,8 @@ use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    // Singleton restrictions are enforced at registration.
+    ("nova_initiumia_catalyst_impetus", &Definition::EMPTY),
     (
         "captain_padma_isbister_intrepid_explorer",
         &Definition {

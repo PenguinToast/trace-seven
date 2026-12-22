@@ -154,13 +154,13 @@ fn companion_split_spends_only_excess_before_recurring_credits() {
 fn companion_upkeep_waits_for_runner_turn_end_then_tags_or_trashes() {
     let mut g = table();
     let taka = loaded(&mut g, "trickster_taka", 1);
-    runner::agenda(&mut g, Event::TurnStarted).unwrap();
+    runner::notify(&mut g, Event::TurnStarted).unwrap();
     g.settle().unwrap();
     let mut below = g.clone();
     runner::turn_end(&mut below).unwrap();
     below.settle().unwrap();
     assert!(below.prompt.is_none());
-    runner::agenda(&mut g, Event::Stolen).unwrap();
+    runner::notify(&mut g, Event::Stolen).unwrap();
     g.settle().unwrap();
     assert_eq!(g.piece(taka).unwrap().credits, 3);
     g.active = Corp;

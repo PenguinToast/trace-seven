@@ -1,0 +1,65 @@
+//! Continuous Runner effects read only public counts. Recalculate from the
+//! active cards when the rig changes, including during an installation.
+#[derive(Clone, Copy)]
+pub struct Facts {
+    pub grip: i16,
+    pub power: i16,
+    pub credits: i16,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Changes {
+    pub memory: i16,
+    pub hand: i16,
+    pub link: i16,
+    pub clicks: i16,
+    pub opposing_clicks: i16,
+    pub basic_draw_reward: i16,
+    pub trash_cost: i16,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Bonuses {
+    pub changes: Option<fn(Facts) -> Changes>,
+    pub opening_hand: usize,
+    pub starting_bad_pub: u8,
+    pub recurring: Option<Recurring>,
+}
+
+impl Bonuses {
+    pub const NONE: Self = Self {
+        changes: None,
+        opening_hand: 0,
+        starting_bad_pub: 0,
+        recurring: None,
+    };
+
+    pub(crate) const fn recurring(amount: i16, accepts: fn(Spend) -> bool) -> Self {
+        Self {
+            recurring: Some(Recurring { amount, accepts }),
+            ..Self::NONE
+        }
+    }
+
+    pub(crate) const fn continuous(changes: fn(Facts) -> Changes) -> Self {
+        Self {
+            changes: Some(changes),
+            ..Self::NONE
+        }
+    }
+}
+
+/// A recurring balance restricted by the card being installed or used.
+#[derive(Clone, Copy, Debug)]
+pub struct Recurring {
+    pub amount: i16,
+    pub accepts: fn(Spend) -> bool,
+}
+
+#[derive(Clone, Copy)]
+pub enum Spend {
+    Ability(trace7_catalog::PrintId),
+    Install(trace7_catalog::PrintId),
+    PlayEvent,
+    Trace,
+}

@@ -4,6 +4,56 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "echo",
+        &Definition {
+            triggers: &[crate::on_print(Event::CardRezzed, |id| {
+                id.card()
+                    .has_subtype("harmonic")
+                    .then_some(Effect::Corp(CorpEffect::ChangePower(1)))
+            })],
+            ice: Some(Ice {
+                extra: Some(crate::ice::ExtraRows {
+                    label: Key("End the run."),
+                    instruction: Subroutine::EndRun,
+                    count: crate::ice::RowCount::Before(|p| p.power().max(0) as usize),
+                }),
+                ..ice(&[])
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "bathynomus",
+        &Definition {
+            strength: Some(|p| {
+                if p.server_name() == Some("archives") {
+                    3
+                } else {
+                    0
+                }
+            }),
+            ice: Some(ice(&[Subroutine::Damage(Hit::net(3))])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ivik",
+        &Definition {
+            ice: Some(Ice {
+                rez_adjustment: Some(|p| -p.rezzed_subtype("code gate")),
+                ..ice(&[Subroutine::Damage(Hit::net(2)), Subroutine::EndRun])
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "maskirovka",
+        &Definition {
+            ice: Some(ice(&[Subroutine::Gain(2), Subroutine::EndRun])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "anemone",
         &Definition {
             triggers: &[on(
@@ -26,9 +76,9 @@ pub(crate) const CARDS: crate::Definitions = &[
             ],
             ice: Some(Ice {
                 extra: Some(crate::ice::ExtraRows {
-                    label: "End the run.",
+                    label: Key("End the run."),
                     instruction: Subroutine::EndRun,
-                    count: crate::ice::RowCount::Before(|power| power.max(0) as usize),
+                    count: crate::ice::RowCount::Before(|p| p.power().max(0) as usize),
                 }),
                 ..ice(&[Subroutine::TrashThisIce])
             }),

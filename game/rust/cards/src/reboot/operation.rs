@@ -1,0 +1,109 @@
+use crate::behavior::{Damage, Decision, when};
+use crate::historical::operation::trace;
+use crate::orders::Search;
+use crate::shared::prelude::*;
+
+pub(super) const CARDS: crate::Definitions = &[
+    (
+        "reboot_aggressive_negotiation",
+        &Definition {
+            requires: &[Condition::ScoredThisTurn],
+            play: &[Effect::Corp(CorpEffect::ToHq(Search::Many {
+                count: 2,
+                optional: false,
+            }))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_big_brother",
+        &Definition {
+            requires: &[Condition::RunnerTagged],
+            play: &[Effect::Tag(4)],
+            ..Definition::EMPTY
+        },
+    ),
+    ("reboot_blue_level_clearance", &super::refill::<6, 2>()),
+    (
+        "reboot_carrington_flare",
+        &Definition {
+            requires: &[Condition::RanLastTurn(
+                "The Runner must have run last turn.",
+            )],
+            triggers: &[
+                on(Event::Played, Effect::Damage(Damage::Net, 2)),
+                when(Event::Played, |_| Decision::Apply(|g| g.remove_from_game())),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_corporate_shuffle",
+        &Definition {
+            play: &[Effect::ShuffleHandBack, Effect::Draw(6)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_election_day",
+        &Definition {
+            requires: &[Condition::OtherCardInHq],
+            play: &[Effect::TrashHand, Effect::Draw(6)],
+            ..Definition::EMPTY
+        },
+    ),
+    ("reboot_green_level_clearance", &super::refill::<3, 2>()),
+    (
+        "reboot_hellion_alpha_test",
+        &trace::hellion_alpha_test::<5>(),
+    ),
+    (
+        "reboot_medical_research_fundraiser",
+        &Definition {
+            triggers: &[
+                on(Event::Played, Effect::Gain(8)),
+                when(Event::Played, |_| {
+                    Decision::Apply(|g| g.gain(Side::Runner, 2))
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_microtransactions",
+        &Definition {
+            triggers: &[
+                on(Event::Played, Effect::Gain(8)),
+                when(Event::Played, |_| {
+                    Decision::Apply(|g| {
+                        let stats = g.context().stats;
+                        g.gain(Side::Corp, -stats.corp_credits.min(stats.grip as i16))
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_midseason_replacements",
+        &trace::midseason_replacements::<3>(),
+    ),
+    (
+        "reboot_natural_monopoly",
+        &Definition {
+            ai: &[Hint::credits(20)],
+            play: &[Effect::Gain(20)],
+            ..Definition::EMPTY
+        },
+    ),
+    ("reboot_snatch_and_grab", &trace::snatch_and_grab::<4>()),
+    (
+        "reboot_successful_demonstration",
+        &Definition {
+            requires: &[Condition::UnsuccessfulLastTurn],
+            ai: &[Hint::credits(8)],
+            play: &[Effect::Gain(8)],
+            ..Definition::EMPTY
+        },
+    ),
+];

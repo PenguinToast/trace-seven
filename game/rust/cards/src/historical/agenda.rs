@@ -1,12 +1,735 @@
+use crate::behavior::{
+    Actions, Branch, Choice, Count, Damage, Decision, Handler, Label, Prompt, Scoring, when,
+};
+use crate::eligibility::Timing;
+use crate::orders::{Amount, Quote, Search};
 use crate::shared::prelude::*;
+use crate::trace::{Bid, Trace};
+use Side::{Corp, Runner};
 
-pub(crate) const CARDS: crate::Definitions = &[(
-    "hostile_takeover",
-    &Definition {
-        triggers: &[
-            on(Event::Scored, Effect::Gain(7)),
-            on(Event::Scored, Effect::BadPublicity(1)),
-        ],
+// Overadvancement is measured at scoring. The benefit is a normal, orderable
+// score ability, so the printed value alone can end the game first.
+pub(crate) fn excess<const RATE: i16>(g: &mut dyn Actions) -> crate::behavior::Result {
+    let extra = (g.context().advancement as i16 - 3).max(0);
+    g.add_agenda_counters(Corp, extra / RATE)
+}
+
+fn counters<const N: i16>(_: &crate::behavior::Context) -> Decision {
+    Decision::Apply(|g| g.add_agenda_counters(Corp, N))
+}
+
+fn optional(prompt: &'static str, yes: Handler, no: Handler) -> Decision {
+    Decision::Choose(Choice {
+        side: Corp,
+        prompt: Prompt::Message(Key(prompt)),
+        yes: Branch::new(Label::Answer, yes),
+        no: Branch::new(Label::Answer, no),
+    })
+}
+
+pub(crate) const fn income<const CLICKS: u8, const CREDITS: u8>() -> Definition {
+    Definition {
+        ai: const {
+            &[Hint::EconomyAction {
+                mode: None,
+                payout: Payout::Fixed(CREDITS),
+            }]
+        },
+        abilities: const {
+            &[action(
+                Cost::Click(CLICKS),
+                &[Effect::Gain(CREDITS as i16)],
+                |_| Offer::gain(CREDITS.into()),
+            )]
+        },
         ..Definition::EMPTY
-    },
-)];
+    }
+}
+
+const fn stolen_value<const CHANGE: i16>() -> Definition {
+    Definition {
+        scoring: Some(&Scoring {
+            active: |side, _| side == Runner,
+            points: |printed, _| printed + CHANGE,
+            ..Scoring::DEFAULT
+        }),
+        ..Definition::EMPTY
+    }
+}
+
+fn dynamic_income(_: crate::ability::Counters) -> Offer {
+    Offer {
+        credit_gain: true,
+        ..Offer::new(Key("Gain credits"))
+    }
+}
+
+pub(crate) const fn hades_fragment<const COUNT: u8>() -> Definition {
+    Definition {
+        reactions: const { &[Reaction::when(Event::TurnStarted, |g| !g.archives_empty())] },
+        triggers: const {
+            &[on(
+                Event::TurnStarted,
+                Effect::Corp(CorpEffect::BottomFromArchives(COUNT)),
+            )]
+        },
+        ..Definition::EMPTY
+    }
+}
+
+pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "net_quarantine",
+        &Definition {
+            scoring: Some(&Scoring::CORP_EFFECT),
+            modifiers: &[
+                crate::Modifier::IgnoreFirstTraceLink,
+                crate::Modifier::IncomePerTraceCredits(2),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ikawah_project",
+        &Definition {
+            steal_fee: 2,
+            steal_clicks: 1,
+            ..Definition::EMPTY
+        },
+    ),
+    // Core set and Genesis.
+    (
+        "restructured_datapool",
+        &Definition {
+            trace: Some(&Trace::new(2, Number("Give {0} tag", 1), &[Effect::Tag(1)])),
+            abilities: &[action(
+                Cost::Click(1),
+                &[Effect::Trace(Bid::ABILITY)],
+                |_| Offer {
+                    detail: Some(Number("Give {0} tag", 1)),
+                    ..Offer::new(Number("Trace {0}", 2))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "project_atlas",
+        &Definition {
+            scoring: Some(&Scoring {
+                overadvance: Some(1),
+                ..Scoring::DEFAULT
+            }),
+            triggers: &[when(Event::Scored, |_| Decision::Apply(excess::<1>))],
+            abilities: &[action(
+                Cost::Agenda(1),
+                &[Effect::Corp(CorpEffect::ToHq(Search::Reveal))],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Search R&D?")),
+                    ..Offer::new(Key("Search for a card to reveal"))
+                },
+            )
+            .requires(Requirement::Rd)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "project_vitruvius",
+        &Definition {
+            scoring: Some(&Scoring {
+                overadvance: Some(1),
+                ..Scoring::DEFAULT
+            }),
+            triggers: &[when(Event::Scored, |_| Decision::Apply(excess::<1>))],
+            abilities: &[action(
+                Cost::Agenda(1),
+                &[Effect::Corp(CorpEffect::ToHq(Search::Archives))],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Add a card to HQ")),
+                    ..Offer::new(Key("Return an Archives card to HQ"))
+                },
+            )
+            .requires(Requirement::Archives)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "fetal_ai",
+        &Definition {
+            modifiers: &[Modifier::RevealFromRd],
+            triggers: &[on(
+                Event::AccessedOutsideArchives,
+                Effect::Damage(Damage::Net, 2),
+            )],
+            steal_fee: 2,
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "executive_retreat",
+        &Definition {
+            triggers: &[when(Event::Scored, |_| {
+                Decision::Apply(|g| {
+                    g.add_agenda_counters(Corp, 1)?;
+                    g.shuffle_hq_into_rd();
+                    Ok(())
+                })
+            })],
+            abilities: &[action(Cost::ClickAgenda(1), &[Effect::Draw(5)], |_| {
+                Offer {
+                    badge: Badge::Verb(Number("Draw {0}", 5)),
+                    ..Offer::new(Number("Draw {0} cards", 5))
+                }
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hostile_takeover",
+        &Definition {
+            triggers: &[
+                on(Event::Scored, Effect::Gain(7)),
+                on(Event::Scored, Effect::BadPublicity(1)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "nisei_mk_ii",
+        &Definition {
+            triggers: &[when(Event::Scored, counters::<1>)],
+            reactions: &[Reaction::fixed(Event::Scored)],
+            timing: Timing {
+                smart_stop: Some(|w| w.name == "approach-server"),
+                ..Timing::DEFAULT
+            },
+            abilities: &[
+                action(Cost::Agenda(1), &[Effect::Corp(CorpEffect::EndRun)], |_| {
+                    Offer::new(Key("End the run"))
+                })
+                .requires(Requirement::DuringRun),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "priority_requisition",
+        &Definition {
+            triggers: &[on(Event::Scored, Effect::OptionalRezIce)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "private_security_force",
+        &Definition {
+            abilities: &[
+                action(Cost::Click(1), &[Effect::Damage(Damage::Meat, 1)], |_| {
+                    Offer::new(Key("Do 1 meat damage"))
+                })
+                .requires(Requirement::Tagged),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "mandatory_upgrades",
+        &Definition {
+            modifiers: &[Modifier::CorpClicks(1)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "braintrust",
+        &Definition {
+            scoring: Some(&Scoring {
+                overadvance: Some(2),
+                ..Scoring::DEFAULT
+            }),
+            triggers: &[when(Event::Scored, |_| Decision::Apply(excess::<2>))],
+            modifiers: &[Modifier::IceRezDiscountPerAgendaCounter(1)],
+            ..Definition::EMPTY
+        },
+    ),
+    ("government_contracts", &income::<2, 4>()),
+    (
+        "project_beale",
+        &Definition {
+            scoring: Some(&Scoring {
+                active: |_, n| n > 0,
+                points: |printed, n| printed + n,
+                overadvance: Some(2),
+                ..Scoring::DEFAULT
+            }),
+            triggers: &[when(Event::Scored, |_| Decision::Apply(excess::<2>))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "corporate_war",
+        &Definition {
+            triggers: &[when(Event::Scored, |_| {
+                Decision::Apply(|g| {
+                    let credits = g.context().stats.corp_credits;
+                    g.gain(Corp, if credits >= 7 { 7 } else { -credits })
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    // Creation and Control and Spin.
+    (
+        "efficiency_committee",
+        &Definition {
+            triggers: &[
+                when(Event::Scored, counters::<3>),
+                when(Event::Activated, |_| {
+                    Decision::Apply(|g| {
+                        g.gain_clicks(Corp, 2)?;
+                        g.prevent_advance_this_turn();
+                        Ok(())
+                    })
+                }),
+            ],
+            reactions: &[Reaction::fixed(Event::Scored)],
+            abilities: &[action(
+                Cost::ClickAgenda(1),
+                &[Effect::Resolve(Event::Activated)],
+                |_| Offer {
+                    detail: Some(Key("Cannot advance this turn.")),
+                    ..Offer::new(Key("Gain [click][click]."))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    ("gila_hands_arcology", &income::<2, 3>()),
+    (
+        "geothermal_fracking",
+        &Definition {
+            reactions: &[Reaction::fixed(Event::Scored)],
+            triggers: &[when(Event::Scored, counters::<2>)],
+            abilities: &[action(
+                Cost::ClickAgenda(1),
+                &[Effect::Gain(7), Effect::BadPublicity(1)],
+                |_| Offer {
+                    detail: Some(Key("Take 1 bad publicity")),
+                    ..Offer::new(Number("Gain {0}₡", 7))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "clone_retirement",
+        &Definition {
+            triggers: &[
+                on(Event::Scored, order(Orders::ChooseAmount)),
+                on(Event::Stolen, Effect::BadPublicity(1)),
+            ],
+            amount: Some(&Amount::remove_publicity::<1>(|_| {
+                Some(Number("Remove {0} bad publicity?", 1))
+            })),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "profiteering",
+        &Definition {
+            amount: Some(&Amount {
+                play_cost: false,
+                confirm_zero: false,
+                numeric: true,
+                prompt: |_| None,
+                purpose: "",
+                limit: |_| 3,
+                preferred: |_, _| 0,
+                quote: |_, n| Quote {
+                    label: None,
+                    pay: None,
+                    remove_tags: 0,
+                    then: smallvec::smallvec![Effect::BadPublicity(n as u8), Effect::Gain(n * 5)],
+                },
+            }),
+            triggers: &[on(Event::Scored, order(Orders::ChooseAmount))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "tgtbt",
+        &Definition {
+            modifiers: &[Modifier::RevealFromRd],
+            triggers: &[on(Event::Accessed, Effect::Tag(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "veterans_program",
+        &Definition {
+            triggers: &[on(Event::Scored, order(Orders::ChooseAmount))],
+            amount: Some(&Amount::remove_publicity::<2>(|b| {
+                Some(Number("Remove {0} bad publicity?", b.bad_pub.min(2).into()))
+            })),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "market_research",
+        &Definition {
+            scoring: Some(&Scoring::COUNTER_BONUS),
+            triggers: &[when(Event::Scored, |c| {
+                if c.stats.tags > 0 {
+                    counters::<1>(c)
+                } else {
+                    Decision::Done
+                }
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "vulcan_coverup",
+        &Definition {
+            triggers: &[
+                on(Event::Scored, Effect::Damage(Damage::Meat, 2)),
+                on(Event::Stolen, Effect::BadPublicity(1)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "napd_contract",
+        &Definition {
+            requirement: Some(|s| i16::from(s.bad_pub)),
+            steal_fee: 4,
+            ..Definition::EMPTY
+        },
+    ),
+    // Honor and Profit, Lunar, Order and Chaos.
+    (
+        "domestic_sleepers",
+        &Definition {
+            scoring: Some(&Scoring::COUNTER_BONUS),
+            triggers: &[when(Event::Activated, counters::<1>)],
+            abilities: &[action(
+                Cost::Click(3),
+                &[Effect::Resolve(Event::Activated)],
+                |_| Offer::new(Key("Agenda counter")),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "medical_breakthrough",
+        &Definition {
+            modifiers: &[Modifier::RequirementPerScoredCopy(-1)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "philotic_entanglement",
+        &Definition {
+            triggers: &[when(Event::Scored, |_| {
+                Decision::Apply(|g| {
+                    let cards = g.count(Count::RunnerAgendas);
+                    g.damage(cards as usize, Damage::Net)
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "chronos_project",
+        &Definition {
+            triggers: &[when(Event::Scored, |_| {
+                Decision::Apply(|g| {
+                    g.remove_from_heap(None);
+                    Ok(())
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    ("government_takeover", &income::<1, 3>()),
+    (
+        "high_risk_investment",
+        &Definition {
+            triggers: &[
+                when(Event::Scored, counters::<1>),
+                when(Event::Activated, |_| {
+                    Decision::Apply(|g| g.gain(Corp, g.context().stats.runner_credits))
+                }),
+            ],
+            abilities: &[action(
+                Cost::ClickAgenda(1),
+                &[Effect::Resolve(Event::Activated)],
+                dynamic_income,
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    // SanSan, Mumbad and Flashpoint.
+    (
+        "genetic_resequencing",
+        &Definition {
+            triggers: &[on(
+                Event::Scored,
+                Effect::Corp(CorpEffect::OptionalAgendaCounter),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "15_minutes",
+        &Definition {
+            scoring: Some(&Scoring {
+                score_effect: Some(Side::Corp),
+                ability_area: None,
+                ..Scoring::DEFAULT
+            }),
+            triggers: &[when(Event::Activated, |_| {
+                Decision::Apply(|g| g.shuffle_from_score())
+            })],
+            abilities: &[action(
+                Cost::Click(1),
+                &[Effect::Resolve(Event::Activated)],
+                |_| Offer::new(Key("Shuffle into R&D")),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    ("hades_fragment", &hades_fragment::<1>()),
+    (
+        "the_future_is_now",
+        &Definition {
+            triggers: &[on(
+                Event::Scored,
+                Effect::Corp(CorpEffect::ToHq(Search::Any)),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "crisis_management",
+        &Definition {
+            reactions: &[Reaction::when(Event::TurnStarted, |g| g.tagged())],
+            triggers: &[on(Event::TurnStarted, Effect::Damage(Damage::Meat, 1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "explode_a_palooza",
+        &Definition {
+            modifiers: &[Modifier::RevealFromRd],
+            triggers: &[when(Event::Accessed, |_| {
+                Decision::Choose(Choice {
+                    side: Corp,
+                    prompt: Prompt::Source,
+                    yes: Branch::new(Label::AnswerWith(Number("Gain {0}₡", 5)), |g| {
+                        g.gain(Corp, 5)
+                    }),
+                    no: Branch::new(Label::Answer, |_| Ok(())),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "self_destruct_chips",
+        &Definition {
+            modifiers: &[Modifier::MaxRunnerHand(-1)],
+            ..Definition::EMPTY
+        },
+    ),
+    // No additional rules text. Scoring uses its printed value.
+    ("vanity_project", &Definition::EMPTY),
+    (
+        "quantum_predictive_model",
+        &Definition {
+            modifiers: &[Modifier::RevealFromRd],
+            triggers: &[when(Event::Accessed, |c| {
+                if c.stats.tags > 0 {
+                    Decision::Apply(|g| g.add_to_score(Corp, 1))
+                } else {
+                    Decision::Done
+                }
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    ("global_food_initiative", &stolen_value::<-1>()),
+    (
+        "remote_data_farm",
+        &Definition {
+            modifiers: &[Modifier::MaxHand(2)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "improved_protein_source",
+        &Definition {
+            triggers: &[
+                when(Event::Scored, |_| Decision::Apply(|g| g.gain(Runner, 4))),
+                when(Event::Stolen, |_| Decision::Apply(|g| g.gain(Runner, 4))),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    ("merger", &stolen_value::<1>()),
+    (
+        "show_of_force",
+        &Definition {
+            triggers: &[on(Event::Scored, Effect::Damage(Damage::Meat, 2))],
+            ..Definition::EMPTY
+        },
+    ),
+    // Red Sand and Kitara.
+    (
+        "escalate_vitriol",
+        &Definition {
+            triggers: &[when(Event::Activated, |_| {
+                Decision::Apply(|g| g.gain(Corp, i16::from(g.context().stats.tags)))
+            })],
+            abilities: &[action(
+                Cost::Click(1),
+                &[Effect::Resolve(Event::Activated)],
+                dynamic_income,
+            )
+            .once()],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "meteor_mining",
+        &Definition {
+            amount: Some(&Amount {
+                play_cost: false,
+                confirm_zero: false,
+                numeric: false,
+                prompt: |_| None,
+                purpose: "",
+                limit: |b| if b.tags >= 2 { 2 } else { 1 },
+                preferred: |_, _| 0,
+                quote: |_, n| {
+                    let (label, then) = match n {
+                        0 => (Number("Gain {0}₡", 7), smallvec::smallvec![Effect::Gain(7)]),
+                        2 => (
+                            Number("{0} meat damage", 7),
+                            smallvec::smallvec![Effect::Damage(Damage::Meat, 7)],
+                        ),
+                        _ => (Key("Decline"), smallvec::SmallVec::new()),
+                    };
+                    Quote {
+                        label: Some(label),
+                        pay: None,
+                        remove_tags: 0,
+                        then,
+                    }
+                },
+            }),
+            triggers: &[on(Event::Scored, order(Orders::ChooseAmount))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "cfc_excavation_contract",
+        &Definition {
+            triggers: &[when(Event::Scored, |_| {
+                Decision::Apply(|g| {
+                    let n = g.count(Count::RezzedSubtype("bioroid"));
+                    g.gain(Corp, n * 2)
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "elective_upgrade",
+        &Definition {
+            triggers: &[when(Event::Scored, counters::<2>)],
+            abilities: &[action(Cost::ClickAgenda(1), &[Effect::GainClicks(2)], |_| {
+                Offer::new(Key("Gain 2 clicks"))
+            })
+            .once()],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "illicit_sales",
+        &Definition {
+            triggers: &[
+                when(Event::Scored, |_| {
+                    optional(
+                        "Take 1 bad publicity",
+                        |g| g.queue(&[Effect::BadPublicity(1), Effect::Resolve(Event::Activated)]),
+                        sales,
+                    )
+                }),
+                when(Event::Activated, |_| Decision::Apply(sales)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "armed_intimidation",
+        &Definition {
+            triggers: &[when(Event::Scored, |_| {
+                Decision::Choose(Choice {
+                    side: Runner,
+                    prompt: Prompt::Source,
+                    yes: Branch::new(Label::Choice(Number("{0} meat damage", 5)), |g| {
+                        g.damage(5, Damage::Meat)
+                    }),
+                    no: Branch::new(Label::Choice(Key("Take 2 tags")), |g| g.tag(2)),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hyperloop_extension",
+        &Definition {
+            triggers: &[
+                on(Event::Scored, Effect::Gain(3)),
+                on(Event::Stolen, Effect::Gain(3)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "fly_on_the_wall",
+        &Definition {
+            triggers: &[on(Event::Scored, Effect::Tag(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "broad_daylight",
+        &Definition {
+            triggers: &[
+                when(Event::Scored, |_| {
+                    optional(
+                        "Take 1 bad publicity",
+                        |g| g.queue(&[Effect::BadPublicity(1), Effect::Resolve(Event::Activated)]),
+                        daylight,
+                    )
+                }),
+                when(Event::Activated, |_| Decision::Apply(daylight)),
+            ],
+            abilities: &[action(
+                Cost::ClickAgenda(1),
+                &[Effect::Damage(Damage::Meat, 2)],
+                |_| Offer::new(Number("{0} meat damage", 2)),
+            )
+            .once()],
+            ..Definition::EMPTY
+        },
+    ),
+];
+
+fn sales(g: &mut dyn Actions) -> crate::behavior::Result {
+    g.gain(Corp, i16::from(g.context().stats.bad_pub) * 3)
+}
+
+fn daylight(g: &mut dyn Actions) -> crate::behavior::Result {
+    g.add_agenda_counters(Corp, i16::from(g.context().stats.bad_pub))
+}

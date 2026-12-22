@@ -56,9 +56,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                     Pending::Grip { .. } | Pending::Discount { .. } | Pending::ProgramSearch { .. }
                 )
             ) {
-                let mut row = target(g, p, "select", "install");
-                actions::install_runner(g, p, &mut row);
-                row["installCost"] = runner::cost(g, p).into();
+                let mut row = actions::pick_install(g, p);
                 if matches!(g.runner_pending, Some(Pending::ProgramSearch { .. })) {
                     row["pickByTitle"] = true.into();
                 }
@@ -272,7 +270,7 @@ impl Board<'_> {
                     let mut programs = Vec::new();
                     let mut target = None;
                     for p in runner::replacement_options(g, incoming, replacing) {
-                        let mut row = json!({"uid":g.handle(p),"memory":p.id.card().memory.unwrap_or(0),"discount":0,"credits":0});
+                        let mut row = json!({"uid":g.handle(p),"memory":runner::memory_cost(g,p),"discount":0,"credits":0});
                         if let Some(host) = p.host {
                             row["host"] = g.uid(host).into();
                         }
@@ -281,7 +279,7 @@ impl Board<'_> {
                         }
                         programs.push(row);
                     }
-                    let mut quote = json!({"memory":runner::memory(g)+incoming.id.card().memory.unwrap_or(0),"maxMemory":runner::max_memory(g),
+                    let mut quote = json!({"memory":runner::memory(g)+runner::memory_cost(g,incoming),"maxMemory":runner::max_memory(g),
                         "cost":runner::cost(g,incoming),"credits":g.runner.credits});
                     quote["programs"] = Value::Array(programs);
                     if let Some(uid) = target {

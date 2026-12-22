@@ -121,8 +121,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "whitespace",
         &Definition {
+            triggers: &[on(
+                Event::Subroutine,
+                Effect::Corp(CorpEffect::LoseRunnerCredits(3)),
+            )],
             ice: Some(ice(&[
-                Subroutine::LoseCredits(3),
+                Subroutine::OnFire(crate::ice::Risk::Credits),
                 Subroutine::EndIf(|g| g.runner_credits <= 6),
             ])),
             ..Definition::EMPTY

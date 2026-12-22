@@ -125,6 +125,9 @@ fn search_in_an_encounter_reserves_two_payments_and_restores_the_same_window() {
     g.apply(Action::Funding(1)).unwrap();
     assert_eq!(g.runner.discard.last().unwrap().uid, code);
     assert_eq!(g.actions(), [Pick(Choice::Pick(found)), Pick(Choice::Pass)]);
+    let pick = Pick(Choice::Pick(found));
+    // The remaining bad publicity can be allocated to the installation.
+    assert!(crate::view::action(&g, &pick).get("poolAfter").is_none());
     let before = g.random_index;
     g = restore(&g);
     g.apply(Pick(Choice::Pick(found))).unwrap();
@@ -144,6 +147,24 @@ fn search_in_an_encounter_reserves_two_payments_and_restores_the_same_window() {
     );
     g.serial += 1;
     assert_eq!(strength(&g, found), Some(1));
+}
+
+#[test]
+fn search_install_quotes_the_pool_after_the_activation_has_been_paid() {
+    let mut g = table();
+    g.phase = Phase::Response;
+    let code = install(&mut g, "self_modifying_code");
+    g.runner.deck[0].id = id("gauss").unwrap();
+    let pick = Pick(Choice::Pick(g.runner.deck[0].uid));
+    g.apply(Action::Ability {
+        uid: code,
+        index: 0,
+    })
+    .unwrap();
+    let mut g = restore(&g);
+    let quoted = crate::view::action(&g, &pick);
+    g.apply(pick).unwrap();
+    assert_eq!(quoted["poolAfter"], g.runner.credits);
 }
 
 #[test]

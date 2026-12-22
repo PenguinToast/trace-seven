@@ -28,6 +28,112 @@ impl Piece {
 }
 
 impl Game {
+    pub(crate) fn score_owner(&self, uid: crate::Uid) -> Option<Side> {
+        [Side::Corp, Side::Runner]
+            .into_iter()
+            .find(|&side| self.player(side).scored.iter().any(|p| p.uid == uid))
+    }
+
+    pub(crate) fn spend_agenda(&mut self, uid: crate::Uid, cost: u8) -> Result<()> {
+        let side = self.score_owner(uid).ok_or("Missing scored card")?;
+        self.change_agenda_counters(uid, side, -i16::from(cost))
+    }
+
+    pub(crate) fn scored_sources(&self) -> impl Iterator<Item = &Piece> {
+        [Side::Corp, Side::Runner].into_iter().flat_map(|side| {
+            self.player(side).scored.iter().filter(move |p| {
+                definition(p.id)
+                    .is_some_and(|d| !d.abilities.is_empty() && d.abilities_in_score(side))
+            })
+        })
+    }
+
+    /// Point modifiers must be read before removing counters or moving the
+    /// card. A new installation starts without its previous scored state.
+    pub(crate) fn take_scored(&mut self, side: Side, uid: crate::Uid) -> Result<Piece> {
+        let owner = self.player_mut(side);
+        let index = owner
+            .scored
+            .iter()
+            .position(|p| p.uid == uid)
+            .ok_or("Missing scored card")?;
+        let mut p = owner.scored.remove(index);
+        owner.points -= p.score_points(side).ok_or("Missing score value")?;
+        p.score_value = None;
+        p.scored_advancement = 0;
+        p.agenda = 0;
+        p.credits = 0;
+        p.power = 0;
+        p.clear_advancement();
+        p.used = None;
+        p.rezzed = false;
+        p.runner_seen = false;
+        Ok(p)
+    }
+
+    pub(crate) fn ice_discount_from_agendas(&self) -> i16 {
+        self.corp
+            .scored
+            .iter()
+            .filter(|p| p.agenda > 0)
+            .map(|p| {
+                definition(p.id)
+                    .into_iter()
+                    .flat_map(|d| d.modifiers)
+                    .filter_map(|m| match m {
+                        trace7_cards::Modifier::IceRezDiscountPerAgendaCounter(n) => {
+                            Some(n * p.agenda)
+                        }
+                        _ => None,
+                    })
+                    .sum::<i16>()
+            })
+            .sum()
+    }
+
+    pub(crate) fn corp_clicks(&self) -> i16 {
+        self.corp
+            .scored
+            .iter()
+            .filter_map(|p| definition(p.id))
+            .flat_map(|d| d.modifiers)
+            .fold(3, |base, m| match m {
+                trace7_cards::Modifier::CorpClicks(n) => base + i16::from(*n),
+                _ => base,
+            })
+    }
+
+    /// A counter paid as a cost and a counter gained on scoring have the
+    /// same continuous effect on points. Resolve a win before the next task.
+    pub(crate) fn change_agenda_counters(
+        &mut self,
+        uid: crate::Uid,
+        side: Side,
+        delta: i16,
+    ) -> Result<()> {
+        let player = self.player_mut(side);
+        let card = player
+            .scored
+            .iter_mut()
+            .find(|p| p.uid == uid)
+            .ok_or("Missing scored card")?;
+        let before = card.score_points(side).ok_or("Missing score value")?;
+        card.agenda = card
+            .agenda
+            .checked_add(delta)
+            .filter(|&n| n >= 0)
+            .ok_or("Invalid agenda counter total")?;
+        let after = card.score_points(side).ok_or("Missing score value")?;
+        player.points = player
+            .points
+            .checked_add(after - before)
+            .ok_or("Point limit")?;
+        if player.points >= self.goal {
+            self.win(side, "points");
+        }
+        Ok(())
+    }
+
     pub(crate) fn enter_score_area(
         &mut self,
         mut piece: Piece,

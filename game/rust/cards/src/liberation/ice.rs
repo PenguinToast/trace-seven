@@ -2,11 +2,42 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "phoneutria",
+        &Definition {
+            triggers: &[crate::behavior::when(Event::PassedIce, |ctx| {
+                use crate::behavior::Decision;
+                if ctx.stats.grip >= 4 {
+                    Decision::Apply(|game| game.tag(1))
+                } else {
+                    Decision::Done
+                }
+            })],
+            ice: Some(ice(&[Subroutine::Damage(crate::ice::Hit::net(1)); 2])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "capacitor",
+        &Definition {
+            strength: Some(|p| if p.tagged() { 2 } else { 0 }),
+            triggers: &[crate::behavior::when(Event::Subroutine, |_| {
+                crate::behavior::Decision::Apply(|g| {
+                    g.gain(Side::Corp, i16::from(g.context().stats.tags))
+                })
+            })],
+            ice: Some(ice(&[
+                Subroutine::OnFire(crate::ice::Risk::Credits),
+                Subroutine::EndRun,
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "starlit_knight",
         &Definition {
             ice: Some(Ice {
                 extra: Some(crate::ice::ExtraRows {
-                    label: "End the run.",
+                    label: Key("End the run."),
                     instruction: Subroutine::EndRun,
                     count: crate::ice::RowCount::OnEncounter(|g| {
                         if g.threat >= 4 {
@@ -40,11 +71,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ))
                 },
             )],
-            ice: Some(ice(&[Subroutine::Resolve {
-                effects: &[Effect::Gain(1), Effect::Corp(CorpEffect::EndRun)],
-                credit: true,
-                end: true,
-            }])),
+            ice: Some(ice(&[Subroutine::Resolve(&[
+                Effect::Gain(1),
+                Effect::Corp(CorpEffect::EndRun),
+            ])])),
             ..Definition::EMPTY
         },
     ),

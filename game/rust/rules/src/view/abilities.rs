@@ -20,7 +20,8 @@ fn pair(key: &str, first: &str, a: &Message, second: &str, b: &Message) -> Messa
 
 /// Shared by enabled and disabled modes. A label is never an action key.
 pub fn ability_mode(ability: &Ability) -> Option<(&'static str, u8)> {
-    ability.mode.map(|mode| (mode.id, mode.order))
+    let mode = ability.mode?;
+    Some((mode.id?, mode.order))
 }
 
 fn plus(a: Message, b: Message) -> Message {
@@ -35,9 +36,11 @@ fn price(cost: Cost) -> Message {
     match cost {
         Cost::Click(n) => clicks(n),
         Cost::ClickPower(n) | Cost::Power(n) => number("{0} power", n),
+        Cost::ClickAgenda(n) => plus(clicks(1), price(Cost::Agenda(n))),
+        Cost::ClickRemoveTag => plus(clicks(1), price(Cost::RemoveTag)),
         Cost::ClickThenPay(n) => plus(clicks(1), number("{0}₡", n)),
-        Cost::Agenda(1) => msg("1 agenda counter"),
-        Cost::Agenda(n) => number("{0} agenda counters", n),
+        Cost::Agenda(1) => counter("{n} agenda counter", 1),
+        Cost::Agenda(n) => counter("{n} agenda counters", n),
         Cost::Advancement(n) => {
             let key = if n == 1 {
                 "{n} advancement counter"
@@ -47,10 +50,20 @@ fn price(cost: Cost) -> Message {
             nested("Spend {0}", counter(key, n))
         }
         Cost::ClickAndTrash(n) => plus(clicks(n), msg("Trash this card")),
-        Cost::Pay(n) => number("Pay {0}₡", n),
+        Cost::ClickAdvance(n) => plus(clicks(1), number("Spend {0} advancement counters", n)),
+        Cost::TrashAndAdvance(0) => msg("Trash this card"),
+        Cost::TrashAndAdvance(n) => {
+            let key = if n == 1 {
+                "{n} advancement counter"
+            } else {
+                "{n} advancement counters"
+            };
+            msg("Trash this card").join(" · ", counter(key, n))
+        }
+        Cost::Pay(n) => number("{0}₡", n),
         Cost::TakeTags(1) => msg("Take 1 tag"),
         Cost::TakeTags(n) => number("Take {0} tags", n),
-        Cost::TrashAndPay(0) => msg("Trash"),
+        Cost::TrashAndPay(0) => msg("Trash this card"),
         Cost::TrashAndPay(n) => plus(number("Pay {0}₡", n), msg("trash this card")),
         Cost::RemoveTag => number("Remove {0} tag", 1),
         Cost::Virus(n) => {
@@ -98,8 +111,14 @@ impl Terms {
                 _ => plus(cost, additional),
             };
         }
-        if matches!(quote.quick, Some(Quick::Trash)) {
+        if matches!(quote.quick, Some(Quick::Trash))
+            && !matches!(ability.cost, Cost::ClickAndTrash(_))
+        {
             cost = plus(cost, msg("Trash this card"));
+        } else if matches!(quote.quick, Some(Quick::TrashAndPay))
+            && let Cost::TrashAndPay(n) = ability.cost
+        {
+            cost = plus(number("Pay {0}₡", n), msg("Trash this card"));
         }
         let detail = Message::from_parts(
             quote
@@ -130,8 +149,15 @@ impl Terms {
         if self.quote.credit_gain {
             fields["creditGain"] = true.into();
         }
+        if let Cost::Pay(n) = cost {
+            fields["boardPrice"] = json!({"credits":n});
+        }
         if matches!(self.quote.quick, Some(Quick::Trash)) {
             fields["boardPrice"] = json!({"trash":true,"clicks":cost.clicks()});
+        } else if matches!(self.quote.quick, Some(Quick::TrashAndPay))
+            && let Cost::TrashAndPay(n) = cost
+        {
+            fields["boardPrice"] = json!({"trash":true,"credits":n});
         }
         fields
     }
@@ -173,18 +199,21 @@ impl Terms {
             row["dynamic"] = dynamic.into();
         }
         match ability.cost {
-            Cost::Click(1) if terms.get("boardPrice").is_none() => row["singleClick"] = true.into(),
+            Cost::Click(1) if ability.single_click && terms.get("boardPrice").is_none() => {
+                row["singleClick"] = true.into()
+            }
             Cost::ClickPower(_) => row["clickCost"] = 1.into(),
             _ => (),
         }
         match (self.quote.quick, ability.cost) {
             (Some(Quick::Pay), Cost::Pay(n)) => {
-                row["quickAbility"] = json!({"repeat":true,"cost":n})
+                row["creditCost"] = n.into();
+                row["quickAbility"] = json!({"repeat":true})
             }
             (Some(Quick::Spend), Cost::Virus(n)) => {
                 row["quickAbility"] = json!({"repeat":true,"spend":{"type":"virus","count":n}})
             }
-            (Some(Quick::Trash), _) => row["quickAbility"] = json!({}),
+            (Some(Quick::Trash | Quick::TrashAndPay), _) => row["quickAbility"] = json!({}),
             _ => (),
         }
         row["terms"] = terms;
@@ -192,35 +221,18 @@ impl Terms {
     }
 }
 
-pub fn ability_terms(
-    ability: &Ability,
-    print: PrintId,
-    credits: i16,
-    viruses: i16,
-    installed_hq: bool,
-) -> Value {
-    Terms::new(
-        ability,
-        print,
-        Counters {
-            credits,
-            viruses,
-            installed_hq,
-        },
-    )
-    .fields(ability.cost)
+pub fn ability_terms(ability: &Ability, print: PrintId, counters: Counters) -> Value {
+    Terms::new(ability, print, counters).fields(ability.cost)
 }
 
 pub(super) fn offer(g: &Game, ability: &Ability, p: &Piece) -> Value {
-    let counters = Counters {
-        credits: p.credits,
-        viruses: p.virus,
-        installed_hq: g.installed_hq,
-    };
+    let counters = g.ability_counters(p);
     let mut row = Terms::new(ability, p.id, counters).row(ability, p.id);
-    if let Some((mode, order)) = ability_mode(ability) {
-        row["abilityMode"] = mode.into();
-        row["abilityOrder"] = order.into();
+    if let Some(mode) = ability.mode {
+        if let Some(name) = mode.id {
+            row["abilityMode"] = name.into();
+        }
+        row["abilityOrder"] = mode.order.into();
     }
     if let Some(Encounter::Break { count, .. }) = ability.encounter()
         && let Some(r) = &g.run

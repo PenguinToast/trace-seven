@@ -2,7 +2,7 @@
 //! Subroutine choices keep the current row marked fired until they resume.
 use super::breakers::{live, long_pump};
 use super::*;
-use trace7_cards::ice::{AfterDamage, InstallFrom, Trash};
+use trace7_cards::ice::{AfterDamage, InstallFrom, Penalty};
 use trace7_cards::{Ice, Subroutine, ice::Row};
 
 pub(super) fn ice(g: &Game) -> Result<(Uid, Ice)> {
@@ -21,34 +21,24 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
         current(g)?.movement(Some(uid));
         return Ok(());
     }
-    let count = text.row_count(p.power, g.stats());
+    let count = text.row_count(&IceContext { game: g, card: p }, g.stats());
     let r = current(g)?;
     r.subs = vec![Sub::default(); count];
+    r.full_break_triggered = false;
+    r.breaks.skip = std::mem::take(&mut r.breaks.skip_next);
     r.open(Window::EncounterIce);
     if routes::offer_bypass(g, uid)? {
         return Ok(());
     }
+    start_triggers(g, uid)
+}
+
+pub(super) fn start_triggers(g: &mut Game, uid: Uid) -> Result<()> {
+    breakers::on_encounter(g, uid)?;
     g.trigger(uid, Event::Encountered)
 }
 
 impl Run {
-    // Once a target prompt is open, the player already chose to trash.
-    fn trash_target(&self) -> Trash {
-        Trash {
-            programs_only: self.programs_only,
-            gain: self.trash_reward,
-            ..Trash::INSTALLED
-        }
-    }
-
-    pub(crate) fn install_source(&self) -> InstallFrom {
-        if self.hq_only {
-            InstallFrom::Hq
-        } else {
-            InstallFrom::HqOrArchives
-        }
-    }
-
     pub(super) fn movement(&mut self, passed: Option<Uid>) {
         self.broke_subroutine |= self.subs.iter().any(|row| row.broken);
         if passed.is_some() {
@@ -68,7 +58,7 @@ fn installable(g: &Game, source: InstallFrom) -> impl Iterator<Item = &Piece> {
     use crate::corp::install::fits;
     let more = match source {
         InstallFrom::Hq => &[][..],
-        InstallFrom::HqOrArchives => g.corp.discard.as_slice(),
+        InstallFrom::HqOrArchives | InstallFrom::FreeFromHqOrArchives => g.corp.discard.as_slice(),
     };
     let new_remote = g.can_create_remote();
     g.corp.hand.iter().chain(more).filter(move |p| {
@@ -81,16 +71,27 @@ pub(super) fn targets(g: &Game, r: &Run, out: &mut Vec<Action>) {
         Window::SelectTrash => out.extend(
             g.rig
                 .iter()
-                .filter(|p| r.trash_target().accepts(p.id.card().kind))
+                .filter(|p| r.trash.is_some_and(|rule| rule.accepts(p.id.card())))
                 .map(|p| Action::Select(p.uid)),
         ),
         Window::Install => {
-            out.extend(installable(g, r.install_source()).map(|p| Action::Select(p.uid)));
+            out.extend(installable(g, r.install_source).map(|p| Action::Select(p.uid)));
             out.push(Action::Encounter(Choice::Decline));
         }
         Window::InstallAt => {
             if let Some(p) = r.installing.and_then(|uid| g.piece(uid)) {
-                g.install_options(p, out);
+                if r.install_source == InstallFrom::FreeFromHqOrArchives {
+                    out.extend(
+                        g.install_destinations(p)
+                            .map(|(server, _)| Action::Install {
+                                uid: p.uid,
+                                server: Some(server.to_owned()),
+                                cost: 0,
+                            }),
+                    );
+                } else {
+                    g.install_options(p, out);
+                }
             }
         }
         _ => {}
@@ -103,10 +104,48 @@ fn continue_firing(g: &mut Game) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn offer_payment(g: &mut Game, uid: Uid, cost: i16, penalty: Penalty) -> Result<()> {
+    if cost > available(g) {
+        return resolve_penalty(g, penalty);
+    }
+    // Paying on entry returns priority to the Runner. Paying a fired row
+    // continues at the next unresolved subroutine instead.
+    let phase = match active(g)?.phase {
+        Window::Fire => Window::IceToll,
+        Window::EncounterIce => Window::EncounterToll,
+        _ => return Err("Unexpected ice cost"),
+    };
+    current(g)?.ask(phase, uid, [Choice::Pay(cost), Choice::Resolve(penalty)]);
+    Ok(())
+}
+
+fn resolve_penalty(g: &mut Game, penalty: Penalty) -> Result<()> {
+    match penalty {
+        Penalty::EndRun => finish(g),
+        Penalty::Tag => g.tag(1),
+        Penalty::NetDamage(n) => g.damage(usize::from(n), trace7_cards::behavior::Damage::Net),
+    }
+}
+
 pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
     use Action::Encounter;
     use Window::*;
     match (active(g)?.phase, a) {
+        (phase @ (IceToll | EncounterToll), Encounter(option)) => {
+            current(g)?.open(if phase == IceToll { Fire } else { EncounterIce });
+            match option {
+                Choice::Pay(cost) => payment(g, cost)?,
+                Choice::Resolve(penalty) => resolve_penalty(g, penalty)?,
+                _ => return Err("Invalid payment"),
+            }
+        }
+        (JackOutOrDamage(n), Action::Answer(jack_out)) => {
+            if jack_out {
+                return finish(g);
+            }
+            continue_firing(g)?;
+            resolve_penalty(g, Penalty::NetDamage(n))?;
+        }
         (Enter | SufferDamage, Encounter(Choice::EndRun)) | (LeaveIce, Action::Answer(true)) => {
             finish(g)?
         }
@@ -132,8 +171,8 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
         (SelectTrash, Action::Select(uid)) => {
             let r = current(g)?;
             // The effect stack resolves the payout after any trash triggers.
-            if r.trash_reward != 0 {
-                let n = std::mem::take(&mut r.trash_reward);
+            let n = r.trash.take().ok_or("Missing trash rule")?.gain;
+            if n != 0 {
                 let source = r.focus.ok_or("Missing trash source")?;
                 g.effects(Side::Corp, source, &[Effect::Gain(n)])?;
             }
@@ -178,7 +217,13 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
     // A replacement can trash the ice whose subroutine is resolving.
     let installed = g.installed().any(|p| p.uid == uid && p.rezzed);
     let r = current(g)?;
-    let Some(index) = r.subs.iter().position(live).filter(|_| installed) else {
+    let next = r
+        .subs
+        .iter()
+        .enumerate()
+        .skip(usize::from(r.breaks.skip))
+        .find_map(|(i, row)| live(row).then_some(i));
+    let Some(index) = next.filter(|_| installed) else {
         let mut boosts = std::mem::take(&mut r.boosts);
         boosts.retain(|(uid, _)| long_pump(g, *uid));
         let r = current(g)?;
@@ -186,6 +231,9 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         r.weakened = 0;
         let source = r.subs.first().and_then(|row| row.by);
         r.movement(installed.then_some(uid));
+        if installed {
+            g.trigger(uid, Event::PassedIce)?;
+        }
         if installed
             && !source
                 .and_then(|source| g.piece(source))
@@ -193,7 +241,8 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         {
             g.trigger(uid, Event::PassedWithoutDecoder)?;
         }
-        return Ok(());
+        // The task stack resolves encounter-end abilities before passing.
+        return crate::runner::after_break(g);
     };
     r.subs[index].fired = true;
     use Subroutine::*;
@@ -202,10 +251,44 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         .nth(index)
         .ok_or("Invalid firing row")?;
     match instruction.instruction {
+        Trace(_) => {
+            let trace7_cards::ice::RowLabel::Printed(index) = instruction.label else {
+                return Err("Trace requires a printed origin");
+            };
+            let row = u16::try_from(index).map_err(|_| "Invalid trace row")?;
+            crate::trace::begin(
+                g,
+                uid,
+                trace7_cards::trace::Bid {
+                    row: Some(row),
+                    ..trace7_cards::trace::Bid::ABILITY
+                },
+            )?;
+        }
         EndRun => finish(g)?,
         LoseClicks(n) => g.runner.clicks = g.runner.clicks.saturating_sub(n),
         TrashThisIce => g.trash(uid)?,
-        Resolve { effects, .. } => g.effects(Side::Corp, uid, effects)?,
+        Resolve(effects) => g.effects(Side::Corp, uid, effects)?,
+        PayOr { credits, penalty } => offer_payment(g, uid, credits, penalty)?,
+        NetUnlessJackOut(amount) => {
+            let r = current(g)?;
+            r.open(Window::JackOutOrDamage(amount));
+            r.focus = Some(uid);
+        }
+        MandatoryPayment(cost) => effect(g, uid, Effect::PayIfAbleOrEndRun(cost))?,
+        RunnerGain(amount) => g.runner.credits += amount,
+        OnFire(_) => g.trigger(uid, Event::Subroutine)?,
+        Strengthen(amount) => {
+            // Ice installed later in the run was outside this effect's scope.
+            let boosts = &mut g.run.as_mut().ok_or("Missing run")?.ice_strength;
+            for ice in g.servers.iter().flat_map(|s| &s.ice) {
+                if let Some((_, total)) = boosts.iter_mut().find(|(id, _)| *id == ice.uid) {
+                    *total += amount;
+                } else {
+                    boosts.push((ice.uid, amount));
+                }
+            }
+        }
         EndIf(test) => {
             if test(g.stats()) {
                 finish(g)?;
@@ -244,7 +327,7 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         )?,
         Tag(n) => g.tag(n)?,
         Trash(rule) => {
-            if !g.rig.iter().any(|p| rule.accepts(p.id.card().kind)) {
+            if !g.rig.iter().any(|p| rule.accepts(p.id.card())) {
                 if rule.or_end_run {
                     return finish(g);
                 }
@@ -254,8 +337,7 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
                 return Ok(());
             }
             let r = current(g)?;
-            r.programs_only = rule.programs_only;
-            r.trash_reward = rule.gain;
+            r.trash = Some(rule);
             if rule.or_end_run {
                 r.ask(
                     Window::TrashProgram,
@@ -273,7 +355,7 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
                 return Ok(());
             }
             let r = current(g)?;
-            r.hq_only = source == InstallFrom::Hq;
+            r.install_source = source;
             r.open(Window::Install);
             r.focus = Some(uid);
             g.side = Side::Corp;
@@ -318,9 +400,10 @@ pub fn live_subroutines(g: &Game, p: &Piece) -> impl Iterator<Item = Row> {
         .as_ref()
         .filter(|r| r.ice == Some(p.uid))
         .map_or(0, |r| r.subs.len());
-    let power = p.power;
+    let facts = IceContext { game: g, card: p };
     definition(p.id)
         .and_then(|d| d.ice)
+        .map(|ice| ice.rows(&facts, count))
         .into_iter()
-        .flat_map(move |ice| ice.rows(power, count))
+        .flatten()
 }

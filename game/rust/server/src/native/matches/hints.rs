@@ -47,6 +47,21 @@ fn basic(effect: &str, count: u64, price: Option<u64>) -> Value {
 fn requirement(c: Condition) -> Option<Value> {
     Some(match c {
         Condition::StoleThisTurn => msg("Play only if you stole an agenda this turn."),
+        Condition::ScoredThisTurn => msg("Score an agenda this turn first."),
+        Condition::ResourceInstalledLastTurn => {
+            msg("The Runner must have installed a resource last turn.")
+        }
+        Condition::AccessedLastTurn => msg("Requires an access last turn."),
+        Condition::FirstAction => {
+            msg("Play only if you have not finished an action yet this turn.")
+        }
+        Condition::AllCentrals => {
+            msg("Requires a successful run on each central server this turn.")
+        }
+        Condition::StoleLastTurn => {
+            msg("Play only if the Runner stole an agenda during their last turn.")
+        }
+        Condition::OtherCardInHq => msg("Not enough cards in HQ."),
         Condition::HardwareOrProgramInstalled => {
             msg("Requires an installed program or piece of hardware.")
         }
@@ -54,13 +69,16 @@ fn requirement(c: Condition) -> Option<Value> {
             msg("Play only if the Runner made a successful run during their last turn.")
         }
         Condition::RunnerTagged => msg("The Runner must be tagged."),
+        Condition::CreditsBelow(10) => msg("Requires fewer than 10 credits."),
+        Condition::CreditsBelow(_) => return None,
+        Condition::RanLastTurn(reason) | Condition::MinimumTags(_, reason) => msg(reason),
+        Condition::UnsuccessfulLastTurn => msg("Requires an unsuccessful run last turn."),
         Condition::InterferenceLastTurn => {
             msg("Play only if the Runner stole or trashed a Corp card during their last turn.")
         }
         Condition::Threat(n) => amount("Requires Threat {0}.", n.into()),
         Condition::RunnerPoints(3) => msg("The Runner needs at least 3 agenda points."),
-        Condition::MinimumTags(2) => msg("Play only if the Runner has at least 2 tags."),
-        Condition::RunnerPoints(_) | Condition::MinimumTags(_) => return None,
+        Condition::RunnerPoints(_) => return None,
     })
 }
 
@@ -146,7 +164,14 @@ impl Seat<'_> {
                 && !self.offered(slot, &["expend"])
                 && let Some(reason) = self.click_reason(credits.try_into().ok(), clicks.into())
             {
-                let terms = view::ability_terms(a, print, 0, 0, self.game.installed_hq);
+                let terms = view::ability_terms(
+                    a,
+                    print,
+                    trace7_live::manual::cards::ability::Counters {
+                        installed_hq: self.game.installed_hq,
+                        ..Default::default()
+                    },
+                );
                 self.add(slot, "expend", terms, reason);
             }
         }
@@ -155,7 +180,7 @@ impl Seat<'_> {
         }
         let play = matches!(c.kind, Kind::Event | Kind::Operation);
         let price = self.hand_price(print);
-        let count = u64::from(Game::play_clicks(print));
+        let count = u64::from(self.game.play_clicks(print));
         let reason = if let Some(reason) = self.click_reason(None, count) {
             Some(reason)
         } else if let Some(condition) = self.game.unmet_requirement(rule) {
@@ -230,8 +255,15 @@ impl Seat<'_> {
         let run = &self.view["run"];
         let attacked = run["server"] == server["id"];
         let approach = self.phase == "approach-ice" && attacked && run["position"] == index + 1;
-        let tax = if ice { self.game.ice_rez_tax() } else { 0 };
-        let price = print.cost.map(|n| n.saturating_add(tax).max(0) as u64);
+        let price = if ice {
+            server["id"]
+                .as_str()
+                .and_then(|id| self.game.server(id)?.ice.get(index))
+                .and_then(|p| self.game.ice_rez_cost(p))
+        } else {
+            print.cost
+        }
+        .map(|n| n.max(0) as u64);
         let reason = if ice && !approach {
             msg("Only when the Runner approaches this ice.")
         } else if self.phase == "movement" {
@@ -274,7 +306,10 @@ impl Seat<'_> {
         {
             self.rez(slot, c, server, index);
         }
-        if (c.kind == Kind::Agenda || rule.advanceable)
+        if (c.kind == Kind::Agenda
+            || rule.advanceable
+                && (piece["facedown"] == true
+                    || !rule.modifiers.contains(&Modifier::AdvanceUnrezzedOnly)))
             && !self.offered(slot, &["advance"])
             && let Some(reason) = self.click_reason(Some(1), 1)
         {
@@ -334,10 +369,22 @@ impl Seat<'_> {
             return;
         }
         if print.card().kind == Kind::Agenda {
-            if let Some((cost, _)) = self.game.steal_shortfall(print)
+            if let Some(q) = self.game.steal_shortfall(print)
                 && let Some(reason) = self.view.get("pickHintMessage")
             {
-                let terms = basic("Steal", 0, Some(cost as u64));
+                let mut terms = basic("Steal", 0, (q.fee > 0).then_some(q.fee as u64));
+                if q.clicks > 0 {
+                    let price = if q.clicks == 1 {
+                        msg("spend 1 click")
+                    } else {
+                        amount("spend {0} clicks", q.clicks.into())
+                    };
+                    terms["cost"] = if q.fee > 0 {
+                        json!({"key":"@join","args":{"0":terms["cost"],"1":price,"separator":" · "}})
+                    } else {
+                        price
+                    };
+                }
                 self.hints.insert(
                     slot.into(),
                     json!([{"access":"steal","terms":terms,"reason":reason}]),
@@ -352,7 +399,10 @@ impl Seat<'_> {
         {
             return;
         }
-        if let Some(cost) = print.card().trash.and_then(|n| u64::try_from(n).ok())
+        if let Some(cost) = self
+            .game
+            .access_trash_cost(print)
+            .and_then(|n| u64::try_from(n).ok())
             && let Ok(available) = u64::try_from(funding::trash(self.game))
             && cost > available
         {
@@ -396,9 +446,14 @@ pub(super) fn explain(view: &Value, game: &Game) -> Option<Value> {
         seat.abilities(slot, &player["identity"], print, None);
     }
     if side == "corp" {
-        for p in rows(&player["scored"]) {
-            if let Some((slot, print)) = printed(p) {
-                seat.abilities(slot, p, print, None);
+        use trace7_live::manual::Side;
+        for owner in [Side::Corp, Side::Runner] {
+            for p in rows(&view[owner.name()]["scored"]) {
+                if let Some((slot, print)) = printed(p)
+                    && definition(print).is_some_and(|d| d.abilities_in_score(owner))
+                {
+                    seat.abilities(slot, p, print, None);
+                }
             }
         }
         seat.trash_resources();

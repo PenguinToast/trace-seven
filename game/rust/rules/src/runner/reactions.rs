@@ -28,6 +28,13 @@ impl Trigger {
             deferred: false,
         })
     }
+
+    fn resolve(self, g: &mut Game) -> Result<()> {
+        if self.event == Event::FirstFullBreak {
+            g.piece_mut(self.source).ok_or(INVALID)?.used = Some(g.serial);
+        }
+        g.trigger_on(self.source, self.event, self.target)
+    }
 }
 
 pub(super) fn run_start(g: &mut Game) -> Result<()> {
@@ -64,21 +71,61 @@ pub(super) fn end_triggers(g: &mut Game) -> Result<()> {
     queue(g, pending)
 }
 
-pub fn agenda(g: &mut Game, event: Event) -> Result<()> {
+pub fn notify(g: &mut Game, event: Event) -> Result<()> {
     let pending = active(g)
         .filter_map(|p| Trigger::new(g, p, event, None))
         .collect();
     queue(g, pending)
 }
 
-pub(super) fn installed(g: &mut Game, uid: Uid) -> Result<()> {
+/// Encounter-end abilities match once per installed source, even on a
+/// partial break or a subroutine that ends the run.
+pub(crate) fn after_break(g: &mut Game) -> Result<()> {
+    let run = g.run.as_ref().ok_or(INVALID)?;
+    let pending = active(g)
+        .filter(|p| {
+            run.subs
+                .iter()
+                .any(|row| row.broken && row.by == Some(p.uid))
+        })
+        .filter_map(|p| Trigger::new(g, p, Event::EncounterEndedAfterBreak, run.ice))
+        .collect();
+    queue(g, pending)
+}
+
+pub(super) fn full_break(g: &mut Game, source: Option<Uid>) -> Result<()> {
+    let first = super::first_full_break(g);
+    let mut pending = Vec::new();
+    for p in active(g) {
+        if source == Some(p.uid) {
+            if p.used != Some(g.serial) {
+                pending.extend(Trigger::new(g, p, Event::FirstFullBreak, source));
+            }
+            pending.extend(Trigger::new(g, p, Event::FullBreak, source));
+        }
+        if first {
+            pending.extend(Trigger::new(g, p, Event::FirstFullBreakObserved, source));
+        }
+    }
+    queue(g, pending)
+}
+
+pub(super) fn installed(g: &mut Game, uid: Uid, first_program: bool) -> Result<()> {
     let p = g.rig.last().filter(|p| p.uid == uid).ok_or(INVALID)?;
-    if !p.id.card().has_subtype("virus") {
+    let virus = p.id.card().kind == crate::Kind::Program && p.id.card().has_subtype("virus");
+    if !first_program && !virus {
         return g.trigger(uid, Event::Installed);
     }
-    let own = Trigger::new(g, p, Event::Installed, Some(uid));
-    let observing = active(g).filter_map(|q| Trigger::new(g, q, Event::VirusInstalled, Some(uid)));
-    let pending = own.into_iter().chain(observing).collect();
+    let mut pending = Vec::new();
+    pending.extend(Trigger::new(g, p, Event::Installed, Some(uid)));
+    for q in active(g) {
+        if first_program {
+            pending.extend(Trigger::new(g, q, Event::FirstProgramInstalled, Some(uid)));
+        }
+        if virus {
+            pending.extend(Trigger::new(g, q, Event::VirusInstalled, Some(uid)));
+        }
+    }
     queue(g, pending)
 }
 
@@ -113,7 +160,7 @@ pub(crate) fn trashed(g: &mut Game, start: usize) -> Result<()> {
 fn queue(g: &mut Game, pending: Vec<Trigger>) -> Result<()> {
     match pending.as_slice() {
         [] => Ok(()),
-        [t] => g.trigger_on(t.source, t.event, t.target),
+        [t] => t.resolve(g),
         _ => {
             g.queue.push(Task::RunnerTriggers(pending));
             Ok(())
@@ -152,14 +199,23 @@ pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
             .ok_or(INVALID)?;
         return take(g, pending, i, false);
     }
-    if pending.len() > 1
-        && (manual
-            || (ready.clone().nth(1).is_some()
-                && !g.automatic_order(ready.map(|t| g.order_hint(t.source, t.event)))))
-    {
+    if manual && pending.len() > 1 {
         return interrupt(g, Pending::Order { remaining: pending });
     }
-    let index = pending.iter().position(|t| !t.deferred).unwrap_or(0);
+    let next = if ready.clone().nth(1).is_some() {
+        let Some(next) = g.automatic_first(ready.map(|t| g.order_hint(t.source, t.event))) else {
+            return interrupt(g, Pending::Order { remaining: pending });
+        };
+        next
+    } else {
+        0
+    };
+    let index = pending
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| !t.deferred)
+        .nth(next)
+        .map_or(0, |(i, _)| i);
     take(g, pending, index, false)
 }
 
@@ -171,7 +227,7 @@ fn take(g: &mut Game, mut pending: Vec<Trigger>, index: usize, selected: bool) -
     if !pending.is_empty() {
         g.queue.push(Task::RunnerTriggers(pending));
     }
-    g.trigger_on(chosen.source, chosen.event, chosen.target)
+    chosen.resolve(g)
 }
 
 fn installable(g: &Game, p: &Piece, hardware_or_resource: bool) -> bool {
@@ -181,7 +237,7 @@ fn installable(g: &Game, p: &Piece, hardware_or_resource: bool) -> bool {
             crate::Kind::Hardware | crate::Kind::Resource
         ))
         && install::eligible(g, p)
-        && install::cost(g, p) <= crate::pay::install(g)
+        && install::cost(g, p) <= crate::pay::install(g, p.id)
 }
 
 pub(super) fn access_credits(g: &mut Game, source: Uid) -> Result<()> {

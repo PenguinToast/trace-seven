@@ -1,10 +1,80 @@
+use crate::behavior::{Decision, when};
+use crate::bonuses::{Bonuses, Changes, Spend};
+use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "akshara_sareen",
+        &Definition {
+            bonuses: Bonuses::continuous(|_| Changes {
+                clicks: 1,
+                opposing_clicks: 1,
+                ..Changes::default()
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "compromised_employee",
+        &Definition {
+            bonuses: Bonuses::recurring(1, |purpose| matches!(purpose, Spend::Trace)),
+            triggers: &[on(Event::IceRezzed, Effect::Gain(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "inside_man",
+        &Definition {
+            bonuses: Bonuses::recurring(
+                2,
+                |purpose| matches!(purpose, Spend::Install(id) if id.card().kind == trace7_catalog::Kind::Hardware),
+            ),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "symmetrical_visage",
+        &Definition {
+            bonuses: Bonuses::continuous(|_| Changes {
+                basic_draw_reward: 1,
+                ..Changes::default()
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "theophilius_bagbiter",
+        &Definition {
+            bonuses: Bonuses::continuous(|s| Changes {
+                hand: s.credits - 5,
+                ..Changes::default()
+            }),
+            triggers: &[when(Event::Installed, |_| {
+                Decision::Apply(|g| g.gain(Side::Runner, -g.context().stats.runner_credits))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "access_to_globalsec",
         &Definition {
             modifiers: &[Modifier::Link(1)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "all_nighter",
+        &Definition {
+            abilities: &[action(
+                Cost::ClickAndTrash(1),
+                &[Effect::GainClicks(2)],
+                |_| Offer {
+                    label: Label::Custom(Key("Trash · gain 2 clicks")),
+                    quick: Some(Quick::Trash),
+                    ..Offer::new(Number("Gain {0} clicks", 2))
+                },
+            )],
             ..Definition::EMPTY
         },
     ),
@@ -21,6 +91,14 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     (
+        "beach_party",
+        &Definition {
+            modifiers: &[Modifier::MaxHand(5)],
+            triggers: &[on(Event::TurnStarted, Effect::LoseClick)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "borrowed_satellite",
         &Definition {
             modifiers: &[Modifier::Link(1), Modifier::MaxHand(1)],
@@ -32,6 +110,107 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             reactions: &[Reaction::fixed(Event::TurnStarted).only_if(|g| g.unused_memory() >= 2)],
             triggers: &[on(Event::TurnStarted, Effect::Gain(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "drug_dealer",
+        &Definition {
+            triggers: &[
+                on(Event::OpponentTurnStarted, Effect::Draw(1)),
+                on(
+                    Event::TurnStarted,
+                    Effect::Corp(CorpEffect::LoseRunnerCredits(1)),
+                ),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "duggars",
+        &Definition {
+            abilities: &[action(Cost::Click(4), &[Effect::Draw(10)], |_| Offer {
+                label: Label::Brief,
+                badge: Badge::Hidden,
+                ..Offer::new(Number("Draw {0} cards", 10))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "emptied_mind",
+        &Definition {
+            triggers: &[when(Event::TurnStarted, |g| {
+                if g.stats.grip == 0 {
+                    Decision::Apply(|g| g.gain_clicks(Side::Runner, 1))
+                } else {
+                    Decision::Done
+                }
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "fester",
+        &Definition {
+            triggers: &[when(Event::Purged, |g| {
+                if g.stats.corp_credits >= 2 {
+                    Decision::Apply(|g| g.gain(Side::Corp, -2))
+                } else {
+                    Decision::Done
+                }
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "gene_conditioning_shoppe",
+        &Definition {
+            modifiers: &[Modifier::RepeatGenetics],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "grifter",
+        &Definition {
+            triggers: &[when(Event::DiscardEnded, |c| {
+                if c.stats.successful_run {
+                    Decision::Apply(|g| g.gain(Side::Runner, 1))
+                } else {
+                    Decision::Apply(|g| g.trash_source())
+                }
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hard_at_work",
+        &Definition {
+            triggers: &[
+                on(Event::TurnStarted, Effect::Gain(2)),
+                on(Event::TurnStarted, Effect::LoseClick),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "kati_jones",
+        &Definition {
+            turn_limits: &[TurnLimit::new("Payout", Usage::Source)],
+            abilities: &[
+                click(&[Effect::Load(3)], |_| Offer {
+                    label: Label::Brief,
+                    ..Offer::new(crate::ability::Text::Join(&Key("Load"), &Number("{0}₡", 3)))
+                })
+                .once()
+                .mode("load", 0),
+                click(&[Effect::TakeAll], |p| Offer {
+                    credit_gain: true,
+                    ..Offer::new(Number("Take {0}₡", p.credits.into()))
+                })
+                .once()
+                .mode("take", 1),
+            ],
             ..Definition::EMPTY
         },
     ),
@@ -55,6 +234,13 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     (
+        "power_tap",
+        &Definition {
+            triggers: &[on(Event::BeforeTrace, Effect::Gain(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "professional_contacts",
         &Definition {
             abilities: &[click(&[Effect::Gain(1), Effect::Draw(1)], |_| Offer {
@@ -72,6 +258,32 @@ pub(crate) const CARDS: crate::Definitions = &[
         "public_sympathy",
         &Definition {
             modifiers: &[Modifier::MaxHand(2)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "scrubber",
+        &Definition {
+            modifiers: &[Modifier::TrashCredits(2)],
+            triggers: &[on(Event::Installed, Effect::Load(2))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "synthetic_blood",
+        &Definition {
+            triggers: &[on(Event::GeneticsDamage, Effect::Draw(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "tri_maf_contact",
+        &Definition {
+            abilities: &[click(&[Effect::Gain(2)], |_| Offer::gain(2)).once()],
+            triggers: &[on(
+                Event::TrashedFromRig,
+                Effect::Damage(crate::behavior::Damage::Meat, 3),
+            )],
             ..Definition::EMPTY
         },
     ),

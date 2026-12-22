@@ -1,7 +1,15 @@
 //! Run positions, access audience and legal interaction quotes.
 use super::*;
 use run::{Choice, Window};
-use trace7_cards::ApproachOffer;
+use trace7_cards::{ApproachOffer, ice::BreakPayment};
+
+fn steal_clicks(n: u8) -> Message {
+    if n == 1 {
+        msg("spend 1 click")
+    } else {
+        number("spend {0} clicks", n)
+    }
+}
 
 impl Board<'_> {
     pub fn run(&self, v: &mut Value, r: &run::Run) {
@@ -54,20 +62,29 @@ impl Board<'_> {
                 v["accessing"] = json!({"id":p.id.name(),"from":site.id,"index":r.index});
             }
             if self.seat == g.side && g.phase == Phase::Run && r.phase == Window::Access {
-                if let Some((cost, available)) = g.steal_shortfall(p.id) {
-                    let hint = Message::from_text(
+                if let Some(q) = g.steal_shortfall(p.id) {
+                    let mut hint = Message::from_text(
                         trace7_cards::ability::Text::Numbers(
                             "Can’t steal · need {0}₡ · {1}₡ available.",
-                            cost.into(),
-                            available.into(),
+                            q.fee.into(),
+                            q.available.into(),
                         ),
                         None,
                     );
+                    if q.clicks > g.runner.clicks {
+                        let required =
+                            nested("Can’t steal · you must {0}.", steal_clicks(q.clicks));
+                        hint = if q.fee > q.available {
+                            hint.join(" ", required)
+                        } else {
+                            required
+                        };
+                    }
                     v["pickHint"] = hint.text.into();
                     v["pickHintMessage"] = hint.fields;
                 }
                 if self.seat == Side::Runner
-                    && let Some(cost) = p.id.card().trash
+                    && let Some(cost) = g.trash_cost(p)
                     && !g.runner_trash_blocked(p)
                     && !g.corp.discard.iter().any(|q| q.uid == p.uid)
                 {
@@ -166,10 +183,21 @@ impl Board<'_> {
                 }
             }
             Window::InwardInstall => {
-                msg("Install ice directly inward, ignoring all costs").prompt(v)
+                if let Some(p) = r.focus.and_then(|uid| g.piece(uid)) {
+                    nested("Install ice inward from {0} for free?", printed(p.id)).prompt(v);
+                }
             }
             Window::LeaveIce => msg("Jack out before the next subroutine?").prompt(v),
-            Window::Install => msg(r.install_source().prompt()).prompt(v),
+            Window::JackOutOrDamage(n) => {
+                msg(&format!("Jack out to avoid {n} net damage?")).prompt(v)
+            }
+            Window::Install => msg(r.install_source.prompt()).prompt(v),
+            Window::InstallAt => {
+                if let Some(p) = r.installing.and_then(|uid| g.piece(uid)) {
+                    v["focus"] = self.face(p, Zone::Hand);
+                    nested("Where should {0} be installed?", printed(p.id)).prompt(v);
+                }
+            }
             Window::CostCards => msg("Trash from HQ").prompt(v),
             Window::GripCost => {
                 if let Some((count, selected)) = r.grip_progress()
@@ -192,7 +220,7 @@ impl Board<'_> {
             }
             Window::CorpToll => corp_toll().prompt(v),
             Window::SelectTrash => msg(trace7_cards::ice::Trash::PROMPT).prompt(v),
-            Window::SufferDamage => {
+            Window::SufferDamage | Window::IceToll | Window::EncounterToll => {
                 if let Some(p) = r.ice.and_then(|uid| g.piece(uid)) {
                     printed(p.id).prompt(v);
                 }
@@ -338,6 +366,7 @@ fn pump(g: &Game, p: &Piece, cost: i16, amount: i16) -> Value {
         .and_then(|uid| g.piece(uid))
         .is_some_and(|ice| {
             run::strength(g, p.uid) < run::strength(g, ice.uid)
+                && g.breaker_restriction(p).is_none()
                 && run::breaker(g, p.id).is_some_and(|b| {
                     b.class
                         .subtype()
@@ -354,6 +383,9 @@ fn pump(g: &Game, p: &Piece, cost: i16, amount: i16) -> Value {
             "ice":g.uid(ice), "eligible":eligible(r), "boost":plan.boost,
             "price":plan.price, "per":break_count(plan.per), "max":plan.max,
         });
+        if let BreakPayment::Power(n) = plan.payment {
+            row["breakQuote"]["breakCounter"] = json!({"type":"power","count":n});
+        }
     }
     if !can_help && !run::combined_movement(g) {
         row["secondary"] = true.into();
@@ -361,21 +393,74 @@ fn pump(g: &Game, p: &Piece, cost: i16, amount: i16) -> Value {
     row
 }
 
+fn power(n: usize) -> Message {
+    let key = if n == 1 {
+        "{n} power counter"
+    } else {
+        "{n} power counters"
+    };
+    Message {
+        text: key.replace("{n}", &n.to_string()),
+        fields: json!({"key":key,"args":{"n":n}}),
+    }
+}
+
+fn noncredit(g: &Game, r: &run::Run, p: &Piece, plan: run::BreakPlan) -> Value {
+    let Some(ice) = r.ice else { return Value::Null };
+    let live = eligible(r);
+    let count = plan.max.min(usize::from(plan.per));
+    let effect = if count == 1 {
+        number("Break {0}", 1)
+    } else {
+        number("Break up to {0}", count as i64)
+    };
+    let cost = match plan.payment {
+        BreakPayment::Power(n) => power(usize::from(n)),
+        BreakPayment::TrashSelf => msg("Trash this card"),
+        BreakPayment::Credits => return Value::Null,
+    };
+    let terms = json!({"effect":effect.fields,"cost":cost.fields});
+    let mut row = effect.join(" · ", cost).action("ability");
+    row["terms"] = terms;
+    row["breakCount"] = count.into();
+    row["breakQuote"] = json!({"ice":g.uid(ice),"eligible":live,"boost":0,"price":plan.price,"per":plan.per,"max":plan.max});
+    match plan.payment {
+        BreakPayment::Power(n) => {
+            row["breakQuote"]["breakCounter"] = json!({"type":"power","count":n});
+            if plan.max == live.len() {
+                row["fullBreakActivation"] = true.into();
+            }
+        }
+        BreakPayment::TrashSelf => {
+            row["breakQuote"]["per"] = count.into();
+            row["breakQuote"]["otherCost"] = "Trash this card".into();
+            row["breakQuote"]["otherCostMessage"] = msg("Trash this card").fields;
+        }
+        BreakPayment::Credits => {}
+    }
+    actions::link(g, p, row)
+}
+
 fn activate(g: &Game, r: &run::Run, source: Uid, price: i16, per: u8, clicks: u8) -> Value {
     let Some(p) = g.piece(source) else {
         return Value::Null;
     };
     let Some(ice) = r.ice else { return Value::Null };
+    if source != ice
+        && definition(p.id)
+            .and_then(|d| d.breaker)
+            .is_some_and(|b| b.payment != BreakPayment::Credits)
+        && let Some(plan) = run::break_plan(g, source)
+    {
+        return noncredit(g, r, p, plan);
+    }
     let live = eligible(r);
     let per = break_count(per);
-    let effect = number(
-        if per > 1 {
-            "Break up to {0}"
-        } else {
-            "Break {0}"
-        },
-        per,
-    );
+    let effect = match per {
+        999 => msg("Break any number"),
+        1 => number("Break {0}", per),
+        _ => number("Break up to {0}", per),
+    };
     let cost = if clicks > 0 {
         number("{0}[click]", clicks)
     } else {
@@ -383,9 +468,14 @@ fn activate(g: &Game, r: &run::Run, source: Uid, price: i16, per: u8, clicks: u8
     };
     let terms = json!({"effect":effect.fields,"cost":cost.fields});
     let (mut row, affordable) = if clicks > 0 {
+        let key = if clicks == 1 {
+            "{n} click"
+        } else {
+            "{n} clicks"
+        };
         let label = Message {
-            text: format!("{clicks} click"),
-            fields: json!({"key":"{n} click","args":{"n":clicks}}),
+            text: key.replace("{n}", &clicks.to_string()),
+            fields: json!({"key":key,"args":{"n":clicks}}),
         };
         (
             effect.join(" · ", label).action("runner-ability"),
@@ -453,11 +543,23 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             let Some(p) = g.piece(uid) else {
                 return Value::Null;
             };
-            let mut row = actions::priced(
-                "dynamic-ability",
-                nested("Fully break {0}", printed(ice.id)),
-                cost,
-            );
+            let base = nested("Fully break {0}", printed(ice.id));
+            let mut row = if let Some(b) = definition(p.id).and_then(|d| d.breaker)
+                && let BreakPayment::Power(n) = b.payment
+            {
+                let count = eligible(r).len().div_ceil(usize::from(b.break_count)) * usize::from(n);
+                let label = if cost > 0 {
+                    base.priced(cost).join(" + ", power(count))
+                } else {
+                    base.join(" · ", power(count))
+                };
+                let mut row = label.action("dynamic-ability");
+                row["creditCost"] = cost.into();
+                row["breakCounter"] = json!({"type":"power","count":count});
+                row
+            } else {
+                actions::priced("dynamic-ability", base, cost)
+            };
             row["dynamic"] = "auto-pump-and-break".into();
             if boost != 0 {
                 row["boostCredits"] = boost.into();
@@ -465,9 +567,13 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             actions::link(g, p, row)
         }
         Break { uid, cost, count } => activate(g, r, uid, cost, count, 0),
-        ClickBreak(cost) => r
-            .ice
-            .map_or(Value::Null, |uid| activate(g, r, uid, 0, 1, cost)),
+        ClickBreak(cost) => r.ice.map_or(Value::Null, |uid| {
+            let per = g
+                .piece(uid)
+                .and_then(|p| definition(p.id)?.ice)
+                .map_or(1, |text| text.break_count);
+            activate(g, r, uid, 0, per, cost)
+        }),
         CreditBreak(cost) => r
             .ice
             .map_or(Value::Null, |uid| activate(g, r, uid, cost, 1, 0)),
@@ -490,6 +596,19 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             .and_then(|route| route.choice(target))
             .map_or(Value::Null, |c| mode(msg(c.label), c.mode)),
         Pay(n) => payment(n),
+        Resolve(penalty) => {
+            use trace7_cards::ice::Penalty;
+            let (label, risk) = match penalty {
+                Penalty::EndRun => (msg("End the run"), json!({"end":"run"})),
+                Penalty::Tag => (msg("Take 1 tag"), json!({"tag":true})),
+                Penalty::NetDamage(n) => {
+                    (msg(&format!("Suffer {n} net damage")), json!({"damage":n}))
+                }
+            };
+            let mut row = mode(label, "resolve");
+            row["subEffect"] = risk;
+            row
+        }
         Spend(n) => {
             let amount = Message {
                 text: format!("{n} clicks"),
@@ -503,7 +622,10 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
         TakeTags(n) => tag(n),
         EndRun => {
             let mut row = mode(msg("End the run"), "end");
-            if r.phase == Window::SufferDamage {
+            if matches!(
+                r.phase,
+                Window::SufferDamage | Window::Enter | Window::TrashProgram
+            ) {
                 row["subEffect"] = json!({"end":"run"});
             }
             row
@@ -545,10 +667,15 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                 row["pickByTitle"] = true.into();
                 if p.id.card().kind == Kind::Agenda {
                     let cost = g.steal_fee(p);
+                    let clicks = g.steal_clicks(p);
                     if r.locked {
                         row["pickVerb"] = "Access · can’t steal".into();
-                    } else if cost > 0 {
-                        let hint = number("Access · {0}₡ to steal", cost);
+                    } else if (cost > 0) != (clicks > 0) {
+                        let hint = if cost > 0 {
+                            number("Access · {0}₡ to steal", cost)
+                        } else {
+                            nested("Access · {0} to steal", steal_clicks(clicks))
+                        };
                         row["pickVerb"] = hint.text.into();
                         row["pickVerbMessage"] = hint.fields;
                     }
@@ -611,14 +738,16 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                         return Value::Null;
                     };
                     let cost = g.steal_fee(p);
-                    let label = nested("Steal {0}", printed(p.id));
-                    let mut row = if cost > 0 {
-                        actions::priced("choice", label, cost)
-                    } else {
-                        let mut row = label.action("choice");
-                        row["creditCost"] = 0.into();
-                        row
-                    };
+                    let clicks = g.steal_clicks(p);
+                    let mut label = nested("Steal {0}", printed(p.id));
+                    if cost > 0 {
+                        label = label.priced(cost);
+                    }
+                    if clicks > 0 {
+                        label = label.join(" · ", steal_clicks(clicks));
+                    }
+                    let mut row = label.action("choice");
+                    row["creditCost"] = cost.into();
                     if cost > 0 && crate::pay::ordinary(g) == g.runner.credits {
                         row["poolAfter"] = (g.runner.credits - cost).into();
                     }
@@ -657,9 +786,10 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
 }
 
 pub(super) fn payment(n: i16) -> Value {
+    let key = if n == 1 { "{n} credit" } else { "{n} credits" };
     let price = Message {
-        text: format!("{n} credits"),
-        fields: json!({"key":"{n} credits","args":{"n":n}}),
+        text: key.replace("{n}", &n.to_string()),
+        fields: json!({"key":key,"args":{"n":n}}),
     };
     let mut row = mode(nested("Pay {0}", price), "pay");
     row["terms"]["effect"] = number("Pay {0}₡", n).fields;

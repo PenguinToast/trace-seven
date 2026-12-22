@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 use trace7_catalog::Side;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Effect {
+    /// Start or resume the contest declared by the originating ability or row.
+    Trace(crate::trace::Bid),
+    LoseClicks(Side, u8),
     /// Resume the card's own handler by the event that triggered it.
     Resolve(Event),
     /// Choose the next source of a simultaneous event.
@@ -22,6 +25,8 @@ pub enum Effect {
     TrashSelf,
     OptionalDraw(u8),
     OptionalRezIce,
+    /// Select up to this many distinct copies, then rez the entire group.
+    SelectRezIce(u8),
     AdvancePrevious(u8),
     TrashProgramOrHardware,
     GainOrDraw {
@@ -30,18 +35,28 @@ pub enum Effect {
         cards: u8,
         both_if_tagged: bool,
     },
-    EndActionPhase,
     EndUnlessPay {
         credits: i16,
         clicks: u8,
     },
     Tag(u8),
     BadPublicity(u8),
+    RemoveBadPublicity(u8),
     EndUnlessTagged(u8),
     PayIfAbleOrEndRun(i16),
+    LockAccess,
+    PayOr {
+        credits: i16,
+        penalty: crate::ice::Penalty,
+    },
     StartRun(Run),
     SearchIcebreaker,
     AddVirus(u8),
+    AddVirusToTarget {
+        target: u32,
+        count: u8,
+    },
+    AddAdvancement(u8),
     OptionalVirus(u8),
     Runner(RunnerEffect),
     Corp(CorpEffect),
@@ -49,6 +64,14 @@ pub enum Effect {
         credits: i16,
         cards: u8,
     },
+    ShuffleHandBack,
+    TrashHand,
+    TrashTop,
+    TrashStack(u8),
+    DrawTogether(u8),
+    RevealRdTop,
+    BottomBeforeSharedDraw(u16),
+    ExtraCentralAccess(u8),
 }
 
 impl Effect {
@@ -81,7 +104,11 @@ pub enum CorpEffect {
     SelectCards(Selection),
     DerezToLockBioroids,
     OptionalDerez,
-    OptionalTagForCredits { minimum: u8, credits: i16, tags: u8 },
+    OptionalTagForCredits {
+        minimum: u8,
+        credits: i16,
+        tags: u8,
+    },
     EndRun,
     LoseRunnerCredits(i16),
     OptionalTrashTrojan,
@@ -94,13 +121,20 @@ pub enum CorpEffect {
     ChangePower(i16),
     OptionalTrashResource,
     OptionalRecover,
+    ToHq(crate::orders::Search),
     TrashFromHand,
     ShuffleFromHand(u8),
+    ShuffleAnyFromHand,
+    OptionalAgendaCounter,
     DiscardAny,
     Recycle(u8),
+    /// Return cards from Archives to the bottom of R&D in chosen order.
+    BottomFromArchives(u8),
     OptionalSearchNonAgenda,
     RevealNonAgenda,
-    OptionalAdvance { minimum: i16 },
+    OptionalAdvance {
+        minimum: i16,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

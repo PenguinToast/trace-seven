@@ -1,0 +1,233 @@
+use super::*;
+use crate::{
+    id,
+    test_support::{install, restore, table},
+};
+
+fn printed(g: &mut Game, name: &str) -> Action {
+    let print = id(name).unwrap();
+    let p = &mut g.player_mut(print.card().side).hand[0];
+    p.id = print;
+    Action::Play {
+        uid: p.uid,
+        cost: print.card().cost.unwrap_or_default(),
+    }
+}
+
+#[test]
+fn printed_click_cost_and_priority_restriction_apply_before_payment() {
+    let mut g = table();
+    let income = printed(&mut g, "day_job");
+    let mut short = g.clone();
+    short.runner.clicks = 3;
+    assert!(short.apply(income.clone()).is_err());
+    assert_eq!(short.runner.credits, 12);
+    g.apply(income).unwrap();
+    assert_eq!((g.runner.clicks, g.runner.credits), (0, 20));
+
+    let mut g = table();
+    let run = printed(&mut g, "early_bird");
+    // A click lost to an effect leaves the first action open.
+    g.runner.clicks -= 1;
+    assert!(g.actions().contains(&run));
+    g.apply(Action::Credit).unwrap();
+    g.apply(Action::Continue).unwrap();
+    g.apply(Action::Continue).unwrap();
+    assert!(restore(&g).apply(run).is_err());
+}
+
+#[test]
+fn failed_and_successful_runs_on_one_server_enable_both_last_turn_operations() {
+    let mut g = table();
+    g.ran.push("hq".into());
+    g.successful.push("hq".into());
+    run::start(&mut g, "hq", None, cards::Run::ANY).unwrap();
+    run::finish(&mut g).unwrap();
+    g.settle().unwrap();
+    g.begin_turn(Corp).unwrap();
+    let mut g = restore(&g);
+    assert!(g.can_play(id("successful_demonstration").unwrap()));
+    assert!(g.can_play(id("economic_warfare").unwrap()));
+    assert!(g.can_play(id("neural_emp").unwrap()));
+    g.begin_turn(Runner).unwrap();
+    g.begin_turn(Corp).unwrap();
+    assert!(!g.can_play(id("successful_demonstration").unwrap()));
+    assert!(!g.can_play(id("neural_emp").unwrap()));
+}
+
+#[test]
+fn shared_draw_waits_for_the_first_draw_filter_and_preflights_exhaustion() {
+    let mut g = table();
+    install(&mut g, "the_class_act");
+    let event = printed(&mut g, "fisk_investment_seminar");
+    g.apply(event).unwrap();
+    assert_eq!(g.prompt.unwrap().effect, Effect::BottomBeforeSharedDraw(3));
+    let pick = Action::Select(g.runner.deck[0].uid);
+    let mut short = restore(&g);
+    short.corp.deck.truncate(2);
+    short.apply(pick.clone()).unwrap();
+    assert_eq!(short.reason.as_deref(), Some("exhaustion"));
+    assert_eq!((short.corp.hand.len(), short.runner.hand.len()), (5, 4));
+    g.apply(pick).unwrap();
+    assert_eq!((g.corp.hand.len(), g.runner.hand.len()), (8, 7));
+}
+
+#[test]
+fn all_grip_cards_move_before_a_trash_reaction_and_the_payout_waits() {
+    let mut g = table();
+    g.runner.hand[1].id = id("steelskin_scarring").unwrap();
+    let event = printed(&mut g, "guinea_pig");
+    g.apply(event).unwrap();
+    assert!(g.runner.hand.is_empty());
+    assert_eq!(g.runner.discard.len(), 4);
+    let mut saved = restore(&g);
+    let pool = saved.runner.credits;
+    saved
+        .apply(Action::Runner(runner::Choice::Confirm(true)))
+        .unwrap();
+    assert_eq!(saved.runner.credits, pool + 10);
+    assert_eq!(saved.runner.hand.len(), 2);
+    assert_eq!(saved.runner.discard.len(), 5);
+}
+
+#[test]
+fn naming_offers_the_same_public_menu_with_an_empty_or_loaded_heap() {
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    let play = printed(&mut g, "ark_lockdown");
+    let mut empty = g.clone();
+    empty.apply(play.clone()).unwrap();
+    for card in ["sure_gamble", "legwork", "sure_gamble"] {
+        let mut p = g.runner.deck.pop().unwrap();
+        p.id = id(card).unwrap();
+        p.faceup = true;
+        g.runner.discard.push(p);
+    }
+    g.apply(play).unwrap();
+    assert_eq!(empty.actions(), g.actions());
+    let mut g = restore(&g);
+    g.apply(Action::Name(id("sure_gamble").unwrap())).unwrap();
+    assert_eq!(g.runner.discard.len(), 1);
+    assert_eq!(g.runner.discard[0].id.name(), "legwork");
+    assert_eq!(g.runner.removed.len(), 2);
+}
+
+fn operation(g: &mut Game, name: &str) {
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    g.corp.credits = 10;
+    let op = printed(g, name);
+    g.apply(op).unwrap();
+}
+
+#[test]
+fn resource_trace_tracks_the_install_and_rotates_the_disclosed_handle() {
+    let mut g = table();
+    g.runner.hand[0].id = id("telework_contract").unwrap();
+    let place = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Install { .. }))
+        .unwrap();
+    g.apply(place).unwrap();
+    let uid = g.rig[0].uid;
+    let old_handle = g.handle(&g.rig[0]);
+    g.begin_turn(Corp).unwrap();
+    g.phase = Phase::Action;
+    operation(&mut g, "hellion_alpha_test");
+    g.apply(Action::Bid(0)).unwrap();
+    let mut failed = restore(&g);
+    failed.apply(Action::Bid(2)).unwrap();
+    assert_eq!(failed.bad_pub, 1);
+    assert_eq!(failed.rig[0].uid, uid);
+    g.apply(Action::Bid(0)).unwrap();
+    g.apply(Action::Select(uid)).unwrap();
+    assert!(g.rig.is_empty());
+    let top = &g.runner.deck[0];
+    assert_eq!(top.uid, uid);
+    assert!(!top.faceup);
+    assert_ne!(g.handle(top), old_handle);
+}
+
+#[test]
+fn operation_consequence_survives_an_empty_picker() {
+    let mut g = table();
+    g.accessed_turn = Some(g.serial - 1);
+    operation(&mut g, "under_the_bus");
+    assert_eq!(g.bad_pub, 1);
+    assert!(g.prompt.is_none());
+}
+
+#[test]
+fn a_facedown_program_does_not_remove_the_empty_target_warning() {
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    g.runner.tags = 1;
+    let play = printed(&mut g, "retribution");
+    let empty = crate::view::action(&g, &play);
+    assert_eq!(empty["playWarning"], "Nothing to trash");
+    install(&mut g, "cleaver");
+    g.rig[0].faceup = false;
+    assert_eq!(crate::view::action(&g, &play), empty);
+    g.apply(play).unwrap();
+    assert!(g.prompt.is_none());
+    assert_eq!(g.rig.len(), 1);
+}
+
+#[test]
+fn terminal_trace_resumes_after_the_first_bid_and_a_tie_is_a_failure() {
+    let mut g = table();
+    g.ran_last_turn = true;
+    operation(&mut g, "hard_hitting_news");
+    g.apply(Action::Bid(1)).unwrap();
+    assert_eq!(g.corp.credits, 6);
+    assert_eq!(g.side, Runner);
+    let mut tied = restore(&g);
+    tied.apply(Action::Bid(5)).unwrap();
+    assert_eq!(tied.runner.tags, 0);
+    assert_eq!(tied.corp.clicks, 0);
+    assert_eq!(tied.runner.credits, 7);
+    g.apply(Action::Bid(4)).unwrap();
+    assert_eq!(g.runner.tags, 4);
+    assert_eq!(g.corp.clicks, 0);
+}
+
+#[test]
+fn winning_trace_margin_limits_eligible_hardware_even_after_recovery() {
+    let mut g = table();
+    let cheap = install(&mut g, "akamatsu_mem_chip");
+    let costly = install(&mut g, "dzmz_optimizer");
+    g.successful_last_turn = true;
+    operation(&mut g, "power_grid_overload");
+    g.apply(Action::Bid(2)).unwrap();
+    g.apply(Action::Bid(3)).unwrap();
+    assert_eq!(g.actions(), [Action::Select(cheap)]);
+    let mut saved = restore(&g);
+    assert!(saved.apply(Action::Select(costly)).is_err());
+    saved.apply(Action::Select(cheap)).unwrap();
+    assert_eq!(saved.runner.discard[0].uid, cheap);
+    assert_eq!(saved.rig[0].uid, costly);
+}
+
+#[test]
+fn trace_uses_the_win_margin_and_skips_empty_pools() {
+    let mut g = table();
+    g.stolen_last_turn = true;
+    operation(&mut g, "midseason_replacements");
+    g.apply(Action::Bid(1)).unwrap();
+    g.apply(Action::Bid(5)).unwrap();
+    assert_eq!(g.runner.tags, 2);
+
+    let mut g = table();
+    g.runner.tags = 3;
+    g.runner.credits = 0;
+    operation(&mut g, "threat_level_alpha");
+    g.apply(Action::Bid(0)).unwrap();
+    assert_eq!(g.runner.tags, 6);
+    assert_eq!(g.corp.clicks, 1);
+}

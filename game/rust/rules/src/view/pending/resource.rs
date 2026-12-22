@@ -83,11 +83,7 @@ pub(super) fn offer(g: &Game, choice: Choice) -> Value {
                     row["deckPosition"] = (i + 1).into();
                     row
                 }
-                Install => {
-                    let mut row = actions::select(g, card, "install");
-                    row["installCost"] = runner::cost(g, card).into();
-                    row
-                }
+                Install => actions::pick_install(g, card),
                 Recover { .. } => actions::select(g, card, "recover"),
                 _ => actions::select(g, card, "trash"),
             };

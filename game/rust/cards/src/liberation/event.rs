@@ -11,10 +11,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 reads_stack: Some(|w| w.name == "approach-server"),
                 ..Timing::DEFAULT
             },
-            run_notes: crate::RunNotes {
-                server_prompt: "Choose a server",
-                ..crate::RunNotes::STANDARD
-            },
+            run_notes: crate::RunNotes::CHOOSE,
             modes: Some(&BAHIA_BANDS),
             play: &[Effect::StartRun(Run::ANY)],
             triggers: &[on(

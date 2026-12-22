@@ -3,6 +3,19 @@ use crate::{Definition, Event};
 use serde::{Deserialize, Serialize};
 use trace7_catalog::Side;
 
+/// Interface restrictions inspect the encountered ice. They gate breaks
+/// and planned boosts, never the standalone strength ability.
+pub trait BreakTarget {
+    fn central(&self) -> bool;
+    fn outermost(&self) -> bool;
+    fn innermost(&self) -> bool;
+    fn marked(&self) -> bool;
+    fn protects_host_server(&self) -> bool;
+    fn broke_other_ice(&self) -> bool;
+}
+
+pub type Restriction = fn(&dyn BreakTarget) -> Option<&'static str>;
+
 /// Presentation and play timing belong to the source, independently of
 /// the run's targets, credits and other instructions saved in checkpoints.
 #[derive(Clone, Copy, Debug)]
@@ -15,6 +28,10 @@ impl RunNotes {
     pub const STANDARD: Self = Self {
         server_prompt: "Choose a server to run",
         redirect: None,
+    };
+    pub const CHOOSE: Self = Self {
+        server_prompt: "Choose a server",
+        ..Self::STANDARD
     };
 }
 

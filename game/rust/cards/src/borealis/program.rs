@@ -1,3 +1,4 @@
+use crate::behavior::{Decision, when};
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
@@ -27,6 +28,14 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     (
+        "cats_cradle",
+        &Definition {
+            breaker: Some(fixed(Class::CodeGate, 1, 1, 1, 1)),
+            modifiers: &[Modifier::IceSubtypeRezTax(Class::CodeGate, 1)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "hyperbaric",
         &Definition {
             timing: crate::eligibility::Timing {
@@ -41,10 +50,26 @@ pub(crate) const CARDS: crate::Definitions = &[
                 &[Effect::Runner(RunnerEffect::Power(1))],
                 |_| Offer {
                     quick: Some(Quick::Pay),
-                    badge: Badge::Verb(Number("+{0} power", 1)),
-                    ..Offer::new(Number("Place {0} power counter", 1))
+                    badge: Badge::Verb(Key("+1 power")),
+                    cue: Some("charge"),
+                    stores: Some("power"),
+                    label: Label::Custom(Key("Pay 2 credits to place 1 power counter")),
+                    dynamic: Some("pump"),
+                    ..Offer::new(Key("Add 1 power counter"))
                 },
             )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "nanuq",
+        &Definition {
+            breaker: Some(fixed(Class::Any, 2, 2, 1, 1)),
+            modifiers: &[Modifier::RemoveOnUninstall],
+            triggers: &[
+                when(Event::Scored, |_| Decision::Apply(|g| g.remove_from_game())),
+                when(Event::Stolen, |_| Decision::Apply(|g| g.remove_from_game())),
+            ],
             ..Definition::EMPTY
         },
     ),
@@ -66,6 +91,49 @@ pub(crate) const CARDS: crate::Definitions = &[
         "num",
         &Definition {
             breaker: Some(fixed(Class::Sentry, 2, 1, 0, 0)),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "orca",
+        &Definition {
+            breaker: Some(fixed(Class::Sentry, 2, u8::MAX, 2, 3)),
+            turn_limits: &[TurnLimit::new("Charge", Usage::Source)],
+            triggers: &[on(
+                Event::FirstFullBreak,
+                Effect::Runner(RunnerEffect::Charge { optional: true }),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "tremolo",
+        &Definition {
+            breaker: Some(fixed(Class::Barrier, 3, 2, 2, 2)),
+            modifiers: &[Modifier::BreakDiscountPerHardware("cybernetic", 1)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "tunnel_vision",
+        &Definition {
+            breaker: Some(fixed(Class::Any, 2, 2, 2, 2)),
+            breaker_target: Some(|t| (!t.marked()).then_some("Only on the marked server.")),
+            reactions: &[Reaction::new(Event::TurnStarted, |g| {
+                use crate::reactions::Group;
+                Some(OrderHint {
+                    group: Some(if g.has_mark() {
+                        Group::Inert
+                    } else {
+                        Group::Mark
+                    }),
+                    ..OrderHint::FIXED
+                })
+            })],
+            triggers: &[on(
+                Event::TurnStarted,
+                Effect::Runner(RunnerEffect::IdentifyMark),
+            )],
             ..Definition::EMPTY
         },
     ),

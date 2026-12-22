@@ -18,7 +18,13 @@ pub type Callback = fn(&Context) -> Decision;
 pub struct Scoring {
     pub added_counters: fn(ScoreEntry) -> i16,
     pub active: fn(Side, i16) -> bool,
-    pub points: fn(i16) -> i16,
+    pub points: fn(i16, i16) -> i16,
+    /// Number of excess advancements per additional counter, if any.
+    pub overadvance: Option<u8>,
+    /// Score area in which the Corp can use printed abilities. None permits either.
+    pub ability_area: Option<Side>,
+    /// Display an ongoing public effect even without agenda counters.
+    pub score_effect: Option<Side>,
 }
 
 pub struct ScoreEntry {
@@ -27,12 +33,41 @@ pub struct ScoreEntry {
 }
 
 impl Scoring {
+    pub const DEFAULT: Self = Self {
+        added_counters: |_| 0,
+        active: |side, n| side == Side::Corp && n > 0,
+        points: |printed, _| printed,
+        overadvance: None,
+        ability_area: Some(Side::Corp),
+        score_effect: None,
+    };
+
+    pub const CORP_EFFECT: Self = Self {
+        score_effect: Some(Side::Corp),
+        ..Self::DEFAULT
+    };
+
+    pub const COUNTER_BONUS: Self = Self {
+        active: |_, n| n > 0,
+        points: |printed, _| printed + 1,
+        ..Self::DEFAULT
+    };
+
     pub fn value(&self, side: Side, counters: i16, printed: i16) -> i16 {
         if (self.active)(side, counters) {
-            (self.points)(printed)
+            (self.points)(printed, counters)
         } else {
             printed
         }
+    }
+}
+
+impl crate::Definition {
+    pub fn abilities_in_score(&self, owner: Side) -> bool {
+        self.scoring
+            .unwrap_or(&Scoring::DEFAULT)
+            .ability_area
+            .is_none_or(|side| side == owner)
     }
 }
 
@@ -47,7 +82,10 @@ pub const fn when(on: Event, begin: Callback) -> crate::Trigger {
 #[derive(Clone, Copy)]
 pub struct Stats {
     pub tags: u8,
+    pub bad_pub: u8,
+    pub corp_credits: i16,
     pub runner_credits: i16,
+    pub successful_run: bool,
     /// Higher of the two public agenda scores.
     pub threat: i16,
     pub scored_this_turn: i16,
@@ -61,6 +99,29 @@ pub struct Context {
     pub advancement: usize,
     /// Smart timing can skip an ineffective offer only before it is shown.
     pub skip_ineffective: bool,
+}
+
+/// Facts evaluated on demand by a resolving card, after costs and any
+/// earlier instructions. Asking for a count never exposes the cards.
+#[derive(Clone, Copy)]
+pub enum Count {
+    Hq,
+    FaceupArchiveTypes,
+    FaceupAgendas,
+    RunnerAgendas,
+    LastStolenPoints,
+    ScoredCopies(Side),
+    RootedRemotes,
+    AdvancedCards,
+    ProtectingIce,
+    RezzedIce,
+    RezzedSubtype(&'static str),
+    Connections,
+    GripLimit,
+    RunnerClicks,
+    UnusedMemory,
+    DoublesInHeap,
+    CopiesInHeap,
 }
 
 /// The rules own zone bookkeeping, damage prevention, victory and any
@@ -84,10 +145,30 @@ pub trait Actions {
     fn remove_tags(&mut self, count: u8) -> Result;
     fn spend_advancement(&mut self, count: u8) -> Result;
     fn gain_clicks(&mut self, side: Side, count: u8) -> Result;
+    fn count(&self, what: Count) -> i16;
+    fn gain(&mut self, side: Side, amount: i16) -> Result;
+    fn change_next_clicks(&mut self, delta: i16) -> Result;
     fn prevent_scoring_this_turn(&mut self);
+    fn prevent_advance_this_turn(&mut self);
+    fn skip_discard_this_turn(&mut self);
+    fn shuffle_hq_into_rd(&mut self);
+    fn shuffle_from_score(&mut self) -> Result;
     fn add_to_score(&mut self, side: Side, points: i16) -> Result;
+    fn add_agenda_counters(&mut self, side: Side, count: i16) -> Result;
+    fn add_counters_to_agendas(&mut self, side: Side, count: u8) -> Result;
     fn remove_agenda_counters(&mut self, side: Side, count: i16) -> Result;
+    fn remove_from_heap(&mut self, named: Option<PrintId>);
+    /// Shuffle without exposing the order. The physical top card is
+    /// returned only when the printed effects need its value.
+    fn shuffle_and_top(&mut self, side: Side) -> Option<PrintId>;
+    fn lose_credits(&mut self, side: Side, amount: i16) -> i16;
     fn remove_from_game(&mut self) -> Result;
+    fn mark_used(&mut self) -> Result;
+    fn add_run_strength(&mut self, amount: i16) -> Result;
+    fn remember_encountered_ice(&mut self) -> Result;
+    fn return_encountered_ice(&mut self) -> Result;
+    fn prevent_access(&mut self) -> Result;
+    fn skip_next_subroutines(&mut self, count: u8) -> Result;
     /// After nested effects have resolved, repeat this instruction.
     fn repeat(&mut self);
 }
@@ -111,13 +192,29 @@ impl DamageReport {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum Naming {
+    Side(Side),
+    Heap,
+}
+
+impl Naming {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Side(side) => side.name(),
+            Self::Heap => "heap",
+        }
+    }
+}
+
 pub enum Decision {
     Done,
     Apply(Handler),
     Choose(Choice),
     Name {
         /// Highlights likely names. Eligibility comes from the pinned pool.
-        hint: Side,
+        hint: Naming,
+        historical: bool,
         then: fn(&mut dyn Actions, PrintId) -> Result,
     },
 }
@@ -177,6 +274,9 @@ pub enum Prompt {
 
 pub enum Label {
     Answer,
+    AnswerWith(Text),
+    Choice(Text),
+    Purpose(&'static str),
     /// An explicitly public yes/no choice. Only the preview uses this label.
     Preview(&'static str),
     Optional,

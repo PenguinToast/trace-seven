@@ -8,7 +8,24 @@ supply any choices, labels or card data to a running native server.
 cargo test --manifest-path rust/Cargo.toml --locked -p trace7-rules -p trace7-cards
 cargo test --manifest-path rust/Cargo.toml --locked -p trace7-live --features checkpoint
 node --experimental-strip-types rust/rules/check.mjs
+node --experimental-strip-types rust/rules/sweep.mjs
+node --experimental-strip-types rust/cards/reboot.mjs
 ```
+
+[The catalog comparison](rules/sweep.mjs) asks the compiled Rust registry
+for every supported print. It compares both seats in a prepared position
+and after a matching play, score, ability or run where available. Pass a
+card type or print ID on the command line to narrow the comparison.
+A match covers the choices reached in that fixture. Use the scripted
+comparison for later choices, interaction tests and alternative outcomes.
+
+Reboot shares a definition only when the TypeScript registry shares it
+and it has no edition-dependent rules. [The registry check](cards/reboot.mjs)
+checks the reviewed mappings. Change edition-specific text with its
+[Reboot card](cards/src/reboot.rs), keeping the print’s stats and identity.
+Trace stakes live on the originating card or printed subroutine. The
+[contest](rules/src/trace.rs) handles the two bids, link, affordability,
+ties and the interruption of a firing sequence.
 
 ## Which code runs
 

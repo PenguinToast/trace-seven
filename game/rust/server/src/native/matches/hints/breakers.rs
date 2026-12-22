@@ -2,14 +2,23 @@
 use super::*;
 use trace7_live::manual::{
     breaker,
-    cards::{Breaker, Pump},
+    cards::{Breaker, Pump, ice::BreakPayment},
 };
 
 #[derive(Clone, Copy)]
 enum Interface {
     Program(Breaker),
-    Clicks(u8),
+    Clicks(u8, u8),
     Credits(i16),
+}
+
+fn power(n: u8) -> Value {
+    let key = if n == 1 {
+        "{n} power counter"
+    } else {
+        "{n} power counters"
+    };
+    json!({"key":key,"args":{"n":n}})
 }
 
 impl Seat<'_> {
@@ -21,7 +30,11 @@ impl Seat<'_> {
             if let Some(rule) = d.ice
                 && rule.break_clicks > 0
             {
-                self.break_offer(slot, ice, Interface::Clicks(rule.break_clicks));
+                self.break_offer(
+                    slot,
+                    ice,
+                    Interface::Clicks(rule.break_clicks, rule.break_count),
+                );
             }
             for m in d.modifiers {
                 if let Modifier::BreakWithCredits(n) = m {
@@ -84,6 +97,17 @@ impl Seat<'_> {
             {
                 return blocked(msg("Wrong ice subtype."));
             }
+            if let Some((handle, id)) = printed(piece)
+                && definition(id).is_some_and(|d| d.breaker_target.is_some())
+                && let Some(program) = self
+                    .game
+                    .rig
+                    .iter()
+                    .find(|p| p.id == id && self.game.handle(p) == handle)
+                && let Some(reason) = self.game.breaker_restriction(program)
+            {
+                return blocked(msg(reason));
+            }
         } else if piece["uid"] != slot {
             return blocked(msg("Only while encountering this ice."));
         }
@@ -91,14 +115,19 @@ impl Seat<'_> {
             return blocked(message);
         }
         let gap = |message| Some((message, self.priority.then(|| slot.to_owned())));
-        if let Interface::Program(_) = ability {
+        if let Interface::Program(b) = ability {
+            if let BreakPayment::Power(n) = b.payment
+                && piece["counters"]["power"].as_u64().unwrap_or(0) < u64::from(n)
+            {
+                return gap(json!({"key":"Requires {0} on this card.", "args":{"0":power(n)}}));
+            }
             let strength = ice["strength"].as_i64()?.max(0) as u64;
             if strength > piece["strength"].as_u64()? {
                 return gap(amount("Requires strength {0}.", strength));
             }
         }
         let (price, available, units) = match ability {
-            Interface::Clicks(n) => (
+            Interface::Clicks(n, _) => (
                 u64::from(n),
                 self.player["clicks"].as_u64()?,
                 clicks as fn(u64) -> Value,
@@ -132,6 +161,7 @@ impl Seat<'_> {
         };
         let count = match ability {
             Interface::Program(b) => u64::from(b.break_count),
+            Interface::Clicks(_, n) => u64::from(n),
             _ => 1,
         };
         let effect = if count == u64::from(u8::MAX) {
@@ -142,7 +172,15 @@ impl Seat<'_> {
             amount("Break {0}", count)
         };
         let cost = match ability {
-            Interface::Clicks(n) => clicks(n.into()),
+            Interface::Clicks(n, _) => clicks(n.into()),
+            Interface::Program(Breaker {
+                payment: BreakPayment::Power(n),
+                ..
+            }) => power(n),
+            Interface::Program(Breaker {
+                payment: BreakPayment::TrashSelf,
+                ..
+            }) => msg("Trash this card"),
             Interface::Credits(n) | Interface::Program(Breaker { break_cost: n, .. }) => {
                 credits(n.max(0) as u64)
             }
@@ -152,9 +190,14 @@ impl Seat<'_> {
             && printed(piece)
                 .and_then(|(_, p)| definition(p))
                 .is_some_and(|d| {
-                    d.modifiers
-                        .iter()
-                        .any(|m| matches!(m, Modifier::SuccessfulBreakDiscount(_)))
+                    d.modifiers.iter().any(|m| {
+                        matches!(
+                            m,
+                            Modifier::SuccessfulBreakDiscount(_)
+                                | Modifier::BreakDiscountPerHardware(..)
+                                | Modifier::OwnTrashDiscount { .. }
+                        )
+                    })
                 });
         if !variable {
             terms["cost"] = cost;

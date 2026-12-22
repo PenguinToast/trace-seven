@@ -1,0 +1,348 @@
+//! The board and the rules use identical contributions, including effects
+//! whose amounts change as a card leaves the grip or loses counters.
+use crate::{Game, Piece, PrintId, Side, definition};
+use trace7_cards::{
+    Modifier,
+    bonuses::{Bonuses, Changes, Facts},
+};
+
+pub(crate) fn printed(p: &Piece) -> Bonuses {
+    definition(p.id).map_or(Bonuses::NONE, |d| d.bonuses)
+}
+
+impl Game {
+    pub(crate) fn runner_sources(&self, grip: usize) -> impl Iterator<Item = (&Piece, Changes)> {
+        std::iter::once(&self.runner.identity)
+            .chain(self.rig.iter().filter(|p| p.faceup))
+            .filter_map(move |p| {
+                let d = definition(p.id)?;
+                let mut changes = d.bonuses.changes.map_or_else(Changes::default, |f| {
+                    f(Facts {
+                        grip: grip as i16,
+                        power: p.power,
+                        credits: self.runner.credits,
+                    })
+                });
+                for m in d.modifiers {
+                    match *m {
+                        Modifier::Memory(n) => changes.memory += n,
+                        Modifier::MaxHand(n) => changes.hand += n,
+                        Modifier::MemoryPerPoint => changes.memory += self.runner.points.max(0),
+                        Modifier::HandPerPoint => changes.hand += self.runner.points.max(0),
+                        Modifier::Link(n) => changes.link += n,
+                        _ => (),
+                    }
+                }
+                Some((p, changes))
+            })
+    }
+
+    /// Rezzed root cards can change hand limits and trash prices. Keep that
+    /// walk separate from the much hotter memory and link calculations.
+    fn corp_sources(&self) -> impl Iterator<Item = &Piece> {
+        std::iter::once(&self.corp.identity)
+            .chain(&self.corp.scored)
+            .chain(
+                self.servers
+                    .iter()
+                    .flat_map(|s| &s.root)
+                    .filter(|p| p.rezzed && !self.suppressed(p.uid)),
+            )
+    }
+
+    pub(crate) fn corp_hand_sources(&self) -> impl Iterator<Item = (&Piece, i16)> {
+        self.corp_sources().filter_map(|p| {
+            let hand = definition(p.id)?
+                .modifiers
+                .iter()
+                .filter_map(|m| match m {
+                    Modifier::MaxHand(n) => Some(*n),
+                    _ => None,
+                })
+                .sum();
+            (hand != 0).then_some((p, hand))
+        })
+    }
+
+    pub(crate) fn runner_hand_sources(&self) -> impl Iterator<Item = (&Piece, i16)> {
+        self.runner_sources(self.runner.hand.len())
+            .map(|(p, b)| (p, b.hand))
+            .chain(self.corp_sources().filter_map(|p| {
+                let hand = definition(p.id)?
+                    .modifiers
+                    .iter()
+                    .filter_map(|m| match m {
+                        Modifier::MaxRunnerHand(n) => Some(*n),
+                        _ => None,
+                    })
+                    .sum();
+                Some((p, hand))
+            }))
+            .filter(|(_, n)| *n != 0)
+    }
+
+    pub(crate) fn runner_bonuses(&self) -> impl Iterator<Item = Changes> {
+        self.runner_sources(self.runner.hand.len()).map(|(_, b)| b)
+    }
+
+    pub(crate) fn trash_cost(&self, target: &Piece) -> Option<i16> {
+        let printed = target.id.card().trash?;
+        let mut total = printed + self.runner_bonuses().map(|b| b.trash_cost).sum::<i16>();
+        if self.installed().any(|p| p.uid == target.uid) {
+            for p in self.corp_sources() {
+                for m in definition(p.id).into_iter().flat_map(|d| d.modifiers) {
+                    if let Modifier::InstalledTrashCost(n) = *m {
+                        total += n;
+                    }
+                }
+            }
+        }
+        Some(total.max(0))
+    }
+
+    pub fn access_trash_cost(&self, expected: PrintId) -> Option<i16> {
+        let p = crate::run::viewed_access(self, Side::Runner)?;
+        if p.id != expected {
+            return None;
+        }
+        self.trash_cost(p)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        Action, Event, Game,
+        Side::Runner,
+        id, pay, runner,
+        test_support::{install, restore, table},
+        view,
+    };
+
+    #[test]
+    fn opening_size_applies_to_both_deals_but_starting_bad_publicity_only_once() {
+        let open = |identity| {
+            let deck = |name, card| crate::Deck {
+                identity: id(name).unwrap(),
+                format: "starter".into(),
+                copies: vec![id(card).unwrap(); 16],
+            };
+            let mut g = Game::new(
+                "production-rules",
+                [
+                    deck("the_syndicate_profit_over_principle", "hedge_fund"),
+                    deck(identity, "sure_gamble"),
+                ],
+            )
+            .unwrap();
+            g.apply(Action::Keep).unwrap();
+            g
+        };
+        let mut g = open("andromeda_dispossessed_ristie");
+        assert_eq!(g.runner.hand.len(), 9);
+        g.apply(Action::Mulligan).unwrap();
+        assert_eq!(g.runner.hand.len(), 9);
+        assert_eq!(runner::link(&g), 1);
+        let mut g = open("valencia_estevez_the_angel_of_cayambe");
+        assert_eq!(g.bad_pub, 0);
+        g.apply(Action::Mulligan).unwrap();
+        assert_eq!(restore(&g).bad_pub, 1);
+    }
+
+    #[test]
+    fn rezzed_continuous_effects_reach_installed_cards_but_not_copies_in_hq() {
+        let mut g = table();
+        install(&mut g, "skulljack");
+        let court = install(&mut g, "cybernetics_court");
+        let encryption = install(&mut g, "encryption_protocol");
+        g.corp.hand[0].id = id("cybernetics_court").unwrap();
+        assert_eq!(g.hand_limit(crate::Side::Corp), 9);
+        assert_eq!(g.trash_cost(g.piece(court).unwrap()), Some(5));
+        assert_eq!(g.trash_cost(&g.corp.hand[0]), Some(4));
+        g.piece_mut(encryption).unwrap().rezzed = false;
+        g.piece_mut(court).unwrap().rezzed = false;
+        assert_eq!(g.trash_cost(g.piece(court).unwrap()), Some(4));
+        assert_eq!(g.hand_limit(crate::Side::Corp), 5);
+        let board = view::view(&g, Runner, &g.actions());
+        assert!(board["corp"].get("handSizeSources").is_none());
+    }
+
+    #[test]
+    fn installed_counters_and_core_damage_change_the_actual_and_visible_hand_limit() {
+        let mut g = table();
+        let implant = install(&mut g, "hippocampic_mechanocytes");
+        g.trigger(implant, Event::Installed).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.runner.hand.len(), 4);
+        assert_eq!(g.hand_limit(Runner), 7);
+        g.piece_mut(implant).unwrap().power += 1;
+        let gland = install(&mut g, "basilar_synthgland_2kvj");
+        g.trigger(gland, Event::Installed).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.runner.core, 2);
+        assert_eq!(g.hand_limit(Runner), 6);
+        let mut g = restore(&g);
+        let board = view::view(&g, Runner, &g.actions());
+        assert_eq!(board["runner"]["handSizeSources"][0]["amount"], 3);
+        assert_eq!(g.runner.clicks, 4);
+        g.begin_turn(Runner).unwrap();
+        assert_eq!(g.runner.clicks, 5);
+    }
+
+    #[test]
+    fn quotes_exclude_the_program_leaving_the_grip_exactly_once() {
+        let mut g = table();
+        install(&mut g, "ekomind");
+        g.runner.hand.truncate(1);
+        g.runner.hand[0].id = id("cleaver").unwrap();
+        let uid = g.runner.hand[0].uid;
+        let action = Action::Install {
+            uid,
+            cost: 3,
+            server: None,
+        };
+        assert_eq!(runner::max_memory(&g), 1);
+        assert!(!g.actions().contains(&action));
+        g.draw(Runner, 1).unwrap();
+        assert!(g.actions().contains(&action));
+        g.apply(action).unwrap();
+        assert_eq!((runner::memory(&g), runner::max_memory(&g)), (1, 1));
+    }
+
+    #[test]
+    fn recurring_funds_follow_the_target_for_offer_payment_and_refill() {
+        let mut g = table();
+        let feeder = install(&mut g, "cyberfeeder");
+        g.runner.identity.id = id("whizzard_master_gamer").unwrap();
+        g.runner.credits = 0;
+        runner::start(&mut g).unwrap();
+        let virus = id("leech").unwrap();
+        g.runner.hand[0].id = virus;
+        assert_eq!(pay::trash(&g), 3);
+        assert_eq!(pay::install(&g, virus), 1);
+        assert_eq!(pay::install(&g, id("cleaver").unwrap()), 0);
+        let mut g = restore(&g);
+        let action = Action::Install {
+            uid: g.runner.hand[0].uid,
+            server: None,
+            cost: 1,
+        };
+        assert!(g.actions().contains(&action));
+        g.apply(action).unwrap();
+        assert_eq!(g.piece(feeder).unwrap().credits, 0);
+        let board = view::view(&restore(&g), crate::Side::Corp, &[]);
+        assert_eq!(board["runner"]["identity"]["recurringCredit"], true);
+        assert_eq!(board["rig"][0]["recurringCredit"], true);
+        assert_eq!(board["rig"][0]["counters"]["credit"], 0);
+        pay::trash_pay(&mut g, 2).unwrap();
+        assert_eq!(g.runner.identity.credits, 1);
+        runner::start(&mut g).unwrap();
+        assert_eq!(g.runner.identity.credits, 3);
+        assert_eq!(g.piece(feeder).unwrap().credits, 1);
+    }
+
+    #[test]
+    fn replacing_programs_cannot_borrow_credits_from_a_trashed_source() {
+        let mut g = table();
+        let software = install(&mut g, "sahasrara");
+        let hardware = install(&mut g, "cybsoft_macrodrive");
+        let other = install(&mut g, "leech");
+        g.manual_funding[Runner as usize] = true;
+        g.runner.credits = 0;
+        runner::start(&mut g).unwrap();
+        g.runner.hand[0].id = id("cleaver").unwrap();
+        let incoming = g.runner.hand[0].uid;
+        let action = Action::Install {
+            uid: incoming,
+            cost: 3,
+            server: None,
+        };
+        let replace = Action::Runner(runner::Choice::Replace(software));
+        let mut short = g.clone();
+        short.apply(action.clone()).unwrap();
+        assert!(!short.actions().contains(&replace));
+        assert!(
+            short
+                .actions()
+                .contains(&Action::Runner(runner::Choice::Replace(other)))
+        );
+
+        // There are now enough credits to pay without the program. Only
+        // the hardware and unspent pool should appear in the saved split.
+        g.runner.credits = 3;
+        g.apply(action).unwrap();
+        g.apply(replace).unwrap();
+        g.apply(Action::Runner(runner::Choice::Keep)).unwrap();
+        let mut g = restore(&g);
+        assert_eq!(g.actions(), [Action::Funding(1), Action::Funding(0)]);
+        g.apply(Action::Funding(1)).unwrap();
+        assert_eq!(g.runner.credits, 1);
+        assert_eq!(g.piece(hardware).unwrap().credits, 0);
+        assert!(g.rig.iter().any(|p| p.uid == incoming));
+        assert!(g.runner.discard.iter().any(|p| p.uid == software));
+    }
+
+    #[test]
+    fn resolving_simultaneous_install_triggers_keeps_the_virus_as_the_subject() {
+        let mut g = table();
+        let source = install(&mut g, "grimoire");
+        let cookbook = install(&mut g, "cookbook");
+        g.runner.hand[0].id = id("leech").unwrap();
+        let incoming = g.runner.hand[0].uid;
+        g.apply(Action::Install {
+            uid: incoming,
+            cost: 1,
+            server: None,
+        })
+        .unwrap();
+        g.apply(Action::Runner(runner::Choice::Order(cookbook)))
+            .unwrap();
+        let mut g = restore(&g);
+        g.apply(Action::Runner(runner::Choice::Confirm(true)))
+            .unwrap();
+        assert_eq!(g.piece(incoming).unwrap().virus, 2);
+        assert_eq!(g.piece(source).unwrap().virus, 0);
+    }
+
+    #[test]
+    fn declining_the_first_program_draw_does_not_defer_it_to_a_later_install() {
+        let mut g = table();
+        g.manual_windows[Runner as usize] = false;
+        install(&mut g, "lilypad");
+        for n in 0..2 {
+            g.runner.hand[0].id = id("leech").unwrap();
+            g.apply(Action::Install {
+                uid: g.runner.hand[0].uid,
+                cost: 1,
+                server: None,
+            })
+            .unwrap();
+            if n == 0 {
+                g.apply(Action::Answer(false)).unwrap();
+                g.apply(Action::Continue).unwrap();
+                g.apply(Action::Continue).unwrap();
+            }
+        }
+        assert_eq!(g.phase, crate::Phase::Response);
+        assert_eq!(g.runner.hand.len(), 3);
+    }
+
+    #[test]
+    fn stealth_requires_a_matching_breaker_and_regular_credits_cannot_substitute() {
+        let mut g = table();
+        let decoder = install(&mut g, "unity");
+        let fracter = install(&mut g, "cleaver");
+        install(&mut g, "lockpick");
+        install(&mut g, "the_toolbox");
+        g.runner.identity.id = id("ele_smoke_scovak_cynosure_of_the_net").unwrap();
+        g.runner.credits = 0;
+        runner::start(&mut g).unwrap();
+        assert_eq!(pay::stealth(&g, decoder), 2);
+        assert_eq!(pay::stealth(&g, fracter), 1);
+        assert_eq!(pay::ability(&g, decoder), 4);
+        pay::stealth_pay(&mut g, fracter, 1).unwrap();
+        assert_eq!(pay::stealth(&g, fracter), 0);
+        assert_eq!(pay::ability(&g, fracter), 2);
+        assert_eq!(pay::stealth(&g, decoder), 1);
+    }
+}

@@ -17,6 +17,63 @@ fn pass(g: &mut Game, until: Window) {
 }
 
 #[test]
+fn chained_traces_resume_after_payment_without_refiring_or_double_spending() {
+    let mut g = table();
+    install(&mut g, "caduceus");
+    g.corp.credits = 2;
+    g.runner.credits = 5;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    pass(&mut g, Window::Fire);
+    assert_eq!(g.side, Corp);
+    assert_eq!(
+        g.actions(),
+        [Action::Bid(0), Action::Bid(1), Action::Bid(2)]
+    );
+    g.apply(Action::Bid(1)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.side, Runner);
+    assert_eq!(g.corp.credits, 1);
+    g.apply(Action::Bid(2)).unwrap();
+    assert_eq!((g.corp.credits, g.runner.credits), (4, 3));
+    let mut g = restore(&g);
+    assert_eq!(g.side, Corp);
+    assert!(g.actions().contains(&Action::Bid(4)));
+    g.apply(Action::Bid(1)).unwrap();
+    let mut tie = restore(&g);
+    tie.apply(Action::Bid(3)).unwrap();
+    assert_eq!(tie.runner.credits, 0);
+    assert!(tie.run.is_some());
+    assert_eq!(tie.corp.credits, 3);
+    g.apply(Action::Bid(2)).unwrap();
+    assert_eq!(g.corp.credits, 3);
+    assert!(g.run.is_none());
+}
+
+#[test]
+fn broke_players_must_confirm_ice_traces_and_before_trace_income_runs_once() {
+    let mut g = table();
+    install(&mut g, "hunter");
+    g.runner.credits = 0;
+    g.corp.credits = 0;
+    let mut paid = g.clone();
+    install(&mut paid, "power_tap");
+    for (mut g, income) in [(g, 0), (paid, 1)] {
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::EncounterIce);
+        pass(&mut g, Window::Fire);
+        assert_eq!(g.runner.credits, income);
+        assert_eq!(g.actions(), [Action::Bid(0)]);
+        g.apply(Action::Bid(0)).unwrap();
+        let mut g = restore(&g);
+        assert_eq!(g.actions().len(), (income + 1) as usize);
+        g.apply(Action::Bid(0)).unwrap();
+        assert_eq!(g.runner.tags, 1);
+        assert_eq!(g.runner.credits, income);
+    }
+}
+
+#[test]
 fn mestnichestvo_spends_only_on_acceptance_and_caps_the_loss_at_the_pool() {
     let mut g = table();
     let ice = install(&mut g, "mestnichestvo");
@@ -715,6 +772,7 @@ fn bioroid_breaks_apply_to_next_turn_and_derezzing_can_lock_them() {
     assert_eq!(g.runner.clicks, 4);
 }
 
+mod programs;
 mod roots;
 mod routes;
 mod subroutines;

@@ -9,6 +9,14 @@ struct Context<'a> {
 }
 
 impl Facts for Context<'_> {
+    fn hq_at_limit(&self) -> bool {
+        self.game.corp.hand.len() == self.game.hand_limit(crate::Side::Corp)
+    }
+
+    fn runner_credits(&self) -> i16 {
+        self.game.runner.credits
+    }
+
     fn credits(&self) -> i16 {
         self.source.credits
     }
@@ -45,6 +53,27 @@ impl Facts for Context<'_> {
         self.game.corp.discard.is_empty()
     }
 
+    fn stolen(&self) -> bool {
+        self.game
+            .runner
+            .scored
+            .iter()
+            .any(|p| p.uid == self.source.uid)
+    }
+
+    fn tagged(&self) -> bool {
+        self.game.runner.tags > 0
+    }
+
+    fn other_scored_copy(&self) -> bool {
+        self.game
+            .corp
+            .scored
+            .iter()
+            .chain(&self.game.runner.scored)
+            .any(|p| p.uid != self.source.uid && p.id == self.source.id)
+    }
+
     fn has_unrezzed_ice(&self) -> bool {
         self.game
             .servers
@@ -77,8 +106,24 @@ impl Facts for Context<'_> {
         self.game.action_count()
     }
 
+    fn has_mark(&self) -> bool {
+        self.game.runner_state.mark.is_some()
+    }
+
     fn runner_has_drawn(&self) -> bool {
         self.game.runner_state.draw_turn == Some(self.game.serial)
+    }
+
+    fn corp_credits(&self) -> i16 {
+        self.game.corp.credits
+    }
+
+    fn advancement(&self) -> i16 {
+        self.source.advancement
+    }
+
+    fn used(&self) -> bool {
+        self.source.used == Some(self.game.serial)
     }
 
     fn observes(&self, change: Change) -> bool {
@@ -149,18 +194,25 @@ impl Game {
         self.automatic_first(hints).is_some()
     }
 
-    pub(super) fn automatic_first(
+    pub(crate) fn automatic_first(
         &self,
         hints: impl Iterator<Item = Option<Hint>>,
     ) -> Option<usize> {
         let mut group = None;
         let mut draws = 0;
         let mut first_fixed = None;
+        let mut needs_choice = false;
         for (i, hint) in hints.enumerate() {
-            let hint = hint?;
+            let Some(hint) = hint else {
+                needs_choice = true;
+                continue;
+            };
             if let Some(next) = hint.group {
+                if next == Group::Inert {
+                    return Some(i);
+                }
                 if group.is_some_and(|current| current != next || next == Group::SingleChoice) {
-                    return None;
+                    needs_choice = true;
                 }
                 group = Some(next);
             } else {
@@ -168,11 +220,11 @@ impl Game {
             }
             draws += usize::from(hint.corp_draws);
         }
-        let first = if group == Some(Group::SingleChoice) {
+        let first = if matches!(group, Some(Group::SingleChoice | Group::OptionalCorpDraw)) {
             first_fixed.unwrap_or(0)
         } else {
             0
         };
-        (self.corp.deck.len() >= draws).then_some(first)
+        (!needs_choice && self.corp.deck.len() >= draws).then_some(first)
     }
 }

@@ -1,8 +1,35 @@
+use crate::behavior::{Branch, Choice, Decision, Label, Prompt, when};
 use crate::eligibility::Timing;
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "supercorridor",
+        &Definition {
+            modifiers: &[Modifier::Memory(2), Modifier::MaxHand(1)],
+            reactions: &[Reaction::optional(Event::DiscardEnded, |g| {
+                g.corp_credits() == g.runner_credits()
+            })
+            .quoted(|_| {
+                crate::reactions::Quote::text("Gain 2 credits if your credit pools match?")
+            })],
+            triggers: &[when(Event::DiscardEnded, |ctx| {
+                if ctx.stats.corp_credits != ctx.stats.runner_credits {
+                    return Decision::Done;
+                }
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Message(Key("Gain 2 credits?")),
+                    yes: Branch::new(Label::Preview("Gain 2 credits"), |g| {
+                        g.gain(Side::Runner, 2)
+                    }),
+                    no: Branch::new(Label::Preview("Decline"), |_| Ok(())),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "buffer_drive",
         &Definition {

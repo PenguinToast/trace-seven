@@ -7,6 +7,8 @@ pub mod ability;
 pub use ability::{Ability, AbilityMode, Cost};
 pub mod ai;
 pub mod behavior;
+pub mod bonuses;
+mod campaigns;
 mod effect;
 pub mod eligibility;
 pub mod ice;
@@ -14,14 +16,18 @@ pub mod limits;
 pub mod modes;
 pub mod orders;
 pub mod reactions;
+mod reboot;
 mod registry;
 mod run;
+pub mod trace;
 pub use effect::{CorpEffect, Dividend, Effect, Response, RunnerEffect};
 pub use ice::{Breaker, Class, Ice, Pump, Subroutine};
-pub use run::{Access, ApproachOffer, Central, Redirect, RedirectOption, Run, RunNotes, Target};
+pub use run::{
+    Access, ApproachOffer, BreakTarget, Central, Redirect, RedirectOption, Run, RunNotes, Target,
+};
 mod shared;
-pub use registry::{before_approach_defenses, definition};
-mod selection;
+pub use registry::{before_approach_defenses, before_steal_defenses, definition};
+pub mod selection;
 pub use orders::{Orders, Origin};
 pub use selection::Selection;
 
@@ -40,7 +46,7 @@ type Definitions = &'static [(&'static str, &'static Definition)];
 /// Preserve declaration order for related instructions such as trashing
 /// an empty campaign before drawing. A resolver stacking work uses rev().
 pub fn effects(id: PrintId, event: Event) -> impl DoubleEndedIterator<Item = Effect> {
-    effects_on(id, event, None)
+    effects_on(id, event, None, None)
 }
 
 /// Bind the subject while it still identifies the particular copy that
@@ -49,18 +55,25 @@ pub fn effects_on(
     id: PrintId,
     event: Event,
     subject: Option<u32>,
+    print: Option<PrintId>,
 ) -> impl DoubleEndedIterator<Item = Effect> {
     definition(id)
         .into_iter()
         .flat_map(|rule| rule.triggers)
         .filter(move |trigger| trigger.on == event)
-        .filter_map(move |t| t.effect(subject))
+        .filter_map(move |t| match t.body {
+            Body::Printed(bind) => print.and_then(bind),
+            _ => t.effect(subject),
+        })
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct Definition {
     /// A shorter printed name for prompts that use a card alias.
     pub prompt_alias: Option<&'static str>,
+    /// Localized by the identity reminder UI. Cost and usage come from
+    /// the same printed ability used to construct the action.
+    pub identity_caption: Option<&'static str>,
     pub turn_limits: &'static [limits::TurnLimit],
     pub run_notes: RunNotes,
     pub ai: &'static [ai::Hint],
@@ -71,12 +84,15 @@ pub struct Definition {
     pub order_rule: Option<&'static orders::Rule>,
     pub amount: Option<&'static orders::Amount>,
     pub requirement: Option<fn(behavior::Stats) -> i16>,
+    pub bonuses: bonuses::Bonuses,
     pub strength: Option<fn(&dyn ice::Strength) -> i16>,
     pub scoring: Option<&'static behavior::Scoring>,
     /// Printed credit cost to steal this agenda, including a winning steal.
     pub steal_fee: i16,
+    pub steal_clicks: u8,
     /// Paid after credits and before the card becomes active.
     pub pay_extra: &'static [Effect],
+    pub extra_play_clicks: u8,
     pub play: &'static [Effect],
     pub requires: &'static [Condition],
     pub warning: Option<Warning>,
@@ -84,13 +100,16 @@ pub struct Definition {
     pub abilities: &'static [Ability],
     pub modifiers: &'static [Modifier],
     pub ice: Option<Ice>,
+    pub trace: Option<&'static trace::Trace>,
     pub breaker: Option<Breaker>,
+    pub breaker_target: Option<run::Restriction>,
     pub advanceable: bool,
 }
 
 impl Definition {
     pub const EMPTY: Self = Self {
         prompt_alias: None,
+        identity_caption: None,
         turn_limits: &[],
         run_notes: RunNotes::STANDARD,
         ai: &[],
@@ -101,10 +120,13 @@ impl Definition {
         order_rule: None,
         amount: None,
         requirement: None,
+        bonuses: bonuses::Bonuses::NONE,
         strength: None,
         scoring: None,
         steal_fee: 0,
+        steal_clicks: 0,
         pay_extra: &[],
+        extra_play_clicks: 0,
         play: &[],
         requires: &[],
         warning: None,
@@ -112,7 +134,9 @@ impl Definition {
         abilities: &[],
         modifiers: &[],
         ice: None,
+        trace: None,
         breaker: None,
+        breaker_target: None,
         advanceable: false,
     };
 }
@@ -125,7 +149,17 @@ pub fn steal_fee(id: PrintId) -> i16 {
 /// with no useful targets can still be played, subject to a warning.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Condition {
-    MinimumTags(u8),
+    AccessedLastTurn,
+    ResourceInstalledLastTurn,
+    ScoredThisTurn,
+    StoleLastTurn,
+    AllCentrals,
+    FirstAction,
+    OtherCardInHq,
+    CreditsBelow(i16),
+    RanLastTurn(&'static str),
+    UnsuccessfulLastTurn,
+    MinimumTags(u8, &'static str),
     HardwareOrProgramInstalled,
     StoleThisTurn,
     InterferenceLastTurn,
@@ -137,15 +171,32 @@ pub enum Condition {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Warning {
+    NoScoredPoints,
     NoPreviousInstall,
     NoProgramOrHardware,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Event {
+    BeforeTrace,
+    SuccessfulTrace,
+    RunnerTagged,
+    Purged,
+    IceInstalled,
+    FirstFullBreakObserved,
+    Activated,
+    AccessedOutsideArchives,
+    FullBreak,
     Played,
     CardRezzed,
     FirstRemoteInstall,
+    RemoteCreated,
+    CorpInstalled,
+    RunnerCreditAction,
+    GeneticsDamage,
+    TrashedFromRig,
+    OpponentTurnStarted,
+    FirstRunStarted,
     FirstInterference,
     TrashedRezzedByRunner,
     InstalledOutsideHq,
@@ -160,6 +211,8 @@ pub enum Event {
     ArchivesFlipped,
     FirstSuccessfulRun,
     TurnEndsWithEqualHands,
+    PassedIce,
+    Subroutine,
     PassedWithoutDecoder,
     AgendaScored,
     IceRezzed,
@@ -186,6 +239,9 @@ pub enum Event {
     /// Persists for this run if the upgrade is trashed during access.
     RunEndedWithSteal,
     Encountered,
+    EncounterEndedAfterBreak,
+    Break,
+    FirstProgramInstalled,
     VirusInstalled,
     FirstAccessTrash,
     GripOrDeckTrash,
@@ -196,6 +252,8 @@ pub enum Event {
     AdvancedFromZero,
     EndWithFacedownArchives,
     FirstTag,
+    TraceSuccess,
+    SuccessfulTraceDuringRun,
 }
 
 /// Both ordinary instructions and callbacks participate in the same
@@ -211,6 +269,7 @@ enum Body {
     Instruction(Effect),
     PublicQuestion(CorpEffect),
     Subject(fn(u32) -> Effect),
+    Printed(fn(PrintId) -> Option<Effect>),
     Callback(behavior::Callback),
 }
 
@@ -238,12 +297,16 @@ impl Trigger {
             Body::PublicQuestion(effect) => Some(Effect::Corp(effect)),
             Body::Callback(_) => Some(Effect::Resolve(self.on)),
             Body::Subject(bind) => subject.map(bind),
+            Body::Printed(_) => None,
         }
     }
 }
 
 impl Definition {
     pub fn recurring_credits(&self) -> Option<i16> {
+        if let Some(r) = self.bonuses.recurring {
+            return Some(r.amount);
+        }
         self.modifiers.iter().find_map(|modifier| match *modifier {
             Modifier::AbilityCredits(n) | Modifier::TrashCredits(n) => Some(n),
             _ => None,
@@ -260,6 +323,23 @@ impl Definition {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Modifier {
+    TraceStrengthHere(i16),
+    IceStrengthHere(i16),
+    IgnoreFirstTraceLink,
+    IncomePerTraceCredits(i16),
+    IceRezDiscountPerAgendaCounter(i16),
+    RequirementPerScoredCopy(i16),
+    MaxRunnerHand(i16),
+    InstalledTrashCost(i16),
+    CorpClicks(u8),
+    CannotLower,
+    NoBypass,
+    MemoryWaivedAtLink(i16),
+    OwnTrashDiscount {
+        activation: i16,
+        pump: i16,
+    },
+    BreakDiscountPerHardware(&'static str, i16),
     FilterFirstDraw,
     StealthPump(i16),
     OptionalBypassSentry(i16),
@@ -294,14 +374,21 @@ pub enum Modifier {
     MaxHand(i16),
     Link(i16),
     BasicDraw(u8),
+    RepeatGenetics,
+    StealTax(i16),
+    FirstDoubleDiscount,
+    AdvanceUnrezzedOnly,
     FirstHardwareOrProgramDiscount(i16),
     MemoryPerPoint,
     HandPerPoint,
     Memory(i16),
     FirstBreachHq(u8),
     IceRezTax(i16),
+    IceSubtypeRezTax(Class, i16),
+    RemoveOnUninstall,
     ExtraBreach(Target, u8),
     RunLongStrength,
+    EncounterBoostPerSubroutine(Class),
     FirstProgramDiscount(i16),
     SuccessfulRunDiscount(i16),
     FirstDraw(u8),
@@ -314,6 +401,13 @@ pub enum Modifier {
     CannotRunnerTrash,
     SuccessfulBreakDiscount(i16),
     AccessTrashWithGrip(u8),
+}
+
+const fn on_print(on: Event, bind: fn(PrintId) -> Option<Effect>) -> Trigger {
+    Trigger {
+        on,
+        body: Body::Printed(bind),
+    }
 }
 
 const fn on_subject(on: Event, bind: fn(u32) -> Effect) -> Trigger {
@@ -347,6 +441,8 @@ mod tests {
                     || !d.triggers.is_empty()
                     || !d.abilities.is_empty()
                     || !d.modifiers.is_empty()
+                    || d.bonuses.changes.is_some()
+                    || d.bonuses.recurring.is_some()
                     || d.advanceable
                     || d.ice.is_some()
                     || d.breaker.is_some(),

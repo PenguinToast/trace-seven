@@ -28,6 +28,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "neurospike",
         &Definition {
+            warning: Some(Warning::NoScoredPoints),
             triggers: &[when(Event::Played, |_| {
                 Decision::Apply(|game| {
                     let points = game.context().stats.scored_this_turn.max(0);

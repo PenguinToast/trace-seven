@@ -46,7 +46,7 @@ pub fn resolve_paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
             let p = g.detach(uid)?;
             g.runner.removed.push(p);
         }
-        Cost::TrashAndPay(_) => g.trash(uid)?,
+        Cost::TrashAndPay(_) => g.trash_by(Runner, uid)?,
         Cost::Pay(_) => {}
         _ => return Err(INVALID),
     }

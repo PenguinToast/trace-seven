@@ -119,6 +119,7 @@ impl Game {
                     .flat_map(|s| s.root.iter().chain(&s.ice))
                     .filter(|p| p.rezzed),
             )
+            .chain(&self.corp.scored)
             .filter(|p| self.matches_trigger(p, Event::TurnStarted))
     }
 

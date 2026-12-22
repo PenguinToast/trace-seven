@@ -35,10 +35,38 @@ pub fn access_visible(g: &Game, side: Side) -> bool {
             .is_some_and(|d| d.modifiers.contains(&Modifier::RevealFromRd))
 }
 
+pub struct StealQuote {
+    pub fee: i16,
+    pub available: i16,
+    pub clicks: u8,
+}
+
+impl StealQuote {
+    fn payable(&self, g: &Game) -> bool {
+        self.fee <= self.available && self.clicks <= g.runner.clicks
+    }
+}
+
 impl Game {
+    pub(crate) fn steal_clicks(&self, p: &Piece) -> u8 {
+        if self.suppressed(p.uid) {
+            0
+        } else {
+            definition(p.id).map_or(0, |d| d.steal_clicks)
+        }
+    }
+
+    fn steal_quote(&self, p: &Piece) -> StealQuote {
+        StealQuote {
+            fee: self.steal_fee(p),
+            available: available(self),
+            clicks: self.steal_clicks(p),
+        }
+    }
+
     /// The same private quote drives the Runner's access hint and disabled
     /// steal action. Only quote the actual, already disclosed agenda.
-    pub fn steal_shortfall(&self, print: crate::PrintId) -> Option<(i16, i16)> {
+    pub fn steal_shortfall(&self, print: crate::PrintId) -> Option<StealQuote> {
         let r = self.run.as_ref()?;
         if r.locked || r.phase != Window::Access || self.side != Side::Runner {
             return None;
@@ -47,9 +75,8 @@ impl Game {
         if p.id != print || p.id.card().kind != Kind::Agenda {
             return None;
         }
-        let cost = self.steal_fee(p);
-        let funds = available(self);
-        (cost > funds).then_some((cost, funds))
+        let quote = self.steal_quote(p);
+        (!quote.payable(self)).then_some(quote)
     }
 }
 
@@ -88,6 +115,9 @@ pub(super) fn begin(g: &mut Game) -> Result<()> {
     }
     let run = active(g)?;
     let mut quota = 1;
+    if matches!(run.server.as_str(), "hq" | "rd") {
+        quota += usize::from(g.central_extra_access);
+    }
     let first_hq = run.server == "hq" && !g.breached.iter().any(|s| s == "hq");
     for modifier in g
         .rig
@@ -150,7 +180,7 @@ fn central_pile<'a>(g: &'a Game, server: &str) -> &'a [Piece] {
 
 pub(super) fn next(g: &mut Game) -> Result<()> {
     let r = active(g)?;
-    if r.single_access {
+    if r.single_access || r.breaks.no_access {
         return finish(g);
     }
     let mut choices = Vec::new();
@@ -219,16 +249,16 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
     if blocked {
         out.push(Encounter(Choice::Leave));
     } else if c.kind == Kind::Agenda {
-        let fee = g.steal_fee(p);
-        if fee == 0 || fee <= available(g) {
+        let quote = g.steal_quote(p);
+        if quote.payable(g) {
             out.push(Encounter(Choice::Steal));
         }
-        if fee > 0 {
+        if quote.fee > 0 || quote.clicks > 0 {
             out.push(Encounter(Choice::Leave));
         }
     } else {
         out.push(Encounter(Choice::Leave));
-        if let Some(cost) = c.trash
+        if let Some(cost) = g.trash_cost(p)
             && cost <= crate::pay::trash(g)
             && !discard
         {
@@ -284,13 +314,18 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
     }
     let uid = run.access.ok_or("Missing access")?;
     if choice == Choice::Steal {
-        let fee = g.steal_fee(g.piece(uid).ok_or("Missing agenda")?);
+        let p = g.piece(uid).ok_or("Missing agenda")?;
+        let fee = g.steal_fee(p);
+        let clicks = g.steal_clicks(p);
         payment(g, fee)?;
+        if clicks > 0 {
+            g.spend(Side::Runner, clicks)?;
+        }
     }
     finish_access(g, uid)?;
     match choice {
         Choice::TrashToDraw { uid: source, count } => {
-            g.trash(source)?;
+            g.trash_by(Side::Runner, source)?;
             g.effects(Side::Runner, source, &[Effect::Draw(count)])?;
             trash(g, uid)
         }
@@ -388,6 +423,10 @@ pub(super) fn access(g: &mut Game, choice: Choice) -> Result<()> {
     run.index += 1;
     run.visited.push(uid);
     g.trigger(uid, Event::Accessed)?;
+    // Accessing a root of Archives still counts as an installed access.
+    if !matches!(choice, Choice::Archives(_)) {
+        g.trigger(uid, Event::AccessedOutsideArchives)?;
+    }
     if let Choice::Root(_) = choice {
         g.piece_mut(uid).ok_or("Missing root")?.runner_seen = true;
         g.trigger(uid, Event::AccessedInstalled)?;

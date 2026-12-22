@@ -1,8 +1,9 @@
 //! An account is identified by its physical card, never its position in
 //! the rig. The two public accounts bracket the eligible installed cards.
 use super::*;
-use crate::{Kind, Piece};
+use crate::{Kind, Piece, PrintId};
 use trace7_cards::Modifier::*;
+use trace7_cards::bonuses::Spend;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Purpose {
@@ -10,7 +11,9 @@ pub(crate) enum Purpose {
     Trash,
     Ability(Uid),
     Stealth(Uid),
-    Install,
+    Install(PrintId),
+    PlayEvent,
+    Trace,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -48,7 +51,12 @@ impl Account {
             Source::Card(uid) => g.uid(uid),
         }
     }
-    fn card(p: &Piece, purpose: Purpose, kind: Option<Kind>, running: bool) -> Option<Self> {
+    pub(super) fn card(
+        p: &Piece,
+        purpose: Purpose,
+        target: Option<PrintId>,
+        running: bool,
+    ) -> Option<Self> {
         if !p.faceup || p.credits <= 0 {
             return None;
         }
@@ -57,7 +65,23 @@ impl Account {
         if matches!(purpose, Purpose::Stealth(_)) && !a.stealth {
             return None;
         }
-        for modifier in definition(p.id)?.modifiers {
+        let definition = definition(p.id)?;
+        if let Some(recurring) = definition.bonuses.recurring {
+            let spend = match purpose {
+                Purpose::Trace => Spend::Trace,
+                Purpose::PlayEvent => Spend::PlayEvent,
+                Purpose::Install(id) => Spend::Install(id),
+                Purpose::Ability(_) | Purpose::Stealth(_) => Spend::Ability(target?),
+                _ => return None,
+            };
+            if (recurring.accepts)(spend) {
+                a.recurring = true;
+                return Some(a);
+            }
+            return None;
+        }
+        let kind = target.map(|id| id.card().kind);
+        for modifier in definition.modifiers {
             match modifier {
                 TrashCredits(_) if purpose == Purpose::Trash => a.recurring = true,
                 AbilityCredits(_) if matches!(kind, Some(Kind::Program | Kind::Hardware)) => {
@@ -97,8 +121,8 @@ impl Account {
 
 pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Account> + '_ {
     let stealth = matches!(purpose, Purpose::Stealth(_));
-    let kind = match purpose {
-        Purpose::Ability(uid) | Purpose::Stealth(uid) => g.piece(uid).map(|p| p.id.card().kind),
+    let target = match purpose {
+        Purpose::Ability(uid) | Purpose::Stealth(uid) => g.piece(uid).map(|p| p.id),
         _ => None,
     };
     let run = g.run.as_ref().map_or(0, |r| r.credits);
@@ -118,9 +142,9 @@ pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Accou
         .into_iter()
         .chain(event)
         .chain(
-            g.rig
-                .iter()
-                .filter_map(move |p| Account::card(p, purpose, kind, g.run.is_some())),
+            std::iter::once(&g.runner.identity)
+                .chain(&g.rig)
+                .filter_map(move |p| Account::card(p, purpose, target, g.run.is_some())),
         )
         .chain((!stealth && own > 0).then(|| Account::new(Source::Pool, own)))
 }

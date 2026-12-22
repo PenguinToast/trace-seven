@@ -72,6 +72,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "superconducting_hub",
         &Definition {
+            scoring: Some(&crate::behavior::Scoring::CORP_EFFECT),
             triggers: &[on(Event::Scored, Effect::OptionalDraw(2))],
             modifiers: &[Modifier::MaxHand(2)],
             ..Definition::EMPTY

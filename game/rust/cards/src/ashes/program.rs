@@ -13,10 +13,30 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     (
+        "bukhgalter",
+        &Definition {
+            breaker: Some(fixed(Class::Sentry, 1, 1, 1, 1)),
+            reactions: &[Reaction::fixed(Event::FirstFullBreak)],
+            turn_limits: &[TurnLimit::new("Refund", Usage::Source)],
+            triggers: &[on(Event::FirstFullBreak, Effect::Gain(2))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "gauss",
         &Definition {
             breaker: Some(fixed(Class::Barrier, 1, 1, 2, 2)),
             strength: Some(|p| if p.installed_this_turn() { 3 } else { 0 }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "makler",
+        &Definition {
+            breaker: Some(fixed(Class::Barrier, 2, 2, 2, 2)),
+            reactions: &[Reaction::fixed(Event::FirstFullBreak)],
+            turn_limits: &[TurnLimit::new("Refund", Usage::Source)],
+            triggers: &[on(Event::FirstFullBreak, Effect::Gain(1))],
             ..Definition::EMPTY
         },
     ),
@@ -35,7 +55,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Cost::TrashAndPay(2),
                 &[Effect::Runner(RunnerEffect::SearchProgram)],
                 |_| Offer {
-                    cost: Some(Number("Pay {0}₡ + trash", 2)),
+                    quick: Some(Quick::TrashAndPay),
                     detail: Some(Key("Pay the program’s install cost.")),
                     cue: Some("install"),
                     badge: Badge::Verb(Key("Install")),

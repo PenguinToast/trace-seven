@@ -1,43 +1,85 @@
-mod agenda;
+pub(crate) mod agenda;
+mod asset;
 mod event;
 mod hardware;
 mod ice;
 mod identity;
+pub(crate) mod operation;
 mod program;
 mod resource;
+pub(crate) mod upgrade;
 
 pub(super) const SETS: &[&str] = &[
+    "23_seconds",
     "a_study_in_static",
+    "all_that_remains",
+    "blood_and_water",
+    "blood_money",
+    "breaker_bay",
+    "business_first",
+    "chrome_city",
     "core_set",
+    "council_of_the_crest",
     "creation_and_control",
+    "crimson_dust",
     "cyber_exodus",
+    "daedalus_complex",
     "data_and_destiny",
+    "democracy_and_dogma",
     "double_time",
+    "down_the_white_nile",
+    "draft",
     "earths_scion",
+    "escalation",
     "fear_and_loathing",
+    "fear_the_masses",
     "first_contact",
+    "free_mars",
     "future_proof",
     "honor_and_profit",
     "humanitys_shadow",
+    "intervention",
+    "kala_ghoda",
+    "kampala_ascendent",
+    "magnum_opus",
     "mala_tempora",
+    "martial_law",
+    "napd_multiplayer",
+    "old_hollywood",
+    "opening_moves",
     "order_and_chaos",
+    "quorum",
+    "reign_and_reverie",
     "salsette_island",
     "second_thoughts",
+    "sovereign_sight",
+    "station_one",
+    "terminal_directive_campaign",
     "terminal_directive_cards",
+    "the_devil_and_the_dragon",
     "the_liberated_mind",
+    "the_source",
+    "the_spaces_between",
     "the_underway",
+    "the_universe_of_tomorrow",
+    "the_valley",
     "trace_amount",
     "true_colors",
+    "up_and_over",
+    "upstalk",
     "what_lies_ahead",
     "whispers_in_nalubaale",
 ];
 
 pub(super) const TYPES: &[(trace7_catalog::Kind, crate::Definitions)] = &[
     (trace7_catalog::Kind::Agenda, agenda::CARDS),
+    (trace7_catalog::Kind::Asset, asset::CARDS),
     (trace7_catalog::Kind::Event, event::CARDS),
     (trace7_catalog::Kind::Hardware, hardware::CARDS),
     (trace7_catalog::Kind::Ice, ice::CARDS),
     (trace7_catalog::Kind::Identity, identity::CARDS),
+    (trace7_catalog::Kind::Operation, operation::CARDS),
     (trace7_catalog::Kind::Program, program::CARDS),
     (trace7_catalog::Kind::Resource, resource::CARDS),
+    (trace7_catalog::Kind::Upgrade, upgrade::CARDS),
 ];

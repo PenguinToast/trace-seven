@@ -1,10 +1,27 @@
 use crate::behavior::{
-    Branch, Choice, Context, Damage, Decision, Detail, Label as ChoiceLabel, ModeTerms, Prompt,
-    when,
+    Branch, Choice, Context, Count, Damage, Decision, Detail, Label as ChoiceLabel, ModeTerms,
+    Prompt, when,
 };
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "armed_asset_protection",
+        &Definition {
+            triggers: &[when(Event::Played, |_| {
+                Decision::Apply(|g| {
+                    let types = g.count(Count::FaceupArchiveTypes);
+                    let bonus = if g.count(Count::FaceupAgendas) > 0 {
+                        2
+                    } else {
+                        0
+                    };
+                    g.gain(Side::Corp, 3 + types + bonus)
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "mindscaping",
         &Definition {
@@ -23,8 +40,16 @@ pub(crate) const CARDS: crate::Definitions = &[
                     credits: 5,
                     tags: 2,
                 }),
-                Effect::EndActionPhase,
             ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "your_digital_life",
+        &Definition {
+            triggers: &[when(Event::Played, |_| {
+                Decision::Apply(|g| g.gain(Side::Corp, g.count(Count::Hq)))
+            })],
             ..Definition::EMPTY
         },
     ),

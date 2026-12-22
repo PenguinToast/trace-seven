@@ -19,13 +19,14 @@ mod tests;
 mod toll;
 pub(crate) use breach::viewed_access;
 pub use breach::{access_visible, finish_access};
-pub(crate) use breakers::break_plan;
+pub(crate) use breakers::{BreakPlan, break_plan};
 pub use breakers::{breaker, pump_options};
 pub use encounter::live_subroutines;
 pub(crate) use events::finish;
 use events::{resolve, success};
-pub(super) use routes::root_at_risk;
 pub use routes::{extra_access, passed_count, remaining, stealth_cost};
+pub(super) use routes::{may_steal, root_at_risk};
+pub(crate) use strength::Context as IceContext;
 pub use strength::strength;
 pub(crate) use strength::{Source as StrengthSource, with_sources};
 pub(crate) use toll::approach_offers;
@@ -58,8 +59,11 @@ pub enum Window {
     Enter,
     Break,
     Fire,
+    IceToll,
+    EncounterToll,
     AvoidTag,
     LeaveIce,
+    JackOutOrDamage(u8),
     InwardInstall,
     SufferDamage,
     Success,
@@ -124,6 +128,7 @@ pub enum Choice {
     Sub(usize),
     Done,
     JackOut,
+    Resolve(trace7_cards::ice::Penalty),
     Pay(i16),
     Spend(u8),
     TakeTags(u8),
@@ -180,6 +185,7 @@ pub struct Run {
     pub stolen: bool,
     pub focus: Option<Uid>,
     pub locked: bool,
+    pub ice_strength: Vec<(Uid, i16)>,
     #[serde(default)]
     pub passed_tag: bool,
     #[serde(default)]
@@ -191,16 +197,16 @@ pub struct Run {
     early: Option<(Uid, toll::Answer)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     grip: Option<breach::Payment>,
-    programs_only: bool,
-    #[serde(default)]
-    trash_reward: i16,
-    #[serde(default)]
-    hq_only: bool,
-    installing: Option<Uid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    trash: Option<trace7_cards::ice::Trash>,
+    pub(crate) install_source: trace7_cards::ice::InstallFrom,
+    pub(crate) installing: Option<Uid>,
     spec: trace7_cards::Run,
     boosts: Vec<(Uid, i16)>,
     weakened: i16,
     breaking: Option<breakers::Selection>,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(crate) breaks: breakers::History,
     used_breakers: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     passed_ice: Vec<Uid>,
@@ -210,6 +216,8 @@ pub struct Run {
     pub passed: usize,
     #[serde(default)]
     broke_subroutine: bool,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(crate) full_break_triggered: bool,
     #[serde(default)]
     pub bypassed: Option<Uid>,
     #[serde(default)]
@@ -312,24 +320,26 @@ pub fn start(
         stolen: false,
         focus: None,
         locked: false,
+        ice_strength: Vec::new(),
         passed_tag: false,
         manual: g.manual_windows[Side::Runner as usize],
         moving: None,
         toll: None,
         early: None,
         grip: None,
-        programs_only: false,
-        trash_reward: 0,
-        hq_only: false,
+        trash: None,
+        install_source: trace7_cards::ice::InstallFrom::Hq,
         installing: None,
         boosts: Vec::new(),
         weakened: 0,
         breaking: None,
+        breaks: breakers::History::default(),
         used_breakers: Vec::new(),
         passed_ice: Vec::new(),
         stealth: 0,
         passed: 0,
         broke_subroutine: false,
+        full_break_triggered: false,
         bypassed: None,
         single_access: false,
         choices: Vec::new(),
@@ -339,6 +349,11 @@ pub fn start(
         remaining: 0,
         visited: Vec::new(),
     });
+    // The active player resolves their run-start effects before the
+    // defender. Queue the defender first so a Runner choice can suspend.
+    if g.ran.len() == 1 {
+        g.trigger_rezzed_roots(Event::FirstRunStarted)?;
+    }
     crate::runner::run_start(g)
 }
 
@@ -362,11 +377,21 @@ impl Game {
     }
 
     pub fn steal_fee(&self, p: &Piece) -> i16 {
-        if self.suppressed(p.uid) {
+        let printed = if self.suppressed(p.uid) {
             0
         } else {
             trace7_cards::steal_fee(p.id)
-        }
+        };
+        self.servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .filter(|source| source.rezzed && !self.suppressed(source.uid))
+            .filter_map(|source| definition(source.id))
+            .flat_map(|d| d.modifiers)
+            .fold(printed, |price, modifier| match modifier {
+                trace7_cards::Modifier::StealTax(n) => price.saturating_add(*n),
+                _ => price,
+            })
     }
 
     pub(crate) fn runner_trash_blocked(&self, p: &Piece) -> bool {
@@ -380,8 +405,8 @@ impl Game {
     }
 
     /// The active run's resolved terms can differ from its printed source.
-    pub fn ice_rez_tax(&self) -> i16 {
-        self.run.as_ref().map_or(0, |r| r.spec.rez_tax) + self.rig_ice_rez_tax()
+    pub fn ice_rez_tax(&self, ice: &Piece) -> i16 {
+        self.run.as_ref().map_or(0, |r| r.spec.rez_tax) + self.rig_ice_rez_tax(ice)
     }
 }
 
@@ -420,7 +445,7 @@ pub fn actions(g: &Game, out: &mut Vec<Action>) {
     match run.phase {
         JackOut => out.extend([Action::Continue, Encounter(Choice::JackOut)]),
         OtherRoot => routes::other_roots(g, run, out),
-        LeaveIce | CorpToll | AccessCost | Bypass | AdditionalAccess => {
+        LeaveIce | JackOutOrDamage(_) | CorpToll | AccessCost | Bypass | AdditionalAccess => {
             out.extend([Action::Answer(true), Action::Answer(false)])
         }
         CostCards => toll::options(g, run, out),
@@ -562,6 +587,10 @@ pub fn effect(g: &mut Game, source: Uid, instruction: Effect) -> Result<()> {
         return toll::offer(g, source, offer);
     }
     match instruction {
+        Effect::LockAccess => current(g)?.locked = true,
+        Effect::PayOr { credits, penalty } => {
+            encounter::offer_payment(g, source, credits, penalty)?;
+        }
         Effect::PayIfAbleOrEndRun(cost) => {
             if crate::pay::ordinary(g) < cost {
                 return finish(g);
@@ -599,6 +628,9 @@ pub fn resume(g: &mut Game) -> Result<bool> {
     }
     let r = active(g)?;
     match r.phase {
+        EncounterIce if !r.ice.and_then(|id| g.piece(id)).is_some_and(|p| p.rezzed) => {
+            current(g)?.open(Displaced);
+        }
         Fire => encounter::fire(g)?,
         Success | RunEnd
             if r.pending.len() > 1

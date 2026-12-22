@@ -2,6 +2,28 @@
 //! English name, boon and threat from heist/systems.ts, once per design.
 use super::{Card, Kind, Side};
 use serde::Deserialize;
+use std::{collections::HashSet, sync::LazyLock};
+
+impl super::PrintId {
+    /// Heist forms can share a title with another design. Replay messages
+    /// also have to distinguish systems whose names have since changed.
+    pub fn requires_card_id(self) -> bool {
+        static REQUIRED: LazyLock<Vec<bool>> = LazyLock::new(|| {
+            let old = ["Capacitor", "Afterimage", "Slipstream", "Salvage"];
+            let titles: HashSet<_> = super::all()
+                .iter()
+                .filter(|c| c.set == "heist")
+                .map(|c| c.title.as_str())
+                .chain(old)
+                .collect();
+            super::all()
+                .iter()
+                .map(|c| titles.contains(c.title.as_str()))
+                .collect()
+        });
+        REQUIRED[self.index()]
+    }
+}
 
 #[derive(Deserialize)]
 struct System<'a> {

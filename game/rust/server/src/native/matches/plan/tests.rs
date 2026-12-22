@@ -2,6 +2,57 @@ use super::*;
 use serde_json::json;
 
 #[test]
+fn grouped_rez_authenticates_every_key_against_one_private_menu() {
+    use Side::{Corp, Runner};
+    crate::native::KEY.get_or_init(|| [42; 32]);
+    let mut m: Match = serde_json::from_value(json!({
+        "id":"priority", "title":"Priority", "seed":"seed", "at":10,
+        "revision":5,"branch":0,"head":5,"score":null,"seats":{}
+    }))
+    .unwrap();
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"priority", "target":{"kind":"points"}, "side":"corp", "clicks":3,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":0,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5},
+        "servers":[{"id":"remote1","ice":[{"id":"ice_wall","rezzed":false},
+            {"id":"ice_wall","rezzed":false},{"id":"enigma","rezzed":false}],
+            "root":[{"id":"reboot_priority_requisition","counters":{"advancement":5}}]}]
+    }))
+    .unwrap();
+    let score = game
+        .menu(Corp)
+        .iter()
+        .position(|a| matches!(a, Action::Score(_)))
+        .unwrap();
+    game.apply(Corp, game.revision(), score).unwrap();
+    let stale = board::menu(&m, &game, Corp);
+    m.branch += 1;
+    let menu = board::menu(&m, &game, Corp);
+    let [a, b, c, pass] = [0, 1, 2, 3].map(|i| menu[i]["key"].as_str().unwrap());
+    let submit = |side, game: &mut ManualMatch, keys: Value| -> Result<()> {
+        let frame = json!({"key":format!("pick/{a}"),"pickKeys":keys});
+        let choice = Request::parse(side, &frame)?.resolve(&m, game, side)?;
+        choice.apply(game, side, &Value::Null)
+    };
+    let before = game.revision();
+    for invalid in [
+        json!([a, a]),
+        json!([a, b, c]),
+        json!([a, pass]),
+        json!([a, stale[1]["key"]]),
+    ] {
+        assert!(submit(Corp, &mut game, invalid).is_err());
+    }
+    assert!(submit(Runner, &mut game, json!([a, b])).is_err());
+    assert_eq!(game.revision(), before);
+    submit(Corp, &mut game, json!([a, b])).unwrap();
+    assert_eq!(game.revision(), before + 1);
+    let state = game.trusted_game();
+    let ice = &state.server("remote1").unwrap().ice;
+    assert_eq!(ice.iter().filter(|p| p.rezzed).count(), 2);
+}
+
+#[test]
 fn keeping_a_turn_pass_authenticates_the_exact_smart_offer_and_cancels_privately() {
     use super::super::Timing;
     use Side::{Corp, Runner};

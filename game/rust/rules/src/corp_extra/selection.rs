@@ -8,6 +8,7 @@ use crate::{
     run::{self, Window},
 };
 use trace7_cards::Selection::{self, *};
+use trace7_cards::selection::{Candidate, Destination, Target};
 
 #[cfg(test)]
 mod tests;
@@ -70,6 +71,15 @@ pub(crate) fn swappable(g: &Game) -> impl Iterator<Item = &Piece> {
 
 pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Action>) {
     match effect {
+        Installed { margin } => {
+            if let Some(target) = target(g, source) {
+                out.extend(
+                    g.installed()
+                        .filter(|p| eligible(g, target, p, margin))
+                        .map(|p| Action::Select(p.uid)),
+                );
+            }
+        }
         InstallInOtherRemote(uid) => {
             if let Some(other) = other_remote(g, uid) {
                 out.extend(
@@ -133,6 +143,22 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
         }
         _ => out.extend([Action::Answer(true), Action::Answer(false)]),
     }
+}
+
+pub(crate) fn target(g: &Game, source: Uid) -> Option<&'static Target> {
+    definition(g.piece(source)?.id)?.target()
+}
+
+fn eligible(g: &Game, rule: &Target, p: &Piece, margin: i32) -> bool {
+    let card = p.id.card();
+    (rule.include_corp || card.side == Runner)
+        && (rule.eligible)(Candidate {
+            card,
+            faceup: p.faceup,
+            runner_faction: &g.runner.identity.id.card().faction,
+            margin,
+            tags: g.runner.tags,
+        })
 }
 
 pub(crate) fn approached(g: &Game) -> Option<Uid> {
@@ -211,6 +237,45 @@ pub(super) fn apply(
 ) -> Result<()> {
     use Action::{Answer, Select};
     match (effect, answer) {
+        (TagToPreventTrash, Some(Answer(yes))) => {
+            if !g.rig.iter().any(|p| p.uid == source) {
+                return Err("Missing prevention target");
+            }
+            if yes {
+                g.tag(1)
+            } else {
+                g.trash_installed(Some(Corp), source)
+            }
+        }
+        (Installed { margin }, Some(Select(uid))) => {
+            let target = target(g, source).ok_or("Missing target rule")?;
+            if !g
+                .installed()
+                .any(|p| p.uid == uid && eligible(g, target, p, margin))
+            {
+                return Err("Invalid installed target");
+            }
+            match target.destination {
+                Destination::Trash => g.trash_installed(Some(Corp), uid)?,
+                Destination::TrashUnlessTag => g.ask(Runner, Corp, uid, rule(TagToPreventTrash))?,
+                Destination::Stack => {
+                    if let Some(mut piece) = g.leave_play(uid)? {
+                        g.rotate(&mut piece);
+                        piece.faceup = false;
+                        piece.rezzed = false;
+                        g.runner.deck.insert(0, piece);
+                    }
+                }
+                Destination::Grip => {
+                    g.return_to_hand(uid)?;
+                }
+                Destination::Removed => {
+                    let piece = g.detach(uid)?;
+                    g.runner.removed.push(piece);
+                }
+            }
+            Ok(())
+        }
         (InstallInOtherRemote(uid), Some(Select(next))) => {
             let site = other_remote(g, uid)
                 .ok_or("Missing alternate server")?

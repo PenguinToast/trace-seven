@@ -1,10 +1,92 @@
+use crate::ability::Text;
 use crate::behavior::{
     Branch, Choice, Context, Damage, Decision, Detail, Label, ModeTerms, Prompt, when,
 };
+use crate::campaigns::{income, public_question};
 use crate::eligibility::Timing;
+use crate::reactions::Quote;
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "bladderwort",
+        &Definition {
+            timing: Timing {
+                threatens_start: Some(|w| w.corp_credits < 4),
+                ..Timing::DEFAULT
+            },
+            triggers: &[when(Event::TurnStarted, |_| {
+                Decision::Apply(|g| {
+                    let damages = g.context().stats.corp_credits < 4;
+                    g.gain(Side::Corp, 1)?;
+                    if damages {
+                        g.damage(1, Damage::Net)?;
+                    }
+                    Ok(())
+                })
+            })],
+            reactions: &[Reaction::new(Event::TurnStarted, |g| {
+                (g.corp_credits() >= 4).then_some(OrderHint::FIXED)
+            })
+            .quoted(|g| {
+                let short = 4 - g.corp_credits();
+                let note = if short > 0 {
+                    Text::Nested(
+                        "Gain 1₡. {0}",
+                        "1 net damage if resolved now. Gaining {0}₡ first stops the damage.",
+                        Some(short.into()),
+                    )
+                } else {
+                    Text::Nested("Gain 1₡. {0}", "No damage above 4₡.", None)
+                };
+                Quote {
+                    parts: smallvec::smallvec![note],
+                    income: (short <= 0).then_some(1),
+                    review: None,
+                }
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reaper_function",
+        &Definition {
+            timing: Timing {
+                threatens_start: Some(|_| true),
+                ..Timing::DEFAULT
+            },
+            triggers: &[when(Event::TurnStarted, |_| {
+                public_question(Number("Trash to do {0} net damage?", 2), |g| {
+                    g.queue(&[Effect::TrashSelf, Effect::Damage(Damage::Net, 2)])
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "refuge_campaign",
+        &Definition {
+            ai: &[Hint::DeferredIncome],
+            triggers: &[on(Event::TurnStarted, Effect::Gain(2))],
+            reactions: &[Reaction::fixed(Event::TurnStarted).quoted(|_| income(2))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ubiquitous_vig",
+        &Definition {
+            advanceable: true,
+            triggers: &[when(Event::TurnStarted, |_| {
+                Decision::Apply(|g| {
+                    let count =
+                        i16::try_from(g.context().advancement).map_err(|_| "Advancement limit")?;
+                    g.gain(Side::Corp, count)
+                })
+            })],
+            reactions: &[Reaction::fixed(Event::TurnStarted).quoted(|g| income(g.advancement()))],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "chekist_scion",
         &Definition {

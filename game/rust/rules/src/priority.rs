@@ -90,6 +90,14 @@ fn board_stop(g: &Game, side: Side, window: &str) -> bool {
             g.servers
                 .iter()
                 .any(|site| hidden_root(&site.root) && crate::run::root_at_risk(g, r, &site.id))
+                || (g.servers.iter().any(|s| hidden_root(&s.root))
+                    && crate::run::may_steal(g, r, true)
+                    && trace7_catalog::Scope::solo(g.pool_version, &g.formats[0], &g.formats[1])
+                        .is_ok_and(|pool| {
+                            trace7_cards::before_steal_defenses()
+                                .iter()
+                                .any(|&print| pool.defense(print, g.corp.identity.id))
+                        }))
         }),
         (Side::Runner, "encounter-ice") => g.run.as_ref().is_some_and(|r| {
             r.phase == RunWindow::EncounterIce && r.subs.iter().any(|s| !s.broken && !s.fired)
@@ -121,7 +129,17 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
         runner: g,
         stack: g.runner.deck.len(),
         first_success: g.successful.is_empty(),
+        may_steal: name == "approach-server"
+            && g.run
+                .as_ref()
+                .is_some_and(|r| crate::run::may_steal(g, r, false)),
         advancement: p.advancement,
+        corp_credits: g.corp.credits,
+        unprotected_root: name == "start-window"
+            && p.rezzed
+            && g.servers
+                .iter()
+                .any(|s| s.ice.is_empty() && s.root.iter().any(|q| q.uid == p.uid)),
         server: site.map(|s| s.id.as_str()),
         at_server: site.is_some_and(|s| s.root.iter().chain(&s.ice).any(|q| p.uid == q.uid)),
         occupied: site.is_some_and(|s| !s.root.is_empty() || !s.ice.is_empty()),
@@ -212,7 +230,7 @@ pub(crate) fn smart_ability(g: &Game, uid: Uid, index: usize, window: &str) -> b
         return true;
     };
     let mut facts = window_facts(g, p, window);
-    facts.mode = def.abilities.get(index).and_then(|a| a.mode).map(|m| m.id);
+    facts.mode = def.abilities.get(index).and_then(|a| a.mode?.id);
     check(&facts)
 }
 

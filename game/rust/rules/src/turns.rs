@@ -3,6 +3,7 @@ use Side::{Corp, Runner};
 
 pub(crate) enum Batch {
     Single,
+    Picks(Vec<Uid>),
     Break(run::Batch),
     Order(triggers::Schedule),
 }
@@ -170,6 +171,10 @@ impl Game {
         next.corp_look.clear();
         match batch {
             Batch::Single => next.advance(action)?,
+            Batch::Picks(picks) => {
+                next.selected.extend(picks);
+                next.advance(action)?;
+            }
             Batch::Break(breaks) => {
                 next.advance(action)?;
                 breaks.finish(&mut next)?;
@@ -201,7 +206,7 @@ impl Game {
                 [Action::Runner(runner::Choice::Pick(uid) | runner::Choice::Host(uid))] => {
                     runner::forced(self, *uid)
                 }
-                [Action::Select(_)] => self.prompt.is_some_and(|p| p.forced_target()),
+                [Action::Select(_)] => self.prompt.is_some_and(|p| p.forced_target(self)),
                 [
                     Action::Install {
                         uid,
@@ -277,6 +282,11 @@ impl Game {
                 if seat == Corp {
                     self.side = Runner;
                 } else {
+                    let setup = crate::bonus::printed(&self.runner.identity);
+                    self.bad_pub = self
+                        .bad_pub
+                        .checked_add(setup.starting_bad_pub)
+                        .ok_or("Bad publicity limit")?;
                     self.begin_turn(Corp)?;
                 }
             }
@@ -295,9 +305,12 @@ impl Game {
                 self.after_action()?;
                 if action == Action::Credit {
                     self.player_mut(seat).credits += 1;
+                    if seat == Runner {
+                        self.trigger_rezzed_roots(Event::RunnerCreditAction)?;
+                    }
                 } else {
                     let n = if seat == Runner {
-                        runner::basic_draw(self)
+                        runner::basic_draw(self)?
                     } else {
                         1
                     };
@@ -326,8 +339,14 @@ impl Game {
     pub(crate) fn begin_turn(&mut self, seat: Side) -> Result<()> {
         self.serial += 1;
         self.scored_points = 0;
+        self.scored_this_turn = false;
+        self.central_extra_access = 0;
         self.received_tag = false;
+        self.acted = false;
+        self.traced = false;
         self.scoring_blocked = false;
+        self.advance_blocked = false;
+        self.skip_discard = false;
         if let Some(history) = &mut self.repeats {
             history.clear();
         }
@@ -341,15 +360,28 @@ impl Game {
         if seat == Corp {
             self.turn += 1;
             self.successful_last_turn = !self.successful.is_empty();
+            self.ran_last_turn = !self.ran.is_empty();
+            self.stolen_last_turn = self.stolen_this_turn;
+            self.last_stolen_points = self.stolen_points;
             self.interference_last_turn = self.stolen_this_turn || self.trashed_corp_this_turn;
         }
         self.successful.clear();
         self.ran.clear();
+        self.runner_state.damage_hits = 0;
         self.breached.clear();
         self.archives_revealed.clear();
         self.stolen_this_turn = false;
+        self.stolen_points = 0;
         self.trashed_corp_this_turn = false;
-        let base = if seat == Corp { 3 } else { 4 };
+        let base = if seat == Corp {
+            self.corp_clicks()
+                + self
+                    .runner_bonuses()
+                    .map(|b| b.opposing_clicks)
+                    .sum::<i16>()
+        } else {
+            4 + self.runner_bonuses().map(|b| b.clicks).sum::<i16>()
+        };
         let clicks = base + std::mem::take(&mut self.next_clicks);
         self.player_mut(seat).clicks = u8::try_from(clicks.max(0)).map_err(|_| "Click limit")?;
         Ok(())
@@ -367,6 +399,7 @@ impl Game {
                 self.after_action()?;
                 if self.active == Corp {
                     self.queue.push(effects::Task::MandatoryDraw);
+                    runner::notify(self, Event::OpponentTurnStarted)?;
                     self.corp_start_triggers()?;
                     self.resolve_start_answer()?;
                 } else {
@@ -404,21 +437,14 @@ impl Game {
         if seat == Runner {
             return runner::hand_size(self);
         }
-        std::iter::once(&self.corp.identity)
-            .chain(&self.corp.scored)
-            .filter_map(|p| definition(p.id))
-            .flat_map(|d| d.modifiers)
-            .fold(5i16, |n, m| {
-                if let cards::Modifier::MaxHand(amount) = m {
-                    n + amount
-                } else {
-                    n
-                }
-            })
-            .max(0) as usize
+        (5 + self.corp_hand_sources().map(|(_, n)| n).sum::<i16>()).max(0) as usize
     }
-    fn discard_step(&mut self) -> Result<()> {
+    pub(crate) fn discard_step(&mut self) -> Result<()> {
         let side = self.active;
+        if self.skip_discard {
+            self.phase = Phase::End;
+            return Ok(());
+        }
         if self.player(side).hand.len() > self.hand_limit(side) + self.selected.len() {
             self.phase = Phase::Discard;
             return Ok(());

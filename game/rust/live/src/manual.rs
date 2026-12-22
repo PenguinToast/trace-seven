@@ -284,6 +284,20 @@ impl ManualMatch {
         Ok(())
     }
 
+    pub fn apply_picks(
+        &mut self,
+        seat: Side,
+        generation: u64,
+        picks: Vec<trace7_rules::Uid>,
+    ) -> Result<(), &'static str> {
+        if self.game.side != seat || self.revision != generation {
+            return Err("Invalid or stale input");
+        }
+        self.menu = self.game.apply_picks(picks)?;
+        self.revision = self.game.generation;
+        Ok(())
+    }
+
     pub fn apply_order(
         &mut self,
         seat: Side,

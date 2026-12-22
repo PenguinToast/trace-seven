@@ -35,6 +35,7 @@ pub(crate) fn amount(g: &Game, source: Uid) -> Option<(&'static Amount, Budget)>
     let printed = definition(g.piece(source)?.id)?.amount?;
     let budget = Budget {
         credits: g.corp.credits,
+        bad_pub: i16::from(g.bad_pub),
         tags: g.runner.tags.into(),
         runner_credits: g.runner.credits,
     };
@@ -43,7 +44,7 @@ pub(crate) fn amount(g: &Game, source: Uid) -> Option<(&'static Amount, Budget)>
 
 pub(crate) fn choose_amount(g: &mut Game, source: Uid) -> Result<()> {
     let (printed, budget) = amount(g, source).ok_or("Missing amount instruction")?;
-    if (printed.limit)(budget) == 0 {
+    if !printed.confirm_zero && (printed.limit)(budget) == 0 {
         return commit_amount(g, source, 0);
     }
     g.ask(Corp, Corp, source, rule(ChooseAmount))
@@ -195,20 +196,7 @@ fn ask(g: &mut Game, source: Uid, e: Orders) -> Result<()> {
 
 fn install(g: &mut Game, source: Uid, uid: Uid, origin: Origin) -> Result<()> {
     if origin == Score {
-        let i = g
-            .runner
-            .scored
-            .iter()
-            .position(|p| p.uid == uid)
-            .ok_or("Missing stolen agenda")?;
-        let mut p = g.runner.scored.remove(i);
-        g.runner.points -= p
-            .score_points(crate::Side::Runner)
-            .ok_or("Missing agenda value")?;
-        p.score_value = None;
-        p.agenda = 0;
-        p.clear_advancement();
-        p.used = None;
+        let p = g.take_scored(crate::Side::Runner, uid)?;
         g.corp.resolving.push(p);
     }
     ask(g, uid, DestinationFor { source })

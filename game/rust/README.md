@@ -66,7 +66,7 @@ grant to those projections. Signed choices are issued only for live play.
   legal choices in a fresh position. Community attempts pin a published
   edition to the solver. Fifteen of the 54 bundled puzzles currently
   admit a complete solution through the native socket checks.
-* Registry coverage currently includes 266 of 2,709 prints across all editions,
+* Registry coverage currently includes 788 of 2,709 prints across all editions,
   including all 75 System Gateway prints. Of 120 Skirmish lists, 25 register.
   All 112 compatible pairings of these lists open, including Advanced Anarch.
   The 21 distinct campaign setups and nine guided lesson openings pass the

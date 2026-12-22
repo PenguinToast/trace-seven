@@ -135,6 +135,12 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
         return Ok(());
     }
     let run = active(g)?;
+    // The normal pass already emitted this event. Movement retains the
+    // rows for pass abilities until the Runner continues inward.
+    if !run.subs.is_empty() && !matches!(run.phase, Window::Movement | Window::JackOut) {
+        crate::runner::after_break(g)?;
+    }
+    let run = active(g)?;
     let mut pending = Vec::new();
     let income = i16::from(run.spec.gain_after)
         + i16::from(run.spec.gain_after_per_passed) * run.passed_ice.len() as i16
@@ -176,6 +182,13 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
             event: RunEvent::Income(income),
         });
     }
+    let successful = run.successful;
+    if run.index > 0 {
+        g.accessed_turn = Some(g.serial);
+    }
+    if !successful {
+        g.failed_run = Some(g.serial);
+    }
     let run = current(g)?;
     run.open(Window::RunEnd);
     run.credits = 0;
@@ -204,7 +217,7 @@ pub(super) fn resolve(g: &mut Game, uid: Uid) -> Result<()> {
             }
             Ok(())
         }
-        RunEvent::Trash => g.trash(uid),
+        RunEvent::Trash => g.trash_by(Side::Runner, uid),
         RunEvent::Income(n) => g.effects(Side::Runner, uid, &[Effect::Gain(n)]),
         RunEvent::Source => {
             let spec = run.spec;

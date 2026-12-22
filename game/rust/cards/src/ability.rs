@@ -9,13 +9,17 @@ use serde::{Deserialize, Serialize};
 /// Its display order is independent of trigger resolution and translations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AbilityMode {
-    pub id: &'static str,
+    /// Combined legacy actions may have display order without an explicit choice key.
+    pub id: Option<&'static str>,
     pub order: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Cost {
     ClickPower(u8),
+    ClickAdvance(u8),
+    ClickAgenda(u8),
+    ClickRemoveTag,
     /// Spend the click now. The choice commits the credits and usage.
     ClickThenPay(i16),
     Agenda(u8),
@@ -33,13 +37,19 @@ pub enum Cost {
         credits: i16,
     },
     Advancement(u8),
+    /// Trash this card and spend the indicated advancement counters.
+    TrashAndAdvance(u8),
 }
 
 impl Cost {
     pub fn clicks(self) -> Option<u8> {
         match self {
             Self::Click(n) | Self::ClickAndTrash(n) | Self::Expend { clicks: n, .. } => Some(n),
-            Self::ClickPower(_) | Self::ClickThenPay(_) => Some(1),
+            Self::ClickAdvance(_) => Some(1),
+            Self::ClickPower(_)
+            | Self::ClickAgenda(_)
+            | Self::ClickThenPay(_)
+            | Self::ClickRemoveTag => Some(1),
             _ => None,
         }
     }
@@ -51,11 +61,16 @@ impl Cost {
 pub enum Requirement {
     OwnTurn,
     Untagged,
+    Tagged,
+    DuringRun,
+    Archives,
+    Rd,
     OtherServer,
     Heap,
     Stack,
     CanCharge,
     CanSwap,
+    Advancement(u8),
 }
 
 /// Facts needed to renew a declined Smart start-window offer. Abilities
@@ -80,6 +95,8 @@ pub enum Encounter {
 #[derive(Clone, Copy, Debug)]
 enum Activation {
     Resolve(&'static [Effect]),
+    /// Capture counters before trashing the source as a cost.
+    CashOut(fn(Counters) -> Effect),
     Encounter(Encounter),
 }
 
@@ -94,6 +111,8 @@ pub struct ExtraCost {
 #[derive(Clone, Copy, Debug)]
 pub struct Ability {
     pub mode: Option<AbilityMode>,
+    /// A simple one-click offer can be paid directly from the board.
+    pub single_click: bool,
     pub cost: Cost,
     pub extra: Option<&'static ExtraCost>,
     pub once: bool,
@@ -120,7 +139,16 @@ impl Ability {
     }
 
     pub(crate) const fn mode(mut self, id: &'static str, order: u8) -> Self {
-        self.mode = Some(AbilityMode { id, order });
+        self.single_click = false;
+        self.mode = Some(AbilityMode {
+            id: Some(id),
+            order,
+        });
+        self
+    }
+
+    pub(crate) const fn ordered(mut self, order: u8) -> Self {
+        self.mode = Some(AbilityMode { id: None, order });
         self
     }
 
@@ -132,14 +160,21 @@ impl Ability {
     pub fn encounter(&self) -> Option<Encounter> {
         match self.activation {
             Activation::Encounter(interaction) => Some(interaction),
-            Activation::Resolve(_) => None,
+            Activation::Resolve(_) | Activation::CashOut(_) => None,
         }
     }
 
     pub fn effects(&self) -> &'static [Effect] {
         match self.activation {
             Activation::Resolve(effects) => effects,
-            Activation::Encounter(_) => &[],
+            Activation::Encounter(_) | Activation::CashOut(_) => &[],
+        }
+    }
+
+    pub fn cash_out_effect(&self, counters: Counters) -> Option<Effect> {
+        match self.activation {
+            Activation::CashOut(bind) => Some(bind(counters)),
+            _ => None,
         }
     }
 
@@ -160,6 +195,7 @@ pub(crate) const fn action(
         cost,
         quote,
         activation: Activation::Resolve(effects),
+        single_click: false,
         mode: None,
         extra: None,
         once: false,
@@ -180,20 +216,42 @@ pub(crate) const fn encounter(
 }
 
 pub(crate) const fn click(effects: &'static [Effect], quote: fn(Counters) -> Offer) -> Ability {
-    action(Cost::Click(1), effects, quote)
+    Ability {
+        single_click: true,
+        ..action(Cost::Click(1), effects, quote)
+    }
+}
+
+pub(crate) const fn cash_out(
+    cost: Cost,
+    bind: fn(Counters) -> Effect,
+    quote: fn(Counters) -> Offer,
+) -> Ability {
+    Ability {
+        activation: Activation::CashOut(bind),
+        ..action(cost, &[], quote)
+    }
 }
 
 /// Only facts that can be shown to the player inspecting this ability.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Counters {
     pub credits: i16,
     pub viruses: i16,
     pub installed_hq: bool,
+    pub advancement: i16,
+    pub power: i16,
+    pub bad_pub: u8,
+    pub runner_credits: i16,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub enum Text {
+    Credits(&'static str, i16),
+    Opaque(&'static str, &'static str),
     Key(&'static str),
+    Join(&'static Self, &'static Self),
+    Nested(&'static str, &'static str, Option<i32>),
     Number(&'static str, i32),
     Signed(&'static str, i32),
     Numbers(&'static str, i32, i32),
@@ -217,6 +275,7 @@ pub enum Badge {
 #[derive(Clone, Copy, Debug)]
 pub enum Quick {
     Pay,
+    TrashAndPay,
     Spend,
     Trash,
 }

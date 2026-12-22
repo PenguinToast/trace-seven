@@ -2,9 +2,14 @@
 //! a Rust return address, a function pointer, or the order of a registry.
 use super::*;
 use Side::{Corp, Runner};
+mod picks;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Task {
+    TraceBids {
+        source: Uid,
+        bid: cards::trace::Bid,
+    },
     Scheduled(crate::triggers::Schedule),
     FinishPlay {
         owner: Side,
@@ -58,8 +63,12 @@ pub struct Prompt {
 impl Prompt {
     /// A single public, mandatory target may skip review in Smart timing.
     /// Hidden choices, trash costs and optional targets retain their menus.
-    pub(super) fn forced_target(&self) -> bool {
+    pub(super) fn forced_target(&self, g: &Game) -> bool {
         use cards::{CorpEffect, Orders, Selection};
+        if let Effect::Corp(CorpEffect::SelectCards(Selection::Installed { .. })) = self.effect {
+            return crate::corp_extra::selection::target(g, self.source)
+                .is_some_and(|target| target.purpose != "trash");
+        }
         matches!(
             self.effect,
             Effect::AdvancePrevious(_)
@@ -132,8 +141,9 @@ impl Game {
             return Ok(());
         }
         let id = self.piece(source).ok_or("Missing trigger source")?.id;
+        let print = subject.and_then(|uid| self.piece(uid)).map(|p| p.id);
         self.queue.extend(
-            cards::effects_on(id, event, subject)
+            cards::effects_on(id, event, subject, print)
                 .rev()
                 .map(|effect| Task::Apply {
                     owner: id.card().side,
@@ -147,6 +157,9 @@ impl Game {
     }
     pub fn tag(&mut self, n: u8) -> Result<()> {
         self.runner.tags = self.runner.tags.checked_add(n).ok_or("Tag limit")?;
+        if n > 0 {
+            self.trigger_rezzed_roots(Event::RunnerTagged)?;
+        }
         if let Some(m) = &mut self.mission {
             m.tag(n);
             self.defer_mission();
@@ -185,7 +198,14 @@ impl Game {
                         let player = self.player_mut(owner);
                         if let Some(i) = player.resolving.iter().position(|p| p.uid == source) {
                             let card = player.resolving.remove(i);
+                            // Terminal ends the entire action phase after the
+                            // operation and all of its choices have resolved.
+                            let terminal = card.id.card().has_subtype("terminal");
                             player.discard.push(card);
+                            if terminal && owner == self.active && self.phase == Phase::Response {
+                                self.player_mut(owner).clicks = 0;
+                                self.discard_step()?;
+                            }
                         }
                     }
                     Task::DiscountedInstall { source, amount } => {
@@ -199,6 +219,7 @@ impl Game {
                         observers,
                         ..
                     } => self.order_triggers(event, sources, observers)?,
+                    Task::TraceBids { source, bid } => crate::trace::offer(self, source, bid)?,
                     Task::MandatoryDraw => self.draw(Corp, 1)?,
                     Task::CheckMission => self.resolve_mission(),
                     Task::CorpAction => self.trigger_rezzed_roots(Event::CorpAction)?,
@@ -285,7 +306,10 @@ impl Game {
             return;
         };
         match prompt.effect {
-            Effect::BottomBeforeDraw(n) => {
+            Effect::Trace(_) => {
+                out.extend((0..=crate::trace::budget(self, self.side)).map(Action::Bid))
+            }
+            Effect::BottomBeforeDraw(n) | Effect::BottomBeforeSharedDraw(n) => {
                 let mut cards = self
                     .runner
                     .deck
@@ -295,23 +319,15 @@ impl Game {
                 cards.sort_by_key(|p| p.id.name());
                 out.extend(cards.into_iter().map(|p| Action::Select(p.uid)));
             }
-            Effect::OptionalRezIce => {
-                out.extend(
-                    self.servers
-                        .iter()
-                        .flat_map(|s| &s.ice)
-                        .filter(|p| !p.rezzed)
-                        .map(|p| Action::Select(p.uid)),
-                );
+            Effect::OptionalRezIce | Effect::SelectRezIce(_) => {
+                out.extend(self.free_ice_targets().map(Action::Select));
                 out.push(Action::Answer(false));
             }
             Effect::AdvancePrevious(_) => {
                 out.extend(self.eligible_previous().map(|p| Action::Select(p.uid)))
             }
             Effect::TrashProgramOrHardware => out.extend(
-                self.rig
-                    .iter()
-                    .filter(|p| matches!(p.id.card().kind, Kind::Hardware | Kind::Program))
+                self.installed_hardware_or_programs()
                     .map(|p| Action::Select(p.uid)),
             ),
             Effect::Order(_) => {
@@ -339,6 +355,26 @@ impl Game {
             Effect::Gain(n) => self.player_mut(owner).credits += n,
             Effect::GainClicks(n) => self.gain_clicks(owner, n)?,
             Effect::Draw(n) => self.draw(owner, n.into())?,
+            Effect::DrawTogether(n) => self.draw_together(n.into())?,
+            Effect::ExtraCentralAccess(n) => {
+                self.central_extra_access = self.central_extra_access.saturating_add(u16::from(n));
+            }
+            Effect::TrashStack(n) => {
+                let start = self.runner.discard.len();
+                let count = self.runner.deck.len().min(usize::from(n));
+                for mut card in self.runner.deck.drain(..count) {
+                    card.faceup = true;
+                    self.runner.discard.push(card);
+                }
+                runner::trashed(self, start)?;
+            }
+            Effect::TrashTop => {
+                if let Some(uid) = self.player(owner).deck.first().map(|p| p.uid) {
+                    self.trash_installed(None, uid)?;
+                }
+            }
+            Effect::ShuffleHandBack => self.shuffle_hand_back(owner),
+            Effect::TrashHand => self.trash_hand(owner)?,
             Effect::LoseClick => {
                 self.player_mut(owner).clicks = self.player(owner).clicks.saturating_sub(1)
             }
@@ -350,20 +386,23 @@ impl Game {
                 } else {
                     p.credits
                 };
-                p.credits -= taken;
+                p.spend_hosted_credits(taken)?;
                 let empty = p.credits == 0;
                 self.player_mut(owner).credits += taken;
-                if empty && taken > 0 {
+                // The last installment trashes the source even when
+                // another instruction already removed all its credits.
+                if empty {
                     self.trigger(source, Event::Emptied)?;
                 }
             }
             Effect::CompanionUpkeep => self.ask(Runner, Runner, source, effect)?,
-            Effect::TrashSelf => self.trash(source)?,
-            Effect::BottomBeforeDraw(_) | Effect::OptionalDraw(_) | Effect::OptionalVirus(_) => {
-                self.ask(owner, owner, source, effect)?
-            }
-            Effect::OptionalRezIce => {
-                if self.servers.iter().any(|s| s.ice.iter().any(|p| !p.rezzed)) {
+            Effect::TrashSelf => self.trash_by(owner, source)?,
+            Effect::BottomBeforeDraw(_)
+            | Effect::BottomBeforeSharedDraw(_)
+            | Effect::OptionalDraw(_)
+            | Effect::OptionalVirus(_) => self.ask(owner, owner, source, effect)?,
+            Effect::OptionalRezIce | Effect::SelectRezIce(_) => {
+                if self.free_ice_targets().next().is_some() {
                     self.ask(Corp, owner, source, effect)?;
                 }
             }
@@ -373,28 +412,45 @@ impl Game {
                 }
             }
             Effect::TrashProgramOrHardware => {
-                if self
-                    .rig
-                    .iter()
-                    .any(|p| matches!(p.id.card().kind, Kind::Hardware | Kind::Program))
-                {
+                if self.installed_hardware_or_programs().next().is_some() {
                     self.ask(Corp, owner, source, effect)?;
                 }
             }
             Effect::Damage(kind, n) => self.damage(n.into(), kind)?,
             Effect::GainOrDraw { chooser, .. } => self.ask(chooser, owner, source, effect)?,
-            Effect::EndActionPhase => self.player_mut(owner).clicks = 0,
             Effect::Tag(n) => self.tag(n)?,
+            Effect::Trace(bid) => crate::trace::begin(self, source, bid)?,
+            Effect::LoseClicks(side, n) => {
+                self.player_mut(side).clicks = self.player(side).clicks.saturating_sub(n);
+            }
             Effect::BadPublicity(n) => {
                 self.bad_pub = self.bad_pub.checked_add(n).ok_or("Bad publicity limit")?;
+            }
+            Effect::RemoveBadPublicity(n) => {
+                self.bad_pub = self.bad_pub.checked_sub(n).ok_or("Missing bad publicity")?;
+            }
+            Effect::RevealRdTop => {
+                if let Some(card) = self.corp.deck.first() {
+                    self.revealed.push(card.id);
+                }
             }
             Effect::StartRun(spec) => runner::choose_run(self, source, spec)?,
             Effect::SearchIcebreaker => runner::search(self, source)?,
             Effect::EndUnlessPay { .. }
             | Effect::PayIfAbleOrEndRun(_)
+            | Effect::LockAccess
+            | Effect::PayOr { .. }
             | Effect::EndUnlessTagged(_)
             | Effect::EndForCreditsAndTrash { .. } => run::effect(self, source, effect)?,
             Effect::AddVirus(n) => self.piece_mut(source).ok_or(missing)?.virus += i16::from(n),
+            Effect::AddVirusToTarget { target, count } => {
+                if let Some(card) = self.rig.iter_mut().find(|p| p.uid == target && p.faceup) {
+                    card.virus += i16::from(count);
+                }
+            }
+            Effect::AddAdvancement(n) => {
+                self.piece_mut(source).ok_or(missing)?.advancement += i16::from(n)
+            }
             Effect::Runner(e) => runner::effect(self, source, e)?,
             Effect::Order(_) => return Err("Missing trigger order"),
             Effect::Resolve(event) => self.resolve_card(owner, source, event, None)?,
@@ -416,24 +472,37 @@ impl Game {
         self.phase = resume;
         self.side = priority;
         match (effect, a) {
+            (Effect::Trace(bid), Action::Bid(n)) => {
+                crate::trace::commit(self, source, bid, respondent, n)?
+            }
             (Effect::CompanionUpkeep, Action::Answer(yes)) => {
                 if yes {
                     self.tag(1)?;
                 } else {
-                    self.trash(source)?;
+                    self.trash_by(owner, source)?;
                 }
             }
-            (Effect::BottomBeforeDraw(count), Action::Select(uid)) => {
+            (
+                draw @ (Effect::BottomBeforeDraw(count) | Effect::BottomBeforeSharedDraw(count)),
+                Action::Select(uid),
+            ) => {
                 let mut card = self.take(uid)?;
                 self.rotate(&mut card);
                 self.runner.deck.push(card);
-                self.draw_into_hand(Runner, count.into())?;
+                if matches!(draw, Effect::BottomBeforeSharedDraw(_)) {
+                    self.shared_draw_into_hand(count.into())?;
+                } else {
+                    self.draw_into_hand(Runner, count.into())?;
+                }
             }
             (Effect::OptionalDraw(n), Action::Answer(true)) => self.draw(owner, n.into())?,
             (Effect::OptionalVirus(n), Action::Answer(true)) => {
                 self.instruction(owner, source, Effect::AddVirus(n))?
             }
             (Effect::OptionalRezIce, Action::Select(uid)) => self.rez(uid, 0)?,
+            (Effect::SelectRezIce(limit), action) => {
+                self.select_rez_ice(owner, source, limit, action)?
+            }
             (Effect::AdvancePrevious(n), Action::Select(uid)) => {
                 self.piece_mut(uid).ok_or("Missing target")?.advancement += i16::from(n)
             }
@@ -466,3 +535,6 @@ impl Game {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

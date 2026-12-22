@@ -30,6 +30,8 @@ pub enum Usage {
     CoreDamage,
     StealOrTrash,
     SuccessfulRun,
+    RunStarted,
+    DoubleOperation,
     Run(&'static str),
     Breach(&'static str),
     ProgramInstall,

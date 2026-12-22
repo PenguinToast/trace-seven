@@ -22,6 +22,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "epiphany_analytica_nations_undivided",
         &Definition {
+            identity_caption: Some("Top 3 · spend 1 power"),
             turn_limits: &[TurnLimit::new("Power gain", Usage::StealOrTrash)],
             order_rule: Some(&Rule::Install {
                 prompt: "Install from top of R&D?",

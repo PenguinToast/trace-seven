@@ -216,6 +216,11 @@ fn runner_payment_and_strength_use_only_disclosed_run_values() {
         "accessing":{"from":"rd","id":"nico_campaign"},
         "run":{"server":"rd","position":1,"credits":1}
     });
+    // A stale focus cannot disclose a price from R&D.
+    assert!(explain(&view, &game).is_none());
+    let top = game.corp.deck.first_mut().unwrap();
+    top.id = id("nico_campaign").unwrap();
+    game.run.as_mut().unwrap().access = Some(top.uid);
     let hints = explain(&view, &game).unwrap();
     assert_eq!(hints["focus"][0]["access"], "trash");
     assert_eq!(hints["focus"][0]["reason"]["args"]["1"], 1);

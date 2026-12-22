@@ -117,7 +117,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             g.revealed.push(found.id);
             if !g.successful.is_empty()
                 && install::eligible(g, &found)
-                && install::cost(g, &found) <= g.runner.credits
+                && install::cost(g, &found) <= crate::pay::install(g, found.id)
             {
                 ask(g, Pending::Searched { source, found })
             } else {

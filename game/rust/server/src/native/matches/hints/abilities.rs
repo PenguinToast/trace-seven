@@ -32,7 +32,7 @@ fn missing_counter(piece: &Value, cost: Cost) -> Option<Value> {
             },
             n,
         ),
-        Cost::Advancement(n) => (
+        Cost::Advancement(n) | Cost::TrashAndAdvance(n) | Cost::ClickAdvance(n) => (
             "advancement",
             if n == 1 {
                 "{n} advancement counter"
@@ -41,7 +41,7 @@ fn missing_counter(piece: &Value, cost: Cost) -> Option<Value> {
             },
             n,
         ),
-        Cost::Agenda(n) => (
+        Cost::Agenda(n) | Cost::ClickAgenda(n) => (
             "agenda",
             if n == 1 {
                 "{n} agenda counter"
@@ -83,7 +83,18 @@ impl Seat<'_> {
         }
         Some(match requirement {
             Requirement::OwnTurn => msg("Only during your turn."),
+            Requirement::Advancement(n) => {
+                let unit = if n == 1 {
+                    "{n} advancement counter"
+                } else {
+                    "{n} advancement counters"
+                };
+                json!({"key":"Requires {0} on this card.","args":{"0":{"key":unit,"args":{"n":n}}}})
+            }
             Requirement::Untagged => msg("The Runner must be untagged."),
+            Requirement::Tagged => msg("The Runner must be tagged."),
+            Requirement::DuringRun => msg("Only during a run."),
+            Requirement::Archives | Requirement::Rd => msg("No eligible cards"),
             Requirement::OtherServer => msg("Only during a run on another server."),
             Requirement::CanCharge => msg("Requires an installed card with a power counter."),
             Requirement::CanSwap if self.view["run"].is_null() => msg("Only during a run."),
@@ -163,7 +174,10 @@ impl Seat<'_> {
         // Counter and payment checks precede target availability. A once-per-turn
         // click ability checks usage before quoting its additional credit cost.
         match a.cost {
-            Cost::Agenda(_) | Cost::Advancement(_) => {
+            Cost::Agenda(_)
+            | Cost::ClickAgenda(_)
+            | Cost::Advancement(_)
+            | Cost::TrashAndAdvance(_) => {
                 if let Some(reason) = missing_counter(piece, a.cost) {
                     return Some(reason);
                 }
@@ -180,7 +194,7 @@ impl Seat<'_> {
             return Some(reason);
         }
         match a.cost {
-            Cost::RemoveTag if self.view["runner"]["tags"] == 0 => {
+            Cost::RemoveTag | Cost::ClickRemoveTag if self.view["runner"]["tags"] == 0 => {
                 Some(msg("The Runner must be tagged."))
             }
             Cost::ClickThenPay(n) => self.pool_reason(u64::try_from(n).ok()?),
@@ -224,9 +238,15 @@ impl Seat<'_> {
             let terms = view::ability_terms(
                 a,
                 print,
-                counter(piece, "credit"),
-                counter(piece, "virus"),
-                self.game.installed_hq,
+                trace7_live::manual::cards::ability::Counters {
+                    credits: counter(piece, "credit"),
+                    viruses: counter(piece, "virus"),
+                    power: counter(piece, "power"),
+                    advancement: counter(piece, "advancement"),
+                    installed_hq: self.game.installed_hq,
+                    bad_pub: self.game.bad_pub,
+                    runner_credits: self.game.runner.credits,
+                },
             );
             if terms.is_null() {
                 continue;
@@ -234,9 +254,11 @@ impl Seat<'_> {
             let is_break = matches!(a.encounter(), Some(Encounter::Break { .. }));
             let ice = &self.view["run"]["ice"];
             let hint = self.add(slot, if is_break { "break" } else { "" }, terms, reason);
-            if let Some((name, order)) = mode {
+            if let Some((name, _)) = mode {
                 hint["abilityMode"] = name.into();
-                hint["abilityOrder"] = order.into();
+            }
+            if let Some(mode) = a.mode {
+                hint["abilityOrder"] = mode.order.into();
             }
             if can_highlight && ice.is_string() {
                 if is_break {

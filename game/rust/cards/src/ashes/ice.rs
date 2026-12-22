@@ -3,6 +3,48 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "drafter",
+        &Definition {
+            ice: Some(ice(&[
+                Subroutine::Resolve(&[Effect::Corp(CorpEffect::ToHq(
+                    crate::orders::Search::OptionalArchives,
+                ))]),
+                Subroutine::OptionalInstall(crate::ice::InstallFrom::FreeFromHqOrArchives),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hagen",
+        &Definition {
+            strength: Some(|p| -p.icebreakers()),
+            ice: Some(ice(&[
+                Subroutine::Trash(Trash {
+                    target: crate::ice::TrashTarget::NonSpecialistProgram,
+                    ..Trash::INSTALLED
+                }),
+                Subroutine::EndRun,
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "congratulations",
+        &Definition {
+            triggers: &[
+                on(Event::PassedIce, Effect::Gain(1)),
+                crate::behavior::when(Event::Subroutine, |_| {
+                    crate::behavior::Decision::Apply(|g| {
+                        g.gain(Side::Corp, 2)?;
+                        g.gain(Side::Runner, 1)
+                    })
+                }),
+            ],
+            ice: Some(ice(&[Subroutine::OnFire(crate::ice::Risk::Credits)])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "afshar",
         &Definition {
             modifiers: &[Modifier::LimitHqBreaks(1)],

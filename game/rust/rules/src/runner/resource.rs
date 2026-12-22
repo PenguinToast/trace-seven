@@ -3,7 +3,7 @@
 use super::{Choice as Pick, Pending as Waiting, finish, install, reactions::interrupt};
 use crate::{Action, Effect, Event, Game, Piece, Result, Side::*, Uid, definition, run};
 use serde::{Deserialize, Serialize};
-use trace7_cards::{Modifier, Response, effects};
+use trace7_cards::{Modifier, Response};
 
 #[cfg(test)]
 mod tests;
@@ -164,33 +164,32 @@ pub(crate) fn replace(g: &mut Game) -> Result<bool> {
     Ok(false)
 }
 
-/// One copy must have broken every printed and granted subroutine.
+/// All rows broken is an event for the ice even with mixed sources.
+/// A program responds only when that exact copy broke every row.
 pub(crate) fn full_break(g: &mut Game) -> Result<bool> {
     let Some(r) = g
         .run
-        .as_ref()
-        .filter(|r| r.phase == run::Window::EncounterIce)
+        .as_mut()
+        .filter(|r| r.phase == run::Window::EncounterIce && !r.full_break_triggered)
     else {
         return Ok(false);
     };
-    let Some(uid) = r.subs.first().and_then(|s| s.by) else {
-        return Ok(false);
-    };
-    if r.subs.iter().any(|s| !s.broken || s.by != Some(uid)) {
+    if r.subs.iter().any(|row| !row.broken) {
         return Ok(false);
     }
-    let Some(p) = g
-        .rig
-        .iter_mut()
-        .find(|p| p.uid == uid && p.used != Some(g.serial))
-    else {
-        return Ok(false);
-    };
-    if effects(p.id, Event::FirstFullBreak).next().is_none() {
+    let Some(ice) = r.ice else { return Ok(false) };
+    r.full_break_triggered = true;
+    let source = r
+        .subs
+        .first()
+        .and_then(|row| row.by)
+        .filter(|&uid| r.subs.iter().all(|row| row.by == Some(uid)));
+    if !g.piece(ice).is_some_and(|p| p.rezzed) {
         return Ok(false);
     }
-    p.used = Some(g.serial);
-    g.trigger(uid, Event::FirstFullBreak)?;
+    // The queue unwinds in reverse order, active player's abilities first.
+    g.trigger_on(ice, Event::FullBreak, source)?;
+    super::reactions::full_break(g, source)?;
     Ok(true)
 }
 
@@ -284,7 +283,7 @@ pub(super) fn resume(g: &mut Game, p: Pending, choice: &Pick) -> Result<()> {
             let p = g.piece_mut(uid).ok_or(INVALID)?;
             p.power -= 1;
             if p.power == 0 {
-                g.trash(uid)?;
+                g.trash_by(Runner, uid)?;
             }
             sabotage(g, uid, n)
         }

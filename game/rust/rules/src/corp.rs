@@ -13,7 +13,10 @@ impl Game {
         let Some(def) = definition(p.id) else { return };
         for (index, ability) in def.abilities.iter().enumerate() {
             let allowed = match ability.cost {
-                Cost::Click(n) => n <= self.corp.clicks,
+                Cost::Click(n) | Cost::ClickAndTrash(n) => n <= self.corp.clicks,
+                Cost::ClickAdvance(n) => self.corp.clicks > 0 && p.advancement >= i16::from(n),
+                Cost::ClickAgenda(n) => self.corp.clicks > 0 && p.agenda >= i16::from(n),
+                Cost::ClickRemoveTag => self.corp.clicks > 0 && self.runner.tags > 0,
                 Cost::ClickPower(n) => self.corp.clicks > 0 && p.power >= i16::from(n),
                 Cost::ClickThenPay(n) => self.corp.clicks > 0 && self.corp.credits >= n,
                 _ => false,
@@ -56,7 +59,7 @@ impl Game {
                 .iter()
                 .flat_map(|s| s.root.iter().chain(&s.ice))
         };
-        if credits >= 1 {
+        if credits >= 1 && !self.advance_blocked {
             out.extend(
                 installed()
                     .filter(|p| self.advanceable(p))
@@ -75,17 +78,39 @@ impl Game {
             out.push(Action::Purge);
         }
         self.click_abilities(&self.corp.identity, out);
-        for p in installed().filter(|p| p.rezzed) {
+        for p in installed()
+            .filter(|p| p.rezzed)
+            .chain(self.scored_sources())
+        {
             self.click_abilities(p, out);
         }
     }
     pub(crate) fn advanceable(&self, p: &Piece) -> bool {
-        p.id.card().kind == Kind::Agenda || definition(p.id).is_some_and(|d| d.advanceable)
+        p.id.card().kind == Kind::Agenda
+            || definition(p.id).is_some_and(|d| {
+                d.advanceable
+                    && !(p.rezzed && d.modifiers.contains(&cards::Modifier::AdvanceUnrezzedOnly))
+            })
     }
     pub fn requirement(&self, p: &Piece) -> i16 {
         let base = p.id.card().advancement.unwrap_or_default();
-        let adjustment = definition(p.id).and_then(|rule| rule.requirement);
-        (base + adjustment.map_or(0, |f| f(self.stats()))).max(0)
+        let Some(rule) = definition(p.id) else {
+            return base;
+        };
+        let mut adjustment = rule.requirement.map_or(0, |f| f(self.stats()));
+        for modifier in rule.modifiers {
+            if let cards::Modifier::RequirementPerScoredCopy(n) = modifier {
+                let copies = self
+                    .corp
+                    .scored
+                    .iter()
+                    .chain(&self.runner.scored)
+                    .filter(|c| c.id == p.id)
+                    .count();
+                adjustment += *n * copies as i16;
+            }
+        }
+        (base + adjustment).max(0)
     }
 
     pub(crate) fn corp_paid(&self, out: &mut Vec<Action>) {
@@ -110,7 +135,7 @@ impl Game {
             );
         }
     }
-    pub(crate) fn rig_ice_rez_tax(&self) -> i16 {
+    pub(crate) fn rig_ice_rez_tax(&self, ice: &Piece) -> i16 {
         self.rig
             .iter()
             .filter(|p| p.faceup)
@@ -118,16 +143,24 @@ impl Game {
             .flat_map(|d| d.modifiers)
             .filter_map(|m| match m {
                 cards::Modifier::IceRezTax(n) => Some(*n),
+                cards::Modifier::IceSubtypeRezTax(class, n)
+                    if class.subtype().is_none_or(|t| ice.id.card().has_subtype(t)) =>
+                {
+                    Some(*n)
+                }
                 _ => None,
             })
             .sum()
     }
+    pub fn ice_rez_cost(&self, card: &Piece) -> Option<i16> {
+        let adjustment = definition(card.id)?
+            .ice?
+            .rez_adjustment
+            .map_or(0, |cost| cost(&run::IceContext { game: self, card }));
+        let price = card.id.card().cost? + self.ice_rez_tax(card) + adjustment;
+        Some((price - self.ice_discount_from_agendas()).max(0))
+    }
     pub(crate) fn rez_options(&self, out: &mut Vec<Action>, approached: Option<Uid>) {
-        let tax = if approached.is_some() {
-            self.ice_rez_tax()
-        } else {
-            0
-        };
         for p in self
             .servers
             .iter()
@@ -140,9 +173,12 @@ impl Game {
             {
                 continue;
             }
-            if let Some(cost) = c
-                .cost
-                .map(|n| if c.kind == Kind::Ice { n + tax } else { n })
+            let cost = if c.kind == Kind::Ice {
+                self.ice_rez_cost(p)
+            } else {
+                c.cost
+            };
+            if let Some(cost) = cost
                 && cost <= self.corp.credits
             {
                 out.push(Action::Rez { uid: p.uid, cost });
@@ -151,6 +187,19 @@ impl Game {
     }
     pub fn rez(&mut self, uid: Uid, cost: i16) -> Result<()> {
         self.pay(Corp, cost)?;
+        let ice = self.activate(uid)? == Kind::Ice;
+        if ice && self.active == Corp {
+            runner::notify(self, Event::IceRezzed)?;
+        }
+        self.rez_triggers(uid)?;
+        if ice && self.active == Runner {
+            runner::notify(self, Event::IceRezzed)?;
+        }
+        Ok(())
+    }
+
+    /// Make the copy active and enforce uniqueness before reactions.
+    pub(crate) fn activate(&mut self, uid: Uid) -> Result<Kind> {
         let p = self.piece_mut(uid).ok_or("Unknown card")?;
         if p.rezzed {
             return Err("Already rezzed");
@@ -167,21 +216,27 @@ impl Game {
                 self.trash(id)?;
             }
         }
-        if print.card().kind == Kind::Ice && self.active == Corp {
-            runner::agenda(self, Event::IceRezzed)?;
-        }
+        Ok(print.card().kind)
+    }
+
+    pub(crate) fn rez_triggers(&mut self, uid: Uid) -> Result<()> {
         if self.run.as_ref().is_some_and(|r| {
             self.server(&r.server)
                 .is_some_and(|s| s.ice.iter().chain(&s.root).any(|p| p.uid == uid))
         }) {
             self.trigger(uid, Event::RezzedAgainstThisServer)?;
         }
-        self.trigger_rezzed_roots(Event::CardRezzed)?;
-        self.trigger(uid, Event::Rezzed)?;
-        if print.card().kind == Kind::Ice && self.active == Runner {
-            runner::agenda(self, Event::IceRezzed)?;
+        let observers: Vec<_> = self
+            .servers
+            .iter()
+            .flat_map(|s| s.root.iter().chain(&s.ice))
+            .filter(|p| p.rezzed && self.matches_trigger(p, Event::CardRezzed))
+            .map(|p| p.uid)
+            .collect();
+        for source in observers.into_iter().rev() {
+            self.trigger_on(source, Event::CardRezzed, Some(uid))?;
         }
-        Ok(())
+        self.trigger(uid, Event::Rezzed)
     }
     pub fn steal(&mut self, uid: Uid) -> Result<()> {
         if !self.stolen_this_turn && !self.trashed_corp_this_turn {
@@ -213,6 +268,7 @@ impl Game {
         let mut agenda = self.take(uid)?;
         let points = agenda.id.card().points.ok_or("Expected agenda")?;
         if seat == Corp {
+            agenda.scored_advancement = agenda.advancement;
             corp_extra::dividends::load(&mut agenda);
         }
         agenda.faceup = true;
@@ -228,10 +284,14 @@ impl Game {
         }
         if seat == Corp {
             self.scored_points += points;
-            runner::agenda(self, Event::Scored)?;
+            self.scored_this_turn = true;
+            runner::notify(self, Event::Scored)?;
             return corp_extra::score_reactions(self, uid, origin);
         }
-        runner::agenda(self, Event::Stolen)?;
+        // Punishment for a steal uses the printed value, independently
+        // of point modifiers while the card is in a score area.
+        self.stolen_points += points;
+        runner::notify(self, Event::Stolen)?;
         self.trigger(self.corp.identity.uid, Event::Stolen)?;
         if !suppressed {
             self.trigger(uid, Event::Stolen)?;
@@ -261,7 +321,7 @@ impl Game {
             }
             Action::Play { uid, cost } => {
                 let id = self.piece(uid).ok_or("Missing operation")?.id;
-                self.spend(Corp, Self::play_clicks(id))?;
+                self.spend(Corp, self.play_clicks(id))?;
                 if definition(id).is_some_and(|d| d.variable_play_cost()) {
                     self.after_action()?;
                     return corp_extra::orders::choose_amount(self, uid);
@@ -278,7 +338,30 @@ impl Game {
                 let a = definition(p.id)
                     .and_then(|d| d.abilities.get(index))
                     .ok_or("Unknown ability")?;
+                let cash_out = a.cash_out_effect(self.ability_counters(p));
                 match a.cost {
+                    Cost::ClickAdvance(n) => {
+                        self.spend(Corp, 1)?;
+                        let serial = self.serial;
+                        let p = self.piece_mut(uid).ok_or("Missing ability source")?;
+                        p.spend_advancement(n)?;
+                        p.used = Some(serial);
+                    }
+                    Cost::ClickRemoveTag => {
+                        self.spend(Corp, 1)?;
+                        self.runner.tags = self.runner.tags.checked_sub(1).ok_or("Missing tag")?;
+                    }
+                    Cost::ClickAgenda(n) => {
+                        self.spend(Corp, 1)?;
+                        self.spend_agenda(uid, n)?;
+                        if a.once {
+                            self.piece_mut(uid).ok_or("Missing source")?.used = Some(self.serial);
+                        }
+                    }
+                    Cost::ClickAndTrash(n) => {
+                        self.spend(Corp, n)?;
+                        self.trash(uid)?;
+                    }
                     Cost::ClickPower(n) => {
                         self.spend(Corp, 1)?;
                         self.piece_mut(uid).ok_or("Missing source")?.power -= i16::from(n);
@@ -297,11 +380,15 @@ impl Game {
                     }
                     _ => return Err("Invalid Corp cost"),
                 }
-                self.effects(Corp, uid, a.effects())?;
+                if let Some(effect) = cash_out {
+                    self.effects(Corp, uid, &[effect])?;
+                } else {
+                    self.effects(Corp, uid, a.effects())?;
+                }
             }
             Action::Purge => {
                 self.spend(Corp, 3)?;
-                self.purge();
+                self.purge()?;
             }
             Action::Trash(uid) => {
                 self.spend(Corp, 1)?;

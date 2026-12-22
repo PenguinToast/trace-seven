@@ -1,7 +1,34 @@
+use crate::behavior::Damage;
+use crate::bonuses::{Bonuses, Changes};
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "basilar_synthgland_2kvj",
+        &Definition {
+            bonuses: Bonuses::continuous(|_| Changes {
+                clicks: 1,
+                ..Changes::default()
+            }),
+            triggers: &[on(Event::Installed, Effect::Damage(Damage::Core, 2))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hippocampic_mechanocytes",
+        &Definition {
+            bonuses: Bonuses::continuous(|s| Changes {
+                hand: s.power,
+                ..Changes::default()
+            }),
+            triggers: &[
+                on(Event::Installed, Effect::Runner(RunnerEffect::Power(2))),
+                on(Event::Installed, Effect::Damage(Damage::Meat, 1)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "endurance",
         &Definition {

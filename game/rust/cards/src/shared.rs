@@ -75,15 +75,19 @@ pub(crate) const fn campaign<const LOAD: i16, const AMOUNT: i16, const DRAW: u8>
 pub(crate) const fn ice(subs: &'static [Subroutine]) -> Ice {
     Ice {
         subs,
+        lose_rows: None,
         extra: None,
+        rez_adjustment: None,
         server_label: None,
         break_clicks: 0,
+        break_count: 1,
     }
 }
 
 pub(crate) const fn breaker(class: Class, pump_cost: i16, pump: Pump) -> Breaker {
     Breaker {
         class,
+        payment: crate::ice::BreakPayment::Credits,
         break_cost: 1,
         break_count: 1,
         pump_cost,

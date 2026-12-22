@@ -6,6 +6,23 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "dr_nuka_vrolyck",
+        &Definition {
+            triggers: &[
+                on(Event::Installed, Effect::Runner(RunnerEffect::Power(2))),
+                on(Event::Emptied, Effect::TrashSelf),
+            ],
+            abilities: &[action(Cost::ClickPower(1), &[Effect::Draw(3)], |_| Offer {
+                detail: Some(Key("Trashed after the last power counter")),
+                cue: Some("draw"),
+                badge: Badge::Hidden,
+                dynamic: Some("resource-action"),
+                ..Offer::new(Number("Draw {0} cards", 3))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "light_the_fire",
         &Definition {
             run_notes: crate::RunNotes {
@@ -59,6 +76,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             abilities: &[
                 action(Cost::TrashAndPay(0), &[Effect::Draw(2)], |_| Offer {
                     cue: Some("draw"),
+                    cost: Some(Key("Trash this card")),
+                    badge: Badge::Hidden,
                     ..Offer::new(Number("Draw {0} cards", 2))
                 })
                 .mode("draw", 0)
@@ -68,7 +87,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     &[Effect::Runner(RunnerEffect::Charge { optional: false })],
                     |_| Offer {
                         cue: Some("charge"),
-                        badge: Badge::Verb(Key("Charge")),
+                        cost: Some(Key("Trash this card")),
+                        badge: Badge::Hidden,
                         ..Offer::new(Key("Charge an installed card"))
                     },
                 )

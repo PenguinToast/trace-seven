@@ -49,7 +49,9 @@ pub(crate) const CARDS: crate::Definitions = &[
             })],
             amount: Some(&Amount {
                 play_cost: false,
-                prompt: "How many tags will you remove?",
+                confirm_zero: false,
+                numeric: true,
+                prompt: |_| Some(Key("How many tags will you remove?")),
                 purpose: "removeTags",
                 limit: |b| b.tags,
                 preferred: |b, _| {
@@ -87,7 +89,9 @@ pub(crate) const CARDS: crate::Definitions = &[
             }),
             amount: Some(&Amount {
                 play_cost: true,
-                prompt: "Pay X credits and remove X tags",
+                confirm_zero: false,
+                numeric: true,
+                prompt: |_| Some(Key("Pay X credits and remove X tags")),
                 purpose: "recoverAgenda",
                 limit: enforcement_limit,
                 // The price is printed. Prioritize the points actually removed.

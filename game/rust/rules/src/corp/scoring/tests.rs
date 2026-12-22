@@ -106,3 +106,304 @@ fn final_counter_needs_corp_order_after_runner_income_and_can_end_the_queue() {
     assert_eq!(g.winner, Some(Runner));
     assert_eq!(g.piece(b).unwrap().agenda, 3);
 }
+
+fn board() -> Game {
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.phase = Phase::Response;
+    g.corp.clicks = 3;
+    g.goal = 7;
+    g
+}
+
+fn score(g: &mut Game, name: &str, advancement: i16) -> Uid {
+    let uid = install(g, name);
+    let p = g.piece_mut(uid).unwrap();
+    p.rezzed = false;
+    p.advancement = advancement;
+    g.apply(Action::Score(uid)).unwrap();
+    uid
+}
+
+fn stolen(g: &mut Game, name: &str) -> Uid {
+    let p = g.corp.deck.last_mut().unwrap();
+    p.id = id(name).unwrap();
+    let uid = p.uid;
+    g.steal(uid).unwrap();
+    g.settle().unwrap();
+    uid
+}
+
+#[test]
+fn an_overadvanced_agenda_can_win_on_a_restored_score_ability() {
+    let mut g = board();
+    g.corp.points = 3;
+    g.corp.identity.id = id("haas_bioroid_precision_design").unwrap();
+    g.corp.discard.push(g.corp.hand.pop().unwrap());
+    let beale = score(&mut g, "project_beale", 8);
+    assert_eq!(g.corp.points, 5);
+    assert_eq!(g.piece(beale).unwrap().agenda, 0);
+    assert!(g.winner.is_none());
+    let mut g = restore(&g);
+    g.apply(Action::Select(beale)).unwrap();
+    assert_eq!(g.piece(beale).unwrap().agenda, 2);
+    assert_eq!(g.corp.points, 7);
+    assert_eq!(g.winner, Some(Corp));
+    assert!(g.actions().is_empty());
+}
+
+#[test]
+fn score_modifiers_apply_to_the_correct_owner_and_copies() {
+    let mut g = board();
+    let food = stolen(&mut g, "global_food_initiative");
+    assert_eq!(g.runner.points, 2);
+    assert_eq!(g.piece(food).unwrap().score_points(Corp), Some(3));
+    stolen(&mut g, "merger");
+    assert_eq!(g.runner.points, 5);
+
+    let mut g = board();
+    stolen(&mut g, "megaprix_qualifier");
+    let second = score(&mut g, "megaprix_qualifier", 3);
+    assert_eq!(g.piece(second).unwrap().agenda, 1);
+    assert_eq!((g.corp.points, g.runner.points), (2, 1));
+    let first = score(&mut g, "sting", 4);
+    assert_eq!(g.runner.discard.len(), 1);
+    stolen(&mut g, "sting");
+    assert_eq!(g.runner.discard.len(), 3);
+    assert_eq!(g.piece(first).unwrap().agenda, 0);
+}
+
+#[test]
+fn public_advancement_requirements_track_the_board() {
+    let mut g = board();
+    let capture = install(&mut g, "regulatory_capture");
+    let contract = install(&mut g, "napd_contract");
+    let blood = install(&mut g, "blood_in_the_water");
+    let required = |g: &Game, uid| g.requirement(g.piece(uid).unwrap());
+    g.bad_pub = 5;
+    assert_eq!(required(&g, capture), 2);
+    assert_eq!(required(&g, contract), 9);
+    assert_eq!(required(&g, blood), 5);
+    g.runner.discard.push(g.runner.hand.pop().unwrap());
+    assert_eq!(required(&g, blood), 4);
+    let medical = install(&mut g, "medical_breakthrough");
+    assert_eq!(required(&g, medical), 4);
+    stolen(&mut g, "medical_breakthrough");
+    score(&mut g, "medical_breakthrough", 3);
+    assert_eq!(required(&g, medical), 2);
+}
+
+#[test]
+fn click_and_counter_costs_require_both_and_reset_once_per_turn() {
+    let mut g = board();
+    let uid = score(&mut g, "elective_upgrade", 5);
+    let ability = Action::Ability { uid, index: 0 };
+    g.combine().unwrap();
+    g.apply(ability.clone()).unwrap();
+    assert_eq!(g.corp.clicks, 4);
+    assert_eq!(g.piece(uid).unwrap().agenda, 1);
+    g.combine().unwrap();
+    assert!(!g.actions().contains(&ability));
+    start(&mut g, Corp);
+    g.combine().unwrap();
+    g.apply(ability.clone()).unwrap();
+    assert_eq!(g.piece(uid).unwrap().agenda, 0);
+    start(&mut g, Corp);
+    g.combine().unwrap();
+    assert!(!g.actions().contains(&ability));
+}
+
+#[test]
+fn bad_publicity_choices_recheck_limits_and_apply_before_credit_rewards() {
+    use crate::corp_extra::orders::Choice;
+    let amount = |n| Action::CorpChoice(Choice::Amount(n));
+    let mut g = board();
+    let credits = g.corp.credits;
+    score(&mut g, "profiteering", 4);
+    let mut g = restore(&g);
+    assert!(g.apply(amount(4)).is_err());
+    g.apply(amount(3)).unwrap();
+    assert_eq!((g.bad_pub, g.corp.credits), (3, credits + 15));
+    score(&mut g, "veterans_program", 4);
+    assert!(g.apply(amount(3)).is_err());
+    g.apply(amount(2)).unwrap();
+    assert_eq!(g.bad_pub, 1);
+    score(&mut g, "illicit_sales", 5);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!((g.bad_pub, g.corp.credits), (2, credits + 21));
+}
+
+#[test]
+fn stolen_agenda_recovery_charges_the_corp_and_removes_the_runners_points() {
+    let mut g = board();
+    let uid = stolen(&mut g, "oracle_thinktank");
+    let recover = Action::Ability { uid, index: 0 };
+    assert_eq!(g.runner.tags, 1);
+    assert!(g.runner.points > 0);
+    g.combine().unwrap();
+    let mut no_tag = g.clone();
+    no_tag.runner.tags = 0;
+    assert!(no_tag.apply(recover.clone()).is_err());
+    assert_eq!(no_tag.corp.clicks, 3);
+    let mut g = restore(&g);
+    g.apply(recover).unwrap();
+    assert_eq!((g.runner.points, g.runner.tags, g.corp.clicks), (0, 0, 2));
+    assert!(g.runner.scored.is_empty());
+    assert!(
+        g.corp
+            .deck
+            .iter()
+            .any(|p| p.id == id("oracle_thinktank").unwrap())
+    );
+
+    let mut g = board();
+    g.runner.tags = 1;
+    let uid = score(&mut g, "oracle_thinktank", 5);
+    g.combine().unwrap();
+    assert!(!g.actions().contains(&Action::Ability { uid, index: 0 }));
+
+    for side in [Corp, Runner] {
+        let mut g = board();
+        let uid = match side {
+            Corp => score(&mut g, "15_minutes", 3),
+            Runner => stolen(&mut g, "15_minutes"),
+        };
+        assert_eq!(g.player(side).points, 1);
+        g.combine().unwrap();
+        g.apply(Action::Ability { uid, index: 0 }).unwrap();
+        assert_eq!(g.player(side).points, 0);
+        assert_eq!(g.corp.clicks, 2);
+    }
+}
+
+#[test]
+fn restored_counter_search_reveals_only_the_atlas_selection() {
+    for (name, public) in [("project_atlas", true), ("project_vitruvius", false)] {
+        let mut g = board();
+        let uid = score(&mut g, name, 4);
+        let search = Action::Ability { uid, index: 0 };
+        let target = if public {
+            g.corp.deck[0].uid
+        } else {
+            assert!(g.actions().contains(&search));
+            let mut smart = g.clone();
+            smart.manual_windows[Corp as usize] = false;
+            assert!(!smart.actions().contains(&search));
+            let card = g.corp.deck.pop().unwrap();
+            let uid = card.uid;
+            g.corp.discard.push(card);
+            uid
+        };
+        let hand = g.corp.hand.len();
+        let selected = g.piece(target).unwrap().id;
+        g.apply(search.clone()).unwrap();
+        let mut g = restore(&g);
+        assert_eq!(g.piece(uid).unwrap().agenda, 0);
+        assert!(!g.actions().contains(&Action::Answer(false)));
+        g.apply(Action::Select(target)).unwrap();
+        assert_eq!(g.corp.hand.len(), hand + 1);
+        assert_eq!(g.revealed.contains(&selected), public);
+        assert!(!g.actions().contains(&search));
+    }
+}
+
+#[test]
+fn extra_clicks_forbid_advancing_only_for_the_rest_of_this_turn() {
+    let mut g = board();
+    let uid = score(&mut g, "efficiency_committee", 4);
+    let target = install(&mut g, "hostile_takeover");
+    let advance = Action::Advance(target);
+    g.combine().unwrap();
+    assert!(g.actions().contains(&advance));
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    g.combine().unwrap();
+    assert_eq!(g.corp.clicks, 4);
+    assert!(!g.actions().contains(&advance));
+    start(&mut g, Corp);
+    g.combine().unwrap();
+    assert!(g.actions().contains(&advance));
+}
+
+#[test]
+fn stealing_for_a_click_is_optional_and_checks_the_whole_cost_before_payment() {
+    use crate::run::Choice::{Leave, Steal};
+    for (agenda, fee) in [("ikawah_project", 2), ("melies_city_luxury_line", 0)] {
+        let mut g = table();
+        g.corp.deck[0].id = id(agenda).unwrap();
+        g.runner.clicks = 2;
+        g.runner.credits = 2;
+        g.apply(Action::Run("rd".into())).unwrap();
+        for _ in 0..20 {
+            if g.phase_name() == "access" {
+                break;
+            }
+            g.apply(Action::Continue).unwrap();
+        }
+        assert_eq!(
+            g.actions(),
+            [Action::Encounter(Steal), Action::Encounter(Leave)]
+        );
+        let mut short = restore(&g);
+        short.runner.clicks = 0;
+        assert_eq!(short.actions(), [Action::Encounter(Leave)]);
+        assert!(short.apply(Action::Encounter(Steal)).is_err());
+        assert_eq!(short.runner.credits, 2);
+        let runner = view(&short, Runner, &short.actions());
+        assert!(
+            runner["pickHint"]
+                .as_str()
+                .unwrap()
+                .contains("spend 1 click")
+        );
+        assert!(view(&short, Corp, &[])["pickHint"].is_null());
+        if fee > 0 {
+            let mut short = g.clone();
+            short.runner.credits = 1;
+            assert!(short.apply(Action::Encounter(Steal)).is_err());
+            assert_eq!(short.runner.clicks, 1);
+        }
+        g.apply(Action::Encounter(Steal)).unwrap();
+        assert_eq!(
+            (g.runner.clicks, g.runner.credits, g.runner.points),
+            (0, 2 - fee, 3)
+        );
+    }
+}
+
+#[test]
+fn recycle_after_draw_spends_a_counter_even_from_the_runner_score() {
+    let mut g = board();
+    let uid = stolen(&mut g, "next_big_thing");
+    let original = g.corp.hand.len();
+    g.combine().unwrap();
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    assert_eq!(g.piece(uid).unwrap().agenda, 0);
+    assert_eq!(g.corp.hand.len(), original + 4);
+    assert_eq!(g.picks_remaining(), Some(original + 4));
+    let draw = g.corp.hand.last().unwrap().uid;
+    let first = g.corp.hand[0].uid;
+    let mut batch = restore(&g);
+    batch.apply_picks(vec![draw, first]).unwrap();
+    g.apply(Action::Select(draw)).unwrap();
+    assert_eq!(g.corp.hand.len(), original + 4);
+    let mut g = restore(&g);
+    g.apply(Action::Select(first)).unwrap();
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(g.corp.hand.len(), original + 2);
+    let order = |g: &Game| g.corp.deck.iter().map(|p| p.uid).collect::<Vec<_>>();
+    assert_eq!(order(&g), order(&batch));
+    assert_eq!(g.runner.points, 3);
+}
+
+#[test]
+fn agenda_counter_granted_by_another_card_can_win_immediately() {
+    let mut g = board();
+    let target = score(&mut g, "domestic_sleepers", 2);
+    g.corp.points = 5;
+    score(&mut g, "genetic_resequencing", 3);
+    assert_eq!(g.corp.points, 6);
+    g.apply(Action::Select(target)).unwrap();
+    assert_eq!(g.corp.points, 7);
+    assert_eq!(g.winner, Some(Corp));
+}

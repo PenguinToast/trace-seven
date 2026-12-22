@@ -15,15 +15,17 @@ pub(super) fn msg(key: &str) -> Message {
 }
 
 pub(super) fn printed(id: PrintId) -> Message {
-    title(&card(id).title)
+    let mut message = title(&card(id).title);
+    if id.requires_card_id() {
+        message.fields["args"]["id"] = id.name().into();
+    }
+    message
 }
 
 pub(super) fn alias(id: PrintId) -> Message {
-    title(
-        definition(id)
-            .and_then(|d| d.prompt_alias)
-            .unwrap_or(&card(id).title),
-    )
+    definition(id)
+        .and_then(|d| d.prompt_alias)
+        .map_or_else(|| printed(id), title)
 }
 
 fn title(title: &str) -> Message {
@@ -70,7 +72,24 @@ impl Message {
     pub fn from_text(text: trace7_cards::ability::Text, source: Option<PrintId>) -> Self {
         use trace7_cards::ability::Text;
         match text {
+            Text::Credits(key, n) => {
+                let unit = if n == 1 { "credit" } else { "credits" };
+                Message {
+                    text: key.replace("{credits}", &format!("{n} {unit}")),
+                    fields: json!({"key":key,"args":{"credits":{"key":format!("{{n}} {unit}"),"args":{"n":n}}}}),
+                }
+            }
+            Text::Opaque(key, arg) => Message {
+                text: key.replace("{0}", arg),
+                fields: json!({"key":key,"args":{"0":arg}}),
+            },
             Text::Key(key) => msg(key),
+            Text::Join(first, second) => {
+                Self::from_text(*first, source).join(" · ", Self::from_text(*second, source))
+            }
+            Text::Nested(key, inner, arg) => {
+                nested(key, arg.map_or_else(|| msg(inner), |n| number(inner, n)))
+            }
             Text::Number(key, n) => number(key, n),
             Text::Numbers(key, a, b) => Message {
                 text: key

@@ -10,11 +10,12 @@ pub use depths::{After, Mode, Modes, programs, rd_access};
 pub(crate) use depths::{after, mode_warning};
 mod reactions;
 mod returns;
-pub use reactions::{Trigger, agenda, triggers};
-pub(crate) use reactions::{interrupt, trashed};
+pub use reactions::{Trigger, notify, triggers};
+pub(crate) use reactions::{after_break, interrupt, trashed};
 pub use returns::AfterInstall;
 pub(crate) use returns::discount;
 mod routes;
+pub(crate) use install::memory_cost;
 pub use install::{
     conflicts, cost, enforce_memory, install_price, max_memory, memory, needs_memory, printed_cost,
     replacement_options,
@@ -37,7 +38,11 @@ const INVALID: &str = "That action is unavailable";
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct State {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fully_broken: Option<u32>,
     pub(crate) first_core: Option<u32>,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(crate) damage_hits: u8,
     pub(crate) first_trash: Option<(u32, Vec<Uid>)>,
     /// Explicit one-shot request, consumed only after selecting a host.
     pub review_programs: bool,
@@ -53,10 +58,16 @@ pub struct State {
     return_to: Option<(Phase, Side)>,
     /// The basic action and the first draw instruction have separate limits.
     pub(crate) drew: Option<u32>,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    basic_draws: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) draw_turn: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) trashed_own: Option<u32>,
     pub(crate) installed_program: Option<u32>,
     pub(crate) installed_hardware: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) installed_resource: Option<u32>,
 }
 
 /// The incoming card already left the grip. Memory replacement choices
@@ -207,27 +218,16 @@ fn bonuses(g: &Game) -> impl Iterator<Item = Modifier> + '_ {
 }
 
 pub fn hand_size(g: &Game) -> usize {
-    let bonus: i16 = bonuses(g)
-        .filter_map(|m| match m {
-            Modifier::MaxHand(n) => Some(n),
-            Modifier::HandPerPoint => Some(g.runner.points.max(0)),
-            _ => None,
-        })
-        .sum();
+    let bonus: i16 = g.runner_hand_sources().map(|(_, n)| n).sum();
     (5 - i16::from(g.runner.core) + bonus).max(0) as usize
 }
 
 pub fn link(g: &Game) -> i16 {
-    let bonus: i16 = bonuses(g)
-        .filter_map(|m| {
-            if let Modifier::Link(n) = m {
-                Some(n)
-            } else {
-                None
-            }
-        })
-        .sum();
-    g.runner.identity.id.card().link + bonus
+    g.runner.identity.id.card().link + g.runner_bonuses().map(|b| b.link).sum::<i16>()
+}
+
+fn first_full_break(g: &mut Game) -> bool {
+    g.runner_state.fully_broken.replace(g.serial) != Some(g.serial)
 }
 
 pub fn first_draw_bonus(g: &Game) -> u8 {
@@ -240,14 +240,33 @@ pub fn first_draw_bonus(g: &Game) -> u8 {
         .sum()
 }
 
-pub fn basic_draw(g: &mut Game) -> usize {
+pub(crate) fn genetics(g: &Game, count: u8) -> bool {
+    count == 1 || (count == 2 && bonuses(g).any(|m| m == Modifier::RepeatGenetics))
+}
+
+pub fn basic_draw(g: &mut Game) -> Result<usize> {
     let n = 1 + usize::from(first_draw_bonus(g));
+    let count = if g.runner_state.drew == Some(g.serial) {
+        g.runner_state.basic_draws.max(1).saturating_add(1)
+    } else {
+        1
+    };
+    if genetics(g, count) {
+        let reward = g.runner_bonuses().map(|b| b.basic_draw_reward).sum::<i16>();
+        g.runner.credits = g.runner.credits.checked_add(reward).ok_or("Credit limit")?;
+    }
+    g.runner_state.basic_draws = count;
     g.runner_state.drew = Some(g.serial);
-    n
+    Ok(n)
 }
 
 fn allowed(g: &Game, p: &Piece, ability: &Ability) -> bool {
-    matches!(ability.cost,Cost::Click(n)|Cost::ClickAndTrash(n) if n<=g.runner.clicks)
+    let can_pay = match ability.cost {
+        Cost::Click(n) | Cost::ClickAndTrash(n) => n <= g.runner.clicks,
+        Cost::ClickPower(n) => g.runner.clicks > 0 && p.power >= i16::from(n),
+        _ => false,
+    };
+    can_pay
         && g.meets_requirements(p, ability)
         && ability
             .run_target()
@@ -289,7 +308,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             continue;
         }
         let cost = cost(g, p);
-        if cost > g.runner.credits {
+        if !affordable(g, p, cost) {
             continue;
         }
         let uid = p.uid;
@@ -348,6 +367,16 @@ pub(crate) fn additional_run_cost(p: &Piece) -> bool {
     definition(p.id).is_some_and(|d| !d.pay_extra.is_empty())
 }
 
+fn affordable(g: &Game, p: &Piece, price: i16) -> bool {
+    price <= g.runner.credits
+        || price
+            <= if p.id.card().kind == Kind::Event {
+                crate::pay::event(g)
+            } else {
+                crate::pay::install(g, p.id)
+            }
+}
+
 fn play(g: &mut Game, uid: Uid, price: i16, event: bool) -> Result<()> {
     let slot = g
         .runner
@@ -357,20 +386,20 @@ fn play(g: &mut Game, uid: Uid, price: i16, event: bool) -> Result<()> {
         .ok_or(INVALID)?;
     let p = &g.runner.hand[slot];
     if price != cost(g, p)
-        || price > g.runner.credits
+        || !affordable(g, p, price)
         || !g.can_play(p.id)
         || (event && p.id.card().kind != Kind::Event)
         || (!event && !install::eligible(g, p))
     {
         return Err(INVALID);
     }
-    g.spend(Runner, Game::play_clicks(p.id))?;
+    g.spend(Runner, g.play_clicks(p.id))?;
     let mut piece = g.runner.hand.remove(slot);
     piece.faceup = true;
     if !event {
         return install::begin(g, piece);
     }
-    g.pay(Runner, price)?;
+    crate::pay::event_pay(g, price)?;
     if piece.id.card().has_subtype("run") && !additional_run_cost(&piece) {
         g.runner_state.played_run = Some(g.serial);
     }
@@ -386,10 +415,7 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     if !allowed(g, p, ability) {
         return Err(INVALID);
     }
-    let (Cost::Click(n) | Cost::ClickAndTrash(n)) = ability.cost else {
-        return Err(INVALID);
-    };
-    g.spend(Runner, n)?;
+    g.spend(Runner, ability.cost.clicks().ok_or(INVALID)?)?;
     let serial = g.serial;
     g.piece_mut(uid).ok_or(INVALID)?.used = Some(serial);
     // Put the continuation below all cost reactions. In particular a
@@ -398,8 +424,16 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     if let Some(extra) = ability.extra {
         g.effects(Runner, uid, extra.effects)?;
     }
-    if matches!(ability.cost, Cost::ClickAndTrash(_)) {
-        g.trash(uid)?;
+    match ability.cost {
+        Cost::ClickAndTrash(_) => g.trash_by(Runner, uid)?,
+        Cost::ClickPower(n) => {
+            let p = g.piece_mut(uid).ok_or(INVALID)?;
+            p.power -= i16::from(n);
+            if p.power == 0 {
+                g.trigger(uid, Event::Emptied)?;
+            }
+        }
+        _ => (),
     }
     g.after_action()
 }
@@ -520,7 +554,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::SwapIce => reactions::swap(g, uid),
         RunnerEffect::CashInVirus(rate) => {
             let gain = p.virus.checked_mul(rate).ok_or(INVALID)?;
-            g.trash(uid)?;
+            g.trash_by(Runner, uid)?;
             g.effects(Runner, uid, &[Effect::Gain(gain)])
         }
         RunnerEffect::DerezHostAt(threshold) => {
@@ -542,12 +576,12 @@ pub fn run_start(g: &mut Game) -> Result<()> {
 
 pub fn start(g: &mut Game) -> Result<()> {
     // Recurring credit accounts refill before start-of-turn triggers.
-    for p in g.rig.iter_mut().filter(|p| p.faceup) {
+    for p in std::iter::once(&mut g.runner.identity).chain(g.rig.iter_mut().filter(|p| p.faceup)) {
         if let Some(n) = definition(p.id).and_then(|d| d.recurring_credits()) {
-            p.credits = n;
+            p.credits = p.credits.max(n);
         }
     }
-    agenda(g, Event::TurnStarted)
+    notify(g, Event::TurnStarted)
 }
 
 pub fn turn_end(g: &mut Game) -> Result<()> {

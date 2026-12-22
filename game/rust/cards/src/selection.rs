@@ -3,6 +3,48 @@ use crate::{CorpEffect, Effect};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
+/// A printed predicate receives only the card being evaluated and the
+/// public terms of the choice. The winning margin is captured in the task.
+pub struct Candidate<'a> {
+    pub card: &'a trace7_catalog::Card,
+    pub faceup: bool,
+    pub runner_faction: &'a str,
+    pub margin: i32,
+    pub tags: u8,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum Destination {
+    Trash,
+    TrashUnlessTag,
+    Grip,
+    Stack,
+    Removed,
+}
+
+#[derive(Debug)]
+pub struct Target {
+    pub prompt: &'static str,
+    pub purpose: &'static str,
+    pub focus: bool,
+    pub include_corp: bool,
+    pub eligible: fn(Candidate<'_>) -> bool,
+    pub destination: Destination,
+}
+
+impl Target {
+    pub const fn trash(eligible: fn(Candidate<'_>) -> bool) -> Self {
+        Self {
+            prompt: "Trash",
+            purpose: "trash",
+            focus: true,
+            include_corp: false,
+            eligible,
+            destination: Destination::Trash,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Swap {
     pub outgoing: &'static str,
@@ -13,6 +55,13 @@ pub struct Swap {
 }
 
 impl crate::Definition {
+    pub fn target(&self) -> Option<&Target> {
+        match self.order_rule {
+            Some(crate::orders::Rule::Target(rule)) => Some(rule),
+            _ => None,
+        }
+    }
+
     pub fn swap(&self) -> Option<&Swap> {
         match self.order_rule {
             Some(crate::orders::Rule::Swap(rule)) => Some(rule),
@@ -88,6 +137,10 @@ pub enum Selection {
     TrashForNet(u8),
     AdvanceRoot,
     TopOfDeck,
+    Installed {
+        margin: i32,
+    },
+    TagToPreventTrash,
 }
 
 pub(crate) const fn selection(effect: Selection) -> Effect {

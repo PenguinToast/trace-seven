@@ -49,12 +49,25 @@ pub(super) fn answer(g: &Game, uid: Uid, event: Event, yes: bool) -> Value {
     let branch = choice.branch(yes);
     match branch.label {
         Label::Answer => actions::answer(yes),
+        Label::AnswerWith(label) => {
+            let mut row = Message::from_text(label, g.piece(uid).map(|p| p.id)).action("choice");
+            row["answer"] = yes.into();
+            row
+        }
+        Label::Choice(label) => {
+            Message::from_text(label, g.piece(uid).map(|p| p.id)).action("choice")
+        }
         Label::Preview(label) => {
             if g.prompt.is_some() {
                 return actions::answer(yes);
             }
             let mut row = msg(label).action("choice");
             row["answer"] = yes.into();
+            row
+        }
+        Label::Purpose(purpose) => {
+            let mut row = actions::answer(yes);
+            row["pickPurpose"] = purpose.into();
             row
         }
         Label::Optional => {

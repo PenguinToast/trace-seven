@@ -112,6 +112,48 @@ pub(crate) fn root_at_risk(g: &Game, r: &Run, server: &str) -> bool {
     }
 }
 
+/// A hidden card is a possible agenda without consulting its identity. A
+/// public agenda is the stricter condition for a concealed global defense.
+pub(crate) fn may_steal(g: &Game, r: &Run, public_only: bool) -> bool {
+    if r.locked {
+        return false;
+    }
+    let source = r.source.map_or(&[][..], |uid| modifiers(g, uid));
+    if source.contains(&Modifier::OtherRootAccess) {
+        return false;
+    }
+    let agenda = |p: &Piece| {
+        if p.faceup {
+            p.id.card().kind == Kind::Agenda
+        } else {
+            !public_only && !p.rezzed
+        }
+    };
+    g.servers.iter().any(|site| {
+        if !root_at_risk(g, r, &site.id) {
+            return false;
+        }
+        match site.id.as_str() {
+            "archives" => g.corp.discard.iter().any(agenda),
+            "hq" => {
+                !public_only
+                    && !g.corp.hand.is_empty()
+                    && !source
+                        .iter()
+                        .any(|m| matches!(m, Modifier::ReplaceSabotage(_)))
+            }
+            "rd" => {
+                !public_only
+                    && !g.corp.deck.is_empty()
+                    && !source
+                        .iter()
+                        .any(|m| matches!(m, Modifier::ReplaceRevealTrash(_)))
+            }
+            _ => site.root.iter().any(agenda),
+        }
+    })
+}
+
 /// Redirection lands inside all ice. Only the destination server's
 /// approach reactions are eligible.
 pub(super) fn approach(g: &mut Game) -> Result<()> {
@@ -144,6 +186,7 @@ pub(super) fn offer_bypass(g: &mut Game, uid: Uid) -> Result<bool> {
     if !g
         .piece(uid)
         .is_some_and(|p| p.id.card().has_subtype("sentry"))
+        || modifiers(g, uid).contains(&Modifier::NoBypass)
     {
         return Ok(false);
     }
@@ -252,7 +295,7 @@ fn continue_breach(g: &mut Game) -> Result<()> {
             g.archives_revealed.push((p.id, p.handle));
         }
         if !g.archives_revealed.is_empty() {
-            crate::runner::agenda(g, Event::ArchivesFlipped)?;
+            crate::runner::notify(g, Event::ArchivesFlipped)?;
         }
     }
     Ok(())
@@ -280,10 +323,10 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 let r = current(g)?;
                 r.bypassed = Some(uid);
                 r.movement(Some(uid));
-                Ok(())
+                g.trigger(uid, Event::PassedIce)
             } else {
                 current(g)?.open(Window::EncounterIce);
-                g.trigger(uid, Event::Encountered)
+                encounter::start_triggers(g, uid)
             }
         }
         (Window::AccessCost, Action::Answer(yes)) => {
