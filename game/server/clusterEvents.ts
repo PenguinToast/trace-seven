@@ -58,6 +58,9 @@ export async function clusterEvents(game: pg.Client, onChange: (change: Change) 
     if (message.channel !== channel || message.processId === runtime.pid || message.processId === self.pid) return
     try {
       const event = JSON.parse(message.payload ?? '')
+      // Native writes use another PostgreSQL connection. Local publication
+      // runs on the ordered command queue before acknowledging the request.
+      if (event?.publisher === runtime.pid) return
       if (event && typeof event === 'object' && (!event.match ||
         (typeof event.match === 'string' && Array.isArray(event.seats)))) onChange(event)
     } catch { /* Ignore malformed notices from other database sessions. */ }
@@ -74,7 +77,7 @@ export async function clusterEvents(game: pg.Client, onChange: (change: Change) 
     return rows[0].ok ? key : undefined
   }
   return {
-    audience, channel,
+    audience, channel, publisher: runtime.pid as number,
     // Single-statement background jobs can share the autocommit listener.
     // Never open a transaction here (it would stall LISTEN and presence).
     background: { query: listener.query.bind(listener) },

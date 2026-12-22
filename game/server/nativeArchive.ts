@@ -6,6 +6,7 @@ import type { Client } from 'pg'
 import { recordedMessage } from '../engine/messages.ts'
 import { viewerBit } from '../engine/observables.ts'
 import { readPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
+import type { PieceBindings } from '../engine/restore/positionLinks.ts'
 import type { Board } from '../engine/playbackDelta.ts'
 import type { Side } from '../types.ts'
 import { branchFrames, visitBranch } from './archiveBranch.ts'
@@ -19,7 +20,7 @@ import { check } from './validation.ts'
 type Header = Pick<Archived, 'playback' | 'caption' | 'offer' | 'build'>
 type Row = Pick<Step, 'rev' | 'parent' | 'frame'>
 type Projected = [Header, number?, number?]
-type Recovered = [Header, ArchiveBase['state']?]
+type Recovered = [Header, ArchiveBase['state']?, PieceBindings?]
 type Batch<T> = [T[], Board[], number, number, number]
 type Library = {
   symbols: {
@@ -104,10 +105,10 @@ export function recoverBranch(path: Step[]) {
       const last = i + 64 >= path.length
       const { result } = reader.read(path.slice(i, i + 64), last)
       if (last) {
-        const [stored, state] = result.at(-1)!
+        const [stored, state, bindings] = result.at(-1)!
         check(state, broken)
         const base = { rev: path.at(-1)!.rev, state, boards: verifiedBoards(state) }
-        return { base, stored }
+        return { base, stored, bindings }
       }
     }
   } catch {

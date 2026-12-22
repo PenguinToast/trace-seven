@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { isMainThread } from 'node:worker_threads'
 import { brotliDecompressSync, deflateSync } from 'node:zlib'
 import { expandArchive, readStored } from '../../server/boardStorage.ts'
+import { PositionLinks } from '../../engine/restore/positionLinks.ts'
 import { matchHistory } from '../../server/history.ts'
 import { recoverBranch } from '../../server/nativeArchive.ts'
 
@@ -37,6 +38,33 @@ async function compare() {
     const native = recoverBranch(rows)
     assert.ok(native, 'Rust reader unavailable or unable to recover branch ' + branches)
     assert.deepEqual(native.base, reference(rows))
+    const pieces = native.base.state.engine?.pieces
+    if (pieces) {
+      assert.ok(native.bindings, 'Missing native copy bindings')
+      // Reading an older installation may rename flags. Both readers
+      // must detach their mutable bags from the authenticated image.
+      const expected = new PositionLinks(), actual = new PositionLinks()
+      expected.loadCards(pieces)
+      actual.loadCards(pieces, native.bindings)
+      const keys = Object.keys(pieces)
+      for (const [index, uid] of keys.entries()) {
+        const left = expected.piece.read(uid), right = actual.piece.read(uid)
+        const [host, installation, counters] = native.bindings[index]
+        assert.equal(right.host, host < 0 ? undefined : actual.piece.read(keys[host]))
+        assert.equal(host < 0 ? undefined : keys[host], pieces[uid].host)
+        for (const [key, slot] of [['marks', installation], ['counters', counters]]) {
+          const owner = typeof pieces[uid][key] === 'string' ? pieces[uid][key] : uid
+          assert.equal(keys[slot], owner)
+          assert.equal(right[key], actual.piece.read(owner)[key])
+          assert.notEqual(right[key], pieces[owner][key])
+          assert.deepEqual(right[key], left[key])
+        }
+        assert.equal(left.uid, right.uid)
+        assert.equal(left.card, right.card)
+        assert.equal(left.rezzed, right.rezzed)
+        assert.equal(left.faceup, right.faceup)
+      }
+    }
     branches++
     if (rows.length === 1) continue
     const path = rows.map(({ rev, parent, frame }) => ({ rev, parent, side: readStored(frame).playback.actor ?? 'corp' }))

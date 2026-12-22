@@ -18,7 +18,7 @@ import { Mission } from '../mission.ts'
 import { Objective } from '../puzzle.ts'
 import { HeistRules } from '../../heist/rules.ts'
 import { Effects } from '../../heist/effects.ts'
-import { PositionLinks } from './positionLinks.ts'
+import { PositionLinks, type PieceBindings } from './positionLinks.ts'
 import { prepared, responsePass, responseRequest } from './positionTiming.ts'
 import { currentAction, turnFlags } from './positionActions.ts'
 import {
@@ -29,6 +29,7 @@ import {
 export type Boards = Partial<Record<Viewer, Board>>
 // The deal and current spectator permission are stored outside the reversible position.
 export type RestoreContext = {
+  bindings?: PieceBindings
   cardPoolVersion?: number
   seed: string
   lists: Record<Side, Deck['cards']>

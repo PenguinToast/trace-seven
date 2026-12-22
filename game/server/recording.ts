@@ -1,5 +1,6 @@
 import { Match as Game } from '../engine.ts'
 import { checkPlayable } from '../engine/interruption.ts'
+import type { PieceBindings } from '../engine/restore/positionLinks.ts'
 import { restoreEngine } from '../engine/restore/engineState.ts'
 import { expandArchive, materializePosition, offerFingerprint, readStored, type Archived, type ArchiveBase } from './boardStorage.ts'
 import type { PlaybackMove } from '../engine/playbackMove.ts'
@@ -34,10 +35,10 @@ export class IncompatibleHeist extends Invalid {
   }
 }
 
-export function restorePosition(base: ArchiveBase, m: Match): Game {
+export function restorePosition(base: ArchiveBase, m: Match, bindings?: PieceBindings): Game {
   if (!base.state.engine) throw Error('Missing playable state')
   return restoreEngine(base.state.engine, base.boards, {
-    seed: m.seed,
+    bindings, seed: m.seed,
     cardPoolVersion: m.cardPoolVersion,
     lists: { corp: m.seats.corp.deck!.cards, runner: m.seats.runner.deck!.cards },
     spectators: !!m.room && m.spectators,
@@ -48,8 +49,8 @@ export function restorePosition(base: ArchiveBase, m: Match): Game {
 
 // Rewind targets and the live head must both project a complete legal
 // offer. A different build may issue fresh keys, even on an ancestor.
-export function restoreOffer(base: ArchiveBase, m: Match, stored: ResumeHeader, choiceKey?: string) {
-  const game = restorePosition(base, m)
+export function restoreOffer(base: ArchiveBase, m: Match, stored: ResumeHeader, choiceKey?: string, bindings?: PieceBindings) {
+  const game = restorePosition(base, m, bindings)
   checkPlayable(game)
   const fingerprint = () => offerFingerprint(game.project(game.actingSeat, false, !!m.room), game.menu())
   const previous = fingerprint()
@@ -64,8 +65,8 @@ export function restoreOffer(base: ArchiveBase, m: Match, stored: ResumeHeader, 
   return game
 }
 
-function resume(base: ArchiveBase, m: Match, stored: ResumeHeader, choiceKey?: string) {
-  const game = restoreOffer(base, m, stored, choiceKey)
+function resume(base: ArchiveBase, m: Match, stored: ResumeHeader, choiceKey?: string, bindings?: PieceBindings) {
+  const game = restoreOffer(base, m, stored, choiceKey, bindings)
   if (m.pendingTiming) game.refreshLegacyPreparation(m.pendingTiming)
   game.resumeTiming()
   return { game, base, playback: stored.playback }
@@ -115,6 +116,6 @@ export function restoreGame(m: Match, path: Step[], base?: ArchiveBase, choiceKe
   }
   try {
     check(base && base.rev === m.head && stored)
-    return resume(base, m, stored, choiceKey)
+    return resume(base, m, stored, choiceKey, recovered ? recovered.bindings : undefined)
   } catch { throw mismatch(m.head) }
 }

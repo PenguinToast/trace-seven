@@ -2,7 +2,13 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use brotli_decompressor::Decompressor;
 use serde_json::Value;
 use std::fs::File;
-use trace7_archive::{Error, MatchHistory, Viewer};
+use trace7_archive::{Error, MatchHistory, Runtime, Viewer};
+
+mod recovery {
+    pub mod pieces;
+    pub mod resolution;
+    pub mod timing;
+}
 
 #[test]
 fn frozen_playable_positions() {
@@ -13,6 +19,8 @@ fn frozen_playable_positions() {
     .unwrap();
     let fixtures: Value = serde_json::from_reader(Decompressor::new(file, 64 * 1024)).unwrap();
     let mut counts = [0; 3];
+    let mut depth = 0;
+    let mut attributed = false;
     for (sample, fixture) in fixtures.as_array().unwrap().iter().enumerate() {
         let Some(frames) = fixture["frames"].as_array() else {
             continue;
@@ -27,7 +35,13 @@ fn frozen_playable_positions() {
         }
         for p in history.positions() {
             counts[1] += 1;
-            assert_eq!(p.engine().unwrap().get("schema").unwrap().as_i64(), Some(2));
+            let image = p.engine().unwrap();
+            let runtime = Runtime::load(image)
+                .unwrap_or_else(|e| panic!("fixture {sample} step {}: {e}", p.revision()));
+            recovery::timing::check(image, &runtime.timing);
+            recovery::pieces::check(image, &runtime.pieces);
+            attributed |= recovery::resolution::check(image, &runtime.resolution);
+            depth = depth.max(runtime.resolution.active.len());
             let omni = p.trusted_omni().unwrap();
             for viewer in [Viewer::Corp, Viewer::Runner, Viewer::Spectator] {
                 let board = match p.project(viewer) {
@@ -56,4 +70,5 @@ fn frozen_playable_positions() {
         }
     }
     assert_eq!(counts, [1412, 1658, 41]);
+    assert!(depth > 2 && attributed);
 }

@@ -1,5 +1,5 @@
-use std::collections::{BTreeMap, HashMap};
-use trace7_archive::{Error, Node, Position, Viewer, digest};
+use std::collections::BTreeMap;
+use trace7_archive::{Error, Node, Position, Runtime, Viewer, digest};
 use trace7_chance::{Chance, Piles};
 
 type Result<T> = std::result::Result<T, Error>;
@@ -27,7 +27,7 @@ pub struct Checkpoint<'a> {
     pub generation: u64,
     pub next_uid: u64,
     pub root: &'a Node,
-    pub resolution: &'a Node,
+    pub runtime: Runtime<'a>,
     deal: &'a str,
     random_index: u64,
 }
@@ -46,14 +46,8 @@ impl<'a> Checkpoint<'a> {
     pub fn load(position: &'a Position) -> Result<Self> {
         let image = position.engine().ok_or(Error::Unsupported)?;
         let root = image.get("root").ok_or(Error::Invalid)?;
-        let cards: HashMap<_, _> = image
-            .get("pieces")
-            .and_then(Node::as_object)
-            .ok_or(Error::Invalid)?
-            .iter()
-            .map(|(id, p)| (id.as_ref(), p))
-            .collect();
-        let piece = |id: &str| cards.get(id).copied().ok_or(Error::Invalid);
+        let runtime = Runtime::load(image)?;
+        let piece = |id: &str| runtime.pieces.get(id).ok_or(Error::Invalid);
         let player = |seat: &str, viewer| -> Result<Player<'a>> {
             let saved = root.get(seat).ok_or(Error::Invalid)?;
             let board = position.project(viewer)?;
@@ -127,7 +121,7 @@ impl<'a> Checkpoint<'a> {
                 .and_then(Node::as_str)
                 .ok_or(Error::Invalid)?,
             root,
-            resolution: image.get("resolution").ok_or(Error::Invalid)?,
+            runtime,
         })
     }
 

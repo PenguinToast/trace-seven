@@ -1,7 +1,7 @@
 import { decks } from '../catalog.ts'
 import { divisions } from '../heist/plans.ts'
 import { skirmishTitle } from '../matchSearch.ts'
-import { legacyAdaptiveLevel, matchPageSize, reopenWindow } from '../protocol.ts'
+import { legacyAdaptiveLevel, matchErrors, matchPageSize, reopenWindow } from '../protocol.ts'
 import { communityPageSize, isCommunityPuzzle, type PuzzleDraft } from '../puzzles/author.ts'
 import { puzzleCommentLimit, puzzleStatsLimit } from '../puzzles/social.ts'
 import type { Puzzle } from '../puzzles/types.ts'
@@ -119,20 +119,25 @@ export async function read(player: SocketIdentity, op: Read, p: Fields, publicKe
   return { status: 'ok', value: op === 'communityPuzzle' ? items[0] : items }
 }
 
-type Mutation = 'postPuzzleComment' | 'deletePuzzleComment' | 'deletePuzzleDraft'
+type Mutation = 'postPuzzleComment' | 'deletePuzzleComment' | 'deletePuzzleDraft' | 'opponentSteps'
 export function writes(op: Operation): op is Mutation {
-  return op === 'postPuzzleComment' || op === 'deletePuzzleComment' || op === 'deletePuzzleDraft'
+  return op === 'postPuzzleComment' || op === 'deletePuzzleComment' || op === 'deletePuzzleDraft' || op === 'opponentSteps'
 }
-type Receipt = { id: string; hash: string; recovering: boolean; channel: string }
+type Receipt = { id: string; hash: string; recovering: boolean; channel: string; publisher: number }
 type WriteResult =
+  | { status: 'missingtable' | 'expiredopen' | 'expiredhidden' | 'expiredreplay' }
   | { status: 'invalid'; reason: string }
   | { status: 'committed' | 'replayed' | 'conflict' | 'missing' | 'session' | 'disconnected' | 'error' | 'unsupported' }
 
 // Preserve receipt and revocation precedence even for malformed fields.
 // Unpaired UTF-16 surrogates cannot be represented in Rust strings. Treat
 // them like other invalid message text without crossing the pipe.
-function mutation(op: Mutation, p: Fields) {
+function mutation(op: Mutation, p: Fields, publisher: number) {
   const validName = p.name === undefined || plain(p.name, 24)
+  if (op === 'opponentSteps') return { op, pace: {
+    table: validName && identifier(p.match) ? p.match : undefined,
+    enabled: typeof p.enabled === 'boolean' ? p.enabled : undefined, publisher, legacy: legacyAdaptiveLevel,
+  } }
   if (op === 'deletePuzzleDraft') {
     // Check the revision only after locking the owned draft. An unknown
     // draft should never reveal whether the supplied revision was current.
@@ -150,9 +155,9 @@ function mutation(op: Mutation, p: Fields) {
 
 export async function write(player: SocketIdentity, op: Mutation, p: Fields, receipt: Receipt,
   active: () => boolean) {
-  const reply: WriteResult = JSON.parse(await query({ player, receipt, ...mutation(op, p) }, active))
-  // Only an unsupported DSN before BEGIN can fall back. Never retry on the
-  // gameplay session after losing a COMMIT acknowledgement.
+  const reply: WriteResult = JSON.parse(await query({ player, receipt, ...mutation(op, p, receipt.publisher) }, active))
+  // Unsupported settings before BEGIN or a confirmed compatibility rollback
+  // can fall back. Never retry after losing a COMMIT acknowledgement.
   if (reply.status === 'unsupported') return
   if (reply.status === 'error') {
     annotateCommand({ write_result: 'unknown' })
@@ -165,6 +170,10 @@ export async function write(player: SocketIdentity, op: Mutation, p: Fields, rec
   annotateCommand({ write_result: 'rolled_back' })
   if (reply.status === 'session') return reply.status
   if (reply.status === 'invalid') throw new Invalid(reply.reason)
+  check(reply.status !== 'missingtable', 'Table unavailable', 'table_unavailable')
+  check(reply.status !== 'expiredhidden', 'Table unavailable', 'expired')
+  check(reply.status !== 'expiredopen', matchErrors.expired, 'expired')
+  check(reply.status !== 'expiredreplay', 'The recording expired. The result is still in Match history.', 'expired')
   check(reply.status !== 'conflict', 'Request ID already used', 'receipt_conflict')
   check(reply.status !== 'missing', missingReceipt, 'missing_receipt')
   check(reply.status !== 'disconnected', 'Seat disconnected', 'session')

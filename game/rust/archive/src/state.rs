@@ -338,7 +338,7 @@ impl<'de> Deserialize<'de> for Node {
 }
 
 // JS enumerates canonical uint32 array indices before the sorted keys.
-fn index(key: &str) -> Option<u32> {
+pub(crate) fn index(key: &str) -> Option<u32> {
     match key.as_bytes().first() {
         Some(b'0') if key.len() == 1 => Some(0),
         Some(b'1'..=b'9') => key.parse::<u32>().ok().filter(|n| *n != u32::MAX),

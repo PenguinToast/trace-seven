@@ -1,6 +1,6 @@
 //! Keep the ordering shared with auth.authorizeWrite and server/receipts.ts.
 //! The worker owns the socket deadline, never the transaction or a SQL handle.
-use super::{Player, Reply, VIEWER, catalog, comments};
+use super::{Player, Reply, VIEWER, catalog, comments, pace};
 use serde::Deserialize;
 use tokio_postgres::{Client, Error, IsolationLevel, Transaction, types::Type};
 
@@ -12,9 +12,10 @@ pub(super) struct Receipt {
     channel: String,
 }
 
-// These operations return null and do not broadcast any game state.
+// These operations return null. Notices contain only routing hints.
 // A command returning a capability needs its own receipt replay policy.
 pub(super) enum Change {
+    Pace(pace::Pace),
     Comment(comments::Change),
     DeleteDraft {
         draft: Option<String>,
@@ -33,7 +34,7 @@ const SAVE: &str = "
         ))
     ), saved AS (
         INSERT INTO receipts(owner,id,hash,result,created_at) VALUES ($1,$2,$3,$4,clock_timestamp())
-    ) SELECT pg_notify($5, '{}')";
+    ) SELECT pg_notify($5, $6)";
 
 pub(super) async fn transact<F: Future<Output = bool>>(
     client: &mut Client,
@@ -42,7 +43,7 @@ pub(super) async fn transact<F: Future<Output = bool>>(
     change: Change,
     active: impl Fn() -> F,
 ) -> Result<Reply, Error> {
-    if player.user.is_none() || player.session.is_none() {
+    if !matches!(change, Change::Pace(_)) && (player.user.is_none() || player.session.is_none()) {
         return Ok(Reply::Session);
     }
     let tx = client
@@ -98,7 +99,7 @@ async fn apply<F: Future<Output = bool>>(
     // the original request while this one waited for the receipt lock.
     let prior = tx
         .query_typed_opt(
-            "SELECT hash FROM receipts WHERE owner=$1 AND id=$2",
+            "SELECT hash, result::json->>'guestMatch' IS NOT NULL AS guest FROM receipts WHERE owner=$1 AND id=$2",
             &[(owner, Type::TEXT), (&receipt.id, Type::TEXT)],
         )
         .await?;
@@ -107,16 +108,34 @@ async fn apply<F: Future<Output = bool>>(
     }
     if let Some(row) = prior {
         // All supported operations return null, including legacy receipts.
-        return Ok(if row.try_get::<_, &str>(0)? == receipt.hash {
-            Reply::Replayed
-        } else {
-            Reply::Conflict
-        });
+        if row.try_get::<_, &str>(0)? != receipt.hash {
+            return Ok(Reply::Conflict);
+        }
+        // Guest receipts can outlive their game or a later account claim.
+        // Reconfirm access through the shared legacy recovery path.
+        if matches!(change, Change::Pace(_))
+            && (player.user.is_none() || row.try_get::<_, bool>("guest")?)
+        {
+            return Ok(Reply::Unsupported);
+        }
+        return Ok(Reply::Replayed);
     }
     if receipt.recovering {
         return Ok(Reply::Missing);
     }
+    let mut result = serde_json::json!({"id":receipt.id, "value":null});
+    let mut notice = String::from("{}");
     let rejection = match change {
+        Change::Pace(pace) => match pace.apply(tx, player).await? {
+            Ok(saved) => {
+                if saved.guest {
+                    result["guestMatch"] = serde_json::Value::String(saved.id);
+                }
+                notice = saved.notice;
+                None
+            }
+            Err(reply) => Some(reply),
+        },
         Change::Comment(change) => change.apply(tx, owner).await?,
         Change::DeleteDraft { draft, revision } => {
             catalog::delete_draft(tx, owner, draft, revision).await?
@@ -125,7 +144,7 @@ async fn apply<F: Future<Output = bool>>(
     if let Some(rejection) = rejection {
         return Ok(rejection);
     }
-    let result = serde_json::json!({"id":receipt.id, "value":null}).to_string();
+    let result = result.to_string();
     tx.query_typed_one(
         SAVE,
         &[
@@ -134,6 +153,7 @@ async fn apply<F: Future<Output = bool>>(
             (&receipt.hash, Type::TEXT),
             (&result, Type::TEXT),
             (&receipt.channel, Type::TEXT),
+            (&notice, Type::TEXT),
         ],
     )
     .await?;

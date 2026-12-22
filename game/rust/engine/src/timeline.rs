@@ -2,6 +2,7 @@
 //! follows the parent chain and can move backwards across gaps. Produce a
 //! proposed fork without changing the current branch until recovery succeeds.
 use serde::{Deserialize, Serialize};
+pub(crate) mod append;
 pub(crate) mod command;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]

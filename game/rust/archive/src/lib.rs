@@ -4,16 +4,21 @@
 //! current response. The engine still validates moves and captions.
 mod ffi;
 mod history;
+pub mod pieces;
 mod project;
 mod reader;
+pub mod resolution;
+mod runtime;
 mod seat;
 mod state;
+pub mod timing;
 mod visibility;
 
 pub use history::{MatchHistory, Position, Viewer};
 use project::Projector;
 pub use reader::{Error, digest};
 use reader::{Read, Reader, Verification};
+pub use runtime::Runtime;
 pub use state::Node;
 use std::io::Write;
 
@@ -111,6 +116,24 @@ impl Branch {
                 } else {
                     self.output.push(b',');
                     position.state.write(&mut self.output);
+                    if let Some(image) = position.engine() {
+                        // Build links from the checked image only. They travel
+                        // outside the persisted data and never reach playback.
+                        let graph = Runtime::load(image)?;
+                        // JavaScript enumerates integer keys first, in order.
+                        // A rearranged image must fall back to lookup by key.
+                        if !graph
+                            .pieces
+                            .iter()
+                            .map(|piece| state::index(piece.key).unwrap_or(u32::MAX))
+                            .is_sorted()
+                        {
+                            return Err(Error::Unsupported);
+                        }
+                        self.output.push(b',');
+                        serde_json::to_writer(&mut self.output, &graph.pieces.bindings())
+                            .map_err(|_| Error::Invalid)?;
+                    }
                 }
             }
             self.output.push(b']');

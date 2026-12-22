@@ -477,13 +477,16 @@ async function message(ws: GameSocket, req: Request, raw: string, p: unknown) {
     if (nativeDatabase?.writes(command.op)) {
       check(identity, 'Seat disconnected', 'session')
       const op = command.op
-      const receipt = { id, hash, recovering, channel: cluster.channel }
+      const receipt = { id, hash, recovering, channel: cluster.channel, publisher: cluster.publisher }
       const result = await traceStep('db.transaction', () =>
         nativeDatabase.write(identity, op, p, receipt, () => auth.socket(ws) === identity))
       if (result === 'session') ws.close(4001, 'Session changed')
       check(result !== 'session', 'Seat disconnected', 'session')
       if (result) {
-        if (result === 'committed') await traceStep('ws.publish', () => publishCommitted({}))
+        if (result === 'committed') {
+          const update = op === 'opponentSteps' && identifier(p.match) ? { match: p.match, seats: [o] } : {}
+          await traceStep('ws.publish', () => publishCommitted(update))
+        }
         traceSync('ws.reply', () => send(ws, { id, value: null }))
         outcome = 'ok'
         return

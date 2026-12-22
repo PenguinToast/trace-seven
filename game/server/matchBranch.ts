@@ -1,5 +1,7 @@
 import { native } from '../engine/native.ts'
-import type { Side } from '../types.ts'
+import { rival } from '../protocol.ts'
+import { canStepOpponent, recordOpponentMove } from './opponentSteps.ts'
+import type { Frame, Side, View } from '../types.ts'
 import { canRewindFree, type Match } from './model.ts'
 import { check } from './validation.ts'
 
@@ -60,4 +62,53 @@ export function applyBranch(m: Match, { free, puzzle, head }: Fork, restart: boo
   // Rewind to a tied puzzle position does not rotate the script. Only
   // a fresh attempt from the opening can change the chosen reply.
   if (restart && head === 0 && m.puzzlePlan && puzzle.line != null) m.puzzlePlan.tieBreak = puzzle.line
+}
+
+type Prior = Record<Side, Pick<View, 'eventCount' | 'phase'>>
+type UpdatedHead = {
+  head: number
+  free: Match['freeRewind'] | null
+  through: number | null
+  opponent: Match['opponentMove'] | null
+}
+
+function visibleChanges(m: Match, actor: Side, prior: Prior, frame: Frame, preference: boolean) {
+  const bot = m.seats[actor].owner === 'AI' ? actor : rival(actor)
+  const human = rival(bot)
+  if (!canStepOpponent(m, human)) return
+  const before = prior[human], after = frame[human]
+  const added = (after.eventCount ?? 0) - (before.eventCount ?? 0)
+  // A seat's event count can advance even when its rolling window is full.
+  // Never supply card details, the other transcript or a private draw.
+  const events = added > 0 ? after.events?.slice(-added).map(e => [e.kind,
+    e.kind === 'effect' ? e.type : e.kind === 'draw' && e.cause?.kind === 'rule' ? e.cause.rule : null]) : undefined
+  return { botNext: after.decision === bot, preference, mulligan: before.phase === 'mulligan',
+    choice: after.phase === 'choice', events: events ?? [] }
+}
+
+// Calculate the whole transition from the parent, then publish the new
+// pointer and both related windows in the same saved match row.
+export function appendHead(m: Match, actor: Side | undefined, prior: Prior | undefined, frame: Frame, preference: boolean) {
+  const parent = m.head
+  const botAction = !!actor && m.seats[actor].owner === 'AI'
+  if (native) {
+    const step = native<UpdatedHead | null>('append', {
+      revision: m.revision, parent, actor, reversible: !!frame.reversible, finished: !!m.winner,
+      free: m.freeRewind, puzzle: !!m.puzzle, through: m.puzzleOpeningThrough, botAction,
+      previous: m.opponentMove, humanView: actor && prior ? visibleChanges(m, actor, prior, frame, preference) : undefined,
+    })
+    check(step, 'This recording is incomplete.')
+    if (step.free) m.freeRewind = step.free
+    else delete m.freeRewind
+    if (step.opponent) m.opponentMove = step.opponent
+    else delete m.opponentMove
+    if (step.through !== null) m.puzzleOpeningThrough = step.through
+    m.head = step.head
+    return
+  }
+  if (!actor || !frame.reversible || m.winner) delete m.freeRewind
+  else if (m.freeRewind?.by !== actor) m.freeRewind = { by: actor, to: parent }
+  if (actor && prior) recordOpponentMove(m, actor, prior, frame, preference)
+  m.head = m.revision
+  if (m.puzzle && botAction && parent === (m.puzzleOpeningThrough ?? 0)) m.puzzleOpeningThrough = m.head
 }

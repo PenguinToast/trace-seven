@@ -32,6 +32,10 @@ const card = stateRecord({
 }, { server: string, host: string, uid: string, playEntry: eventRef, playAction: cardAction })
 export type SavedCard = Wire<typeof card>
 
+// A private result of native schema validation. Never take this value from
+// a database field, a playback or a client. Slots follow saved key order.
+export type PieceBindings = readonly [host: number, installation: number, counters: number][]
+
 // Live pieces are named by their current handle. A pre-trash snapshot can
 // outlive that same piece, retaining the previous installation's marks.
 // Allocate all pieces first so a host reference can point in either direction.
@@ -101,7 +105,38 @@ export class PositionLinks {
     return result
   }
 
-  loadCards(data: Record<string, SavedCard>) {
+  // Cold native recovery has validated every wire field and resolved
+  // aliases in Rust. Build only live objects here. A mark or counter bag
+  // must be fresh so a mutation cannot invalidate the archived parent.
+  private loadBoundCards(data: Record<string, SavedCard>, bindings: PieceBindings) {
+    const keys = Object.keys(data)
+    expect(keys.length === bindings.length, 'piece count')
+    const slots = keys.map((key, i) => {
+      const saved = data[key]
+      const { id, uid, owner, zone, installed, server, rezzed, faceup } = saved
+      expect(Object.hasOwn(cards, id) && !cards[id].replayOnly, 'card print')
+      const [, marksAt, countersAt] = bindings[i]
+      const marks = marksAt === i ? Object.assign(Object.create(null), saved.marks) : undefined
+      if (marks) upgradeInstallationMarks(marks)
+      const counters = countersAt === i ? Object.assign(Object.create(null), saved.counters) : undefined
+      const piece = new Piece({ id, uid: uid ?? key, owner, zone, installed, server, card: cards[id], marks, counters },
+        rezzed ? 'rezzed' : faceup ? 'faceup' : 'facedown')
+      if (saved.playEntry) piece.playEntry = saved.playEntry
+      if (saved.playAction) piece.playAction = saved.playAction
+      this.copies.set(key, piece)
+      return piece
+    })
+    for (let i = 0; i < slots.length; i++) {
+      const [host, marks, counters] = bindings[i]
+      const piece = slots[i]
+      if (host >= 0) piece.host = slots[host]
+      if (marks !== i) piece.marks = slots[marks].marks
+      if (counters !== i) piece.counters = slots[counters].counters
+    }
+  }
+
+  loadCards(data: Record<string, SavedCard>, bindings?: PieceBindings) {
+    if (bindings) return this.loadBoundCards(data, bindings)
     record(data)
     for (const [key, value] of Object.entries(data)) {
       const { uid, host, rezzed, faceup, ...fields } = card.read(value)

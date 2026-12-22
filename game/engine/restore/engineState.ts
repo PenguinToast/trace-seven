@@ -37,7 +37,7 @@ export function restoreBoard(
   // Allocate an empty board without invoking the opening deal, an RNG
   // sample or a timing decision. Every input to play has a named owner.
   const game: Game = Object.create(Game.prototype)
-  links.loadCards(image.pieces)
+  links.loadCards(image.pieces, context.bindings)
   links.index(image.root)
   loadPosition(game, image.root, boards, links, context)
   Object.assign(game, {

@@ -49,10 +49,13 @@ profile for all components.
   chapter lookup retain their existing indexes in the worker. The first
   byte of a successful, fully projected read marks a complete socket
   message. The worker removes that internal marker and sends the bytes.
-  Creating or removing a comment and deleting a puzzle draft each use one
-  PostgreSQL transaction for authorization, duplicate detection, mutation,
-  receipt and notification. The worker rechecks the
-  socket before commit. Unsupported connection options including TLS use the
+  Comment creation and deletion, draft deletion and [opponent pace](database/src/pace.rs)
+  use a single PostgreSQL transaction for authorization, duplicate detection,
+  mutation, receipt and notification. A pace change updates the match under
+  a row lock and copies unrelated JSON values verbatim. The originating
+  worker publishes the new pace before replying. Other replicas receive
+  the committed notification. The worker rechecks the socket before commit.
+  Unsupported connection options including TLS use the
   existing database path. An oversized read can be retried there. A write
   with an uncertain commit status must go through receipt recovery.
 * [engine](engine/src/lib.rs) checks [submitted moves](engine/src/board_move.rs),
@@ -68,7 +71,10 @@ profile for all components.
   resolve both scores, simultaneous wins, retained servers, run termination
   and progress for 13 story missions. Special scoring modifiers still call
   their card handlers. [Branch rules](engine/src/timeline.rs) check consent,
-  puzzle restarts and takebacks. [Command rules](engine/src/timeline/command.rs)
+  puzzle restarts and takebacks. [Appending a move](engine/src/timeline/append.rs)
+  advances the revision, free rewind window and puzzle opening together.
+  Only events visible to the player can pause an automated opponent.
+  [Command rules](engine/src/timeline/command.rs)
   check current revisions, capacity reservations, rematch votes and replay
   sharing. The store locks the affected rows and checks exact proposal IDs
   and parent links. The [AI](../AI.md) searches central server responses,
@@ -144,7 +150,8 @@ target/release/trace7-live runner 2 < branch.t7
   command outputs a summary. A seat name selects its authorized projection,
   optionally at an earlier revision. A caller must authorize the viewer
   before invoking this API. Playable checkpoints resolve the physical
-  card links, hidden piles and balances. The stream resumes only after
+  card links, hidden piles, balances, timing and suspended choice owners.
+  The stream resumes only after
   binding the expected seed and both registrations to the saved fingerprint.
   Recovering an engine image does not yet resume its suspended callbacks.
 
@@ -220,7 +227,7 @@ milliseconds. Cold numbers cover round one in each process. The overall
 numbers include all rounds. Opening measures delivery of both watched
 boards after connecting. It excludes browser rendering and asset downloads.
 
-#### Local comparison with `d0f8d37146`
+#### Local comparison of `6a8d6c470` with `d0f8d37146`
 
 On Apple silicon with Bun 1.4.4, Rust 1.97.0 and the same local PostgreSQL
 instance, four pairs produced the same two-seat digest
@@ -243,6 +250,13 @@ matchup cannot establish a startup or production gain. The strongest
 improvement here is median move latency. Late-move p95 was flat and the
 tail after undo was slower. For isolated CPU and byte comparisons, see the
 [archive benchmark](archive/README.md) and [writer check](record/check.mjs).
+
+A later four-pair check under heavy concurrent load matched the same
+two-seat digest. The median for the first watch rose from 172 to 259 ms.
+Early and late move medians fell from 23.5 to 15.0 and 22.7 to 16.6 ms.
+Their p95 times rose from 174 to 317 and 143 to 327 ms. The machine load
+changed during this run and the worker was under development. Repeat on an
+idle machine with fixed builds before drawing conclusions about speed.
 
 With a warm development target, touching `engine/src/flow.rs` rebuilt
 only `trace7-engine` in 1.33 s locally. The next unchanged workspace

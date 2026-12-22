@@ -7,6 +7,7 @@ mod brief;
 mod catalog;
 mod comments;
 mod config;
+mod pace;
 mod puzzles;
 mod write;
 
@@ -87,6 +88,10 @@ enum Command {
         draft: Option<String>,
         revision: Option<i64>,
     },
+    OpponentSteps {
+        receipt: write::Receipt,
+        pace: pace::Pace,
+    },
     PuzzleDrafts,
     PuzzleDraft {
         draft: String,
@@ -121,6 +126,10 @@ enum Reply {
     Disconnected,
     Conflict,
     Missing,
+    MissingTable,
+    ExpiredOpen,
+    ExpiredHidden,
+    ExpiredReplay,
     Session,
     Invalid { reason: &'static str },
     Error,
@@ -367,6 +376,16 @@ impl Connection {
             Command::ChangeComment { receipt, change } => {
                 let change = write::Change::Comment(change);
                 write::transact(&mut self.client, p, receipt, change, active).await
+            }
+            Command::OpponentSteps { receipt, pace } => {
+                write::transact(
+                    &mut self.client,
+                    p,
+                    receipt,
+                    write::Change::Pace(pace),
+                    active,
+                )
+                .await
             }
             Command::DeletePuzzleDraft {
                 receipt,

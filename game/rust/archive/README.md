@@ -47,6 +47,16 @@ positions with shared subtrees. A failed append leaves the previous head
 intact. Exact revision and audience lookups return errors for absent data.
 The worker uses the same cursor in streaming mode and keeps only the head.
 
+[`Runtime::load`](src/runtime.rs) resolves the handles and snapshots for
+each physical card, shared counter and installation records, suspended
+choices, effect owners and timing state. On cold recovery the worker gets
+three indices per card in saved key order. They identify the host, marks
+and counter owners. A missing host has index -1. Rust derives these links
+from a verified position. They never enter a saved record or seat response.
+The worker still verifies the print registry and deal, allocates fresh
+mutable cards, reattaches effects and checks the resulting offer. An
+unsupported native image goes through the checked compatibility reader.
+
 Only ingest trusted recording data. SHA-256 detects corruption and does
 not authenticate a recording or grant access. Authorize the viewer first.
 `Position::project` returns a compact Corp, Runner or spectator board with

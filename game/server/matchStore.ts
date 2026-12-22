@@ -1,5 +1,4 @@
-import { proposeBranch, applyBranch } from './matchBranch.ts'
-import { recordOpponentMove } from './opponentSteps.ts'
+import { appendHead, proposeBranch, applyBranch } from './matchBranch.ts'
 import type { Message } from '../engine/messages.ts'
 import { checkPlayable } from '../engine/interruption.ts'
 import { winLabels } from '../outcomes.ts'
@@ -235,14 +234,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       archiveStep({ frame: f, recordedAt, menu: game?.menu(), build: version, caption: decision?.caption }, fact, m.revision, previous, game))
     const counts = countPosition(cached?.counts, f, fact)
     if (m.winner && counts) m.scorecards = scorecards(m.branch, counts)
-    // Extend the window while the same seat acts without learning anything
-    // new. Even a voluntary opposing pass is a response.
-    if (!side || !f.reversible || m.winner) delete m.freeRewind
-    else if (m.freeRewind?.by !== side) m.freeRewind = { by: side, to: parent }
-    if (side && previous) recordOpponentMove(m, side, previous.boards, f, fact.kind === 'preference')
-    m.head = m.revision
-    if (m.puzzle && side && m.seats[side].owner === 'AI' && parent === (m.puzzleOpeningThrough ?? 0))
-      m.puzzleOpeningThrough = m.head
+    appendHead(m, side, previous?.boards, f, fact.kind === 'preference')
     const saved = await saveMatch(db, m, { parent, side, frame: bytes, decision })
     const head = { rev: m.head, parent, side, recordedAt, frame: f, projected: true,
       ...(game && !game.winner && { decisionNumber: game.decisionNumber }) }
