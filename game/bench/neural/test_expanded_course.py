@@ -67,6 +67,13 @@ class ExpandedCourse(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Bad output'):
                 batch.dispatch([key], [(1, 2)], {key: torch.zeros(1)}, {}, [(net, net)], 1.)
 
+    def test_dispatch_rejects_a_truncated_menu_even_when_scores_are_finite(self):
+        net = Policy(0)
+        key = (0, 'runner')
+        with patch.object(batch.transfer.model, 'batch_rows', pack):
+            with self.assertRaisesRegex(ValueError, 'Bad output'):
+                batch.dispatch([key], [(1, 3)], {key: torch.zeros(1)}, {}, [(net, net)], 1.)
+
     def test_rotation_preserves_lessons_editions_and_registration_order(self):
         editions = ['historical', 'reboot']*27 + ['historical']*48
         pairs = [{s: dict(identity=f'{s}-{i}', format=edition) for s in batch.SIDES}

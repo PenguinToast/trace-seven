@@ -140,14 +140,23 @@ class Rollout:
             self.rows[b] += 1
             move = sampled[j]
             if f['root']:
+                job = self.config['jobs'][i]
+                if job.get('close'):
+                    need = f['needed']
+                    require(f['turn'] > job['turn'] and f['main'] and len(need) == 2 and
+                            all(type(x) is int for x in need) and min(need) <= 3, 'Not near the score goal')
+                else:
+                    require(f['turn'] == job['turn'] and 'needed' not in f, 'Wrong fixed round')
                 require(b == 'live' and i not in self.roots and n > 1 and len(f['kinds']) == n
-                        and side == 'runner' and f['turn'] == self.config['jobs'][i]['turn'], 'Bad root')
+                        and side == 'runner', 'Bad root')
                 order = np.argsort(-scores[j, :n], kind='stable').tolist()
                 moves = [move, next(k for k in order if k != move)]
                 self.roots[i] = dict(moves=moves, greedy=order[0], turn=f['turn'], step=f['steps'],
                                      kinds=[f['kinds'][k] for k in moves], count=n,
                                      probs=np.exp(scores[j, moves]).tolist(), value=float(values[j]),
                                      observation=sha256(compact[j]).hexdigest())
+                if job.get('close'):
+                    self.roots[i]['needed'] = f['needed']
                 move = moves
             elif b == 'sample':
                 path = self.paths.setdefault((i, a, w), {})

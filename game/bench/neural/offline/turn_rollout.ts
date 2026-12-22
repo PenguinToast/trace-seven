@@ -16,7 +16,7 @@ import { observeStack, type StackMemory } from '../stackMemory.ts'
 import { seatEvidence, worlds } from '../worlds.ts'
 import { turnBranch, type TurnBranch, type TurnFrame } from './turn_branch.ts'
 
-type Job = { index: number; corp: 'medium' | 'guarded' | 'hard'; turn: number }
+type Job = { index: number; corp: 'medium' | 'guarded' | 'hard'; turn: number; close?: true }
 type Config = { seed: string; worlds: number; jobs: Job[]; limit?: number }
 type Key = { i: number; branch: 'live' | 'actual' | 'sample'; candidate: number; world: number }
 type Decision = Extract<TurnFrame, { kind: 'decision' }>
@@ -39,7 +39,7 @@ function* actual(start: ReturnType<typeof setup>, job: Job, limit: number, repli
   const corp: Memory = {}, runner: Memory = {}, history = new RunHistory()
   const transcript = createHash('sha256')
   const prefix: number[] = []
-  let steps = 0, branched = false, sawNext = false, lastOwn = 0
+  let steps = 0, branched = false, sawNext = false, lastOwn = 0, lastMain = -1, anchor = job.turn
   let previous: number[] | undefined, stack: StackMemory | undefined
   while (!game.winner && steps < limit) {
     const side = game.actingSeat
@@ -65,7 +65,9 @@ function* actual(start: ReturnType<typeof setup>, job: Job, limit: number, repli
     const bytes = Buffer.from(packed.buffer, packed.byteOffset, packed.byteLength)
     if (endianness() === 'BE') bytes.swap16()
     const main = v.phase === 'action' && !v.window && !v.run && v.active === side && v.runner.clicks > 0
-    const count = v.actions.length, offset = v.turn - job.turn
+    const count = v.actions.length, offset = v.turn - anchor
+    const firstMain = main && lastMain !== v.turn
+    if (main) lastMain = v.turn
     const next = branched && count > 1 && !sawNext
     if (next) sawNext = true
     const ownTurn = branched && main && offset > lastOwn && (offset === 1 || offset === 2) ? offset : 0
@@ -73,18 +75,22 @@ function* actual(start: ReturnType<typeof setup>, job: Job, limit: number, repli
     const frame: Decision = { kind: 'decision', side, row: bytes.toString('base64'), count, turn: v.turn,
       active: v.active, phase: v.phase, main, next, ownTurn, steps }
     let at: Root | undefined, x: Context | undefined
-    if (!branched && v.turn <= job.turn) {
+    if (!branched && (job.close || v.turn <= job.turn)) {
       // This observer supplies registered-list evidence only. Python makes
       // every Runner choice. The scripted Corp has no access to this memory.
       x = observeDecision(v, 'hard', runner, lists.runner)
       stack = observeStack(v, stack)
       transcript.update('r' + bytes.length + ':').update(bytes)
-      if (main && offset === 0 && count > 1 && v.runner.clicks >= 2)
+      // E1249. Use the public standings at the first main menu of a later round.
+      const eligible = job.close ? firstMain && offset > 0 &&
+        Math.min(v.runner.goal - v.runner.points, v.corp.goal - v.corp.points) <= 3 : offset === 0
+      if (main && eligible && count > 1 && v.runner.clicks >= 2)
         at = { x, history, stack, prefix, digest: transcript.digest('hex') }
     }
     const index = action(yield { frame, at }, count)
     if (at) {
       branched = true
+      anchor = v.turn
       // Preserve the existing deal, handles and deck order. Both candidates
       // start at the same cursor within their replica's engine sample range.
       if (replica) game['randomIndex'] += replica * 2 ** 32
@@ -148,7 +154,7 @@ export function rollout(config: Config, samplesOnly = false, actualReplica?: num
       actualReplica < 0 || actualReplica > 3)) throw Error('Invalid actual replica')
   if (typeof seed !== 'string' || !seed || !Array.isArray(jobs) || !jobs.length ||
       !Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(limit) || limit < 1 || limit > POLICY_LIMIT ||
-      jobs.some(j => !Number.isSafeInteger(j.index) || j.index < 0 || (j.index + 1) * count > 0xffffffff ||
+      jobs.some(j => (j.close !== undefined && j.close !== true) || !Number.isSafeInteger(j.index) || j.index < 0 || (j.index + 1) * count > 0xffffffff ||
         !['medium', 'guarded', 'hard'].includes(j.corp) || !Number.isSafeInteger(j.turn) || j.turn < 1))
     throw Error('Invalid turn rollout schedule')
   const start = setup({ seed, pool: 'dev', version: 2, profiles: { net: 'manual-compact-9-pass' },
@@ -178,7 +184,7 @@ export function rollout(config: Config, samplesOnly = false, actualReplica?: num
   }
 
   function collect() {
-    const batch: (Key & Decision & { root: boolean; kinds?: string[] })[] = []
+    const batch: (Key & Decision & { root: boolean; kinds?: string[]; needed?: number[] })[] = []
     const results: (Key & Result)[] = []
     slots = slots.filter(({ key, event }) => {
       if (event.done) {
@@ -186,7 +192,11 @@ export function rollout(config: Config, samplesOnly = false, actualReplica?: num
         return false
       }
       const { frame, at } = event.value
-      batch.push({ ...key, ...frame, root: !!at, ...(at && { kinds: at.x.v.actions.map(a => a.kind) }) })
+      const view = at?.x.v
+      const needed = view && jobs[key.i].close ?
+        [view.corp.goal - view.corp.points, view.runner.goal - view.runner.points] : undefined
+      batch.push({ ...key, ...frame, root: !!at, ...(at && { kinds: at.x.v.actions.map(a => a.kind) }),
+        ...(needed && { needed }) })
       return true
     })
     return { batch, results, done: !slots.length }

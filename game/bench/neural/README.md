@@ -638,6 +638,12 @@ improvement and checks for regressions against other opponents.
   2,653-print schema. See `expanded_course.py` and `expanded_duel.py`.
   One capped deal required a declared resample. The 24-game
   per-seat check against the parent is a recovery test.
+- E1245–50 checked value targets, Grow on fresh deals and matched
+  specialist sparring. Keep ordinary PPO and the uninterrupted
+  Scratch continuation. `turn_stakes.py` and `turn_stakes_score.py`
+  compare earlier first clicks to later decisions near the public
+  score goal. `stakes_growth.py` tests learning on those same
+  visible histories once both studies finish.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

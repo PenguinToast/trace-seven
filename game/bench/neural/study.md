@@ -47764,3 +47764,236 @@ a new output directory.
 - Matchups `26e5612f7fbf9cc94d1be3c3f9d6f53a107ecb0fd91b1e8ab3141883fa1d5e1d`
 - Mirror `08beac1b11bef7ffe0bf85fbe8f52f810fa64c9653b90f6e1b9704a15b2af9e5`
 - All three arms `3487e05d493e58f8eb2df05ba719f457c44325db8d2f00f98a08ce5b88434df8`
+
+### E1245. Does forecasting from the start of each future turn help the critic?
+
+Use the 1,720 E1168 training games and the frozen E1173 pre-action
+forecasts. Replay the accepted tapes to recover the seat's typed
+main menus. Verify every public clock, result and choice count.
+There were 511,901 voluntary Runner choices including 101,816 main
+menus. Split by original game index modulo 430. Hold out multiples
+of three across all four learners, leaving 286 indices to fit.
+
+Keep ordinary .95 critic weights through the next Runner opening.
+After that, collapse each future block's bootstrap mass onto its
+first voluntary main menu. Keep the actual terminal coefficient
+exactly. The current valuation can never be its own label. A round
+without a voluntary main menu does not introduce an extra boundary.
+This tests a different value target from E1165's actor experiment.
+
+Compare three ridge corrections to the frozen forecast. Use the
+inverse hyperbolic sine of 48 current state features, the frozen
+value and its square and cube, main and first-main flags, with an
+unpenalized intercept. Standardize on fit rows only. Penalize by
+the trace of the standardized Gram matrix divided by 16. Regress
+target minus forecast and clip corrected signed values to [−1,1].
+The terminal arm fits the final win sign. Held outcomes enter
+only the Brier score. Lower is better.
+
+| Check choices | Frozen | Ordinary | Turn | Terminal |
+|---|---:|---:|---:|---:|
+| First main, 8,983 | .132478 | .132449 | .132492 | .132177 |
+| All, 162,279 | .132684 | .132623 | .132680 | .132652 |
+
+On the primary first menus, Turn minus Ordinary was +.0000422
+[−.0000025, +.0000875]. Terminal minus Ordinary was −.0002724
+[−.0019585, +.0014698]. Resample 144 registration indices
+10,000 times, retaining all games and rows within each index.
+These intervals condition on these fits. Neither comparison
+justifies a change. This measures forecasting with a small
+correction and cannot estimate a win-rate effect from PPO.
+
+Run `turn_critic_data.py .neural` then `turn_critic_score.py .neural`
+on the operator with CUDA hidden and one BLAS thread.
+
+- State capture SHA-256 `161453e7bf18613dc6f017000960379c14c387e8f7fe6189fc1ee389b1a06c8c`
+- Sorted result SHA-256 `9f840c75984a07334fad1a1c351f484f4b6fda7d3ff35d688902b19e20271474`
+
+### E1246. How much does a new deal change the Grow endpoint?
+
+Verify E1239 update zero against all four E1235 endpoint policy
+hashes. The new development grids use separate controls and 288
+fresh openings with two policies per opening. No caps. Hard in
+the same seat uses one game per opening. Intervals for the
+difference in points pair the policies with that shared control.
+
+| Seat | Opponent | Grow /576 | Same-seat Hard /288 | Difference [95%] |
+|---|---|---:|---:|---:|
+| Corp | Hard | 311 | 166 | −3.65 [−10.26, +2.97] |
+| Corp | Medium | 436 | 221 | −1.04 [−6.93, +4.85] |
+| Corp | Guarded | 524 | 254 | +2.78 [−1.55, +7.11] |
+| Corp | Past | 463 | 209 | +7.81 [+2.23, +13.40] |
+| Runner | Hard | 245 | 122 | +0.17 [−6.56, +6.90] |
+| Runner | Medium | 351 | 180 | −1.56 [−8.00, +4.88] |
+| Runner | Guarded | 421 | 213 | −0.87 [−6.52, +4.78] |
+| Runner | Past | 459 | 217 | +4.34 [−1.34, +10.02] |
+
+Hard results moved from 320 to 311 wins as Corp and 251 to
+245 as Runner at fixed weights. Against Medium, Guarded and Past
+together, Corp had 1,423/1,728 vs 684/864 (+3.18 [−.02, +6.39])
+and Runner 1,231/1,728 vs 610/864 (+.64 [−2.97, +4.24]).
+Retain this starting grid for Reach. Do not credit changes
+between two different shuffles to training.
+
+- Update zero SHA-256 `00dfd0747c45947251411851b217812f3df75641d7d3e9b6b2fc0a505ee415be`
+- Sorted comparison SHA-256 `14889e1a4b7846ab46d56b72076b7c5c6e2f3eb26293f129391ecf5e72f2708e`
+
+### E1247. Single-opponent sparring versus equal-budget mixed training
+
+Close E1187 and E1200 on the 4,320 actual development games.
+Each schedule trained four Corp learners for 40 updates each,
+69,120 games per schedule. Compare both specialists from each
+origin against both mixed replicas, keeping all fits. R1 and R2
+served as the frozen training opponents. R3 never trained these
+learners. Each interval uses the same 144 registrations and
+8,000 draws conditional on the fits.
+
+| Corp wins | Specialist | Mixed | Gain in points [paired 95%] | Crossed families [95%] |
+|---|---:|---:|---:|---:|
+| R1 and R2 | 671/1,152 | 642/1,152 | +2.52 [−.95, +6.16] | [−3.82, +9.29] |
+| R3 | 327/576 | 311/576 | +2.78 [−1.74, +7.29] | [−5.21, +10.59] |
+| All | 998/1,728 | 953/1,728 | +2.60 [−.23, +5.50] | [−2.37, +7.58] |
+
+Against the corresponding training target the difference was
++2.95 points. Against the other target it was +2.08. The difference
+between those effects was +.87 [−3.65, +5.38]. All-opponent
+differences were +2.78 for A0 and +2.43 for B1.
+
+The original E1187 gate also failed. A0's cross gain over the
+parent was zero and the pooled R3 gain of +3.65 [−1.56, +8.68]
+did not have a positive lower bound. Park the specialist league.
+The extra updates are controlled in this comparison. No Runner
+trained here, so these data cannot establish a Runner learning benefit.
+
+Recompute with `mixed_grid.py ORIGINAL ORIGINAL_SHA MIXED MIXED_SHA`
+and compare the entire nested output with the E1213 publication.
+
+- Original `eca38c094ec36938194116a8723c866e5710c67dd89093ae60415d4f659f7172`
+- Mixed `98bee58faffc652ead133047d6733d4f6e60bd5e5cce4f030fffb1dd259e98d5`
+- Verified publication `94bc2706472f011ff240454d2eb44e54b55580ddad3e937a854fee1e33623438`
+
+### E1248. Do basic run decisions show more repeatable changes in the winner?
+
+Reuse the E1202, E1204 and E1206 development forks. Use the
+acting seat's legal action kinds before looking up outcomes. Count
+basic runs among the two candidates. One means the immediate choice
+is between a basic run and some other action. A play or ability
+may also start a run. Two basic runs can differ in destination.
+These are naturally occurring pairs and their difficulty can differ.
+
+Use the original and three new paired continuations at each root.
+For each future subtract the sampled move's win indicator from
+the alternative's. The mean product of these differences across
+distinct futures estimates the squared win-probability difference.
+The estimate can be negative. The number of different winners on
+one draw includes chance and changing replies.
+
+| Basic runs | Decisions | Different winners / paired futures | Estimated squared difference [95%] |
+|---:|---:|---:|---:|
+| 0 | 324 | 284/1,296 | .00617 [−.00510, +.01797] |
+| 1 | 370 | 298/1,480 | −.00315 [−.01320, +.00728] |
+| 2 | 123 | 92/492 | .01084 [−.00667, +.03005] |
+
+One versus the other two groups gave −.01061 [−.02515, +.00429].
+On the three new draws, selecting the basic run vs its alternative
+in that group gave −1.53 points [−4.08, +1.07]. Hard alone gave
+−4.39 [−9.23, +.47] and Medium plus Guarded .00 [−3.15, +3.10].
+Do not turn these selection effects into a play rule.
+
+Use E1204's four-path rankings only for that one-run group, keeping
+the sampled click everywhere else. Include all 864 games and three
+new futures per game. Compared with next-choice evaluation, two
+turns gained 1/2,592 (+.04 points [−.77, +.85]). No net gain
+against Hard. Resample all observations of each of the 144 physical
+matchups together. Retain the original cap as no Runner win for
+the repeatability calculation. This is an exploratory subgroup
+of E1211 with the original turn 3 or 6 timing. It leaves later
+high-impact positions largely unexplored.
+
+- `turn_leverage.py .neural` sorted JSON SHA-256 `416d179e3b3bc3cdf473df358eb248c75038ac95f3598f3e0c2fa4baf3f1c7c8`
+
+### E1249. Which first clicks matter nearer the public score goal?
+
+Use the two fixed Grow endpoints A0 and B1, on fresh development
+shuffles. Each grid has all 144 matchups against Medium, Guarded
+and Hard. Use two opportunities on separate replays of the same
+deal and policy stream. Early takes the E1199 first eligible choice
+in round 3 or 6, counterbalanced by index and grid. Close waits
+until a strictly later round and requires that at least one player
+needs at most three more agenda points at its first Runner main
+menu. Both require a choice with at least two clicks remaining.
+A player does not know how soon the game will end. Never use that
+quantity or private Corp information to select a position.
+
+Choose between the ordinary sample and its most probable alternative.
+Use two common simulated worlds per move and record forecasts at
+the next voluntary choice, next Runner turn and second subsequent
+Runner turn. Use the same paths at all depths. An incomplete
+forecast falls back to the ordinary sample. Reconstruct the exact
+prefix for every real alternative. For each decision play out
+three paired real futures with shared draws within a pair. Require
+an exact independent repeat of the first batch's observations at
+the root, moves and outcomes before accepting the other two draws.
+Keep missing opportunities as zero effect and caps as no Runner win.
+
+Primary comparison is Close minus Early in the cross-future
+product from E1248 per scheduled game. Also measure two turns
+minus next choice at Close and the change in that advantage from
+Early to Close. Keep the sign of the estimated product. Cluster
+10,000 draws by registration over both learners, opponents, times
+and all futures. A positive difference could reflect both the
+frequency of opportunities and the effect of changing an action.
+This measures the effect of one earlier or later choice with
+policy follow-through. It does not test a learned full-turn plan.
+
+Run `turn_stakes.py GRID ARM FOLDER` with CUDA hidden and one
+Torch thread for each of a/early, a/close, b/early and b/close.
+Use `.neural/turn-stakes-e1249-GRID-ARM` and pass the four terminal
+hashes in this order to `turn_stakes_score.py .neural`.
+No recipe change or confirmation draw is authorized by this screen.
+
+### E1250. Does more self-play improve the same earlier and later decisions?
+
+Keep the opening trajectory fixed to the E1249 actor. Replay it
+through its own Reach endpoint 103,680 training games later. The
+observer advances separate memory on the same seat-visible rows,
+including singleton prompts, and never steers the game. Stop before
+executing the candidate. Check the original root, legal indices,
+probabilities and outcomes in games without a root. Validate the
+assignment against the E1239 launch, verified physical archives and
+completed development grid. This comparison uses A0 and B1 and
+does not promote either over the other two learners.
+
+As in E1209, condition on the two evaluated moves. Multiply the
+change in probability for the alternative by its mean actual
+win difference over the three E1249 continuations. Use zero when
+there is no opportunity. Compare the mean effect in Close against
+Early with 10,000 whole-registration resamples, reporting Hard,
+Medium and Guarded separately. Report both old and new probability
+mass on the pair and greedy actions outside the pair. A different
+move, reaching a different position or playing the subsequent
+turns better can change a normal game's result independently.
+
+**Identical-policy control.** With the observer equal to Grow A0
+the original worker and separate prefix replay agreed on all 48
+earlier and all 48 later games in their first chunks. All 47
+earlier and 41 later roots reproduced the exact probabilities and
+greedy action. Reconstructing the old conditional from the stored
+probabilities instead of log odds changed the result by at most
+3.82e−8. This is a control only. Wait for the four complete E1249
+publications and Reach update 240 before scoring the scaling test.
+
+Run `stakes_growth.py REACH_ATTEMPT OUTPUT THROUGH_240_SHA` with
+the same four E1249 hashes appended in score order. Use the CPU
+operator with CUDA hidden. No search, reward or training data change.
+
+- Earlier prefix check `196e0c1ed1dfd254e34f935d452d696a7aa3b3e760227d81d476e935233ee3eb`
+- Later prefix check `7e8477b43933b4e68cac4635b406c3402430099d9ced967e1941a6f6b80339eb`
+
+**Expanded policy validation.** After E1244, add an explicit
+width check to the CPU dispatcher. It now rejects an output
+that truncates a legal menu even if all returned scores are
+finite. E1244 at `b0e2a3d1a` predates this additional validation.
+The operator reran 60 focused tests and reproduced the E1245
+and E1248 report hashes. Release-note validation and the game
+check passed. All runs and changes here are research only.

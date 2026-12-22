@@ -79,7 +79,9 @@ def dispatch(seats, rows, memory, rng, policies, temperature):
         logits, values, _, after = net(*transfer.model.batch_rows(selected, net.device, net.spec),
                                        h, compute_belief=False)
         scores = (logits/temperature).log_softmax(-1).numpy()
-        require(torch.isfinite(values).all() and torch.isfinite(after).all()
+        require(scores.ndim == 2 and scores.shape[0] == len(selected)
+                and all(0 < r[1] <= scores.shape[1] for r in selected)
+                and torch.isfinite(values).all() and torch.isfinite(after).all()
                 and np.array_equal(np.isfinite(scores), np.arange(scores.shape[1]) <
                                    np.array([r[1] for r in selected])[:,None]), 'Bad output')
         actions = _sample(scores, keys, rng)
