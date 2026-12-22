@@ -55649,3 +55649,76 @@ This is feasibility evidence. Even equal branch counts can incur
 different work. Test improvement in unaided play and the full
 GPU cost before adopting selective allocation. Keep the E1370
 test of full pairing ahead of any selective training.
+
+### E1373. Does a quieter opening update favor moves that win on other registrations?
+
+Use only the archived E1337 Ascent and E1336 Sustain training
+experiments. Evaluate one change to the final 192-weight Runner
+action projection at one opening, retaining the original follow-up
+policy. The rest of the network stays frozen. This is a diagnostic
+of transfer across menus, separate from the scheduled full PPO test.
+
+Before scoring, fix a step with RMS change .1 in policy-centered
+logits on the training menus, a paired versus single contrast at
+two rounds, and the E1267 scoring split. For each of four learners
+separately, train on 286 registrations and hold out the 144 indices
+divisible by three. The held registrations have been used in earlier
+diagnostics. No confirmation games. Never share projection weights
+between learners. Retain games without a fork as zero effect.
+
+Let A be the favorite and B the sampled alternative with recorded
+proposal probability u. Use centered action features x, frozen
+probabilities p, and forecast or terminal win probability minus the
+pre-action forecast y. Fit the single-action direction with
+x(A)y(A) with probability p(A), otherwise x(B)y(B) scaled by v/u,
+where v is B's conditional policy mass among the alternatives.
+Ascent sampled from v, so no correction is necessary. Sustain
+requires the correction for its mixed proposal. The paired direction
+uses the exact average over this stratum draw at every opening.
+The expected raw directions agree by construction. Compare the
+**normalized** steps, averaging the effect of 256 separate single
+draw allocations. For Sustain fit each of five suffix replicas
+independently and average their effects. Compute the scale using
+only eligible training menus and the original action probabilities.
+
+For each held menu compute the new softmax q over every legal action.
+Estimate the change in Runner wins by
+
+    (q(B) − p(B)) × (win_B − win_A) / u
+
+Subtracting the return of A leaves the expected change unchanged
+because both distributions sum to one. Average terminal wins over
+all available scoring suffixes. This assumes valid marginal draws
+and no direct interference between branches. Resample the 144
+scoring indices together across learners and outcomes 10,000 times.
+Intervals condition on these fits, including their training menus
+and suffixes. They omit variation from drawing new training data.
+
+| Archive | Return | Paired change, pp [95%] | Single, pp | Paired minus single, pp [95%] |
+| --- | --- | ---: | ---: | ---: |
+| Ascent | One round | +.053 [−.107, +.221] | +.013 | +.040 [−.058, +.142] |
+| Ascent | Two rounds | +.044 [−.114, +.208] | +.016 | +.028 [−.065, +.123] |
+| Ascent | Terminal | +.014 [−.185, +.214] | −.010 | +.024 [−.057, +.104] |
+| Sustain | One round | −.027 [−.098, +.042] | −.017 | −.010 [−.044, +.023] |
+| Sustain | Two rounds | −.029 [−.106, +.045] | −.010 | −.019 [−.055, +.015] |
+| Sustain | Terminal | −.032 [−.107, +.038] | −.012 | −.019 [−.052, +.011] |
+
+Among 1,144 training and 576 scoring positions per archive,
+1,124 and 564 were eligible on Ascent, 1,118 and 557 on Sustain.
+Two-round pairing moved 2.84% and 3.04% of held action mass on
+average. The paired minus single contrasts by learner were +.111,
++.055, +.107 and −.161 points on Ascent, then −.010, −.005,
+−.071 and +.010 on Sustain. Extending paired returns from one to
+two rounds changed estimated wins by −.009 [−.181, +.156] and
+−.002 [−.055, +.045] points. Neither comparison establishes an
+improvement. Equal logit scale does not guarantee equal compute or
+the same behavior as two full PPO passes. Keep the full comparison
+unchanged. No additional selective training is justified here.
+
+Run `fork_direction.py` in operator game/ with CUDA hidden and
+one BLAS thread. Two executions reproduced the same sorted JSON
+SHA-256 before the newline
+`46022a13c16b59de5cb346d0d4225cc993b3ec825c72791d7a014f95a9525d7d`.
+48 focused tests passed. Direct enumeration on small menus recovered
+the exact full gradient and finite change in win probability under
+both proposals. Reversing held outcomes reversed only the gain.
