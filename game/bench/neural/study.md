@@ -53672,3 +53672,130 @@ default mode. Use the same binary for all three modes.
 - Tapes `b6e17706e5b17b4f9c8bd1338eaf83cb61c55b18b55bcd36c54b8bea29716755`
 - Orders `e00df3e139031f2cf9dbc724ec60548e05cb716e81f3f46f416ea959ac7ca0d1`
 - Neural games `ec14fd54fbe8b64cdaee121cd234ae02e99e1b3fe2d384def4630463be2e9d80`
+
+### E1335. Can a learned correction make longer credit affordable?
+
+E1232 supplied four frozen Sustain starts and first batches of 430
+ordinary training games each. Fit on 68,420 voluntary Runner main
+menus and check 33,396 menus on the 144 registrations divisible by
+three, holding out all four learners together. Use signed .8 GAE or
+the E1236 change in signed forecast through the next one or two
+rounds, falling back to the result at termination.
+
+For a legal action i, let s(i) be its one-hot vector minus the menu
+probabilities p. Subtract s(i)q(i) from s(i)y and restore the exact
+sum of p(a)s(a)q(a) over all legal moves a. For a fixed q the expected
+correction is zero at that state. Fit q by ridge regression to minimize
+the squared corrected logit gradient. The menu version sees an
+intercept and mean frozen readout under p. The action version adds
+the chosen 192-vector minus that mean. Use the same penalty equal to
+the menu Gram trace divided by 64. Apply the held corrections
+unchanged. For the final Runner readout, sum all the corrected
+gradients in a game before squaring. Bootstrap 10,000 matched
+registration draws.
+
+| Gradient | Credit | Menu / plain | Action / menu (95%) | Action / ordinary GAE (95%) |
+| --- | --- | ---: | ---: | ---: |
+| Logits | GAE | .988 | 1.000 [.999, 1.001] | .988 [.980, .995] |
+| Logits | One | .995 | 1.000 [.999, 1.000] | 6.34 [5.42, 7.44] |
+| Logits | Two | .997 | 1.000 [.999, 1.000] | 18.11 [15.38, 21.42] |
+| Readout | GAE | .982 | 1.001 [.998, 1.003] | .983 [.970, .996] |
+| Readout | One | .991 | 1.000 [.998, 1.002] | 6.53 [5.51, 7.77] |
+| Readout | Two | .994 | .999 [.998, 1.001] | 18.68 [15.53, 22.52] |
+
+Ratios measure uncentered second moments. Changing the credit target
+can change the mean too. This is a local diagnostic at the behavior
+policy before PPO clipping. Use reconstructed CPU 24-bit selection
+probabilities and draws with recorded trajectories. The reconstructed
+action differs from the logged action on 1,330 menus including 444
+held out, so this cannot establish an exact GPU gradient. Skip this
+linear control. It hardly changes the cost of extending credit.
+
+From operator game/ run `turn_variance.py` with CPU Torch, CUDA
+hidden and a single BLAS thread. Sorted JSON SHA-256 before the
+newline `e291f874fc8ad4ea3f395158ce88d0ebacca23c1a66ea4558f0a335e261e6128`.
+
+### E1336. Spend a second continuation on the rest of the menu
+
+For the 1,675 eligible E1238 forks over 430 registrations, let A be
+the most likely action. The recorded alternative B came from a
+half uniform, half runner-up distribution u over the other moves.
+Compare that choice of proposal with sampling B from the remaining
+policy in proportion to its mass, v(B) = p(B)/(1−p(A)). Use the
+full temperature-one softmax and the E1326 continuations, three
+ordinary draws and two draws coupled by visible action identity.
+Keep all draws, learners and targets for a registration together.
+
+Let x be the centered one-hot score or the centered frozen readout.
+Let y be the change in predicted win probability through a given
+horizon, using the winner if the game finishes. At proposal v the
+stratified gradient is p(A)x(A)y(A) + p(B)x(B)y(B)/v(B).
+The difference version is p(B)x(B)(y(B)−y(A))/v(B).
+Averaging over B gives the ordinary policy gradient for each,
+provided each continuation has the correct marginal law independent
+of its sibling, since the weighted scores sum to zero. Batch
+roundoff is a possible limitation. These are initial gradients for
+one decision. E1335 used a different scale and set of decisions.
+
+Integrate the ordinary squared gradient as p(A)||x(A)y(A)||² +
+p(B)||x(B)y(B)||²/u(B). For each paired gradient weight its squared
+norm once by v(B)/u(B) to project to v, or use v = u for the
+actual comparison. Charge two continuations per pair. With
+independent roots and equal means a ratio below one suffices to
+reduce variance for the same continuation count. This is an
+exploratory comparison of uncentered moments. Repeated draws on the
+same deal share both the hidden world and the selected alternative.
+
+| Two rounds | Proposal | Logits stratified | Logits difference | Readout stratified | Readout difference |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Ordinary draws | Recorded | 1.408 | 1.638 | 1.311 | 1.433 |
+| Ordinary draws | Projected | .552 | .631 | .531 | .598 |
+| Visible action coupling | Recorded | .931 | .834 | .890 | .811 |
+| Visible action coupling | Projected | .459 | .439 | .460 | .459 |
+
+On coupled draws the projected logit ratios have paired 95%
+intervals [.393, .527] and [.353, .539] from 10,000 registration
+bootstraps. Omitting each registration in turn gives [.451, .480]
+and [.426, .459]. The projected readout intervals are [.396, .528]
+and [.365, .565]. The weight mean was .976, maximum 9.174 and
+effective count 751 of 1,675. Direct sampling on another batch is
+the next check. A smaller second moment here does not establish
+better multi-turn play, beneficial PPO updates or lower wall time.
+
+Run `fork_control.py` as above with the E1326 proof files. Sorted
+JSON SHA-256 before the newline
+`32e1838603ef372c3950cda86abcab2c180e43724df1ada3ead61f7afcad0bd4`.
+
+### E1337. Direct proportional forks on Ascent
+
+Lock the comparison before scoring. Use the first 430 ordinary
+Ascent training games for each of four teacher-free post-Reach
+parents. Follow the archived moves up to the first voluntary Runner
+main menu on or after a target round drawn uniformly from 2 through
+7. Sample the policy favorite and one proportional alternative
+directly as in E1336. Fork both seats' histories at that instant.
+Use separate streams for the target round, alternative and
+continuations. Couple continuation choices with E1323 visible action
+identities. Audit all games including those with no eligible root.
+
+Primary measure is the two-round stratified logit second moment
+divided by the ordinary one at equal continuation count. Use the
+same estimator with v in both proposal arguments, one paired draw
+per root and 10,000 registration bootstraps. Report the difference
+estimator, final readout and one-round and terminal horizons as
+secondary. Count the post-choice network rows through the bootstrap
+or terminal for each arm. If the ordinary action is A, the extra
+branch costs B. Otherwise the extra branch costs A. Compare expected
+extra rows with the ordinary full trajectory. Count prefixes only
+once. This work estimate excludes scheduling, copying, training and
+verification overhead. No learning or strength selection here.
+
+From operator game/ with CPU Torch, pinned Bun and hidden CUDA,
+run `stratified_fork.py SLOT` once for each slot 0 through 3.
+The separate `0 --pilot` streams triggered 23 of 24 roots and
+passed both TypeScript audits across 45,205 steps. Exclude the
+pilot from estimates. No changes to Summit or the sealed field.
+
+- Collector `059cdf5489802ec434aca3c812c8c19a645399c6a06fc822b22a6c290b6850b8`
+- Registration order `e339727a7ebec003367084c805abec3bd5aabb3e50adc6bfbe77be14087d5935`
+- Pilot `bd9f1db8e436fb441db7baf03ab25f96d89b1c80dd4c6bacb989d3dd8eb9335a`
