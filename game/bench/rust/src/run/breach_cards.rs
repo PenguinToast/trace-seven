@@ -2,7 +2,6 @@
 use crate::catalog::{Card, Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
-use crate::servers::roots::utility;
 
 #[cfg(test)]
 mod mavirus_tests;
@@ -320,11 +319,6 @@ pub(crate) fn resume_ganked(
     crate::encounter::from_access(g, site, id)
 }
 
-fn finish_reward(g: &mut Game) -> Result<(), &'static str> {
-    g.run.as_mut().unwrap().vaporframe = None;
-    crate::reactions::resume(g)
-}
-
 pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let r = g.run.as_ref().unwrap();
     if r.include_root.is_some() {
@@ -332,26 +326,6 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g,
             a.answer.ok_or("Missing breach inclusion decision")?,
         );
-    }
-    if let Some((id, _)) = crate::reactions::access_trash(g) {
-        let mut menu = vec![];
-        options(g, &mut menu);
-        if card(id).id != "vaporframe_fabricator" || g.side != Side::Corp || !menu.contains(&a) {
-            return Err("Invalid Corp trash payout");
-        }
-        if let Some(hand) = r.vaporframe {
-            return utility::free_install(g, hand, a, true);
-        } else if let Some(hand) = a.hand {
-            g.run.as_mut().unwrap().vaporframe = Some(hand);
-            menu.clear();
-            options(g, &mut menu);
-            // The only legal destination may be the former server, which
-            // Vaporframe excludes after choosing a non-ice card.
-            if !menu.is_empty() {
-                return Ok(());
-            }
-        }
-        return finish_reward(g);
     }
     if r.stolen_focus.is_some() {
         if !a.answer.ok_or("Missing Thule payment decision")? {
@@ -507,21 +481,6 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
             mode: Some("decline"),
             ..Action::default()
         });
-    } else if name == Some("vaporframe_fabricator") && crate::reactions::access_trash(g).is_some() {
-        if let Some(hand) = r.vaporframe {
-            utility::destinations(g, hand, out);
-            if card(g.deal.corp.hand[hand]).kind != Kind::Ice {
-                out.retain(|a| a.server != Some(r.access_server()));
-            }
-        } else {
-            out.extend(utility::installable(g));
-            out.push(Action {
-                kind: "choice",
-                mode: Some("decline"),
-                purpose: Some("install"),
-                ..Default::default()
-            });
-        }
     } else if name == Some("sds_drone_deployment") {
         for (i, p) in g.rig.pieces.iter().enumerate() {
             if card(p.id).kind == Kind::Program {

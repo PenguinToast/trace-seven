@@ -3,6 +3,7 @@
 use super::{Action, CardId, Game, Phase, Side, card};
 use crate::game::TriggerSubject;
 use crate::reactions::{self, Source, Trash, Window, triggers};
+use crate::servers::roots::utility;
 use crate::servers::{Site, roots};
 
 /// Match before uninstalling the root. A surviving source follows its physical
@@ -182,8 +183,7 @@ pub(crate) fn charm_target(g: &Game, site: Site) -> bool {
     })
 }
 
-/// These printed abilities can run in any Runner trash window. Vaporframe's
-/// install still requires an access continuation.
+/// These printed abilities can run in any Runner trash window.
 pub(super) fn batch_payout(id: CardId) -> bool {
     Offer::asset(id).is_some() || card(id).id == "public_access_plaza"
 }
@@ -245,7 +245,7 @@ pub(crate) fn batch(
         let slot = start + i;
         let id = g.discard[0][slot];
         if triggers(id).trash && (ice || !crate::rig::fire::blank(g, server)) {
-            let source = Source::archive(g, slot)?;
+            let source = Source::from_archive(g, slot, Some(server))?;
             w.push(source, "trash", if active[i] { printed } else { inert });
         }
         if i == 0 {
@@ -289,7 +289,8 @@ pub(super) fn open(
 ) -> Result<(), &'static str> {
     let mut w = Window::trash(Phase::AccessChoice, id, draw, finish);
     if let Some(pays) = payout {
-        let archive = Source::archive(g, g.discard[0].len() - 1)?;
+        let server = g.run.as_ref().map(|r| r.access_server());
+        let archive = Source::from_archive(g, g.discard[0].len() - 1, server)?;
         w.push(archive, "trash", if pays { printed } else { inert });
     }
     runner_listeners(g, &mut w)?;
@@ -307,10 +308,15 @@ fn inert(g: &mut Game, _: Action) -> Result<(), &'static str> {
 fn printed(g: &mut Game, a: Action) -> Result<(), &'static str> {
     // A nested ability can change the legal hand before this offer.
     let id = a.id.ok_or("Missing printed trash ability")?;
-    // Calvin and Matrix have no access-specific work. Preserve the parent
-    // timing (including run-end) and let the selected Archives copy own
-    // the question. The window resumes its own continuation on either answer.
-    if Offer::asset(id).is_some() {
+    // The selected Archives copy owns the prompt even at run-end and
+    // when several copies left different servers in a single batch.
+    if let Some(offer) = Offer::asset(id) {
+        if matches!(offer, Offer::Install(_)) {
+            reactions::former_server(g).ok_or("Missing former installation server")?;
+            if utility::installable(g).next().is_none() {
+                return reactions::resume(g);
+            }
+        }
         return Ok(());
     }
     if card(id).id == "public_access_plaza" {
@@ -321,16 +327,7 @@ fn printed(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         return reactions::resume(g);
     }
-    if card(id).id == "vaporframe_fabricator"
-        && crate::servers::roots::utility::installable(g)
-            .next()
-            .is_none()
-    {
-        return reactions::resume(g);
-    }
-    g.phase = Phase::AccessChoice;
-    g.side = Side::Corp;
-    Ok(())
+    Err("Unsupported printed trash ability")
 }
 
 fn power(g: &mut Game, _: Action) -> Result<(), &'static str> {
@@ -375,6 +372,7 @@ pub(crate) enum Offer {
     Trend(CardId),
     Draw(CardId),
     Gain(CardId),
+    Install(CardId),
 }
 
 impl Offer {
@@ -382,6 +380,7 @@ impl Offer {
         match card(id).id.as_str() {
             "calvin_b4l3y" => Some(Self::Draw(id)),
             "nanoetching_matrix" => Some(Self::Gain(id)),
+            "vaporframe_fabricator" => Some(Self::Install(id)),
             _ => None,
         }
     }
@@ -410,6 +409,14 @@ impl Offer {
                 json!({"id":card(id).id, "advancement":crate::servers::requirement(g, id)})
             }
             Self::Draw(id) | Self::Gain(id) => json!({"id":card(id).id}),
+            Self::Install(id) => {
+                let selected = g.servers.vaporframe.map_or(id, |i| g.deal.corp.hand[i]);
+                let mut focus = json!({"id":card(selected).id});
+                if let Some(n) = crate::servers::requirement(g, selected) {
+                    focus["advancement"] = json!(n);
+                }
+                focus
+            }
         }
     }
 
@@ -422,11 +429,49 @@ impl Offer {
         }
     }
 
-    pub(crate) fn options(self, out: &mut Vec<Action>) {
-        out.extend([self.choice(true), self.choice(false)]);
+    pub(crate) fn options(self, g: &Game, out: &mut Vec<Action>) {
+        if !matches!(self, Self::Install(_)) {
+            out.extend([self.choice(true), self.choice(false)]);
+        } else if let Some(hand) = g.servers.vaporframe {
+            utility::destinations(g, hand, out);
+            if card(g.deal.corp.hand[hand]).kind != crate::catalog::Kind::Ice {
+                let server = reactions::former_server(g);
+                out.retain(|a| a.server != server);
+            }
+        } else {
+            out.extend(utility::installable(g));
+            out.push(Action {
+                kind: "choice",
+                mode: Some("decline"),
+                purpose: Some("install"),
+                ..Default::default()
+            });
+        }
     }
 
     pub(crate) fn answer(self, g: &mut Game, a: Action) -> Result<(), &'static str> {
+        if matches!(self, Self::Install(_)) {
+            let mut menu = Vec::new();
+            self.options(g, &mut menu);
+            if !menu.contains(&a) {
+                return Err("Invalid trash install");
+            }
+            if let Some(hand) = g.servers.vaporframe {
+                return utility::free_install(g, hand, a, true);
+            }
+            if let Some(hand) = a.hand {
+                g.servers.vaporframe = Some(hand);
+                menu.clear();
+                self.options(g, &mut menu);
+                // The old server can be the only destination until the
+                // restriction is applied to the selected non-ice card.
+                if !menu.is_empty() {
+                    return Ok(());
+                }
+                g.servers.vaporframe = None;
+            }
+            return reactions::resume(g);
+        }
         let yes = a.answer.ok_or("Missing trash answer")?;
         if a != self.choice(yes) {
             return Err("Invalid trash answer");
@@ -629,6 +674,103 @@ mod tests {
                 assert_eq!(end.delayed.next_clicks, i8::from(!deny));
                 assert!(Offer::current(&end).is_none());
             }
+        }
+    }
+
+    #[test]
+    fn charm_vaporframe_offers_hq_at_run_end_without_reopening_access() {
+        let asset = id("vaporframe_fabricator").unwrap();
+        let mut g = installed_cards(&["whitespace", "vaporframe_fabricator"]);
+        g.archive(asset, true);
+        g.resolving = id("charm_offensive").ok();
+        g.run = Some(Run {
+            server: "archives",
+            successful: true,
+            charm: vec![asset],
+            ..Run::default()
+        });
+        g.deal.corp.hand = ["hedge_fund", "project_ingatan", "bass_ch1r180g4", "afshar"]
+            .map(|name| id(name).unwrap())
+            .to_vec();
+        super::super::finish(&mut g);
+        let trash = menu(&g).into_iter().find(|a| a.id == Some(asset)).unwrap();
+        g.apply(trash).unwrap();
+        assert_eq!(reactions::running_archive(&g), Some(1));
+        assert!(reactions::access_trash(&g).is_none());
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "run-end"
+        );
+        assert_eq!(g.side, Side::Corp);
+        let offers = menu(&g);
+        assert_eq!(
+            offers.iter().map(|a| a.hand).collect::<Vec<_>>(),
+            [Some(1), Some(2), Some(3), None]
+        );
+        assert_eq!(offers[3].mode, Some("decline"));
+        let mut decline = g.clone();
+        decline.apply(offers[3]).unwrap();
+        assert!(decline.run.is_none());
+        assert_eq!(
+            (decline.phase, decline.side),
+            (Phase::Response, Side::Runner)
+        );
+
+        let balance = g.credits[0];
+        g.apply(offers[0]).unwrap();
+        assert_eq!(
+            Offer::current(&g).unwrap().focus(&g)["id"],
+            "project_ingatan"
+        );
+        let destination = menu(&g)
+            .into_iter()
+            .find(|a| a.server == Some("new"))
+            .unwrap();
+        g.apply(destination).unwrap();
+        assert!(g.run.is_none() && g.servers.vaporframe.is_none());
+        assert_eq!(g.credits[0], balance);
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Runner));
+    }
+
+    #[test]
+    fn vaporframe_batch_without_a_run_restricts_only_non_ice_on_the_old_server() {
+        let mut g = installed_cards(&["whitespace", "vaporframe_fabricator"]);
+        let ice = g.servers.sites[1].ice.pop().unwrap();
+        g.servers.sites[3].ice.push(ice);
+        g.deal.corp.hand = vec![id("project_ingatan").unwrap(), id("afshar").unwrap()];
+        batch(&mut g, vec![("remote1", false, 0)], |g| {
+            g.phase = Phase::Response;
+            g.side = Side::Runner;
+            Ok(())
+        })
+        .unwrap();
+        let offers = menu(&g);
+        for (i, allowed) in [(0, false), (1, true)] {
+            let mut branch = g.clone();
+            branch.apply(offers[i]).unwrap();
+            let destinations = menu(&branch);
+            assert_eq!(
+                destinations.iter().any(|a| a.server == Some("remote1")),
+                allowed
+            );
+            let target = if allowed { "remote1" } else { "new" };
+            branch
+                .apply(
+                    destinations
+                        .into_iter()
+                        .find(|a| a.server == Some(target))
+                        .unwrap(),
+                )
+                .unwrap();
+            if branch.phase == Phase::Replace {
+                let keep = menu(&branch)
+                    .into_iter()
+                    .find(|a| a.site.is_none())
+                    .unwrap();
+                branch.apply(keep).unwrap();
+            }
+            assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Runner));
+            assert!(branch.run.is_none() && branch.servers.vaporframe.is_none());
         }
     }
 

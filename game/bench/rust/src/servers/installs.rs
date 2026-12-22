@@ -74,7 +74,7 @@ pub(crate) enum AfterInstall {
     Ob(crate::identity::ob::Offer, std::num::NonZeroU32),
     Synapse(crate::identity::synapse::Resume),
     Warm(roots::turn::warm::SourceCard, std::num::NonZeroU32),
-    Vaporframe,
+    Vaporframe(Phase),
 }
 
 impl AfterInstall {
@@ -103,7 +103,7 @@ impl AfterInstall {
             Self::Ob(offer, _) => offer.timing.resume,
             Self::Synapse(resume) => resume.phase(),
             Self::Warm(..) => Phase::Start,
-            Self::Vaporframe => Phase::AccessChoice,
+            Self::Vaporframe(parent) => parent,
         }
     }
 
@@ -115,7 +115,7 @@ impl AfterInstall {
             // Within a run an agenda placement interrupts access. Response
             // is the internal return phase, not a run timing point.
             Self::Agenda(..)
-            | Self::Vaporframe
+            | Self::Vaporframe(Phase::AccessChoice)
             | Self::Rez(Phase::Agenda)
             | Self::Split(SplitRez::Tucana(_), _) => "breach",
             _ => self.phase().name(),
@@ -127,7 +127,7 @@ impl AfterInstall {
         g.phase = self.phase();
         match self {
             Self::Action | Self::Approach => Ok(()),
-            Self::Bonus | Self::Vaporframe => reactions::resume(g),
+            Self::Bonus | Self::Vaporframe(_) => reactions::resume(g),
             Self::Split(parent, target) => {
                 let site = reactions::installed_site(g, target).ok_or("Lost split installation")?;
                 parent.offer(g, site)

@@ -379,7 +379,7 @@ impl Game {
             return crate::reactions::options(self, out);
         }
         if let Some(offer) = crate::run::trash::Offer::current(self) {
-            return offer.options(out);
+            return offer.options(self, out);
         }
         let player = self.side as usize;
         match self.phase {
@@ -971,8 +971,7 @@ impl Game {
         if self.phase == Phase::Agenda {
             return crate::corp::resolve_agenda(self, a);
         }
-        if self.phase == Phase::Replace && self.run.as_ref().is_some_and(|r| r.vaporframe.is_some())
-        {
+        if self.phase == Phase::Replace && self.servers.vaporframe.is_some() {
             return crate::servers::replace(self, a);
         }
         if self.phase == Phase::Replace && self.servers.agenda_id().is_some() {

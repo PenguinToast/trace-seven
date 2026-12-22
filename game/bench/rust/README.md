@@ -2660,3 +2660,15 @@ with its remaining rows and the run event receives the nested
 fire notifications. The regression covers zero, one and four
 power counters, each stop row, the trash row and the Ob prompt.
 Run `cargo test --locked borrowed_envelopment` here.
+
+### A free install when an asset is trashed
+
+Vaporframe Fabricator uses the same printed reaction for a
+breach, a run-ending trash and a batch outside a run. The
+Archives source remembers its former server so each removed
+copy applies its own destination restriction. The Corp's
+HQ choice belongs to the installation process. A suspended
+ancestor breach cannot take ownership of a nested trigger.
+After installation or decline, resume the window that made
+the offer. Tests cover the access, Charm Offensive and batch
+paths with `cargo test --locked vaporframe`.

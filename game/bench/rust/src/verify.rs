@@ -552,12 +552,6 @@ impl PromptView {
                 || (r.stolen_focus.is_some() && g.phase == Phase::Trigger)
             {
                 focus = Value::Null;
-            } else if let Some(hand) = r.vaporframe {
-                let selected = g.deal.corp.hand[hand];
-                focus = json!({"id":print(selected)});
-                if let Some(n) = crate::servers::requirement(g, selected) {
-                    focus["advancement"] = json!(n);
-                }
             } else if r.stolen_focus.is_some() {
                 focus = json!({"id":print(g.identities[0])});
             }

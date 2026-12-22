@@ -353,6 +353,8 @@ pub struct Servers {
     pub(crate) installed_trash: Option<u32>,
     pub(crate) removed: Vec<CardId>,
     calvin_used: Vec<(&'static str, u32)>,
+    // HQ selection for a trash-triggered install, including outside a run.
+    pub(crate) vaporframe: Option<usize>,
     // Agenda copy in a score area, plus the window or breach to resume.
     pub(crate) agenda: Option<(CardId, Phase)>,
     // Use stable server names because a final payout can remove a remote.
@@ -403,6 +405,7 @@ impl Default for Servers {
             installed_trash: None,
             removed: Vec::new(),
             calvin_used: Vec::new(),
+            vaporframe: None,
             agenda: None,
             plutus: None,
             agenda_turn: None,
@@ -1524,11 +1527,13 @@ fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
         )),
         Caller::Vaporframe { on_trash: false } => Some(AfterInstall::Action),
         Caller::Vaporframe { on_trash: true } => {
-            let hand = g.run.as_mut().and_then(|r| r.vaporframe.take());
+            let hand = g.servers.vaporframe.take();
             if !matches!(pending.origin, Origin::Hq(i) if hand == Some(i)) {
                 return Err("Changed Vaporframe installation");
             }
-            Some(AfterInstall::Vaporframe)
+            Some(AfterInstall::Vaporframe(
+                crate::reactions::trash_install_phase(g).ok_or("Missing trash install parent")?,
+            ))
         }
         Caller::Synapse => {
             // No longer in HQ. Keep only the continuation while the install

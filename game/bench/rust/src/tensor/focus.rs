@@ -44,15 +44,17 @@ fn source(g: &Game, visible: CardId) -> Option<Source> {
         return Some(Source::Identity(card(visible).side));
     }
     if crate::run::trash::Offer::current(g).is_some() {
-        return crate::reactions::running_source(g);
+        return g
+            .servers
+            .vaporframe
+            .map(Source::Hq)
+            .or_else(|| crate::reactions::running_source(g));
     }
     match g.phase {
         Phase::Access | Phase::AccessChoice if g.servers.prompt.is_none() => {
-            let r = g.run.as_ref()?;
+            g.run.as_ref()?;
             if let Some((i, _)) = g.rig.carnivore {
                 Some(Source::Rig(i))
-            } else if let Some(i) = r.vaporframe {
-                Some(Source::Hq(i))
             } else if crate::reactions::access_trash(g).is_some() {
                 crate::reactions::running_source(g)
             } else {

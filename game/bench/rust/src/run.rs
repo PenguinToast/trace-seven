@@ -180,8 +180,6 @@ pub struct Run {
     pub(crate) stolen_focus: Option<CardId>,
     // CR 7.4.6a. The Runner chooses without seeing the new root card.
     pub(crate) include_root: Option<Box<crate::servers::Inclusion>>,
-    // HQ card chosen for Vaporframe. The accessed card remains in Archives.
-    pub(crate) vaporframe: Option<usize>,
     pub(crate) recovering: bool,
     pub(crate) protected: Vec<CardId>,
     pub(crate) no_break: Vec<usize>,
@@ -1806,7 +1804,7 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                     .get((r.root_server(), false, r.slot.unwrap()))
                     .unwrap()
                     .rezzed;
-            let printed_payout = trash::batch_payout(id) || p.id == "vaporframe_fabricator";
+            let printed_payout = trash::batch_payout(id);
             let payout = printed_payout
                 && r.root
                 && g.servers

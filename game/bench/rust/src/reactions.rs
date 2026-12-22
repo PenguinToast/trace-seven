@@ -139,7 +139,8 @@ enum Origin {
         // active. An intrinsic install can belong to a facedown agenda.
         epoch: Option<u32>,
     },
-    Archives(usize),
+    // The old server still restricts a trash install after its root leaves.
+    Archives(usize, Option<&'static str>),
     // A root matched while active and witnessed its own removal. Its
     // Archives slot is now a path to that copy, not a discard trigger.
     RemovedRoot(usize),
@@ -276,10 +277,18 @@ impl Source {
     }
 
     pub(crate) fn archive(g: &Game, slot: usize) -> Result<Self> {
+        Self::from_archive(g, slot, None)
+    }
+
+    pub(crate) fn from_archive(
+        g: &Game,
+        slot: usize,
+        server: Option<&'static str>,
+    ) -> Result<Self> {
         let id = *g.discard[0].get(slot).ok_or("Missing Archives source")?;
         Ok(Self {
             id,
-            origin: Origin::Archives(slot),
+            origin: Origin::Archives(slot, server),
         })
     }
 
@@ -416,7 +425,7 @@ impl Source {
                 }
                 a.heap = Some(i);
             }
-            Origin::Archives(i) | Origin::RemovedRoot(i) => {
+            Origin::Archives(i, _) | Origin::RemovedRoot(i) => {
                 if g.discard[0].get(i) != Some(&self.id) {
                     return None;
                 }
@@ -792,7 +801,7 @@ impl Window {
                 Origin::RemovedRoot(_) if p.event != "trash" || key.intrinsic => {
                     return Err("Expected listener on its own trash");
                 }
-                Origin::Heap(_) | Origin::Archives(_) if !key.intrinsic && !key.discard => {
+                Origin::Heap(_) | Origin::Archives(..) if !key.intrinsic && !key.discard => {
                     return Err("Listener cannot match from discard for this event");
                 }
                 _ => {}
@@ -940,7 +949,7 @@ impl Stack {
     }
 
     pub(crate) fn paid_to_archives(&mut self, slot: usize) {
-        self.2 = Some(Origin::Archives(slot));
+        self.2 = Some(Origin::Archives(slot, None));
     }
 
     pub(crate) fn clear_paid_source(&mut self) {
@@ -951,7 +960,7 @@ impl Stack {
         use crate::tensor::focus::Source;
         match self.2? {
             Origin::Hq(i) => Some(Source::Hq(i)),
-            Origin::Archives(i) => Some(Source::Archive(i)),
+            Origin::Archives(i, _) => Some(Source::Archive(i)),
             _ => None,
         }
     }
@@ -1168,7 +1177,7 @@ impl Stack {
             }
         }
         self.rebase(slot, |source| match source {
-            Origin::Archives(i) | Origin::RemovedRoot(i) => Some(i),
+            Origin::Archives(i, _) | Origin::RemovedRoot(i) => Some(i),
             _ => None,
         });
         visibility.remove(slot)
@@ -1531,10 +1540,32 @@ pub(crate) fn running_archive(g: &Game) -> Option<usize> {
     let FrameState::Resolving(s) = g.reactions.0.last()?.state else {
         return None;
     };
-    let Origin::Archives(i) = s.origin else {
+    let Origin::Archives(i, _) = s.origin else {
         return None;
     };
     Some(i)
+}
+
+/// Capture only the owner of this install. An older, suspended access
+/// is still visible but does not receive the trash continuation.
+pub(crate) fn trash_install_phase(g: &Game) -> Option<Phase> {
+    let f = g.reactions.0.last()?;
+    match (f.window.event, f.window.phase, f.state) {
+        ("trash", phase @ (Phase::Trigger | Phase::AccessChoice), FrameState::Resolving(_)) => {
+            Some(phase)
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn former_server(g: &Game) -> Option<&'static str> {
+    let FrameState::Resolving(s) = g.reactions.0.last()?.state else {
+        return None;
+    };
+    let Origin::Archives(_, server) = s.origin else {
+        return None;
+    };
+    server
 }
 
 /// After a child instruction, identify the original installation even
@@ -1584,7 +1615,7 @@ pub(crate) fn running_source(g: &Game) -> Option<crate::tensor::focus::Source> {
         Origin::Board { instance, .. } => {
             installed_site(g, NonZeroU32::new(instance)?).map(Focus::Site)
         }
-        Origin::Archives(i) | Origin::RemovedRoot(i) => Some(Focus::Archive(i)),
+        Origin::Archives(i, _) | Origin::RemovedRoot(i) => Some(Focus::Archive(i)),
         Origin::Heap(i) => Some(Focus::Heap(i)),
         Origin::Hq(i) if g.side.is_corp() => Some(Focus::Hq(i)),
         Origin::CorpScore(i) => Some(Focus::Score(i)),
