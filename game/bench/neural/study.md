@@ -56238,3 +56238,31 @@ their original actors and recovery procedures.
 - Source manifest `87599b199da5ced806abaea93cf19199f29605ce7b976a1adc4af5610b5eaed3`
 - Traverse B archive `45b9e0ef42d033f683ed6457cfb6665790d08775f258209c6475ab55d904b887`
 - Sorted JSON report `e639e917bb5a57fad61c7ebc213a66551cce46f316418b8184ea834d8da8da0c`
+
+### E1385. Replay the complete ordinary course on the candidate actor
+
+The three recovered games alone cannot catch a regression on
+previously accepted paths. Check all 960 updates of Traverse,
+including recoveries, without generating new decisions. Use
+`python3 -IB traverse_replay.py ATTEMPT` on Ubuntu 24.04 from
+operator game/. Run at nice 19 with two CPUs and CUDA hidden.
+The ongoing GPU trials keep the original training binary.
+The new actor has no access to the weights or unobserved labels.
+
+Check both launch plans and every published archive against
+the Traverse assignments. For each 432-game update compare
+the schedule, registered lists, timing options, action tape,
+observable inputs and ordered menus, terminal outcomes,
+steps and passes against the accepted TypeScript verdicts.
+Each device must cover the full catalogue. Store small proofs
+under .neural/replay-e1385/verified. On a later publication
+revalidate markers, schedules, traces and verifier identity
+before reusing an exact receipt. Only two verified terminal
+archives can produce `complete=true`.
+
+The first ten updates passed (4,320 games), with eight focused
+replay tests and a separate rejection of an unrelated directory.
+Checking the rest is in progress. No deployment decision yet.
+
+- Actor SHA256 `266cceef3184a62d8b5cc680f54c52724516625aeb301fed5c5c71b2c59c6a73`
+- Tape verifier `6b884f986b29c1802ab266bb076dd6002211631d615e0373a592dc9ff87651ca`

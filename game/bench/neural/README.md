@@ -932,6 +932,7 @@ improvement and checks for regressions against other opponents.
 - E1382 compares Scratch checkpoints 1,036,800 games apart. `turn_blocks.py` varies control of the opening and follow-through in two-round blocks. The separate same-weight pilot matched every trajectory.
 - E1383 adds `turn_blocks_score.py --progress` to reconstruct every decision assignment. The full score requires all 17,280 games and eight matching publications.
 - E1384 checks the Linux release on all ten Traverse failure and repair paths before wider replay.
+- E1385 checks the replacement actor on all accepted Traverse actions, with per-update proofs for resuming.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
