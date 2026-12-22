@@ -1075,6 +1075,11 @@ only against Hard is insufficient.
   to extend existing Rust replay receipts at both planning endpoints.
   The additional replay covers accepted ordinary games. Count extra
   planning continuations separately.
+- E1448–E1449 test direct access to both registered lists throughout
+  matched games. Run `list_play_report.py --progress` for coverage.
+  Score only after both lanes finish. These are input interventions
+  on a frozen player. Keep the normal open-list development results
+  and the independent planning comparison separate.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

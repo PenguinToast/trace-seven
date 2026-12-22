@@ -59387,3 +59387,165 @@ to compare strength.
 
 - A `7dd99f8b0177e8ee319ae773dad838ebfbe6e2a5dfffc7e96333dd8d9e0053be`
 - B `bbc2c441e0425df54ff1890516ffe53ef8e8faa69891f52bc027907c724077d5`
+
+### E1448. Does seeing each registered list help win real games?
+
+E947 established sensitivity at the mulligan. E954 established
+predictive value on ordinary games. E1443–E1446 found persistent
+relative weaknesses on fresh shuffles, including a possible
+association with the Corp family being piloted. Test whether
+access to each list actually helps the current frozen player win.
+Use the four ordinary Traverse endpoints. The same weights were
+verified again at the Advance start. No planning challenger,
+imitation training, confirmation deal or learning update participates.
+
+#### Intervention
+
+Play five copies of each game from the beginning. Keep the
+TypeScript referee, physical decks, chance, rival, observation
+profile, revealed cards, identity cards and available actions
+unchanged. Change only the registered-list inputs to the neural
+candidate. In this table the names say what remains visible.
+
+| Arm | Own registration | Opposing registration |
+| --- | --- | --- |
+| open | Full | Full |
+| own | Full | Withheld |
+| opposing | Withheld | Full |
+| neither | Withheld | Withheld |
+| anonymous | Counts without titles | Counts without titles |
+
+Use the side in the observation, because zone 1 always represents
+Corp and zone 2 always represents Runner. For a withheld list
+write zeros to the complete token rows in a private board copy.
+Keep every other token in place. Check that no move or board
+link points into the registration prefix. The anonymous control
+zeros only the design ID in each registration. It preserves
+the original zones, counts, number of distinct titles and number
+of attention tokens. Both forms of masking create unfamiliar
+inputs for a policy trained with open lists. The anonymous arm
+still exposes some composition information. Neither test measures
+how good a player trained from scratch without lists would be.
+
+Apply the treatment to every candidate frame starting from zero
+memory, including forced observations. Each copy carries its
+own actual seat history. The frozen rival always sees full lists.
+Use the E1433 research referee and require equality with the
+loaded observation schemas for both Scratch and Past. Keep
+open-list play as the only candidate for normal strength testing.
+No cache entry from this study serves as a standard panel.
+
+#### Matched play
+
+Keep one private sampling stream per game and side, keyed by
+policy seed 17, grid seed, registration index and side. Each copy
+starts at the same point on the stream. Mix the five copies in
+one inference batch. Preserve the original actor's .6 sampling
+temperature and the normal Past sampler. No search or move
+override. Compare the shape, hash of the pre-intervention
+visible features, actor, phase and sampled move along the common
+prefix. The first differing move must be a voluntary candidate
+choice on identical observed inputs. Reject divergences that
+start with a different observation, an opponent's choice or a
+forced action. For identical histories require equal steps,
+winner and reason. Check caps and fail closed on any unfinished
+game. Retain only compact counts, first differences, lineup,
+outcome and input provenance outside Git.
+
+Run `list_play.py --pilot b1` in the E1433 operator CPU environment,
+one Torch thread, deterministic inference and Bun 1.4.4. The final
+pilot used two registrations in both seats. All five intact
+copies agreed in every game against Medium, Past and Hard, with
+9,610 candidate observations in 60 games. The separate treatment
+pilot against Hard checked another 4,782 observations. Each of
+the 16 altered copies first diverged on a voluntary candidate
+choice. These tests use a separate seed and contribute no wins
+to the study.
+
+Use `list_play.py --lane a` and `list_play.py --lane b` once each.
+Two idle-priority CPU processes started with mask 65520. Each
+plays both siblings, alternating after a batch of twelve
+registrations, two seats and five arms. Each grid has its own
+deal seed. The 192 batches span four learners, 144 registrations,
+both seats, five arms and four rivals, **23,040 games** in total.
+Each worker locks its own directory, atomically publishes checked
+batches and validates completed records before reuse. The two
+final manifests must cover every batch digest.
+
+- Driver `98ab5dd595b97f5ab60d0c543ae08ba1b0f1fd915f7bdb02ad559ad8965734be`
+- Referee `38eae06d0f35b8afd8fcd6180aeeebcdeba4d3ed4e391ab0d73c7b18022a95f5`
+- Traverse `1b876a25cc64ab6e8879dd0d235148fdacdf46dd08cde61ad33b93f6b8c19852`
+- Advance `dd694d86dea537f608ec89c6ebde4560c6b2e9c7d27dbe06b065a6dc2d84420c`
+
+### E1449. Measure the value of registration access and when play changes
+
+Use `list_play_report.py --progress` for readback during E1448.
+The first four validated batches held 480 games and 357,726
+steps. All four learners contributed. Use the command without
+`--progress` only when both manifests exist. Reject an incomplete
+grid, stale participant, mismatched proof or changed pilot.
+The publication order and elapsed times may differ by lane.
+
+**Primary comparisons.** Against Medium, Guarded and Past pooled,
+estimate two effects for each seat. Average the effect of showing
+one list over both visibility conditions of the other list.
+A positive result favors access to the list.
+
+- Own equals half of (open minus opposing) plus half of
+  (own minus neither).
+- Opposing equals half of (open minus own) plus half of
+  (opposing minus neither).
+
+Their sum equals open minus neither. Report the interaction,
+own minus opposing, and open minus anonymous separately.
+Use 8,000 paired registration and crossed-family draws. Keep
+learners, shuffles, arms and rivals together. For the four primary
+contrasts also report crossed-family intervals using the .00625
+and .99375 quantiles. Keep Hard as a separate transfer check.
+Report each learner separately and avoid interpreting the
+unadjusted diagnostics as independent replications.
+
+**Follow-up diagnostics.** Use the exact sorted physical pair
+keys from E1443. Predict each marginal visibility effect from
+its corresponding E1445 alternate-list score. Fix the original
+standard deviation, refitting slope and intercept on each draw.
+This tests whether historical difficulty predicted benefit from
+reading a registration. It cannot establish what specific part of
+a deck is responsible or that additional network capacity helps.
+
+For each intervention against open, identify the first different
+candidate choice. Break down the win change by mulligan, first
+voluntary main action that turn, later main actions, other menus
+or identical play. Every category uses **all games** as its
+denominator. Contributions must sum to the entire open-minus-arm
+difference. The two games continue with different inputs after
+the first change, so this decomposition cannot assign the outcome
+to that one choice. Report both wins recovered and wins lost.
+
+A repeatable transfer loss on withholding lists would support
+testing a richer use of the true registrations across the whole
+game. A large difference between open and neither alongside a
+small difference between open and anonymous would also warrant
+checking sensitivity to the number of attention tokens.
+A null result leaves open whether the policy has learned to
+use all the available information. Keep both real registrations
+in self-play and standard evaluations regardless of this outcome.
+
+#### Validation before the win comparison
+
+The combined suite of 41 relevant tests passed. As an independent integration
+check, create 23,040 synthetic outcomes in memory on the real
+ordered registration keys. Give Corp a win only when its own
+registration is visible against a non-Hard rival and give Runner a
+win only when the opposing registration is visible against Hard.
+Exclude anonymous from both rules. Supply first differences for
+the altered arms. Bind only the data reader to this synthetic field.
+Run the full calculation with the verified E1445 discovery arrays.
+
+In own, opposing order the recovered effects in percentage points
+were (100, 0) and (0, 0) for Corp against the other three and Hard.
+They were (0, 0) and (0, 100) for Runner. Every expected zero
+difficulty slope and its interval endpoints were below 1e−8 in
+absolute value. No generated outcome was written to an evaluation
+directory. These are test fixtures. E1448 was still collecting
+games when the scorer was committed.
