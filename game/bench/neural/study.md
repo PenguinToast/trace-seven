@@ -59678,3 +59678,137 @@ deployment on accepted compact games.
 
 - Source manifest, 138 files `141c9d57b1d831dd7fc511944281ec5726809f78f5d3199f032377d181d0eaad`
 - Linux binary `48ddcd431eac33a7c080580434c8fd12f0d8813465432ac18df30dc733fae047`
+
+### E1452. Should the Runner wait for agreement before searching deeper?
+
+Use `adaptive_depth.py` in the E1223 CPU environment, single BLAS
+thread. Reproduce the E1208 and E1409 report hashes before using
+their observations. Start with two paired one-round forecasts.
+If both strictly favor the same move, extend both to a second
+round. Otherwise take two more one-round forecasts, including
+on ties. Also test stopping on agreement. Keep the original
+move on a tied final forecast.
+
+For each comparison use a randomized control that assigns the
+same number of extensions or stops uniformly among eligible games.
+Compute the exact expected score within each learner, opponent
+and assignment of sampled paths. Match counts again on every
+bootstrap draw. Count an absent choice as zero change. Keep the
+same 144 physical registrations together across learners, rivals,
+path assignments and repetitions in 10,000 resamples. These are
+exploratory intervals on previously analyzed development data.
+
+#### Legal samples and separate actual wins
+
+E1204 crossed two sampled worlds and two simulated Corp streams.
+Use each diagonal as the initial pair and the other two cells for
+additional breadth. Average both assignments per position. Compare
+the chosen move on E1206's three actual follow-ups. The real
+outcomes never rank the choices. Of 864 games, 817 had a fork.
+The agreement rule extended 562/1,090 eligible assignments against
+Medium and Guarded and 288/544 against Hard.
+
+| Rule | Medium and Guarded vs sample, pp | Steps/game | Hard vs sample, pp | Steps/game |
+| --- | ---: | ---: | ---: | ---: |
+| Two short | +1.33 | 197 | −.12 | 191 |
+| Four short | +1.22 | 394 | −.35 | 382 |
+| Two deep | +.78 | 378 | −.12 | 375 |
+| Extend on agreement | +1.07 | 386 | −1.10 | 379 |
+| Stop on agreement | +1.16 | 291 | −.58 | 280 |
+
+Step counts include the simulated opening and forced passes.
+Reuse the shared prefix and charge early terminals only through
+the last simulated move. This estimates branch work from the tapes.
+Deployment, inference batching and elapsed time are unmeasured.
+
+| Difference, pp [paired 95%] | Medium and Guarded | Hard |
+| --- | ---: | ---: |
+| Extend vs four short | −.14 [−.75, +.43] | −.75 [−1.74, +.17] |
+| Extend vs matched random | +.06 [−.34, +.45] | −.85 [−1.59, −.12] |
+| Stop vs four short | −.06 [−.41, +.29] | −.23 [−.58, +.06] |
+| Stop vs matched random | −.11 [−.38, +.13] | −.36 [−.78, +.07] |
+| Stop vs two short | −.17 [−.61, +.23] | −.46 [−1.27, +.35] |
+
+The extension changed 15.89% of choices compared with four
+short on the transfer field. The corresponding win change was
+−.17 points against Medium and −.12 against Guarded. Stopping
+saved 26.1% of branch steps on that field but used 47.9% more
+than always taking just two short samples. No clear gain
+warrants promoting either rule. The negative comparison against
+Hard is one of several unadjusted diagnostics.
+
+#### Earlier self-play with private worlds held fixed
+
+Use E1409's separate coefficients for two deep and four short.
+Rotate five suffixes through scoring, choosing two initial paths
+from the remaining four. Average all 30 assignments per scheduled
+game. No forecast on the scoring suffix enters the decision.
+The 557 eligible positions across 576 games had 10,491 strict
+agreements out of 16,710 eligible assignments.
+
+Versus four short, extending gave −.02 points [−.35, +.30]
+and stopping gave −.01 [−.25, +.22]. Against their frequency
+controls the changes were +.18 [−.03, +.39] and +.11 [−.08, +.30].
+These are fixed-world diagnostics under earlier policies. Keep
+them separate from the legal sampled-world comparison.
+
+Sorted JSON SHA256 before newline
+`ea601af522296ab59bc67836f6d5f6aab95720d43b0b8b996c260935ed7210f8`.
+
+### E1453. Can a one-round screen improve the choice of two-turn plans?
+
+Run `plan_screen.py` from the operator game directory in the E1223
+CPU environment. Read the archived E1219 and E1222 development
+tapes. Recheck the earlier coordination report before analysis.
+Its sorted SHA256 is
+`8efa6c9da5cd914e85bf8dc26a960092e96eaea95b30e60dd028f21c88afc289`.
+
+Each Runner plan combines one of two openings with one of two
+streams of policy draws. Later clicks still respond to the actual
+seat observation. The four scenarios cross two legally sampled
+worlds with two simulated Corp streams. Screen all four plans over
+one round in two scenarios that vary both factors. Keep the best
+two plans, extend those paths through the second round and add
+a third scenario for both survivors. Decide by their final mean
+forecast. Break ties by original move then stream order. Average
+over both diagonals and both possible third scenarios. Real wins
+play no part in selection.
+
+Broad uses all four scenarios for one round. Deep uses two
+scenarios for two rounds. Follow keeps the original opening and
+compares its two follow-ups in all four scenarios over two rounds.
+Each spends up to 16 plan-rounds, as does the screen. Full doubles
+that budget. Charge simulated engine steps, including passes,
+reusing common prefixes and stopping at terminals. No timing
+advantage is implied.
+
+| Field | Games | Complete forks | Sample wins | Broad | Deep | Screen | Follow | Full |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Medium and Guarded | 1,152 | 1,095 | 729.5 | 744 | 744 | 743.5 | 755 | 751 |
+| Hard | 576 | 548 | 233 | 231 | 242 | 238.75 | 240 | 246 |
+
+Count all games. On 84 absent forks and one unusable grid
+(E1222 B Hard 63, all 16 invalid at step zero), keep the original
+sample with an equal draw over its two streams. One capped real
+line (E1219 A Medium 103) counts as a nonwin. Fractional wins
+average the assignments within each scheduled game.
+
+| Screen minus comparator, pp [paired 95%] | Medium and Guarded | Hard |
+| --- | ---: | ---: |
+| Deep | −.04 [−1.32, +1.22] | −.56 [−2.34, +1.13] |
+| Sample | +1.22 [−.65, +3.04] | +1.00 [−1.52, +3.52] |
+| Full | −.65 [−2.00, +.74] | −1.26 [−3.04, +.48] |
+
+Across 10,000 resamples keep observations from the same one
+of 144 registrations together. Crossing deck families instead
+gave [−2.32, +2.08] and [−3.95, +2.34] for screen minus deep.
+That transfer difference was −.26 and +.17 on the two shuffles,
++.39 against Medium and −.48 against Guarded. The screen took
+884,195.5 and 437,471 steps on the two fields versus 876,219 and
+434,619 for deep. No consistent benefit from eliminating plans
+early. Follow looks promising on these old tapes but failed
+the newer E1224 check (−.29 transfer). Keep the live unaided
+learning comparison separate.
+
+Sorted JSON SHA256 before newline
+`3b800a76fbe8099ec777dd5e38fd20da34a3db595d01107584304bab60a725ce`.
