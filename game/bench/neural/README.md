@@ -889,6 +889,9 @@ improvement and checks for regressions against other opponents.
   Two-turn search used 7.1 times the ordinary model rows.
 - E1357 checks proposals on the other sampled world. The apparent
   two-turn advantage of +0.89 simulated points fell to −0.17 there.
+- E1358 checks ten courses per learner. The fitted gains against
+  Medium, Guarded and Past were +4.72 points as Corp and +6.33 as
+  Runner. Endpoint wins vs Hard were 54.86% and 46.01%.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

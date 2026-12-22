@@ -54680,3 +54680,75 @@ Run `plan_execution_reliability.py .neural` with CUDA hidden. All
 13 execution and scoring checks passed. Sorted JSON digest before
 the newline
 `285ba8bd142662a7ba63d4fcecf751c1cbc7ea540f1174f4c496f72d34ac5e19`.
+
+### E1358. What did another million games buy?
+
+Apply E1354 after the complete Summit panel. Recheck the published
+training report and all 48 ordered development files. Each of the
+four Scratch learners played 1,036,800 games across ten uninterrupted
+courses. Mean training time was 6.27 GPU-hours per learner in the
+first half and 5.98 in the second. The training clock excludes
+operator handoffs, external evaluation and final transfers.
+
+#### Latest matched comparison
+
+Each row below uses 288 distinct openings. Two learners shared each
+opening, with the same-seat Hard control measured once. Pooling three
+rivals gives 1,728 games and 864 controls per seat. Each percentage
+in the last column compares the endpoint with the matched control,
+in percentage points.
+
+| Seat | Opponent | Start | Midpoint | End | Same-seat Hard | End minus Hard |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 340 | 321 | 316 | 177 | −6.60 |
+| Corp | Medium | 439 | 438 | 435 | 217 | +0.17 |
+| Corp | Guarded | 514 | 502 | 517 | 252 | +2.26 |
+| Corp | Past | 457 | 452 | 475 | 219 | +6.42 |
+| Corp | Other three | 1,410 | 1,392 | 1,427 | 688 | +2.95 |
+| Runner | Hard | 277 | 263 | 265 | 111 | +7.47 |
+| Runner | Medium | 359 | 344 | 362 | 171 | +3.47 |
+| Runner | Guarded | 416 | 402 | 414 | 214 | −2.43 |
+| Runner | Past | 447 | 458 | 454 | 221 | +2.08 |
+| Runner | Other three | 1,222 | 1,204 | 1,230 | 606 | +1.04 |
+
+The latest policies won **54.86% as Corp and 46.01% as Runner**
+against Hard. Hard itself won 61.46% and 38.54% in the same seats.
+The neural minus Hard intervals across deck families were
+[−17.71, +4.51] and [−3.47, +18.23]. On this last course the
+unchanged learners lost 24 Corp wins and 12 Runner wins against
+Hard while gaining 17 and eight against the other three. The
+respective 95% intervals for change in points were [−12.15, +3.47],
+[−10.07, +5.91], [−2.60, +4.69] and [−4.69, +5.84].
+
+#### Trend across ten courses
+
+Fitted changes in percentage points. Each half uses the same
+518,400-game span. Intervals use the 8,000 crossed family draws,
+pairing all observations on the same registrations. The ten-course
+line has its own fit over all thirty observations per learner.
+
+| Seat and field | First five | Last five | Last minus first, 95% | All ten, 95% | pp per 100k | pp per GPU-h |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp vs Hard | +2.64 | +0.93 | −1.71 [−11.90, +8.72] | +5.12 [−0.10, +10.79] | +0.49 | +0.42 |
+| Runner vs Hard | +4.18 | +5.50 | +1.32 [−8.96, +11.24] | +9.23 [+3.89, +14.28] | +0.89 | +0.75 |
+| Corp vs other three | +4.89 | +2.28 | −2.61 [−8.73, +3.40] | +4.72 [+2.06, +7.49] | +0.45 | +0.39 |
+| Runner vs other three | +3.42 | +2.82 | −0.60 [−8.00, +6.15] | +6.33 [+2.82, +10.21] | +0.61 | +0.52 |
+
+On subtracting same-seat controls, the ten-course gains against
+Hard become +7.94 [−2.06, +17.49] and +6.40 [−3.68, +16.09].
+Against the other three they become +7.18 [+2.57, +11.42] and
++7.25 [approximately zero, +14.61]. On only Medium and Guarded
+the raw full-span gains were +5.59 [+2.82, +8.56] and +7.17
+[+2.84, +11.55]. The broader gains extend beyond Past.
+
+The four Runner fits against Hard rose in the last half by +0.91,
++9.29, +6.14 and +5.66 points. Against the other three, one of
+the four fell by 1.10 points. There is evidence of learning over
+the full span. The paired estimates still allow both slowing and
+acceleration. The latest results remain well short of 70% in either
+seat. Keep scaling as a baseline and avoid extrapolating a date
+for reaching the target. No independent confirmation was opened.
+
+- Summit terminal panel `c73b12009e1c2b9e72ff9adf814543846a81459d30d7238c921daaa3b650cff8`
+- Ordered outcomes `11460fa42fa3d8958dbff8e915dbc1e70e99f6264981e4da372b97b31cdc6356`
+- E1354 analysis `01305ce41ad923641ce06a2d3a19b70a19b9bd7e82e7c605e1fd5f31562bb7eb`
