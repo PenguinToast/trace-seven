@@ -1,4 +1,5 @@
 import type { IncomingMessage } from 'node:http'
+import type { Request } from './channel.ts'
 import { isIP } from 'node:net'
 
 // Each public hostname reaches the same loopback proxy. Only configured
@@ -29,7 +30,8 @@ function realIP(req: IncomingMessage) {
 }
 
 // Also checked before accepting a WebSocket upgrade and before setting cookies.
-export function accountOrigin(req: IncomingMessage): string | undefined {
+export function accountOrigin(req: Request): string | undefined {
+  if ('body' in req) return req.client.origin
   if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress || '')) return
   const authority = req.headers.host
   if (req.headersDistinct.host?.length !== 1 || !authority) return
@@ -56,7 +58,8 @@ export function clientAddress(req: IncomingMessage): string {
 
 // Count one public IPv4 address or IPv6 /64. realIP normalizes IPv6
 // through URL, including brackets and compressed zero groups.
-export function clientNetwork(req: IncomingMessage): string {
+export function clientNetwork(req: Request): string {
+  if ('body' in req) return req.client.network
   const ip = clientAddress(req)
   if (!ip.startsWith('[')) return ip
   const [a, b] = ip.slice(1, -1).split('::')

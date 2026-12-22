@@ -1,5 +1,5 @@
 import { createHash, createHmac } from 'node:crypto'
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { IncomingMessage } from 'node:http'
 import { createRemoteJWKSet, customFetch, jwtVerify, SignJWT, type JWTPayload } from 'jose'
 import { annotateStep, traceStep } from '../tracing.ts'
 import { publicOrigins } from '../network.ts'
@@ -15,7 +15,7 @@ const flowSeconds = 600
 const proofSeconds = 300
 const randomValue = /^[A-Za-z0-9_-]{43}$/
 type GoogleRequest = Pick<IncomingMessage, 'url' | 'headers'>
-type GoogleResponse = Pick<ServerResponse, 'statusCode' | 'getHeader' | 'setHeader'>
+type GoogleResponse = Pick<import('../channel.ts').Reply, 'statusCode' | 'getHeader' | 'setHeader'>
 
 export type GoogleIdentity = { subject: string; email: string; authoritative: boolean; proofId: string }
 

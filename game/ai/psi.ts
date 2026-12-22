@@ -2,6 +2,7 @@ import { cardHints } from '../registry.ts'
 import { baseDesign } from '../reboot.ts'
 import type { Action, Face, Server } from '../types.ts'
 import type { Context } from './context.ts'
+import { estimates } from './native.ts'
 import { knownCards } from './revealed.ts'
 import { breakPool, spend } from './breakDiscounts.ts'
 import { agendaRisk, centralAccesses } from './corp/agendaRisk.ts'
@@ -21,6 +22,8 @@ import { counters, isAgenda, plan, remote, spec, stealValue, threat } from './sh
 // the optimum is a pure bid, a tie between two columns on an edge,
 // or a three-way tie in the interior of the probability triangle.
 export function psiMix(rows: number[][]) {
+  const result = estimates?.psi(rows)
+  if (result) return result
   const n = rows.length, m = rows[0].length
   let best: number[] = [], value = -Infinity
   function consider(weights: number[]) {

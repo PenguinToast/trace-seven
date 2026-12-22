@@ -1,4 +1,4 @@
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { GameSocket, Request, Reply } from './channel.ts'
 import pg from 'pg'
 import { connectPrimary } from './primary.ts'
 import { pipeline } from './pipeline.ts'
@@ -24,7 +24,7 @@ import type { MatchRow } from './saveMatch.ts'
 import { renameLiveSeats } from './seatNames.ts'
 import { claimGuestGames } from './replayRetention.ts'
 
-export type CheckedSockets = { allowed: ReadonlySet<WebSocket>; active(): Set<WebSocket> }
+export type CheckedSockets = { allowed: ReadonlySet<GameSocket>; active(): Set<GameSocket> }
 
 const sessionSecs = 90 * 86400
 const renewWithinSecs = sessionSecs - 86400
@@ -42,7 +42,7 @@ const acceptsProfile = (url: string) => url === '/api/profile' || url === '/api/
 // Public sessions are bound to the origin that issued the cookie.
 const sessionId = (value: string, origin: string) =>
   digest((publicOrigin ? origin + '\0' : '') + value)
-function readCookie(req: IncomingMessage, name: string) {
+function readCookie(req: Request, name: string) {
   const parts = req.headers.cookie
     ?.split(';')
     .map((x) => x.trim())
@@ -51,11 +51,11 @@ function readCookie(req: IncomingMessage, name: string) {
   const value = parts[0].slice(name.length + 1)
   if (/^[\w-]{43}$/.test(value)) return value
 }
-function credential(req: IncomingMessage, origin: string) {
+function credential(req: Request, origin: string) {
   const value = readCookie(req, cookie)
   return value && sessionId(value, origin)
 }
-function setCookie(res: ServerResponse, name: string, value: string, seconds: number) {
+function setCookie(res: Reply, name: string, value: string, seconds: number) {
   const existing = res.getHeader('Set-Cookie') ?? []
   res.setHeader('Set-Cookie', [...(Array.isArray(existing) ? existing : [String(existing)]),
     name + '=' + value + '; Path=/; SameSite=Strict; HttpOnly; Max-Age=' + seconds + (publicOrigin ? '; Secure' : '')])
@@ -158,7 +158,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
     queue = answer.catch(() => {})
     return answer
   }
-  const sockets = new Map<WebSocket, SocketIdentity>()
+  const sockets = new Map<GameSocket, SocketIdentity>()
   // Password hashing and body parsing happen before taking this lock. Every
   // credential commit for one owner shares its order with game commands.
   function lockOwner(client: pg.Client, owner: string, shared = false) {
@@ -210,9 +210,9 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
   await db.query('LISTEN ' + channel)
   // Check sessions inside the read transaction or alongside the exact
   // match row that was just written. A stale row requires a fresh read.
-  function checkSockets(candidates: WebSocket[], client: pg.Client): Promise<CheckedSockets>
-  function checkSockets(candidates: WebSocket[], client: pg.Client, row: MatchRow): Promise<CheckedSockets | undefined>
-  async function checkSockets(candidates: WebSocket[], client: pg.Client, row?: MatchRow): Promise<CheckedSockets | undefined> {
+  function checkSockets(candidates: GameSocket[], client: pg.Client): Promise<CheckedSockets>
+  function checkSockets(candidates: GameSocket[], client: pg.Client, row: MatchRow): Promise<CheckedSockets | undefined>
+  async function checkSockets(candidates: GameSocket[], client: pg.Client, row?: MatchRow): Promise<CheckedSockets | undefined> {
     const devices = candidates.flatMap(ws => {
       const player = sockets.get(ws)
       return player && ws.readyState === WebSocket.OPEN ? [{ ws, player }] : []
@@ -231,11 +231,11 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
     }
     return { allowed, active }
   }
-  async function authorizedSockets(candidates: WebSocket[], client: pg.Client) {
+  async function authorizedSockets(candidates: GameSocket[], client: pg.Client) {
     const readers = await checkSockets(candidates, client)
     return readers.active()
   }
-  async function authorizeWrite(ws: WebSocket, client: pg.Client, id: string, finishStart = false) {
+  async function authorizeWrite(ws: GameSocket, client: pg.Client, id: string, finishStart = false) {
     const p = sockets.get(ws)
     if (!p || !socketActive(ws)) return
     const [, authorized] = await pipeline(client, lockOwner(client, p.owner, true),
@@ -258,7 +258,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
     if (result.rows[0]) traceOwner(result.rows[0].owner)
     return result.rows[0]
   }
-  async function hello(ws: WebSocket, req: IncomingMessage, p: Record<string, unknown>) {
+  async function hello(ws: GameSocket, req: Request, p: Record<string, unknown>) {
     const reject = (auth: 'claimed' | 'changed', error: string) => {
       send(ws, { auth, error })
       ws.close(4001, 'Session changed')
@@ -303,7 +303,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
   async function clearAttempts(...keys: string[]) {
     await db.query('DELETE FROM account_attempts WHERE bucket = ANY($1::text[])', [keys.map(digest)])
   }
-  async function handle(req: IncomingMessage, res: ServerResponse) {
+  async function handle(req: Request, res: Reply) {
     const url = req.url!.split('?')[0]
     const operation = accountOperation(req.method, url)
     const host = accountOrigin(req)
@@ -669,7 +669,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
   }
   let pending = 0
   let saves = 0
-  async function http(req: IncomingMessage, res: ServerResponse) {
+  async function http(req: Request, res: Reply) {
     res.setHeader('Content-Type', 'application/json')
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -704,7 +704,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
   }
   return {
     http, hello, authorizeWrite, authorizedSockets, checkSockets,
-    socket: (ws: WebSocket) => socketActive(ws) ? sockets.get(ws) : undefined,
+    socket: (ws: GameSocket) => socketActive(ws) ? sockets.get(ws) : undefined,
     close: () => ordered(() => db.end()),
   }
 }

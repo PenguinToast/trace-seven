@@ -1,3 +1,4 @@
+import { psiChoice } from '../shared/psi.ts'
 import { nameCard } from '../../cardPool.ts'
 import { cards } from '../../../catalog.ts'
 import {
@@ -578,9 +579,7 @@ export const mumbadCorp: Record<string, Definition> = {
     psi: {
       match: msg('No effect'),
       differ: msg('Trash a resource'),
-      resolve: function* (data, different) {
-        if (different) return yield* resource(data)
-      },
+      resolve: psiChoice(resource),
     },
   },
   harishchandra_ent_where_youre_the_star: { mod: { openGrip: g => +!needTag(g) } },

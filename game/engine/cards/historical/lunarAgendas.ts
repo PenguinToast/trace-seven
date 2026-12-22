@@ -1,3 +1,4 @@
+import { psiEffect } from '../shared/psi.ts'
 import { duringRun, registry, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { needRun, needUnused } from '../../activated.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -99,7 +100,7 @@ export const lunarAgendas: Record<string, Definition> = {
     },
     canSteal: (_g,p) => !p.marks.failedPsi,
     psi: { match: msg('Steal'), differ: msg('Can’t steal'),
-      resolve: function* ({p},different) { if (different) p.marks.failedPsi = 1 } },
+      resolve: psiEffect('preventSteal') },
   },
   domestic_sleepers: {
     legacyStolenActive: true,

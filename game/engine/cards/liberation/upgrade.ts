@@ -1,3 +1,4 @@
+import { psiEffect } from '../shared/psi.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
 import { needCredits } from '../../requirements.ts'
 import { needUnused } from '../../activated.ts'
@@ -58,7 +59,7 @@ export const upgradeCards: Record<string, Definition> = {
   },
   adrian_seis: {
     ai: { psi: 'accessOnlySource' },
-    psi: { match: msg('Skip {0}', cardAlias('Adrian Seis')), differ: msg('Access only {0}', cardAlias('Adrian Seis')), resolve: adrianSeisOnSuccessAfterPsi },
+    psi: { match: msg('Skip {0}', cardAlias('Adrian Seis')), differ: msg('Access only {0}', cardAlias('Adrian Seis')), resolve: psiEffect('restrictAccess') },
     smartRez: ({ game, window }) => window === 'end-window' && game.active === C,
     when: { turnEnd: own, success: attacks },
     on: {
@@ -149,13 +150,6 @@ const liberationUpgradeInstallRezConfirm = ask({ card: 'tucana', choose: 'search
     if (!answer) return
     return yield* liberationUpgradeInstallRezTarget({ g })
   })
-
-function* adrianSeisOnSuccessAfterPsi({ g, p }: CardContext, answer: boolean): Flow {
-  if (answer) {
-    g.run!.flags.onlyAccess = 1
-    g.run!.flags['only:' + p.uid] = 1
-  } else g.run!.flags['skip:' + p.uid] = 1
-}
 
 const angeliqueGarzaCorreaRule = cardRule('angelique_garza_correa', ({ g, p }: CardContext) => g.damage(angelique.base, 'meat', p), child => child.paying)
 

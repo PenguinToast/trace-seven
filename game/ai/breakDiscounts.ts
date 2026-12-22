@@ -1,6 +1,7 @@
 import type { BreakDiscount } from '../engine/api.ts'
 import { cardHints, hosting, icePreview } from '../registry.ts'
 import type { Face } from '../types.ts'
+import { estimates } from './native.ts'
 import type { Context } from './context.ts'
 import { counters, fracterOnly, iceBlank, strength, visitRig } from './shared.ts'
 import { limitedPayment, limitedUses } from './specialBreakers.ts'
@@ -189,6 +190,8 @@ export function allocate(pool: BreakPool, layers: Layer[], credits: number): Quo
   for (let i = 1; i < layers.length; i++) menus.push(options(pool, layers[i]))
   type Route = { cost: number; grip: number; actions: number; choice: Quote }
   const balances = [...pool.tools, ...Object.entries(pool.limits ?? {}).map(([uid, uses]) => ({ uid, uses }))]
+  const result = estimates?.route(menus, balances, pool)
+  if (result) return result
   const memo = new Map<string, Route>()
   function solve(i: number, remaining: number[], cards: number, virus?: number[]) {
     const key = i + ':' + cards + ':' + remaining.join(',') + (virus ? ':' + virus.join(',') : '')

@@ -1,3 +1,4 @@
+import { psiEffect } from '../shared/psi.ts'
 import { isTagged, tagCount } from '../../requirements.ts'
 import { unusedMemory } from '../../memory.ts'
 import { activated, needCounter, needRun } from '../../activated.ts'
@@ -126,9 +127,7 @@ export const iceLunar: Record<string, Definition> = {
         }
       }]),
     psi: {
-      match: msg('Run continues'), differ: msg('+1 power'), resolve: function*({ g, p }, different) {
-        if (different) addCounters(g, p, 'power')
-      }
+      match: msg('Run continues'), differ: msg('+1 power'), resolve: psiEffect('power')
     },
     subs: [net(1), arrow(psi('mamba'), child => child.mechanic === 'psi' || child.choice === 'bid')],
   },

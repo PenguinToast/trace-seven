@@ -1,4 +1,10 @@
 import { preventsDamageCost } from './requirements.ts'
+import { additionalCost } from './actionTerms.ts'
+import { nativeAccess } from './native.ts'
+import {
+  advance, archivesSafety, centralAccess, mandatory, nativeOrder, nativePool, outcome,
+  quota, stealTerms, trashTerms, type AccessKind,
+} from './nativeAccess.ts'
 import { ask, abilityFlow, reply, domainQuestion, mechanic, positionAt } from './effects.ts'
 import { cards } from '../catalog.ts'
 import { catalogKey, opaque, cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
@@ -74,7 +80,10 @@ export function archivesOffer(g: Match, p: Piece, observers = archivesObservers(
   const replaceSafe = before.every(known)
   const bypass = g.runner.identity.marks['removeOnAccess:' + p.id] ||
     (p.card.type === 'agenda' && g.run?.freeStealTitles?.has(p.id))
-  let accessSafe = replaceSafe && !bypass && !accessAbility(g, p) && after.every(known) && !g.observes('accessEnd', p)
+  const facts = {
+    knownBefore: replaceSafe, bypass: !!bypass, access: !!accessAbility(g, p), knownAfter: after.every(known),
+    observesEnd: g.observes('accessEnd', p), unknownTool: false, agenda: p.card.type === 'agenda',
+  }
   for (const c of observers) {
     const d = def(c)
     if (!d.nonTrashAccess || c.owner !== 'runner' || bypass || programLocked(g, c, true) || declinedInArchives(g, c, p)) continue
@@ -82,11 +91,12 @@ export function archivesOffer(g: Match, p: Piece, observers = archivesObservers(
     if (!choices?.length) continue
     const quote = d.declineRest?.quick, a = choices[0]
     if (!quote || !c.faceup || choices.length !== 1 || a.pickPurpose !== 'host' || a.creditCost == null) {
-      accessSafe = false
+      facts.unknownTool = true
       continue
     }
     tools.push({ uid: c.uid, id: c.id, action: quote.action, price: a.creditCost, replace: false, safe: true })
   }
+  const { toolSafe: accessSafe, safe } = archivesSafety(facts)
   for (const t of tools) t.safe = accessSafe
   for (const replace of [true, false]) {
     if (!replace && bypass) continue
@@ -97,12 +107,13 @@ export function archivesOffer(g: Match, p: Piece, observers = archivesObservers(
       tools.push({ uid: c.uid, id: c.id, action, price: 0, replace, safe: replace ? replaceSafe : accessSafe })
     }
   }
-  if (!accessSafe || p.card.type !== 'agenda') return { safe: accessSafe, tools }
+  if (!accessSafe || !facts.agenda) return { safe, tools }
   const steal = stealOptions(g, p, [])
-  if (steal.length === 1 && steal[0].access === 'steal' && steal[0].creditCost === 0 &&
-      !def(p).steal && !def(p).on?.steal && !g.observes('steal', p))
-    return { safe: true, steal: true, tools }
-  return { safe: false, tools }
+  const preview = archivesSafety(facts, {
+    single: steal.length === 1 && steal[0].access === 'steal', fee: steal[0].creditCost ?? -1,
+    effect: !!(def(p).steal || def(p).on?.steal), observed: g.observes('steal', p),
+  })
+  return preview.steal ? { safe: true, steal: true, tools } : { safe: false, tools }
 }
 
 function observedAccess(g: Match, p: Piece, observers: Piece[], ignoreRecords = false) {
@@ -164,7 +175,7 @@ type BreachProgress = (Breaching & { event: 'breach' | 'accessCount' }) | Breach
 // A replacement uses this same quota without recording modifier receipts.
 export function accessQuota(g: Game, server: string, contribute?: ModifierObserver) {
   const r = g.run!, key = 'access:' + server
-  return 1 + (g.flags[key] ?? 0) + r.extra + (r.flags[key] ?? 0) + g.mod('access', undefined, 'runner', contribute)
+  return quota(g.flags[key] ?? 0, r.extra, r.flags[key] ?? 0, g.mod('access', undefined, 'runner', contribute))
 }
 
 const breachTiming = mechanic('breach', function* (data: BreachProgress): Flow {
@@ -198,10 +209,18 @@ function continuingArchivesPicks(g: Match) {
   return !!picked && picked === g.flags['breach:archives']
 }
 
-function accessCandidates(breach: Breach, excluded?: Set<string>) {
-  const { g, site, remaining: n, individualOrder, visited } = breach
+// The pool contains only opaque slots. Inspect card text and access
+// abilities after the current run, breach and per-copy filters apply.
+function accessPool(breach: Breach, limited: Piece | undefined, restored: boolean) {
+  const { g, site, remaining, individualOrder, visited } = breach
   const r = g.run!, server = site.id
-  const limited = modifierSources(g, 'oneOtherAccess', 'corp').find(t => def(t).mod?.oneOtherAccess?.(g, t))
+  const archives = server === 'archives'
+  const pile = archives ? g.corp.discard : remaining <= 0 ? [] :
+    server === 'hq' ? g.corp.hand : server === 'rd' ? g.corp.deck : []
+  if (nativeAccess) return nativePool(breach, limited, restored, pile, archives && continuingArchivesPicks(g))
+  const flexible = !r.flags.accessPenalty && !restored && !limited && !r.flags.accessLimit && !r.flags.singleAccess
+  const smart = archives && flexible && !individualOrder && !g.manualTiming('runner')
+  const legacy = flexible && !!individualOrder && !g.manualWindows.runner
   const newCard = (p: Piece) =>
     !(r.flags.noAccess || r.flags.singleAccess && r.accessed) &&
     !visited.has(p.uid + ':' + p.zone) &&
@@ -211,38 +230,38 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
     (!r.flags.onlyAccess || !!r.flags['only:' + p.uid]) &&
     (!limited || !r.flags.othersAccessed || limited.uid === p.uid)
   const visible = r.flags.skipRoot ? [] : site.root.filter(p => newCard(p) && !(p.rezzed && def(p).noAccess))
+  return { visible, eligible: pile.filter(newCard), smart, legacy, keepPicks: smart && continuingArchivesPicks(g) }
+}
+
+function accessCandidates(breach: Breach, excluded?: Set<string>) {
+  const { g, site, remaining: n } = breach
+  const r = g.run!, server = site.id
+  const limited = modifierSources(g, 'oneOtherAccess', 'corp').find(t => def(t).mod?.oneOtherAccess?.(g, t))
+  const { visible, eligible, smart, legacy, keepPicks } = accessPool(breach, limited, !!excluded)
   const automatic: Piece[] = []
-  let independent = false, shortcuts = false, keepPicks = false
+  let independent = false, shortcuts = false
   if (server === 'archives') {
-    const smart = !r.flags.accessPenalty && !excluded && !individualOrder && !limited && !r.flags.accessLimit && !r.flags.singleAccess && !g.manualTiming('runner')
     const observers = smart ? archivesObservers(g) : []
-    keepPicks = smart && continuingArchivesPicks(g)
     shortcuts = keepPicks || observers.some(t => {
       const timing = declineTiming(g, t)
       return timing === 'access' || timing === 'beforeArchivesAccess'
     })
-    for (const p of g.corp.discard) {
-      if (!newCard(p)) continue
+    for (const p of eligible) {
       if (excluded ? excluded.has(p.uid) : smart && !needsAccessOrder(g, p, observers)) automatic.push(p)
       else visible.push(p)
     }
     independent = smart && (visible.length > 1 || keepPicks) && visible.every(p => independentAccess(g, p, observers))
   }
-  if (!r.flags.accessPenalty && !excluded && individualOrder && visible.length && !limited && !r.flags.accessLimit && !r.flags.singleAccess && !g.manualWindows.runner &&
+  if (legacy && visible.length &&
       visible.every(p => p.faceup && p.zone === 'discard' && p.card.type !== 'agenda' && !def(p).access) &&
       !archivesObservers(g).length) {
     automatic.push(...visible)
     visible.length = 0
   }
-  const hidden =
-    n <= 0
-      ? []
-      : server === 'hq'
-      ? g.corp.hand.filter(newCard)
-      : server === 'rd'
-      ? g.corp.deck.filter(newCard)
-      : []
+  const hidden = server === 'archives' ? [] : eligible
   if (server === 'rd' && g.mod('accessBottom')) hidden.reverse()
+  const candidates = { breach, visible, hidden, limited, shortcuts, automatic }
+  if (nativeAccess) return { ...candidates, ...nativeOrder(breach, visible, hidden, !!limited, independent, keepPicks) }
   const accessed = r.accessed - breach.start
   // A reduction applies to the whole breach. Keep every eligible root and
   // pile choice available until only the skipped cards remain.
@@ -250,7 +269,10 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
   if (!left && r.flags.accessPenalty) visible.length = hidden.length = 0
   const total = limited || r.flags.accessLimit || r.flags.singleAccess ? undefined
     : accessed + left
-  return { breach, visible, hidden, limited, independent, shortcuts, keepPicks, automatic, accessed, total }
+  const lastPick = keepPicks && visible[0]?.zone === 'discard' && visible[0].faceup
+  const prompt = !independent && (visible.length + Number(!!hidden.length) > 1 || lastPick)
+  const next = !hidden.length && !visible.length ? 'remaining' : prompt ? 'order' : 'take'
+  return { ...candidates, accessed, total, next }
 }
 
 function* nextAccess(breach: Breach): Flow {
@@ -258,18 +280,17 @@ function* nextAccess(breach: Breach): Flow {
   const r = g.run!
   if (r.ended) return
   const order = accessCandidates(breach)
-  const { visible, hidden, independent, automatic, total } = order
+  const { next, automatic, total } = order
   // Keep the uninteresting cards available until all other accesses
   // finish. An earlier choice can enable a tool or change a steal cost.
-  if (!hidden.length && !visible.length) return yield* remainingArchives({ g, server, origin: breach.origin, remaining: automatic, count: automatic.length })
+  if (next === 'remaining') return yield* remainingArchives({ g, server, origin: breach.origin, remaining: automatic, count: automatic.length })
   // Only the count is public. A private R&D access (or an order
   // choice before it) must never project a card to the other seat.
   if (r.replacement?.target === server && r.replacement.total !== total)
     r.replacement = Object.freeze({ ...r.replacement, total })
   // A final public discard can still offer a steal, host or replacement.
   // Keep those actions together if this breach already offered Quick picks.
-  const lastPick = order.keepPicks && visible[0]?.zone === 'discard' && visible[0].faceup
-  if (!independent && (visible.length + Number(!!hidden.length) > 1 || lastPick)) {
+  if (next === 'order') {
     // Preserve the automatic Archives partition. Reopening an order must
     // not reapply timing policy or copy either central pile into the save.
     const pending = { breach, automatic: automatic.length ? automatic.map(p => p.uid) : undefined }
@@ -411,31 +432,22 @@ const chooseHQ = ask({choose:'select-hq-access'},
   })
 
 function* takeAccess({ breach, visible, hidden, limited, accessed, total, automatic }: ReturnType<typeof accessCandidates>, i: number): Flow {
-  const { g, site: { id: server }, visited } = breach
-  let p = visible[i]
-  if (!p) {
-    if (server === 'hq' && g.run!.flags.corpChoosesHQ)
-      return yield* chooseHQ({ breach, index: accessed + 1, total, automaticCount: automatic.length || undefined, countOther:true })
-    p = server === 'hq'
-      ? hidden.find(q => g.run!.flags['chosenHQ:' + q.uid]) ?? hidden[g.random(hidden.length)]
-      : hidden[0]
-    breach.remaining--
-  }
+  const { g, visited } = breach
+  const p = visible[i] ?? centralAccess(breach, hidden)
+  if (!p) return yield* chooseHQ({ breach, index: accessed + 1, total, automaticCount: automatic.length || undefined, countOther: true })
+  if (!visible[i]) breach.remaining--
   visited.add(p.uid + ':' + p.zone)
   return yield* g.access(p, {
     breach, index: accessed + 1, total, automaticCount: automatic.length || undefined, countOther: limited?.uid !== p.uid,
   })
 }
 
-export function* advanceBreach({ breach, index, countOther }: BreachStep, id: string, result?: AccessResult): Flow {
-  if ((result?.kind === 'trashed' || result?.kind === 'stolen') &&
-      breach.g.activeCards().some(p => def(p).on?.cleanBreach)) {
-    const flags = breach.g.run!.flags
-    flags.changedAccess = (flags.changedAccess || 0) + 1
-  }
+export function* advanceBreach(step: BreachStep, id: string, result?: AccessResult): Flow {
+  const { breach, index } = step
+  const observed = (result?.kind === 'trashed' || result?.kind === 'stolen') &&
+    breach.g.activeCards().some(p => def(p).on?.cleanBreach)
+  advance(step, result?.kind, observed)
   breach.priorAccess = result && { id, index, result }
-  const r = breach.g.run!
-  if (countOther && r.accessed >= breach.start + index) r.flags.othersAccessed = 1
   return yield* nextAccess(breach)
 }
 
@@ -492,14 +504,20 @@ function gripRestriction(g: Match, count: number, sources: Piece[]): Restriction
 }
 
 const printName = (id: string) => cardName(cards[id])
-function restrictionHint(id: string, verb: 'steal' | 'trash', rule: Restriction) {
+function restrictionHint(id: string, verb: 'steal' | 'trash', rule: Restriction, imposed?: Message) {
   const action = verb === 'steal' ? msg('steal') : msg('trash')
   switch (rule.reason) {
     case 'run': return msg('{0} prevents stealing and trashing this run.', printName(rule.source))
     case 'access': return msg('{0} prevents stealing or trashing this agenda on this access.', printName(rule.source))
     case 'copies': return msg('{0} protects every copy of {1} for the rest of the run.', printName(rule.source), printName(id))
     case 'prohibited': return msg('You can’t {0} this card on this access.', action)
-    case 'additionalCost': return msg('Can’t steal · you must {0}.', registry[id].stealLabel!)
+    case 'additionalCost': {
+      // An upgrade may add a cost to an agenda with no printed steal
+      // label. Older saved summaries have no copy of the imposed price.
+      const cost = registry[id].stealLabel
+      if (cost) return msg('Can’t steal · you must {0}.', cost)
+      return imposed ? additionalCost(imposed) : msg('You can’t {0} this card on this access.', action)
+    }
     case 'credits': return msg('Can’t steal · need {0}₡ · {1}₡ available.', rule.fee, rule.available)
     case 'fee': return msg('{0} · +{1}₡ to steal.', joinMessages(rule.sources.map(printName), ', '), rule.amount)
     case 'grip': {
@@ -542,27 +560,32 @@ function stealOptions(g: Match, p: Piece, restrictions: Restriction[], unavailab
   const { grip, sources } = gripCost(g, p, 'stealGrip')
   const printed = d.stealFee?.(g, p) ?? 0
   const fees = printed ? [p] : []
-  const fee = printed + g.mod('stealCost', p, undefined, card => fees.push(card))
+  const surcharge = g.mod('stealCost', p, undefined, card => fees.push(card))
   if (grip) restrictions.push(gripRestriction(g, grip, sources))
   const extraFees = fees.filter(t => t !== p)
-  if (extraFees.length) restrictions.push({ reason: 'fee', sources: extraFees.map(t => t.id), amount: fee - printed })
+  if (extraFees.length) restrictions.push({ reason: 'fee', sources: extraFees.map(t => t.id), amount: surcharge })
   const available = g.money('runner')
   const clickSources: Piece[] = []
   const clicks = g.mod('stealClicks', p, undefined, q => clickSources.push(q))
-  const shortClicks = clicks > 0 && g.runner.clicks < clicks + (d.ai?.stealCost?.clicks ?? 0)
-  const net = g.mod('stealNet', p)
-  const damage = net + (d.stealDamageCost ?? 0)
-  const shortDamage = damage > 0 && (g.runner.hand.length < damage + grip || preventsDamageCost(g, 'net'))
-  const blocked = shortDamage || shortClicks || d.canSteal?.(g, p) === false
-  if (available < fee) restrictions.push({ reason: 'credits', fee, available })
-  if (blocked) restrictions.push(shortDamage || shortClicks || d.stealLabel ? { reason: 'additionalCost' } : restriction(g, p))
+  const net = g.mod('stealNet', p), damageCost = d.stealDamageCost ?? 0
+  const { fee, shortCredits, blocked, additional, canSteal, optional } = stealTerms({
+    printed, surcharge, available, grip, hand: g.runner.hand.length, clicks: g.runner.clicks,
+    extraClicks: clicks, printedClicks: d.ai?.stealCost?.clicks ?? 0, net, damageCost,
+    prevents: net + damageCost > 0 && preventsDamageCost(g, 'net'), permitted: d.canSteal?.(g, p) !== false,
+    before: !!d.beforeSteal, label: !!d.stealLabel,
+  })
+  if (shortCredits) restrictions.push({ reason: 'credits', fee, available })
+  if (blocked) restrictions.push(additional ? { reason: 'additionalCost' } : restriction(g, p))
   const costs = [...(net ? [msg('{0} net damage', net)] : []), ...(clicks ? [L.clicks(clicks)] : []), ...(fee ? [msg('{0}₡', fee)] : []), ...(d.stealLabel ? [d.stealLabel] : []), ...gripMessages(grip)]
-  if (grip > g.runner.hand.length || available < fee || blocked) {
+  if (!canSteal) {
     const missing = restrictions.filter(r => r.reason === 'credits' || r.reason === 'additionalCost' || (r.reason === 'grip' && r.short))
-    if (missing.length) unavailable?.push({
-      access: 'steal', terms: { effect: msg('Steal'), cost: joinMessages(costs) },
-      reason: joinMessages(missing.map(r => restrictionHint(p.id, 'steal', r)), ' '),
-    })
+    if (missing.length && unavailable) {
+      const cost = joinMessages(costs)
+      unavailable.push({
+        access: 'steal', terms: { effect: msg('Steal'), cost },
+        reason: joinMessages(missing.map(r => restrictionHint(p.id, 'steal', r, cost)), ' '),
+      })
+    }
     return [leave]
   }
   const steal: Option = {
@@ -576,31 +599,33 @@ function stealOptions(g: Match, p: Piece, restrictions: Restriction[], unavailab
       return yield* g.payFee(fee, fees, 'steal')
     },
   }
-  return net || fee || grip || clicks || d.beforeSteal ? [steal, leave] : [steal]
+  return optional ? [steal, leave] : [steal]
 }
 
 function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: Message[], step?: BreachStep, unavailable?: UnavailableAction[]) {
   const r = g.run
   const { grip, sources } = gripCost(g, p, 'trashGrip')
   const prohibited = !!g.mod('cannotTrash', p)
-  const canTrash = p.zone !== 'discard' && grip <= g.runner.hand.length && !prohibited
+  const discard = p.zone === 'discard'
+  const priceable = !discard && !prohibited && p.card.trash != null
+  const fees: Piece[] = []
+  const modifier = priceable ? g.mod('trashCost', p, undefined, card => fees.push(card)) : 0
+  const credits = priceable ? g.money('runner', 'trash', p) : 0
+  const { canTrash, cost, bonus, available, affordable } = trashTerms(discard, prohibited, grip, g.runner.hand.length,
+    p.card.trash ?? 0, modifier, credits, r?.flags.trashCredits || 0)
   if (p.zone !== 'discard' && p.card.trash != null) {
     if (prohibited) notes.push(restrictionHint(p.id, 'trash', restriction(g, p)))
     else if (grip) notes.push(restrictionHint(p.id, 'trash', gripRestriction(g, grip, sources)))
   }
-  if (p.zone !== 'discard' && !prohibited && p.card.trash != null && (canTrash || unavailable)) {
-    const fees: Piece[] = []
-    const cost = Math.max(0, p.card.trash + g.mod('trashCost', p, undefined, card => fees.push(card)))
-    const change = cost - p.card.trash
+  if (priceable && (canTrash || unavailable)) {
+    const change = cost - p.card.trash!
     if (change && canTrash) {
       const discounts = fees.map(t => cardName(t))
       if (g.heistEffects?.trashDiscount) discounts.push(msg(g.heistEffects.trashDiscount))
       notes.push(msg('{0} · {1}₡ to trash.', joinMessages(discounts, ', '), change > 0 ? opaque('+' + change) : change))
     }
-    const bonus = Math.min(cost, r?.flags.trashCredits || 0)
-    const available = g.money('runner', 'trash', p) + bonus
     const costs = [msg('{0}₡', cost), ...gripMessages(grip)]
-    if (!canTrash || available < cost) {
+    if (!affordable) {
       const missing = canTrash ? [] : [restrictionHint(p.id, 'trash', gripRestriction(g, grip, sources))]
       if (available < cost) {
         const reason = msg('Trash costs {0}₡ · {1}₡ available.', cost, available)
@@ -652,22 +677,18 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: Mess
 function accessChoices(g: Match, p: Piece, step?: BreachStep, unavailable?: UnavailableAction[]) {
   const restrictions: Restriction[] = []
   const options = stealOptions(g, p, restrictions, unavailable)
-  const notes = restrictions.map(rule => restrictionHint(p.id, 'steal', rule))
+  const imposed = unavailable?.find(entry => entry.access === 'steal')?.terms.cost
+  const notes = restrictions.map(rule => restrictionHint(p.id, 'steal', rule, imposed))
   offerAccessAbilities(g, p, options, notes, step, unavailable)
-  const mandatory = options.filter(o => {
+  const actions = options.map((o): AccessKind => {
+    if (o.access !== 'trash') return 'other'
     const tool = o[sourcePiece]
-    return o.access === 'trash' && tool && def(tool).requiresFreeAccessTrash?.(g, tool, p)
+    if (tool && def(tool).requiresFreeAccessTrash?.(g, tool, p)) return 'required'
+    return o.accessSource ? 'tool' : 'basic'
   })
-  if (mandatory.length) return { options: mandatory, notes, restrictions }
-  // CR 7.1.5c–d. Neutralize requires the basic trash if affordable.
-  // Virtual Tour also accepts Imp, but never removal instead of a possible trash.
-  if (g.flags['forceTrash:' + p.uid]) {
-    const trash = options.find(o => o.access === 'trash' && !o.accessSource)
-    if (trash) return { options: [trash], notes, restrictions }
-  }
-  if (p.zone === 'installed' && g.abilitiesOf(p).mandatoryAccessTrash && options.some(a => a.access === 'trash'))
-    return { options: options.filter(a => a.access === 'trash'), notes, restrictions }
-  return { options, notes, restrictions }
+  const force = !!g.flags['forceTrash:' + p.uid]
+  const installed = p.zone === 'installed' && !!g.abilitiesOf(p).mandatoryAccessTrash
+  return { options: mandatory(options, actions, force, installed), notes, restrictions }
 }
 
 export type AccessResult =
@@ -792,25 +813,23 @@ type AccessProgress = Accessing & { creditCost?: number | null } & (
 const access = mechanic('access', function* (data: AccessProgress): Flow {
   const { g, p, creditCost } = data
   const paid = creditCost || undefined
-  if ('event' in data)
-    return yield* complete(data, { kind: 'trashed', tool: data.tool?.id, paid })
+  const method = 'event' in data ? 'done' : data.method
+  const net = 'method' in data && data.method === 'steal' && !data.paid && !data.netPaid ? g.mod('stealNet', p) : 0
+  const { next, publish } = outcome(method, 'paid' in data && data.paid, 'netPaid' in data && !!data.netPaid,
+    net, !!p.faceup, 'from' in data && data.from === 'discard', p.zone === 'discard', p.host?.owner === 'runner')
+  if ('event' in data) return yield* complete(data, { kind: 'trashed', tool: data.tool?.id, paid })
   if (data.method === 'steal') {
-    if (!data.paid && !data.netPaid) {
-      const n = g.mod('stealNet', p)
-      if (n) return yield* access.resolve({ ...data, netPaid: true }, g.damage(n, 'net', p, true))
-    }
-    if (!data.paid) return yield* access.resolve({ ...data, paid: true },
+    if (next === 'damage') return yield* access.resolve({ ...data, netPaid: true }, g.damage(net, 'net', p, true))
+    if (next === 'agenda') return yield* access.resolve({ ...data, paid: true },
       g.agenda(p, 'runner', false, data.step?.breach.origin ?? data.batch?.origin))
     return yield* complete(data, { kind: 'stolen', paid })
   }
-  if (data.method === 'trash') {
-    if (!data.paid) {
-      const trash = abilityFlow({ g, side: 'runner', source: data.trashSource }, () => g.trash(p, true))
-      return yield* access.resolve({ ...data, paid: true }, trash)
-    }
-    if (p.faceup) g.resources.publish(p, 'access')
+  if (next === 'trash' && data.method === 'trash') {
+    const trash = abilityFlow({ g, side: 'runner', source: data.trashSource }, () => g.trash(p, true))
+    return yield* access.resolve({ ...data, paid: true }, trash)
   }
-  if (data.from !== 'discard' && p.zone === 'discard') {
+  if (publish) g.resources.publish(p, 'access')
+  if (next === 'emit') {
     g.flags.accessTrash = (g.flags.accessTrash || 0) + 1
     const { previous, source, protectedRun, step, batch } = data
     return yield* access.resolve({
@@ -818,8 +837,8 @@ const access = mechanic('access', function* (data: AccessProgress): Flow {
       tool: data.method === 'tool' ? data.tool : undefined,
     }, g.emit('accessTrash', p))
   }
-  if (p.host?.owner === 'runner')
-    return yield* complete(data, { kind: 'hosted', host: p.host.id, paid })
+  if (next === 'hosted')
+    return yield* complete(data, { kind: 'hosted', host: p.host!.id, paid })
   return yield* complete(data, { kind: 'accessed', paid })
 }, (child, state) =>
   'event' in state ? child.event === state.event :

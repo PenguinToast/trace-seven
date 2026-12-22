@@ -1,3 +1,4 @@
+import { psiChoice, psiEffect } from '../shared/psi.ts'
 import { isTagged, tagCount } from '../../requirements.ts'
 import { viruses, useVirus } from '../shared/viruses.ts'
 import { unusedMemory } from '../../memory.ts'
@@ -388,9 +389,7 @@ export const ice: Record<string, Definition> = {
   bullfrog: {
     psi: {
       match: msg('Run continues'), differ: msg('Choose a server'),
-      resolve: function* ({ g, p }, different) {
-        if (different && p.zone === 'installed') return yield* bullfrogMove({ g, p })
-      },
+      resolve: psiChoice(bullfrogMove, 'installed'),
     },
     subs: [arrow(psi('bullfrog'), child => child.mechanic === 'psi' || child.choice === 'bid' || child.choice === 'move-to-server')],
   },
@@ -402,9 +401,7 @@ export const ice: Record<string, Definition> = {
   janus_1_0: { ...bioroid, subs: [core(), core(), core(), core()] },
   snowflake: {
     ai: { psi: 'endRun' },
-    psi: { match: msg('Run continues'), differ: msg('End the run'), resolve: function* ({ g }, different) {
-      if (different) g.endRun()
-    } },
+    psi: { match: msg('Run continues'), differ: msg('End the run'), resolve: psiEffect('endRun') },
     subs: [arrow(risk({ end: 'conditional' }, psi('snowflake')), child => child.mechanic === 'psi' || child.choice === 'bid')],
   },
   caduceus: traced('caduceus', traceIncome(3, 3), traceEnd(2)),

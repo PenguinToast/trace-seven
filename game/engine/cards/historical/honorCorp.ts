@@ -1,3 +1,4 @@
+import { psiChoice, psiEffect } from '../shared/psi.ts'
 import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { preventDamage } from '../../actionTerms.ts'
 import { registry, type CardContext, type Definition, type Flow, type Piece } from '../../api.ts'
@@ -111,7 +112,7 @@ export const honorCorp: Record<string, Definition> = {
     when: { access: (_g, p) => p.zone === 'installed', expose: (_g, p, t) => p === t },
     access: field, on: { expose: field }, psi: {
       match: msg('No effect'), differ: msg('{0} net damage', opaque('X')),
-      resolve: function* ({ g, p }, different) { if (different) return yield* g.damage(g.runner.hand.length, 'net', p) },
+      resolve: psiEffect('gripDamage'),
     },
   },
   shi_kyu: { when: { access: (_g, p) => p.zone !== 'deck' }, access: (g, p) => kyu({ g, p }) },
@@ -119,7 +120,7 @@ export const honorCorp: Record<string, Definition> = {
     (g, p) => first({ g, p }), g => ice(g).length >= 2 ? undefined : msg('Install at least 2 pieces of ice.')) },
   cerebral_cast: { playRestriction: needLastSuccess, play: psi('cerebral_cast'), psi: {
     match: msg('No effect'), differ: msg('1 tag or 1 core damage'),
-    resolve: function* (data, different) { if (different) return yield* cast(data) },
+    resolve: psiChoice(cast),
   } },
   medical_research_fundraiser: { play: (g, p) => medical.resolve({ g, p }, g.gainFrom(p, 8)) },
   mushin_no_shin: { play: (g, p) => mushinPick({ g, p }) },

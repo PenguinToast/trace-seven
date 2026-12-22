@@ -1,3 +1,4 @@
+import { psiEffect } from '../shared/psi.ts'
 import { cards } from '../../../catalog.ts'
 import { nameCard } from '../../cardPool.ts'
 import * as L from '../../logMessages.ts'
@@ -257,9 +258,7 @@ export const spinCorp: Record<string, Definition> = {
     ...passAllRez, ai: { psi: 'endRun' },
     when: { passAllIce: (g, p) => g.run?.server === p.server },
     on: { passAllIce: psi('caprice_nisei') },
-    psi: { match: msg('Run continues'), differ: msg('End the run'), resolve: function* ({ g }, different) {
-      if (different) g.endRun()
-    } },
+    psi: { match: msg('Run continues'), differ: msg('End the run'), resolve: psiEffect('endRun') },
   },
   witness_tampering: { play: (g, p) => witness({ g, p }) },
 }

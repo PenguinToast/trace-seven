@@ -9,11 +9,13 @@ Trace Seven is an unofficial, local-first Netrunner game for one or two players.
 | Make a change | [Shared implementation paths](#shared-implementation-paths) · [Code map](#where-to-make-changes) · [Checks by area](CHECKS.md) |
 | Add content | [Card authoring](engine/cards/README.md) · [Formats](FORMATS.md) · [Translations](#card-translations) · [Puzzles](PUZZLES.md) · [Campaign](story/RULES.md) · [Heist](HEIST.md) |
 | Work on play or performance | [AI decisions](AI.md) · [Saved matches](REPLAY.md) · [First load](COLD_LOAD.md) · [Board motion](ui/table/MOTION.md) |
-| Run a server | [Backups](#postgresql-and-backups) · [Security](SECURITY.md) · [Dashboard](#admin-dashboard) · [Publishing a release](#publishing-a-release) · [Deployment](#public-kubernetes-deployment) |
+| Run a server | [Rust backend](rust/README.md) · [Backups](#postgresql-and-backups) · [Security](SECURITY.md) · [Dashboard](#admin-dashboard) · [Publishing a release](#publishing-a-release) · [Deployment](#public-kubernetes-deployment) |
 
 ## Start
 
 From the repository root, run `./play` and open [the local game](http://127.0.0.1:4310). Keep the process running. Stop it with Ctrl+C. On first launch, `./play` installs dependencies from your configured npm registry. Art, fonts and voices are included. Local matches can run offline after setup. Requires Bun 1.4.4 for the game server, Node 22.13+ and npm 10+ for development tools, and PostgreSQL. The [launcher](with-bun) uses Bun on your PATH or a local copy at `game/.runtime/bun-1.4.4-<platform>-<arch>/bin/bun` (ignored by Git). It does not download Bun. The launcher starts a private cluster inside `game/.postgres` when `DATABASE_URL` is unset.
+
+On this branch, `./play` builds the [Rust backend](rust/README.md) and starts its Bun worker. Install a current Rust toolchain and the SQLite development headers. Use `TRACE7_BACKEND=rust-dev ./play` for fast rebuilds or `TRACE7_BACKEND=typescript ./play` to run the reference server. Both can open the same saves.
 
 The launcher builds missing files. After editing browser code, translations or artwork, run `npm run build` in `game/` and restart the local game. To reinstall dependencies and run the full local checks, use the following commands in `game/`.
 

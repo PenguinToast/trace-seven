@@ -1,0 +1,12 @@
+[workspace]
+members = ["engine", "entropy", "server", "network", "assets", "archive", "database", "record"]
+resolver = "3"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+incremental = true

@@ -1,3 +1,4 @@
+import { psiChoice } from '../shared/psi.ts'
 import { buyPower } from '../shared/counterExchanges.ts'
 import { baseDesign } from '../../../reboot.ts'
 import { activated, needCards } from '../../activated.ts'
@@ -146,7 +147,7 @@ export const iceSanSan: Record<string, Definition> = {
   clairvoyant_monitor: {
     psi: {
       match: msg('Run continues'), differ: joinMessages([msg('Place 1 advancement counter'), msg('End the run')]),
-      resolve: function*(data, different) { if (different) yield* monitor({ g: data.g, p: data.p }) }
+      resolve: psiChoice(monitor)
     },
     subs: [arrow(risk({ end: 'conditional' }, psi('clairvoyant_monitor')), child => child.mechanic === 'psi' || child.choice === 'bid' || child.choice === 'advance-target')],
   },

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { runCosts } from '../../engine/run.ts'
 import { Match } from '../../engine.ts'
+import { english, readMessageData } from '../../engine/messages.ts'
 import { decks } from '../../catalog.ts'
 import { add, exercise, fixture, agenda, start, step, identity, install, live, pass, pick, run, use } from '../rulings/corpRulingsHelpers.ts'
 
@@ -13,7 +14,11 @@ test('Strongbox taxes an agenda even when the Runner trashes the upgrade during 
   g.runner.clicks = 0
   exercise(g.access(box), d => pick(d, /Trash/))
   assert.equal(box.zone, 'discard')
-  exercise(g.access(target))
+  exercise(g.access(target), d => {
+    const reason = d.blockedAccess!.find(option => option.access === 'steal')!.reason
+    assert.equal(english(readMessageData(JSON.parse(JSON.stringify(reason)))!), 'Additional cost · 1 click')
+    return pick(d, /Leave/)
+  })
   assert.equal(target.zone, 'deck')
   g.runner.clicks = 1
   exercise(g.access(target), d => pick(d, /Steal/))

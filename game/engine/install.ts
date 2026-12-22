@@ -1,3 +1,5 @@
+import { nativeActions } from './native.ts'
+import { nativeDiscount, nativeProgramPlan } from './nativeActions.ts'
 import { reply, ask, domainQuestion, mechanic, publish, positionAt } from './effects.ts'
 import { cardName, joinMessages, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
@@ -214,29 +216,33 @@ function* prepareCost(data: AtSite): Flow {
   p.marks.fullCost = installFee(g, p, 0, site.id)
   if (!split) return yield* fundCorpInstall(data, discount)
   if (g.reviewPayments('corp')) return yield* divideDiscount(data)
-  return yield* fundCorpInstall(data, defaultDiscount(data))
+  return yield* fundCorpInstall(data, installDiscount(data).preferred)
 }
 
 // CR 1.16.2f and 8.5.16d. Install and rez can use different funds.
-function defaultDiscount({ g, p, site, discount: total }: AtSite) {
-  const hosted = g.money('corp', 'install', p) - g.corp.credits
+function installDiscount({ g, p, site, discount: total }: AtSite) {
+  const available = g.money('corp', 'install', p)
+  const full = p.marks.fullCost
+  const remaining = installFee(g, p, total, site.id)
+  const protectAdditional = g.cardPoolVersion >= 6
+  const rez = p.card.cost ?? 0
+  if (nativeActions)
+    return nativeDiscount(total, full, remaining, protectAdditional, available, g.corp.credits, rez)
+
   // Don't sacrifice part of the rez discount for an additional cost
   // that the install discount cannot reduce.
-  const remaining = g.cardPoolVersion >= 6 ? installFee(g, p, total, site.id) : 0
-  return Math.min(
-    total,
-    p.marks.fullCost - remaining,
-    Math.max(p.marks.fullCost - hosted, total - (p.card.cost ?? 0), 0),
-  )
+  const hosted = available - g.corp.credits
+  const preferred = Math.min(total, full - (protectAdditional ? remaining : 0), Math.max(full - hosted, total - rez, 0))
+  // Every extra credit of discount reduces the price by one until the
+  // additional cost is reached. The preferred split is always shown first.
+  const minimum = remaining > available ? total + 1 : Math.max(0, full - available)
+  return { preferred, minimum }
 }
 
 function discounts(data: AtSite) {
-  const { g, p, site, discount: total } = data
-  const available = g.money('corp', 'install', p)
-  const discount = defaultDiscount(data)
-  const choices = [discount]
-  for (let i = 0; i <= total; i++)
-    if (i !== discount && installFee(g, p, i, site.id) <= available) choices.push(i)
+  const { preferred, minimum } = installDiscount(data)
+  const choices = [preferred]
+  for (let i = minimum; i <= data.discount; i++) if (i !== preferred) choices.push(i)
   return choices
 }
 
@@ -392,8 +398,13 @@ export function planProgramInstall(d: Decision, option: Option, ids: string[]) {
     if (!program || !d.options.some(o => o.card === id)) return invalid()
     selected.push(program)
   }
-  const totals = programInstallTotals(programInstallQuote(g, p, discount), ids)
-  if (!totals.valid || (p.host && totals.removed.has(p.host.uid))) return invalid()
+  const quote = programInstallQuote(g, p, discount)
+  if (nativeActions) {
+    if (!nativeProgramPlan(quote, ids, p.host?.uid)) return invalid()
+  } else {
+    const totals = programInstallTotals(quote, ids)
+    if (!totals.valid || (p.host && totals.removed.has(p.host.uid))) return invalid()
+  }
   programPlans.set(data, selected)
 }
 

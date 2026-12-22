@@ -10,6 +10,8 @@ import { counter, counterBalance } from './logMessages.ts'
 import { appendLabel, cardName, english, joinMessages, labeled, msg, named, type Message } from './messages.ts'
 import type { BreakPlan, BreakQuote, CardAction, UnavailableAction } from '../types.ts'
 import { canBreak } from './breakPlan.ts'
+import { nativeBreakers } from './native.ts'
+import { authorizedBatch, nativeAvailable, nativeOffer, planBreak } from './nativeBreakers.ts'
 import type { Definition, Effect, Flow, Game, Option, Piece, Run } from './api.ts'
 import { choiceValue } from './api.ts'
 import { activated, needEncounter } from './activated.ts'
@@ -89,8 +91,7 @@ export function plannedBreak(option: Option, plan: BreakPlan) {
   const { breakSelected, breakQuote } = option
   if (
     !breakQuote || !breakSelected || plan?.ice !== breakQuote.ice ||
-    !Array.isArray(plan.subs) || !canBreak(breakQuote, plan.subs) ||
-    plan.subs.some((i, j) => j > 0 && i <= plan.subs[j - 1])
+    !Array.isArray(plan.subs) || !canBreak(breakQuote, plan.subs, false, true)
   )
     throw new InvalidBreak('Invalid subroutine selection')
   const subs = plan.subs.slice()
@@ -104,6 +105,7 @@ function quote(
 ): BreakQuote {
   const r = g.run!, ice = r.ice!
   const limit = g.printedLeft(ice, p)
+  if (nativeBreakers) return nativeOffer(ice.uid, r.subs, limit, g.breakLimit(ice, p), affordable, boost, price, per, clicks)
   const eligible: number[] = []
   const native: number[] = []
   r.subs.forEach((s, i) => {
@@ -123,9 +125,10 @@ function quote(
 // previously authorized activation. Never substitute a different target.
 function available(g: Game, p: Piece, ice: Piece, selected: Run['subs']) {
   const r = g.run
-  return !!r && !r.ended && !r.flags.redirected && !r.flags.bypass && r.ice === ice &&
-    ice.rezzed && ice.installedOrEncountered &&
-    selected.every((s) => !s.broken && !s.fired && r.subs.includes(s)) &&
+  if (!r || r.ended || r.flags.redirected || r.flags.bypass || r.ice !== ice ||
+      !ice.rezzed || !ice.installedOrEncountered) return false
+  if (nativeBreakers) return nativeAvailable(r.subs, selected, g.printedLeft(ice, p), g.breakLimit(ice, p))
+  return selected.every((s) => !s.broken && !s.fired && r.subs.includes(s)) &&
     selected.length <= g.breakLimit(ice, p) &&
     selected.filter((s) => s.native).length <= g.printedLeft(ice, p)
 }
@@ -389,7 +392,8 @@ function* plannedBoost(data: PlannedBreak, first = false): Flow {
   if (!times || g.strength(p) >= g.strength(ice)) return yield* plannedActivation(data, first)
   const b = usable(data)
   const current = b && printedPump(g, p, b, 'encounter-ice')
-  if (!current || current.reason || current.amount !== pump || current.price !== pumpCost) return
+  if (!current || current.reason || !authorizedBatch({ quotedCount: pump, quotedPrice: pumpCost,
+    count: current.amount, price: current.price, pending: data.pending.length })) return
   data.times--
   if (!first) g.resources.repeatActivation(p)
   const payment = g.fund('runner', pumpCost, { purpose: 'ability', target: p, reason: { strength: pump } })
@@ -405,10 +409,11 @@ function* plannedActivation(data: PlannedBreak, first = false): Flow {
     if (p.id !== data.id || p.zone !== 'installed' || !p.faceup || !available(g, p, ice, pending)) return
     const option = def(p).abilities?.(g, p, 'runner', 'encounter-ice')
       .find(o => o.breakCount && o.abilityMode === rule.mode)
-    const count = Math.min(breaks, pending.length)
-    if (!option?.breakSelected || option.breakCount! < count || rule.amount !== breaks) return
-    if (g.quotesBreakFees && (option.breakQuote?.price !== breakCost ||
-        (g.run!.flags.breakTax && g.subtype(p, 'icebreaker')))) return
+    if (!option?.breakSelected) return
+    const count = authorizedBatch({ quotedCount: breaks, quotedPrice: breakCost, pending: pending.length,
+      count: option.breakCount, counter: rule.amount, price: option.breakQuote?.price,
+      taxed: g.quotesBreakFees ? !!g.run!.flags.breakTax && g.subtype(p, 'icebreaker') : undefined })
+    if (!count) return
     const selected = pending.splice(0, count).map(s => g.run!.subs.indexOf(s))
     if (!first) g.resources.repeatActivation(p)
     const breaking = option.breakSelected(selected)
@@ -417,7 +422,8 @@ function* plannedActivation(data: PlannedBreak, first = false): Flow {
   }
   const b = usable(data)
   const current = b && printedBreak(g, p, b, 'encounter-ice')
-  if (!current || current.reason || current.count !== breaks || current.price !== breakCost) return
+  if (!current || current.reason || !authorizedBatch({ quotedCount: breaks, quotedPrice: breakCost,
+    count: current.count, price: current.price, pending: pending.length })) return
   if (!first) g.resources.repeatActivation(p)
   const cost = g.fund('runner', breakCost, { purpose: 'ability', target: p, receipt: 'included' })
   return yield* breaker.resolve({ ...data, kind: 'plan', payment: 'break' }, cost)
@@ -497,32 +503,30 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
       if (boost && !boost.reason) opts.push(pumpOption(g, p, boost))
       continue
     }
-    const charges = rule ? Math.floor((rule.counter === 'virus' ? viruses(g, p) : p.counters[rule.counter] ?? 0) / rule.cost) : Infinity
-    // This is a preview on the ordinary pump. Trashing each chosen card
-    // can open a reaction before the counter-funded break is available.
-    if (rule && diff > 0 && charges > 0) {
-      const grip = abilities.find(o => o.card === p.uid && o.gripPump)
-      if (grip?.gripPump && canPumpToBreak(g, p)) {
-        const cards = Math.ceil(diff / grip.gripPump)
-        const cost = quote(g, p, charges, 0, 0, breaks)
-        if (cards <= g.runner.hand.length && cost.max)
-          grip.gripBreak = { ...cost, cards, breakCounter: { type: rule.counter, count: rule.cost } }
-      }
-    }
-    // Use only an available printed pump. Counters on another copy (or
-    // counters for a different ability) cannot pay for this shortcut.
+    const counters = rule && (rule.counter === 'virus' ? viruses(g, p) : p.counters[rule.counter] ?? 0)
+    const grip = rule && diff > 0 && counters && counters >= rule.cost
+      ? abilities.find(o => o.card === p.uid && o.gripPump) : undefined
+    // Only an offered counter pump on this exact copy can supply strength.
     const token = diff > 0 && !pump ? abilities.find(o => o.card === p.uid && o.message?.kind === 'counterPump') : undefined
-    const counterBoost = token?.message?.kind === 'counterPump'
-      ? { type: token.message.type, count: Math.ceil(diff / counterStrength) } : undefined
-    const times = diff <= 0 || counterBoost ? 0 : pump <= 0 ? Infinity : Math.ceil(diff / pump)
+    const type = token?.message?.kind === 'counterPump' ? token.message.type : undefined
     const max = g.breakLimit(ice, p)
     const canTarget = rule
       ? breaks > 0 && (!!manual || (diff > 0 && b && !breakTargetReason(g, p, b)))
       : preferred && !preferred.targetReason
-    const valid = canTarget && charges > 0 && (!counterBoost || p.counters[counterBoost.type] >= counterBoost.count)
+    const offers = planBreak({ diff, left, max, money, pump, pumpCost, breaks, breakCost, canTarget: !!canTarget,
+      counterCost: rule?.cost, counters, boostStrength: type && counterStrength, boostBalance: type && p.counters[type],
+      gripPump: grip && canPumpToBreak(g, p) ? grip.gripPump : undefined, hand: g.runner.hand.length })
+    // Trashing grip cards may trigger reactions before the counter activation.
+    if (rule && grip && offers.grip) {
+      const { cards, charges } = offers.grip
+      const cost = quote(g, p, charges, 0, 0, breaks)
+      if (cost.max) grip.gripBreak = { ...cost, cards, breakCounter: { type: rule.counter, count: rule.cost } }
+    }
     let hasFull = false
     let selective: Pick<Option, 'breakQuote' | 'breakSelected' | 'breakMode'> | undefined
-    if (valid && Number.isFinite(times) && money >= times * pumpCost + breakCost) {
+    if (offers.quick) {
+      const { times, spend, affordable, boostCounters, total } = offers.quick
+      const counterBoost = type && boostCounters ? { type, count: boostCounters } : undefined
       const quick = function* (subs?: number[]): Flow {
         const pending = subs?.map((i) => r.subs[i]) ?? r.subs.filter((s) => !s.fired && !s.broken)
         const plan: PlannedBreak = { g, p, ice, pending, id: p.id, times, pump, pumpCost, breaks, breakCost }
@@ -538,9 +542,7 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
         }
         return yield* plannedBoost(plan, !counterBoost)
       }
-      const spend = times * pumpCost
-      const afford = Math.min(charges, breakCost ? Math.floor((money - spend) / breakCost) : left)
-      const breakQuote = quote(g, p, afford, spend, breakCost, breaks)
+      const breakQuote = quote(g, p, affordable, spend, breakCost, breaks)
       if (preferred?.fixedBatch) breakQuote.fixedBatch = true
       if (counterBoost) breakQuote.counterBoost = counterBoost
       if (rule) breakQuote.breakCounter = { type: rule.counter, count: rule.cost }
@@ -551,8 +553,7 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
         Object.assign(manual, selective)
         if (counterFee) manual.creditCost = counterFee
       }
-      const total = spend + Math.ceil(left / breaks) * breakCost
-      if (left <= max && left <= afford * breaks && money >= total) {
+      if (total !== undefined) {
         const full = action('dynamic-ability', msg('Fully break {0}', cardName(ice)), p, quick)
         full.dynamic = 'auto-pump-and-break'
         if (special?.mode) full.breakMode = special.mode

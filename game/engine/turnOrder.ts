@@ -3,6 +3,7 @@ import { stableJSON } from '../stableJSON.ts'
 import type { View } from '../types.ts'
 import { choiceValue, sourcePiece, type Option, type Piece } from './api.ts'
 import { InvalidPick } from './groupPick.ts'
+import { native } from './native.ts'
 import type { Pending } from './reactions.ts'
 
 // Learn actual resolutions, including Smart's tail, starting at the first
@@ -61,9 +62,12 @@ export class TurnOrder {
     // The caller looked up each wire key in this decision. A complete
     // permutation leaves no implicit answers for new or nested windows.
     const required = options.filter(a => a.trigger)
-    if (selected.length !== required.length || new Set(selected).size !== required.length ||
-        selected.some(a => !required.includes(a) || this.offered && !this.offered.has(a)))
-      throw new InvalidPick('Include each pending ability exactly once')
+    const valid = native ? native<boolean>('reactions', {
+      op: 'schedule', count: required.length,
+      selected: selected.map(a => this.offered && !this.offered.has(a) ? -1 : required.indexOf(a)),
+    }) : selected.length === required.length && new Set(selected).size === required.length &&
+      selected.every(a => required.includes(a) && (!this.offered || this.offered.has(a)))
+    if (!valid) throw new InvalidPick('Include each pending ability exactly once')
     this.remaining = selected.map(a => this.offered ? this.offered.get(a)! : a.card!)
     this.offered = undefined
   }

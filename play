@@ -9,4 +9,14 @@ if [ ! -s public/index.html ] || [ ! -s public/pages/game.html ] || [ ! -s publi
    [ ! -s public/packs/pages.js ] || [ ! -s media-manifest.json ] || [ ! -s public/site.webmanifest ]; then
   npm run build
 fi
-exec ./with-bun ./postgres run bun --no-env-file --no-install server.ts
+case "${TRACE7_BACKEND:-rust}" in
+  rust) profile=release ;;
+  rust-dev) profile=dev ;;
+  typescript) exec ./with-bun ./postgres run bun --no-env-file --no-install server.ts ;;
+  *) echo 'TRACE7_BACKEND must be rust, rust-dev or typescript' >&2; exit 2 ;;
+esac
+# Build the listener and the matching set of engine and recording libraries.
+target=${CARGO_TARGET_DIR:-"$PWD/rust/target"}
+cargo build --manifest-path rust/Cargo.toml --workspace --locked --profile "$profile" --target-dir "$target"
+if [ "$profile" = dev ]; then profile=debug; fi
+exec ./with-bun ./postgres run "$target/$profile/trace7-server"

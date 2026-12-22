@@ -12,6 +12,7 @@ From the repository root, run `python3 -B game/deploy/check_release_notes.py` to
 
 | Change | What to run and check |
 | --- | --- |
+| Rust backend or engine | Follow the [native checks](rust/README.md#development-and-parity). Compare the reference and native paths on the same signed moves, including both seat views. Use matched first-watch and board-update timings for performance work. |
 | Game code or translation | `npm run check` covers packaging, types, saved decisions, campaign audio, messages, card names and decision controls. Run the affected tests. |
 | Solo opponent pace | Run `tests/server/opponentSteps.test.ts` with the database wrapper below. Run `node --experimental-strip-types tests/audit/opponentTip.mjs` and `node --experimental-strip-types tests/audit/opponentSteps.mjs`. Check the opening tip and untouched hand, the shared preference across AI modes, public costs and outcomes, repeated taps, Auto and reconnect on both sides. |
 | Priced ability badges | Run `node --experimental-strip-types tests/audit/abilityBadges.mjs`. Check costs, translated effects, both sides of the tap target and the exposed copy in a stack. Include wrapped double-digit counters and keyboard focus on Inspect in every locale. |

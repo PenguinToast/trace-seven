@@ -1,3 +1,4 @@
+import { psiEffect } from '../shared/psi.ts'
 import { devaFinish } from '../shared/swapProgram.ts'
 import * as L from '../../logMessages.ts'
 import { activated, needCards } from '../../activated.ts'
@@ -66,17 +67,13 @@ export const iceMumbad: Record<string, Definition> = {
   upayoga: {
     copySubtype: 'psi', subs: [arrow(psi('upayoga'), child => child.mechanic === 'psi' || child.choice === 'bid'), copySub],
     psi: {
-      match: msg('Run continues'), differ: L.text('Runner loses {credits}', { credits: L.credits(2) }), resolve: function*({ g }, different) {
-        if (different) g.gain('runner', -Math.min(2, g.runner.credits))
-      }
+      match: msg('Run continues'), differ: L.text('Runner loses {credits}', { credits: L.credits(2) }), resolve: psiEffect('lose', 2)
     }
   },
   chetana: {
     subs: [function*(g) { g.gain('runner', 2); g.gain('corp', 2) }, arrow(psi('chetana'), child => child.mechanic === 'psi' || child.choice === 'bid' || child.damage)],
     psi: {
-      match: msg('Run continues'), differ: msg('Deal {0} net damage', 'X'), resolve: function*({ g, p }, different) {
-        if (different) yield* g.damage(g.runner.hand.length, 'net', p)
-      }
+      match: msg('Run continues'), differ: msg('Deal {0} net damage', 'X'), resolve: psiEffect('gripDamage')
     }
   },
   waiver: traced('waiver', {

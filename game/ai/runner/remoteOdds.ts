@@ -3,6 +3,7 @@ import { cardHints, icePreview } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { canPayForIce } from '../corp/defense.ts'
+import { estimates } from '../native.ts'
 import { iceFee } from '../encounters.ts'
 import { counters, isAgenda, remote } from '../shared.ts'
 import { hasRootRezzes, rootRezzes, type RootRez } from '../serverSteal.ts'
@@ -73,7 +74,7 @@ function assignments(x: Context, site: Server, limit: number): World[] | undefin
       if (result.length > limit) return
     }
   }
-  visit(0, 1)
+  if (!estimates?.ice(ids, hidden.length, limit, picks, take)) visit(0, 1)
   if (result.length > limit) {
     result.length = 0
     const pool = ids.flatMap(([id, copies]) => Array<string>(copies).fill(id))

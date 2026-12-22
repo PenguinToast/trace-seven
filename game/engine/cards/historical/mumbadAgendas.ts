@@ -1,3 +1,4 @@
+import { psiEffect } from '../shared/psi.ts'
 import type { CardContext, Definition, Effect, Game, Piece } from '../../api.ts'
 import { needRun } from '../../activated.ts'
 import { ask } from '../../effects.ts'
@@ -154,9 +155,7 @@ export const mumbadAgendas: Record<string, Definition> = {
     psi: {
       match: msg('Access'),
       differ: msg('Corp chooses the HQ cards'),
-      resolve: function* ({ g }, different) {
-        if (different && g.run) g.run.flags.corpChoosesHQ = 1
-      },
+      resolve: psiEffect('selectHQ'),
     },
   },
   puppet_master: { on: { success: (g, p) => puppet({ g, p }) } },

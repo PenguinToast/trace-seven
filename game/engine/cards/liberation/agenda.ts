@@ -1,3 +1,4 @@
+import { psiEffect } from '../shared/psi.ts'
 import { spentAgenda } from '../shared/counters.ts'
 import { activated, needUnused, needCards } from '../../activated.ts'
 import { abilityOffer, payCredits } from '../../actionTerms.ts'
@@ -123,7 +124,7 @@ export const agendaCards: Record<string, Definition> = {
     },
   },
   see_how_they_run: {
-    psi: { match: msg('Do 1 net damage'), differ: msg('Do 1 core damage'), resolve: liberationAgendaBruiseAfterPsiDifferent },
+    psi: { match: msg('Do 1 net damage'), differ: msg('Do 1 core damage'), resolve: psiEffect('coreInstead', bruiseDamage) },
     ai: { psi: 'coreInsteadOfNet', scoreDamage: { base: bruiseDamage } }, score: bruise,
   },
   sisyphus_protocol: {
@@ -367,10 +368,6 @@ const eminentDomainScoreConfirm = ask({ card: 'eminent_domain', choose: 'search-
 const theBasaltSpireRule = cardRule('the_basalt_spire', function* ({ g, p }: CardContext): Flow {
     yield* take(g, p)
   }, child => child.trash)
-
-function* liberationAgendaBruiseAfterPsiDifferent({ g, p }: CardContext, different: boolean): Flow {
-  yield* g.damage(bruiseDamage, different ? 'core' : 'net', p)
-}
 
 const stegodonMkIvRule = cardRule('stegodon_mk_iv', function* ({ g, p }: { g: Game; p: Piece }): Flow {
   yield* g.gainFrom(p, 1)

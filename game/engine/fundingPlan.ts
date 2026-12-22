@@ -1,8 +1,11 @@
+import { nativePayments } from './native.ts'
+import { nativePlan } from './nativePayments.ts'
 import type { Funding, FundingPlan } from '../types.ts'
 
 // A submitted split names accounts, not display rows. Preserve the saved
 // payment sequence and all prior commitments, including zero.
 export function orderedFundingPlan({ cost, sources }: Funding, plan: FundingPlan): FundingPlan | undefined {
+  if (nativePayments) return nativePlan(cost, sources, plan)
   const entries = new Map<string, FundingPlan[number]>()
   for (const part of plan) {
     if (!part || entries.has(part.source)) return

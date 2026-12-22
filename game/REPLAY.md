@@ -80,6 +80,16 @@ The optional `cardAnimations` header maps each seat to public choices from the [
 
 [The writer](server/matchStore.ts) inserts the [v3 payload](server/boardStorage.ts) once at each decision boundary. Automatic actions can resolve within a step. Accepting the next move leaves its parent untouched. A branch after rewind points at the restored revision even when there is a gap in the database sequence.
 
+**Rust archive writes** · The [Rust backend](rust/README.md) uses the [native encoder](rust/record/src/lib.rs) for live steps. It computes the delta against the supplied parent and hashes the entire canonical position. Its cache reuses a parsed parent only on an exact byte match. The [bridge](server/nativeRecord.ts) falls back to the TypeScript encoder for unsupported JSON or when either input or the compressed output exceeds 1 MiB. Both writers produce the same v3 headers, deltas and checksums. Compression can differ. A branch can alternate between the two writers without conversion.
+
+The [encoder check](rust/record/check.mjs) compares every decoded row and reopens a mixed branch with the TypeScript reader. In a local macOS arm64 run with Bun 1.4.4, four full games produced 685 positions. Median thread CPU time over seven paired runs was 223 ms in Rust and 269 ms in TypeScript, including data transfer. This measures encoding only. The compressed rows totaled 691,590 and 691,647 bytes respectively. To repeat from `game/` on macOS, run
+
+```sh
+cargo build --manifest-path rust/Cargo.toml --locked --release -p trace7-record
+./with-bun bun bench/engineTiming.mjs capture > /tmp/trace7-moves.json
+TRACE7_NATIVE_RECORD="$PWD/rust/target/release/libtrace7_record.dylib" ./with-bun bun rust/record/check.mjs /tmp/trace7-moves.json
+```
+
 A position contains two kinds of data, updated together in one delta.
 
 - [Observable facts](engine/observables.ts) include the board, calculated values such as ice strength, reveals, log messages and event coordinates. A shared value appears once. An audience mask records who can see a private value or which version they see. For example, the Corp and an omniscient viewer know a card in HQ. The Runner sees an anonymous slot until an authorized reveal. Spectators have their own handles. Closing spectator access removes that audience from subsequent positions.

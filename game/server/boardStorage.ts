@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto'
 import { deflateSync, inflateSync } from 'node:zlib'
 import type { Client, QueryResultRow } from 'pg'
 import { packBoard } from '../engine/playback.ts'
-import { readLogEntry, restoreLog, type StructuredLog } from '../engine/logMessages.ts'
+import { compactLog, readLogEntry, restoreLog, type StructuredLog } from '../engine/logMessages.ts'
 import { readBoard, type Board } from '../engine/playbackDelta.ts'
 import type { Match as Game } from '../engine.ts'
 import { recordedMessage, validMessageData, type Message } from '../engine/messages.ts'
-import { captureFacts, factReader, projectFacts, type Facts } from '../engine/observables.ts'
+import { captureFacts, factReader, projectFacts, retainCaption, type Facts } from '../engine/observables.ts'
 import { applyStateDelta, stateDelta, type StateDelta } from '../engine/stateDelta.ts'
 import { readPlaybackMove, validPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { checkStoredBoard, storedBoardReader } from '../engine/replayBoard.ts'
@@ -14,6 +14,7 @@ import { restoreView, stripViewMessages } from '../engine/recordedMessages.ts'
 import { wireTerms } from '../engine/choices.ts'
 import { stableJSON } from '../stableJSON.ts'
 import { positionEncoder } from './positionJSON.ts'
+import { nativeRecord } from './nativeRecord.ts'
 import { winLabels } from '../outcomes.ts'
 import { validRecordedAt } from '../protocol.ts'
 import type { Frame, View } from '../types.ts'
@@ -160,10 +161,53 @@ export function offerFingerprint(view: View, menu: string[]) {
 
 // Legacy recordings and retired branches can still be watched when their
 // effect handlers are unavailable. Only verified games are playable.
-export function archiveBase(frame: Frame, rev: number): ArchiveBase {
+export function archiveBase(frame: Frame, rev: number, previous?: ArchiveBase): ArchiveBase {
   const boards = {} as Boards
-  for (const seat of seats) if (frame[seat]) boards[seat] = packBoard(frame[seat]!)
-  return { rev, boards, state: { facts: captureFacts(boards) } }
+  const parent = previous && savedLines.get(previous)
+  const lines: SeatLogs = {}
+  for (const seat of seats) {
+    const view = frame[seat]
+    if (!view) continue
+    const next = lines[seat] = new WeakMap<StructuredLog, SavedLine>()
+    boards[seat] = packBoard(view, saveLog(parent?.[seat], next))
+  }
+  const base = { rev, boards, state: { facts: captureFacts(boards) } }
+  savedLines.set(base, lines)
+  return base
+}
+
+// Only the immediate parent's same-seat log can contribute a retained
+// line. A line may have the same caption but a different private cause.
+type SavedLine = { snapshot: StructuredLog; compact: ReturnType<typeof compactLog> }
+type Window = WeakMap<StructuredLog, SavedLine>
+type SeatLogs = Partial<Record<keyof Boards, Window>>
+const savedLines = new WeakMap<ArchiveBase, SeatLogs>()
+
+// Live projections may change in place. Require the same keys in the same
+// order, including optional fields that disappear from the stored JSON.
+function identical(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false
+  if (Array.isArray(a) && a.length !== (b as unknown[]).length) return false
+  const left = Object.keys(a), right = Object.keys(b)
+  if (left.length !== right.length) return false
+  for (let i = 0; i < left.length; i++) {
+    const key = left[i]
+    if (key !== right[i] || !identical((a as Board)[key], (b as Board)[key])) return false
+  }
+  return true
+}
+
+function saveLog(old: Window | undefined, lines: Window) {
+  return (line: StructuredLog) => {
+    let saved = old?.get(line)
+    if (!saved || !identical(line, saved.snapshot)) {
+      const snapshot = structuredClone(line)
+      saved = { snapshot, compact: retainCaption(compactLog(snapshot)) }
+    }
+    lines.set(line, saved)
+    return saved.compact
+  }
 }
 
 // Hash synchronously before the next write reuses the buffer. Live objects
@@ -177,7 +221,7 @@ export function archiveStep(record: { frame: Frame; menu?: string[]; build?: str
     (caption === undefined || validMessageData(caption)), broken)
   check((rev === 0) === (playback.kind === 'opening') &&
     (rev === 0 ? !previous : previous && previous.rev < rev), broken)
-  const base = archiveBase(frame, rev)
+  const base = archiveBase(frame, rev, previous)
   // State fields are covered by the existing position checksum, even on
   // readers that predate this timestamp. Keep wall time out of the engine.
   if (record.recordedAt !== undefined) base.state.recordedAt = record.recordedAt
@@ -193,7 +237,8 @@ export function archiveStep(record: { frame: Frame; menu?: string[]; build?: str
   const offer = !frame.corp.winner && menu ? offerFingerprint(frame[frame.corp.decision], menu) : undefined
   const header: Header = { formatVersion: storageVersion, build, playback, caption, offer,
     reversible: frame.reversible, base: previous?.rev }
-  const bytes = encodePosition(header, rev, base.state, previous, liveEncoder)
+  const bytes = nativeRecord?.(positionRecord(rev, base.state, header), previous?.state)
+    ?? encodePosition(header, rev, base.state, previous, liveEncoder)
   return { bytes, base }
 }
 
@@ -221,6 +266,17 @@ function checkedBoard(input: Board, validate = checkStoredBoard, cleanLine?: (en
   return compact
 }
 
+// Call only after checking the checksum of the complete position. Both
+// archive readers use the same rules for opening a live, private board.
+export function verifiedBoards(state: Position): Boards {
+  const projected = projectFacts(state.facts)
+  check(projected.corp && projected.runner, broken)
+  const all: Boards = { corp: checkedBoard(projected.corp), runner: checkedBoard(projected.runner) }
+  if (projected.omni) all.omni = checkedBoard(projected.omni)
+  if (projected.spectator) all.spectator = checkedBoard(projected.spectator)
+  return all
+}
+
 function materialize(rev: number, state: Position, hash: string, header: Header): ArchiveBase {
   let boards: Boards | undefined
   return {
@@ -229,12 +285,7 @@ function materialize(rev: number, state: Position, hash: string, header: Header)
       if (!boards) {
         // Verify the visibility masks before restoring any seat.
         checkPosition(rev, state, header, hash)
-        const projected = projectFacts(state.facts)
-        check(projected.corp && projected.runner, broken)
-        const all: Boards = { corp: checkedBoard(projected.corp), runner: checkedBoard(projected.runner) }
-        if (projected.omni) all.omni = checkedBoard(projected.omni)
-        if (projected.spectator) all.spectator = checkedBoard(projected.spectator)
-        boards = all
+        boards = verifiedBoards(state)
       }
       return boards
     },
@@ -328,16 +379,23 @@ function reuseLines(read: (entry: StructuredLog) => StructuredLog) {
 
 // Only the expanded replay restores captions in place. It needs independent
 // nested objects even when consecutive positions share the same facts.
+// Projected objects can be shared only within a single immutable branch
+// and viewer. Never cache live engine or editable legacy playback objects.
+export function projectedBoardReader(compact = true) {
+  const validate = compact ? storedBoardReader() : checkStoredBoard
+  const cleanLine = compact ? reuseLines(readLogEntry) : undefined
+  return (board: Board) => checkedBoard(board, validate, cleanLine)
+}
+
 function boardReader(side: keyof Boards, kind: 'archive' | 'replay' | 'log') {
   const compact = kind !== 'replay'
   const unavailable = kind === 'log' ? 'Public log unavailable' : 'This recording lacks that perspective'
   const view = compact ? factReader(side) : (facts: Facts) => projectFacts(facts, side)[side]
-  const validate = compact ? storedBoardReader() : checkStoredBoard
-  const cleanLine = compact ? reuseLines(readLogEntry) : undefined
+  const read = projectedBoardReader(compact)
   return (facts: Facts) => {
     const raw = view(facts)
     check(raw, unavailable)
-    return checkedBoard(raw, validate, cleanLine)
+    return read(raw)
   }
 }
 

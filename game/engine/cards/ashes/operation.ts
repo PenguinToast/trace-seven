@@ -1,3 +1,4 @@
+import { psiEffect } from '../shared/psi.ts'
 import { cardTypeOptions, chooseCardType } from '../shared/typeChoices.ts'
 import { nameCard } from '../../cardPool.ts'
 import { choiceLabels } from '../modeLabels.ts'
@@ -133,7 +134,7 @@ export const operationCards: Record<string, Definition> = {
       warning: msg('Psi game · Different bids end the run'),
     },
     ai: { psi: 'endRun' },
-    psi: { match: msg('Run continues'), differ: msg('End the run before access'), resolve: manifoldEndRun },
+    psi: { match: msg('Run continues'), differ: msg('End the run before access'), resolve: psiEffect('endRun') },
     choice: (g, p) => {
       const site = g.servers.find(s => p.marks[s.id])
       if (site) return { server: site.id, effect: msg('On success here, play a psi game. Different bids end the run.') }
@@ -324,10 +325,6 @@ const manifoldMarkServerChoice = ask({ card: 'hyoubu_precog_manifold', choose: '
     p.marks[s.id] = 1
     g.log(L.corp(L.text('Corp selects {server}', { server: L.server(s) })))
   })
-
-function* manifoldEndRun({ g }: { g: Game }, answer: boolean): Flow {
-  if (answer) g.endRun()
-}
 
 type KakurenboProgress =
   | CardContext & { action: 'trash' }

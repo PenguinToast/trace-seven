@@ -74,7 +74,7 @@ export async function clusterEvents(game: pg.Client, onChange: (change: Change) 
     return rows[0].ok ? key : undefined
   }
   return {
-    audience,
+    audience, channel,
     // Single-statement background jobs can share the autocommit listener.
     // Never open a transaction here (it would stall LISTEN and presence).
     background: { query: listener.query.bind(listener) },

@@ -1,11 +1,11 @@
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createServer } from 'node:http'
+import type { GameSocket, Request, Reply } from './channel.ts'
 import { WebSocket, WebSocketServer } from 'ws'
 import { accountOrigin, clientAddress, host, publicOrigin } from './network.ts'
-import { isAssetPath, securityHeaders, serveAsset } from './files.ts'
 import type { CloseReason, GameTelemetry } from './telemetry.ts'
 import { routeFrame, type FrameRoute } from './commands.ts'
 import { isRecord, type Fields } from './validation.ts'
-import { traceDisconnected } from './tracing.ts'
+import { socketQueue } from './socketQueue.ts'
 
 // Keep the accounting itself bounded. Expired buckets are at the front;
 // active clients keep their budget even if they reconnect or open more tabs.
@@ -52,26 +52,26 @@ function closeClass(code: number): CloseReason {
 }
 
 // Only signed-in players have a session deadline. HTTP can renew it.
-const deadlines = new WeakMap<WebSocket, number>()
+const deadlines = new WeakMap<GameSocket, number>()
 
 // Closing the connection cancels its timer, but an accepted move still
 // needs the credential deadline until it submits COMMIT.
-export function sessionUnexpired(ws: WebSocket) {
+export function sessionUnexpired(ws: GameSocket) {
   return Date.now() < (deadlines.get(ws) ?? Infinity)
 }
 
-export function socketActive(ws: WebSocket) {
+export function socketActive(ws: GameSocket) {
   if (ws.readyState !== WebSocket.OPEN) return false
   if (sessionUnexpired(ws)) return true
   ws.close(4001, 'Session expired')
   return false
 }
 
-export function extendSocket(ws: WebSocket, expiresAt: number) {
+export function extendSocket(ws: GameSocket, expiresAt: number) {
   if (expiresAt > (deadlines.get(ws) ?? Infinity)) deadlines.set(ws, expiresAt)
 }
 
-export function expireSocket(ws: WebSocket, expiresAt: number) {
+export function expireSocket(ws: GameSocket, expiresAt: number) {
   deadlines.set(ws, expiresAt)
   let timer: NodeJS.Timeout | undefined
   const check = () => {
@@ -84,13 +84,17 @@ export function expireSocket(ws: WebSocket, expiresAt: number) {
 
 const MiB = 1024 * 1024
 let sending = 0
-export function send(ws: WebSocket, value: unknown) {
+export function send(ws: GameSocket, value: unknown) {
   if (!socketActive(ws)) return
   const raw = JSON.stringify(value)
   sendEncoded(ws, raw, Buffer.byteLength(raw))
 }
 
-export function sendEncoded(ws: WebSocket, raw: string, size: number, disposable = false) {
+export function sendEncoded(ws: GameSocket, raw: string, size: number, disposable = false) {
+  if ('deliver' in ws) {
+    if (socketActive(ws)) ws.deliver(raw, size, disposable)
+    return
+  }
   if (disposable && (ws.bufferedAmount || sending >= 64 * MiB)) return
   if (!socketActive(ws)) return
   // One replay can be large. Don't retain more tapes for slow readers.
@@ -104,18 +108,23 @@ export function sendEncoded(ws: WebSocket, raw: string, size: number, disposable
   })
 }
 
-type Handlers = {
+export type Handlers = {
   telemetry: GameTelemetry
   onBound: () => Promise<void>
-  http: (req: IncomingMessage, res: ServerResponse) => Promise<void>
+  http: (req: Request, res: Reply) => Promise<void>
   enqueue: (work: FrameRoute['work'], fn: () => Promise<void>) => Promise<void>
-  message: (ws: WebSocket, req: IncomingMessage, raw: string, frame: unknown) => Promise<void>
-  pointer: (ws: WebSocket, frame: Fields) => void
-  close: (ws: WebSocket) => void
-  owner: (ws: WebSocket) => string | undefined
+  message: (ws: GameSocket, req: Request, raw: string, frame: unknown) => Promise<void>
+  pointer: (ws: GameSocket, frame: Fields) => void
+  close: (ws: GameSocket) => void
+  owner: (ws: GameSocket) => string | undefined
 }
 
 export async function listen(port: number, handlers: Handlers) {
+  if (process.env.TRACE7_WORKER === '1') {
+    const { attach } = await import('./nativeTransport.ts')
+    return attach(handlers)
+  }
+  const { isAssetPath, securityHeaders, serveAsset } = await import('./files.ts')
   const assets = budget(600, 70)
   const api = budget(60, 5)
   const upgrades = budget(20, 1)
@@ -218,11 +227,11 @@ export async function listen(port: number, handlers: Handlers) {
 
   const queued = new Set<Promise<void>>()
   let archivePending = 0
-  function accept(ws: WebSocket, req: IncomingMessage, address: string) {
+  function accept(ws: WebSocket, req: Request, address: string) {
     handlers.telemetry.socketUpgrade('accepted')
     awaitingHello.add(ws)
     let pending = 0
-    let prior: { done: Promise<void>; op: FrameRoute['op'] } | undefined
+    const dispatch = socketQueue(handlers, ws, req, queued)
     let archiveOnSocket = 0
     let alive = true
     const hello = setTimeout(() => {
@@ -271,8 +280,8 @@ export async function listen(port: number, handlers: Handlers) {
       }
       const wire = raw.toString()
       try { frame ??= JSON.parse(wire) } catch { /* Reject in order at dispatch. */ }
-      const { op, work } = routeFrame(frame)
-      const owner = handlers.owner(ws)
+      const route = routeFrame(frame)
+      const { work } = route
       // Reserve half the slots for live work, including when a socket
       // pipelines commands behind an archive read.
       const behindArchive = work === 'archive' || archiveOnSocket > 0
@@ -284,30 +293,14 @@ export async function listen(port: number, handlers: Handlers) {
       if (work === 'archive') archiveOnSocket++
       if (behindArchive) archivePending++
       pending++
-      const arrived = performance.now()
-      const run = handlers.telemetry.queued(work, async () => {
-        try {
-          handlers.telemetry.queueWait(performance.now() - arrived, work)
-          if (ws.readyState === WebSocket.OPEN) await handlers.message(ws, req, wire, frame)
-          else traceDisconnected(op, owner, frame)
-        } finally {
-          if (awaitingHello.has(ws) && handlers.owner(ws)) {
-            awaitingHello.delete(ws)
-            clearTimeout(hello)
-          }
-          pending--
-          if (work === 'archive') archiveOnSocket--
-          if (behindArchive) archivePending--
+      dispatch(wire, frame, route, () => {
+        if (awaitingHello.has(ws) && handlers.owner(ws)) {
+          awaitingHello.delete(ws)
+          clearTimeout(hello)
         }
-      }, prior?.op)
-      // Wait for this socket's prior reply *outside* either shared queue.
-      const submit = () => handlers.enqueue(work, run)
-      const done = prior ? prior.done.then(submit) : submit()
-      prior = { done, op }
-      queued.add(done)
-      void done.then(() => {
-        queued.delete(done)
-        if (prior?.done === done) prior = undefined
+        pending--
+        if (work === 'archive') archiveOnSocket--
+        if (behindArchive) archivePending--
       })
     })
   }

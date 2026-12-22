@@ -10,7 +10,9 @@ import type { Side, Frame } from '../types.ts'
 import { version } from '../version.ts'
 import type { Match } from './model.ts'
 import { check, Invalid } from './validation.ts'
+import { recoverBranch } from './nativeArchive.ts'
 
+type ResumeHeader = Pick<Archived, 'build' | 'offer' | 'playback'>
 export type Step = { rev: number; parent: number; side: Side; frame: Uint8Array }
 export type Recording = { recordedAt?: number; caption?: import('../engine/messages.ts').Message; playback: PlaybackMove; frame: Frame }
 
@@ -46,7 +48,7 @@ export function restorePosition(base: ArchiveBase, m: Match): Game {
 
 // Rewind targets and the live head must both project a complete legal
 // offer. A different build may issue fresh keys, even on an ancestor.
-export function restoreOffer(base: ArchiveBase, m: Match, stored: Archived, choiceKey?: string) {
+export function restoreOffer(base: ArchiveBase, m: Match, stored: ResumeHeader, choiceKey?: string) {
   const game = restorePosition(base, m)
   checkPlayable(game)
   const fingerprint = () => offerFingerprint(game.project(game.actingSeat, false, !!m.room), game.menu())
@@ -62,7 +64,7 @@ export function restoreOffer(base: ArchiveBase, m: Match, stored: Archived, choi
   return game
 }
 
-function resume(base: ArchiveBase, m: Match, stored: Archived, choiceKey?: string) {
+function resume(base: ArchiveBase, m: Match, stored: ResumeHeader, choiceKey?: string) {
   const game = restoreOffer(base, m, stored, choiceKey)
   if (m.pendingTiming) game.refreshLegacyPreparation(m.pendingTiming)
   game.resumeTiming()
@@ -94,14 +96,22 @@ export function restoreGame(m: Match, path: Step[], base?: ArchiveBase, choiceKe
   const mismatch = (rev: number) => differentBuild && m.heist
     ? new IncompatibleHeist(rev) : new Invalid(failure + ' First mismatch at revision ' + rev + '.')
   check((base !== undefined || path[0]?.rev === 0) && path.at(-1)?.rev === m.head, failure)
-  // Fold the missing deltas, then open only the destination's decision.
-  let stored: Archived | undefined
-  for (const { rev, parent, frame } of path) {
-    try {
-      check(parent === (base?.rev ?? -1))
-      stored = readStored(frame)
-      base = expandArchive(stored, rev, base)
-    } catch { throw mismatch(rev) }
+  // Complete branches can be folded natively. Short continuations keep
+  // their existing in-memory parent without serializing it across the FFI.
+  const recovered = !base && recoverBranch(path)
+  let stored: ResumeHeader | undefined
+  if (recovered) {
+    base = recovered.base
+    stored = recovered.stored
+  } else {
+    for (const { rev, parent, frame } of path) {
+      try {
+        check(parent === (base?.rev ?? -1))
+        const row = readStored(frame)
+        base = expandArchive(row, rev, base)
+        stored = row
+      } catch { throw mismatch(rev) }
+    }
   }
   try {
     check(base && base.rev === m.head && stored)

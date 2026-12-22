@@ -45,9 +45,11 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
     if (server?.proc.exitCode === null && !server.proc.killed) await stop()
   })
   const boot = async () => {
-    const proc = spawn('bun', ['--no-env-file', '--no-install', ...(preload ? ['--preload', preload] : []), 'server.ts'], {
+    const native = process.env.TRACE7_SERVER
+    const proc = spawn(native || 'bun', native ? [] : ['--no-env-file', '--no-install', ...(preload ? ['--preload', preload] : []), 'server.ts'], {
       env: {
         ...process.env,
+        TRACE7_TEST_PRELOAD: native ? preload : undefined,
         PORT: '0',
         AI_DELAY: '20',
         DATABASE_URL: url,

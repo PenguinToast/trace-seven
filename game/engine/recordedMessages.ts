@@ -123,14 +123,18 @@ export function restoreAction(value: unknown): Action {
   return action
 }
 
-export function compactView(view: View): unknown {
-  const copy = structuredClone(view)
+export function compactView(view: View, saveLine?: typeof compactLog): unknown {
+  // A live archive snapshots the rolling log separately. This pass only
+  // reads its caption causes and checks the rendered text.
+  const copy = saveLine
+    ? { ...structuredClone({ ...view, logMessages: undefined, log: [] }), log: view.log, logMessages: view.logMessages }
+    : structuredClone(view)
   recordedLinks(copy, 'compact')
   transform(add => visitCaptions(copy, add), true)
   const { log, logMessages, ...board } = copy
   if (!logMessages || logMessages.length !== log.length || logMessages.some((line, i) => line.raw !== log[i]))
     throw Error('Inconsistent recorded log')
-  return { ...board, logMessages: logMessages.map(compactLog) }
+  return { ...board, logMessages: logMessages.map(saveLine ?? compactLog) }
 }
 
 // Read a compact view in place. Downloaded files first pass the bounded
@@ -150,7 +154,7 @@ export function compactTape(tape: Tape): CompactTape {
   if (!decisionMessages || decisionMessages.length !== views.length || decisions.length !== views.length ||
       !decisionMessages.every((m, i) => validMessageData(m) && english(m) === decisions[i]))
     throw Error('Inconsistent recorded decisions')
-  return { ...header, formatVersion: compactReplayVersion, decisionMessages, views: views.map(compactView) }
+  return { ...header, formatVersion: compactReplayVersion, decisionMessages, views: views.map(view => compactView(view)) }
 }
 
 export function restoreDecisions(tape: CompactTape): string[] {

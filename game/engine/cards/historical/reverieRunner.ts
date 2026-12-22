@@ -1,3 +1,4 @@
+import { psiEffect } from '../shared/psi.ts'
 import { boardCosts } from '../../actionTerms.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
 import { cardPool } from '../../cardPool.ts'
@@ -353,9 +354,7 @@ export const reverieRunner: Record<string, Definition> = {
     psi: {
       match: msg('Access 1 additional card'),
       differ: msg('No effect'),
-      resolve: function* ({ g }, different) {
-        if (!different) g.run!.extra++
-      },
+      resolve: psiEffect('extraAccess'),
     },
   },
   insight: { play: (g, p) => insight({ g, p }) },

@@ -8,7 +8,7 @@ const read = file => readFileSync(file, 'utf8')
 function* sources(dir = '.') {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const file = path.join(dir, entry.name)
-    if (entry.name.startsWith('.') || entry.name === 'node_modules' || file === 'public') continue
+    if (entry.name.startsWith('.') || entry.name === 'node_modules' || file === 'public' || file === 'rust/target' || file === 'bench/rust/target') continue
     if (entry.isDirectory()) yield* sources(file)
     else if (entry.isFile()) yield file
   }

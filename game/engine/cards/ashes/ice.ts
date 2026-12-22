@@ -1,3 +1,4 @@
+import { psiChoice } from '../shared/psi.ts'
 import { cardTypeOptions, chooseCardType } from '../shared/typeChoices.ts'
 import { namedSub } from '../../encounterSubs.ts'
 import { addCounters } from '../shared/counters.ts'
@@ -229,7 +230,7 @@ export const iceCards: Record<string, Definition> = {
   },
   konjin: {
     ai: { psi: 'forceEncounter' },
-    psi: { match: msg('Continue this encounter'), differ: msg('Corp may force an encounter with another rezzed ice'), resolve: konjinEncounterAfterPsi },
+    psi: { match: msg('Continue this encounter'), differ: msg('Corp may force an encounter with another rezzed ice'), resolve: psiChoice(data => konjinEncounterTarget(data)) },
     encounter: psi('konjin'),
   },
   f2p: {
@@ -322,12 +323,6 @@ const drafterSubsTarget = ask({ card: 'drafter', choose: 'archives-card-to-retur
   function* ({ g }, q): Flow {
     if (q) g.move(q, 'hand')
   })
-
-function* konjinEncounterAfterPsi({ g, p }: CardContext, answer: boolean): Flow {
-  if (answer) {
-    return yield* konjinEncounterTarget({ g, p })
-  }
-}
 
 const akhetSubsTarget = ask({ card: 'akhet', choose: 'card-to-advance' },
   ({ g, p }: CardContext) => g.pick(

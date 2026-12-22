@@ -1,4 +1,6 @@
-import { namedReason, needClicks, needPayment, sourcedReason } from './requirements.ts'
+import { nativeActions } from './native.ts'
+import { nativeBasics, nativePriority, nativeRez, nativeSelect, nativeTarget, type BasicFacts } from './nativeActions.ts'
+import { namedReason, needClicks, needCredits, sourcedReason } from './requirements.ts'
 import { reply, ask, mechanic } from './effects.ts'
 import { appendLabel, cardName, english, msg, named, serverName } from './messages.ts'
 import * as L from './logMessages.ts'
@@ -12,10 +14,10 @@ import { offerInstalls } from './installPlan.ts'
 import type { Match } from './match.ts'
 import type { EventRef } from './transcript.ts'
 import { priorityPhase, type Stop } from './timing.ts'
-import { gripForInstall, canAdvance, action, def, priced, printed, warn, programLocked } from './pieces.ts'
+import { gripForInstall, canAdvance, action, def, priced, printed, sub, warn, programLocked } from './pieces.ts'
 import { rezCandidate, rezQuote, rezReason } from './rez.ts'
 import { addedCost, collectPrice, menuPrice, publicPart, quotePrice, recordPrice } from './priceDetails.ts'
-import { additionalCost, hqRequirement, trashFromHQ, trashResourceCredits, trashResourceMessage } from './actionTerms.ts'
+import { additionalCost, boardShortcut, hqRequirement, trashFromHQ, trashResourceCredits, trashResourceMessage } from './actionTerms.ts'
 import { scoreCandidate, scoreReason } from './agenda.ts'
 import { advanceCost, poolAfter } from './payments.ts'
 import { purge, sharedVirusPool } from './purge.ts'
@@ -82,11 +84,26 @@ export function playableHand(g: Match, side: Side) {
   return [...hand, ...pl.other.filter(t => t.host && def(t.host).mod?.hostedAsHand?.(g, t.host, t))]
 }
 
+// Enabled actions and the disabled-action projection must use the same
+// price, funding purpose and precedence when several costs are short.
+function targetPrice(g: Match, full: number, discount: number, hq: number, advance?: Piece) {
+  const { clicks, hand } = g.corp
+  const money = clicks < 1 ? 0 : g.money('corp', advance ? 'advance' : '', advance)
+  if (nativeActions) return nativeTarget(clicks, money, hand.length, hq, full, discount)
+  const price = Math.max(0, full - discount)
+  const reason = clicks < 1 ? 'clicks' : money < price ? 'credits' : hand.length < hq ? 'hq' : undefined
+  return { price, reason, money, alternative: !reason && full > price && money >= full }
+}
+
 export const advanceCandidate = canAdvance
-export const advanceReason = (g: Match, p: Piece) =>
-  g.flags.cannotAdvance ? msg('Cannot advance this turn.') :
-  g.abilitiesOf(p).advanceRestriction?.(g, p) ??
-  needClicks(1, g.corp.clicks) ?? needPayment(g, 'corp', advanceCost, 'advance', p)
+export function advanceReason(g: Match, p: Piece) {
+  if (g.flags.cannotAdvance) return msg('Cannot advance this turn.')
+  const restriction = g.abilitiesOf(p).advanceRestriction?.(g, p)
+  if (restriction) return restriction
+  const { reason, price, money } = targetPrice(g, advanceCost, 0, 0, p)
+  if (reason === 'clicks') return needClicks(1, g.corp.clicks)
+  if (reason === 'credits') return needCredits(price, money)
+}
 
 export function trashResourceTargets(g: Match) {
   if (!g.runner.tags && !g.mod('alwaysTagged') && !g.mod('additionalTags')) return []
@@ -100,33 +117,67 @@ export function trashResourceQuote(g: Match, p: Piece) {
   const { cost, added, parts } = menuPrice(g, p, 0, trashResourceAdjustment(g, p))
   const sources = parts?.map(part => part.label) ?? []
   const full = trashResourceCredits + g.mod('resourceTrashCredits', p)
-  const price = Math.max(0, full - g.mod('resourceTrashDiscount', p))
-  const reason = needClicks(1, g.corp.clicks)
-    ?? needPayment(g, 'corp', price)
-    ?? (g.corp.hand.length < cost ? namedReason(msg('Not enough cards in HQ.'), sources) : undefined)
+  const { price, reason: blocked, alternative, money } = targetPrice(g, full, g.mod('resourceTrashDiscount', p), cost)
+  const reason = blocked === 'clicks' ? needClicks(1, g.corp.clicks)
+    : blocked === 'credits' ? needCredits(price, money)
+    : blocked === 'hq' ? namedReason(msg('Not enough cards in HQ.'), sources) : undefined
   const explanation = added && !reason
     ? namedReason(additionalCost(trashFromHQ(added)), sources) : undefined
-  return { cost, reason, explanation, price, full }
+  return { cost, reason, explanation, price, full, alternative }
 }
 
+const actionUsed = (g: Match, kind: string) => !!g.flags['action:' + kind]
+
 export function repeatRestriction(g: Match, kind: string) {
-  if (g.distinctAction && g.flags['action:' + kind]) {
+  if (g.distinctAction && actionUsed(g, kind)) {
     const reason = msg('Requires a different action this turn.')
     return g.distinctAction.source ? sourcedReason(g, reason, g.distinctAction.source) : reason
   }
 }
 
+function basicPlan(g: Match, side: Side, delayed: Piece[]) {
+  const pl = g[side]
+  const runner = side === 'runner'
+  const clicks = pl.clicks
+  const hand = pl.hand.length
+  const limit = clicks <= 0 ? g.handSize(side) : -1
+  const postpone = !!g.flags.skipDiscard || limit >= 0 && hand > limit &&
+    (g.activeCards().some(p => def(p).on?.actionEnd) || delayed.some(p => def(p).on?.actionEnd))
+  const deck = pl.deck.length
+  const draws = clicks > 0 && runner && deck ? g.runnerDrawLimit() : 0
+  const sites: BasicFacts['sites'] = []
+  let runMoney = 0, tagMoney = 0, remove = 0
+  if (runner && clicks > 0) {
+    const corp = g.activeCards('corp')
+    let toll = false
+    for (const site of g.servers) {
+      const cost = runCosts(g, site.id, corp, true)
+      sites.push(cost)
+      if (cost.fee && !cost.restriction) toll = true
+    }
+    if (toll) runMoney = g.money(side, 'run')
+    if (pl.tags) {
+      remove = 2 + g.mod('removeTagCredits')
+      tagMoney = g.money(side, 'removeTag')
+    }
+  }
+  const tags = pl.tags
+  if (nativeActions)
+    return nativeBasics({ runner, clicks, hand, limit, postpone, deck, draws, tags, remove, tagMoney, runMoney, sites })
+  for (let i = 0; i < sites.length; i++) if (!canPayRun(sites[i]!, clicks - 1, () => runMoney)) sites[i] = undefined
+  return {
+    end: clicks <= 0, discard: !postpone && limit >= 0 && hand > limit ? hand - limit : 0,
+    draw: !!deck && (!runner || !!draws), remove: runner && tags > 0 && tagMoney >= remove,
+    purge: !runner && clicks >= 3, sites, price: remove,
+  }
+}
+
 export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
   const pl = g[side]
-  if (pl.clicks <= 0) {
+  const plan = basicPlan(g, side, delayed)
+  if (plan.end) {
     const end = action('end-turn', msg('End turn'))
-    const size = g.handSize(side)
-    // Do not precommit cards across effects that resolve before the hand
-    // limit is checked. Those turns offer the picker in the discard phase.
-    if (!g.flags.skipDiscard && size >= 0 && pl.hand.length > size &&
-        !g.activeCards().some(p => def(p).on?.actionEnd) &&
-        !delayed.some(p => def(p).on?.actionEnd))
-      end.discardCount = pl.hand.length - size
+    if (plan.discard) end.discardCount = plan.discard
     return [end]
   }
   const options: Option[] = []
@@ -153,7 +204,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
       return yield* g.emit('basicCredit', pl.identity)
     }),
   )
-  if (pl.deck.length && !(side === 'runner' && !g.runnerDrawLimit()))
+  if (plan.draw)
     add(
       action(
         'draw',
@@ -203,12 +254,10 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
   }
   for (const p of pl.discard) options.push(...(def(p).discardAbilities?.(g, p, side, clickWindow.phase) ?? []))
   if (side === 'runner') {
-    const corp = g.activeCards('corp')
-    let available: number | undefined
-    const credits = () => available ??= g.money('runner', 'run')
-    for (const s of g.servers) {
-      const cost = runCosts(g, s.id, corp, true)
-      if (canPayRun(cost, pl.clicks - 1, credits)) {
+    for (let i = 0; i < plan.sites.length; i++) {
+      const cost = plan.sites[i]
+      if (cost) {
+        const s = g.servers[i]
         const { fee, clicks } = cost
         const run = action('run', msg('Run {0}', serverName(s.label)), undefined, () => g.makeRun(s.id), s.id)
         if (fee) priced(run, fee)
@@ -222,8 +271,8 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
         add(run)
       }
     }
-    const price = 2 + g.mod('removeTagCredits')
-    if (pl.tags > 0 && g.money(side, 'removeTag') >= price)
+    const { price } = plan
+    if (plan.remove)
       add(
         priced(action('remove-tag', msg('Remove a tag'), undefined, function* () {
           return yield* basicCost.resolve({ g, kind: 'remove-tag', ...(price !== 2 && { price }) }, g.fund(side, price, { receipt: 'included', reason: 'removeTag' }))
@@ -238,9 +287,9 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
           }), advanceCost),
         )
     for (const p of trashResourceTargets(g)) {
-      const { cost, reason, explanation, price: minimum, full } = trashResourceQuote(g, p)
+      const { cost, reason, explanation, price: minimum, full, alternative } = trashResourceQuote(g, p)
       if (reason) continue
-      for (const price of full > minimum && !needPayment(g, 'corp', full) ? [minimum, full] : [minimum]) {
+      for (const price of alternative ? [minimum, full] : [minimum]) {
         const trash = action('trash-resource', msg('Trash {0}', cardName(p)), p, function* () {
           return yield* basicCost.resolve({ g, p, kind: 'trash-resource', ...(price !== trashResourceCredits && { price }) }, g.fund(side, price, { receipt: 'included' }))
         })
@@ -252,9 +301,26 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
         add(priced(trash, price))
       }
     }
-    add(action('purge', msg('Purge virus counters · 3 clicks'), undefined, () => purge(g)), 3)
+    if (plan.purge) add(action('purge', msg('Purge virus counters · 3 clicks'), undefined, () => purge(g)), 3)
   }
   return options
+}
+
+// Distinct actions compare saved copy/mode identities. Forced runs apply
+// only to basic runs and Run events in grip that are still legal.
+export function clickActions(g: Match, side: Side, options: Option[], printed: Option[]) {
+  options.push(...printed)
+  const first = side === 'runner' && !g.flags.acted && !!g.mod('runFirstAction')
+  if (!first && !g.distinctAction) return options
+  const used = (o: Option) => actionUsed(g, actionKind(o))
+  const runEvent = (o: Option) => g.runner.hand.some(p => p.uid === o.card && sub(p, 'run'))
+  if (nativeActions) return nativeSelect(options, !!g.distinctAction, first, used, runEvent)
+  const all = g.distinctAction ? options.filter(o => !used(o)) : options
+  if (first) {
+    const runs = all.filter(o => o.kind === 'run' || o.kind === 'play' && runEvent(o))
+    if (runs.length) return runs
+  }
+  return all
 }
 
 // Older paused selections have no recorded owner. Never guess one from
@@ -313,10 +379,14 @@ const chooseTrash = ask({ choose: 'trash-from-hq' },
   ({ g, p }: TrashCost) => g.pick('corp', msg('Trash from HQ'), g.corp.hand, false, p, { purpose: 'trash' }), selectedTrash)
 
 export function windowRez(g: Match, p: Piece, { phase, rez }: CardWindow) {
-  if (p.card.type === 'ice' && !def(p).rezAsNonIce?.(g, p) &&
-      !(phase === 'approach-ice' && g.run?.ice === p))
-    return { reason: msg('Only when the Runner approaches this ice.') }
-  if (!rez) return { reason: msg('Requires a rez window.') }
+  const ice = p.card.type === 'ice'
+  const asNonIce = ice && !!def(p).rezAsNonIce?.(g, p)
+  const approach = phase === 'approach-ice'
+  const sameIce = g.run?.ice === p
+  const blocked = nativeActions ? nativeRez(ice, asNonIce, approach, sameIce, !!rez)
+    : ice && !asNonIce && !(approach && sameIce) ? 'ice' : !rez ? 'outsideRezWindow' : undefined
+  if (blocked === 'ice') return { reason: msg('Only when the Runner approaches this ice.') }
+  if (blocked === 'outsideRezWindow') return { reason: msg('Requires a rez window.') }
   const quote = rezQuote(g, p)
   return { quote, reason: rezReason(g, p, 0, quote) }
 }
@@ -363,19 +433,18 @@ export function cardAbilities(g: Match, side: Side, window: CardWindow): Option[
       const price = a.terms?.boardPrice
       const shortcut = d.quickAbility?.mode === a.abilityMode ? d.quickAbility : undefined
       const spend = price?.counter ?? shortcut?.spend
-      if (!a[grantedAbility] && !(spend?.type === 'virus' && sharedVirusPool(g, p))) {
-        if (shortcut) {
+      if (price || shortcut) {
+        const granted = !!a[grantedAbility]
+        const shared = !granted && spend?.type === 'virus' && !!sharedVirusPool(g, p)
+        const kind = boardShortcut(option, abilities.length, granted, shared, !!shortcut)
+        if (kind === 'printed' && shortcut) {
           const { mode, badge, whenBlockedAtIce, ...quick } = shortcut
           option.quickAbility = quick
           if (badge) {
             option.pickVerb = english(badge)
             option.pickVerbMessage = badge
           }
-        } else if (price && a.kind === 'ability' && abilities.length === 1 && !option.playWarning &&
-            a.abilityMode === undefined && a.abilityOrder === undefined) {
-          // A complete price authorizes a deliberate tap, never a repeat.
-          option.quickAbility = {}
-        }
+        } else if (kind === 'single') option.quickAbility = {}
       }
       all.push(option)
     }
@@ -401,6 +470,7 @@ export const clickWindow: CardWindow = { phase: 'action-only' }
 export const responseWindow: CardWindow = { phase: 'response', rez: true }
 
 export function priorityCardWindow(g: Match, window: Stop, displaced = false): CardWindow {
+  if (nativeActions) return nativePriority(window, g.active === 'corp', displaced)
   return {
     phase: displaced ? 'movement' : priorityPhase(window),
     rez: window !== 'movement' && window !== 'encounter-ice',

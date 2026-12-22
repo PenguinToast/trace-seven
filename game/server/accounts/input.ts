@@ -1,4 +1,4 @@
-import type { IncomingMessage } from 'node:http'
+import type { Request } from '../channel.ts'
 import { isRecord } from '../validation.ts'
 
 export const maxSaveBytes = 1024 * 1024
@@ -31,7 +31,7 @@ export function username(value: unknown) {
   return value
 }
 
-export async function readBody(req: IncomingMessage, save: boolean) {
+export async function readBody(req: Request, save: boolean) {
   if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || ''))
     throw new AccountError(415, 'Expected JSON.')
   const chunks: Buffer[] = []
@@ -39,7 +39,7 @@ export async function readBody(req: IncomingMessage, save: boolean) {
   const oversized = () => new AccountError(413, save ? saveTooLarge : 'Request is too large.')
   if (Number(req.headers['content-length']) > limit) throw oversized()
   let size = 0
-  for await (const part of req.iterator({ destroyOnReturn: false })) {
+  for await (const part of 'body' in req ? [req.body] : req.iterator({ destroyOnReturn: false })) {
     size += part.length
     if (size > limit) throw oversized()
     chunks.push(part)
