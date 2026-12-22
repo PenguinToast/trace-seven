@@ -3,38 +3,12 @@
 use super::*;
 use crate::servers;
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) enum State {
-    Rez(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-    ),
-    Stavka(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-    ),
-    Copy(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-        u8,
-    ),
-    Row(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-    ),
+    Rez(Site),
+    Stavka(Site),
+    Copy(Site, u8),
+    Row(Site),
 }
 
 pub(crate) fn offer_stavka(g: &mut Game, site: Site) -> Result<(), &'static str> {

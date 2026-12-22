@@ -1,0 +1,588 @@
+//! Runner action phase and private installation/search continuations.
+//! The registry describes what a card does. This layer owns timing,
+//! movement and costs shared by each print with the same instructions.
+mod install;
+mod paid;
+pub mod resource;
+pub use paid::{ability_price, is_paid, paid_abilities, resolve_paid};
+mod depths;
+pub use depths::{After, Mode, programs, rd_access};
+pub(crate) use depths::{after, mode_plan, mode_warning};
+mod reactions;
+mod returns;
+pub use reactions::{Trigger, agenda, triggers};
+pub(crate) use reactions::{interrupt, trashed};
+pub(crate) use returns::discount;
+mod routes;
+pub use install::{
+    conflicts, cost, enforce_memory, install_price, max_memory, memory, needs_memory, printed_cost,
+    replacement_options,
+};
+pub use routes::{choose_run, search, targets};
+
+use crate::{
+    Action, Effect, Event, Game, Kind, Phase, Piece, Result, Side, Side::Runner, Uid, definition,
+    run,
+};
+use serde::{Deserialize, Serialize};
+use trace7_cards::{Ability, Cost, Modifier, Run, RunnerEffect};
+
+fn one_counter() -> u8 {
+    1
+}
+
+const INVALID: &str = "That action is unavailable";
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct State {
+    pub(crate) first_core: Option<u32>,
+    pub(crate) first_trash: Option<(u32, Vec<Uid>)>,
+    /// Explicit one-shot request, consumed only after selecting a host.
+    pub review_programs: bool,
+    pub mark: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub played_run: Option<u32>,
+    /// Applies only while selecting the install, a host, or program replacements.
+    install_discount: i16,
+    /// A UI preselection is a hint, never authority to spend a program.
+    pub program_target: Option<(Uid, Uid)>,
+    /// Persistent program-install stop, independent of manual timing.
+    pub always_review_programs: bool,
+    return_to: Option<(Phase, Side)>,
+    /// The basic action and the first draw instruction have separate limits.
+    pub(crate) drew: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) draw_turn: Option<u32>,
+    pub(crate) installed_program: Option<u32>,
+    installed_hardware: Option<u32>,
+}
+
+/// The incoming card already left the grip. Memory replacement choices
+/// reserve targets without trashing or paying until the complete selection.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub enum Pending {
+    Resource(Box<resource::Pending>),
+    ProgramSearch {
+        source: Uid,
+    },
+    Charge {
+        source: Uid,
+        optional: bool,
+    },
+    ChargeInstalled {
+        source: Uid,
+        target: Uid,
+    },
+    AccessPower {
+        source: Uid,
+        cost: u8,
+    },
+    Modes {
+        source: Uid,
+        passed: u16,
+        taken: Vec<Mode>,
+    },
+    Return {
+        source: Uid,
+        owner: Side,
+    },
+    OptionalRun {
+        source: Uid,
+    },
+    Discount {
+        source: Uid,
+        amount: i16,
+    },
+    Mark {
+        source: Uid,
+    },
+    TrashReward {
+        source: Uid,
+        reward: Effect,
+    },
+    AccessCredits {
+        source: Uid,
+        amount: i16,
+    },
+    Order {
+        remaining: Vec<Trigger>,
+    },
+    Virus {
+        source: Uid,
+        target: Uid,
+        #[serde(default = "one_counter")]
+        count: u8,
+    },
+    Grip {
+        source: Uid,
+        hardware_or_resource: bool,
+    },
+    Swap {
+        source: Uid,
+        first: Option<Uid>,
+    },
+    Route {
+        source: Uid,
+        spec: Run,
+    },
+    Host {
+        incoming: Piece,
+    },
+    Memory {
+        incoming: Piece,
+        replacing: Vec<Uid>,
+    },
+    OverMemory {
+        phase: Phase,
+        side: Side,
+        selected: Vec<Uid>,
+    },
+    Search {
+        source: Uid,
+    },
+    Searched {
+        source: Uid,
+        found: Piece,
+    },
+}
+
+impl Pending {
+    pub(crate) fn incoming(&self) -> Option<&Piece> {
+        match self {
+            Self::Host { incoming } | Self::Memory { incoming, .. } => Some(incoming),
+            Self::Searched { found, .. } => Some(found),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Choice {
+    Resource(resource::Choice),
+    Mode(Mode),
+    Order(Uid),
+    Confirm(bool),
+    Pick(Uid),
+    Pass,
+    Run(String),
+    Replace(Uid),
+    Trash(Uid),
+    Keep,
+    Host(Uid),
+    Reveal(Uid),
+    Decline,
+    Install(bool),
+}
+
+fn ask(g: &mut Game, pending: Pending) -> Result<()> {
+    if g.runner_pending.is_some() {
+        return Err("Unresolved Runner decision");
+    }
+    g.runner_pending = Some(pending);
+    g.side = Runner;
+    g.phase = Phase::Runner;
+    Ok(())
+}
+
+fn finish(g: &mut Game) -> Result<()> {
+    if let Some((phase, side)) = g.runner_state.return_to.take() {
+        g.phase = phase;
+        g.side = side;
+        Ok(())
+    } else {
+        g.after_action()
+    }
+}
+
+fn modifiers(p: &Piece) -> &'static [Modifier] {
+    definition(p.id).map_or(&[], |d| d.modifiers)
+}
+
+fn active(g: &Game) -> impl Iterator<Item = &Piece> {
+    std::iter::once(&g.runner.identity).chain(g.rig.iter().filter(|p| p.faceup))
+}
+
+fn bonuses(g: &Game) -> impl Iterator<Item = Modifier> + '_ {
+    active(g).flat_map(modifiers).copied()
+}
+
+pub fn hand_size(g: &Game) -> usize {
+    let bonus: i16 = bonuses(g)
+        .filter_map(|m| match m {
+            Modifier::MaxHand(n) => Some(n),
+            Modifier::HandPerPoint => Some(g.runner.points.max(0)),
+            _ => None,
+        })
+        .sum();
+    (5 - i16::from(g.runner.core) + bonus).max(0) as usize
+}
+
+pub fn link(g: &Game) -> i16 {
+    let bonus: i16 = bonuses(g)
+        .filter_map(|m| {
+            if let Modifier::Link(n) = m {
+                Some(n)
+            } else {
+                None
+            }
+        })
+        .sum();
+    g.runner.identity.id.card().link + bonus
+}
+
+pub fn first_draw_bonus(g: &Game) -> u8 {
+    bonuses(g)
+        .filter_map(|m| match m {
+            Modifier::FirstDraw(n) if g.runner_state.drew != Some(g.serial) => Some(n),
+            Modifier::BasicDraw(n) => Some(n),
+            _ => None,
+        })
+        .sum()
+}
+
+pub fn basic_draw(g: &mut Game) -> usize {
+    let n = 1 + usize::from(first_draw_bonus(g));
+    g.runner_state.drew = Some(g.serial);
+    n
+}
+
+fn allowed(g: &Game, p: &Piece, ability: &Ability) -> bool {
+    if ability.once && p.used == Some(g.serial) {
+        return false;
+    }
+    // Paid virus abilities require an ice target in the run interpreter.
+    matches!(ability.cost,Cost::Click(n)|Cost::ClickAndTrash(n) if n<=g.runner.clicks)
+        && ability.effects.iter().all(|effect| match effect {
+            Effect::StartRun(spec) => routes::available(g, spec.target),
+            Effect::Tag(_) => g.runner.tags == 0,
+            _ => true,
+        })
+}
+
+pub fn options(g: &Game, out: &mut Vec<Action>) {
+    if let Some(pending) = &g.runner_pending {
+        match pending {
+            Pending::Resource(p) => resource::options(g, p, out),
+            Pending::Host { .. } | Pending::Memory { .. } | Pending::OverMemory { .. } => {
+                install::options(g, pending, out)
+            }
+            Pending::Return { .. } | Pending::OptionalRun { .. } | Pending::Discount { .. } => {
+                returns::options(g, pending, out)
+            }
+            Pending::Mark { .. }
+            | Pending::TrashReward { .. }
+            | Pending::AccessCredits { .. }
+            | Pending::Order { .. }
+            | Pending::Virus { .. }
+            | Pending::Grip { .. }
+            | Pending::Swap { .. } => reactions::options(g, pending, out),
+            Pending::ProgramSearch { .. }
+            | Pending::Charge { .. }
+            | Pending::ChargeInstalled { .. }
+            | Pending::AccessPower { .. }
+            | Pending::Modes { .. } => depths::options(g, pending, out),
+            _ => routes::options(g, pending, out),
+        }
+        return;
+    }
+    if g.side != Runner || g.runner.clicks == 0 {
+        return;
+    }
+    // The order is also the stable tie break for policy and recorded picks.
+    for p in &g.runner.hand {
+        if !g.can_play(p.id) {
+            continue;
+        }
+        let cost = cost(g, p);
+        if cost > g.runner.credits {
+            continue;
+        }
+        let uid = p.uid;
+        if p.id.card().kind == Kind::Event {
+            out.push(Action::Play { uid, cost });
+        } else if install::eligible(g, p) {
+            out.push(Action::Install {
+                uid,
+                server: None,
+                cost,
+            });
+        }
+    }
+    out.extend(g.servers.iter().map(|s| Action::Run(s.id.clone())));
+    if g.runner.tags > 0 && g.runner.credits >= 2 {
+        out.push(Action::RemoveTag);
+    }
+    for p in active(g) {
+        if let Some(d) = definition(p.id) {
+            for (index, ability) in d.abilities.iter().enumerate() {
+                if allowed(g, p, ability) {
+                    out.push(Action::Ability { uid: p.uid, index });
+                }
+            }
+        }
+    }
+}
+
+/// Called only for a single legal mandatory selection. Keep review on
+/// actual installation costs and automatic replacement of another copy.
+pub(crate) fn forced(g: &Game, uid: Uid) -> bool {
+    match g.runner_pending.as_ref() {
+        Some(
+            Pending::Swap { first: Some(_), .. }
+            | Pending::Charge {
+                optional: false, ..
+            }
+            | Pending::Return { .. }
+            | Pending::Host { .. },
+        ) => true,
+        Some(Pending::Discount { .. }) => g
+            .piece(uid)
+            .is_some_and(|p| cost(g, p) == 0 && conflicts(g, p).next().is_none()),
+        _ => false,
+    }
+}
+
+pub fn paid(g: &Game, out: &mut Vec<Action>) {
+    run::pump_options(g, out);
+    paid_abilities(g, out);
+}
+
+/// A run whose activation can be interrupted while paying an additional
+/// cost cannot offer a direct server shortcut.
+pub(crate) fn additional_run_cost(p: &Piece) -> bool {
+    definition(p.id).is_some_and(|d| {
+        matches!(
+            d.play,
+            [
+                Effect::Runner(RunnerEffect::Response(trace7_cards::Response::Core(_))),
+                Effect::StartRun(_),
+                ..
+            ]
+        )
+    })
+}
+
+fn play(g: &mut Game, uid: Uid, price: i16, event: bool) -> Result<()> {
+    let slot = g
+        .runner
+        .hand
+        .iter()
+        .position(|p| p.uid == uid)
+        .ok_or(INVALID)?;
+    let p = &g.runner.hand[slot];
+    if price != cost(g, p)
+        || price > g.runner.credits
+        || !g.can_play(p.id)
+        || (event && p.id.card().kind != Kind::Event)
+        || (!event && !install::eligible(g, p))
+    {
+        return Err(INVALID);
+    }
+    g.spend(Runner, Game::play_clicks(p.id))?;
+    let mut piece = g.runner.hand.remove(slot);
+    piece.faceup = true;
+    if !event {
+        return install::begin(g, piece);
+    }
+    g.pay(Runner, price)?;
+    if piece.id.card().has_subtype("run") && !additional_run_cost(&piece) {
+        g.runner_state.played_run = Some(g.serial);
+    }
+    g.play_card(piece)?;
+    g.after_action()
+}
+
+fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
+    let p = active(g).find(|p| p.uid == uid).ok_or(INVALID)?;
+    let ability = definition(p.id)
+        .and_then(|d| d.abilities.get(index))
+        .ok_or(INVALID)?;
+    if !allowed(g, p, ability) {
+        return Err(INVALID);
+    }
+    let (Cost::Click(n) | Cost::ClickAndTrash(n)) = ability.cost else {
+        return Err(INVALID);
+    };
+    g.spend(Runner, n)?;
+    let serial = g.serial;
+    g.piece_mut(uid).ok_or(INVALID)?.used = Some(serial);
+    if matches!(ability.cost, Cost::ClickAndTrash(_)) {
+        g.trash(uid)?;
+    }
+    g.effects(Runner, uid, ability.effects)?;
+    g.after_action()
+}
+
+pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
+    if g.side != Runner && !matches!(g.runner_pending, Some(Pending::Resource(_))) {
+        return Err(INVALID);
+    }
+    if g.phase == Phase::Runner {
+        let Action::Runner(choice) = action else {
+            return Err(INVALID);
+        };
+        let pending = g.runner_pending.take().ok_or(INVALID)?;
+        return match pending {
+            Pending::Resource(p) => resource::resume(g, *p, choice),
+            Pending::Host { .. } | Pending::Memory { .. } | Pending::OverMemory { .. } => {
+                install::resume(g, pending, choice)
+            }
+            Pending::Return { .. } | Pending::OptionalRun { .. } | Pending::Discount { .. } => {
+                returns::resume(g, pending, choice)
+            }
+            Pending::Mark { .. }
+            | Pending::TrashReward { .. }
+            | Pending::AccessCredits { .. }
+            | Pending::Order { .. }
+            | Pending::Virus { .. }
+            | Pending::Grip { .. }
+            | Pending::Swap { .. } => reactions::resume(g, pending, choice),
+            Pending::ProgramSearch { .. }
+            | Pending::Charge { .. }
+            | Pending::ChargeInstalled { .. }
+            | Pending::AccessPower { .. }
+            | Pending::Modes { .. } => depths::resume(g, pending, choice),
+            _ => routes::resume(g, pending, choice),
+        };
+    }
+    match action {
+        Action::Play { uid, cost } => play(g, *uid, *cost, true),
+        Action::Install {
+            uid,
+            server: None,
+            cost,
+        } => play(g, *uid, *cost, false),
+        Action::Ability { uid, index } if is_paid(g, *uid, *index) => resolve_paid(g, *uid, *index),
+        Action::Ability { uid, index } => use_ability(g, *uid, *index),
+        Action::RemoveTag if g.runner.tags > 0 && g.runner.credits >= 2 => {
+            g.spend(Runner, 1)?;
+            g.pay(Runner, 2)?;
+            g.runner.tags -= 1;
+            g.after_action()
+        }
+        _ => Err(INVALID),
+    }
+}
+
+pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
+    let p = g.piece(uid).ok_or(INVALID)?;
+    match effect {
+        RunnerEffect::Response(e) => resource::resolve_effect(g, uid, e),
+        RunnerEffect::TopFromHeap => resource::recover(g, uid, true),
+        RunnerEffect::Charge { optional } => depths::charge(g, uid, optional),
+        RunnerEffect::SearchProgram => depths::search(g, uid),
+        RunnerEffect::InstallThenCharge(amount) => returns::discount(g, uid, amount),
+        RunnerEffect::ExtraAccessForPower => depths::access(g, uid, 1),
+        RunnerEffect::ExtraMultiAccess => depths::access(g, uid, 0),
+        RunnerEffect::ChoosePerIce => depths::modes(g, uid),
+        RunnerEffect::RefreshCredits(amount) => {
+            g.piece_mut(uid).ok_or(INVALID)?.credits = amount;
+            Ok(())
+        }
+        RunnerEffect::Power(n) => {
+            let v = p.power.checked_add(n).ok_or(INVALID)?;
+            g.piece_mut(uid).ok_or(INVALID)?.power = v;
+            Ok(())
+        }
+        RunnerEffect::BreakAny(_) | RunnerEffect::TrashEncounteredIce { .. } => {
+            Err("Requires an encounter")
+        }
+        RunnerEffect::ReturnCorpCard => returns::start(g, uid, Side::Corp),
+        RunnerEffect::ReturnForDiscount => returns::start(g, uid, Runner),
+        RunnerEffect::OptionalRun => reactions::interrupt(g, Pending::OptionalRun { source: uid }),
+        RunnerEffect::IdentifyMark => {
+            if g.runner_state.mark.is_none() {
+                let index = g.random(3);
+                g.runner_state.mark = Some(g.servers.get(index).ok_or(INVALID)?.id.clone());
+            }
+            Ok(())
+        }
+        RunnerEffect::OptionalRunMark => reactions::interrupt(g, Pending::Mark { source: uid }),
+        RunnerEffect::OptionalTrashGain(amount) => reactions::interrupt(
+            g,
+            Pending::TrashReward {
+                source: uid,
+                reward: Effect::Gain(amount),
+            },
+        ),
+        RunnerEffect::OptionalTrashDraw(amount) => reactions::interrupt(
+            g,
+            Pending::TrashReward {
+                source: uid,
+                reward: Effect::Draw(amount),
+            },
+        ),
+        RunnerEffect::GainForLink { minimum, amount } => {
+            if link(g) >= minimum {
+                g.effects(Runner, uid, &[Effect::Gain(amount)])?;
+            }
+            Ok(())
+        }
+        // The memory condition belongs to the triggering event; resolving
+        // another ability first cannot undo a matched start-of-turn income.
+        RunnerEffect::GainForUnusedMemory { amount, .. } => {
+            g.effects(Runner, uid, &[Effect::Gain(amount)])
+        }
+        RunnerEffect::OptionalAccessCredits => reactions::access_credits(g, uid),
+        RunnerEffect::OptionalInstall => reactions::grip(g, uid, false),
+        RunnerEffect::InstallHardwareOrResource => reactions::grip(g, uid, true),
+        RunnerEffect::TakeAndTrashAt { minimum, draw } => {
+            if p.credits >= minimum {
+                g.effects(
+                    Runner,
+                    uid,
+                    &[Effect::TakeAll, Effect::TrashSelf, Effect::Draw(draw)],
+                )?;
+            }
+            Ok(())
+        }
+        RunnerEffect::SwapIce => reactions::swap(g, uid),
+        RunnerEffect::CashInVirus(rate) => {
+            let gain = p.virus.checked_mul(rate).ok_or(INVALID)?;
+            g.trash(uid)?;
+            g.effects(Runner, uid, &[Effect::Gain(gain)])
+        }
+        RunnerEffect::DerezHostAt(threshold) => {
+            if p.virus >= i16::from(threshold)
+                && let Some(host) = p.host.and_then(|id| g.piece_mut(id)).filter(|h| h.rezzed)
+            {
+                host.rezzed = false;
+                host.faceup = false;
+                host.runner_seen = true;
+            }
+            Ok(())
+        }
+        RunnerEffect::BreakHost(_) => Err("Choose a subroutine during the encounter"),
+    }
+}
+
+pub fn run_start(g: &mut Game) -> Result<()> {
+    reactions::run_start(g)
+}
+
+pub fn start(g: &mut Game) -> Result<()> {
+    // Recurring credit accounts refill before start-of-turn triggers.
+    for p in g.rig.iter_mut().filter(|p| p.faceup) {
+        for effect in trace7_cards::effects(p.id, Event::TurnStarted) {
+            if let Effect::Runner(RunnerEffect::RefreshCredits(n)) = effect {
+                p.credits = n;
+            }
+        }
+    }
+    agenda(g, Event::TurnStarted)
+}
+
+pub fn turn_end(g: &mut Game) -> Result<()> {
+    if g.active == Runner {
+        g.runner_state.mark = None;
+        g.runner_state.played_run = None;
+        g.runner_state.installed_program = None;
+        g.runner_state.installed_hardware = None;
+    }
+    reactions::end_triggers(g)
+}
+
+#[cfg(test)]
+mod tests;

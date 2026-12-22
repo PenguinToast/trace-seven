@@ -3,9 +3,7 @@
 use crate::catalog::{Deck, Kind, Side, card};
 use crate::deal::{CardId, Deal, Piles};
 use crate::menu::hand_options;
-use crate::reactions::{Finish, Handler};
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Mulligan,
@@ -100,88 +98,42 @@ impl Phase {
     }
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TriggerSubject {
-    Server(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        crate::servers::Site,
-    ),
+    Server(crate::servers::Site),
     Heap(usize),
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-#[cfg_attr(feature = "checkpoint", serde(default))]
 pub struct Action {
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::name")
-    )]
-    pub kind: crate::StaticName,
+    pub kind: &'static str,
     pub id: Option<CardId>,
     pub hand: Option<usize>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_name")
-    )]
-    pub fixed_server: Option<crate::StaticName>,
+    pub fixed_server: Option<&'static str>,
     pub rig: Option<usize>,
     /// Public position under the rig host, for uninstalled cards on Madani.
     pub(crate) rig_hosted: Option<usize>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_site")
-    )]
-    pub site: Option<crate::servers::Site>,
+    pub site: Option<(&'static str, bool, usize)>,
     pub ability_index: Option<u8>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_name")
-    )]
-    pub ability_mode: Option<crate::StaticName>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_name")
-    )]
-    pub access: Option<crate::StaticName>,
+    pub ability_mode: Option<&'static str>,
+    pub access: Option<&'static str>,
     // Access abilities belong to the accessed card's menu, not a rig action.
     pub access_rig: Option<usize>,
     pub(crate) access_event: bool,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_name")
-    )]
-    pub dynamic: Option<crate::StaticName>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_name")
-    )]
-    pub mode: Option<crate::StaticName>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_name")
-    )]
-    pub purpose: Option<crate::StaticName>,
+    pub dynamic: Option<&'static str>,
+    pub mode: Option<&'static str>,
+    pub purpose: Option<&'static str>,
     pub answer: Option<bool>,
     // Ordered text-only choices with no public mode or answer field.
     pub(crate) first_option: Option<bool>,
-    pub(crate) named_type: Option<Kind>,
-    pub(crate) named_print: bool,
+    pub(crate) runner_type: Option<u8>,
     // Pelangi's public choices carry a label only in the TS oracle.
     pub(crate) ice_type: Option<u8>,
     pub contribution: Option<i16>,
     pub break_count: Option<u16>,
     pub sub_index: Option<u8>,
     pub boost_credits: Option<i16>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_name")
-    )]
-    pub trigger: Option<crate::StaticName>,
+    pub trigger: Option<&'static str>,
     // The public target of a reaction, when two occurrences have the same source.
     pub trigger_subject: Option<TriggerSubject>,
     pub other: Option<usize>,
@@ -194,25 +146,10 @@ pub struct Action {
     pub heap: Option<usize>,
     pub runner_score: Option<usize>,
     pub corp_score: Option<usize>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_name")
-    )]
-    pub server: Option<crate::StaticName>,
+    pub server: Option<&'static str>,
     pub credit_cost: Option<i16>,
     pub click_cost: Option<u8>,
 }
-
-impl Action {
-    // Naming an identity by title never points at the copy in play.
-    pub(crate) fn identity_slot(&self, game: &Game) -> Option<usize> {
-        if self.named_print {
-            return None;
-        }
-        game.identities.iter().position(|&id| Some(id) == self.id)
-    }
-}
-
 fn basic(kind: &'static str) -> Action {
     Action {
         kind,
@@ -220,7 +157,6 @@ fn basic(kind: &'static str) -> Action {
     }
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug)]
 pub struct Game {
     pub turn: u32,
@@ -229,11 +165,7 @@ pub struct Game {
     pub side: Side,
     pub phase: Phase,
     pub winner: Option<Side>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(default, deserialize_with = "crate::checkpoint::optional_name")
-    )]
-    pub reason: Option<crate::StaticName>,
+    pub reason: Option<&'static str>,
     pub deal: Deal,
     pub credits: [i16; 2],
     pub clicks: [u8; 2],
@@ -246,8 +178,6 @@ pub struct Game {
     // Match.goal remains fixed even if Issuaq changes the Corp's objective.
     pub(crate) base_goal: u8,
     pub identities: [CardId; 2],
-    #[cfg_attr(feature = "checkpoint", serde(skip))]
-    pub(crate) nameable: Option<&'static [CardId]>,
     pub identity: crate::identity::Abilities,
     pub rig: crate::rig::Rig,
     pub servers: crate::servers::Servers,
@@ -270,7 +200,6 @@ pub struct Game {
     pub(crate) archives_public: Vec<bool>,
     pub(crate) reactions: crate::reactions::Stack,
     #[cfg(feature = "listener-audit")]
-    #[cfg_attr(feature = "checkpoint", serde(skip))]
     pub(crate) listener_tape: Option<Vec<String>>,
     selected: Vec<usize>,
 }
@@ -297,7 +226,6 @@ impl Game {
             goals: [corp.goal.max(runner.goal); 2],
             base_goal: corp.goal.max(runner.goal),
             identities: [corp.identity, runner.identity],
-            nameable: crate::catalog::nameable(&corp.format, &runner.format),
             identity: Default::default(),
             discard: Default::default(),
             archives_public: Vec::new(),
@@ -342,34 +270,17 @@ impl Game {
     }
 
     pub fn visible_hand(&self, owner: Side) -> impl Iterator<Item = Option<CardId>> + '_ {
-        self.hand_for(owner, self.side)
-    }
-
-    pub(crate) fn hand_for(
-        &self,
-        owner: Side,
-        viewer: Side,
-    ) -> impl Iterator<Item = Option<CardId>> + '_ {
         let breach = self.run.as_ref().filter(|_| owner.is_corp());
         self.hand(owner).iter().enumerate().map(move |(i, &id)| {
-            (viewer == owner || breach.is_some_and(|r| r.seen_hq(i, id))).then_some(id)
+            (self.side == owner || breach.is_some_and(|r| r.seen_hq(i, id))).then_some(id)
         })
     }
-
     pub fn visible_discard(&self, owner: Side) -> impl Iterator<Item = Option<CardId>> + '_ {
-        self.discard_for(owner, self.side)
-    }
-
-    pub(crate) fn discard_for(
-        &self,
-        owner: Side,
-        viewer: Side,
-    ) -> impl Iterator<Item = Option<CardId>> + '_ {
         self.discard[owner as usize]
             .iter()
             .enumerate()
             .map(move |(i, &id)| {
-                (!owner.is_corp() || viewer == owner || self.archives_public[i]).then_some(id)
+                (!owner.is_corp() || self.side == owner || self.archives_public[i]).then_some(id)
             })
     }
 
@@ -519,8 +430,17 @@ impl Game {
     pub(crate) fn turn_start_reactions(&mut self) -> Result<(), &'static str> {
         // Both seats passed priority. Refill once and snapshot both owners
         // before the first trigger can move a source or start another run.
-        let mut w =
-            crate::reactions::Window::new("turnStart", self.turn_phase(), Finish::TurnStart);
+        let mut w = crate::reactions::Window::new("turnStart", self.turn_phase(), |g| {
+            g.side = g.active;
+            if g.active.is_corp() && g.deal.draw(true, 1).is_err() {
+                g.winner = Some(Side::Runner);
+                g.reason = Some("exhaustion");
+                g.phase = Phase::Finished;
+            } else {
+                g.phase = Phase::Response;
+            }
+            Ok(())
+        });
         if self.active == Side::Runner {
             crate::rig::credits::refill(self);
             crate::rig::runner_start(self, &mut w)?;
@@ -530,7 +450,10 @@ impl Game {
     }
 
     pub(crate) fn turn_end_reactions(&mut self) -> Result<(), &'static str> {
-        let mut w = crate::reactions::Window::new("turnEnd", self.turn_phase(), Finish::TurnEnd);
+        let mut w = crate::reactions::Window::new("turnEnd", self.turn_phase(), |g| {
+            g.finish_turn();
+            Ok(())
+        });
         crate::servers::roots::turn::end(self, &mut w)?;
         crate::rig::turn_end(self, &mut w)?;
         w.start(self)
@@ -555,18 +478,27 @@ impl Game {
 
     fn finish_actions(&mut self) -> Result<(), &'static str> {
         use crate::reactions::{Source, Window};
-        let mut w = Window::new("actionEnd", Phase::Trigger, Finish::ActionEnd);
+        let mut w = Window::new("actionEnd", Phase::Trigger, |g| {
+            g.side = g.active;
+            g.after_action_end();
+            Ok(())
+        });
         crate::identity::action_end(self, &mut w);
         if self.active == Side::Runner {
             crate::rig::action_end(self, &mut w)?;
         } else {
             crate::servers::roots::action_end(self, &mut w)?;
             for &slot in &self.servers.witches {
-                w.push(
-                    Source::corp_score(self, slot)?,
-                    "actionEnd",
-                    Handler::WitchHunt,
-                );
+                w.push(Source::corp_score(self, slot)?, "actionEnd", |g, _| {
+                    use crate::identity::synapse;
+                    if g.tags > 0 {
+                        g.tags = 0;
+                        if synapse::removed(g, synapse::Resume::WitchHunt)? {
+                            return Ok(());
+                        }
+                    }
+                    g.after_witch_removal()
+                });
             }
         }
         w.start(self)
@@ -776,9 +708,7 @@ impl Game {
             self.clicks[0] = 0;
         }
         crate::identity::mirror::finish(self);
-        // A terminal operation still offers Mirrormorph's optional income.
-        // Resume actionEnd only after the Corp answers that prompt.
-        if terminal && self.phase == Phase::Response {
+        if terminal {
             self.delayed.terminal = false;
             self.finish_actions()?;
         }
@@ -1008,38 +938,4 @@ impl Game {
         }
         Ok(())
     }
-}
-
-pub(crate) fn on_action_end(g: &mut Game) -> Result<(), &'static str> {
-    g.side = g.active;
-    g.after_action_end();
-    Ok(())
-}
-
-pub(crate) fn on_turn_end(g: &mut Game) -> Result<(), &'static str> {
-    g.finish_turn();
-    Ok(())
-}
-
-pub(crate) fn on_turn_start(g: &mut Game) -> Result<(), &'static str> {
-    g.side = g.active;
-    if g.active.is_corp() && g.deal.draw(true, 1).is_err() {
-        g.winner = Some(Side::Runner);
-        g.reason = Some("exhaustion");
-        g.phase = Phase::Finished;
-    } else {
-        g.phase = Phase::Response;
-    }
-    Ok(())
-}
-
-pub(crate) fn on_witch_hunt(g: &mut Game, _: Action) -> Result<(), &'static str> {
-    use crate::identity::synapse;
-    if g.tags > 0 {
-        g.tags = 0;
-        if synapse::removed(g, synapse::Resume::WitchHunt)? {
-            return Ok(());
-        }
-    }
-    g.after_witch_removal()
 }

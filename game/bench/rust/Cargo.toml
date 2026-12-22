@@ -4,26 +4,15 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
-[[bin]]
-name = "trace7-sim"
-path = "src/main.rs"
-required-features = ["training"]
-
 [features]
-# The in-process match needs neither model tensors nor batch simulation.
-default = ["training"]
-training = []
-# Private native match checkpoints. Training never serializes a live Game.
-checkpoint = []
 # Private differential instrumentation. Absent from native training binaries.
 listener-audit = []
 
 [dependencies]
-trace7-chance = { path = "../../rust/entropy/chance" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.11"
-hmac = "0.13"
+sha2 = "0.10"
+hmac = "0.12"
 
 [profile.release]
 lto = "thin"

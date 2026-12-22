@@ -1,7 +1,7 @@
 //! Baker redirects inside the central server's ice after approach priority
 //! and before the attacked server's successful-run checks.
 use super::{Action, Game, card, credits};
-use crate::reactions::{self, Finish, Handler, Source, Window};
+use crate::reactions::{self, Source, Window};
 use credits::Purpose::StealthProgram;
 
 pub(crate) fn listen(g: &Game, w: &mut Window) -> Result<(), &'static str> {
@@ -15,14 +15,12 @@ pub(crate) fn listen(g: &Game, w: &mut Window) -> Result<(), &'static str> {
                 Some(slot) => Source::rig(g, slot)?,
                 None => Source::retained(id),
             };
-            w.push(source, "beforeApproach", Handler::Baker);
+            w.push(source, "beforeApproach", |g, _| {
+                g.rig.baker = Some("archives");
+                Ok(())
+            });
         }
     }
-    Ok(())
-}
-
-pub(crate) fn on_baker(g: &mut Game, _: Action) -> Result<(), &'static str> {
-    g.rig.baker = Some("archives");
     Ok(())
 }
 
@@ -58,10 +56,10 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if let Some(server) = a.mode {
         g.rig.baker = Some(server);
     }
-    credits::pay_then(g, StealthProgram, 1, a.contribution, Finish::BakerRedirect)
+    credits::pay_then(g, StealthProgram, 1, a.contribution, redirect)
 }
 
-pub(crate) fn redirect(g: &mut Game) -> Result<(), &'static str> {
+fn redirect(g: &mut Game) -> Result<(), &'static str> {
     let destination = g.rig.baker.take().ok_or("Missing Baker destination")?;
     g.run.as_mut().ok_or("No active Baker run")?.server = destination;
     reactions::resume(g)

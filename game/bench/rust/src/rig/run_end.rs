@@ -2,13 +2,12 @@
 //! active player's first decision. The dispatcher holds unselected sources
 //! while another run or an off-run breach temporarily replaces g.run.
 use super::*;
-use crate::reactions::{self, Finish, Handler, Source, Window, triggers};
+use crate::reactions::{self, Source, Window, triggers};
 
 type Result<T = ()> = std::result::Result<T, &'static str>;
 
 /// Snapshot order is creation order across cards. Delayed sources need
 /// not still be active, and their current public path can disappear.
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Deferred {
     Temporary(CardId),
@@ -17,17 +16,13 @@ pub(crate) enum Deferred {
 
 pub(crate) fn begin(g: &mut Game) -> Result {
     let run = g.run.as_ref().ok_or("Missing ending run")?;
-    let mut window = Window::new("runEnd", Phase::Trigger, Finish::RunEnd);
+    let mut window = Window::new("runEnd", Phase::Trigger, crate::run::complete_end);
     let source = g.rig.run_source.take();
     let first_mark =
         g.identity.mark == Some(run.server) && g.rig.mark_ended.replace(g.serial) != Some(g.serial);
     g.side = Side::Runner;
     if crate::identity::zahya(g) {
-        window.push(
-            Source::identity(g, Side::Runner),
-            "runEnd",
-            Handler::RunEndIdentity,
-        );
+        window.push(Source::identity(g, Side::Runner), "runEnd", identity);
     }
     for (slot, p) in g.rig.active(g.serial) {
         if !triggers(p.id).on_run_end {
@@ -44,7 +39,7 @@ pub(crate) fn begin(g: &mut Game) -> Result {
             _ => return Err("Unknown installed run-end source"),
         };
         if matches {
-            window.push(Source::rig(g, slot)?, "runEnd", Handler::RunEndRig);
+            window.push(Source::rig(g, slot)?, "runEnd", installed);
         }
     }
     if let Some(id) = g.resolving
@@ -60,29 +55,25 @@ pub(crate) fn begin(g: &mut Game) -> Result {
             _ => true,
         };
         if matches {
-            window.push(Source::event(g)?, "runEnd", Handler::RunEndEvent);
+            window.push(Source::event(g)?, "runEnd", event);
         }
     }
     for &deferred in &run.deferred {
         match deferred {
-            Deferred::Temporary(id) => {
-                window.push(Source::retained(id), "runEnd", Handler::RunEndIdentity)
+            Deferred::Temporary(id) => window.push(Source::retained(id), "runEnd", identity),
+            Deferred::ReturnCopy(id, slot) if run.successful => {
+                window.push(Source::delayed_heap(id, slot), "runEnd", boomerang)
             }
-            Deferred::ReturnCopy(id, slot) if run.successful => window.push(
-                Source::delayed_heap(id, slot),
-                "runEnd",
-                Handler::RunEndBoomerang,
-            ),
             Deferred::ReturnCopy(..) => {}
         }
     }
     if let Some(grid) = run.pending_amaze() {
-        window.push(Source::retained(grid), "runEnd", Handler::RunEndAmaze);
+        window.push(Source::retained(grid), "runEnd", amaze);
     }
     window.start(g)
 }
 
-pub(crate) fn identity(g: &mut Game, a: Action) -> Result {
+fn identity(g: &mut Game, a: Action) -> Result {
     match card(a.id.ok_or("Missing run-end identity")?).id.as_str() {
         "zahya_sadeghi_versatile_smuggler" => {
             crate::identity::ask_zahya(g);
@@ -98,14 +89,14 @@ pub(crate) fn identity(g: &mut Game, a: Action) -> Result {
     }
 }
 
-pub(crate) fn boomerang(g: &mut Game, a: Action) -> Result {
+fn boomerang(g: &mut Game, a: Action) -> Result {
     if nested::return_copy(g, a.id.ok_or("Missing delayed source")?) {
         return Ok(());
     }
     reactions::resume(g)
 }
 
-pub(crate) fn amaze(g: &mut Game, _: Action) -> Result {
+fn amaze(g: &mut Game, _: Action) -> Result {
     g.side = Side::Runner;
     if crate::identity::amaze_tags(g) {
         return Ok(());
@@ -114,7 +105,7 @@ pub(crate) fn amaze(g: &mut Game, _: Action) -> Result {
     reactions::resume(g)
 }
 
-pub(crate) fn installed(g: &mut Game, a: Action) -> Result {
+fn installed(g: &mut Game, a: Action) -> Result {
     let i = a.rig.ok_or("Missing installed run-end source")?;
     let run = g.run.as_ref().ok_or("Missing parent run")?;
     match card(g.rig.pieces[i].id).id.as_str() {
@@ -147,7 +138,7 @@ pub(crate) fn installed(g: &mut Game, a: Action) -> Result {
     reactions::resume(g)
 }
 
-pub(crate) fn event(g: &mut Game, a: Action) -> Result {
+fn event(g: &mut Game, a: Action) -> Result {
     let r = g.run.as_ref().ok_or("Missing event run")?;
     let paused = match card(a.id.ok_or("Missing run event")?).id.as_str() {
         "charm_offensive" => {

@@ -2,20 +2,106 @@
 //! The caller expands registered counts in lexical print-ID order once per
 //! list. A deal never filters cards by format or by the current ban list.
 
-pub use trace7_chance::Chance;
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
 
 pub type CardId = u16;
 
-pub type Piles = trace7_chance::Piles<CardId>;
+/// Match.random uses one stream for both seats. Handle assignment is a
+/// separate stream in the TypeScript engine and never consumes a sample.
+#[derive(Clone, Debug)]
+pub struct Chance {
+    prefix: Hmac<Sha256>,
+    counter: u64,
+}
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
+impl Chance {
+    pub fn new(seed: &str) -> Self {
+        let mut prefix =
+            Hmac::new_from_slice(seed.as_bytes()).expect("HMAC accepts any key length");
+        prefix.update(b"sample");
+        Self { prefix, counter: 0 }
+    }
+
+    pub fn counter(&self) -> u64 {
+        self.counter
+    }
+
+    fn word(&mut self) -> u32 {
+        // The suffix is a decimal string, including a single zero at index 0.
+        // Keep it on the stack and reuse the keyed prefix across the shuffle.
+        let mut digits = [0; 20];
+        let mut start = digits.len();
+        let mut index = self.counter;
+        self.counter += 1;
+        loop {
+            start -= 1;
+            digits[start] = b'0' + (index % 10) as u8;
+            index /= 10;
+            if index == 0 {
+                break;
+            }
+        }
+        let mut mac = self.prefix.clone();
+        mac.update(&digits[start..]);
+        let hash = mac.finalize().into_bytes();
+        u32::from_le_bytes(hash[..4].try_into().unwrap())
+    }
+
+    pub fn random(&mut self, n: usize) -> usize {
+        const DOMAIN: u64 = 1 << 32;
+        let n = n as u64;
+        assert!((1..=DOMAIN).contains(&n), "Invalid random domain");
+        let limit = DOMAIN - DOMAIN % n;
+        loop {
+            let v = u64::from(self.word());
+            if v < limit {
+                return (v % n) as usize;
+            }
+        }
+    }
+
+    pub fn shuffle<T>(&mut self, cards: &mut [T]) {
+        for i in (1..cards.len()).rev() {
+            cards.swap(i, self.random(i + 1));
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Piles {
+    /// As in Match, element zero is the next card to draw.
+    pub deck: Vec<CardId>,
+    pub hand: Vec<CardId>,
+}
+
+impl Piles {
+    fn opening(cards: &[CardId], chance: &mut Chance, corp: bool) -> Result<Self, &'static str> {
+        let mut piles = Self {
+            deck: cards.to_vec(),
+            hand: Vec::with_capacity(8),
+        };
+        chance.shuffle(&mut piles.deck);
+        piles.draw(corp, 5)?;
+        Ok(piles)
+    }
+
+    fn draw(&mut self, corp: bool, n: usize) -> Result<usize, &'static str> {
+        // A failed multi-draw from R&D ends the game before any cards move.
+        // A short stack gives the Runner every remaining card.
+        if corp && n > self.deck.len() {
+            return Err("exhaustion");
+        }
+        let count = n.min(self.deck.len());
+        self.hand.extend(self.deck.drain(..count));
+        Ok(count)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Deal {
-    #[cfg_attr(feature = "checkpoint", serde(with = "crate::checkpoint::PilesDef"))]
     pub corp: Piles,
-    #[cfg_attr(feature = "checkpoint", serde(with = "crate::checkpoint::PilesDef"))]
     pub runner: Piles,
-    #[cfg_attr(feature = "checkpoint", serde(with = "crate::checkpoint::chance"))]
     pub chance: Chance,
     next_mulligan: Option<bool>,
     // Draw interrupts apply even to draws deep inside a resolving card.
@@ -26,10 +112,8 @@ pub struct Deal {
 impl Deal {
     pub fn new(seed: &str, corp: &[CardId], runner: &[CardId]) -> Result<Self, &'static str> {
         let mut chance = Chance::new(seed);
-        let mut corp = Piles::new(corp.to_vec());
-        corp.deal(&mut chance, true, 5)?;
-        let mut runner = Piles::new(runner.to_vec());
-        runner.deal(&mut chance, false, 5)?;
+        let corp = Piles::opening(corp, &mut chance, true)?;
+        let runner = Piles::opening(runner, &mut chance, false)?;
         Ok(Self {
             corp,
             runner,
@@ -52,7 +136,13 @@ impl Deal {
             } else {
                 &mut self.runner
             };
-            piles.deal(&mut self.chance, corp, 5)?;
+            // Match.move unshifts each returned card in hand order. Recreate
+            // that exact permutation before Fisher-Yates without reallocating.
+            let n = piles.hand.len();
+            piles.deck.extend(piles.hand.drain(..).rev());
+            piles.deck.rotate_right(n);
+            self.chance.shuffle(&mut piles.deck);
+            piles.draw(corp, 5)?;
         }
         self.next_mulligan = corp.then_some(false);
         Ok(())
@@ -176,5 +266,18 @@ mod tests {
         assert!(deal.runner.deck.is_empty());
         assert_eq!(deal.draw(false, 1), Ok(0));
         assert_eq!(deal.chance.counter(), 82);
+    }
+
+    #[test]
+    fn rejected_words_consumed_and_utf8_seed_matches_node_hmac() {
+        // S/0 sample0 is 4_147_108_069 and must be rejected for this domain.
+        let mut chance = Chance::new("S/0");
+        assert_eq!(chance.random(2_147_483_649), 1_446_608_143);
+        assert_eq!(chance.counter(), 2);
+        assert_eq!(chance.random(1), 0);
+        assert_eq!(chance.counter(), 3);
+        let mut long_key = Chance::new(&("F".repeat(72) + "α"));
+        assert_eq!(long_key.word(), 720_505_951);
+        assert_eq!(long_key.word(), 4_091_099_825);
     }
 }

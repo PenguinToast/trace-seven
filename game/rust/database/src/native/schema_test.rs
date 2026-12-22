@@ -160,6 +160,32 @@ fn preserve_legacy_records_during_upgrade() {
     isolated(legacy)
 }
 
+#[test]
+#[ignore = "requires checkout-local PostgreSQL"]
+fn reject_non_durable_or_ambiguous_restores_before_migration() {
+    isolated(|config| async move {
+        let mut db = primary(&config).await?;
+        bootstrap(&mut db, false, false).await?;
+        for damage in [
+            "ALTER TABLE native_rooms SET UNLOGGED",
+            "ALTER TABLE native_steps DROP CONSTRAINT native_steps_pkey,
+                 ADD COLUMN extra integer, ADD PRIMARY KEY(id,rev,extra)",
+            "ALTER TABLE receipts DROP CONSTRAINT receipts_pkey,
+                 ADD COLUMN extra integer, ADD PRIMARY KEY(owner,id,extra)",
+            "ALTER TABLE native_steps DROP CONSTRAINT native_steps_id_fkey",
+        ] {
+            db.batch_execute(&format!("SELECT pg_advisory_unlock_all(); BEGIN; {damage}"))
+                .await?;
+            assert!(matches!(
+                bootstrap(&mut db, false, false).await,
+                Err(super::super::Failure::Message(_))
+            ));
+            db.batch_execute("ROLLBACK").await?;
+        }
+        Ok(())
+    });
+}
+
 fn isolated<F: Future<Output = Setup<()>> + Send + 'static>(run: impl FnOnce(Config) -> F) {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()

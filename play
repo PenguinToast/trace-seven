@@ -3,7 +3,8 @@ set -eu
 cd "$(dirname "$0")/game"
 
 native=false
-case "${TRACE7_BACKEND:-native}" in
+export TRACE7_BACKEND="${TRACE7_BACKEND:-rust}"
+case "$TRACE7_BACKEND" in
   native) native=true; profile=release ;;
   native-dev) native=true; profile=dev ;;
   rust) profile=release ;;
@@ -19,7 +20,7 @@ for file in public/index.html public/pages/game.html public/game.js public/game.
   if [ ! -s "$file" ]; then build=true; break; fi
 done
 if "$build" || ! "$native"; then
-  if [ ! -d node_modules/pg ] || [ ! -d node_modules/jose ] || [ ! -d node_modules/aws4fetch ] || [ ! -d node_modules/web-push ]; then
+  if [ ! -d node_modules/ws ] || [ ! -d node_modules/pg ] || [ ! -d node_modules/jose ] || [ ! -d node_modules/aws4fetch ] || [ ! -d node_modules/web-push ]; then
     npm ci --ignore-scripts --no-audit --no-fund
   fi
   if "$build"; then npm run build; fi
@@ -32,10 +33,9 @@ target=${CARGO_TARGET_DIR:-"$PWD/rust/target"}
 if "$native"; then
   set -- -p trace7-server --features native
 else
-  # The hybrid worker needs the matching set of shared libraries.
-  set -- --workspace
+  # Compatibility worker and its matching Rust save codec.
+  set -- -p trace7-server -p trace7-codec
 fi
 cargo build --manifest-path rust/Cargo.toml --locked --profile "$profile" --target-dir "$target" "$@"
 if [ "$profile" = dev ]; then profile=debug; fi
-if "$native"; then exec ./postgres run "$target/$profile/trace7-server"; fi
-exec ./with-bun ./postgres run "$target/$profile/trace7-server"
+exec ./postgres run "$target/$profile/trace7-server"

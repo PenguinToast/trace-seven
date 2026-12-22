@@ -6,25 +6,12 @@ use crate::servers::{self, Site};
 
 pub(super) const ID: &str = "epiphany_analytica_nations_undivided";
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Stage {
     Look,
     Destination(usize),
-    Reveal(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-    ),
-    Advance(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-    ),
+    Reveal(Site),
+    Advance(Site),
     Plaza(CardId, bool, bool),
 }
 

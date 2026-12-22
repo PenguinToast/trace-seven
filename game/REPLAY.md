@@ -469,7 +469,7 @@ All 87 live games and 216 finished games with eligible rewinds passed preflight.
 
 Each v3 payload has a three-byte prefix (`T7` and version 3) and a level-6 DEFLATE stream. Each change identifies its base revision, which must match the row’s parent. Only the opening omits this field.
 
-The [native server](rust/README.md#native-checkpoint-format) keeps complete, authenticated checkpoints in `native_steps`. Each decision stores both authorized projections alongside the resumable game. The `T7G` opening supplies the authenticated compression dictionary for each later step. Always keep the original opening when copying a branch. These checkpoints are independent of the legacy delta versions.
+The [native server](rust/README.md#native-checkpoint-format) keeps complete, authenticated checkpoints in `native_steps`. Each decision stores both authorized projections alongside the resumable game. The `T7R` opening supplies the authenticated compression dictionary for each later step. Always keep the original opening when copying a branch. These checkpoints are independent of the legacy delta versions.
 
 The [hybrid worker](rust/README.md#hybrid-saves) writes version 4 [CBOR maps](rust/archive/src/packed.rs) with fast zlib compression for live and compacted positions. Set `TRACE7_STORAGE_FORMAT=json` to write v3 or `TRACE7_STORAGE_FORMAT=postcard` for version 5 [Postcard](rust/archive/src/native.rs). Both binary formats put a flag byte after the version. Flag 0 carries raw binary and flag 1 wraps the same binary in zlib. The [field dictionary](rust/archive/packedKeys.json) is frozen. New keys use literal UTF-8. A position the writer cannot represent still uses v3. Readers keep earlier rows in place. Downloaded replay files are unchanged.
 

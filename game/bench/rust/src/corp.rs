@@ -3,7 +3,6 @@
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
-use crate::reactions::Finish;
 use crate::servers::{Installed, Site, roots};
 
 pub(crate) mod agendas;
@@ -237,16 +236,14 @@ fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         parent: g.phase,
         advanced: agenda.advancement,
     };
-    let mut w = crate::reactions::Window::score(award, Finish::ScoreAgenda);
+    let mut w = crate::reactions::Window::score(award, |g| {
+        if g.phase == Phase::Effect && g.resolving.is_some_and(|op| card(op).id == "big_deal") {
+            crate::effects::finish(g);
+        }
+        Ok(())
+    });
     crate::reactions::score::collect(g, &mut w, site.0, &agenda, first)?;
     w.start(g)
-}
-
-pub(crate) fn on_score_agenda(g: &mut Game) -> Result<(), &'static str> {
-    if g.phase == Phase::Effect && g.resolving.is_some_and(|op| card(op).id == "big_deal") {
-        crate::effects::finish(g);
-    }
-    Ok(())
 }
 
 pub(crate) fn zwicky(g: &Game) -> bool {
@@ -559,7 +556,7 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
             // another one. Its score frame remains below the purge.
             g.servers.agenda = None;
             g.phase = resume;
-            return crate::rig::hosts::purge_then(g, Finish::IdentityAfterScore);
+            return crate::rig::hosts::purge_then(g, crate::identity::after_score);
         }
     } else if name == "the_basalt_spire" {
         let run = g.run.as_mut().ok_or("Missing Basalt Spire breach")?;
@@ -1507,7 +1504,7 @@ mod tests {
             run.successful = true;
             g.run = Some(run);
             g.active = Side::Runner;
-            let mut w = crate::reactions::Window::new("success", Phase::Trigger, Finish::NoOp);
+            let mut w = crate::reactions::Window::new("success", Phase::Trigger, |_| Ok(()));
             servers::roots::success(&mut g, "hq", &mut w).unwrap();
             w.start(&mut g).unwrap();
             let mut menu = Vec::new();

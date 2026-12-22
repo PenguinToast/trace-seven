@@ -3,32 +3,21 @@
 //! backwards. Bind the immutable step ID, never the mutable wire revision.
 //! V1 is independent. V2 needs just the immutable V1 opening, never a chain
 //! of previous moves or abandoned branches.
-use super::{Game, ManualMatch, card};
+use super::{Game, ManualMatch};
 use flate2::{Compress, Compression, Decompress, FlushDecompress, Status, write::ZlibEncoder};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use std::{
-    fmt,
-    io::Write,
-    sync::{Arc, LazyLock},
-};
+use std::{fmt, io::Write, sync::Arc};
 use subtle::ConstantTimeEq;
 use trace7_entropy::tag;
 
-const V1: &[u8] = b"T7G\x01";
-const V2: &[u8] = b"T7G\x02";
+const V1: &[u8] = b"T7R\x01";
+const V2: &[u8] = b"T7R\x02";
 const WINDOW: usize = 32 * 1024;
 const MAX: usize = 2 * 1024 * 1024;
 const HEADER: usize = 4 + 4 + 32;
 
-// Numeric print references are positions in the simulator's sorted registry.
-// Refuse a registry mismatch, even when two versions have the same length.
-static PRINTS: LazyLock<[u8; 32]> = LazyLock::new(|| {
-    let ids = (1..=trace7_sim::catalog::count())
-        .map(|i| card(i as u16).id.as_bytes())
-        .collect::<Vec<_>>();
-    tag(b"", b"print-order", &ids)
-});
-
+// The independent rules engine persists stable print names, never offsets.
+// Its envelope is disjoint from experimental checkpoint bodies.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Failure {
     Limit,
@@ -52,10 +41,15 @@ impl std::error::Error for Failure {}
 struct Position<G, A> {
     #[serde(default)]
     requires: u64,
-    prints: [u8; 32],
     decision: u64,
     game: G,
     annotation: A,
+}
+
+// Readers predating an objective must never resume its position as an
+// ordinary match and silently change the winning condition.
+fn capabilities(g: &Game) -> u64 {
+    u64::from(g.objective.is_some()) | (u64::from(g.mission.is_some()) << 1)
 }
 
 pub struct Binding<'a> {
@@ -151,8 +145,7 @@ impl Binding<'_> {
     ) -> Result<Vec<u8>, Failure> {
         self.pack(
             &Position {
-                requires: 0,
-                prints: *PRINTS,
+                requires: capabilities(&game.game),
                 decision: game.revision,
                 game: &game.game,
                 annotation,
@@ -238,15 +231,15 @@ impl Binding<'_> {
         if !input.is_empty() {
             return Err(Failure::Corrupt);
         }
-        if p.requires != 0 || p.prints != *PRINTS {
+        if p.requires != capabilities(&p.game) || p.decision != p.game.generation {
             return Err(Failure::Unsupported);
         }
         p.game
-            .bind_checkpoint(self.seed, self.formats[0], self.formats[1])
+            .bind(self.seed, self.formats)
             .map_err(|_| Failure::Unsupported)?;
         let mut menu = Vec::new();
         if p.game.winner.is_none() {
-            p.game.actions(&mut menu);
+            menu = p.game.actions();
             if menu.is_empty() {
                 return Err(Failure::Corrupt);
             }
@@ -265,14 +258,9 @@ impl Binding<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::manual::{Side, registered};
+    use crate::manual::{Action, Side};
     fn deal() -> ManualMatch {
-        ManualMatch::new(
-            "test",
-            registered("built").unwrap(),
-            registered("conduit").unwrap(),
-        )
-        .unwrap()
+        super::super::tests::starter("test")
     }
 
     #[test]
@@ -281,7 +269,7 @@ mod tests {
             key: &[13; 32],
             id: "a",
             seed: "test",
-            formats: ["system_gateway"; 2],
+            formats: ["starter"; 2],
             step: 0,
         };
         let mut game = deal();
@@ -295,7 +283,14 @@ mod tests {
         let mut resume: Option<ManualMatch> = None;
         for kind in ["mulligan", "mulligan", "continue", "continue"] {
             let seat = game.game.side;
-            let choice = game.menu.iter().position(|a| a.kind == kind).unwrap();
+            let choice = game
+                .menu
+                .iter()
+                .position(|a| match kind {
+                    "mulligan" => *a == Action::Mulligan,
+                    _ => *a == Action::Continue,
+                })
+                .unwrap();
             game.apply(seat, game.revision, choice).unwrap();
             if let Some(mut previous) = resume.take() {
                 previous.apply(seat, previous.revision, choice).unwrap();
@@ -324,7 +319,7 @@ mod tests {
             key: &[13; 32],
             id: "a",
             seed: "test",
-            formats: ["system_gateway"; 2],
+            formats: ["starter"; 2],
             step: 0,
         };
         let next = Binding { step: 1, ..opening };
@@ -363,7 +358,7 @@ mod tests {
             key: &[13; 32],
             id: "a",
             seed: "test",
-            formats: ["system_gateway"; 2],
+            formats: ["starter"; 2],
             step: 3,
         };
         let mut game = deal();
@@ -371,7 +366,6 @@ mod tests {
         let snapshot = game.game.clone();
         let saved = Position {
             requires: 0,
-            prints: *PRINTS,
             decision: 1,
             game: &snapshot,
             annotation: (),

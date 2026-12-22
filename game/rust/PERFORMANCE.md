@@ -1,163 +1,76 @@
 # What gets faster in Rust
 
-## Native server, including PostgreSQL
+## Native engine
 
-On a local Apple M3 Max, median time from sending a move to receiving the
-acknowledgement and both seat updates fell from **3.47 ms to 1.75 ms** with
-default timing. P95 fell from 5.20 ms to 2.47 ms. Serial throughput rose
-from 276 to 548 moves/s. The [paired socket driver](matchBench.mjs) uses two
-authenticated WebSockets and isolated PostgreSQL schemas with normal commits.
-The Rust process contains its own engine. Bun runs the TypeScript reference.
+The current Rust engine runs in the server process. Only use results from
+this implementation when evaluating the migration. The earlier training
+prototype had a different card interpreter and save representation. Its
+measurements have been retired.
 
-| Elapsed time in ms | TypeScript, smart | Rust, smart | TypeScript, manual | Rust, manual |
-| --- | ---: | ---: | ---: | ---: |
-| Final ready request, median | 16.57 | 4.31 | 16.19 | 4.45 |
-| First two-seat watch, median | 1.39 | 0.95 | 1.22 | 0.92 |
-| Final ready through inspection and both boards, median | 19.10 | 6.35 | 18.64 | 6.34 |
-| Reopen both boards after restart, median | 13.37 | 6.23 | 13.75 | 5.75 |
-| First move, median | 11.65 | 2.53 | 11.19 | 2.45 |
-| Warm move through acknowledgement, median | 3.38 | 1.57 | 3.06 | 1.38 |
-| Warm move through both deliveries, median | 3.47 | 1.75 | 3.10 | 1.55 |
-| Warm move through both deliveries, p95 | 5.20 | 2.47 | 5.02 | 1.99 |
-
-Each column used six fresh processes for creation, with the order of the
-two implementations alternating. Each server first dealt its own random game
-through the lobby. Both then restarted on identical Starter registrations and
-the same seed within each pair. The warm sample excludes the first 20 of
-100 decisions in each pair, leaving 480 per column. Each game ended with a
-separate concession. The driver compares hands, discard, deck count, credits,
-clicks, score, priority, run server, phase, actions taken and final step counts.
-
-The default sample included 384 credits, 114 turn endings, 60 discard
-selections, 12 runs and 12 passes. The manual sample included 442 passes,
-86 credits and 11 runs. These are short, serial, mostly uncontested games.
-The native server has fewer presentation details and different automation.
-These numbers do not establish full rules parity, production capacity,
-concurrent latency or performance in complex runs.
-
-### Storage per game
-
-| Mean frame payload for 102 positions | TypeScript v3 | Rust T7G with opening dictionary |
-| --- | ---: | ---: |
-| Default smart timing | 67,507 B | 64,237 B |
-| Manual timing | 50,540 B | 63,959 B |
-
-The counts sum `octet_length(frame)` for the opening, moves and concession.
-They exclude row overhead, metadata, indexes, TOAST and WAL. The [new native
-writer](live/src/manual/save.rs) stores named CBOR maps and uses the opening
-as its immutable compression dictionary. A prior run storing independently
-compressed checkpoints averaged 344,881 B with smart timing and 346,599 B
-with manual timing. The dictionary cut that by about 81%. It also keeps
-random access bounded to two frames. Against the TypeScript deltas, native
-payloads were 5% smaller for smart timing and 27% larger for manual timing.
-The TS delta format is particularly compact for a series of passes.
-
-From `game/` with prebuilt browser files and a quiet machine, use the following.
-Native socket and restart correctness can also be [checked independently](README.md#native-server).
+From `game/`, build with `cargo build --manifest-path rust/Cargo.toml
+--locked --release -p trace7-server --features native`. Run the
+[two-seat benchmark](matchBench.mjs) on a private PostgreSQL cluster.
+Bun starts the TypeScript reference only. Node drives the WebSocket clients.
 
 ```sh
-cargo build --manifest-path rust/Cargo.toml -p trace7-server --features native --release --locked
-for timing in smart manual; do
-  env -u DATABASE_URL -u TEST_DATABASE_URL ./with-bun ./postgres run node --experimental-strip-types rust/matchBench.mjs 6 100 "$timing"
-done
+env -u DATABASE_URL -u TEST_DATABASE_URL ./with-bun ./postgres run node --experimental-strip-types rust/matchBench.mjs 6 100 smart --board
+env -u DATABASE_URL -u TEST_DATABASE_URL ./with-bun ./postgres run node --experimental-strip-types rust/matchBench.mjs 6 100 manual --board
 ```
 
-## Interpreting the earlier benchmarks
+### Local paired Starter games
 
-The native manual interpreter with both projections, wire messages and a
-replay-only save was 2.87–3.21× faster. The hybrid worker used 16% less CPU
-per update. Earlier hybrid socket comparisons did not show a consistent gain.
-Each section measures a different path and the ratios cannot be multiplied.
+Each mode used six process pairs with two signed WebSocket clients per server
+and a disposable PostgreSQL schema. The reference is the TypeScript game on
+Bun. Rust runs the independent rules in the release server. Fresh openings
+use the same room, deck and ready requests with independent shuffles. For
+restart and moves the two servers reopen the same deal. The starting server
+alternates between pairs. The script compares decision seats, phase, turn,
+installed cards, counters, hands, discards and scores before continuing.
 
-Use **named CBOR maps with fast DEFLATE** for new durable data. The
-[checkpoint](live/src/manual/save.rs) serializes Rust state directly. Hybrid
-T7 v4 uses a separate CBOR representation of the existing replay delta.
-Postcard is retained as a reader and an explicit writer option. It performed
-similarly on these deltas, but changing a positional struct cannot reliably
-skip unfamiliar fields. In the four-game hybrid storage probe, fast CBOR
-used 582,750 bytes, fast Postcard 582,995 and the original compressed JSON
-691,729. These sizes describe the hybrid delta format, not the independent
-full native checkpoints.
+The board policy installs cards, takes credits, rezzes cards when available
+and runs undefended centrals. Each pair plays 100 moves and concedes.
+Ready measures the last ready request through inspection and both watches.
+Resume measures both watches after restart. A move ends when its acknowledgement
+and both updated seats arrive. Times exclude process startup, authentication
+and browser rendering. The first three timing columns show medians over six games.
+The warm columns use 480 samples per row, excluding the first 20 moves per game.
 
-## Standalone engine
+| Timing | Server | Ready ms | Resume ms | First move ms | Warm median ms | Warm p95 ms | Mean frame bytes per game |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Smart | TypeScript | 20.228 | 18.460 | 17.207 | 5.391 | 11.162 | 71,896 |
+| Smart | Rust | 5.555 | 10.874 | 3.446 | 2.552 | 8.813 | 112,195 |
+| Manual | TypeScript | 19.249 | 14.042 | 12.338 | 3.756 | 6.195 | 53,391 |
+| Manual | Rust | 4.664 | 9.130 | 2.732 | 1.684 | 2.197 | 85,056 |
 
-[The driver](live/engineBench.mjs) captures complete games in an unmodified
-TypeScript Match. It compares the native acting and waiting views, all
-emitted action fields and their order, decision owner, selected action,
-outcome, reason, turn, revision and random counter. It checks the local
-TypeScript command against the original selected action at each step.
-The [Rust interpreter](live/src/manual.rs) runs in-process in a separate
-release executable with no Bun calls in the timed loop.
+Median warm delivery was 2.11× faster in Smart timing and 2.23× faster
+in manual timing. The total stored frame payload increased by 56% and
+59% respectively. The byte count sums the opening, 100 moves and concession
+using `octet_length(frame)`. It excludes other columns, indexes and PostgreSQL
+page overhead. Results vary with the random deals. These measurements cover
+two local players and a narrow action mix. They cannot predict production
+throughput or performance for constructed decks.
 
-Each workload has 16 games, two deals for each of six built-in pairings
-and four constructed matchups. Both runtimes get two warmups, then 10
-paired samples, each replaying the corpus twice. Starting order alternates.
-Times are medians in microseconds per game opening or decision. The speed
-column uses the median of the ten paired ratios.
+Native [checkpoints](README.md#native-checkpoint-format) store named fields
+through Serde and CBOR. A reader can skip new optional fields, while a
+required capability that it lacks blocks resumption. The opening acts as a
+compression dictionary for independently seekable moves. The reference
+stores compressed deltas. The codec and retained state both differ, so the
+frame increase cannot be attributed to CBOR alone.
 
-| Work | TypeScript µs | Rust µs | Paired speedup |
-| --- | ---: | ---: | ---: |
-| Random, deal and menu | 238.36 | 19.03 | 13.09× |
-| Random, apply and next menu | 24.31 | 1.13 | 21.72× |
-| Random, deal and two views | 283.03 | 41.19 | 7.07× |
-| Random, apply and two views | 63.82 | 18.45 | 3.45× |
-| Hard, deal and menu | 262.07 | 22.27 | 11.72× |
-| Hard, apply and next menu | 41.98 | 1.26 | 33.69× |
-| Hard, deal and two views | 307.88 | 44.12 | 7.00× |
-| Hard, apply and two views | 105.49 | 24.55 | 4.27× |
+### Incremental checks
 
-Hard generated 13,157 decisions and 43,823 options outside the timers.
-The paired update speedups ranged from 32.22× to 35.37× for decisions
-and 3.99× to 4.61× with both views. Its command trace SHA-256 starts with
-`d48138dcf284908a`.
+On this checkout, after a warm check from `game/rust/` with
+`cargo check --locked --offline -j2 -p trace7-server --features native`, touching
+`cards/src/borealis/identity.rs` took 2.52 seconds to recheck the cards,
+rules, live and server crates. A subsequent no-change check took 0.13 seconds.
+This measures dependency invalidation from an unchanged source file. Linking,
+a semantic change and a clean build can each cost more.
 
-Random play covered 8,480 decisions and 18,437 options. Paired update
-speedups ranged from 19.72× to 23.32× for decisions and 3.18× to 3.65×
-with projections. The command trace SHA-256 starts with `e0c317c868d1d556`.
+## Earlier worker and storage comparisons
 
-Both implementations use revision and index keys locally. Signing, decision
-selection, process startup, pipe I/O, persistence and comparisons are outside
-the timers. Rust validates constructed deck bytes on opening. TypeScript
-starts with prepared lists. The two-view timings include both initial seats
-and every nonterminal update. Rust emits the normalized manual view.
-TypeScript computes additional presentation fields. The [manual interpreter](MANUAL.md)
-supports a subset of cards and timing options. These tests establish
-throughput on the checked games, with no extrapolation to unsupported cards,
-full UI projections or the AI planner.
-
-### Including replay preparation
-
-The [recording run](MANUAL.md#preparing-manual-replays) uses the same
-32 deals and command hashes as above. It times each engine applying
-the move, projecting each seat, serializing both messages and combining
-the views into audience-filtered facts. It includes the full position
-hash, delta and compressed bytes for every revision. TypeScript writes
-v3. Rust writes fast Postcard in the same process as the engine. The
-Rust writer still indexes a JSON representation of the merged facts.
-Two warmups preceded eight alternating pairs of one pass per runtime.
-
-| Work | TypeScript µs | Rust µs | Paired speedup |
-| --- | ---: | ---: | ---: |
-| Random opening | 400.09 | 84.88 | 5.05× |
-| Random update | 131.36 | 46.26 | 2.87× |
-| Hard opening | 438.41 | 86.91 | 5.10× |
-| Hard update | 187.42 | 58.06 | 3.21× |
-
-Per-pair update speedups ranged from 2.71× to 4.14× on random games
-and 2.83× to 3.53× on Hard games. The verification pass reopened all
-21,669 rows, including the 32 openings. It checked the playback metadata
-and state and compared each Rust merge and both resulting seat projections
-with the TypeScript visibility functions applied to the same wire boards.
-
-This compares two implementations of a smaller manual replay contract.
-The TypeScript side also computes UI fields and normalizes them through
-the oracle. The Rust side omits some display details and uses explicit
-nulls for absent options. Both record only the outcome at terminal.
-Neither side writes a resumable engine image. In particular, some native
-[suspended effects](../bench/rust/src/reactions.rs) still hold function
-pointers. They need stable identifiers before they can be restored across
-processes or builds. The timing excludes the browser's full log, two
-additional perspectives, network credentials, SQL and socket I/O.
+These sections measure the original TypeScript server and Bun FFI experiments.
+They isolate codec choices and the cost of crossing a runtime boundary.
+They predate the Node compatibility worker and independent Rust rules.
 
 ## Live worker CPU
 
@@ -379,10 +292,6 @@ capture directory on every run. It contains complete game states.
 ```sh
 cargo build --manifest-path rust/Cargo.toml --release --locked --workspace \
   --features trace7-live/manual,trace7-record/bench-codecs
-./with-bun bun --no-env-file --no-install rust/live/engineBench.mjs 16 10 2 controller-v1 random
-./with-bun bun --no-env-file --no-install rust/live/engineBench.mjs 16 10 2 controller-v1 hard
-./with-bun bun --no-env-file --no-install rust/live/engineBench.mjs 16 8 1 controller-v1 random record
-./with-bun bun --no-env-file --no-install rust/live/engineBench.mjs 16 8 1 controller-v1 hard record
 
 dir=$(mktemp -d)
 ./with-bun bun --no-env-file --no-install rust/captureStorage.mjs "$dir" --expanded

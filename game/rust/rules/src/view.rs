@@ -1,0 +1,130 @@
+//! Seat projection. Build a public document from the authorized point of
+//! view. The private position and executable choices are never serialized.
+mod abilities;
+mod actions;
+mod behavior;
+mod cards;
+mod corp;
+mod encounter;
+mod funding;
+mod message;
+mod pending;
+#[cfg(test)]
+mod tests;
+use crate::{Action, Game, Kind, Phase, Piece, PrintId, Side, Uid, card, definition, run, runner};
+pub use abilities::{ability_mode, ability_terms};
+pub use actions::action;
+use cards::{Board, Zone};
+use message::{Message, msg, nested, number, printed, server};
+use serde_json::{Value, json};
+use trace7_cards::{Effect, Modifier};
+
+/// The compact playback format omits standard captions and keeps custom
+/// wording. Keep in sync with the public outcome names in outcomes.ts.
+pub fn win_label(condition: &str) -> Option<&'static str> {
+    Some(match condition {
+        "points" => "Agenda points",
+        "flatline" => "Flatline",
+        "exhaustion" => "R&D exhausted",
+        "concession" => "Concession",
+        "puzzleSolved" => "Puzzle solved",
+        "turnEnded" => "Turn ended",
+        "wrongGoal" => "Different win condition",
+        "missionComplete" => "Mission complete",
+        "missionBreach" => "Mission failed",
+        "missionDeadline" => "Mission failed · Six o’clock",
+        _ => return None,
+    })
+}
+
+/// The caller signs action keys and supplies view-specific transcript rows.
+pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
+    let b = Board { g, seat };
+    let mut v = json!({
+        "side":seat.name(),"turn":g.turn,"active":g.active.name(),"decision":g.side.name(),
+        "phase":g.phase_name(),"actions":[],"log":[],
+        "holding":false,"manualWindows":g.manual_windows[seat as usize],"manualFunding":g.manual_funding[seat as usize],"stops":{}
+    });
+    if let Some(progress) = g.objective.as_ref().and_then(|o| o.progress(seat)) {
+        v["puzzleCount"] = progress.into();
+    }
+    if let Some(mission) = g.mission_view() {
+        v["mission"] = mission;
+    }
+    if g.phase == Phase::Discard {
+        v["phase"] = "choice".into();
+    }
+    if seat == Side::Runner && g.runner_state.review_programs {
+        v["reviewPrograms"] = true.into();
+    }
+    if let Some(window) = g.window()
+        && !run::combined_movement(g)
+    {
+        v["window"] = window.into();
+    }
+    v["corp"] = b.player(Side::Corp);
+    v["runner"] = b.player(Side::Runner);
+    v["rig"] = Value::Array(
+        g.rig
+            .iter()
+            .filter(|p| p.host.is_none())
+            .map(|p| b.face(p, Zone::Installed))
+            .collect(),
+    );
+    v["servers"] = Value::Array(
+        g.servers
+            .iter()
+            .map(|s| {
+                let mut site = json!({"id":s.id,"marked":g.runner_state.mark.as_deref()==Some(&s.id),"label":server(&s.id).text});
+                site["root"] = b.pile(&s.root, Zone::Installed);
+                site["ice"] = b.pile(&s.ice, Zone::Installed);
+                site
+            })
+            .collect(),
+    );
+    if seat == g.active {
+        if seat == Side::Runner {
+            v["centralRuns"] = Value::Array(
+                ["hq", "rd", "archives"]
+                    .iter()
+                    .filter(|k| g.successful.iter().any(|s| s == **k))
+                    .map(|k| (*k).into())
+                    .collect(),
+            );
+            if !g.successful.is_empty() {
+                v["successfulRun"] = true.into();
+            }
+        } else if g.successful_last_turn {
+            v["lastSuccessfulRun"] = true.into();
+        }
+    }
+    if let Some(run) = &g.run {
+        b.run(&mut v, run);
+    } else if let Some(runner::Pending::Route { source, .. }) = g.runner_pending.as_ref()
+        && let Some(p) = g.piece(*source)
+        && p.faceup
+    {
+        v["runSource"] = json!({"id":p.id.name(),"uid":g.handle(p)});
+    }
+    pending::reaction(g, seat, &mut v);
+    if let Some(winner) = g.winner {
+        v["winner"] = winner.name().into();
+        if let Some(reason) = &g.reason {
+            let label = win_label(reason).unwrap_or(reason);
+            v["reason"] = label.into();
+            v["winCondition"] = reason.as_str().into();
+        }
+    } else if seat == g.side {
+        if let Some(pending) = &g.funding {
+            funding::prompt(g, pending, &mut v);
+        } else {
+            b.decision(&mut v);
+        }
+        v["actions"] = Value::Array(menu.iter().map(|a| action(g, a)).collect());
+    }
+    v
+}
+
+fn limit(g: &Game, owner: Side) -> usize {
+    g.hand_limit(owner)
+}

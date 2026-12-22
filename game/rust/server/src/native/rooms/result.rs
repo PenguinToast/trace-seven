@@ -1,9 +1,10 @@
 //! Result commands first lock the finished match, then its attached room.
 //! Only the server supplies the acting seat, saved votes and prior consent.
 use super::{
-    Json, Result, Room, Seat, Side, Transaction, UNAVAILABLE, Update, admit, database, id, matches,
-    now, refresh, solo,
+    Result, Room, Seat, Side, SoloDeal, Transaction, UNAVAILABLE, Update, admit, campaign,
+    database, deck, id, matches, now, refresh,
 };
+use serde::Deserialize;
 use serde_json::{Value, json};
 use trace7_command::{Acceptance, Block, Board, Command, Effect, Operation, ResultAction};
 
@@ -44,7 +45,7 @@ fn decision(saved: &Value, actor: Side, op: &str, p: &Value, reconnect: bool) ->
     };
     let votes = |key: &str| match saved.get(key) {
         None => Ok(Vec::new()),
-        Some(v) => serde_json::from_value(v.clone()).map_err(database),
+        Some(v) => Vec::deserialize(v).map_err(database),
     };
     let result = ResultAction {
         actor,
@@ -56,12 +57,12 @@ fn decision(saved: &Value, actor: Side, op: &str, p: &Value, reconnect: bool) ->
             None => Acceptance::Invalid,
         }),
         grant: p["grant"] == true,
-        offer: serde_json::from_value(p["offer"].clone()).ok(),
-        by: serde_json::from_value(p["by"].clone()).ok(),
+        offer: Deserialize::deserialize(&p["offer"]).ok(),
+        by: Deserialize::deserialize(&p["by"]).ok(),
         shares: votes("shares")?,
         votes: votes("votes")?,
         swap: saved["swapSides"] == true,
-        granted: serde_json::from_value(saved["grantedView"].clone()).map_err(database)?,
+        granted: Deserialize::deserialize(&saved["grantedView"]).map_err(database)?,
     };
     Command {
         op,
@@ -85,9 +86,7 @@ impl Room {
         // On a side swap even a previously public deck must stay with its
         // original player. A constructed room starts with two blank choices.
         for (side, mut seat) in std::mem::take(&mut self.seats) {
-            seat.ready = false;
-            seat.viewing_consent = None;
-            seat.style = Default::default();
+            seat.unready();
             if swap {
                 seat.deck = None;
                 let other = side.other();
@@ -102,15 +101,7 @@ impl Room {
 
 async fn vote(tx: &Transaction<'_>, saved: &mut Value, accepted: bool, swap: bool) -> Result<()> {
     let table = saved["room"].as_str().ok_or(UNAVAILABLE)?;
-    let row = tx
-        .query_opt(
-            "SELECT data FROM native_rooms WHERE id=$1 FOR UPDATE",
-            &[&table],
-        )
-        .await
-        .map_err(database)?
-        .ok_or(UNAVAILABLE)?;
-    let Json(mut room): Json<Room> = row.try_get(0).map_err(database)?;
+    let mut room = Room::locked(tx, table).await?;
     if room.game.as_deref() != saved["id"].as_str()
         || [Side::Corp, Side::Runner].iter().any(|s| {
             room.seats
@@ -128,18 +119,71 @@ async fn vote(tx: &Transaction<'_>, saved: &mut Value, accepted: bool, swap: boo
     }
     refresh(tx, std::slice::from_mut(&mut room)).await?;
     room.reopen(swap)?;
-    tx.execute(
-        "UPDATE native_rooms SET data=$2 WHERE id=$1",
-        &[&table, &Json(&room)],
-    )
-    .await
-    .map_err(database)?;
+    room.save(tx).await?;
     saved["spectators"] = false.into();
     let data = saved.as_object_mut().ok_or(UNAVAILABLE)?;
     for key in ["watchKey", "fullKey", "publicFullInfo"] {
         data.remove(key);
     }
     Ok(())
+}
+
+/// Take the setup from the locked match, never from the rematch frame.
+/// Selecting a lesson again resets both its guide and its opening sequence.
+fn retry(saved: &Value, side: Side) -> Result<SoloDeal> {
+    let seats = &saved["seats"];
+    if seats[side.other().name()]["owner"] != "AI" || !saved["room"].is_null() {
+        return Err(UNAVAILABLE.into());
+    }
+    if !saved["heist"].is_null() {
+        return Err("Continue from the heist briefing.".into());
+    }
+    if saved["runId"] == "lessons" {
+        return SoloDeal::lesson(saved, side);
+    }
+
+    let mut options = json!({});
+    let mut title = None;
+    let mut replacement = None;
+    if let Some(number) = saved.get("chapter") {
+        options["runId"] = "practice".into();
+        for key in ["chapter", "campaign", "mission", "storyFlags", "fullGame"] {
+            if let Some(value) = saved.get(key) {
+                options[key] = value.clone();
+            }
+        }
+        title = Some(saved["title"].as_str().ok_or(UNAVAILABLE)?.to_owned());
+        if saved["campaign"] == "second-shift" {
+            let c = campaign::chapter(number.as_u64().ok_or(UNAVAILABLE)?, &saved["storyFlags"])
+                .filter(|c| c.side == side)
+                .ok_or(UNAVAILABLE)?;
+            if c.full_game {
+                options["fullGame"] = true.into();
+            }
+            // Old six-point openings used Starter. New chapter setups need
+            // the current lists. Otherwise preserve the actual registrations.
+            if seats["corp"]["deck"]["format"] == "starter" {
+                replacement = Some((
+                    deck::preset(c.deck, side)?,
+                    deck::preset(c.enemy, side.other())?,
+                ));
+            }
+        }
+    }
+    let (deck, enemy) = match replacement {
+        Some(lists) => lists,
+        None => (
+            deck::clean(&seats[side.name()]["deck"], side, None)?,
+            deck::clean(&seats[side.other().name()]["deck"], side.other(), None)?,
+        ),
+    };
+    Ok(SoloDeal {
+        side,
+        deck,
+        enemy,
+        title,
+        options,
+    })
 }
 
 pub(super) async fn respond(
@@ -178,27 +222,21 @@ pub(super) async fn respond(
         .ok_or(UNAVAILABLE)?;
     match decision(&saved, side, op, p, recovering)? {
         Effect::Solo => {
+            let deal = retry(&saved, side)?;
             let us = &saved["seats"][side.name()];
-            let other = &saved["seats"][side.other().name()];
-            if other["owner"] != "AI" || !saved["room"].is_null() {
-                return Err(UNAVAILABLE.into());
-            }
             if !player.account {
                 player.name = us["name"].as_str().ok_or(UNAVAILABLE)?.to_owned();
             }
-            let mut request =
-                json!({"side":side,"deck":us["deck"],"enemy":other["deck"],"level":saved["level"]});
-            for field in ["cardBack", "cardAnimations", "printings", "opponentSteps"] {
-                let fallback = if field == "opponentSteps" {
-                    None
-                } else {
-                    us.get(field)
-                };
-                if let Some(v) = p.get(field).or(fallback) {
-                    request[field] = v.clone();
+            let mut choices = json!({});
+            for key in ["cardBack", "cardAnimations", "printings"] {
+                if let Some(value) = p.get(key).or_else(|| us.get(key)) {
+                    choices[key] = value.clone();
                 }
             }
-            return solo(tx, player, &request).await;
+            if let Some(steps) = p.get("opponentSteps") {
+                choices["opponentSteps"] = steps.clone();
+            }
+            return deal.start(tx, player, &saved["level"], &choices).await;
         }
         Effect::Share { shares, granted } => {
             saved["shares"] = json!(shares);

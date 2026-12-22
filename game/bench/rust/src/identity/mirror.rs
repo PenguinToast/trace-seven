@@ -5,24 +5,13 @@ use crate::game::{Action, Game, Phase};
 
 pub(super) const ID: &str = "mirrormorph_endless_iteration";
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Class {
-    Basic(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::name")
-        )]
-        crate::StaticName,
-    ),
+    Basic(&'static str),
     Printed(
         Option<u32>,
         Option<(Side, usize)>,
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::optional_name")
-        )]
-        Option<crate::StaticName>,
+        Option<&'static str>,
         Option<u8>,
     ),
 }
@@ -50,9 +39,7 @@ fn class(g: &Game, a: Action) -> Class {
     }
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Default)]
-#[cfg_attr(feature = "checkpoint", serde(default))]
 pub(crate) struct Tracker {
     first: [Option<Class>; 3],
     // Wage Workers counts repeats even when rezzed between two actions.
@@ -103,9 +90,16 @@ pub(crate) fn finish(g: &mut Game) {
             .filter(|(_, p)| card(p.id).id == "wage_workers")
             .count() as u8;
     }
-    if g.phase == Phase::Response && std::mem::take(&mut g.identity.mirror.pending) {
-        g.phase = Phase::Identity;
+    if !g.identity.mirror.pending {
+        return;
     }
+    match g.phase {
+        Phase::Response if !g.delayed.terminal => g.phase = Phase::Identity,
+        // Terminal operation, even if another click was available.
+        Phase::Response | Phase::Discard | Phase::End => g.credits[0] += 1,
+        _ => return,
+    }
+    g.identity.mirror.pending = false;
 }
 
 pub(crate) fn restrict(g: &Game, menu: &mut Vec<Action>) {
@@ -116,7 +110,7 @@ pub(crate) fn restrict(g: &Game, menu: &mut Vec<Action>) {
 }
 
 pub(super) fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    if a.mode == Some("action") && !g.delayed.terminal {
+    if a.mode == Some("action") {
         g.identity.mirror.distinct = true;
         g.clicks[0] += 1;
         g.phase = Phase::Action;
@@ -128,9 +122,6 @@ pub(super) fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
         // The Corp was allowed to ask for the action even if none was left.
         g.clicks[0] -= 1;
         g.identity.mirror.distinct = false;
-    } else if a.mode == Some("decline") {
-        g.phase = Phase::Response;
-        return Ok(());
     } else if a.mode != Some("gain") {
         return Err("Invalid Mirrormorph bonus");
     }

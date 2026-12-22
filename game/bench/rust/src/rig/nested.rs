@@ -2,7 +2,6 @@
 //! Keep the interrupted window until every host and replacement choice resolves.
 use super::*;
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 enum AfterMemory {
     Knickknack(i16),
@@ -13,7 +12,6 @@ enum AfterMemory {
     Upkeep,
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 enum Choice {
     MarkIce(usize),
@@ -36,7 +34,6 @@ enum Choice {
     Recover(usize),
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 enum Zone {
     Stack,
@@ -44,9 +41,7 @@ enum Zone {
     Grip,
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Default, Clone, Debug)]
-#[cfg_attr(feature = "checkpoint", serde(default))]
 pub(crate) struct State {
     resume: Option<Phase>,
     choice: Option<Choice>,
@@ -666,13 +661,11 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
                 }
             }
         }
-        Choice::ChestType => out.extend([Kind::Hardware, Kind::Program, Kind::Resource].map(
-            |kind| Action {
-                kind: "choice",
-                named_type: Some(kind),
-                ..Default::default()
-            },
-        )),
+        Choice::ChestType => out.extend((0..3).map(|t| Action {
+            kind: "choice",
+            runner_type: Some(t),
+            ..Default::default()
+        })),
         Choice::ChestPick(kind) => {
             for (i, &id) in n.aside.iter().enumerate() {
                 if card(id).kind == kind
@@ -986,7 +979,8 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             (p.extra_hosts.remove(a.rig_hosted.unwrap()), d)
         }
         Choice::ChestType => {
-            let kind = a.named_type.ok_or("Missing card type")?;
+            let kind =
+                [Kind::Hardware, Kind::Program, Kind::Resource][a.runner_type.unwrap() as usize];
             let mut count = 0;
             while count < 2 && !g.deal.runner.deck.is_empty() {
                 let id = g.deal.runner.deck.remove(0);

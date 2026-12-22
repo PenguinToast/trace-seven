@@ -6,8 +6,14 @@ pub(crate) fn launch(g: &mut Game) -> Result<(), &'static str> {
         return Err("Unsupported interrupted Eru run source");
     }
     g.side = Side::Runner;
-    g.rig.eru_cost = false;
-    super::run_from_rig(g, "archives")
+    crate::run::initiate(
+        g,
+        Action {
+            kind: "run",
+            server: Some("archives"),
+            ..Default::default()
+        },
+    )
 }
 
 pub(crate) fn begin(g: &mut Game) -> Result<bool, &'static str> {

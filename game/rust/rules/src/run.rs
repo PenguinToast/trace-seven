@@ -1,0 +1,568 @@
+//! A run is a sequence of paid windows separated by rule instructions.
+//! Persist the active instruction and its inputs, never a previously computed
+//! menu. Other effects may move cards while an instruction is suspended.
+
+use crate::{Action, Game, Kind, Phase, Piece, Result, Side, Uid, definition};
+use serde::{Deserialize, Serialize};
+use trace7_cards::{Effect, Event, effects};
+
+mod batch;
+pub(crate) use batch::{Batch, limit as break_limit};
+mod breach;
+mod breakers;
+mod encounter;
+mod events;
+mod routes;
+#[cfg(test)]
+mod tests;
+mod toll;
+pub(crate) use breach::viewed_access;
+pub use breach::{access_visible, finish_access};
+pub use breakers::{breaker, pump_options, strength};
+pub use encounter::{live_subroutines, subroutines};
+pub(crate) use events::finish;
+use events::{resolve, success};
+pub(super) use routes::root_at_risk;
+pub use routes::{extra_access, passed_count, remaining, stealth_cost};
+pub(crate) use toll::approach_offers;
+pub use toll::early;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Window {
+    Initiation,
+    ApproachIce,
+    EncounterIce,
+    Displaced,
+    Movement,
+    JackOut,
+    Inward,
+    ApproachServer,
+    Redirect,
+    Bypass,
+    AccessCost,
+    AdditionalAccess,
+    OtherRoot,
+    ApproachOrder,
+    ApproachCost,
+    CorpToll,
+    CostCards,
+    TrashProgram,
+    SelectTrash,
+    Install,
+    InstallAt,
+    Enter,
+    Break,
+    Fire,
+    AvoidTag,
+    LeaveIce,
+    InwardInstall,
+    SufferDamage,
+    Success,
+    Breach,
+    SelectAccess,
+    Access,
+    GripCost,
+    RunEnd,
+}
+
+impl Window {
+    pub fn decision(self) -> &'static str {
+        match self {
+            Self::Access => "access",
+            Self::JackOut => "movement",
+            Self::Displaced => "encounter-ice",
+            w if w.paid().is_some() => w.name(),
+            _ => "choice",
+        }
+    }
+
+    pub fn paid(self) -> Option<&'static str> {
+        use Window::*;
+        Some(match self {
+            Initiation => "initiation",
+            ApproachIce => "approach-ice",
+            EncounterIce | Displaced => "encounter-ice",
+            Movement => "movement",
+            Inward => "inward",
+            ApproachServer => "approach-server",
+            _ => return None,
+        })
+    }
+
+    pub fn name(self) -> &'static str {
+        use Window::*;
+        match self {
+            Initiation => "initiation",
+            ApproachIce => "approach-ice",
+            Movement | JackOut | Inward | Displaced => "movement",
+            Redirect | ApproachServer | ApproachOrder | ApproachCost | CorpToll | CostCards => {
+                "approach-server"
+            }
+            Success | AccessCost => "success",
+            Breach | SelectAccess | Access | GripCost | AdditionalAccess | OtherRoot => "breach",
+            RunEnd => "run-end",
+            _ => "encounter-ice",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Choice {
+    Redirect(trace7_cards::Target),
+    FullBreak { uid: Uid, cost: i16, boost: i16 },
+    Pump { uid: Uid, cost: i16, amount: i16 },
+    Break { uid: Uid, cost: i16, count: u8 },
+    ClickBreak(u8),
+    CreditBreak(i16),
+    TakeDamage(u8),
+    TrashToDraw { uid: Uid, count: u8 },
+    Sub(usize),
+    Done,
+    JackOut,
+    Pay(i16),
+    Spend(u8),
+    TakeTags(u8),
+    EndRun,
+    InstallIce(Uid),
+    TrashProgram,
+    Decline,
+    Root(Uid),
+    Archives(Uid),
+    Central,
+    Leave,
+    Steal,
+    Trash(i16),
+    TrashWithGrip { uid: Uid, count: u8 },
+    Order(Uid),
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+pub struct Sub {
+    pub broken: bool,
+    pub fired: bool,
+    pub by: Option<Uid>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+struct Trigger {
+    uid: Uid,
+    event: RunEvent,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+enum RunEvent {
+    Emit(Event),
+    Source,
+    Trash,
+    Income(i16),
+    BuyAccess(i16),
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Run {
+    pub server: String,
+    pub source: Option<Uid>,
+    pub position: usize,
+    pub phase: Window,
+    pub credits: i16,
+    pub ice: Option<Uid>,
+    pub successful: bool,
+    pub subs: Vec<Sub>,
+    pub access: Option<Uid>,
+    pub index: usize,
+    pub total: usize,
+    pub seen_hq: Vec<Uid>,
+    pub stolen: bool,
+    pub focus: Option<Uid>,
+    pub locked: bool,
+    #[serde(default)]
+    pub passed_tag: bool,
+    #[serde(default)]
+    manual: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    moving: Option<bool>,
+    toll: Option<toll::Payment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    early: Option<(Uid, toll::Answer)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    grip: Option<breach::Payment>,
+    programs_only: bool,
+    #[serde(default)]
+    trash_reward: i16,
+    #[serde(default)]
+    hq_only: bool,
+    installing: Option<Uid>,
+    spec: trace7_cards::Run,
+    boosts: Vec<(Uid, i16)>,
+    weakened: i16,
+    breaking: Option<breakers::Selection>,
+    used_breakers: Vec<Uid>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    passed_ice: Vec<Uid>,
+    #[serde(default)]
+    pub stealth: i16,
+    #[serde(default)]
+    pub passed: usize,
+    #[serde(default)]
+    broke_subroutine: bool,
+    #[serde(default)]
+    pub bypassed: Option<Uid>,
+    #[serde(default)]
+    pub single_access: bool,
+    choices: Vec<Choice>,
+    pending: Vec<Trigger>,
+    persistent: Vec<Uid>,
+    remaining: usize,
+    visited: Vec<Uid>,
+}
+
+impl Run {
+    fn open(&mut self, phase: Window) {
+        self.phase = phase;
+        self.focus = None;
+        self.choices.clear();
+    }
+
+    fn ask(&mut self, phase: Window, source: Uid, options: impl IntoIterator<Item = Choice>) {
+        self.open(phase);
+        self.focus = Some(source);
+        self.choices.extend(options);
+    }
+}
+
+fn active(g: &Game) -> Result<&Run> {
+    g.run.as_ref().ok_or("Missing run")
+}
+fn current(g: &mut Game) -> Result<&mut Run> {
+    g.run.as_mut().ok_or("Missing run")
+}
+pub(crate) fn central(server: &str) -> bool {
+    matches!(server, "hq" | "rd" | "archives")
+}
+
+/// A preference update only takes effect for a newly issued priority
+/// window. The active menu must stay stable across reconnects.
+pub fn configure(g: &mut Game, manual: [bool; 2]) {
+    g.manual_windows = manual;
+    g.run_timing = None;
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(crate) struct Timing {
+    movement: bool,
+    approach_server: [bool; 2],
+}
+
+/// Effective per-window overrides, including temporarily held priority.
+/// The active decision retains its original mode until resolved.
+pub fn set_smart(g: &mut Game, movement: bool, approach_server: [bool; 2]) {
+    g.run_timing = Some(Timing {
+        movement,
+        approach_server,
+    });
+}
+
+pub fn combined_movement(g: &Game) -> bool {
+    g.phase == Phase::Run
+        && g.side == Side::Runner
+        && g.run
+            .as_ref()
+            .is_some_and(|r| r.phase == Window::Movement && !r.manual)
+}
+
+pub fn start(
+    g: &mut Game,
+    server: &str,
+    source: Option<Uid>,
+    spec: trace7_cards::Run,
+) -> Result<()> {
+    if g.run.is_some() {
+        return Err("Already running");
+    }
+    let position = g.server(server).ok_or("Missing server")?.ice.len();
+    if !crate::runner::targets(g, spec.target).any(|id| id == server) {
+        return Err("Invalid run target");
+    }
+    g.ran.push(server.to_owned());
+    g.phase = Phase::Run;
+    g.side = Side::Runner;
+    g.passed = false;
+    g.run = Some(Run {
+        server: server.to_owned(),
+        source,
+        position,
+        spec,
+        phase: Window::Initiation,
+        credits: spec.credits + i16::from(g.bad_pub),
+        ice: None,
+        successful: false,
+        subs: Vec::new(),
+        access: None,
+        index: 0,
+        total: 0,
+        seen_hq: Vec::new(),
+        stolen: false,
+        focus: None,
+        locked: false,
+        passed_tag: false,
+        manual: g.manual_windows[Side::Runner as usize],
+        moving: None,
+        toll: None,
+        early: None,
+        grip: None,
+        programs_only: false,
+        trash_reward: 0,
+        hq_only: false,
+        installing: None,
+        boosts: Vec::new(),
+        weakened: 0,
+        breaking: None,
+        used_breakers: Vec::new(),
+        passed_ice: Vec::new(),
+        stealth: 0,
+        passed: 0,
+        broke_subroutine: false,
+        bypassed: None,
+        single_access: false,
+        choices: Vec::new(),
+        pending: Vec::new(),
+        persistent: Vec::new(),
+        remaining: 0,
+        visited: Vec::new(),
+    });
+    crate::runner::run_start(g)
+}
+
+pub(crate) fn available(g: &Game) -> i16 {
+    crate::pay::ordinary(g)
+}
+
+pub use crate::pay::debit as payment;
+
+impl Game {
+    /// The active run's resolved terms can differ from its printed source.
+    pub fn ice_rez_tax(&self) -> i16 {
+        self.run.as_ref().map_or(0, |r| r.spec.rez_tax) + self.rig_ice_rez_tax()
+    }
+}
+
+pub fn actions(g: &Game, out: &mut Vec<Action>) {
+    use Action::Encounter;
+    use Window::*;
+    let Some(run) = &g.run else { return };
+    if run.phase.paid().is_some() {
+        if combined_movement(g) {
+            out.extend([Action::Continue, Encounter(Choice::JackOut)]);
+            crate::runner::paid(g, out);
+            return;
+        }
+        if run.phase == ApproachServer {
+            toll::previews(g, out);
+        }
+        if g.side == Side::Corp {
+            crate::corp_extra::paid_options(g, out);
+            // The movement priority window before the jack-out choice and
+            // the encounter itself allow paid abilities, but no rezzing.
+            if !matches!(run.phase, Movement | EncounterIce | Displaced) {
+                let ice = (run.phase == ApproachIce).then_some(run.ice).flatten();
+                g.rez_options(out, ice);
+            }
+        } else if run.phase == EncounterIce {
+            breakers::options(g, run, out);
+            crate::runner::paid_abilities(g, out);
+        } else {
+            crate::runner::paid(g, out);
+        }
+        out.push(Action::Continue);
+        return;
+    }
+    match run.phase {
+        JackOut => out.extend([Action::Continue, Encounter(Choice::JackOut)]),
+        OtherRoot => routes::other_roots(g, run, out),
+        LeaveIce | CorpToll | AccessCost | Bypass | AdditionalAccess => {
+            out.extend([Action::Answer(true), Action::Answer(false)])
+        }
+        CostCards => toll::options(g, run, out),
+        Install | InstallAt | SelectTrash => encounter::targets(g, run, out),
+        Break => breakers::rows(run, out),
+        SelectAccess | Access | GripCost => breach::options(g, run, out),
+        Success | RunEnd | ApproachOrder => {
+            out.extend(run.pending.iter().map(|t| Encounter(Choice::Order(t.uid))))
+        }
+        _ => out.extend(run.choices.iter().copied().map(Encounter)),
+    }
+}
+
+pub fn apply(g: &mut Game, mut a: Action) -> Result<()> {
+    use Action::Encounter;
+    use Window::*;
+    if combined_movement(g) && matches!(a, Action::Continue | Encounter(Choice::JackOut)) {
+        current(g)?.moving = Some(a == Action::Continue);
+        a = Action::Continue;
+    }
+    if g.run.as_ref().is_some_and(|r| r.phase == ApproachServer) && a != Action::Continue {
+        // An early answer is just a pass until the opponent also passes.
+        // Intervening paid or rez actions invalidate the original quote.
+        current(g)?.early = None;
+        if let Some(answer) = toll::Answer::from_action(&a) {
+            let source = early(g).ok_or("Missing approach question")?;
+            current(g)?.early = Some((source, answer));
+            a = Action::Continue;
+        }
+    }
+    if crate::pay::reserve(g, &a) {
+        return Ok(());
+    }
+    if let Encounter(Choice::Pump { uid, cost, amount }) = a {
+        return breakers::pump(g, uid, cost, amount);
+    }
+    let phase = active(g)?.phase;
+    if phase.paid().is_some() {
+        if a == Action::Continue {
+            if g.side == Side::Corp {
+                crate::priority::record_pass(g);
+            }
+            if g.passed {
+                g.passed = false;
+                g.side = Side::Runner;
+                return advance(g, phase);
+            }
+            g.passed = true;
+            g.side = g.side.other();
+            return Ok(());
+        }
+        g.passed = false;
+        current(g)?.moving = None;
+        if let Action::Rez { uid, cost } = a {
+            return g.rez(uid, cost);
+        }
+        if g.side == Side::Corp
+            && let Action::Ability { uid, index } = a
+        {
+            return crate::corp_extra::paid(g, uid, index);
+        }
+        if g.side == Side::Runner
+            && let Action::Ability { uid, index } = a
+            && crate::runner::is_paid(g, uid, index)
+        {
+            return crate::runner::resolve_paid(g, uid, index);
+        }
+    }
+    match (phase, a) {
+        (Redirect | AccessCost | AdditionalAccess | Bypass | OtherRoot, a) => routes::apply(g, a),
+        (JackOut, Action::Continue) => {
+            let run = current(g)?;
+            run.ice = None;
+            run.subs.clear();
+            run.position = run.position.saturating_sub(1);
+            run.open(if run.position > 0 {
+                Inward
+            } else {
+                ApproachServer
+            });
+            Ok(())
+        }
+        (JackOut, Encounter(Choice::JackOut)) => finish(g),
+        (ApproachCost | ApproachOrder | CorpToll | CostCards, a) => toll::apply(g, a),
+        (SelectAccess | Access, Encounter(choice)) => breach::apply(g, choice),
+        (GripCost, Action::Select(uid)) => breach::select(g, uid),
+        (Success | RunEnd, Encounter(Choice::Order(uid))) => resolve(g, uid),
+        (EncounterIce | Break, a) => breakers::apply(g, a),
+        (_, a) => encounter::apply(g, a),
+    }
+}
+
+fn advance(g: &mut Game, phase: Window) -> Result<()> {
+    use Window::*;
+    match phase {
+        Initiation | Inward => {
+            let r = active(g)?;
+            let uid = r
+                .position
+                .checked_sub(1)
+                .and_then(|i| g.server(&r.server)?.ice.get(i))
+                .map(|p| p.uid);
+            let r = current(g)?;
+            r.ice = uid;
+            r.open(if uid.is_some() { ApproachIce } else { Movement });
+        }
+        ApproachIce => encounter::enter(g)?,
+        EncounterIce | Displaced => current(g)?.open(Fire),
+        Movement => {
+            let r = current(g)?;
+            r.open(JackOut);
+            if let Some(onward) = r.moving.take() {
+                return apply(
+                    g,
+                    if onward {
+                        Action::Continue
+                    } else {
+                        Action::Encounter(Choice::JackOut)
+                    },
+                );
+            }
+        }
+        ApproachServer => routes::approach(g)?,
+        _ => return Err("Not a paid window"),
+    }
+    Ok(())
+}
+
+pub fn effect(g: &mut Game, source: Uid, instruction: Effect) -> Result<()> {
+    use Choice::*;
+    if let Some(offer) = instruction.approach_offer() {
+        return toll::offer(g, source, offer);
+    }
+    match instruction {
+        Effect::EndUnlessTagged(n) => current(g)?.ask(Window::Enter, source, [EndRun, TakeTags(n)]),
+        Effect::WeakenIce(n) => current(g)?.weakened += n,
+        _ => return Err("Invalid run instruction"),
+    }
+    Ok(())
+}
+
+/// Called after the shared effect queue has drained. In particular, a steal
+/// can open a Corp question before the Runner chooses their next access.
+pub fn resume(g: &mut Game) -> Result<bool> {
+    use Window::*;
+    let manual = match (g.run_timing, active(g)?.phase) {
+        (Some(timing), Movement) => !timing.movement,
+        (Some(timing), ApproachServer) => !timing.approach_server[g.side as usize],
+        _ => g.manual_windows[g.side as usize],
+    };
+    current(g)?.manual = manual;
+    let r = active(g)?;
+    if r.phase != RunEnd && g.server(&r.server).is_none() {
+        finish(g)?;
+        return Ok(true);
+    }
+    match r.phase {
+        Fire => encounter::fire(g)?,
+        Success | RunEnd
+            if r.pending.len() > 1
+                && (manual || r.phase != Success || !events::automatic_success(g, r)) =>
+        {
+            return Ok(false);
+        }
+        Success | RunEnd if !r.pending.is_empty() => resolve(g, r.pending[0].uid)?,
+        Success => breach::begin(g)?,
+        Breach => breach::next(g)?,
+        RunEnd if r.stolen && !r.persistent.is_empty() => {
+            let run = current(g)?;
+            run.pending = std::mem::take(&mut run.persistent)
+                .into_iter()
+                .map(|uid| Trigger {
+                    uid,
+                    event: RunEvent::Emit(Event::RunEndedWithSteal),
+                })
+                .collect();
+            g.side = Side::Corp;
+        }
+        RunEnd => {
+            g.run = None;
+            g.after_action()?;
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}

@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 #[repr(u8)]
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Side {
@@ -29,7 +28,6 @@ impl Side {
     }
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -71,10 +69,6 @@ pub struct Card {
 pub struct Printed {
     pub rows: u8,
     pub trash_cost: bool,
-    /// Same visible instructions as engine/ruleIndex.ts. Training only
-    /// needs their count, so it needn't keep strings for every printed row.
-    #[cfg(feature = "checkpoint")]
-    pub labels: Box<[Box<str>]>,
 }
 
 // The Back checks the cost before the first colon on each line, never a
@@ -90,15 +84,13 @@ fn trash_cost(text: &str) -> bool {
 // subroutine is not a printed row, so only count leading markers.
 fn printed_rules<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Printed, D::Error> {
     let text = String::deserialize(d)?;
-    let printed = text
+    let rows = text
         .lines()
-        .filter_map(|line| line.strip_prefix("[subroutine]"));
-    let rows = printed.clone().count();
+        .filter(|line| line.starts_with("[subroutine]"))
+        .count();
     Ok(Printed {
         rows: u8::try_from(rows).map_err(serde::de::Error::custom)?,
         trash_cost: trash_cost(&text),
-        #[cfg(feature = "checkpoint")]
-        labels: printed.map(|s| s.trim().into()).collect(),
     })
 }
 
@@ -138,7 +130,6 @@ pub struct Deck {
     pub identity: CardId,
     pub copies: Vec<CardId>,
     pub goal: u8,
-    pub format: String,
 }
 
 impl Registration {
@@ -171,82 +162,6 @@ impl Registration {
             identity,
             copies,
             goal: if self.format == "starter" { 6 } else { 7 },
-            format: self.format.clone(),
         })
     }
-}
-
-// Complete Image names any design in the public format, even a Corp card
-// or identity. The pinned membership differs from current legality. Keep the
-// model vocabulary unchanged and refuse formats with missing designs.
-pub(crate) fn nameable(corp: &str, runner: &str) -> Option<&'static [CardId]> {
-    #[derive(Deserialize)]
-    struct Group {
-        formats: Vec<String>,
-    }
-    #[derive(Deserialize)]
-    struct Pool {
-        ordered: BTreeMap<String, usize>,
-        membership: Vec<Group>,
-    }
-    static NAMES: LazyLock<BTreeMap<String, Vec<CardId>>> = LazyLock::new(|| {
-        let pool: Pool = serde_json::from_str(include_str!("../../../engine/cardPool2026.json"))
-            .expect("public card pool");
-        let mut names: BTreeMap<String, Vec<CardId>> = BTreeMap::new();
-        let mut unsupported = std::collections::BTreeSet::new();
-        // Base-catalog formats are in print-ID order in the public manifest.
-        for (name, group) in pool.ordered {
-            let formats = &pool.membership[group].formats;
-            let Ok(print) = id(&name) else {
-                unsupported.extend(formats);
-                continue;
-            };
-            for format in formats {
-                names.entry(format.clone()).or_default().push(print);
-            }
-        }
-        names.retain(|format, _| !unsupported.contains(format));
-        names
-    });
-    // A mixed pair of ordinary formats defaults to Open in the referee.
-    let format = if corp == runner {
-        corp
-    } else if NAMES.contains_key(corp) && NAMES.contains_key(runner) {
-        "open"
-    } else {
-        return None;
-    };
-    NAMES.get(format).map(Vec::as_slice)
-}
-
-static LISTS: LazyLock<BTreeMap<String, Registration>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../../data/decks.json")).expect("registered decks")
-});
-
-pub fn registered(name: &str) -> Option<&'static Registration> {
-    LISTS.get(name)
-}
-
-/// Only admit the six registered manual pairings. Compare the complete
-/// card counts, format and identity so a custom list cannot reuse a name.
-pub fn registered_pair(corp: &Registration, runner: &Registration) -> Result<[Deck; 2], String> {
-    let matches_list = |list: &Registration, names: [&str; 2]| {
-        names.into_iter().any(|name| {
-            registered(name).is_some_and(|known| {
-                list.format == known.format
-                    && list.identity == known.identity
-                    && list.cards == known.cards
-                    && list.side == known.side
-            })
-        })
-    };
-    let gateway =
-        matches_list(corp, ["built", "mirror"]) && matches_list(runner, ["docklands", "conduit"]);
-    let teaching = corp.format == runner.format
-        && matches_list(corp, ["starter-corp", "boosted-corp"])
-        && matches_list(runner, ["starter-runner", "boosted-runner"]);
-    if !gateway && !teaching {
-        return Err("Use the TypeScript simulator for this matchup".into());
-    }
-    Ok([corp.expand(Side::Corp)?, runner.expand(Side::Runner)?])
 }

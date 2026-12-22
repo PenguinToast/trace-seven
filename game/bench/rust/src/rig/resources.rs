@@ -1,6 +1,6 @@
 //! Runner reactions that interrupt another side's turn or a basic action.
 use super::{Action, Game, Phase, RUNNER, Rig, Side, card};
-use crate::reactions::{Finish, Handler, Install, InstallZone, on_install};
+use crate::reactions::{Install, InstallZone, on_install};
 
 pub(crate) const BANKHAR: &str = "tsakhia_bankhar_gantulga";
 
@@ -33,16 +33,12 @@ pub(crate) fn match_shelter(
 ) -> Result<(), &'static str> {
     if std::mem::take(&mut g.rig.shelter_pending) {
         let slot = shelter_slot(&g.rig, g.serial).ok_or("Missing Shelter listener")?;
-        window.push(
-            crate::reactions::Source::rig(g, slot)?,
-            "install",
-            Handler::Shelter,
-        );
+        window.push(crate::reactions::Source::rig(g, slot)?, "install", shelter);
     }
     Ok(())
 }
 
-pub(crate) fn shelter(g: &mut Game, a: Action) -> Result<(), &'static str> {
+fn shelter(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if g.deal.runner.deck.is_empty() {
         return crate::reactions::resume(g);
     }
@@ -249,10 +245,10 @@ pub(crate) fn store(g: &mut Game, slot: usize) -> Result<(), &'static str> {
 
 pub(crate) fn after_mill(g: &mut Game) -> Result<(), &'static str> {
     let phase = install_phase(g);
-    super::draw::then(g, 1, phase, Finish::ResumeInstall)
+    super::draw::then(g, 1, phase, resume_install)
 }
 
-pub(crate) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
+pub(super) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
     if crate::reactions::current(g, "install") {
         return crate::reactions::resume(g);
     }

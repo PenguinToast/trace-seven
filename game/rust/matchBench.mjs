@@ -1,5 +1,5 @@
 // From game/ with a --release --features native trace7-server:
-// env -u DATABASE_URL -u TEST_DATABASE_URL ./with-bun ./postgres run node --experimental-strip-types rust/matchBench.mjs [pairs] [moves] [smart|manual] [--debug]
+// env -u DATABASE_URL -u TEST_DATABASE_URL ./with-bun ./postgres run node --experimental-strip-types rust/matchBench.mjs [pairs] [moves] [smart|manual] [--debug] [--board]
 // Two signed WebSocket peers per server. Each fresh process owns a separate
 // disposable schema. Use the native test deal as a private fixture for the
 // TypeScript reference so every pair starts with identical cards.
@@ -8,7 +8,7 @@ import { lstatSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { decks } from '../catalog.ts'
+import { decks, cards } from '../catalog.ts'
 import { matchStore } from '../server/matchStore.ts'
 import { saveTiming } from '../server/accounts/timing.ts'
 import { localServer, nextRevision, peerSeat, session } from '../tests/server/testServer.ts'
@@ -26,6 +26,7 @@ if (process.versions.bun || process.env.TEST_DATABASE_URL || address.protocol !=
     address.pathname !== '/netrunner' || address.searchParams.get('host') !== socket ||
     [...address.searchParams].length !== 1 || !lstatSync(socket).isDirectory())
   throw Error('Expected the private PostgreSQL socket of this checkout. Unset both database URLs and run via ./postgres run node.')
+const board = process.argv.includes('--board')
 const profile = process.argv[5] === '--debug' ? 'debug' : 'release'
 const binary = resolve(process.env.CARGO_TARGET_DIR || resolve(game, 'rust/target'), profile, 'trace7-server')
 for (const key of Object.keys(process.env))
@@ -81,6 +82,7 @@ async function pairedReference(table, native) {
   const { id } = await store.create(seats, 'Timing', { room, seed })
   await store.saveRoom({ id: room, format: 'starter', seats, private: true, title: 'Timing', match: id })
   table.id = id
+  return seed
 }
 
 async function opening(table, stage) {
@@ -121,12 +123,33 @@ async function move(table, side, index, step) {
 function facts({ boards }) {
   const { turn, active, decision, phase } = boards.corp.view
   const run = boards.corp.view.run
-  return [turn, active, decision, phase, run?.server, ...sides.map(side => {
+  const installed = ({id, rezzed, counters}) => [id, !!rezzed, counters]
+  return [turn, active, decision, phase, run?.server,
+    boards.corp.view.servers.map(s => [s.id, s.ice.map(installed), s.root.map(installed)]),
+    boards.runner.view.rig.map(installed), ...sides.map(side => {
     const player = boards[side].view[side]
     assert(player.hand.every(c => typeof c.id === 'string'))
     return [player.credits, player.clicks, player.deck, player.points, player.hand.map(c => c.id),
       player.discard.map(c => c.id), player.scored.map(c => c.id)]
   })]
+}
+
+// Develop a board while retaining identical decisions across the two
+// servers. Use legal offers, including the printed target server. Leave
+// Archives and R&D clear so a run can be compared across random deals.
+function develop(view) {
+  const play = view.actions.filter(a => a.kind === 'play')
+  const money = play.find(a => ['hedge_fund', 'government_subsidy', 'sure_gamble'].includes(a.id))
+  if (money) return money
+  if (view.side === 'corp') {
+    const hq = view.servers.find(s => s.id === 'hq')
+    return play.find(a => a.server === 'new' && ['agenda', 'asset'].includes(cards[a.id].type))
+      ?? play.find(a => a.server === 'hq' && cards[a.id].type === 'ice' && !hq.ice.length)
+      ?? view.actions.find(a => a.kind === 'rez' && a.id === 'nico_campaign')
+  }
+  return play.find(a => !a.replaces && !view.rig.some(c => c.id === a.id) &&
+    ['hardware', 'resource', 'program'].includes(cards[a.id].type) &&
+    (cards[a.id].type !== 'program' || view.runner.memory < 3))
 }
 
 function summary(values) {
@@ -153,7 +176,7 @@ test('Matched two-seat move timing', { timeout: 180000 }, async t => {
     await tables.typescript.server.stop()
     tables.typescript = await start(t, 'typescript')
     const { typescript, native } = tables
-    await pairedReference(typescript, native)
+    const seed = await pairedReference(typescript, native)
     process.env.TRACE7_SERVER = binary
     await native.server.restart()
     Object.assign(native, await connect(native.server, 'native'))
@@ -163,12 +186,14 @@ test('Matched two-seat move timing', { timeout: 180000 }, async t => {
     const targets = ['archives', 'rd']
     let ran
     for (let step = 0; step < moves; step++) {
-      assert.deepEqual(facts(native), facts(typescript), 'Gameplay mismatch at step ' + step)
+      assert.deepEqual(facts(native), facts(typescript), `Gameplay mismatch at step ${step} (${seed})`)
       const side = native.boards.corp.view.decision
       const { actions, turn } = native.boards[side].view
       const target = ran !== turn && native.boards.runner.view.runner.points < 3 && targets[0]
       const action = actions.find(a => target && a.kind === 'run' && a.server === target)
         ?? actions.find(a => a.access === 'steal' || a.access === 'leave')
+        ?? actions.find(a => a.kind === 'choice' && ['access', 'order'].includes(a.pickPurpose))
+        ?? (board ? develop(native.boards[side].view) : undefined)
         ?? ['keep', 'continue', 'credit', 'end-turn', 'select'].map(k => actions.find(a => a.kind === k)).find(Boolean)
       assert(action, 'Unexpected decision at step ' + step + ': ' + actions.map(a => a.kind))
       const { kind, access, server } = action
@@ -180,8 +205,17 @@ test('Matched two-seat move timing', { timeout: 180000 }, async t => {
       for (const name of order) {
         const table = tables[name]
         const index = table.boards[side].view.actions.findIndex(a => a.kind === kind &&
-          a.access === access && (kind !== 'run' || a.server === server))
-        assert(index >= 0, 'Missing ' + kind + ' at step ' + step + ' in ' + name)
+          a.access === access && a.server === server && a.id === action.id &&
+          a.pickPurpose === action.pickPurpose &&
+          (!action.card || a.card === action.card))
+        if (index < 0) {
+          // Only the disposable deal and identifying terms, never a signature.
+          const terms = ({kind, id, access, card, pickPurpose, server}) =>
+            ({kind, id, access, card, pickPurpose, server})
+          const choices = table.boards[side].view.actions.map(terms)
+          assert.fail(`Missing ${kind} at step ${step} in ${name} (${seed}): ` +
+            JSON.stringify({wanted: terms(action), choices}))
+        }
         await move(table, side, index, step)
       }
     }
@@ -205,7 +239,7 @@ test('Matched two-seat move timing', { timeout: 180000 }, async t => {
   assert.equal(lstatSync(binary).mtimeMs, build, 'Native build changed during benchmark')
   assert.equal(samples.native.length, pairs * (moves + 5))
   assert.equal(samples.typescript.length, samples.native.length)
-  console.log(JSON.stringify({ pairs, moves, timing, profile, choices, bytes, build: new Date(build) }))
+  console.log(JSON.stringify({ pairs, moves, timing, profile, board, choices, bytes, build: new Date(build) }))
   for (const [name, series] of Object.entries(samples)) {
     const metrics = {}
     for (const stage of ['ready', 'newWatch', 'readyToWatch', 'resume', 'first', 'warm', 'terminal']) {

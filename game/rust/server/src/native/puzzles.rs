@@ -2,6 +2,7 @@
 //! board commands. The database resolves publication grants and pinned
 //! attempts. Only the listing projection may expose a published definition.
 mod drafts;
+pub(super) mod edition;
 mod listing;
 mod setup;
 pub(super) use drafts::confirmed;
@@ -33,7 +34,7 @@ pub(super) fn handles(op: &str) -> bool {
     )
 }
 
-fn community(v: &Value) -> Option<String> {
+pub(super) fn community(v: &Value) -> Option<&str> {
     let edition = v.as_str()?;
     let key = edition.strip_prefix("user-")?;
     (key.len() == 36
@@ -41,7 +42,13 @@ fn community(v: &Value) -> Option<String> {
             8 | 13 | 18 | 23 => b == b'-',
             _ => matches!(b,b'0'..=b'9'|b'a'..=b'f'),
         }))
-    .then(|| edition.to_owned())
+    .then_some(edition)
+}
+
+/// The main solution is line zero. Script selection, draft migration and
+/// demonstration replay must all count subsequent branches in stored order.
+pub(super) fn lines(definition: &Value) -> impl Iterator<Item = &Value> + Clone {
+    std::iter::once(definition).chain(definition["alternatives"].as_array().into_iter().flatten())
 }
 
 fn integer(n: &Value) -> Option<i64> {
@@ -57,11 +64,11 @@ fn query(op: &str, p: &Value) -> Result<Query, &'static str> {
         "communityPuzzles" => Query::Community {
             before: p
                 .get("before")
-                .map(|id| community(id).ok_or(INVALID))
+                .map(|id| community(id).map(str::to_owned).ok_or(INVALID))
                 .transpose()?,
         },
         "communityPuzzle" => Query::Edition {
-            puzzle: community(&p["puzzle"]).ok_or(INVALID)?,
+            puzzle: community(&p["puzzle"]).ok_or(INVALID)?.to_owned(),
             // A save takes precedence over a malformed or retired link.
             // Empty key denies access if there is no retained attempt.
             key: p
@@ -114,12 +121,21 @@ pub(super) async fn handle(
     if matches!(op, "savePuzzleDraft" | "publishPuzzle") {
         return drafts::write(tx, identity, op, p).await;
     }
+    let query = query(op, p)?;
+    if let Query::Edition { puzzle, .. } = &query
+        && let Some(value) = edition::pinned(tx, &identity.owner, puzzle).await?
+    {
+        return Ok(Update {
+            value,
+            ..Default::default()
+        });
+    }
     let data = puzzles::execute(
         tx,
         &identity.owner,
         identity.user.as_deref(),
         identity.session.as_deref(),
-        query(op, p)?,
+        query,
     )
     .await?;
     let value = match data {

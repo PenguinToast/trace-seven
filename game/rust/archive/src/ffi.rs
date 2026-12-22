@@ -28,14 +28,9 @@ pub unsafe extern "C" fn trace7_archive_unpack(
     catch_unwind(|| {
         // SAFETY: the caller guarantees the full input is readable.
         let frame = unsafe { std::slice::from_raw_parts(input, len as usize) };
-        if !matches!(frame, [b'T', b'7', 4 | 5, ..]) {
-            return 0;
-        }
-        let Ok(node) = crate::Reader::new().inflate(frame) else {
+        let Some(bytes) = crate::unpack_row(frame) else {
             return 0;
         };
-        let mut bytes = Vec::with_capacity(frame.len().min(capacity as usize));
-        node.write(&mut bytes);
         if bytes.len() > capacity as usize {
             return 0;
         }

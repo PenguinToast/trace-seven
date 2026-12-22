@@ -167,6 +167,10 @@ impl Peer {
 
     fn follow(&mut self, frame: Option<&Value>) {
         self.following = frame.map(|frame| {
+            // Do not copy an admin flag or viewing keys into the other subscription type.
+            if frame["op"] == "adminSpectate" {
+                return json!({"match":frame["match"],"admin":true});
+            }
             let mut saved = json!({});
             for key in ["match", "watchKey", "fullKey", "perspective"] {
                 if let Some(v) = frame.get(key) {
@@ -182,7 +186,20 @@ impl Peer {
         let Some(frame) = &self.following else {
             return true;
         };
-        match commands::read_snapshot(&self.state, &self.client(), "spectate", frame).await {
+        let admin = frame["admin"] == true;
+        let op = if admin { "adminUpdate" } else { "spectate" };
+        match commands::read_snapshot(&self.state, &self.client(), op, frame).await {
+            Ok(update) if admin => {
+                if let Some(revision) = update.value["brief"]["revision"]
+                    .as_u64()
+                    .filter(|r| *r > self.revision)
+                {
+                    self.revision = revision;
+                    self.state
+                        .send(self.id, &json!({"adminBoard":update.value}));
+                }
+                true
+            }
             Ok(update) => {
                 self.board(&update.value);
                 self.state.send(self.id, &json!({"snapshot":update.value}));
@@ -191,6 +208,13 @@ impl Peer {
             Err(commands::Error::Expired) => {
                 self.revoked();
                 false
+            }
+            Err(commands::Error::Message(message)) if admin => {
+                if message == "Admin access required." {
+                    self.state.send(self.id, &json!({"role":"player"}));
+                }
+                self.follow(None);
+                true
             }
             Err(commands::Error::Message(_)) => {
                 self.state
@@ -331,6 +355,9 @@ impl Peer {
             }
             Err(commands::Error::Message(error)) => {
                 if error == "Admin access required." {
+                    if self.following.as_ref().is_some_and(|s| s["admin"] == true) {
+                        self.follow(None);
+                    }
                     self.state.send(self.id, &json!({"role":"player"}));
                 }
                 self.state.send(self.id, &json!({"id":id,"error":error}));
@@ -357,6 +384,14 @@ impl Peer {
                 self.follow(None);
                 self.watching = frame["match"].as_str().map(String::from);
                 self.board(&update.value);
+            }
+            "adminSpectate" => {
+                self.watching = None;
+                self.follow(Some(&frame));
+                // Admin boards never grant pointer or seat capabilities.
+                self.revision = update.value["brief"]["revision"]
+                    .as_u64()
+                    .unwrap_or_default();
             }
             "spectate" => {
                 self.watching = None;

@@ -6,9 +6,13 @@ mod hints;
 pub(in crate::native) mod import;
 mod language;
 mod legacy;
+pub(in crate::native) mod lessons;
+mod pace;
 mod perspective;
 mod plan;
 mod playback;
+mod puzzles;
+mod receipts;
 pub(super) mod spectator;
 mod store;
 mod timeline;
@@ -26,6 +30,14 @@ use tokio_postgres::Transaction;
 use trace7_live::manual::{Binding, ManualMatch, Side};
 
 const SIDES: [Side; 2] = [Side::Corp, Side::Runner];
+
+#[cfg(test)]
+fn fixed_game(seed: &str, format: &str) -> ManualMatch {
+    let lists: Value = serde_json::from_str(include_str!("../../../../data/decks.json")).unwrap();
+    let decks = SIDES.map(|side| &lists[format!("{format}-{}", side.name())]);
+    ManualMatch::from_decks(seed, &serde_json::to_vec(&decks).unwrap()).unwrap()
+}
+
 const UNAVAILABLE: &str = "Table unavailable";
 const STALE: &str = "The board changed. Select the action again.";
 const INVALID: &str = "That action is unavailable";
@@ -43,6 +55,13 @@ fn reply(value: Value) -> Update {
         value,
         ..Update::default()
     }
+}
+
+// Puzzle history counts solver turns from the authored opening on turn 5.
+// A Corp turn before the Runner's first decision is still turn zero.
+fn puzzle_turn(view: &Value, side: &str) -> Result<i64> {
+    Ok(view["turn"].as_i64().ok_or(ARCHIVE)? - 5
+        + i64::from(side != "runner" || view["active"] != "corp"))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -133,14 +152,29 @@ impl Match {
         let at = now();
         self.last_active_at = Some(at);
         self.winner = state.winner;
-        self.win_condition = state.reason.map(str::to_owned);
-        self.score = json!({"turn":state.turn,"corp":state.points[0],"runner":state.points[1]});
+        self.win_condition = state.reason.clone();
+        self.score =
+            json!({"turn":state.turn,"corp":state.corp.points,"runner":state.runner.points});
         self.guest_expires_at = self.guest_expires_at.map(|_| at + 30 * DAY);
-        self.open_expires_at = self.winner.is_none().then_some(at + 30 * DAY);
+        let short = self.option("room").is_null()
+            && self.option("heist").is_null()
+            && ["puzzle", "lesson", "chapter", "campaign", "runId"]
+                .iter()
+                .any(|key| !self.option(key).is_null());
+        self.open_expires_at = self
+            .winner
+            .is_none()
+            .then_some(at + if short { 7 } else { 30 } * DAY);
         self.reopen_expires_at = self.winner.map(|_| at + 30 * 60_000);
-        if self.winner.is_some() {
+        if let Some(winner) = self.winner {
             self.settings
                 .insert("replayExpiresAt".into(), (at + 90 * DAY).into());
+            // A solve remains on the owner's record after undo or a loss on
+            // a different branch. Only an actual solver win marks a solve.
+            if self.option("puzzle").is_string() && self.owner(winner) != "AI" {
+                self.settings.insert("solved".into(), true.into());
+                self.settings.insert("puzzleSolvedAt".into(), at.into());
+            }
         } else {
             self.settings.remove("replayExpiresAt");
         }
@@ -154,8 +188,15 @@ impl Match {
             "deckFormats":{"corp":self.deck(Side::Corp)["format"],"runner":self.deck(Side::Runner)["format"]},
             "opponent":{"name":opponent["name"],"account":opponent["account"],"share":self.voted("shares",side.other()),"rematch":self.voted("votes",side.other())},
             "level":self.option("level"),"score":self.score,"winner":self.winner,"winCondition":self.win_condition,
+            "runId":self.option("runId"),"chapter":self.option("chapter"),"campaign":self.option("campaign"),
+            "mission":self.option("mission"),"fullGame":self.option("fullGame"),
+            "lesson":self.option("lesson"),"storyFlags":self.option("storyFlags"),
+            "puzzle":self.option("puzzle"),"solved":self.option("solved"),
+            "puzzleSolvedAt":self.option("puzzleSolvedAt"),
             "guestExpiresAt":self.guest_expires_at,"openExpiresAt":self.open_expires_at,"reopenExpiresAt":self.reopen_expires_at,
-            "replayExpiresAt":self.option("replayExpiresAt"),
+            "replayExpired":self.option("replayExpired"),
+            "replayExpiresAt":self.guest_expires_at.filter(|_|self.winner.is_some())
+                .or_else(|| self.option("replayExpiresAt").as_u64()),
             "shared":self.option("room").is_null()||self.both("shares"),
             "share":self.voted("shares",side),"rematch":self.voted("votes",side),"rematched":self.both("votes"),
             "swapSides":self.option("swapSides"),"grantedView":self.option("grantedView")
@@ -171,13 +212,20 @@ impl Match {
             view["actions"] = Value::Array(board::menu(self, game, side));
         }
         if self.winner.is_none()
-            && let Some(hints) = hints::explain(&view, Some(game.trusted_game()))
+            && let Some(hints) = hints::explain(&view, game.trusted_game())
         {
             view["unavailable"] = hints;
         }
+        let puzzle = self.option("puzzle").is_string();
+        let through = self.option("puzzleOpeningThrough").as_i64().unwrap_or(0);
+        let undo = if puzzle {
+            i64::from(self.head) > through && self.reopen_expires_at.is_none_or(|t| t > now())
+        } else {
+            self.rewind.is_none() && self.can_take_back(point, side)
+        };
         let mut result = json!({
             "brief":self.brief(side),"view":view,"decklist":self.deck(side)["cards"],
-            "step":self.head,"recordedAt":point.at,"undo":self.rewind.is_none() && self.can_take_back(point,side),
+            "step":self.head,"recordedAt":point.at,"undo":undo,
             "lastDecisionBy":point.decision.as_ref().map(|d| d.by), "rewind":self.rewind,
             "lastRewind":self.option("lastRewind"),"livePointers":self.option("livePointers")
         });
@@ -188,15 +236,29 @@ impl Match {
             result["opponentDecklist"] = self.deck(side.other())["cards"].clone();
         }
         if self.owner(side.other()) == "AI" {
+            let opening = if puzzle {
+                i64::from(self.head) == through
+            } else {
+                self.head == 0 || result["view"]["phase"] == "mulligan"
+            };
+            if opening
+                && self.option("runId") != "lessons"
+                && self.winner.is_none()
+                && game.trusted_game().side == side
+            {
+                result["opponentPaceOpening"] = true.into();
+            }
             result["opponentSteps"] = json!(if self.option("opponentSteps") != true {
                 "auto"
-            } else if self.bot_turn(game) {
+            } else if let Some(from) = self.paused_from() {
+                result["opponentMoveFrom"] = from.into();
                 "paused"
             } else {
                 "step"
             });
         }
         spectator::player_settings(self, &mut result);
+        self.instructions(&mut result, point, side);
         self.chat_lines(&mut result, self.owner(side));
         board::omit_nulls(&mut result);
         result
@@ -299,15 +361,35 @@ pub(super) async fn create(
         pending_timing: None,
         settings: settings.as_object().ok_or(INVALID)?.clone(),
     };
-    let decks = serde_json::to_vec(&SIDES.map(|s| m.deck(s))).map_err(|_| INVALID)?;
-    let mut game = ManualMatch::from_decks(&m.seed, &decks)?;
+    let mut game = if m.option("puzzle").is_string() {
+        m.seed = puzzles::seed(&m)?;
+        puzzles::init(&mut m)?;
+        ManualMatch::from_puzzle(m.option("puzzleDefinition"))?
+    } else {
+        let decks = serde_json::to_vec(&SIDES.map(|s| m.deck(s))).map_err(|_| INVALID)?;
+        if !m.option("lesson").is_null() {
+            m.open_lesson(&decks)?
+        } else if let Some(mission) = m.option("mission").as_str()
+            && m.option("fullGame") != true
+        {
+            ManualMatch::from_mission(&m.seed, &decks, mission, None)?
+        } else {
+            ManualMatch::from_decks(&m.seed, &decks)?
+        }
+    };
+    let mut timing = Timing::initial(tx, &m).await?;
+    timing.configure(&mut game);
+    if m.option("puzzle").is_string() {
+        timing.settle(&mut game)?;
+    }
     m.track(&game);
     m.insert(tx).await?;
-    let timing = Timing::initial(tx, &m).await?;
     let mut point = m.record(tx, &game, -1, None, None, timing).await?;
-    if m.bot_turn(&game) {
+    if m.bot_turn(&game) || m.option("lesson").is_string() {
+        m.prelude(tx, &mut game, &mut point).await?;
         m.automate(tx, &mut game, &mut point, false).await?;
         m.persist(tx).await?;
+        m.save_puzzle_progress(tx, None).await?;
     }
     Ok(m.id)
 }
@@ -317,6 +399,7 @@ pub(super) fn handles(op: &str) -> bool {
         op,
         "watch"
             | "history"
+            | "puzzleSolution"
             | "openMatches"
             | "matchHistory"
             | "replay"
@@ -343,14 +426,20 @@ pub(super) async fn handle(
         .as_str()
         .filter(|id| id.len() <= 80)
         .ok_or(UNAVAILABLE)?;
-    let read = matches!(op, "watch" | "history" | "replay" | "log");
+    let read = matches!(
+        op,
+        "watch" | "history" | "replay" | "log" | "puzzleSolution"
+    );
     let Some(mut m) = Match::find(tx, id, &identity.owner, !read).await? else {
-        if read {
+        if read && op != "puzzleSolution" {
             return legacy::read(tx, &identity.owner, op, p).await.map(reply);
         }
         return Err(UNAVAILABLE.into());
     };
     let side = m.seat(&identity.owner)?;
+    if op == "puzzleSolution" {
+        return puzzles::solution(&m, side, p).map(reply);
+    }
     if matches!(op, "history" | "replay" | "log") {
         return m.history(tx, side, op, p).await.map(reply);
     }
@@ -364,22 +453,42 @@ pub(super) async fn handle(
     };
     let (mut game, mut point) = m.position(tx, m.head).await?;
     if op == "watch" {
+        m.check_recording()?;
         return Ok(reply(m.snapshot(&game, &point, side)));
     }
     let mut value = None;
     // Seat snapshots update the players' games immediately. Other lobby
     // members only see room status and the rounded activity minute.
     let before = (m.winner.is_some(), m.activity() / 60_000);
+    let progress = m.puzzle_progress();
     match op {
-        "move" if p["key"] == "undo" => {
-            if m.rewind.is_some() || !m.can_take_back(&point, side) {
-                return Err("Undo locked".into());
+        "move"
+            if p["key"] == "free-play"
+                && m.option("lesson").is_string()
+                && m.option("room").is_null() =>
+        {
+            if m.option("unguided") == true {
+                return Err("This lesson is already in free play.".into());
             }
-            let target = point.parent;
+            m.leave_guide();
+        }
+        "move" if p["key"] == "undo" => {
+            let target = if m.option("puzzle").is_string() {
+                let to = m.puzzle_undo(tx, side, &point).await?;
+                m.rewind(tx, "rewind", side, &json!({"to":to}), &point)
+                    .await?
+                    .ok_or(INVALID)?
+            } else {
+                if m.rewind.is_some() || !m.can_take_back(&point, side) {
+                    return Err("Undo locked".into());
+                }
+                m.bump()?;
+                point.parent
+            };
             (game, point) = m.position(tx, target).await?;
             m.pending_timing = None;
             m.head = target;
-            m.bump()?;
+            m.rewind_guide(target);
             m.branch += 1;
             m.track(&game);
             m.automate(tx, &mut game, &mut point, false).await?;
@@ -420,6 +529,7 @@ pub(super) async fn handle(
                 (game, point) = m.position(tx, target).await?;
                 m.pending_timing = None;
                 m.head = target;
+                m.rewind_guide(target);
                 m.branch += 1;
                 m.track(&game);
                 if let Some(last) = m.settings.get_mut("lastRewind") {
@@ -434,9 +544,7 @@ pub(super) async fn handle(
                     "opponentSteps".into(),
                     p["enabled"].as_bool().ok_or(INVALID)?.into(),
                 );
-            } else if p["revision"] != m.revision
-                || !m.bot_turn(&game)
-                || m.option("opponentSteps") != true
+            } else if p["revision"] != m.revision || !m.bot_turn(&game) || m.paused_from().is_none()
             {
                 return Err(STALE.into());
             }
@@ -447,6 +555,7 @@ pub(super) async fn handle(
         _ => return Err(INVALID.into()),
     }
     m.persist(tx).await?;
+    m.save_puzzle_progress(tx, progress).await?;
     Ok(m.publish(
         &game,
         &point,
@@ -459,6 +568,7 @@ pub(super) async fn handle(
 pub(super) async fn refreshed(tx: &Transaction<'_>, id: &str, owner: &str) -> Result<Update> {
     let m = Match::load(tx, id, owner, false).await?;
     let (game, point) = m.position(tx, m.head).await?;
+    m.check_recording()?;
     Ok(m.publish(&game, &point, Value::Null, true))
 }
 
@@ -499,7 +609,7 @@ impl Match {
             requested_branch: p["branch"].as_u64(),
             multiplayer: !self.option("room").is_null(),
             finished: self.winner.is_some(),
-            puzzle: false,
+            puzzle: self.option("puzzle").is_string(),
         };
         Command {
             op,

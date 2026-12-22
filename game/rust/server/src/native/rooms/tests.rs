@@ -116,3 +116,124 @@ fn fixed_lists_cannot_be_relabelled_or_modified_before_admission() {
     list["cards"]["hedge_fund"] = 99.into();
     assert!(deck::clean(&list, Side::Corp, None).is_err());
 }
+
+#[test]
+fn pinned_and_current_editions_preserve_the_reviewed_pool() {
+    let room = |options: Value| Room::open(player("left", "Left"), &options);
+    for family in ["standard", "startup", "eternal", "reboot"] {
+        let current = trace7_formats::current_format(family).unwrap();
+        let p = json!({"side":"runner","format":current,"ruleChoice":{"current":family}});
+        assert_eq!(room(p).unwrap().format, current);
+    }
+    for edition in ["system_gateway", "core"] {
+        // Retained box decks can be submitted directly. The moving room
+        // preference cannot be forged to point at either retired box.
+        let mut p = json!({"side":"corp","format":edition});
+        assert_eq!(room(p.clone()).unwrap().format, edition);
+        p["ruleChoice"] = json!({"exact":edition});
+        assert!(room(p).is_err());
+    }
+    let old = "history:standard-elevation:standard_ban_list_25_12";
+    let mut p = json!({"side":"corp","format":old,"ruleChoice":{"exact":old}});
+    assert_eq!(room(p.clone()).unwrap().format, old);
+    p["ruleChoice"] = json!({"current":"standard"});
+    assert!(room(p).is_err());
+    assert!(room(json!({"side":"runner","format":"history:standard-elevation:bogus"})).is_err());
+}
+
+#[test]
+fn supported_pairings_keep_both_registered_editions() {
+    use trace7_live::manual::ManualMatch;
+    let corp = deck::opponent(&json!("built"), Side::Corp).unwrap();
+    let runner = deck::opponent(&json!("docklands"), Side::Runner).unwrap();
+    let deal = |left: &Value, right: &Value| {
+        ManualMatch::from_decks("registered", &serde_json::to_vec(&[left, right]).unwrap())
+    };
+    for format in ["starter", "boosted"] {
+        let left = deck::opponent(&json!(format!("{format}-corp")), Side::Corp).unwrap();
+        let right = deck::opponent(&json!(format!("{format}-runner")), Side::Runner).unwrap();
+        let game = deal(&left, &right).unwrap();
+        assert_eq!(
+            game.trusted_game().goal,
+            if format == "starter" { 6 } else { 7 }
+        );
+        assert!(deal(&left, &runner).is_err());
+        assert!(deal(&corp, &right).is_err());
+        if format == "starter" {
+            let other = deck::opponent(&json!("boosted-runner"), Side::Runner).unwrap();
+            assert!(deal(&left, &other).is_err());
+        }
+    }
+    for format in [
+        "system_gateway",
+        "core",
+        "startup",
+        "standard",
+        "open",
+        "unlimited",
+        "history:standard-elevation:standard_ban_list_25_12",
+    ] {
+        let mut list = runner.clone();
+        list["format"] = json!(format);
+        let admitted = deck::clean(&list, Side::Runner, Some(format)).unwrap();
+        assert_eq!(admitted, list);
+        let game = deal(&corp, &admitted).unwrap();
+        assert_eq!(game.trusted_game().formats, ["system_gateway", format]);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
+async fn missing_rules_block_selection_solo_and_both_ready_votes_without_leaking_a_card() {
+    crate::native::testdb::isolated(|mut db| async move {
+        let tx = db.transaction().await.unwrap();
+        let mut corp = deck::opponent(&json!("built"), Side::Corp).unwrap();
+        let mut runner = deck::opponent(&json!("docklands"), Side::Runner).unwrap();
+        corp["format"] = json!("open");
+        runner["format"] = json!("open");
+        // Keep the fixture legal while the supported card pool expands.
+        // Each choice is in-faction and available in Open.
+        use trace7_live::manual::{cards, id};
+        let missing = ["boomerang", "baklan_bochkin", "jeitinho"]
+            .into_iter()
+            .find(|name| cards::definition(id(name).unwrap()).is_none())
+            .expect("the missing-rules fixture needs a print without rules");
+        runner["cards"][missing] = json!(1);
+        assert!(trace7_formats::valid(&serde_json::to_vec(&runner).unwrap()));
+        let reason = deck::clean(&runner, Side::Runner, None).unwrap_err();
+        assert!(reason.contains("unavailable"), "{reason}");
+        let solo_request = json!({"side":"corp","deck":corp,"enemy":runner,"level":1});
+        assert!(solo(&tx, player("a", "A"), &solo_request).await.is_err());
+        let mut room = Room::open(
+            player("a", "A"),
+            &json!({
+                "side":"corp","format":"open","private":true,"spectators":"off"
+            }),
+        )
+        .unwrap();
+        let mut earlier = player("b", "B");
+        earlier.deck = Some(runner);
+        room.seats.insert(Side::Runner, earlier);
+        room.seats.get_mut(&Side::Corp).unwrap().deck = Some(corp);
+        let vote = json!({"ready":true});
+        assert_eq!(
+            room.ready(&tx, Side::Runner, &vote).await.unwrap_err(),
+            reason
+        );
+        // The prior server accepted this list. Recheck it when the opponent
+        // votes, without exposing the private card or its identity.
+        room.seats.get_mut(&Side::Runner).unwrap().ready = true;
+        assert_eq!(
+            room.ready(&tx, Side::Corp, &vote).await.unwrap_err(),
+            "Your opponent needs to choose a legal deck again."
+        );
+        assert!(room.game.is_none());
+        assert!(
+            tx.query("SELECT id FROM native_matches", &[])
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    })
+    .await;
+}

@@ -3,7 +3,6 @@
 use super::*;
 use crate::{rig::untag, servers};
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Resume {
     Payout,
@@ -17,7 +16,6 @@ pub(crate) enum Resume {
     Operation(crate::effects::operations::TagEffect),
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Offer {
     resume: Resume,

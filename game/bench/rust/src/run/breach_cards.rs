@@ -2,7 +2,6 @@
 use crate::catalog::{Card, Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
-use crate::reactions::Finish;
 use crate::servers::roots::utility;
 
 fn ambush(g: &mut Game, n: usize, core: bool) -> Result<(), &'static str> {
@@ -177,13 +176,13 @@ pub(crate) fn steal_window(g: &mut Game, id: CardId) -> Result<(), &'static str>
     // The agenda and both boards match now. Runner effects can move an
     // ice or create a legal Corp target before the Corp chooses an order.
     g.run.as_mut().unwrap().stolen_focus = Some(id);
-    let mut window = crate::reactions::Window::steal(Finish::Steal);
+    let mut window = crate::reactions::Window::steal(finish_steal);
     crate::reactions::steal::collect(g, &mut window, id)?;
     g.servers.agenda_turn = Some(g.serial);
     window.start(g)
 }
 
-pub(crate) fn finish_steal(g: &mut Game) -> Result<(), &'static str> {
+fn finish_steal(g: &mut Game) -> Result<(), &'static str> {
     g.phase = Phase::Access;
     g.side = Side::Runner;
     super::next(g)
@@ -244,7 +243,7 @@ fn ganked(g: &mut Game, a: Action) -> Result<(), &'static str> {
         crate::servers::roots::yakov(g, site.0);
     }
     let id = super::remove_accessed(g, false)?;
-    super::archive_accessed(g, id);
+    g.archive(id, true);
     crate::encounter::from_access(g, site, id)
 }
 
@@ -413,7 +412,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         "mavirus" => {
             let rezzed = root.is_some_and(|p| p.rezzed);
             if yes && rezzed {
-                return crate::rig::hosts::purge_then(g, Finish::AmbushAfterPurge);
+                return crate::rig::hosts::purge_then(g, |g| ambush(g, 1, false));
             }
             if yes {
                 return crate::rig::purge(g);
@@ -462,10 +461,6 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         _ => return Err("Unexpected access prompt"),
     }
     Ok(())
-}
-
-pub(crate) fn on_ambush_after_purge(g: &mut Game) -> Result<(), &'static str> {
-    ambush(g, 1, false)
 }
 
 pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
@@ -632,47 +627,6 @@ mod tests {
         assert_eq!(r.focused(&g), id("hedge_fund").ok());
         // The credit loss fires but the encounter never passes this ice.
         assert_eq!((g.credits[1], g.tags), (4, 0));
-    }
-
-    #[test]
-    fn ganked_in_the_archives_root_becomes_a_new_access_after_the_encounter() {
-        let mut g = test_game(Side::Runner, &[], 3, 5);
-        let mut ice = unrezzed_ice("virtual_service_agent");
-        ice.rezzed = true;
-        g.servers.sites[2].ice.push(ice);
-        let mut upgrade = unrezzed_ice("ganked");
-        upgrade.instance += 1;
-        g.servers.sites[2].root.push(upgrade);
-        g.archive(id("ganked").unwrap(), false);
-        g.run = Some(Run {
-            server: "archives",
-            roots: vec![0],
-            ..Run::default()
-        });
-        begin_access(&mut g).unwrap();
-        choose(&mut g, 0); // Access the installed copy first.
-        choose(&mut g, 0); // Trash it to encounter Virtual Service Agent.
-        assert_eq!(g.phase, Phase::EncounterIce);
-        assert_eq!(g.run.as_ref().unwrap().total, 2);
-        for _ in 0..2 {
-            let pass = menu(&g).into_iter().find(|a| a.kind == "continue").unwrap();
-            g.apply(pass).unwrap();
-        }
-        assert_eq!(g.phase, Phase::SelectAccess);
-        assert_eq!(g.run.as_ref().unwrap().total, 3);
-        let slots: Vec<_> = menu(&g).iter().map(|a| a.archives).collect();
-        assert_eq!(slots, [Some(0), Some(1)]);
-        choose(&mut g, 1);
-        // Neither discarded copy can force another encounter.
-        for _ in 0..2 {
-            assert_eq!((g.phase, g.side), (Phase::Access, Side::Runner));
-            let leave = menu(&g)
-                .into_iter()
-                .find(|a| a.access == Some("leave"))
-                .unwrap();
-            g.apply(leave).unwrap();
-        }
-        assert!(g.run.is_none());
     }
 
     #[test]
@@ -2350,7 +2304,7 @@ mod tests {
             id("bellona").ok()
         );
         assert!(
-            crate::project::access_payment_focus(&g, serde_json::json!({"id":"bellona"})).is_null()
+            crate::verify::access_payment_focus(&g, serde_json::json!({"id":"bellona"})).is_null()
         );
         let pay = menu(&g)
             .into_iter()

@@ -1,0 +1,456 @@
+use super::*;
+use crate::{
+    Phase, id,
+    test_support::{install, restore, table},
+};
+
+fn corp() -> Game {
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    g
+}
+
+fn agenda(g: &mut Game, name: &str) -> Uid {
+    let uid = install(g, name);
+    let agenda = g.piece_mut(uid).unwrap();
+    agenda.rezzed = false;
+    agenda.advancement = agenda.id.card().advancement.unwrap();
+    uid
+}
+
+fn play(g: &mut Game, name: &str) {
+    let card = &mut g.corp.hand[0];
+    card.id = id(name).unwrap();
+    let action = Action::Play {
+        uid: card.uid,
+        cost: card.id.card().cost.unwrap_or_default(),
+    };
+    g.apply(action).unwrap();
+}
+
+#[test]
+fn sprint_restores_a_partially_chosen_pair_and_shuffles_once() {
+    let mut g = corp();
+    play(&mut g, "sprint");
+    let before = g.random_index;
+    assert_eq!(g.corp.hand.len(), 7);
+    let (a, b) = (g.corp.hand[0].uid, g.corp.hand[1].uid);
+    g.apply(Action::Select(a)).unwrap();
+    let mut saved = restore(&g);
+    assert_eq!(saved.corp.hand.len(), 7);
+    assert_eq!(saved.random_index, before);
+    assert!(saved.apply(Action::Select(a)).is_err());
+    assert!(saved.apply(Action::Answer(false)).is_err());
+    g.apply(Action::Select(b)).unwrap();
+    saved.apply(Action::Select(b)).unwrap();
+    assert_eq!(saved.corp.hand.len(), 5);
+    assert!(saved.random_index > before);
+    assert_eq!(
+        serde_json::to_value(&saved).unwrap(),
+        serde_json::to_value(&g).unwrap()
+    );
+}
+
+#[test]
+fn serum_can_recycle_the_just_trashed_hq_card() {
+    let mut g = corp();
+    let scored = agenda(&mut g, "longevity_serum");
+    let uid = g.corp.hand[0].uid;
+    g.phase = Phase::Response;
+    g.apply(Action::Score(scored)).unwrap();
+    g.apply(Action::Select(uid)).unwrap();
+    assert!(g.corp.discard.is_empty());
+    g.apply(Action::Answer(false)).unwrap();
+    assert!(!g.corp.discard[0].faceup);
+    assert!(g.actions().contains(&Action::Select(uid)));
+    g.apply(Action::Select(uid)).unwrap();
+    assert!(g.corp.deck.iter().any(|p| p.uid == uid));
+    assert!(g.corp.discard.is_empty());
+    assert_eq!(g.phase, Phase::Response);
+}
+
+#[test]
+fn scoring_block_and_printed_damage_survive_the_extra_clicks() {
+    let mut g = corp();
+    let first = agenda(&mut g, "luminal_transubstantiation");
+    let second = agenda(&mut g, "offworld_office");
+    g.phase = Phase::Response;
+    assert!(g.actions().contains(&Action::Score(second)));
+    g.apply(Action::Score(first)).unwrap();
+    assert_eq!(g.corp.clicks, 6);
+    assert!(!g.actions().contains(&Action::Score(second)));
+    g.combine().unwrap();
+    play(&mut g, "neurospike");
+    assert_eq!(g.runner.discard.len(), g.corp.points as usize);
+    assert!(!g.actions().contains(&Action::Score(second)));
+}
+
+#[test]
+fn search_excludes_agendas_and_reveals_only_the_selected_print() {
+    let mut g = corp();
+    install(&mut g, "malapert_data_vault");
+    let scored = agenda(&mut g, "offworld_office");
+    g.phase = Phase::Response;
+    g.corp.deck[0].id = id("tomorrows_headline").unwrap();
+    let secret = g.corp.deck[0].uid;
+    let found = g.corp.deck[1].uid;
+    let before = g.random_index;
+    g.apply(Action::Score(scored)).unwrap();
+    g.apply(Action::Answer(true)).unwrap();
+    assert!(!g.actions().contains(&Action::Select(secret)));
+    g.apply(Action::Select(found)).unwrap();
+    assert_eq!(g.revealed, vec![id("hedge_fund").unwrap()]);
+    assert!(g.random_index > before);
+    assert!(g.corp.hand.iter().any(|p| p.uid == found && !p.faceup));
+    g.apply(Action::Continue).unwrap();
+    assert!(g.revealed.is_empty());
+}
+
+#[test]
+fn removal_cost_keeps_the_source_out_of_recycle_options() {
+    let mut g = corp();
+    let uid = install(&mut g, "spin_doctor");
+    let top = g.corp.hand.pop().unwrap();
+    let target = top.uid;
+    g.corp.discard.push(top);
+    g.phase = Phase::Response;
+    g.combine().unwrap();
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.corp.removed[0].uid, uid);
+    assert!(!g.actions().contains(&Action::Select(uid)));
+    g.apply(Action::Select(target)).unwrap();
+    assert!(g.corp.deck.iter().any(|p| p.uid == target));
+    assert_eq!(g.corp.clicks, 3);
+    assert_eq!(g.phase, Phase::Response);
+}
+
+#[test]
+fn first_tag_reaction_is_once_even_if_the_runner_removes_a_tag() {
+    let mut g = corp();
+    g.corp.identity.id = id("nbn_reality_plus").unwrap();
+    g.tag(2).unwrap();
+    g.settle().unwrap();
+    let credits = g.corp.credits;
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.corp.credits, credits + 2);
+    g.runner.tags = 0;
+    g.tag(1).unwrap();
+    g.settle().unwrap();
+    assert!(g.prompt.is_none());
+}
+
+#[test]
+fn dividends_finish_a_free_ice_install_before_turn_change() {
+    let mut g = corp();
+    let off = agenda(&mut g, "off_the_books");
+    g.piece_mut(off).unwrap().advancement += 1;
+    install(&mut g, "pharos");
+    g.corp.deck[0].id = id("ballista").unwrap();
+    let found = g.corp.deck[0].uid;
+    g.phase = Phase::Response;
+    g.corp.credits = 0;
+    g.corp.clicks = 0;
+    g.apply(Action::Score(off)).unwrap();
+    assert_eq!(g.corp.scored[0].agenda, 1);
+    g.combine().unwrap();
+    g.apply(Action::EndTurn).unwrap();
+    for _ in 0..2 {
+        g.apply(Action::Continue).unwrap();
+    }
+    assert_eq!(g.active, Corp);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.corp.scored[0].agenda, 0);
+    g.apply(Action::Select(found)).unwrap();
+    assert_eq!(g.revealed, [id("ballista").unwrap()]);
+    g.apply(Action::Answer(true)).unwrap();
+    g.apply(Action::Install {
+        uid: found,
+        server: Some("hq".into()),
+        cost: 0,
+    })
+    .unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.active, Corp);
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(g.active, crate::Side::Runner);
+    assert_eq!(g.phase, Phase::Start);
+    assert_eq!(g.server("hq").unwrap().ice[1].uid, found);
+    assert_eq!(g.corp.credits, 0);
+}
+
+#[test]
+fn dividend_counts_excess_advancements_and_can_search_only_for_a_shuffle() {
+    let mut g = corp();
+    let uid = agenda(&mut g, "embedded_reporting");
+    g.piece_mut(uid).unwrap().advancement += 2;
+    g.phase = Phase::Response;
+    g.apply(Action::Score(uid)).unwrap();
+    assert_eq!(g.corp.scored[0].agenda, 4);
+    g.phase = Phase::End;
+    for _ in 0..2 {
+        g.apply(Action::Continue).unwrap();
+    }
+    let before = g.random_index;
+    g.apply(Action::Answer(true)).unwrap();
+    g.apply(Action::Answer(false)).unwrap();
+    assert!(g.random_index > before);
+    assert!(g.revealed.is_empty());
+    assert_eq!(g.corp.scored[0].agenda, 3);
+    assert_eq!(g.active, crate::Side::Runner);
+}
+
+#[test]
+fn expend_reveals_only_the_payment_and_placement_does_not_count_as_advance() {
+    let mut g = corp();
+    g.corp.identity.id = id("weyland_consortium_built_to_last").unwrap();
+    g.corp.hand[0].id = id("tree_line").unwrap();
+    let incoming = g.corp.hand[0].uid;
+    let target = install(&mut g, "pharos");
+    let before = g.corp.credits;
+    g.apply(Action::Ability {
+        uid: incoming,
+        index: 0,
+    })
+    .unwrap();
+    assert_eq!(g.corp.clicks, 2);
+    assert_eq!(g.revealed, [id("tree_line").unwrap()]);
+    assert!(g.corp.discard.iter().any(|p| p.uid == incoming && p.faceup));
+    g.apply(Action::Select(target)).unwrap();
+    assert_eq!(g.corp.credits, before - 1);
+    assert_eq!(g.piece(target).unwrap().advancement, 3);
+}
+
+#[test]
+fn tag_price_cannot_end_a_run_on_its_own_server() {
+    let mut g = table();
+    let uid = install(&mut g, "b_1001");
+    g.tag(1).unwrap();
+    let ability = Action::Ability { uid, index: 0 };
+    let mut other = g.clone();
+    for (board, site) in [(&mut g, "hq"), (&mut other, "rd")] {
+        board.apply(Action::Run(site.into())).unwrap();
+        board.apply(Action::Continue).unwrap();
+    }
+    assert!(!g.actions().contains(&ability));
+    other.apply(ability).unwrap();
+    assert_eq!(other.runner.tags, 0);
+    assert!(other.run.is_none());
+}
+
+#[test]
+fn dynamic_requirement_and_install_turn_restriction_apply_to_the_offer() {
+    let mut g = corp();
+    let discount = agenda(&mut g, "freedom_of_information");
+    let delayed = agenda(&mut g, "vulnerability_audit");
+    g.piece_mut(discount).unwrap().advancement -= 1;
+    g.piece_mut(delayed).unwrap().installed = g.serial;
+    g.phase = Phase::Response;
+    let can_score = |g: &Game, uid| g.actions().contains(&Action::Score(uid));
+    assert!(!can_score(&g, discount));
+    assert!(!can_score(&g, delayed));
+    g.tag(1).unwrap();
+    assert!(can_score(&g, discount));
+    g.serial += 1;
+    assert!(can_score(&g, delayed));
+}
+
+#[test]
+fn second_remote_is_free_and_only_that_install_cannot_score() {
+    let mut g = corp();
+    g.corp.identity.id = id("a_teia_ip_recovery").unwrap();
+    g.corp.hand[0].id = id("la_costa_grid").unwrap();
+    g.corp.hand[1].id = id("project_yagi_uda").unwrap();
+    let (a, b) = (g.corp.hand[0].uid, g.corp.hand[1].uid);
+    assert!(!g.actions().iter().any(|q|matches!(q,Action::Install{uid,server:Some(site),..} if *uid==a && crate::run::central(site))));
+    g.apply(Action::Install {
+        uid: a,
+        server: Some("new".into()),
+        cost: 0,
+    })
+    .unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Select(b)).unwrap();
+    assert_eq!(g.corp.clicks, 2);
+    assert_eq!(g.servers.len(), 5);
+    assert_eq!(g.servers[4].root[0].uid, b);
+    g.piece_mut(b).unwrap().advancement = 4;
+    assert!(!g.actions().contains(&Action::Score(b)));
+    let mut installs = Vec::new();
+    g.install_options(g.piece(a).unwrap(), &mut installs);
+    assert_eq!(installs.len(), 2);
+    g.serial += 1;
+    g.apply(Action::Score(b)).unwrap();
+    assert_eq!(g.corp.scored[0].agenda, 1);
+}
+
+#[test]
+fn swap_during_approach_rebinds_ice_and_offers_jack_out_without_a_second_install() {
+    use crate::Side::Runner;
+    let mut g = corp();
+    let a = agenda(&mut g, "project_yagi_uda");
+    g.piece_mut(a).unwrap().advancement = 4;
+    g.phase = Phase::Response;
+    g.apply(Action::Score(a)).unwrap();
+    g.side = Runner;
+    g.active = Runner;
+    g.phase = Phase::Action;
+    let old = install(&mut g, "palisade");
+    g.corp.hand[0].id = id("anemone").unwrap();
+    let next = g.corp.hand[0].uid;
+    let before = g.uid(next);
+    g.apply(Action::Run("hq".into())).unwrap();
+    for _ in 0..8 {
+        if g.window() == Some("approach-ice") && g.side == Corp {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    g.apply(Action::Ability { uid: a, index: 0 }).unwrap();
+    g.apply(Action::Select(old)).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Select(next)).unwrap();
+    assert_eq!(g.run.as_ref().unwrap().ice, Some(next));
+    assert_ne!(g.uid(next), before);
+    assert_eq!(g.corp.scored[0].agenda, 0);
+    assert!(g.corp.hand.iter().any(|p| p.uid == old && !p.rezzed));
+    assert_eq!(g.side, Runner);
+    let mut leave = restore(&g);
+    leave.apply(Action::Answer(true)).unwrap();
+    assert!(leave.run.is_none());
+    g.apply(Action::Answer(false)).unwrap();
+    let action = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a,Action::Rez{uid,..} if *uid==next))
+        .unwrap();
+    g.apply(action).unwrap();
+    g.apply(Action::Select(old)).unwrap();
+    assert_eq!(g.runner.hand.len(), 3);
+    assert!(!g.corp.discard.last().unwrap().faceup);
+}
+
+#[test]
+fn income_draws_before_the_private_return_and_damage_is_capped() {
+    let mut g = corp();
+    g.runner.tags = 5;
+    let first = g.corp.deck[0].uid;
+    play(&mut g, "mindscaping");
+    let mut damage = restore(&g);
+    damage.apply(Action::Answer(false)).unwrap();
+    assert_eq!(damage.runner.hand.len(), 2);
+    let credits = g.corp.credits;
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.corp.credits, credits + 4);
+    assert_eq!(g.corp.hand.len(), 6);
+    g.apply(Action::Select(first)).unwrap();
+    assert_eq!(g.corp.deck[0].uid, first);
+    assert!(g.revealed.is_empty());
+}
+
+#[test]
+fn first_interference_earns_power_and_top_install_resumes_before_the_reveal() {
+    let mut g = corp();
+    g.corp.identity.id = id("epiphany_analytica_nations_undivided").unwrap();
+    g.runner.points = 2;
+    let plaza = install(&mut g, "public_access_plaza");
+    g.trash_by(crate::Side::Runner, plaza).unwrap();
+    let other = install(&mut g, "nico_campaign");
+    g.trash_by(crate::Side::Runner, other).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.corp.identity.power, 1);
+    assert_eq!(g.runner.tags, 1);
+    g.corp.deck[0].id = id("stoke_the_embers").unwrap();
+    let target = g.corp.deck[0].uid;
+    let start = g.corp.credits;
+    g.apply(Action::Ability {
+        uid: g.corp.identity.uid,
+        index: 0,
+    })
+    .unwrap();
+    assert_eq!(g.corp_look.len(), 3);
+    assert!(g.revealed.is_empty());
+    assert_eq!(g.corp.identity.power, 0);
+    g.apply(Action::Select(target)).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Install {
+        uid: target,
+        server: Some("new".into()),
+        cost: 0,
+    })
+    .unwrap();
+    assert!(!g.installed_hq);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.revealed, [id("stoke_the_embers").unwrap()]);
+    g.apply(Action::Select(target)).unwrap();
+    assert_eq!(g.piece(target).unwrap().advancement, 1);
+    assert_eq!(g.corp.credits, start + 2);
+}
+
+#[test]
+fn arranging_and_drawing_before_mandatory_draw_preserves_the_other_cards() {
+    let mut g = corp();
+    install(&mut g, "federal_fundraising");
+    g.phase = Phase::Start;
+    let top: Vec<_> = g.corp.deck.iter().take(4).map(|p| p.uid).collect();
+    g.apply(Action::Continue).unwrap();
+    g.apply(Action::Continue).unwrap();
+    g.apply(Action::Answer(true)).unwrap();
+    g.apply(Action::Select(top[2])).unwrap();
+    let mut g = restore(&g);
+    assert!(!g.actions().contains(&Action::Select(top[2])));
+    g.apply(Action::Select(top[0])).unwrap();
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.corp.hand[5].uid, top[2]);
+    assert_eq!(g.corp.hand[6].uid, top[0]);
+    assert_eq!(g.corp.deck[0].uid, top[1]);
+    assert_eq!(g.corp.deck[1].uid, top[3]);
+}
+
+#[test]
+fn recovering_a_stolen_agenda_spends_printed_points_then_checks_the_remaining_tags() {
+    use super::orders::Choice;
+    let mut g = corp();
+    g.corp.credits = 8;
+    g.runner.tags = 3;
+    let mut p = g.corp.deck.pop().unwrap();
+    p.id = id("offworld_office").unwrap();
+    let uid = p.uid;
+    g.runner.points = 2;
+    g.runner.scored.push(p);
+    play(&mut g, "ip_enforcement");
+    let credits = g.corp.credits;
+    g.apply(Action::CorpChoice(Choice::Amount(2))).unwrap();
+    assert_eq!(g.corp.credits, credits - 2);
+    assert_eq!(g.runner.tags, 1);
+    g.apply(Action::Select(uid)).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Install {
+        uid,
+        server: Some("new".into()),
+        cost: 0,
+    })
+    .unwrap();
+    assert_eq!(g.runner.points, 0);
+    assert!(g.runner.scored.is_empty());
+    assert_eq!(g.piece(uid).unwrap().advancement, 1);
+}
+
+#[test]
+fn third_basic_action_refunds_exactly_once_after_restoring() {
+    let mut g = corp();
+    g.repeats = Some(Vec::new());
+    install(&mut g, "wage_workers");
+    for n in 1..=4 {
+        if n != 1 {
+            g.combine().unwrap();
+        }
+        g.apply(Action::Credit).unwrap();
+        if n == 2 {
+            g = restore(&g);
+        }
+        assert_eq!(g.corp.clicks, 3 + u8::from(n >= 3) - n);
+    }
+}

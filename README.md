@@ -4,9 +4,9 @@ An unofficial implementation of Null Signal Games’ Netrunner with an original 
 
 ## Play locally
 
-This migration branch launches the local Rust server and engine by default. Install stable Rust, SQLite development headers, Node.js 22.13+, npm 10+ and PostgreSQL. From the repository root, run `./play` and open [Trace Seven](http://127.0.0.1:4310).
+This migration branch launches a Rust listener with the full TypeScript game on Node by default. Install stable Rust, SQLite development headers, Node.js 22.13+, npm 10+ and PostgreSQL. From the repository root, run `./play` and open [Trace Seven](http://127.0.0.1:4310).
 
-The first launch installs the locked npm dependencies and builds the game. The native server runs without Bun. Try a Starter match or Skirmish. See [native coverage](game/rust/README.md#native-server) for current restrictions. For story modes, the full card catalog or unsupported live saves, use `TRACE7_BACKEND=rust ./play` with Bun 1.4.4. Native games have separate storage.
+The first launch installs the locked npm dependencies and builds the game. Both Rust launch modes work without Bun. For the independent Rust engine run `TRACE7_BACKEND=native ./play` and try a Starter match. See [native coverage](game/rust/README.md#native-server) for current restrictions. For Heist, the full card catalog or unsupported live saves, use the default `./play`. Native games have separate storage.
 
 Local saves and generated builds stay out of Git. See [setup](game/README.md#start) and [backups](game/README.md#postgresql-and-backups) for details.
 

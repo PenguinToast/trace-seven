@@ -1,4 +1,4 @@
-use hmac::{Hmac, KeyInit, Mac};
+use hmac::{Hmac, Mac};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::Sha256;
@@ -215,9 +215,33 @@ impl Workload {
         if self.replay_seeds.is_some() {
             return Err("Replay games must use the provisional policy stream".into());
         }
+        // Allow only the registered list pairs tested in full, including
+        // the two teaching formats. Arbitrary lists go through the oracle.
+        let source: std::collections::BTreeMap<String, Registration> =
+            serde_json::from_str(include_str!("../../../data/decks.json"))
+                .map_err(|e| e.to_string())?;
         self.pairs
             .iter()
-            .map(|[corp, runner]| trace7_sim::catalog::registered_pair(corp, runner))
+            .map(|[corp, runner]| {
+                let matches_list = |list: &Registration, names: [&str; 2]| {
+                    names.into_iter().any(|name| {
+                        let known = &source[name];
+                        list.format == known.format
+                            && list.identity == known.identity
+                            && list.cards == known.cards
+                            && list.side == known.side
+                    })
+                };
+                let gateway = matches_list(corp, ["built", "mirror"])
+                    && matches_list(runner, ["docklands", "conduit"]);
+                let teaching = corp.format == runner.format
+                    && matches_list(corp, ["starter-corp", "boosted-corp"])
+                    && matches_list(runner, ["starter-runner", "boosted-runner"]);
+                if !gateway && !teaching {
+                    return Err("Use the TypeScript simulator for this matchup".into());
+                }
+                Ok([corp.expand(Side::Corp)?, runner.expand(Side::Runner)?])
+            })
             .collect()
     }
 }

@@ -7,19 +7,27 @@ use trace7_database::puzzles::Listing;
 
 const CENTRAL: [&str; 3] = ["hq", "rd", "archives"];
 
+pub(super) fn edition(entry: &mut Value, id: &str, author: String, public: bool) {
+    entry["id"] = Value::String(id.to_string());
+    entry["author"] = Value::String(author);
+    entry["public"] = Value::Bool(public);
+}
+
+pub(super) fn plans(entry: &mut Value, alternatives: Option<i32>) {
+    if let Some(n) = alternatives.filter(|n| *n > 0) {
+        entry["plans"] = json!(i64::from(n) + 1);
+    }
+}
+
 pub(super) fn project(op: &str, items: Vec<Listing>) -> Result<Value, &'static str> {
     const FAILED: &str = "Could not load this puzzle.";
     let mut result = Vec::with_capacity(items.len());
     for item in items {
         let position: Value = serde_json::from_str(item.position.0.get()).map_err(|_| FAILED)?;
         let mut entry = summary(&position).ok_or(FAILED)?;
-        if let Some(n) = item.alternatives.filter(|n| *n > 0) {
-            entry["plans"] = json!(i64::from(n) + 1);
-        }
-        if let Some(edition) = item.edition {
-            entry["id"] = Value::String(edition);
-            entry["author"] = Value::String(item.author.ok_or(FAILED)?);
-            entry["public"] = Value::Bool(item.public);
+        plans(&mut entry, item.alternatives);
+        if let Some(id) = item.edition {
+            edition(&mut entry, &id, item.author.ok_or(FAILED)?, item.public);
         }
         result.push(entry);
     }

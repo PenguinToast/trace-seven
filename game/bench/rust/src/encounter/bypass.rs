@@ -1,10 +1,9 @@
 //! Bypass closes the current encounter order. Active installations and
 //! eligible heap copies enter a new window before movement.
 use super::*;
-use crate::reactions::{self as windows, Finish, Handler, Source, Window, triggers};
+use crate::reactions::{self as windows, Source, Window, triggers};
 use crate::rig;
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Prompt {
     Capybara(usize),
@@ -12,39 +11,35 @@ pub(super) enum Prompt {
 }
 
 pub(super) fn begin(g: &mut Game) -> Result<(), &'static str> {
-    let mut w = Window::new("bypass", Phase::EncounterChoice, Finish::Bypass);
+    let mut w = Window::new("bypass", Phase::EncounterChoice, |g| {
+        g.side = Side::Runner;
+        pass_effects(g)
+    });
     let e = current(g);
     if triggers(e.ice).on_bypass && !rig::hosts::attached(g, e.site, "hush") {
-        w.push(Source::installed(g, e.site)?, "bypass", Handler::BypassTag);
+        w.push(Source::installed(g, e.site)?, "bypass", |g, _| {
+            if !crate::identity::take_tag(g)? {
+                windows::resume(g)?;
+            }
+            Ok(())
+        });
     }
     for (i, p) in g.rig.active(g.serial) {
         if triggers(p.id).on_bypass && card(p.id).id == "capybara" {
-            w.push(Source::rig(g, i)?, "bypass", Handler::BypassOffer);
+            w.push(Source::rig(g, i)?, "bypass", offer);
         }
     }
     if g.points.iter().any(|&n| n >= 3) {
         for (i, &id) in g.discard[1].iter().enumerate() {
             if triggers(id).on_bypass && card(id).id == "jeitinho" {
-                w.push(Source::heap(g, i)?, "bypass", Handler::BypassOffer);
+                w.push(Source::heap(g, i)?, "bypass", offer);
             }
         }
     }
     w.start(g)
 }
 
-pub(crate) fn on_bypass(g: &mut Game) -> Result<(), &'static str> {
-    g.side = Side::Runner;
-    pass_effects(g)
-}
-
-pub(crate) fn on_bypass_tag(g: &mut Game, _: Action) -> Result<(), &'static str> {
-    if !crate::identity::take_tag(g)? {
-        windows::resume(g)?;
-    }
-    Ok(())
-}
-
-pub(crate) fn offer(g: &mut Game, a: Action) -> Result<(), &'static str> {
+fn offer(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let prompt = match (a.rig, a.heap) {
         (Some(i), _) if g.servers.get(current(g).site).is_some_and(|p| p.rezzed) => {
             Prompt::Capybara(i)

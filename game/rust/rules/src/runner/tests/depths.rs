@@ -1,0 +1,260 @@
+use super::*;
+use crate::{
+    pay,
+    run::{Window, strength},
+};
+use Action::Runner as Pick;
+
+#[test]
+fn installation_discount_precedes_the_counter_trigger_and_optional_charge() {
+    let mut g = table();
+    g.runner.credits = 0;
+    g.runner.hand[1].id = id("hyperbaric").unwrap();
+    let incoming = g.runner.hand[1].uid;
+    let event = play(&mut g, "rigging_up");
+    assert_eq!(g.actions(), [Pick(Choice::Pick(incoming))]);
+    g = restore(&g);
+    g.apply(Pick(Choice::Pick(incoming))).unwrap();
+    assert_eq!(strength(&g, incoming), Some(1));
+    assert_eq!(g.runner.resolving[0].uid, event);
+    g = restore(&g);
+    g.apply(Pick(Choice::Confirm(true))).unwrap();
+    assert_eq!(strength(&g, incoming), Some(2));
+    assert_eq!(g.runner.credits, 0);
+    assert_eq!(printed_cost(&g, id("hyperbaric").unwrap()), 3);
+    let pump = Action::Ability {
+        uid: incoming,
+        index: 0,
+    };
+    assert!(!g.actions().contains(&pump));
+    g.runner.credits = 2;
+    g.apply(pump).unwrap();
+    assert_eq!(strength(&g, incoming), Some(3));
+    assert_eq!(g.runner.credits, 0);
+    assert_eq!(g.phase, Phase::Response);
+    assert_eq!(g.runner.clicks, 3);
+}
+
+#[test]
+fn first_rd_run_charges_before_draw_then_access_reactions_use_the_updated_quota() {
+    let mut g = table();
+    g.runner.identity.id = id("captain_padma_isbister_intrepid_explorer").unwrap();
+    let drone = play(&mut g, "devadatta_drone");
+    install(&mut g, "pretty_mary_da_silva");
+    advance(&mut g);
+    let cards = g.runner.hand.len();
+    play(&mut g, "joy_ride");
+    assert_eq!(g.actions(), [Pick(Choice::Pick(drone)), Pick(Choice::Pass)]);
+    assert_eq!(g.piece(drone).unwrap().power, 2);
+    g = restore(&g);
+    g.apply(Pick(Choice::Pick(drone))).unwrap();
+    assert_eq!(g.piece(drone).unwrap().power, 3);
+    pass_run(&mut g);
+    assert_eq!(g.runner.hand.len(), cards + 4);
+    assert_eq!(
+        g.actions(),
+        [Pick(Choice::Confirm(false)), Pick(Choice::Confirm(true))]
+    );
+    let mut no_spend = restore(&g);
+    no_spend.apply(Pick(Choice::Confirm(false))).unwrap();
+    assert_eq!(no_spend.phase, Phase::Run);
+    assert_eq!(no_spend.piece(drone).unwrap().power, 3);
+    g.apply(Pick(Choice::Confirm(true))).unwrap();
+    assert_eq!(run::remaining(&g), 2);
+    assert_eq!(g.piece(drone).unwrap().power, 2);
+    g = restore(&g);
+    g.apply(Pick(Choice::Confirm(true))).unwrap();
+    let leave = Action::Encounter(run::Choice::Leave);
+    for i in 1..=3 {
+        assert_eq!(g.run.as_ref().unwrap().index, i);
+        g.apply(leave.clone()).unwrap();
+    }
+    assert!(g.run.is_none());
+    advance(&mut g);
+    g.apply(Action::Run("rd".into())).unwrap();
+    assert_eq!(g.phase, Phase::Run);
+    assert_eq!(g.piece(drone).unwrap().power, 2);
+}
+
+#[test]
+fn search_in_an_encounter_reserves_two_payments_and_restores_the_same_window() {
+    let mut g = table();
+    let code = install(&mut g, "self_modifying_code");
+    install(&mut g, "palisade");
+    g.runner.deck[0].id = id("gauss").unwrap();
+    let found = g.runner.deck[0].uid;
+    g.bad_pub = 2;
+    g.manual_funding[Runner as usize] = true;
+    g.apply(Action::Run("hq".into())).unwrap();
+    while g.run.as_ref().unwrap().phase != Window::EncounterIce {
+        g.apply(Action::Continue).unwrap();
+    }
+    let initial = g.runner.credits;
+    g.apply(Action::Ability {
+        uid: code,
+        index: 0,
+    })
+    .unwrap();
+    assert!(g.funding.is_some());
+    assert!(g.rig.iter().any(|p| p.uid == code));
+    g = restore(&g);
+    g.apply(Action::Funding(1)).unwrap();
+    assert_eq!(g.runner.discard.last().unwrap().uid, code);
+    assert_eq!(g.actions(), [Pick(Choice::Pick(found)), Pick(Choice::Pass)]);
+    let before = g.random_index;
+    g = restore(&g);
+    g.apply(Pick(Choice::Pick(found))).unwrap();
+    assert!(g.funding.is_some());
+    g = restore(&g);
+    g.apply(Action::Funding(1)).unwrap();
+    assert!(g.random_index > before);
+    assert_eq!(g.runner.credits, initial - 2);
+    assert_eq!(g.runner.clicks, 3);
+    assert_eq!(g.phase, Phase::Run);
+    assert_eq!(g.run.as_ref().unwrap().phase, Window::EncounterIce);
+    assert_eq!(strength(&g, found), Some(4));
+    assert!(
+        g.actions()
+            .iter()
+            .any(|a| matches!(a,Action::Encounter(run::Choice::Break{uid,..}) if *uid==found))
+    );
+    g.serial += 1;
+    assert_eq!(strength(&g, found), Some(1));
+}
+
+#[test]
+fn repeated_ice_rewards_honor_the_selected_order_across_search_and_charging() {
+    let mut g = table();
+    for _ in 0..3 {
+        let uid = install(&mut g, "palisade");
+        g.piece_mut(uid).unwrap().rezzed = false;
+    }
+    g.runner.deck[0].id = id("hyperbaric").unwrap();
+    let found = g.runner.deck[0].uid;
+    g.runner.credits = 1;
+    let event = play(&mut g, "into_the_depths");
+    g.apply(Pick(Choice::Run("hq".into()))).unwrap();
+    pass_run(&mut g);
+    assert_eq!(run::passed_count(&g), 3);
+    assert_eq!(
+        g.actions(),
+        [Mode::Gain, Mode::Program, Mode::Charge].map(|m| Pick(Choice::Mode(m)))
+    );
+    let prompt = crate::view::view(&g, Runner, &g.actions());
+    assert_eq!(prompt["effectChoices"]["limit"], 3);
+    assert_eq!(
+        prompt["effectChoices"]["rows"][1]["warning"],
+        "Shuffle only"
+    );
+    assert_eq!(
+        prompt["effectChoices"]["rows"][2]["warning"],
+        "No card to charge"
+    );
+    assert_eq!(prompt["actions"][1]["terms"]["cue"], "install");
+    assert!(
+        crate::view::view(&g, Side::Corp, &g.actions())
+            .get("effectChoices")
+            .is_none()
+    );
+    let mut unable = restore(&g);
+    unable.apply(Pick(Choice::Mode(Mode::Program))).unwrap();
+    assert_eq!(unable.actions(), [Pick(Choice::Pass)]);
+    g.apply(Pick(Choice::Mode(Mode::Gain))).unwrap();
+    assert_eq!(g.runner.credits, 4);
+    assert!(!g.actions().contains(&Pick(Choice::Mode(Mode::Gain))));
+    g = restore(&g);
+    let prompt = crate::view::view(&g, Runner, &g.actions());
+    assert_eq!(prompt["effectChoices"]["rows"][0]["taken"], 1);
+    assert!(prompt["effectChoices"]["rows"][1].get("warning").is_none());
+    assert_eq!(
+        prompt["actions"][0]["mode"],
+        "install-a-program-from-the-stack"
+    );
+    g.apply(Pick(Choice::Mode(Mode::Program))).unwrap();
+    g = restore(&g);
+    g.apply(Pick(Choice::Pick(found))).unwrap();
+    assert_eq!(g.runner.credits, 1);
+    assert_eq!(g.actions(), [Pick(Choice::Mode(Mode::Charge))]);
+    g.apply(Pick(Choice::Mode(Mode::Charge))).unwrap();
+    assert_eq!(g.actions(), [Pick(Choice::Pick(found))]);
+    g = restore(&g);
+    g.apply(Pick(Choice::Pick(found))).unwrap();
+    assert_eq!(strength(&g, found), Some(2));
+    pass_run(&mut g);
+    assert_eq!(g.runner.discard.last().unwrap().uid, event);
+}
+
+#[test]
+fn charge_needs_a_target_and_recurring_trash_credits_do_not_pay_for_it() {
+    let mut g = table();
+    let chart = install(&mut g, "stoneship_chart_room");
+    let azimat = play(&mut g, "azimat");
+    let credits = g.runner.credits;
+    assert_eq!(pay::trash(&g), credits + 2);
+    assert_eq!(pay::ability(&g, chart), credits);
+    let draw = Action::Ability {
+        uid: chart,
+        index: 0,
+    };
+    let charge = Action::Ability {
+        uid: chart,
+        index: 1,
+    };
+    assert!(g.actions().contains(&draw));
+    assert!(!g.actions().contains(&charge));
+    let mut drawing = restore(&g);
+    drawing.apply(draw).unwrap();
+    assert_eq!(drawing.runner.hand.len(), g.runner.hand.len() + 2);
+    let target = install(&mut g, "devadatta_drone");
+    g.piece_mut(target).unwrap().power = 1;
+    g.apply(charge).unwrap();
+    assert_eq!(g.actions(), [Pick(Choice::Pick(target))]);
+    g.apply(Pick(Choice::Pick(target))).unwrap();
+    assert_eq!(g.piece(target).unwrap().power, 2);
+    assert_eq!(g.runner.discard.last().unwrap().uid, chart);
+    pay::trash_pay(&mut g, 2).unwrap();
+    assert_eq!(g.piece(azimat).unwrap().credits, 0);
+    start(&mut g).unwrap();
+    assert_eq!(g.piece(azimat).unwrap().credits, 2);
+}
+
+#[test]
+fn automatic_return_preserves_the_two_install_choices_and_restores_temporary_strength() {
+    let mut g = table();
+    g.manual_windows[Runner as usize] = false;
+    let gauss = install(&mut g, "gauss");
+    assert_eq!(strength(&g, gauss), Some(1));
+    g.runner.hand.truncate(2);
+    g.runner.hand[1].id = id("marjanah").unwrap();
+    g.runner.credits = 1;
+    let second = g.runner.hand[1].uid;
+    play(&mut g, "rejig");
+    assert_eq!(
+        g.actions(),
+        [second, gauss].map(|uid| Pick(Choice::Pick(uid)))
+    );
+    let row = crate::view::action(&g, &Pick(Choice::Pick(gauss)));
+    assert_eq!(row["pickPurpose"], "install");
+    assert_eq!(row["installCost"], 0);
+    g.apply(Pick(Choice::Pick(gauss))).unwrap();
+    assert_eq!(strength(&g, gauss), Some(4));
+    assert_eq!(g.runner.credits, 1);
+}
+
+#[test]
+fn even_a_free_forced_install_reviews_an_existing_console_before_replacement() {
+    let mut g = table();
+    g.manual_windows[Runner as usize] = false;
+    let old = install(&mut g, "endurance");
+    g.runner.hand[1].id = id("pennyshaver").unwrap();
+    let target = g.runner.hand[1].uid;
+    play(&mut g, "rigging_up");
+    let pick = Pick(Choice::Pick(target));
+    assert_eq!(g.actions(), std::slice::from_ref(&pick));
+    let row = crate::view::action(&g, &pick);
+    assert_eq!(row["installCost"], 0);
+    assert_eq!(row["replaces"][0], "Endurance");
+    assert!(g.rig.iter().any(|p| p.uid == old));
+    g.apply(pick).unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == old));
+}

@@ -2,25 +2,23 @@
 use crate::catalog::{Card, Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
-use crate::reactions::{self, Finish, Handler, Source, Window};
+use crate::reactions::{self, Source, Window};
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 
 pub(crate) mod funding;
-pub(crate) mod installs;
+mod installs;
 pub(crate) use installs::AfterInstall;
 pub(crate) mod roots;
 
 pub type Site = (&'static str, bool, usize);
 
 // Keep stable names in copyable actions. Allocate once across all matches.
-pub(crate) static REMOTES: LazyLock<[String; 128]> =
+static REMOTES: LazyLock<[String; 128]> =
     LazyLock::new(|| std::array::from_fn(|i| format!("remote{}", i + 1)));
 
 // The referee retains an explicitly depleted counter in the visible face.
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Default)]
-#[cfg_attr(feature = "checkpoint", serde(default))]
 pub(crate) struct ExtraCounters {
     derez_epoch: u32,
     pub(crate) borehole: Option<u8>,
@@ -42,7 +40,6 @@ pub(crate) struct ExtraCounters {
     pub(crate) trieste: Option<u32>,
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone)]
 pub struct Installed {
     // Referee-only. An index can change when a neighboring card leaves play.
@@ -139,14 +136,9 @@ impl Installed {
     }
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone)]
 pub struct Server {
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::server")
-    )]
-    pub id: crate::StaticName,
+    pub id: &'static str,
     pub ice: Vec<Installed>,
     pub root: Vec<Installed>,
 }
@@ -222,7 +214,6 @@ impl Server {
     }
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 enum Origin {
     Hq(usize),
@@ -233,24 +224,16 @@ enum Origin {
 
 // Keep the caller with the payment and replacement decision. A prompt
 // opened by a listener cannot be used to infer what to do next.
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 enum Caller {
     Ordinary,
     Operation,
     Chain(CardId, u8),
     Teia,
-    Mercia(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-    ),
+    Mercia(Site),
     Vaporframe,
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone)]
 struct Pending {
     id: CardId,
@@ -295,47 +278,24 @@ impl Pending {
     }
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 enum Teia {
-    Offer(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::name")
-        )]
-        crate::StaticName,
-    ),
-    NoScore(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::name")
-        )]
-        crate::StaticName,
-    ),
+    Offer(&'static str),
+    NoScore(&'static str),
     Spent,
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone)]
-#[cfg_attr(feature = "checkpoint", serde(default))]
 pub struct Servers {
     pub sites: Vec<Server>,
     pub(crate) installed_count: u32,
     last_remote: usize,
     pending: Option<Pending>,
     payment: Option<Box<funding::Payment>>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::warm")
-    )]
-    pub(crate) warm: Option<(u32, CardId, crate::StaticName)>,
+    pub(crate) warm: Option<(u32, CardId, &'static str)>,
     teia: Option<(u32, Teia)>,
     pub(crate) after_swap: Option<AfterSwap>,
     pub(crate) prompt: Option<roots::Prompt>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_site")
-    )]
     pub(crate) rez_offer: Option<Site>,
     pub(crate) rez_resume: Option<Phase>,
     pub(crate) mic: Option<Phase>,
@@ -345,34 +305,18 @@ pub struct Servers {
     pub(crate) hafrun_disable: bool,
     pub(crate) wave_search: bool,
     pub(crate) barrier_source: Option<(bool, usize)>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_site")
-    )]
     pub(crate) nihilo: Option<Site>,
     pub(crate) clone_power: u8,
     pub(crate) double_turn: Option<u32>,
     pub(crate) hq_install_turn: Option<u32>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::visits")
-    )]
-    root_installs: Vec<(crate::StaticName, u32)>,
+    root_installs: Vec<(&'static str, u32)>,
     pub(crate) holo_used: Option<u32>,
     pub(crate) first_run: Option<u32>,
     pub(crate) first_archives: Option<u32>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::visits")
-    )]
-    pub(crate) last_success: Vec<(crate::StaticName, u32)>,
+    pub(crate) last_success: Vec<(&'static str, u32)>,
     pub(crate) installed_trash: Option<u32>,
     pub(crate) removed: Vec<CardId>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::visits")
-    )]
-    calvin_used: Vec<(crate::StaticName, u32)>,
+    calvin_used: Vec<(&'static str, u32)>,
     // Agenda copy in a score area, plus the window or breach to resume.
     pub(crate) agenda: Option<(CardId, Phase)>,
     // Use stable server names because a final payout can remove a remote.
@@ -1488,7 +1432,6 @@ pub(crate) fn teia_eligible(id: CardId, server: &str) -> bool {
 
 // Keep the interrupted run out of the active prompt while the Corp
 // chooses an optional installation and any replaced cards.
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum AfterSwap {
     Mitra,
@@ -1699,37 +1642,23 @@ pub fn advance(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if !weyland && !sacrifice {
         return Ok(());
     }
-    let mut window = Window::new("advance", Phase::RootChoice, Finish::Advance);
+    let mut window = Window::new("advance", Phase::RootChoice, |g| {
+        g.phase = Phase::Response;
+        Ok(())
+    });
     if weyland {
-        window.push(
-            Source::identity(g, Side::Corp),
-            "advance",
-            Handler::AdvanceWeyland,
-        );
+        window.push(Source::identity(g, Side::Corp), "advance", |g, _| {
+            g.credits[0] += 2;
+            reactions::resume(g)
+        });
     }
     if sacrifice {
-        window.push(
-            Source::installed(g, site)?,
-            "advance",
-            Handler::AdvanceSacrifice,
-        );
+        window.push(Source::installed(g, site)?, "advance", |g, _| {
+            g.credits[0] += 3;
+            reactions::resume(g)
+        });
     }
     window.start(g)
-}
-
-pub(crate) fn on_advance(g: &mut Game) -> Result<(), &'static str> {
-    g.phase = Phase::Response;
-    Ok(())
-}
-
-pub(crate) fn on_advance_sacrifice(g: &mut Game, _: Action) -> Result<(), &'static str> {
-    g.credits[0] += 3;
-    crate::reactions::resume(g)
-}
-
-pub(crate) fn on_advance_weyland(g: &mut Game, _: Action) -> Result<(), &'static str> {
-    g.credits[0] += 2;
-    crate::reactions::resume(g)
 }
 
 #[cfg(test)]
@@ -1989,15 +1918,6 @@ mod tests {
         play(&mut g, "advance");
         assert_eq!((g.clicks[0], g.credits[0]), (1, 4));
         assert_eq!(g.servers.sites[3].root[0].advancement, 1);
-        #[cfg(feature = "checkpoint")]
-        {
-            // Recover before ordering either payout. A finish callback
-            // cannot replace a listener, even if its name is recognized.
-            let pending = serde_json::to_string(&g.reactions).unwrap();
-            let invalid = pending.replace("AdvanceWeyland", "TurnEnd");
-            assert!(serde_json::from_str::<crate::reactions::Stack>(&invalid).is_err());
-            g.reactions = serde_json::from_str(&pending).unwrap();
-        }
         let mut order = Vec::new();
         g.actions(&mut order);
         assert_eq!(order.len(), 2);

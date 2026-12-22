@@ -9,6 +9,34 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio_postgres::{Row, Transaction};
 
+// Public requests only. The socket's follow-up read is internal.
+pub(super) fn reads_board(op: &str) -> bool {
+    matches!(op, "adminSpectate" | "adminLog" | "adminReplay")
+}
+
+/// All reads share this gate, including each server-initiated refresh.
+pub(super) async fn board(
+    tx: &Transaction<'_>,
+    who: &super::Identity,
+    following: Option<&Value>,
+    op: &str,
+    p: &Value,
+) -> Result<super::Update> {
+    super::reports::require_admin(tx, who).await?;
+    if matches!(op, "adminLog" | "adminUpdate")
+        && !following.is_some_and(|s| s["admin"] == true && s["match"] == p["match"])
+    {
+        return Err("Open the live board first".into());
+    }
+    let value = super::matches::spectator::admin(tx, op, p)
+        .await
+        .map_err(super::commands::Error::Message)?;
+    Ok(super::Update {
+        value,
+        ..Default::default()
+    })
+}
+
 const INVALID: &str = "Invalid request";
 const PAGE: i32 = 20;
 const RECENT_MS: i64 = 15 * 60_000;

@@ -3,11 +3,10 @@
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
-use crate::reactions::{Finish, Handler};
 use crate::servers::{Installed, Site};
 use serde_json::{Value, json};
 pub(crate) mod bypass;
-pub(crate) mod entry;
+mod entry;
 mod mycoweb;
 pub(crate) mod pass;
 pub(crate) use mycoweb::offer_stavka;
@@ -25,13 +24,8 @@ pub(crate) use reactions::{Reaction, Resume, take};
 pub(crate) type SubMask = u64;
 const MAX_ROWS: u8 = (SubMask::BITS - 1) as u8;
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug)]
 pub struct Encounter {
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::site")
-    )]
     pub site: Site,
     pub(crate) instance: u32,
     instruction: Option<entry::Instruction>,
@@ -54,7 +48,7 @@ pub struct Encounter {
     pub printed_limit: Option<u8>,
     pub(crate) no_end: bool,
     pub boosts: Vec<i16>,
-    pub(crate) gained_types: u32,
+    pub(crate) gained_types: u16,
     pub(crate) non_killer: bool,
     pub(crate) gold_counted: u8,
     sorocaban_spent: bool,
@@ -69,14 +63,12 @@ pub struct Encounter {
 
 // Konjin resumes a live encounter. Sisyphus resumes movement, where the
 // original settled subroutines remain visible until the Runner moves inward.
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug)]
 enum Outer {
     Priority(Box<Encounter>),
     Movement(Box<Encounter>, u32),
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug)]
 enum Pending {
     None,
@@ -88,23 +80,9 @@ enum Pending {
     Crew(usize),
     Bypass(bypass::Prompt),
     Funding(i16),
-    Trace(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-        trace::Bid,
-    ),
+    Trace(Site, trace::Bid),
     Ballista,
-    Trash(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-        row::Trash,
-    ),
+    Trash(Site, row::Trash),
     // The program stays installed until the Corp has picked the resource.
     Colossus(Option<usize>),
     TrashAny,
@@ -114,13 +92,7 @@ enum Pending {
     Bounce,
     Drain,
     Boto,
-    Recover(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-    ),
+    Recover(Site),
     RemoveHeap,
     Lethe,
     LetheDestination(usize),
@@ -128,49 +100,17 @@ enum Pending {
         order: [usize; 4],
         used: usize,
     },
-    Draw(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-        row::Draw,
-    ),
-    Horizon(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-        u8,
-    ),
-    JackOut(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-    ),
+    Draw(Site, row::Draw),
+    Horizon(Site, u8),
+    JackOut(Site),
     InspectTop,
     ReturnToDeck,
     VicsekTrash,
-    Recycle(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-    ),
+    Recycle(Site),
     Advance,
     Protect,
     PassTag,
-    Install(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-    ),
+    Install(Site),
     Destination {
         id: CardId,
         hand: Option<usize>,
@@ -179,7 +119,6 @@ enum Pending {
     Replace(Box<Install>),
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug)]
 struct Install {
     source: Action,
@@ -565,7 +504,7 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
             count,
         ),
         boosts: Vec::new(),
-        gained_types: u32::from(p.extra.lycian_types),
+        gained_types: u16::from(p.extra.lycian_types),
         non_killer: false,
         gold_counted: 0,
         sorocaban_spent: false,
@@ -585,7 +524,7 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
     if g.run.as_ref().unwrap().stop_requested {
         // A subsequent effect can still create an encounter, including
         // its end reactions, but it cannot reopen breaker priority.
-        return encounter_end(g, Finish::ReturnToPass);
+        return encounter_end(g, return_to_pass);
     }
     entry::begin(g)
 }
@@ -1208,7 +1147,10 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             let Some(i) = a.hand else {
                 return finish_printed(g);
             };
-            return crate::reactions::hq::trash(g, &[i], false, Finish::FireAfterTrash);
+            return crate::reactions::hq::trash(g, &[i], false, |g| {
+                g.side = Side::Runner;
+                crate::rig::Stop::Fire.attempt(g)
+            });
         }
         Pending::Recover(_) => {
             if let Some(i) = a.archives {
@@ -1286,11 +1228,6 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         _ => unreachable!(),
     }
     finish_printed(g)
-}
-
-pub(crate) fn on_fire_after_trash(g: &mut Game) -> Result<(), &'static str> {
-    g.side = Side::Runner;
-    crate::rig::Stop::Fire.attempt(g)
 }
 
 pub(crate) fn finish_printed(g: &mut Game) -> Result<(), &'static str> {
@@ -1433,7 +1370,7 @@ pub(crate) fn settle(g: &mut Game, i: u8) -> bool {
     replaced
 }
 
-pub(crate) fn resolve(g: &mut Game) -> Result<(), &'static str> {
+fn resolve(g: &mut Game) -> Result<(), &'static str> {
     complete_fire(g);
     let name = card(current(g).ice).id.as_str();
     for i in 0..current(g).count {
@@ -1753,11 +1690,8 @@ pub(crate) fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 }
             }
             ("semak_samun", 0) => {
-                if can_pay_semak(g) {
-                    g.phase = Phase::EncounterChoice;
-                    return Ok(());
-                }
-                end = true;
+                g.phase = Phase::EncounterChoice;
+                return Ok(());
             }
             ("f2p", 0) => {
                 if !g.rig.pieces.is_empty() {
@@ -1823,10 +1757,13 @@ pub(crate) fn after_bypass(g: &mut Game) -> Result<(), &'static str> {
     bypass::begin(g)
 }
 
-pub(crate) fn encounter_end(g: &mut Game, finish: Finish) -> Result<(), &'static str> {
+pub(crate) fn encounter_end(
+    g: &mut Game,
+    finish: fn(&mut Game) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
     use crate::reactions::{Source, Window};
     let Some(e) = g.run.as_ref().and_then(|r| r.encounter.as_ref()) else {
-        return finish.call(g);
+        return finish(g);
     };
     let site = e.site;
     if card(e.ice).id != "knowledge_seeker"
@@ -1835,32 +1772,24 @@ pub(crate) fn encounter_end(g: &mut Game, finish: Finish) -> Result<(), &'static
         })
         || crate::rig::hosts::attached(g, site, "hush")
     {
-        return finish.call(g);
+        return finish(g);
     }
     // The encountered ice stays active throughout any purge and HQ trash
     // decisions. Derezzing it is the last instruction before movement.
     let mut w = Window::nested(g, "encounterEnd", Phase::EncounterIce, finish);
-    w.push(
-        Source::installed(g, site)?,
-        "encounterEnd",
-        Handler::KnowledgeSeeker,
-    );
+    w.push(Source::installed(g, site)?, "encounterEnd", |g, _| {
+        crate::rig::hosts::purge_then(g, |g| {
+            let e = current(g);
+            let (site, instance) = (e.site, e.instance);
+            if let Some(ice) = g.servers.get_mut(site).filter(|p| p.instance == instance) {
+                ice.derez();
+                ice.seen = true;
+                crate::rig::hosts::saci(g, site);
+            }
+            crate::reactions::resume(g)
+        })
+    });
     w.start(g)
-}
-
-pub(crate) fn on_derez_knowledge_seeker(g: &mut Game) -> Result<(), &'static str> {
-    let e = current(g);
-    let (site, instance) = (e.site, e.instance);
-    if let Some(ice) = g.servers.get_mut(site).filter(|p| p.instance == instance) {
-        ice.derez();
-        ice.seen = true;
-        crate::rig::hosts::saci(g, site);
-    }
-    crate::reactions::resume(g)
-}
-
-pub(crate) fn on_knowledge_seeker(g: &mut Game, _: Action) -> Result<(), &'static str> {
-    crate::rig::hosts::purge_then(g, Finish::DerezKnowledgeSeeker)
 }
 
 pub(crate) fn baklan(g: &mut Game, slot: usize, spent: i16) -> Result<(), &'static str> {
@@ -1905,7 +1834,7 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
     if printed::cloud_eater(g)? {
         return Ok(());
     }
-    encounter_end(g, Finish::EncounterEnd)
+    encounter_end(g, after_encounter_end)
 }
 
 pub(crate) fn return_to_pass(g: &mut Game) -> Result<(), &'static str> {
@@ -1930,7 +1859,7 @@ pub(crate) fn return_to_pass(g: &mut Game) -> Result<(), &'static str> {
     after_encounter_end(g)
 }
 
-pub(crate) fn after_encounter_end(g: &mut Game) -> Result<(), &'static str> {
+fn after_encounter_end(g: &mut Game) -> Result<(), &'static str> {
     if let Some(outer) = current_mut(g).outer.take() {
         // Forced encounters resolve their own subroutines but do not pass
         // that ice or change which server the run is attacking.
@@ -2485,7 +2414,11 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if g.run.as_ref().unwrap().redirected {
         g.run.as_mut().unwrap().replacement_ice = None;
         if g.run.as_ref().unwrap().encounter.is_some() {
-            return encounter_end(g, Finish::RestartRun);
+            return encounter_end(g, |g| {
+                crate::breakers::pass_ice(g);
+                crate::corp::score_ice::restart(g);
+                Ok(())
+            });
         }
         crate::corp::score_ice::restart(g);
         return Ok(());
@@ -2496,22 +2429,6 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return after_removal(g);
     }
     resolve(g)
-}
-
-pub(crate) fn on_restart_run(g: &mut Game) -> Result<(), &'static str> {
-    crate::breakers::pass_ice(g);
-    crate::corp::score_ice::restart(g);
-    Ok(())
-}
-
-// CR 1.16.1b. All three cards must be payable. Mandatory damage
-// prevention removes this option, while optional interrupts do not.
-pub(crate) fn can_pay_semak(g: &Game) -> bool {
-    g.deal.runner.hand.len() >= 3
-        && g.rig.active_count(g.serial, "guru_davinder") == 0
-        && !(g.run.is_some()
-            && g.resolving
-                .is_some_and(|id| card(id).id == "the_noble_path"))
 }
 
 // Semak-samun offers unpreventable damage as a cost paid by the Runner.
@@ -3276,9 +3193,9 @@ mod tests {
 
     #[test]
     fn saisentan_only_bonuses_the_first_hit_of_each_unbroken_row() {
-        for (kind, count) in [(Kind::Event, 6), (Kind::Identity, 3)] {
+        for (kind, count) in [(0, 6), (1, 3)] {
             let mut g = encounter("saisentan", &["sure_gamble"; 6]);
-            select(&mut g, |a| a.named_type == Some(kind));
+            select(&mut g, |a| a.runner_type == Some(kind));
             fire(&mut g);
             assert_eq!(g.phase, Phase::Movement);
             assert_eq!(g.discard[1].len(), count);
@@ -3302,7 +3219,7 @@ mod tests {
             root: vec![resonator],
         });
         let before = g.credits[1];
-        select(&mut g, |a| a.named_type == Some(Kind::Event));
+        select(&mut g, |a| a.runner_type == Some(0));
         fire(&mut g);
         assert_eq!(menu(&g).len(), 3);
         select(&mut g, |a| a.id == id("strike_fund").ok());
@@ -3478,24 +3395,13 @@ mod tests {
     }
 
     #[test]
-    fn semak_samun_ends_the_run_without_a_choice_if_the_grip_is_short() {
-        let mut g = encounter("semak_samun", &["mayfly"; 2]);
-        fire(&mut g);
-        assert!(g.run.is_none());
-        assert_eq!(g.winner, None);
-        assert_eq!(g.deal.runner.hand.len(), 2);
-        assert!(g.discard[1].is_empty());
-    }
-
-    #[test]
     fn semak_samun_cost_cannot_be_prevented_by_airblade() {
         let mut g = begin(equipped("semak_samun", &["airbladex_jsrf_ed"]));
-        g.deal.runner.hand = vec![id("mayfly").unwrap(); 3];
+        g.deal.runner.hand = vec![id("mayfly").unwrap(); 2];
         fire(&mut g);
         select(&mut g, |a| a.mode == Some("damage"));
-        assert_eq!(g.winner, None);
-        assert_eq!(g.phase, Phase::Movement);
-        assert_eq!(g.discard[1], [id("mayfly").unwrap(); 3]);
+        assert_eq!(g.winner, Some(Side::Corp));
+        assert!(g.discard[1].iter().all(|&c| c == id("mayfly").unwrap()));
     }
 
     #[test]

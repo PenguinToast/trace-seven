@@ -3,18 +3,10 @@
 use super::*;
 use crate::reactions;
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Question {
     Salvo(usize),
-    Malapert(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-        bool,
-    ),
+    Malapert(Site, bool),
 }
 
 fn award(g: &mut Game) -> Result<CardId, &'static str> {

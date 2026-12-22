@@ -1,6 +1,7 @@
 //! Native tables. The socket owns the transaction (including the command
 //! receipt). Lock the room before assigning seats and keep it locked through
 //! the first deal so racing ready votes cannot start a second match.
+pub(in crate::native) mod campaign;
 pub(in crate::native) mod course;
 pub(crate) mod deck;
 mod directory;
@@ -10,7 +11,9 @@ mod policy;
 mod profile;
 #[cfg(feature = "native-push")]
 pub(super) mod push;
+mod puzzle;
 mod result;
+mod store;
 mod talk;
 
 use super::{Identity, Update, matches, plain};
@@ -26,7 +29,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 pub use talk::chat;
 pub(in crate::native) use talk::text as chat_text;
-use tokio_postgres::{Transaction, types::Json};
+use tokio_postgres::Transaction;
 
 type Result<T> = std::result::Result<T, String>;
 const UNAVAILABLE: &str = "Table unavailable";
@@ -131,18 +134,15 @@ impl Room {
     fn open(mut player: Seat, p: &Value) -> Result<Self> {
         let side = deck::select_side(p)?;
         let format = p["format"].as_str().ok_or("Select a format")?;
-        deck::check_format(format)?;
-        if let Some(rule) = p.get("ruleChoice") {
-            let resolved = if let Some(current) = rule["current"].as_str() {
-                trace7_formats::current_format(current)
-            } else {
-                rule["exact"].as_str()
-            };
-            if rule.as_object().map(|m| m.len()) != Some(1) || resolved != Some(format) {
-                return Err(
-                    "The selected edition changed. Review the format before opening a room.".into(),
-                );
-            }
+        if !trace7_formats::known_format(format) {
+            return Err("This edition is unavailable on the native server.".into());
+        }
+        if let Some(rule) = p.get("ruleChoice")
+            && deck::resolve_choice(rule, true) != Some(format)
+        {
+            return Err(
+                "The selected edition changed. Review the format before opening a room.".into(),
+            );
         }
         let title = match p.get("title") {
             None => "",
@@ -180,15 +180,10 @@ impl Room {
             .map(|(side, _)| *side)
     }
 
-    async fn insert(&self, tx: &Transaction<'_>, p: &Value) -> Result<()> {
-        tx.execute(
-            "INSERT INTO native_rooms(id,data) VALUES($1,$2)",
-            &[&self.id, &Json(self)],
-        )
-        .await
-        .map_err(database)?;
+    async fn save_defaults(&self, tx: &Transaction<'_>, p: &Value) -> Result<()> {
+        let (side, host) = self.seats.first_key_value().ok_or(UNAVAILABLE)?;
         let mut defaults = json!({
-            "side":p["side"],"format":self.format,"openDecklists":self.policy.open_decklists,
+            "side":side,"format":self.format,"openDecklists":self.policy.open_decklists,
             "isPublic":p["private"]==false,
             "audience":match self.policy.viewing(){"invite"=>"link", other=>other},
             "hidden":if self.policy.public_full_info {"public"}else if self.policy.full_info {"link"}else{"off"},
@@ -205,7 +200,7 @@ impl Room {
           jsonb_strip_nulls(jsonb_build_object('livePointers',room_defaults->'livePointers')) ||
           CASE WHEN $3 AND room_defaults->>'audience' IN ('off','link','public')
           THEN jsonb_set($2::jsonb,'{audience}',room_defaults->'audience') ELSE $2::jsonb END WHERE owner=$1",
-          &[&self.seats[&deck::select_side(p)?].owner,&defaults,&legacy]).await.map_err(database)?;
+          &[&host.owner,&defaults,&legacy]).await.map_err(database)?;
         Ok(())
     }
 
@@ -228,9 +223,7 @@ impl Room {
                     rival.names_table = true;
                     self.title = table_name(&rival.name);
                 }
-                rival.ready = false;
-                rival.viewing_consent = None;
-                rival.style = Style::default();
+                rival.unready();
             }
         }
         self.messages.clear();
@@ -327,66 +320,98 @@ impl Room {
                 "deck" => {
                     let us = self.seats.get_mut(&side).ok_or(UNAVAILABLE)?;
                     us.deck = Some(deck::clean(&p["deck"], side, Some(&self.format))?);
-                    us.style = Style::default();
-                    us.ready = false;
-                    us.viewing_consent = None;
+                    us.unready();
                 }
                 "ready" => self.ready(tx, side, p).await?,
                 _ => return Err("Unknown room command".into()),
             }
         }
         self.last_active_at = now();
-        if self.seats.is_empty() {
-            tx.execute("DELETE FROM native_rooms WHERE id=$1", &[&self.id])
-                .await
-                .map_err(database)?;
-        } else {
-            tx.execute(
-                "UPDATE native_rooms SET data=$2 WHERE id=$1",
-                &[&self.id, &Json(&*self)],
-            )
-            .await
-            .map_err(database)?;
-        }
+        self.save(tx).await?;
         Ok(changed(value))
     }
 }
 
-async fn solo(tx: &Transaction<'_>, mut player: Seat, p: &Value) -> Result<Update> {
-    if ["heist", "puzzle", "chapter", "lesson"]
-        .iter()
-        .any(|k| p.get(k).is_some())
-        || p["runId"] == "lessons"
-    {
+struct SoloDeal {
+    side: Side,
+    deck: Value,
+    enemy: Value,
+    title: Option<String>,
+    options: Value,
+}
+
+impl SoloDeal {
+    fn lesson(p: &Value, side: Side) -> Result<Self> {
+        let deal = matches::lessons::select(p, side)?;
+        Ok(Self {
+            side,
+            deck: deal.player,
+            enemy: deal.opponent,
+            title: Some(deal.title.into()),
+            options: deal.options,
+        })
+    }
+
+    async fn start(
+        mut self,
+        tx: &Transaction<'_>,
+        mut player: Seat,
+        level: &Value,
+        choices: &Value,
+    ) -> Result<Update> {
+        let (level, name) = match level.as_u64() {
+            Some(0) => (0, "Apprentice"),
+            Some(1) => (1, "Operator"),
+            Some(3) if self.options["runId"] != "lessons" => (1, "Operator"),
+            Some(2) => (2, "Architect"),
+            _ => return Err("Choose a difficulty".into()),
+        };
+        self.options["level"] = level.into();
+        self.options["opponentSteps"] = flag(choices, "opponentSteps", false)?.into();
+        let format = self.deck["format"].as_str().unwrap_or_default();
+        let other = self.enemy["format"].as_str().unwrap_or_default();
+        if !trace7_formats::can_pair_formats(format, other) {
+            return Err("Pick matching introductory or constructed decks".into());
+        }
+        player.deck = Some(self.deck);
+        player.style = Style::select(tx, &player, choices).await?;
+        let bot = Seat {
+            owner: "AI".into(),
+            name: name.into(),
+            ready: true,
+            deck: Some(self.enemy),
+            ..Default::default()
+        };
+        let title = self.title.unwrap_or_else(|| format!("Skirmish · {name}"));
+        let seats = BTreeMap::from([(self.side, player), (self.side.other(), bot)]);
+        let game = matches::create(tx, &json!(seats), &title, &self.options).await?;
+        Ok(changed(game.into()))
+    }
+}
+
+async fn solo(tx: &Transaction<'_>, player: Seat, p: &Value) -> Result<Update> {
+    if p.get("puzzle").is_some() && p.get("heist").is_none() {
+        return puzzle::open(tx, player, p).await;
+    }
+    let lesson = p["runId"] == "lessons";
+    if p.get("heist").is_some() || (!lesson && p.get("lesson").is_some()) {
         return Err("This mode is unavailable on the native server.".into());
     }
     let side = deck::select_side(p)?;
-    let (level, name) = match p["level"].as_u64() {
-        Some(0) => (0, "Apprentice"),
-        Some(1 | 3) => (1, "Operator"),
-        Some(2) => (2, "Architect"),
-        _ => return Err("Choose a difficulty".into()),
+    let deal = if lesson {
+        SoloDeal::lesson(p, side)?
+    } else if p.get("chapter").is_some() {
+        campaign::select(p)?
+    } else {
+        SoloDeal {
+            side,
+            deck: deck::clean(&p["deck"], side, None)?,
+            enemy: deck::opponent(&p["enemy"], side.other())?,
+            title: None,
+            options: json!({}),
+        }
     };
-    let deck = deck::clean(&p["deck"], side, None)?;
-    let enemy = deck::opponent(&p["enemy"], side.other())?;
-    let format = deck["format"].as_str().unwrap_or_default();
-    let other = enemy["format"].as_str().unwrap_or_default();
-    if format != other && (deck::fixed(format) || deck::fixed(other)) {
-        return Err("Pick matching introductory or constructed decks".into());
-    }
-    player.deck = Some(deck);
-    player.style = Style::select(tx, &player, p).await?;
-    let bot = Seat {
-        owner: "AI".into(),
-        name: name.into(),
-        ready: true,
-        deck: Some(enemy),
-        ..Default::default()
-    };
-    let seats = BTreeMap::from([(side, player), (side.other(), bot)]);
-    let options = json!({"level":level,"opponentSteps":flag(p,"opponentSteps",false)?});
-    let game = matches::create(tx, &json!(seats), &format!("Skirmish · {name}"), &options).await?;
-    Ok(changed(game.into()))
+    deal.start(tx, player, &p["level"], p).await
 }
 
 pub fn handles(op: &str) -> bool {
@@ -458,35 +483,17 @@ pub async fn handle(
         "room" => {
             let room = Room::open(player, frame)?;
             admit(tx, &identity.owner, false).await?;
-            room.insert(tx, frame).await?;
+            room.insert(tx).await?;
+            room.save_defaults(tx, frame).await?;
             Ok(changed(room.id.into()))
         }
         "lobbyChat" => talk::post_lobby(tx, &player.owner, &frame["text"]).await,
         _ => {
-            let key = frame["room"]
-                .as_str()
-                .filter(|s| {
-                    !s.is_empty()
-                        && s.len() <= 80
-                        && s.bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-                })
-                .ok_or(UNAVAILABLE)?;
+            let key = super::commands::identifier(&frame["room"]).ok_or(UNAVAILABLE)?;
             if op == "inspect" {
                 return directory::inspect(tx, identity, key, frame).await;
             }
-            let row = tx
-                .query_opt(
-                    "SELECT data FROM native_rooms WHERE id=$1 FOR UPDATE",
-                    &[&key],
-                )
-                .await
-                .map_err(database)?
-                .ok_or(UNAVAILABLE)?;
-            let Json(mut room): Json<Room> = row.try_get(0).map_err(database)?;
-            if room.game.is_none() && room.last_active_at <= now() - WAITING_MS {
-                return Err(UNAVAILABLE.into());
-            }
+            let mut room = Room::locked(tx, key).await?;
             refresh(tx, std::slice::from_mut(&mut room)).await?;
             room.change(tx, player, op, frame).await
         }

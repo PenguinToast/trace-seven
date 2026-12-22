@@ -111,6 +111,7 @@ impl Match {
             let count = prior["logCount"].as_u64().unwrap_or_default();
             let added = v["log"].as_array().map_or(0, Vec::len);
             v["logCount"] = (count + added as u64).into();
+            super::receipts::append(actor, kind, prior, &mut v);
             v
         });
         let mut point = Point {
@@ -185,11 +186,12 @@ impl Match {
             .binding(0)
             .anchor(row.get(if rev == 0 { 1 } else { 2 }))
             .map_err(|_| ARCHIVE)?;
-        let (game, mut point) = self.unpack(rev, row.get(0), row.get(1), &opening)?;
+        let (mut game, mut point) = self.unpack(rev, row.get(0), row.get(1), &opening)?;
         if rev == self.head
             && let Some(pending) = &self.pending_timing
         {
             point.timing = pending.clone();
+            point.timing.configure(&mut game);
         }
         Ok((game, point))
     }
@@ -202,30 +204,36 @@ impl Match {
         input: Input<'_>,
     ) -> Result<Point> {
         let state = game.trusted_game();
-        let chance = state.deal.chance.counter();
+        let chance = state.random_index;
         let turn = state.turn;
-        let phase = state.phase.name().to_owned();
-        let before = state.credits;
+        let phase = state.phase_name().to_owned();
+        let before = state.player(side).credits;
         let mut timing = previous.timing.clone();
         self.pending_timing = None;
         let (kind, label) = match input {
             Input::Move(choice) => {
-                let i = choice.index;
-                let view = game.acting_view(side).ok_or(INVALID)?;
-                let option = &view["actions"][i];
-                let kind = game.menu(side).get(i).ok_or(INVALID)?.kind;
-                let caption = super::language::caption(game, &view, option);
-                choice.apply(game, side, option).map_err(|_| INVALID)?;
+                let action = game.menu(side).get(choice.index).ok_or(INVALID)?;
+                let progress = self.follow(game, side, &choice)?;
+                let option = trace7_live::manual::view::action(state, action);
+                let kind = option["kind"].as_str().ok_or(INVALID)?.to_owned();
+                let caption = option["label"].as_str().ok_or(INVALID)?.to_owned();
+                timing.configure(game);
+                choice.apply(game, side, &option).map_err(|_| INVALID)?;
                 timing.settle(game)?;
+                self.completed(progress, game)?;
                 (kind, caption)
             }
             Input::Concede => {
                 game.concede(side)?;
-                ("concede", "Concede".into())
+                ("concede".into(), "Concede".into())
             }
             Input::Preference(key) => {
                 timing.change(tx, self, side, key).await?;
-                ("preference", "Timing preferences".into())
+                if self.option("lesson").is_string() {
+                    self.leave_guide();
+                }
+                timing.configure(game);
+                ("preference".into(), "Timing preferences".into())
             }
         };
         let state = game.trusted_game();
@@ -234,27 +242,38 @@ impl Match {
         let reversible = kind == "credit"
             && state.winner.is_none()
             && state.turn == turn
-            && state.deal.chance.counter() == chance
-            && state.credits[side as usize] == before[side as usize] + 1
-            && matches!(state.phase.name(), "response" | "action");
+            && state.random_index == chance
+            && state.player(side).credits == before + 1
+            && matches!(state.phase_name(), "response" | "action");
         let decision = Decision {
             by: side,
             turn,
             phase,
-            kind: kind.into(),
+            kind,
             label,
             reversible,
         };
         self.bump()?;
         let parent = std::mem::replace(&mut self.head, self.revision);
-        if kind != "preference" {
+        if self.option("puzzle").is_string()
+            && self.owner(side) == "AI"
+            && self.option("puzzleOpeningThrough").as_i64().unwrap_or(0) == i64::from(parent)
+        {
+            self.settings
+                .insert("puzzleOpeningThrough".into(), self.head.into());
+        }
+        if decision.kind != "preference" {
             self.track(game);
             if self.winner.is_some() && self.option("room").is_string() {
                 self.snapshot_sharing(tx).await?;
             }
         }
-        self.record(tx, game, parent, Some(decision), Some(previous), timing)
-            .await
+        let preference = decision.kind == "preference";
+        let next = self
+            .record(tx, game, parent, Some(decision), Some(previous), timing)
+            .await?;
+        self.pace(side, preference, previous, &next);
+        Ok(next)
     }
     pub(super) fn bot_turn(&self, game: &ManualMatch) -> bool {
         self.winner.is_none() && self.owner(game.trusted_game().side) == "AI"
@@ -272,18 +291,30 @@ impl Match {
             if !self.bot_turn(game) {
                 return Ok(());
             }
-            let side = game.trusted_game().side;
-            let view = game.acting_view(side).ok_or(INVALID)?;
-            if !single && self.option("opponentSteps") == true && view["phase"] != "mulligan" {
+            if !single && self.paused_from().is_some() {
                 return Ok(());
             }
-            let i = bot::choose(&view, self.option("level").as_u64().unwrap_or(1) as u8)?;
+            let side = game.trusted_game().side;
+            let view = game.acting_view(side).ok_or(INVALID)?;
+            let planned = if self.option("puzzle").is_string() {
+                self.puzzle_reply(game)?
+            } else {
+                self.guided_bot(&view)?
+            };
+            let i = match planned {
+                Some(i) => i,
+                None => bot::choose(&view, self.option("level").as_u64().unwrap_or(1) as u8)?,
+            };
             *point = self
                 .advance(tx, game, point, side, Input::Move(i.into()))
                 .await?;
             single = false;
         }
         self.settings.insert("opponentSteps".into(), true.into());
+        self.settings.insert(
+            "opponentMove".into(),
+            json!({"from":point.parent,"at":self.revision}),
+        );
         Ok(())
     }
 
@@ -332,7 +363,12 @@ impl Match {
         } else {
             side.name()
         };
-        self.read_steps(tx, side, op, p, perspective, &brief).await
+        let result = self
+            .read_steps(tx, side, op, p, perspective, &brief)
+            .await?;
+        // A long recording may cross its deadline while loading the branch.
+        self.check_recording()?;
+        Ok(result)
     }
 
     // The subscription was reauthorized under this transaction's snapshot.
@@ -354,7 +390,7 @@ impl Match {
             .await
     }
 
-    async fn read_steps(
+    pub(super) async fn read_steps(
         &self,
         tx: &Transaction<'_>,
         side: Side,
@@ -367,6 +403,7 @@ impl Match {
         let mut history = Vec::new();
         let mut steps = Vec::new();
         let mut opening = None;
+        let mut puzzle_turn = None;
         for chunk in path.chunks(64) {
             let ids: Vec<i32> = chunk.iter().map(|p| p.0).collect();
             let rows=tx.query("SELECT rev,parent,frame FROM native_steps WHERE id=$1 AND rev=ANY($2) ORDER BY rev",
@@ -385,10 +422,19 @@ impl Match {
                 if op == "history" {
                     if let Some(d) = &point.decision {
                         let mut info = point.info(d, side);
+                        if let Some(turn) = puzzle_turn {
+                            info["turn"] = Value::from(turn);
+                        }
                         if rev == self.head && self.can_take_back(&point, side) {
                             info["free"] = true.into();
                         }
                         history.push(info);
+                    }
+                    if brief["puzzle"].is_string() {
+                        puzzle_turn = Some(super::puzzle_turn(
+                            &point.views[side as usize],
+                            side.name(),
+                        )?);
                     }
                 } else {
                     let mut view = super::perspective::project(&point.views, perspective)?;
@@ -469,7 +515,9 @@ impl Match {
             return Err("Rewind is closed because a private replay view was shared.".into());
         }
         if self.reopen_expires_at.is_some_and(|t| t <= now()) {
-            return Err("Rewind is closed for this match.".into());
+            return Err(
+                "Rewind is closed. You can reopen a match for 30 minutes after it ends.".into(),
+            );
         }
         let to = to
             .and_then(|n| i32::try_from(n).ok())
@@ -506,6 +554,7 @@ impl Match {
             "lastRewind".into(),
             json!({"by":by,"count":count,"branch":self.branch+1}),
         );
+        self.puzzle_branch(to, p["restart"] == true)?;
         Ok(Some(to))
     }
 }

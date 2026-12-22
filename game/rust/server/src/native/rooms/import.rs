@@ -1,6 +1,6 @@
 //! Offline compatibility for an occupied table. The caller already holds
 //! the live match lock. Keep the same match-before-room order as a rematch.
-use super::{Json, Result, Room, Side, Transaction, database, flag, now};
+use super::{Result, Room, Side, Transaction, database, flag, now};
 use serde_json::Value;
 
 const INVALID: &str = "The active game and its saved table do not agree.";
@@ -114,13 +114,7 @@ pub(in crate::native) async fn import_room(tx: &Transaction<'_>, game: &Value) -
     let room = validate(saved, game, now())?;
     // A concurrent conversion or an existing native invitation cannot be
     // replaced by an imported record. Leave source rows intact.
-    tx.execute(
-        "INSERT INTO native_rooms(id,data) VALUES ($1,$2)",
-        &[&id, &Json(room)],
-    )
-    .await
-    .map_err(database)?;
-    Ok(())
+    room.insert(tx).await
 }
 
 #[test]

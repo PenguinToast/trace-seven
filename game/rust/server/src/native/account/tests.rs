@@ -142,13 +142,10 @@ async fn exercise(db: &mut Client) {
         .unwrap();
     assert!(lifetime(db, &player).await.unwrap() <= Duration::from_secs(7200));
     req.url.push_str("?refresh&passive");
-    assert!(
-        http(db, &req, &[])
-            .await
-            .headers
-            .iter()
-            .all(|(k, _)| k != "set-cookie")
-    );
+    let passive = http(db, &req, &[]).await;
+    assert_eq!(passive.body, identity);
+    assert!(passive.headers.iter().all(|(k, _)| k != "set-cookie"));
+    assert!(lifetime(db, &player).await.unwrap() <= Duration::from_secs(7200));
     req.url = "/api/account?refresh".into();
     let refresh = http(db, &req, &[]).await;
     assert_eq!(session(&refresh), token);
@@ -199,8 +196,13 @@ async fn exercise(db: &mut Client) {
     assert_eq!(updated["title"], "New_name’s table");
     let renamed = json!({"user":"New_name"});
     let player = hello(db, &req, &renamed).await.unwrap();
+    assert_eq!(
+        http(db, &req, &[]).await.body,
+        json!({"user":"New_name","accountId":storage_id(owner)})
+    );
     assert_eq!(post(db, "logout", Some(token), renamed).await.status, 200);
     assert!(!valid(db, &player).await);
+    assert_eq!(http(db, &req, &[]).await.body, json!({"user":null}));
     let login = post(
         db,
         "login",

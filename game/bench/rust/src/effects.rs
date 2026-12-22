@@ -3,9 +3,8 @@
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
-use crate::reactions::Finish;
 pub(crate) mod breach;
-pub(crate) mod events;
+mod events;
 pub(crate) mod expend;
 pub(crate) mod operations;
 pub(crate) mod rez;
@@ -18,19 +17,13 @@ pub(crate) use events::{
 pub(crate) use operations::contest::{operation_options, play_operation};
 pub(crate) use operations::{after_corp_install, after_operation_damage, after_operation_tag};
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "checkpoint", serde(default))]
 pub(crate) struct Delayed {
     pub(crate) lockdown: Option<CardId>,
     // A lockdown stays in play where it was played. The append-only removal
     // log mixes both players, so split at this offset before filtering by owner.
     pub(crate) lockdown_slot: Option<usize>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_server")
-    )]
-    pub(crate) manifold: Option<crate::StaticName>,
+    pub(crate) manifold: Option<&'static str>,
     pub(crate) first_action: bool,
     pub(crate) next_clicks: i8,
     mandate_turn: Option<u32>,
@@ -43,23 +36,10 @@ pub(crate) struct Delayed {
     pub(crate) esa: bool,
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum EventToll {
-    Initial(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::name")
-        )]
-        crate::StaticName,
-    ),
-    Second(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::name")
-        )]
-        crate::StaticName,
-    ),
+    Initial(&'static str),
+    Second(&'static str),
 }
 
 impl EventToll {
@@ -72,9 +52,7 @@ impl EventToll {
 
 /// Private continuation state for the single public resolving card. Slot
 /// numbers only refer to a zone that cannot change before the next choice.
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "checkpoint", serde(default))]
 pub(crate) struct Pending {
     pub(crate) psi: Option<crate::encounter::psi::Bid>,
     pub(crate) sync: bool,
@@ -97,33 +75,12 @@ pub(crate) struct Pending {
     depth_modes: u8,
     expend: Option<CardId>,
     hand: Option<usize>,
-    named_type: Option<Kind>,
     archive: Option<usize>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_name")
-    )]
-    server: Option<crate::StaticName>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_site")
-    )]
+    server: Option<&'static str>,
     site: Option<crate::servers::Site>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::sites")
-    )]
     sites: Vec<crate::servers::Site>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_name")
-    )]
-    mode: Option<crate::StaticName>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_name")
-    )]
-    first_mode: Option<crate::StaticName>,
+    mode: Option<&'static str>,
+    first_mode: Option<&'static str>,
     selected: Vec<usize>,
     heap_start: usize,
     pub(crate) credits: i16,
@@ -131,7 +88,6 @@ pub(crate) struct Pending {
     pub(crate) pending_fire: bool,
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum SuccessTag {
     Transfer(i16),
@@ -732,7 +688,13 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 ..choice
             });
         }
-        "focus_group" if g.effect.mode.is_none() => crate::menu::name_card_type(out),
+        "focus_group" if g.effect.mode.is_none() => {
+            out.extend((0..4).map(|i| Action {
+                kind: "choice",
+                runner_type: Some(i),
+                ..Default::default()
+            }));
+        }
         "focus_group" if g.effect.mode == Some("amount") => {
             out.extend((0..=g.effect.credits).map(|n| Action {
                 kind: "choice",
@@ -920,7 +882,10 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         _ if events::choice_event(g, name) => return events::resolve(g, name, a),
         "hansei_review" => {
             let hand = a.hand.ok_or("Missing HQ trash")?;
-            return crate::reactions::hq::trash(g, &[hand], false, Finish::OperationTrash);
+            return crate::reactions::hq::trash(g, &[hand], false, |g| {
+                finish(g);
+                Ok(())
+            });
         }
         "sprint" => {
             let i = a.hand.ok_or("Missing recycle target")?;
@@ -993,13 +958,16 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
         }
         "focus_group" if g.effect.mode.is_none() => {
-            let kind = a.named_type.ok_or("Missing card type")?;
+            let k = a.runner_type.ok_or("Missing card type")?;
+            let kind = [Kind::Event, Kind::Hardware, Kind::Program, Kind::Resource]
+                .get(usize::from(k))
+                .ok_or("Invalid card type")?;
             let count = g
                 .deal
                 .runner
                 .hand
                 .iter()
-                .filter(|&&id| card(id).kind == kind)
+                .filter(|&&id| card(id).kind == *kind)
                 .count();
             if count > 0 && g.credits[0] > 0 {
                 g.effect.mode = Some("amount");
@@ -1083,11 +1051,6 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             );
         }
     }
-    finish(g);
-    Ok(())
-}
-
-pub(crate) fn on_operation_trash(g: &mut Game) -> Result<(), &'static str> {
     finish(g);
     Ok(())
 }
@@ -1259,11 +1222,11 @@ mod tests {
             .map(|n| id(n).unwrap())
             .to_vec();
         play_first(&mut g);
-        assert_eq!(menu(&g).len(), 10);
+        assert_eq!(menu(&g).len(), 4);
         let mut other = g.clone();
-        pick(&mut other, |a| a.named_type == Some(Kind::Ice));
+        pick(&mut other, |a| a.runner_type == Some(1));
         assert_eq!(other.phase, Phase::Response);
-        pick(&mut g, |a| a.named_type == Some(Kind::Event));
+        pick(&mut g, |a| a.runner_type == Some(0));
         assert_eq!(
             menu(&g)
                 .iter()
@@ -1355,14 +1318,7 @@ mod tests {
         }
         let before = g.credits[0];
         play_first(&mut g);
-        // Terminal leaves only the optional income before Mercia.
-        assert_eq!(g.phase, Phase::Identity);
-        assert!(!menu(&g).iter().any(|a| a.mode == Some("action")));
-        let mut skipped = g.clone();
-        pick(&mut skipped, |a| a.mode == Some("decline"));
-        assert_eq!(skipped.credits[0], before - 2);
-        assert_eq!(skipped.phase, Phase::RootChoice);
-        pick(&mut g, |a| a.mode == Some("gain"));
+        // Mirrormorph pays for three distinct actions before Mercia.
         assert_eq!(g.credits[0], before - 2 + 1);
         assert_eq!((g.phase, g.tags, g.clicks[0]), (Phase::RootChoice, 2, 0));
         assert_eq!(g.discard[0], [id("oppo_research").unwrap()]);

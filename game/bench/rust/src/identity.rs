@@ -3,7 +3,6 @@
 use crate::catalog::{Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
-use crate::reactions::Handler;
 pub(crate) mod editorial;
 pub(crate) mod mirror;
 pub(crate) mod ob;
@@ -33,7 +32,6 @@ pub(crate) const MELIES: &str = "melies_u_only_the_brightest";
 pub(crate) const UNTAIAN: &str = "pt_untaian_lifes_building_blocks";
 const SYNAPSE: &str = "synapse_global_faster_than_thought";
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone)]
 pub(crate) enum BreachTag {
     Plaza {
@@ -43,17 +41,11 @@ pub(crate) enum BreachTag {
     },
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Default)]
-#[cfg_attr(feature = "checkpoint", serde(default))]
 pub struct Abilities {
     pub(crate) breach_tag: Option<BreachTag>,
     pub(crate) synapse: Option<synapse::Offer>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_server")
-    )]
-    pub(crate) campus: Option<crate::StaticName>,
+    pub(crate) campus: Option<&'static str>,
     campus_recover: bool,
     editorial: Option<editorial::Pending>,
     pub(crate) agendas: crate::corp::agendas::State,
@@ -64,10 +56,6 @@ pub struct Abilities {
     // Install-and-rez can be nested inside an Excavator trigger outside a run.
     pub(crate) ob_rez: Option<ob::Offer>,
     swap: Option<tao::Swap>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_site")
-    )]
     pub(crate) bangun: Option<crate::servers::Site>,
     pub(crate) top: Option<top::Stage>,
     pub(crate) power: u8,
@@ -83,11 +71,7 @@ pub struct Abilities {
     runner_used: Option<u32>,
     pub(crate) corp_used: Option<u32>,
     played_operation: Option<u32>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_server")
-    )]
-    pub mark: Option<crate::StaticName>,
+    pub mark: Option<&'static str>,
     resume: Option<Phase>,
     pub flipped: bool,
 }
@@ -200,17 +184,11 @@ pub(crate) fn match_breach(g: &Game, w: &mut crate::reactions::Window) {
         && g.identity.runner_used != Some(g.serial)
         && g.run.as_ref().is_some_and(|r| !r.standalone && !r.broke)
     {
-        w.push(
-            Source::identity(g, Side::Runner),
-            "breach",
-            Handler::Mercury,
-        );
+        w.push(Source::identity(g, Side::Runner), "breach", |g, _| {
+            g.phase = Phase::Identity;
+            Ok(())
+        });
     }
-}
-
-pub(crate) fn on_mercury(g: &mut Game, _: Action) -> Result<(), &'static str> {
-    g.phase = Phase::Identity;
-    Ok(())
 }
 
 pub(crate) fn dewi_success(g: &mut Game) {
@@ -307,20 +285,14 @@ pub(crate) fn action_end(g: &Game, w: &mut crate::reactions::Window) {
         _ => false,
     };
     if eligible {
-        w.push(
-            Source::identity(g, Side::Corp),
-            "actionEnd",
-            Handler::IdentityActionEnd,
-        );
+        w.push(Source::identity(g, Side::Corp), "actionEnd", |g, _| {
+            g.credits[0] += 1;
+            if corp(g) == NEBULA {
+                g.identity.flipped = true;
+            }
+            crate::reactions::resume(g)
+        });
     }
-}
-
-pub(crate) fn on_identity_action_end(g: &mut Game, _: Action) -> Result<(), &'static str> {
-    g.credits[0] += 1;
-    if corp(g) == NEBULA {
-        g.identity.flipped = true;
-    }
-    crate::reactions::resume(g)
 }
 
 pub fn take_tag(g: &mut Game) -> Result<bool, &'static str> {
@@ -703,13 +675,13 @@ pub(crate) fn success_listener(
         window.push(
             crate::reactions::Source::identity(g, Side::Corp),
             "success",
-            Handler::IdentitySuccess,
+            resolve_success,
         );
     }
     Ok(())
 }
 
-pub(crate) fn resolve_success(g: &mut Game, _: Action) -> Result<(), &'static str> {
+fn resolve_success(g: &mut Game, _: Action) -> Result<(), &'static str> {
     let server = g.run.as_ref().ok_or("Missing successful run")?.server;
     let ask = match corp(g) {
         EARTH | NEBULA => {
@@ -805,14 +777,8 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
             ..pick
         });
     } else if matches!(corp(g), REALITY | mirror::ID) {
-        let modes: &[_] = if corp(g) == REALITY {
-            &["gain", "draw"]
-        } else if g.delayed.terminal {
-            &["gain", "decline"]
-        } else {
-            &["gain", "action", "decline"]
-        };
-        out.extend(modes.iter().map(|&mode| Action {
+        let other = if corp(g) == REALITY { "draw" } else { "action" };
+        out.extend(["gain", other].map(|mode| Action {
             mode: Some(mode),
             purpose: Some("mode"),
             ..choice
@@ -1384,11 +1350,7 @@ mod tests {
                 (play.clicks[0], play.credits[0], play.side, play.phase),
                 (0, 0, Side::Runner, Phase::Response)
             );
-            let mut window = crate::reactions::Window::new(
-                "success",
-                Phase::Trigger,
-                crate::reactions::Finish::NoOp,
-            );
+            let mut window = crate::reactions::Window::new("success", Phase::Trigger, |_| Ok(()));
             success_listener(&mut play, "archives", &mut window).unwrap();
             assert!(window.is_empty());
         }

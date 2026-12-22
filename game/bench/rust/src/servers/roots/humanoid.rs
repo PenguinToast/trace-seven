@@ -4,7 +4,6 @@
 use super::*;
 use crate::{effects, servers};
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Choice {
     Card(u8),

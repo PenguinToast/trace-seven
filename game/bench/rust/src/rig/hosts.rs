@@ -1,7 +1,6 @@
 //! ICE hosts are addresses on the board. Runner cards stay in the rig in
 //! installation order, even when their public face belongs under a host.
 use super::{Action, CardId, Game, RUNNER, Side, card};
-use crate::reactions::{Finish, Handler};
 use crate::servers::Site;
 use serde_json::{Value, json};
 
@@ -145,10 +144,13 @@ pub(crate) fn saci(g: &mut Game, site: Site) {
 }
 
 pub(crate) fn purge(g: &mut Game) -> Result<(), &'static str> {
-    purge_then(g, Finish::NoOp)
+    purge_then(g, |_| Ok(()))
 }
 
-pub(crate) fn purge_then(g: &mut Game, finish: Finish) -> Result<(), &'static str> {
+pub(crate) fn purge_then(
+    g: &mut Game,
+    finish: fn(&mut Game) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
     use crate::reactions::{Source, Window, triggers};
 
     // Strength is cached through movement. Restore just the contributions
@@ -183,27 +185,25 @@ pub(crate) fn purge_then(g: &mut Game, finish: Finish) -> Result<(), &'static st
     if g.rig.last_purge.replace(g.serial) != Some(g.serial) {
         for (i, &id) in g.scored[0].iter().enumerate() {
             if triggers(id).on_purge {
-                w.push(Source::corp_score(g, i)?, "purge", Handler::PurgeIncome);
+                w.push(Source::corp_score(g, i)?, "purge", |g, _| {
+                    crate::corp::income(g, 4);
+                    if g.phase == super::Phase::Agenda {
+                        return Ok(());
+                    }
+                    crate::reactions::resume(g)
+                });
             }
         }
     }
     for (i, p) in g.rig.active(g.serial) {
         if triggers(p.id).on_purge {
-            w.push(Source::rig(g, i)?, "purge", Handler::PurgeRig);
+            w.push(Source::rig(g, i)?, "purge", purge_listener);
         }
     }
     w.start(g)
 }
 
-pub(crate) fn on_purge_income(g: &mut Game, _: Action) -> Result<(), &'static str> {
-    crate::corp::income(g, 4);
-    if g.phase == super::Phase::Agenda {
-        return Ok(());
-    }
-    crate::reactions::resume(g)
-}
-
-pub(crate) fn purge_listener(g: &mut Game, a: Action) -> Result<(), &'static str> {
+fn purge_listener(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let i = a.rig.ok_or("Missing purge listener")?;
     match card(g.rig.pieces[i].id).id.as_str() {
         "physarum_entangler" => super::trash_source(g, i),

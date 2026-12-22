@@ -1,0 +1,379 @@
+use super::*;
+
+use super::super::fixed_game;
+use trace7_live::manual::{Action, Phase, Side};
+
+fn boosted() -> Game {
+    fixed_game("seat hints", "boosted").trusted_game().clone()
+}
+
+fn runner() -> Game {
+    let mut game = boosted();
+    game.active = Side::Runner;
+    game.side = Side::Runner;
+    game.phase = Phase::Action;
+    game.runner.clicks = 4;
+    game.runner.credits = 1;
+    game
+}
+
+fn install(game: &mut Game, print: &str, balance: i16) -> String {
+    let mut p = game.runner.deck.pop().unwrap();
+    p.id = id(print).unwrap();
+    p.faceup = true;
+    p.credits = balance;
+    let slot = game.handle(&p);
+    game.rig.push(p);
+    slot
+}
+
+#[test]
+fn success_expires_for_carmen_but_not_last_turn_operations() {
+    let mut game = boosted();
+    game.active = Side::Runner;
+    game.turn = 4;
+    let mut view = json!({
+        "turn":4, "side":"runner","active":"runner","decision":"runner","phase":"action",
+        "corp":{"credits":1,"clicks":3,
+            "hand":[{"uid":"op","id":"public_trail"}]},
+        "runner":{"clicks":2,"credits":1,
+            "hand":[{"uid":"program","id":"carmen"}]}
+    });
+    for (successful, price) in [(false, 5), (true, 3)] {
+        game.successful = if successful {
+            vec!["hq".into()]
+        } else {
+            Vec::new()
+        };
+        let row = &explain(&view, &game).unwrap()["program"][0];
+        assert_eq!(row["reason"], short(credits(price), credits(1)));
+        assert_eq!(row["terms"]["cost"]["args"]["1"], credits(price));
+    }
+    game.active = Side::Corp;
+    game.successful_last_turn = true;
+    game.successful.clear();
+    game.turn = 5;
+    view["turn"] = 5.into();
+    view["active"] = "corp".into();
+    view["decision"] = "corp".into();
+    assert_eq!(
+        explain(&view, &game).unwrap()["program"][0]["terms"]["cost"]["args"]["1"],
+        credits(5)
+    );
+    view["side"] = "corp".into();
+    assert_eq!(
+        explain(&view, &game).unwrap()["op"][0]["reason"],
+        short(credits(4), credits(1))
+    );
+    game.successful_last_turn = false;
+    for name in ["public_trail", "complete_image"] {
+        view["corp"]["hand"][0]["id"] = name.into();
+        assert_eq!(
+            explain(&view, &game).unwrap()["op"][0]["reason"],
+            msg("Play only if the Runner made a successful run during their last turn.")
+        );
+    }
+    view["turn"] = 6.into();
+    assert!(explain(&view, &game).is_none());
+}
+
+#[test]
+fn first_program_discount_stacks_with_run_success_and_expires_on_install() {
+    let mut game = boosted();
+    game.turn = 2;
+    game.serial = 2;
+    game.active = Side::Runner;
+    game.successful.push("rd".into());
+    game.runner.credits = 10;
+    game.runner.clicks = 3;
+    for (piece, print) in game
+        .runner
+        .hand
+        .iter_mut()
+        .zip(["dzmz_optimizer", "mayfly", "carmen"])
+    {
+        piece.id = id(print).unwrap();
+    }
+    let view = json!({
+        "turn":2,"side":"runner","active":"runner","decision":"runner","phase":"response",
+        "rig":[{"uid":"rig_0","id":"dzmz_optimizer"}],
+        "corp":{},
+        "runner":{"hand":[{"uid":"program","id":"carmen"}]}
+    });
+    for (card, price) in [("dzmz_optimizer", 2), ("mayfly", 3)] {
+        game.phase = Phase::Action;
+        game.side = Side::Runner;
+        let action=game.actions().into_iter()
+                .find(|a|matches!(a,Action::Install{uid,..} if game.piece(*uid).unwrap().id.name()==card))
+                .unwrap();
+        game.apply(action).unwrap();
+        let hints = explain(&view, &game).unwrap();
+        assert_eq!(
+            hints["program"][0]["terms"]["cost"]["args"]["1"],
+            credits(price)
+        );
+    }
+}
+
+#[test]
+fn slots_are_seat_scoped_and_legal_copies_stay_enabled() {
+    let game = runner();
+    let mut view = json!({
+        "turn":game.turn,"side":"runner","active":"runner","decision":"runner","phase":"action",
+        "corp":{"hand":[{"uid":"other","id":"hedge_fund"}]},
+        "runner":{"clicks":1,"credits":1,"hand":[
+            {"uid":"one","id":"sure_gamble"},{"uid":"two","id":"sure_gamble"},
+            {"uid":"unknown"},{"uid":"variable","id":"carmen"}
+        ]},
+        "actions":[{"kind":"select","card":"two","key":"signed"}]
+    });
+    let hints = explain(&view, &game).unwrap();
+    assert_eq!(hints.as_object().unwrap().len(), 2);
+    assert_eq!(hints["one"][0]["reason"], short(credits(5), credits(1)));
+    assert_eq!(hints["one"][0]["terms"]["cost"]["args"]["0"], clicks(1));
+    assert!(hints["one"][0].get("key").is_none());
+    // Exact prices require no identity information in the public projection.
+    assert_eq!(
+        hints["variable"][0]["reason"],
+        short(credits(5), credits(1))
+    );
+    view["phase"] = "response".into();
+    assert_eq!(
+        explain(&view, &game).unwrap()["one"][0]["reason"],
+        msg("Only as an action on your turn.")
+    );
+    view["side"] = "omni".into();
+    assert!(explain(&view, &game).is_none());
+}
+
+#[test]
+fn score_uses_effective_requirement_and_rez_respects_the_window() {
+    let game = boosted();
+    let mut view = json!({
+        "turn":game.turn,"side":"corp","active":"corp","decision":"runner","phase":"response",
+        "corp":{"credits":1},"runner":{},
+        "servers":[{"id":"remote1","root":[
+            {"uid":"agenda","id":"offworld_office","advancement":5,"counters":{"advancement":4}},
+            {"uid":"asset","id":"nico_campaign","facedown":true}
+        ], "ice":[{"uid":"ice","id":"palisade","facedown":true}]}]
+    });
+    let hints = explain(&view, &game).unwrap();
+    assert_eq!(hints["agenda"][0]["reason"]["args"]["0"]["args"]["n"], 5);
+    assert_eq!(hints["asset"][0]["reason"]["args"]["1"], 1);
+    assert_eq!(
+        hints["ice"][0]["reason"],
+        msg("Only when the Runner approaches this ice.")
+    );
+    view["phase"] = "action".into();
+    view["decision"] = "corp".into();
+    view["actions"] = json!([{"kind":"advance","card":"agenda"}]);
+    let hints = explain(&view, &game).unwrap();
+    assert_eq!(hints["asset"][0]["reason"], msg("Requires a rez window."));
+    assert_eq!(hints["agenda"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        hints["agenda"][0]["reason"],
+        msg("Requires a scoring window.")
+    );
+}
+
+#[test]
+fn runner_payment_and_strength_use_only_disclosed_run_values() {
+    let mut game = runner();
+    game.runner.credits = 0;
+    let breaker = install(&mut game, "cleaver", 0);
+    game.bad_pub = 1;
+    game.apply(Action::Run("rd".into())).unwrap();
+    let mut view = json!({
+        "turn":game.turn,"side":"runner","active":"runner","decision":"runner","phase":"access",
+        "corp":{},"runner":{"credits":0},
+        "focus":{"uid":"focus","id":"nico_campaign"},
+        "accessing":{"from":"rd","id":"nico_campaign"},
+        "run":{"server":"rd","position":1,"credits":1}
+    });
+    let hints = explain(&view, &game).unwrap();
+    assert_eq!(hints["focus"][0]["access"], "trash");
+    assert_eq!(hints["focus"][0]["reason"]["args"]["1"], 1);
+    let access = view.clone();
+    view["accessing"]["from"] = "archives".into();
+    assert!(explain(&view, &game).is_none());
+    view["phase"] = "encounter-ice".into();
+    view["rig"] = json!([{"uid":breaker,"id":"cleaver","strength":3}]);
+    view["servers"] = json!([{"id":"rd","ice":[{
+        "uid":"rd_ice_0","rezzed":true,"id":"bran_1_0","strength":6,"subs":[{"broken":false,"fired":false}]
+    }]}]);
+    assert_eq!(
+        explain(&view, &game).unwrap()[&breaker][0]["reason"],
+        amount("Requires strength {0}.", 6)
+    );
+    view["rig"][0]["strength"] = 6.into();
+    assert_eq!(explain(&view, &game).unwrap()[&breaker][0]["kind"], "pump");
+    // One restricted trash credit covers the access, never the pump.
+    install(&mut game, "azimat", 1);
+    assert_eq!(
+        explain(&view, &game).unwrap()[&breaker][0]["reason"],
+        short(credits(2), credits(1))
+    );
+    install(&mut game, "mantle", 1);
+    assert!(explain(&view, &game).is_none());
+    assert!(explain(&access, &game).is_none());
+}
+
+#[test]
+fn activated_modes_and_hosted_breaks_have_independent_requirements() {
+    let mut game = runner();
+    let crew = install(&mut game, "arruaceiras_crew", 0);
+    game.apply(Action::Run("hq".into())).unwrap();
+    let mut v = json!({
+        "turn":game.turn,"side":"runner","decision":"runner","active":"runner","phase":"encounter-ice","window":"encounter-ice",
+        "corp":{},
+        "runner":{"credits":1},
+        "run":{"server":"hq","position":1,"ice":"wall","phase":"encounter-ice","credits":0},
+        "servers":[{"id":"hq","ice":[{"id":"palisade","uid":"wall","rezzed":true,"strength":2,
+            "subs":[{"broken":false,"fired":false}],"hosted":[{"uid":"tool","id":"botulus"}]}]}],
+        "rig":[{"uid":crew,"id":"arruaceiras_crew"},{"uid":"boat","id":"endurance","counters":{"power":1}}],
+        "actions":[{"card":crew,"kind":"ability","abilityMode":"weaken"}]
+    });
+    let hints = explain(&v, &game).unwrap();
+    assert_eq!(hints[&crew].as_array().unwrap().len(), 1);
+    assert_eq!(hints[&crew][0]["abilityMode"], "trash");
+    assert_eq!(
+        hints[&crew][0]["reason"],
+        amount("Requires ice with strength {0} or less.", 0)
+    );
+    for (slot, cost) in [("tool", 1), ("boat", 2)] {
+        let blocked = &hints[slot][0];
+        assert_eq!(blocked["encounterBreak"], "wall");
+        assert_eq!(blocked["reason"]["args"]["0"]["args"]["n"], cost);
+    }
+    v["servers"][0]["ice"][0]["strength"] = 0.into();
+    assert_eq!(
+        explain(&v, &game).unwrap()[&crew][0]["reason"],
+        short(credits(2), credits(1))
+    );
+    game.run.as_mut().unwrap().credits = 1;
+    v["run"]["credits"] = 1.into();
+    assert!(explain(&v, &game).unwrap().get(&crew).is_none());
+}
+
+#[test]
+fn double_play_cost_and_fixed_strength_are_not_single_click_or_pump_offers() {
+    let game = runner();
+    let view = json!({
+        "turn":game.turn,"side":"runner","decision":"runner","active":"runner","phase":"action",
+        "runner":{"credits":8,"clicks":1,
+            "hand":[{"id":"lucky_find","uid":"event"}]},
+        "corp":{},
+        "rig":[{"uid":"fixed","id":"morning_star"}],
+    });
+    let hints = explain(&view, &game).unwrap();
+    assert_eq!(hints["event"][0]["reason"], short(clicks(2), clicks(1)));
+    assert_eq!(hints["event"][0]["terms"]["cost"]["args"]["0"], clicks(2));
+    assert_eq!(hints["fixed"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        hints["fixed"][0]["terms"]["effect"],
+        msg("Break any number")
+    );
+}
+
+#[test]
+fn paid_program_uses_its_ability_balance_outside_an_encounter() {
+    let mut game = runner();
+    let program = install(&mut game, "self_modifying_code", 0);
+    install(&mut game, "azimat", 2);
+    game.phase = Phase::Response;
+    let mut view = trace7_live::manual::view::view(&game, Side::Runner, &game.actions());
+    assert_eq!(
+        explain(&view, &game).unwrap()[&program][0]["reason"],
+        short(credits(2), credits(1))
+    );
+    // Do not infer funding for a handle that no longer matches the source.
+    view["rig"][0]["uid"] = "outdated".into();
+    assert!(explain(&view, &game).is_none_or(|h| h.get("outdated").is_none()));
+    install(&mut game, "mantle", 1);
+    let view = trace7_live::manual::view::view(&game, Side::Runner, &game.actions());
+    assert!(
+        rows(&view["actions"])
+            .iter()
+            .any(|a| a["kind"] == "ability" && a["card"] == program)
+    );
+    assert!(explain(&view, &game).is_none_or(|h| h.get(&program).is_none()));
+}
+
+#[test]
+fn corp_hints_and_legal_menu_share_the_printed_tag_threshold() {
+    let mut g = boosted();
+    g.phase = Phase::Action;
+    g.corp.clicks = 3;
+    g.corp.credits = 10;
+    g.corp.hand[0].id = id("shipment_from_vladisibirsk").unwrap();
+    let slot = g.handle(&g.corp.hand[0]);
+    for tags in [1, 2] {
+        g.runner.tags = tags;
+        let menu = g.actions();
+        let view = trace7_live::manual::view::view(&g, Side::Corp, &menu);
+        let row = explain(&view, &g).unwrap_or_default();
+        let legal = menu
+            .iter()
+            .any(|a| matches!(a, Action::Play{ uid, .. } if *uid == g.corp.hand[0].uid));
+        assert_eq!(legal, tags == 2);
+        if legal {
+            assert!(row.get(&slot).is_none());
+        } else {
+            assert_eq!(
+                row[&slot][0]["reason"],
+                msg("Play only if the Runner has at least 2 tags.")
+            );
+        }
+    }
+}
+
+#[test]
+fn active_run_and_rig_rez_taxes_are_identical_in_quotes_and_offers() {
+    let mut g = runner();
+    g.runner.credits = 10;
+    install(&mut g, "xanadu", 0);
+    let mut ice = g.corp.deck.pop().unwrap();
+    ice.id = id("palisade").unwrap();
+    let expected = ice.id.card().cost.unwrap() + 4;
+    let slot = g.handle(&ice);
+    g.servers
+        .iter_mut()
+        .find(|s| s.id == "rd")
+        .unwrap()
+        .ice
+        .push(ice);
+    g.runner.hand[0].id = id("tread_lightly").unwrap();
+    let play = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Play{uid,..} if *uid == g.runner.hand[0].uid))
+        .unwrap();
+    g.apply(play).unwrap();
+    let choices = g.actions();
+    let target = choices
+        .into_iter()
+        .find(|a| trace7_live::manual::view::action(&g, a)["mode"] == "rd")
+        .unwrap();
+    g.apply(target).unwrap();
+    for _ in 0..6 {
+        if g.phase_name() == "approach-ice" && g.side == Side::Corp {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    g.corp.credits = expected - 1;
+    let menu = g.actions();
+    assert!(!menu.iter().any(|a| matches!(a, Action::Rez { .. })));
+    let view = trace7_live::manual::view::view(&g, Side::Corp, &menu);
+    let quote = &explain(&view, &g).unwrap()[&slot][0]["reason"]["args"];
+    assert_eq!(quote["0"], expected);
+    assert_eq!(quote["1"], 1);
+    g.corp.credits = expected;
+    let menu = g.actions();
+    assert!(
+        menu.iter()
+            .any(|a| matches!(a,Action::Rez{cost,..} if *cost==expected))
+    );
+    let view = trace7_live::manual::view::view(&g, Side::Corp, &menu);
+    assert!(explain(&view, &g).is_none_or(|h| h.get(&slot).is_none()));
+}

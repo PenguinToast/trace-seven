@@ -9,6 +9,9 @@ use serde_json::{Value, json};
 use subtle::ConstantTimeEq;
 use tokio_postgres::{Transaction, types::Json};
 
+mod admin;
+pub(in crate::native) use admin::read as admin;
+
 const CHAT_CLOSED: &str = "Spectator chat is unavailable.";
 
 impl Match {
@@ -26,7 +29,7 @@ impl Match {
         self.option("spectators") == true && self.option("allowSpectatorChat") != false
     }
 
-    fn viewing(&self, out: &mut Value) {
+    fn cosmetics(&self, out: &mut Value) {
         out["printings"] = perspective::printings(&self.seats, out);
         for side in SIDES {
             let key = side.name();
@@ -40,6 +43,9 @@ impl Match {
                 out["cardAnimations"][key] = animations.clone();
             }
         }
+    }
+    fn viewing(&self, out: &mut Value) {
+        self.cosmetics(out);
         if !self.option("room").is_string() {
             return;
         }
@@ -110,7 +116,7 @@ impl Match {
         game: &super::ManualMatch,
         point: &Point,
         perspective: &str,
-        owner: &str,
+        viewer: Option<&str>,
     ) -> Result<Value> {
         let mut view = perspective::project(&point.views, perspective)?;
         if perspective == "omni" {
@@ -141,9 +147,14 @@ impl Match {
                 out["decklist"] = self.deck(side)["cards"].clone();
             }
         }
-        self.viewing(&mut out);
-        if self.spectator_chat() {
-            self.chat_lines(&mut out, owner);
+        if let Some(owner) = viewer {
+            self.viewing(&mut out);
+            if self.spectator_chat() {
+                self.chat_lines(&mut out, owner);
+            }
+        } else {
+            self.cosmetics(&mut out);
+            out["admin"] = true.into();
         }
         board::omit_nulls(&mut out);
         Ok(out)
@@ -196,7 +207,7 @@ pub(in crate::native) async fn watch(
     let m = load(tx, identity, frame, false).await?;
     let perspective = m.authorize_viewer(&identity.owner, frame)?;
     let (game, point) = m.position(tx, m.head).await?;
-    m.observer(&game, &point, perspective, &identity.owner)
+    m.observer(&game, &point, perspective, Some(&identity.owner))
 }
 
 pub(in crate::native) async fn chat(
@@ -290,7 +301,6 @@ pub(in crate::native) async fn close(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use trace7_live::manual::{ManualMatch, registered};
 
     fn table() -> Match {
         serde_json::from_value(json!({
@@ -302,6 +312,45 @@ mod tests {
         })).unwrap()
     }
 
+    #[tokio::test]
+    #[ignore = "requires checkout-local PostgreSQL"]
+    async fn admin_watch_rechecks_membership_and_never_acquires_the_table() {
+        use crate::native::{KEY, admin::board, commands::Error};
+        crate::native::testdb::isolated(|mut db|async move{
+            KEY.get_or_init(||[42;32]);
+            let tx=db.transaction().await.unwrap();
+            tx.batch_execute("INSERT INTO accounts(owner,username,recovery,profile) VALUES('staff','Staff','abc','{}')").await.unwrap();
+            let who=Identity{owner:"staff".into(),user:Some("Staff".into()),session:None};
+            let mut m=table();
+            m.settings.insert("spectators".into(),false.into());
+            for side in ["corp","runner"]{m.seats[side]["deck"]["format"]="starter".into();}
+            let game=super::super::fixed_game(&m.seed,"starter");
+            tx.execute("INSERT INTO native_matches(id,data,owners,updated) VALUES('game',$1,ARRAY['player1','player2'],100)",&[&Json(&m)]).await.unwrap();
+            m.record(&tx,&game,-1,None,None,Default::default()).await.unwrap();
+            let p=json!({"admin":true,"match":"game","revision":0,"branch":0,"formatVersion":3});
+            assert!(matches!(board(&tx,&who,None,"adminSpectate",&p).await,Err(Error::Message(e)) if e=="Admin access required."));
+            tx.batch_execute("INSERT INTO admin_accounts(owner) VALUES('staff')").await.unwrap();
+            assert!(board(&tx,&who,None,"adminLog",&p).await.is_err());
+            let elevated=board(&tx,&who,None,"adminSpectate",&p).await.unwrap().value;
+            assert_eq!(elevated["admin"],true);
+            assert_eq!(elevated["view"]["actions"],json!([]));
+            for key in ["chat","allowSpectatorChat","fullKey","watchKey","livePointers","decklist","canCloseViewing"]{
+                assert!(elevated.get(key).is_none());
+            }
+            let log=board(&tx,&who,Some(&p),"adminLog",&p).await.unwrap().value;
+            assert_eq!(log,elevated["view"]["log"]);
+            let tape=board(&tx,&who,None,"adminReplay",&p).await.unwrap().value;
+            assert_eq!(tape["perspective"],"omni");
+            for side in ["corp","runner"]{assert!(elevated["view"][side]["deckOrder"].is_array());}
+            for private in ["player1","player2","_grant","not-for-viewers","private-list","second-list"]{
+                assert!(!elevated.to_string().contains(private)&&!tape.to_string().contains(private));
+            }
+            tx.batch_execute("DELETE FROM admin_accounts").await.unwrap();
+            for op in ["adminReplay","adminUpdate","adminLog"]{
+                assert!(matches!(board(&tx,&who,Some(&p),op,&p).await,Err(Error::Message(e)) if e=="Admin access required."));
+            }
+        }).await;
+    }
     #[test]
     fn board_invitation_cannot_escalate_and_revoked_grants_stop_working() {
         let mut m = table();
@@ -331,12 +380,7 @@ mod tests {
     #[test]
     fn live_opening_is_read_only_and_has_no_keys_or_hidden_hands() {
         let m = table();
-        let game = ManualMatch::new(
-            "example",
-            registered("built").unwrap(),
-            registered("conduit").unwrap(),
-        )
-        .unwrap();
+        let game = super::super::fixed_game("spectator", "starter");
         let point = Point {
             anchor: None,
             timing: Default::default(),
@@ -345,7 +389,7 @@ mod tests {
             decision: None,
             views: SIDES.map(|s| board::view(&game, s)),
         };
-        let out = m.observer(&game, &point, "public", "viewer").unwrap();
+        let out = m.observer(&game, &point, "public", Some("viewer")).unwrap();
         assert_eq!(out["view"]["actions"], json!([]));
         assert_eq!(out["livePointers"], true);
         assert_eq!(out["undo"], false);
@@ -362,14 +406,14 @@ mod tests {
         for side in ["corp", "runner"] {
             let hand = out["view"][side]["hand"].as_array().unwrap();
             assert!(hand.len() >= 4 && hand.iter().all(|face| face.get("id").is_none()));
-            let private = m.observer(&game, &point, side, "viewer").unwrap();
+            let private = m.observer(&game, &point, side, Some("viewer")).unwrap();
             assert!(out["view"][side].get("deckOrder").is_none());
             assert!(private["view"][side].get("deckOrder").is_none());
             assert_eq!(private["decklist"], m.seats[side]["deck"]["cards"]);
             assert!(private["view"][side]["hand"][0]["id"].is_string());
             assert!(!private.to_string().contains("_grant"));
         }
-        let omni = m.observer(&game, &point, "omni", "viewer").unwrap();
+        let omni = m.observer(&game, &point, "omni", Some("viewer")).unwrap();
         assert!(omni.get("decklist").is_none());
         for side in ["corp", "runner"] {
             assert!(omni["view"][side]["hand"][0]["id"].is_string());

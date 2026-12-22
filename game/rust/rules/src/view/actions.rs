@@ -1,0 +1,310 @@
+//! Translate an authenticated engine option to the actor's offer. Never
+//! serialize Action directly. The actor signs the terms after projection.
+use super::*;
+use trace7_cards::Warning;
+
+pub(super) fn link(g: &Game, p: &Piece, mut row: Value) -> Value {
+    row["card"] = g.handle(p).into();
+    row["id"] = p.id.name().into();
+    row
+}
+
+pub(super) fn priced(kind: &str, label: Message, cost: i16) -> Value {
+    let mut row = label.priced(cost).action(kind);
+    row["creditCost"] = cost.into();
+    row
+}
+
+fn targeted(g: &Game, uid: Uid, kind: &str, key: &str, cost: Option<i16>) -> Value {
+    let Some(p) = g.piece(uid) else {
+        return Value::Null;
+    };
+    let label = nested(key, printed(p.id));
+    let row = match cost {
+        Some(price) => priced(kind, label, price),
+        None => label.action(kind),
+    };
+    link(g, p, row)
+}
+
+fn quote_targets(g: &Game, row: &mut Value, effects: &[Effect]) {
+    for e in effects {
+        if let Effect::StartRun(spec) = e {
+            let ids = runner::targets(g, spec.target).map(Value::from).collect();
+            row["runTargets"] = Value::Array(ids);
+        }
+    }
+}
+
+fn play(g: &Game, p: &Piece, cost: i16) -> Value {
+    let mut label = nested("Play {0}", printed(p.id)).priced(cost);
+    let mut row = json!({});
+    if let Some(d) = definition(p.id) {
+        if !runner::additional_run_cost(p) {
+            quote_targets(g, &mut row, d.play);
+        }
+        if row["runTargets"].as_array().is_some_and(Vec::is_empty)
+            && d.play.iter().any(|e| matches!(e, Effect::StartRun(spec) if spec.target == trace7_cards::Target::Protected))
+        {
+            let clicks=number("{0}[click]",Game::play_clicks(p.id));
+            let paid=if cost > 0 {
+                Message { text: format!("{} + {cost}₡",clicks.text),
+                    fields: json!({"key":"{first} + {second}","args":{"first":clicks.fields,"second":number("{0}₡",cost).fields}}) }
+            } else {clicks};
+            let warning = msg("No server has ice.").join("\n",nested("You’ll still spend {0}.",paid));
+            row["secondary"] = true.into();
+            row["playWarning"] = warning.text.into();
+            row["playWarningMessage"] = warning.fields;
+        }
+        let warning = match d.warning {
+            Some(Warning::NoPreviousInstall) if g.installed().all(|q| q.installed == g.serial) => {
+                Some("No eligible installed card")
+            }
+            Some(Warning::NoProgramOrHardware)
+                if !g
+                    .rig
+                    .iter()
+                    .any(|q| matches!(q.id.card().kind, Kind::Program | Kind::Hardware)) =>
+            {
+                Some("Nothing to trash")
+            }
+            _ => None,
+        };
+        if let Some(text) = warning {
+            row["secondary"] = true.into();
+            row["playWarning"] = text.into();
+            row["playWarningMessage"] = msg(text).fields;
+            row["poolAfter"] = (g.player(g.side).credits - cost).into();
+            label = label.join(" · ", msg(text));
+        }
+    }
+    row["creditCost"] = cost.into();
+    row["kind"] = "play".into();
+    let clicks = Game::play_clicks(p.id);
+    if clicks != 1 {
+        row["clickCost"] = clicks.into();
+    }
+    row["label"] = label.text.into();
+    row["labelMessage"] = label.fields;
+    link(g, p, row)
+}
+
+fn install(g: &Game, p: &Piece, destination: Option<&str>, cost: i16) -> Value {
+    let mut label = nested("Install {0}", printed(p.id));
+    if let Some(site) = destination {
+        label = label.join(" → ", server(site));
+    }
+    let mut row = link(g, p, priced("play", label, cost));
+    if let Some(id) = destination {
+        row["server"] = id.into();
+        if let Some(site) = g.server(id) {
+            let ice = p.id.card().kind == Kind::Ice;
+            let pile = if ice { &site.ice } else { &site.root };
+            if !pile.is_empty() {
+                let minimum = (cost - g.corp.credits).max(0);
+                row["serverInstall"] = json!({"server":id,"zone":if ice{"ice"}else{"root"},"minimum":minimum,"cost":cost});
+                let required: Vec<_> = pile
+                    .iter()
+                    .filter(|q| crate::Replacement::required(p.id.card(), q.id.card()))
+                    .collect();
+                if !required.is_empty() {
+                    row["serverInstall"]["required"] =
+                        json!(required.iter().map(|q| g.handle(q)).collect::<Vec<_>>());
+                    row["replaces"] = json!(
+                        required
+                            .iter()
+                            .map(|q| &q.id.card().title)
+                            .collect::<Vec<_>>()
+                    );
+                }
+            }
+        }
+    } else {
+        install_runner(g, p, &mut row);
+    }
+    row
+}
+
+pub(super) fn install_runner(g: &Game, p: &Piece, row: &mut Value) {
+    let replaces = runner::conflicts(g, p)
+        .map(|q| Value::from(q.id.card().title.as_str()))
+        .collect::<Vec<_>>();
+    if !replaces.is_empty() {
+        row["replaces"] = Value::Array(replaces);
+    }
+    if p.id.card().kind == Kind::Program {
+        let targets = runner::replacement_options(g, p, &[])
+            .map(|q| Value::from(g.handle(q)))
+            .collect::<Vec<_>>();
+        if !targets.is_empty() {
+            row["programTargets"] = Value::Array(targets);
+            row["programInstall"] = if runner::needs_memory(g, p, &[]) {
+                "required"
+            } else {
+                "optional"
+            }
+            .into();
+        }
+        if definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::HostIce)) {
+            row["iceHosts"] = Value::Array(
+                g.servers
+                    .iter()
+                    .flat_map(|s| s.ice.iter().map(|p| Value::from(g.handle(p))))
+                    .collect(),
+            );
+        }
+    }
+}
+
+pub(super) fn select(g: &Game, p: &Piece, purpose: &str) -> Value {
+    let mut row = link(g, p, printed(p.id).action("select"));
+    if !purpose.is_empty() {
+        row["pickPurpose"] = purpose.into();
+    }
+    row
+}
+
+pub(super) fn answer(yes: bool) -> Value {
+    let mut row = msg(if yes { "Yes" } else { "No" }).action("choice");
+    row["answer"] = yes.into();
+    row
+}
+
+pub fn action(g: &Game, a: &Action) -> Value {
+    let mut row = offer(g, a);
+    if matches!(a, Action::Encounter(run::Choice::Redirect(_))) {
+        row["pickPurpose"] = "targetServer".into();
+    }
+    if matches!(
+        a,
+        Action::Answer(_)
+            | Action::Encounter(
+                run::Choice::Redirect(_)
+                    | run::Choice::Pay(_)
+                    | run::Choice::Spend(_)
+                    | run::Choice::EndRun
+            )
+    ) && run::early(g).is_some()
+    {
+        row["earlyAnswer"] = true.into();
+    }
+    row
+}
+
+fn offer(g: &Game, a: &Action) -> Value {
+    use Action::*;
+    let remaining = || {
+        g.player(g.side)
+            .hand
+            .len()
+            .saturating_sub(limit(g, g.side) + g.selected.len())
+    };
+    match a {
+        Funding(amount) => funding::offer(g, *amount),
+        CorpChoice(choice) => corp::choice(g, choice),
+        Keep => msg("Keep hand").action("keep"),
+        Mulligan => msg("Redraw hand").action("mulligan"),
+        Continue => encounter::pass(g),
+        EndTurn => {
+            let mut row = msg("End turn").action("end-turn");
+            let count = remaining();
+            if count > 0 {
+                row["discardCount"] = count.into();
+            }
+            row
+        }
+        Credit => msg("Gain 1 credit").action("credit"),
+        Draw => {
+            let bonus = if g.side == Side::Runner {
+                runner::first_draw_bonus(g)
+            } else {
+                0
+            };
+            number("Draw {0} card", 1 + bonus).action("draw")
+        }
+        Discard(uid) => {
+            let Some(p) = g.piece(*uid) else {
+                return Value::Null;
+            };
+            let mut row = select(g, p, "discard");
+            row["discardCount"] = remaining().into();
+            row
+        }
+        Play { uid, cost } => g.piece(*uid).map_or(Value::Null, |p| play(g, p, *cost)),
+        Install { uid, server, cost } => g
+            .piece(*uid)
+            .map_or(Value::Null, |p| install(g, p, server.as_deref(), *cost)),
+        Rez { uid, cost } => targeted(g, *uid, "rez", "Rez {0}", Some(*cost)),
+        Advance(uid) => targeted(g, *uid, "advance", "Advance {0}", Some(1)),
+        Score(uid) => targeted(g, *uid, "score", "Score {0}", None),
+        Trash(uid) => targeted(g, *uid, "trash-resource", "Trash {0}", Some(2)),
+        Ability { uid, index } => {
+            let Some(p) = g.piece(*uid) else {
+                return Value::Null;
+            };
+            let Some(ability) = definition(p.id).and_then(|d| d.abilities.get(*index)) else {
+                return Value::Null;
+            };
+            let mut row = link(g, p, abilities::offer(g, ability, p));
+            if matches!(ability.cost, trace7_cards::Cost::Expend { .. }) {
+                row["kind"] = "expend".into();
+            }
+            quote_targets(g, &mut row, ability.effects);
+            row
+        }
+        Run(id) => {
+            let mut row = nested("Run {0}", server(id)).action("run");
+            row["server"] = id.as_str().into();
+            row
+        }
+        RemoveTag => priced("remove-tag", msg("Remove a tag"), 2),
+        Purge => {
+            let mut row = msg("Purge virus counters · 3 clicks").action("purge");
+            row["clickCost"] = 3.into();
+            if !g.installed().any(|p| p.virus > 0) {
+                row["emptyPurge"] = true.into();
+            }
+            row
+        }
+        Select(uid) => pending::select(g, *uid),
+        Name(id) => {
+            let mut row = printed(*id).action("choice");
+            row["id"] = id.name().into();
+            row["cardPick"] = true.into();
+            row
+        }
+        Answer(yes) => pending::response(g, *yes),
+        Both(gain_first) => {
+            let Some(Effect::GainOrDraw { credits, cards, .. }) = g.prompt.map(|d| d.effect) else {
+                return Value::Null;
+            };
+            let (key, a, b, mode) = if *gain_first {
+                (
+                    "Gain {0}₡, then draw {1} cards",
+                    credits,
+                    i16::from(cards),
+                    "gain-draw",
+                )
+            } else {
+                (
+                    "Draw {0} cards, then gain {1}₡",
+                    i16::from(cards),
+                    credits,
+                    "draw-gain",
+                )
+            };
+            let text = key
+                .replace("{0}", &a.to_string())
+                .replace("{1}", &b.to_string());
+            encounter::mode(
+                Message {
+                    text,
+                    fields: json!({"key":key,"args":{"0":a,"1":b}}),
+                },
+                mode,
+            )
+        }
+        Runner(choice) => pending::runner_choice(g, choice),
+        Encounter(choice) => encounter::choice(g, *choice),
+    }
+}

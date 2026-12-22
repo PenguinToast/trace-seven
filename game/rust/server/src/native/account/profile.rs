@@ -8,7 +8,7 @@ use super::*;
 use crate::native::rooms::deck;
 use std::collections::{BTreeSet, HashSet};
 use std::sync::{LazyLock, Mutex};
-use trace7_formats::{current_format, known_format, profile_card};
+use trace7_formats::{known_format, profile_card};
 use trace7_network::Budget;
 
 const TOO_BIG: Failure = Failure(413, "Save is too large (maximum 1 MB).");
@@ -100,20 +100,7 @@ fn tips(data: &Value) -> impl Iterator<Item = &str> {
 }
 
 fn selected(value: &Value, skirmish: bool) -> bool {
-    if skirmish && value.is_null() {
-        return true;
-    }
-    if !value.as_object().is_some_and(|v| v.len() == 1) {
-        return false;
-    }
-    if let Some(family) = value["current"].as_str() {
-        return current_format(family).is_some();
-    }
-    value["exact"].as_str().is_some_and(|s| match s {
-        "starter" | "boosted" => skirmish,
-        "system_gateway" | "core" => false,
-        _ => known_format(s),
-    })
+    skirmish && value.is_null() || deck::resolve_choice(value, skirmish).is_some()
 }
 
 fn portrait(value: &str) -> bool {

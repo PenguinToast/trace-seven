@@ -3,39 +3,23 @@
 //! on the access projection, without making any other R&D card public.
 use super::*;
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 enum Step {
     Confirm,
     Find,
     Place(CardId, Option<usize>),
-    Discount(
-        CardId,
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::name")
-        )]
-        crate::StaticName,
-    ),
+    Discount(CardId, &'static str),
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Search {
     source: Option<Tucana>,
     step: Step,
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::corp) enum Tucana {
-    Root(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-    ),
+    Root(Site),
     Trashed(usize),
 }
 

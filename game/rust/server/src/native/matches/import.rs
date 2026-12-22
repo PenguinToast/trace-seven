@@ -119,11 +119,16 @@ fn verify(rows: Vec<Row>, seed: &str, decks: &[u8], head: i32, id: &str) -> Resu
             if saved["actor"] != actor.name() {
                 return Err(UNSUPPORTED.into());
             }
-            let kind = saved["kind"].as_str().ok_or(UNSUPPORTED)?;
+            // The legacy playback names a priority pass differently from
+            // the executable choice. Preserve native rewind and log semantics.
+            let kind = match saved["kind"].as_str().ok_or(UNSUPPORTED)? {
+                "pass" => "continue",
+                kind => kind,
+            };
             Some(Decision::imported(
                 actor,
                 state.turn,
-                state.phase.name(),
+                state.phase_name(),
                 kind,
             ))
         } else {
@@ -222,8 +227,8 @@ async fn transfer(tx: &Transaction<'_>, id: &str) -> Result<()> {
     let state = steps.last().ok_or(ARCHIVE)?.game.trusted_game();
     if state.winner.is_some()
         || m.score["turn"] != state.turn
-        || m.score["corp"] != state.points[0]
-        || m.score["runner"] != state.points[1]
+        || m.score["corp"] != state.corp.points
+        || m.score["runner"] != state.runner.points
     {
         return Err(UNSUPPORTED.into());
     }

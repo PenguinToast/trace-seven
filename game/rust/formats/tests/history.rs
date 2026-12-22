@@ -4,10 +4,10 @@ use trace7_formats::{manual_deck, valid};
 fn published(deck: &Value) {
     let bytes = to_vec(deck).unwrap();
     assert!(valid(&bytes), "{} in {}", deck["name"], deck["format"]);
-    assert!(
-        manual_deck(&bytes).is_none(),
-        "outside the controller's card pool"
-    );
+    // Structural legality is separate from executable card support.
+    let registration = manual_deck(&bytes).unwrap();
+    assert_eq!(registration.format.as_ref(), deck["format"]);
+    assert_eq!(registration.identity.as_ref(), deck["identity"]);
 }
 
 #[test]

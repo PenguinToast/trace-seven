@@ -1,0 +1,476 @@
+//! Validate one quote for both menu construction and payment. Unless the
+//! player explicitly reviews programs, only an actual shortage interrupts.
+use super::{Choice, INVALID, Pending, ask, bonuses, modifiers};
+use crate::{Action, Game, Kind, Phase, Piece, PrintId, Result, Side::Runner, Uid, definition};
+use trace7_cards::Modifier;
+
+fn memory_cost(p: &Piece) -> i16 {
+    p.id.card().memory.unwrap_or_default()
+}
+
+pub fn memory(g: &Game) -> i16 {
+    g.rig.iter().filter(|p| p.faceup).map(memory_cost).sum()
+}
+
+pub fn max_memory(g: &Game) -> i16 {
+    let extra: i16 = bonuses(g)
+        .filter_map(|m| match m {
+            Modifier::Memory(n) => Some(n),
+            Modifier::MemoryPerPoint => Some(g.runner.points.max(0)),
+            _ => None,
+        })
+        .sum();
+    (4 + extra).max(0)
+}
+
+pub fn cost(g: &Game, p: &Piece) -> i16 {
+    printed_cost(g, p.id)
+}
+
+pub fn printed_cost(g: &Game, id: PrintId) -> i16 {
+    let (base, discount) = quote(g, id);
+    if discount == 0 {
+        return base;
+    }
+    let count = g.rig.iter().filter(|p| contributes(p)).count() as i16;
+    (base - count * discount).max(0)
+}
+
+fn contributes(p: &Piece) -> bool {
+    p.faceup && p.id.card().has_subtype("icebreaker")
+}
+
+/// Keep the unfloored price and discount per installed breaker separate.
+/// Trashing a breaker to make room can increase the eventual price.
+fn quote(g: &Game, id: PrintId) -> (i16, i16) {
+    let card = id.card();
+    let mut value = card.cost.unwrap_or_default() - g.runner_state.install_discount;
+    let mut per_breaker = 0;
+    if let Some(d) = definition(id) {
+        for &m in d.modifiers {
+            match m {
+                Modifier::SuccessfulRunDiscount(n) if !g.successful.is_empty() => value -= n,
+                Modifier::DiscountAfterHq(n) if g.successful.iter().any(|s| s == "hq") => {
+                    value -= n
+                }
+                Modifier::HqIceDiscount(n) => {
+                    value -= g.server("hq").map_or(0, |s| s.ice.len() as i16 * n)
+                }
+                Modifier::IcebreakerDiscount(n) => per_breaker += n,
+                _ => {}
+            }
+        }
+    }
+    if matches!(card.kind, Kind::Program | Kind::Hardware)
+        && g.runner_state.installed_program != Some(g.serial)
+    {
+        for m in bonuses(g) {
+            match m {
+                Modifier::FirstProgramDiscount(n) if card.kind == Kind::Program => value -= n,
+                Modifier::FirstHardwareOrProgramDiscount(n)
+                    if g.runner_state.installed_hardware != Some(g.serial) =>
+                {
+                    value -= n
+                }
+                _ => {}
+            }
+        }
+    }
+    (value.max(0), per_breaker)
+}
+
+/// All retained icebreakers provide the same per-card discount. Keeping
+/// the least memory-intensive qualifying copies first finds an affordable
+/// final rig without enumerating every subset of potential replacements.
+fn fundable(
+    g: &Game,
+    incoming: &Piece,
+    removed: &[Uid],
+    candidate: Option<Uid>,
+    extra: i16,
+) -> bool {
+    if !modifiers(incoming)
+        .iter()
+        .any(|m| matches!(m, Modifier::IcebreakerDiscount(_)))
+    {
+        return true;
+    }
+    let (base, discount) = quote(g, incoming.id);
+    let available = crate::pay::install(g).saturating_add(extra);
+    if discount <= 0 || base <= available {
+        return true;
+    }
+    let need = ((base - available + discount - 1) / discount) as usize;
+    let mut eligible = g
+        .rig
+        .iter()
+        .filter(|p| contributes(p) && !removed.contains(&p.uid) && Some(p.uid) != candidate)
+        .map(memory_cost)
+        .collect::<Vec<_>>();
+    if eligible.len() < need {
+        return false;
+    }
+    eligible.sort_unstable();
+    eligible[..need].iter().sum::<i16>() + memory_cost(incoming) <= max_memory(g)
+}
+
+pub fn replacement_options<'a>(
+    g: &'a Game,
+    incoming: &'a Piece,
+    removed: &'a [Uid],
+) -> impl Iterator<Item = &'a Piece> {
+    g.rig
+        .iter()
+        .filter(move |p| removable(p, removed) && fundable(g, incoming, removed, Some(p.uid), 0))
+}
+
+fn hosted(p: &Piece) -> bool {
+    modifiers(p).contains(&Modifier::HostIce)
+}
+fn ice(g: &Game) -> impl Iterator<Item = &Piece> {
+    g.servers.iter().flat_map(|s| &s.ice)
+}
+
+pub(super) fn eligible(g: &Game, p: &Piece) -> bool {
+    eligible_with(g, p, 0)
+}
+
+fn eligible_with(g: &Game, p: &Piece, extra: i16) -> bool {
+    matches!(
+        p.id.card().kind,
+        Kind::Program | Kind::Hardware | Kind::Resource
+    ) && definition(p.id).is_some()
+        && memory_cost(p) <= max_memory(g)
+        && fundable(g, p, &[], None, extra)
+        && (!hosted(p) || ice(g).next().is_some())
+}
+
+/// Recompute the actual offer after each preceding benefit. Credits
+/// reserved for trashing cannot fund an install, but run credits can.
+pub(super) fn from_grip(g: &Game) -> impl Iterator<Item = &Piece> {
+    discounted_grip(g, 0)
+}
+
+/// Preview a potential discount without installing it in the live state.
+pub(super) fn discounted_grip(g: &Game, discount: i16) -> impl Iterator<Item = &Piece> {
+    let available = crate::pay::install(g).saturating_add(discount);
+    g.runner
+        .hand
+        .iter()
+        .filter(move |p| eligible_with(g, p, discount) && cost(g, p) <= available)
+}
+
+fn removable(p: &Piece, removed: &[Uid]) -> bool {
+    p.faceup && p.id.card().kind == Kind::Program && !removed.contains(&p.uid)
+}
+
+pub fn needs_memory(g: &Game, incoming: &Piece, replacing: &[Uid]) -> bool {
+    let freed: i16 = g
+        .rig
+        .iter()
+        .filter(|p| replacing.contains(&p.uid))
+        .map(memory_cost)
+        .sum();
+    memory(g) - freed + memory_cost(incoming) > max_memory(g)
+}
+
+pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
+    match pending {
+        Pending::OverMemory { selected, .. } => out.extend(
+            g.rig
+                .iter()
+                .filter(|p| valid_trash(g, selected, p))
+                .map(|p| Action::Runner(Choice::Trash(p.uid))),
+        ),
+        Pending::Host { .. } => out.extend(ice(g).map(|p| Action::Runner(Choice::Host(p.uid)))),
+        Pending::Memory {
+            incoming,
+            replacing,
+        } => {
+            out.extend(
+                replacement_options(g, incoming, replacing)
+                    .map(|p| Action::Runner(Choice::Replace(p.uid))),
+            );
+            if !needs_memory(g, incoming, replacing) {
+                out.push(Action::Runner(Choice::Keep));
+            }
+        }
+        _ => {}
+    }
+}
+
+pub(super) fn begin(g: &mut Game, incoming: Piece) -> Result<()> {
+    if hosted(&incoming) {
+        return ask(g, Pending::Host { incoming });
+    }
+    room(g, incoming, Vec::new())
+}
+
+fn review(g: &Game, incoming: &Piece, replacing: &[Uid]) -> bool {
+    let requested = replacing.is_empty()
+        && (g.runner_state.review_programs
+            || g.runner_state
+                .program_target
+                .is_some_and(|(uid, _)| uid == incoming.uid));
+    incoming.id.card().kind == Kind::Program
+        && (requested
+            || needs_memory(g, incoming, replacing)
+            || g.runner_state.always_review_programs
+            || g.manual_windows[Runner as usize])
+        && replacement_options(g, incoming, replacing).next().is_some()
+}
+
+/// Only the action committing the final install owes the quoted credits.
+/// A host choice or a further replacement review can change the payment.
+pub fn install_price(g: &Game, action: &Action) -> Option<i16> {
+    use super::resource;
+    let mut removed = Vec::new();
+    let mut commit = false;
+    let incoming = match (&g.runner_pending, action) {
+        (
+            Some(Pending::Memory {
+                incoming,
+                replacing,
+            }),
+            Action::Runner(Choice::Keep),
+        ) => {
+            removed.clone_from(replacing);
+            commit = true;
+            incoming
+        }
+        (
+            Some(Pending::Memory {
+                incoming,
+                replacing,
+            }),
+            Action::Runner(Choice::Replace(uid)),
+        ) => {
+            removed.clone_from(replacing);
+            removed.push(*uid);
+            incoming
+        }
+        (Some(Pending::Host { incoming }), Action::Runner(Choice::Host(_))) => incoming,
+        (Some(Pending::Searched { found, .. }), Action::Runner(Choice::Install(true))) => found,
+        (
+            Some(Pending::ProgramSearch { .. } | Pending::Grip { .. } | Pending::Discount { .. }),
+            Action::Runner(Choice::Pick(uid)),
+        ) => g.piece(*uid)?,
+        (
+            Some(Pending::Resource(pending)),
+            Action::Runner(Choice::Resource(resource::Choice::Card(uid))),
+        ) if matches!(pending.question, resource::Question::Install) => g.piece(*uid)?,
+        (
+            None,
+            Action::Install {
+                uid, server: None, ..
+            },
+        ) => g.piece(*uid)?,
+        _ => return None,
+    };
+    if !commit
+        && ((hosted(incoming)
+            && !matches!(action, Action::Runner(Choice::Host(_) | Choice::Replace(_))))
+            || review(g, incoming, &removed))
+    {
+        return None;
+    }
+    let (fee, per_breaker) = quote(g, incoming.id);
+    let retained = g
+        .rig
+        .iter()
+        .filter(|p| contributes(p) && !removed.contains(&p.uid))
+        .count() as i16;
+    Some((fee - per_breaker * retained).max(0))
+}
+
+fn room(g: &mut Game, incoming: Piece, replacing: Vec<Uid>) -> Result<()> {
+    let prompt = review(g, &incoming, &replacing);
+    if incoming.id.card().kind == Kind::Program {
+        g.runner_state.review_programs = false;
+    }
+    if prompt {
+        return ask(
+            g,
+            Pending::Memory {
+                incoming,
+                replacing,
+            },
+        );
+    }
+    place(g, incoming, replacing)
+}
+
+pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<()> {
+    match (pending, choice) {
+        (
+            Pending::OverMemory {
+                phase,
+                side,
+                mut selected,
+            },
+            Choice::Trash(uid),
+        ) if g
+            .rig
+            .iter()
+            .any(|p| p.uid == *uid && valid_trash(g, &selected, p)) =>
+        {
+            selected.push(*uid);
+            if selected_memory(g, &selected) < memory(g) - max_memory(g) {
+                return ask(
+                    g,
+                    Pending::OverMemory {
+                        phase,
+                        side,
+                        selected,
+                    },
+                );
+            }
+            for uid in selected {
+                g.trash(uid)?;
+            }
+            g.side = side;
+            g.phase = phase;
+            Ok(())
+        }
+        (Pending::Host { mut incoming }, Choice::Host(uid)) if ice(g).any(|p| p.uid == *uid) => {
+            incoming.host = Some(*uid);
+            room(g, incoming, Vec::new())
+        }
+        (
+            Pending::Memory {
+                incoming,
+                mut replacing,
+            },
+            Choice::Replace(uid),
+        ) if replacement_options(g, &incoming, &replacing).any(|p| p.uid == *uid) => {
+            clear_target(g, incoming.uid);
+            replacing.push(*uid);
+            room(g, incoming, replacing)
+        }
+        (
+            Pending::Memory {
+                incoming,
+                replacing,
+            },
+            Choice::Keep,
+        ) => place(g, incoming, replacing),
+        _ => Err(INVALID),
+    }
+}
+
+pub fn conflicts<'a>(g: &'a Game, incoming: &'a Piece) -> impl Iterator<Item = &'a Piece> {
+    let card = incoming.id.card();
+    g.rig.iter().filter(move |old| {
+        old.faceup
+            && old.uid != incoming.uid
+            && ((card.unique && old.id == incoming.id)
+                || (card.has_subtype("console") && old.id.card().has_subtype("console")))
+    })
+}
+
+fn clear_target(g: &mut Game, uid: Uid) {
+    if g.runner_state
+        .program_target
+        .is_some_and(|(id, _)| id == uid)
+    {
+        g.runner_state.program_target = None;
+    }
+}
+
+fn place(g: &mut Game, mut incoming: Piece, replacing: Vec<Uid>) -> Result<()> {
+    clear_target(g, incoming.uid);
+    if needs_memory(g, &incoming, &replacing) {
+        return Err("Free memory before installing this program");
+    }
+    for uid in replacing {
+        g.trash(uid)?;
+    }
+    let fee = cost(g, &incoming);
+    crate::pay::install_pay(g, fee)?;
+    g.runner_state.install_discount = 0;
+    // Replacing an old console or unique copy never refunds its price.
+    let conflicts = conflicts(g, &incoming).map(|p| p.uid).collect::<Vec<_>>();
+    for uid in conflicts {
+        g.trash(uid)?;
+    }
+    let uid = incoming.uid;
+    incoming.installed = g.serial;
+    incoming.faceup = true;
+    match incoming.id.card().kind {
+        Kind::Program => g.runner_state.installed_program = Some(g.serial),
+        Kind::Hardware => g.runner_state.installed_hardware = Some(g.serial),
+        _ => {}
+    }
+    g.rig.push(incoming);
+    super::reactions::installed(g, uid)?;
+    super::finish(g)
+}
+
+fn selected_memory(g: &Game, selected: &[Uid]) -> i16 {
+    g.rig
+        .iter()
+        .filter(|p| selected.contains(&p.uid))
+        .map(memory_cost)
+        .sum()
+}
+
+/// After the loss of a memory modifier the rules require a minimal set.
+/// For each reachable total below the deficit keep the largest possible
+/// smallest program. A final selection is legal exactly when subtracting
+/// that smallest program would again leave the rig over its limit.
+fn valid_trash(g: &Game, selected: &[Uid], candidate: &Piece) -> bool {
+    if !removable(candidate, selected) || memory_cost(candidate) <= 0 {
+        return false;
+    }
+    let need = memory(g) - max_memory(g);
+    let mut total = memory_cost(candidate);
+    let mut smallest = total;
+    for p in g.rig.iter().filter(|p| selected.contains(&p.uid)) {
+        total += memory_cost(p);
+        smallest = smallest.min(memory_cost(p));
+    }
+    if total >= need {
+        return total - smallest < need;
+    }
+    let mut totals = vec![0; need as usize];
+    totals[total as usize] = smallest;
+    for p in g
+        .rig
+        .iter()
+        .filter(|p| p.uid != candidate.uid && removable(p, selected))
+    {
+        let mu = memory_cost(p);
+        if mu <= 0 {
+            continue;
+        }
+        for n in (total..need).rev() {
+            let least = totals[n as usize].min(mu);
+            if least == 0 {
+                continue;
+            }
+            let added = n + mu;
+            if added >= need {
+                if added - least < need {
+                    return true;
+                }
+            } else {
+                totals[added as usize] = totals[added as usize].max(least);
+            }
+        }
+    }
+    false
+}
+
+pub fn enforce_memory(g: &mut Game) -> bool {
+    if g.runner_pending.is_some() || memory(g) <= max_memory(g) {
+        return false;
+    }
+    g.runner_pending = Some(Pending::OverMemory {
+        side: g.side,
+        phase: g.phase,
+        selected: Vec::new(),
+    });
+    g.side = Runner;
+    g.phase = Phase::Runner;
+    true
+}

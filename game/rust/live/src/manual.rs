@@ -1,92 +1,209 @@
-//! In-process manual play for registered and constructed decks. Only an authorized
-//! controller may hold this state. No rendering, database or JS runtime.
-//! The local decision key is never a credential for an online game.
-use serde_json::value::RawValue;
-pub use trace7_sim::catalog::{Card, Kind, Side, card, id, registered};
-use trace7_sim::catalog::{Deck, Registration, registered_pair};
-pub use trace7_sim::game::{Action, Game, Phase};
-#[cfg(feature = "checkpoint")]
-pub use trace7_sim::project::{Payment, RowEffects};
+//! Admission, choice ownership and persistence for the production rules.
+//! The server authenticates a requested seat before asking for a projection.
+use serde_json::{Value, value::RawValue};
+pub use trace7_rules::run::breaker;
+pub use trace7_rules::view;
+pub use trace7_rules::{
+    Action, Card, Game, Kind, Phase, PrintId, Side, card, cards, id, priority,
+    runner::printed_cost, view::ability_terms,
+};
+use trace7_rules::{Deck, definition};
+
+/// Read-only balances for seat-visible prices. Payment and eligible sources
+/// stay in the same rules module as the actions that consume them.
+pub mod funding {
+    pub use trace7_rules::pay::{ability, install, ordinary, stealth, trash};
+}
 
 pub mod facts;
 #[cfg(feature = "checkpoint")]
 mod import;
+mod install;
+mod mission;
+pub mod puzzle;
 #[cfg(feature = "checkpoint")]
 mod save;
 #[cfg(feature = "checkpoint")]
 pub use save::{Anchor, Binding, Failure};
 
-/// A board is projected independently for each authenticated seat.
-/// At terminal there is no outstanding choice, including after concession.
-pub fn board(game: &ManualMatch, seat: Side) -> serde_json::Value {
-    match game.view(seat) {
-        Some(view) => view,
-        None => trace7_sim::project::seat_board(&game.game, seat),
-    }
-}
-
+#[derive(Clone)]
 pub struct ManualMatch {
     game: Game,
     menu: Vec<Action>,
     revision: u64,
 }
 
-impl ManualMatch {
-    pub fn new(seed: &str, corp: &Registration, runner: &Registration) -> Result<Self, String> {
-        Self::deal(seed, registered_pair(corp, runner)?)
+/// Check the whole registration before it can be selected or dealt. An
+/// absent definition is distinct from an intentionally blank identity.
+pub fn registration(raw: &RawValue, side: Side) -> Result<Deck, String> {
+    let deck = trace7_formats::manual_deck(raw.get().as_bytes())
+        .ok_or("Choose a legal deck for this side and format.")?;
+    if deck.side != side.name() {
+        return Err("Wrong seat".into());
     }
-
-    /// Read the two original registrations before normalizing card quantities.
-    /// Parsing into a JSON map first could silently accept duplicate prints.
-    pub fn from_decks(seed: &str, bytes: &[u8]) -> Result<Self, String> {
-        let [corp, runner]: [&RawValue; 2] =
-            serde_json::from_slice(bytes).map_err(|_| "Expected [corp, runner]")?;
-        let expand = |list: &RawValue, side: Side| -> Result<Deck, String> {
-            let d = trace7_formats::manual_deck(list.get().as_bytes())
-                .ok_or("Invalid or unsupported deck")?;
-            if d.side != side.name() {
-                return Err("Wrong seat".into());
-            }
-            // The registration uses a BTreeMap so the initial pile (and every
-            // shuffle) is independent of input order.
-            Registration {
-                side,
-                identity: d.identity.into_owned(),
-                format: d.format.into_owned(),
-                cards: d
-                    .cards
-                    .into_iter()
-                    .map(|(id, copies)| (id.into_owned(), usize::from(copies)))
-                    .collect(),
-            }
-            .expand(side)
-        };
-        let corp = expand(corp, Side::Corp)?;
-        let runner = expand(runner, Side::Runner)?;
-        let fixed = |d: &Deck| matches!(d.format.as_str(), "starter" | "boosted");
-        if (fixed(&corp) || fixed(&runner)) && corp.format != runner.format {
-            return Err("Starter decks must use the same format".into());
+    let supported = |name: &str| {
+        let print = id(name)?;
+        if definition(print).is_none() {
+            return Err(format!(
+                "{} is unavailable in this version.",
+                card(print).title
+            ));
         }
-        Self::deal(seed, [corp, runner])
+        Ok(print)
+    };
+    let identity = supported(&deck.identity)?;
+    let size = deck.cards.values().map(|&n| usize::from(n)).sum::<usize>();
+    if !(5..=1024).contains(&size) {
+        return Err("Invalid registration size".into());
+    }
+    // Report a stable missing print even when several cards lack definitions.
+    let mut entries = deck.cards.into_iter().collect::<Vec<_>>();
+    entries.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    let mut copies = Vec::with_capacity(size);
+    for (name, count) in entries {
+        copies.extend(std::iter::repeat_n(supported(&name)?, count.into()));
+    }
+    Ok(Deck {
+        identity,
+        copies,
+        format: deck.format.into_owned(),
+    })
+}
+
+pub fn board(game: &ManualMatch, seat: Side) -> Value {
+    view::view(&game.game, seat, game.menu(seat))
+}
+
+impl ManualMatch {
+    fn parse_pair(bytes: &[u8]) -> Result<[Deck; 2], String> {
+        let [left, right]: [&RawValue; 2] =
+            serde_json::from_slice(bytes).map_err(|_| "Expected [corp, runner]")?;
+        let decks = [
+            registration(left, Side::Corp)?,
+            registration(right, Side::Runner)?,
+        ];
+        if !trace7_formats::can_pair_formats(&decks[0].format, &decks[1].format) {
+            return Err("Pick matching introductory or constructed decks".into());
+        }
+        Ok(decks)
     }
 
-    fn deal(seed: &str, [corp, runner]: [Deck; 2]) -> Result<Self, String> {
-        let game = Game::new(seed, &corp, &runner)?;
-        let mut menu = Vec::new();
-        game.actions(&mut menu);
-        Ok(Self {
+    pub fn from_decks(seed: &str, bytes: &[u8]) -> Result<Self, String> {
+        Ok(Self::opened(Game::new(seed, Self::parse_pair(bytes)?)?))
+    }
+
+    fn opened(game: Game) -> Self {
+        let menu = game.actions();
+        Self {
             game,
             menu,
             revision: 0,
-        })
+        }
     }
 
-    /// The simulation uses private print identities, including unseen piles.
-    /// An application must project the board before sending it to a seat.
+    /// Preferences only affect the next instruction. Applying them must not
+    /// change the offer or invalidate a choice while its owner is waiting.
+    pub fn set_priority(
+        &mut self,
+        manual_windows: [bool; 2],
+        review_programs: bool,
+        always_review_programs: bool,
+    ) {
+        trace7_rules::run::configure(&mut self.game, manual_windows);
+        let runner = &mut self.game.runner_state;
+        runner.review_programs = review_programs;
+        runner.always_review_programs = always_review_programs;
+    }
+
+    pub fn set_manual_funding(&mut self, manual: [bool; 2]) {
+        self.game.manual_funding = manual;
+    }
+
+    pub fn set_smart(&mut self, movement: bool, approach_server: [bool; 2]) {
+        trace7_rules::run::set_smart(&mut self.game, movement, approach_server);
+    }
+
+    /// A program replacement requested on an install is a *suggestion*.
+    /// Host choice and memory checks still run before the player confirms it.
+    pub fn apply_review(
+        &mut self,
+        seat: Side,
+        generation: u64,
+        index: usize,
+        target: Option<&str>,
+    ) -> Result<(), &'static str> {
+        const INVALID: &str = "Invalid install plan";
+        if seat != Side::Runner || self.revision != generation {
+            return Err(INVALID);
+        }
+        let action = self.menu(seat).get(index).ok_or(INVALID)?;
+        let Action::Install {
+            uid, server: None, ..
+        } = action
+        else {
+            return Err(INVALID);
+        };
+        let offer = view::action(&self.game, action);
+        if !offer["programInstall"].is_string() {
+            return Err(INVALID);
+        }
+        let suggested = match target {
+            None => None,
+            Some(handle) => {
+                if !offer["programTargets"]
+                    .as_array()
+                    .is_some_and(|targets| targets.iter().any(|id| id == handle))
+                {
+                    return Err(INVALID);
+                }
+                let old = self
+                    .game
+                    .rig
+                    .iter()
+                    .find(|p| self.game.handle(p) == handle)
+                    .ok_or(INVALID)?;
+                Some((*uid, old.uid))
+            }
+        };
+        let runner = &mut self.game.runner_state;
+        let prior = (runner.review_programs, runner.program_target);
+        if suggested.is_some() {
+            runner.program_target = suggested;
+        } else {
+            runner.review_programs = true;
+        }
+        if let Err(e) = self.apply(seat, generation, index) {
+            let runner = &mut self.game.runner_state;
+            (runner.review_programs, runner.program_target) = prior;
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    /// An automatic pass belongs to the preceding command. Preserve all
+    /// public reveals in order until that command's transcript is recorded.
+    pub fn apply_automatic(
+        &mut self,
+        seat: Side,
+        generation: u64,
+        index: usize,
+    ) -> Result<(), &'static str> {
+        if self.game.revealed.is_empty() && self.game.corp_look.is_empty() {
+            return self.apply(seat, generation, index);
+        }
+        let mut revealed = std::mem::take(&mut self.game.revealed);
+        let mut private = std::mem::take(&mut self.game.corp_look);
+        let result = self.apply(seat, generation, index);
+        revealed.append(&mut self.game.revealed);
+        self.game.revealed = revealed;
+        private.append(&mut self.game.corp_look);
+        self.game.corp_look = private;
+        result
+    }
+
     pub fn trusted_game(&self) -> &Game {
         &self.game
     }
-
     pub fn menu(&self, seat: Side) -> &[Action] {
         if self.game.side == seat {
             &self.menu
@@ -94,67 +211,62 @@ impl ManualMatch {
             &[]
         }
     }
-
-    /// Unavailable to the waiting player and to spectators. The chosen
-    /// seat must come from the authenticated caller, never from a payload.
-    pub fn acting_view(&self, seat: Side) -> Option<serde_json::Value> {
-        (seat == self.game.side && self.game.winner.is_none())
-            .then(|| trace7_sim::project::acting_view(&self.game, &self.menu))
+    pub fn acting_view(&self, seat: Side) -> Option<Value> {
+        (seat == self.game.side && self.game.winner.is_none()).then(|| board(self, seat))
     }
-
-    /// Project exactly one authorized seat. Waiting players receive the
-    /// public board and their own hidden information without any menu.
-    pub fn view(&self, seat: Side) -> Option<serde_json::Value> {
-        if self.game.winner.is_some() {
-            return None;
-        }
-        self.acting_view(seat)
-            .or_else(|| Some(trace7_sim::project::waiting_view(&self.game)))
+    pub fn view(&self, seat: Side) -> Option<Value> {
+        self.game.winner.is_none().then(|| board(self, seat))
     }
-
     pub fn revision(&self) -> u64 {
         self.revision
     }
-
+    pub fn combine(&mut self) -> Result<(), &'static str> {
+        self.game.combine()?;
+        self.menu = self.game.actions();
+        Ok(())
+    }
     pub fn concede(&mut self, side: Side) -> Result<(), &'static str> {
         if self.game.winner.is_some() {
             return Err("Match finished");
         }
-        self.revision = self
-            .revision
-            .checked_add(1)
-            .ok_or("Decision limit reached")?;
-        self.game.winner = Some(side.other());
-        self.game.reason = Some("concession");
+        self.revision = self.revision.checked_add(1).ok_or("Decision limit")?;
+        self.game.generation = self.revision;
+        self.game.win(side.other(), "concession");
         self.menu.clear();
         Ok(())
     }
-
-    /// Apply a choice from this generation only. A resolving effect can
-    /// fail *after* payment. Publish state and the next offer together.
-    pub fn apply(&mut self, seat: Side, generation: u64, index: usize) -> Result<(), &'static str> {
-        if self.game.winner.is_some() {
-            return Err("Match finished");
-        }
-        if generation != self.revision || seat != self.game.side {
+    pub fn apply_break(
+        &mut self,
+        seat: Side,
+        generation: u64,
+        index: usize,
+        ice: &str,
+        rows: Vec<usize>,
+    ) -> Result<(), &'static str> {
+        if seat != Side::Runner || self.revision != generation {
             return Err("Invalid or stale input");
         }
-        let action = *self.menu.get(index).ok_or("Invalid or stale input")?;
-        let revision = generation.checked_add(1).ok_or("Decision limit reached")?;
-        let mut next = self.game.clone();
-        next.apply(action)?;
-        let mut menu = Vec::with_capacity(self.menu.len());
-        if next.winner.is_none() {
-            next.actions(&mut menu);
-            if menu.is_empty() {
-                return Err("Invalid rules continuation");
-            }
+        let action = self
+            .menu(seat)
+            .get(index)
+            .ok_or("Invalid or stale input")?
+            .clone();
+        self.menu = self.game.apply_break(action, ice, rows)?;
+        self.revision = self.game.generation;
+        Ok(())
+    }
+
+    pub fn apply(&mut self, seat: Side, generation: u64, index: usize) -> Result<(), &'static str> {
+        if self.game.side != seat || self.revision != generation {
+            return Err("Invalid or stale input");
         }
-        *self = Self {
-            game: next,
-            menu,
-            revision,
-        };
+        let action = self
+            .menu
+            .get(index)
+            .ok_or("Invalid or stale input")?
+            .clone();
+        self.menu = self.game.apply_and_offer(action)?;
+        self.revision = self.game.generation;
         Ok(())
     }
 }
@@ -162,110 +274,95 @@ impl ManualMatch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn game(c: &str, r: &str) -> ManualMatch {
-        ManualMatch::new(
-            "manual-finish",
-            registered(c).unwrap(),
-            registered(r).unwrap(),
+    pub(super) fn starter(seed: &str) -> ManualMatch {
+        let decks: Value = serde_json::from_str(include_str!("../../../data/decks.json")).unwrap();
+        ManualMatch::from_decks(
+            seed,
+            &serde_json::to_vec(&[&decks["starter-corp"], &decks["starter-runner"]]).unwrap(),
         )
         .unwrap()
     }
-
     #[test]
-    fn constructed_pairs_use_the_same_opening_and_reject_crossed_seats_or_teaching_sets() {
-        let lists: serde_json::Value =
-            serde_json::from_str(include_str!("../../../data/decks.json")).unwrap();
-        let make = |corp: &str, runner: &str| {
-            let pair = serde_json::to_vec(&[&lists[corp], &lists[runner]]).unwrap();
-            ManualMatch::from_decks("manual-finish", &pair)
-        };
-        let native = make("built", "conduit").unwrap();
-        let builtin = game("built", "conduit");
-        assert_eq!(
-            native.acting_view(Side::Corp),
-            builtin.acting_view(Side::Corp)
-        );
-        assert!(make("conduit", "built").is_err());
-        assert!(make("starter-corp", "boosted-runner").is_err());
-        assert!(make("mirror", "starter-runner").is_err());
+    fn program_review_preselects_without_trashing_or_paying_a_second_time() {
+        use Side::Runner;
+        use trace7_rules::runner::Choice;
+        let mut m = starter("runner review");
+        let g = &mut m.game;
+        g.side = Runner;
+        g.active = Runner;
+        g.phase = Phase::Action;
+        g.runner.clicks = 4;
+        g.runner.credits = 5;
+        let mut installed = g.runner.deck.pop().unwrap();
+        installed.id = id("buzzsaw").unwrap();
+        installed.faceup = true;
+        let target = g.handle(&installed);
+        g.rig.push(installed);
+        g.runner.hand[0].id = id("cleaver").unwrap();
+        let incoming = g.runner.hand[0].uid;
+        m.menu = g.actions();
+        let index = m
+            .menu
+            .iter()
+            .position(|a| matches!(a,Action::Install{uid,..} if *uid==incoming))
+            .unwrap();
+        let before = m.view(Runner);
+        assert!(m.apply_review(Runner, 0, index, Some("unknown")).is_err());
+        assert_eq!(m.view(Runner), before);
+        let mut open = m.clone();
+        open.apply_review(Runner, 0, index, None).unwrap();
+        assert!(open.view(Runner).unwrap()["programInstall"]["target"].is_null());
+        m.apply_review(Runner, 0, index, Some(&target)).unwrap();
+        assert_eq!(m.view(Runner).unwrap()["programInstall"]["target"], target);
+        assert!(m.view(Side::Corp).unwrap()["programInstall"].is_null());
+        assert_eq!(m.game.rig.len(), 1);
+        let keep = m
+            .menu
+            .iter()
+            .position(|a| *a == Action::Runner(Choice::Keep))
+            .unwrap();
+        m.apply(Runner, m.revision(), keep).unwrap();
+        assert_eq!(m.game.rig.len(), 2);
+        assert_eq!(m.game.runner.clicks, 3);
+        assert_eq!(m.game.runner.credits, 2);
+        assert!(m.game.runner_state.program_target.is_none());
     }
 
     #[test]
-    fn only_the_deciding_seat_sees_the_current_hand() {
-        let mut g = game("built", "docklands");
-        for (owner, other) in [(Side::Corp, Side::Runner), (Side::Runner, Side::Corp)] {
-            assert!(g.acting_view(other).is_none());
-            let waiting = g.view(other).unwrap();
-            assert!(waiting.get("actions").is_none() && waiting.get("focus").is_none());
-            assert_eq!(waiting["side"], other.name());
-            assert_eq!(
-                waiting[owner.name()]["hand"],
-                serde_json::json!([null, null, null, null, null])
-            );
-            assert!(
-                waiting[other.name()]["hand"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .all(|c| c.is_string())
-            );
-            let v = g.acting_view(owner).unwrap();
-            assert_eq!(v[owner.name()]["hand"].as_array().unwrap().len(), 5);
-            assert!(
-                v[owner.name()]["hand"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .all(|c| c.is_string())
-            );
-            assert_eq!(
-                v[other.name()]["hand"],
-                serde_json::json!([null, null, null, null, null])
-            );
-            assert_eq!(v["actions"][1]["kind"], "mulligan");
-            g.apply(owner, g.revision(), 1).unwrap();
+    fn public_reveals_survive_automatic_passes_but_expire_on_new_input() {
+        let mut m = starter("transcript");
+        m.apply(Side::Corp, 0, 0).unwrap();
+        m.apply(Side::Runner, 1, 0).unwrap();
+        let revealed = id("hedge_fund").unwrap();
+        m.game.revealed.push(revealed);
+        m.game.corp_look.push(revealed);
+        for side in [Side::Corp, Side::Runner] {
+            let pass = m
+                .menu(side)
+                .iter()
+                .position(|a| *a == Action::Continue)
+                .unwrap();
+            m.apply_automatic(side, m.revision(), pass).unwrap();
+            assert_eq!(m.game.revealed, [revealed]);
+            assert_eq!(m.game.corp_look, [revealed]);
         }
+        m.combine().unwrap();
+        let credit = m.menu.iter().position(|a| *a == Action::Credit).unwrap();
+        m.apply(Side::Corp, m.revision(), credit).unwrap();
+        assert!(m.game.revealed.is_empty());
+        assert!(m.game.corp_look.is_empty());
     }
 
     #[test]
-    fn stale_and_out_of_turn_choices_leave_the_pending_hand_intact() {
-        let mut g = game("starter-corp", "starter-runner");
-        let opening = g.trusted_game().hand(Side::Corp).to_owned();
-        assert!(g.menu(Side::Runner).is_empty());
-        assert!(g.apply(Side::Runner, 0, 0).is_err());
-        assert!(g.apply(Side::Corp, 0, 2).is_err());
-        g.apply(Side::Corp, 0, 0).unwrap();
-        assert!(g.apply(Side::Runner, 0, 1).is_err());
-        assert_eq!(g.revision(), 1);
-        assert_eq!(g.trusted_game().hand(Side::Corp), opening);
-    }
-
-    #[test]
-    fn complete_registered_games_with_both_redraws_and_mandatory_exhaustion() {
-        for (c, r) in [
-            ("starter-corp", "starter-runner"),
-            ("boosted-corp", "boosted-runner"),
-            ("built", "docklands"),
-            ("built", "conduit"),
-            ("mirror", "docklands"),
-            ("mirror", "conduit"),
-        ] {
-            let mut g = game(c, r);
-            for _ in 0..6000 {
-                let actor = g.trusted_game().side;
-                if g.trusted_game().winner.is_some() {
-                    break;
-                }
-                let options = g.menu(actor);
-                let i = ["mulligan", "continue", "credit", "end-turn", "decline"]
-                    .into_iter()
-                    .find_map(|kind| options.iter().position(|a| a.kind == kind))
-                    .unwrap_or(0);
-                g.apply(actor, g.revision(), i).unwrap();
-            }
-            assert_eq!(g.trusted_game().winner, Some(Side::Runner));
-            assert!(g.menu(Side::Runner).is_empty());
-            assert!(g.menu(Side::Corp).is_empty());
-        }
+    fn crossed_or_stale_offers_cannot_change_the_opening() {
+        let mut game = starter("authorized decisions");
+        assert!(game.apply(Side::Runner, 0, 0).is_err());
+        assert!(game.apply(Side::Corp, 0, 2).is_err());
+        game.apply(Side::Corp, 0, 0).unwrap();
+        let waiting = game.view(Side::Corp);
+        assert!(game.apply(Side::Runner, 0, 1).is_err());
+        assert_eq!(game.view(Side::Corp), waiting);
+        assert!(game.menu(Side::Corp).is_empty());
+        assert!(game.acting_view(Side::Corp).is_none());
     }
 }

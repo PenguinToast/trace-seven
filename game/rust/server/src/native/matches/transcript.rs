@@ -1,5 +1,6 @@
 //! Log the public consequences of a decision, including automatic priority
-//! passes. The seat's projected board is the sole source of disclosed names.
+//! passes. Only seat-projected cards and explicit public reveal events can
+//! supply names. A private search offer never identifies the selected copy.
 use super::{ManualMatch, Side, language};
 use serde_json::Value;
 use trace7_live::manual::{Phase, card, id};
@@ -59,9 +60,29 @@ pub(super) fn lines(
             log.push(format!("{player} discards {discarded}"))
         }
         "select" if state.phase == Phase::Discard => (),
+        "select" if !state.revealed.is_empty() => (),
         "continue" | "end-turn" => (),
         "choice" if previous["phase"] == "access" && run.is_null() => (),
         _ => log.push(caption),
+    }
+    if kind != "concede" {
+        if !state.corp_look.is_empty() {
+            log.push(if viewer == Side::Corp {
+                let titles = state
+                    .corp_look
+                    .iter()
+                    .map(|id| id.card().title.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("Top of R&D · {titles}")
+            } else {
+                "Opponent decision".into()
+            });
+        }
+        for print in &state.revealed {
+            let c = print.card();
+            log.push(format!("{} reveals {}", c.side.name(), c.title));
+        }
     }
     if new_turn {
         log.push(format!("Turn {} · {}", state.turn, state.active.name()));
@@ -108,18 +129,12 @@ pub(super) fn lines(
 
 #[cfg(test)]
 mod tests {
-    use super::super::{SIDES, board};
+    use super::super::{SIDES, board, fixed_game};
     use super::*;
-    use trace7_live::manual::registered;
 
     #[test]
     fn opening_to_rd_access_masks_discard_and_card_across_priority_passes() {
-        let mut game = ManualMatch::new(
-            "private-archives",
-            registered("starter-corp").unwrap(),
-            registered("starter-runner").unwrap(),
-        )
-        .unwrap();
+        let mut game = fixed_game("private-archives", "starter");
         let mut previous = SIDES.map(|viewer| board::view(&game, viewer));
         let mut logs = SIDES.map(|viewer| {
             lines(
@@ -134,16 +149,17 @@ mod tests {
         });
         for _ in 0..50 {
             let actor = game.trusted_game().side;
-            let menu = game.menu(actor);
+            let acting = game.acting_view(actor).unwrap();
+            let menu = acting["actions"].as_array().unwrap();
             let pick = menu
                 .iter()
                 .position(|a| {
-                    matches!(a.kind, "keep" | "continue" | "credit")
-                        && (actor == Side::Corp || a.kind != "credit")
-                        || a.kind == "run" && a.server == Some("rd")
+                    matches!(a["kind"].as_str(), Some("keep" | "continue"))
+                        || (actor == Side::Corp && a["kind"] == "credit")
+                        || (a["kind"] == "run" && a["server"] == "rd")
                 })
                 .unwrap_or(0);
-            let kind = menu[pick].kind;
+            let kind = menu[pick]["kind"].as_str().unwrap();
             game.apply(actor, game.revision(), pick).unwrap();
             for viewer in SIDES {
                 let v = board::view(&game, viewer);

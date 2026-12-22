@@ -1,5 +1,5 @@
-//! Server deck admission and the narrower standalone controller. Historical
-//! cards and lists are loaded only for an edition or Unlimited submission.
+//! Deck admission shared by the server and the standalone controller.
+//! Historical lists are loaded only for an edition or Unlimited submission.
 mod deck;
 mod history;
 
@@ -80,7 +80,7 @@ static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
 /// Accept exactly one submitted Deck. Unsupported formats, ambiguous input
 /// and malformed lists cannot grant admission.
 pub fn valid(bytes: &[u8]) -> bool {
-    deck::decode(bytes).is_some_and(|deck| deck.named() && CATALOG.accepts(&deck, true))
+    manual_deck(bytes).is_some()
 }
 
 /// Profiles may contain unfinished drafts. Validate named cards and editions
@@ -111,12 +111,40 @@ pub fn known_format(id: &str) -> bool {
     ) || Edition::open(id).is_some()
 }
 
+pub fn fixed_list(format: &str) -> bool {
+    matches!(format, "starter" | "boosted")
+}
+
+/// Like lists.ts canPair, given two admitted decks on opposing sides.
+/// A room separately requires both decks to use the pinned edition.
+pub fn can_pair_formats(left: &str, right: &str) -> bool {
+    left == right || !fixed_list(left) && !fixed_list(right)
+}
+
 pub use history::current_format;
 
-/// The standalone controller supports the seven current formats. Pass the
-/// parsed counts directly to it, preserving the same duplicate-key policy.
+/// The public print pool uses the same pinned sets, design exclusions and
+/// banned subtypes as deck admission. No decklist is needed to query it.
+pub struct PublicEdition(Edition);
+
+impl PublicEdition {
+    pub fn open(format: &str) -> Option<Self> {
+        Edition::open(format).map(Self)
+    }
+
+    pub fn includes(&self, name: &str) -> bool {
+        CATALOG
+            .cards
+            .get(name)
+            .or_else(|| history::additional(name))
+            .is_some_and(|print| self.0.eligible(print))
+    }
+}
+
+/// Interpret a registration once, including the exact format and list.
+/// The live game separately requires an executable definition for every print.
 pub fn manual_deck(bytes: &[u8]) -> Option<Deck<'_>> {
-    deck::decode(bytes).filter(|deck| deck.named() && CATALOG.accepts(deck, false))
+    deck::decode(bytes).filter(|deck| deck.named() && CATALOG.accepts(deck))
 }
 
 struct Rules<'a> {
@@ -253,10 +281,10 @@ impl Rules<'_> {
 }
 
 impl Catalog {
-    fn accepts(&self, deck: &Deck<'_>, extended: bool) -> bool {
+    fn accepts(&self, deck: &Deck<'_>) -> bool {
         let (format, side) = (deck.format.as_ref(), deck.side.as_ref());
         let edition = match format {
-            "starter" | "boosted" => {
+            _ if fixed_list(format) => {
                 return self
                     .templates
                     .get(format!("{format}-{side}").as_str())
@@ -265,13 +293,12 @@ impl Catalog {
                     });
             }
             "system_gateway" | "core" | "startup" | "standard" | "open" => None,
-            _ if extended => {
+            _ => {
                 let Some(edition) = Edition::open(format) else {
                     return false;
                 };
                 Some(edition)
             }
-            _ => return false,
         };
         let rules = Rules {
             catalog: self,

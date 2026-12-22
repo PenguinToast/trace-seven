@@ -71,12 +71,18 @@ pub(super) fn perspective<'a>(frame: &'a Value, brief: &Value) -> Result<&'a str
 }
 
 pub(super) fn available(brief: &Value) -> Result<(), String> {
-    if !brief["winner"].is_null()
-        && (brief["replayExpired"] == true
-            || brief["replayExpiresAt"]
-                .as_u64()
-                .is_some_and(|t| t <= crate::native::now()))
-    {
+    if brief["winner"].is_null() {
+        return Ok(());
+    }
+    check_deadline(
+        brief["replayExpired"] == true,
+        brief["replayExpiresAt"].as_u64(),
+        crate::native::now(),
+    )
+}
+
+pub(super) fn check_deadline(expired: bool, deadline: Option<u64>, at: u64) -> Result<(), String> {
+    if expired || deadline.is_some_and(|t| t <= at) {
         return Err("The recording expired. The result is still in Match history.".into());
     }
     Ok(())
@@ -107,6 +113,7 @@ pub(super) fn reply(
             steps.truncate(steps.partition_point(|s| i64::from(s.0) <= through));
             side
         }
+        "adminReplay" => "omni",
         "replay" => perspective(frame, brief)?,
         _ => return Err("Unknown request".into()),
     };
@@ -165,6 +172,7 @@ pub(super) fn recorded(
     let selected = match op {
         "log" if brief["spectatorPerspective"] == "omni" => "omni",
         "log" => side,
+        "adminReplay" => "omni",
         "replay" => perspective(frame, brief)?,
         _ => return Err(INVALID.into()),
     };
@@ -249,8 +257,16 @@ pub(super) fn populate_log(view: &mut Value) {
 
 // Match engine/playbackBoard.ts for native browser projections. Opt in to
 // visible fields. A future live control cannot expand the archive by default.
-fn compact(mut view: Value) -> Result<Value, String> {
+pub(super) fn compact(mut view: Value) -> Result<Value, String> {
     let fields = view.as_object_mut().ok_or(INCOMPLETE)?;
+    if let Some(label) = fields
+        .get("winCondition")
+        .and_then(Value::as_str)
+        .and_then(trace7_live::manual::view::win_label)
+        && fields.get("reason").and_then(Value::as_str) == Some(label)
+    {
+        fields.remove("reason");
+    }
     let lines = fields
         .get("log")
         .and_then(Value::as_array)
@@ -274,6 +290,7 @@ fn compact(mut view: Value) -> Result<Value, String> {
                     | "rig"
                     | "servers"
                     | "centralRuns"
+                    | "mission"
                     | "focus"
                     | "accessing"
                     | "run"
@@ -289,6 +306,10 @@ fn compact(mut view: Value) -> Result<Value, String> {
                     | "advancements"
                     | "clickChanges"
                     | "statChanges"
+                    | "eventCount"
+                    | "events"
+                    | "receipts"
+                    | "resources"
                     | "resultAction"
                     | "resultCause"
                     | "logCount"
@@ -296,6 +317,18 @@ fn compact(mut view: Value) -> Result<Value, String> {
             )
     });
     fields.insert("logMessages".into(), Value::Array(messages));
+    if let Some(resources) = fields.get_mut("resources").and_then(Value::as_array_mut) {
+        for resource in resources {
+            let row = resource.as_object_mut().ok_or(INCOMPLETE)?;
+            // The compact wire carries localizable messages. Expanded
+            // labels are reconstructed by the reader for its locale.
+            for (field, message) in [("source", "sourceMessage"), ("bank", "bankMessage")] {
+                if row.contains_key(message) {
+                    row.remove(field);
+                }
+            }
+        }
+    }
     for side in ["corp", "runner"] {
         let player = fields
             .get_mut(side)
@@ -360,11 +393,11 @@ fn changes(old: &Board, new: &Board, root: bool) -> Board {
                 old.get(counter).and_then(Value::as_u64),
                 new.get(counter).and_then(Value::as_u64),
             );
-            if keep != before.len() || keep != next.len() {
-                if !log && keep == 0 {
-                    delta.insert(k.clone(), v.clone());
-                    continue;
-                }
+            // playbackDelta.ts always replaces an event window with zero
+            // overlap, even across consecutive steps with no events.
+            if !log && keep == 0 {
+                delta.insert(k.clone(), v.clone());
+            } else if keep != before.len() || keep != next.len() {
                 if !log || keep != before.len() {
                     delta.insert(
                         if log { "logDrop" } else { "eventDrop" }.into(),
@@ -428,8 +461,15 @@ fn append(
         Some(old) => changes(old, &board, true),
         None => board.clone(),
     };
+    // Re-emitting an unchanged empty window is a wire detail. It must
+    // not reveal the time of an otherwise invisible private decision.
+    let visible = || {
+        patch.keys().any(|key| {
+            key != "events" || previous.as_ref().and_then(|p| p.get(key)) != board.get(key)
+        })
+    };
     if let Some(at) = at
-        && (!private || !patch.is_empty())
+        && (!private || visible())
     {
         entry["recordedAt"] = json!(at);
     }
@@ -583,7 +623,7 @@ fn replay(
         None
     };
     let last = steps.last().ok_or(INCOMPLETE)?;
-    if last.view["winner"] != brief["winner"]
+    if (brief["archivedBranch"] != true && last.view["winner"] != brief["winner"])
         || brief.get("head").is_some_and(|head| *head != last.rev)
     {
         return Err(INCOMPLETE.into());
@@ -596,6 +636,23 @@ fn replay(
         if !brief[name].is_null() {
             tape[name] = brief[name].clone();
         }
+    }
+    if let Some(reported) = brief.get("reportedRevision") {
+        let rev = integer(reported)?;
+        let before = steps
+            .iter()
+            .position(|s| i64::from(s.rev) == rev)
+            .ok_or("The reported position is no longer available.")?;
+        let cursor = if format == Format::Playback {
+            steps[..=before]
+                .iter()
+                .filter(|s| s.movement["kind"] != "preference")
+                .count()
+                .saturating_sub(1)
+        } else {
+            before
+        };
+        tape["reportedMove"] = cursor.into();
     }
     let mut bookmark = None;
     let mut entries = Vec::with_capacity(steps.len());
@@ -736,6 +793,40 @@ mod tests {
                 (4, 104, "hidden choice".into(), last, "select".into()),
             ],
         )
+    }
+
+    #[test]
+    fn empty_event_windows_round_trip_without_dating_hidden_moves() {
+        let (brief, mut steps) = recording("corp");
+        steps[0].3["events"] = json!([]);
+        steps[0].3["eventCount"] = json!(0);
+        steps[1].3 = steps[0].3.clone();
+        steps[2].3["events"] = json!([]);
+        steps[2].3["eventCount"] = json!(0);
+        let frame = json!({"formatVersion":3,"perspective":"corp"});
+        let tape = reply("replay", &frame, &brief, steps).unwrap();
+        let quiet = &tape["steps"][1];
+        assert_eq!(quiet["board"], json!({"events":[]}));
+        assert!(quiet.get("recordedAt").is_none());
+        let last = &tape["steps"][2];
+        assert_eq!(last["board"]["events"], json!([]));
+        assert_eq!(last["recordedAt"], 104);
+    }
+
+    #[test]
+    fn report_cursors_use_authorized_branch_and_skip_preferences() {
+        let (mut brief, mut steps) = recording("runner");
+        let frame =
+            json!({"formatVersion":3,"admin":true,"perspective":"omni","reportedRevision":0});
+        assert!(reply("replay", &frame, &brief, steps.clone()).is_err());
+        brief["reportedRevision"] = 4.into();
+        steps[1].4 = "preference".into();
+        let tape = reply("adminReplay", &frame, &brief, steps.clone()).unwrap();
+        assert_eq!(tape["reportedMove"], 1);
+        assert_eq!(tape["steps"].as_array().unwrap().len(), 2);
+        assert!(!tape.to_string().contains("private-capability"));
+        brief["reportedRevision"] = 2.into();
+        assert!(reply("adminReplay", &frame, &brief, steps).is_err());
     }
 
     #[test]

@@ -2,10 +2,9 @@
 //! same window if every arrow is now broken. The next activation belongs
 //! to the caller, not to the charge or other ability that interrupted it.
 use super::*;
-use crate::reactions::{self, Finish, Handler, Source, Window};
+use crate::reactions::{self, Source, Window};
 use crate::rig::credits;
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug)]
 enum Next {
     Paid(Source, Payment),
@@ -13,9 +12,7 @@ enum Next {
     Hardware,
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Default, Clone, Debug)]
-#[cfg_attr(feature = "checkpoint", serde(default))]
 pub(crate) struct BreakWindow {
     next: Option<Next>,
     tag: bool,
@@ -53,15 +50,15 @@ pub(super) fn emit(g: &mut Game, slot: Option<usize>, prior: SubMask) -> Result<
         && g.rig.weak_broken.replace(g.serial) != Some(g.serial);
     let e = current(g);
     let full = e.broken.count_ones() == u32::from(e.count);
-    let mut w = Window::new("break", Phase::Break, Finish::BreakWindow);
+    let mut w = Window::new("break", Phase::Break, finish);
     if prior == 0 || weak {
         for (i, p) in g.rig.active(g.serial) {
             match card(p.id).id.as_str() {
                 "flux_capacitor" if prior == 0 && p.host == Some(e.site) => {
-                    w.push(Source::rig(g, i)?, "break", Handler::BreakCharge);
+                    w.push(Source::rig(g, i)?, "break", charge);
                 }
                 "the_tungsten_tailor" if weak => {
-                    w.push(Source::rig(g, i)?, "break", Handler::BreakTailor);
+                    w.push(Source::rig(g, i)?, "break", tailor);
                 }
                 _ => {}
             }
@@ -69,7 +66,7 @@ pub(super) fn emit(g: &mut Game, slot: Option<usize>, prior: SubMask) -> Result<
     }
     let ice = card(e.ice).id.as_str();
     if ice == "gold_farmer" && !crate::rig::hosts::attached(g, e.site, "hush") {
-        w.push(Source::installed(g, e.site)?, "break", Handler::BreakFarmer);
+        w.push(Source::installed(g, e.site)?, "break", farmer);
     }
     if full {
         if let Some(i) = slot
@@ -84,15 +81,11 @@ pub(super) fn emit(g: &mut Game, slot: Option<usize>, prior: SubMask) -> Result<
                 _ => false,
             };
             if eligible {
-                w.push(Source::rig(g, i)?, "fullBreak", Handler::FullBreakReward);
+                w.push(Source::rig(g, i)?, "fullBreak", reward);
             }
         }
         if ice == "lethe" && !crate::rig::hosts::attached(g, e.site, "hush") {
-            w.push(
-                Source::installed(g, e.site)?,
-                "fullBreak",
-                Handler::FullBreakLethe,
-            );
+            w.push(Source::installed(g, e.site)?, "fullBreak", lethe);
         }
     }
     if w.is_empty() {
@@ -107,7 +100,7 @@ pub(super) fn emit(g: &mut Game, slot: Option<usize>, prior: SubMask) -> Result<
     w.start(g)
 }
 
-pub(crate) fn charge(g: &mut Game, a: Action) -> Result<(), &'static str> {
+fn charge(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if !g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0) {
         return reactions::resume(g);
     }
@@ -117,12 +110,12 @@ pub(crate) fn charge(g: &mut Game, a: Action) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(crate) fn tailor(g: &mut Game, _: Action) -> Result<(), &'static str> {
+fn tailor(g: &mut Game, _: Action) -> Result<(), &'static str> {
     g.credits[1] += 1;
     reactions::resume(g)
 }
 
-pub(crate) fn farmer(g: &mut Game, _: Action) -> Result<(), &'static str> {
+fn farmer(g: &mut Game, _: Action) -> Result<(), &'static str> {
     // The count advances only when this listener resolves. A printed
     // arrow broken under Hush still counts if the ability returns.
     let e = current_mut(g);
@@ -134,7 +127,7 @@ pub(crate) fn farmer(g: &mut Game, _: Action) -> Result<(), &'static str> {
     reactions::resume(g)
 }
 
-pub(crate) fn reward(g: &mut Game, a: Action) -> Result<(), &'static str> {
+fn reward(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let slot = a.rig.ok_or("Missing full-break source")?;
     let p = &mut g.rig.pieces[slot];
     let name = card(p.id).id.as_str();
@@ -159,7 +152,7 @@ pub(crate) fn reward(g: &mut Game, a: Action) -> Result<(), &'static str> {
     reactions::resume(g)
 }
 
-pub(crate) fn lethe(g: &mut Game, _: Action) -> Result<(), &'static str> {
+fn lethe(g: &mut Game, _: Action) -> Result<(), &'static str> {
     g.phase = Phase::EncounterIce;
     g.side = Side::Runner;
     if crate::identity::take_tag(g)? {
@@ -177,7 +170,7 @@ pub(crate) fn waiting_for_tag(g: &Game) -> bool {
     g.rig.break_window.as_ref().is_some_and(|w| w.tag)
 }
 
-pub(crate) fn finish(g: &mut Game) -> Result<(), &'static str> {
+fn finish(g: &mut Game) -> Result<(), &'static str> {
     let pending = g
         .rig
         .break_window

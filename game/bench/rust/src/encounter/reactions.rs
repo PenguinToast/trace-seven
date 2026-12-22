@@ -1,11 +1,10 @@
 //! Damage suspends the caller until all resulting choices have resolved.
 //! The heap indices refer to cards actually trashed by this damage instance.
 use super::*;
-use crate::reactions::{Finish, Handler, Source, Window, resume};
+use crate::reactions::{Source, Window, resume};
 
 const ESA: &str = "esa_afontov_eco_insurrectionist";
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Resume {
     LightTheFire,
@@ -13,20 +12,8 @@ pub(crate) enum Resume {
     Unsupported,
     #[cfg(test)]
     Install,
-    InstallQueue(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::name")
-        )]
-        crate::StaticName,
-    ),
-    Reaction(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::name")
-        )]
-        crate::StaticName,
-    ),
+    InstallQueue(&'static str),
+    Reaction(&'static str),
     PaidAccess,
     Event,
     Operation,
@@ -65,7 +52,6 @@ pub(crate) enum Resume {
     Price,
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug)]
 enum Prompt {
     FirstDraw {
@@ -82,7 +68,6 @@ enum Prompt {
     Sabotage(Vec<usize>),
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug)]
 pub(crate) struct Reaction {
     resume: Resume,
@@ -243,7 +228,7 @@ impl Reaction {
             Resume::Carnivore(slot) => return crate::run::finish_carnivore(g, slot),
             Resume::Eye => return crate::run::finish_eye(g),
             Resume::Abaasy => {
-                return crate::rig::draw::then(g, 1, Phase::EncounterIce, Finish::Resume);
+                return crate::rig::draw::then(g, 1, Phase::EncounterIce, crate::reactions::resume);
             }
             Resume::Moshing => return crate::rig::economy::after_moshing(g),
             Resume::Price => crate::effects::after_price(g),
@@ -263,20 +248,23 @@ fn receipts(
     core: Option<bool>,
 ) -> Result<bool, &'static str> {
     let event = if core.is_some() { "damage" } else { "trash" };
-    let mut w = Window::nested(g, event, Phase::Damage, Finish::DamageReceipts);
+    let mut w = Window::nested(g, event, Phase::Damage, finish_receipts);
     let buffer = crate::rig::heap::first_trash(g);
     let hiram = source == Side::Runner
         && crate::identity::text(g, Side::Runner) == "hiram_0mission_svensson_shadow_of_the_past";
     for (i, &id) in g.discard[1].iter().enumerate().skip(start) {
         if crate::reactions::triggers(id).trash {
-            w.push(Source::heap(g, i)?, "trash", Handler::DamageOffer);
+            w.push(Source::heap(g, i)?, "trash", offer);
         }
         if hiram && card(id).kind == Kind::Hardware {
             w.push_for(
                 Source::identity(g, Side::Runner),
                 "trash",
                 Some(crate::game::TriggerSubject::Heap(i)),
-                Handler::TrashLook,
+                |g, _| {
+                    // The private look resolves without a decision or a change to R&D.
+                    resume(g)
+                },
             );
         }
         let first_event = card(id).kind == Kind::Event
@@ -287,9 +275,9 @@ fn receipts(
                     continue;
                 }
                 if i == start && buffer == Some(slot) {
-                    w.push(Source::rig(g, slot)?, "trash", Handler::DamageRecover);
+                    w.push(Source::rig(g, slot)?, "trash", recover);
                 } else if first_event && card(piece.id).id == "aniccam" {
-                    w.push(Source::rig(g, slot)?, "trash", Handler::DamageAniccam);
+                    w.push(Source::rig(g, slot)?, "trash", aniccam);
                 }
             }
         }
@@ -297,27 +285,21 @@ fn receipts(
     if source == Side::Corp
         && let Some(site) = crate::servers::roots::utility::storgotic(g, start)
     {
-        w.push(
-            Source::installed(g, site)?,
-            "trash",
-            Handler::TrashStorgotic,
-        );
+        w.push(Source::installed(g, site)?, "trash", |g, a| {
+            crate::servers::roots::utility::charge_storgotic(g, a.site.unwrap())?;
+            resume(g)
+        });
     }
     if let Some(core) = core {
         if core && !g.delayed.esa && card(g.identities[1]).id == ESA {
             g.delayed.esa = true;
-            w.push(
-                Source::identity(g, Side::Runner),
-                "damage",
-                Handler::DamageOffer,
-            );
+            w.push(Source::identity(g, Side::Runner), "damage", offer);
         }
         if source == Side::Corp && crate::identity::corp(g) == "au_co_the_gold_standard_in_clones" {
-            w.push(
-                Source::identity(g, Side::Corp),
-                "damage",
-                Handler::DamageClone,
-            );
+            w.push(Source::identity(g, Side::Corp), "damage", |g, _| {
+                g.servers.clone_power = g.servers.clone_power.saturating_add(1);
+                resume(g)
+            });
         }
     }
     if w.is_empty() {
@@ -342,22 +324,7 @@ fn receipts(
     Ok(true)
 }
 
-pub(crate) fn on_damage_clone(g: &mut Game, _: Action) -> Result<(), &'static str> {
-    g.servers.clone_power = g.servers.clone_power.saturating_add(1);
-    resume(g)
-}
-
-pub(crate) fn on_trash_look(g: &mut Game, _: Action) -> Result<(), &'static str> {
-    // The private look resolves without a decision or a change to R&D.
-    resume(g)
-}
-
-pub(crate) fn on_trash_storgotic(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    crate::servers::roots::utility::charge_storgotic(g, a.site.unwrap())?;
-    resume(g)
-}
-
-pub(crate) fn finish_receipts(g: &mut Game) -> Result<(), &'static str> {
+fn finish_receipts(g: &mut Game) -> Result<(), &'static str> {
     let state = g.damage.take().ok_or("Missing damage receipts")?;
     if state.suspended {
         return state.advance(g);
@@ -365,12 +332,12 @@ pub(crate) fn finish_receipts(g: &mut Game) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(crate) fn offer(g: &mut Game, a: Action) -> Result<(), &'static str> {
+fn offer(g: &mut Game, a: Action) -> Result<(), &'static str> {
     g.damage.as_mut().unwrap().prompt = Prompt::Offer(a.heap);
     Ok(())
 }
 
-pub(crate) fn recover(g: &mut Game, a: Action) -> Result<(), &'static str> {
+fn recover(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let state = g.damage.as_mut().unwrap();
     state.prompt = Prompt::Buffer {
         slot: a.rig.unwrap(),
@@ -379,7 +346,7 @@ pub(crate) fn recover(g: &mut Game, a: Action) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(crate) fn aniccam(g: &mut Game, _: Action) -> Result<(), &'static str> {
+fn aniccam(g: &mut Game, _: Action) -> Result<(), &'static str> {
     if let Some(selection) = crate::rig::draw::damage_draw(g, 1)? {
         g.damage.as_mut().unwrap().prompt = Prompt::FirstDraw {
             selection,
@@ -652,14 +619,12 @@ fn sabotage(g: &mut Game, picked: Vec<usize>, mut state: Reaction) -> Result<(),
     // damage instruction (and its remaining listeners) can finish.
     state.prompt = Prompt::Sabotage(Vec::new());
     state.open(g);
-    crate::effects::sabotage_trash(g, &picked, 2, Finish::EsaDamage)
-}
-
-pub(crate) fn on_esa_damage(g: &mut Game) -> Result<(), &'static str> {
-    g.damage
-        .take()
-        .ok_or("Missing Esa damage reaction")?
-        .next_receipt(g)
+    crate::effects::sabotage_trash(g, &picked, 2, |g| {
+        g.damage
+            .take()
+            .ok_or("Missing Esa damage reaction")?
+            .next_receipt(g)
+    })
 }
 
 #[cfg(test)]

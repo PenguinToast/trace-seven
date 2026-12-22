@@ -3,6 +3,7 @@ import { DatabaseError } from 'pg'
 import { lostSession } from './server/primary.ts'
 import { annotateCommand, annotateStep, traceException, traceMatch, traceOwner, traceRequest, traceStep, traceSync } from './server/tracing.ts'
 import { WebSocket } from 'ws'
+import { Worker } from 'node:worker_threads'
 import { playerRewards } from './server/rewards.ts'
 import { servingRelease } from './server/releases.ts'
 import { heistEdition } from './heist/model.ts'
@@ -53,7 +54,8 @@ import { opponentDelay } from './server/opponentDelay.ts'
 import { allowsRoomViewing, isSolo, isViewer, publicFullViewing, seat, seatOwners, roomInfo, roomViewing, type RoomPresence, type RoomProfile, type Match, type Head } from './server/model.ts'
 import { check, identifier, Invalid, isRecord, missingReceipt, report, type Rejection } from './server/validation.ts'
 
-if (!process.versions.bun) throw Error('The game server requires Bun. Start it with ./play or npm start.')
+if (process.env.TRACE7_WORKER !== '1' && !process.versions.bun)
+  throw Error('Start the game server with ./play or npm start.')
 const port = Number(process.env.PORT || 4310)
 const multiActive = process.env.GAME_MULTI_ACTIVE === '1'
 if (process.env.GAME_WRITER_SOCKET) throw Error('Remove the legacy game socket and set GAME_MULTI_ACTIVE=1 for replicated play.')
@@ -688,10 +690,9 @@ const compactCheck = setInterval(() => {
   }
   if (!ids.length) return
   try {
-    const options = { name: 'trace7-compaction', smol: true }
-    const worker = compactor = new Worker(new URL('./server/compactionWorker.ts', import.meta.url).href, options)
-    worker.addEventListener('close', () => { compactor = undefined })
-    worker.onerror = () => { console.warn('Recording cleanup interrupted.'); worker.terminate() }
+    const worker = compactor = new Worker(new URL('./server/compactionWorker.ts', import.meta.url), { name: 'trace7-compaction' })
+    worker.once('exit', () => { compactor = undefined })
+    worker.on('error', () => { console.warn('Recording cleanup interrupted.'); void worker.terminate() })
     worker.postMessage(ids)
   } catch (error) { report(error) }
 }, 60_000).unref()

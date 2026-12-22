@@ -1,0 +1,206 @@
+//! Rezzed upgrades trigger on approach, before success. The Corp can
+//! choose the order, then the controller of each payment gets the offer.
+use super::*;
+use trace7_cards::ApproachOffer;
+
+/// Count every rezzed source, including optional payments that might
+/// become affordable before priority closes.
+pub(crate) fn approach_offers(site: &crate::Server) -> impl Iterator<Item = (Uid, ApproachOffer)> {
+    site.root
+        .iter()
+        .filter(|p| p.rezzed)
+        .filter_map(|p| Some((p.uid, definition(p.id)?.approach_offer()?)))
+}
+
+/// Only a single, public, imminent question can be answered before both
+/// players finish passing priority.
+fn preview(g: &Game) -> Option<(Uid, ApproachOffer)> {
+    let run = g.run.as_ref()?;
+    if g.phase != Phase::Run
+        || run.phase != Window::ApproachServer
+        || run.early.is_some()
+        || run.manual
+        || routes::redirect(g, run).is_some()
+    {
+        return None;
+    }
+    let mut matches = approach_offers(g.server(&run.server)?);
+    let (uid, offer) = matches.next()?;
+    (matches.next().is_none()
+        && g.side == offer.payer()
+        && offer.available(g.corp.credits, g.corp.hand.len()))
+    .then_some((uid, offer))
+}
+
+pub fn early(g: &Game) -> Option<Uid> {
+    routes::early_redirect(g).or_else(|| preview(g).map(|(uid, _)| uid))
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(super) enum Answer {
+    Spend(Choice),
+    Optional(bool),
+}
+
+impl Answer {
+    pub(super) fn from_action(action: &Action) -> Option<Self> {
+        match *action {
+            Action::Encounter(
+                choice @ (Choice::Redirect(_) | Choice::EndRun | Choice::Spend(_) | Choice::Pay(_)),
+            ) => Some(Self::Spend(choice)),
+            Action::Answer(yes) => Some(Self::Optional(yes)),
+            _ => None,
+        }
+    }
+}
+
+fn costs(g: &Game, credits: i16, clicks: u8) -> impl Iterator<Item = Choice> {
+    [
+        Some(Choice::EndRun),
+        (g.runner.clicks >= clicks).then_some(Choice::Spend(clicks)),
+        (available(g) >= credits).then_some(Choice::Pay(credits)),
+    ]
+    .into_iter()
+    .flatten()
+}
+
+pub(super) fn previews(g: &Game, out: &mut Vec<Action>) {
+    if routes::early_redirect(g).is_some() {
+        out.extend(routes::DESTINATIONS.map(Action::Encounter));
+        return;
+    }
+    match preview(g).map(|(_, offer)| offer) {
+        Some(ApproachOffer::Runner { credits, clicks }) => {
+            out.extend(costs(g, credits, clicks).map(Action::Encounter))
+        }
+        Some(ApproachOffer::Corp { .. }) => {
+            out.extend([Action::Answer(true), Action::Answer(false)])
+        }
+        None => {}
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct Payment {
+    credits: i16,
+    cards: u8,
+    selected: Vec<Uid>,
+}
+
+pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
+    if let Some(payment) = &r.toll {
+        out.extend(
+            g.corp
+                .hand
+                .iter()
+                .filter(|p| !payment.selected.contains(&p.uid))
+                .map(|p| Action::Select(p.uid)),
+        );
+    }
+}
+
+pub(super) fn next(g: &mut Game) -> Result<()> {
+    match active(g)?.pending.as_slice() {
+        [] => {
+            g.side = Side::Runner;
+            success(g)
+        }
+        [trigger] => resolve(g, trigger.uid),
+        _ => {
+            current(g)?.open(Window::ApproachOrder);
+            g.side = Side::Corp;
+            Ok(())
+        }
+    }
+}
+
+fn resolve(g: &mut Game, uid: Uid) -> Result<()> {
+    let pending = &mut current(g)?.pending;
+    let i = pending
+        .iter()
+        .position(|trigger| trigger.uid == uid)
+        .ok_or("Missing approach trigger")?;
+    pending.remove(i);
+    let id = g.piece(uid).ok_or("Missing approach source")?.id;
+    let instruction = definition(id)
+        .and_then(|rule| rule.approach_offer())
+        .ok_or("Missing approach instruction")?;
+    offer(g, uid, instruction)?;
+    let r = current(g)?;
+    if let Some((source, answer)) = r.early.take()
+        && source == uid
+    {
+        match answer {
+            Answer::Spend(choice)
+                if r.phase == Window::ApproachCost && r.choices.contains(&choice) =>
+            {
+                return super::apply(g, Action::Encounter(choice));
+            }
+            Answer::Optional(yes) if r.phase == Window::CorpToll => {
+                return apply(g, Action::Answer(yes));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn offer(g: &mut Game, uid: Uid, instruction: ApproachOffer) -> Result<()> {
+    if !instruction.available(g.corp.credits, g.corp.hand.len()) {
+        return next(g);
+    }
+    g.side = instruction.payer();
+    match instruction {
+        ApproachOffer::Runner { credits, clicks } => {
+            let options = costs(g, credits, clicks).collect::<Vec<_>>();
+            current(g)?.ask(Window::ApproachCost, uid, options);
+        }
+        ApproachOffer::Corp { credits, cards } => {
+            let r = current(g)?;
+            r.open(Window::CorpToll);
+            r.focus = Some(uid);
+            r.toll = Some(Payment {
+                credits,
+                cards,
+                selected: Vec::new(),
+            });
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
+    use Action::Encounter;
+    match a {
+        Encounter(Choice::Order(uid)) => return resolve(g, uid),
+        Encounter(Choice::Pay(n)) => payment(g, n)?,
+        Encounter(Choice::Spend(n)) => g.spend(Side::Runner, n)?,
+        Encounter(Choice::EndRun) => return finish(g),
+        Action::Answer(false) => current(g)?.toll = None,
+        Action::Answer(true) => {
+            let r = current(g)?;
+            let toll = r.toll.as_ref().ok_or("Missing toll")?;
+            let price = toll.credits;
+            r.phase = Window::CostCards;
+            return g.pay(Side::Corp, price);
+        }
+        Action::Select(uid) => {
+            let r = current(g)?;
+            let toll = r.toll.as_mut().ok_or("Missing cost")?;
+            toll.selected.push(uid);
+            if toll.selected.len() < usize::from(toll.cards) {
+                return Ok(());
+            }
+            let batch = r.toll.take().ok_or("Missing payment")?;
+            for uid in batch.selected {
+                let mut card = g.take(uid)?;
+                g.rotate(&mut card);
+                card.faceup = false;
+                g.corp.discard.push(card);
+            }
+            return finish(g);
+        }
+        _ => return Err("Invalid approach action"),
+    }
+    next(g)
+}

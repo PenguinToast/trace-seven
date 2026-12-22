@@ -3,7 +3,6 @@
 use super::*;
 use crate::rig::credits;
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) enum Bid {
     #[default]

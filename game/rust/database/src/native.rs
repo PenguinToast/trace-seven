@@ -82,7 +82,9 @@ pub(super) async fn reader(config: &Config) -> Option<Client> {
 }
 
 async fn open(wait: Duration) -> Result<Client, String> {
-    let mut config = config::settings().ok_or("Set DATABASE_URL to a supported PostgreSQL URL")?;
+    let mut config = config::settings()
+        .and_then(config::local)
+        .ok_or("Set DATABASE_URL to a local PostgreSQL socket or loopback address without TLS.")?;
     config.application_name("trace7-native");
     let deadline = Instant::now() + wait;
     let mut backoff = Duration::from_millis(250);

@@ -1,10 +1,8 @@
 //! Runner abilities spanning an installation, start or end of a turn.
 use super::*;
-use crate::reactions::Finish;
 #[cfg(test)]
 mod tests;
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Choice {
     Search(usize, Option<usize>),
@@ -233,7 +231,7 @@ impl Choice {
         g.phase = Phase::Trigger;
         match self {
             Self::Alarm(i) if yes => {
-                crate::reactions::after_effect(g, Finish::Resume)?;
+                crate::reactions::after_effect(g, crate::reactions::resume)?;
                 g.rig.run_source = Some(i);
                 g.passed = false;
                 return crate::run::accepted_toll(g, "hq");

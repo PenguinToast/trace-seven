@@ -2,7 +2,6 @@
 //! installed trojan, then an ice on the attacked server.
 use super::{Action, Game, Phase, Side, card, hosts, programs};
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Pending {
     pub(super) resume: Phase,

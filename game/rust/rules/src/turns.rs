@@ -1,0 +1,403 @@
+use super::*;
+use Side::{Corp, Runner};
+
+impl Phase {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Mulligan => "mulligan",
+            Self::Start => "start-window",
+            Self::Response => "response",
+            Self::Action => "action",
+            Self::End => "end-window",
+            Self::Discard => "choice",
+            Self::Run => "run",
+            Self::Finished => "finished",
+            Self::Replace | Self::Runner | Self::Choice => "choice",
+        }
+    }
+    pub fn window(self) -> Option<&'static str> {
+        matches!(self, Self::Start | Self::Response | Self::End).then(|| self.name())
+    }
+}
+
+impl Game {
+    pub fn phase_name(&self) -> &'static str {
+        if self.funding.is_some() && self.winner.is_none() {
+            return "choice";
+        }
+        if self.phase == Phase::Run
+            && let Some(r) = &self.run
+        {
+            return r.phase.decision();
+        }
+        self.phase.name()
+    }
+
+    pub fn window(&self) -> Option<&'static str> {
+        if self.funding.is_some() {
+            return None;
+        }
+        if self.phase == Phase::Run {
+            return self.run.as_ref()?.phase.paid();
+        }
+        if self.combined {
+            return Some("response");
+        }
+        self.phase.window()
+    }
+    pub fn combined(&self) -> bool {
+        self.combined
+    }
+
+    fn paid(&self, side: Side, out: &mut Vec<Action>) {
+        match side {
+            Corp => self.corp_paid(out),
+            Runner => runner::paid(self, out),
+        }
+    }
+
+    pub fn can_combine(&self) -> bool {
+        if self.phase != Phase::Response || self.side != self.active {
+            return false;
+        }
+        if self.passed {
+            return true;
+        }
+        let mut other = Vec::new();
+        self.paid(self.side.other(), &mut other);
+        other.push(Action::Continue);
+        !priority::smart_stop(self, self.side.other(), "response", &other)
+    }
+
+    /// Only after confirming the responder has passed or preauthorized
+    /// passing. A paid play reopens priority instead of spending the click.
+    pub fn combine(&mut self) -> Result<()> {
+        if !self.can_combine() {
+            return Err("Unresolved priority window");
+        }
+        self.phase = Phase::Action;
+        self.passed = false;
+        self.combined = true;
+        Ok(())
+    }
+
+    pub fn actions(&self) -> Vec<Action> {
+        if let Some(pending) = &self.funding
+            && self.winner.is_none()
+        {
+            return pending.actions();
+        }
+        let mut out = Vec::new();
+        match self.phase {
+            Phase::Finished => {}
+            Phase::Mulligan => out.extend([Action::Keep, Action::Mulligan]),
+            Phase::Start | Phase::Response | Phase::End => {
+                self.paid(self.side, &mut out);
+                out.push(Action::Continue);
+            }
+            Phase::Choice => self.prompt_options(&mut out),
+            Phase::Replace => self.replace_options(&mut out),
+            Phase::Runner => runner::options(self, &mut out),
+            Phase::Run => run::actions(self, &mut out),
+            Phase::Discard => {
+                out.extend(
+                    self.player(self.side)
+                        .hand
+                        .iter()
+                        .filter(|p| !self.selected.contains(&p.uid))
+                        .map(|p| Action::Discard(p.uid)),
+                );
+            }
+            Phase::Action => {
+                let p = self.player(self.side);
+                if p.clicks > 0 {
+                    out.push(Action::Credit);
+                    if !p.deck.is_empty() {
+                        out.push(Action::Draw);
+                    }
+                    match self.side {
+                        Corp => self.corp_options(&mut out),
+                        Runner => runner::options(self, &mut out),
+                    }
+                }
+                if p.clicks == 0 {
+                    out.push(Action::EndTurn);
+                }
+                if self.combined {
+                    self.paid(self.side, &mut out);
+                }
+            }
+        }
+        out
+    }
+
+    /// A rejected operation cannot partially pay a cost or consume entropy.
+    pub fn apply(&mut self, action: Action) -> Result<()> {
+        self.apply_and_offer(action).map(drop)
+    }
+
+    /// Deliver the exact menu that passed the progression check. This
+    /// avoids a second enumeration of board targets and nameable prints.
+    pub fn apply_and_offer(&mut self, action: Action) -> Result<Vec<Action>> {
+        self.perform(action, None)
+    }
+
+    pub fn apply_break(
+        &mut self,
+        action: Action,
+        ice: &str,
+        rows: Vec<usize>,
+    ) -> Result<Vec<Action>> {
+        let batch = run::Batch::new(self, &action, ice, rows)?;
+        self.perform(action, Some(batch))
+    }
+
+    fn perform(&mut self, action: Action, batch: Option<run::Batch>) -> Result<Vec<Action>> {
+        if self.winner.is_some() || self.chance.is_none() || !self.actions().contains(&action) {
+            return Err("Invalid or stale action");
+        }
+        let mut next = self.clone();
+        next.revealed.clear();
+        next.corp_look.clear();
+        next.advance(action)?;
+        if let Some(batch) = batch {
+            batch.finish(&mut next)?;
+        }
+        let offer = next.resolve_forced()?;
+        next.generation = next.generation.checked_add(1).ok_or("Decision limit")?;
+        if next.winner.is_none() && offer.is_empty() {
+            return Err("Unresolved decision");
+        }
+        *self = next;
+        Ok(offer)
+    }
+
+    /// A sole mandatory target with no cost or loss can resolve inside
+    /// its parent move. Manual windows retain every explicit selection.
+    /// Unknown effects, private reveals and optional decisions always stop.
+    fn resolve_forced(&mut self) -> Result<Vec<Action>> {
+        for _ in 0..128 {
+            if self.funding.is_none() {
+                self.settle()?;
+            }
+            let menu = self.actions();
+            let forced = match menu.as_slice() {
+                [Action::Runner(runner::Choice::Pick(uid) | runner::Choice::Host(uid))] => {
+                    runner::forced(self, *uid)
+                }
+                [Action::Select(_)] => matches!(
+                    self.prompt.map(|p| p.effect),
+                    Some(Effect::AdvancePrevious(_))
+                ),
+                _ => false,
+            };
+            if !forced || self.manual_windows[self.side as usize] {
+                return Ok(menu);
+            }
+            self.advance(menu.into_iter().next().ok_or("Missing forced choice")?)?;
+        }
+        Err("Too many forced selections")
+    }
+
+    pub(crate) fn advance(&mut self, action: Action) -> Result<()> {
+        if let Action::Funding(amount) = action {
+            return pay::resume(self, amount);
+        }
+        if self.phase != Phase::Run && pay::reserve(self, &action) {
+            return Ok(());
+        }
+        if self.phase == Phase::Choice {
+            return self.respond(action);
+        }
+        if self.phase == Phase::Run {
+            return run::apply(self, action);
+        }
+        if self.phase == Phase::Replace {
+            return self.replace(action);
+        }
+        if self.phase == Phase::Runner {
+            return runner::resolve(self, &action);
+        }
+        let seat = self.side;
+        let paid_runner = seat == Runner
+            && matches!(action,Action::Ability{uid,index} if runner::is_paid(self,uid,index));
+        let paid_corp = seat == Corp
+            && matches!(action,Action::Ability{uid,index} if corp_extra::is_paid(self,uid,index));
+        if self.combined
+            && (paid_runner
+                || paid_corp
+                || matches!(
+                    action,
+                    Action::Rez { .. } | Action::Score(_) | Action::Encounter(_)
+                ))
+        {
+            self.phase = Phase::Response;
+        }
+        if seat == Corp && (self.combined || self.phase == Phase::Action) && !paid_corp {
+            corp_extra::orders::record(self, &action);
+        }
+        self.combined = false;
+        if action != Action::Continue {
+            self.passed = false;
+        }
+        match action {
+            Action::Keep | Action::Mulligan => {
+                if action == Action::Mulligan {
+                    self.deal(seat)?;
+                }
+                if seat == Corp {
+                    self.side = Runner;
+                } else {
+                    self.begin_turn(Corp)?;
+                }
+            }
+            Action::Continue => self.pass()?,
+            Action::EndTurn => {
+                self.player_mut(seat).clicks = 0;
+                self.discard_step()?;
+            }
+            Action::Discard(uid) => {
+                self.selected.push(uid);
+                self.discard_step()?;
+            }
+            Action::Credit | Action::Draw => {
+                self.spend(seat, 1)?;
+                // Suspend any draw selection at the following response window.
+                self.after_action()?;
+                if action == Action::Credit {
+                    self.player_mut(seat).credits += 1;
+                } else {
+                    let n = if seat == Runner {
+                        runner::basic_draw(self)
+                    } else {
+                        1
+                    };
+                    self.draw(seat, n)?;
+                }
+            }
+            Action::Run(server) => {
+                self.spend(Runner, 1)?;
+                run::start(self, &server, None, cards::Run::ANY)?;
+            }
+            Action::Encounter(_) => run::apply(self, action)?,
+            _ if seat == Runner => runner::resolve(self, &action)?,
+            _ => self.corp_apply(action)?,
+        }
+        Ok(())
+    }
+    pub fn after_action(&mut self) -> Result<()> {
+        if self.winner.is_none() {
+            self.phase = Phase::Response;
+            self.passed = false;
+            self.combined = false;
+            self.side = self.active;
+        }
+        Ok(())
+    }
+    pub(crate) fn begin_turn(&mut self, seat: Side) -> Result<()> {
+        self.serial += 1;
+        self.scored_points = 0;
+        self.received_tag = false;
+        self.scoring_blocked = false;
+        if let Some(history) = &mut self.repeats {
+            history.clear();
+        }
+        self.installed_hq = false;
+        self.active = seat;
+        self.side = seat;
+        self.phase = Phase::Start;
+        self.passed = false;
+        if seat == Corp {
+            self.turn += 1;
+            self.successful_last_turn = !self.successful.is_empty();
+            self.interference_last_turn = self.stolen_this_turn || self.trashed_corp_this_turn;
+        }
+        self.successful.clear();
+        self.ran.clear();
+        self.breached.clear();
+        self.stolen_this_turn = false;
+        self.trashed_corp_this_turn = false;
+        let base = if seat == Corp { 3 } else { 4 };
+        let clicks = base + std::mem::take(&mut self.next_clicks);
+        self.player_mut(seat).clicks = u8::try_from(clicks.max(0)).map_err(|_| "Click limit")?;
+        Ok(())
+    }
+    fn pass(&mut self) -> Result<()> {
+        if !self.passed {
+            self.passed = true;
+            self.side = self.side.other();
+            return Ok(());
+        }
+        self.passed = false;
+        self.side = self.active;
+        match self.phase {
+            Phase::Start => {
+                self.after_action()?;
+                if self.active == Corp {
+                    self.queue.push(effects::Task::MandatoryDraw);
+                    self.corp_start_triggers()?;
+                } else {
+                    runner::start(self)?;
+                }
+            }
+            Phase::Response => self.phase = Phase::Action,
+            Phase::End => {
+                // Finish all end-of-turn decisions before resetting the
+                // active side or expiring this turn's flags.
+                self.queue.push(effects::Task::EndTurn);
+                runner::turn_end(self)?;
+                if self.active == Corp {
+                    let scored: Vec<_> = self
+                        .corp
+                        .scored
+                        .iter()
+                        .filter(|p| p.agenda > 0)
+                        .map(|p| p.uid)
+                        .collect();
+                    for uid in scored.into_iter().rev() {
+                        self.trigger(uid, Event::DiscardEnded)?;
+                    }
+                    if self.corp.discard.iter().any(|p| !p.faceup) {
+                        self.trigger(self.corp.identity.uid, Event::EndWithFacedownArchives)?;
+                    }
+                }
+            }
+            _ => return Err("No paid window"),
+        }
+        Ok(())
+    }
+    pub fn hand_limit(&self, seat: Side) -> usize {
+        if seat == Runner {
+            return runner::hand_size(self);
+        }
+        std::iter::once(&self.corp.identity)
+            .chain(&self.corp.scored)
+            .filter_map(|p| definition(p.id))
+            .flat_map(|d| d.modifiers)
+            .fold(5i16, |n, m| {
+                if let cards::Modifier::MaxHand(amount) = m {
+                    n + amount
+                } else {
+                    n
+                }
+            })
+            .max(0) as usize
+    }
+    fn discard_step(&mut self) -> Result<()> {
+        let side = self.active;
+        if self.player(side).hand.len() > self.hand_limit(side) + self.selected.len() {
+            self.phase = Phase::Discard;
+            return Ok(());
+        }
+        for uid in std::mem::take(&mut self.selected) {
+            let mut p = self.take(uid)?;
+            p.faceup = side == Runner;
+            if !p.faceup {
+                self.rotate(&mut p);
+            }
+            self.player_mut(side).discard.push(p);
+        }
+        self.phase = Phase::End;
+        Ok(())
+    }
+}

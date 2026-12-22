@@ -43,6 +43,18 @@ pub struct Branch {
 
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 
+/// Decode one CBOR or Postcard envelope without advancing a branch.
+/// Recovery still checks the logical v3 delta and the position digest.
+pub fn unpack_row(frame: &[u8]) -> Option<Vec<u8>> {
+    if frame.len() > MAX_BYTES || !matches!(frame, [b'T', b'7', 4 | 5, ..]) {
+        return None;
+    }
+    let node = Reader::new().inflate(frame).ok()?;
+    let mut bytes = Vec::with_capacity(frame.len());
+    node.write(&mut bytes);
+    (bytes.len() <= MAX_BYTES).then_some(bytes)
+}
+
 /// Portable recordings skip timing controls. A report only needs this bit
 /// from the row header, never a reconstructed board or private move details.
 pub fn is_preference(frame: &[u8]) -> Result<bool, Error> {

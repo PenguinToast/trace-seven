@@ -1,0 +1,128 @@
+//! Public server targets and private stack searches. The Runner sees
+//! breaker titles sorted by stable print id, never the stack order.
+use super::{Choice, INVALID, Pending, ask, install};
+use crate::{Action, Game, Piece, Result, Side::Runner, Uid, run};
+use trace7_cards::{Run, Target};
+
+fn eligible(g: &Game, target: Target, server: &str) -> bool {
+    match target {
+        Target::Any => true,
+        Target::Protected => g.server(server).is_some_and(|s| !s.ice.is_empty()),
+        Target::HqOrRd => matches!(server, "hq" | "rd"),
+        Target::UnrunCentral => {
+            matches!(server, "hq" | "rd" | "archives") && !g.ran.iter().any(|id| id == server)
+        }
+        Target::Rd => server == "rd",
+        Target::Archives => server == "archives",
+        Target::Hq => server == "hq",
+    }
+}
+
+pub fn targets(g: &Game, target: Target) -> impl Iterator<Item = &str> {
+    g.servers
+        .iter()
+        .map(|s| s.id.as_str())
+        .filter(move |server| eligible(g, target, server))
+}
+
+pub(super) fn available(g: &Game, target: Target) -> bool {
+    targets(g, target).next().is_some()
+}
+
+pub fn choose_run(g: &mut Game, source: Uid, spec: Run) -> Result<()> {
+    if g.piece(source).is_some_and(super::additional_run_cost) {
+        g.runner_state.played_run = Some(g.serial);
+    }
+    let single = {
+        let mut targets = targets(g, spec.target);
+        let Some(first) = targets.next() else {
+            return Ok(());
+        };
+        (targets.next().is_none()
+            && (matches!(spec.target, Target::Rd | Target::Hq | Target::Archives)
+                || !g.manual_windows[Runner as usize]))
+            .then(|| first.to_owned())
+    };
+    match single {
+        Some(server) => run::start(g, &server, Some(source), spec),
+        None => ask(g, Pending::Route { source, spec }),
+    }
+}
+
+fn breaker(p: &Piece) -> bool {
+    p.id.card().has_subtype("icebreaker")
+}
+
+pub fn search(g: &mut Game, source: Uid) -> Result<()> {
+    if !g.runner.deck.iter().any(breaker) {
+        g.shuffle(Runner);
+        return Ok(());
+    }
+    ask(g, Pending::Search { source })
+}
+
+pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
+    match pending {
+        Pending::Route { spec, .. } => {
+            out.extend(targets(g, spec.target).map(|s| Action::Runner(Choice::Run(s.into()))))
+        }
+        Pending::Search { .. } => {
+            let mut cards: Vec<_> = g.runner.deck.iter().filter(|p| breaker(p)).collect();
+            cards.sort_by_key(|p| p.id.name());
+            out.extend(
+                cards
+                    .into_iter()
+                    .map(|p| Action::Runner(Choice::Reveal(p.uid))),
+            );
+            out.push(Action::Runner(Choice::Decline));
+        }
+        Pending::Searched { .. } => {
+            out.extend([true, false].map(|yes| Action::Runner(Choice::Install(yes))))
+        }
+        _ => {}
+    }
+}
+
+fn add(g: &mut Game, mut found: Piece) -> Result<()> {
+    found.faceup = false;
+    g.rotate(&mut found);
+    g.runner.hand.push(found);
+    g.after_action()
+}
+
+pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<()> {
+    match (pending, choice) {
+        (Pending::Route { source, spec }, Choice::Run(server))
+            if targets(g, spec.target).any(|s| s == server) =>
+        {
+            run::start(g, server, Some(source), spec)
+        }
+        (Pending::Search { .. }, Choice::Decline) => {
+            g.shuffle(Runner);
+            g.after_action()
+        }
+        (Pending::Search { source }, Choice::Reveal(uid)) => {
+            let slot = g
+                .runner
+                .deck
+                .iter()
+                .position(|p| p.uid == *uid && breaker(p))
+                .ok_or(INVALID)?;
+            let mut found = g.runner.deck.remove(slot);
+            g.shuffle(Runner);
+            found.faceup = true;
+            g.revealed.push(found.id);
+            if !g.successful.is_empty()
+                && install::eligible(g, &found)
+                && install::cost(g, &found) <= g.runner.credits
+            {
+                ask(g, Pending::Searched { source, found })
+            } else {
+                add(g, found)
+            }
+        }
+        (Pending::Searched { found, .. }, Choice::Install(true)) => install::begin(g, found),
+        (Pending::Searched { found, .. }, Choice::Install(false)) => add(g, found),
+        _ => Err(INVALID),
+    }
+}

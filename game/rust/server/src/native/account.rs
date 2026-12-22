@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::time::Duration;
 use tokio_postgres::{Client, GenericClient, Row, Transaction, types::Type};
+use trace7_database::auth::{Probe, Snapshot, snapshot};
 
 const CHANGED: &str = "Session changed. Reconnect to continue.";
 const SIGN_IN: Failure = Failure(401, "Your session changed. Sign in again.");
@@ -348,10 +349,21 @@ fn parameter(url: &str, key: &[u8]) -> bool {
 
 async fn get(db: &mut Client, req: &Request) -> Result<Reply> {
     let refresh = parameter(&req.url, b"refresh");
+    let passive = parameter(&req.url, b"passive");
+    if refresh && let Some(session) = req.client.access.session.as_deref() {
+        match snapshot(db, Probe::Identity { session, passive }).await? {
+            Snapshot::SignedIn { user, account_id } => {
+                return Ok(reply(200, json!({"user":user,"accountId":account_id})));
+            }
+            Snapshot::SignedOut => return Ok(reply(200, json!({"user":null}))),
+            Snapshot::Renew => {} // Recheck under the session owner's lock below.
+            Snapshot::Guest { .. } => return Err(INTERNAL),
+        }
+    }
     let mut signed = active(db, req).await?;
     let mut renewed = false;
     if let Some((account, true)) = &signed
-        && !parameter(&req.url, b"passive")
+        && !passive
     {
         let tx = db.transaction().await?;
         lock(&tx, &account.owner).await?;

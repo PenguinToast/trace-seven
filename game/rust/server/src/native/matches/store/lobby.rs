@@ -60,7 +60,7 @@ pub(super) fn select(games: Vec<Entry>, now: u64) -> Vec<Value> {
     games
         .into_iter()
         .map(|e| e.brief)
-        .filter(|g| g["openExpired"] != true)
+        .filter(|g| g["openExpired"] != true || (g["puzzle"].is_string() && g["solved"] == true))
         .enumerate()
         .filter_map(|(i, g)| {
             // Observe the whole first page before deciding which older games

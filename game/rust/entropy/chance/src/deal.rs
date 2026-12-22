@@ -1,4 +1,4 @@
-//! Opening hands use the same stream in the live match and simulator.
+//! Deterministic opening hands and mulligans.
 //! A live slot identifies one physical copy, even in a deck with duplicates.
 use crate::Chance;
 

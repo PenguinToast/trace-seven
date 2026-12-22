@@ -12,10 +12,10 @@ pub(super) fn reveal_decks(game: &ManualMatch, view: &mut Value) {
     for side in SIDES {
         view[side.name()]["deckOrder"] = game
             .trusted_game()
-            .piles(side)
+            .player(side)
             .deck
             .iter()
-            .map(|&id| Value::from(card(id).id.as_str()))
+            .map(|p| Value::from(card(p.id).id.as_str()))
             .collect();
     }
 }
@@ -174,10 +174,27 @@ pub(super) fn project(views: &[Value; 2], perspective: &str) -> Result<Value, St
         "phase",
         "winner",
         "winCondition",
+        "mission",
         "logCount",
         "run",
     ] {
         if corp.get(key) != runner.get(key) {
+            // The acting seat alone can preselect an answer during
+            // approach. The public run stays in the paid window.
+            let (actor, waiting) = if corp["decision"] == "corp" {
+                (corp, runner)
+            } else {
+                (runner, corp)
+            };
+            if key == "phase"
+                && actor["phase"] == "choice"
+                && actor["earlyChoice"]["state"] == "open"
+                && waiting["phase"] == "approach-server"
+                && actor["run"]["phase"] == "approach-server"
+            {
+                out[key] = waiting[key].clone();
+                continue;
+            }
             return Err(INVALID.into());
         }
         if let Some(value) = corp.get(key) {
@@ -274,6 +291,22 @@ mod tests {
         for (i, name) in ["corp", "runner"].into_iter().enumerate() {
             assert_eq!(project(&views, name).unwrap(), views[i]);
         }
+    }
+
+    #[test]
+    fn early_private_answers_keep_public_priority_and_hide_the_offer() {
+        let mut views = recording();
+        for v in &mut views {
+            v["run"] = json!({"phase":"approach-server"});
+        }
+        views[0]["phase"] = "approach-server".into();
+        views[1]["phase"] = "choice".into();
+        assert!(project(&views, "public").is_err());
+        views[1]["earlyChoice"] = json!({"state":"open","id":"secret"});
+        let v = project(&views, "public").unwrap();
+        assert_eq!(v["phase"], "approach-server");
+        assert!(v.get("earlyChoice").is_none());
+        assert!(v.get("focus").is_none());
     }
 
     #[test]

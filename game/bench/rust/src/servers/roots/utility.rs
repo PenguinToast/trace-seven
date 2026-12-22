@@ -1,7 +1,6 @@
 //! Corp card effects with their own selection, cost and continuation.
 use super::{Action, AfterRez, Game, Phase, Prompt, Site, Step, active, card, sources};
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Choice {
     Buy,

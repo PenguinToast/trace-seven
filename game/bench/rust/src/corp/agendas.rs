@@ -1,6 +1,5 @@
 //! Scored-card abilities and choices spanning several copies of the same print.
 use super::*;
-use crate::reactions::Finish;
 use crate::{deal::CardId, servers};
 use serde_json::{Value, json};
 
@@ -9,15 +8,9 @@ pub(crate) mod order;
 pub(crate) mod research;
 pub(super) mod search;
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Default, Clone)]
-#[cfg_attr(feature = "checkpoint", serde(default))]
 pub(crate) struct State {
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::lab")
-    )]
-    pub(crate) lab: Vec<(usize, Option<crate::StaticName>)>,
+    pub(crate) lab: Vec<(usize, Option<&'static str>)>,
     // Physical score slots. None is matched but still waiting in the
     // current pass window, Some(serial) has resolved this turn.
     // Only the per-copy turn limit lives here. The reaction stack owns
@@ -45,10 +38,6 @@ pub(crate) struct State {
     install: Option<Pick>,
     pub(crate) stoke_install: bool,
     search: Option<search::Step>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_site")
-    )]
     azef: Option<Site>,
     kimberlite: Option<i16>,
 }
@@ -72,20 +61,12 @@ pub(crate) fn after_azef(g: &mut Game, instance: u32) -> Result<(), &'static str
     paid_score(g, site)
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 enum Pick {
     Hybrid(Option<usize>),
     Poetri(Option<usize>),
     Top(Option<usize>),
-    Powers(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-        Option<(bool, usize)>,
-    ),
+    Powers(Site, Option<(bool, usize)>),
 }
 
 pub(crate) fn stolen_text(g: &mut Game, a: Action) -> Result<(), &'static str> {
@@ -1050,7 +1031,10 @@ pub(super) fn resolve(
         let trash = name == "longevity_serum" && !archives;
         let picks = std::mem::take(&mut g.identity.agendas.selected);
         if trash && (!picks.is_empty() || !g.discard[0].is_empty()) {
-            return crate::reactions::hq::trash(g, &picks, false, Finish::RecycleAgenda);
+            return crate::reactions::hq::trash(g, &picks, false, |g| {
+                g.identity.agendas.recycling = true;
+                Ok(())
+            });
         }
         for (j, &original) in picks.iter().enumerate() {
             let i = original - picks[..j].iter().filter(|&&k| k < original).count();
@@ -1073,11 +1057,6 @@ pub(super) fn resolve(
     } else {
         crate::identity::after_score(g)
     }
-}
-
-pub(crate) fn on_recycle_agenda(g: &mut Game) -> Result<(), &'static str> {
-    g.identity.agendas.recycling = true;
-    Ok(())
 }
 
 #[cfg(test)]

@@ -2,7 +2,6 @@
 //! the event source even after a different agenda is added to the score area.
 use super::*;
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Zone {
     Hand,
@@ -10,7 +9,6 @@ pub(super) enum Zone {
     Archives,
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Step {
     Draw,

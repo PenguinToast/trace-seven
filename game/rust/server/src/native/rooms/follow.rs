@@ -2,8 +2,7 @@
 //! public directory ID. Echo only the submitted address. A deal exchanges it
 //! for a match-scoped grant and ends this chat subscription.
 use super::{
-    Identity, Json, Result, Room, Transaction, Update, WAITING_MS, changed, database, now, reply,
-    talk,
+    Identity, Result, Room, Transaction, Update, changed, database, now, reply, store::Visit, talk,
 };
 use serde_json::{Value, json};
 
@@ -14,35 +13,20 @@ async fn room(
     tx: &Transaction<'_>,
     who: &Identity,
     address: &str,
-    writing: bool,
+    mode: Visit,
 ) -> Result<Option<Room>> {
     if who.user.is_none() || address.contains('\0') || address.len() > 80 {
         return Ok(None);
     }
-    let lookup = if address.starts_with("private:") {
-        "SELECT data FROM native_rooms WHERE 'private:' ||
-          translate(rtrim(encode(sha256(convert_to(id,'UTF8')),'base64'),'='),'+/','-_')=$1"
-    } else {
-        "SELECT data FROM native_rooms WHERE id=$1 OR data->>'watchInvite'=$1"
-    };
-    let sql = if writing {
-        format!("{lookup} FOR UPDATE")
-    } else {
-        lookup.to_owned()
-    };
-    let Some(row) = tx.query_opt(&sql, &[&address]).await.map_err(database)? else {
+    let Some(room) = Room::visit(tx, address, mode).await? else {
         return Ok(None);
     };
-    let Json(room): Json<Room> = row.try_get(0).map_err(database)?;
     let authorized = match room.policy.viewing() {
         "invite" => room.policy.watch_invite.as_deref().unwrap_or(&room.id) == address,
         "public" => room.id == address || (room.policy.private && address.starts_with("private:")),
         _ => false,
     };
-    if !authorized
-        || room.side(&who.owner).is_some()
-        || (room.game.is_none() && room.last_active_at <= now() - WAITING_MS)
-    {
+    if !authorized || room.side(&who.owner).is_some() {
         return Ok(None);
     }
     Ok(Some(room))
@@ -63,7 +47,7 @@ pub(in crate::native) async fn read(
         Some(true) => {}
     }
     let closed = || reply(json!({"id":address,"lines":[],"closed":true}));
-    let Some(room) = room(tx, who, address, false).await? else {
+    let Some(room) = room(tx, who, address, Visit::Read).await? else {
         return Ok(closed());
     };
     let mut feed = json!({"id":address,"lines":[]});
@@ -111,7 +95,9 @@ pub(in crate::native) async fn post(
     address: &str,
     p: &Value,
 ) -> Result<Update> {
-    let mut room = room(tx, who, address, true).await?.ok_or(UNAVAILABLE)?;
+    let mut room = room(tx, who, address, Visit::Post)
+        .await?
+        .ok_or(UNAVAILABLE)?;
     if room.game.is_some() {
         return Err(UNAVAILABLE.into());
     }
@@ -134,11 +120,6 @@ pub(in crate::native) async fn post(
     if room.messages.len() > 64 {
         room.messages.remove(0);
     }
-    tx.execute(
-        "UPDATE native_rooms SET data=$2 WHERE id=$1",
-        &[&room.id, &Json(&room)],
-    )
-    .await
-    .map_err(database)?;
+    room.save(tx).await?;
     Ok(changed(n.into()))
 }

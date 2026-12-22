@@ -27,7 +27,7 @@ pub enum Codec {
 }
 
 impl Codec {
-    fn live(paired: bool, format: Option<&str>) -> Self {
+    pub fn live(paired: bool, format: Option<&str>) -> Self {
         match (paired, format) {
             (true, None | Some("cbor")) => Self::CborFast,
             (true, Some("postcard")) => Self::PostcardFast,

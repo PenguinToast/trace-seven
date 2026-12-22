@@ -1,6 +1,6 @@
 //! Validate the envelope before dispatch. The account, mutation and receipt
 //! live in one transaction. Only committed updates reach subscriptions.
-use super::{Identity, State, Update, account, matches, puzzles, receipts, reports, rooms};
+use super::{Identity, State, Update, account, admin, matches, puzzles, receipts, reports, rooms};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -65,6 +65,7 @@ fn allowed_guest(op: &str) -> bool {
             | "log"
             | "history"
             | "replay"
+            | "puzzleSolution"
             | "puzzles"
             | "communityPuzzle"
             | "communityPuzzles"
@@ -78,10 +79,11 @@ fn cost(op: &str) -> u32 {
     match op {
         "solo" | "rewind" | "rematch" | "swapRematch" | "history" | "replay" => 20,
         "followLobby" | "lobbyChat" | "spectate" | "spectatorChat" | "setPlayerPrivacy" => 5,
-        "setJoinPush" | "spectatorLog" | "publishPuzzle" => 20,
+        "setJoinPush" | "spectatorLog" | "publishPuzzle" | "puzzleSolution" => 20,
         "followSpectators" | "puzzles" | "communityPuzzles" | "puzzleDrafts"
         | "postPuzzleComment" => 5,
-        "playerCard" | "previewPlayerCard" | "adminDirectory" => 5,
+        "playerCard" | "previewPlayerCard" | "adminDirectory" | "adminSpectate" => 5,
+        "adminReplay" | "adminLog" => 20,
         "visitPlayerCard" | "reportBug" => 10,
         "puzzleStats" | "communityPuzzle" | "matchHistory" | "openMatches" | "savePuzzleDraft" => 3,
         _ => 1,
@@ -111,7 +113,7 @@ pub(super) async fn read_snapshot(
     if !account::valid(&*db, client.identity).await {
         return Err(Error::Expired);
     }
-    if op == "adminDirectory" {
+    if op == "adminDirectory" || admin::reads_board(op) || op == "adminUpdate" {
         reports::require_admin(&*db, client.identity).await?;
     }
     Ok(update)
@@ -131,6 +133,9 @@ async fn handle(
         return puzzles::handle(tx, client.identity, op, p)
             .await
             .map_err(Error::Message);
+    }
+    if admin::reads_board(op) || op == "adminUpdate" {
+        return admin::board(tx, client.identity, client.following, op, p).await;
     }
     if reports::handles(op) {
         return reports::handle(tx, client.identity, op, p, client.hello).await;
@@ -161,7 +166,7 @@ async fn handle(
         "spectatorLog" => {
             let subscription = client
                 .following
-                .filter(|s| s["match"] == p["match"])
+                .filter(|s| s["admin"] != true && s["match"] == p["match"])
                 .ok_or("Open the live board first")?;
             matches::spectator::log(tx, client.identity, p, subscription)
                 .await
@@ -186,7 +191,7 @@ async fn handle(
         "spectatorChat" => {
             let subscription = client
                 .following
-                .filter(|s| s["match"] == p["match"])
+                .filter(|s| s["admin"] != true && s["match"] == p["match"])
                 .ok_or("Spectator chat is unavailable.")?;
             matches::spectator::chat(tx, client.identity, p, subscription)
                 .await
@@ -209,6 +214,7 @@ pub(super) async fn dispatch(
     if !rooms::handles(op)
         && !matches::handles(op)
         && !reports::handles(op)
+        && !admin::reads_board(op)
         && !puzzles::handles(op)
         && !matches!(
             op,
@@ -235,35 +241,38 @@ pub(super) async fn dispatch(
     {
         return Err(INVALID.into());
     }
-    if matches!(
-        op,
-        "watch"
-            | "history"
-            | "log"
-            | "replay"
-            | "openMatches"
-            | "matchHistory"
-            | "roomDefaults"
-            | "joinPushStatus"
-            | "adminDirectory"
-            | "puzzles"
-            | "communityPuzzles"
-            | "communityPuzzle"
-            | "puzzleComments"
-            | "puzzleStats"
-            | "puzzleDrafts"
-            | "puzzleDraft"
-            | "playerCard"
-            | "previewPlayerCard"
-            | "visitPlayerCard"
-            | "spectate"
-            | "followSpectators"
-            | "spectatorLog"
-            | "inspect"
-            | "followLobby"
-            | "unfollow"
-            | "playSpeed"
-    ) {
+    if admin::reads_board(op)
+        || matches!(
+            op,
+            "watch"
+                | "history"
+                | "log"
+                | "replay"
+                | "puzzleSolution"
+                | "openMatches"
+                | "matchHistory"
+                | "roomDefaults"
+                | "joinPushStatus"
+                | "adminDirectory"
+                | "puzzles"
+                | "communityPuzzles"
+                | "communityPuzzle"
+                | "puzzleComments"
+                | "puzzleStats"
+                | "puzzleDrafts"
+                | "puzzleDraft"
+                | "playerCard"
+                | "previewPlayerCard"
+                | "visitPlayerCard"
+                | "spectate"
+                | "followSpectators"
+                | "spectatorLog"
+                | "inspect"
+                | "followLobby"
+                | "unfollow"
+                | "playSpeed"
+        )
+    {
         return read_snapshot(state, &client, op, p).await;
     }
     let mut db = state.games.acquire().await.map_err(|_| Error::internal())?;

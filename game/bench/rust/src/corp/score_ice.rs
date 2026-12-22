@@ -2,7 +2,7 @@
 use crate::catalog::{Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
-use crate::reactions::{Handler, RunStart, Source, Window, triggers};
+use crate::reactions::{RunStart, Source, Window, triggers};
 
 pub(crate) fn available(g: &Game) -> bool {
     let Some(run) = &g.run else {
@@ -69,7 +69,11 @@ fn stegodon(id: CardId) -> bool {
     card(id).id == "stegodon_mk_iv"
 }
 
-pub(crate) fn collect(g: &Game, w: &mut Window, handler: Handler) -> Result<(), &'static str> {
+pub(crate) fn collect(
+    g: &Game,
+    w: &mut Window,
+    handler: fn(&mut Game, Action) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
     let state = &g.identity.agendas;
     for (slot, &id) in g.scored[0].iter().enumerate() {
         let active = match triggers(id).run_start {

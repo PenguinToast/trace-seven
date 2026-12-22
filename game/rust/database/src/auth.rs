@@ -5,7 +5,7 @@ use super::{Connection, Database};
 use sha2::{Digest, Sha256};
 use std::time::Duration;
 use tokio::time::timeout;
-use tokio_postgres::{Error, types::Type};
+use tokio_postgres::{Client, Error, types::Type};
 
 pub enum Probe<'a> {
     Guest(&'a str),
@@ -27,7 +27,7 @@ impl Database {
         let mut guard = self.connection.try_lock().ok()?;
         let read = async {
             let db = Connection::ready(&mut guard, config).await?;
-            db.account(probe).await.ok()
+            snapshot(&db.client, probe).await.ok()
         };
         match timeout(Duration::from_millis(300), read).await {
             Ok(Some(snapshot)) => Some(snapshot),
@@ -39,47 +39,45 @@ impl Database {
     }
 }
 
-impl Connection {
-    async fn account(&self, probe: Probe<'_>) -> Result<Snapshot, Error> {
-        match probe {
-            Probe::Guest(owner) => {
-                let row = self
-                    .client
-                    .query_typed_opt(
-                        "SELECT 1 FROM accounts WHERE owner=$1",
-                        &[(&owner, Type::TEXT)],
-                    )
-                    .await?;
-                Ok(Snapshot::Guest {
-                    claimed: row.is_some(),
-                })
-            }
-            Probe::Identity { session, passive } => {
-                // As in auth.ts, renew after 24 hours of a 90-day lease.
-                // Use elapsed hours even across daylight saving changes.
-                let row = self
-                    .client
-                    .query_typed_opt(
-                        "SELECT a.owner, a.username,
+/// Use the caller's own primary connection. A routine identity refresh has
+/// no need to fetch the profile, credentials or recovery data.
+pub async fn snapshot(client: &Client, probe: Probe<'_>) -> Result<Snapshot, Error> {
+    match probe {
+        Probe::Guest(owner) => {
+            let row = client
+                .query_typed_opt(
+                    "SELECT 1 FROM accounts WHERE owner=$1",
+                    &[(&owner, Type::TEXT)],
+                )
+                .await?;
+            Ok(Snapshot::Guest {
+                claimed: row.is_some(),
+            })
+        }
+        Probe::Identity { session, passive } => {
+            // As in auth.ts, renew after 24 hours of a 90-day lease.
+            // Use elapsed hours even across daylight saving changes.
+            let row = client
+                .query_typed_opt(
+                    "SELECT a.owner, a.username,
                         expires <= statement_timestamp() + interval '2136 hours' AS due
                      FROM sessions JOIN accounts a USING(owner)
                      WHERE token=$1 AND expires>statement_timestamp()",
-                        &[(&session, Type::TEXT)],
-                    )
-                    .await?;
-                let Some(row) = row else {
-                    return Ok(Snapshot::SignedOut);
-                };
-                if !passive && row.try_get::<_, bool>("due")? {
-                    return Ok(Snapshot::Renew);
-                }
-                let owner: &str = row.try_get("owner")?;
-                let digest = Sha256::new().chain_update(b"storage\0").chain_update(owner);
-                Ok(Snapshot::SignedIn {
-                    user: row.try_get("username")?,
-                    account_id: format!("{:x}", digest.finalize()),
-                })
+                    &[(&session, Type::TEXT)],
+                )
+                .await?;
+            let Some(row) = row else {
+                return Ok(Snapshot::SignedOut);
+            };
+            if !passive && row.try_get::<_, bool>("due")? {
+                return Ok(Snapshot::Renew);
             }
+            let owner: &str = row.try_get("owner")?;
+            let digest = Sha256::new().chain_update(b"storage\0").chain_update(owner);
+            Ok(Snapshot::SignedIn {
+                user: row.try_get("username")?,
+                account_id: format!("{:x}", digest.finalize()),
+            })
         }
     }
 }

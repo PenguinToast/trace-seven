@@ -2,13 +2,12 @@
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
-use crate::reactions::{Finish, Handler};
 use serde_json::{Value, json};
 
 pub(crate) mod baker;
 pub(crate) mod breach_tools;
-pub(crate) mod challenge;
-pub(crate) mod turn;
+mod challenge;
+mod turn;
 mod upkeep;
 pub(crate) use challenge::{Stop, outer_pass};
 pub(crate) mod companions;
@@ -19,10 +18,10 @@ mod equipment;
 pub(crate) mod fire;
 pub(crate) mod heap;
 pub(crate) mod hosts;
-pub(crate) mod install;
+mod install;
 mod nested;
 pub(crate) mod run_end;
-pub(crate) mod run_success;
+mod run_success;
 #[cfg(test)]
 pub(crate) use nested::after_install as resume_paid_install;
 pub(crate) use nested::{encounter_memory, operation_memory};
@@ -48,16 +47,11 @@ pub use economy::event;
 pub(crate) use economy::finish as finish_draw_event;
 pub use equipment::{before_action, encounter_start, played};
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug)]
 pub struct Installed {
     // Referee-only. Copies of one print can enter play on the same turn.
     pub(crate) instance: u32,
     pub id: CardId,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_site")
-    )]
     pub host: Option<crate::servers::Site>,
     pub installed: u32,
     // Snapshot the fixed boost. Removing its source will not undo it.
@@ -80,7 +74,6 @@ pub struct Installed {
     pub(crate) boomerang: Option<u32>,
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug)]
 struct PendingProgram {
     id: CardId,
@@ -89,10 +82,6 @@ struct PendingProgram {
     cost: i16,
     discount: i16,
     from_effect: bool,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_site")
-    )]
     host: Option<crate::servers::Site>,
     // Hold the original rig positions until all trash selections are complete.
     trash: Vec<usize>,
@@ -131,9 +120,7 @@ impl PendingProgram {
     }
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Default, Clone, Debug)]
-#[cfg_attr(feature = "checkpoint", serde(default))]
 pub struct Rig {
     next_instance: u32,
     pub pieces: Vec<Installed>,
@@ -142,21 +129,13 @@ pub struct Rig {
     pub(crate) spend_order: Vec<usize>,
     safecracker: Option<usize>,
     spree: Option<spree::Pending>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_server")
-    )]
-    baker: Option<crate::StaticName>,
+    baker: Option<&'static str>,
     ability_payment: Option<(usize, Phase)>,
     pub(crate) first_event: Option<u32>,
     pub(crate) first_event_trash: Option<u32>,
     pub(crate) fire_start: Option<(CardId, Option<usize>)>,
     pub(crate) aniccam_due: bool,
     pub(crate) hardware_in_run: Option<u32>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_site")
-    )]
     pub(crate) shackleton: Option<crate::servers::Site>,
     pub(crate) pending_break: Option<crate::breakers::PendingBreak>,
     pub(crate) break_window: Option<crate::breakers::BreakWindow>,
@@ -166,11 +145,7 @@ pub struct Rig {
     arissana_used: Option<u32>,
     temporary_program: Option<usize>,
     pub(crate) run_source: Option<usize>,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_server")
-    )]
-    resource_toll: Option<crate::StaticName>,
+    resource_toll: Option<&'static str>,
     pub(crate) eru_cost: bool,
     stargate: Option<usize>,
     tool: Option<breach_tools::Prompt>,
@@ -233,11 +208,7 @@ pub struct Rig {
     first_root: Option<u32>,
     shelter_pending: bool,
     // Bankhar marks a public server on the current turn, never a hidden ice.
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::bankhar")
-    )]
-    pub(crate) bankhar: Option<(u32, crate::StaticName)>,
+    pub(crate) bankhar: Option<(u32, &'static str)>,
     resource_choice: Option<usize>,
     pub(crate) borrowed_tag: bool,
     untag: Option<untag::Removal>,
@@ -534,11 +505,13 @@ pub(crate) fn run_start(
         && g.rig.first_rd_run.replace(g.serial) != Some(g.serial)
         && triggers(g.identities[RUNNER]).run_start == Some(Padma)
     {
-        window.push(
-            Source::identity(g, Side::Runner),
-            "runStart",
-            Handler::Padma,
-        );
+        window.push(Source::identity(g, Side::Runner), "runStart", |g, _| {
+            if g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0) {
+                g.rig.charge = Some((g.identities[RUNNER], Phase::Initiation, true));
+                g.phase = Phase::RigChoice;
+            }
+            Ok(())
+        });
     }
     for (i, p) in g.rig.active(g.serial) {
         let listen = match triggers(p.id).run_start {
@@ -548,31 +521,21 @@ pub(crate) fn run_start(
             None => false,
         };
         if listen {
-            window.push(Source::rig(g, i)?, "runStart", Handler::RunStartRig);
+            window.push(Source::rig(g, i)?, "runStart", run_start_ability);
         }
     }
     if g.resolving
         .is_some_and(|id| triggers(id).run_start == Some(WindowOfOpportunity))
     {
-        window.push(Source::event(g)?, "runStart", Handler::WindowOfOpportunity);
+        window.push(Source::event(g)?, "runStart", |g, _| {
+            window::start(g);
+            Ok(())
+        });
     }
     Ok(())
 }
 
-pub(crate) fn on_padma(g: &mut Game, _: Action) -> Result<(), &'static str> {
-    if g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0) {
-        g.rig.charge = Some((g.identities[RUNNER], Phase::Initiation, true));
-        g.phase = Phase::RigChoice;
-    }
-    Ok(())
-}
-
-pub(crate) fn on_window_of_opportunity(g: &mut Game, _: Action) -> Result<(), &'static str> {
-    window::start(g);
-    Ok(())
-}
-
-pub(crate) fn run_start_ability(g: &mut Game, a: Action) -> Result<(), &'static str> {
+fn run_start_ability(g: &mut Game, a: Action) -> Result<(), &'static str> {
     use crate::reactions::{RunStart::*, triggers};
     let i = a.rig.ok_or("Missing run-start installation")?;
     let p = &mut g.rig.pieces[i];
@@ -1980,15 +1943,22 @@ fn activate_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         "beatriz_friere_gonzalez" if g.clicks[RUNNER] >= 2 => {
             g.rig.run_source = Some(slot);
-            g.clicks[RUNNER] -= 2;
-            return run_from_rig(g, "hq");
+            g.clicks[RUNNER] -= 1;
+            return crate::run::initiate(
+                g,
+                Action {
+                    kind: "run",
+                    server: Some("hq"),
+                    ..Default::default()
+                },
+            );
         }
         "baker" | "stargate" | "eru_ayase_pessoa" if p.used != Some(g.serial) => {
             let name = card(p.id).id.as_str();
             p.used = Some(g.serial);
             g.rig.run_source = Some(slot);
-            g.clicks[RUNNER] -= 1;
             if name == "eru_ayase_pessoa" {
+                g.clicks[RUNNER] -= 1;
                 g.rig.eru_cost = true;
                 if crate::identity::take_tag(g)? {
                     return Ok(());
@@ -1996,7 +1966,14 @@ fn activate_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return replacement::launch(g);
             }
             let server = if name == "stargate" { "rd" } else { "archives" };
-            return run_from_rig(g, server);
+            return crate::run::initiate(
+                g,
+                Action {
+                    kind: "run",
+                    server: Some(server),
+                    ..Action::default()
+                },
+            );
         }
         "paules_cafe" if a.ability_mode == Some("host") => {
             g.clicks[RUNNER] -= 1;
@@ -2084,8 +2061,15 @@ fn activate_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
         "conduit" => {
             // A Side Hustle payout can remove an earlier rig slot at run start.
             g.rig.run_source = Some(slot);
-            g.clicks[RUNNER] -= 1;
-            return run_from_rig(g, "rd");
+            crate::run::initiate(
+                g,
+                Action {
+                    kind: "run",
+                    server: Some("rd"),
+                    ..Action::default()
+                },
+            )?;
+            return Ok(());
         }
         _ => return Err("Unsupported Runner ability"),
     }
@@ -2394,17 +2378,6 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
     }
 }
 
-// The installed ability has already paid its clicks, even if the Runner
-// declines the server fee or can only acknowledge an unaffordable run.
-fn run_from_rig(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
-    if crate::identity::run_cost(g, server) > 0 {
-        g.rig.resource_toll = Some(server);
-        g.phase = Phase::RigChoice;
-        return Ok(());
-    }
-    crate::run::accepted_toll(g, server)
-}
-
 fn can_pay_resource_toll(g: &Game, server: &str) -> bool {
     g.credits[RUNNER] >= crate::identity::run_cost(g, server)
         && g.clicks[RUNNER] >= crate::servers::roots::run_clicks(g, server)
@@ -2463,7 +2436,12 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if g.side != Side::Corp || !menu.contains(&a) {
             return Err("Invalid Ryo HQ trash");
         }
-        return crate::reactions::hq::trash(g, &[a.hand.unwrap()], false, Finish::RyoTrash);
+        return crate::reactions::hq::trash(g, &[a.hand.unwrap()], false, |g| {
+            g.run.as_mut().unwrap().ryo_trash = false;
+            g.phase = Phase::Trigger;
+            g.side = Side::Runner;
+            resume_triggers(g)
+        });
     }
     if g.rig.drawing.is_none()
         && let Some(q) = g.rig.untag.take()
@@ -2603,7 +2581,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         crate::run::finish(g);
         return Ok(());
     }
-    if let Some(server) = g.rig.resource_toll {
+    let server = if let Some(server) = g.rig.resource_toll {
         if a.mode.is_some()
             || a.purpose.is_some()
             || can_pay_resource_toll(g, server) != a.answer.is_some()
@@ -2616,20 +2594,28 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.phase = Phase::Response;
             return Ok(());
         }
-        return crate::run::accepted_toll(g, server);
-    }
-    let server = a.mode.ok_or("Missing resource run target")?;
-    if a.purpose != Some("run") || !resource_target(g, server) {
-        return Err("Invalid resource run target");
-    }
-    run_from_rig(g, server)
-}
-
-pub(crate) fn on_ryo_trash(g: &mut Game) -> Result<(), &'static str> {
-    g.run.as_mut().unwrap().ryo_trash = false;
-    g.phase = Phase::Trigger;
-    g.side = Side::Runner;
-    resume_triggers(g)
+        server
+    } else {
+        let server = a.mode.ok_or("Missing resource run target")?;
+        if a.purpose != Some("run") || !resource_target(g, server) {
+            return Err("Invalid resource run target");
+        }
+        if crate::identity::run_cost(g, server) > 0 {
+            g.rig.resource_toll = Some(server);
+            return Ok(());
+        }
+        server
+    };
+    // Cancel initiate's basic click. The resource already paid its own cost.
+    g.clicks[RUNNER] += 1;
+    crate::run::initiate(
+        g,
+        Action {
+            kind: "run",
+            server: Some(server),
+            ..Action::default()
+        },
+    )
 }
 
 pub(crate) fn trash_boomerang(g: &mut Game, i: usize) {
@@ -2789,14 +2775,9 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
 
 /// Record every basic draw, even those before Verbal Plasticity is installed.
 pub fn basic_draw(g: &mut Game) -> usize {
-    let n = basic_draw_count(g);
-    g.rig.basic_draw = Some(g.serial);
-    n
-}
-
-pub(crate) fn basic_draw_count(g: &Game) -> usize {
+    let first = g.rig.basic_draw.replace(g.serial) != Some(g.serial);
     1 + usize::from(
-        g.rig.basic_draw != Some(g.serial)
+        first
             && g.rig
                 .pieces
                 .iter()
@@ -3764,39 +3745,6 @@ mod tests {
     }
 
     #[test]
-    fn beatriz_pays_both_clicks_before_earth_station_offers_the_toll() {
-        let mut g = game(&["beatriz_friere_gonzalez"]);
-        g.identities[0] = id("earth_station_sea_headquarters").unwrap();
-        play(&mut g, "play");
-        for answer in [None, Some(false), Some(true)] {
-            let mut branch = g.clone();
-            let available = i16::from(answer.is_some());
-            branch.credits[RUNNER] = available;
-            branch.apply(action(&branch, "ability")).unwrap();
-            assert_eq!(branch.phase, Phase::RigChoice);
-            assert_eq!(focus_id(&branch), id("beatriz_friere_gonzalez").ok());
-            assert_eq!(branch.clicks[RUNNER], 1);
-            assert!(branch.run.is_none());
-            let mut menu = Vec::new();
-            branch.actions(&mut menu);
-            assert_eq!(menu.len(), if available == 0 { 1 } else { 2 });
-            let choice = menu.into_iter().find(|a| a.answer == answer).unwrap();
-            branch.apply(choice).unwrap();
-            assert_eq!(branch.clicks[RUNNER], 1);
-            assert!(branch.rig.resource_toll.is_none());
-            if answer == Some(true) {
-                assert_eq!(branch.run.unwrap().server, "hq");
-                assert_eq!(branch.credits[RUNNER], 0);
-                assert_eq!(branch.rig.run_source, Some(0));
-            } else {
-                assert_eq!(branch.phase, Phase::Response);
-                assert_eq!(branch.credits[RUNNER], available);
-                assert!(branch.run.is_none() && branch.rig.run_source.is_none());
-            }
-        }
-    }
-
-    #[test]
     fn beatriz_breaches_rd_twice_and_keeps_every_hq_slot_private() {
         let mut g = game(&["beatriz_friere_gonzalez"]);
         play(&mut g, "play");
@@ -4099,12 +4047,6 @@ mod tests {
         assert_eq!(g.clicks[1], clicks - 1);
         assert_eq!(g.credits[1], credits - 1);
         assert!(g.deal.runner.hand.is_empty());
-        #[cfg(feature = "checkpoint")]
-        {
-            // The deferred tag removal must survive a suspended draw.
-            let paused = serde_json::to_vec(&g.rig.drawing).unwrap();
-            g.rig.drawing = serde_json::from_slice(&paused).unwrap();
-        }
         let chosen = action(&g, "select");
         g.apply(chosen).unwrap();
         assert_eq!(g.deal.runner.deck.last(), chosen.id.as_ref());

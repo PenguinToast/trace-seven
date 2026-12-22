@@ -1,0 +1,294 @@
+//! Costs and target changes at a run's approach, success, and breach.
+//! The paid menu and the authority to debit use the same typed quote.
+use super::*;
+use trace7_cards::{Modifier, Target};
+
+fn modifiers(g: &Game, uid: Uid) -> &'static [Modifier] {
+    g.piece(uid)
+        .and_then(|p| definition(p.id))
+        .map_or(&[], |d| d.modifiers)
+}
+
+pub fn stealth_cost(g: &Game, action: &Action) -> Option<(Uid, i16)> {
+    if let Action::Encounter(Choice::Pump { uid, cost, .. }) = *action {
+        return modifiers(g, uid)
+            .iter()
+            .any(|m| matches!(m, Modifier::StealthPump(_)))
+            .then_some((uid, cost));
+    }
+    let r = g.run.as_ref()?;
+    let uid = r.focus?;
+    let price = match (r.phase, action) {
+        (Window::AccessCost | Window::Bypass, Action::Answer(true))
+        | (Window::Redirect, Action::Encounter(Choice::Redirect(Target::Hq | Target::Rd))) => {
+            r.stealth
+        }
+        _ => return None,
+    };
+    Some((uid, price))
+}
+
+pub fn extra_access(g: &mut Game, n: usize) -> Result<()> {
+    let r = current(g)?;
+    r.remaining = r.remaining.checked_add(n).ok_or("Access limit")?;
+    Ok(())
+}
+pub fn remaining(g: &Game) -> usize {
+    g.run.as_ref().map_or(0, |r| r.remaining)
+}
+pub fn passed_count(g: &Game) -> usize {
+    g.run.as_ref().map_or(0, |r| r.passed)
+}
+
+fn approach_server(g: &mut Game) -> Result<()> {
+    let site = g
+        .server(&active(g)?.server)
+        .ok_or("Missing attacked server")?;
+    let costs = toll::approach_offers(site)
+        .map(|(uid, _)| Trigger {
+            uid,
+            event: RunEvent::Emit(Event::ApproachServer),
+        })
+        .collect();
+    current(g)?.pending = costs;
+    toll::next(g)?;
+    Ok(())
+}
+
+/// A forced redirection and a paid redirection both land inside all ice.
+/// Only the destination server's approach reactions are eligible.
+pub(super) fn redirect(g: &Game, r: &Run) -> Option<(Uid, Modifier)> {
+    let uid = r.source.filter(|_| r.server == "archives")?;
+    modifiers(g, uid)
+        .iter()
+        .copied()
+        .find(|m| match *m {
+            Modifier::RedirectArchivesToHq => true,
+            Modifier::RedirectArchivesWithStealth(n) => crate::pay::stealth(g, uid) >= n,
+            _ => false,
+        })
+        .map(|m| (uid, m))
+}
+
+pub(super) fn early_redirect(g: &Game) -> Option<Uid> {
+    let r = g.run.as_ref()?;
+    if g.phase != Phase::Run
+        || r.phase != Window::ApproachServer
+        || g.side != Side::Runner
+        || r.manual
+        || r.early.is_some()
+    {
+        return None;
+    }
+    redirect(g, r)
+        .and_then(|(uid, m)| matches!(m, Modifier::RedirectArchivesWithStealth(_)).then_some(uid))
+}
+
+/// Only inspect potential destinations and visible root orientation when stopping priority.
+pub(crate) fn root_at_risk(g: &Game, r: &Run, server: &str) -> bool {
+    if r.source
+        .is_some_and(|source| modifiers(g, source).contains(&Modifier::OtherRootAccess))
+    {
+        return server != r.server;
+    }
+    match redirect(g, r) {
+        Some((_, Modifier::RedirectArchivesToHq)) => server == "hq",
+        Some((_, Modifier::RedirectArchivesWithStealth(_))) => {
+            matches!(server, "archives" | "hq" | "rd")
+        }
+        _ => server == r.server,
+    }
+}
+
+pub(super) const DESTINATIONS: [Choice; 3] = [
+    Choice::Redirect(Target::Archives),
+    Choice::Redirect(Target::Hq),
+    Choice::Redirect(Target::Rd),
+];
+
+pub(super) fn approach(g: &mut Game) -> Result<()> {
+    let r = active(g)?;
+    match redirect(g, r) {
+        Some((_, Modifier::RedirectArchivesToHq)) => current(g)?.server = "hq".into(),
+        Some((source, Modifier::RedirectArchivesWithStealth(n))) => {
+            let r = current(g)?;
+            r.stealth = n;
+            r.ask(Window::Redirect, source, DESTINATIONS);
+            if let Some((uid, toll::Answer::Spend(choice @ Choice::Redirect(_)))) = r.early.take()
+                && uid == source
+                && r.choices.contains(&choice)
+            {
+                return super::apply(g, Action::Encounter(choice));
+            }
+            return Ok(());
+        }
+        _ => {}
+    }
+    approach_server(g)
+}
+
+pub(super) fn offer_bypass(g: &mut Game, uid: Uid) -> Result<bool> {
+    if !g
+        .piece(uid)
+        .is_some_and(|p| p.id.card().has_subtype("sentry"))
+    {
+        return Ok(false);
+    }
+    for p in g
+        .rig
+        .iter()
+        .filter(|p| p.faceup && p.used != Some(g.serial))
+    {
+        for m in modifiers(g, p.uid) {
+            if let Modifier::OptionalBypassSentry(n) = *m
+                && crate::pay::stealth(g, p.uid) >= n
+            {
+                let source = p.uid;
+                let r = current(g)?;
+                r.open(Window::Bypass);
+                r.stealth = n;
+                r.focus = Some(source);
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+pub(super) fn offer_access(g: &Game, run: &Run, p: &Piece) -> Option<Trigger> {
+    let n = modifiers(g, p.uid).iter().find_map(|m| match m {
+        Modifier::PayForCentralAccess { hq, rd } => match run.server.as_str() {
+            "hq" => Some(*hq),
+            "rd" => Some(*rd),
+            _ => None,
+        },
+        _ => None,
+    })?;
+    (crate::pay::stealth(g, p.uid) >= n).then_some(Trigger {
+        uid: p.uid,
+        event: RunEvent::BuyAccess(n),
+    })
+}
+
+fn other_root_ids<'a>(g: &'a Game, r: &'a Run) -> impl Iterator<Item = Uid> + 'a {
+    g.servers
+        .iter()
+        .filter(|s| s.id != r.server)
+        .flat_map(|s| s.root.iter().map(|p| p.uid))
+}
+
+pub(super) fn other_roots(g: &Game, r: &Run, out: &mut Vec<Action>) {
+    out.extend(other_root_ids(g, r).map(Action::Select));
+}
+
+pub(super) fn replace(g: &mut Game) -> Result<bool> {
+    let r = active(g)?;
+    if let Some(source) = r.source
+        && modifiers(g, source).contains(&Modifier::OtherRootAccess)
+    {
+        let mut candidates = other_root_ids(g, r);
+        let targets = (candidates.next(), candidates.next());
+        drop(candidates);
+        let r = current(g)?;
+        r.focus = Some(source);
+        r.phase = Window::OtherRoot;
+        match targets {
+            (None, _) => finish(g)?,
+            (Some(uid), None) => apply(g, Action::Select(uid))?,
+            _ => {}
+        }
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+fn additional_access(g: &Game, r: &Run) -> Option<u8> {
+    let p = &g.runner.identity;
+    if !matches!(r.server.as_str(), "rd" | "hq") || r.broke_subroutine || p.used == Some(g.serial) {
+        return None;
+    }
+    modifiers(g, p.uid).iter().find_map(|m| match m {
+        Modifier::ExtraWithoutBreaking(n) => Some(*n),
+        _ => None,
+    })
+}
+
+pub(super) fn begin(g: &mut Game) -> Result<()> {
+    let r = active(g)?;
+    if additional_access(g, r).is_some() {
+        let uid = g.runner.identity.uid;
+        let r = current(g)?;
+        r.open(Window::AdditionalAccess);
+        r.focus = Some(uid);
+        return Ok(());
+    }
+    continue_breach(g)
+}
+
+fn continue_breach(g: &mut Game) -> Result<()> {
+    let run = current(g)?;
+    run.open(Window::Breach);
+    if run.server == "rd" {
+        crate::runner::rd_access(g)?;
+    }
+    Ok(())
+}
+
+pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
+    if let Some((uid, n)) = stealth_cost(g, &a) {
+        crate::pay::stealth_pay(g, uid, n)?;
+    }
+    let r = active(g)?;
+    match (r.phase, a) {
+        (Window::Redirect, Action::Encounter(Choice::Redirect(target))) => {
+            let r = current(g)?;
+            r.server = match target {
+                Target::Archives => "archives",
+                Target::Hq => "hq",
+                Target::Rd => "rd",
+                _ => return Err("Invalid destination"),
+            }
+            .into();
+            approach_server(g)
+        }
+        (Window::Bypass, Action::Answer(yes)) => {
+            let uid = r.ice.ok_or("Missing encountered ice")?;
+            if yes {
+                let source = r.focus.ok_or("Missing bypass source")?;
+                g.piece_mut(source).ok_or("Missing bypass source")?.used = Some(g.serial);
+                let r = current(g)?;
+                r.bypassed = Some(uid);
+                r.movement(Some(uid));
+                Ok(())
+            } else {
+                current(g)?.open(Window::EncounterIce);
+                g.trigger(uid, Event::Encountered)
+            }
+        }
+        (Window::AccessCost, Action::Answer(yes)) => {
+            if yes {
+                extra_access(g, 1)?;
+            }
+            current(g)?.open(Window::Success);
+            Ok(())
+        }
+        (Window::AdditionalAccess, Action::Answer(yes)) => {
+            if yes {
+                let extra = additional_access(g, r).ok_or("Access bonus no longer available")?;
+                g.runner.identity.used = Some(g.serial);
+                extra_access(g, usize::from(extra))?;
+            }
+            continue_breach(g)
+        }
+        (Window::OtherRoot, Action::Select(uid)) => {
+            let agenda =
+                g.piece(uid).ok_or("Missing access target")?.id.card().kind == Kind::Agenda;
+            let r = current(g)?;
+            r.single_access = true;
+            r.total = 1;
+            r.locked |= agenda;
+            breach::access(g, Choice::Root(uid))
+        }
+        _ => Err("Unexpected run instruction"),
+    }
+}

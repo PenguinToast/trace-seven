@@ -1,0 +1,86 @@
+use crate::behavior::{Damage, Decision, when};
+use crate::shared::prelude::*;
+
+pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "above_the_law",
+        &Definition {
+            triggers: &[on(
+                Event::Scored,
+                Effect::Corp(CorpEffect::OptionalTrashResource),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "longevity_serum",
+        &Definition {
+            triggers: &[
+                on(Event::Scored, Effect::Corp(CorpEffect::DiscardAny)),
+                on(Event::Scored, Effect::Corp(CorpEffect::Recycle(3))),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "luminal_transubstantiation",
+        &Definition {
+            triggers: &[when(Event::Scored, |_| {
+                Decision::Apply(|game| {
+                    game.gain_clicks(Side::Corp, 3)?;
+                    game.prevent_scoring_this_turn();
+                    Ok(())
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "offworld_office",
+        &Definition {
+            triggers: &[on(Event::Scored, Effect::Gain(7))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "orbital_superiority",
+        &Definition {
+            triggers: &[when(Event::Scored, |g| {
+                if g.stats.tags > 0 {
+                    Decision::Apply(|game| game.damage(4, Damage::Meat))
+                } else {
+                    Decision::Apply(|game| game.tag(1))
+                }
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "send_a_message",
+        &Definition {
+            triggers: &[
+                on(Event::Scored, Effect::OptionalRezIce),
+                on(Event::Stolen, Effect::OptionalRezIce),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "superconducting_hub",
+        &Definition {
+            triggers: &[on(Event::Scored, Effect::OptionalDraw(2))],
+            modifiers: &[Modifier::MaxHand(2)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "tomorrows_headline",
+        &Definition {
+            triggers: &[
+                on(Event::Scored, Effect::Tag(1)),
+                on(Event::Stolen, Effect::Tag(1)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+];

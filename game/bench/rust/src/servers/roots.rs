@@ -7,7 +7,7 @@ use crate::corp::score_ice;
 use crate::corp::yagi;
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
-use crate::reactions::{Handler, Source};
+use crate::reactions::Source;
 use serde_json::{Value, json};
 
 pub(crate) mod agendas;
@@ -22,19 +22,10 @@ pub(crate) use contests::{after_letheia, approach_psi};
 use rez::AfterRez;
 pub(crate) use utility::{corp_trash, reduced_service, vovo_discount};
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 enum Step {
     AgendaRun(agendas::Choice),
-    Mahkota(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-        i16,
-        RezCost,
-    ),
+    Mahkota(Site, i16, RezCost),
     Contest(contests::State),
     Nanisivik,
     Detached(detached::Choice),
@@ -72,15 +63,10 @@ enum Step {
     PayEnd,
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Prompt {
     pub id: CardId,
     pub resume: Phase,
-    #[cfg_attr(
-        feature = "checkpoint",
-        serde(deserialize_with = "crate::checkpoint::optional_site")
-    )]
     site: Option<Site>,
     step: Step,
     first: Option<usize>,
@@ -656,13 +642,13 @@ pub(crate) fn action_end(g: &Game, w: &mut crate::reactions::Window) -> Result<(
     use crate::reactions::{Source, triggers};
     for (site, p) in sources(g) {
         if triggers(p.id).on_action_end {
-            w.push(Source::installed(g, site)?, "actionEnd", Handler::Mercia);
+            w.push(Source::installed(g, site)?, "actionEnd", mercia);
         }
     }
     Ok(())
 }
 
-pub(crate) fn mercia(g: &mut Game, a: Action) -> Result<(), &'static str> {
+fn mercia(g: &mut Game, a: Action) -> Result<(), &'static str> {
     // Match even with an empty HQ. Another reaction can change the set
     // of available targets before this installation is selected.
     if !g
@@ -1080,7 +1066,6 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 pub(crate) mod turn;
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 enum AfterGrid {
     Yagi(CardId, u8),
@@ -1271,14 +1256,14 @@ pub(crate) fn run_start(
             }
             let source = Source::installed(g, site)?;
             if source.resolve(g).is_some() {
-                w.push(source, "runStart", Handler::RunStartCorp);
+                w.push(source, "runStart", start_source);
             }
         }
     }
-    score_ice::collect(g, w, Handler::RunStartCorp)
+    score_ice::collect(g, w, start_source)
 }
 
-pub(crate) fn start_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
+fn start_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
     use crate::reactions::{RunStart::*, triggers};
     let id = a.id.ok_or("Missing run-start source")?;
     match triggers(id).run_start {
@@ -1375,7 +1360,7 @@ pub(crate) fn success(
             _ => return Err("Unknown installed success condition"),
         };
         if matched {
-            window.push(Source::installed(g, site)?, "success", Handler::SuccessCorp);
+            window.push(Source::installed(g, site)?, "success", installed_success);
         }
     }
     if let Some(id) = g.delayed.lockdown
@@ -1384,10 +1369,12 @@ pub(crate) fn success(
         let source = Source::lockdown(id);
         match card(id).id.as_str() {
             // Even an undefended server matches. Check for ice at resolution.
-            "argus_crackdown" => window.push(source, "success", Handler::Argus),
+            "argus_crackdown" => window.push(source, "success", crate::run::argus),
             "hyoubu_precog_manifold" => {
                 if g.delayed.manifold == Some(server) {
-                    window.push(source, "success", Handler::Manifold);
+                    window.push(source, "success", |g, _| {
+                        crate::effects::manifold(g, crate::encounter::psi::Bid::Corp)
+                    });
                 }
             }
             _ => return Err("Unknown lockdown success condition"),
@@ -1401,11 +1388,7 @@ pub(crate) fn success(
     Ok(())
 }
 
-pub(crate) fn on_manifold(g: &mut Game, _: Action) -> Result<(), &'static str> {
-    crate::effects::manifold(g, crate::encounter::psi::Bid::Corp)
-}
-
-pub(crate) fn installed_success(g: &mut Game, a: Action) -> Result<(), &'static str> {
+fn installed_success(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let site = a.site.ok_or("Missing installed success source")?;
     let id = a.id.unwrap();
     match card(id).id.as_str() {
@@ -2556,21 +2539,12 @@ mod tests {
         g.identities[1] = id("esa_afontov_eco_insurrectionist").unwrap();
         g.deal.runner.hand = vec![id("strike_fund").unwrap()];
         let before = g.credits[1];
-        let mut w = crate::reactions::Window::nested(
-            &g,
-            "score",
-            Phase::Trigger,
-            crate::reactions::Finish::NoOp,
-        );
+        let mut w = crate::reactions::Window::nested(&g, "score", Phase::Trigger, |_| Ok(()));
         let vera = crate::reactions::Source::installed(&g, ("remote2", false, 0)).unwrap();
-        w.push(
-            vera,
-            "score",
-            Handler::Test(|g, a| {
-                vera_score(g, a.site.unwrap());
-                Ok(())
-            }),
-        );
+        w.push(vera, "score", |g, a| {
+            vera_score(g, a.site.unwrap());
+            Ok(())
+        });
         w.start(&mut g).unwrap();
         answer(&mut g, |a| a.answer == Some(true));
         answer(&mut g, |a| a.stack_slot == Some(0));
@@ -4449,13 +4423,7 @@ mod tests {
                 .iter()
                 .map(|a| a.mode.unwrap())
                 .collect::<Vec<_>>(),
-            ["gain", "action", "decline"]
-        );
-        let mut declined = g.clone();
-        declined.apply(options(&g)[2]).unwrap();
-        assert_eq!(
-            (declined.credits[0], declined.clicks[0], declined.phase),
-            (1, 0, Phase::Response)
+            ["gain", "action"]
         );
         g.deal.corp.hand = vec![id("offworld_office").unwrap()];
         let mut skipped = g.clone();

@@ -49,7 +49,9 @@ struct Accounts {
 pub struct App {
     tx: mpsc::Sender<Frame>,
     accounts: Arc<Mutex<Accounts>>,
-    database: Arc<Database>,
+    // Only the Node worker uses the compatibility reader. Native requests,
+    // including passive refreshes, use the schema-pinned account pool.
+    worker_db: Option<Arc<Database>>,
     metrics: bool,
 }
 
@@ -90,12 +92,13 @@ impl App {
     // account request, including one whose client has since gone away.
     // Overlap, contention and renewal all defer to the same serialized path.
     pub async fn account_snapshot(&self, probe: Probe<'_>) -> Option<Snapshot> {
+        let db = self.worker_db.as_ref()?;
         let idle = || {
             let state = self.accounts.lock().unwrap();
             (!state.stopping && state.pending.is_empty()).then_some(state.next)
         };
         let before = idle()?;
-        let snapshot = self.database.account(probe).await?;
+        let snapshot = db.account(probe).await?;
         (idle()? == before).then_some(snapshot)
     }
 
@@ -161,6 +164,10 @@ async fn read(
     sockets: Arc<Sockets>,
     ready: oneshot::Sender<()>,
 ) -> io::Result<()> {
+    let worker_db = app
+        .worker_db
+        .as_ref()
+        .ok_or_else(|| io::Error::other("Missing worker database"))?;
     let mut ready = Some(ready);
     let checks = Arc::new(Mutex::new(HashMap::<u32, oneshot::Sender<bool>>::new()));
     // A snapshot and the following move receipt often arrive together.
@@ -191,7 +198,7 @@ async fn read(
             QUERY => {
                 // A query can take a DB round trip. Keep draining other replies,
                 // in particular socket closes and in-flight command receipts.
-                let db = app.database.clone();
+                let db = Arc::clone(worker_db);
                 let tx = app.tx.clone();
                 let checks = checks.clone();
                 tokio::spawn(async move {
@@ -247,7 +254,7 @@ fn library(dir: &Path, name: &str) -> std::path::PathBuf {
 impl Worker {
     pub fn start(sockets: Arc<Sockets>) -> io::Result<Self> {
         let native = match env::var("TRACE7_BACKEND").as_deref() {
-            Ok("rust" | "rust-dev") => false,
+            Ok("rust" | "rust-dev" | "compat" | "compat-dev") => false,
             Ok("native" | "native-dev") => true,
             _ => cfg!(feature = "native"),
         };
@@ -256,7 +263,7 @@ impl Worker {
         let app = App {
             tx,
             accounts: Default::default(),
-            database: Arc::new(Database::new()),
+            worker_db: (!native).then(|| Arc::new(Database::new())),
             metrics: !native
                 && [
                     "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
@@ -276,18 +283,16 @@ impl Worker {
                 "Rebuild trace7-server with --features native",
             ));
         }
-        let mut command = Command::new("bun");
-        command.args(["--no-env-file", "--no-install"]);
+        let mut command = Command::new("node");
+        command.arg("--experimental-strip-types");
         if let Some(path) = env::var_os("TRACE7_TEST_PRELOAD") {
-            command.arg("--preload").arg(path);
+            command.arg("--import").arg(path);
         }
-        // Use libraries from this exact build, never probe another checkout.
+        // The compatibility worker runs the TypeScript rules. Only storage
+        // needs a native addon, pinned to this build for mixed-format saves.
         let exe = env::current_exe()?;
         let dir = exe.parent().unwrap();
-        command.env("TRACE7_NATIVE_ARCHIVE", library(dir, "archive"));
-        command.env("TRACE7_NATIVE_RECORD", library(dir, "record"));
-        command.env("TRACE7_NATIVE_ENGINE", library(dir, "engine"));
-        command.env("TRACE7_NATIVE_ENTROPY", library(dir, "entropy"));
+        command.env("TRACE7_NODE_CODEC", library(dir, "codec"));
         #[cfg(unix)]
         command.process_group(0);
         let mut child = command
@@ -306,7 +311,7 @@ impl Worker {
                     if status?.success() { Ok(()) } else { Err(io::Error::other("Game worker exited unsuccessfully")) }
                 }
                 result = reader => {
-                    // stdout closes immediately before process exit on Bun.
+                    // stdout can close immediately before process exit.
                     if result.as_ref().is_err_and(|e| e.kind() == io::ErrorKind::UnexpectedEof)
                         && child.wait().await?.success() {
                         return Ok(());

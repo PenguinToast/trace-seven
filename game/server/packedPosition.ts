@@ -1,6 +1,7 @@
 // Share one archive handle between single-row reads and branch cursors.
 // This module must stay independent of boardStorage and its validators.
 import { createRequire } from 'node:module'
+import { nodeCodec } from './nodeCodec.ts'
 
 export type Library = {
   symbols: {
@@ -33,8 +34,13 @@ let scratch: Buffer | undefined
 // The native reader owns the binary formats. Parse its ordered JSON
 // synchronously so the next call can immediately reuse the output buffer.
 export function unpackPosition(bytes: Uint8Array): unknown {
-  if (!archiveLibrary) throw Error('Native archive reader unavailable')
   if (!bytes.length || bytes.length > maxBytes) throw Error('Invalid packed position')
+  if (nodeCodec) {
+    const raw = nodeCodec.unpack(Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes))
+    if (!raw) throw Error('Invalid packed position')
+    return JSON.parse(raw)
+  }
+  if (!archiveLibrary) throw Error('Native archive reader unavailable')
   const output = scratch ??= Buffer.allocUnsafe(maxBytes)
   const size = archiveLibrary.symbols.trace7_archive_unpack(bytes, bytes.length, output, output.length)
   if (!size || size > output.length) throw Error('Invalid packed position')

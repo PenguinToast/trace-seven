@@ -165,6 +165,43 @@ pub(super) async fn read(tx: &Transaction<'_>, owner: &str, op: &str, p: &Value)
     };
     let data: &str = row.try_get("data").map_err(database)?;
     let header: Header = serde_json::from_str(data).map_err(|_| ARCHIVE)?;
+    read_branch(tx, p, brief, header, op, projection).await
+}
+
+// Only the privileged spectator path can request a full recording without
+// a seat. The supplied metadata is a public allowlist, never the match row.
+pub(super) async fn admin(
+    tx: &Transaction<'_>,
+    p: &Value,
+    brief: Value,
+    head: i32,
+    op: &str,
+    version: &str,
+) -> Result<Value> {
+    let projection = Projection::Full(seat(brief["side"].as_str().ok_or(ARCHIVE)?)?);
+    read_branch(
+        tx,
+        p,
+        brief,
+        Header {
+            head,
+            version: version.into(),
+        },
+        op,
+        projection,
+    )
+    .await
+}
+
+async fn read_branch(
+    tx: &Transaction<'_>,
+    p: &Value,
+    brief: Value,
+    header: Header,
+    op: &str,
+    projection: Projection,
+) -> Result<Value> {
+    let id = p["match"].as_str().ok_or(UNAVAILABLE)?;
     if header.head < 0
         || header.version.len() > 8192
         || brief["revision"]
@@ -221,7 +258,7 @@ fn respond(
         return Err(ARCHIVE.into());
     }
     let mut final_board = projection.board(head)?;
-    if final_board["winner"] != brief["winner"] {
+    if brief["archivedBranch"] != true && final_board["winner"] != brief["winner"] {
         return Err(ARCHIVE.into());
     }
     playback::available(&brief)?;
@@ -270,7 +307,7 @@ fn respond(
             previous = Some(view);
             continue;
         }
-        let label = if op == "replay" && p["formatVersion"] != 3 {
+        let label = if matches!(op, "replay" | "adminReplay") && p["formatVersion"] != 3 {
             caption(&movement)?
         } else {
             String::new()
@@ -303,11 +340,11 @@ fn point(
     movement: &Value,
 ) -> Result<Value> {
     let actor = movement["actor"].as_str().ok_or(ARCHIVE)?;
-    let mut turn = before["turn"].as_i64().ok_or(ARCHIVE)?;
-    if !brief["puzzle"].is_null() {
-        // puzzles/types.ts puzzleTurn. The first puzzle turn is turn 5.
-        turn = turn - 5 + i64::from(brief["side"] != "runner" || before["active"] != "corp");
-    }
+    let turn = if brief["puzzle"].is_string() {
+        super::puzzle_turn(before, brief["side"].as_str().ok_or(ARCHIVE)?)?
+    } else {
+        before["turn"].as_i64().ok_or(ARCHIVE)?
+    };
     let own = brief["side"] == actor;
     let label = if own {
         caption(movement)?
@@ -438,7 +475,9 @@ mod tests {
         let tx = db.transaction().await.unwrap();
         tx.batch_execute("SET LOCAL search_path=pg_temp;
             CREATE TEMP TABLE accounts(owner text);
-            CREATE TYPE pg_temp.summary AS (finished bool,guest_expires bigint,at bigint,kind text);
+            CREATE TYPE pg_temp.summary AS (finished bool,guest_expires bigint,at bigint,kind text,open_expires bigint,replay_expires bigint,pruned bool);
+            CREATE TEMP TABLE native_matches(id text,data jsonb);
+            CREATE TEMP TABLE admin_reports(id text, context jsonb);
             CREATE TEMP TABLE matches(id text,c text,r text,data text,summary summary,puzzle_id text);
             CREATE TEMP TABLE steps(id text,rev integer,parent integer,side text,frame bytea);
             INSERT INTO accounts VALUES ('player')").await.unwrap();
@@ -446,7 +485,7 @@ mod tests {
             "at":8,"lastActiveAt":now(),"version":"old-build","room":"table","votes":[],"shares":[],"seed":"private-seed",
             "seats":{"corp":{"owner":"opponent","name":"C"},"runner":{"owner":"player","name":"R"}}});
         tx.execute(
-            "INSERT INTO matches VALUES('old','opponent','player',$1,(true,NULL,8,'public'),NULL)",
+            "INSERT INTO matches VALUES('old','opponent','player',$1,(true,NULL,8,'public',NULL,NULL,false),NULL)",
             &[&m.to_string()],
         )
         .await
@@ -475,6 +514,42 @@ mod tests {
         let omni = json!({"match":"old","formatVersion":3,"perspective":"omni","shared":true,"stats":true});
         assert!(read(&tx, "player", "replay", &omni).await.is_err());
         assert!(read(&tx, "player", "replay", &other).await.is_err());
+        // A retained earlier branch belongs only to the report that pins it.
+        // A caller-supplied revision cannot steer an admin replay.
+        let report =
+            json!({"position":{"match":"old","step":0,"revision":0,"branch":0,"side":"runner"}});
+        tx.execute("INSERT INTO admin_reports VALUES('r',$1)", &[&report])
+            .await
+            .unwrap();
+        let elevated = json!({"match":"old","formatVersion":3,"revision":1,"report":"r"});
+        let archived = super::super::spectator::admin(&tx, "adminReplay", &elevated)
+            .await
+            .unwrap();
+        assert_eq!(archived["branch"], 0);
+        assert_eq!(archived["reportedMove"], 0);
+        assert_eq!(archived["steps"].as_array().unwrap().len(), 1);
+        assert_eq!(archived["perspective"], "omni");
+        assert!(!archived.to_string().contains("private-seed"));
+        let live = super::super::spectator::admin(&tx, "adminReplay", &p)
+            .await
+            .unwrap();
+        assert_eq!(live["steps"].as_array().unwrap().len(), 2);
+        assert!(
+            super::super::spectator::admin(&tx, "adminSpectate", &p)
+                .await
+                .is_err()
+        );
+        tx.batch_execute("UPDATE matches SET summary.pruned=true")
+            .await
+            .unwrap();
+        assert!(
+            super::super::spectator::admin(&tx, "adminReplay", &p)
+                .await
+                .is_err()
+        );
+        tx.batch_execute("UPDATE matches SET summary.pruned=false")
+            .await
+            .unwrap();
         let points = read(&tx, "player", "history", &omni).await.unwrap();
         assert_eq!(points["history"].as_array().unwrap().len(), 1);
         let point = &points["history"][0];

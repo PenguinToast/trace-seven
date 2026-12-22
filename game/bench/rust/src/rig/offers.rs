@@ -2,7 +2,6 @@
 //! The origin survives a host choice and the entire program review.
 use super::{Action, CardId, Game, Kind, Phase, RUNNER, Side, card};
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 enum Source {
     Grip,
@@ -20,7 +19,6 @@ enum Source {
     Artist(usize),
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Offer {
     pub(super) source: CardId,

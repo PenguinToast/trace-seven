@@ -1,7 +1,6 @@
 //! Eligibility differs between accessing a card and using a breaker. Hosted
 //! credits stay on the physical card through each individual payment.
 use super::{Game, card};
-use crate::reactions::{Finish, Handler};
 
 /// A Corp effect that makes the Runner lose or pay credits grants GameNET
 /// one credit per positive demand, independent of its size or funding sources.
@@ -84,7 +83,7 @@ pub(crate) fn pay_then(
     purpose: Purpose,
     cost: i16,
     amount: Option<i16>,
-    finish: Finish,
+    finish: fn(&mut Game) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
     if !allocate(g, purpose, cost, amount, true)? {
         return Ok(());
@@ -92,34 +91,29 @@ pub(crate) fn pay_then(
     after_payment(g, finish)
 }
 
-fn after_payment(g: &mut Game, finish: Finish) -> Result<(), &'static str> {
-    use crate::reactions::{Source, Window};
+fn after_payment(
+    g: &mut Game,
+    finish: fn(&mut Game) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    use crate::reactions::{self, Source, Window};
     if g.rig.spend_order.is_empty() && g.rig.shackleton.is_none() {
-        return finish.call(g);
+        return finish(g);
     }
     let mut w = Window::nested(g, "payment", super::Phase::Effect, finish);
     if let Some(site) = g.rig.shackleton.take() {
-        w.push(
-            Source::installed(g, site)?,
-            "spendOutside",
-            Handler::SpendOutside,
-        );
+        w.push(Source::installed(g, site)?, "spendOutside", |g, a| {
+            g.rig.shackleton = Some(a.site.ok_or("Missing spendOutside source")?);
+            Ok(())
+        });
     }
     for i in std::mem::take(&mut g.rig.spend_order) {
         let trigger = event(&card(g.rig.pieces[i].id).id);
-        w.push(Source::rig(g, i)?, trigger, Handler::SpendInstalled);
+        w.push(Source::rig(g, i)?, trigger, |g, a| {
+            reward(g, a.rig.ok_or("Missing spend reaction")?);
+            reactions::resume(g)
+        });
     }
     w.start(g)
-}
-
-pub(crate) fn on_spend_installed(g: &mut Game, a: super::Action) -> Result<(), &'static str> {
-    reward(g, a.rig.ok_or("Missing spend reaction")?);
-    crate::reactions::resume(g)
-}
-
-pub(crate) fn on_spend_outside(g: &mut Game, a: super::Action) -> Result<(), &'static str> {
-    g.rig.shackleton = Some(a.site.ok_or("Missing spendOutside source")?);
-    Ok(())
 }
 
 pub(crate) fn resolve_outside(g: &mut Game, a: super::Action) -> Result<(), &'static str> {
@@ -361,7 +355,6 @@ pub(crate) fn money(g: &Game, purpose: Purpose) -> i16 {
     }
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 enum Source {
     Publicity,
@@ -370,7 +363,6 @@ enum Source {
     Installed(usize),
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug)]
 struct Account {
     source: Source,
@@ -380,7 +372,6 @@ struct Account {
 
 /// A payment is atomic. Between prompts only this plan changes. No other
 /// effect can intervene, so installation slots stay stable until debit.
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug)]
 pub(crate) struct Allocation {
     accounts: Vec<Account>,
@@ -436,25 +427,6 @@ pub(crate) fn choices(g: &Game) -> impl Iterator<Item = i16> {
 fn current(g: &Game) -> Source {
     let plan = g.rig.funding.as_ref().unwrap();
     plan.accounts[plan.cursor].source
-}
-
-/// Only the current account, never other available sources or the
-/// private target of the debit. Publicity is paid from run credits.
-#[cfg(feature = "checkpoint")]
-pub(crate) fn quote(g: &Game) -> Option<crate::project::Payment> {
-    let plan = g.rig.funding.as_ref()?;
-    let account = plan.accounts.get(plan.cursor)?;
-    let source = match account.source {
-        Source::Publicity => None,
-        Source::Event => Some(card(g.resolving?)),
-        Source::Trash => Some(card(crate::catalog::id("bahia_bands").ok()?)),
-        Source::Installed(i) => Some(card(g.rig.pieces.get(i)?.id)),
-    };
-    Some(crate::project::Payment {
-        source,
-        available: account.balance,
-        owed: plan.owed,
-    })
 }
 
 pub(crate) fn focus_id(g: &Game, target: super::CardId) -> Option<super::CardId> {

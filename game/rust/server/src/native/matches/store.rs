@@ -2,7 +2,7 @@
 //! match both the indexed owners list and a seat in the locked document.
 mod lobby;
 mod search;
-use super::{ARCHIVE, INVALID, Match, Result, SIDES, UNAVAILABLE, now};
+use super::{ARCHIVE, INVALID, Match, Result, SIDES, UNAVAILABLE, now, playback};
 use serde_json::{Value, json};
 use tokio_postgres::{GenericClient, Transaction, types::Json};
 const PAGE: usize = 30;
@@ -11,7 +11,66 @@ pub(super) fn database(_: tokio_postgres::Error) -> String {
     "Could not access this game. Please try again.".into()
 }
 
+#[derive(Default, PartialEq)]
+pub(super) struct PuzzleProgress {
+    solved: bool,
+    rewinds: i64,
+    restarts: i64,
+}
+
 impl Match {
+    pub(super) fn puzzle_progress(&self) -> Option<PuzzleProgress> {
+        if !self.option("puzzle").is_string() || self.revision == 0 {
+            return None;
+        }
+        Some(PuzzleProgress {
+            solved: self.option("solved") == true,
+            rewinds: self.option("puzzleRewinds").as_i64().unwrap_or(0),
+            restarts: self.option("puzzleRestarts").as_i64().unwrap_or(0),
+        })
+    }
+
+    // Match the existing puzzle_stats digest and count each solver only once
+    // across recordings. Save only counter changes in this move's transaction,
+    // so a retried command cannot double count a restart or rewind.
+    pub(super) async fn save_puzzle_progress(
+        &self,
+        tx: &Transaction<'_>,
+        before: Option<PuzzleProgress>,
+    ) -> Result<()> {
+        let Some(next) = self.puzzle_progress() else {
+            return Ok(());
+        };
+        if before.as_ref() == Some(&next) {
+            return Ok(());
+        }
+        let old = before.unwrap_or_default();
+        let puzzle = self.option("puzzle").as_str().ok_or(ARCHIVE)?;
+        let owner = SIDES
+            .into_iter()
+            .map(|side| self.owner(side))
+            .find(|owner| *owner != "AI")
+            .ok_or(ARCHIVE)?;
+        tx.execute(
+            "INSERT INTO puzzle_stats (puzzle,player,solved,rewinds,restarts)
+             VALUES ($1, sha256(convert_to($1 || ':' || $2, 'UTF8')), $3, $4, $5)
+             ON CONFLICT (puzzle,player) DO UPDATE SET
+                 solved = puzzle_stats.solved OR excluded.solved,
+                 rewinds = puzzle_stats.rewinds + excluded.rewinds,
+                 restarts = puzzle_stats.restarts + excluded.restarts",
+            &[
+                &puzzle,
+                &owner,
+                &next.solved,
+                &(next.rewinds - old.rewinds),
+                &(next.restarts - old.restarts),
+            ],
+        )
+        .await
+        .map_err(database)?;
+        Ok(())
+    }
+
     // Freeze replay permissions in the same transaction as the final move.
     // Later profile changes cannot reveal a finished game, and a guest with
     // an old account id cannot opt in on someone else's behalf.
@@ -60,11 +119,29 @@ impl Match {
             return Ok(None);
         };
         let Json(m): Json<Self> = row.try_get(0).map_err(database)?;
-        if m.id != id || !m.active(now()) {
+        if m.id != id {
             return Err(UNAVAILABLE.into());
         }
         m.seat(owner)?;
+        m.check_recording()?;
         Ok(Some(m))
+    }
+
+    // A finished result remains visible in matchHistory after recording
+    // access expires. Only report that distinction to an authorized seat.
+    pub(super) fn check_recording(&self) -> Result<()> {
+        let time = now();
+        if !self.active(time) {
+            return Err(UNAVAILABLE.into());
+        }
+        if self.winner.is_some() {
+            playback::check_deadline(
+                self.option("replayExpired") == true,
+                self.option("replayExpiresAt").as_u64(),
+                time,
+            )?;
+        }
+        Ok(())
     }
 
     pub(super) async fn capacity(&self, tx: &Transaction<'_>) -> Result<Vec<&str>> {
@@ -137,7 +214,7 @@ async fn games(
     let time = now();
     for row in db
         .query(
-            "SELECT data FROM native_matches WHERE owners @> ARRAY[$1::text]
+            "SELECT data - 'puzzleDefinition' - 'puzzlePlan' FROM native_matches WHERE owners @> ARRAY[$1::text]
            AND (data->>'room' IS NULL OR EXISTS (SELECT 1 FROM accounts WHERE owner=$1))
            AND (data->>'at')::bigint<=$2 AND COALESCE((data->>'guestExpiresAt')::bigint > $3, true)
            ORDER BY (data->>'at')::bigint DESC,id",
@@ -241,4 +318,62 @@ pub(super) async fn listing(
     crate::native::rooms::resolve_links(tx, seats).await?;
     let results: Vec<_> = results.into_iter().map(|e| e.brief).collect();
     Ok(json!({"counts":counts,"page":page,"asOf":as_of,"games":results}))
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
+async fn retained_result_cannot_reopen_an_expired_recording() {
+    use crate::native::{Identity, matches::handle, testdb};
+    testdb::isolated(|mut db| async move {
+        let tx = db.transaction().await.unwrap();
+        let mut who = Identity {
+            owner: "seat".into(),
+            user: Some("Player".into()),
+            session: Some("session".into()),
+        };
+        // No frames. Expiration must win before any attempt to open a step.
+        for id in ["deadline", "pruned"] {
+            let mut data = json!({"id":id,"seed":"private","title":"Finished","at":1,
+                "revision":3,"branch":0,"head":3,"score":{},"winner":"runner",
+                "seats":{"runner":{"owner":"seat"},"corp":{"owner":"AI"}}});
+            if id == "deadline" {
+                data["replayExpiresAt"] = json!(1);
+            } else {
+                data["replayExpired"] = json!(true);
+            }
+            tx.execute(
+                "INSERT INTO native_matches(id,data,owners,updated)
+                 VALUES ($1,$2,ARRAY['seat','stale-index-entry'],1)",
+                &[&id, &data],
+            )
+            .await
+            .unwrap();
+            let request = json!({"match":id,"perspective":"runner"});
+            for op in ["watch", "history", "replay", "log", "puzzleSolution"] {
+                let result = handle(&tx, &who, op, &request).await;
+                assert_eq!(
+                    result.err().as_deref(),
+                    Some("The recording expired. The result is still in Match history.")
+                );
+            }
+        }
+        let query = json!({"query":"","status":2,"page":0});
+        let results = listing(&tx, &who.owner, "matchHistory", &query)
+            .await
+            .unwrap();
+        assert_eq!(results["counts"][2], 2);
+        assert!(!results.to_string().contains("private"));
+        assert!(
+            results["games"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|g| g["winner"] == "runner" && playback::available(g).is_err())
+        );
+        who.owner = "stale-index-entry".into();
+        let result = handle(&tx, &who, "watch", &json!({"match":"deadline"})).await;
+        assert_eq!(result.err().as_deref(), Some(UNAVAILABLE));
+    })
+    .await;
 }

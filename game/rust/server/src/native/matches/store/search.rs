@@ -35,33 +35,8 @@ fn chapter(g: &Value) -> Option<(&'static str, &'static str)> {
     if g["campaign"] != "second-shift" || g["runId"] == "lessons" {
         return None;
     }
-    Some(match g["chapter"].as_u64()? {
-        1 => ("Wrong medic", "Dispatch"),
-        2 => ("A city in the dark", "Haas-Bioroid · research lab"),
-        3 => ("A private number", "NBN · network security"),
-        4 => ("The last window", "Haas · safety technician"),
-        5 => ("A room with a switch", "Runner · tape broker"),
-        6 => ("The seventh call", "Jinteki · neurological records"),
-        7 => ("A price per pair", "Iara"),
-        8 => (
-            "Three things of my own",
-            if g["storyFlags"]["body"] == "clinic" {
-                "Thule · Jinteki’s contractor"
-            } else {
-                "NBN · studio support"
-            },
-        ),
-        9 => ("I’ve got him", "Luz"),
-        10 => (
-            "Second shift",
-            if g["storyFlags"]["tape"] == "commission" {
-                "Runner · tape broker"
-            } else {
-                "Haas · factory security"
-            },
-        ),
-        _ => return None,
-    })
+    let c = crate::native::rooms::campaign::chapter(g["chapter"].as_u64()?, &g["storyFlags"])?;
+    Some((c.title, c.opponent))
 }
 
 fn job(h: &Value) -> &str {

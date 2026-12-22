@@ -1,0 +1,87 @@
+use crate::shared::prelude::*;
+
+pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "creative_commission",
+        &Definition {
+            ai: &[Hint::Refill {
+                credits: 5,
+                draw: 0,
+                lose_click: true,
+            }],
+            play: &[Effect::Gain(5), Effect::LoseClick],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "jailbreak",
+        &Definition {
+            play: &[Effect::StartRun(Run {
+                target: Target::HqOrRd,
+                draw_on_success: 1,
+                extra_access: AccessCount::Extra(1),
+                ..Run::ANY
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "mutual_favor",
+        &Definition {
+            play: &[Effect::SearchIcebreaker],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "overclock",
+        &Definition {
+            play: &[Effect::StartRun(Run {
+                credits: 5,
+                ..Run::ANY
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "sure_gamble",
+        &Definition {
+            ai: &[Hint::credits(9)],
+            play: &[Effect::Gain(9)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "tread_lightly",
+        &Definition {
+            play: &[Effect::StartRun(Run {
+                rez_tax: 3,
+                ..Run::ANY
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "vrcation",
+        &Definition {
+            ai: &[Hint::Refill {
+                credits: 0,
+                draw: 4,
+                lose_click: true,
+            }],
+            play: &[Effect::Draw(4), Effect::LoseClick],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "wildcat_strike",
+        &Definition {
+            play: &[Effect::GainOrDraw {
+                chooser: Side::Corp,
+                credits: 6,
+                cards: 4,
+                both_if_tagged: false,
+            }],
+            ..Definition::EMPTY
+        },
+    ),
+];

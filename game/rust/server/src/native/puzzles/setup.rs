@@ -1,16 +1,10 @@
 //! Strict private setup reader. Current unrecorded drafts can be edited
 //! without a referee. Recorded choices and hosting rules require the engine.
 use super::*;
+use crate::native::plain;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use trace7_formats::profile_card;
-
-fn plain(s: &str, max: usize, multiline: bool) -> bool {
-    s.encode_utf16().count()<=max && s.chars().all(|c|{
-        (multiline && matches!(c,'\n'|'\t')) ||
-        (!c.is_control() && !matches!(c,'\u{061c}'|'\u{200e}'|'\u{200f}'|'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'))
-    })
-}
 
 pub(super) fn description(p: &Value) -> bool {
     p["title"].as_str().is_some_and(|s| plain(s, 120, false))

@@ -1,4 +1,5 @@
 use std::env;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 use tokio_postgres::Config;
 use tokio_postgres::config::{Host, SslMode, TargetSessionAttrs};
@@ -26,6 +27,34 @@ pub fn settings() -> Option<Config> {
         && let Ok(options) = env::var("PGOPTIONS")
     {
         config.options(options);
+    }
+    Some(config)
+}
+
+/// The standalone native server uses NoTls. Check the effective endpoint
+/// after applying the URL's socket override. Pin localhost to literal
+/// addresses so name resolution cannot redirect this session off-device.
+pub(super) fn local(mut config: Config) -> Option<Config> {
+    if !config.get_hostaddrs().is_empty() {
+        return None;
+    }
+    match config.get_hosts() {
+        #[cfg(unix)]
+        [Host::Unix(path)] if path.is_absolute() => {}
+        [Host::Tcp(host)] if host.eq_ignore_ascii_case("localhost") => {
+            config
+                .host("localhost")
+                .hostaddr(Ipv4Addr::LOCALHOST.into())
+                .hostaddr(Ipv6Addr::LOCALHOST.into());
+        }
+        [Host::Tcp(host)] => {
+            let ip = host.parse::<IpAddr>().ok()?;
+            if !ip.is_loopback() {
+                return None;
+            }
+            config.hostaddr(ip);
+        }
+        _ => return None,
     }
     Some(config)
 }
@@ -90,6 +119,35 @@ mod tests {
         assert_eq!(config.get_hosts(), &[Host::Unix("/tmp/t7".into())]);
         assert_eq!(config.get_ports(), &[55431]);
         assert_eq!(config.get_options(), Some("-csearch_path=test"));
+        assert!(local(config).is_some());
+    }
+
+    #[test]
+    fn native_connections_pin_loopback_and_reject_remote_overrides() {
+        let address = |host: &str| parse(&format!("postgresql://player@{host}/game")).unwrap();
+        let config = local(address("localhost:5432")).unwrap();
+        assert_eq!(
+            config.get_hostaddrs(),
+            &[
+                IpAddr::V4(Ipv4Addr::LOCALHOST),
+                IpAddr::V6(Ipv6Addr::LOCALHOST)
+            ]
+        );
+        assert_eq!(config.get_hosts().len(), config.get_hostaddrs().len());
+        for host in ["127.0.0.1", "[::1]"] {
+            assert!(local(address(host)).is_some());
+        }
+        for host in [
+            "db.example",
+            "localhost.example",
+            "192.0.2.5",
+            "[2001:db8::1]",
+        ] {
+            // The hybrid driver still accepts its existing endpoint.
+            assert!(local(address(host)).is_none());
+        }
+        let remote = parse("postgresql://player@localhost/game?host=192.0.2.5").unwrap();
+        assert!(local(remote).is_none());
     }
 
     #[test]

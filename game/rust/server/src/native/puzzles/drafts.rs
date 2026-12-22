@@ -12,13 +12,11 @@ pub(super) const TIMING: u64 = 11;
 pub(super) const POOL: u64 = 10;
 
 fn recording(p: &Value) -> bool {
-    std::iter::once(p)
-        .chain(p["alternatives"].as_array().into_iter().flatten())
-        .any(|line| {
-            ["moves", "replies", "decisions"]
-                .iter()
-                .any(|k| line[*k].as_array().is_some_and(|array| !array.is_empty()))
-        })
+    lines(p).any(|line| {
+        ["moves", "replies", "decisions"]
+            .iter()
+            .any(|k| line[*k].as_array().is_some_and(|array| !array.is_empty()))
+    })
 }
 
 pub(super) fn migrate(p: &mut Value) {

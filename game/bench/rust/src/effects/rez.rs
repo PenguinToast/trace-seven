@@ -4,7 +4,6 @@ use super::*;
 use crate::servers::{self, Site, roots::rez::AfterRez};
 use std::num::NonZeroU32;
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Then {
     Installed,
@@ -12,7 +11,6 @@ pub(super) enum Then {
     Subroutine,
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Pending {
     target: NonZeroU32,

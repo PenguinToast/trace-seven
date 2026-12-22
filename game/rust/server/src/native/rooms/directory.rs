@@ -228,18 +228,9 @@ pub(super) async fn inspect(
     if frame["watch"] == false {
         return Ok(Update::default());
     }
-    let row = tx
-        .query_opt(
-            "SELECT data FROM native_rooms WHERE id=$1 OR data->>'watchInvite'=$1",
-            &[&key],
-        )
-        .await
-        .map_err(database)?
+    let mut room = Room::visit(tx, key, super::store::Visit::Read)
+        .await?
         .ok_or(UNAVAILABLE)?;
-    let Json(mut room): Json<Room> = row.try_get(0).map_err(database)?;
-    if room.game.is_none() && room.last_active_at <= super::now() - super::WAITING_MS {
-        return Err(UNAVAILABLE.into());
-    }
     let seated = room.side(&identity.owner).is_some();
     if key != room.id
         && (seated

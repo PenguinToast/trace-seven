@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{collections::HashMap, sync::LazyLock};
 use tokio_postgres::Transaction;
+use trace7_formats::{current_format, fixed_list, known_format};
+use trace7_live::manual;
 
 pub(super) use trace7_command::Side;
 
@@ -54,19 +56,20 @@ pub(crate) fn preset_side(id: &str) -> Option<&'static str> {
     LIBRARY.get(id)?["side"].as_str()
 }
 
-pub(super) fn fixed(format: &str) -> bool {
-    matches!(format, "starter" | "boosted")
-}
-
-pub(super) fn check_format(format: &str) -> Result<()> {
-    if matches!(
-        format,
-        "starter" | "boosted" | "system_gateway" | "core" | "startup" | "standard" | "open"
-    ) {
-        Ok(())
-    } else {
-        Err("This edition is unavailable on the native server.".into())
+// Resolve a preference once, when opening the room. Older clients can
+// still supply Gateway and Core as deck formats without a ruleChoice.
+pub(in crate::native) fn resolve_choice(value: &Value, allow_fixed: bool) -> Option<&str> {
+    if value.as_object()?.len() != 1 {
+        return None;
     }
+    if let Some(family) = value["current"].as_str() {
+        return current_format(family);
+    }
+    value["exact"].as_str().filter(|&id| match id {
+        "system_gateway" | "core" => false,
+        _ if fixed_list(id) => allow_fixed,
+        _ => known_format(id),
+    })
 }
 
 // Whitelist public fields. Never store editing notes, a client-supplied owner
@@ -75,7 +78,6 @@ pub(super) fn clean(deck: &Value, side: Side, required: Option<&str>) -> Result<
     let error = "Choose a legal deck for this side and format.";
     let name = deck["name"].as_str().ok_or(error)?;
     let format = deck["format"].as_str().ok_or(error)?;
-    check_format(format)?;
     if deck["side"] != side.name()
         || required.is_some_and(|f| f != format)
         || !plain(name, 120, false)
@@ -83,29 +85,30 @@ pub(super) fn clean(deck: &Value, side: Side, required: Option<&str>) -> Result<
         return Err(error.into());
     }
     let deck = json!({"name":name,"side":side,"format":format,"identity":deck["identity"],"cards":deck["cards"]});
-    let encoded = serde_json::to_vec(&deck).map_err(database)?;
-    let validated = trace7_formats::manual_deck(&encoded).ok_or(error)?;
-    if super::hosted()
-        && validated
-            .cards
-            .values()
-            .map(|n| usize::from(*n))
-            .sum::<usize>()
-            > 120
-    {
+    let encoded = serde_json::value::to_raw_value(&deck).map_err(database)?;
+    let seat = match side {
+        Side::Corp => manual::Side::Corp,
+        Side::Runner => manual::Side::Runner,
+    };
+    let registration = manual::registration(&encoded, seat)?;
+    if super::hosted() && registration.copies.len() > 120 {
         return Err("Hosted games allow up to 120 cards per deck.".into());
     }
     Ok(deck)
 }
 
-pub(super) fn opponent(input: &Value, side: Side) -> Result<Value> {
-    let deck = match input.as_str() {
-        Some(name) => LIBRARY
-            .get(name)
-            .ok_or("Choose an opponent deck for the other side")?,
-        None => input,
-    };
+pub(super) fn preset(name: &str, side: Side) -> Result<Value> {
+    let deck = LIBRARY
+        .get(name)
+        .ok_or("Choose an opponent deck for the other side")?;
     clean(deck, side, None)
+}
+
+pub(in crate::native) fn opponent(input: &Value, side: Side) -> Result<Value> {
+    match input.as_str() {
+        Some(name) => preset(name, side),
+        None => clean(input, side, None),
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize, Default)]
@@ -126,6 +129,13 @@ pub(super) struct Seat {
 }
 
 impl Seat {
+    /// Consent and cosmetics are bound to a particular deck and opponent.
+    pub(super) fn unready(&mut self) {
+        self.ready = false;
+        self.viewing_consent = None;
+        self.style = Style::default();
+    }
+
     pub(super) fn player(identity: &Identity, frame: &Value) -> Result<Self> {
         let name = match frame.get("name") {
             None => "",
@@ -144,8 +154,8 @@ impl Seat {
         })
     }
     pub(super) fn at(mut self, side: Side, format: &str) -> Result<Self> {
-        if fixed(format) {
-            self.deck = Some(opponent(&json!(format!("{format}-{}", side.name())), side)?);
+        if fixed_list(format) {
+            self.deck = Some(preset(&format!("{format}-{}", side.name()), side)?);
         }
         Ok(self)
     }

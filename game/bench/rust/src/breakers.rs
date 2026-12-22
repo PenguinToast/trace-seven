@@ -3,12 +3,11 @@ use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::encounter::{self, Encounter, SubMask};
 use crate::game::{Action, Game, Phase};
-use crate::reactions::Finish;
 use serde_json::{Value, json};
 
 use crate::rig::programs::{self, interface};
 
-pub(crate) mod listeners;
+mod listeners;
 pub(crate) use listeners::{BreakWindow, waiting_for_tag};
 
 pub(crate) fn pump_price(g: &Game, id: CardId) -> Option<i16> {
@@ -54,7 +53,6 @@ pub(crate) fn strength(g: &Game, i: usize) -> i16 {
     programs::base_strength(g, &g.rig.pieces[i]) + boost + hardware
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum PendingBreak {
     Umbrella(usize, Option<bool>, SubMask),
@@ -72,7 +70,6 @@ pub(crate) enum PendingBreak {
 
 /// A full break is a series of individually funded pumps and activations.
 /// Preserve the original window even when an Overclock choice suspends it.
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Payment {
     phase: Phase,
@@ -87,7 +84,6 @@ pub(crate) struct Payment {
     batch: u16,
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Extra {
     None,
@@ -148,7 +144,7 @@ pub(crate) fn clear_ice(g: &mut Game, displaced: bool) {
         .get(current(g).site)
         .map_or(0, |p| p.extra.lycian_types);
     let e = current_mut(g);
-    e.gained_types = u32::from(types);
+    e.gained_types = u16::from(types);
     e.boosts.clear();
     e.reduction = 0;
 }
@@ -1037,7 +1033,12 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     if encounter::reactions::grip_trash(g, heap, encounter::Resume::Abaasy)? {
                         return Ok(());
                     }
-                    return crate::rig::draw::then(g, 1, Phase::EncounterIce, Finish::Resume);
+                    return crate::rig::draw::then(
+                        g,
+                        1,
+                        Phase::EncounterIce,
+                        crate::reactions::resume,
+                    );
                 }
                 return crate::reactions::resume(g);
             }
@@ -1638,13 +1639,7 @@ mod tests {
         g.apply(pay).unwrap();
         assert_eq!(g.rig.pieces[0].virus, Some(1));
         let types = menu(&g);
-        assert_eq!(types.len(), 21);
-        let mut next = g.clone();
-        next.apply(types[19]).unwrap();
-        let id = current(&next).ice;
-        assert!(programs::ice_type(&next, id, "next"));
-        pass_ice(&mut next);
-        assert!(!programs::ice_type(&next, id, "next"));
+        assert_eq!(types.len(), 11);
         let mut repeat = g.clone();
         repeat.apply(types[1]).unwrap();
         assert!(!menu(&repeat).iter().any(|a| a.kind == "dynamic-ability"));

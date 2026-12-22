@@ -1,27 +1,11 @@
 //! Corp choices from agenda abilities that resolve during a run. A prompt
 //! remembers the attacked server even when a later effect redirects the run.
 use super::*;
-use crate::reactions::{Finish, Handler};
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Choice {
-    Spend(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::name")
-        )]
-        crate::StaticName,
-    ),
-    Ice(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::name")
-        )]
-        crate::StaticName,
-        bool,
-        Option<usize>,
-    ),
+    Spend(&'static str),
+    Ice(&'static str, bool, Option<usize>),
     Pass(bool),
 }
 
@@ -76,7 +60,7 @@ fn targets<'a>(
         })
 }
 
-pub(crate) fn end(g: &mut Game, a: Action) -> Result<(), &'static str> {
+pub(super) fn end(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let slot = a
         .corp_score
         .ok_or("Missing Lightning Laboratory score slot")?;
@@ -114,17 +98,13 @@ pub(crate) fn match_pass(
         if triggers(id).on_pass_ice == Some(PassIce::Sisyphus)
             && !g.identity.agendas.sisyphus.contains(&(slot, g.serial))
         {
-            w.push(
-                Source::corp_score(g, slot)?,
-                "passIce",
-                Handler::OfferRepeat,
-            );
+            w.push(Source::corp_score(g, slot)?, "passIce", offer_repeat);
         }
     }
     Ok(())
 }
 
-pub(crate) fn offer_repeat(g: &mut Game, a: Action) -> Result<(), &'static str> {
+fn offer_repeat(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let slot = a.corp_score.ok_or("Missing agenda source")?;
     g.identity.agendas.sisyphus.push((slot, g.serial));
     // Even an unavailable reaction is ordered in manual timing. Earlier
@@ -137,7 +117,7 @@ pub(crate) fn offer_repeat(g: &mut Game, a: Action) -> Result<(), &'static str> 
     }
 }
 
-pub(crate) fn paid_repeat(g: &mut Game) -> Result<(), &'static str> {
+fn paid_repeat(g: &mut Game) -> Result<(), &'static str> {
     if let Some(e) = g.run.as_ref().and_then(|r| r.encounter.as_ref())
         && g.servers
             .get(e.site)
@@ -263,7 +243,7 @@ impl Choice {
             Self::Pass(trash) => {
                 if trash {
                     let i = a.hand.ok_or("Missing Sisyphus trash")?;
-                    return crate::reactions::hq::trash(g, &[i], false, Finish::RepeatPaid);
+                    return crate::reactions::hq::trash(g, &[i], false, paid_repeat);
                 }
                 match a.mode {
                     Some("decline") => return crate::reactions::resume(g),

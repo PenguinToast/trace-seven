@@ -1,16 +1,10 @@
 //! Multi-card choices retain the original zone order until the player has
 //! committed the selection. Action rows never carry private deck offsets.
 use super::*;
-use crate::reactions::Finish;
 use crate::servers::{Site, roots};
 
-const GAME_OVER_TYPES: [(&str, Kind); 5] = [
-    ("event", Kind::Event),
-    ("hardware", Kind::Hardware),
-    ("program", Kind::Program),
-    ("resource", Kind::Resource),
-    ("identity", Kind::Identity),
-];
+const TYPES: [&str; 4] = ["event", "hardware", "program", "resource"];
+const KINDS: [Kind; 4] = [Kind::Event, Kind::Hardware, Kind::Program, Kind::Resource];
 const CLEARANCE: [&str; 4] = [GAIN, "draw-2-cards", "gain-1-click", "install-a-non-agenda"];
 
 pub(super) fn supported(name: &str) -> bool {
@@ -38,9 +32,6 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
         return Err("Unsupported Zwicky operation payout");
     }
     match name {
-        "complete_image" if g.nameable.is_none() => {
-            return Err("Unsupported Complete Image format");
-        }
         "scapegoat" => g.side = Side::Runner,
         "extract" => g.credits[0] += 6,
         "unleash" => return remove_tags(g, 1, TagEffect::Unleash),
@@ -78,9 +69,10 @@ fn candidate(g: &Game, i: usize) -> bool {
     let id = g.rig.pieces[i].id;
     !g.effect.selected.contains(&i)
         && !crate::rig::programs::matches(id, "icebreaker")
-        && GAME_OVER_TYPES
+        && TYPES
             .iter()
-            .any(|&(t, k)| Some(t) == g.effect.mode && k == card(id).kind)
+            .zip(KINDS)
+            .any(|(&t, k)| Some(t) == g.effect.mode && k == card(id).kind)
 }
 
 pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
@@ -93,11 +85,16 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
         ..Default::default()
     };
     match name {
-        "complete_image" => out.extend(g.nameable.unwrap_or_default().iter().map(|&id| Action {
-            id: Some(id),
-            named_print: true,
-            ..ask
-        })),
+        "complete_image" => {
+            for id in 1..=crate::catalog::count() as CardId {
+                if !card(id).side.is_corp() && card(id).kind != Kind::Identity {
+                    out.push(Action {
+                        id: Some(id),
+                        ..ask
+                    })
+                }
+            }
+        }
         "secure_and_protect" => {
             if g.effect.recovered.is_some() {
                 for s in g.servers.iter().take(3) {
@@ -185,9 +182,7 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
                 }
             }
         }
-        "game_over" if g.effect.mode.is_none() => {
-            out.extend(GAME_OVER_TYPES.map(|(t, _)| choice(t, None)))
-        }
+        "game_over" if g.effect.mode.is_none() => out.extend(TYPES.map(|t| choice(t, None))),
         "scapegoat" if g.effect.mode.is_none() => out.extend(text_pair()),
         "scapegoat" | "game_over" => {
             for (i, p) in g.rig.pieces.iter().enumerate() {
@@ -207,10 +202,14 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
             answer: Some(b),
             ..ask
         })),
-        "touch_ups" if g.effect.mode == Some("type") => crate::menu::name_card_type(out),
+        "touch_ups" if g.effect.mode == Some("type") => out.extend((0..4).map(|i| Action {
+            runner_type: Some(i),
+            ..ask
+        })),
         "touch_ups" if g.effect.mode.is_some() => {
             for (i, &id) in g.deal.runner.hand.iter().enumerate() {
-                if !g.effect.selected.contains(&i) && Some(card(id).kind) == g.effect.named_type {
+                if !g.effect.selected.contains(&i) && card(id).kind == KINDS[g.effect.hand.unwrap()]
+                {
                     out.push(Action {
                         id: Some(id),
                         stack_slot: Some(i),
@@ -300,7 +299,10 @@ fn reset(g: &mut Game, a: Action) -> Result<bool, &'static str> {
         }
         let slots = std::mem::take(&mut g.effect.selected);
         g.modes_left = slots.len();
-        crate::reactions::hq::trash(g, &slots, false, Finish::SimulationReset)?;
+        crate::reactions::hq::trash(g, &slots, false, |g| {
+            g.effect.mode = Some("recycle");
+            Ok(())
+        })?;
         return Ok(true);
     }
     g.effect.selected.push(a.archives.unwrap());
@@ -319,11 +321,6 @@ fn reset(g: &mut Game, a: Action) -> Result<bool, &'static str> {
     }
     shuffle(g);
     Ok(!draw_corp(g, g.modes_left))
-}
-
-pub(crate) fn on_simulation_reset(g: &mut Game) -> Result<(), &'static str> {
-    g.effect.mode = Some("recycle");
-    Ok(())
 }
 
 fn targets(g: &mut Game, name: &str, a: Action) -> Result<bool, &'static str> {
@@ -514,9 +511,9 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             }
         }
         "touch_ups" => {
-            if let Some(k) = a.named_type {
+            if let Some(k) = a.runner_type {
                 g.effect.mode = Some("grip");
-                g.effect.named_type = Some(k);
+                g.effect.hand = Some(k as usize);
                 if collect(g, name) {
                     return Ok(());
                 }
@@ -622,12 +619,8 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 let site = g.effect.site.ok_or("Missing Unleash target")?;
                 let p = g.servers.get(site).ok_or("Missing Unleash ice")?;
                 if card(p.id).id == "semak_samun" {
-                    if crate::encounter::can_pay_semak(g) {
-                        g.side = Side::Runner;
-                        g.effect.mode = Some("semak");
-                    } else {
-                        finish(g);
-                    }
+                    g.side = Side::Runner;
+                    g.effect.mode = Some("semak");
                     return Ok(());
                 }
                 if card(p.id).id == "unsmiling_tsarevna" {
@@ -667,19 +660,6 @@ mod tests {
         let mut menu = Vec::new();
         g.actions(&mut menu);
         g.apply(menu.into_iter().find(accepts).unwrap()).unwrap();
-    }
-
-    #[test]
-    fn game_over_can_name_identity_but_only_trashes_installed_cards() {
-        let mut g = test_game(Side::Corp, &["game_over"], 3, 10);
-        g.rig.stole = true;
-        let identity = g.identities[1];
-        choose(&mut g, |a| a.kind == "play");
-        choose(&mut g, |a| a.mode == Some("identity"));
-        assert_eq!(g.identities[1], identity);
-        assert!(g.discard[1].is_empty());
-        assert_eq!(g.bad_pub, 1);
-        assert_eq!((g.side, g.phase), (Side::Corp, Phase::Response));
     }
 
     #[test]
@@ -772,11 +752,6 @@ mod tests {
         }
         choose(&mut g, |a| a.kind == "play");
         choose(&mut g, |a| a.kind == "select");
-        let mut short = g.clone();
-        short.deal.runner.hand.pop();
-        choose(&mut short, |a| a.contribution == Some(0));
-        assert_eq!(short.deal.runner.hand.len(), 2);
-        assert_eq!((short.phase, short.side), (Phase::Response, Side::Corp));
         choose(&mut g, |a| a.contribution == Some(0));
         assert_eq!(g.side, Side::Runner);
         assert!(g.run.is_none());
@@ -819,20 +794,10 @@ mod tests {
     #[test]
     fn complete_image_repeats_only_after_the_named_cards_damage_reaction_finishes() {
         let mut g = test_game(Side::Corp, &["complete_image"], 3, 20);
-        g.nameable = crate::catalog::nameable("open", "open");
-        g.identities[0] = id("nbn_reality_plus").unwrap();
         g.points[1] = 3;
         g.success = true;
         g.deal.runner.hand = vec![id("strike_fund").unwrap(); 2];
         choose(&mut g, |a| a.kind == "play");
-        // Naming the Corp's own identity is allowed and refers to a title.
-        let mut names = Vec::new();
-        g.actions(&mut names);
-        let same = names
-            .iter()
-            .find(|a| a.id == Some(g.identities[0]))
-            .unwrap();
-        assert_eq!(same.identity_slot(&g), None);
         let before = g.credits[1];
         for (guess, accept) in [("strike_fund", true), ("carnivore", false)] {
             choose(&mut g, |a| a.id == id(guess).ok());

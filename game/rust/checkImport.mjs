@@ -44,15 +44,35 @@ test('preview, copy once and resume a verified legacy deal without changing its 
   const initial = (await store.head(m)).frame.corp
   await store.move(m, 'corp', initial.actions.find(a => a.kind === 'mulligan').key)
   const expected = (await store.head(m)).frame.runner
+  async function advance(match, kinds) {
+    for (const kind of kinds) {
+      const { frame } = await store.head(match)
+      const side = frame.corp.decision
+      const choice = frame[side].actions.find(a => a.kind === kind && (kind !== 'play' || a.server === 'new'))
+      assert.ok(choice, 'Expected ' + kind + ' at ' + frame.corp.phase)
+      await store.move(match, side, choice.key)
+    }
+  }
+  const pass = ['continue', 'continue']
+  const opening = ['keep', 'mulligan', ...pass, ...pass]
+  const discard = await deal('discard')
+  await advance(discard, [...opening, 'credit', ...pass, 'draw', ...pass, 'credit', ...pass, 'end-turn'])
+  const beforeDiscard = (await store.head(discard)).frame.corp
+  // A legal install is outside the supported replay sequence. The entire
+  // branch, including its verifiable opening, must remain in the old store.
+  const install = await deal('install')
+  await advance(install, [...opening, 'play'])
   const wrong = await deal('wrong')
   await db.query("UPDATE matches SET data=jsonb_set(data::jsonb,'{seed}',to_jsonb('another'::text))::text WHERE id=$1", [wrong.id])
   const steps = async () => (await db.query('SELECT id,rev,parent,frame FROM steps ORDER BY id,rev')).rows
   const original = await steps()
-  assert.match(cli('--check-active'), /Verified 1 active games, skipped 1 unsupported/)
+  assert.match(cli('--check-active'), /Verified 2 active games, skipped 2 unsupported/)
   for (const table of ['native_matches', 'native_rooms', 'native_steps'])
     assert.equal((await db.query('SELECT 1 FROM ' + table)).rowCount, 0)
-  assert.match(cli('--import-active'), /Copied 1 active games, skipped 1 unsupported/)
-  assert.match(cli('--import-active'), /Copied 0 active games, skipped 1 unsupported/)
+  assert.match(cli('--import-active'), /Copied 2 active games, skipped 2 unsupported/)
+  assert.match(cli('--import-active'), /Copied 0 active games, skipped 2 unsupported/)
+  assert.deepEqual((await db.query('SELECT DISTINCT id FROM native_steps')).rows.map(r => r.id).sort(),
+    [m.id, discard.id].sort())
   const next = await localServer(t, env, database)
   const corp = await next.peer('corp')
   const runner = await next.peer('runner')
@@ -73,6 +93,15 @@ test('preview, copy once and resume a verified legacy deal without changing its 
   assert.equal(live.brief.at, m.at)
   assert.equal(live.view.logCount, turn.view.logCount + live.view.log.length)
   assert.equal(live.view.manualWindows, true)
+  const prompt = await session(discard.id).watch(corp)
+  assert.equal(prompt.step, discard.head)
+  assert.equal(prompt.view.phase, beforeDiscard.phase)
+  assert.equal(prompt.view.corp.credits, beforeDiscard.corp.credits)
+  assert.deepEqual(prompt.view.corp.hand.map(f => f.id), beforeDiscard.corp.hand.map(f => f.id))
+  const choices = view => view.actions.map(a => [a.kind, a.id, a.discardCount])
+  assert.deepEqual(choices(prompt.view), choices(beforeDiscard))
+  const waiting = await session(discard.id).watch(runner)
+  assert.equal(waiting.view.corp.hand.some(f => f.id), false)
   assert.deepEqual(await steps(), original)
   corp.ws.close()
   runner.ws.close()

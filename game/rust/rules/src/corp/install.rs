@@ -1,0 +1,250 @@
+//! Reserve the server and the incoming card until all mandatory and
+//! voluntary replacements have been chosen. An installation caused by
+//! a subroutine returns to its firing sequence instead of spending a click.
+use super::*;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Replacement {
+    pub uid: Uid,
+    pub server: String,
+    pub selected: Vec<Uid>,
+    pub mandatory: usize,
+    price: i16,
+    inward: Option<usize>,
+    resume: Phase,
+    side: Side,
+}
+
+fn exclusive(kind: Kind) -> bool {
+    matches!(kind, Kind::Asset | Kind::Agenda)
+}
+
+pub(crate) fn fits(p: &Piece, site: &str) -> bool {
+    let kind = p.id.card().kind;
+    matches!(kind, Kind::Asset | Kind::Agenda | Kind::Ice | Kind::Upgrade)
+        && (!run::central(site)
+            || !(exclusive(kind)
+                || definition(p.id)
+                    .is_some_and(|d| d.modifiers.contains(&cards::Modifier::RemoteOnly))))
+}
+
+impl Replacement {
+    pub fn required(incoming: &Card, current: &Card) -> bool {
+        (exclusive(incoming.kind) && exclusive(current.kind))
+            || (incoming.has_subtype("region") && current.has_subtype("region"))
+    }
+
+    fn row<'a>(&self, g: &'a Game) -> Result<&'a [Piece]> {
+        let site = g.server(&self.server).ok_or("Missing reserved server")?;
+        let incoming = g.piece(self.uid).ok_or("Missing incoming installation")?;
+        Ok(if incoming.id.card().kind == Kind::Ice {
+            &site.ice
+        } else {
+            &site.root
+        })
+    }
+
+    pub fn cost(&self) -> i16 {
+        (self.price - self.selected.len() as i16).max(0)
+    }
+
+    fn choose(self, g: &mut Game) -> Result<()> {
+        if self.row(g)?.len() == self.selected.len() {
+            return self.place(g);
+        }
+        g.phase = Phase::Replace;
+        g.side = Corp;
+        g.replacement = Some(Box::new(self));
+        Ok(())
+    }
+
+    fn place(self, g: &mut Game) -> Result<()> {
+        let mut position = self.inward;
+        let ice = self.row(g)?;
+        if let Some(i) = position {
+            let before = ice.get(..i).ok_or("Invalid inward position")?;
+            position = Some(
+                before
+                    .iter()
+                    .filter(|p| !self.selected.contains(&p.uid))
+                    .count(),
+            );
+        }
+        if let Some(r) = &g.run
+            && r.server == self.server
+            && r.position > 1
+        {
+            let passed = ice
+                .iter()
+                .take(r.position - 1)
+                .filter(|p| self.selected.contains(&p.uid))
+                .count();
+            if g.piece(self.uid)
+                .is_some_and(|p| p.id.card().kind == Kind::Ice)
+            {
+                g.run.as_mut().ok_or("Missing run")?.position -= passed;
+            }
+        }
+        let fee = self.cost();
+        for uid in self.selected {
+            let p = g.piece(uid).ok_or("Missing replacement")?;
+            let exposed = p.rezzed || p.faceup;
+            g.trash(uid)?;
+            if !exposed {
+                g.corp
+                    .discard
+                    .last_mut()
+                    .ok_or("Missing trashed copy")?
+                    .faceup = false;
+            }
+        }
+        g.pay(Corp, fee)?;
+        let from_hq = g.corp.hand.iter().any(|p| p.uid == self.uid);
+        let mut p = g.take(self.uid)?;
+        g.rotate(&mut p);
+        p.installed = g.serial;
+        p.rezzed = false;
+        p.faceup = false;
+        p.runner_seen = false;
+        let site = g
+            .server_mut(&self.server)
+            .ok_or("Missing reserved server")?;
+        if p.id.card().kind == Kind::Ice {
+            let i = position.unwrap_or(site.ice.len());
+            site.ice.insert(i, p);
+            if position.is_some()
+                && let Some(r) = &mut g.run
+                && r.server == self.server
+                && i < r.position
+            {
+                r.position += 1;
+            }
+        } else {
+            site.root.push(p);
+        }
+        g.phase = self.resume;
+        g.side = self.side;
+        corp_extra::campaign::installed(g, self.uid, &self.server)?;
+        if from_hq {
+            g.installed_hq = true;
+        } else {
+            g.trigger(self.uid, Event::InstalledOutsideHq)?;
+        }
+        g.trigger(self.uid, Event::Installed)?;
+        if self.resume == Phase::Action {
+            g.after_action()?;
+        }
+        Ok(())
+    }
+}
+
+impl Game {
+    pub(crate) fn can_create_remote(&self) -> bool {
+        !definition(self.corp.identity.id).is_some_and(|d| d.modifiers.iter().any(|m|
+           matches!(m, cards::Modifier::RemoteLimit(n) if self.servers.iter().filter(|s| !run::central(&s.id)).count() >= usize::from(*n))))
+    }
+    pub(crate) fn install_options(&self, p: &Piece, out: &mut Vec<Action>) {
+        let kind = p.id.card().kind;
+        if !matches!(kind, Kind::Asset | Kind::Agenda | Kind::Ice | Kind::Upgrade) {
+            return;
+        }
+        for site in &self.servers {
+            if !fits(p, &site.id) {
+                continue;
+            }
+            // Each existing ice can be trashed to lower the install price.
+            let cost = if kind == Kind::Ice {
+                site.ice.len() as i16
+            } else {
+                0
+            };
+            out.push(Action::Install {
+                uid: p.uid,
+                server: Some(site.id.clone()),
+                cost,
+            });
+        }
+        if !self.can_create_remote() {
+            return;
+        }
+        out.push(Action::Install {
+            uid: p.uid,
+            server: Some("new".into()),
+            cost: 0,
+        });
+    }
+
+    pub(crate) fn install_inward(&mut self, uid: Uid, server: &str, index: usize) -> Result<()> {
+        self.reserve_install(uid, server.to_owned(), 0, Some(index))
+    }
+
+    pub(crate) fn install_corp(&mut self, uid: Uid, server: String, cost: i16) -> Result<()> {
+        self.reserve_install(uid, server, cost, None)
+    }
+
+    fn reserve_install(
+        &mut self,
+        uid: Uid,
+        mut server: String,
+        price: i16,
+        inward: Option<usize>,
+    ) -> Result<()> {
+        if server == "new" {
+            if !self.can_create_remote() {
+                return Err("Remote limit reached");
+            }
+            server = format!("remote{}", self.next_remote);
+            self.next_remote = self.next_remote.checked_add(1).ok_or("Too many servers")?;
+            self.servers.push(Server::new(server.clone()));
+        }
+        let incoming = self.piece(uid).ok_or("Unknown install")?.id.card();
+        let site = self.server(&server).ok_or("Unknown server")?;
+        let mut selected = Vec::new();
+        if incoming.kind != Kind::Ice {
+            selected.extend(
+                site.root
+                    .iter()
+                    .filter(|p| Replacement::required(incoming, p.id.card()))
+                    .map(|p| p.uid),
+            );
+        }
+        Replacement {
+            uid,
+            server,
+            mandatory: selected.len(),
+            selected,
+            price,
+            inward,
+            resume: self.phase,
+            side: self.side,
+        }
+        .choose(self)
+    }
+
+    pub(crate) fn replace_options(&self, out: &mut Vec<Action>) {
+        let Some(plan) = &self.replacement else {
+            return;
+        };
+        let Ok(row) = plan.row(self) else { return };
+        out.extend(
+            row.iter()
+                .filter(|p| !plan.selected.contains(&p.uid))
+                .map(|p| Action::Select(p.uid)),
+        );
+        if self.corp.credits >= plan.cost() {
+            out.push(Action::Answer(false));
+        }
+    }
+
+    pub(crate) fn replace(&mut self, action: Action) -> Result<()> {
+        let mut plan = self.replacement.take().ok_or("No installation pending")?;
+        match action {
+            Action::Answer(false) => plan.place(self),
+            Action::Select(uid) => {
+                plan.selected.push(uid);
+                plan.choose(self)
+            }
+            _ => Err("Invalid replacement choice"),
+        }
+    }
+}

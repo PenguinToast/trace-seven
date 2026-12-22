@@ -6,34 +6,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use tokio_postgres::Transaction;
-use trace7_live::manual::Phase;
-
-const WINDOWS: &[&str] = &[
-    "start-window",
-    "response",
-    "end-window",
-    "initiation",
-    "approach-ice",
-    "encounter-ice",
-    "movement",
-    "inward",
-    "approach-server",
-];
-
-#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Mode {
-    #[default]
-    Smart,
-    Always,
-    Able,
-    Pass,
-}
+use trace7_live::manual::priority::{self, Decision, Mode, WINDOWS};
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Seat {
     manual: bool,
     hold: bool,
+    #[serde(default)]
+    review_programs: bool,
+    #[serde(default)]
+    manual_funding: bool,
     stops: BTreeMap<String, Mode>,
 }
 
@@ -50,8 +32,80 @@ impl Default for Timing {
     }
 }
 
+fn valid_mode(side: Side, name: &str, mode: Mode) -> bool {
+    WINDOWS.contains(&name)
+        || ((name == "payment" || (name == "program-install" && side == Side::Runner))
+            && matches!(mode, Mode::Always | Mode::Smart))
+}
+
+impl Seat {
+    fn mode(&self, name: &str) -> Mode {
+        self.stops.get(name).copied().unwrap_or_else(|| {
+            if name == "payment" && self.manual_funding {
+                Mode::Always
+            } else {
+                Mode::Smart
+            }
+        })
+    }
+    fn smart(&self, name: &str) -> bool {
+        !self.manual && !self.hold && self.mode(name) == Mode::Smart
+    }
+}
+
 impl Timing {
+    pub(super) fn smart() -> Self {
+        Self(SIDES.map(|_| Seat::default()))
+    }
+
+    /// Use the author's opening policy on both the playable board and the
+    /// recorded demonstration. Neither can inherit a solver's account defaults.
+    pub(super) fn puzzle(definition: &Value) -> Result<Self> {
+        let mut policy = Self::smart();
+        for side in SIDES {
+            let settings = &definition["timing"][side.name()];
+            let seat = &mut policy.0[side as usize];
+            if let Some(manual) = settings.get("manualWindows") {
+                seat.manual = manual.as_bool().ok_or(INVALID)?;
+            }
+            if let Some(stops) = settings.get("stops") {
+                seat.stops = BTreeMap::deserialize(stops).map_err(|_| INVALID)?;
+                if seat
+                    .stops
+                    .iter()
+                    .any(|(name, &mode)| !valid_mode(side, name, mode))
+                {
+                    return Err(INVALID.into());
+                }
+            }
+        }
+        Ok(policy)
+    }
+
+    pub(super) fn configure(&self, game: &mut ManualMatch) {
+        let runner = &self.0[Side::Runner as usize];
+        game.set_priority(
+            SIDES.map(|side| self.0[side as usize].manual),
+            runner.review_programs,
+            runner.mode("program-install") == Mode::Always,
+        );
+        game.set_smart(
+            runner.smart("movement"),
+            SIDES.map(|side| self.0[side as usize].smart("approach-server")),
+        );
+        game.set_manual_funding(SIDES.map(|side| {
+            let seat = &self.0[side as usize];
+            seat.manual || seat.mode("payment") == Mode::Always
+        }));
+    }
+
     pub(super) async fn initial(tx: &Transaction<'_>, m: &Match) -> Result<Self> {
+        if m.option("puzzle").is_string() {
+            return Self::puzzle(m.option("puzzleDefinition"));
+        }
+        if m.option("runId") == "lessons" {
+            return Ok(Self::smart());
+        }
         let mut seats = SIDES.map(|_| Seat::default());
         let owners = SIDES.map(|s| m.owner(s));
         for row in tx
@@ -73,8 +127,13 @@ impl Timing {
                 let saved = &settings[side.name()];
                 let seat = &mut seats[side as usize];
                 seat.manual = saved["manualWindows"] == true;
-                for &name in WINDOWS {
+                for name in WINDOWS
+                    .iter()
+                    .copied()
+                    .chain(["program-install", "payment"])
+                {
                     if let Ok(mode) = serde_json::from_value::<Mode>(saved[name].clone())
+                        && valid_mode(side, name, mode)
                         && mode != Mode::Smart
                     {
                         seat.stops.insert(name.into(), mode);
@@ -89,11 +148,18 @@ impl Timing {
         let seat = &self.0[side as usize];
         view["manualWindows"] = seat.manual.into();
         view["holding"] = seat.hold.into();
+        view["manualFunding"] = seat.manual_funding.into();
+        if side == Side::Runner && seat.review_programs {
+            view["reviewPrograms"] = true.into();
+        } else if let Some(object) = view.as_object_mut() {
+            object.remove("reviewPrograms");
+        }
         view["stops"] = json!(seat.stops);
     }
 
     pub(super) fn preference(key: &str) -> bool {
-        key == "hold" || key == "windows" || key.starts_with("stop/")
+        matches!(key, "hold" | "windows" | "review-programs" | "funding")
+            || key.starts_with("stop/")
     }
 
     pub(super) async fn change(
@@ -105,6 +171,15 @@ impl Timing {
     ) -> Result<()> {
         let seat = &mut self.0[side as usize];
         let patch = match key {
+            "review-programs" if side == Side::Runner => {
+                seat.review_programs = !seat.review_programs;
+                return Ok(());
+            }
+            "funding" => {
+                seat.manual_funding = seat.mode("payment") != Mode::Always;
+                seat.stops.remove("payment");
+                return Ok(());
+            }
             "hold" => {
                 seat.hold = !seat.hold;
                 return Ok(());
@@ -118,10 +193,13 @@ impl Timing {
                     .strip_prefix("stop/")
                     .and_then(|s| s.split_once('/'))
                     .ok_or(INVALID)?;
-                if !WINDOWS.contains(&name) {
+                let mode = serde_json::from_value(raw.into()).map_err(|_| INVALID)?;
+                if !valid_mode(side, name, mode) || seat.mode(name) == mode {
                     return Err(INVALID.into());
                 }
-                let mode = serde_json::from_value(raw.into()).map_err(|_| INVALID)?;
+                if name == "payment" {
+                    seat.manual_funding = false;
+                }
                 if mode == Mode::Smart {
                     seat.stops.remove(name);
                 } else {
@@ -130,6 +208,9 @@ impl Timing {
                 json!({(name):mode})
             }
         };
+        if m.option("runId") == "lessons" || m.option("puzzle").is_string() {
+            return Ok(());
+        }
         // A concurrent preference change in a different match may update a
         // different window. Merge just this field, keeping the profile version.
         tx.execute("UPDATE accounts SET timing_defaults=jsonb_set(coalesce(timing_defaults,'{}'), ARRAY[$2::text],
@@ -139,69 +220,75 @@ impl Timing {
     }
 
     pub(super) fn settle(&mut self, game: &mut ManualMatch) -> Result<()> {
-        // An automatic pass is part of the triggering decision. It must not
-        // create a new externally addressable step, log line, or undo point.
-        for _ in 0..64 {
+        // A paid window can cascade into triggers and another paid window.
+        // Keep all of these inside the initiating action's checkpoint.
+        let mut budget = 128 + 2 * game.trusted_game().corp.discard.len();
+        loop {
             let state = game.trusted_game();
+            // Installation consumes this once, after any host choice and
+            // before reactions that can themselves install another program.
+            self.0[Side::Runner as usize].review_programs = state.runner_state.review_programs;
             if state.winner.is_some() {
                 return Ok(());
             }
             let side = state.side;
+            let window = state.window();
             let seat = &mut self.0[side as usize];
-            let options = game.menu(side);
-            if state.phase == Phase::Access
-                && side == Side::Runner
-                && !seat.manual
-                && !seat.hold
-                && state
-                    .run
-                    .as_ref()
-                    .is_some_and(|r| r.public_archive_access(state))
-                && matches!(options, [a] if a.access == Some("leave"))
-            {
-                game.apply(side, game.revision(), 0).map_err(|_| INVALID)?;
-                continue;
-            }
-            let Some(window) = state.phase.window() else {
-                return Ok(());
-            };
-            if std::mem::take(&mut seat.hold) || seat.manual {
+            if seat.manual || seat.hold {
+                // Pause next is spent at a paid window only. It survives
+                // ordinary questions and decisions for the other seat.
+                if window.is_some() {
+                    seat.hold = false;
+                }
                 return Ok(());
             }
-            let Some(pass) = options.iter().position(|a| a.kind == "continue") else {
-                return Ok(());
-            };
-            let mode = seat.stops.get(window).copied().unwrap_or_default();
-            let wait = match mode {
-                Mode::Always => true,
-                Mode::Pass => false,
-                Mode::Able => options.len() > 1,
-                Mode::Smart => options.len() > 1 || public_stop(game, side),
-            };
-            if wait {
-                return Ok(());
+            let mode = window
+                .and_then(|name| seat.stops.get(name))
+                .copied()
+                .unwrap_or_default();
+            let both_smart = mode == Mode::Smart
+                && window == Some("response")
+                && self.0.iter().all(|s| s.smart("response"));
+            match priority::policy(state, game.menu(side), mode, both_smart) {
+                Decision::Stop => return Ok(()),
+                Decision::Combine => return game.combine().map_err(|_| INVALID.into()),
+                Decision::Pass(i) => {
+                    budget = budget.checked_sub(1).ok_or("Unable to resolve priority")?;
+                    game.apply_automatic(side, game.revision(), i)
+                        .map_err(|_| INVALID)?;
+                }
             }
-            game.apply(side, game.revision(), pass)
-                .map_err(|_| INVALID)?;
         }
-        Err("Unable to resolve priority".into())
     }
 }
 
-// An empty menu still needs a bluff opportunity in front of an unrezzed
-// card. Only public facts may affect these stops, never a hidden identity.
-fn public_stop(game: &ManualMatch, side: Side) -> bool {
-    let state = game.trusted_game();
-    if side == Side::Runner {
-        return state.phase == Phase::EncounterIce;
-    }
-    match state.phase {
-        Phase::ApproachIce => true,
-        Phase::Start | Phase::ApproachServer | Phase::Inward | Phase::Initiation => state
-            .servers
-            .sites
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use trace7_live::manual::{Action, Phase};
+
+    #[test]
+    fn hold_waits_for_its_owners_window_then_allows_normal_combining() {
+        let mut game = super::super::fixed_game("held priority", "starter");
+        let mut timing = Timing(SIDES.map(|_| Seat::default()));
+        timing.0[Side::Runner as usize].hold = true;
+        timing.configure(&mut game);
+        for side in SIDES {
+            assert_eq!(game.menu(side)[0], Action::Keep);
+            game.apply(side, game.revision(), 0).unwrap();
+            timing.settle(&mut game).unwrap();
+        }
+        assert_eq!(game.trusted_game().phase, Phase::Start);
+        assert_eq!(game.trusted_game().side, Side::Runner);
+        assert!(!timing.0[Side::Runner as usize].hold);
+        let pass = game
+            .menu(Side::Runner)
             .iter()
-            .any(|s| s.root.iter().any(|c| !c.rezzed)),
-        _ => false,
+            .position(|a| *a == Action::Continue)
+            .unwrap();
+        game.apply(Side::Runner, game.revision(), pass).unwrap();
+        timing.settle(&mut game).unwrap();
+        assert!(game.trusted_game().combined());
+        assert_eq!(game.trusted_game().side, Side::Corp);
     }
 }

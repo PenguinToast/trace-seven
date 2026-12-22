@@ -1,0 +1,285 @@
+//! A cost is quoted against live balances. If the player reviews the
+//! split the original instruction waits, including any queued subroutines.
+//! Rejecting a stale payment never partially spends a click or a credit.
+mod accounts;
+use super::{Action, Game, Result, Side::Runner, Uid, definition, run::Choice};
+pub(crate) use accounts::{Account, Source};
+use accounts::{Purpose, accounts, suggest};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use trace7_cards::{Cost, Effect, behavior::Decision};
+
+const INVALID: &str = "Invalid payment";
+
+fn available(g: &Game, purpose: Purpose) -> i16 {
+    accounts(g, purpose).fold(0i16, |n, a| n.saturating_add(a.total))
+}
+pub fn ordinary(g: &Game) -> i16 {
+    available(g, Purpose::Ordinary)
+}
+pub fn trash(g: &Game) -> i16 {
+    available(g, Purpose::Trash)
+}
+pub fn ability(g: &Game, uid: Uid) -> i16 {
+    available(g, Purpose::Ability(uid))
+}
+pub fn stealth(g: &Game, uid: Uid) -> i16 {
+    available(g, Purpose::Stealth(uid))
+}
+pub fn install(g: &Game) -> i16 {
+    available(g, Purpose::Install)
+}
+
+pub fn debit(g: &mut Game, n: i16) -> Result<()> {
+    charge(g, Purpose::Ordinary, n)
+}
+pub fn trash_pay(g: &mut Game, n: i16) -> Result<()> {
+    charge(g, Purpose::Trash, n)
+}
+pub fn ability_pay(g: &mut Game, uid: Uid, n: i16) -> Result<()> {
+    charge(g, Purpose::Ability(uid), n)
+}
+pub fn stealth_pay(g: &mut Game, uid: Uid, n: i16) -> Result<()> {
+    charge(g, Purpose::Stealth(uid), n)
+}
+pub fn install_pay(g: &mut Game, n: i16) -> Result<()> {
+    charge(g, Purpose::Install, n)
+}
+
+fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
+    if let Some((uid, n)) = super::run::stealth_cost(g, action) {
+        return Some((Purpose::Stealth(uid), n));
+    }
+    if let Some(n) = super::runner::install_price(g, action) {
+        return Some((Purpose::Install, n));
+    }
+    if let Some((uid, n)) = super::runner::ability_price(g, action) {
+        return Some((Purpose::Ability(uid), n));
+    }
+    match *action {
+        Action::Encounter(
+            Choice::FullBreak { uid, cost, .. }
+            | Choice::Pump { uid, cost, .. }
+            | Choice::Break { uid, cost, .. },
+        ) => Some((Purpose::Ability(uid), cost)),
+        Action::Encounter(Choice::CreditBreak(cost) | Choice::Pay(cost)) => {
+            Some((Purpose::Ordinary, cost))
+        }
+        Action::Encounter(Choice::Trash(cost)) => Some((Purpose::Trash, cost)),
+        Action::Ability { uid, index } => {
+            match definition(g.piece(uid)?.id)?.abilities.get(index)?.cost {
+                Cost::TrashAndPay(cost) => Some((Purpose::Ability(uid), cost)),
+                _ => None,
+            }
+        }
+        Action::Answer(yes) => {
+            let prompt = g.prompt?;
+            let Effect::Resolve(event) = prompt.effect else {
+                return None;
+            };
+            let Decision::Choose(choice) = g.decision_for(prompt.source, event).ok()? else {
+                return None;
+            };
+            Some((Purpose::Ordinary, choice.branch(yes).price.credits))
+        }
+        _ => None,
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Pending {
+    action: Action,
+    purpose: Purpose,
+    pub(crate) cost: i16,
+    pub(crate) sources: Vec<Account>,
+    pub(crate) assigned: Vec<i16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) batch: Option<super::run::Batch>,
+}
+
+impl Pending {
+    pub(crate) fn reason(&self) -> &'static str {
+        match self.purpose {
+            Purpose::Install => "Install",
+            Purpose::Trash => "Trash",
+            _ => "Payment",
+        }
+    }
+    pub(crate) fn owed(&self) -> i16 {
+        self.cost - self.assigned.iter().sum::<i16>()
+    }
+    pub(crate) fn suggested(&self, g: &Game) -> Vec<i16> {
+        suggest(g, &self.sources[self.assigned.len()..], self.owed()).0
+    }
+    fn bounds(&self) -> std::ops::RangeInclusive<i16> {
+        let row = &self.sources[self.assigned.len()..];
+        let Some((a, rest)) = row.split_first() else {
+            return 0..=0;
+        };
+        let min = rest.iter().fold(self.owed(), |n, b| (n - b.total).max(0));
+        min..=self.owed().min(a.total)
+    }
+    pub(crate) fn actions(&self) -> Vec<Action> {
+        self.bounds().rev().map(Action::Funding).collect()
+    }
+
+    /// Stable source identities, including zero commitments, remain bound to
+    /// the quoted prompt. The first unresolved amount must match its MAC.
+    pub fn plan(&self, g: &Game, chosen: i16, parts: &[(String, i16)]) -> Result<Vec<i16>> {
+        let remaining = &self.sources[self.assigned.len()..];
+        if parts.len() != remaining.len() {
+            return Err(INVALID);
+        }
+        let mut entries = parts
+            .iter()
+            .map(|(k, n)| (k.as_str(), *n))
+            .collect::<HashMap<_, _>>();
+        let mut owed = self.owed();
+        let mut decisions = Vec::new();
+        let mut available = remaining.iter().map(|a| i32::from(a.total)).sum::<i32>();
+        for (i, a) in remaining.iter().enumerate() {
+            let used = entries.remove(a.name(g).as_str()).ok_or(INVALID)?;
+            if !(0..=a.total.min(owed)).contains(&used) {
+                return Err(INVALID);
+            }
+            if owed > 0 && available > i32::from(owed) && i + 1 < remaining.len() {
+                decisions.push(used);
+            }
+            available -= i32::from(a.total);
+            owed -= used;
+        }
+        if owed != 0 || decisions.first() != Some(&chosen) {
+            return Err(INVALID);
+        }
+        Ok(decisions)
+    }
+}
+
+pub(crate) fn reserve(g: &mut Game, action: &Action) -> bool {
+    if g.side != Runner || g.funding.is_some() {
+        return false;
+    }
+    let Some((purpose, cost)) = price(g, action) else {
+        return false;
+    };
+    if cost <= 0 {
+        return false;
+    }
+    let mut offered = accounts(g, purpose);
+    let (Some(a), Some(b)) = (offered.next(), offered.next()) else {
+        return false;
+    };
+    let sources = [a, b].into_iter().chain(offered).collect::<Vec<_>>();
+    if sources.iter().map(|a| i32::from(a.total)).sum::<i32>() <= i32::from(cost)
+        || (!g.manual_funding[Runner as usize] && !suggest(g, &sources, cost).1)
+    {
+        return false;
+    }
+    g.funding = Some(Box::new(Pending {
+        action: action.clone(),
+        purpose,
+        cost,
+        sources,
+        assigned: Vec::new(),
+        batch: None,
+    }));
+    true
+}
+
+pub(crate) fn resume(g: &mut Game, amount: i16) -> Result<()> {
+    let mut pending = g.funding.take().ok_or(INVALID)?;
+    if g.side != Runner
+        || !pending.bounds().contains(&amount)
+        || !g.actions().contains(&pending.action)
+        || price(g, &pending.action) != Some((pending.purpose, pending.cost))
+        || !accounts(g, pending.purpose).eq(pending.sources.iter().copied())
+    {
+        return Err(INVALID);
+    }
+    pending.assigned.push(amount);
+    while pending.owed() > 0 {
+        let bounds = pending.bounds();
+        if bounds.start() != bounds.end() {
+            g.funding = Some(pending);
+            return Ok(());
+        }
+        if pending.assigned.len() == pending.sources.len() {
+            return Err(INVALID);
+        }
+        pending.assigned.push(*bounds.end());
+    }
+    let batch = pending.batch.take();
+    let action = pending.action.clone();
+    pending.assigned.resize(pending.sources.len(), 0);
+    g.funding = Some(pending);
+    g.advance(action)?;
+    if g.funding.is_some() {
+        return Err("Payment did not settle");
+    }
+    if let Some(batch) = batch {
+        batch.finish(g)?;
+    }
+    Ok(())
+}
+
+fn charge(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
+    if cost == 0 {
+        return Ok(());
+    }
+    if cost < 0 {
+        return Err(INVALID);
+    }
+    if g.funding.is_none()
+        && !matches!(purpose, Purpose::Stealth(_))
+        && (purpose != Purpose::Trash || g.runner.resolving.is_empty())
+        && !g.rig.iter().any(|p| p.faceup && p.credits > 0)
+    {
+        let paid = g.run.as_ref().map_or(0, |r| r.credits.min(cost));
+        g.pay(Runner, cost - paid)?;
+        if let Some(r) = &mut g.run {
+            r.credits -= paid;
+        }
+        return Ok(());
+    }
+    let sources = accounts(g, purpose).collect::<Vec<_>>();
+    let used = match &g.funding {
+        Some(p) if p.purpose == purpose && p.cost == cost && p.sources == sources => {
+            p.assigned.clone()
+        }
+        Some(_) => return Err(INVALID),
+        None => suggest(g, &sources, cost).0,
+    };
+    if sources.len() != used.len()
+        || used.iter().map(|n| i32::from(*n)).sum::<i32>() != i32::from(cost)
+        || sources
+            .iter()
+            .zip(&used)
+            .any(|(a, n)| !(0..=a.total).contains(n))
+    {
+        return Err(INVALID);
+    }
+    g.funding = None;
+    let mut emptied = Vec::new();
+    for (a, n) in sources.into_iter().zip(used) {
+        if n == 0 {
+            continue;
+        }
+        match a.source {
+            Source::Run => g.run.as_mut().ok_or(INVALID)?.credits -= n,
+            Source::Pool => g.pay(Runner, n)?,
+            Source::Card(uid) => {
+                g.piece_mut(uid).ok_or(INVALID)?.credits -= n;
+                if a.empty && n == a.total {
+                    emptied.push(uid)
+                }
+            }
+        }
+    }
+    for uid in emptied {
+        g.trash(uid)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

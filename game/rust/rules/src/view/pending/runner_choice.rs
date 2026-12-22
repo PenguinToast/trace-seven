@@ -1,0 +1,323 @@
+//! Event resolutions, run targets, and private Runner installations.
+use super::*;
+use runner::{Choice, Pending};
+pub(super) mod modes;
+
+pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
+    match a {
+        Choice::Resource(c) => resource::offer(g, *c),
+        Choice::Mode(_) => modes::offer(g, a),
+        Choice::Order(uid) => g
+            .piece(*uid)
+            .map_or(Value::Null, |p| target(g, p, "choice", "order")),
+        Choice::Pick(uid) => {
+            let Some(p) = g.piece(*uid) else {
+                return Value::Null;
+            };
+            if matches!(
+                g.runner_pending,
+                Some(Pending::Return {
+                    owner: Side::Runner,
+                    ..
+                })
+            ) {
+                let mut row = target(g, p, "select", "");
+                let verb = number("Return −{0}₡", p.id.card().cost.unwrap_or(0));
+                row["pickVerb"] = verb.text.into();
+                row["pickVerbMessage"] = verb.fields;
+                row
+            } else if matches!(
+                g.runner_pending,
+                Some(
+                    Pending::Grip { .. } | Pending::Discount { .. } | Pending::ProgramSearch { .. }
+                )
+            ) {
+                let mut row = target(g, p, "select", "install");
+                actions::install_runner(g, p, &mut row);
+                row["installCost"] = runner::cost(g, p).into();
+                if matches!(g.runner_pending, Some(Pending::ProgramSearch { .. })) {
+                    row["pickByTitle"] = true.into();
+                }
+                row
+            } else {
+                target(g, p, "select", "")
+            }
+        }
+        Choice::Pass => {
+            let search = matches!(g.runner_pending, Some(Pending::ProgramSearch { .. }));
+            let mut row = msg(if search { "Shuffle only" } else { "Decline" }).action("choice");
+            row["mode"] = "decline".into();
+            row["defaultDecline"] = (!search).into();
+            if search || matches!(g.runner_pending, Some(Pending::Grip { .. })) {
+                row["pickPurpose"] = "install".into();
+            }
+            row
+        }
+        Choice::Run(id) => {
+            let mut row = server(id).action("choice");
+            row["mode"] = id.as_str().into();
+            row["pickPurpose"] = "run".into();
+            row
+        }
+        Choice::Replace(uid) | Choice::Trash(uid) | Choice::Host(uid) | Choice::Reveal(uid) => {
+            let Some(p) = g.piece(*uid) else {
+                return Value::Null;
+            };
+            match a {
+                Choice::Reveal(_) => {
+                    let mut row = actions::select(g, p, "");
+                    row["pickVerb"] = "Reveal".into();
+                    row["pickVerbMessage"] = msg("Reveal").fields;
+                    row["pickByTitle"] = true.into();
+                    row
+                }
+                Choice::Host(_) => target(g, p, "select", "hostOnIce"),
+                Choice::Trash(_) => actions::select(g, p, "trash"),
+                _ => actions::select(g, p, "replace"),
+            }
+        }
+        Choice::Keep | Choice::Decline => {
+            let replace = matches!(a, Choice::Keep);
+            let mut row = msg(if replace { "Decline" } else { "Shuffle only" }).action("choice");
+            row["mode"] = "decline".into();
+            row["defaultDecline"] = replace.into();
+            if replace {
+                row["pickPurpose"] = "replace".into();
+            }
+            row
+        }
+        Choice::Install(yes) | Choice::Confirm(yes) => {
+            if let Some(Pending::AccessPower { cost, .. }) = &g.runner_pending
+                && *cost > 0
+            {
+                let mut row = if *yes {
+                    number("Spend {0}", *cost)
+                } else {
+                    msg("None")
+                }
+                .action("choice");
+                row["mode"] = if *yes { *cost } else { 0 }.into();
+                return row;
+            }
+            let mut row = actions::answer(*yes);
+            if matches!(
+                g.runner_pending,
+                Some(Pending::Mark { .. } | Pending::OptionalRun { .. })
+            ) {
+                row["pickPurpose"] = "run".into();
+            }
+            row
+        }
+    }
+}
+
+impl Board<'_> {
+    pub(super) fn runner_prompt(&self, v: &mut Value, p: &Pending) {
+        let g = self.g;
+        let (question, focus) = match p {
+            Pending::Resource(p) => resource::question(g, p, v),
+            Pending::Return {
+                owner: Side::Corp, ..
+            } => (msg("Return a Corp card to HQ"), None),
+            Pending::Return {
+                owner: Side::Runner,
+                source,
+            } => {
+                if let Some(p) = g.piece(*source) {
+                    let hint = nested(
+                        "{0} discounts your next install by the printed cost. You can reinstall the same card.",
+                        printed(p.id),
+                    );
+                    v["pickHint"] = hint.text.into();
+                    v["pickHintMessage"] = hint.fields;
+                }
+                (msg("Return a card to the grip"), None)
+            }
+            Pending::OptionalRun { source } => (msg("Run a server?"), g.piece(*source)),
+            Pending::Discount { amount, .. } => {
+                let hint = number("Costs shown include the {0}₡ discount.", *amount);
+                v["pickHint"] = hint.text.into();
+                v["pickHintMessage"] = hint.fields;
+                (msg("Choose a card to install"), None)
+            }
+            Pending::Modes { source, .. } => (modes::prompt(g, v), g.piece(*source)),
+            Pending::AccessPower { source, cost } => (
+                msg(if *cost == 0 {
+                    "Access an additional R&D card?"
+                } else {
+                    "Spend power counters for extra accesses?"
+                }),
+                g.piece(*source),
+            ),
+            Pending::Charge { source, .. } => (msg("Charge an installed card"), g.piece(*source)),
+            Pending::ChargeInstalled { source, target } => {
+                let q = g.piece(*target).map_or_else(
+                    || msg("Charge an installed card"),
+                    |p| nested("Charge {0}?", printed(p.id)),
+                );
+                (q, g.piece(*source))
+            }
+            Pending::ProgramSearch { source } => {
+                if runner::programs(g).next().is_none() {
+                    let hint = msg("No card can be installed now");
+                    v["pickHint"] = hint.text.into();
+                    v["pickHintMessage"] = hint.fields;
+                }
+                if g.runner
+                    .resolving
+                    .iter()
+                    .any(|p| p.uid == *source && p.id.card().kind == Kind::Event)
+                {
+                    (msg("Install a program from the stack?"), None)
+                } else {
+                    (msg("Install a program from your stack"), g.piece(*source))
+                }
+            }
+            Pending::Mark { source } => (msg("Run your mark?"), g.piece(*source)),
+            Pending::TrashReward { source, reward } => {
+                let p = g.piece(*source);
+                let question = match reward {
+                    Effect::Gain(n) => format!("Gain {n}₡ for trashing {{0}}?"),
+                    Effect::Draw(n) => format!("Draw {n} cards for trashing {{0}}?"),
+                    _ => "Use {0}?".into(),
+                };
+                (
+                    p.map_or_else(
+                        || msg("Use this ability?"),
+                        |p| nested(&question, printed(p.id)),
+                    ),
+                    p,
+                )
+            }
+            Pending::AccessCredits { source, amount } => {
+                let source = g.piece(*source);
+                let name = source
+                    .and_then(|p| p.id.card().title.split_whitespace().next())
+                    .unwrap_or_default();
+                let unit = if *amount == 1 { "credit" } else { "credits" };
+                let message = Message {
+                    text: format!("Use {name} to gain {amount} {unit}? Once per turn."),
+                    fields: json!({"key":"Use {1} to gain {0}? Once per turn.","args":{
+                        "0":{"key":format!("{{n}} {unit}"),"args":{"n":amount}},
+                        "1":{"key":"@card","args":{"0":name}}
+                    }}),
+                };
+                (message, source)
+            }
+            Pending::Order { .. } => (msg("Resolve which ability first?"), None),
+            Pending::Grip {
+                source,
+                hardware_or_resource,
+            } => (
+                msg(if *hardware_or_resource {
+                    "Install from hand?"
+                } else {
+                    "Install a card from your grip?"
+                }),
+                g.piece(*source),
+            ),
+            Pending::Swap { source, first } => (
+                msg(if first.is_none() {
+                    "Swap two pieces of ice?"
+                } else {
+                    "Choose another piece of ice"
+                }),
+                g.piece(*source),
+            ),
+            Pending::Virus {
+                source,
+                target,
+                count,
+            } => (
+                g.piece(*target).map_or_else(
+                    || msg(&format!("Place {count} virus?")),
+                    |p| nested(&format!("Place {count} virus on {{0}}?"), printed(p.id)),
+                ),
+                g.piece(*source),
+            ),
+            Pending::Route { source, .. } => {
+                let p = g.piece(*source);
+                let other = p.and_then(|p| definition(p.id)).is_some_and(|d| {
+                    d.modifiers.contains(&Modifier::OtherRootAccess)
+                        || d.modifiers.contains(&Modifier::TrashBudget)
+                });
+                (
+                    msg(if other {
+                        "Choose a server"
+                    } else {
+                        "Choose a server to run"
+                    }),
+                    p,
+                )
+            }
+            Pending::Memory {
+                incoming,
+                replacing,
+            } => {
+                if replacing.is_empty() {
+                    let mut programs = Vec::new();
+                    let mut target = None;
+                    for p in runner::replacement_options(g, incoming, replacing) {
+                        let mut row = json!({"uid":g.handle(p),"memory":p.id.card().memory.unwrap_or(0),"discount":0,"credits":0});
+                        if let Some(host) = p.host {
+                            row["host"] = g.uid(host).into();
+                        }
+                        if g.runner_state.program_target == Some((incoming.uid, p.uid)) {
+                            target = Some(g.handle(p));
+                        }
+                        programs.push(row);
+                    }
+                    let mut quote = json!({"memory":runner::memory(g)+incoming.id.card().memory.unwrap_or(0),"maxMemory":runner::max_memory(g),
+                        "cost":runner::cost(g,incoming),"credits":g.runner.credits});
+                    quote["programs"] = Value::Array(programs);
+                    if let Some(uid) = target {
+                        quote["target"] = uid.into();
+                    }
+                    v["programInstall"] = quote;
+                }
+                let label = if runner::needs_memory(g, incoming, replacing) {
+                    "Free memory · Trash a program"
+                } else {
+                    "Trash a program before installing?"
+                };
+                (msg(label), Some(incoming))
+            }
+            Pending::Host { incoming } => (
+                nested("Choose ice to host {0}", printed(incoming.id)),
+                Some(incoming),
+            ),
+            Pending::OverMemory { .. } => (msg("Free memory · Trash a program"), None),
+            Pending::Search { source } => {
+                let hint = if g.successful.is_empty() {
+                    "Shuffle your stack, then add it to your grip."
+                } else {
+                    "Add it to your grip or pay to install it now."
+                };
+                v["pickHint"] = hint.into();
+                v["pickHintMessage"] = msg(hint).fields;
+                (
+                    msg("Reveal an icebreaker from your stack"),
+                    g.piece(*source),
+                )
+            }
+            Pending::Searched { found, source } => (
+                nested("Install {0} now?", printed(found.id)),
+                g.piece(*source),
+            ),
+        };
+        if let Some(piece) = focus {
+            let zone = if piece.uid == g.runner.identity.uid {
+                Zone::Identity
+            } else if g.installed().any(|p| p.uid == piece.uid) {
+                Zone::Installed
+            } else {
+                Zone::Hand
+            };
+            v["focus"] = self.face(piece, zone);
+            if g.runner.resolving.iter().any(|q| q.uid == piece.uid) {
+                v["focus"]["otherZone"] = "resolving".into();
+            }
+        }
+        question.prompt(v);
+    }
+}

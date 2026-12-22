@@ -1,13 +1,16 @@
 # Rust backend
 
-The native server runs HTTP, WebSockets, the game engine and PostgreSQL
-transactions in a single Rust process. Use it locally for current-format
-matches. During the migration the hybrid worker remains available for games
-outside that coverage. The Kubernetes release still launches TypeScript.
+The [launcher](../../play) defaults to a Rust listener and Rust save codec
+with a Node compatibility worker running the existing TypeScript game.
+Use this mode for existing saves, Heist and full card coverage. Both local
+Rust modes start without Bun. The independent native engine is opt-in during
+migration. The Kubernetes release still launches TypeScript.
 
 See the [performance comparison](PERFORMANCE.md) for measurements of cold
 loads, two-seat delivery and persistence. The [engine checks](MANUAL.md)
-explain which parts of each decision were compared.
+explain which parts of each decision were compared. Run the
+[coverage report](catalog/COVERAGE.md) to see which decks and scenarios
+load. The [bot comparison](AI.md) tracks completed games by matchup.
 
 ## Local play
 
@@ -19,9 +22,9 @@ binary needs the game files and PostgreSQL at runtime. Start it from
 
 | Command | Use |
 | --- | --- |
-| `./play` or `TRACE7_BACKEND=native ./play` | Optimized Rust server and game engine, no Bun |
+| `TRACE7_BACKEND=native ./play` | Optimized Rust server and game engine, no Bun |
 | `TRACE7_BACKEND=native-dev ./play` | Incremental Rust development build |
-| `TRACE7_BACKEND=rust ./play` | Optimized Rust listener with the current Bun application |
+| `./play` or `TRACE7_BACKEND=rust ./play` | Optimized Rust listener and Node worker |
 | `TRACE7_BACKEND=rust-dev ./play` | Incremental hybrid development build |
 | `TRACE7_BACKEND=rust TRACE7_STORAGE_FORMAT=json ./play` | Hybrid writer using v3 compressed JSON |
 | `TRACE7_BACKEND=typescript ./play` | Reference listener on a v3-only database |
@@ -41,28 +44,42 @@ writes and checks a seat-scoped offer before applying a decision. Publication
 follows commit. Rewinds reissue offers on a new branch. The two saved
 projections keep private hands and menu terms separate from spectators.
 
-* Use Starter, Boosted, System Gateway, Core, Startup, Standard or Open
-  decks from the 613-design simulator catalog. [Automatic passes](server/src/native/matches/timing.rs)
-  cover empty windows. Manual timing, hold and individual paid-window policies
-  survive restarts. The smart policy conservatively pauses for more bluffs and
-  paid abilities than TypeScript. Custom payment and program prompts differ. The [bot](server/src/native/matches/bot.rs) makes
-  decisions from its own projection. Its strategy differs from the TypeScript
-  planner. Some advanced shortcut plans, prompts, unavailable-action details,
-  event and animation metadata are still incomplete.
+* Start with Starter or Boosted. A native match requires an executable
+  [definition](cards/src/lib.rs) for every print in both decks. Knowing a title
+  in the [catalog](catalog/src/lib.rs) lets players name it, independently
+  of whether the native implementation can play it. [Timing](server/src/native/matches/timing.rs)
+  handles manual windows, hold, stop policies and automatic passes.
+  The [bot](server/src/native/matches/bot.rs) makes decisions from its own
+  projection. Its strategy differs from the TypeScript planner. Some
+  shortcut plans, paid abilities, timing, prompts, event and animation
+  metadata are still incomplete.
 * The native server covers local accounts, room play, Skirmish, chat, scoped
   spectating, rematches, undo and consent, logs, replays, match history, player
-  cards, puzzle listings and comments, private draft setup, bug reports and
-  admin directories. Historical and Unlimited decks, story and Heist,
-  challenge play, solution recording, public puzzle publication, admin
-  playback and spectating, external delivery and cross-replica coordination
-  still need work.
+  cards, puzzle listings and comments, private draft setup, bug reports,
+  admin directories and authorized admin spectating and playback.
+  The [campaign selector](server/src/native/rooms/campaign.rs)
+  supports Second Shift, including journal branches. Guided lessons use
+  [server-controlled scripts](server/src/native/matches/lessons.rs).
+  [Built-in puzzles](server/src/native/rooms/puzzle.rs) use pinned definitions.
+  The server keeps solver progress and checks a demonstration against the
+  legal choices in a fresh position. Community attempts pin a published
+  edition to the solver. Only nine of the 54 bundled puzzles currently
+  admit a complete solution through the native socket checks.
+* Registry coverage currently includes 234 of 2,709 prints across all editions,
+  including all 75 System Gateway prints. Of 120 Skirmish lists, 24 register.
+  The 21 distinct campaign setups and nine guided lesson openings pass the
+  comparison against TypeScript. These checks cover the deal. Gameplay,
+  public logs, bot strategy and arbitrary interactions need further comparison.
+  Heist, most constructed and historical decks, full puzzle authoring,
+  external delivery and cross-replica coordination still need work.
   Unsupported actions fail locally. The native process never shells out to Bun.
 * [Schema setup](database/src/native.rs) prepares fresh local databases and
   verifies existing migration checksums. The three [native tables](database/native.sql)
   isolate new rooms, matches and steps. On managed databases installation
   and DML grants are separate owner operations. No hosted cutover is implied.
   Keep the signing key, match records, owner metadata and frames in the same
-  backup. The native PostgreSQL client currently requires a local non-TLS connection.
+  backup. Native PostgreSQL connections are limited to a local socket or
+  loopback without TLS.
 * Completed legacy games support read-only final boards, logs, history and
   authorized seat replays. Full-information playback requires both consent and
   the original recorded facts. No completed legacy game is reopened for play.
@@ -74,11 +91,11 @@ projections keep private hands and menu terms separate from spectators.
 | Connection and session lifecycle | [peer](server/src/native/peer.rs), [registry](server/src/native/registry.rs) | Process commands from a socket in order. Authorize each observer delivery anew. |
 | Requests and retries | [dispatch](server/src/native/commands.rs), [receipts](server/src/native/receipts.rs) | Commit state and the retry receipt in one transaction. |
 | Legal commands and plans | [shared command crate](command/src/lib.rs), [native choices](server/src/native/matches/plan.rs) | Check revision, branch, seat, target and all supplied options before publishing a result. |
-| Rules | [controller](live/src/manual.rs), [simulator](../bench/rust/src/game.rs) | Interpret the signed action. Advance through automatic windows before saving. |
+| Rules | [controller](live/src/manual.rs), [rules](rules/src/lib.rs), [cards](cards/src/lib.rs) | Interpret the signed action. Advance through automatic windows before saving. |
 | Player data | [projection](server/src/native/matches/board.rs), [other perspectives](server/src/native/matches/perspective.rs) | Filter by seat before adding private timing controls or hints. |
 | Storage | [timeline](server/src/native/matches/timeline.rs), [checkpoint](live/src/manual/save.rs) | Verify the opening and selected step. Keep the room metadata, signing key and entire branch together. |
 
-For a controller change, run the [differential driver](MANUAL.md#restart-at-every-decision).
+For a controller change, run the [differential driver](MANUAL.md#server-boundary).
 For changes to a server operation, use the [socket checks below](#native-checkpoint-format)
 and the affected tests under `tests/server`. A test that creates games by calling the
 TypeScript match store directly exercises legacy tables. Use a socket client to create
@@ -113,8 +130,8 @@ cross-server synchronization exists.
 [The codec](live/src/manual/save.rs) serializes typed state directly as
 named CBOR maps through Serde. The same frame holds immutable seat views and
 a decision annotation, so a recording does not depend on executing an older
-rule implementation. The opening is an independent zlib frame (T7G v1).
-Later positions use fast DEFLATE (T7G v2) with the final 32 KiB of the
+rule implementation. The opening is an independent zlib frame (T7R v1).
+Later positions use fast DEFLATE (T7R v2) with the final 32 KiB of the
 authenticated opening bytes as a preset dictionary. A direct seek reads the
 opening and the selected step in one query, with no intervening decisions.
 A branch scan reuses the same dictionary throughout. Keep the original
@@ -122,18 +139,19 @@ opening byte-for-byte when copying or pruning. Its signature is part of
 every v2 step's authentication. The reader also accepts independent v1
 steps. Compression and inflation are bounded to 2 MiB per position.
 
-The RNG resumes from the original seed and recorded
-counter. [Continuations](../bench/rust/src/reactions/callbacks.rs) use a
-closed set of names. The loader verifies an HMAC over the format, match,
-seed, registration formats, step, length and compressed bytes before inflation.
-The MAC provides integrity. Protect database access and backups separately.
+[Restoration](rules/src/state.rs) rebinds the deterministic stream with the
+seed and random counter. Suspended prompts and effect queues are typed
+data. [Print IDs](catalog/src/lib.rs) use stable string names on disk and
+compact integer indices in memory. The loader verifies an HMAC over the
+envelope, match, seed, registration formats, step, length and compressed bytes
+before inflation. Protect database access and backups separately.
 
-New optional fields need a default when an older frame lacks them. Older
-readers skip unfamiliar fields. Use a required feature bit or a new version
-when skipping a field would change the rules. Renaming fields or callback
-names requires aliases or an explicit migration. Changed numeric print
-ordering fails closed and needs a registry migration. The browser protocol
-continues to use JSON.
+Older readers ignore unfamiliar optional fields. Add a Serde default for
+a new field if older frames can omit it. Gate new mandatory semantics via
+the `requires` mask or a new envelope. Bits 0 and 1 require support for
+puzzle and mission objectives respectively. Preserve aliases or migrate records
+before renaming persisted fields, variants or card identifiers. The browser
+protocol continues to use JSON.
 
 From `game/`, run the isolated socket and restart check against the checkout's
 private PostgreSQL cluster. The harness uses a temporary schema and strips
@@ -143,7 +161,14 @@ Bun and Node from the server's PATH. The client uses Node.
 cargo build --manifest-path rust/Cargo.toml --release --locked -p trace7-server --features native
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node rust/nativeTest.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkImport.mjs
+env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkLessons.mjs
+env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkPuzzles.mjs
 ```
+
+The lesson check covers the authored sequence of choices and separate
+campaign path selection through sockets. The puzzle check skips unsupported
+definitions, verifies admitted solutions and checks concurrent retries,
+rewind, retention and solver counts. Pass `--strict` to require every puzzle.
 
 ## Hybrid saves
 
@@ -154,20 +179,18 @@ hybrid writes. Changing it cannot convert existing rows. Once any paired
 writer saves binary data, use a Rust reader for all replicas and maintenance.
 New native matches always use the separate checkpoint format above.
 
-To check playable saves with the native reader on this Mac, run from
-`game/` after building the release workspace. Use `.so` on Linux. The
-ordinary `npm run check:saves` uses Node and only handles v3 databases.
+To read binary saves in a standalone Node tool, set `TRACE7_NODE_CODEC`
+to the matching [Rust addon](codec/src/lib.rs). The launcher sets this for
+its worker automatically. From `game/` on macOS, run the following after
+a release build. Use `.so` on Linux.
 
 ```sh
-env -u DATABASE_URL TRACE7_NATIVE_ARCHIVE="$PWD/rust/target/release/libtrace7_archive.dylib" \
-  ./with-bun ./postgres run bun --no-env-file --no-install server/checkSaves.ts
+env -u DATABASE_URL TRACE7_NODE_CODEC="$PWD/rust/target/release/libtrace7_codec.dylib" npm run check:saves
 ```
 
-The hybrid server locates its libraries beside the executable. Build the whole
-workspace before launching it manually. Rebuild and restart after a native
-interface change. A lone `cargo run -p trace7-server` can leave an incompatible
-engine library in the output directory. Use the same target directory and
-profile for all components.
+Build `trace7-server` and `trace7-codec` in the same profile and directory
+before starting a compatibility server by hand. Restart it whenever the
+interface changes. Keep the Rust reader for databases containing binary saves.
 
 ## Where a hybrid request runs
 
@@ -188,137 +211,20 @@ profile for all components.
   The shared [socket queue](../server/socketQueue.ts) preserves per-peer
   ordering across live and archive work. On failure, request receipts
   control retries. The listener never resubmits an unacknowledged move.
-* [database](database/src/lib.rs) handles room defaults, push status, puzzle
-  listings, community puzzles, drafts, stats and comments. It pages open
-  games and unfiltered history from the stored summaries. Text search and
-  chapter lookup retain their existing indexes in the worker. The first
-  byte of a successful, fully projected read marks a complete socket
-  message. The worker removes that internal marker and sends the bytes.
-  Comment creation and deletion, draft deletion and [opponent pace](database/src/pace.rs)
-  use a single PostgreSQL transaction for authorization, duplicate detection,
-  mutation, receipt and notification. A pace change updates the match under
-  a row lock and copies unrelated JSON values verbatim. The originating
-  worker publishes the new pace before replying. Other replicas receive
-  the committed notification. The worker rechecks the socket before commit.
-  Unsupported connection options including TLS use the
-  existing database path. An oversized read can be retried there. A write
-  with an uncertain commit status must go through receipt recovery.
-* [formats](formats/src/lib.rs) validates submitted decks and rechecks the
-  waiting seat's registration before a deal. Its Serde reader borrows print
-  IDs and rejects duplicate counts. [Historical rules](formats/src/history.rs)
-  use the saved pool and list IDs, including MWL, Eternal and Reboot.
-  Archived designs and pool membership load on demand. The worker checks
-  server limits and executable cards and produces localized errors.
-  The [comparison](formats/parity.mjs) covers 191 pool and list pairings,
-  including 2,399 accepted cases, 1,143 rejected lists and nine invalid
-  input shapes. A legal deck can include effects that still run in Bun.
-* [engine](engine/src/lib.rs) checks [submitted moves](engine/src/board_move.rs),
-  sequences [turns](engine/src/flow.rs), [runs](engine/src/run/mod.rs)
-  and [priority](engine/src/priority.rs), and orders pending abilities.
-  It computes draws and point thresholds, credit allocation, program and ice
-  installs, breaker plans, access costs, damage, prevention, tags and bad
-  publicity. [Shared card rules](engine/src/cards/mod.rs) include selection,
-  ordering, sabotage, printed modes, hosted credit payouts, trace and psi
-  contests. [Basic actions](engine/src/actions) update clicks, payment
-  balances, advancement, purge and action counts. The rez path also
-  checks additional costs and ice allowances. [Outcome checks](engine/src/outcomes)
-  resolve both scores, simultaneous wins, retained servers, run termination
-  and progress for 13 story missions. Special scoring modifiers still call
-  their card handlers. [Branch rules](engine/src/timeline.rs) check consent,
-  puzzle restarts and takebacks. [Appending a move](engine/src/timeline/append.rs)
-  advances the revision, free rewind window and puzzle opening together.
-  Only events visible to the player can pause an automated opponent.
-  [Command rules](engine/src/timeline/command.rs)
-  check current revisions, capacity reservations, rematch votes and replay
-  sharing. The store locks the affected rows and checks exact proposal IDs
-  and parent links. The [AI](../AI.md) searches central server responses,
-  funding options and routes through multiple pieces of ice.
-  [Entropy](entropy/src/lib.rs) shares the deterministic random stream,
-  opening deals and mulligans with the manual interpreter. It implements
-  copy handles, shuffling, offer authentication and choice verification.
-* [record](record/src/lib.rs) and [archive](archive/README.md) write T7 JSON,
-  CBOR or Postcard recordings and read mixed histories. All three share
-  the digest, delta language and audience masks. No rows are rewritten
-  at startup. Moving four full seat views across the bridge for
-  merging cost more than merging in the worker. The writer takes one merged
-  record. [Scorecards](record/src/scores.rs) advance both seats' counters
-  from new events. Each branch retains its own immutable counters. The
-  existing transaction stores the same JSON at the finish. See
-  [saved matches](../REPLAY.md) for interoperability checks.
-
-### Engine boundary
-
-The worker re-enters Rust after each effect that can change legality. It
-passes current facts and stable indices into the offer. The Rust functions
-never retain pointers to a hand, ability, or option across calls. The
-[worker bindings](../engine/native.ts) check array bounds before passing
-numeric slices. [The Rust adapter](engine/src/wire.rs) owns the unsafe
-conversions. Pure rules accept slices or typed inputs. Keep player-facing
-messages and opaque handles outside these calculations.
-
-The recording reader handles older branches and validates the expanded
-position before projection. Preserve that check when changing the codec.
-Postcard uses typed Serde records, with compact binary fields for the
-checksum and offer. The worker delegates binary reads to Rust. CBOR maps preserve named fields across compatible upgrades.
-
-### Remaining TypeScript
-
-In the hybrid configuration the Bun worker still owns Match, continuations,
-projection, orchestration, live account and room services, cluster events and
-jobs. Its rules ports and recording library are independently usable. The
-native server selects the in-process interpreter at startup. It does not
-mix controllers within a live game.
-
-## Running without a JavaScript runtime
-
-The [live crate](live/src/lib.rs) has two native entry points. Run the
-commands below in `game/rust/`. Both executables work without Bun or Node.
-Their input and output can contain private cards. Use only trusted local
-drivers and synthetic fixtures.
-
-```sh
-cargo build --release --locked -p trace7-live --features manual
-printf 'corp 0.0\nrunner 1.1\n' | target/release/trace7-manual built conduit example
-target/release/trace7-manual --seat runner --decks example < inputs.txt
-target/release/trace7-live < branch.t7
-target/release/trace7-live runner 2 < branch.t7
-```
-
-* [ManualMatch](live/src/manual.rs) owns the game, pending effects, choices
-  and randomness. Use a built-in pairing or `--decks` to read a single
-  JSON line containing two registrations in `[corp, runner]` order. Both
-  lists must pass the rules for Starter, Boosted, System Gateway, Core,
-  Startup, Standard or Open NSG. The two teaching formats require their
-  respective published lists on both sides. See [manual parity](MANUAL.md)
-  for coverage and known limits of this interpreter.
-* Each command supplies a seat and a zero-based `revision.index`. The first
-  example keeps the Corp hand and redraws the Runner hand. A failed action
-  discards the candidate, including payments. By default the controller
-  receives the normalized acting view. With `--seat` it receives one seat's
-  view throughout, including the waiting board without the opponent's offer.
-  The controller knows the seed and supplies both players' inputs. Keep
-  this interface private. The local index carries no network authority.
-* [Recovery](live/src/checkpoint.rs) consumes an ordered branch, with a
-  signed little-endian 32-bit revision, parent and byte count before each
-  original T7 frame. The opening parent is -1. With no arguments the
-  command outputs a summary. A seat name selects its authorized projection,
-  optionally at an earlier revision. A caller must authorize the viewer
-  before invoking this API. Playable checkpoints resolve the physical
-  card links, hidden piles, balances, timing and suspended choice owners.
-  Resuming the random stream requires binding the seed and both
-  registrations to the saved fingerprint.
-  Recovering an engine image does not yet resume its suspended callbacks.
-
-To compare a standalone binary against the reference, run the following
-from `game/`. The controller launches Rust with an empty environment and
-compares the supplied acting-view fields, all menu indices, winner, turn,
-win condition and random counter for every deal.
-
-```sh
-cargo test --manifest-path rust/Cargo.toml --release --locked -p trace7-live --features manual
-./with-bun bun --no-env-file --no-install rust/live/check.mjs 30
-./with-bun bun --no-env-file --no-install rust/live/check.mjs 12 standard rust-live-ref-1
-```
+* The worker uses [Node-API](codec/src/lib.rs) for binary save encoding
+  and decoding. The Rust [record](record/src/lib.rs) and [archive](archive/README.md)
+  crates handle the digest, delta language, compression and audience masks.
+  The worker still runs the TypeScript match, projection, event processing,
+  accounts, rooms, puzzles and jobs.
+* The former Bun FFI adapters in [engine](engine/src/lib.rs) and other
+  crates are retained for reference comparisons. They do not run in the
+  Node compatibility worker. The native engine and server work directly
+  with typed Rust values. Each game stays with a single implementation.
+* The [recovery CLI](live/src/checkpoint.rs) handles ordered legacy branches.
+  Each input has a signed little-endian 32-bit revision, parent and byte count
+  before each T7 frame. The opening parent is -1. Use `trace7-live` for a
+  summary or `trace7-live runner 2` for a projected step. Authorize the
+  reader before exposing that data.
 
 ## Development and parity
 
@@ -336,7 +242,8 @@ cd ..
 ./with-bun bun --no-env-file --no-install rust/parity.mjs --expanded
 # Compare against a separate, unmodified checkout with the same fixture set.
 ./with-bun bun --no-env-file --no-install rust/parity.mjs --expanded --reference /path/to/original/game
-TRACE7_SERVER="$PWD/rust/target/release/trace7-server" ./with-bun ./postgres run \
+TRACE7_NODE_CODEC="$PWD/rust/target/release/libtrace7_codec.dylib" TRACE7_BACKEND=rust \
+TRACE7_SERVER="$PWD/rust/target/release/trace7-server" ./postgres run \
   node --experimental-strip-types --test --test-concurrency=3 --import ./tests/auditGameplay.ts 'tests/server/*.test.ts'
 ```
 
@@ -349,7 +256,9 @@ this sample. Server tests launch the selected executable for socket tests.
 Tests that call a TypeScript domain function directly still exercise that
 function.
 
-The native engine can also be used directly in Bun. On Linux replace
+The [earlier calculation library](engine/src/lib.rs) for Bun is separate
+from the [native engine](rules/src/lib.rs). The following commands check
+the legacy worker's FFI adapters. On Linux replace
 `.dylib` with `.so`. Set these variables only for the worker under test.
 
 ```sh

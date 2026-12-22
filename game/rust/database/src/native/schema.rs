@@ -50,12 +50,9 @@ pub(super) async fn pin(db: &Client) -> Setup<()> {
     Ok(())
 }
 
-// Only an empty database or a complete save store is safe to migrate.
-// CREATE IF NOT EXISTS alone would silently replace one half of a restore.
-async fn legacy_store(db: &Client) -> Setup<bool> {
-    let row = db
-        .query_one(
-            "WITH expected(tab, col, ty, pk) AS (VALUES
+// The fourth field is the primary-key position, zero for non-key columns.
+// Validate the entire key. A trailing column could permit duplicate IDs.
+const LEGACY_COLUMNS: &str = "
         ('rooms','id','text',1), ('rooms','data','text',0),
         ('matches','id','text',1), ('matches','c','text',0),
         ('matches','r','text',0), ('matches','data','text',0),
@@ -63,17 +60,30 @@ async fn legacy_store(db: &Client) -> Setup<bool> {
         ('steps','parent','integer',0), ('steps','frame','bytea',0),
         ('decisions','id','text',1), ('decisions','rev','integer',2),
         ('receipts','owner','text',1), ('receipts','id','text',2),
-        ('receipts','hash','text',0), ('receipts','result','text',0))
+        ('receipts','hash','text',0), ('receipts','result','text',0)";
+const NATIVE_COLUMNS: &str = "
+        ('native_matches','id','text',1), ('native_matches','data','jsonb',0),
+        ('native_matches','owners','text[]',0), ('native_matches','updated','bigint',0),
+        ('native_steps','id','text',1), ('native_steps','rev','integer',2),
+        ('native_steps','parent','integer',0), ('native_steps','frame','bytea',0),
+        ('native_rooms','id','text',1), ('native_rooms','data','jsonb',0)";
+
+// Only an empty database or a complete, persistent store is safe to migrate.
+// CREATE IF NOT EXISTS alone would silently replace one half of a restore.
+async fn store_exists(db: &Client, columns: &'static str) -> Setup<bool> {
+    let shape = format!(
+        "WITH required(tab, col, ty, pk) AS (VALUES {columns}),
+        expected AS (SELECT *, max(pk) OVER (PARTITION BY tab) AS arity FROM required)
       SELECT count(r.oid) > 0,
         bool_and(coalesce(r.relkind='r' AND r.relpersistence='p' AND a.attnotnull
+            AND c.convalidated AND NOT c.condeferrable AND cardinality(c.conkey)=arity
             AND a.atttypid=ty::regtype AND coalesce(array_position(c.conkey,a.attnum),0)=pk,false))
         FROM expected
         LEFT JOIN pg_class r ON r.oid=to_regclass(tab)
         LEFT JOIN pg_attribute a ON a.attrelid=r.oid AND a.attname=col AND NOT a.attisdropped
-        LEFT JOIN pg_constraint c ON c.conrelid=r.oid AND c.contype='p'",
-            &[],
-        )
-        .await?;
+        LEFT JOIN pg_constraint c ON c.conrelid=r.oid AND c.contype='p'"
+    );
+    let row = db.query_one(&shape, &[]).await?;
     let present: bool = row.try_get(0)?;
     if present && !row.try_get::<_, bool>(1)? {
         return Err(Message(
@@ -103,20 +113,9 @@ pub(super) async fn lease(db: &Client, replica: bool) -> Setup<()> {
 pub(super) async fn bootstrap(db: &mut Client, public: bool, replica: bool) -> Setup<()> {
     pin(db).await?;
     lease(db, replica).await?;
-    let legacy = legacy_store(db).await?;
-    let native_tables = db
-        .query_one(
-            "SELECT
-        to_regclass('native_matches') IS NOT NULL,
-        to_regclass('native_steps') IS NOT NULL,
-        to_regclass('native_rooms') IS NOT NULL",
-            &[],
-        )
-        .await?;
-    let matches: bool = native_tables.try_get(0)?;
-    let steps: bool = native_tables.try_get(1)?;
-    let rooms: bool = native_tables.try_get(2)?;
-    if matches != steps || matches != rooms || (matches && !legacy) {
+    let legacy = store_exists(db, LEGACY_COLUMNS).await?;
+    let matches = store_exists(db, NATIVE_COLUMNS).await?;
+    if matches && !legacy {
         return Err(Message(
             "Restore native matches, steps and choice signing together.",
         ));
@@ -156,6 +155,9 @@ pub(super) async fn bootstrap(db: &mut Client, public: bool, replica: bool) -> S
             return Err(Message(PERMISSIONS));
         }
         db.batch_execute(NATIVE).await?;
+        if !store_exists(db, NATIVE_COLUMNS).await? {
+            return Err(Message(PERMISSIONS));
+        }
         verify_native(db).await?;
     }
     Ok(())
@@ -388,7 +390,12 @@ async fn verify_storage(db: &Client) -> Setup<()> {
 async fn verify_native(db: &Client) -> Setup<()> {
     let row = db
         .query_one(
-            "SELECT bool_and(coalesce(has_table_privilege(to_regclass(tab), permission), false))
+            "SELECT bool_and(coalesce(has_table_privilege(to_regclass(tab), permission), false)),
+             EXISTS (SELECT FROM pg_constraint k
+                WHERE k.contype='f' AND k.conrelid='native_steps'::regclass
+                  AND k.confrelid='native_matches'::regclass AND k.confdeltype='c' AND k.convalidated
+                  AND k.conkey=ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid=k.conrelid AND attname='id')]
+                  AND k.confkey=ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid=k.confrelid AND attname='id')])
            FROM unnest(ARRAY['native_matches','native_steps','native_rooms']) tab
            CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) permission",
             &[],
@@ -397,27 +404,8 @@ async fn verify_native(db: &Client) -> Setup<()> {
     if !row.try_get::<_, bool>(0)? {
         return Err(Message(PERMISSIONS));
     }
-    // A partial restore can contain the right relation names but lose
-    // uniqueness or the step cascade. Refuse to write into that schema.
-    let shape = db.query_one("WITH required(tab, col, ty, pk) AS (VALUES
-        ('native_matches','id','text',1), ('native_matches','data','jsonb',0),
-        ('native_matches','owners','text[]',0), ('native_matches','updated','bigint',0),
-        ('native_steps','id','text',1), ('native_steps','rev','integer',2),
-        ('native_steps','parent','integer',0), ('native_steps','frame','bytea',0),
-        ('native_rooms','id','text',1), ('native_rooms','data','jsonb',0))
-      SELECT bool_and(coalesce(a.attnotnull AND a.atttypid=ty::regtype
-        AND coalesce(array_position(c.conkey,a.attnum),0)=pk,false))
-        AND EXISTS (SELECT FROM pg_constraint k
-            WHERE k.contype='f' AND k.conrelid='native_steps'::regclass
-              AND k.confrelid='native_matches'::regclass AND k.confdeltype='c' AND k.convalidated
-              AND k.conkey=ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid=k.conrelid AND attname='id')]
-              AND k.confkey=ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid=k.confrelid AND attname='id')])
-      FROM required LEFT JOIN pg_attribute a ON a.attrelid=tab::regclass AND a.attname=col AND NOT a.attisdropped
-        LEFT JOIN pg_constraint c ON c.conrelid=a.attrelid AND c.contype='p'", &[]).await?;
-    if !shape.try_get::<_, bool>(0)? {
-        return Err(Message(
-            "Invalid native game schema. Check column types, primary keys and step ownership.",
-        ));
+    if !row.try_get::<_, bool>(1)? {
+        return Err(Message("Invalid native game schema. Check step ownership."));
     }
     Ok(())
 }

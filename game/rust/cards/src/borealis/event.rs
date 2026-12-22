@@ -1,0 +1,135 @@
+use crate::shared::prelude::*;
+
+pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "carpe_diem",
+        &Definition {
+            ai: &[Hint::credits(4)],
+            play: &[
+                Effect::Runner(RunnerEffect::IdentifyMark),
+                Effect::Gain(4),
+                Effect::Runner(RunnerEffect::OptionalRunMark),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "chastushka",
+        &Definition {
+            play: &[Effect::StartRun(Run {
+                target: Target::Hq,
+                ..Run::ANY
+            })],
+            modifiers: &[Modifier::ReplaceSabotage(4)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "finality",
+        &Definition {
+            play: &[
+                Effect::Runner(RunnerEffect::Response(Response::Core(1))),
+                Effect::StartRun(Run {
+                    target: Target::Rd,
+                    extra_access: AccessCount::Extra(3),
+                    ..Run::ANY
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "into_the_depths",
+        &Definition {
+            modes: Some(&INTO_THE_DEPTHS),
+            play: &[Effect::StartRun(Run::ANY)],
+            triggers: &[on(
+                Event::SuccessfulRun,
+                Effect::Runner(RunnerEffect::ChoosePerIce),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "pinhole_threading",
+        &Definition {
+            play: &[Effect::StartRun(Run::ANY)],
+            modifiers: &[Modifier::OtherRootAccess],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reprise",
+        &Definition {
+            requires: &[Condition::StoleThisTurn],
+            play: &[
+                Effect::Runner(RunnerEffect::ReturnCorpCard),
+                Effect::Runner(RunnerEffect::OptionalRun),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "rigging_up",
+        &Definition {
+            play: &[Effect::Runner(RunnerEffect::InstallThenCharge(3))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "steelskin_scarring",
+        &Definition {
+            play: &[Effect::Draw(3)],
+            triggers: &[on(
+                Event::GripOrDeckTrash,
+                Effect::Runner(RunnerEffect::OptionalTrashDraw(2)),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+];
+
+const INTO_THE_DEPTHS: crate::modes::Menu = {
+    use crate::modes::{Count, Label::*, Menu, OptionText, Reward, Terms};
+    const CREDITS: i16 = 4;
+    Menu {
+        count: Count::IcePassed {
+            one: "Passed 1 ice. Choose one effect.",
+            many: "Passed {0} ice. Choose the first effect.",
+        },
+        choices: &[
+            OptionText::new(
+                "gain-4-credits",
+                Reward::Gain(CREDITS),
+                Number("Gain {0}₡", CREDITS),
+            )
+            .terms(Terms {
+                effect: None,
+                detail: None,
+                cue: None,
+            }),
+            OptionText::new(
+                "install-a-program-from-the-stack",
+                Reward::Program,
+                Text("Install a program from the stack"),
+            )
+            .terms(Terms {
+                effect: None,
+                detail: Some("Pay the program’s install cost."),
+                cue: Some("install"),
+            })
+            .warn("Shuffle only"),
+            OptionText::new(
+                "charge-an-installed-card",
+                Reward::Charge,
+                Text("Charge · add 1 power counter"),
+            )
+            .terms(Terms {
+                effect: Some("Charge an installed card"),
+                detail: Some("Add 1 power counter"),
+                cue: None,
+            })
+            .warn("No card to charge"),
+        ],
+    }
+};

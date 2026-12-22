@@ -2,7 +2,6 @@
 //! with counters participate. Declining one copy does not decline the rest.
 use super::*;
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Step {
     Spend,
@@ -11,7 +10,6 @@ pub(super) enum Step {
     Place(usize),
 }
 
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Choice {
     slot: usize,
@@ -189,9 +187,7 @@ impl Choice {
                         }
                     }
                     out[start..].sort_by_key(|a| a.id);
-                    // Embedded Reporting searches for an operation. Off the
-                    // Books must reveal a card if R&D isn't empty.
-                    if self.name(g) == "embedded_reporting" && out.len() > start {
+                    if out.len() > start {
                         out.push(Action {
                             mode: Some("decline"),
                             ..choice

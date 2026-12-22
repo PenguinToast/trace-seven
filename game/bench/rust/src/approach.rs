@@ -1,7 +1,6 @@
 //! Manual priority on the way to the next piece of ice.
 use crate::catalog::{Side, card};
 use crate::game::{Action, Game, Phase};
-use crate::reactions::Finish;
 use crate::servers::{Installed, Site};
 use serde_json::Value;
 pub(crate) mod barrier;
@@ -549,12 +548,12 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.run.as_mut().unwrap().no_break.push(slot);
         g.servers.hafrun_disable = false;
     } else if let Some(hand) = a.hand {
-        return crate::reactions::hq::trash(g, &[hand], false, Finish::AfterHqTrash);
+        return crate::reactions::hq::trash(g, &[hand], false, after_hq_trash);
     }
     finish_ice_prompt(g)
 }
 
-pub(crate) fn after_hq_trash(g: &mut Game) -> Result<(), &'static str> {
+fn after_hq_trash(g: &mut Game) -> Result<(), &'static str> {
     let site = g.servers.rez_offer.ok_or("Missing HQ-trash ice")?;
     let ice = g.servers.get(site).ok_or("Missing rezzed ice")?;
     match card(ice.id).id.as_str() {
@@ -728,18 +727,11 @@ fn liability(g: &Game, site: Site) -> bool {
 // An exchange that changes the quote (Biawak) is already paid by this
 // point. An additional cost is chosen but paid only after funding, while
 // the ice is still unrezzed. Liability defaults to taking bad publicity.
-#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum RezCost {
     Normal,
     RemoveTag,
-    Derez(
-        #[cfg_attr(
-            feature = "checkpoint",
-            serde(deserialize_with = "crate::checkpoint::site")
-        )]
-        Site,
-    ),
+    Derez(Site),
 }
 
 fn fund_rez(g: &mut Game, site: Site, fee: i16, extra: RezCost) -> Result<(), &'static str> {

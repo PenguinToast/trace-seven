@@ -1,0 +1,517 @@
+//! Authored opponent plans are separate from the recorded solver moves.
+//! Resolve an authored reply against the current legal menu, or leave
+//! unscripted decisions to Architect on its own seat-limited projection.
+use super::{ARCHIVE, ManualMatch, Match, Point, Result, Side};
+use crate::native::puzzles::lines;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tokio_postgres::Transaction;
+use trace7_live::manual::{Action, Game, PrintId};
+
+mod solution;
+
+/// A public address identifies a publication, not a shuffle seed. Only
+/// authenticated community snapshots carry an author and a separate seed.
+pub(super) fn seed(m: &Match) -> Result<String> {
+    let puzzle = m.option("puzzle");
+    let original =
+        crate::native::commands::identifier(&m.option("puzzleDefinition")["id"]).ok_or(ARCHIVE)?;
+    let community = crate::native::puzzles::community(puzzle).is_some();
+    if !m.option("room").is_null()
+        || community != m.option("puzzleAuthor").is_string()
+        || (!community && puzzle != original)
+    {
+        return Err(ARCHIVE.into());
+    }
+    Ok(format!("puzzle/{original}"))
+}
+
+pub(super) fn solution(m: &Match, side: Side, p: &Value) -> Result<Value> {
+    if !m.option("puzzle").is_string() {
+        return Err("This table isn’t a puzzle.".into());
+    }
+    let definition = m.option("puzzleDefinition");
+    if seed(m)? != m.seed || definition["side"] != side.name() || m.owner(side.other()) != "AI" {
+        return Err(ARCHIVE.into());
+    }
+    let line = if let Some(stored) = m.settings.get("puzzlePlan") {
+        Plan::deserialize(stored).map_err(|_| ARCHIVE)?.selected()
+    } else {
+        0
+    };
+    solution::tape(definition, side, line, p)
+}
+
+const UNAVAILABLE: &str = "This puzzle's opponent plan is unavailable.";
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Plan {
+    scripts: Vec<Script>,
+    tie_break: usize,
+    // At most one entry per published reply. Rewind drops only the
+    // entries from the abandoned branch, never the opening tie-break.
+    history: Vec<Cursor>,
+}
+
+#[derive(Serialize, Deserialize, Copy, Clone)]
+struct Cursor {
+    revision: i32,
+    line: usize,
+    next: Option<usize>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Script {
+    #[serde(default)]
+    replies: Vec<Reply>,
+    prefer_when: Option<Condition>,
+    #[serde(default)]
+    defense: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Reply {
+    turn: u32,
+    clicks: u8,
+    #[serde(rename = "move")]
+    action: Recorded,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Print {
+    id: PrintId,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+enum Recorded {
+    Purge {
+        actor: Side,
+    },
+    Run {
+        actor: Side,
+        server: String,
+    },
+    Play {
+        actor: Side,
+        card: Print,
+        credits: i16,
+    },
+    Install {
+        actor: Side,
+        card: Print,
+        credits: i16,
+    },
+    Advance {
+        actor: Side,
+        card: Print,
+        credits: i16,
+    },
+}
+
+impl Recorded {
+    fn actor(&self) -> Side {
+        match self {
+            Self::Purge { actor }
+            | Self::Run { actor, .. }
+            | Self::Play { actor, .. }
+            | Self::Install { actor, .. }
+            | Self::Advance { actor, .. } => *actor,
+        }
+    }
+    fn resolve(&self, g: &Game, menu: &[Action]) -> Option<usize> {
+        if self.actor() != g.side {
+            return None;
+        }
+        let printed = |uid, card: &Print| g.piece(uid).is_some_and(|piece| piece.id == card.id);
+        let mut candidates = menu
+            .iter()
+            .enumerate()
+            .filter(|(_, action)| match (self, action) {
+                (Self::Purge { .. }, Action::Purge) => true,
+                (Self::Run { server, .. }, Action::Run(id)) => server == id,
+                (Self::Play { card, credits, .. }, Action::Play { uid, cost })
+                | (
+                    Self::Install { card, credits, .. },
+                    Action::Install {
+                        uid,
+                        server: None,
+                        cost,
+                    },
+                ) => cost == credits && printed(*uid, card),
+                (
+                    Self::Advance {
+                        card, credits: 1, ..
+                    },
+                    Action::Advance(uid),
+                ) => printed(*uid, card),
+                _ => false,
+            });
+        let (index, _) = candidates.next()?;
+        candidates.next().is_none().then_some(index)
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Condition {
+    All {
+        all: Vec<Condition>,
+    },
+    Any {
+        any: Vec<Condition>,
+    },
+    Count {
+        zone: Zone,
+        server: Option<String>,
+        card: PrintId,
+        counter: Option<Counter>,
+        #[serde(flatten)]
+        comparison: Comparison,
+    },
+}
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Zone {
+    Rig,
+    Ice,
+    Root,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Counter {
+    Advancement,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Comparison {
+    Equals(i32),
+    AtLeast(i32),
+    AtMost(i32),
+}
+
+impl Condition {
+    // Only this predicate can inspect the trusted board. It returns a
+    // boolean, never private cards or solver-side information to the AI.
+    fn matches(&self, g: &Game) -> bool {
+        match self {
+            Self::All { all } => all.iter().all(|c| c.matches(g)),
+            Self::Any { any } => any.iter().any(|c| c.matches(g)),
+            Self::Count {
+                zone,
+                server,
+                card,
+                counter,
+                comparison,
+            } => {
+                let pile = match zone {
+                    Zone::Rig => &g.rig,
+                    Zone::Ice | Zone::Root => {
+                        let Some(site) = g.servers.iter().find(|s| Some(&s.id) == server.as_ref())
+                        else {
+                            return false;
+                        };
+                        if matches!(zone, Zone::Ice) {
+                            &site.ice
+                        } else {
+                            &site.root
+                        }
+                    }
+                };
+                let value: i32 = pile
+                    .iter()
+                    .filter(|p| p.id == *card && p.host.is_none())
+                    .map(|p| match counter {
+                        Some(Counter::Advancement) => p.advancement.into(),
+                        None => 1,
+                    })
+                    .sum();
+                match comparison {
+                    Comparison::Equals(n) => value == *n,
+                    Comparison::AtLeast(n) => value >= *n,
+                    Comparison::AtMost(n) => value <= *n,
+                }
+            }
+        }
+    }
+}
+
+impl Plan {
+    fn load(def: &Value) -> Result<Option<Self>> {
+        let mut scripts = vec![];
+        for item in lines(def) {
+            // Current built-ins use turn/click scripts. Other editions
+            // with recorded moments need their own contextual matching.
+            if item
+                .get("decisions")
+                .is_some_and(|v| !v.as_array().is_some_and(Vec::is_empty))
+            {
+                return Err(UNAVAILABLE.into());
+            }
+            let script = Script::deserialize(item).map_err(|_| UNAVAILABLE)?;
+            if script
+                .replies
+                .iter()
+                .any(|r| def["side"] == r.action.actor().name())
+            {
+                return Err(UNAVAILABLE.into());
+            }
+            scripts.push(script);
+        }
+        if !scripts.iter().any(|s| !s.replies.is_empty()) {
+            return Ok(None);
+        }
+        Ok(Some(Self {
+            scripts,
+            tie_break: 0,
+            history: Vec::new(),
+        }))
+    }
+
+    fn selected(&self) -> usize {
+        self.history.last().map_or(self.tie_break, |step| step.line)
+    }
+    fn select(&self, g: &Game, menu: &[Action]) -> Option<(usize, usize)> {
+        let mut fallback = None;
+        for defense in [false, true] {
+            for n in 0..self.scripts.len() {
+                let line = (self.tie_break + n) % self.scripts.len();
+                let script = &self.scripts[line];
+                if script.defense != defense {
+                    continue;
+                }
+                let Some(index) = script
+                    .replies
+                    .first()
+                    .and_then(|r| r.action.resolve(g, menu))
+                else {
+                    continue;
+                };
+                if let Some(condition) = &script.prefer_when {
+                    if condition.matches(g) {
+                        return Some((line, index));
+                    }
+                    if defense {
+                        continue;
+                    }
+                }
+                fallback.get_or_insert((line, index));
+            }
+        }
+        fallback
+    }
+    fn reply(&mut self, g: &Game, menu: &[Action], revision: i32) -> Option<usize> {
+        if g.active != g.side || g.phase_name() != "action" {
+            return None;
+        }
+        let pending = self.history.last();
+        let reply = match pending {
+            Some(c) => self.scripts.get(c.line)?.replies.get(c.next?)?,
+            None => self.scripts.iter().find_map(|s| s.replies.first())?,
+        };
+        // Turn 5 is the solver's first turn. The intervening AI Corp
+        // turn counts towards the preceding Runner turn.
+        let turn = g.turn.checked_sub(5)? + u32::from(!g.side.is_corp());
+        if reply.turn != turn || reply.clicks != g.player(g.side).clicks {
+            return None;
+        }
+        let (line, n, index) = if let Some(cursor) = pending {
+            (cursor.line, cursor.next?, reply.action.resolve(g, menu))
+        } else {
+            let selected = self.select(g, menu);
+            (
+                selected.map_or(self.tie_break, |c| c.0),
+                0,
+                selected.map(|c| c.1),
+            )
+        };
+        self.history.push(Cursor {
+            line,
+            next: index.map(|_| n + 1),
+            revision,
+        });
+        index
+    }
+    fn rewind(&mut self, to: i32, restart: bool) {
+        if restart && to == 0 {
+            self.tie_break = (self.selected() + 1) % self.scripts.len();
+        }
+        self.history.retain(|step| step.revision <= to);
+    }
+}
+
+pub(super) fn init(m: &mut Match) -> Result<()> {
+    if let Some(mut plan) = Plan::load(m.option("puzzleDefinition"))? {
+        if plan.scripts.len() > 1 {
+            let mut bytes = [0; 4];
+            getrandom::fill(&mut bytes).map_err(|_| UNAVAILABLE)?;
+            plan.tie_break = u32::from_ne_bytes(bytes) as usize % plan.scripts.len();
+        }
+        m.settings.insert("puzzlePlan".into(), json!(plan));
+    }
+    Ok(())
+}
+
+impl Match {
+    pub(super) fn puzzle_reply(&mut self, game: &ManualMatch) -> Result<Option<usize>> {
+        let Some(stored) = self.settings.get_mut("puzzlePlan") else {
+            return Ok(None);
+        };
+        let g = game.trusted_game();
+        if g.active != g.side || g.phase_name() != "action" {
+            return Ok(None);
+        }
+        let mut plan = Plan::deserialize(&*stored).map_err(|_| ARCHIVE)?;
+        let prior = plan.history.len();
+        let choice = plan.reply(
+            g,
+            game.menu(g.side),
+            self.revision.checked_add(1).ok_or(ARCHIVE)?,
+        );
+        if prior != plan.history.len() {
+            *stored = json!(plan);
+        }
+        Ok(choice)
+    }
+    pub(super) fn puzzle_branch(&mut self, to: i32, restart: bool) -> Result<()> {
+        if self.option("puzzle").is_null() {
+            return Ok(());
+        }
+        if let Some(stored) = self.settings.get_mut("puzzlePlan") {
+            let mut plan = Plan::deserialize(&*stored).map_err(|_| ARCHIVE)?;
+            plan.rewind(to, restart);
+            *stored = json!(plan);
+        }
+        if self
+            .option("puzzleOpeningThrough")
+            .as_i64()
+            .is_some_and(|r| r > to.into())
+        {
+            self.settings
+                .insert("puzzleOpeningThrough".into(), to.into());
+        }
+        let key = if restart && to == 0 {
+            "puzzleRestarts"
+        } else {
+            "puzzleRewinds"
+        };
+        let n = self
+            .option(key)
+            .as_u64()
+            .unwrap_or_default()
+            .checked_add(1)
+            .ok_or(ARCHIVE)?;
+        self.settings.insert(key.into(), n.into());
+        Ok(())
+    }
+    pub(super) async fn puzzle_undo(
+        &self,
+        tx: &Transaction<'_>,
+        side: Side,
+        head: &Point,
+    ) -> Result<i32> {
+        let mut current = head;
+        let mut previous;
+        while let Some(d) = &current.decision {
+            if d.by == side {
+                return Ok(current.parent);
+            }
+            previous = self.position(tx, current.parent).await?.1;
+            current = &previous;
+        }
+        Err("No puzzle decision to take back".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn conditional_defense_is_chosen_once_and_restored_before_the_fork() {
+        let definition = json!({"side":"runner","replies":[{"turn":1,"clicks":3,
+            "move":{"kind":"purge","actor":"corp"}}],
+            "alternatives":[{"defense": true, "preferWhen":{"zone":"rig","card":"fermenter","equals":0},
+                "replies":[{"turn":1,"clicks":3,"move":{"kind":"play","actor":"corp","card":{"id":"hedge_fund"},"credits":5}}]}]});
+        let mut plan = Plan::load(&definition).unwrap().unwrap();
+        let mut g = super::super::fixed_game("conditional", "starter")
+            .trusted_game()
+            .clone();
+        g.side = Side::Corp;
+        g.active = Side::Corp;
+        g.phase = trace7_live::manual::Phase::Action;
+        g.turn = 5;
+        g.corp.clicks = 3;
+        let mut card = g.corp.hand[0].clone();
+        card.id = "hedge_fund".parse().unwrap();
+        g.corp.hand[0] = card.clone();
+        let menu = [
+            Action::Purge,
+            Action::Play {
+                uid: card.uid,
+                cost: 5,
+            },
+        ];
+        // This opening Corp turn is before the first solver turn.
+        assert_eq!(plan.reply(&g, &menu, 1), None);
+        assert!(plan.history.is_empty());
+        g.turn = 6;
+        assert_eq!(plan.reply(&g, &menu, 3), Some(1));
+        assert_eq!(plan.selected(), 1);
+        assert_eq!(plan.reply(&g, &menu, 4), None);
+        plan.rewind(2, false);
+        let mut fermenter = g.runner.hand.remove(0);
+        fermenter.id = "fermenter".parse().unwrap();
+        g.rig.push(fermenter);
+        assert_eq!(plan.reply(&g, &menu, 5), Some(0));
+        assert_eq!(plan.selected(), 0);
+    }
+
+    #[test]
+    fn authored_replies_do_not_prescribe_solver_actions() {
+        let mut scripted = vec![];
+        for book in [
+            include_str!("../../../../../puzzles/catalog.json"),
+            include_str!("../../../../../puzzles/expansion.json"),
+        ] {
+            let defs: Vec<Value> = serde_json::from_str(book).unwrap();
+            for p in defs {
+                let Some(plan) = Plan::load(&p).unwrap_or_else(|e| panic!("{}: {e}", p["id"]))
+                else {
+                    continue;
+                };
+                let wire = json!(plan);
+                assert!(!wire.to_string().contains("moves"));
+                let mut loaded = Plan::deserialize(&wire).unwrap();
+                scripted.push(p["id"].as_str().unwrap().to_owned());
+                assert_eq!(loaded.selected(), 0);
+                if loaded.scripts.len() > 1 {
+                    loaded.history.push(Cursor {
+                        revision: 5,
+                        line: 1,
+                        next: Some(1),
+                    });
+                    loaded.rewind(5, false);
+                    assert_eq!(loaded.selected(), 1);
+                    loaded.rewind(0, false);
+                    assert_eq!(loaded.selected(), 0);
+                    loaded.rewind(0, true);
+                    assert_eq!(loaded.selected(), 1);
+                }
+            }
+        }
+        assert_eq!(
+            scripted,
+            [
+                "incubation",
+                "musical-chairs",
+                "match-point",
+                "branch-office"
+            ]
+        );
+    }
+}
