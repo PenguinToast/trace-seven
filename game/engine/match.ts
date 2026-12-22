@@ -4241,7 +4241,8 @@ export class Match implements Game {
       for (const entry of cascades ?? []) delete entry.owner
     }
     const responses = offerResponses && viewer === side ? this.responseOptions(side) : undefined
-    const next = viewer === side ? this.nextClicks(side) : undefined
+    // Only the interactive board offers a queued click after both players pass.
+    const next = !this.headless && viewer === side ? this.nextClicks(side) : undefined
     const plan = offerResponses && viewer === side && d.side !== side ? this.preparation(side) : undefined
     const decision = viewer === 'spectator' ? { actions: [] } :
       decisionView(this, d, viewer, face, this.reveal, inputs.key)

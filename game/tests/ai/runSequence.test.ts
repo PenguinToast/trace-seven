@@ -20,6 +20,52 @@ function offers(g: ReturnType<typeof fixture>, list: Record<string, number>) {
   }
 }
 
+test('Whizzard uses Dirty Laundry on the last click and pays for the trash with recurring credits', () => {
+  const g = fixture(undefined, 'reboot_whizzard_master_gamer')
+  const target = rez(g, 'reboot_jackson_howard', 'new')
+  const event = add(g, 'dirty_laundry')
+  g.runner.identity.counters.credit = 3
+  g.runner.credits = 4
+  g.runner.clicks = 1
+  const { pick, act } = offers(g, { hedge_fund: 8, reboot_jackson_howard: 1 })()
+  assert.equal(pick.action.card, event.uid)
+  assert.equal(pick.breachServer, target.server)
+  act()
+  assert.equal(target.zone, 'discard')
+  assert.equal(g.runner.identity.counters.credit, 1)
+  assert.equal(g.runner.credits, 7)
+})
+
+test('Use Overclock to save two credits on an affordable, undefended Wall to Wall trash', () => {
+  const g = fixture()
+  const target = rez(g, 'wall_to_wall', 'new')
+  const event = add(g, 'overclock')
+  g.runner.deck.length = 0
+  g.runner.credits = 6
+  g.runner.clicks = 1
+  const { pick, act } = offers(g, { hedge_fund: 8, wall_to_wall: 1 })()
+  assert.equal(pick.action.card, event.uid)
+  act()
+  assert.equal(target.zone, 'discard')
+  assert.equal(g.runner.credits, 5)
+})
+
+test('Finish Clean Getaway and trash Regolith instead of jacking out to run again with Overclock', () => {
+  const g = fixture()
+  const target = rez(g, 'regolith_mining_license', 'new')
+  const event = add(g, 'clean_getaway')
+  const backup = add(g, 'overclock')
+  g.runner.credits = 9
+  g.runner.clicks = 3
+  const { pick, act } = offers(g, { hedge_fund: 8, regolith_mining_license: 1 })()
+  assert.equal(pick.action.card, event.uid)
+  act()
+  assert.equal(target.zone, 'discard')
+  assert.equal(backup.zone, 'hand')
+  assert.equal(g.runner.clicks, 2)
+  assert.equal(g.runner.credits, 9) // Pay 3, gain 6 on success, pay 3 to trash.
+})
+
 test('Two breakers need four shared virus counters for the winning steal, even when different ice uses each one', () => {
   for (const clicks of [2, 3]) {
     const g = fixture(undefined, 'kate_mac_mccaffrey_digital_tinker')

@@ -438,13 +438,10 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
   }
   const special = hint?.powerBreakTypes ? undefined : specialCost(v, b, n, diff, s)
   if (special !== undefined) return special
-  const emblems = counters(b, 'power')
-  const virus = counters(b, 'virus')
-  const barrier = iceTypes(ice).includes('barrier')
   // Non-credit or variable abilities need seat-visible estimates below.
   // An unknown rate must never turn into a free break.
   let { cost = Infinity, batch = 0, boost = 0, fee = Infinity } = rates ?? {}
-  const rule = cardHints[id]?.discount
+  const rule = hint?.discount
   if (rule?.gripPump && rule.counter)
     return counters(b, rule.counter) * rule.amount >= n && Math.ceil(diff / rule.gripPump) <= v.runner.hand.length ? 0 : Infinity
   switch (baseDesign(id)) {
@@ -467,17 +464,17 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
       cost = x.m.success ? 1 : 2
       break
     case 'revolver':
-      if ((fresh ? 7 : emblems + 1) < n) return Infinity
+      if ((fresh ? 7 : counters(b, 'power') + 1) < n) return Infinity
       batch = 1
       break
     case 'hantu':
-      return diff <= 2 * (fresh ? 2 : virus) ? n : Infinity
+      return diff <= 2 * (fresh ? 2 : counters(b, 'virus')) ? n : Infinity
     case 'propeller':
-      return diff <= 2 * (fresh ? 4 : emblems) ? n : Infinity
+      return diff <= 2 * (fresh ? 4 : counters(b, 'power')) ? n : Infinity
     case 'banner':
       return diff ? Infinity : 2
     case 'curupira':
-      if (emblems >= 3) return 0
+      if (counters(b, 'power') >= 3) return 0
       break
     case 'pressure_spike':
       if (threat(v) >= 4) boost = 9
@@ -493,7 +490,7 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
       fee = cards[via]?.subtypes.includes('run') ? 1 : 3
       break
     case 'lobisomem':
-      if (barrier && !emblems && !fresh) return Infinity
+      if (!fresh && !counters(b, 'power') && iceTypes(ice).includes('barrier')) return Infinity
       break
     case 'euler':
       if (fresh || b.installedThisTurn) cost = 0
@@ -509,7 +506,7 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
       batch = cost = 1
       break
     case 'penrose':
-      if (barrier && !fresh) return Infinity
+      if (!fresh && iceTypes(ice).includes('barrier')) return Infinity
       boost = 3
       fee = 1
       break

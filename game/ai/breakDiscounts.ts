@@ -178,11 +178,15 @@ function options(pool: BreakPool, layer: Layer): Quote[] {
 // Select the cheapest sequence across known layers. Equal prices favor
 // preserving the grip, then conserving activations. Only the current layer's allocation is committed.
 export function allocate(pool: BreakPool, layers: Layer[], credits: number): Quote {
-  const menus = layers.map(layer => options(pool, layer))
+  const first = options(pool, layers[0])
+  // Only the first choice is returned. Inner prices cannot change a forced allocation.
+  if (first.length === 1) return first[0]
   // Once committed to a run, saving the tool for later only helps if
   // we can get through this encounter on the credits we have left.
-  const affordable = menus[0].filter(c => c.cost <= credits)
-  if (affordable.length) menus[0] = affordable
+  const affordable = first.filter(c => c.cost <= credits)
+  if (affordable.length === 1) return affordable[0]
+  const menus = [affordable.length ? affordable : first]
+  for (let i = 1; i < layers.length; i++) menus.push(options(pool, layers[i]))
   type Route = { cost: number; grip: number; actions: number; choice: Quote }
   const balances = [...pool.tools, ...Object.entries(pool.limits ?? {}).map(([uid, uses]) => ({ uid, uses }))]
   const memo = new Map<string, Route>()

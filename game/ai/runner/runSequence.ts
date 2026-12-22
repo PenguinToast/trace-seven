@@ -120,6 +120,9 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
   if (!x.opponent?.list || x.v.side !== 'runner' || x.v.active !== 'runner' ||
       (!choosing && !leave && (run ? phase !== 'movement' : !x.v.runner.clicks ||
         phase !== 'start-window' && phase !== 'action'))) return best
+  // At turn start the next action can plan from the updated board.
+  // A forced Continue during a run can still plan a later access choice.
+  if (phase === 'start-window' && x.v.actions.length === 1 && best.action.kind === 'continue') return best
   x = knownBoard(x)
   const { v } = x, r = v.runner
 
@@ -132,20 +135,33 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
     return goals.get(key)
   }
   let ceiling = 0, urgency = 0
+  let tactical = !!x.m.runGoal
   const threats = new Map<string, number>()
   for (const s of v.servers) {
     const g = goal(s.id)
+    // Before spending a basic click on a known trash, check whether an
+    // event or another setup pays for it. Keep a profitable event the
+    // ordinary pilot already found unless the score or a prior plan is at stake.
+    if (g?.objective === 'score' || g?.objective === 'trash' &&
+        best.action.kind === 'run' && best.action.server === s.id) tactical = true
     ceiling = Math.max(ceiling, g?.max ?? 0)
     if (remote(s) && g?.denial) threats.set(s.id, g.denial)
     urgency = Math.max(urgency, g?.denial ?? 0, Math.min(1, (g?.agenda ?? 0) * (g?.max ?? 0) / 18))
   }
   // Allocate work by what's at stake. A new pass or end-of-run
   // effect needn't also appear in a list of reasons to search.
+  // The ordinary pilot prices speculative attacks and rig development.
+  // Spend multi-run search on a concrete prize or race. In particular,
+  // a theoretical full-deck access width alone doesn't justify a detour.
   if (ceiling < 6) return best
   if (leave && !x.m.runGoal && ceiling < winningValue) return best
 
   const moving = v.run && launch(x, x.server(v.run.server)!, v.runSource?.id)
   if (v.run && !moving) return best
+  // At the final exit even an uncertain second access can be worth
+  // protecting from a compulsory trash, damage or another success cost.
+  const exit = moving && !moving.ahead && v.actions.some(a => a.kind === 'jack-out')
+  if (!tactical && !exit) return best
   const root: Position = { x: moving?.x ?? x, hidden: icePool(x), visits: moving ? 1 : 0, run: moving }
   const blindHit = Math.max(0, ...[...root.hidden.keys()].map(id => cardHints[id]?.rezDamage?.net ?? 0))
   const gripNeeded = v.servers.reduce((n, s) => {
@@ -323,8 +339,7 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
       }
       for (const { b, paid } of exits) {
         if (b.kind === 'jack' && exits.some(({ b: other, paid: access }) => {
-          const keep = access?.continue && other.budget
-          return access?.safe && keep && dominatesJack(b, other, keep)
+          return access?.safe && dominatesJack(b, other, access.continue ? other.budget : undefined)
         })) continue
         const action = b.kind === 'jack' && live ? v.actions.find(a => a.kind === 'jack-out') : forward
         if (live && !action) continue

@@ -81,6 +81,13 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Hard planning and headless play · December 22, 2026
+
+- Timed 40 fresh Hard vs. Hard deals with manual priority on local Bun 1.4.4. Ran `both`, `old`, `old`, `both` with `44 speed-final 540` and the expanded pools, omitting four warm-up deals per process. Throughput rose from 2.19 to 2.89 games/s and from 1,744 to 2,271 decisions/s. Average Runner time per game fell from 293 to 195 ms and projection from 53 to 39 ms. Two move sequences changed and all winners matched. These times include the engine and pilots only.
+- Compared against `36806577c` using the [complete-game benchmark](bench/hardTiming.mjs) and a fixed Hard opponent across Standard, Open, Unlimited and Reboot. The Runner won 244 of 496 deals in both versions, with two gains and two losses. The Corp won 125 of 240 in both and its choices matched throughout. The schedules included 80 automatic-timing deals per seat. These comparisons informed the search changes and don't establish an increase in win rate.
+- All 1,197 AI and simulator scenarios passed. The [run cases](tests/ai/runSequence.test.ts) check income, temporary credits and the decision to finish a profitable run. The [paired accesses](tests/ai/accessPairs.test.ts) check that a compulsory trash can still justify jacking out. The [breach cases](tests/ai/breachGoals.test.ts) check that alternate R&D reveals change the remaining HQ possibilities independently.
+- Replayed the earlier projection benchmark. All 3,726 full frames and 7,959 headless decisions and views matched after excluding queued-click previews from the headless comparison. In a separate local simulation the packed observations and results matched over 13,147 decisions.
+
 ### Engine projection · December 22, 2026
 
 - Compared with `f924eecec` on local Bun 1.4.4. The [replay benchmark](bench/engineTiming.mjs) captures signed decisions on four stock and twelve Unlimited deck pairs. It replays each decision with either all four views or the acting seat alone under headless manual timing. All 16 full games finished. Fifteen headless games reached the 500-decision limit, which counts priority passes.

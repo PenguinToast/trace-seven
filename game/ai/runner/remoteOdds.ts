@@ -195,20 +195,41 @@ export function defenses(x: Context, site: Server, via: string, reserveRoot: boo
   return result
 }
 
-function prizes(x: Context, site: Server) {
-  const agenda = site.root.find(isAgenda)
-  if (agenda) return [{ id: agenda.id!, weight: 1 }]
-  const forecast = remote(site) && site.root.some(f => !f.id) && scoreWindow(x, site)
-  if (forecast && forecast.ready) return forecast.candidates.map(t => ({ id: t.id, weight: t.ready / forecast.ready }))
+// Routes with different breakers and banks still draw from the same
+// observed pool. A reveal creates a new opponent observation.
+type Prize = { id: string; weight: number }
+const agendaPools = new WeakMap<NonNullable<Context['opponent']>, readonly Prize[]>()
+function agendaPool(o: Context['opponent']): readonly Prize[] {
+  if (!o?.list) return [{ id: '', weight: 1 }]
+  const prior = agendaPools.get(o)
+  if (prior) return prior
   const all = []
-  for (const id in x.opponent?.list) {
+  for (const id in o.list) {
     if (cards[id].type !== 'agenda') continue
-    const weight = x.opponent!.possible(id)
+    const weight = o.possible(id)
     if (weight) all.push({ id, weight })
   }
   const total = all.reduce((n, t) => n + t.weight, 0)
   for (const t of all) t.weight /= total
-  return total ? all : [{ id: '', weight: 1 }]
+  if (!total) all.push({ id: '', weight: 1 })
+  agendaPools.set(o, all)
+  return all
+}
+
+function prizes(x: Context, site: Server, byAgenda?: boolean) {
+  const agenda = site.root.find(isAgenda)
+  const forecast = !agenda && remote(site) && site.root.some(f => !f.id) && scoreWindow(x, site)
+  const specific = agenda ? [{ id: agenda.id!, weight: 1 }] : forecast && forecast.ready ?
+    forecast.candidates.map(t => ({ id: t.id, weight: t.ready / forecast.ready })) : undefined
+  if (!specific) return agendaPool(x.opponent)
+  if (byAgenda) {
+    // Quote every other possible title too, without changing the weight
+    // of agendas in this site's current scoring forecast.
+    const priced = new Set(specific.map(t => t.id))
+    for (const { id } of agendaPool(x.opponent))
+      if (id && !priced.has(id)) specific.push({ id, weight: 0 })
+  }
+  return specific
 }
 
 type Walk = (site: Server, fees: number[]) => {
@@ -227,16 +248,8 @@ export function jointOdds(x: Context, entry: Server, via: string, limit: number,
   if (!rows) return
   const site = successSite(x.v, entry, via)
   const r = x.v.runner
-  const agendas = prizes(x, site)
+  const agendas = prizes(x, site, assess?.byAgenda)
   const reach = assess?.byAgenda ? new Map<string, number>() : undefined
-  if (reach) {
-    const priced = new Set(agendas.map(t => t.id))
-    // Quote access even on agendas that cannot score next turn.
-    // These rows have no weight in the current scoring forecast.
-    for (const id in x.opponent?.list)
-      if (cards[id].type === 'agenda' && !priced.has(id) && x.opponent!.possible(id))
-        agendas.push({ id, weight: 0 })
-  }
   const placed = Math.max(0, ...site.root.map(f => !f.id || isAgenda(f) ? counters(f) : 0))
   const fee = stealFee(x, placed, site)
   const exposed = hasRootRezzes(site)

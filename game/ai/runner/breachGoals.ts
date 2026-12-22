@@ -44,6 +44,8 @@ export type BreachValue = {
 }
 export type BreachGoal = {
   ready: number; agenda: number; denial: number; max: number
+  /** A scoring race or a known card worth paying to remove. */
+  objective?: 'score' | 'trash'
   /** Grip reserve before paying for one of the possible steals. */
   buffer: number
   samples: (budget: StealBudget, look?: boolean) => ReturnType<typeof accessObservations>
@@ -97,6 +99,41 @@ export function knownBoard(x: Context): Context {
   return accountForReveals(projectRun(x, { ...x.v, servers, corp }))
 }
 
+// A single observation prices multiple servers and ways to run them. The
+// unlocated copies are shared, but the score forecast and access budget vary.
+type Copies = { id: string; n: number }
+function alternatives(other: Copies[]) {
+  const others = other.reduce((a, t) => a + t.n, 0)
+  const possibleAmbush = other.filter(({ id }) => cardHints[id]?.accessDamage ||
+    cardHints[id]?.optional?.kind === 'ambush' || ['project_junebug', 'edge_of_world'].includes(baseDesign(id)))
+  return { other, others, possibleAmbush }
+}
+type Opponent = NonNullable<Context['opponent']>
+const inventories = new WeakMap<Opponent, ReturnType<typeof inventoryFor>>()
+function inventoryFor(o: Opponent, known: string[]) {
+  const available: Copies[] = [], central: [string, number][] = [], other: Copies[] = []
+  for (const id of Object.keys(o.list!)) {
+    let n = o.possible(id)
+    for (const located of known) if (located === id) n--
+    if (n <= 0) continue
+    const row = { id, n }
+    available.push(row)
+    if (cards[id].type === 'agenda') central.push([id, n])
+    else other.push(row)
+  }
+  const room = other.filter(t => cards[t.id].type === 'asset' || cards[t.id].type === 'upgrade')
+  return { known, available, central, pile: alternatives(other), room: alternatives(room),
+    advanced: alternatives(room.filter(t => advanceable.has(t.id))) }
+}
+function inventoryAt(o: Opponent, x: Context) {
+  const known = [...o.held ?? [], ...x.rd ?? [], ...x.turnSetup?.displacedHQ ?? []]
+  const prior = inventories.get(o)
+  if (prior && prior.known.length === known.length && known.every((id, i) => prior.known[i] === id)) return prior
+  const inventory = inventoryFor(o, known)
+  inventories.set(o, inventory)
+  return inventory
+}
+
 // Establish location priors once, from the acting seat. In particular,
 // a world that gets through the ice doesn't get to select its own prize.
 export function breachGoal(x: Context, entry: Server, via = '', ignoreTrash?: string): BreachGoal | undefined {
@@ -113,21 +150,14 @@ export function breachGoal(x: Context, entry: Server, via = '', ignoreTrash?: st
   const hidden = s.root.filter(f => !f.id && !f.seenId)
   const slot = s.root.find(isAgenda) ?? hidden.find(f => counters(f)) ?? hidden[0]
   const placed = room ? counters(slot) : 0
-  const known = [...o.held ?? [], ...x.rd ?? [], ...x.turnSetup?.displacedHQ ?? []]
-  const available = Object.keys(o.list!).map(id =>
-    ({ id, n: o.possible(id) - known.filter(t => t === id).length })).filter(t => t.n > 0)
-  const other = available.filter(t => cards[t.id].type !== 'agenda' && (!room ||
-    ['asset', 'upgrade'].includes(cards[t.id].type) && (!placed || advanceable.has(t.id))))
-  const others = other.reduce((a, t) => a + t.n, 0)
-  const inventory = room ? forecast.inventory ?? [] :
-    available.filter(t => cards[t.id].type === 'agenda').map(t => [t.id, t.n] as const)
+  const pool = inventoryAt(o, x)
+  const { other, others, possibleAmbush } = !room ? pool.pile : placed ? pool.advanced : pool.room
+  const inventory = room ? forecast.inventory ?? [] : pool.central
   const total = inventory.reduce((a, [, n]) => a + n, 0)
   const exposed = archives ? corp.discard.map(f => f.id) : s.id === 'hq' ? o.held ?? [] : x.rd ?? []
   const size = archives ? exposed.length : s.id === 'hq' ? corp.hand.length : corp.deck
   const extra = hidden.length - Number(room && !slot?.id)
-  const locks = extra > 0 ? available.filter(t => cardHints[t.id]?.serverReactions || hasServerStealTax(t.id)) : []
-  const possibleAmbush = other.filter(({ id }) => cardHints[id]?.accessDamage ||
-    cardHints[id]?.optional?.kind === 'ambush' || ['project_junebug', 'edge_of_world'].includes(baseDesign(id)))
+  const locks = extra > 0 ? pool.available.filter(t => cardHints[t.id]?.serverReactions || hasServerStealTax(t.id)) : []
   // Unknown discards are often selected by the Corp rather than
   // sampled from R&D. Leave speculative Archives checks to ordinary play.
   const hit = !room && !archives && total ? unknownAgendaHit(x, s) : undefined
@@ -228,6 +258,9 @@ export function breachGoal(x: Context, entry: Server, via = '', ignoreTrash?: st
     buffer, ready: forecast.ready, denial: forecast.wins,
     agenda: Math.min(1, initial.reduce((n, t) => n + t.p, 0)),
     max: Math.max(max, ...trash.map(t => t.value)),
+    objective: forecast.wins || room && (forecast.agenda === 1 || s.root.some(isAgenda)) ||
+      possible.some(t => !t.blind || t.wins) || trash.some(t => t.points > 0)
+      ? 'score' : trash.length ? 'trash' : undefined,
     samples: (b, look) => accessObservations(x, s, look ? 1 : count(x, b), prizes(1),
       inventory.map(([id, n]) => ({ id, n })), other, look),
     prevents(id) {

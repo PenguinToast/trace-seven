@@ -118,6 +118,19 @@ test('A previously exposed agenda stays in its remote, outside the hidden centra
   assert.equal(v.servers.find(s => s.id === a.server)!.root[0].id, undefined)
 })
 
+test('Alternative R&D reveals exclude exactly that copy from the next HQ access', () => {
+  const g = fixture()
+  add(g, 'offworld_office', 'deck')
+  add(g, 'project_atlas', 'hand')
+  const x = context(g.project('runner'), 'hard', {}, { hedge_fund: 8, offworld_office: 1, project_atlas: 1 })
+  const hq = (rd?: string[]) => breachGoal({ ...x, rd }, x.server('hq')!)!
+  const prizes = (goal: ReturnType<typeof hq>) => new Set([...goal.samples(access)].map(o => o!.cards[0].id))
+  const blind = hq(), office = hq(['offworld_office']), atlas = hq(['project_atlas'])
+  assert.deepEqual(prizes(office), new Set(['project_atlas', 'hedge_fund']))
+  assert.deepEqual(prizes(atlas), new Set(['offworld_office', 'hedge_fund']))
+  assert.deepEqual(prizes(blind), new Set(['offworld_office', 'project_atlas', 'hedge_fund']))
+})
+
 test('A discarded operation can be a safe stepping stone only once identified', () => {
   const g = fixture()
   const f = add(g, 'hedge_fund', 'discard')

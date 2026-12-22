@@ -61,8 +61,20 @@ function jackIncome(x: Context) {
 // Compare against the lowest affordable balance after a safe breach.
 // Only the temporary purse expires. Unspent rig counters have value
 // on the next run, even when both are shown together as runCredits.
-export function dominatesJack(jack: Boundary, success: Boundary, through: StealBudget) {
+export function dominatesJack(jack: Boundary, success: Boundary, through?: StealBudget) {
   if (jack.kind !== 'jack' || success.kind !== 'access' && success.kind !== 'reward') return false
+  if (!through) {
+    // A success payout can cover the whole trash on a known remote.
+    // Compare the actual remainder before abandoning it for a cheaper
+    // trash on a second run. Unpriced reactions cannot prove dominance.
+    const site = success.x.server(success.site)
+    if (!site || !remote(site) || site.root.length !== 1 || !site.root[0].rezzed ||
+        cardHints[success.via]?.alternateAccess || success.budget.credits <= jack.budget.credits) return false
+    const result = accessResult(success, site.root[0])
+    if (result?.kind !== 'trash') return false
+    success = result.boundary
+    through = success.budget
+  }
   const before = jack.budget
   if (before.runCredits - through.runCredits > (jack.x.v.run?.credits ?? 0)) return false
   if (through.credits + through.afterRun <= before.credits + before.afterRun + jackIncome(jack.x)) return false

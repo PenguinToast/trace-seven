@@ -52,6 +52,8 @@ The [effect search](ai/search.ts) explores short sequences of projected decision
 
 The [Hard Runner](ai/runner/runSequence.ts) can consider up to three visits this turn. A first trip might earn credits or prompt a rez. The Runner can jack out and change targets after seeing how much the Corp spent. In [reply search](ai/replySearch.ts), defenses that look the same to the Runner must stay together until a public observation distinguishes them. The first move must have a continuation for every modeled defense.
 
+Use the ordinary attack and development estimates for speculative openings. Search several visits when there is a located scoring opportunity, a possible winning steal, an imminent Corp victory or a plan in progress. Before making a basic run to trash a known valuable card, look for a cheaper way to pay. At the last jack-out opportunity, consider both the resources an access might consume and the income forfeited by leaving. This allocation of search time can miss profitable sequences of uncertain steals. Each [breach estimate](ai/runner/breachGoals.ts) can share counts of unseen cards with other routes from the same observation. Recompute the counts when the locations change and price each route with its own budget.
+
 Use one budget across visits. Once a counter has been spent, another breaker cannot use it. A discount that expires at the end of the run must not pay for a later trip. Compare against [actual decisions](tests/ai/runSequence.test.ts), including insufficient resources and a funded immediate win. See [how to add an effect](bench/run-sequences.md#giving-the-planner-a-new-effect) and the [paired games](bench/sequences/README.md).
 
 Before jacking out, the Runner tries finishing the breach and resuming play with what each possible access leaves it. It can choose a different second target after learning what's on top of R&D. The [possible reveals](ai/runner/accessObservations.ts) come from registered counts and the Runner's observations. The search averages random access outcomes and requires a reply to each modeled Corp choice, including which card was discarded. [Access payments](ai/runner/accessResult.ts) also account for active cost modifiers and whether a required trash has already triggered.
@@ -123,6 +125,8 @@ Use the active [Reboot](REBOOT.md) printing for costs, stats and abilities. A pa
 The [metadata inventory](bench/rebootMetadata.ts) checks public inputs, inheritance and encounter estimates. The [midgame probe](bench/architectPool.ts) directs an opening play and tests subsequent decisions. These checks establish coverage and legal continuations. Assess the quality of play separately.
 
 ## Checking a refactor
+
+For complete headless games, set `BASELINE` to an earlier checkout's game directory and run `./with-bun bun bench/hardTiming.mjs old 40 trial`. Repeat with `engine`, `corp`, `runner` and `both` in place of `old`. The [benchmark](bench/hardTiming.mjs) holds the decks, deals and policy rolls fixed. Compare the individual seats against the fixed opponent for strength and alternate versions in separate processes for timing. Keep raw game results outside Git.
 
 Run from `game/`. Choose tests that exercise a real decision, including a changed offer or one missing resource. These examples cover open lists, private variation, target selection, repeated runs, access encounters and Reboot choices.
 
