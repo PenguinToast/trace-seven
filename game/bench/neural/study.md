@@ -55836,3 +55836,51 @@ outcomes against Medium, Guarded and Past. The pooled difference
 increased by 14.6412 points over 3,456 candidate games. Hard
 and the other seat were unchanged. No synthetic scores were
 written. The first actual redraw is pending.
+
+### E1377. Ordinary Traverse midpoint on the original development shuffles
+
+Run `fork_strength.py --through 120 --ordinary` as in E1370.
+Verify the 120-update checkpoint of each of the four learners
+after 51,840 additional accepted games each. Compare with its
+unchanged start. All 4,608 new candidate games completed without
+caps. The two CPU grids ran concurrently, with 1,608.23 panel
+seconds summed across four learners. Count each Hard control
+once per opening. Individual rows have 576 candidate and 288
+control games. The other three pool Medium, Guarded and Past
+over the same openings for 1,728 and 864 games. Intervals are
+in percentage points for midpoint minus start.
+
+| Seat | Rival | Start | Mid | Hard control | Change, paired 95% | Family 95% |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Runner | Hard | 237 | 243 | 113 | +1.04 [−4.09, +6.18] | [−7.99, +11.11] |
+| Runner | Medium | 353 | 364 | 177 | +1.91 [−2.60, +6.42] | [−5.04, +8.85] |
+| Runner | Guarded | 423 | 416 | 223 | −1.22 [−5.32, +2.89] | [−7.29, +4.86] |
+| Runner | Past | 446 | 447 | 226 | +.17 [−3.85, +4.20] | [−7.29, +7.29] |
+| Runner | Other three | 1,222 | 1,227 | 626 | +.29 [−2.13, +2.71] | [−3.53, +3.99] |
+| Corp | Hard | 332 | 333 | 175 | +.17 [−4.69, +5.03] | [−7.99, +8.33] |
+| Corp | Medium | 439 | 439 | 225 | 0 [−4.09, +4.09] | [−6.60, +6.42] |
+| Corp | Guarded | 509 | 515 | 248 | +1.04 [−2.11, +4.19] | [−5.04, +7.64] |
+| Corp | Past | 472 | 474 | 222 | +.35 [−3.48, +4.17] | [−5.56, +5.90] |
+| Corp | Other three | 1,420 | 1,428 | 695 | +.46 [−1.68, +2.61] | [−2.66, +3.53] |
+
+The midpoints won 42.19% as Runner and 57.81% as Corp against
+Hard. Changes did not resolve a clear gain or loss. In seed order
+2003, 2011, 2017, 2039 the Runner gains on Hard were +1.39,
++8.33, +1.39 and −6.94. Against the other three they were +1.85,
+−4.17, +.23 and +3.24. Averaging by inherited rate, the Runner
+Hard changes were −2.78 at 3e−6 and +4.86 at 6e−6. On the other
+three the corresponding changes were +2.55 and −1.97. Keep all
+four learners. This checkpoint is ordinary self-play only.
+Both fresh E1375 development grids started after it verified.
+
+Generation 14 of the running course had 133,920 and 138,240
+accepted games, 59,483,572 and 58,079,035 voluntary decisions,
+84,624 and 87,114 games per training GPU-hour. The first device
+had no replay. The second had two including one dispute. The
+midpoint report precedes these latest archives. The training
+clocks include verification, credit, two passes and saving.
+
+- Through-120 panel `a106d8e6f95f13ae249d9b0738bc288a93df68b7f497bcdec3c5ccd0529d027e`
+- Sorted E1370 JSON before newline `3168333fe76c092c54ce3ee894b0aa82352b5311de97d9bdeed8c44c6ac3f55b`
+- Generation 14 A `d610667b328bcecf6b2fa2da074094265424d551b00cb0a4ba1b0a0103793181`
+- Generation 14 B `b0eae0f9013cfae44d67cf0592345d982d5f7846413be784141ffadf232ac2d8`

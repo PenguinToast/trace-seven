@@ -924,6 +924,7 @@ improvement and checks for regressions against other opponents.
 - E1374 estimates that a three-point Runner gain has a 64% chance of clearing the paired interval against the other three rivals. Repeat endpoints on fresh development deals.
 - E1375 schedules a second development shuffle for all four parents and twelve endpoints, with isolated controls and no change to the training jobs.
 - E1376 joins both shuffles within each physical list pair, keeping fresh-deal changes and the original strength test separate.
+- E1377 ordinary midpoints won 42.2% as Runner and 57.8% as Corp against Hard, with no clear gain on this interval. Both fresh development grids have started.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
