@@ -56538,3 +56538,39 @@ preview to 10,279,976,960 during active training. Check again
 at handoff as the active jobs continue writing. All twenty
 independent archives survive. No R2 changes or changes to the
 active training files. Seventeen focused tests passed.
+
+### E1392. Check the Linux repair on both terminal archives
+
+Rebuild E1390's actor for x86-64 Linux with E1384's procedure,
+using `e1390` and commit `f0258ab873722af3c14a949f882aa3d1eea707b4`.
+Verify the pinned binary and run `traverse_case.py ATTEMPT --exe
+.neural/linux-e1390/trace7-sim --sha256 SHA --retries --late`
+on the trusted operator. The two TypeScript modes checked the
+same cases. The candidate matched 14 expanded traces covering
+15,243 steps and 2,742 sampled events counting shared prefixes.
+All five compact paths passed, including 3,477 voluntary rows.
+Four are accepted substitutions. One is a diagnostic correction.
+
+E1390's Windows run used a saved copy of the late case.
+Loading the same case directly from the terminal archive gave a
+different order of JSON fields and changed the four byte hashes.
+Compared the source payloads and every parsed row of all four
+paths. The contents, including order of the arrays and the
+tensors, were identical. The archive-derived expanded hashes are
+
+- Rejected `e6a6ef220acb141f5de6bdca764df7998a2e048d6928cf65cde4c9d551edfe27`
+- Extended `fd6e374382a412303ccfc953d2afb6afd4fed0f488880457cc39180d2e54f9a9`
+- Accepted `0d28fcef992295769f729b150f544ce5c049a928eddcb55d861241194355a9c7`
+- Decline `3739c8bc9ca19f2e3095654d0a1f4ff9d560bb1c71cdd2e93ed74be2a260b574`
+
+Stopped the obsolete E1385 verification at 133,488 accepted
+games. Its binary fails the E1390 accepted path. From Linux
+run `traverse_replay.py ATTEMPT --fixed` to read the two
+terminal archives and use a separate binary-bound receipt tree.
+The new scan passed its first 11,232 games on A. It must still
+pass the entire 414,720-game course. Leave the running matched
+training jobs on the original binary.
+
+- Linux static binary, 4,123,760 bytes `564180e43382d8bd84a043d7d62341254457536536241e9241d10613e9a309f2`
+- 137 source files `ccc6ef434f8f2b633a932abdc2815ec0f1fa31139abffdb96c9503ccc89382f9`
+- Sorted case report `cad3f8b13c4a4ba31de0db67bed9e7cfd54c28406b4467b0b7af1dfffa259fda`

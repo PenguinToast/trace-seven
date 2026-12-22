@@ -940,6 +940,8 @@ improvement and checks for regressions against other opponents.
 - E1390 restores the outer encounter after swapping out a forced inner target and checks both jack-out answers.
 - E1391 verified 20 independent archives and retired 3.91 GB of
   redundant worker files during the first planning wave.
+- E1392 checked all four recoveries and their diagnostic branches
+  with the Linux repair and began a fresh full-course replay.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
