@@ -884,6 +884,9 @@ improvement and checks for regressions against other opponents.
   518,400-game half of the unchanged self-play run.
 - E1355 verifies 414,720 Summit games at 84,882 per GPU-hour, including
   independent audits, and locks the two base optimizers for Outlook.
+- E1356 finished 5,184 Runner games. Following the plan for another
+  turn gained 0.87 points on Medium and Guarded [−3.65, +5.21].
+  Two-turn search used 7.1 times the ordinary model rows.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

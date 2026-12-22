@@ -54559,3 +54559,81 @@ development deal grids only. No endpoint score was used in selection.
 - Outlook plan `c938696e2c7011c49482a664b0a67db20622a2c587328fddb38ee10faab8cdcf`
 - Outlook launch `54754721a19c47b37261e6bc0ce828f98ea8a30ddd14fd161cddda4bb82edc0c`
 - Outlook inputs `72643f0f30add3704a7ec6905931288dc530a038cfb7305d478d44cbe0da80c9`
+
+### E1356. Does following a plan into the next turn win more games?
+
+All six E1333 workers verified. Score all **5,184 live games**
+including positions without a planning opportunity. No game hit the
+3,000-step cap. Each column below contains the same 288 games per
+arm, two Ascent Scratch policies on the full development rotation.
+The six arms are fixed. Keep the policies, opponents and treatments
+together in 10,000 draws of registration indices.
+
+| Runner policy | Medium | Guarded | Hard | Medium + Guarded /576 | All /864 | Model rows/game |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ordinary sample | 192 | 206 | 110 | 398 | 508 | 283 |
+| Greedy opening | 183 | 209 | 107 | 392 | 499 | 284 |
+| One-turn search and continuation | 173 | 210 | 110 | 383 | 493 | 1,185 |
+| Two-turn search, opening only | 177 | 211 | 104 | 388 | 492 | 2,011 |
+| Two-turn search, follow this turn | 166 | 209 | 136 | 375 | 511 | 2,022 |
+| Two-turn search, follow both turns | 170 | 210 | 120 | 380 | 500 | 2,007 |
+
+The primary contrast is **Both minus Current**, which extends the
+contingent policy for a second turn while keeping the same two-turn
+ranking method. The realized games can diverge after the first
+different move. On Medium and Guarded, 76 losses became wins and
+71 wins became losses. The two grids contributed +12 and −7 wins.
+Omitting a single family gave effects from zero to +2.08 points
+on the Corp side and zero to +1.89 points on the Runner side.
+
+| Both minus Current | Change, pp | Paired 95% | Crossed family 95% |
+| --- | ---: | ---: | ---: |
+| Medium + Guarded | +0.87 | [−3.65, +5.21] | [−5.73, +7.81] |
+| Medium | +1.39 | [−4.86, +7.64] | [−9.03, +11.81] |
+| Guarded | +0.35 | [−5.21, +5.56] | [−6.94, +6.94] |
+| Hard | −5.56 | [−11.81, +1.04] | [−17.36, +5.56] |
+| All | −1.27 | [−4.86, +2.20] | [−7.18, +4.17] |
+
+Compared to ordinary sampling on Medium and Guarded, Both lost nine
+net wins per grid, **−3.13 pp** [−7.47, +1.04]. Current won 26 more
+games against Hard and lost 26 against Medium. This exploratory
+contrast illustrates opponent dependence. Using E1333's crossed
+family weights on the per-registration difference, the respective
+95% intervals in points were [−2.08, +20.14] and [−19.10, +2.08].
+No arm qualifies for promotion from this result.
+
+#### Did the plan change behavior?
+
+Current and Both diverged in 844 of 864 games. Both picked the other
+opening 2,772 times in 5,956 windows. The second turn still had a
+continuation in 5,511 windows. Of 104,383 voluntary choices there,
+12,783 differed from the ordinary draw on the same live menu. On
+each move, look for its visible decision context in each of the two
+imagined continuations. The share with a common address fell from
+85.18% to 67.36%. Among those matches the selected plan improved
+agreement with the imagined action over the ordinary draw by 6.53
+points on the first turn and 3.94 on the next. This is an alignment
+diagnostic. It supplies no counterfactual game outcome by itself.
+
+Both requested 7.1 times as many model rows as the ordinary policy.
+Shared batching processed 5,620,963 distinct rows out of 6,731,936
+requests across the whole experiment. These counts exclude simulator
+cost and cannot establish a latency ratio. Repeated two-turn search
+with two sampled worlds did change live play, with no persuasive
+transfer gain. Keep the ordinary controller. The separate Outlook
+test asks whether learning from later consequences improves unaided
+decisions on equal training budgets.
+
+Run `plan_execution_read.py .neural PINS...` with the six hashes
+below, A then B within each offset 0, 16 and 32. Sorted JSON digest
+before the newline
+`e8ba44b88ac35873a493b0bd1a7d4ec9ba8f7490541376b6a52a2b30d5f0fc0d`.
+
+```text
+244176c9e9255c0dc0efb1d71d85c8d20aadf716f2593331db2e5b4f661909d1
+008f3f0ad568d271831752e8d136a61d9e4872ca77aeeee6b8cc7d371f6ca4cf
+bf1867701489646597493f3dd3c7b571f7ec96488c32614218efe58c340ddc82
+ba4b52ef6493e28688e51042a74e4a8623a8d1b2c034c5ea53185b591a9b47db
+a3c4126c11efd3ad72c7b6cf52b55ade146f4f38d4abc190ca7e80eec51a1d4a
+603a5cb4a18a259c2343aac80ee972ff7b31e208b2f5b3ce006625200d7b1c75
+```
