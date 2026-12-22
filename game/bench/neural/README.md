@@ -934,6 +934,7 @@ improvement and checks for regressions against other opponents.
 - E1384 checks the Linux release on all ten Traverse failure and repair paths before wider replay.
 - E1385 checks the replacement actor on all accepted Traverse actions, with per-update proofs for resuming.
 - E1386 preserves the last published planning policies within ordinary training time on each GPU, before observing wins.
+- E1387 compares unassisted play on independent openings using the verified time-limited checkpoints from E1386.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -56330,3 +56330,50 @@ per device at 480 updates. Reducing the limits to 97% gave
 455 updates (228 and 227) on each, spending 97.95% of the
 smaller limits. The saved gate followed the marker by 0.095
 to 0.135 seconds across these four checks. No games replayed.
+
+### E1387. Give the time-limited policies an independent field
+
+Use two fresh development grids, time1387-a and time1387-b,
+with the same 144 registration pairs per grid. Each opening
+carries two sibling learners and all four rival policies.
+Play unaided, open lists, manual timing and temperature .6
+under the E1369 CPU referee. Create one new cold reference
+per grid and reuse it for all subsequent candidates including
+those facing the frozen learner. Require disjoint references
+from the primary and E1375 redraw panels. The two new shuffles
+per registration were designated before the planning waves.
+
+Play each of the four starting policies and four ordinary
+endpoints. After each planning wave and E1386 selection,
+verify its original primary controls, first games, time
+limits and chosen hashes. Play the two selected siblings per
+device. The treatment order reverses between devices. Each
+method has 576 games per seat and opponent on 288 openings,
+including the two siblings. Count the 288 same-seat controls
+once. Report the actual update numbers for each lane.
+No grouping by an observed win rate, deck outcome or tactic.
+
+Use E1370's paired opening and crossed-family estimates for
+the E1386 question. Keep individual seed, learning rate and
+opponent results. Estimate changes in win points directly,
+including the difference between the two planning treatments.
+Do not normalize by a common game count. The policies can
+have different amounts of training within the time allowance.
+A timing match measures this concurrent machine and its
+verifier load. It cannot measure isolated GPU cost.
+
+From the operator game directory use `fork_time_panels.py
+--follow --cpu-mask 65520` in the E1375 environment.
+The local evaluator waits until the eight E1382 workers have
+finished. Each stage waits for its primary receipt and, where
+applicable, its budget selection. Recheck the four stages
+with `--report`. The observer and scorer access no rental API.
+
+Six crossover and pairing tests passed. The original four
+parents, E1375 controls and referee were read back. In memory
+only, assign the paired policies 72 extra Runner wins per
+learner per transfer rival on the real E1375 grid, leave
+Hard unchanged and subtract 18 Corp wins per learner versus
+each opponent. Undoing the crossover recovered exactly
++50.00, 0 and −12.50 points respectively. The other planning
+treatment matched ordinary. The live results remain unscored.
