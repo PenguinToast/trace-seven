@@ -760,6 +760,9 @@ improvement and checks for regressions against other opponents.
   gained 13 wins against Hard and lost 44 against Medium and
   Guarded combined. Keep the unchanged learning baseline. The
   full numerical review changed no winners.
+- E1286 verified the unchanged Ascent midpoint at 57.81% Corp
+  and 44.97% Runner vs Hard. The matched Runner gain was +3.47
+  points [−1.40, +8.35]. Keep all four learners through the endpoint.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -50490,3 +50490,51 @@ records. A different CPU implementation can require a new audit.
 Independent reconstruction from the individual files matched all
 six totals and the primary interval. All 130 CPU planning tests
 passed. No change to game play, release notes or production.
+
+### E1286. More self-play on the same four trajectories at the Ascent midpoint
+
+At update 120 each Scratch learner has 51,840 additional games.
+Reopen both 144-deal development grids with `pooled_growth.py
+--ascent --through 120 --midpoint PIN`. The verified midpoint
+matched the published engine fingerprints, weight hashes, deal
+labels, controls and paired totals. No cap. Keep the two related
+learners on each opening together. Use the paired normal intervals
+for two fixed grids, conditional on the learners. This is a check
+of unaided play. No E1282 move selection enters the evaluations.
+
+The first two scores in each row are wins out of 576 against
+one opponent and 1,728 against Medium, Guarded and Past combined.
+The same-seat Hard control plays each opening once, so its counts
+are out of 288 or 864. Gains and gaps are in percentage points.
+
+| Seat and rival | Start | Midpoint | Control | Gain [paired 95%] | Midpoint minus control [95%] |
+|---|---:|---:|---:|---:|---:|
+| Corp vs Hard | 327 | 333 | 155 | +1.04 [−3.68, +5.77] | +3.99 [−3.07, +11.05] |
+| Corp vs Medium | 448 | 451 | 222 | +.52 [−3.78, +4.83] | +1.22 [−4.51, +6.94] |
+| Corp vs Guarded | 531 | 513 | 254 | −3.13 [−6.12, −.13] | +.87 [−3.38, +5.12] |
+| Corp vs Past | 460 | 464 | 215 | +.69 [−2.98, +4.37] | +5.90 [+.01, +11.79] |
+| Corp transfer | 1,439 | 1,428 | 691 | −.64 [−2.72, +1.45] | +2.66 [−.65, +5.98] |
+| Runner vs Hard | 239 | 259 | 133 | +3.47 [−1.40, +8.35] | −1.22 [−7.94, +5.51] |
+| Runner vs Medium | 334 | 350 | 176 | +2.78 [−2.25, +7.81] | −.35 [−7.18, +6.48] |
+| Runner vs Guarded | 398 | 399 | 212 | +.17 [−4.10, +4.44] | −4.34 [−10.00, +1.32] |
+| Runner vs Past | 453 | 457 | 232 | +.69 [−3.06, +4.45] | −1.22 [−6.15, +3.72] |
+| Runner transfer | 1,185 | 1,206 | 620 | +1.22 [−1.39, +3.82] | −1.97 [−5.43, +1.49] |
+
+Against Hard, Corp reached 57.81% and Runner 44.97%. Same-seat
+controls were 53.82% and 46.18%. The Runner gained 24 wins on
+one grid and lost four on the other. Corp split −3 and +9.
+Runner improved in eight of its 12 deck families against Hard
+and seven against the three transfer opponents. Removing any one
+Runner family left the gain positive (+2.08 to +4.92 points vs
+Hard and +.76 to +1.89 on transfer). Corp improved on six and
+five families respectively. Its transfer change ranges from
+−1.45 to +.19 when omitting a family.
+
+Keep the unchanged run through 240. Neither seat is near 70%
+and the estimated gains remain uncertain. The individual opponent
+intervals are unadjusted. The midpoint cannot establish how
+much the learner plans, or its final strength per GPU-hour.
+The separate click-order comparison keeps its fixed Reach parents. Confirmation remains sealed.
+
+- Through-120 PIN `60df9fe86a7dee749bdf274723b5d5b0d87bfdb88767ee519ac39ecf13061718`
+- Sorted summary plus LF `fa9ee7c146a4084cf50eb6a7714eb456d89b07ab289567dda4b843bf695f710c`
