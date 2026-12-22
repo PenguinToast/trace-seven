@@ -60452,3 +60452,78 @@ not compare the packed tensors of these custom games across
 languages. Preserve the pinned training executables for E1367
 and Advance. Require the independent audit on any future rollout
 using the changed source.
+
+### E1465. Train the later learner on the missing cards
+
+E1463 showed a large deficit on the additional prints. Open an
+independent CPU course from Traverse A0, the first learner in
+schedule order. Retain its two-pass optimizer at step 1,401,560
+and learning rate .000003. Preserve the original 613 rows and
+columns, then use the same E1170 extension as in the comparison.
+Use ordinary self-play without demonstrations, Hard, search or
+special credit for a particular move. Keep the cloud workloads
+and both recovered policies unchanged.
+
+From operator game/ use the E1462 environment, with two CPU
+threads and CUDA hidden. Run `catalog_breadth.py --check`,
+then `--train` once. Use the d0f8d3714 archive, literal E1227
+registrations and E1310 collector with temperature 1, entropy
+.003, and the E1254 repeat mixture of .25 starting at visit
+four. Every new policy uses freshly collected trajectories.
+Require both reference modes to agree before credit. Before the
+two PPO passes check that absolute behavior KL is at most .000001
+with zero clipping.
+
+#### Fixed exposure
+
+Train up to eight generations of 102 games, with fresh deals
+and 816 distinct seeds. Preserve two lesson pairings, permute
+the Runner registrations by two through nine positions within
+the two format groups of 74 and 26 entries. Check the full multiset for
+each side. In every batch all 2,637 deck-legal prints appear
+in the registrations. The 16 additional entries remain in the
+model vocabulary. Registration does not mean the player uses
+the card or that the game exercises its effect. Reject any of
+E1463's 48 evaluation lists by identity and exact composition
+regardless of title. These are deliberately broad registrations.
+They do not represent the distribution of competitive lists.
+
+#### Recovery and evaluation
+
+Use a private instance of the E1243 serializer with Traverse
+A0 as parent. Keep `catalog-breadth-e1465` for the course lock
+and `catalog-breadth-e1465-round-N` as direct children of the
+operator artifact root for N from 0 through 7. The first
+launcher used a nested generation path. E1310 correctly refused
+it before any game. The revised preflight checks all destinations.
+Require a fresh model and optimizer readback after every update.
+
+To recover a stopped process, verify its last complete generation
+with `--verify SHA256`, which checks the chain and replays the
+selected generation. Use `--train --previous SHA256` only if the
+next generation path is absent. The course never overwrites a
+partial generation. Keep tapes, optimizer states and weights
+outside Git. Reassess both seats at the planned endpoint. An
+endpoint comparison with the starting weights measures adaptation
+plus extra training. A claim about replacing ordinary self-play
+needs an equal-cost continuation, fresh opponents and independent
+learners. No access to confirmation.
+
+- Parent `cebfe54e4430853f36594e424a68d2573f6f8bfa583d2e7fee61c828a3e54e90`
+- Schedule `fda398bfe0def78c1300605ed8754e701b2b03c0bdb245312c80d1c32296d226`
+- Excluded `e3f5385950a287b06b20a23c98d9a3b44a10530d0457573a469ae7b3fd740224`
+- Initial settings `33eb77ff92ff3d57ba94c86273e54b8cde038f3fe7549c2fe3e55bb9faf46ba2`
+
+#### Concurrent planning progress
+
+The second E1367 assignment reached 93,312 verified training
+games on A and 62,208 on B. Their 90,506 and 60,518 eligible
+Runner openings used the played line and the paired lines,
+respectively. The B job simulated 60,518 extra continuations
+with 2,373 early terminals. These do not count as accepted
+full games. Across both assignments 570,240 of 829,440 games
+were backed up at this readback. Wait for the matched panels
+before scoring the treatments.
+
+- A publication 11 `d90e4f0de0be715e968bff0192fc4a5ade244ba9b41ef034626aa184b7153a8e`
+- B publication 9 `385bc36f0480f3edb2bbac664e436974c2878ccf0be4c9e6550a0f3d1f44d49d`
