@@ -54493,3 +54493,28 @@ the same generation numbers.
 
 - Unroll report `8fc0dea492a94470cfbc2dffa2820b714c35377d2dc886ca35971077e3c6b494`
 - Inventory `01fe36c97a16eeaafa34e75e19cc092bbdda3a3e2fd8305e53c83c7565eb7cd1`
+
+### E1354. Compare the first and second halves of a million-game run
+
+Lock the following development analysis before the final Summit scores.
+Use `scaling_tenth.py --report SHA --end SHA --outcomes SHA` on the
+trusted CPU, CUDA hidden and one BLAS thread. Pin the terminal training
+report, through-240 panel and 48 ordered score files independently.
+The first nine courses reproduce E1294 from 432 outcome files.
+Five synthetic checks passed. No new matches are needed for the fit.
+
+For each of four unchanged learners, compare ten 103,680-game courses
+as two blocks of 518,400 games. Keep the start, midpoint and endpoint
+of each course, including both measurements of unchanged weights
+across shuffles. Fit a straight line over each half. Report the change
+in fitted rise, second half minus first, per seat and opponent. Run
+on both raw win rates and differences from the same-seat Hard control.
+Also compare the sums of matched within-course changes, separating
+redraws and checking their sum against the observed endpoint span.
+
+Report gains per 100,000 games and per training GPU-hour when all
+clocks in that span are intact. Use 8,000 paired cell and crossed
+deck-family resamples. A negative difference estimates slowing. Use
+the interval on the **difference** to judge uncertainty. These
+intervals condition on the four learners. They do not measure the
+effect of a new recipe or prove the emergence of planning.

@@ -880,6 +880,8 @@ improvement and checks for regressions against other opponents.
   ice in a forced encounter and both continuations of the disputed game.
 - E1353 verifies both final Unroll recoveries and removes 671 MB of
   superseded R2 backups. The Summit recovery chain remains protected.
+- E1354 uses `scaling_tenth.py` to compare fitted gains over each
+  518,400-game half of the unchanged self-play run.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
