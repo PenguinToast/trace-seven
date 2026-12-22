@@ -54,6 +54,9 @@ def _training_reader(root):
     if root == 'cloud-grow-e1201':
         import grow_results as reader
         return reader, 'grow.verified.json'
+    if root == 'cloud-ascent-e1268':
+        import ascent_results as reader
+        return reader, 'ascent.verified.json'
     if root == 'cloud-reach-e1239':
         import reach_results as reader
         return reader, 'reach.verified.json'

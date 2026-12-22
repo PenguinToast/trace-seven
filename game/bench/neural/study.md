@@ -49109,3 +49109,141 @@ historical and frozen workload audit, the append-only release
 history and game checks passed, including all 12 languages.
 Node issued the existing module registration deprecation warning.
 No changes to gameplay, UI, the release catalog or live matches.
+
+### E1270. Preserve an unchanged baseline alongside the whole-round comparison
+
+The E1269 forecasts leave a gap between seeing persistent consequences
+and selecting a better move. Keep scaling the four ordinary Scratch
+learners under E1268's reserved rotation while evaluating whole-round
+training separately. Do not choose parents or designs using endpoint
+scores or the matched comparison. The adjacent lease predecessor is
+Stitch. Only the four Reach terminal weights, corresponding recurrent
+learners and full optimizer states supply the Ascent continuation.
+
+The baseline remains two PPO passes at 3e−6 on A0 and B1 and 6e−6
+on A1 and B0. Each learner gets 240 updates of 432 games. Keep the
+E1147 native simulator, E859 learner, E964 staging and both independent
+TypeScript verification modes. The referee checks still precede policy
+updates. Every deployment and upload resolves the exact new job names,
+source hashes, devices and frozen package independently. A common
+operator builder and reader now bind the unchanged course functions
+without registering Ascent as a valid job of any older assignment.
+
+#### Checks and retention
+
+Reproduce from operator game/ with CUDA hidden. Run
+`ascent_rehearsal.py --exe WINDOWS_ACTOR --deals` against the frozen
+Windows CPU actor and synthetic parents. Both devices restored five
+markers, omitted one superseded checkpoint and reproduced the next
+three updates. Synthetic optimizer ages ended at 8 and 12 steps on
+A, 10 and 8 on B. These reduced workloads check scheduling and
+restoration. The full registration expansion checks all four real
+schedules. Neither measures training strength or CUDA throughput.
+
+Rebuild the four origin assignments from the authenticated Reach
+package before reading any terminal weights. Require its verified
+training receipt and exact matching archive hashes. Run
+`ascent_plan.py REACH_ATTEMPT --preview --deals` before sealing,
+then build and recheck with `--check --deals`. Use
+`ascent_follow.py ATTEMPT --after STITCH_ATTEMPT --receipt LEASE
+--instance ID --ssm-tools TOOLS` for a dry run. Only `--run`
+can create a new queue entry. Guard against another attempt and
+recheck admission, ownership, both devices and the original lease
+before deployment. There is no rental operation in this path.
+
+Under the exclusive successor claim, require both terminal Stitch
+receipts and recovery archives, authenticated predecessor cleanup
+proofs and the exact four staging bases. Limit pruning to 74
+superseded Stitch weights per device, preserving the inputs, updates
+16, 20 and 40, tapes and all deployment bases. Compare the actual
+preview with the committed removal and require at least 9 GB
+available before staging, including a 2 GB upload reserve.
+A partial removal requires inspection. Never repeat it blindly.
+
+Score fresh Ascent grids at 0, 120 and 240 with
+`circuit_panels.py --ascent` using the original CPU reference. Start
+with `--stage` once, then use `ATTEMPT --follow`. Compare paired
+changes in `pooled_growth.py --ascent`. Keep Hard, Medium, Guarded
+and Past separate for both seats with the same-seat controls reused
+within each grid. The headline target remains 70% or better against
+Hard in **each** seat with transfer to other opponents. No confirmation
+games, teacher supervision or tactical rewards.
+
+### E1271. Verified throughput and handoff of the eighth scaling course
+
+Both 4090s finished all 480 updates each with no restart. The
+independent verifier accepted 414,720 games and the two PPO passes
+used the same 176,726,907 voluntary decisions. Zero disputes. The
+B worker recorded one replay. The two final archives both reached
+generation 21 and passed readback.
+
+| Clock | Device A | Device B |
+|---|---:|---:|
+| Accepted games | 207,360 | 207,360 |
+| Voluntary decisions | 88,544,638 | 88,182,269 |
+| Training seconds | 8,663.89 | 8,662.02 |
+| Games / training GPU-hour | 86,162 | 86,180 |
+| Decisions / training GPU-second | 10,220 | 10,180 |
+| Worker start through last verified backup, seconds | 8,765.57 | 8,758.87 |
+| Games / GPU-hour through backup | 85,162 | 85,227 |
+| Decisions / GPU-second through backup | 10,101 | 10,068 |
+
+Use the signed `reach_results.py` device totals for training.
+Include simulation, audit and any recovery, credit, staging,
+two learning passes and saves. For the longer clock use each
+device's first start and final completion in the controller journal.
+These clocks exclude deployment, final offline report assembly and
+the separate CPU strength panels. They are below the sustained
+100,000 accepted games per hour per device goal.
+
+Rollouts took 8,439 and 8,219 seconds, learning 5,671 and 5,534,
+with 5,464 and 5,109 overlapping. The pooled seven-period comparison
+of compact versus standard independent verification gave +.05%
+[−.09%, +.20%] games per hour. Both paths verify every game.
+This approximate interval is conditional on the order and hardware.
+Keep the current recipe. The longer clock would need approximately
+17.4% more throughput to meet the target.
+
+The terminal source report and four-parent manifest passed independent
+reconstruction. Optimizer steps carried forward were 1,102,564 and
+1,139,698 on A and 1,121,078 and 1,091,374 on B. No model selection
+depends on the endpoint win counts. E1265 remains pending until
+all 48 development score files pass readback.
+
+- Training receipt `eef5d2e957a5ed86527f64995515da9047e68abf401bafe8f828abac15874808`
+- A archive `acf3d1506f9c3c064fb4c213d7b0088201b2217bb6a4b5a093caf135cbfffb56`
+- B archive `745db903f8ea447285fa3c692020f3fdcdefffa98213c43d53d684f195740d55`
+- Ascent parents `a59dc03ca211f1f9cc55009693f67d91a58ba85a52b784296458a5cd644664e9`
+
+
+#### Handoff and next assignment
+
+The E1259 whole-round trial took over the same two devices. Both
+devices reached their first verified backup. The operator
+rechecked all 55 local predecessor files and the committed remote
+retirement records for 3,172,423,710 bytes of superseded inputs and
+completed tapes. This is separate from the prospective E1270 cleanup,
+which requires the two completed Stitch jobs.
+
+The unchanged Reach run took 4.813 training GPU-hours in total,
+1.203 per learner on average. Queue another 414,720 games under
+E1270 on the same worker behind the matched 69,120-game trial.
+Both independent package readers passed in a fresh process after
+a check straddled a reader edit. The operator dry run and the
+live controller independently accepted the inputs, transfer
+allowance and exact predecessor. The successor is waiting for
+the existing claim. No second machine was requested. The new
+CPU evaluation suite was staged against the frozen reference.
+Neither new assignment has endpoint evidence yet.
+
+- Ascent plan `14d6a07ec338ef7798e430426bcfb5a35df0ce7b9135185a4ea07f06352f5ba2`
+- Launch `f82969f57967407c186b6d6809e428c7f4860f78465589427fd61658aef609a6`
+- Inputs `5ac0961ff715f766a32f411bd1cb6f6f8439bf5a91396add1b81d7d0c655ef19`
+- Selection `33ab158f16065ad7a2f2a3a4615dc41368e97238ef67cf9680fbf4ead366f92b`
+- Prior selection `98db48fecab16552705c546dfbaba498ea1d941a5158d3e9708df017b169dd2d`
+
+**Validation through E1271.** 330 focused Windows CPU tests and
+seven Linux worker tests passed, along with both rehearsal schedules,
+the release history and the game checks including all 12 languages.
+The existing Node module registration warning remains. No player,
+UI, release catalog or production changes.

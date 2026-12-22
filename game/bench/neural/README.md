@@ -699,6 +699,14 @@ improvement and checks for regressions against other opponents.
   selector gained five wins in 1,152 outcomes. Neither repeated
   sampling nor tripling the samples per fit beat keeping the
   original favorite reliably. Continue the paired learning trial.
+- E1270 retains the ordinary four-policy scaling baseline. The next
+  course uses E1268 lists. Only Reach supplies its initial states.
+  Stitch supplies the intervening lease handoff. See `ascent_plan.py`,
+  `ascent_rehearsal.py`, `ascent_follow.py` and `ascent_results.py`.
+- E1271 closed all 414,720 Reach games with zero disputes at about
+  85,200 verified games per GPU-hour through backup. Stitch started
+  the paired Runner trial. Ascent is queued independently from the
+  four Reach endpoints. Strength is measured separately.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

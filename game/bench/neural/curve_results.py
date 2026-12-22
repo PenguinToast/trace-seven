@@ -89,6 +89,9 @@ def study_for(root):
     if root.name == 'cloud-grow-e1201':
         import grow_results
         return grow_results.protocol()
+    if root.name == 'cloud-ascent-e1268':
+        import ascent_results
+        return ascent_results.protocol()
     if root.name == 'cloud-reach-e1239':
         import reach_results
         return reach_results.protocol()
