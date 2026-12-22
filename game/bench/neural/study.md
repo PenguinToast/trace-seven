@@ -55722,3 +55722,53 @@ SHA-256 before the newline
 48 focused tests passed. Direct enumeration on small menus recovered
 the exact full gradient and finite change in win probability under
 both proposals. Reversing held outcomes reversed only the gain.
+
+### E1374. How large a change can the paired panels pick up?
+
+Rebuild E1358 from the ten historical Scratch courses, including
+the original 480 score files and course handoffs. No Traverse
+midpoint or planning results enter this analysis. Treat each
+course's end minus start as an example of paired disagreement.
+The eventual paired versus single policies could disagree more
+or less often. This is a sensitivity estimate conditional on the
+four learners and an assumed standard error.
+
+For each of the two grids average both siblings and all rivals on
+an opening. Use the E1370 variance of the two grid means, then
+divide their summed variance by four. For a hypothetical true
+gain d in points at this SE, the normal approximation to the
+chance of a positive lower limit is Φ(d/SE − 1.96). An 80% chance
+requires about 2.80 SE. The family half-width is half the span
+of the E1358 crossed family interval. The sensitivity calculation
+uses only the paired SE. Table entries are medians over ten
+courses with the minimum and maximum shown for the 80% gain.
+
+| Seat and field | Winners changed | 95% half-width, pp | Family half-width, pp | Gain at 80%, pp | Chance at +1 / +3 / +5 pp |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Runner, Medium / Guarded / Past | 28.1% | 2.53 | 3.91 | 3.62 [3.41, 3.82] | 12 / 64 / 97% |
+| Runner, Hard | 35.2% | 4.82 | 7.73 | 6.89 [6.47, 7.27] | 6 / 23 / 53% |
+| Corp, Medium / Guarded / Past | 22.6% | 2.38 | 3.81 | 3.41 [3.06, 3.63] | 13 / 69 / 98% |
+| Corp, Hard | 34.2% | 4.74 | 7.81 | 6.77 [5.98, 7.11] | 6 / 24 / 54% |
+
+Separately compare each pair of siblings, higher rate minus lower
+rate, at the nine course handoffs. The identical weights played on
+new deals with the same registered lists. The Runner contrast
+changed by a median absolute 2.89 points on the other three rivals
+and 2.08 on Hard. Its sign reversed three times on each. This
+comparison has only one policy per arm per grid. It illustrates
+redraw risk without estimating a planning effect.
+
+At the typical Runner SE, two independent panels of comparable
+precision could detect a three-point transfer improvement with at
+least 80% probability. On Hard alone it would take six. Fresh
+shuffles of the same decks cannot supply independent families or
+training seeds. Keep the original E1365 test intact and separately
+repeat all arms on two fresh development grids at the endpoint,
+regardless of original scores. Avoid selecting a recipe on either
+shuffle alone. Keep the confirmation games closed.
+
+Run `fork_precision.py` from operator game/ with the E1354 CPU
+environment. Sorted JSON SHA-256 before the newline
+`55fec0a007ca84260b922c56ac8a4b0bcfe95a1de3e239624e29df89aa59362d`.
+69 focused tests passed, including repeated opponent records,
+perfectly correlated siblings and unchanged handoff contrasts.
