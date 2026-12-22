@@ -60672,3 +60672,50 @@ schedules. Generation
 restored finite weights after 102 games, 47,744 observations,
 41,347 voluntary decisions and 772 optimizer steps. The unchanged
 follower requires all eight generations on both sides.
+
+### E1468. Keep the next ordinary course clear of duplicate deployment files
+
+During the second planning wave the retained two-GPU worker had
+9,716,674,560 bytes free. Advance needs 9,000,000,000 at staging.
+The active wave continues writing checkpoints, decision histories
+and backup copies. E1455 already retired the closed wave's round
+files. Its private deployment copies still occupied both old slots.
+
+On the trusted operator, use
+`fork_retire.py --receipt LEASE --ssm-tools TOOLS --inputs`
+for local inventory. This requires the first wave's exact report,
+the completed E1455 receipt and the original live successor.
+Before adding `--apply`, check that the two slots together contain
+2,380 eligible copies totaling 1,057,970,544 bytes. The same job
+names occur in three distinct deployments. Only the first
+planning launch is eligible. Keep the transfer archive in the
+separate shared slot. The original Traverse weights that supply
+Advance live in another deployment entirely.
+
+Verify the lease, owner, devices, host, budget, terminal evidence,
+local archives and R2 receipts. Lock the closed study and outbox.
+Each transaction checks all eligible digests in both old slots,
+the protected markers, the four midpoints and four endpoints.
+Compare the preview again, delete just those redundant copies
+and verify absence. Recheck the shared archive after the last
+transaction. No active game or backup is eligible.
+
+| Copies per old slot | Count |
+| --- | ---: |
+| Original worker and runtime inputs | 677 |
+| Private referee files | 508 |
+| Staged starting weights | 4 |
+| Compressed package | 1 |
+
+Read back all eight preview and completion files and their
+digests. Free space changed from 9,250,914,304 to 10,829,836,288
+bytes during the four transactions. Concurrent checkpoint
+retirement also affects this reading. Only the inventory above
+counts toward the recovered bytes. Preserve the live preflight.
+
+Linux passed all 55 targeted tests with Python 3.13. Windows
+passed 50 with five skips. The first WSL run used Python 3.10,
+which lacks the required `hashlib.file_digest`.
+
+- Shared archive SHA-256 `089a9eb72b0dcffd8caa1c27398e34b4904bcbd97d0b8f28788c640f4339f0de`
+- Completion receipt `cb229dc22e8506c94a5283275eed6dc53f78732a0733d6c7558e4244f8fbecfa`

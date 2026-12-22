@@ -2,7 +2,10 @@
 
 Run from the Windows operator. The default checks identity locally.
 --apply also verifies the terminal archives against R2 and the retained
-worker before each batch is retired. Keep both inputs and weights.
+worker before each batch is retired. Keep both inputs and weights by
+default during inventory. The original E1455 operation covers round
+files. E1468 --inputs selects only redundant private staging copies
+after E1455, keeping all scored weights and the shared staging base.
 """
 from argparse import ArgumentParser
 from pathlib import Path
@@ -11,6 +14,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from after_outlook_space import _bounded_study
+from span_window import _bind
 from fork_space import (QuotedBudget, _read, _regular, _save, check,
                         d, follow, fork_panels, fork_plan, reclaim, space)
 
@@ -35,7 +39,53 @@ def batches(root, launch, names, rounds, report):
         yield targets, keep, sizes
 
 
-def run(receipt, tools, apply):
+PRIOR = '24c2a678654e4d82db5d1961339e1febd10a62a8e50ae1dd690e9a6eccdf3def'
+PACKAGE = '089a9eb72b0dcffd8caa1c27398e34b4904bcbd97d0b8f28788c640f4339f0de'
+
+
+def copies(project, names, files, ordinary):
+    """The jobs retain Traverse names but live under a different launch."""
+    check(project == fork_plan.ROOTS[0] and names == [['traverse-a'], ['traverse-b']],
+          'Unexpected planning assignment')
+    parents = {f'.neural/study/{job}/{k}.pt' for job, in names for k in ('parent', 'lane1')}
+    referee = {p for p in files if p.startswith('.neural/referee-source/')}
+    check(len(referee) == 508 and len(ordinary) == 677 and ordinary.items() <= files.items()
+          and not ordinary.keys() & (parents | referee)
+          and {p for p in files if p.startswith('.neural/study/')} == parents, 'Changed private inputs')
+    targets = parents | referee | ordinary.keys()
+    check(all(not set(p.split('/')) & {'', '.', '..'} and '\\' not in p and
+              (p in parents or p in referee or p.startswith('.neural/bounded-ab-source/')
+               or p in ('bun', '.neural/progress-e1366', '.neural/progress-e1366a',
+                        '.neural/long-d/horizon-past.pt')) for p in targets), 'Unexpected staged path')
+    return {p: files[p] for p in sorted(targets)}
+
+
+def private_inputs(root, launch, names, protected):
+    check(root == fork_plan.TARGETS[0].absolute() and launch == fork_plan.PINS[0][1]
+          and d.digest(_regular(root/'inputs.tar.gz')) == PACKAGE, 'Changed wave zero archive')
+    collect = _bind(reclaim._private, _copies=copies, FULL_COPIES={root.name})
+    groups = list(collect(root, launch, names, protected))
+    for slot in ('0', '1'):
+        paths = [p for targets, _, _ in groups for p in targets[slot]]
+        check(len(set(paths)) == len(paths) == 1190 and 'inputs.tar.gz' in paths
+              and not protected[slot].keys() & set(paths)
+              and sum(sizes[slot] for _, _, sizes in groups) == 528985272, 'Changed input inventory')
+    return groups
+
+
+def private_batches(root, launch, names, rounds, report):
+    # Reconstruct and verify the prior scope but never send those paths again.
+    _, protected, _ = next(batches(root, launch, names, rounds, report))
+    yield from private_inputs(root, launch, names, protected)
+
+
+def check_base(ssh, root, launch, guard):
+    def same(bases):
+        check(bases == [(fork_plan.TARGETS[0].absolute(), fork_plan.PINS[0][1])], 'Wrong shared base')
+    _bind(reclaim._seeds, check_bases=same)(ssh, [(root, launch)], guard)
+
+
+def run(receipt, tools, apply, inputs=False):
     receipt = receipt.resolve(strict=True)
     _, first, old = fork_panels.study(0)
     _, second, live = fork_panels.study(1)
@@ -57,7 +107,13 @@ def run(receipt, tools, apply):
               and d.digest(_regular(old/first.receipt)) == REPORT, 'Changed supervision or prior result')
 
     guard()
-    study = _bounded_study(batches)
+    if inputs:
+        prior = old.parent.parent/('reclaim-e1455-'+old.name)/'complete.json'
+        check(d.digest(_regular(prior)) == PRIOR, 'Expected E1455 retirement')
+        groups = private_inputs(old.parent, plan, [['traverse-a'], ['traverse-b']], {'0': {}, '1': {}})
+        print('Planned private copies', sum(len(x) for targets, _, _ in groups for x in targets.values()),
+              sum(sum(sizes.values()) for _, _, sizes in groups), flush=True)
+    study = _bounded_study(private_batches if inputs else batches)
     print('Checked completed wave and live successor', flush=True)
     if not apply:
         return
@@ -66,7 +122,8 @@ def run(receipt, tools, apply):
     d.lease.check(vast, receipt, lease)
     budget = QuotedBudget(receipt, vast, lease, guard)
     store = d.archives(old.parent.name, secret)['scratch']
-    evidence = old.parent.parent/('reclaim-e1455-'+old.name)
+    tag = 'reclaim-e1468-' if inputs else 'reclaim-e1455-'
+    evidence = old.parent.parent/(tag+old.name)
     check(evidence.resolve() == evidence, 'Unexpected receipt directory')
     evidence.mkdir(exist_ok=True)
     complete = evidence/'complete.json'
@@ -79,12 +136,18 @@ def run(receipt, tools, apply):
 
         verify()
         budget.reserve(16_777_216)
+        if inputs:
+            check_base(ssh, old.parent, plan, guard)
         before = reclaim._space(ssh)
         print('Initial free bytes', before, flush=True)
         receipts = study(ssh, old, plan, fork_panels.SELECTION[0], store, devices, guard, evidence)
         verify()
+        if inputs:
+            check_base(ssh, old.parent, plan, guard)
         free = reclaim._space(ssh)
         binding = dict(selection=token['campaign'], prior=REPORT, devices=devices, before=before)
+        if inputs:
+            binding.update(previous=PRIOR, shared=PACKAGE)
         record = reclaim._record(evidence, binding, receipts, free)
         _save(complete, record)
         check(_read(complete) == record, 'Changed retirement receipt')
@@ -95,5 +158,6 @@ if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('--receipt', required=True, type=Path)
     parser.add_argument('--ssm-tools', dest='tools', required=True, type=Path)
+    parser.add_argument('--inputs', action='store_true')
     parser.add_argument('--apply', action='store_true')
     run(**vars(parser.parse_args()))

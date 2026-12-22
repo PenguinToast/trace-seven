@@ -26,9 +26,16 @@ support the target in **both** seats.
 | --- | --- | --- |
 | Is the one-credit setup a frequent mistake? | [E1198](study.md#e1198-does-one-setup-credit-change-ordinary-games) changed four clicks and zero winners in 1,152 paired games. The detector covered eight visible ice and breaker combinations. | Avoid a special reward or move override. The narrow test leaves other setup mistakes open. |
 | Do specialist opponents help? | [E1247](study.md#e1247-single-opponent-sparring-versus-equal-budget-mixed-training) matched the extra 40 updates with 50/50 mixed training. The Corp advantage against a third Runner was +2.78 points, paired 95% interval −1.74 to +7.29. | No clear advantage. The experiment did not train Runners against those Corps. |
-| Does scaling help? | [E1358](study.md#e1358-what-did-another-million-games-buy) found a +9.23 point Runner trend against Hard over 1,036,800 games per learner. [E1395](study.md#e1395-measure-ordinary-scaling-and-the-first-paired-training-batches) found only +0.69 points over another 103,680. | Track long spans. Use the same openings within a comparison, then test new shuffles. |
+| Does scaling help? | [E1358](study.md#e1358-what-did-another-million-games-buy) found a +9.23 point Runner trend against Hard over 1,036,800 games per learner. [E1407](study.md#e1407-ordinary-self-play-on-the-independent-development-shuffle) measured the next 103,680 games on two shuffles. Runner gained +0.69 and +5.03 points, pooled +2.86 [−0.70, +6.43]. | Track long spans. Use the same openings within a comparison, then test new shuffles. |
 | Should we search for a two-turn plan during play? | [E1356](study.md#e1356-does-following-a-plan-into-the-next-turn-win-more-games) tested 5,184 games. Following the plan into the next turn added 0.87 points on Medium and Guarded, paired interval −3.65 to +5.21. [E1357](study.md#e1357-do-the-same-plans-look-good-in-another-sampled-world) found unstable rankings across hidden worlds. | Evaluate the learner unaided. A plan must survive new information and the opponent's responses. |
-| Which decisions improve together? | [E1399](study.md#e1399-scaling-improved-runner-play-without-a-clear-handoff-penalty) found +8.51 points on Medium and Guarded over a million games. Switching policies within or across turns had no clear cost. [E1393](study.md#e1393-separate-opening-clicks-from-later-main-choices-and-responses) isolates opening clicks, later main choices and other decisions. | Compare both net improvement and the number of wins and losses exchanged. Neither measurement identifies a particular correct move. |
+| Which decisions improve together? | [E1399](study.md#e1399-scaling-improved-runner-play-without-a-clear-handoff-penalty) found +8.51 points on Medium and Guarded over a million games. Switching policies within or across turns had no clear cost. [E1419](study.md#e1419-runner-growth-was-distributed-across-the-turn) attributed a separate +7.99 points across opening main decisions (+3.08), later main decisions (+2.13) and other decisions (+2.78). | Keep the entire turn in scope. These handoffs measure where the player improved, leaving the causes of remaining losses open. |
+
+On two development shuffles of the original league, ordinary Traverse
+won 673/1,152 as Corp (58.4%) and 505/1,152 as Runner (43.8%) against
+Hard. Hard playing the same seats won 349/576 (60.6%) and 227/576
+(39.4%). Each control served two learners. Keep the
+[expanded-deck comparison](study.md#e1467-does-training-across-the-catalogue-help-on-unfamiliar-decks)
+separate because both the roster and the reference engine differ.
 
 The main training experiment compares ordinary learning with two ways of
 giving an opening action credit for what happens over two Runner turns.
@@ -1131,6 +1138,9 @@ only against Hard is insufficient.
   and Guarded. Start `catalog_rivals.py --parent` and one
   `catalog_rivals_score.py --follow`. Use the latter with `--read`
   to verify a finished comparison without playing again.
+- E1468 retired 1.06 GB of duplicate deployment files in the
+  completed first planning wave with `fork_retire.py --inputs`.
+  Its shared archive and measured policies remain available.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
