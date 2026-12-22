@@ -4,6 +4,7 @@ From operator game/ use traverse_case.py ATTEMPT --exe ACTOR --sha256 SHA.
 Replay the accepted replacement as recorded. Also replay a disposable copy
 of the rejected game with just the original Pichação intent restored.
 Add --retries for both E1381 early stops, branches and replacements.
+Add --late for the recovered Traverse A game and alternative jack-out.
 """
 from argparse import ArgumentParser
 from io import BytesIO
@@ -165,7 +166,57 @@ def retry_paths(exe, node, publication):
     return results
 
 
-def run(attempt, exe, sha256, node='node', retries=False):
+LATE = ('lane1/0218', 88, '.provisional.json', 680,
+        '31af8dc71b67a25bc02783ca7a00190ad3ff89fe8eba5f4c17c6fb939464e09d')
+# The provisional 680-step prefix ends well before the forced encounter
+# on the accepted tape. Preserve both histories and test both answers.
+LATE_ORACLE = prior.ORACLE + r"""
+const emit = (moves, limit) => {
+  const rows = [...replay(work, Array(work.games).fill(moves), deal, limit)]
+  console.log(JSON.stringify(rows.map(r => JSON.stringify(r)).join('\n')+'\n'))
+  return rows
+}
+emit([...original, ...Array(12).fill(0)], 692)
+const counter = [...choices.slice(0,601), 1, 1, 1, 1, 0, 1, 1, 1, 1, 3]
+const rows = emit(counter,838)
+const pick = step => {
+  const r = rows.find(r => r.step === step)
+  return r.actions[r.choice]
+}
+assert.equal(pick(820).id,'anemone')
+assert.equal(pick(822).id,'project_yagi_uda')
+assert.equal(pick(823).id,'anemone')
+assert.equal(pick(824).id,'flyswatter')
+assert.equal(pick(825).pickPurpose,'jackOut')
+assert.equal(pick(825).answer,false)
+assert.equal(choices[601],0)
+for (let i=826; i<838; ++i) assert.equal(pick(i).kind,'continue')
+"""
+
+
+def late_case(attempt, exe, node):
+    jobs, course, scripts = study._inputs(attempt)
+    job, = (j for j in jobs if j['name'] == 'traverse-a')
+    files, window, archive = prior.actor.published_window.read(attempt, job)
+    study._review(files, window, job, course, scripts)
+    stem, deal = LATE[:2]
+    audit = json.loads(files[stem+'.audit.json'])
+    require(window['terminal'] and audit['replayed'] == [deal] and not audit['disputed'], 'Changed late recovery')
+    case = _bind(prior.load, stride=study)(job['name'], files, window, LATE)
+    return late_paths(exe, node, case, archive)
+
+
+def late_paths(exe, node, case, archive):
+    data = subprocess.check_output([node, '--input-type=module', '--eval', LATE_ORACLE],
+                                   cwd=prior.ROOT, input=json.dumps(case).encode())
+    original, accepted, early, decline = data.splitlines()
+    return dict(archive=archive, **check_game(exe, case, accepted),
+                prefix=prior.verify(actor_command(exe), json.loads(original).encode(), case['steps'], False),
+                extended=prior.verify(actor_command(exe), json.loads(early).encode(), 692, False),
+                decline=prior.verify(actor_command(exe), json.loads(decline).encode(), 838, False))
+
+
+def run(attempt, exe, sha256, node='node', retries=False, late=False):
     exe = exe.resolve(strict=True)
     prior.actor.pinned(exe, sha256)
     case, archive, publication = inputs(attempt.resolve(strict=True))
@@ -178,6 +229,9 @@ def run(attempt, exe, sha256, node='node', retries=False):
     result = check_game(exe, case, accepted, (moves, corrected))
     if retries:
         result['retries'] = retry_paths(exe, node, publication)
+    if late:
+        del publication
+        result['late'] = late_case(attempt.resolve(strict=True), exe, node)
     prior.actor.pinned(exe, sha256)
     return dict(archive=archive, actor=sha256, **result)
 
@@ -189,4 +243,5 @@ if __name__ == '__main__':
     cli.add_argument('--sha256', required=True)
     cli.add_argument('--node', default='node')
     cli.add_argument('--retries', action='store_true')
+    cli.add_argument('--late', action='store_true')
     print(json.dumps(run(**vars(cli.parse_args())), allow_nan=False))

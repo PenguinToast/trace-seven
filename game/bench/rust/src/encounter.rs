@@ -2192,9 +2192,24 @@ fn suspended_modifiers(
     }
 }
 
-// Either side can trash a forced target. Move its caller off the live
-// encounter before outer_install clears it. The inner instance still owns
-// the action target through trash reactions and any detached instruction.
+/// The returned ice keeps its slot but leaves play. Suspend a Konjin
+/// caller just as for trash, without moving the Runner or detaching the
+/// approached position. A repeated encounter instead belongs to passIce.
+pub(crate) fn swap_out(g: &mut Game) -> Result<(), &'static str> {
+    if matches!(current(g).outer, Some(Outer::Movement(..))) {
+        return Err("Unsupported swap during repeated encounter");
+    }
+    suspend_for_removal(g)?;
+    if g.phase == Phase::EncounterIce {
+        crate::breakers::pass_ice(g);
+    }
+    g.run.as_mut().unwrap().encounter = None;
+    Ok(())
+}
+
+// Move the caller off the live encounter before removing a forced target.
+// The inner instance still owns the action target through reactions and
+// any detached instruction.
 fn suspend_for_removal(g: &mut Game) -> Result<(), &'static str> {
     if let Some(Outer::Priority(mut outer)) = current_mut(g).outer.take() {
         let departed = current(g).instance;

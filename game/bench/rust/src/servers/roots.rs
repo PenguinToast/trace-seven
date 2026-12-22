@@ -155,6 +155,13 @@ impl Prompt {
         }
     }
 
+    pub(crate) fn swap_phase(self) -> Option<&'static str> {
+        match self.step {
+            Step::Yagi(_, yagi::Choice::Jack(timing)) => Some(timing.run_phase()),
+            _ => None,
+        }
+    }
+
     pub(crate) fn resolving_ice(self) -> bool {
         matches!(
             self.step,
@@ -2129,7 +2136,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             // A swap can end the encounter itself. Capture timing before
             // moving either copy, including any earlier loss of this ice.
             let timing = WindowTiming::capture(g);
-            match choice.resolve(g, a)? {
+            match choice.resolve(g, a, timing)? {
                 yagi::Next::Choose(next) => {
                     let prompt = Prompt {
                         step: Step::Yagi(left, next),

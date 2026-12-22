@@ -65,7 +65,9 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         return "breach";
     }
     match g.phase {
-        Phase::RootChoice if run.replacement_ice.is_some_and(|p| p.pending_jack) => "encounter-ice",
+        Phase::RootChoice if let Some(phase) = g.servers.prompt.and_then(|p| p.swap_phase()) => {
+            phase
+        }
         Phase::EncounterIce if run.encounter.is_none() => "movement",
         Phase::EncounterChoice => encounter_choice_phase(g),
         Phase::Break => "encounter-ice",

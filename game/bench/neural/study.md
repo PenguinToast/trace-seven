@@ -56451,3 +56451,48 @@ deployment path. No extra rental or increase in spending limits.
 - A `c8c42ee97ffaedba2d0433b5088c0afce15f1923b53190fb0923c80fa775e1dd`
 - B `bcbcdf096700d597a20faa659b0248873a81902b106cd34466d5b0b497d64f1f`
 - Worker headroom receipt `7a0ef66d4c2a9c07340cef402be19a055864ade0affdea37cba50b9fea3da4b5`
+
+### E1390. Separate two Konjin swaps on different histories of one game
+
+Traverse A lane 1, update 218, deal 88 had 480 voluntary
+actions before the original E1147 actor stopped at step 680.
+The Runner had accepted the Project Yagi-Uda jack-out after
+the outer Konjin was swapped. That old actor reported unsupported
+movement of Konjin and an incorrect observation at step 679.
+E1384 already matched the original prefix and a further 12 steps.
+
+The TypeScript replacement shares only the first 79 choices.
+**A different swap** occurred at step 824 in the accepted
+game. Konjin forced an encounter with Anemone. Yagi-Uda
+returned the inner Anemone to HQ and installed Flyswatter.
+E1384 stopped here. The reported failure was reproducible
+on a small forced encounter in the Rust tests.
+
+Share the removal path that suspends the outer instruction.
+Keep the current timing window in the jack-out choice. Only
+swapping the ice on the actual approach path can leave a
+replacement to pass. If the Runner stays, both players can
+use the displaced window, then Konjin resumes. Two further
+passes take the Runner past Konjin once. Jacking out ends the
+run as usual. Access encounters, redirects and repeat encounters
+still have explicit early stops where unsupported.
+
+From operator game/ add `--late` to E1384's command, with
+the updated binary and digest. Check the complete accepted
+line, then separately change action 601 from yes to no and
+continue at the next twelve prompts. These are diagnostic
+replays. The original rejected line remains outside training.
+
+| Checked Windows path | Steps | Samples | Expanded SHA256 |
+| --- | ---: | ---: | --- |
+| Rejected | 680 | 215 | ad1216c002706493b78aec5eb9ba6aa471e9614190b3e307f9a626ebe15d8328 |
+| Extended | 692 | 215 | 722d4ce1bce4246d354513251aef51e6406956633c3cb6da64ffda233702e173 |
+| Accepted | 1,679 | 285 | efec2fa11ebea2523e44bc3dd01dc6ffc3f15bd91ea1c02b010d8ccec71aae03 |
+| Decline | 838 | 216 | 9e4d23b6c1e11d60bcb44d225fb0ed8d88c71c460d8bd8086fbefbc8ad325b91 |
+
+The compact accepted tape also matched all 1,251 decisions
+and 428 forced passes. All 1,285 default-feature Rust tests
+passed with offline locked dependencies, strict all-target
+Clippy and formatting. Removed the isolated 1.19 GB test build.
+The E1385 first prefix ends before this recovery. Its receipts
+are specific to E1384 and cannot promote the fixed actor.

@@ -3,14 +3,14 @@
 use super::agendas;
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
-use crate::game::{Action, Game, Phase};
+use crate::game::{Action, Game, Phase, WindowTiming};
 use crate::servers::{self, Installed, Site, roots};
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Choice {
     Return,
     Replace(Site),
-    Jack,
+    Jack(WindowTiming),
 }
 
 pub(crate) enum Next {
@@ -23,7 +23,6 @@ pub(crate) enum Next {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Replacement {
     instance: u32,
-    pub(crate) pending_jack: bool,
 }
 
 impl Replacement {
@@ -110,7 +109,7 @@ impl Choice {
                     }
                 }
             }
-            Self::Jack => out.extend([true, false].map(|answer| Action {
+            Self::Jack(_) => out.extend([true, false].map(|answer| Action {
                 kind: "choice",
                 purpose: Some("jackOut"),
                 answer: Some(answer),
@@ -119,20 +118,22 @@ impl Choice {
         }
     }
 
-    pub(crate) fn resolve(self, g: &mut Game, a: Action) -> Result<Next, &'static str> {
+    pub(crate) fn resolve(
+        self,
+        g: &mut Game,
+        a: Action,
+        timing: WindowTiming,
+    ) -> Result<Next, &'static str> {
         match self {
             Self::Return => Ok(Next::Choose(Self::Replace(
                 a.site.ok_or("Missing Yagi-Uda target")?,
             ))),
             Self::Replace(site) => {
                 swap(g, site, a.hand.ok_or("Missing Yagi-Uda replacement")?)?;
-                Ok(Next::Choose(Self::Jack))
+                Ok(Next::Choose(Self::Jack(timing)))
             }
-            Self::Jack => {
-                let run = g.run.as_mut().ok_or("Missing Yagi-Uda run")?;
-                if let Some(replacement) = &mut run.replacement_ice {
-                    replacement.pending_jack = false;
-                }
+            Self::Jack(_) => {
+                g.run.as_ref().ok_or("Missing Yagi-Uda run")?;
                 if a.answer == Some(true) {
                     crate::run::finish(g);
                 } else {
@@ -148,7 +149,7 @@ fn swap(g: &mut Game, site: Site, hand: usize) -> Result<(), &'static str> {
     let id = g.deal.corp.hand[hand];
     let r = g.run.as_ref().ok_or("Missing run for Yagi-Uda")?;
     let current = r.encounter.as_ref().is_some_and(|e| e.site == site);
-    if current && (r.access_encounter.is_some() || r.redirected || crate::encounter::nested(g)) {
+    if current && (r.access_encounter.is_some() || r.redirected) {
         return Err("Unsupported Yagi-Uda in forced or redirected encounter");
     }
     if !current && r.encounter.is_some() {
@@ -161,12 +162,7 @@ fn swap(g: &mut Game, site: Site, hand: usize) -> Result<(), &'static str> {
     }
     let seen = r.seen_hq(hand, id);
     if current {
-        // The approach pointer remains attached to the old copy until the
-        // new one is passed. A swap during movement never passes it again.
-        if g.phase == Phase::EncounterIce {
-            crate::breakers::pass_ice(g);
-        }
-        g.run.as_mut().unwrap().encounter = None;
+        crate::encounter::swap_out(g)?;
     }
     if site.1 {
         crate::rig::hosts::edit_ice(g, site.0, &[site.2], Some(site.2));
@@ -193,13 +189,11 @@ fn swap(g: &mut Game, site: Site, hand: usize) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
     if g.phase == Phase::ApproachIce && r.approached_ice == Some(old.instance) {
         r.approached_ice = Some(g.servers.installed_count);
-    } else if g.phase == Phase::EncounterIce && (current || r.approached_ice == Some(old.instance))
-    {
+    } else if g.phase == Phase::EncounterIce && r.approached_ice == Some(old.instance) {
         // Konjin can suspend this route while a different installation
         // owns the encounter. Its replacement still owes the original pass.
         r.replacement_ice = Some(Replacement {
             instance: g.servers.installed_count,
-            pending_jack: true,
         });
     } else if let Some(p) = &mut r.replacement_ice
         && p.instance == old.instance
@@ -391,6 +385,56 @@ mod tests {
         let hidden = g.servers.projection(&g, Some(Side::Runner));
         assert!(hidden[0]["ice"][0].get("subs").is_none());
         assert_eq!(r.approached_ice, Some(g.servers.sites[0].ice[0].instance));
+    }
+
+    #[test]
+    fn yagi_returns_to_konjin_after_swapping_the_forced_target() {
+        let mut g = scored(4);
+        g.servers.sites[0].ice = vec![installed("flyswatter", 2), installed("konjin", 3)];
+        g.deal.corp.hand = vec![id("palisade").unwrap()];
+        run(&mut g, "hq");
+        let pass = |g: &mut Game| select(g, |a| a.kind == "continue");
+        for _ in 0..3 {
+            pass(&mut g);
+        }
+        select(&mut g, |a| a.contribution == Some(1));
+        select(&mut g, |a| a.contribution == Some(0));
+        select(&mut g, |a| a.site == Some(("hq", true, 0)));
+        pass(&mut g);
+        select(&mut g, |a| a.corp_score == Some(0));
+        select(&mut g, |a| a.site == Some(("hq", true, 0)));
+        select(&mut g, |a| a.hand == Some(0));
+
+        let run = g.run.as_ref().unwrap();
+        assert_eq!(crate::tensor::run_phase(&g, run), "encounter-ice");
+        assert_eq!(crate::tensor::current_ice(&g), None);
+        assert!(run.encounter.is_none() && run.replacement_ice.is_none());
+        assert_eq!(g.deal.corp.hand, [id("flyswatter").unwrap()]);
+        assert!(g.servers.projection(&g, Some(Side::Runner))[0]["ice"][0]["id"].is_null());
+        let mut jack = g.clone();
+        select(&mut jack, |a| a.answer == Some(true));
+        assert!(jack.run.is_none());
+
+        select(&mut g, |a| a.answer == Some(false));
+        for side in [Side::Corp, Side::Runner] {
+            assert_eq!((g.phase, g.side), (Phase::EncounterIce, side));
+            assert_eq!(
+                crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+                "movement"
+            );
+            assert_eq!(crate::tensor::current_ice(&g), None);
+            pass(&mut g);
+        }
+        let run = g.run.as_ref().unwrap();
+        assert_eq!((g.phase, g.side), (Phase::EncounterIce, Side::Runner));
+        assert_eq!(crate::tensor::current_ice(&g), Some(("hq", true, 1)));
+        assert_eq!(run.encounter.as_ref().unwrap().instance, 3);
+        assert_eq!((run.position, run.passed_ice), (2, 0));
+        pass(&mut g);
+        pass(&mut g);
+        let run = g.run.as_ref().unwrap();
+        assert_eq!((g.phase, run.passed_ice), (Phase::Movement, 1));
+        assert_eq!(run.approached_ice, Some(3));
     }
 
     #[test]
