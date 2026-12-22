@@ -910,6 +910,9 @@ improvement and checks for regressions against other opponents.
 - E1364 recovers individual alternative continuations in TypeScript,
   with independent replay of each replacement. Full-batch recovery
   reproduced the original training target bytes in a CPU fixture.
+- E1365 reproduces both GPU updates from independent collections.
+  The single-action control needs no alternative simulation. The
+  matched two-round experiment can reuse the unchanged Traverse run.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

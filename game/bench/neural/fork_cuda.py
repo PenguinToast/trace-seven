@@ -189,7 +189,7 @@ def vector(net):
     return torch.nn.utils.parameters_to_vector(net.parameters()).detach().cpu().double()
 
 
-def train(folder, raw, seqs, selected, proof, mode):
+def train(folder, raw, seqs, selected, proof, mode, *, single_only=False):
     net, opt = learner(raw)
     initial = state_digest(net, opt)
     before = vector(net)
@@ -201,7 +201,8 @@ def train(folder, raw, seqs, selected, proof, mode):
     layout = streaming_resident.stage(seqs, net.spec, net.device)
     plan = encoder_graph.Plan(layout, CFG, capture=True)
     ready = clock()
-    data = fork_update.stage(seqs, [] if mode in ('empty', 'ordinary') else selected, net.device)
+    data = fork_update.stage(seqs, [] if mode in ('empty', 'ordinary') else selected, net.device,
+                             single_only=single_only)
     staged = clock()
     passes, times, orders = [], [], []
     update = plan.update

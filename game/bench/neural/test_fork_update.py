@@ -51,6 +51,20 @@ class ForkUpdateTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             data.gather(batch)
 
+    def test_single_control_uses_identical_mask_and_live_advantage_only(self):
+        one = self.a, 0, self.pair
+        data = stage([self.a], [(*one, None)], single_only=True)
+        paired = stage([self.a], [(*one, .875)])
+        torch.testing.assert_close(data.rows[:, [0, 5]], paired.rows[:, [0, 5]], atol=0, rtol=0)
+        self.assertFalse(data.rows[:, [1, 2, 3, 4, 6]].count_nonzero())
+        self.assertTrue(callable(make_update(data, 'single')))
+        with self.assertRaisesRegex(ValueError, 'single-action'):
+            make_update(data, 'paired')
+        with self.assertRaisesRegex(ValueError, 'coverage'):
+            stage([self.a], [(*one, .875)], single_only=True)
+        with self.assertRaisesRegex(ValueError, 'coverage'):
+            stage([self.a], [(*one, None)])
+
     def test_reject_stale_or_invalid_evidence_before_learning(self):
         a, pair = self.a, self.pair
         one = (a, 0, pair, .5)

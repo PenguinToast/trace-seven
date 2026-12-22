@@ -55178,3 +55178,91 @@ the natural dispute rate or effect on wins.
 - Cuts `425b86a08401aab417d65b2db6521588dee4e2adead926a49227412e6b698ecb`
 - Strict, clean and full replacement targets `8ea3c8f05909d01621e6e0d4784ee43d4b84655b7388199007f1d558b3bfd663`
 - Mixed targets `3865dee4c741850508f3b0eea2f15b8fa20665ee833e68e552572a4cf8938ef8`
+
+### E1365. Separate the cost of learning from the second line
+
+Run `fork_controls_cuda.py` with the E1363 environment and E1364
+Rust build. Collect Ascent A0 twice from the same archived parent.
+Give the single-action arm no counterfactual simulator. It still
+tests the same opening eligibility and computes the same ordinary
+two-round advantage, with no second memory, menu histories or draw
+tables. Populate only the mask weight and live advantage. Reject
+paired updates on this table, and reject missing extra labels on a
+paired update. The paired learner collects its own batch separately
+and uses E1364 recovery. Neither arm reads its sibling's targets.
+
+#### Matched GPU updates
+
+Both observed the same 208,300 ordinary inputs and 187,242
+voluntary choices. All 424 selected rows matched, including the
+mask weights and signed live advantages. There were 24,220 extra
+rows in the paired arm, with no disputes or replacements. All
+ordinary and auxiliary receipts reproduced their respective E1362
+digests. The two independent updates reproduced **both** E1362
+parameter and optimizer digests after two passes and reload.
+
+| Local component, seconds | Single | Paired |
+| --- | ---: | ---: |
+| Ordinary collection, audit and credit | 29.33 | 27.75 |
+| Alternative actor | 0 | 2.69 |
+| Independent alternative replay | 0 | 5.51 |
+| Staging and targets | 1.55 | 1.61 |
+| Two PPO passes | 6.82 | 6.66 |
+| Save | 0.046 | 0.045 |
+
+This is a single local run in fixed order. The extra 8.20 seconds
+measures the alternative path directly. The ordinary timings also
+varied. Measure the actual concurrent cloud costs before comparing
+wins per hour. No weights from this test survive.
+
+- Mask and live advantage `72043b77a56718450b0bb72ff45c805e009c95f0732bdd4946f94492baa73bcd`
+- Single targets `9d93c04049fe122d8c799cfdfdb1661b4a0e0e4aef4c28c255921e05608fc012`
+- Paired targets `7f32348a20bb6c4b935b290f964785f3bb1714d9b857bcd206fc8ff162d1bc8f`
+
+#### Strength comparison fixed before the first Traverse midpoint
+
+Use the unchanged E1343 run as the ordinary PPO control. This
+saves replaying 414,720 ordinary games. Retain the existing training
+inputs, midpoint and endpoint evidence for this comparison. Both
+new arms start separately from the same four Summit optimizers.
+Keep the entire original deal files, including their internal
+`traverse` chance strings, and the learner keys below. Separate
+run directories, publications and backup identities by treatment.
+No ordinary rollout, memory, draw state, labels or optimizer updates
+pass between training arms. The operator alone compares receipts.
+
+| Baseline | Slot | Seed | Inherited rate | First voluntary choices | Treatment order on device |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Traverse A | 0 | 2003 | 3e-6 | 182,075 | Paired then single |
+| Traverse A | 1 | 2011 | 6e-6 | 188,778 | Paired then single |
+| Traverse B | 0 | 2017 | 6e-6 | 187,277 | Single then paired |
+| Traverse B | 1 | 2039 | 3e-6 | 176,806 | Single then paired |
+
+Run `fork_assignment.py` from the trusted operator game directory.
+It validates each published generation and binds each parent's
+optimizer history, rate, seed, workload, first input and behavior
+digests to the original starting panel. Keep the first batches
+comparable before allowing later policy updates to diverge.
+Compare only within a lineage. A shared opening across rates and
+opponents is one cluster. Report differences by training seed,
+both rates, both seats, independent opening and deck family.
+
+Use 120 updates as a learning-speed readout and 240 for the primary
+comparison (51,840 and 103,680 ordinary games per learner). Measure
+the unaided policies. The primary contrast is paired minus single
+as Runner, averaging Medium, Guarded and Past equally. Report both
+against ordinary, with Hard separately, and show the same contrasts
+as Corp to check for regressions. Reuse the exact Traverse development
+grids and frozen controls, and confirm a promising effect on fresh
+development shuffles. Keep final confirmation sealed.
+
+Report total accepted games and voluntary decisions per GPU-hour,
+including work spent on replacement lines, independent checks,
+both passes and saving. Count a shared device clock once. Compare
+strength per game and per GPU-hour, accounting for evaluation time
+separately. A faster gain on the same number of games still needs
+a comparable compute budget and retained Corp strength before adopting
+a new recipe. This assignment is a plan. No comparison wins have
+been measured on these arms yet.
+
+- Assignment `fbcbf2b40ca8ac803c33760f620476452a640477c83936fe94540d4b8c23effe`

@@ -23,6 +23,7 @@ class Staged:
     sequences: tuple
     offsets: dict
     rows: torch.Tensor
+    single_only: bool = False
 
     def host(self, blocks):
         """Follow _host_batch order, leaving the short tail inactive."""
@@ -47,7 +48,7 @@ class Staged:
         return self.rows.index_select(0, rows)*valid
 
 
-def stage(sequences, selected, device='cpu'):
+def stage(sequences, selected, device='cpu', *, single_only=False):
     """selected contains (live seat sequence, seat row, Fork, verified extra value)."""
     sequences = tuple(sequences)
     offsets, size = {}, 0
@@ -71,12 +72,13 @@ def stage(sequences, selected, device='cpu'):
                 and 0 <= pair.live < row[1] and 0 <= pair.extra < row[1] and pair.live == row[2]
                 and pair.old[0] == old, 'Duplicate or inconsistent opening')
         entries[pos] = pair, before, fork.target(seq, root), extra
-    return Staged(sequences, offsets, fork.table(entries).to(device))
+    return Staged(sequences, offsets, fork.table(entries, single_only=single_only).to(device), single_only)
 
 
 def make_update(data, mode):
     """Return learning.update with a rollout-local actor objective and unchanged optimizer."""
     require(isinstance(data, Staged) and mode in ('ordinary', 'single', 'paired'), 'Unknown fork objective')
+    require(not data.single_only or mode == 'single', 'Expected single-action control')
     if mode == 'ordinary':
         return learning.update
 

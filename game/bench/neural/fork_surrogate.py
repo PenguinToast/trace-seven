@@ -61,18 +61,24 @@ def target(sequence, root, rounds=2):
     return float(sequence.result)
 
 
-def table(rows):
+def table(rows, *, single_only=False):
     """Build once on CPU before staging. None preserves the old PPO term exactly."""
+    require(type(single_only) is bool, 'Unknown supervision mode')
     out = np.zeros((len(rows), 7), dtype=np.float32)
     for i, item in enumerate(rows):
         if item is None:
             continue
         pair, before, live, extra = item
+        require((extra is None) == single_only, 'Wrong continuation coverage')
         require(0 < pair.mass < 1 and pair.live != pair.extra
                 and all(type(k) is int and 0 <= k < 2**24 for k in (pair.live, pair.extra))
-                and all(-1 <= x <= 1 for x in (before, live, extra))
+                and -1 <= before <= 1 and -1 <= live <= 1 and (single_only or -1 <= extra <= 1)
                 and all(np.isfinite(x) and x <= 1e-5 for x in pair.old), 'Invalid branch evidence')
-        out[i] = pair.mass, pair.live, pair.extra, *pair.old, live-before, extra-before
+        if single_only:
+            # Keep the same graph layout. Only the mask and live advantage are read.
+            out[i, 0], out[i, 5] = pair.mass, live-before
+        else:
+            out[i] = pair.mass, pair.live, pair.extra, *pair.old, live-before, extra-before
     return torch.from_numpy(out)
 
 

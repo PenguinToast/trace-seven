@@ -29,8 +29,12 @@ def _outside(h, i, tick, raw, action):
         return None
     n, a, picked, result, side, _, turn = _HEADER.unpack_from(raw)
     root = h.data[i]
-    if a > 1 and 'future' not in root and (root or (side == 1 and turn >= h.rounds[i])):
-        return None
+    if a > 1 and 'future' not in root:
+        if root:
+            if not h.single_only or (side == 1 and turn >= root['turn']+2):
+                return None
+        elif side == 1 and turn >= h.rounds[i]:
+            return None
     require(not h.closed and tick == h.ticks[i] and n > 0 and a > 0 and side in (0, 1)
             and len(raw) == 2*(52+33*n+36*a) and picked == -1 and result == 0
             and raw.endswith(b'\xff\xff'*n) and type(action) is int and 0 <= action < a,
@@ -88,7 +92,7 @@ class Recorder:
                         continue
                 row = np.frombuffer(item['row'], dtype='<i2')
                 h.append(i, len(driver.trace[j]), row, action, scores[:row[1]], float(scores[width]),
-                         driver.hashes[j], memory._history[2*j:2*j+2])
+                         driver.hashes[j], None if h.single_only else memory._history[2*j:2*j+2])
                 if row[4] == 1:
                     if h.data[i] and 'offset' not in h.data[i]:
                         h.data[i]['offset'] = self.runner[i]
@@ -106,6 +110,11 @@ class Recorder:
         live = dict(ends=ends, trace=sim.trace, digests=sim.digests, replayed=sorted(self.replaced))
         live['data'] = h.finish(live)
         return live
+
+
+def single(live, sequences):
+    """Use the same eligible openings without needing a simulated alternative."""
+    return align(live, sequences, {i: None for i, root in enumerate(live['data']) if root})
 
 
 def align(live, sequences, forecasts):

@@ -45,10 +45,12 @@ class History:
     Bound applies to the sum of legal menu widths, across both seats. Never
     silently omit a difficult game. Discard the rollout on any exception.
     """
-    def __init__(self, games, learner, update, *, width=192, max_options=4096):
+    def __init__(self, games, learner, update, *, width=192, max_options=4096, single_only=False):
         require(all(type(x) is int and x > 0 for x in (games, width, max_options))
                 and type(learner) in (int, str) and type(update) is int and update >= 0,
                 'Invalid live batch')
+        require(type(single_only) is bool, 'Unknown supervision mode')
+        self.single_only = single_only
         self.width, self.max_options = width, max_options
         self.keys = [f'{learner!r}/{update}/{i}' for i in range(games)]
         self.rounds = [target(learner, update, i) for i in range(games)]
@@ -80,17 +82,19 @@ class History:
                     require(len(logp) == a and -1 <= value <= 1, 'Wrong opening')
                     pair = branch(logp, action, Random(f'E1348/extra/{self.keys[i]}'))
                     if pair is not None:
-                        require(observed.digest() == digest.digest() and after.shape == (2, self.width)
-                                and after.dtype == torch.float32, 'Wrong prefix or memory')
-                        seed = Random(f'E1348/clocks/{self.keys[i]}').getrandbits(128)
+                        require(observed.digest() == digest.digest(), 'Wrong prefix or memory')
                         root.update(tick=tick, turn=turn, pair=pair, before=float(value),
-                                    observed=digest.copy(), prefix=digest.hexdigest(),
-                                    after=after.detach().clone(),
-                                    clocks=coupling.Coupling(np.random.default_rng(seed)))
+                                    prefix=digest.hexdigest())
+                        if not self.single_only:
+                            require(after.shape == (2, self.width) and after.dtype == torch.float32,
+                                    'Wrong prefix or memory')
+                            seed = Random(f'E1348/clocks/{self.keys[i]}').getrandbits(128)
+                            root.update(observed=digest.copy(), after=after.detach().clone(),
+                                        clocks=coupling.Coupling(np.random.default_rng(seed)))
             elif turn >= root['turn']+2 and main_menu(row[4:52]):
                 require(-1 <= value <= 1, 'Invalid bootstrap')
                 root.update(future=float(value), bootstrap=tick)
-            else:
+            elif not self.single_only:
                 require(len(logp) == a and self.options[i]+a <= self.max_options,
                         'Invalid or over-budget continuation')
                 address = coupling.address(row, root['clocks'].live)
@@ -114,9 +118,10 @@ class History:
                     and self.actions[i].digest() == sha256(np.asarray(trace, dtype='<u4')).digest(),
                     'Changed or unverified live history')
             if root:
-                memories.append(root['after'])
                 root.setdefault('future', 1. if end['winner'] == 'runner' else -1.)
-                _record(root['clocks'], self.menus[i])
-                self.menus[i].clear()
+                if not self.single_only:
+                    memories.append(root['after'])
+                    _record(root['clocks'], self.menus[i])
+                    self.menus[i].clear()
         require(not memories or torch.isfinite(torch.stack(memories)).all(), 'Invalid memory')
         return self.data
