@@ -52837,3 +52837,82 @@ modified by this cleanup.
 
 - Sequence review `750695eea82432f1d55225444f1f67fc05d40d69ca4069454008878fc0610fb0`
 - Cadence review `ef1870614404e68a30875ca85ea0fd57d3d159d6d9211b58d2180d27f2419fec`
+
+### E1322. Reaching the next turn with the gradient was insufficient
+
+Both E1306 pairs completed the original E1278 schedule. Keep
+the Reach A0 and B1 ancestors and their optimizer states. Each
+device runs the same deals and random streams within its pair.
+Swap which lane gets Long between devices. Use 40 updates of 432
+games each at 3e−6, two PPO passes, four learners, 69,120 accepted
+games. Compare Short (16 Runner rows) and Long (64) using the
+same recurrent forward history, Corp gradient length 16, terminal
+rewards and unchanged credit calculation. All four lanes passed
+independent verification with zero recorded disputes. The first
+complete trajectories matched within each pair before learning.
+No panel game hit the step limit.
+
+**How much could a later loss reach?** Count 430 ordinary games
+per update and exclude the two lesson games. A turn qualifies with
+at least two voluntary Runner main decisions. Count a possible
+path if the first and last share an uninterrupted gradient segment.
+For the adjacent test start instead at the previous turn's first
+main, requiring consecutive turns. Count every intervening row,
+including forced observations. This measures the presence of a
+gradient path. Its size or usefulness remains unknown.
+
+| Runner | Ordinary games | Within a turn | Across adjacent turns |
+|---|---:|---:|---:|
+| Short | 34,400 | 235,734 / 516,550 (45.64%) | 33,510 / 482,240 (6.95%) |
+| Long | 34,400 | 440,846 / 519,675 (84.83%) | 271,926 / 485,370 (56.02%) |
+
+**Unaided win counts at update 40.** Use the locked 144
+registrations per grid. Hard control plays the candidate seat on
+the same deals against the named opponent. Three-opponent transfer
+includes Medium, Guarded and the frozen Past rival. Keep Hard
+separate. Report Long minus Short in percentage points, the
+original paired interval and the secondary 8,000 crossed-family
+bootstrap interval. Resample the same Corp and Runner families
+across both grids after reordering by physical pair.
+
+| Seat | Opponent | Games | Hard control | Parent | Short | Long | pp [paired 95%] | Crossed 95% |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Runner | Medium | 288 | 155 | 165 | 164 | 169 | +1.74 [−5.06, +8.53] | [−10.42, +14.24] |
+| Runner | Guarded | 288 | 204 | 194 | 194 | 194 | 0 [−5.95, +5.95] | [−9.38, +10.07] |
+| Runner | Past | 288 | 218 | 210 | 226 | 214 | −4.17 [−10.02, +1.69] | [−15.28, +7.64] |
+| Runner | Transfer | 864 | 577 | 569 | 584 | 577 | −0.81 [−4.28, +2.66] | [−6.02, +4.51] |
+| Runner | Hard | 288 | 115 | 117 | 105 | 113 | +2.78 [−4.20, +9.76] | [−7.29, +12.85] |
+| Corp | Medium | 288 | 222 | 225 | 215 | 225 | +3.47 [−2.14, +9.09] | [−5.90, +12.15] |
+| Corp | Guarded | 288 | 245 | 264 | 266 | 267 | +0.35 [−3.33, +4.02] | [−4.51, +5.56] |
+| Corp | Past | 288 | 233 | 234 | 224 | 235 | +3.82 [−1.36, +9.00] | [−3.47, +11.46] |
+| Corp | Transfer | 864 | 700 | 723 | 705 | 727 | +2.55 [−0.45, +5.54] | [−1.97, +6.71] |
+| Corp | Hard | 288 | 173 | 161 | 164 | 161 | −1.04 [−7.48, +5.40] | [−10.76, +9.04] |
+
+Long lost two and five Runner transfer wins per grid. Only Medium
+improved. Leaving one Corp family out gave −1.89 to +0.63 points.
+Removing one Runner family gave −1.39 to −0.13. With Past omitted
+the Medium and Guarded contrast was +0.87 [−3.52, +5.25]. The
+Hard gain split −6 and +14 wins. Both Long and Short trailed
+their matched Runner parent against Hard. Corp transfer reversed
+from −18 wins at update 16 to +22 at update 40, with +20 on the
+second grid alone. No promotion or independent replication under
+the locked rule. Longer backward paths alone have yet to show an
+advantage. Keep the unaided 16-row recipe for Summit. Its longer
+training budget and different ancestry call for comparison against
+its own starting policies.
+
+**Throughput.** Count accepted games, including independent audit,
+credit, learner and training saves. The two devices delivered
+75,542 and 79,803 games per training GPU-hour concurrently, 77,614
+pooled, with 29,156,646 voluntary choices at 9,094 per GPU-second.
+Including the strength panels this fell to 52,722 and 54,881 games
+per GPU-hour, 53,780 pooled. These clocks exclude deployment and
+the final publication wait. Both remain short of 100,000.
+
+Run `unroll_families.py ATTEMPT` with NumPy from operator game/.
+Require full reproduction of the terminal report before scoring
+the deck-family comparison. Both analyses condition on these two
+fitted pairs. Confirmation remains sealed.
+
+- Verified report `8fc0dea492a94470cfbc2dffa2820b714c35377d2dc886ca35971077e3c6b494`
+- Sorted family report before newline `8a69d55ca3097eef37c34cd1048930f9ec8b9c523804f30085b076fe1f1335c0`

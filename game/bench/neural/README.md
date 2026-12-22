@@ -837,6 +837,7 @@ improvement and checks for regressions against other opponents.
 - E1318 checks trigger ordering on the expanded TS catalogue. One of 102 games required a new decision at zero credits. Use `catalog_revision.py` for the old tape and fresh play and `trigger_ready.py` for optional bypass triggers.
 - E1320 used 864 fresh pairs to isolate the link between turns while preserving plans within each turn. Keeping the code changed the second-turn action law by under 0.5% TV on average. Keep ordinary self-play and test longer recurrent learning separately.
 - E1321 removed 1.34 GB of superseded click-order backups on R2. `closed_generations.py` verified and preserved both devices' final generation for each experiment.
+- E1322 let an adjacent turn share a Runner gradient segment 56% of the time, up from 7%. Runner transfer fell 0.81 points across both grids. Keep the 16-row baseline and use `unroll_families.py` to check family sensitivity.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
