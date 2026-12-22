@@ -55932,3 +55932,67 @@ sampled with the corrected menu. It verifies the action sequence.
 All 1,292 Rust tests, formatting, strict Clippy, release history
 and game checks passed. Removed the isolated test build after
 verification and rechecked the pinned actor.
+
+### E1379. Does scaling favor openings whose advantage appears later?
+
+E1358 found an improvement across ordinary games. A narrower
+question concerns the first click. When one round and two rounds
+of the earlier policy suggest opposite choices, does further
+training move probability toward the later favorite, and does
+the shift pay off with the earlier policy following through?
+
+Use the E1298 observers at three ages and all five E1326
+continuations per opening. Hold the earlier policy, sampled
+history, opening candidates A and B, and continuation rule fixed.
+Determine the ranking at the next two Runner main opportunities
+from one continuation. Require both lines to have two forecasts
+and the two signs to be strictly opposed. Score the actions on
+the four **other** continuations, then rotate through all five.
+A second suffix changes the replies and subsequent play within
+the same deal. It does not supply a new hidden position.
+
+Among 1,720 scheduled openings, 1,675 forked. Across their
+8,375 draws, there were 2,470 strict live reversals at 1,282
+distinct openings, 91 reversals involving an early terminal
+result, 5,534 agreements and 280 ties. Give zero to nontriggers.
+All estimates are points across the entire schedule, with
+10,000 paired resamples of 430 registration indices. Keep
+learners and continuations together. The intervals are
+conditional on the four trained policies.
+
+Choosing the later favorite over the earlier one on strict live
+reversals changed eventual wins by **−.044 [−.349, +.262]**.
+The four learners gave +.570, −.349, −.663 and +.267. This is an
+offline comparison, with no later evidence available at play time.
+
+| Additional games per learner | Probability toward later choice, pp [95%] | Win change within pair, pp [95%] | Whole menu contribution, pp [95%] |
+| ---: | ---: | ---: | ---: |
+| 207,360 | −.051 [−.293, +.193] | +.040 [−.032, +.113] | +.202 [−.373, +.944] |
+| 311,040 | +.014 [−.289, +.314] | +.024 [−.064, +.112] | +.176 [−.371, +.910] |
+| 414,720 | −.047 [−.350, +.251] | +.045 [−.046, +.137] | +.006 [−.606, +.735] |
+
+The first two columns use the change in the probability of B
+conditional on choosing A or B, at temperature one. Multiply
+by the sign of the later B minus A forecast for direction and
+by the held B minus A win gap for payoff. The last column uses
+E1298's change in absolute mass on B divided by the proposal
+probability. It attributes part of the entire menu estimate
+relative to A. It depends on the choice of A as reference.
+
+At 414,720 games the remaining terms were +.004 for early
+reversals, −.514 for agreement and −.013 for ties. Together
+with the live reversals they recover the full five-draw estimate
+of −.518 [−2.185, +1.054]. The live contribution ranged from
+−.262 to +.154 when removing one registration at a time.
+These observations give little reason to steer the policy toward
+the later forecast on disagreement. They cannot distinguish a
+better plan followed by the newer policy from a noisy forecast
+by the older one. Keep measuring the unaided policy in the
+scheduled full games. Confirmation remains sealed.
+
+Run `opening_reversal.py` in operator game/ with CUDA hidden
+and one BLAS thread. 36 focused checks passed. Explicit enumeration
+of all 20 ordered pairs of distinct continuations matched the
+held comparison and all three whole-menu reversal contributions.
+Two executions reproduced sorted JSON SHA-256 before newline
+`2a75b6b3b5cc9beac7bee481be269fe2bb6d9a3af5d7ea7a3ec2a3c2e20610ad`.
