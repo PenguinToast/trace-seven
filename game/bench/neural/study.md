@@ -61266,3 +61266,45 @@ No training checkpoint came from this diagnostic.
 
 Sorted JSON before newline
 `a7e84f2cdbca3ec05cafebd9bf9d4f4b6e131c60524229e71e38bd0b2530f2a0`.
+
+### E1478. Recheck paired follow-through with four later policies
+
+One game dominated E1476. Test the same conditional gradient
+quantity on the four E1448 Traverse endpoints. Select 96 distinct
+training indices without replacement from 12 through 429 of
+the original E1337 registration schedule with Python
+`Random('follow-e1478-training')`. Keep all policies on the
+same new deal seeds and same scheduled Runner rounds, with
+different per-policy sampling and conditional-clock streams.
+Exclude the twelve earlier indices. Use no score from a
+development opponent to select any position.
+
+Run `fork_follow_sample.py --run` in E1475's CPU environment.
+Each policy plays against itself. Apply the frozen policy,
+original opening proposal and E1475 verification to both lines.
+At the first eligible Runner main decision on or after the
+scheduled round, sample the other stratum and continue both
+lines until termination or the first later eligible main at
+least two rounds ahead. Keep every untriggered registration
+as zero in both sums. No early ending is a surrogate win.
+The simulation adds no accepted PPO games to the live runs.
+
+For each pair measure the conditional second moment of the
+follow-up gradient alone as in E1476. Pool the numerator and
+denominator **before** division. For 8,000 draws resample the
+96 matchup indices jointly across all four policies. Report
+each learner, the largest contribution to the reduction from
+one matchup, and the range when omitting one matchup. Those
+intervals condition on these trained policies and addresses.
+They do not describe uncertainty across training seeds or
+unseen families. A reduction of this conditional second moment
+does not guarantee a higher win rate per hour.
+
+The operator publishes one small checksummed record per policy
+after independent verification. Keep the source, checkpoint,
+registration, runtime and actor bindings intact on restart.
+Run without `--run` to check all four and print the report.
+
+The first policy (A0) passed both checks for all 96 games,
+with 47,796 primary observations and 91 paired openings.
+Hold pooled estimates until all four records pass.

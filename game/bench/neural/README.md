@@ -1170,6 +1170,9 @@ only against Hard is insufficient.
 - E1477 compares the existing opening term with two actor updates
   covering follow-up decisions. These disposable PPO passes
   check learning mechanics. The live jobs retain the opening rule.
+- E1478 extends the gradient check to four later Traverse policies
+  on 96 matched training registrations with fresh shuffles.
+  No development win or held-out result enters the estimator.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
