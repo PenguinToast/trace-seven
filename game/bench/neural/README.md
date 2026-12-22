@@ -1153,6 +1153,10 @@ only against Hard is insufficient.
 - E1471 recovered the interrupted expanded training batch from
   the last sealed optimizer. One deal needed a new policy stream
   on the original shuffle. All 102 games passed independent replay.
+- E1472 completed the [23,040-game decklist test](study.md#e1472-which-registered-lists-help-the-frozen-player-win).
+  Runner gained an estimated 6.57 points from its own list on the
+  non-Hard field, positive for all four learners. Masking at
+  inference also changes the distribution of inputs.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

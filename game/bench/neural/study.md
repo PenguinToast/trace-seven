@@ -60910,3 +60910,94 @@ plays every descendant game. Use `--read` when complete.
 - Failed log `251ae38b8a04d82ec036b734e88c0c7a0d1b05a5c73dae42e532f4fca4f125c7`
 - Restarted checkpoint `2037acf2f1b0fade97fa4d58230a84cc722b5a7677f418cc1ce28b5fb7b28cfe`
 - Retry audit `81981b323d9f32eddb1ee103f52f4c868dfc53ecd00fc8ac10105cf520709d3d`
+
+### E1472. Which registered lists help the frozen player win?
+
+Run `list_play_report.py` after both E1448 manifests are complete.
+The E1449 reader accepted 192 batches, **23,040 games** and
+17,337,456 steps. Rehash all 192 raw files against both manifests
+and independently sum each winner field. All five counts and both
+marginal contrasts matched for every seat and rival.
+
+Each arm includes four frozen Traverse policies on 144 physical
+registration pairs. The two siblings in a grid share their deal
+shuffle. Competitors always saw the full lists. Keep siblings,
+grids, seats, rivals and interventions paired by registration.
+These are development games. A single learner does not play 576
+independent openings per opponent.
+
+#### Wins by available registration
+
+Own and opposing name the only list shown to the candidate.
+Anonymous keeps both sets of tokens and counts without their
+titles. The combined field includes Medium, Guarded and Past.
+
+| Seat | Opponent | Per arm | Open | Own | Opposing | Neither | Anonymous |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | Medium | 576 | 436 | 436 | 432 | 429 | 415 |
+| Corp | Guarded | 576 | 517 | 505 | 494 | 509 | 515 |
+| Corp | Past | 576 | 469 | 438 | 468 | 449 | 457 |
+| Corp | Combined | 1,728 | 1,422 | 1,379 | 1,394 | 1,387 | 1,387 |
+| Corp | Hard | 576 | 334 | 297 | 316 | 284 | 312 |
+| Runner | Medium | 576 | 331 | 332 | 322 | 270 | 310 |
+| Runner | Guarded | 576 | 405 | 418 | 367 | 385 | 380 |
+| Runner | Past | 576 | 457 | 426 | 409 | 389 | 443 |
+| Runner | Combined | 1,728 | 1,193 | 1,176 | 1,098 | 1,044 | 1,133 |
+| Runner | Hard | 576 | 262 | 222 | 239 | 184 | 176 |
+
+#### Four primary effects in percentage points
+
+Average each list's benefit over the other list being present or
+absent. Use E1449's 8,000 paired and crossed-family draws. The
+last interval adjusts for the four planned comparisons. Columns
+A0 through B1 are the estimates for individual frozen learners.
+
+| Seat | List | Effect | Paired 95% | Adjusted family interval | A0 | A1 | B0 | B1 |
+| --- | --- | ---: | --- | --- | ---: | ---: | ---: | ---: |
+| Corp | Own | +0.58 | −1.19 to +2.37 | −3.73 to +5.06 | +1.74 | +3.01 | −2.08 | −0.35 |
+| Corp | Opposing | +1.45 | −0.69 to +3.47 | −3.99 to +5.93 | −0.35 | −0.46 | +3.94 | +2.66 |
+| Runner | Own | **+6.57** | +4.46 to +8.68 | **+1.45 to +12.62** | +7.87 | +6.94 | +4.17 | +7.29 |
+| Runner | Opposing | +2.05 | −0.20 to +4.37 | −3.24 to +8.62 | +1.39 | +5.09 | −0.93 | +2.66 |
+
+Runner's own-list estimate was +6.16 against Medium, +6.16
+against Guarded and +7.38 against Past. The difference between
+the own and opposing effects was +4.51 [−1.56, +10.53] across
+families. The corresponding Runner effect of open versus
+anonymous was +3.47 [−3.65, +10.36]. Both title information
+and the effect of removing attention tokens remain plausible.
+None of the four associations between E1445 difficulty and
+the marginal effects excluded zero across families.
+
+Against Hard, open lists gave Corp 334/576 (58.0%) and Runner
+262/576 (45.5%). The own and opposing effects were +2.69
+and +5.99 for Corp, +5.30 and +8.25 for Runner. The latter
+opposing effect had a pointwise family interval of +0.87 to
++16.06. Keep that exploratory result separate from the primary
+field. These are different deals from E1407.
+
+#### Where did Runner first act differently?
+
+With the rival's list always visible, exposing Runner's own list
+added 95 wins in 1,728 games, **+5.50 points**. With the rival's
+list absent the gain was 132 wins, +7.64 points. The average
+of the two contrasts gives the primary estimate above.
+
+| First different choice with rival list visible | Games | Open wins only | Opposing wins only | Net |
+| --- | ---: | ---: | ---: | ---: |
+| Mulligan | 399 | 78 | 58 | +20 |
+| First main decision of a turn | 503 | 89 | 60 | +29 |
+| Later main decision | 751 | 123 | 84 | +39 |
+| Other | 73 | 18 | 11 | +7 |
+| Same choices | 2 | 0 | 0 | 0 |
+
+The two main-phase groups account for 68 of the 95 net wins.
+The list remained masked throughout the game, including all
+later decisions. These counts cannot identify the effect of a
+single move or establish that the agent plans ahead. Both
+missing and anonymous inputs are unfamiliar to these open-list
+learners. Keep both registrations available in ordinary play.
+Isolate access on different turns with an intact mulligan next.
+
+- Lane A manifest evidence `ef20949c0c17369e0964251e9ac15690f697a7d5844b92d87f7ee96190080810`
+- Lane B manifest evidence `1c8d4acfe7cbd927627ab05afab66a535c1908b08a78758ca7c8f83af30bdef1`
+- Sorted compact report `c948ebfd973baa463f15014279020611f4840f6bff7751ca4d0c08898fbd2e80`
