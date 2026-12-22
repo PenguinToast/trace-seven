@@ -52444,3 +52444,369 @@ clocks separate from panel and recovery overhead in future comparisons.
 |---|---|---|
 | Sequence | `5f6e0667f458c99e99ebc97319d3e49e1de8bf6d2cc8cf0c5febd2a6d8f706ad` | `b7c3909b336b9879313ab212dde5caeb740997b0320e4b341737b43564a66880` |
 | Cadence | `7616d7d363c528a546af6833f75209a7af7777c57bacbc1f3ebf76182d274143` | `b25a49cbe312ccefb0b9b93c27c714c2124425dddc8fd359eb37249b6fa073f5` |
+
+### E1317. Do the learned plans transfer to ordinary games?
+
+Freeze teacher-free Ascent B1 and the small E1305 and E1311
+Runner heads. The question is whether changing the way a player
+learns a two-turn plan helps against opponents it did not train on.
+The primary comparison is Grouped against Plain on Medium and
+Guarded together. Separate Hard, every individual opponent and
+the other controls. These are development openings, Runner only.
+
+From operator game/ run `option_transfer.py SHARD`, shards 0–5,
+with CUDA hidden, one Torch thread, Bun 1.4.4 and the existing
+613-print manual profile. A separate smoke deal exercised 15 games.
+Use the frozen TypeScript referee with zero simulated worlds and
+no intervention on turn three. The marker there belongs to the
+shared referee. Use both lists, recurrent seat information, the
+full ordered legal menu and no hidden labels. Group identical
+uninterrupted histories within one matchup and opponent only
+after checking packed observations, menus and steps.
+
+Each of 144 registrations has one development shuffle and all
+five policies play each of the three Corp opponents. Sample moves
+at temperature .6, sharing draws by decision index. The manager
+draws from its untempered distribution on a separate stream.
+Only voluntary Runner main decisions can change. The weights,
+memory update and sampling at other windows are common.
+
+- Parent is the original unmodified actor.
+- Plain learned a single correction to its move scores.
+- Hold and Grouped both keep one of four private codes for up to
+  two Runner turns. Hold learned from the sampled code. Grouped
+  assigned manager credit using the posterior over all four codes.
+- Collapsed uses Grouped's common correction plus the arithmetic
+  mean of its four executor corrections *before* softmax. It
+  never consults the manager or draws a code.
+
+| Corp | Games per Runner | Parent | Plain | Hold | Grouped | Collapsed |
+|---|---:|---:|---:|---:|---:|---:|
+| Medium | 144 | 88 | 88 | 81 | 87 | 87 |
+| Guarded | 144 | 107 | 104 | 99 | 107 | 115 |
+| Combined | 288 | 195 | 192 | 180 | 194 | 202 |
+| Hard | 144 | 57 | 59 | 61 | 59 | 56 |
+
+All 2,160 games ended naturally over 1,676,387 engine steps.
+There were 642,523 Runner observations and 483,890 evaluations
+after common histories. For 10,000 paired resamples keep the
+registration together across opponents. Also resample Corp
+and Runner families separately over the 12 by 12 grid. Report
+95% intervals in percentage points.
+
+Grouped added 37 wins and lost 35 versus Plain on Medium and
+Guarded, +0.69 [−4.51, +5.90], crossed families [−9.38, +10.42].
+It gained 4.86 [−1.39, +11.11] over Hold and −0.35 [−6.25, +5.56]
+over Parent. Removing the private plan via Collapsed gave eight
+extra wins over Grouped, all net gains on Guarded. Against Hard
+the Grouped versus Plain difference was zero, with 18 wins
+changing each way [−7.64, +8.33].
+
+**What the plan changes.** For every Grouped history compute the
+conditional law of the next move by integrating out the code.
+Start with the opening prior, then update it using only previous
+Runner mains in this window. Compare with independently drawing
+a code on every main from that same prior, with Collapsed, and
+with Plain on these same histories. Only after scoring a menu
+may its sampled action inform the next posterior. No diagnostic
+enters the policy. Mean total variation in percent against
+Medium and Guarded follows.
+
+| Main decision | Count | Redraw every main | Collapsed | Plain |
+|---|---:|---:|---:|---:|
+| Plan opening | 2,082 | 0 | 0.320 | 4.044 |
+| Later this turn | 5,892 | 0.377 | 0.616 | 5.157 |
+| Following turn | 7,356 | 0.685 | 0.824 | 5.103 |
+
+Summed forward divergences were .0153, .0240 and .9178 nats
+per game respectively under the ideal softmax laws. The actual
+move sampler uses a finite-precision cumulative distribution.
+These diagnostics describe dependence on prior choices. The
+difference with Plain includes learning the common adjustment
+and additional capacity. Changing each main independently also
+breaks coordination *within* a turn. Test the link between turns
+directly before attributing any strength gain to it.
+
+Reproduce with `option_transfer_results.py PINS_JSON` using the
+original-a shard hashes recorded in E1319. The sorted JSON report
+before newline hashes to
+`d4c2ecf4817579d4bc673dab2a6a0a4aed46466283cfdda6637fb9cda5aa3f29`.
+
+### E1318. A new order can enable an unpaid trigger
+
+Use `catalog_revision.py drift` from operator game/ with Bun 1.4.4
+to compare the pinned archives 62306a7b1 and 3dff21768 on E1292.
+Keep the 2,653-print TS extension separate from the smaller frozen
+Rust training domain. Validate the earlier tape and use a unique
+matching legal key at each choice. Full and headless replays of
+101 games agreed over 100,066 steps, including every compared
+policy digest. Stop the remaining game at its missing action.
+Never transplant a numeric index.
+
+**Deal 62, step 870.** With zero Corp credits and 615 non-pass
+frames already consumed, both versions have two entries. In the
+older game, the first entry selects Mandatory Seed Replacement
+as a target for API-S Keeper Isobel, and the other declines.
+In the newer game the first entry orders Embolus first and the
+second orders Isobel first. The old engine tested funding when
+identifying pending effects. The new engine can test it at
+resolution. This is a change to legal play under manual timing.
+
+Replayed each tape up to that public menu in its own Match.
+The new policy chose Embolus first while unfunded, then took
+the three credits from Isobel. On a separate copy, take the
+other ordering, select the same agenda and accept payment.
+The Corp goes from zero to three and then two credits. The
+order can fund the later effect. This copy is excluded from
+all scores. Use structured actions even when their count and
+the selected index happen to agree.
+
+Use `catalog_revision.py play NEW_OUTPUT` with CUDA hidden to
+give the frozen expanded policy every choice on the new engine.
+Keep the E1292 registration, policy, vocabulary, feature, seed
+and .6 sampling checks. The standard report retains the E1254
+reference. Compare the verified tape against its immediate E1292
+predecessor separately. Across 102 new full games with independent
+replay there were 101,772 steps and 55,140 observations. Only
+deal 62 changed its observation digest, chosen index sequence,
+pass count or length. It went from 1,606 to 1,706 steps and
+271 to 330 forced passes. Runner still won. No winner changed.
+
+`trigger_ready.py` also checks the two Jeitinho copies following
+a Physarum bypass, including the last-credit case. Preserve both
+heap orders. Recheck clicks and payment after each decision,
+including declining the first. Both versions in full and headless
+mode agreed on all 16 scenarios, 84 policy frames and 128 forced
+passes per run. Both existing Rust checks passed via
+`cargo test --locked --offline --lib physarum` in bench/rust.
+They cover bypass, decline, ordering and payment for the first
+heap order. The TS matrix is broader. This is a scenario check
+and does not establish native parity for the expanded pool.
+
+| Evidence | SHA-256 |
+|---|---|
+| Sorted drift JSON before newline | `89039f1aa680e6e1cde2b38a84475eed69c6f0dce377d75cc97283e5cbac39ee` |
+| E1292 input | `c10847cf026c0af90a5f36183771cca2455c0de31b078f2123408885bc2a95bb` |
+| New games | `ea93a4ec43cfa74ef535a77976762cd668f74f2c7a7455c3df9dceb8a6224667` |
+| New full check | `ec3dd7c94651ddbbfee64bf25ea681573f0ea88002a555baa9ce57999cdbafc4` |
+| Refresh report | `87ba9dc3ce24797d8802404ada37c5ae5e1131766f29cf08fc7a1508ea78aa64` |
+| Optional bypass cases | `cb574721224ba1b2486ff18a0bb21fa0abf37a7379bc49b2d56e1b4fee0fbb55` |
+
+### E1319. Change both the training draws and the test draws independently
+
+Train fresh Plain, Hold and Grouped heads with
+`plan_learning.py ARM --repeat` from Ascent B1. Reuse the exact
+512 training registrations in order, frozen network, zero initial
+heads, two-pass updates and minibatch shuffle seeds. Change the
+chance, move and plan streams together. This is an independent
+training draw conditional on one parent and schedule. No teacher,
+test opponent, rollout target or extra reward enters training.
+
+All three first 64-game batches matched over 52,998 steps, with
+accepted evidence SHA-256
+`b0a9c44ec3481834e32342f1c43b10c409611c4dc8c04b5c86761630fec39c18`.
+Each of eight 64-game batches per arm passed the native and TS
+checks. Reopen the saved model and optimizer after each update.
+
+| Repeat | Training wins | Steps | Runner mains | Plan windows |
+|---|---:|---:|---:|---:|
+| Plain | 241 | 437,867 | 30,083 | 4,137 |
+| Hold | 227 | 431,427 | 29,837 | 4,080 |
+| Grouped | 232 | 431,035 | 29,650 | 4,069 |
+
+Cross the two fits with two shuffles. Reuse E1317 in full for
+the first cell. Run `option_repeat.py original b SHARD` and
+`option_repeat.py repeat GRID SHARD --training TRAINING_JSON` for
+a and b. Require all 24 distinct pinned shard reports, the same
+144 physical registrations and matching reference histories.
+Keep both fits and grids together in each registration resample.
+The two fits share 288 distinct shuffled openings.
+Intervals condition on these two fits and cannot establish
+variation across independently trained backbones.
+
+The four cells contain 8,640 completed games over 6,558,727 engine
+steps. All 864 parent replays across fits matched the full observed
+trace, step count and winner despite the different companion
+policies in each batch. Count the unique parent result once per
+shuffle and opponent. On the two grids together Parent won 167,
+203 and 110 games of 288 against Medium, Guarded and Hard.
+
+| Fit | Opponent | Games per arm | Plain | Hold | Grouped | Collapsed |
+|---|---|---:|---:|---:|---:|---:|
+| Original | Medium and Guarded | 576 | 374 | 351 | 376 | 387 |
+| Repeat | Medium and Guarded | 576 | 372 | 368 | 371 | 361 |
+| Original | Hard | 288 | 110 | 131 | 116 | 108 |
+| Repeat | Hard | 288 | 103 | 106 | 115 | 124 |
+
+| Grouped minus Plain | Net wins by fit then grid | pp [paired 95%] | Crossed families |
+|---|---|---:|---:|
+| Medium | −1, −2, −4, +4 | −0.52 [−4.51, +3.47] | [−7.81, +6.42] |
+| Guarded | +3, +2, −5, +4 | +0.69 [−3.30, +4.69] | [−5.38, +6.94] |
+| Combined | +2, 0, −9, +8 | +0.09 [−2.69, +2.78] | [−4.69, +5.04] |
+| Hard | 0, +6, +9, +3 | +3.13 [−1.22, +7.81] | [−4.51, +10.76] |
+
+Against Medium and Guarded, Grouped added 139 and lost 138 versus
+Plain. It gained 2.43 [−0.26, +5.04] against Hold, with 25 of the
+28 net wins coming from the original fit. Collapsing the executor
+scores gave 11 extra wins in the original fit and lost ten in the
+repeat. Against Hard, Grouped won 231/576 and Collapsed won 232/576.
+Even the apparent advantage there over Plain survives removing
+the private choice at play time.
+
+On the second turn, erasing code persistence on every main changed
+the conditional move law by 0.69% TV in the original fit and 0.47%
+in the new one against Medium and Guarded. Summed divergence was
+.0151 and .0072 nats per game respectively, versus .924 and 2.327
+when substituting Plain. There is little evidence of a repeatable
+gain from this planning mechanism. Keep the main training recipe.
+
+For the complete readback use
+`option_transfer_results.py PINS_JSON --training TRAINING_JSON`.
+The sorted JSON report before newline hashes to
+`2177ab7f2b97b6938d82a8d2471e71e0f6b16ba03ceb1c1392f74c9431a6b2de`.
+The two JSON arguments follow in command-line order.
+
+```json
+{
+  "original-a": [
+    "f5f84144159d1fb8d5346876ca2111e0418d5a1695bf5c91beac71650cd721e3",
+    "9de69f7858fdc96ebac91db9f67d31d90a2a55d9e0745c875b5f793472b11068",
+    "dfbd11b2fb534454f9b601990e2e660d1fcde0b5d908538a949d13ecebeaa445",
+    "b587e5079b978166dbb020fc0a2fac7b7f1691bd13c7c68fdb842a19605fb7de",
+    "418bd5135b341f575160f19adaa1e01cd5fc938bc0ac3769fb1a256921b3402a",
+    "3ad1f406db4a0f6089f6920d15e603509c2b03ad011b7c6a109ccc0b7d973f6d"
+  ],
+  "original-b": [
+    "416f88af8265f303fe25b9c59128ee8fb1af9da6288bc6a79287ac32889cc3c2",
+    "fe1a685fa89a2c750be4d85438549946160a3dd206087ca83d2a94afa910cd8b",
+    "6db85c48b3900f309a44d3e5b3f4c2ed794a0d7b33e1482eea96813cfdee59f8",
+    "c420caf4c98fe2e29ebcd4d469924aecaee0aa995dee5c097ce0d70d7f433ee4",
+    "88899a5fe428f71cb0c71550a40e5e54d4063a34a34bb0e5b0452e68aec001a0",
+    "a50d5e325504311b73de2343f351804616533f04d471e46c70d0290b4e567ca0"
+  ],
+  "repeat-a": [
+    "195bc6bfdffd2f4ff01aef7fdba73415fc3c6f359e7104ed95513b91ab309b6f",
+    "db102700d6a5c391862cb5296d99568a6d341eb2662241d1247fb454c1702539",
+    "026d001c7f2ccdad30567eb5ba4ec33329c55832137bfc63748fd7a4aa0bd247",
+    "a2e6cd446e87a2d6d7150c5a4e259e9418ef97a7dfc38eba2c60930b6b43eec8",
+    "8f18374398d686990f76c899457ffda799f6079c89a6a933de502bad8d560c53",
+    "1528cfa6df61481fd4cf2db2f1dd58bd66a226aa990e9d5b0912d953ab34423d"
+  ],
+  "repeat-b": [
+    "50349cfeb36425324b8e291a240b4308e88d7bb3d9294b5f5d5093ef131ced1f",
+    "33f864869a6d0f357f6f117ba31428f8a321e84877d7ef3b8b20d1d851f8de95",
+    "a7abeb2c656c23fd2a4ffaecc193c4ff233d247446acdecc2a2be6ad93df5f57",
+    "9d2ae90511a170932623f21ccdb03030573c54608a7bb889c9fe6fca67669d57",
+    "f3af352a4f50fcbed1dd1a696278d511af8426ad730222c8f6c0819e5e9e9ce8",
+    "4acc59a91e63487840b8192bb92967e16c1b969a70061ee46e6461e2772e83b0"
+  ]
+}
+```
+
+```json
+{
+  "hold": "d0235a666540419602e99b10b3f5720dbd61f121d96ea8b261a5e2ac6a523cf4",
+  "plain": "5246ce45d6aeddf36c55a4a81829f49237965114364b5e9f42668b7f0710d067",
+  "grouped": "3b8a1349ed89a1d5802edc4daca6d4227f34bb50d6cdd8c862d733280d87bf0d"
+}
+```
+
+### E1320. Does keeping a plan into the next turn help?
+
+Test both frozen Grouped fits from E1319 on the same fresh
+shuffle of 144 registrations against each of Medium, Guarded
+and Hard. This is a new controlled intervention, separate from
+training. Both arms use the same policy on the first turn. One
+keeps its code throughout the next turn. The other independently
+draws once more from the *original opening* distribution, then
+keeps the new code for that entire turn. No new board read informs
+the replacement. The opening clock and subsequent sampling stream
+remain aligned. A skipped turn cannot extend the window.
+
+Run `option_cross.py SHARD` for shards 0–5 from operator game/
+with the E1317 CPU settings. The initial smoke ran 12 games on a
+separate seed. Use .6 move temperature and double-precision CDF
+sampling on the legal menu in both arms to match the likelihood
+calculation. Use only real moves and seat-visible updates, with
+no search or extra reward. Check common play up to and including
+the public observation immediately before the codes can first
+differ. Check the entire observed trace if they never can. All
+1,728 games finished over 1,255,430 steps and 469,342 Runner rows.
+
+**Direct results.** Pair by opening and opponent. Resample the
+144 registrations, carrying both fits and all opponents together
+as in E1317. All differences are keep minus redraw, in percentage
+points. Keep here uses the Grouped weights, distinct from E1305's
+sampled-credit training arm called Hold.
+
+| Corp | Pairs | Keep wins | Redraw wins | Added / lost | pp [paired 95%] | Crossed families |
+|---|---:|---:|---:|---:|---:|---:|
+| Medium | 288 | 171 | 166 | 28 / 23 | +1.74 [−3.13, +6.60] | [−6.60, +10.07] |
+| Guarded | 288 | 213 | 213 | 14 / 14 | 0 [−3.47, +3.47] | [−5.90, +5.90] |
+| Combined | 576 | 384 | 379 | 42 / 37 | +0.87 [−2.26, +3.99] | [−4.17, +5.73] |
+| Hard | 288 | 108 | 121 | 14 / 27 | −4.51 [−9.38, +0.35] | [−12.85, +2.78] |
+
+The two fits gained −2 and +7 net wins on Medium and Guarded
+and lost 3 and 10 on Hard. Guarded alone reversed from −8 to +8.
+The direct results on Hard warrant caution. The intervals allow
+both chance and a real decrease in win rate.
+
+**Check the size of the intervention.** Before each observed
+second-turn main, compute two distributions over the same four
+codes. Keep conditions on the observed choices of both turns so
+far. Redraw starts again at the opening prior and conditions only
+on the second turn so far. Integrate each over its conditional
+move probabilities. Accumulate total variation, forward KL and
+the chosen move's log probability ratio. Only then condition on
+that action for the next decision. The alternative law of a game
+cannot depend on the actual private code sampled in that game.
+An exhaustive small case checks the full paths and KL chain rule.
+
+| Corp | Kept windows crossing turns | Second-turn mains | Mean TV | KL per game |
+|---|---:|---:|---:|---:|
+| Medium and Guarded | 3,432 of 3,732 | 13,178 | 0.469% | .00541 nats |
+| Hard | 2,063 of 2,204 | 7,968 | 0.443% | .00573 nats |
+
+Observed traces changed in 364 and 202 pairs respectively despite
+the small shift in the conditional move law. Apply E1313's secondary
+estimator on both samples of each pair. With P and Q the marginal
+path probabilities, sum tanh(log(P/Q)/2) × (win − 0.5) across the
+two paths and average across pairs. Under the two laws this
+integrates (P − Q) × (win − 0.5). The constant term integrates to
+zero. This uses the common frozen recurrent policy at non-main
+windows and the same chance and opponent laws. Finite precision
+and dependence on other batch rows can make these approximations.
+Keep the direct results primary.
+
+| Corp | Marginal estimate [paired 95%] | Crossed families |
+|---|---:|---:|
+| Medium | −0.03 [−0.55, +0.50] | [−1.01, +0.94] |
+| Guarded | +0.20 [−0.35, +0.78] | [−0.71, +1.26] |
+| Combined | +0.08 [−0.34, +0.52] | [−0.70, +1.00] |
+| Hard | −0.22 [−0.75, +0.32] | [−1.17, +0.76] |
+
+The corresponding paired checks that the summed weights integrate
+to zero gave −0.17 [−0.91, +0.54] and −0.59 [−1.65, +0.43] points
+on combined and Hard. Neither experiment supports promoting these
+four-way plans. They were trained for just 512 games each over a
+frozen backbone. They leave open whether the recurrent policy itself
+learns useful multi-click play. Prioritize the already matched
+longer-backpropagation comparison and ordinary scaling. Require an
+observable change in later decisions and strength on independent
+opponents before funding a larger private-plan training campaign.
+No confirmation, Corp improvement or full-pool claim here.
+
+Use `option_cross.report(PINS)` with the shard hashes below.
+Sorted JSON before newline hashes to
+`82c63d94a5299281f4d8da2e2f8fd419078ee52e3f1ccd761863ccc5bb77284b`.
+
+```json
+[
+  "159343596a130ba06839b1665cc009fc3f2611e9346ae44baef075345d83555e",
+  "d8534467808ee087c46960565abf69286177e5b21374253098ee9842616c4436",
+  "e1fa6fd271fe8b2fdbce5d45bbe37c8765c309bf7e034aef9d6e3e88ee9e47d3",
+  "4c87a109b9cf33ac3b3ad232d364310a13bb9af34055663b2677fbd6e762824e",
+  "4c9bb6f4d23ac959f31d342c3694882157548f09f8f770ce57d6f5393e445970",
+  "79293ea3e82cc0ef2667b307311eafc6ca63850cb3c228439ab9d4a3164ac00c"
+]
+```

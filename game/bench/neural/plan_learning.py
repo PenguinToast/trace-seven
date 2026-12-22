@@ -55,11 +55,13 @@ def schedule(root):
     return spec, train, field
 
 
-def work(spec, pairs, step):
+def work(spec, pairs, step, *, repeat=False):
     start = N*step
     require(type(step) is int and 0 <= step < BLOCKS and len(pairs[start:start+N]) == N,
             'Wrong block')
-    return dict(spec, seed=f'E1305/training/{step}', games=N, parallel=N, pairs=pairs[start:start+N])
+    require(type(repeat) is bool, 'Unknown training stream')
+    seed = 'E1319' if repeat else 'E1305'
+    return dict(spec, seed=f'{seed}/training/{step}', games=N, parallel=N, pairs=pairs[start:start+N])
 
 
 def minibatches(size, step):
@@ -128,7 +130,7 @@ def cpu():
     return root
 
 
-def run(mode):
+def run(mode, *, repeat=False):
     require(mode in (*MODES, 'average', 'grouped'), 'Wrong arm')
     average = mode in ('average', 'grouped')
     if average:
@@ -141,6 +143,9 @@ def run(mode):
     dest = root/('plan-learning-e1309-average' if average else f'plan-learning-e1305-{mode}')
     if mode == 'grouped':
         dest = root/'plan-learning-e1311-grouped'
+    if repeat:
+        require(mode in ('plain', 'hold', 'grouped'), 'Unexpected replication arm')
+        dest = root/f'plan-learning-e1319-{mode}'
     loss_fn = pilot.objective
     if average:
         loss_fn = conditional.grouped if mode == 'grouped' else conditional.objective
@@ -149,7 +154,7 @@ def run(mode):
     logs = []
     for step in range(BLOCKS):
         path = dest/f'work-{step}.json'
-        pilot.save(path, work(spec, pairs, step))
+        pilot.save(path, work(spec, pairs, step, repeat=repeat))
         if average:
             behavior = conditional.fingerprint(learner[0])
         (player,), evidence = pilot.rollout(path, net, {pilot.RESET if mode == 'reset' else 2: learner[0]}, step == 0)
@@ -180,4 +185,6 @@ def run(mode):
 if __name__ == '__main__':
     cli = ArgumentParser(description=__doc__)
     cli.add_argument('mode', choices=(*MODES, 'average', 'grouped'), help='E1309 average or E1311 grouped')
+    cli.add_argument('--repeat', action='store_true',
+                     help='E1319 fresh matched deal, move and plan streams on the same registrations')
     run(**vars(cli.parse_args()))
