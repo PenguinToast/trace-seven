@@ -3654,6 +3654,35 @@ mod tests {
     }
 
     #[test]
+    fn konjin_tunnel_vision_checks_the_encountered_ice_server_for_both_breaks() {
+        let mut g = equipped("konjin", &["tunnel_vision"]);
+        let mut inner = g.servers.sites[0].ice[0].clone();
+        inner.id = id("anemone").unwrap();
+        inner.instance = 2;
+        g.servers.sites[1].ice.push(inner);
+        for mark in ["hq", "rd"] {
+            g.identity.mark = Some(mark);
+            let mut run = begin(g.clone());
+            select(&mut run, |a| a.contribution == Some(1));
+            select(&mut run, |a| a.contribution == Some(0));
+            select(&mut run, |a| a.site == Some(("rd", true, 0)));
+            assert_eq!(run.run.as_ref().unwrap().server, "hq");
+            let actions: Vec<_> = menu(&run)
+                .into_iter()
+                .filter(|a| a.rig == Some(0))
+                .map(|a| (a.dynamic, a.break_count))
+                .collect();
+            let mut expected = vec![];
+            if mark == "rd" {
+                expected.push((Some("auto-pump-and-break"), None));
+                expected.push((None, Some(2)));
+            }
+            expected.push((Some("pump"), None));
+            assert_eq!(actions, expected, "marked {mark}");
+        }
+    }
+
+    #[test]
     fn konjin_damage_returns_to_the_original_ice_unless_the_run_ended() {
         for (name, grip, damage) in [
             ("anemone", "sure_gamble", 1),

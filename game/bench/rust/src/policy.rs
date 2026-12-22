@@ -11,6 +11,7 @@ use trace7_sim::{
 };
 
 #[cfg(feature = "fork-policy")]
+#[path = "policy/fork.rs"]
 pub(super) mod fork;
 
 struct Slot {

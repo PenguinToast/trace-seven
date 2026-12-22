@@ -4,7 +4,7 @@ use super::{Encoder, Failure, POLICY_LIMIT, Session, Shard, Slot, Workload, appe
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
-use trace7_sim::catalog::Side;
+use trace7_sim::catalog::{Deck, Side};
 
 const MAGIC: u32 = 0x37544601;
 const BOOTSTRAP: u32 = 2;
@@ -116,19 +116,15 @@ fn replay(
 
 pub(crate) fn stream(
     spec: &Workload,
+    pairs: &[[Deck; 2]],
     source: impl Read,
     mut input: impl Read,
     mut output: impl Write,
 ) -> Result<(), String> {
-    if spec.mode != "policy"
-        || !spec.forced_passes
-        || spec.seed.is_empty()
-        || spec.replay_seeds.is_some()
-    {
+    if !spec.forced_passes || spec.seed.is_empty() || spec.replay_seeds.is_some() {
         return Err("Expected seeded policy workload with forced passes".into());
     }
-    let pairs = spec.provisional_pairs()?;
-    let session = Session::new(spec, &pairs, true);
+    let session = Session::new(spec, pairs, true);
     let list = prefixes(source, spec.games)?;
     let mut shard = Vec::with_capacity(list.len());
     let mut branches = Vec::with_capacity(list.len());

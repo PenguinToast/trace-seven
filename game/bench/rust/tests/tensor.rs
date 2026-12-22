@@ -16,25 +16,47 @@ fn lists() -> [Deck; 2] {
     ]
 }
 
+fn simple_workload(forced_passes: bool) -> Workload {
+    Workload {
+        forced_passes,
+        live_ice: false,
+        subroutines: false,
+        captions: false,
+        run_history: false,
+        corp_text: false,
+        access_links: false,
+        current_links: false,
+        structured_runs: false,
+        linked_choices: false,
+        games: 1,
+        parallel: 1,
+        seed: "pass".into(),
+        replay_seeds: None,
+    }
+}
+
+#[cfg(feature = "fork-policy")]
+#[test]
+fn wrong_fork_origin_produces_no_inference_rows() {
+    let spec = simple_workload(true);
+    let mut wire = Vec::new();
+    let prefixes = br#"[{"deal":0,"choices":[0],"opening":"wrong"}]"#;
+    let err = policy::fork::stream(
+        &spec,
+        &[lists()],
+        &prefixes[..],
+        std::io::empty(),
+        &mut wire,
+    )
+    .unwrap_err();
+    assert_eq!(err, "Wrong Runner fork origin on deal 0");
+    assert!(wire.is_empty());
+}
+
 #[test]
 fn forced_passes_preserve_every_choice_and_terminal() {
     let play = |forced_passes| {
-        let spec = Workload {
-            forced_passes,
-            live_ice: false,
-            subroutines: false,
-            captions: false,
-            run_history: false,
-            corp_text: false,
-            access_links: false,
-            current_links: false,
-            structured_runs: false,
-            linked_choices: false,
-            games: 1,
-            parallel: 1,
-            seed: "pass".into(),
-            replay_seeds: None,
-        };
+        let spec = simple_workload(forced_passes);
         let mut wire = Vec::new();
         let actions = [0u8; 4 * 6000];
         policy::stream(&spec, &[lists()], false, &actions[..], &mut wire).unwrap();

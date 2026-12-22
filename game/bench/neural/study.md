@@ -54430,3 +54430,42 @@ Corp losses, behavior KL and reversals, and run `--families` for
 deck sensitivity. Measure accepted games and voluntary choices per
 GPU-hour with and without panels. Compare improvement per game
 and per training hour. Require replication before changing the recipe.
+
+### E1352. Check breaker conditions at the encountered ice
+
+The independent referee stopped Summit B, lane 1, update index 180,
+deal 88 at engine step 660. All 505 earlier compact observations
+matched. Konjin forced an encounter with Anemone on a
+different server after a 1–0 psi game. Tunnel Vision checked the server under
+attack. The new Rust build checks the server protecting the actual
+ice, alongside the other site-dependent breaker conditions. Both
+manual and automatic breaks depend on the mark. Pumping stays legal.
+
+Reproduce with `summit_case.py SUMMIT_ATTEMPT --exe ACTOR --sha256 PIN`
+using a separate build of the simulator. Both TypeScript modes reject
+the original action index 6 on the five-choice menu. The corrected
+Rust actor matches all 506 observations through the rejection.
+Replay the accepted TypeScript replacement verbatim. In a separate
+diagnostic copy only, preserve the intent to resolve the remaining
+subroutines by changing index 6 to 4. Leave every later index alone.
+
+| Replay | Winner | Steps | Compact rows | Forced passes | Chance samples |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Independent recovery used in training | Corp | 1,928 | 1,139 | 789 | 186 |
+| Preserve the original action | Corp | 1,530 | 966 | 564 | 163 |
+
+The expanded legal menus, state, tensors and chance samples matched
+at every step. Replay digests were
+`f34c9eab16da48879f37d18d3bd27b595f51386e0ba9dbfd874d3a671f881e79`
+and `6c1cee1bfaaf17afce6b1defc8ecf9866ac4e337cc341baeb58cd66443791491`.
+The existing training builds and the recorded game remain unchanged.
+This change needs separate qualification before any future promotion.
+
+The full feature build exposed a missing module path when the
+integration harness included the policy transport. Resolve that
+module explicitly and supply validated deck pairs from the CLI
+on both stream paths. A bad fork origin now has an integration
+check for zero output rows. All 1,289 Rust tests, formatting and
+all-feature Clippy passed. After replaying the case again on the
+final build, retired its 4,750,056,421 temporary bytes and rechecked
+both pinned Windows executables.

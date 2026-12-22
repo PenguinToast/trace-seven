@@ -304,8 +304,13 @@ fn main() -> Result<std::process::ExitCode, String> {
         let prefixes = std::fs::File::open(&args[2]).map_err(|e| e.to_string())?;
         let spec: Workload =
             serde_json::from_reader(BufReader::new(workload)).map_err(|e| e.to_string())?;
+        if spec.mode != "policy" {
+            return Err("Expected policy workload for forks".into());
+        }
+        let pairs = spec.provisional_pairs()?;
         policy::fork::stream(
             &spec,
+            &pairs,
             BufReader::new(prefixes),
             std::io::stdin().lock(),
             std::io::stdout().lock(),

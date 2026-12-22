@@ -43,13 +43,7 @@ pub(crate) fn interface(g: &Game, id: CardId) -> Option<Interface> {
         "nanuq" => ("all", 2, 2, 1, 1),
         "cleaver" => ("barrier", 1, 2, 2, 1),
         "cats_cradle" => ("code gate", 1, 1, 1, 1),
-        "tunnel_vision" => {
-            let marked = g
-                .run
-                .as_ref()
-                .is_some_and(|r| g.identity.mark == Some(r.server));
-            (if marked { "all" } else { "" }, 2, 2, 2, 2)
-        }
+        "tunnel_vision" => ("all", 2, 2, 2, 2),
         "curupira" => ("barrier", 1, 1, 1, 1),
         "living_mural" => ("sentry", 1, 1, 1, 2),
         "begemot" => ("barrier", 1, 999, 0, 0),

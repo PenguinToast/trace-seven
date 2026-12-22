@@ -627,13 +627,19 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
             rig: Some(i),
             ..ability
         };
+        // Target conditions belong to the encountered installation. A forced
+        // encounter can be on another server, and pumps remain available.
         let standard = programs::ice_type(g, e.ice, b.target)
-            && (card(p.id).id != "umbrella"
-                || g.rig
+            && match card(p.id).id.as_str() {
+                "tunnel_vision" => g.identity.mark == Some(e.site.0),
+                "living_mural" => p.host.is_some_and(|h| h.0 == e.site.0),
+                "umbrella" => g
+                    .rig
                     .pieces
                     .iter()
-                    .any(|q| q.host == Some(e.site) && programs::matches(q.id, "trojan")))
-            && (card(p.id).id != "living_mural" || p.host.is_some_and(|h| h.0 == e.site.0));
+                    .any(|q| q.host == Some(e.site) && programs::matches(q.id, "trojan")),
+                _ => true,
+            };
         let alternate = programs::alternative(g, p, e.ice);
         let limit = break_limit(e, p.id);
         if left > 0 && may_break(g, i) && limit > 0 && (standard || alternate.is_some()) {

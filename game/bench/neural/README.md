@@ -876,6 +876,8 @@ improvement and checks for regressions against other opponents.
 - E1351 pairs two independent teacher-free parents with equal-cost
   controls. Test 25% two-round credit at Runner openings with
   `outlook_plan.py`, `outlook_follow.py` and `outlook_results.py`.
+- E1352 uses `summit_case.py` to verify the server protecting encountered
+  ice in a forced encounter and both continuations of the disputed game.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
