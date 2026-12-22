@@ -93,12 +93,12 @@ export function holdGlides() {
   document.addEventListener('pointerdown', event => {
     if (!event.isPrimary) return
     resume()
-    const row = (event.target as Element).closest('.arena :is(.hand, .opponentHand, .rig, .serverrow), .desk .task, .deskFeeds, .hostFan')
+    const row = (event.target as Element).closest('.arena :is(.hand, .opponentHand, .rig, .serverrow), .desk .task, .deskFeeds, .hostFan, .quickArchives')
     pressed = row && event.pointerType === 'touch' ? control(event) : null
     if (!row) return
     // Hold both sides of the moving decision and chat boundary
     // together. The feed must not pass a button held under a finger.
-    const region = row.closest('.desk') ?? row
+    const region = row.closest('.desk, dialog') ?? row
     for (const [target, { move }] of glides)
       if (region.contains(target) && move.playState === 'running') held.push(move)
     for (const move of held) {

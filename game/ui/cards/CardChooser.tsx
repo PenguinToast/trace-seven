@@ -86,6 +86,9 @@ export function CardChooser({
   const [detail, setDetail] = useState<{ face: Face; key?: string }>()
   const inspect = useCallback((face: Face, action?: Action) => setDetail({ face, key: action?.key }), [])
   const closeDetail = () => setDetail(undefined)
+  // Consecutive Archives offers share their dialog, but an inspection
+  // must not outlive its card's offer (e.g. another tab acted).
+  useLayoutEffect(() => { if (view.archivesQuote) closeDetail() }, [view.archivesQuote])
   const sheet = useRef<HTMLDivElement>(null)
   // Let showModal finish assigning its initial focus. Don't open a soft
   // keyboard automatically on phones or tablets.
@@ -212,7 +215,7 @@ export function CardChooser({
     <NameCards sheet={sheet} view={view} items={items} prompt={prompt} source={source ?? signature}
       inspect={inspect} choose={choose} close={close} shortcuts={shortcuts} disabled={disabled} />)
   if (quick) return showSheet(
-    <QuickArchives key={view.archivesQuote} board={board} items={items} inspect={inspect}
+    <QuickArchives board={board} items={items} inspect={inspect}
       manual={pickManually} disabled={disabled} />, true)
 
   const places = cardLocations(view)

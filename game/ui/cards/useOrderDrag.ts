@@ -9,12 +9,16 @@ export function useOrderDrag(
   drop: (from: number, to: number) => void,
   disabled = false,
   tap?: (from: number) => void,
+  preview?: {
+    scope: string
+    start(list: HTMLOListElement, from: number, y: number): { track(y: number, to: number): void; finish(settle: boolean): void }
+  },
 ) {
   const list = useRef<HTMLOListElement>(null)
   const [drag, show] = useState<{ from: number; to: number }>()
   const active = useRef<() => void>(undefined)
   const handlePress = useRef(false)
-  useLayoutEffect(() => () => active.current?.(), [disabled])
+  useLayoutEffect(() => () => active.current?.(), [disabled, preview?.scope])
 
   function grab(e: Press, from: number) {
     if (disabled || active.current || !e.isPrimary || e.button !== 0) return
@@ -29,6 +33,7 @@ export function useOrderDrag(
       }
     }
     const top = area.scrollTop
+    const motion = preview?.start(el, from, start.clientY)
     const events = new AbortController()
     const options = { signal: events.signal, capture: true }
     let point = start, frame = 0, to = from
@@ -55,6 +60,7 @@ export function useOrderDrag(
     function track() {
       frame = 0
       const next = aim(point, true)
+      motion?.track(point.clientY, next)
       if (next === to) return
       to = next
       show({ from, to })
@@ -62,18 +68,21 @@ export function useOrderDrag(
     function stationary(p: PointerEvent) {
       return point === start && Math.hypot(p.clientX - start.clientX, p.clientY - start.clientY) < 5
     }
-    function finish() {
+    function finish(settle = true) {
       events.abort()
       active.current = undefined
       cancelAnimationFrame(frame)
       if (el.hasPointerCapture(start.pointerId)) el.releasePointerCapture(start.pointerId)
+      motion?.finish(settle)
       show(undefined)
     }
     function cancel() {
       finish()
       area.scrollTop = top
     }
-    active.current = cancel
+    // If the list is replaced mid-gesture, discard the preview without
+    // animating or restoring the old scroll position over the new list.
+    active.current = motion ? () => finish(false) : cancel
     el.addEventListener('pointermove', p => {
       if (p.pointerId !== start.pointerId || stationary(p)) return
       point = p
@@ -98,6 +107,7 @@ export function useOrderDrag(
     el.addEventListener('pointercancel', p => { if (p.pointerId === start.pointerId) cancel() }, options)
     el.addEventListener('lostpointercapture', p => { if (p.pointerId === start.pointerId) cancel() }, options)
     window.addEventListener('blur', cancel, { signal: events.signal })
+    if (motion) window.addEventListener('resize', cancel, { signal: events.signal })
     window.addEventListener('keydown', key => {
       if (key.key === 'Escape') {
         key.preventDefault()

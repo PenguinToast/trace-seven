@@ -26,21 +26,33 @@ export function animateScoreReady(table: Element, uids: string[]) {
   for (const uid of uids) {
     const card = table.querySelector('.arena .roots .face[data-uid="' + CSS.escape(uid) + '"]')
     if (!card) continue
+    const mask = document.createElement('span')
+    mask.className = 'boardFlash scoreOutline'
+    mask.dataset.motionLayer = ''
+    mask.setAttribute('aria-hidden', 'true')
+    mask.style.setProperty('--flash-color', color)
     const rim = document.createElement('mark')
-    rim.className = 'boardFlash scoreOutline'
+    rim.className = 'boardFlash'
     rim.dataset.light = 'rim'
-    rim.dataset.motionLayer = ''
-    rim.setAttribute('aria-hidden', 'true')
-    rim.style.setProperty('--flash-color', color)
-    card.append(rim)
-    rims.push(rim)
-    moves.push(rim.animate([
-      { clipPath: 'inset(-20px 49% 97%)', opacity: 0 },
-      { clipPath: 'inset(-20px -20px 90%)', opacity: 1, offset: .15 },
-      { clipPath: 'inset(-20px)', opacity: 1, offset: .49 },
-      { clipPath: 'inset(-20px)', opacity: 1, offset: .67 },
-      { clipPath: 'inset(-20px)', opacity: 0 },
-    ], { delay: duration(145), duration: duration(710) }))
+    mask.append(rim)
+    card.append(mask)
+    rims.push(mask)
+    // Move a clipping window over the stationary glow. The mask is
+    // 40px taller than the rim. Opposite translations avoid repainting
+    // the shadow on every frame of an animated clip-path.
+    const timing = { delay: duration(145), duration: duration(710) }
+    moves.push(mask.animate([
+      { transform: 'translateY(calc(-100% + 24px))', opacity: 0 },
+      { transform: 'translateY(calc(-100% + 24px))', opacity: 1, offset: .15 },
+      { transform: 'none', opacity: 1, offset: .49 },
+      { transform: 'none', opacity: 1, offset: .67 },
+      { transform: 'none', opacity: 0 },
+    ], timing), rim.animate([
+      { transform: 'translateY(calc(100% + 16px)) scaleX(.02)' },
+      { transform: 'translateY(calc(100% + 16px)) scaleX(1)', offset: .15 },
+      { transform: 'none', offset: .49 },
+      { transform: 'none' },
+    ], timing))
     const chip = card.querySelector(':scope > .cardChip.activation')
     if (chip) moves.push(boardFlash(chip, { color, style: 'ring', ms: 435, delay: 385, peak: .28 }))
   }

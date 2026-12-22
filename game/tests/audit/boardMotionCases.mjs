@@ -106,6 +106,11 @@ function stack(g) {
 const cases = [
   ['archives', 'Archives · Automatic access', g => archives(g, false, false)],
   ['archives-picks', 'Archives · Quick picks', g => archives(g, true, true)],
+  ['archives-tools', 'Archives · Host and remove', g => {
+    put(g, 'cupellation')
+    add(g, 'cyberdex_virus_suite', 'discard')
+    return archives(g, true, true)
+  }],
   ['archives-large', 'Archives · Eight turned faceup', g => {
     for (const id of ['palisade', 'seamless_launch', 'ice_wall', 'hedge_fund', 'ice_wall'])
       add(g, id, 'discard')

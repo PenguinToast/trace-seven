@@ -522,9 +522,11 @@ When abilities trigger together, Smart offers the ones you can use now. If Ferme
 
 On an Archives breach, choose the order of cards that can affect play. You still access the other cards automatically. For example, Cerebral Overwriter needs to be installed to do damage, so a copy in the discard pile usually needs no input. You can still choose it for an ability like Cupellation. The count above the picker covers the individual accesses, with a separate note for the automatic ones.
 
-When **Quick picks** opens, you can choose actions immediately. **Faceup +3** means three discards just turned faceup. On a row marked **×2**, a thumbnail marked **+1** means one of the two copies was newly revealed. Expand the row to see which one. **One at a time** keeps the same reveal count.
+When **Quick picks** opens, you can choose actions immediately. The help button beside **Breach Archives** explains how to reorder or act on one card. **Faceup +3** means three discards just turned faceup. On a row marked **×2**, a thumbnail marked **+1** means one of the two copies was newly revealed. Expand the row to see which one. **One at a time** keeps the same reveal count.
 
-Quick picks keeps the rows in place. Tap actions in the order you want to resolve them. The numbers on the buttons show that order. Tap a selected action again to undo it. **Resolve 2** submits the two numbered choices. **Resolve & access rest** also queues ordinary accesses for the remaining cards. The game pauses if it needs another decision.
+Drag the numbered handles to arrange the access order. You can also tap two numbers, or focus a handle and use the arrow keys, Home or End. A range such as **2–3** moves both copies together. Expand the group to move or act on a specific copy. Dragging never submits an action.
+
+Tap **Access**, **Steal**, **Host** or **Remove** on any row to act on that card immediately, even if it’s last. If more than one tool can do it, choose which to use. The remaining cards keep their relative order. **Access all** follows the list from top to bottom, declining optional Host and Remove actions. **Access 2** starts with the first two cards. **Pause** marks a card that needs a separate decision. The game stops when new information, costs or eligibility change.
 
 With Smart timing, if Heliamphora or Cupellation can host at least two faceup discards, the Archives picker lets you skip that ability on those discards for this breach. Each title has its own button. Steals, purges and other effects still resolve. Cards in the root and new discards keep their usual choices. If you open one discard with several Heliamphoras ready, **Skip Heliamphora for this card** keeps them available for the next one.
 

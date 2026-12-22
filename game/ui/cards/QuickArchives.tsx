@@ -1,9 +1,10 @@
 import { cardLabel } from './names.ts'
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useState } from 'react'
 import type { Action, ArchivesOffer, Face, View } from '../../types.ts'
-import { type NativeDisabled, visibleLimit } from '../disabled.ts'
+import type { NativeDisabled } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
+import { SettingsHelp } from '../SettingsHelp.tsx'
 import { Modal, richText } from '../shared.tsx'
 import type { cardChoices } from '../table/board.ts'
 import { cardLocations, rigCopies } from '../table/choiceLabels.ts'
@@ -11,6 +12,9 @@ import { useFaceArt } from '../table/presentation.ts'
 import { archivesFlips } from '../table/zoneMoves.ts'
 import type { BoardControls } from '../table/useTableControls.ts'
 import { CopyBadge } from './CopyBadge.tsx'
+import { useArchivesOrder } from './useArchivesOrder.ts'
+import { useArchivesDrag } from './useArchivesDrag.ts'
+import { ArchivesMotion } from './archivesMotion.ts'
 import './quickArchives.css'
 
 type Tool = ArchivesOffer['tools'][number]
@@ -19,10 +23,6 @@ export function ArchivesFlipCount({ view }: { view: View }) {
   const count = useMemo(() => archivesFlips(view)?.length, [view])
   return count ? <span className="archivesFlipCount">{t('Faceup')} +{count}</span> : null
 }
-
-type Pick = { a: Action; tool?: Tool }
-const safe = ({ a, tool }: Pick) => tool ? tool.safe : a.archives?.safe
-const price = (p: Pick) => p.tool?.price ?? 0
 
 type Menu = { a: Action; tools: Tool[] }
 type Items = NonNullable<ReturnType<typeof cardChoices>>['items']
@@ -34,30 +34,14 @@ type Controls = {
 
 function sources(v: View, items: Items) {
   const tools = [...new Map(items.flatMap(({ a }) => a.archives?.tools ?? []).map(s => [s.uid, s])).values()]
+  // Follow the action columns even if the first card only offers Remove.
+  tools.sort((a, b) => Number(a.action === 'remove') - Number(b.action === 'remove'))
   const places = cardLocations(v)
   const source = (s: Tool) => places.get(s.uid)?.face ?? s
   const copies = rigCopies(v.rig)
   const discards = rigCopies(v.corp.discard)
   const flipped = new Set(archivesFlips(v)?.map(f => f.uid))
   return { tools, places, source, copies, discards, flipped }
-}
-
-function selection(picks: Pick[], credits: number) {
-  const order = new Map(picks.map((p, i) => [p.a.key, i + 1]))
-  const used = new Map(picks.flatMap((p, i) => p.tool ? [[p.tool.uid, i + 1] as const] : []))
-  const cost = picks.reduce((sum, p) => sum + price(p), 0)
-  const paused = picks.some(p => !safe(p))
-  // An individually quoted use can have additional funding options. Never
-  // promise those same funds twice in a combined request.
-  function allowed(a: Action, tool?: Tool) {
-    const n = order.get(a.key)
-    if (tool && used.has(tool.uid) && used.get(tool.uid) !== n) return false
-    if (paused && !n) return false
-    if (n && n !== picks.length && !safe({ a, tool })) return false
-    const other = cost - (n ? price(picks[n - 1]) : 0)
-    return !tool?.price || !other || other + tool.price <= credits
-  }
-  return { order, used, cost, paused, allowed }
 }
 
 function useArchivesLabels({ source, copies }: ReturnType<typeof sources>) {
@@ -74,13 +58,12 @@ function useArchivesLabels({ source, copies }: ReturnType<typeof sources>) {
   return { art, portrait, toolName, action }
 }
 
-// Pass the three eligibility results, not the whole draft. Reserving the
-// last Host can change other rows, but picking Access usually changes one.
+// Ordering the list doesn't change an individual verb. Keep the artwork
+// and controls mounted and submit the represented copy's current offer.
 const ArchiveRow = memo(function ArchiveRow({
-  a, item, open, selected, pick, order, access, host, remove, info, inspect, manual, disabled, expand, ask, select,
-}: Controls & {
-  a: Action; item: Items[number]; open: boolean; selected: boolean
-  pick?: Pick; order?: number; access: boolean; host: boolean; remove: boolean
+  a, item, open, first, info, inspect, disabled, expand, ask, select,
+}: Omit<Controls, 'manual'> & {
+  a: Action; item: Items[number]; open: boolean; first: boolean
   info: ReturnType<typeof sources>
   expand: (key: string) => void
   ask: (menu: Menu) => void
@@ -88,8 +71,7 @@ const ArchiveRow = memo(function ArchiveRow({
 }) {
   const { t, title, label } = useLanguage()
   const { art, portrait, toolName, action } = useArchivesLabels(info)
-  const { source, copies, discards, places } = info
-  const key = item.a.key
+  const { discards, places } = info
   const many = item.copies.length > 1
   const f = a.card && places.get(a.card)?.face || item.face
   const name = f.id ? cardLabel(title(f)) : label(a)
@@ -101,50 +83,41 @@ const ArchiveRow = memo(function ArchiveRow({
     : Number(info.flipped.has(f.uid))
   const flipLabel = flipped ? ' · ' + t('Faceup') + ' +' + flipped : ''
   const offer = a.archives
-  return <div data-split={a.key !== key || undefined} data-archives-key={a.key}
-    data-archive-uid={a.pickByTitle ? a.card : undefined} data-picked={!!pick || undefined}>
+  return <>
     <div className="quickCardName">
       {f.id ? <button className="bare" aria-label={t('Inspect') + ' ' + spoken + flipLabel}
         aria-haspopup="dialog" data-preview={art(f)} onClick={() => inspect(f)}>
         {portrait(f, copy, flipped)}
-        <span>{name}
-          {pick?.tool && <small data-verb={pick.tool.action}>
-            {copies.has(pick.tool.uid) && portrait(source(pick.tool), copies.get(pick.tool.uid))}
-            {cardLabel(title(source(pick.tool)))}
-          </small>}
-        </span>
+        <span>{name}</span>
       </button> : name}
-      {many && a.key === key && !selected && <button className="bare" aria-expanded={open}
+      {many && first && <button className="bare" aria-expanded={open}
         aria-label={t(open ? 'Hide copies' : 'Show copies') + ' · ' + spoken + (open ? '' : flipLabel)}
-        onClick={() => expand(key)}>
+        onClick={() => expand(item.a.key)}>
         ×{item.copies.length} <Glyph name="chevron" />
       </button>}
     </div>
     <div className="quickActions">
-      {!offer ? <button onClick={manual}>{t('One at a time')}</button> :
-        (['access', 'host', 'remove'] as const).map(verb => {
-          const choices = offer.tools.filter(s => s.action === verb)
-          if (verb !== 'access' && !choices.length) return
-          const active = !!pick && (pick.tool?.action ?? 'access') === verb
-          const option = active ? pick?.tool : choices.length === 1 ? choices[0] : undefined
-          const ambiguous = !active && choices.length > 1
-          const pause = !ambiguous && !safe({ a, tool: option })
-          const enabled = verb === 'access' ? access : verb === 'host' ? host : remove
-          const caption = verb === 'access' ? (offer.steal ? t('Steal') : t('Access')) : action(choices[0])
-          const desc = [active && order, verb === 'remove' ? t('Remove from game') : caption, spoken,
-            option && toolName(option), option?.price && t('Pay {0}₡', { 0: option.price }), pause && t('Pause')]
-            .filter(Boolean).join(' · ')
-          return <button key={verb} data-quick-verb={verb} data-verb={verb} aria-pressed={active}
-            aria-label={desc} aria-haspopup={ambiguous ? 'dialog' : undefined}
-            disabled={disabled || visibleLimit(!enabled, 'selection')}
-            onClick={() => ambiguous ? ask({ a, tools: choices }) : select(a, option)}>
-            <span>{active && <strong>{order}</strong>}{caption}{ambiguous && '…'}
-              {!!option?.price && richText(' ' + option.price + '₡')}</span>
-            {pause && <small>{t('Pause')}</small>}
-          </button>
-        })}
+      {(['access', 'host', 'remove'] as const).map(verb => {
+        const choices = offer?.tools.filter(s => s.action === verb) ?? []
+        if (verb !== 'access' && !choices.length) return
+        const option = choices.length === 1 ? choices[0] : undefined
+        const ambiguous = choices.length > 1
+        const pause = !ambiguous && !(option ? option.safe : offer?.safe)
+        const caption = verb === 'access' ? (offer?.steal ? t('Steal') : t('Access')) : action(choices[0])
+        const desc = [verb === 'remove' ? t('Remove from game') : caption, spoken,
+          option && toolName(option), option?.price && t('Pay {0}₡', { 0: option.price }), pause && t('Pause')]
+          .filter(Boolean).join(' · ')
+        return <button key={verb} data-quick-verb={verb} data-verb={verb}
+          data-shortcut-command={!ambiguous ? verb + '/' + a.key : undefined}
+          aria-label={desc} aria-haspopup={ambiguous ? 'dialog' : undefined} disabled={disabled}
+          onClick={() => ambiguous ? ask({ a, tools: choices }) : select(a, option)}>
+          <span>{caption}{ambiguous && '…'}
+            {!!option?.price && richText(' ' + option.price + '₡')}</span>
+          {pause && <small>{t('Pause')}</small>}
+        </button>
+      })}
     </div>
-  </div>
+  </>
 })
 
 export const QuickArchives = memo(function QuickArchives({ board, items, inspect, manual, disabled }: Controls & {
@@ -156,37 +129,30 @@ export const QuickArchives = memo(function QuickArchives({ board, items, inspect
   const { tools, source, copies } = info
   const { art, portrait, toolName, action } = useArchivesLabels(info)
   const timing = (s: Tool) => t(s.replace ? 'Instead of access' : 'On access')
-  const credits = v.runner.credits + (v.run?.credits ?? 0)
-  const [picks, setPicks] = useState<Pick[]>([])
-  const [expanded, setExpanded] = useState(() => new Set<string>())
-  const [menu, ask] = useState<Menu>()
-  const { order, used, cost, paused, allowed } = useMemo(() => selection(picks, credits), [picks, credits])
-  const remaining = items.flatMap(item => item.copies).filter(a => !order.has(a.key))
-  const rest = paused ? [] : remaining.filter(a => a.archives?.safe)
-  const all = rest.length === remaining.length
-
-  const expand = useCallback((key: string) => setExpanded(current => {
-    const next = new Set(current)
-    if (!next.delete(key)) next.add(key)
-    return next
-  }), [])
-  const select = useCallback((a: Action, tool?: Tool) => {
-    ask(undefined)
-    setPicks(current => {
-      const previous = current.find(p => p.a.key === a.key)
-      if (previous && previous.tool?.uid === tool?.uid) return current.filter(p => p !== previous)
-      if (!selection(current, credits).allowed(a, tool)) return current
-      const pick = { a, tool }
-      return previous ? current.map(p => p === previous ? pick : p) : [...current, pick]
-    })
-  }, [credits])
-  function submit(includeRest: boolean) {
-    const archives = [
-      ...picks.map(p => p.tool ? { key: p.a.key, source: p.tool.uid } : { key: p.a.key }),
-      ...(includeRest ? rest.map(a => ({ key: a.key })) : []),
-    ]
-    board.pressed(archives[0].key, false, { archives: { quote: v.archivesQuote!, picks: archives } })
-  }
+  const [pendingTool, setTool] = useState<{ menu: Menu; quote: string }>()
+  const ask = useCallback((menu: Menu) => setTool({ menu, quote: v.archivesQuote! }), [v.archivesQuote])
+  const menu = pendingTool?.quote === v.archivesQuote ? pendingTool?.menu : undefined
+  const { rows, move, expand } = useArchivesOrder(board, items)
+  const keys = useMemo(() => rows.map(({ a }) => a.key), [rows])
+  const drag = useArchivesDrag(keys, move, disabled, v.archivesQuote)
+  useLayoutEffect(() => {
+    const dialog = drag.list.current?.closest('dialog')
+    if (dialog?.open && document.activeElement === document.body) dialog.focus({ preventScroll: true })
+  }, [v.archivesQuote])
+  const actions = rows.flatMap(row => row.copies)
+  // Never skip a card further up the list. Only the first unsafe access
+  // can be started, and only with a current quote. A root or facedown
+  // choice at the head uses its ordinary command on its own.
+  const stop = actions.findIndex(a => !a.archives?.safe)
+  const count = stop < 0 ? actions.length : Math.max(1, stop + Number(!!actions[stop].archives))
+  const submit = useCallback((actions: Action[], tool?: Tool) => {
+    const [a] = actions
+    setTool(undefined)
+    if (!a.archives) return board.pressed(a.key)
+    const picks = tool ? [{ key: a.key, source: tool.uid }] : actions.map(a => ({ key: a.key }))
+    board.pressed(a.key, false, { archives: { quote: v.archivesQuote!, picks } })
+  }, [board.pressed, v.archivesQuote])
+  const select = useCallback((a: Action, tool?: Tool) => submit([a], tool), [submit])
   function toolDetails(s: Tool, showPause?: boolean) {
     return <>
       {portrait(source(s), copies.get(s.uid))}
@@ -194,9 +160,16 @@ export const QuickArchives = memo(function QuickArchives({ board, items, inspect
         {' · '}{timing(s)}{showPause && !s.safe && ' · ' + t('Pause')}</small></span>
     </>
   }
-  return <section className="quickArchives">
+  let n = 1
+  const help = t('Tap an action to use it now. Access in order skips Host and Remove.') +
+    (rows.length > 1 ? ' ' + t('Drag or tap numbers to reorder.') : '')
+  return <section className="quickArchives" aria-busy={disabled} {...drag.guards}>
     <header>
-      <h2>{t('Breach Archives')}<ArchivesFlipCount view={v} /></h2>
+      <div className="archivesHeadingHelp">
+        <h2>{t('Breach Archives')}</h2>
+        <SettingsHelp id="archives-order" label={t('Quick picks')} help={help} />
+        <ArchivesFlipCount view={v} />
+      </div>
       <div className="quickTabs">
         <button aria-pressed="true" data-archives-quick>{t('Quick picks')}</button>
         <button aria-pressed="false" data-archives-manual onClick={manual}>{t('One at a time')}</button>
@@ -206,47 +179,43 @@ export const QuickArchives = memo(function QuickArchives({ board, items, inspect
       {tools.map(s => <button key={s.uid} className="bare" data-verb={s.action}
         aria-label={t('Inspect') + ' ' + toolName(s)} aria-haspopup="dialog" data-preview={art(source(s))}
         onClick={() => inspect(source(s))}>
-        {toolDetails(s)}{used.has(s.uid) && <strong>{used.get(s.uid)}</strong>}
+        {toolDetails(s)}
       </button>)}
     </div>}
-    <p aria-live="polite">{paused ? t('This access is last. Review the board before continuing.')
-      : t('Choose in order. Access declines these abilities. Stops for other decisions.')}</p>
-    <div className="quickCards">
-      {items.flatMap(item => {
-        const selected = item.copies.some(a => order.has(a.key))
-        const open = item.copies.length > 1 && (expanded.has(item.a.key) || selected)
-        return (open ? item.copies : [item.a]).map(a => {
-          const n = order.get(a.key)
-          const options = a.archives?.tools
-          return <ArchiveRow key={a.key} item={item} a={a} open={open} selected={selected}
-            order={n} pick={n ? picks[n - 1] : undefined} access={allowed(a)}
-            host={!!options?.some(s => s.action === 'host' && allowed(a, s))}
-            remove={!!options?.some(s => s.action === 'remove' && allowed(a, s))}
-            info={info} inspect={inspect} manual={manual} disabled={disabled}
+    <ol className="quickCards" ref={drag.list} aria-label={t('Resolve from top to bottom')}
+      aria-describedby="archives-order-note">
+      {rows.map(({ item, a, open, copies }) => {
+        const first = a.key === item.a.key
+        const number = copies.length === 1 ? String(n) : n + '–' + (n + copies.length - 1)
+        n += copies.length
+        const name = item.face.id ? cardLabel(title(item.face)) : label(a)
+        return <li key={a.card ?? a.key} {...drag.row(a.key)} data-split={!first || undefined}
+          data-archives-key={a.key} data-archive-uid={a.pickByTitle ? a.card : undefined}>
+          <button {...drag.handle(a.key, number + ' · ' + name)}>{number}</button>
+          <ArchiveRow a={a} item={item} open={open} first={first}
+            info={info} inspect={inspect} disabled={disabled}
             expand={expand} ask={ask} select={select} />
-        })
+        </li>
       })}
-    </div>
+    </ol>
     <footer>
-      {!!picks.length && <button data-clear-archives aria-label={t('Clear picks')} title={t('Clear picks')}
-        onClick={() => setPicks([])}><Glyph name="undo" /></button>}
-      <span aria-live="polite">{cost ? richText(t('Pay {0}₡', { 0: cost }) + ' · ' + t('{0}₡ in pool', { 0: credits }))
-        : quantity(remaining.length + picks.length, 'card')}</span>
-      {!!picks.length && <button data-resolve-archives className={!rest.length ? 'primary' : undefined}
-        disabled={disabled} onClick={() => submit(false)}>{t('Resolve {0}', { 0: picks.length })}</button>}
-      {!!rest.length && <button data-rest-archives className="primary" disabled={disabled} onClick={() => submit(true)}>
-        {picks.length ? all ? t('Resolve & access rest') : t('Resolve & access {0}', { 0: rest.length })
-          : all ? t('Access all') : t('Access {0}', { 0: rest.length })}
-      </button>}
+      <span aria-live="polite">{quantity(actions.length, 'card')}</span>
+      <button data-rest-archives data-shortcut-command={'archives/' + v.archivesQuote}
+        className="primary" disabled={disabled} onClick={() => submit(actions.slice(0, count))}>
+        {count === actions.length ? t('Access all') : t('Access {0}', { 0: count })}
+        {!actions[count - 1].archives?.safe && ' · ' + t('Pause')}
+      </button>
     </footer>
-    {menu && <Modal close={() => ask(undefined)} label={label(menu.a)}>
+    <ArchivesMotion list={drag.list} rows={rows} quote={v.archivesQuote!} />
+    {menu && <Modal close={() => setTool(undefined)} label={label(menu.a)}>
       <div className="quickTools">
         <h2>{action(menu.tools[0])} · {label(menu.a)}</h2>
         {menu.tools.map(s => <button key={s.uid} data-tool={s.uid} data-verb={s.action}
-          disabled={disabled || visibleLimit(!allowed(menu.a, s), 'selection')}
+          data-shortcut-command={s.uid + '/' + menu.a.key}
+          disabled={disabled}
           aria-label={[toolName(s), timing(s), s.price && t('Pay {0}₡', { 0: s.price }), !s.safe && t('Pause')].filter(Boolean).join(' · ')}
           onClick={() => select(menu.a, s)}>
-          {toolDetails(s, true)}{used.has(s.uid) && <strong>{used.get(s.uid)}</strong>}
+          {toolDetails(s, true)}
         </button>)}
       </div>
     </Modal>}

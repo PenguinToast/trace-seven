@@ -228,6 +228,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
   // A host search can ask for a second, different title in the same grid.
   const hostSearch = picks && picks.items.every(({ a }) => a.pickPurpose === 'host' && a.pickByTitle)
   const pickerKey = v.pickSteps ? 'steps/' + b.id
+    : v.archivesQuote ? 'archives/' + controls.board.timeline
     : hostSearch ? [b.id, b.branch, 'host', v.prompt].join('/') : decisionId
   const { signature } = controls.decision
   const focus = popup === 'readCard' ? controls.board.reading

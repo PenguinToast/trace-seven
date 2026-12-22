@@ -1,7 +1,7 @@
 dialog.wide[open]:has(> div > .quickArchives) {
   --pad: 16px;
   --quick-height: min(720px + 2 * var(--pad) + 4px, 94dvh, var(--dialog-height));
-  /* Expanding copies or adding a footer action shouldn't recenter the
+  /* Expanding copies or changing the order shouldn't recenter the
      whole dialog under a stationary pointer. */
   margin-block: calc(8px + (var(--dialog-height) - var(--quick-height)) / 2) auto;
   width: min(96%, 772px);
@@ -100,43 +100,68 @@ dialog.wide[open]:has(> div > .quickArchives) {
   font: 13px/15px cond, sans-serif;
   pointer-events: none;
 }
-.quickArchives p { color: #bbcedd; margin: 0; font-size: .91rem; line-height: 1.17; }
-.quickCards { min-height: 62px; overflow: auto; overscroll-behavior: contain; }
-.quickCards > div {
+.archivesHeadingHelp { display: flex; flex-wrap: wrap; align-items: center; column-gap: 5px; min-width: 0; }
+.archivesHeadingHelp .archivesFlipCount { margin-inline-start: 0; }
+/* Retain contrast while the controls wait for the next signed offer. */
+.quickArchives[aria-busy=true] button:disabled { opacity: 1; cursor: progress; }
+.quickCards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-height: 62px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.quickCards > li {
   display: grid;
-  grid-template-columns: minmax(0,1fr) auto;
+  grid-template-columns: 38px minmax(0,1fr) auto;
   gap: 4px;
   align-items: center;
   padding: 5px 2px;
   border-top: 1px solid var(--line);
 }
-.quickCards > [data-picked] { background: #182d3d; }
 .quickCardName .bare { padding: 0 3px; min-width: 0; }
 .quickCardName .bare[aria-expanded] { color: var(--mint); gap: 0; flex: none; }
 .quickCardName [aria-expanded=true] .glyph { rotate: 180deg; }
 .quickArchives .quickActions { align-items: stretch; }
 .quickActions button { flex-direction: column; gap: 0; color: var(--tone); width: clamp(92px, 17cqw, 104px); padding-inline: 4px; }
-.quickCardName small .quickPortrait { display: inline-block; width: 23px; height: 22px; vertical-align: middle; margin-right: 4px; }
 .quickActions small { color: #ffcf7c; }
-.quickArchives [data-verb] strong {
-  display: inline-block;
-  background: var(--tone);
-  color: #071824;
-  padding: 0 4px;
-  border-radius: 3px;
-  margin-right: 3px;
-}
 .quickArchives footer { border-top: 1px solid var(--line); padding-top: 8px; }
 .quickArchives footer > span { margin-right: auto; font: 1.03rem/1.14 cond, sans-serif; }
-.quickArchives footer [data-clear-archives] { flex: none; }
-.quickArchives footer [data-resolve-archives] { flex: none; }
+dialog.wide[open]:has(> .archivesFrame) {
+  background: none;
+  box-shadow: none;
+  border-color: transparent;
+  overflow: visible;
+}
+dialog:has(> .archivesFrame) .quickCards { overflow: visible; }
+.archivesFrame {
+  position: absolute;
+  inset: -2px -1px -1px;
+  z-index: -1;
+  transform-origin: center top;
+  pointer-events: none;
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--mint);
+  background: linear-gradient(124deg, #112737f5, #081421f8);
+  box-shadow: 0 20px 55px #00101a76;
+}
+.quickDeparture {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px 5px 47px;
+  font: 1.12rem/1.13 cond, sans-serif;
+  pointer-events: none;
+}
+.quickDeparture img { width: 34px; height: 47px; border-radius: 4px; }
 @container (max-width: 498px) {
   .quickArchives header { flex-direction: column; align-items: flex-start; }
-  .quickCards > div { display: flex; flex-direction: column; align-items: stretch; }
+  .quickCards > li { grid-template-columns: 38px minmax(0,1fr); }
+  .quickActions { grid-column: 1 / -1; }
   .quickActions button { flex: 1; width: auto; }
-  .quickArchives > footer { display: grid; grid-template-columns: auto minmax(0,1fr) auto; }
-  .quickArchives [data-clear-archives] ~ [data-rest-archives] { grid-column: 1 / -1; }
-  .quickArchives footer [data-resolve-archives] { max-width: 39cqw; }
+  .quickArchives footer button { flex: 1; }
 }
 @media (max-height: 540px), (max-width: 540px) {
   dialog.wide[open]:has(> div > .quickArchives) { --pad: 8px; }
@@ -144,9 +169,11 @@ dialog.wide[open]:has(> div > .quickArchives) {
   .quickArchives button:not(.exit) { font-size: 1rem; min-height: 34px; }
   .quickArchives h2, .quickTools h2 { font-size: 1.22rem; }
   .quickArchives .quickPortrait { width: 28px; height: 39px; }
+  .quickDeparture { padding: 4px 4px 3px 45px; font-size: 1rem; }
+  .quickDeparture img { width: 28px; height: 39px; }
   .quickSources .bare { padding: 2px 4px; }
   .quickArchives footer { padding-top: 4px; }
-  .quickCards > div { padding: 3px 0; }
+  .quickCards > li { padding: 3px 0; }
 }
 :lang(ru) .quickArchives button, :lang(ru) .quickTools button { font-family: cond, sans-serif; }
 @media (max-height: 380px), (max-width: 380px) {
@@ -163,14 +190,8 @@ dialog.wide[open]:has(> div > .quickArchives) {
   .quickSources .bare { flex-basis: 244px; }
   .quickArchives .quickSources { flex-wrap: nowrap; }
 }
-/* Mark the draft and its reserved source together. Only newly revealed
-   details move; the hit targets and scroll position stay put. */
-.quickArchives [data-verb] strong { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not(.still) .quickArchives :is(.quickActions, .quickSources) strong {
-    animation: markCard .14s ease-out;
-  }
-  :root:not(.still) .quickArchives :is(.quickTools, [data-split], .quickCardName small) {
+  :root:not(.still) .quickArchives .quickTools {
     animation: pickReviewIn .15s ease-out;
   }
   :root:not(.still) .quickCardName [aria-expanded] .glyph { transition: rotate .15s ease-out; }

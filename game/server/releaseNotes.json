@@ -1999,5 +1999,12 @@
       "When you breach Archives, the access list shows how many cards just turned faceup. You can choose cards while they flip.",
       "When you peek at the top of R&D or the Stack, the board shows you a private list in deck order, top card first."
     ]
+  },
+  {
+    "id": "archives-access-order",
+    "title": "Archives access order",
+    "changes": [
+      "In Archives Quick picks, drag the numbers to set the access order. Tap a card’s action to resolve it immediately."
+    ]
   }
 ]

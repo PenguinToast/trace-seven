@@ -1,8 +1,10 @@
 // Consecutive, seat-projected decisions in the actual table. Interrupt each
 // cue by restoring an earlier branch while it is still on screen.
 import assert from 'node:assert/strict'
-import { checkLayout } from './responsive.mjs'
-import { scenarios } from './boardMotionCases.mjs'
+import { checkLayout, reachable } from './responsive.mjs'
+import { boardMoves } from '../../boardMoves.ts'
+import { privateBoard } from '../../server/model.ts'
+import { openScenario, scenarios } from './boardMotionCases.mjs'
 import { tablePage, walkTableGroups } from './browserTable.mjs'
 
 async function exercise({ hand, still, label }) {
@@ -55,9 +57,10 @@ async function exercise({ hand, still, label }) {
         check(!find('.deckPeek'), 'Opponent saw private cards')
       }
     } else if (id.startsWith('archives')) {
-      if (id === 'archives-picks' && side === 'runner') {
-        check((await expect('.archivesFlipCount')).textContent.includes('+3'), 'Wrong picker count')
-        check(all('.quickPortrait .archivesFlipBadge').length === 3, 'Missing Archives copy badges')
+      const total = id === 'archives-large' ? 8 : id === 'archives-tools' ? 4 : 3
+      if (v.archivesQuote && side === 'runner') {
+        check((await expect('.archivesFlipCount')).textContent.includes('+' + total), 'Wrong picker count')
+        check(all('.quickPortrait .archivesFlipBadge').length === total, 'Missing Archives copy badges')
         if (!still) {
           await expect('[data-archive-uid] .faceReverse')
           const old = frames[0][side].corp.discard
@@ -69,7 +72,6 @@ async function exercise({ hand, still, label }) {
         check(!find('.archivesFlip'), 'Duplicate Archives reveal')
       } else {
         inside(await expect('.archivesFlip .discardHeading'))
-        const total = id === 'archives-large' ? 8 : 3
         const length = all('.archivesFlip .discardTitle').length
         check(length >= 3 && length <= Math.min(total, 5) && all('.archivesFlip .discardPage').length === 1 &&
           find('.archivesFlip .discardHeading').textContent.includes('+' + total), 'Wrong reveal count')
@@ -83,8 +85,19 @@ async function exercise({ hand, still, label }) {
       await tick(); await tick()
     } else if (id.startsWith('score')) {
       const offered = v.actions.find(a => a.kind === 'score')
+      const outline = find('.scoreOutline')
       check(all('.scoreOutline').length === Number(side === 'corp') &&
-        find('.scoreOutline')?.parentElement.dataset.uid === offered?.card, 'Wrong scoring copy or seat')
+        outline?.parentElement.dataset.uid === offered?.card, 'Wrong scoring copy or seat')
+      if (outline) {
+        for (const a of outline.getAnimations({ subtree: true })) {
+          const { delay, duration } = a.effect.getComputedTiming()
+          a.currentTime = delay + duration * .32
+        }
+        const face = outline.parentElement.getBoundingClientRect()
+        const rim = outline.querySelector('[data-light=rim]').getBoundingClientRect()
+        check(rim.width > 0 && Math.abs(face.left + face.right - rim.left - rim.right) < 4 &&
+          Math.abs(face.top + face.bottom - rim.top - rim.bottom) < 4, 'Scoring outline slipped off the card')
+      }
     } else if (id === 'block' || id === 'partial') {
       const guard = await expect('.damageGuard')
       inside(guard)
@@ -122,46 +135,204 @@ let clipped = 0
 const failures = []
 const cases = scenarios.filter(c => new RegExp(process.env.CASE ?? '').test(c.id))
 assert(cases.length, 'No matching cases')
-async function walk(profile, { p, press, sent, errors }) {
+const picks = cases.find(c => c.id === 'archives-picks')?.frames[1].runner
+const agenda = picks?.actions.find(a => a.id === 'offworld_office')
+const steal = picks && { quote: picks.archivesQuote, picks: [{ key: agenda.key }] }
+function remainingAfterSteal() {
+  const g = openScenario('archives-picks', 1)
+  for (const move of boardMoves(g, agenda.key, { archives: steal })) g.apply(g.actingSeat, move.key, move.plan)
+  return privateBoard(g.project('runner'), 'runner')
+}
+const remaining = picks && remainingAfterSteal()
+
+async function dragSecond(p, finger, cancel = false) {
+  const [a, b] = await p.evaluate(async cancel => {
+    const list = document.querySelector('.quickCards')
+    // A cancelled drag slides back into place. Wait for those rows
+    // before measuring the next pointer gesture.
+    await Promise.allSettled(Array.from(list.children).flatMap(row => row.getAnimations().map(a => a.finished)))
+    list.scrollTop = 0
+    const [first, second] = list.querySelectorAll('[data-archive-order]')
+    const bounds = list.getBoundingClientRect()
+    // On short landscape screens the center of row two may be in the
+    // automatic scroll zone. Drop just inside the row, away from that edge.
+    list.scrollTop = Math.max(0, second.getBoundingClientRect().top + 30 - bounds.bottom)
+    const a = first.getBoundingClientRect(), b = second.getBoundingClientRect()
+    const x = a.left + a.width / 2, y = (Math.max(a.top, bounds.top) + a.bottom) / 2
+    const dest = b.top + 5
+    if (!first.contains(document.elementFromPoint(x, y)) ||
+        !second.closest('li').contains(document.elementFromPoint(x, dest)))
+      throw Error('Cannot reach adjacent Archives rows')
+    const end = document.querySelector('[data-rest-archives]').getBoundingClientRect()
+    return [{ x, y }, cancel ? { x: end.left + end.width / 2, y: end.top + end.height / 2 } : { x, y: dest }]
+  }, cancel)
+  const preview = async () => {
+    if (cancel) return
+    await p.locator('.quickCards li[data-lifted]').waitFor()
+    await p.locator('.quickCards li[data-drop=after]').waitFor()
+  }
+  if (finger) {
+    const cdp = await p.context().newCDPSession(p)
+    const touch = (type, point) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] })
+    try {
+      await touch('touchStart', a)
+      await touch('touchMove', b)
+      await preview()
+      await touch('touchEnd')
+    } finally { await cdp.detach() }
+  } else {
+    await p.mouse.move(a.x, a.y)
+    await p.mouse.down()
+    await p.mouse.move(b.x, b.y, { steps: 4 })
+    await preview()
+    await p.mouse.up()
+  }
+}
+
+function openArchives(p, name) {
+  return p.evaluate(name => {
+    const { frames } = window.cases.find(c => c.id === name)
+    const id = crypto.randomUUID()
+    window.show(frames[0].runner, id)
+    window.show(frames[1].runner, id, 1)
+    return id
+  }, name)
+}
+
+async function takeAgenda({ p, press, sent }) {
+  await press(p.locator('[data-archives-key="' + agenda.key + '"] [data-quick-verb=access]'))
+  const commands = await sent()
+  assert.equal(commands.length, 1)
+  assert.deepEqual(commands[0].plan.archives, steal)
+}
+
+function showRemaining(p, id, still = false) {
+  return p.evaluate(({ v, key, id, still }) => {
+    const page = document.querySelector('.quickArchives')
+    const rows = [...page.querySelectorAll('[data-archives-key], footer')]
+    const top = rows.map(row => row.getBoundingClientRect().top)
+    const card = rows.find(row => row.dataset.archivesKey === key).getBoundingClientRect()
+    const box = page.querySelector('.quickCards').getBoundingClientRect()
+    const visible = card.top >= box.top - 1 && card.bottom <= box.bottom + 1
+    window.show(v, id, 2)
+    const ghost = document.querySelector('.quickDeparture')
+    const moves = rows.some(row => row.isConnected && row.getAnimations().some(a => a.id === 'boardMotion'))
+    if (still) {
+      if (moves || ghost) throw Error('Animated Archives choice under reduced motion')
+    } else {
+      const shift = rows.some((row, i) => row.isConnected && Math.abs(row.getBoundingClientRect().top - top[i]) > 1)
+      if ((visible || shift) && !moves && !ghost) throw Error('Archives row disappeared without a transition')
+      if (ghost && getComputedStyle(ghost).pointerEvents !== 'none') throw Error('Departing row blocks actions')
+    }
+  }, { v: remaining, key: agenda.key, id, still })
+}
+
+async function quickPicks(profile, { p, press, sent, touch }, hand) {
+  const handles = p.locator('[data-archive-order]')
+  const handle = a => p.locator('[data-archive-order="' + a.key + '"]')
+  const order = () => handles.evaluateAll(els => els.map(el => el.dataset.archiveOrder))
+  // The turning portrait must not hold up a single immediate action.
+  await openArchives(p, 'archives-picks')
+  await takeAgenda({ p, press, sent })
+  const id = await openArchives(p, 'archives-picks')
+  const help = p.locator('[data-settings-help=archives-order]')
+  const tip = p.locator('[data-settings-help=archives-order] + [role=tooltip]')
+  await press(help)
+  await tip.waitFor()
+  await reachable(tip)
+  await press(help)
+  await tip.waitFor({ state: 'hidden' })
+  const [old, fresh] = picks.actions.filter(a => a.id === 'hedge_fund')
+  const launch = picks.actions.find(a => a.id === 'seamless_launch')
+  await handle(agenda).press('End')
+  await handle(old).press('Home')
+  const finger = profile.engine === 'chromium' && (touch || (profile.mixedPrimary && hand === 'left'))
+  await dragSecond(p, finger, true)
+  assert.deepEqual(await order(), [old.key, launch.key, agenda.key])
+  assert.deepEqual(await sent(), [])
+  await dragSecond(p, finger)
+  const grouped = [launch.key, old.key, agenda.key]
+  assert.deepEqual(await order(), grouped)
+  assert.match(await handle(old).innerText(), /2–3/)
+  assert.deepEqual(await sent(), [])
+  if (profile.layout[0] === 382 && profile.layout[1] === 580) {
+    for (const size of [{ width: 669, height: 867 }, { width: 382, height: 580 }]) {
+      await p.setViewportSize(size)
+      await p.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)))
+      assert.deepEqual(await order(), grouped)
+    }
+  }
+  for (const tab of ['manual', 'quick']) {
+    await press(p.locator('[data-archives-' + tab + ']'))
+    assert.match(await p.locator('.archivesFlipCount').innerText(), /\+3/)
+    assert.equal(await p.locator('[data-archive-uid] .faceReverse').count(), 0)
+  }
+  assert.deepEqual(await order(), grouped)
+  await press(p.locator('.quickCardName button[aria-expanded]'))
+  assert(await p.evaluate(() => [...document.querySelectorAll('[data-archive-uid]')].every(row => {
+    const cards = window.cases.find(c => c.id === 'archives-picks').frames[0].runner.corp.discard
+    const old = cards.find(f => f.uid === row.dataset.archiveUid)
+    const badge = row.querySelector('.archivesFlipBadge'), copy = row.querySelector('.abilityCopy')
+    return !!badge === (!old?.id || !!old.facedown) &&
+      (!badge || !copy || copy.getBoundingClientRect().bottom <= badge.getBoundingClientRect().top + 1)
+  })))
+  await handle(old).press('End')
+  assert.deepEqual(await order(), [launch.key, fresh.key, agenda.key, old.key])
+  await p.evaluate(() => {
+    const list = document.querySelector('.quickArchives .quickCards')
+    const dialog = list.closest('dialog'), first = list.firstElementChild
+    const stable = () => dialog.isConnected && dialog.open && dialog.contains(list) && list.firstElementChild === first
+    let interrupted = false
+    const watch = new MutationObserver(events => {
+      if (!stable() || events.some(e => e.target === dialog && e.attributeName === 'open')) interrupted = true
+    })
+    watch.observe(dialog, { subtree: true, childList: true, attributeFilter: ['open'] })
+    window.sameQuickDialog = () => { watch.disconnect(); return !interrupted && stable() }
+  })
+  await takeAgenda({ p, press, sent })
+  // A new decision signs the remaining copies again. Their display
+  // order and the batch must still follow the same physical cards.
+  await showRemaining(p, id)
+  assert(await p.evaluate(() => window.sameQuickDialog()), 'Archives reopened during consecutive choices')
+  const keys = [launch, fresh, old].map(a => remaining.actions.find(next => next.card === a.card).key)
+  assert.deepEqual(await order(), keys)
+  await p.locator('[data-rest-archives]').press('Enter')
+  const commands = await sent()
+  assert.equal(commands.length, 1)
+  assert.deepEqual(commands[0].plan.archives, { quote: remaining.archivesQuote, picks: keys.map(key => ({ key })) })
+}
+
+const tools = cases.find(c => c.id === 'archives-tools')?.frames[1].runner
+async function quickTools({ p, press, sent }) {
+  for (const [id, verb] of [['hedge_fund', 'host'], ['cyberdex_virus_suite', 'remove']]) {
+    await openArchives(p, 'archives-tools')
+    const action = tools.actions.find(a => a.id === id)
+    const source = action.archives.tools.find(t => t.action === verb).uid
+    const button = p.locator('[data-archives-key="' + action.key + '"] [data-quick-verb="' + verb + '"]')
+    await reachable(button)
+    await press(button)
+    const commands = await sent()
+    assert.equal(commands.length, 1)
+    assert.deepEqual(commands[0].plan.archives, { quote: tools.archivesQuote, picks: [{ key: action.key, source }] })
+  }
+}
+
+async function walk(profile, page) {
+  const { p, errors } = page
   let covered = 0
   for (const hand of ['right', 'left']) {
     covered += await p.evaluate(exercise, { hand, still: false, label: profile.label })
-    if (!cases.some(c => c.id === 'archives-picks')) continue
-    const open = () => p.evaluate(() => {
-      const { frames } = window.cases.find(c => c.id === 'archives-picks')
-      const id = crypto.randomUUID()
-      window.show(frames[0].runner, id)
-      window.show(frames[1].runner, id, 1)
-      return frames[1].runner.actions.find(a => a.id === 'offworld_office').key
-    })
-    const key = await open()
-    await press(p.locator('[data-archives-key="' + key + '"] [data-quick-verb=access]'))
-    const confirm = p.locator('[data-resolve-archives]')
-    if (profile.layout[0] === 382 && profile.layout[1] === 580) {
-      await p.setViewportSize({ width: 669, height: 867 })
-      await p.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)))
-      await p.setViewportSize({ width: 382, height: 580 })
-      await confirm.press('Enter')
-    } else await press(confirm)
-    assert.equal((await sent())[0].plan.archives.picks[0].key, key)
-    await open()
-    for (const tab of ['manual', 'quick']) {
-      await press(p.locator('[data-archives-' + tab + ']'))
-      assert.match(await p.locator('.archivesFlipCount').innerText(), /\+3/)
-      assert.equal(await p.locator('[data-archive-uid] .faceReverse').count(), 0)
-    }
-    await press(p.locator('.quickCardName button[aria-expanded]'))
-    assert(await p.evaluate(() => [...document.querySelectorAll('[data-archive-uid]')].every(row => {
-      const cards = window.cases.find(c => c.id === 'archives-picks').frames[0].runner.corp.discard
-      const old = cards.find(f => f.uid === row.dataset.archiveUid)
-      const badge = row.querySelector('.archivesFlipBadge'), copy = row.querySelector('.abilityCopy')
-      return !!badge === (!old?.id || !!old.facedown) &&
-        (!badge || !copy || copy.getBoundingClientRect().bottom <= badge.getBoundingClientRect().top + 1)
-    })))
+    if (picks) await quickPicks(profile, page, hand)
+    if (tools) await quickTools(page)
   }
   await p.emulateMedia({ reducedMotion: 'reduce' })
   await p.waitForFunction(() => document.documentElement.classList.contains('still'))
   await p.evaluate(exercise, { hand: 'right', still: true, label: profile.label })
+  if (picks) {
+    const id = await openArchives(p, 'archives-picks')
+    await takeAgenda(page)
+    await showRemaining(p, id, true)
+  }
   assert.deepEqual(errors, [])
   return covered
 }

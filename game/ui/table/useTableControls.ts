@@ -29,6 +29,7 @@ import type { Review } from './Review.tsx'
 import { centrals, describeBoard, discardName, guidePoint, pileOf, type GuidePoint } from './presentation.ts'
 import { discardButton, focusTarget, followLesson, followPlay, handChoiceTarget, reframeBoard, reveal, runTarget, serverChoice } from './focus.ts'
 import { encounterBranch } from './runRoute.ts'
+import type { ArchivesOrder } from '../cards/useArchivesOrder.ts'
 import { useTableMotion } from './motion.tsx'
 import type { GameTipId } from '../../gameTips.ts'
 import { useBoardGestureTips } from './useBoardGestureTips.ts'
@@ -644,6 +645,10 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   })
   // A same-decision update can carry newly decoded sleeve preferences.
   const cardBacks = useMemo(() => snap.cardBacks, [snap.cardBacks?.corp, snap.cardBacks?.runner])
+  // The picker can close for another decision during a breach. Keep
+  // only display order through that pause and discard it on rewind.
+  const archivesOrder = useMemo<{ current?: ArchivesOrder }>(() => ({}),
+    [motion.timeline, v.run?.server, v.run?.phase === 'breach'])
   const program = useMemo(() => tipsEnabled && (chosen ? menu.primary : actions).some(canReviewPrograms),
     [tipsEnabled, chosen, menu, actions, canReviewPrograms])
   const nextAction = live ? view.nextAction : undefined
@@ -657,7 +662,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
       v, actions, responses, menu, installed, chosen, reading, links, lockdown, current, quick, stackCopies, groupRig, rigOrder, preview, timeline: motion.timeline, cardBacks,
       discard, selection, handChoice, decisionId, repeatOffer, followedCard, disabled: pendingRequest(!!(busy || waiting || snap.rewind)), drag, breaks, fullGrip,
       guide, taught, guidedPile: zone ? undefined : guidedPile, control, runKey, siteRow,
-      choosingArchives: zone?.discard === 'corp' && menu.piles.corp.size > 0,
+      archivesOrder, choosingArchives: zone?.discard === 'corp' && menu.piles.corp.size > 0,
       payCards, paymentDraft, editInstall, inspect, open, setDrag,
       memoryControls, canReviewPrograms, learnTip: learn, onJumpTip: gestures.onJumpTip,
     }),

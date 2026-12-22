@@ -1,0 +1,65 @@
+.quickCards { position: relative; isolation: isolate; overflow-anchor: none; }
+.quickCards > li { position: relative; }
+.quickArchives .quickCards .archivesHandle {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  align-self: stretch;
+  gap: 4px;
+  width: 36px;
+  padding: 3px 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: #94c4df0d;
+  box-shadow: none;
+  color: #c6deed;
+  font: 14px/1 cond, sans-serif;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.archivesHandle::before {
+  content: '';
+  width: 15px;
+  height: 10px;
+  background: radial-gradient(circle, currentColor 1px, transparent 1.4px) 0 0 / 5px 5px;
+  opacity: .8;
+}
+.quickArchives .quickCards .archivesHandle:disabled { cursor: auto; }
+.quickCards > li:only-child .archivesHandle::before { visibility: hidden; }
+.quickCards .archivesHandle:is(:hover:not(:disabled), :focus-visible, [aria-pressed=true]),
+.quickCards [data-lifted] .archivesHandle { color: var(--mint); background: #60efcd20; }
+.quickArchives .quickCards .archivesHandle[aria-pressed=true] { border-color: var(--mint); }
+.quickCards:has(> [data-drag]) { cursor: grabbing; user-select: none; }
+.quickCards:has(> [data-drag]) button { pointer-events: none; }
+.quickCards > li[data-lifted] {
+  z-index: 2;
+  border-top-color: transparent;
+  border-radius: 6px;
+  background: #193243;
+  box-shadow: inset 0 0 0 1px var(--mint), 0 2px 5px #0006, 0 10px 22px #0008;
+}
+.quickCards > [data-outside] { opacity: .66; }
+.quickCards:has(> [data-lifted])::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  translate: 0 var(--archives-slot);
+  height: var(--archives-size);
+  border-radius: 6px;
+  background: #60efcd13;
+  box-shadow: inset 0 0 0 1px #60efcd59;
+  pointer-events: none;
+}
+.quickCards > [data-slide=up] { translate: 0 calc(-1 * var(--archives-size)); }
+.quickCards > [data-slide=down] { translate: 0 var(--archives-size); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.still) .quickCards:has(> [data-lifted]) > li:not([data-lifted]) {
+    transition: translate .14s cubic-bezier(.2,.7,.25,1);
+  }
+}

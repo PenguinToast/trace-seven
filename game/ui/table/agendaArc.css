@@ -88,3 +88,5 @@
   border-radius: 4px;
   border: 1px solid var(--c);
 }
+.boardFlash.scoreOutline { inset: -20px; overflow: hidden; }
+.scoreOutline > .boardFlash { inset: 20px; opacity: 1; }

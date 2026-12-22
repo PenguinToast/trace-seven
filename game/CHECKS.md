@@ -89,6 +89,27 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 - Live guest games on desktop Chromium and phone WebKit covered both sides, switching modes, inspecting a payout, switching language and refreshing a paused lesson. Older tables kept their settings. The opening lesson prelude played without extra stops. These were emulated browsers without a physical device or screen reader.
 - The 22 server tests in `opponentSteps`, `networkSolo` and `moveStorage` covered access, private actions, nested choices, stale timers, repeated requests, rewind and restart. The 75 focused UI tests covered the input guard, card shortcuts, receipts and restoring the log. All 3,762 pauses sampled in 26 games had a public caption.
 
+### Ordered Archives Quick picks · December 21, 2026
+
+- Run `CASE='score|archives-(picks|tools)' node --experimental-strip-types tests/audit/boardMotion.mjs` to exercise both [Archives pickers](tests/audit/boardMotionCases.mjs). The walkthrough covers the help tooltip, individual and grouped reordering, canceled drops over Access all, signed actions on specific copies, a noninteractive departing row and a new offer in the same open dialog, and an ordered batch on Enter. The 382×580 cover returned from 669×867 with its order intact. The 80 profiles used both seats and both preferred hands in German, plus reduced motion. Chromium used touch drags on touch profiles. WebKit used mouse drags and touch taps. A Chromium 844×390 timeout on expanding copies passed on retry. The final help placement and moving-target adjustment passed a separate nine-profile check.
+- The [Archives walkthrough](tests/audit/archivesQuick.mjs) exercised tool selection, affordability, a pause before a decision, and a newly facedown card. All 13 languages passed on the 320×568 and 568×320 screens in both browsers before the subtitle moved to the tooltip. The final picker was also checked in English on the Duo cover and desktop. These are emulated screens without physical-device or screen-reader coverage.
+- All 22 focused tests in `tests/engine/archivesQuick.test.ts`, `tests/ui/archivesOrder.test.ts` and `tests/ui/scoreReadiness.test.ts` passed. A local board with both Host and Remove kept the displayed order after hosting one copy, then removed a different card immediately.
+
+#### Rendering during access
+
+Headless Chromium 149 at 390×844 and DPR 2 compared three builds of the same board at normal CPU speed. One reopened the picker after each tap, one retained it, and one added the row transition. Each used a fixed 120 ms response delay. Both later builds kept the picker open for 30 of 30 confirmations. The first build reopened it every time. Surviving rows kept their DOM nodes in the final build.
+
+| Median per action, in build order | Group loses one copy (20 per build) | Whole row leaves (10 per build) |
+| --- | --- | --- |
+| Layout events from tap through confirmation | 7.5 → 4 → 5 | 6 → 4 → 5 |
+| Paint events after confirmation | 27 → 10 → 10 | 25.5 → 6 → 17 |
+| Confirmation render time (ms) | 15.1 → 6.7 → 7.3 | 14.4 → 6.0 → 7.6 |
+| Initial mount time (ms, two fresh pages per build) | 94 → 100 → 126 | 94 → 103 → 94 |
+
+First-mount samples were small and system load was high. Use event counts to compare rendering work. These measurements exclude network startup. A separate drag check counted four layouts before release in each of four 60-step drags across four rows.
+
+A matched comparison with the board before all six effects used 11 decisions, four times each. First board mount took nine layouts in both versions. Over 750 ms after a move the animations added zero to three median layouts per case. Sliding a mask over a fixed gold outline then cut score readiness from 167 to 55 median paint events in six trials per build, with 11 layouts in both. The compressed board preview scripts and styles grew by about 10 KiB in total.
+
 ### Archives, peeks and board feedback · December 21, 2026
 
 - The [board walkthrough](tests/audit/boardMotion.mjs) used 14 [engine positions](tests/audit/boardMotionCases.mjs) in German on all 80 Chromium and WebKit profiles. Both seats and preferred hands covered Archives reveals, an immediate steal, score offers, full and partial prevention, power and virus counters, forced encounters and private R&D and Stack peeks. Reduced motion used the right hand. Restoring an earlier decision cleared the effects. The eight-card Archives spread ran separately. Three Chromium timeouts passed on retry.

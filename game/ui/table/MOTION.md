@@ -235,6 +235,10 @@ If an install also resolves the source into the discard pile named on a visible 
 
 When [Quick picks](../cards/QuickArchives.tsx) opens, use its existing portraits. Keep the titles, tools and action buttons still and usable. **Faceup +N** counts all the newly revealed copies. A collapsed row counts its newly revealed copies even if the one pictured was already faceup. Only turn a portrait whose own copy was revealed. Expanding a group shows the individual counts. Neither expansion nor switching to **One at a time** replays the reveal. The count and badges remain available with reduced motion.
 
+Keep [access order](../cards/useArchivesOrder.ts) by visible card slot through the breach. Rebuild each action from the current offer. [Numbered handles](../cards/useArchivesDrag.ts) use the shared order gesture. A canceled drag cannot submit a choice. A row action submits just that copy immediately. The footer uses a prefix of the displayed order, stopping at a card that needs its own decision. The server checks the signed plan again at each step.
+
+Keep the picker and its backdrop open across successive offers. [Row motion](../cards/archivesMotion.ts) captures visible card positions just before a new offer or a change in group size. Fade out only the public portrait and title of a removed row. Glide the remaining rows and footer into place, or pulse the range when a group loses one copy. Resize the background separately so the controls keep their shape. Hold a moving target steady on press, cancel obsolete motion on scroll or resize, and skip the transition with reduced motion.
+
 Use the [private look receipt](deckPeek.ts) in the looking seat's view for the [ordered list](peekMotion.ts). The first card is the top of the pile. Keep a picker that is already showing the cards. Suppress a stale list after a draw, shuffle or reorder, and retire it on the next decision. Show the list at rest with reduced motion.
 
 ### Show a change in what a card can do

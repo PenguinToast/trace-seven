@@ -8,6 +8,17 @@ import { reachable } from './responsive.mjs'
 
 const row = (action, verb) => `[data-archives-key="${action.key}"] [data-quick-verb="${verb}"]`
 
+const handle = action => `[data-archive-order="${action.key}"]`
+const rows = p => p.locator('[data-archives-key]').evaluateAll(els => els.map(el => el.dataset.archivesKey))
+
+async function batchLabel(p, count, pause = false) {
+  const label = await p.evaluate(({ count, pause }) => {
+    const { t } = window.lang
+    return (count ? t('Access {0}', { 0: count }) : t('Access all')) + (pause ? ' · ' + t('Pause') : '')
+  }, { count, pause })
+  assert.equal(await p.locator('[data-rest-archives]').textContent(), label)
+}
+
 function scenario(page, rig, pile, setup) {
   const { p, sent, touch } = page
   const state = breach(rig, pile, setup)
@@ -80,19 +91,19 @@ async function combine(page, resize) {
     ['pad_campaign', 'hedge_fund', 'hedge_fund', 'ice_wall', 'offworld_office', 'cyberdex_virus_suite'])
   const [remove, , , spare, cup] = tools
   // The most recent discard is shown first. Select the second physical copy.
-  const [, second, first, , agenda, cyberdex] = cards
+  const [asset, second, first, ice, agenda, cyberdex] = cards
   await show('corp')
   const before = await show()
   const expand = '.quickCardName button[aria-expanded=false]'
   const close = '.quickArchives ~ dialog .exit'
-  const ordinary = row(access(first), 'access')
   await p.evaluate(draft, [
-    '[data-archives-manual]', '[data-archives-quick]',
     '.quickSources .bare', close, '.quickCardName .bare[aria-haspopup]', close,
-    expand, '.quickCardName button[aria-expanded=true]', ordinary, '[data-clear-archives]',
-    expand, row(access(second), 'host'), `[data-tool="${cup.uid}"]`,
-    row(access(cyberdex), 'remove'), ordinary, ordinary, ordinary,
+    expand, '.quickCardName button[aria-expanded=true]',
   ])
+  // Move the collapsed title as a unit and restore that order when the
+  // player comes back to Quick picks. Neither step submits a command.
+  await p.locator(handle(access(first))).press('Home')
+  await p.evaluate(draft, ['[data-archives-manual]', '[data-archives-quick]', expand])
   if (resize) {
     const cover = p.viewportSize()
     for (const size of [{ width: 669, height: 867 }, cover]) {
@@ -100,14 +111,28 @@ async function combine(page, resize) {
       await p.evaluate(draft, [])
     }
   }
-  assert.equal(await p.locator('.quickCards button[aria-pressed=true]').count(), 3)
+  assert.deepEqual((await rows(p)).slice(0, 2), [access(first).key, access(second).key])
   assert.equal(await p.locator('.quickCards .bare > .quickPortrait .abilityCopy').count(), 2)
   assert.equal(await p.locator('.quickSources .abilityCopy').count(), 2)
-  const ordered = [pick(second, cup), pick(cyberdex, remove), pick(first)]
+
+  // Ambiguous Host opens a source chooser. Choosing a source submits
+  // that one physical card immediately, regardless of its list position.
+  const host = pick(second, cup)
+  await p.evaluate(draft, [row(access(second), 'host')])
+  const hosted = await submit(`[data-tool="${cup.uid}"]`)
+  assert.equal(hosted.quote, before.archivesQuote)
+  assert.deepEqual(hosted.picks, [host])
+  await show()
+  const removePick = pick(cyberdex, remove)
+  assert.deepEqual((await submit(row(access(cyberdex), 'remove'))).picks, [removePick])
+  const after = await show()
+  await p.locator(handle(access(asset))).press('Home')
+  const ordered = [asset, first, agenda, ice].map(c => pick(c))
+  assert.deepEqual(await rows(p), ordered.map(a => a.key))
+  await batchLabel(p)
   const plan = await submit('[data-rest-archives]')
-  assert.equal(plan.quote, before.archivesQuote)
-  assert.deepEqual(plan.picks.slice(0, 3), ordered)
-  assert.equal(plan.picks.length, 6)
+  assert.equal(plan.quote, after.archivesQuote)
+  assert.deepEqual(plan.picks, ordered)
   assert.deepEqual(g.hosted(cup), [second])
   assert.deepEqual(g.hosted(spare), [])
   assert.equal(cyberdex.marks.removed, 1)
@@ -133,18 +158,27 @@ async function decline(page) {
 
 async function pause(page, purge, pay) {
   const { p } = page
-  const { g, access, cards: [first, next], show, submit, run } = scenario(page,
+  const { g, access, pick, cards: [first, next, , ice], show, submit, run } = scenario(page,
     purge ? ['heliamphora', 'archives_interface'] : ['film_critic', 'cupellation'],
-    [purge ? 'cyberdex_virus_suite' : 'napd_contract', 'hedge_fund', 'ice_wall'])
+    [purge ? 'cyberdex_virus_suite' : 'napd_contract', 'hedge_fund', 'pad_campaign', 'ice_wall'])
   await show()
   const option = row(access(first), 'access')
   assert(await p.locator(option + ' small').isVisible())
-  await p.evaluate(draft, [option])
-  assert.equal(await p.locator('[data-rest-archives]').count(), 0)
-  assert(await p.locator(row(access(next), 'access')).isDisabled())
-  await submit('[data-resolve-archives]')
+  if (purge) {
+    const single = pick(first)
+    assert.deepEqual((await submit(option)).picks, [single])
+  } else {
+    // Move the unsafe agenda to second with two real taps. Access 2
+    // includes the first pause, leaving everything after it undecided.
+    await page.press(p.locator(handle(access(first))))
+    await page.press(p.locator(handle(access(ice))))
+    const picks = [pick(ice), pick(first)]
+    assert.deepEqual((await rows(p)).slice(0, 2), picks.map(a => a.key))
+    await batchLabel(p, 2, true)
+    assert.deepEqual((await submit('[data-rest-archives]')).picks, picks)
+  }
   assert.equal(g.runner.credits, 5)
-  assert.equal(run.accessed, 1)
+  assert.equal(run.accessed, purge ? 1 : 2)
   const actor = purge ? 'corp' : 'runner'
   assert.equal(g.actingSeat, actor)
   const pending = await show(actor)
@@ -156,16 +190,20 @@ async function pause(page, purge, pay) {
     const hidden = after.actions.filter(a => a.pickPurpose === 'access' && !a.id)
     assert.equal(hidden.length, 2)
     assert(hidden.every(a => !a.archives))
-    for (const a of hidden) assert.equal(await p.locator(row(a, 'access')).count(), 0)
+    // A facedown card has no signed shortcut. Move it first and stop
+    // at the ordinary decision instead of sending a fabricated plan.
+    await p.locator(handle(hidden[0])).press('Home')
+    await batchLabel(p, 1, true)
+    assert.equal(await submit('[data-rest-archives]'), undefined)
+    assert.equal((await page.sent())[0].key, hidden[0].key)
   } else {
     assert.equal(pending.actions.find(a => a.access === 'steal').creditCost, 4)
     await submit(pay ? '[data-access=steal]' : '[data-access=leave]')
     assert.equal(g.runner.credits, pay ? 1 : 5)
     assert.equal(g.runner.points, pay ? 2 : 0)
     await show()
-    assert.equal(await p.locator('[data-picked]').count(), 0)
   }
-  assert.equal(run.accessed, 1)
+  assert.equal(run.accessed, purge ? 1 : 2)
   assert.equal(next.zone, 'discard')
 }
 
@@ -175,21 +213,17 @@ async function fundsChange(page) {
     g => { g.runner.credits = 1 })
   const { p } = page
   const before = await show()
-  await p.evaluate(draft, [row(access(ice), 'host'), `[data-tool="${cup.uid}"]`])
-  assert(await p.locator(row(access(asset), 'host')).isDisabled())
-  await p.evaluate(draft, [row(access(asset), 'remove')])
-  await submit('[data-rest-archives]')
-  // Paying 1 leaves the other Cupellation ineligible. The newly offered
-  // choices require a fresh decision even though removal would be free.
+  await p.evaluate(draft, [row(access(ice), 'host')])
+  await submit(`[data-tool="${cup.uid}"]`)
+  // Paying 1 leaves the other Cupellation ineligible.
   assert.equal(g.runner.credits, 0)
   assert.deepEqual(g.hosted(cup), [ice])
   assert.equal(asset.zone, 'discard')
   assert.equal(run.accessed, 1)
   const after = await show()
   assert.notEqual(after.archivesQuote, before.archivesQuote)
-  assert.equal(await p.locator('[data-picked], [data-quick-verb=host]').count(), 0)
-  await p.evaluate(draft, [row(access(asset), 'remove')])
-  await submit('[data-rest-archives]')
+  assert.equal(await p.locator('[data-quick-verb=host]').count(), 0)
+  await submit(row(access(asset), 'remove'))
   assert.equal(asset.marks.removed, 1)
   assert.equal(run.accessed, 2)
   assert(!g.run)
