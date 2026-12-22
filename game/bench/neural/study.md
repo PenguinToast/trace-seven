@@ -56408,3 +56408,46 @@ bytes). The local operator and worker storage are separate.
 - Summit inventory `a123c03f40d05923ac2ea1a9911699a8c8787da6174709ac5504e68699afb5d8`
 - Outlook report `d09f4bb5ade3bee84afcdd6ab6924e5549ad6afa9fc0393dcfeca749c0668878`
 - Outlook inventory `f4a13a9e201c36aaed26ab40f0c67b0c9964ec89e4eaaea290a537011350a8ec`
+
+### E1389. Complete the ordinary course and restore the planning reserve
+
+Both GPUs finished Traverse without a restart. The four
+learners each received 103,680 accepted games. This is the
+ordinary baseline for the E1367 treatments. The four recoveries
+are included in the time and game counts.
+
+| GPU | Games | Voluntary choices | Recoveries | Disputes | Seconds | Games/h | Choices/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 207,360 | 92,091,461 | 1 | 0 | 8,753.17 | 85,283 | 10,521 |
+| B | 207,360 | 87,764,996 | 3 | 1 | 8,576.27 | 87,042 | 10,233 |
+
+These are per-device clocks including verification, credit,
+both PPO passes, saves and shutdown. They exclude the separate
+CPU strength panels and time between courses. E1386's last
+marker times were 8,751.654 and 8,572.714 seconds respectively.
+Both training rates are below the target of 100,000 accepted games per GPU-hour.
+
+The first planning wave claimed the retained instance and
+stopped **before staging**. No jobs or uploads had started.
+There were 5,965,590,528 bytes free. Keep the 7 GB live
+reserve and 2 GB asynchronous upload reserve. Use
+`fork_space.py --receipt LEASE --ssm-tools SSM` on the trusted
+operator. After verifying the exact unstaged attempt and both
+predecessors, add `--resume` on that same claim.
+
+Recheck both terminal archives locally and on R2 against the
+original handoffs and committed device order. Keep all four
+shared staging seeds, model endpoints, midpoints, schedules
+and update markers. Retire duplicate per-slot inputs and
+archived action records in small transactions. Recheck file
+hashes and the worker claim between inventory and deletion.
+The 14 Traverse and six Outlook transactions retired
+3,136,760,103 file bytes. Free space rose to 9,118,920,704
+bytes. Recheck all four seeds before returning to the original
+deployment path. No extra rental or increase in spending limits.
+27 focused headroom, ownership and retention tests passed.
+
+- Traverse terminal report `8fdc89aed92eedac449dfc4f864cfc032165089c28955afca97535da03f29f2d`
+- A `c8c42ee97ffaedba2d0433b5088c0afce15f1923b53190fb0923c80fa775e1dd`
+- B `bcbcdf096700d597a20faa659b0248873a81902b106cd34466d5b0b497d64f1f`
+- Worker headroom receipt `7a0ef66d4c2a9c07340cef402be19a055864ade0affdea37cba50b9fea3da4b5`

@@ -90,6 +90,11 @@ def _history(after, devices):
         pin = selection.get('after')
 
 
+# These two long/short pairs still have the full per-slot input copies.
+# Their shared delta seeds are stored separately and always excluded.
+FULL_COPIES = (space.SUMMIT, space.UNROLL, space.TRAVERSE, space.OUTLOOK)
+
+
 def _copies(project, names, files, ordinary):
     """Allow only original staging members. Refuse paths below the training roots."""
     label = project.split('-')[1]
@@ -103,7 +108,7 @@ def _copies(project, names, files, ordinary):
           'Changed private referee or parent inventory')
     targets = parents | referee
     # E1315 and earlier handoffs already retired the usual private copies.
-    if project in (space.SUMMIT, space.UNROLL):
+    if project in FULL_COPIES:
         targets |= ordinary.keys()
     check(all(not set(p.split('/')) & {'', '.', '..'} and '\\' not in p
               and not any(p.startswith('.neural/'+job+'/') for job, in names)
@@ -119,7 +124,7 @@ def _private(root, launch, names, protected):
     # _inputs has checked the complete tar, content digests and launch.
     with tarfile.open(bundle, 'r:gz') as stream:
         sizes = {m.name: m.size for m in stream if m.isfile() and m.name in targets}
-    if root.name in (space.SUMMIT, space.UNROLL):
+    if root.name in FULL_COPIES:
         targets[bundle.name] = archive
         sizes[bundle.name] = bundle.stat().st_size
     check(sizes.keys() == targets.keys(), 'Missing staged input')
@@ -133,7 +138,7 @@ def _private(root, launch, names, protected):
 def _batches(root, launch, names, rounds, report):
     markers = {slot: dict(list(pins.items())[:2]) for slot, pins in rounds[0][1].items()}
     endpoints = {'0': {}, '1': {}}
-    if root.name == space.SUMMIT:
+    if root.name in (space.SUMMIT, space.TRAVERSE):
         for slot, (job,) in enumerate(names):
             device = report['devices'][slot]
             check(device['job'] == job and set(device['endpoints']) == {'lane0', 'lane1'},
@@ -141,7 +146,7 @@ def _batches(root, launch, names, rounds, report):
             endpoints[str(slot)] = {f'.neural/{job}/{k}/0239.pt': v for k, v in device['endpoints'].items()}
             markers[str(slot)].update(endpoints[str(slot)])
     yield from _private(root, launch, names, markers)
-    if root.name in SHORT or root.name == space.SUMMIT:
+    if root.name in SHORT or root.name in (space.SUMMIT, space.TRAVERSE):
         for targets, protected, sizes in rounds:
             yield targets, {k: v | endpoints[k] for k, v in protected.items()}, sizes
 
