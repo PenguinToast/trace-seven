@@ -1272,6 +1272,7 @@ policy can learn to coordinate the actions after its opening.
 - E1509 checks both planning arms on the second development shuffle. The extra simulated line gained 16/3,456 Runner transfer wins over Single and lost one versus ordinary.
 - E1510 resolves Envelopment through Mycoweb. The Linux candidate matched all 432 accepted games of the affected planning update.
 - E1511 finds a clear increase in within-turn alignment but no gain in late event offers across 306 paired self-play deals. Keep the ordinary sampler.
+- E1512 changes at most one late Runner decision in 306 ordinary self-play games. Only 64 games require a different choice. Measure actual wins on the entire schedule.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

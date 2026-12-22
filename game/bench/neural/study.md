@@ -63065,3 +63065,53 @@ prefixes) to 273,903. Policy observations fell from 198,793
 to 143,223. The 16.8% reduction in steps depends heavily
 on two abnormal games. Do not infer a fleet speedup.
 Use these complete games as a separate baseline for E1512.
+
+### E1512. Does playing the newly available event actually help?
+
+A late play can be strategically poor. Before trying to
+train for it, intervene at the first such choice and measure
+the effect on the rest of the game. Use the **complete**
+E1508 baseline including the visible repetition rule, frozen
+weights, both registered lists, manual timing, temperature
+and per-seat chance streams. Compare the same 306 training
+games. Keep this separate from the E1503 sampler comparison
+and all evaluation rivals. No move rule enters training.
+
+On each Runner turn beginning with at least three clicks at
+its first voluntary main, track the events already in grip.
+Require a copy to stay there on intervening views. At each
+main remove any print previously playable, including other
+copies. Stop at the first offer of a remaining event at
+menu three or later. Use only visible cards and legal actions.
+The observer cannot see the selected move or terminal result.
+
+Both engine modes agreed on every offer, automatic pass
+position and original terminal receipt. Across shuffles
+28, 27 and 16 games had an offer. In 4, 2 and 1 respectively
+the natural choice already played one of those events.
+
+* For an unchosen offer play the highest-probability
+  eligible action, breaking ties by legal order. Make this
+  change once. Leave subsequent choices, including target
+  selection, entirely to the original policy.
+* Consume the original random draws at every decision,
+  including the intervention. Preserve the exact history
+  up to it. Count any numerical sampling disagreements
+  through the fork. Keep the two recurrent memories separate.
+* Check all resulting actions, observations, passes and
+  outcomes through the independent referee. Require the
+  first difference exactly at the eligible move and identical
+  actions and terminal hashes throughout all unaffected games.
+* Count the paired change in Runner wins across all 306 games,
+  including the 242 unchanged ones. Resample the 102 list
+  pairings with all three shuffles 12,000 times. A gain would
+  motivate testing how a plan is completed. This diagnostic
+  cannot tell whether the earlier setup choices were optimal.
+
+From operator game/ under E1503 use `turn_offer.py --collect N`
+and `turn_finish.py --collect N` for N from 0 through 2.
+Recheck the whole comparison with `turn_finish.py --read`.
+The observer rejected a corrupted result and matched both
+engines on an eight-game pilot (5,481 steps, 1,956 passes).
+Tests exercise the exact prefix, restoring policy control,
+seat identity, already selected events and the denominator.
