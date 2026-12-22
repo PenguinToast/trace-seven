@@ -55884,3 +55884,51 @@ clocks include verification, credit, two passes and saving.
 - Sorted E1370 JSON before newline `3168333fe76c092c54ce3ee894b0aa82352b5311de97d9bdeed8c44c6ac3f55b`
 - Generation 14 A `d610667b328bcecf6b2fa2da074094265424d551b00cb0a4ba1b0a0103793181`
 - Generation 14 B `b0eae0f9013cfae44d67cf0592345d982d5f7846413be784141ffadf232ac2d8`
+
+### E1378. Preserve the order of simultaneous Runner pass abilities
+
+The Traverse B lane 0 dispute on update 150, deal 174, first
+reported an impossible choice at step 641. An expanded replay
+with the original fork actor located a different **ordered menu**
+at step 597. Arissana had installed Sipa after Pichação was
+already hosted. Both could trigger when the Runner passed the
+fully broken outer ice. TypeScript walked the rig in installation
+order, including hosted cards. Rust enumerated the two abilities
+in separate loops, putting Sipa first. The same legal set led the
+two engines to interpret index 1 differently.
+
+Collect all Runner pass sources in one traversal, then use the
+existing reaction window to retain each instance through swaps
+and removal. The regression covers both install orders and resolves
+each source first. The failing order reproduced before the fix.
+
+From operator game/ run `traverse_case.py ATTEMPT --exe ACTOR
+--sha256 SHA` against the E1343 recovery publication. Build the
+actor with `cargo build --locked --offline --features fork-policy`.
+Both TypeScript modes rejected the original choices at 641.
+In a diagnostic copy only, change index 228 of the recorded
+decisions from 1 to 0 to preserve the selected Pichação action.
+Verify this copy and the independently accepted replacement
+through both TypeScript modes, Rust expanded state, observation
+and ordered menu checks, and the compact Rust replay digest.
+
+| Path | Steps | Forced passes | Policy rows | Winner |
+| --- | ---: | ---: | ---: | --- |
+| Accepted replacement | 1,517 | 936 | 581 | Corp |
+| Diagnostic copy | 1,315 | 680 | 635 | Corp |
+
+All 2,832 steps matched, with no tensor differences. Only the
+accepted replacement entered PPO. Keep the locked comparison
+on its original binary with independent verification and repair.
+The diagnostic copy cannot establish what the policy would have
+sampled with the corrected menu. It verifies the action sequence.
+
+- Traverse B generation 15 `602048f9ffbaf86d5bb2007e0dc4fec721ac079725b3bcc58985b16bb83de274`
+- Original actor `6abb908f2d794b2db6c8a73096ad5c85e88e22e3a598789de38030cf4213d68f`
+- Checked Windows debug build `90c66c89f6c39b71704a9ea248d28ceeae24e7030a2320d79dbb962e1e320513`
+- Expanded accepted trace `5ce50d088e0e84b1a10e1662603521fcb4f0a00c42700993c89112e2734ce3ed`
+- Expanded diagnostic trace `6a68aac3bc5bbdefbbc7d5dca757b8f2c04ce7d40d3c76a21640aba3e466e680`
+
+All 1,292 Rust tests, formatting, strict Clippy, release history
+and game checks passed. Removed the isolated test build after
+verification and rechecked the pinned actor.

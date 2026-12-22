@@ -1,0 +1,112 @@
+"""E1378. Check the Traverse pass-order repair against both TypeScript oracles.
+
+From operator game/ use traverse_case.py ATTEMPT --exe ACTOR --sha256 SHA.
+Replay the accepted replacement as recorded. Also replay a disposable copy
+of the rejected game with just the original Pichação intent restored.
+"""
+from argparse import ArgumentParser
+from io import BytesIO
+import json
+from pathlib import Path
+import struct
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from checkpoint_window import require
+import curve_replay
+import repair_replay as prior
+from span_window import _bind
+import traverse_results as study
+
+
+SPEC = ('lane0/0150', 174, '.disputed.json', 641,
+        '77425972286f24e15f95709d67cc8f7f8280d80d29fd0be473862716a6970af0')
+INTENT = dict(deal=174, steps=1315, passes=680, winner='corp',
+              digest='a1f7bf6e6a3e996441ec7d5b6f7d5c0fc41b15b5730053ab65c41fae6d068d11')
+INDEX = 228
+ORACLE = r"""
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { auditor } from './bench/rust/audit.ts'
+import { replay } from './bench/rust/policy_probe.ts'
+const { work, original, choices, checked, deal, moves, intent } = JSON.parse(readFileSync(0,'utf8'))
+for (const mode of ['audit', 'reference']) {
+  const check = auditor(work, mode)
+  assert.throws(() => check({deal, choices:original, complete:true}), e => e.step === 641)
+  assert.deepEqual(check({deal, choices, complete:true}), checked)
+  assert.deepEqual(check({deal, choices:moves, complete:true}), intent)
+}
+for (const tape of [choices, moves]) {
+  const rows = [...replay(work, Array(work.games).fill(tape), deal)]
+  if (tape === moves) {
+    const event = rows.find(r => r.step === 597)
+    assert.equal(event.choice, 0)
+    assert.deepEqual(event.actions.map(a=>[a.trigger, a.id, a.card]), [
+      ['passIce','pichacao','remote1.ice.0.hosted.0'], ['passIce','sipa','rig.1']
+    ])
+  }
+  console.log(JSON.stringify(rows.map(r => JSON.stringify(r)).join('\n')+'\n'))
+}
+"""
+
+
+def inputs(attempt):
+    jobs, course, scripts = study._inputs(attempt)
+    job, = (j for j in jobs if j['name'] == 'traverse-b')
+    files, window, archive = prior.actor.published_window.read(attempt, job)
+    study._review(files, window, job, course, scripts)
+    case = _bind(prior.load, stride=study)(job['name'], files, window, SPEC)
+    stem, deal, _, step, _ = SPEC
+    dispute = json.loads(files[stem+'.disputes.json'])[str(deal)]
+    audit = json.loads(files[stem+'.audit.json'])
+    require(dispute['referee'] == dict(deal=deal, mismatch=step)
+            and dispute['digest'] == 'f4df1992dc55343d92e5d54643cdd38dc3e2e676b046b34dc67ba96499b384a4'
+            and audit['disputed'] == audit['replayed'] == [deal]
+            and case['original'][INDEX] == 1 and len(case['original']) == 635
+            and case['checked']['digest'] == '6cca021cec3ab1ff5a0daaf2a333eb1b2ea8c16a307971c7c06722c2757733cf',
+            'Unexpected Traverse repair')
+    return case, archive
+
+
+def compare(exe, command, choices, verdict, tape):
+    expanded = prior.verify([exe], json.loads(tape).encode(), verdict['steps'], True)
+    data = subprocess.run(command, input=struct.pack(f'<{len(choices)}I', *choices),
+                          stdout=subprocess.PIPE, check=True).stdout
+    stream = BytesIO(data)
+    compact = curve_replay.check_frames(stream, BytesIO(), [choices], [dict(verdict, deal=0)], 1)
+    require(not stream.read(1), 'Extra replay data')
+    return dict(verdict=verdict, expanded=expanded, compact=compact)
+
+
+def run(attempt, exe, sha256, node='node'):
+    exe = exe.resolve(strict=True)
+    prior.actor.pinned(exe, sha256)
+    case, archive = inputs(attempt.resolve(strict=True))
+    moves = case['original'].copy()
+    moves[INDEX] = 0
+    payload = dict(case, moves=moves, intent=INTENT)
+    raw = subprocess.run([node, '--input-type=module', '--eval', ORACLE], cwd=prior.ROOT,
+                         input=json.dumps(payload).encode(), stdout=subprocess.PIPE, check=True).stdout
+    accepted, corrected = raw.splitlines()
+    work, deal = case['work'], case['deal']
+    with TemporaryDirectory() as tmp:
+        workload, seeds = Path(tmp)/'work.json', Path(tmp)/'seeds.json'
+        workload.write_text(json.dumps(dict(work, games=1, parallel=1, seed='frozen-replay',
+                                            pairs=[work['pairs'][deal]])))
+        seeds.write_text(json.dumps([work['seed']+'/'+str(deal)]))
+        command = [exe, 'replay-policy', workload, seeds]
+        result = dict(accepted=compare(exe, command, case['choices'], case['checked'], accepted),
+                      diagnostic=compare(exe, command, moves, INTENT, corrected))
+    prior.actor.pinned(exe, sha256)
+    return dict(archive=archive, actor=sha256, **result)
+
+
+if __name__ == '__main__':
+    cli = ArgumentParser(description=__doc__)
+    cli.add_argument('attempt', type=Path)
+    cli.add_argument('--exe', type=Path, required=True)
+    cli.add_argument('--sha256', required=True)
+    cli.add_argument('--node', default='node')
+    print(json.dumps(run(**vars(cli.parse_args())), allow_nan=False))

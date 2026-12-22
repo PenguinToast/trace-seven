@@ -25,19 +25,18 @@ pub(crate) fn begin(g: &mut Game, site: Site) -> Result<(), &'static str> {
             .iter()
             .any(|s| s.id == site.0 && s.ice.len() == site.2 + 1)
         && g.rig.outer_broken.replace(g.serial) != Some(g.serial);
-    // The referee visits unhosted Runner cards before cards on ice,
-    // regardless of installation order. No target is checked at match time.
-    if outer {
-        for (i, q) in g.rig.active(g.serial) {
-            if triggers(q.id).on_pass_ice == Some(PassIce::Sipa) {
+    // Match::activeCards traverses the rig once, including hosted programs
+    // in installation order. Capture both sources before either can move.
+    for (i, q) in g.rig.active(g.serial) {
+        match triggers(q.id).on_pass_ice {
+            Some(PassIce::Sipa) if outer => {
                 w.push(Source::rig(g, i)?, "passIce", crate::rig::outer_pass);
             }
-        }
-    }
-    for (i, q) in g.rig.active(g.serial) {
-        if q.host == Some(site) && triggers(q.id).on_pass_ice == Some(PassIce::Pichacao) {
-            // The click prompt stays in IceRez. The frame owns its instance.
-            w.push(Source::rig(g, i)?, "passIce", |_, _| Ok(()));
+            Some(PassIce::Pichacao) if q.host == Some(site) => {
+                // The click prompt stays in IceRez. The frame owns its instance.
+                w.push(Source::rig(g, i)?, "passIce", |_, _| Ok(()));
+            }
+            _ => {}
         }
     }
     // Hush and derez suppress ice text, but a rezzed bypass still counts

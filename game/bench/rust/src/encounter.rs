@@ -4680,6 +4680,55 @@ mod tests {
     }
 
     #[test]
+    fn pass_ice_tracks_rig_order_across_hosted_and_unhosted_sources() {
+        for names in [["pichacao", "sipa"], ["sipa", "pichacao"]] {
+            let mut g = before_run("palisade", &names);
+            for name in names {
+                select(&mut g, |a| a.kind == "play" && a.id == id(name).ok());
+                if name == "pichacao" {
+                    select(&mut g, |a| a.site == Some(("hq", true, 0)));
+                }
+                if g.phase == Phase::Program {
+                    select(&mut g, |a| a.mode == Some("decline"));
+                }
+                pass(&mut g);
+                pass(&mut g);
+            }
+            let mut target = g.servers.sites[0].ice[0].clone();
+            target.instance += 1;
+            g.servers.sites[1].ice.push(target);
+            let mut g = begin(g);
+            current_mut(&mut g).broken = 1;
+            current_mut(&mut g).fully_broken = true;
+            // A prior click makes accepting Pichação return it to the grip.
+            g.rig.run_click = Some(g.serial);
+            let clicks = g.clicks[1];
+            pass_effects(&mut g).unwrap();
+            let order = menu(&g);
+            assert_eq!(order.len(), 2);
+            for (i, action) in order.into_iter().enumerate() {
+                assert_eq!(action.id, id(names[i]).ok());
+                let mut branch = g.clone();
+                branch.apply(action).unwrap();
+                for name in [names[i], names[1 - i]] {
+                    if name == "pichacao" {
+                        assert_eq!(branch.phase, Phase::IceRez);
+                        select(&mut branch, |a| a.answer == Some(true));
+                    } else {
+                        assert_eq!(branch.phase, Phase::RigChoice);
+                        select(&mut branch, |a| a.site == Some(("rd", true, 0)));
+                    }
+                }
+                assert_eq!(branch.phase, Phase::Movement);
+                assert_eq!(branch.clicks[1], clicks + 1);
+                assert_eq!(branch.deal.runner.hand, [id("pichacao").unwrap()]);
+                assert_eq!(branch.rig.pieces[0].id, id("sipa").unwrap());
+                assert_eq!(branch.servers.sites[1].ice[0].instance, 1);
+            }
+        }
+    }
+
+    #[test]
     fn pichacao_resolves_before_vertigo_checks_remaining_clicks() {
         let mut g = before_run("vertigo", &["pichacao"]);
         select(&mut g, |a| a.kind == "play");
