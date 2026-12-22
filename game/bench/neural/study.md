@@ -53098,3 +53098,111 @@ after the original Reboot registry.
 - Income registry `94686c7036afb6e5ba7cb27a3b672c7aa84d4a36792c69d014b417b9edc730cd`
 - Orders `39c0f288e5312d07a51e6017525e312553c6db81815998715d62d85e4c142d07`
 - Sampled play `5ba4c58735013e5de6549ce310862e8325e90e1e592e773d231e9e16e444c320`
+
+### E1326. How much could averaging more futures help?
+
+The prior experiments show that opening forecasts can predict a
+winner yet struggle to separate two choices. Here isolate two
+sources of error. Can averaging more rollouts repair that contrast?
+For a fixed opening let X be the forecast gap between A and B and
+Y their terminal win gap. On distinct suffixes i and j, the product
+(Xi − Yi) × (Xj − Yj) estimates the squared discrepancy between the
+two conditional expectations. Average all 20 ordered products
+across the five draws. This cancels same-draw correlation between
+forecast and result. Estimate the error of predicting zero with
+the corresponding products Yi × Yj.
+
+For a mean of k new independently sampled paired futures, add
+variance divided by k to the squared discrepancy. Estimate that
+variance as half the squared difference between the two new draws.
+This projects the new sampler only, assuming unchanged marginal
+behavior and independent suffixes. Retain signed estimates, even
+when sampling makes a nonnegative population moment look negative.
+Use 10,000 paired draws of 430 registrations, retaining learners
+and suffixes together.
+
+**Scope.** The underlying hidden deal, opening moves, simulator
+seed and continuation policies stay fixed. A correct value for a
+player's information can disagree with a particular hidden deal.
+The discrepancy is specific to this simulation procedure. These
+forecasts use information that becomes visible later in real play.
+They never enter the policy at the fork.
+
+**Replication of E1323–24.** Change the policy draws again. All
+3,440 new games passed the audits over 2,973,278 engine steps.
+The repeat had 367/1,720 different winners, −2.73 points
+[−4.81, −.60] versus the same archive. All four learners again
+showed fewer disagreements. Combining the new draws gives 735/3,440
+(21.37%) versus 1,242/5,160 (24.07%). The estimated terminal noise
+ratio is .885 [.819, .955]. The four-learner gap shift was −.90
+points [−2.92, +1.17]. A and B changed −.23 and +.67 points,
+respectively. At one round the combined B shift was −.11 points
+[−.29, +.07]. The one- and two-round noise ratios were .957
+[.736, 1.230] and .899 [.775, 1.043]. Matching action kinds rose
+from 44.68% to 55.85% in the opening round and 48.55% to
+65.30% in the following round. Keep the new coupling for paired
+terminal comparisons. The two repeats share roots, models and
+archived controls. They add no independent registrations.
+
+The second set of E1324 heads lost 2, 13 and 17 wins against always
+choosing A. Pooling results of the two new fits per horizon, the
+differences from the three original fits were −.13 points [−1.04,
++.74], −.10 [−1.20, +.97] and −.10 [−1.63, +1.45]. The reduction in
+outcome noise reproduced. Better choices from this training recipe
+did not.
+
+**Projected mean squared error reduction versus predicting zero
+advantage.** The estimated error of predicting zero is .00558
+[.00105, .01012]. Positive entries improve on that prediction.
+The last column is the limit as the number of suffixes grows. The
+16- and 64-pair calculations are projections, with no new rollouts
+at those budgets.
+
+| Evaluator | k = 1 | k = 4 | k = 16 | k = 64 | Limit [95%] |
+|---|---:|---:|---:|---:|---:|
+| One round | −.00190 | +.00083 | +.00152 | +.00169 | +.00174 [+.00024, +.00333] |
+| Two rounds | −.00582 | +.00021 | +.00171 | +.00209 | +.00222 [+.00017, +.00436] |
+| Terminal | −.20343 | −.04667 | −.00748 | +.00232 | +.00558 [+.00105, +.01012] |
+
+**Observed selections.** For every subset of k of the five draws
+pick B only if its mean is higher. Score the choice on each
+remaining draw. Include games with no opportunity. Count each
+opening once after averaging. This comparison mixes both sampling
+methods. Ties return A, especially common for terminal forecasts.
+Different k can change the switch rate.
+
+| Evaluator | Switch % at 1 / 2 / 4 | 1 vs A, pp | 2 vs A, pp | 4 vs A, pp [95%] | 4 minus 1, pp [95%] |
+|---|---|---:|---:|---:|---:|
+| One round | 41.45 / 41.16 / 41.06 | +.33 | +.43 | +.48 [−.16, +1.10] | +.15 [−.19, +.49] |
+| Two rounds | 43.05 / 43.56 / 42.90 | +.28 | +.28 | +.27 [−.40, +.94] | −.01 [−.35, +.34] |
+| Terminal | 11.15 / 16.82 / 22.79 | +.06 | +.19 | +.27 [−.47, +.99] | +.21 [−.31, +.72] |
+
+**Depth comparison.** For one simulated pair the extra round raised
+estimated squared error by .00392 [.00213, .00570]. The estimated
+advantage of two rounds over one at the limit was +.00047
+[−.00091, +.00186]. At four pairs its observed win difference was
+−.21 points [−.76, +.33]. The raw gap forecasts contain a useful
+component, but four simulations do not establish a playing gain.
+A reliable estimate of the difference between moves is still the
+obstacle. Retain the unaided policy and unchanged Summit training.
+Evaluate any new action-value estimator against the one-round
+comparison at equal compute before paying for a deeper search.
+A deployable planner would also need legal hidden-world sampling
+and fresh ordinary matches in both seats. Confirmation is sealed.
+
+**Reproduction.** As in E1323 run `fork_race.py SLOT 2` on four
+learners. Pass the four E1323 pins then these four to both
+`fork_race_results.py` and `fork_depth.py`. The sorted JSON hashes
+exclude the final newline.
+
+```json
+[
+  "72bd70397023cdacf3a859c463959af39c3ef5d6668e1d0db6c6ad025202f8fa",
+  "1a0474ffd1a60b8c852b0818f448f856078f28785ea3bcd1cfdfdc35ca765229",
+  "492b3d9f7edfc8295f614195d3d1725dc77691e98fec4ee62db0c78aae046ae3",
+  "d6cd30b5ef014604bffec1a92be1b4a0c4a7a7731255e17ecb88e62f046d99b7"
+]
+```
+
+- Combined report `1724b2d5c50d8eeda76494d145bd49b6b792c3d9ad29c54c54fe10fc34301f18`
+- Depth report `4e50335ec1649e19ba95a49876b57057f81d8627668ed778db43f50e186cca71`
