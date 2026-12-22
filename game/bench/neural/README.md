@@ -12,6 +12,41 @@ wins per seat. Keep the confirmation deals sealed during development.
 The [evaluation protocol](study.md) also requires a convincing paired
 improvement and checks for regressions against other opponents.
 
+## What the planning experiments tell us
+
+Keep scaling the recurrent Scratch learner as the comparison.
+The practical question is whether a player making its own decisions
+wins more after the same amount of experience and training time.
+Both registered lists are public. Decisions and memory use only the
+acting seat's observations. Hard is a frozen evaluation opponent.
+Leave independent confirmation closed until the development scores
+support the target in **both** seats.
+
+| Question | Evidence | Research decision |
+| --- | --- | --- |
+| Is the one-credit setup a frequent mistake? | [E1198](study.md#e1198-does-one-setup-credit-change-ordinary-games) changed four clicks and zero winners in 1,152 paired games. The detector covered eight visible ice and breaker combinations. | Avoid a special reward or move override. The narrow test leaves other setup mistakes open. |
+| Do specialist opponents help? | [E1247](study.md#e1247-single-opponent-sparring-versus-equal-budget-mixed-training) matched the extra 40 updates with 50/50 mixed training. The Corp advantage against a third Runner was +2.78 points, paired 95% interval −1.74 to +7.29. | No clear advantage. The experiment did not train Runners against those Corps. |
+| Does scaling help? | [E1358](study.md#e1358-what-did-another-million-games-buy) found a +9.23 point Runner trend against Hard over 1,036,800 games per learner. [E1395](study.md#e1395-measure-ordinary-scaling-and-the-first-paired-training-batches) found only +0.69 points over another 103,680. | Track long spans. Use the same openings within a comparison, then test new shuffles. |
+| Should we search for a two-turn plan during play? | [E1356](study.md#e1356-does-following-a-plan-into-the-next-turn-win-more-games) tested 5,184 games. Following the plan into the next turn added 0.87 points on Medium and Guarded, paired interval −3.65 to +5.21. [E1357](study.md#e1357-do-the-same-plans-look-good-in-another-sampled-world) found unstable rankings across hidden worlds. | Evaluate the learner unaided. A plan must survive new information and the opponent's responses. |
+| Which decisions improve together? | [E1399](study.md#e1399-scaling-improved-runner-play-without-a-clear-handoff-penalty) found +8.51 points on Medium and Guarded over a million games. Switching policies within or across turns had no clear cost. [E1393](study.md#e1393-separate-opening-clicks-from-later-main-choices-and-responses) isolates opening clicks, later main choices and other decisions. | Compare both net improvement and the number of wins and losses exchanged. Neither measurement identifies a particular correct move. |
+
+The main training experiment compares ordinary learning with two ways of
+giving an opening action credit for what happens over two Runner turns.
+One uses the played line. The other evaluates an extra legal choice at
+the same opening, then independently verifies that line. Both follow the
+frozen rollout policy through subsequent clicks and the Corp's responses. A line
+that ends early uses its outcome. Otherwise the learner estimates the
+remaining value at the next boundary. The alternative adds compute and
+does not count as an accepted training game.
+
+Read [equal games](study.md#e1370-compare-planning-with-ordinary-learning-on-paired-openings-and-gpu-time),
+[fresh shuffles](study.md#e1376-measure-what-changes-on-the-second-shuffle)
+and [similar training time](study.md#e1387-give-the-time-limited-policies-an-independent-field)
+together. Compare the two planning treatments as Runner against Medium,
+Guarded and Past, then check each against ordinary self-play. Report
+Hard separately and check for a Corp regression. A gain that appears
+only against Hard is insufficient.
+
 ## Current Scratch comparisons
 
 - E900 completed 414,720 games. The direct TypeScript verifier
@@ -952,6 +987,8 @@ improvement and checks for regressions against other opponents.
   archives and the active planning jobs with the same names survived.
 - E1398 counts losses rescued and wins given away by each of three
   fixed policy substitutions on the existing E1393 games.
+- E1399 measured +8.51 Runner points over a million games on Medium
+  and Guarded. Switching policies within or across turns had no clear cost.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

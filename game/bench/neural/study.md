@@ -56807,3 +56807,74 @@ opening substitution saved 288 and lost 288 games out of 1,152.
 The later-main substitution lost 864, and the nonmain substitution
 changed none. Checking the union recovered 288 unique rescues and
 864 unique losses. No new simulation was needed.
+
+### E1399. Scaling improved Runner play without a clear handoff penalty
+
+E1382 and E1383 completed all eight shards and 192 batches.
+The ten schedules played 17,280 ordinary development games.
+All 5,079,972 observed Runner assignments matched the reconstructed
+control sequences. The two schedules splitting an opening from its
+follow-up actually changed controllers within the turn 21,850 and
+22,038 times respectively. The schedules that always kept each
+turn together did so zero times. There were 11,004 changes at
+opening boundaries when keeping blocks together and 32,847 when
+alternating at the second opening. Keep all games, even those with
+no observed second opening.
+
+#### What changed over 1,036,800 additional self-play games?
+
+Use the two unmixed arms. Each rival contributes 576 games per
+arm, sharing the development registrations across the four learners.
+Intervals are points from paired and crossed-family resampling of
+144 matchups with two shuffles each. The endpoint here is Summit,
+before the E1395 ordinary course. Use only same-panel differences.
+
+| Rival | Early | Late | Change, paired 95% | Family 95% |
+| --- | ---: | ---: | ---: | ---: |
+| Medium | 334 | 364 | +5.21 [+0.69, +9.55] | [−1.56, +11.46] |
+| Guarded | 363 | 431 | +11.81 [+7.12, +16.84] | [+3.47, +21.70] |
+| Medium + Guarded | 697 | 795 | +8.51 [+5.12, +11.98] | [+3.12, +14.33] |
+| Hard | 227 | 251 | +4.17 [−0.69, +9.03] | [−3.82, +12.67] |
+| All three | 924 | 1,046 | +7.06 [+3.99, +10.24] | [+1.79, +12.50] |
+
+All four learners improved on Medium and Guarded combined,
+by +10.42, +8.33, +9.72 and +5.56 points in A0, A1, B0, B1
+order. The Hard changes were +6.25, +12.50, +3.47 and −5.56.
+Growth on these fresh shuffles is clear against the two non-Hard
+rivals combined. Hard remains uncertain.
+
+#### Did one controller need to execute the entire plan?
+
+Average both orientations for each randomized block schedule
+before estimating effects. Within compares matching the opening
+and follow-up controller with splitting them. Across keeps the
+two turns together versus switching at the second opening.
+Boundary switches at that opening versus immediately afterward.
+
+| Opponent | Within, paired 95% | Across, paired 95% | Boundary, paired 95% |
+| --- | ---: | ---: | ---: |
+| Medium | +0.09 [−2.30, +2.39] | +0.87 [−2.26, +3.99] | −0.35 [−3.73, +3.04] |
+| Guarded | −1.74 [−3.78, +0.30] | +0.69 [−2.17, +3.56] | −1.82 [−4.34, +0.61] |
+| Medium + Guarded | −0.82 [−2.37, +0.74] | +0.78 [−1.22, +2.78] | −1.09 [−3.17, +1.09] |
+| Hard | +0.13 [−1.74, +2.08] | −1.74 [−4.86, +1.39] | +1.48 [−1.30, +4.25] |
+| All three | −0.51 [−1.81, +0.82] | −0.06 [−1.71, +1.53] | −0.23 [−2.03, +1.59] |
+
+The primary within-turn comparison on Medium and Guarded
+gave +0.04 on grid A and −1.69 on grid B. The family interval
+was [−3.10, +1.61]. The two-turn comparison gave +2.00 and
+−0.43, with family interval [−2.95, +4.47]. Neither met the
+preregistered support criterion. These switches preserve what both
+checkpoints saw and their own recurrent memories. A plan that both
+policies can follow could survive a handoff. We cannot infer whether
+the learner represents an explicit plan or what the cost of any
+one mistake was.
+
+Keep scaling as the baseline. Let E1393 separate later main
+clicks from other choices and E1367 test whether additional
+two-round training actually improves unaided play. The first
+144 E1393 games passed all 29,047 controller assignments without
+an interim win comparison.
+
+Run `turn_blocks_score.py` in the E1382 environment. Two reads
+reproduced sorted JSON SHA256 before the newline
+`dc4ba2b58a0d46c25c1f632fe13b960288de9e8e088e4dcea18961141fb1305e`.
