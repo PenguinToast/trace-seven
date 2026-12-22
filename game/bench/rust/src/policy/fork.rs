@@ -1,6 +1,8 @@
 //! Short, separately audited Runner continuations. The ordinary policy
 //! protocol never accepts a cutoff as a completed training game.
-use super::{Encoder, Failure, POLICY_LIMIT, Session, Shard, Slot, Workload, append_row, push};
+use super::{
+    Encoder, Failure, POLICY_LIMIT, Session, Shard, Slot, Workload, append_row, can_retire, push,
+};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
@@ -8,6 +10,7 @@ use trace7_sim::catalog::{Deck, Side};
 
 const MAGIC: u32 = 0x37544601;
 const BOOTSTRAP: u32 = 2;
+const RETIRED: u32 = 3;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -63,15 +66,43 @@ fn answer(slot: &mut Slot, hash: &mut Sha256, choice: usize) -> Result<(), Strin
     Ok(())
 }
 
-// Any rejected action or observation invalidates the entire supplemental
-// batch. This path has no provisional retirement or invented terminal.
-fn advance(session: &Session<'_>, shard: &mut Shard, encoder: &mut Encoder) -> Result<(), String> {
+// Only a validated alternative or later answer can retire. The prefix
+// through the opening observation remains strict even in recovery mode.
+fn retirement(
+    failure: &Failure,
+    enabled: bool,
+    current_links: bool,
+    steps: u32,
+) -> Option<&'static str> {
+    if !enabled || !(1..POLICY_LIMIT).contains(&steps) {
+        return None;
+    }
+    failure
+        .after_answer(true, current_links)
+        .filter(|reason| can_retire(true, true, reason))
+}
+
+fn advance(
+    session: &Session<'_>,
+    shard: &mut Shard,
+    encoder: &mut Encoder,
+    retire: bool,
+) -> Result<(), String> {
     session.tick(shard, encoder);
-    for slot in shard.iter_mut().flatten() {
-        if let Some(failure) = slot.failure.take() {
+    for slot in shard.iter().flatten() {
+        if let Some(failure) = &slot.failure {
+            if let Some(reason) =
+                retirement(failure, retire, session.spec.current_links, slot.steps)
+            {
+                eprintln!(
+                    "fork replay deal {} step {}: {reason}",
+                    slot.deal, slot.steps
+                );
+                continue;
+            }
             let reason = match failure {
-                Failure::Apply(reason) => reason.to_string(),
-                Failure::Observe(reason) => reason,
+                Failure::Apply(reason) => *reason,
+                Failure::Observe(reason) => reason.as_str(),
             };
             return Err(format!(
                 "Fork deal {} step {}: {reason}",
@@ -87,6 +118,7 @@ fn replay(
     prefix: Prefix,
     encoder: &mut Encoder,
     scratch: &mut Vec<[u8; 2]>,
+    retire: bool,
 ) -> Result<(Slot, Branch), String> {
     let mut shard = vec![Some(session.start_slot(prefix.deal)?)];
     session.observe(shard[0].as_mut().unwrap(), encoder)?;
@@ -99,7 +131,8 @@ fn replay(
         }
         scratch.clear();
         observe(slot, &mut hash, scratch);
-        if index + 1 == prefix.choices.len() {
+        let root = index + 1 == prefix.choices.len();
+        if root {
             if slot.game.side != Side::Runner
                 || !runner_main(&slot.words)
                 || format!("{:x}", hash.clone().finalize()) != prefix.opening
@@ -109,7 +142,7 @@ fn replay(
             horizon = i32::from(slot.words[6]) + 2;
         }
         answer(slot, &mut hash, choice)?;
-        advance(session, &mut shard, encoder)?;
+        advance(session, &mut shard, encoder, retire && root)?;
     }
     Ok((shard.pop().unwrap().unwrap(), Branch { horizon, hash }))
 }
@@ -124,6 +157,8 @@ pub(crate) fn stream(
     if !spec.forced_passes || spec.seed.is_empty() || spec.replay_seeds.is_some() {
         return Err("Expected seeded policy workload with forced passes".into());
     }
+    let retire =
+        std::env::var_os("TRACE7_FORK_RETIRE").as_deref() == Some(std::ffi::OsStr::new("1"));
     let session = Session::new(spec, pairs, true);
     let list = prefixes(source, spec.games)?;
     let mut shard = Vec::with_capacity(list.len());
@@ -132,7 +167,7 @@ pub(crate) fn stream(
     let mut rows = Vec::new();
     // Every supplied opening must replay before any inference is requested.
     for prefix in list {
-        let (slot, branch) = replay(&session, prefix, &mut encoder, &mut rows)?;
+        let (slot, branch) = replay(&session, prefix, &mut encoder, &mut rows, retire)?;
         shard.push(Some(slot));
         branches.push(branch);
     }
@@ -148,7 +183,11 @@ pub(crate) fn stream(
         let mut finishes = 0u32;
         for (cell, branch) in shard.iter_mut().zip(&mut branches) {
             let Some(slot) = cell else { continue };
-            let outcome = if let Some(side) = slot.game.winner {
+            let outcome = if slot.failure.is_some() {
+                // advance already classified this failure. Bind only the
+                // attempted action, never a partial observation or a result.
+                RETIRED
+            } else if let Some(side) = slot.game.winner {
                 side as u32
             } else {
                 observe(slot, &mut branch.hash, &mut rows);
@@ -195,7 +234,7 @@ pub(crate) fn stream(
                 answer(slot, &mut branch.hash, choice as usize)?;
             }
         }
-        advance(&session, &mut shard, &mut encoder)?;
+        advance(&session, &mut shard, &mut encoder, retire)?;
     }
     Ok(())
 }
@@ -203,6 +242,25 @@ pub(crate) fn stream(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_explicit_recovery_after_a_valid_alternative_can_retire() {
+        let apply = Failure::Apply("Invalid contribution");
+        let link = Failure::Observe(super::super::UNRESOLVED_CURRENT.into());
+        let malformed = Failure::Observe("Invalid current link frame".into());
+        assert_eq!(
+            retirement(&apply, true, false, 1),
+            Some("Invalid contribution")
+        );
+        assert!(retirement(&link, true, true, 10).is_some());
+        assert!(retirement(&link, true, false, 10).is_none());
+        assert!(retirement(&malformed, true, true, 10).is_none());
+        for failure in [&apply, &link] {
+            assert!(retirement(failure, false, true, 10).is_none());
+            assert!(retirement(failure, true, true, 0).is_none());
+            assert!(retirement(failure, true, true, POLICY_LIMIT).is_none());
+        }
+    }
 
     #[test]
     fn sparse_prefixes_cannot_reorder_repeat_or_escape_original_deals() {

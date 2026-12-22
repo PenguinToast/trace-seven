@@ -4,6 +4,7 @@ Offline learning only. No shadow outcome, choice, or reconstructed draw
 is available to the acting policy. Build one table per verified game.
 """
 from collections import Counter
+from copy import deepcopy
 
 import numpy as np
 
@@ -61,6 +62,13 @@ class Coupling:
         self.rng = rng
         self.times = {}
         self.started = False
+
+    def restart(self):
+        """Start a private suffix. Only outer time entries are popped by choose."""
+        require(not self.started and not self.extra, 'Already consumed live clocks')
+        fresh = Coupling(deepcopy(self.rng))
+        fresh.times = self.times.copy()
+        return fresh
 
     def record(self, rows, logp):
         require(not self.started and len(rows) == len(logp) and

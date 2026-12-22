@@ -55120,3 +55120,61 @@ Keep confirmation closed.
 
 - Summit `c73b12009e1c2b9e72ff9adf814543846a81459d30d7238c921daaa3b650cff8`
 - Traverse `2d2e263ac0748957c9e8caf0c90f4c89c217e42c8830da382d18c0512ed72ddf`
+
+### E1364. Keep the hard cases in two-round training
+
+The paired treatment must not skip games where the provisional
+actor cannot resolve an alternative move. Use `fork_resume.supplement`
+on the result of `Recorder.verified`. Keep the original training
+rollout and the ordinary verifier unchanged. Only extra lines have
+the following additional routing.
+
+1. Send any openings from repaired ordinary games to the TypeScript
+   actor directly. They may be incompatible with the native prefix.
+2. Run the remaining lines in Rust. The opt-in `TRACE7_FORK_RETIRE=1`
+   accepts retirement only after a checked alternative or subsequent
+   action. A retirement has its own code, no observation or winner and
+   a hash through the attempted action. Check that hash against the
+   operator's transcript. Keep prefix, transport and limit errors fatal.
+3. Verify all completed native lines. Only the first verification can
+   request a separate replay on a rules disagreement after the checked
+   opening. Malformed receipts and process failures still stop training.
+4. Replay the requested lines together at their original global deal
+   indices. Copy both seats' opening memories and independently restart
+   their conditional draws. Discard provisional forecasts. Use the
+   reference observation builder to play, then a fresh, strict process
+   to verify the final transcript. Require exactly one verified forecast
+   or outcome per selected opening. Charge both attempts to elapsed time.
+   Only ordinary completed games contribute to the throughput count.
+
+#### Controlled failures
+
+Build from bench/rust with `cargo build --locked --offline --release --features fork-policy --target-dir target/fork-e1364`.
+Use the E1348 CPU environment and `fork_retry_check.py EXE SHA256`.
+Use the original 12 openings and 819 suffix rows. Compare against strict
+Rust collection. Also compare the actual seven-column PPO target tensor,
+including the forecasts, which are absent from the transcript hashes.
+
+Inject a retirement on deal 10 by changing its terminal code after
+decoding. Test the native eligibility rules separately in Rust. Simulate
+rules disagreements by changing the digest sent to the first referee
+after operator verification. A replacement gets no exemption from that
+second check. The partial case also marks deal 0 for direct TS replay.
+
+| Case | Direct TS | Retired | Disputed | Reference rows | Max absolute forecast change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Clean native | 0 | 0 | 0 | 0 | 0 |
+| All replaced | 0 | 1 | 11 | 819 | 0 |
+| Mixed | 1 | 1 | 2 | 212 | 0.0000000596 |
+
+Every transcript matched. The full replacement reproduced the exact
+target bytes. Only deals 0, 1, 2 and 10 went to the reference actor
+in the mixed case. Its smaller batches produced slightly different
+forecasts. The targets must come from the actual accepted replay even
+if the choices agree. These are injected failures, with no estimate of
+the natural dispute rate or effect on wins.
+
+- Executable `6abb908f2d794b2db6c8a73096ad5c85e88e22e3a598789de38030cf4213d68f`
+- Cuts `425b86a08401aab417d65b2db6521588dee4e2adead926a49227412e6b698ecb`
+- Strict, clean and full replacement targets `8ea3c8f05909d01621e6e0d4784ee43d4b84655b7388199007f1d558b3bfd663`
+- Mixed targets `3865dee4c741850508f3b0eea2f15b8fa20665ee833e68e552572a4cf8938ef8`

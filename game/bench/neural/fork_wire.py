@@ -8,6 +8,7 @@ protocol has no training-game result for a bootstrap observation.
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 from struct import Struct
 import subprocess
@@ -40,7 +41,8 @@ class Prefix:
         return dict(deal=self.deal, choices=list(self.choices), opening=self.observed.hexdigest())
 
 
-def decode(stream, active):
+def decode(stream, active, *, recover=False):
+    endings = (*ENDS, 'retired') if recover else ENDS
     magic, size, n, done = HEADER.unpack(read(stream, HEADER.size))
     require(magic == MAGIC and 0 < n+done and max(n, done) <= len(active)
             and done*STOP.size+n*ROW.size <= size <= (1 << 29), 'Bad fork frame')
@@ -49,9 +51,10 @@ def decode(stream, active):
     for _ in range(done):
         i, outcome, steps, passes, digest = STOP.unpack_from(buf, pos)
         pos += STOP.size
-        require(i in active and i not in stops and outcome < len(ENDS)
-                and 0 <= passes < steps <= POLICY_LIMIT, 'Invalid fork finish')
-        stops[i] = dict(end=ENDS[outcome], steps=steps, passes=passes, digest=digest.hex())
+        require(i in active and i not in stops and outcome < len(endings)
+                and 0 <= passes < steps <= POLICY_LIMIT and (outcome < 2 or steps < POLICY_LIMIT),
+                'Invalid fork finish')
+        stops[i] = dict(end=endings[outcome], steps=steps, passes=passes, digest=digest.hex())
     expected = active - {i for i, r in stops.items() if r['end'] != 'bootstrap'}
     for _ in range(n):
         require(pos+ROW.size <= size, 'Short row header')
@@ -70,34 +73,46 @@ def decode(stream, active):
     return rows, stops
 
 
-def _verify_slice(work, cuts, compact):
+def _verify_slice(work, cuts, compact, report):
     command = ['bun', REFEREE, work]
     if compact:
         command.append('--compact')
+    if report:
+        command.append('--report-mismatch')
     result = subprocess.run(command, check=True, timeout=240, stdout=subprocess.PIPE,
                             input=json.dumps(cuts, separators=(',', ':')).encode())
     witnesses = json.loads(result.stdout)
-    require(witnesses == [dict(deal=c['deal'], root=c['root'], end=c['end'], steps=c['steps'],
-                               passes=c['passes'], tick=len(c['choices']), digest=c['digest'])
-                          for c in cuts], 'Independent fork referee disagreed')
+    disputed = {}
+    require(type(witnesses) is list and len(witnesses) == len(cuts), 'Missing fork receipts')
+    for c, check in zip(cuts, witnesses, strict=True):
+        if report and isinstance(check, dict) and check.get('mismatch') is True:
+            step = check.get('step')
+            require(set(check) == {'deal', 'mismatch', 'step'} and type(check['deal']) is int
+                    and check['deal'] == c['deal'] and type(step) is int
+                    and c['root'] < step <= POLICY_LIMIT, 'Invalid fork dispute')
+            disputed[c['deal']] = step
+        else:
+            require(check == dict(deal=c['deal'], root=c['root'], end=c['end'], steps=c['steps'],
+                                  passes=c['passes'], tick=len(c['choices']), digest=c['digest']),
+                    'Independent fork referee disagreed')
+    return disputed
 
 
-def referee(work, cuts, *, workers=1, compact=False):
+def referee(work, cuts, *, workers=1, compact=False, report=False):
     """Shard only replay work. Keep the complete input, ordinal and digest for each deal."""
-    require(type(workers) is int and 1 <= workers <= 64 and type(compact) is bool and cuts
+    require(type(workers) is int and 1 <= workers <= 64 and type(compact) is bool
+            and type(report) is bool and cuts
             and all(type(c['deal']) is int and c['deal'] >= 0 for c in cuts)
             and all(a['deal'] < b['deal'] for a, b in zip(cuts, cuts[1:])), 'Invalid fork audit schedule')
     width = min(workers, len(cuts))
     if width == 1:
-        _verify_slice(work, cuts, compact)
-        return
+        return _verify_slice(work, cuts, compact, report)
     with ThreadPoolExecutor(max_workers=width) as pool:
-        jobs = [pool.submit(_verify_slice, work, cuts[i::width], compact) for i in range(width)]
-        for job in jobs:
-            job.result()
+        jobs = [pool.submit(_verify_slice, work, cuts[i::width], compact, report) for i in range(width)]
+        return {i: step for job in jobs for i, step in job.result().items()}
 
 
-def stream(child, plans, packets, answer):
+def stream(child, plans, packets, answer, *, recover=False):
     hashes, turns, traces, finishes = {}, {}, {}, {}
     for p in plans:
         h = hashes[p.deal] = p.observed.copy()
@@ -106,7 +121,7 @@ def stream(child, plans, packets, answer):
         traces[p.deal] = list(p.choices)
     active = set(traces)
     while active:
-        rows, stops = decode(child.stdout, active)
+        rows, stops = decode(child.stdout, active, recover=recover)
         pending = {}
         for item in rows:
             i, raw = item['i'], item['row']
@@ -143,19 +158,27 @@ def stream(child, plans, packets, answer):
                  choices=traces[p['deal']], **finishes[p['deal']]) for p in packets]
 
 
-def drive(exe, work, plans, answer, *, workers=1, compact=False):
-    """Return only trajectories accepted by the native and independent referees."""
+def provisional(exe, work, plans, answer, *, recover=False):
+    """Actor transport only. All returned transcripts still require independent replay."""
+    require(not recover or exe is not None, 'Reference replay cannot retire')
+    command = [exe, 'fork-policy'] if exe is not None else ['bun', REFEREE.with_name('fork_reference.ts')]
+    env = dict(os.environ, TRACE7_FORK_RETIRE='1' if recover else '0')
     packets = [p.packet() for p in plans]
     require(packets and [p.deal for p in plans] == sorted({p.deal for p in plans}), 'Wrong fork order')
     with TemporaryDirectory() as temporary:
         path = Path(temporary)/'prefixes.json'
         path.write_bytes(json.dumps(packets, separators=(',', ':')).encode())
-        with subprocess.Popen([exe, 'fork-policy', work, path], stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE) as child:
+        with subprocess.Popen([*command, work, path], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, env=env) as child:
             try:
-                cuts = stream(child, plans, packets, answer)
+                return stream(child, plans, packets, answer, recover=recover)
             finally:
                 if child.poll() is None:
                     child.kill()
+
+
+def drive(exe, work, plans, answer, *, workers=1, compact=False):
+    """Return only trajectories accepted by the actor and independent replay."""
+    cuts = provisional(exe, work, plans, answer)
     referee(work, cuts, workers=workers, compact=compact)
     return cuts

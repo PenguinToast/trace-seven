@@ -19,16 +19,29 @@ type Cut = {
   choices: number[]
   digest: string
   end: Side | 'bootstrap'
+  steps?: number
+  passes?: number
 }
 const manual = { corp: { manualWindows: true }, runner: { manualWindows: true } }
 
-export function referee(spec: Workload, compact = false) {
+export function referee(spec: Workload, compact = false, report = false) {
   auditor(spec) // Validate the policy profile, registrations and matchups once.
   assert.ok(spec.forced_passes && endianness() === 'LE')
-  return ({ deal, root, opening, move, choices, digest, end }: Cut) => {
+  return ({ deal, root, opening, move, choices, digest, end, steps: total, passes: forced }: Cut) => {
     assert.ok(Number.isSafeInteger(deal) && deal >= 0 && deal < spec.games)
     assert.ok(Array.isArray(choices) && choices.length <= POLICY_LIMIT &&
       Number.isSafeInteger(root) && root >= 0 && root < choices.length && choices[root] === move)
+    // An early menu disagreement must never mask a malformed suffix.
+    assert.ok(choices.every(x => Number.isSafeInteger(x) && x >= 0 && x < 32768))
+    assert.ok(typeof opening === 'string' && /^[0-9a-f]{64}$/.test(opening) &&
+      typeof digest === 'string' && /^[0-9a-f]{64}$/.test(digest))
+    assert.ok(end === 'corp' || end === 'runner' || end === 'bootstrap')
+    // The original fixed-action fixture omits both counts. Only complete,
+    // independently framed native cuts may request a replay.
+    if (report || total !== undefined || forced !== undefined)
+      assert.ok(typeof total === 'number' && Number.isSafeInteger(total) && total <= POLICY_LIMIT &&
+        typeof forced === 'number' && Number.isSafeInteger(forced) && forced >= 0 &&
+        total - forced === choices.length && (end !== 'bootstrap' || total < POLICY_LIMIT))
     const [corp, runner] = spec.pairs[deal % spec.pairs.length]
     const game = new Match(spec.seed + '/' + deal, corp, runner, undefined, undefined, false,
       corp.format === runner.format ? corp.format : undefined, manual, 'headless')
@@ -43,14 +56,23 @@ export function referee(spec: Workload, compact = false) {
     const word = Buffer.allocUnsafe(4)
     let view: View | undefined
     let horizon = Infinity, steps = 0, passes = 0, tick = 0
+    function mismatch() {
+      // The full opening, including the alternate choice, must have passed.
+      assert.ok(report && tick > root, 'Fork transcript disagreement')
+      return { deal, mismatch: true, step: steps }
+    }
+    function finish(actual: Cut['end']) {
+      if (end !== actual || tick !== choices.length || digest !== hash.digest('hex') ||
+          (total !== undefined && (steps !== total || passes !== forced))) return mismatch()
+      return { deal, root, end, steps, passes, tick, digest }
+    }
     while (!game.winner) {
       assert.ok(steps < POLICY_LIMIT)
       const side = game.actingSeat
       const v: View = view ?? game.project(side)
       const opponent = side === 'runner' ? corp : runner
       const choice = choices[tick]
-      if (tick < choices.length)
-        assert.ok(Number.isSafeInteger(choice) && choice >= 0 && choice < v.actions.length)
+      if (tick < choices.length && choice >= v.actions.length) return mismatch()
       // A bootstrap has a visible legal menu but no action. Use a valid slot
       // to build the observation and discard its history entry at the cutoff.
       const slot = tick === choices.length ? 0 : choice
@@ -75,10 +97,9 @@ export function referee(spec: Workload, compact = false) {
         horizon = data[6] + 2
       } else if (main && data[6] >= horizon) {
         // Include the exact legal inputs. There is no action at the bootstrap.
-        assert.ok(end === 'bootstrap' && tick === choices.length && digest === hash.digest('hex'))
-        return { deal, root, end, steps, passes, tick, digest }
+        return finish('bootstrap')
       }
-      assert.ok(tick < choices.length)
+      if (tick === choices.length) return mismatch()
       word.writeUInt32LE(choice)
       hash.update(word)
       previous[side] = selected
@@ -91,8 +112,7 @@ export function referee(spec: Workload, compact = false) {
       view = next.view
       tick++
     }
-    assert.ok(end === game.winner && tick === choices.length && digest === hash.digest('hex'))
-    return { deal, root, end, steps, passes, tick, digest }
+    return finish(game.winner)
   }
 }
 

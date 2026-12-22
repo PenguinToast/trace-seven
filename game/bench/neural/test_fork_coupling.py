@@ -45,6 +45,23 @@ class ConditionalTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             c.record([row([4, 6], 1)], [menu])
 
+    def test_recovery_resets_live_and_fresh_draws_after_a_partial_suffix(self):
+        c = race.Coupling(np.random.default_rng(1364))
+        menu = np.log(np.array([.4, .6], np.float32))
+        c.record([row([1, 2], 1)], [menu])
+        p, = race.masses([menu])
+
+        def play(k):
+            return [k.choose(row([1, 2], -1), p)] + [k.choose(row([7, 8], -1), p) for _ in range(24)]
+
+        failed = c.restart()
+        reference = play(failed)
+        self.assertEqual(reference[0], 1)
+        with self.assertRaisesRegex(ValueError, 'consumed'):
+            failed.restart()
+        self.assertEqual(play(c.restart()), reference)
+        self.assertEqual(play(c), reference)
+
     def test_reject_live_mismatch(self):
         c = race.Coupling(np.random.default_rng(1338))
         with self.assertRaises(ValueError):

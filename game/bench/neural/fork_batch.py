@@ -65,14 +65,26 @@ def plan(live, i):
 @torch.inference_mode()
 def supplement(net, exe, work, live, *, bf16=False, graphs=None, workers=1, compact=False):
     """Gather separate continuation labels. No shadow rows enter live PPO histories."""
+    ids = [i for i, root in enumerate(live['data']) if 'tick' in root]
+
+    def drive(plans, answer):
+        return fork_wire.drive(exe, work, plans, answer, workers=workers, compact=compact)
+
+    return attempt(net, live, ids, drive, bf16=bf16, graphs=graphs)
+
+
+@torch.inference_mode()
+def attempt(net, live, ids, drive, *, bf16, graphs, restartable=False):
+    """Evaluate a selected batch from verified opening memories in original deal order."""
     require(not net.training and (graphs is None or (graphs.net is net and graphs.bf16 == bf16)),
             'Expected the evaluation policy and matching precision')
     policy = pilot.base.Forward(net, graphs, len(live['data']), optimized=True)
-    plans = []
-    for i, root in enumerate(live['data']):
-        if 'tick' in root:
-            plans.append(plan(live, i))
-            policy._history[2*i:2*i+2].copy_(root['after'])
+    plans = [plan(live, i) for i in ids]
+    clocks = {}
+    for i in ids:
+        root = live['data'][i]
+        policy._history[2*i:2*i+2].copy_(root['after'])
+        clocks[i] = root['clocks'].restart() if restartable else root['clocks']
     forecasts = {}
     seen = 0
 
@@ -98,16 +110,22 @@ def supplement(net, exe, work, live, *, bf16=False, graphs=None, workers=1, comp
                 menus.append(logp[j, :r[1]])
         if menus:
             for (i, r), p in zip(variable, fork_coupling.masses(menus), strict=True):
-                replies[i] = live['data'][i]['clocks'].choose(r, p[:r[1]])
+                replies[i] = clocks[i].choose(r, p[:r[1]])
         return replies
 
-    cuts = fork_wire.drive(exe, work, plans, answer, workers=workers, compact=compact) if plans else []
+    cuts = drive(plans, answer) if plans else []
+    require([c['deal'] for c in cuts] == ids, 'Missing auxiliary continuation')
+    accepted = set()
     for cut in cuts:
         i, end = cut['deal'], cut['end']
         require((i in forecasts) == (end == 'bootstrap'), 'Expected one receipt per branch')
+        if restartable and end == 'retired':
+            continue
+        require(end in fork_wire.ENDS, 'Invalid end of continuation')
+        accepted.add(i)
         if end != 'bootstrap':
             forecasts[i] = 1. if end == 'runner' else -1.
-    require(set(forecasts) == {p.deal for p in plans}, 'Unverified target')
+    require(set(forecasts) == accepted, 'Unverified target')
     return forecasts, cuts, seen
 
 

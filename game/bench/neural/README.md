@@ -907,6 +907,9 @@ improvement and checks for regressions against other opponents.
 - E1363 cuts replay time from 22.22 to 5.42 seconds for the
   same 424 alternative lines. The Traverse reshuffle moved Runner
   by 4.86 points against Hard with the same four checkpoints.
+- E1364 recovers individual alternative continuations in TypeScript,
+  with independent replay of each replacement. Full-batch recovery
+  reproduced the original training target bytes in a CPU fixture.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

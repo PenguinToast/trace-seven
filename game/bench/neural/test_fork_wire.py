@@ -50,6 +50,44 @@ class WireTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'schedule'):
                     w.referee('original', bad, workers=3, compact=True)
 
+    def test_only_hashed_opt_in_retirements_without_predictions_can_be_restarted(self):
+        origin = w.Prefix(3, (1,), 4, sha256(b'prefix'))
+        attempted = origin.observed.copy()
+        attempted.update((1).to_bytes(4, 'little'))
+        stop = w.STOP.pack(3, 3, 2, 1, attempted.digest())
+        with self.assertRaisesRegex(ValueError, 'finish'):
+            w.decode(BytesIO(frame([], [stop])), {3})
+        for status in (2, 3):
+            bad = w.STOP.pack(3, status, w.POLICY_LIMIT, 0, bytes(32))
+            with self.assertRaisesRegex(ValueError, 'finish'):
+                w.decode(BytesIO(frame([], [bad])), {3}, recover=True)
+        with self.assertRaisesRegex(ValueError, 'row'):
+            w.decode(BytesIO(frame([row(3, main=False)], [stop])), {3}, recover=True)
+
+        def run(data):
+            child = SimpleNamespace(stdin=BytesIO(), stdout=BytesIO(frame([], [data])), wait=lambda **_: 0)
+            return w.stream(child, [origin], [origin.packet()], lambda *_: self.fail('retired'),
+                            recover=True)
+
+        self.assertEqual(run(stop)[0]['end'], 'retired')
+        for broken in [w.STOP.pack(3, 3, 2, 1, bytes(32)), w.STOP.pack(3, 3, 2, 0, attempted.digest())]:
+            with self.assertRaisesRegex(ValueError, 'transcript mismatch'):
+                run(broken)
+
+    def test_rules_dispute_cannot_hide_an_invalid_receipt_or_repeat_on_reference(self):
+        cut = dict(deal=3, root=7, end='runner', steps=13, passes=4, choices=[0]*9, digest='1'*64)
+        item = dict(deal=3, mismatch=True, step=9)
+        with patch.object(w.subprocess, 'run') as run:
+            run.return_value.stdout = json.dumps([item])
+            self.assertEqual(w.referee('work', [cut], report=True), {3: 9})
+            with self.assertRaisesRegex(ValueError, 'disagreed'):
+                w.referee('work', [cut])
+            for bad in [[], [item, item], [dict(item, deal=4)], [dict(item, step=7)],
+                        [dict(item, step=True)], [dict(item, outcome='corp')]]:
+                run.return_value.stdout = json.dumps(bad)
+                with self.assertRaises(ValueError):
+                    w.referee('work', [cut], report=True)
+
     def test_final_observation_required_once_and_terminal_must_be_absent(self):
         done = w.STOP.pack(8, 2, 5, 1, bytes(32))
         term = w.STOP.pack(1, 1, 5, 1, bytes(32))

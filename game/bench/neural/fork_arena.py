@@ -103,7 +103,7 @@ class Recorder:
                 ends, sim.trace, sim.digests, checked['checked'], strict=True)):
             require(end['steps'] == len(trace)+end['forced_passes'], 'Incomplete final trace')
             native_audit._verify(i, verdict, end, digest)
-        live = dict(ends=ends, trace=sim.trace, digests=sim.digests)
+        live = dict(ends=ends, trace=sim.trace, digests=sim.digests, replayed=sorted(self.replaced))
         live['data'] = h.finish(live)
         return live
 
