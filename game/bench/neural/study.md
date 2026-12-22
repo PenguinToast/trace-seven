@@ -59624,3 +59624,57 @@ for line in paths:
     r, tape = json.loads(line)
     print(t.prior.verify(t.actor_command(exe), tape.encode(), r['steps'], bool(r['winner'])))
 ```
+
+### E1451. Verify the first two-round training wave and Linux prompt repair
+
+Use `fork_progress.py --through 0` from the operator game
+directory. All four learners matched the first ordinary batch
+including behavior and accepted choices. The terminal report
+and both archive digests agree with the separate progress
+reader. Each learner completed 240 updates of 432 games, using
+two PPO passes per update.
+
+| Training device | Ordinary games | Voluntary decisions | Eligible openings | Alternative lines | Terminal alternatives |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A, paired | 207,360 | 90,225,192 | 201,481 | 201,481 | 8,234 |
+| B, single | 207,360 | 89,477,276 | 202,133 | 0 | 0 |
+
+Together these are **414,720 accepted training games** and
+179,702,468 voluntary decisions. Three ordinary games used
+replacement play, including one dispute. Two auxiliary lines
+used replacement play. The extra lines above contribute
+training evidence but no additional full games to the rate.
+
+Device B's whole training clock was 8,790.782 s, including
+the end of both lanes. This gives 84,918 accepted games/h and
+10,179 voluntary decisions/s. The progress reader's longest
+individual lane clock of 8,786.698 s gives 84,958 games/h.
+Use the device clock for comparison to the 100,000 target.
+A had three segments per learner. Leave its combined rate
+unreported. Timestamps for concurrent lanes overlap. Neither
+the sum of their times nor the sum of planning times is a
+device clock.
+
+Each treatment here has different learners. Compare after
+the opposite assignments on those same parents, keeping the
+E1365 evaluation plan and the original ordinary baseline.
+Neither the counts nor the accepted replays measure strength.
+
+- First final report `ea364c207576b6089fc12a41b0e3f633f40948f71be21183c0a2350b4317e8bc`
+- A archive `5edc4fb6d15b8db3e5cf4b0dcbbe7594cef1bc02753948141fa497514bcac5e0`
+- B archive `bbc2c441e0425df54ff1890516ffe53ef8e8faa69891f52bc027907c724077d5`
+- Sorted compact JSON of both starts tables `8ee54d82902c27c9eaa0c489f3b327047150351d80a715fbf95b09770fcb2b39`
+
+#### Linux parity
+
+Build from the linked branch with `linux_actor.py e1450 --commit a8077704d835292ba33c742dc457d3fe6ff9cd60`.
+Verify with `--check --expected` and the binary hash below.
+The 4,123,696-byte static Linux actor reproduced all five E1450
+expanded hashes, the accepted compact policy digest and the Corp
+win through WSL. Retired the disposable 260,811,562 bytes of local
+debug build and replay fixtures. Retain the Linux candidate
+outside Git. E1447 continues its separate check of the E1390
+deployment on accepted compact games.
+
+- Source manifest, 138 files `141c9d57b1d831dd7fc511944281ec5726809f78f5d3199f032377d181d0eaad`
+- Linux binary `48ddcd431eac33a7c080580434c8fd12f0d8813465432ac18df30dc733fae047`

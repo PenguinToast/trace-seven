@@ -1083,6 +1083,9 @@ only against Hard is insufficient.
 - E1450 checks a forced encounter after swapping the outer Konjin.
   Use the same visible ice on the board and the prompt. Replay both
   answers to Karunā and the complete accepted game independently.
+- E1451 verifies all 414,720 games of the first two-round wave.
+  Use the full device clock where available. Wait for the reversed
+  assignment before comparing unaided strength by learner.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
