@@ -781,6 +781,22 @@ improvement and checks for regressions against other opponents.
   engine versions. E1292 let the restored network play all 102
   matchups again on `62306a7b1`. One extra option moved Pass from
   slot 1 to 2. The policy still passed. All 102 winners matched.
+- E1293 verified 414,720 Ascent games at 85,146 per GPU-hour.
+  Summit preserves the four optimizer histories. Its watcher waits
+  for negative Sequence and Unroll results and yields to replication
+  if either passes.
+- E1294 follows the same learners through 933,120 extra games each.
+  All four improved on the fitted trend against the three other
+  opponents in both seats. The Ascent endpoint against Hard is
+  58.0% as Corp and 42.4% as Runner. The 70% target remains open.
+- E1295 found repeatable differences in visible resources after
+  one and two more turns. Adjusting for the first observed change
+  left little evidence that frozen features could predict them.
+  E1296's two-turn diagnostic tied the favorite at 539/1,152 wins.
+  These offline observations cannot guide live choices.
+- E1297 retired 3.00 GB of superseded R2 backups, keeping all six
+  terminal recovery points. Removing 18 duplicate scoring weights
+  freed 563 MB locally. Both score sets reproduced from archives.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

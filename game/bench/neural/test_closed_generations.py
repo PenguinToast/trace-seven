@@ -76,6 +76,10 @@ class Closed(unittest.TestCase):
         short = spec.updates == 80
         import mixed_follow
         import reach_follow
+        import stitch_follow
+        import ascent_follow
+        import sequence_follow
+        import unroll_follow
         earlier, following = {
             'cloud-credit-e991': ((space, 'CREDIT_SELECTION'), (space, 'ANCHOR_SELECTION')),
             'cloud-anchor-e1010': ((space, 'ANCHOR_SELECTION'), (closed, 'CACHE_SELECTION')),
@@ -87,6 +91,9 @@ class Closed(unittest.TestCase):
             'cloud-sustain-e1148': ((space, 'SUSTAIN_SELECTION'), (space, 'LAG_SELECTION')),
             'cloud-lag-e1165': ((space, 'LAG_SELECTION'), (space, 'ROUTE_SELECTION')),
             'cloud-grow-e1201': ((mixed_follow, 'SELECTION'), (reach_follow, 'SELECTION')),
+            'cloud-reach-e1239': ((stitch_follow, 'SELECTION'), (ascent_follow, 'SELECTION')),
+            'cloud-stitch-e1259': ((ascent_follow, 'SELECTION'), (sequence_follow, 'SELECTION')),
+            'cloud-ascent-e1268': ((sequence_follow, 'SELECTION'), (unroll_follow, 'SELECTION')),
         }[self.run_name]
         tmp = Path(self.enterContext(TemporaryDirectory())).resolve()
         for plan in (reader.plan, spec.following):
@@ -275,7 +282,7 @@ class ClosedReplay(Closed):
         self.assertFalse(self.storage.actions)
 
     def test_reject_wrong_final_count_or_unreviewed_successor(self):
-        for unreviewed in (space.ROUTE, space.REACH, space.STITCH):
+        for unreviewed in (space.ROUTE, space.MIXED, space.SEQUENCE, space.UNROLL):
             with self.assertRaisesRegex(ValueError, 'scope'):
                 closed._scope(unreviewed)
         self.journal[-1]['item']['metadata']['count'] = 480
@@ -374,6 +381,46 @@ class Grow(Closed):
         result = self.apply(before['sha256'])
         self.assertEqual({row['step'] for row in result['retained'].values()}, {21})
         self.assertEqual({before['objects'][key]['step'] for key in result['retired']}, {19,20})
+
+
+class Reach(Closed):
+    run_name = 'cloud-reach-e1239'
+    successor = 'cloud-stitch-e1259'
+
+    def test_require_deployed_successor_and_full_lanes(self):
+        # The next deployment can be a pilot using different optimizer parents.
+        self.assertEqual(self.next.parent.name, self.successor)
+        self.assertEqual(self.spec.finals, (21, 21))
+        ready = self.next/'deployed.json'
+        saved = ready.read_bytes()
+        ready.unlink()
+        with self.assertRaises((FileNotFoundError, ValueError)):
+            self.preview()
+        ready.write_bytes(saved)
+        lanes = self.verify.return_value['devices'][1]['training']
+        lanes['lane0']['games'] -= 432
+        lanes['lane1']['games'] += 432
+        self.proof.write_bytes(_encode(self.verify.return_value))
+        self.report = _hash(self.proof.read_bytes())
+        with self.assertRaisesRegex(ValueError, 'Incomplete matched replay lanes'):
+            self.preview()
+        self.assertFalse(self.storage.actions)
+
+
+class Stitch(ClosedReplay):
+    run_name = 'cloud-stitch-e1259'
+
+    def test_keep_both_terminal_pilot_archives_after_ascent_deployment(self):
+        self.assertEqual(self.next.parent.name, 'cloud-ascent-e1268')
+        before = self.preview()
+        result = self.apply(before['sha256'])
+        self.assertEqual({row['step'] for row in result['retained'].values()}, {6})
+        self.assertEqual({before['objects'][key]['step'] for key in result['retired']}, {4, 5})
+
+
+class Ascent(Reach):
+    run_name = 'cloud-ascent-e1268'
+    successor = 'cloud-sequence-e1276'
 
 
 class Cache(Closed):

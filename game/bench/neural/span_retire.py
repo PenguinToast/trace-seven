@@ -16,7 +16,9 @@ def retire(job, count, terminal, pin):
     import os
     from pathlib import Path
     import tempfile
-    if job['name'] in ('ascent-a', 'ascent-b'):
+    if job['name'] in ('summit-a', 'summit-b'):
+        import summit_window as span
+    elif job['name'] in ('ascent-a', 'ascent-b'):
         import ascent_window as span
     elif job['name'] in ('reach-a', 'reach-b'):
         import reach_window as span

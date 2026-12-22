@@ -57,6 +57,8 @@ def partition(jobs, lanes):
         raise ValueError('Expected one matched Sequence pair per device')
     if any(j['name'] in queue.STITCH for j in jobs) and lanes != [[name] for name in queue.STITCH]:
         raise ValueError('Expected one matched Stitch pair per device')
+    if any(j['name'] in queue.SUMMIT for j in jobs) and lanes != [[name] for name in queue.SUMMIT]:
+        raise ValueError('Expected the E1293 endpoint order')
     if any(j['name'] in queue.ASCENT for j in jobs) and lanes != [[name] for name in queue.ASCENT]:
         raise ValueError('Expected the E1268 endpoint order')
     if any(j['name'] in queue.REACH for j in jobs) and lanes != [[name] for name in queue.REACH]:

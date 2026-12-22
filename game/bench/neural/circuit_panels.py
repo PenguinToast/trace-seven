@@ -3,7 +3,7 @@
 Run with the pinned Bun on PATH and CUDA disabled. Recreate the evaluator
 once with --stage. Use --relay for E859, --stride for E900, --credit for E991,
 --cache for E1027, --sweep for E1100, --sustain for E1148, --grow for E1201,
---reach for E1239 or --ascent for E1268.
+--reach for E1239, --ascent for E1268 or --summit for E1293.
 All subsequent courses reuse the E859 scorer and Past.
 Each course has two fresh grids with independent control caches. Each
 grid scores six checkpoints on 144 openings, both seats and four opponents.
@@ -77,11 +77,19 @@ class Field:
 
 
 def study(relay=False, *, stride=False, credit=False, cache=False, sweep=False, sustain=False, grow=False,
-          reach=False, ascent=False):
-    require(sum((relay, stride, credit, cache, sweep, sustain, grow, reach, ascent)) <= 1,
+          reach=False, ascent=False, summit=False):
+    require(sum((relay, stride, credit, cache, sweep, sustain, grow, reach, ascent, summit)) <= 1,
             'Expected a single course')
-    if stride or credit or cache or sweep or sustain or grow or reach or ascent:
-        if ascent:
+    if stride or credit or cache or sweep or sustain or grow or reach or ascent or summit:
+        if summit:
+            import summit_plan as course
+            import summit_results as results
+            import summit_rule as rule
+            name, number = 'summit', 'e1293'
+            require(course.TARGET == Path('.neural/cloud-summit-e1293')
+                    and tuple(course.SEEDS.items()) == tuple(rule.SEEDS.items())
+                    and rule.TREATMENT == {'summit-a': 1, 'summit-b': 0}, 'Unexpected Summit assignment')
+        elif ascent:
             import ascent_plan as course
             import ascent_results as results
             import ascent_rule as rule
@@ -449,6 +457,7 @@ if __name__ == '__main__':
     course.add_argument('--stride', action='store_true', help='Use E900 receipts and fresh deals')
     course.add_argument('--sweep', action='store_true', help='Use E1100 receipts and fresh deals')
     course.add_argument('--reach', action='store_true', help='Use E1239 receipts and fresh deals')
+    course.add_argument('--summit', action='store_true', help='Use E1293 receipts and fresh deals')
     course.add_argument('--ascent', action='store_true', help='Use E1268 receipts and fresh deals')
     course.add_argument('--grow', action='store_true', help='Use E1201 receipts and fresh deals')
     course.add_argument('--sustain', action='store_true', help='Use E1148 receipts and fresh deals')
@@ -467,7 +476,7 @@ if __name__ == '__main__':
         print(json.dumps(place_scorer(args.cpu_mask)), file=sys.stderr, flush=True)
     selected = study(args.relay, stride=args.stride, credit=args.credit, cache=args.cache,
                      sweep=args.sweep, sustain=args.sustain, grow=args.grow, reach=args.reach,
-                     ascent=args.ascent)
+                     ascent=args.ascent, summit=args.summit)
     if args.stage:
         print(selected.reference(stage=True))
     elif args.attempt is None:

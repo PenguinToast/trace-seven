@@ -118,6 +118,27 @@ def _scope(run):
         return Scope(run, grow_results, mixed_follow.ATTEMPT, mixed_follow.SELECTION,
                      mixed_deploy, reach_follow.ATTEMPT, reach_follow.SELECTION,
                      ('grow-a', 'grow-b'), 480, (21, 21))
+    if run == space.REACH:
+        import reach_results
+        import stitch_follow
+        import ascent_follow
+        return Scope(run, reach_results, stitch_follow.ATTEMPT, stitch_follow.SELECTION,
+                     stitch_follow.plan, ascent_follow.ATTEMPT, ascent_follow.SELECTION,
+                     ('reach-a', 'reach-b'), 480, (21, 21))
+    if run == space.STITCH:
+        import stitch_results
+        import ascent_follow
+        import sequence_follow
+        return Scope(run, stitch_results, ascent_follow.ATTEMPT, ascent_follow.SELECTION,
+                     ascent_follow.plan, sequence_follow.ATTEMPT, sequence_follow.SELECTION,
+                     ('stitch-a', 'stitch-b'), 80, (6, 6))
+    if run == space.ASCENT:
+        import ascent_results
+        import sequence_follow
+        import unroll_follow
+        return Scope(run, ascent_results, sequence_follow.ATTEMPT, sequence_follow.SELECTION,
+                     sequence_follow.plan, unroll_follow.ATTEMPT, unroll_follow.SELECTION,
+                     ('ascent-a', 'ascent-b'), 480, (21, 21))
     raise ValueError('Unknown retirement scope')
 
 
@@ -234,9 +255,9 @@ def _local(path, report_sha, spec):
         final = jobs[name][-1]
         archive = _regular(path/(name+'.tar.gz'))
         games = row['totals']['games'] if spec.run in (
-            space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.AGE, space.LAG) else row['games']
+            space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.AGE, space.LAG, space.STITCH) else row['games']
         if spec.run in (space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.CACHE, space.SWEEP, space.AGE,
-                        space.SUSTAIN, space.LAG, space.GROW):
+                        space.SUSTAIN, space.LAG, space.GROW, space.REACH, space.STITCH, space.ASCENT):
             require({k: v['games'] for k, v in row['training'].items()} ==
                     {lane: spec.updates//2*432 for lane in ('lane0', 'lane1')},
                     'Incomplete matched replay lanes')

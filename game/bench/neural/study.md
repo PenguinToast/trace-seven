@@ -50982,3 +50982,364 @@ and no evidence for or against a change in playing strength.
 24 expanded and verifier tests and 19 Bun tests passed. The release
 history and project checks passed for all 12 locales. Node still
 warns about module registration. No changes to player matches.
+
+### E1293. Keep scaling independent of the two planning experiments
+
+Ascent completed 414,720 independently checked self-play games and
+178,076,584 voluntary decisions in 17,534.6 combined GPU seconds.
+The two concurrent RTX 4090s finished without a restart.
+
+| Device | Games | Games/h | Voluntary choices/s | GPU activity in overlap | Disputes | Replays |
+|---|---:|---:|---:|---:|---:|---:|
+| A | 207,360 | 85,191 | 10,164 | 65.7% | 1 | 2 |
+| B | 207,360 | 85,100 | 10,148 | 62.1% | 1 | 1 |
+
+The 85,146 pooled games per GPU-hour include rollout, verification,
+recovery, credit, staging, two PPO passes and training saves. External
+startup, transfers, operator validation and strength panels add time.
+The 100,000 target requires about 17.4% more throughput. Overlap had
+4,393 samples about two seconds apart, with both devices at 80% or
+more on 32.3% of them. This measures active kernel time. The devices
+can still be memory or compute limited during that time. The seven
+matched verifier periods estimated +0.014% games/hour for compact
+versus standard [−0.40%, +0.43%]. Keep both complete checks.
+
+#### Handoff and interpretation
+
+Use the same four learner histories to preserve an unchanged baseline.
+The two short learning experiments use their own fixed Reach inputs.
+They cannot supply a Summit parent. Reconstruct the Ascent launch
+and each assignment before reading any terminal weights. Verify the
+published training report from both complete archives and extract the
+four update-240 checkpoints with their own Adam states. Preserve rates
+of 3e-6 on A0 and B1 and 6e-6 on A1 and B0, the signed E859 learner,
+E1147 simulator, E1290 schedule, recurrent truncation, two passes and
+independent referee. Another 240 updates would add 103,680 games per
+learner. The 613-print training schedule remains distinct from the
+expanded TypeScript research.
+
+Use `summit_rehearsal.py --exe WINDOWS_ACTOR --deals` in the operator
+game directory with CUDA hidden and the pinned Bun runtime. Both CPU
+fixtures restored five markers, omitted one superseded checkpoint
+and reproduced the next three updates. Synthetic optimizer ages
+ended at 14 and 10 on A, 12 and 10 on B. These are restoration
+checks only. The full registration verification covers all 414,720
+new assignments.
+
+Run `summit_plan.py ASCENT_ATTEMPT --preview --deals` before pinning,
+then build and recheck with `--check --deals`. The three readings
+agreed on 1,181 files and 204,939,038 bytes. Under the operator root
+use absolute paths with `summit_wait.py NEW_ATTEMPT --after
+UNROLL_ATTEMPT --receipt LEASE --instance ID --ssm-tools TOOLS`.
+Without `--run` it only checks the inputs. The live waiter validates
+the anticipated Unroll selection before that attempt exists. Require
+Sequence and then Unroll to each publish a recomputable negative
+screen before creating a Summit entry. A positive result leaves
+the GPUs open for replication. A negative screen does not disprove
+an effect. Neither screen selects on Hard.
+
+Keep the same lease, owner, watchdog and budget. Check all four
+staging sources and the older Reach package needed to verify the
+Sequence retirement receipt before claiming. Revalidate under the
+exclusive claim before reclaiming Unroll's unscored intermediates.
+Retain both recovery points, scored checkpoints, inputs and histories.
+After admission use `circuit_panels.py --summit --stage` once and
+`circuit_panels.py SUMMIT_ATTEMPT --summit --follow` on the CPU.
+Development deals, controls and output directories are distinct from
+the nine older grids. Confirmation stays sealed.
+
+- Ascent training report `b987e56a25ebade41185a202be833116315fc38a333a792297c5e162bd7f8e68`
+- Four optimizer histories `a2c6bb5d8c008449a9ea451f1b7fae614038f07b1cea50b14db314dabe113097`
+- Summit plan `bdd86607aaf68130d2de59c778256d873f76561d964306469fea89de0d709ee5`
+- Summit launch `4704bad44aa339cd8378109c818bc408f0a6d22121f69edcf30cbfda50c5d1c9`
+- Inputs `391e4213eb6a488068241504e5c0108f736528446f49c1ef6df573a93c21c0c1`
+
+### E1294. Does the same learning curve repeat on other deals?
+
+Use the nine unchanged courses from Relay through Ascent. Follow
+the same four Scratch optimization histories for 933,120 additional
+games per learner. Compare their starts, midpoints and endpoints.
+Require all four checkpoints to match at each handoff and keep
+each registration together across seats, opponents, policies and
+shuffles. At each age two learners share each grid. Control games
+count once. Each grid covers the same 12 by 12 deck registrations
+on a separate shuffle. These are repeated development measurements.
+The trajectories share prior history.
+
+#### Final development panel
+
+The change is from the beginning of Ascent on the same deals.
+Hard control means Hard playing the neural seat on those openings.
+The other three combine Medium, Guarded and the frozen neural rival.
+No scripted action labels enter training. Score against Hard separately.
+
+| Seat | Rival | Scratch | Hard control | Ascent change, pp [95%] |
+|---|---|---:|---:|---:|
+| Corp | Hard | 334/576 (57.99%) | 155/288 (53.82%) | +1.22 [−8.33, +10.77] |
+| Corp | Medium | 448/576 (77.78%) | 222/288 (77.08%) | 0.00 [−6.42, +6.60] |
+| Corp | Guarded | 512/576 (88.89%) | 254/288 (88.19%) | −3.30 [−8.51, +1.39] |
+| Corp | Past | 462/576 (80.21%) | 215/288 (74.65%) | +0.35 [−5.56, +5.90] |
+| Corp | Other three | 1422/1728 (82.29%) | 691/864 (79.98%) | −0.98 [−4.22, +2.08] |
+| Runner | Hard | 244/576 (42.36%) | 133/288 (46.18%) | +0.87 [−6.25, +7.99] |
+| Runner | Medium | 351/576 (60.94%) | 176/288 (61.11%) | +2.95 [−4.86, +10.76] |
+| Runner | Guarded | 397/576 (68.92%) | 212/288 (73.61%) | −0.17 [−6.42, +6.60] |
+| Runner | Past | 455/576 (78.99%) | 232/288 (80.56%) | +0.35 [−4.69, +5.90] |
+| Runner | Other three | 1203/1728 (69.62%) | 620/864 (71.76%) | +1.04 [−2.95, +4.92] |
+
+#### Scaling and sensitivity to the deal
+
+Fit a line to all 27 measurements per policy against training
+progress, with both measurements at each handoff sharing the same
+training age. Report its total fitted rise. Subtracting each matched
+Hard control before fitting measures growth relative to the same
+seat baseline. Per-hour figures use the raw fit and
+11.03 training GPU-hours per learner. The clocks exclude panel time and external handoffs.
+Do not extrapolate a constant rate or infer planning from this fit.
+
+| Seat | Rival | Nine courses, pp [95%] | Relative to control, pp [95%] | pp/GPU-h |
+|---|---|---:|---:|---:|
+| Corp | Hard | +5.08 [−0.34, +10.95] | +10.37 [+1.01, +18.97] | +0.46 |
+| Corp | Medium | +8.27 [+3.74, +12.54] | +10.71 [−1.23, +21.62] | +0.75 |
+| Corp | Guarded | +3.54 [−0.12, +7.74] | +4.41 [−2.99, +11.88] | +0.32 |
+| Corp | Past | +2.74 [−1.80, +7.43] | +6.55 [−0.78, +14.24] | +0.25 |
+| Corp | Other three | +4.85 [+2.00, +7.73] | +7.22 [+1.79, +12.19] | +0.44 |
+| Runner | Hard | +7.36 [+1.48, +13.03] | +2.08 [−7.80, +12.14] | +0.67 |
+| Runner | Medium | +7.23 [+1.75, +12.92] | +8.50 [−2.35, +19.79] | +0.66 |
+| Runner | Guarded | +6.30 [+0.49, +13.29] | +7.47 [−1.30, +16.88] | +0.57 |
+| Runner | Past | +4.75 [−0.15, +9.88] | +3.73 [−5.13, +12.85] | +0.43 |
+| Runner | Other three | +6.10 [+2.53, +10.09] | +6.57 [−0.32, +13.69] | +0.55 |
+
+At each of eight internal boundaries, pair the **identical** four
+policies measured on two distinct sets of deals. Take one observation
+from the odd course and one from the even course, retaining each
+course's grid as a unit. Fit each side over exactly the same seven
+intervals, courses two through eight, or 725,760 games per learner.
+This checks sensitivity to shuffles. The policies and deck families
+are shared. Independent training replication remains separate.
+
+| Seat | Rival | Odd grids, pp [95%] | Even grids, pp [95%] | Odd minus even, pp [95%] |
+|---|---|---:|---:|---:|
+| Corp | Hard | +3.01 [−3.60, +9.72] | +4.67 [−1.74, +11.85] | −1.66 [−11.44, +7.78] |
+| Corp | Other three | +5.23 [+1.62, +9.32] | +1.43 [−2.95, +5.64] | +3.80 [−2.46, +10.53] |
+| Runner | Hard | +3.39 [−3.49, +9.52] | +6.86 [−1.46, +15.18] | −3.47 [−14.45, +7.10] |
+| Runner | Other three | +2.96 [−0.93, +6.43] | +7.13 [+1.87, +12.41] | −4.17 [−10.49, +2.30] |
+
+Intervals above use 8,000 paired resamples, independently reweighting
+the Corp and Runner deck families and preserving all repeated
+observations. The output also includes fixed-grid cell intervals
+and individual learner changes. These marginal intervals condition on
+the trained models. Confirmation has not been used.
+
+#### Separate training from different deals
+
+As an exploratory decomposition after seeing the panels, add all
+nine changes on matched deals. Separately add all eight changes
+between adjacent courses at **unchanged** weights. Verify that their
+sum equals the end minus the start on every learner and registration
+before resampling. These are sums of noisy differences. They need
+not agree with the fitted changes above.
+
+| Seat | Rival | Matched sum, pp | Reshuffle sum, pp | End minus start, pp |
+|---|---|---:|---:|---:|
+| Corp | Hard | +9.38 [−13.54, +32.29] | −2.95 [−24.65, +17.01] | +6.42 [−3.99, +16.32] |
+| Runner | Hard | +12.33 [−14.07, +37.33] | −6.25 [−29.69, +17.36] | +6.08 [−3.30, +15.63] |
+| Corp | Other three | +7.64 [−6.54, +21.30] | −2.55 [−16.67, +11.11] | +5.09 [+.17, +10.47] |
+| Runner | Other three | +4.46 [−7.52, +16.15] | −.46 [−11.40, +10.71] | +3.99 [−1.27, +9.20] |
+
+Runner gained on the matched Hard openings in eight of nine
+courses and tied in one. Across the nine courses, all four Runner
+fits against Hard rose, between +3.86 and +11.09 points. The
+pooled fitted rise of +7.36 shrinks to +2.08 [−7.80, +12.14]
+relative to the same-seat control. At the endpoint the two neural
+seats differ from that control by +4.17 points as Corp
+[−9.03, +17.36] and −3.82 as Runner [−14.76, +7.64].
+
+The more consistent evidence for preserving a scaling baseline
+is the positive fitted change against the other three opponents
+for all four learners in both seats. Those eight rises span +3.58
+to +5.61 points for Corp and +3.19 to +9.39 for Runner. None of
+the odd versus even differences clearly excludes zero. Neither
+seat has reached the 70% goal against Hard. Keep the click-order
+and recurrent horizon comparisons ahead of a recipe change.
+
+Reproduce on the CPU operator with CUDA hidden and one BLAS thread.
+Use `scaling_ninth.py --report REPORT --end END --outcomes OUTCOMES`
+before retiring the Ascent evidence. The reader reproduces E1235
+and E1273, binds the earlier score files by hash, verifies both new
+terminal archives from the original controller log and checks all
+48 ordered Ascent outcome files.
+
+- Report input `b987e56a25ebade41185a202be833116315fc38a333a792297c5e162bd7f8e68`
+- Through 240 `7feda89611540d9831717784d5dd78ca5ec25f358c3ba586e5830ed920ce98e1`
+- Outcomes `4e5fa739c4dc4f5dd0695de74a416624489692c709cee25e85e8e5e13479c2d8`
+- Analysis `dc9aa3dcd521730a91fe30d7117f3bb64f14de611da013b176bf4469efe6ec88`
+
+### E1295. Can the frozen Runner predict delayed consequences of a click?
+
+Use the four frozen Sustain starting policies and 430 training
+registrations of E1238. Compare the favorite to its challenger at
+the same opening. Replay the original pair and both independently
+sampled E1264 continuations of each pair. This yields 10,320 games,
+including 45 roots without an opportunity in each draw. Recheck
+the prior independent audits and require the replay to reproduce
+every E1262 action record. No inference or hidden targets enter
+the new windows.
+
+Take 14 visible resource fields at the first encoded Runner
+observation after the action. This can be a forced response and
+can precede resolution. Take them again at the first voluntary
+main choice on each of the next two distinct later rounds with
+such a choice. Preserve skipped rounds. Score early endings
+separately, including cases where just one branch ended. Across
+the three draws, 10,050 immediate responses, 9,851 first later
+openings and 9,583 second later openings were observed.
+
+Subtract the immediate level from the later level on each arm,
+then subtract B from A, using asinh of each level before taking
+differences. Also project the linear association with the immediate
+A minus B gap out of the **targets** using only draw zero training
+rows. This adjustment can remove genuine consequences of the action.
+It cannot establish a causal pathway.
+
+Use E1262's fixed type and residual ridge regressions. Inputs are
+the two offered action types and the difference of their frozen
+192-dimensional features, all before play. Keep registrations
+divisible by three together across learners and draws for analysis.
+The 1,118 eligible fit openings contribute 1,084 and 1,033 paired
+survivors on draw zero. Score only the two new draws on the 557
+eligible held openings. For a state comparison require both actions
+to reach that window on all three draws. All 144 held registration
+indices remain represented. Individual decks can overlap.
+
+| Target | Held pairs | Repeatable share [95%] | Error reduction over types [95%] |
+|---|---:|---:|---:|
+| First later opening | 536 | 40.6% [35.3, 45.7] | +.03083 [+.02252, +.03948] |
+| Second later opening | 504 | 26.0% [21.6, 30.2] | +.03482 [+.02212, +.04781] |
+| First, adjusted | 536 | 24.5% [19.3, 29.8] | +.00581 [−.00032, +.01245] |
+| Second, adjusted | 504 | 9.1% [5.4, 12.8] | +.00439 [−.00075, +.00969] |
+
+As in E1264, divide mean cross-draw inner product by mean squared
+magnitude. The worlds, chance and prefix are fixed within an opening.
+The denominator depends on coupling and the survivor condition. The
+right column uses summed squared prediction error. Intervals use
+10,000 paired registration resamples conditional on these policies
+and fits. On the same 504 openings, the second minus first gain
+was +.00429 [−.00620, +.01448], adjusted −.00181 [−.00883, +.00504].
+The adjusted forecasts also failed to clearly beat predicting zero
+at either horizon. For ending before a new opening, both estimated
+gains were negative on all 557 roots.
+
+A first click leaves measurable effects several turns out. Much of
+what this linear predictor can recover also tracks the first visible
+change. These results alone give little reason to add an auxiliary
+loss for delayed resource changes.
+
+From operator game/ with CUDA hidden and a single BLAS thread,
+run `delayed_state.py SLOT` for slots 0 through 3. Use the resulting
+hashes in order with `delayed_fit.py .neural SHA0 SHA1 SHA2 SHA3`.
+
+- Slot 0 `10232d279a499bcdd32756f698babc134e354c3e84b430678bd82a9633c423f8`
+- Slot 1 `f6d93cf6d8d1d64eda7cc2015a70f29d7e934c33134e8e41ea96309f103e51d6`
+- Slot 2 `1d38f64f8661fb33d789609f41179ea1870869f854f90ac9d772a35aa2d38445`
+- Slot 3 `aaf39314ba57896eb235b3fdf7c8a79c58bcefae7cae18011f45bfd063b62c04`
+- Report `fcc9903103c74429f4d7d7ed3f47c17fdb90e3f7e5dbd454c5a64e755e29c712`
+
+### E1296. Does seeing the later board tell us which opening wins?
+
+Give an offline diagnostic one realized pair of futures in the
+actual private world. Test whether a small readout of their state
+difference predicts the winner difference on two other continuations
+of those same actions. Future states are privileged information
+at the decision point. No policy, training update or search gets
+these observations. The repeated E1295 split is exploratory.
+
+Use only draw zero as the observed pair. For each horizon fit an
+independent antisymmetric ridge prediction of the average outcome
+difference on draws one and two. Use the same 1,118 fit openings
+and trace divided by 16 penalty throughout. Enter the 14 differences
+of visible encoded levels when both arms survive. Otherwise mask
+them and include the contrast in termination and signed result
+already known by that horizon. No board is imputed for a game
+that has ended. Score each new draw separately on held openings.
+Keep the favorite on ties and all untriggered games in the win
+denominator. All contrasts use the E1262 registration bootstrap.
+
+| Evidence from draw zero | Switches / 557 | Wins / 1,152 | Change from favorite, pp [95%] |
+|---|---:|---:|---:|
+| Always A | 0 | 539 | — |
+| Always B | 557 | 522 | — |
+| Immediate state | 275 | 532 | −0.61 [−2.69, +1.48] |
+| First later opening | 223 | 535 | −0.35 [−2.00, +1.30] |
+| Second later opening | 230 | 539 | 0.00 [−1.82, +1.82] |
+| Secondary, select B only if it alone won | 56 | 544 | +0.43 [−0.61, +1.48] |
+
+Moving from the first later opening to the second changed the
+win rate by +0.35 points [−1.30, +2.00]. The paired reduction in
+squared error was −.00029 [−.00157, +.00105] across eligible
+decisions or +.00018 [−.00111, +.00156] on the 525 pairs where
+both branches reached the second opening on draw zero.
+
+A single trajectory's resource totals are a poor basis for
+selecting clicks here. The secondary check uses the actual score
+at terminal without calibration. It also fails to show a reliable
+gain. This leaves richer board representations, learned values
+and averaging across possible worlds open. It provides no test
+of the later Ascent policies or evidence of strength against Hard.
+
+Run `delayed_value.py` in the same environment with the four
+E1295 captures. Report SHA-256
+`2faa2374dcdb302b67c3ae708e9cbcaee15ba449f08658dd79558e7d4b33dfdd`.
+
+### E1297. Retire old recovery generations after verified handoffs
+
+Verify Reach to Stitch, Stitch to Ascent, and Ascent to Sequence
+on the same two devices. Bind each attempt and selection, re-read
+both terminal archives, reproduce the verified training report
+and check the full upload journal. Inspect the exact 12 objects
+per campaign in the private Scratch prefix. Require both terminal
+payloads and both publication markers to match, then reconstruct
+the reviewed inventory under both locks. Delete superseded payloads
+by entity tag, check absence, delete just their markers and verify
+the entire surviving inventory again.
+
+| Closed run | Older steps per device | Kept step | Removed objects | Logical bytes removed |
+|---|---:|---:|---:|---:|
+| Reach | 19, 20 | 21 | 8 | 1,166,916,482 |
+| Stitch | 4, 5 | 6 | 8 | 669,047,516 |
+| Ascent | 19, 20 | 21 | 8 | 1,164,883,939 |
+
+All six terminal recovery objects and their six markers remain.
+Total removed from R2 was 3,000,847,937 logical bytes. No changes
+to active publications or the lease. The retained input packages
+also remain available for the handoff checks in E1293.
+
+- Reach review `bc2b491856d743451fe410642f25b07672cf6f585c493752748ed940b6151534`
+- Stitch review `aeea03699c32792c1516c9f01f47e9157f6407fc4d0aaca01c2777b88ca1ae34`
+- Ascent review `0708c094a3d4ca6e12effe5b7493de09137b37080236f3f8542994b521a6962b`
+
+For local Sustain and Grow scoring, lock both fields and use
+`scored_history.sources` and `recover` to verify all six archives.
+Restore all 24 weights to temporary directories. Check the digest,
+size, canonical location, single link and identity of each loose
+copy and reproduce both complete through-240 score sets. Protect
+all six weights whose hashes occur in the research Python sources.
+Recheck the exact recovery map, archive identities and copies before
+removing only the eight remaining Sustain and ten remaining Grow
+duplicates. Verified absence and repeated both archived evaluations
+after removal. This freed another 563,312,304 logical bytes locally.
+
+To regenerate the loose weights for historical studies, run
+`circuit_panels.py SUSTAIN_ATTEMPT --sustain --through 240`
+or `circuit_panels.py GROW_ATTEMPT --grow --through 240` from
+operator game/ with CUDA hidden. Omit `--play` to reuse the
+saved scores. Keep the input and terminal archives.
+
+- Recovery map `d679df4a93203ab67ebc3d1387d18debe2903fe3b0290b263bd26ab0146138bd`
+
+**Checks for E1293–E1297.** The planning and operator suites passed
+on the Windows CPU with the two Linux-specific retirement cases
+run separately in WSL. The five final scaling checks include an
+explicit matched versus redraw decomposition test. The release
+history and game checks passed in all 12 locales. Node still
+warns about module registration. No game server or player UI
+changes. Confirmation remains sealed.

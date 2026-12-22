@@ -2,7 +2,7 @@
 
 Read the verified E851 panels with --through 120 or --through 240.
 Use --relay for E859, --stride for E900, --sweep for E1100, --sustain for E1148,
---grow for E1201, --reach for E1239 or --ascent for E1268.
+--grow for E1201, --reach for E1239, --ascent for E1268 or --summit for E1293.
 With --through 120 add --midpoint SHA256 for a verified comparison to
 both the matched starting policies and the shared same-seat control.
 With --through 240 add
@@ -192,6 +192,7 @@ def main(argv=None):
     group.add_argument('--stride', action='store_true')
     group.add_argument('--sweep', action='store_true', help='Read the E1100 development grids')
     group.add_argument('--reach', action='store_true', help='Read the E1239 development grids')
+    group.add_argument('--summit', action='store_true', help='Read the E1293 development grids')
     group.add_argument('--ascent', action='store_true', help='Read the E1268 development grids')
     group.add_argument('--grow', action='store_true', help='Read the E1201 development grids')
     group.add_argument('--sustain', action='store_true', help='Read the E1148 development grids')
@@ -200,7 +201,7 @@ def main(argv=None):
     proof.add_argument('--midpoint', metavar='SHA256')
     args = cli.parse_args(argv)
     field = panels.study(args.relay, stride=args.stride, sweep=args.sweep, sustain=args.sustain,
-                         grow=args.grow, reach=args.reach, ascent=args.ascent)
+                         grow=args.grow, reach=args.reach, ascent=args.ascent, summit=args.summit)
     if args.midpoint is not None:
         return midpoint(field, args.through, args.midpoint)
     return trend(field, args.through, args.trend) if args.trend is not None else report(field, args.through)
