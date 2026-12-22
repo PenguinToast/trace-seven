@@ -135,6 +135,8 @@ button.bare.timingHelp {
   /* The scrollport has only a six-pixel gutter, even on lift. */
   top: max(-1px, .035 * var(--h) - 5px);
   left: 0;
+  /* The cost badge can start immediately below the Inspect target. */
+  outline-offset: -3px;
 }
 /* On a dense desktop board keep the same 24px minimum as on phones. */
 @media (min-width: 851px) {

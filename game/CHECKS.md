@@ -13,7 +13,7 @@ From the repository root, run `python3 -B game/deploy/check_release_notes.py` to
 | Change | What to run and check |
 | --- | --- |
 | Game code or translation | `npm run check` covers packaging, types, saved decisions, campaign audio, messages, card names and decision controls. Run the affected tests. |
-| Priced ability badges | Run `node --experimental-strip-types tests/audit/abilityBadges.mjs`. Check costs, amounts, translated effects, both sides of the tap target and the exposed copy in a stack. |
+| Priced ability badges | Run `node --experimental-strip-types tests/audit/abilityBadges.mjs`. Check costs, translated effects, both sides of the tap target and the exposed copy in a stack. Include wrapped double-digit counters and keyboard focus on Inspect in every locale. |
 | Card shortcuts and repeats | Run `node --experimental-strip-types --test tests/ui/{cardIntent,counterExchanges,repeatAction}.test.ts` and `node --experimental-strip-types tests/audit/counterPayouts.mjs`. Check the board, selected card and right-click menu before and after a receipt, including the last counter on a duplicate. |
 | Run controls | Run `node --experimental-strip-types tests/audit/runProgression.mjs` for both seats in every layout and language. Also run `node --experimental-strip-types tests/audit/runSequences.mjs` for deliberate clicks and taps during encounters. |
 | Release validation | `npm run build` checks card data, media and rulings, then builds the browser files. It rejects [optional code in the opening script](COLD_LOAD.md#keep-optional-work-off-the-opening-board). Follow with `npm test` for the Node suite, including the built files and Bun servers on disposable PostgreSQL schemas. |
@@ -118,6 +118,12 @@ The phone root payment initially took more main-thread task time (103 → 131 ms
 - [Ability badges](tests/audit/abilityBadges.mjs) now checks the entire badge against Inspect and the top of the highest counter, including the strength shield. A live first power purchase creates a third stat on Study Guide. The check confirms all three values, the same card dimensions and both halves of the updated command.
 - The badge and repeat-payout checks each passed all 80 emulated profiles in 13 languages. The badge check covered 20,800 offers and 2,080 presses. One WebKit menu closed unexpectedly after resizing to 951×585 and passed on retry. The payout check now waits a frame after resizing. All 16 Chinese Duo cases passed again after that change.
 - The final spacing for two or more counters passed a separate English check on all 80 profiles, including double-digit balances. Another 216 presses on hosted cards, Corp roots and rotated ice reached the intended command. Raised duplicates kept clear of their neighbors' counters in 144 cases. On the smallest desktop cards, Inspect can shrink to 24px and sit flush with the badge. These checks used emulation. All 19 card intent, counter exchange and repeat tests passed.
+
+#### Inspect with keyboard focus
+
+- A follow-up in all 13 languages found that the gold ring around Inspect could cover 5.25 CSS pixels of the cost. The ring now sits inside the rig control. The button and badge keep their size and position. The badge check includes the visible focus outline and rejects even subpixel overlap with the circular control.
+- Crypt and Hemorrhage came closest on crowded 1280×720 and 1366×768 boards in both browsers. The gap to the full Inspect target was 0.09 CSS pixels at rest and 0.10 on hover or focus. These look flush. On a 951×585 Duo, a stacked Study Guide with three double-digit values on two rows cleared Inspect by 0.98 pixels. The badge cleared the nearest counter by at least 4 pixels in all three examples.
+- The updated badge check passed all 1,040 emulated profile and locale pairs, with 20,800 offers, 2,080 focus checks and 2,080 signed commands. A separate run covered Crypt and Study Guide with balances of 12 at rest and in focus across the same matrix. On both tight desktop sizes, hit tests one CSS pixel inside either side of Crypt's boundary reached the correct control in both browsers and all languages. Physical devices were not tested.
 
 ### Card shortcuts, repeated uses and cost badges · December 21, 2026
 

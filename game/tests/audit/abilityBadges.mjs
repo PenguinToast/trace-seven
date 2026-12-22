@@ -27,8 +27,8 @@ function fixture(stacked) {
   if (stacked) rig.push(...Array(3).fill('cybersolutions_mem_chip'), 'akamatsu_mem_chip')
   for (const [id, test] of Object.entries(cases)) {
     const slot = test.counters ? counters(id, ...test.counters) : id
-    // Strength, power and virus need two rows on smaller cards.
-    if (stacked && id === 'study_guide') slot.counters.power = 1
+    // Double-digit strength, power and virus wrap on smaller cards.
+    if (stacked && id === 'study_guide') slot.counters = { power: 10, virus: 10 }
     rig.push(slot)
     if (stacked && id !== 'rubicon_switch') rig.push(slot)
   }
@@ -77,11 +77,20 @@ async function walk({ touch, sample, deposit }) {
     }
     const gap = edge - badge.bottom
     check(gap >= 0.5 && gap <= 5, 'gap to counters or bottom is ' + gap + 'px')
-    const inspect = rect(face.parentElement.querySelector('.peek'))
+    const peek = face.parentElement.querySelector('.peek')
+    const inspect = rect(peek)
     const { clientX: x, clientY: y } = center(inspect)
     const distance = Math.hypot(Math.max(badge.left - x, 0, x - badge.right),
       Math.max(badge.top - y, 0, y - badge.bottom))
-    check(distance >= inspect.width / 2 - 1, 'badge covers Inspect')
+    let radius = inspect.width / 2
+    if (peek.matches(':focus-visible')) {
+      const style = getComputedStyle(peek)
+      const outline = parseFloat(style.outlineWidth)
+      check(outline > 0, 'missing Inspect focus ring')
+      const scale = inspect.width / parseFloat(style.width)
+      radius += Math.max(0, outline + parseFloat(style.outlineOffset)) * scale
+    }
+    check(distance >= radius, 'Inspect overlaps badge by ' + (radius - distance) + 'px')
   }
 
   document.documentElement.dataset.actionHand = sample % 2 ? 'left' : 'right'
@@ -158,6 +167,15 @@ async function walk({ touch, sample, deposit }) {
         }
       }
     }
+    // Check keyboard focus above a two-line offer and above wrapped balances.
+    const narrow = offers.find(o => o.a.id === (stacked ? 'study_guide' : 'hemorrhage'))
+    stage = 'focused ' + narrow.a.id
+    const peek = narrow.face.parentElement.querySelector('.peek')
+    peek.focus()
+    check(peek.matches(':focus-visible'), 'missing keyboard focus')
+    placement(narrow.face, narrow.chip)
+    peek.blur()
+
     // Rotate both the card and the side of its badge. A miniature is one
     // command, regardless of which part of the offer received the press.
     const charge = deposit && charged
@@ -207,6 +225,7 @@ await walkTableGroups('Ability badges', async profiles => {
   const { p, touch, errors } = await tablePage(...first.layout.slice(0, 2), false, first)
   try {
     await p.evaluate(data => { window.fixtures = data }, fixtures)
+    await p.keyboard.press('Tab')
     for (const locale of locales) {
       await setLocale(p, locale)
       for (const { layout, label, mixedPrimary, index } of profiles) {
