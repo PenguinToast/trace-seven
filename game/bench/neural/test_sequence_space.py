@@ -43,7 +43,7 @@ class SequenceSpace(unittest.TestCase):
         self.live = self.enterContext(patch.object(s.d, 'devices', return_value=self.devices))
         self.enterContext(patch.object(s.d.v, 'watching', return_value=True))
         self.enterContext(patch.object(s.d, 'credentials', side_effect=AssertionError('unexpected storage access')))
-        self.enterContext(patch.object(s.d, 'execute', side_effect=AssertionError('unexpected worker command')))
+        self.run = self.enterContext(patch.object(s.d, 'execute', return_value='9000000000'))
 
     def prepare(self):
         s.prepare(self.ssh, self.folder, self.key, self.after, self.receipt, self.lease,
@@ -63,6 +63,34 @@ class SequenceSpace(unittest.TestCase):
         self.assertEqual(self.report.call_count, 3)
         self.report.assert_called_with(self.after)
         self.budget.reserve.assert_not_called()
+
+    def test_shortfall_requires_verified_archives_and_no_second_cleanup(self):
+        from types import SimpleNamespace
+        self.run.return_value = '8500000000'
+        self.enterContext(patch.object(s.follow, 'unstarted'))
+        self.enterContext(patch.object(s.follow, 'pin_sequence', return_value=s.d.digest(self.folder/'selection.json')))
+        self.enterContext(patch.object(s.owner, '_owner'))
+        self.enterContext(patch.object(s.d, 'credentials', return_value=['fixture']))
+        store = SimpleNamespace(bucket=s.closed.BUCKET, lane='scratch', run=s.space.ASCENT)
+        self.enterContext(patch.object(s.d, 'archives', return_value={'scratch': store}))
+        slots = {str(i): dict(files=144, bytes=50000000, missing=0) for i in (0, 1)}
+        part = dict(launch=s.source.LAUNCH, seed=False, committed=False, token='e'*64,
+                    slots=slots, total_bytes=100000000)
+        evidence = {k: s.d.digest(self.after/k) for k in ('ascent.verified.json', 'selection.json', 'deployed.json')}
+        preview = dict(launch=s.source.LAUNCH, committed=False, proof=evidence, batches=[part]*10,
+                       files=2880, total_bytes=1000000000)
+        retire = self.enterContext(patch.object(s.retire_tapes, 'retire',
+                                   side_effect=[preview, dict(preview, committed=True)]))
+        self.prepare()
+        self.assertEqual(retire.call_args.kwargs['preview'], preview)
+        self.prepare()
+        self.assertEqual(retire.call_count, 2)
+        (self.folder/'ascent-tapes.done.json').write_text('{}')
+        with self.assertRaisesRegex(RuntimeError, 'receipt'):
+            self.prepare()
+        self.assertEqual(retire.call_count, 2)
+        with self.assertRaisesRegex(RuntimeError, 'tape totals'):
+            s.validate(dict(preview, files=2879), evidence)
 
     def test_preserve_four_bases_in_order_and_with_original_launch(self):
         bases = self.bases

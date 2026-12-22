@@ -1,12 +1,17 @@
-"""E1276. Validate the retained Ascent handoff without retiring any files.
+"""E1276. Preserve all four bases and every checkpoint on the Ascent handoff.
 
-Ascent already retires unscored checkpoints online. Keep all four staging
-bases, including the Reach endpoints used by the new matched learners.
-The stream controller measures free space after this check, immediately
-before staging. Reattaching to deployed work needs no second reservation.
+Only if the normal reservation falls short, retire copies of already
+archived training tapes from the closed, fully verified predecessor.
 """
+from functools import partial
+import os
 from pathlib import Path
+import re
 
+import closed_generations as closed
+import expired_inputs as owner
+import retire_tapes
+from shared_space import _save
 import ascent_plan as source
 import ascent_results
 import ascent_space as prior
@@ -54,3 +59,80 @@ def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budg
     check(space.LIVE_BYTES >= 7_000_000_000 and space.upload_limit(space.SEQUENCE) == 2_000_000_000,
           'Changed Sequence training or upload reserve')
     guard()
+
+    minimum = space.LIVE_BYTES + space.upload_limit(space.SEQUENCE)
+    pending, done = (folder/f'ascent-tapes.{name}.json' for name in ('preview', 'done'))
+    evidence = {name: d.digest(_regular(after/name)) for name in
+                ('ascent.verified.json', 'selection.json', 'deployed.json')}
+    if os.path.lexists(pending) or os.path.lexists(done):
+        check(os.path.lexists(pending) and os.path.lexists(done), 'Inspect interrupted Ascent cleanup')
+        preview = _read(pending)
+        validate(preview, evidence)
+        check(_read(done) == dict(preview, committed=True), 'Changed Ascent cleanup receipt')
+        return
+    if any(os.path.lexists(folder/p) for p in ('staging.json', 'deployed.json')):
+        return
+    free = int(d.execute(ssh, 'df -B1 --output=avail /tmp | tail -1'))
+    if free >= minimum:
+        return
+
+    # Only while exclusively owning the next claim and before staging.
+    # Both passes check the closed operator archive, R2 and ordered markers.
+    follow.unstarted(folder, key, after)
+    check(follow.pin_sequence([(folder, key, after)], receipt, lease['id'], write=False)
+          == token['campaign'], 'Wrong Sequence claim')
+    stamps = {p: retire_tapes._stamp(_regular(p)) for p in (folder/'selection.json', folder/'claimed.json',
+              after/'claimed.json', *(after/name for name in evidence))}
+
+    def verify():
+        guard()
+        owner._owner(receipt, token, folder)
+        check(not any(os.path.lexists(folder/p) for p in ('deployed.json', 'staging.json', done.name))
+              and all(retire_tapes._stamp(_regular(p)) == stamp for p, stamp in stamps.items())
+              and ssh.get_transport().get_remote_server_key().fingerprint == token['host']
+              and d.v.watching(receipt), 'Changed worker or verified Ascent handoff')
+        guard()
+
+    verify()
+    budget.reserve(4_194_304)
+    secret, = d.credentials(tools, ['r2-checkpoints'])
+    store = d.archives(space.ASCENT, secret)['scratch']
+    check(store.bucket == closed.BUCKET and store.lane == 'scratch' and store.run == space.ASCENT,
+          'Wrong Ascent archive')
+    retire = partial(retire_tapes.retire, ssh, after, source.LAUNCH, store, devices=devices,
+                     guard=verify, report=after/'ascent.verified.json')
+    preview = retire()
+    size = validate(preview, evidence)
+    check(free + size >= minimum, 'Insufficient Ascent duplicates for Sequence')
+    verify()
+    _save(pending, preview)
+    stamps[pending] = retire_tapes._stamp(pending)
+    check(_read(pending) == preview, 'Changed Ascent preview')
+    verify()
+    budget.reserve(0)
+    check(d.devices(ssh, lease['gpu']) == devices, 'Changed Ascent devices')
+    result = retire(preview=preview)
+    verify()
+    check(result == dict(preview, committed=True), 'Incomplete Ascent cleanup')
+    _save(done, result)
+    check(_read(done) == result, 'Changed Ascent cleanup receipt')
+    print('Verified retired Ascent tape copies', size, flush=True)
+
+
+def validate(preview, evidence):
+    check(preview['launch'] == source.LAUNCH and preview['committed'] is False
+          and evidence.items() <= preview['proof'].items()
+          and len(preview['batches']) * retire_tapes.BATCH == 240, 'Wrong closed Ascent study')
+    files = size = 0
+    for part in preview['batches']:
+        check(part['launch'] == source.LAUNCH and part['committed'] is part['seed'] is False
+              and set(part['slots']) == {'0', '1'} and re.fullmatch('[a-f0-9]{64}', part['token'])
+              and part['total_bytes'] == sum(s['bytes'] for s in part['slots'].values()),
+              'Unexpected Ascent inventory')
+        for row in part['slots'].values():
+            check(row['missing'] == 0 and row['bytes'] > 0 and 144 <= row['files'] <= 288,
+                  'Incomplete Ascent tape batch')
+            files += row['files']
+            size += row['bytes']
+    check((files, size) == (preview['files'], preview['total_bytes']), 'Wrong Ascent tape totals')
+    return size

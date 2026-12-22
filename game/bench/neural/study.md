@@ -49648,3 +49648,147 @@ registrations if replaying a historical course.
 the release history and game checks passed, including all 12
 languages. Node emitted the existing module registration warning.
 The work is isolated to training and offline evaluation.
+
+### E1277. Whole-round gradient boundaries did not clear the Runner screen
+
+Keep ordinary recurrent self-play. E1259 tested where to stop
+the learning signal during training. Both players retained full
+recurrent memory during play. Neither planned moves explicitly.
+The result leaves open whether a model that evaluates a full
+turn or follows consequences across multiple turns can do better.
+
+#### Paired strength
+
+The learner with round boundaries gained four Runner wins across
+864 games against Medium, Guarded and Past. Grid A gained three and grid B
+gained one. The lower paired 95% bound was −3.11 points, below
+the threshold of zero. Guarded and Past improved. Medium lost the same
+number of wins that Guarded gained. Dropping any one Runner deck
+family gave a range of −.51 to +1.39 points. Dropping any one
+opposing family gave −.63 to +1.89. Six of twelve Runner families
+improved and six declined.
+
+| Seat and opponent | Games per arm | Parent | Same-seat Hard | Short | Round | Round − Short, points [paired 95%] |
+|---|---:|---:|---:|---:|---:|---:|
+| Runner vs Medium | 288 | 168 | 170 | 163 | 155 | −2.78 [−9.86, +4.31] |
+| Runner vs Guarded | 288 | 202 | 229 | 198 | 206 | +2.78 [−3.24, +8.80] |
+| Runner vs Past | 288 | 220 | 222 | 214 | 218 | +1.39 [−4.78, +7.56] |
+| Runner transfer | 864 | 590 | 621 | 575 | 579 | +.46 [−3.11, +4.03] |
+| Runner vs Hard | 288 | 105 | 111 | 120 | 104 | −5.56 [−11.93, +.82] |
+| Corp vs Medium | 288 | 208 | 222 | 216 | 210 | −2.08 [−7.94, +3.77] |
+| Corp vs Guarded | 288 | 258 | 256 | 263 | 251 | −4.17 [−8.77, +.44] |
+| Corp vs Past | 288 | 233 | 228 | 233 | 233 | 0 [−5.46, +5.46] |
+| Corp transfer | 864 | 699 | 706 | 712 | 694 | −2.08 [−5.14, +.98] |
+| Corp vs Hard | 288 | 170 | 177 | 165 | 161 | −1.39 [−8.15, +5.37] |
+
+These are update 40 wins on two 144-opening development grids.
+Each grid pairs both learners against identical opponents, deals
+and frozen controls. Intervals keep opponents together on a deal
+and condition on the two trained pairs. The first panel produced
+the controls, then each of the four later panels on that device
+reused all 1,008. No caps. Confirmation remains sealed.
+
+At 16 updates Runner transfer was +1.74 [−2.06, +5.53] and Corp
+transfer was −2.08 [−5.30, +1.13]. Against Hard, Runner went from
++1.04 [−5.59, +7.68] to losses of seven and nine wins on the two
+grids. Eight Runner families declined, three improved and one tied.
+Corp vs Hard was −1.74 [−8.17, +4.70] at 16. The estimates allow
+for chance variation. Neither arm demonstrated the 70% objective.
+
+#### How far did training reach?
+
+Count the memory fields in each device's `detail.training` record
+once by summing across devices and dividing by two identical PPO
+passes. On Round histories there were 707,443 Runner blocks and
+517,699 internal 16-row joins within the same 64-row bundles. The
+new rule cut at 544,492 public round changes instead of those joins.
+Counting one segment per bundle plus the internal cuts gives
+734,236 segments, **3.79% more** than Short on the same histories.
+On Short histories the corresponding increase would be 3.39%.
+
+A signal can now reach an earlier click across a 16-row boundary,
+but it also stops at round changes within a block. The experiment
+therefore tested alignment with the turn structure. It did not
+establish the effect of extending all paths across turns. E1257's
+uninterrupted 64-row arm tested only local updates. A direct
+multi-turn comparison should keep the same forward histories in
+both arms, allow gradients across public round changes and measure
+whether they actually reach earlier voluntary main decisions.
+Do not infer planning from a recurrent memory effect alone.
+
+#### Cost and delivery
+
+Both learners on each device completed 40 updates of 432 games
+with both PPO passes, one segment, no disputed games and no
+replays. All 69,120 games passed independent verification, with
+28,632,157 voluntary decisions.
+
+| Measured wall clock | GPU A | GPU B |
+|---|---:|---:|
+| Training seconds | 1,606.28 | 1,606.38 |
+| Accepted games / training hour | 77,456 | 77,451 |
+| Voluntary decisions / training second | 8,884 | 8,940 |
+| Additional seconds through panels | 721.23 | 726.31 |
+| Games / hour through panels | 53,455 | 53,336 |
+| Worker start through terminal backup, seconds | 2,360.55 | 2,372.57 |
+| Games / hour through backup | 52,706 | 52,439 |
+| Voluntary decisions / second through backup | 6,046 | 6,053 |
+
+The training clock includes audited simulation, credit, staging,
+PPO and saving. The last clock uses each job's starting and completed
+controller timestamps, including evaluation and terminal backup.
+The 100,000 target is unmet. Both arms used a different recurrent
+implementation and packing from the scaling baseline. The difference
+from Reach cannot be attributed to the Round gradient alone.
+
+At 17,280 games and a mean .2231 training GPU-hours per learner,
+the paired Runner transfer gap amounts to +.027 points per
+thousand games and +2.08 per training GPU-hour. Corp's corresponding
+estimates were −.121 and −9.34. Both intervals include zero.
+The failed primary screen leaves the E1276 order trial eligible.
+Keep the direct scaling baseline independent.
+
+Reconstruct with `stitch_results.py STITCH_ATTEMPT` using the
+original campaign log. An independent read of the two
+published archives matched the entire operator report. The
+family sensitivity above sums the two grids' after-minus-before
+counts for each family and divides the remaining wins by 792 for
+transfer or 264 for Hard.
+
+- Report `9d2c134b85c47dd5ada3ee2a678d93a3c21bccb9c9431c8f74fd547aa002d97d`
+- A `8eebdc8994944202ec57be86e2fc82db39f6fd561c6aa7233ddc50e788221412`
+- B `1f786dd330eab469465c1836a28b276e321c6fcfca07af6d4dcfbed2c86eb37c`
+
+#### Handoff
+
+Under the successor's exclusive claim, the controller checked
+both Stitch terminal archives, retired the 148 unscored
+intermediate weights and verified 4,631,678,944 bytes removed.
+With E1276's deal schedules, total removal was 8,214,716,864 bytes.
+The nine schedule receipt pairs and all 18 local evidence hashes in
+the second removal record matched on readback.
+
+Ascent continues all four unchanged learners for another 414,720
+games. Both devices started from the Reach endpoints and the
+operator verified the first backups. The separate CPU scorer
+finished the baseline panels for both seats. The matched 69,120-game
+order experiment is waiting on this same pair. It has no results yet.
+The operator independently verified the waiting selection and
+all four staging bases. The rolling project guard remains in
+force. No new lease.
+
+At the next handoff, `sequence_space.py` reserves 7 GB for training
+and 2 GB for outstanding snapshots. If measured space falls short,
+it can retire only duplicated Ascent game records. It must verify
+the original results, terminal operator and R2 archives, marker
+commitments, exclusive claim and workers first. Recheck the exact
+preview before removing anything. Preserve all four staging bases
+and all remaining weights. Any incomplete receipt stops automatic
+retirement. Recheck free bytes before deployment.
+
+**Validation.** All ten paired result rows matched the original
+counts, net gains, rounded interval endpoints and zero caps. The
+CPU regression suite passed 387 tests. All 23 Linux checks of
+storage and handoff behavior passed. The release history and game
+checks passed including all 12 languages. Node issued the existing
+module registration warning. No player-visible changes.

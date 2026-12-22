@@ -726,6 +726,11 @@ improvement and checks for regressions against other opponents.
   shared training on two Reach parents. Both CPU restarts matched.
   Only a failed E1259 replication screen admits this comparison.
   Removing obsolete deal schedules recovered 3.58 GB on the worker.
+- E1277 finished the E1259 comparison. Stopping gradients at round
+  boundaries gave Runner +.46 points [−3.11, +4.03] in transfer
+  and −5.56 [−11.93, +.82] vs Hard. Keep the unchanged learner.
+  Round boundaries produced more gradient segments overall, so a
+  continuous multi-turn learning comparison remains open.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
