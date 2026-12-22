@@ -933,6 +933,7 @@ improvement and checks for regressions against other opponents.
 - E1383 adds `turn_blocks_score.py --progress` to reconstruct every decision assignment. The full score requires all 17,280 games and eight matching publications.
 - E1384 checks the Linux release on all ten Traverse failure and repair paths before wider replay.
 - E1385 checks the replacement actor on all accepted Traverse actions, with per-update proofs for resuming.
+- E1386 preserves the last published planning policies within ordinary training time on each GPU, before observing wins.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

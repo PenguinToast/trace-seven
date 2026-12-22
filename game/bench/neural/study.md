@@ -56266,3 +56266,67 @@ Checking the rest is in progress. No deployment decision yet.
 
 - Actor SHA256 `266cceef3184a62d8b5cc680f54c52724516625aeb301fed5c5c71b2c59c6a73`
 - Tape verifier `6b884f986b29c1802ab266bb076dd6002211631d615e0373a592dc9ff87651ca`
+
+### E1386. Compare planning within the ordinary training time
+
+E1370 compares the same number of games and reports gains per
+GPU-hour. A rate assumes something about the learning curve
+between endpoints. This additional analysis chooses an actual
+earlier policy when learning from extra lines takes longer.
+Keep E1370's primary readout and original evidence intact.
+
+**Choose without scores.** Use the ordinary Traverse marker
+time on each physical GPU as a separate upper limit. Both
+children start from the same coordinator clock. Use the later
+of the two tip markers. It includes startup, overlapping work,
+verification, learning and saving the models. It precedes the
+last marker flush, GPU cleanup and shutdown. Compare this
+same clock on both sides. Report the coordinator's final time
+separately. A partly completed next rollout costs time and
+contributes no accepted games at a cutoff.
+
+For each planning wave and device take the **latest** published
+prefix within 92.5% to 100% of its limit, including either
+boundary. Backups have typically been about 5% of a course
+apart. The window allows some cadence variation. Never use
+the next save over the limit. Take both siblings together.
+After n alternating updates they have ceil(n/2) and floor(n/2)
+updates, respectively. Record the exact time and update count.
+Recheck the selection using the saved gate times as a sensitivity
+analysis. A difference leaves the primary timing rule unchanged.
+Exclude restarted devices from time comparisons. A missing
+eligible prefix prevents a four-learner claim for that method.
+
+Run `fork_budget.py --follow` under the operator Python.
+Monitor both frozen E1367 attempts independently of the training
+and backup processes. Review the published archive and its
+assignment before copying only the two eligible checkpoint
+members. Check both content digests without loading any weights.
+The terminal policies are already retained. After each wave,
+reconstruct the selection from all original marker times, the
+operator upload journal and the campaign receipts. Recheck the
+physical GPU order. A missed copy fails verification instead of
+falling back to a different policy.
+
+**Secondary question.** On fresh development shuffles, does
+training with two lines improve the unaided Runner against
+Medium, Guarded and Past within ordinary self-play's time
+budget? Pair openings and learner identities. Include the
+played-line comparison, Corp results, Hard, individual rivals,
+training seed effects and uncertainty across deck families.
+A better score on Hard alone cannot justify a change. Keep
+confirmation sealed. No extra GPU jobs or checkpoint uploads.
+
+Five selector and matching tests passed. In an isolated live
+pilot, both devices matched their first 20 publication receipts.
+A synthetic 8,700-second limit selected both tips at update
+454 on A (8,334.54 seconds). Rehashing the two files verified
+62,590,256 bytes. The temporary weights and archive were removed.
+
+The completed Summit rehearsal used that course's job names
+in an isolated process. All 22 receipts on each device matched.
+Using Summit's own limits selected both verified final policies
+per device at 480 updates. Reducing the limits to 97% gave
+455 updates (228 and 227) on each, spending 97.95% of the
+smaller limits. The saved gate followed the marker by 0.095
+to 0.135 seconds across these four checks. No games replayed.
