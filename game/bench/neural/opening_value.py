@@ -77,7 +77,7 @@ class Values(nn.Module):
         return centered(self.value(hidden).squeeze(-1), p)
 
 
-def learn(z, p, logged, target, train, check):
+def fit(z, p, logged, target, train):
     """Identical optimizer, initialization and order for each horizon."""
     torch.manual_seed(SEED)
     head = Values(z.shape[2])
@@ -91,6 +91,11 @@ def learn(z, p, logged, target, train, check):
             optim.zero_grad()
             loss.backward()
             optim.step()
+    return head
+
+
+def learn(z, p, logged, target, train, check):
+    head = fit(z, p, logged, target, train)
     with torch.no_grad():
         return torch.cat([head(z[ix], p[ix]) for ix in check.split(256)])
 

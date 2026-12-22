@@ -47527,3 +47527,89 @@ scoring update 240. Confirmation stays sealed.
 - Launch `6a86e15e392992eb885d3e5f7884732215f48b19ceb1b5a5b8f5c9dd1d0480c8`
 - Inputs `a9d1803dcfb51ea32ef364c0e38da363a2cb16ab633a977d904b8b79436c6389`
 - Assignment `453dfa7fbb1a4d44219a352def80c6f66b89170f22917f191ca176c95d2f759e`
+
+### E1240. Score forecasts learned from ordinary play on both realized alternatives
+
+Keep the E1238 comparison and replace its fitted models by the
+three nonlinear E1236 action heads. This asks whether the much
+larger number of ordinary training choices yields a useful ranking
+of the two alternatives. Recreate the four original feature arrays,
+check every digest and reuse the original fits on 68,420 main
+choices, excluding all 144 check indices. Fit from the logged move
+alone at each decision. No new actions or futures were generated.
+
+For each eligible E1238 check position, use its actual pre-fork
+readout for **every** legal move. Reconstruct the 24-bit probability
+masses for the menu mean. Pick the alternative only if its predicted
+value strictly exceeds the favorite's. Use the full paired outcome,
+including zeros for the 19 early finishes. Compare the two-turn head
+primarily against the ordinary .8 advantage head. Bootstrap the same
+144 registrations as E1238 and condition on these fitted models.
+
+| Training label | Switches | Gained | Lost | Wins /576 | Change vs favorite, points [95%] |
+|---|---:|---:|---:|---:|---:|
+| Ordinary advantage | 60 | 5 | 7 | 269 | −0.35 [−1.56, +0.87] |
+| One turn | 118 | 9 | 12 | 268 | −0.52 [−2.08, +1.04] |
+| Two turns | 187 | 19 | 19 | 271 | 0.00 [−1.91, +2.08] |
+
+The ordinary and two-turn rankings disagreed 189 times. Two turns
+gained two wins overall, +0.35 points [−1.56, +2.26]. Against one
+turn the change was +0.52 [−1.39, +2.60]. Thus the target changes
+choices substantially without clear evidence for better choices.
+This is the same outcome sample used in E1238. Do not pool the
+comparisons as replications. The two training sources differ in
+data amount, labels and architecture. These tests cannot isolate
+the benefit of more data alone. Keep both learning and search
+settings unchanged.
+
+Run `opening_transfer.py .neural` on CPU with E1238's sorted JSON
+saved as `.neural/opening-pairs-e1238.json` (UTF-8, no newline).
+After extracting the common fit routine, the original E1236 report
+reproduced byte for byte, including all 8,983 check choices.
+
+- Sorted report SHA-256 `5a3ebcc14b16981e611dd5148aa472db7e9d55158bc205783086176f4fe41127`
+
+### E1241. How much does the Runner rely on earlier decisions?
+
+Measure the playing contribution of recurrent state on fresh ordinary
+development games. Use both 3e−6 Grow endpoints (A0 and B1). Neither
+went into the fits above. Run `turn_recall.py GRID OUTPUT` once for
+a and b with CUDA hidden, one Torch thread and Bun. Play each of the
+144 registrations per grid against Hard, Medium, Guarded and Past.
+For each game run four Runner conditions. Preserve the complete
+legal observation, both registered lists, structured history in
+the input, all Corp memory and the same sampling rules.
+
+| Condition | Runner GRU inputs retained |
+|---|---|
+| Full | Entire seat history |
+| Two | Previous complete round and this round so far |
+| Round | This round so far |
+| Current | Only this observation |
+
+A round starts with the Corp turn. Fold pregame setup into round
+one so that a cut at the start of the first turn cannot erase
+mulligan memory. The first rehearsal exposed that confound. The
+revised 32-game rehearsal passed. For the two-round window keep
+a second GRU state built from zero over each individual round.
+At the next boundary use it to initialize the live stream. If
+a whole round is absent from the seat's inputs, start from zero.
+The extra GRU uses the same pre-recurrence embedding as the actor.
+A synthetic test matched separate suffix replay at every decision,
+including skipped rounds. No other game supplies this state.
+
+Compare full minus round across all opponents as the primary measure
+of the contribution of previous rounds. Round minus current tests
+within-round carry. Split the primary comparison into two minus round
+and full minus two. Record Hard separately, the three other rivals
+together and individually, and the two learners separately. Verify
+the observation hashes through the first different action and all
+outcomes if no action changed. Preserve 3,000-step caps as no Runner
+win. Resample entire registered pairs together across opponents and
+both grids. Use `turn_recall_score.py .neural SHA_A SHA_B` after
+the two terminal publications. The design schedules 4,608 games.
+
+A loss from truncation could arise from forgotten information,
+temporary state or unfamiliar GRU inputs. A policy can also plan
+directly from the current board. This intervention tests reliance
+on recurrent history and cannot establish intentional planning.

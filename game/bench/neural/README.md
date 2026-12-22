@@ -626,6 +626,10 @@ improvement and checks for regressions against other opponents.
 - E1239 schedules the next four unchanged Scratch continuations
   after Mixed. Use `reach_plan.py`, `reach_follow.py` and the
   `--reach` development panel option. Compare through 240 updates.
+- E1240 scored predictions learned from ordinary self-play on those
+  same futures. Two turns changed 187 choices and broke even.
+- E1241 tests within-round and longer Runner memory on two fresh
+  development grids. Use `turn_recall.py` and `turn_recall_score.py`.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
