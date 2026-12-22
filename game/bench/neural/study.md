@@ -56728,3 +56728,28 @@ within the original time allowance.
 - Original opening agreement `ad07c91fdbe2adc81cc84d56ea598ad8a9e33ef696a2d0f18fec2fdc23e51516`
 - Wave zero A `8573e8a1d07e76b0a40e45548d48db3a0c219a0e12501c39ba502325da1399a1`
 - Wave zero B `0974f130a9b5f44afc1c6c59ac0a95ee750a1b474c7cc863bac059598c1a0b0c`
+
+### E1396. Keep the four usable deployment bases on the worker
+
+The staging code can use at most the four most recent deployments.
+Rebuild the original selection and device chain from Sweep to the
+first planning wave. Keep Traverse, Outlook, Summit and Unroll as
+bases, plus the active deployment. For eight named earlier projects
+check the original launch, local package, closed journals and terminal
+archives including both R2 receipts. Require a preview with exactly
+one shared input archive and no remaining private input files in
+either worker slot. Check the same inventory under locks immediately
+before each removal and confirm no eligible files remain afterward.
+
+Use `fork_expired.py --receipt LEASE --ssm-tools SSM` on the
+operator for preview. Add `--commit` for verified retirement.
+The eight completed receipts cover Cadence, Sequence, Ascent,
+Stitch, Reach, Grow, Sustain and Sweep. No other campaign is
+eligible. Retired 1,462,342,104 bytes, all from redundant deployment
+archives. Free space was 11,273,261,056 bytes after the last removal
+during active training. All local inputs and terminal backups remain.
+
+Seventeen tests passed on Windows. Four directory-descriptor checks
+were skipped there. All fourteen file retirement tests passed in Linux
+including those four. A new negative test blocks a private copy even
+if the total byte count matches a single expected deployment archive.
