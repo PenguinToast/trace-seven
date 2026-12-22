@@ -52916,3 +52916,121 @@ fitted pairs. Confirmation remains sealed.
 
 - Verified report `8fc0dea492a94470cfbc2dffa2820b714c35377d2dc886ca35971077e3c6b494`
 - Sorted family report before newline `8a69d55ca3097eef37c34cd1048930f9ec8b9c523804f30085b076fe1f1335c0`
+
+### E1323. Separate an opening click from later policy randomness
+
+Keep Summit on the unchanged scaling comparison. Work locally on the
+four frozen teacher-free Sustain starts and E1238 training deals. Pick
+a Runner round uniformly from two through seven before play. Fork at
+the first eligible main decision at or after that round. Force the
+favorite in A. Use the original alternative B, drawn equally from
+the second choice and a uniform sample of all other legal choices.
+Restore both private recurrent histories at each fork. Keep all
+1,720 scheduled pairs including the 45 without a fork. These are
+430 registrations repeated across four learners.
+
+E1238 and both E1264 suffixes coupled the two plays by a shared
+quantile at each seat's nth voluntary decision. One extra prompt
+can shift all later quantiles. Even on the same prompt, reordering
+the menu changes which action corresponds to that quantile.
+
+**Intervention.** Use a separate counter per draw, policy, deal,
+seat, round, active seat, phase, timing window, run phase and picker
+purpose. Each branch advances its own counters. Every visible action
+gets an independent pseudorandom uniform keyed by that context,
+visit number and its packed features. Omit two local board offsets
+and number repeated signatures within each menu. The signature can
+match similar actions on different pieces. It need not identify a
+physical card. An action never needs to inspect the other arm.
+Use the maximum of logit minus log of negative log uniform. Independent
+Gumbel draws give the original softmax distribution for each branch in
+exact arithmetic, including duplicate moves. This changes both the
+clock and the way actions share randomness. The engine's chance process
+is unchanged and can still diverge between branches.
+
+The 24-pair pilot passed both independent audits over 36,901 steps.
+Exclude it from scoring. On the full first draw, both TypeScript audits
+and the native observation replay passed over 2,945,932 steps. Verify
+the same work, histories, proposals, ordered pre-choice inputs and
+all outcomes. The oracle does not recompute policy activations.
+
+**Primary result.** Winner disagreement fell from 1,242/5,160
+(24.07%) in the three archived draws to 368/1,720 (21.40%).
+The difference was −2.67 points [−4.79, −0.48] with reductions on
+all four learners. Runner wins changed by +0.70 points on A and
++1.28 on B. The shift in A minus B was −0.58 [−3.14, +2.03].
+Each interval uses 8,000 paired bootstrap draws of whole registrations,
+retaining every learner, move and suffix. These are conditional on
+four policies and their training deals. No multiple-test adjustment.
+
+Measure the mean squared difference between A and B. At terminal
+this is the frequency of different winners. To estimate the noise
+component subtract the mean product of differences on distinct old
+and new draws. The ratio of new to old noise on draw one was .887
+[.804, .979] at terminal, 1.007 [.723, 1.388] at one round and .857
+[.695, 1.055] at two. At a round boundary use the Runner's predicted
+win probability at the first eligible main choice at or after that
+round, or its outcome if play ends earlier. A skipped round can put
+one prediction in both windows. The one-round B forecast shifted
+−.315 points [−.533, −.097]. Test an independent suffix before
+interpreting stability of the marginal estimates.
+
+- Pilot proof `f1ee8e82712a2147fb6330acad04d8a4aacb7add532557c68b79c2abc86a14bf`
+- Primary sorted report before newline `7bac918112b65484ec31fbb229a477bd44392db245bc3f5c23b54d34776d986e`
+
+**What stayed together?** Among later voluntary Runner main choices
+present in both branches, align by round relative to the opening
+and ordinal within the round. Action kinds matched on 2,647/4,674
+current-round decisions and 4,001/6,164 next-round decisions on the
+new draw. The corresponding archived counts were 6,259/14,010 and
+8,931/18,394. This comparison depends on which decisions are still
+available. A higher match rate measures alignment. Neither measure establishes better play.
+
+Use CPU Python, one BLAS thread, FP32, CUDA hidden and Bun 1.4.4
+from operator game/. Run `fork_race.py SLOT 1` for 0 through 3 and
+`fork_race_results.py PIN0 PIN1 PIN2 PIN3`. Draw 0 on slot 0 is the
+pilot. The new draw identifiers in learner order are
+
+```json
+[
+  "ecc8cd04efadc158b21e87618c26649f9386bbe729ad9bdc9f976f2cedf57e3e",
+  "9e7490ad81a64500744df1145275bd371580aa2fc8a0abcb80599dc9bab13a72",
+  "6f2f5fec7cd6064f57815b6667084fae3c4f266e4baba1b6434943ece4f698a8",
+  "f55b9daa437f829131039485b45b1fac85d51b9ca108e65748da4dbdb9966457"
+]
+```
+
+### E1324. Can quieter labels teach a better first click?
+
+Keep the E1267 broad fits. Train a separate ridge head on the
+192-feature A minus B contrast for each draw and each target.
+The frozen E1238 network supplies all choices and features. Use
+the original regularization and 285 training registrations. This
+leaves 1,114 eligible training pairs per fit. Compare the mean
+results of separate fits, with the same training game count per
+fit. Never average their predictions to give one group an ensemble
+advantage. Drop index 428 under the historical split.
+
+Score only on the 144 other registrations reserved by E1267,
+with 557 eligible decisions in 576 scheduled games. Keep A unless
+the forecast gap is negative. Play out the same two archived E1264
+futures in all comparisons. Always choosing A won 539/1,152. Check
+that all nine original heads reproduce E1267's net wins and
+prediction errors. Use 10,000 paired bootstrap draws of registration
+indices, conditioning on the fitted heads. These intervals do not
+include refitting on new training samples. They describe a change
+on one decision with the original follow-through. They do not
+score the strength of a new self-play policy.
+
+| Training label | Old net wins by fit | New switches | New net wins | New vs A, pp | New minus old, pp [95%] |
+|---|---|---:|---:|---:|---:|
+| One round | −4, −3, −5 | 95 | −9 | −.78 | −.43 [−1.39, +.46] |
+| Two rounds | −6, −8, −8 | 150 | −4 | −.35 | +.29 [−.84, +1.42] |
+| Terminal | −2, −7, −22 | 316 | −6 | −.52 | +.38 [−1.68, +2.46] |
+
+Eligible squared error on the terminal contrast changed by
+−.00009, −.00017 and +.00025 respectively. All intervals include
+zero. No new head beats the favorite. Reducing terminal disagreement
+does not suffice to promote this recipe. Use the transfer section of
+the E1323 report. The next draw tests sensitivity to label randomness
+on the same roots.

@@ -838,6 +838,7 @@ improvement and checks for regressions against other opponents.
 - E1320 used 864 fresh pairs to isolate the link between turns while preserving plans within each turn. Keeping the code changed the second-turn action law by under 0.5% TV on average. Keep ordinary self-play and test longer recurrent learning separately.
 - E1321 removed 1.34 GB of superseded click-order backups on R2. `closed_generations.py` verified and preserved both devices' final generation for each experiment.
 - E1322 let an adjacent turn share a Runner gradient segment 56% of the time, up from 7%. Runner transfer fell 0.81 points across both grids. Keep the 16-row baseline and use `unroll_families.py` to check family sensitivity.
+- E1323–E1324 coupled later policy choices by visible context and move features. The first draw reduced winner disagreements by 2.67 points across 1,720 pairs. None of the three action heads beat the original favorite. Use `fork_race_results.py` for matched estimates.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
