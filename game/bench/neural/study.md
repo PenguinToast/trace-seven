@@ -60409,3 +60409,46 @@ Leave the planning comparison and confirmation field untouched.
 480 games and 360,467 steps verified. The cache-only scorer matched
 the cold digest `817f26f3ce5c825eeee3821240eb2a15dea0ee9801929f6c48c5cde3a183ff52`.
 All 120 focused tests passed.
+
+### E1464. Keep the source of a copied inward install through replacement
+
+Mycoweb can fire a printed subroutine from another ice. When
+Chromatophores gives Brân 1.0 the appropriate subtype, the free
+inward install was a reachable unsupported path in the original
+613-print Rust catalogue. The old actor stopped at
+`Unsupported borrowed inward install`. No mismatched game
+was admitted by this test.
+
+Carry the source site in the pending effect and the replacement
+choice. Derive the visible focus and installation server from
+that source. Resolve the insertion at its position adjusted for
+removed inner ice. The attacked server still owns the route.
+Trashing the copied source can leave Mycoweb's encounter active.
+Removing Mycoweb itself ends that encounter. A decline must let
+later subroutines continue. A Teia's separate mid-encounter
+installation reaction remains unsupported.
+
+From bench/rust use `cargo test --locked --offline --lib`.
+The new regression failed before the change and passed afterward.
+It exercises a source on R&D and another inside Mycoweb on HQ,
+the second copy after declining the first, decline again,
+installation and replacing either the source or the caller.
+Check the original instance, cursor, host movement, trash,
+credits, fired rows and prompt ownership. All 1,258 Rust
+library tests passed.
+
+For the TS oracle, stage E1461's verified game archive using
+`catalog_hard.stage` and run
+`bun --no-env-file --no-install bench/neural/offline/borrowed_inward.ts STAGED_GAME`.
+Spend three Botulus counters on Mycoweb at HQ. Copy Brân at R&D.
+Full and headless modes agreed on every ordered menu across
+seven cases and 107 decisions per mode. With Pup inside Brân,
+the final R&D order is Pup, Palisade, Brân. The other cases
+cover installation from hand and Archives, decline, replacing
+Brân, omitting Chromatophores and copying an end-the-run row.
+
+The test fixtures overlap in their rule assertions. They do
+not compare the packed tensors of these custom games across
+languages. Preserve the pinned training executables for E1367
+and Advance. Require the independent audit on any future rollout
+using the changed source.

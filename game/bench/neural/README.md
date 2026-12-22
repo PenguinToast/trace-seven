@@ -1115,6 +1115,9 @@ only against Hard is insufficient.
   `catalog_scaling_score.py`. All 480 games verified. Growth on
   Historical and Reboot combined was uncertain. Compare direct
   training on the extra prints while retaining ordinary scaling.
+- E1464 carries the source of a copied inward ice install through
+  replacement. Use `offline/borrowed_inward.ts` with E1461's
+  staged game for the TypeScript cases. Training binaries stay pinned.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

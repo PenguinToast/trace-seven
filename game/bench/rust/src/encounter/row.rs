@@ -732,11 +732,6 @@ pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
             Prompt::Install if can_install(g) => ask(g, Pending::Install(site))?,
             Prompt::Install => return Ok(false),
             Prompt::InstallInward => {
-                // The replacement prompt currently binds to the encounter.
-                // A borrowed installed row would require its own source site.
-                if site != current(g).site {
-                    return Err("Unsupported borrowed inward install");
-                }
                 if !g
                     .deal
                     .corp
@@ -747,8 +742,7 @@ pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
                 {
                     return Ok(false);
                 }
-                g.side = Side::Corp;
-                g.phase = Phase::EncounterChoice;
+                ask(g, Pending::Inward(site))?;
             }
             Prompt::Trash(target) if target.targets(g).next().is_some() => {
                 ask(g, Pending::Trash(site, target))?;

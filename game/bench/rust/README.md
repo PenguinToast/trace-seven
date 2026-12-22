@@ -10,6 +10,15 @@ the same continuation used by normal approach and Ob. Keep the
 independent verifier enabled. Run `node --import ./bench/rust/listener_preload.ts bench/rust/split_rez.mjs EXE`
 from game/ with a listener-audit build for the 19 payment prefixes.
 
+### Copied inward installation
+
+When Mycoweb copies Brân, retain Brân's physical position while
+choosing a replacement. Keep the run cursor with the attacked
+server. Run `cargo test --locked --offline --lib mycoweb` and
+see [E1464](../neural/study.md#e1464-keep-the-source-of-a-copied-inward-install-through-replacement)
+for the TypeScript cases. The running comparison still uses its
+original pinned executables.
+
 ## Expanded catalogue probe
 
 For E1181–82, E1185, E1190, the income probes, E1422 and E1426, use a separate Cargo target directory and build with

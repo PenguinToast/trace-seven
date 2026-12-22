@@ -140,6 +140,7 @@ enum Pending {
     Protect,
     PassTag,
     Install(Site),
+    Inward(Site),
     Destination {
         source: CardId,
         id: CardId,
@@ -151,6 +152,7 @@ enum Pending {
 
 #[derive(Clone, Debug)]
 struct Install {
+    inward: Site,
     source: Action,
     trash: Vec<usize>,
 }
@@ -361,6 +363,7 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
         | Pending::Bounce(site)
         | Pending::Trash(site, _)
         | Pending::Install(site)
+        | Pending::Inward(site)
         | Pending::Boto(site)
         | Pending::Recover(site)
         | Pending::Trace(site, trace::Bid::Corp(..) | trace::Bid::Runner(..)) => {
@@ -425,6 +428,7 @@ pub fn focus(g: &Game) -> Value {
         | Pending::Bounce(site)
         | Pending::Trash(site, _)
         | Pending::Install(site)
+        | Pending::Inward(site)
         | Pending::Boto(site)
         | Pending::Recover(site)
             if *site != e.site =>
@@ -726,7 +730,7 @@ pub(crate) fn native_payment(g: &mut Game) -> Result<(), &'static str> {
 fn bran_options(g: &Game, out: &mut Vec<Action>) {
     let e = current(g);
     let purpose = if let Pending::Replace(p) = &e.pending {
-        let s = g.servers.iter().find(|s| s.id == e.site.0).unwrap();
+        let s = g.servers.iter().find(|s| s.id == p.inward.0).unwrap();
         for (i, q) in s.ice.iter().enumerate() {
             if !p.trash.contains(&i) {
                 out.push(Action {
@@ -739,14 +743,14 @@ fn bran_options(g: &Game, out: &mut Vec<Action>) {
             }
         }
         "replace"
-    } else {
+    } else if let Pending::Inward(site) = e.pending {
         for (archives, row) in [(false, &g.deal.corp.hand), (true, &g.discard[0])] {
             for (i, &id) in row.iter().enumerate() {
                 if card(id).kind == Kind::Ice {
                     out.push(Action {
                         kind: "select",
                         purpose: Some("install"),
-                        fixed_server: Some(current(g).site.0),
+                        fixed_server: Some(site.0),
                         id: Some(id),
                         hand: (!archives).then_some(i),
                         archives: archives.then_some(i),
@@ -756,6 +760,8 @@ fn bran_options(g: &Game, out: &mut Vec<Action>) {
             }
         }
         "install"
+    } else {
+        return;
     };
     out.push(Action {
         kind: "choice",
@@ -1975,27 +1981,29 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if !menu.contains(&a) {
         return Err("Invalid Bran installation choice");
     }
-    let site = current(g).site;
-    let server = g.servers.iter().position(|s| s.id == site.0).unwrap();
-    if a.purpose == Some("install") {
+    if let Pending::Inward(site) = current(g).pending {
         if a.kind == "select" {
             if site.0.starts_with("remote") && card(g.identities[0]).id == "a_teia_ip_recovery" {
                 return Err("Unsupported A Teia installation during encounter");
             }
             current_mut(g).pending = Pending::Replace(Box::new(Install {
+                inward: site,
                 source: a,
                 trash: Vec::new(),
             }));
             return Ok(());
         }
+        current_mut(g).pending = Pending::None;
         g.side = Side::Runner;
         return resolve(g);
     }
-    let n = g.servers.sites[server].ice.len();
     let Pending::Replace(mut p) = std::mem::replace(&mut current_mut(g).pending, Pending::None)
     else {
         unreachable!()
     };
+    let site = p.inward;
+    let server = g.servers.iter().position(|s| s.id == site.0).unwrap();
+    let n = g.servers.sites[server].ice.len();
     if let Some((_, _, i)) = a.site {
         p.trash.push(i);
         if p.trash.len() < n {
@@ -2003,12 +2011,23 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
             return Ok(());
         }
     }
-    // Every enclosing window owns a physical installation. Subtract
-    // live bonuses before changing hosts and restore by instance below.
-    let mut outer = current_mut(g).outer.take();
-    if let Some(Outer::Priority(e) | Outer::Movement(e, _)) = &mut outer {
-        suspended_modifiers(g, e, false)?;
-    }
+    // Mycoweb can fire Brân anywhere. The source anchors the insertion,
+    // but only removing the encountered installation ends its encounter.
+    let caller = current(g).site;
+    let removed = caller.0 == site.0 && p.trash.contains(&caller.2);
+    let update = |g: &mut Game, restoring| {
+        let mut e = g.run.as_mut().unwrap().encounter.take().unwrap();
+        let result = if !removed {
+            suspended_modifiers(g, &mut e, restoring)
+        } else if let Some(Outer::Priority(parent) | Outer::Movement(parent, _)) = &mut e.outer {
+            suspended_modifiers(g, parent, restoring)
+        } else {
+            Ok(())
+        };
+        g.run.as_mut().unwrap().encounter = Some(e);
+        result
+    };
+    update(g, false)?;
     let id = if let Some(i) = p.source.hand {
         g.deal.corp.hand.remove(i)
     } else {
@@ -2021,7 +2040,6 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
         let old = &g.servers.sites[server].ice[i];
         g.archive_from_play(old.instance, old.id, old.rezzed);
     }
-    let removed = p.trash.contains(&site.2);
     let position = site.2 - p.trash.iter().filter(|&&i| i < site.2).count();
     crate::rig::hosts::edit_ice(g, site.0, &p.trash, Some(position));
     let row = &mut g.servers.sites[server].ice;
@@ -2045,9 +2063,7 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
             seen: false,
         },
     );
-    if let Some(Outer::Priority(e) | Outer::Movement(e, _)) = &mut outer {
-        suspended_modifiers(g, e, true)?;
-    }
+    update(g, true)?;
     let run = g.run.as_mut().unwrap();
     // The route tracks the attacked server, even during a forced
     // encounter elsewhere. Its empty position survives until movement.
@@ -2056,7 +2072,6 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
         run.position += 1;
     }
     g.side = Side::Runner;
-    current_mut(g).outer = outer;
     if removed {
         if nested(g) {
             complete_fire(g)?;
@@ -2066,7 +2081,6 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.run.as_mut().unwrap().encounter = None;
         return after_removal(g);
     }
-    current_mut(g).site.2 = position + 1;
     resolve(g)
 }
 
@@ -6927,6 +6941,79 @@ mod tests {
         assert!(g.discard[0].is_empty());
         assert_eq!(current(&g).ice, id("mycoweb").unwrap());
         assert_eq!(g.phase, Phase::Movement);
+    }
+
+    #[test]
+    fn mycoweb_installs_inward_from_the_borrowed_ice_and_keeps_its_own_cursor() {
+        use crate::tensor::focus::Source;
+        let incoming = id("palisade").unwrap();
+        for (target, server) in [(1, "rd"), (0, "hq")] {
+            let mut g = before_run("mycoweb", &[]);
+            let mut bran = g.servers.sites[0].ice[0].clone();
+            bran.id = id("bran_1_0").unwrap();
+            bran.instance = 2;
+            g.servers.installed_count = 2;
+            g.servers.sites[target].ice.insert(0, bran);
+            let source = (server, true, 0);
+            crate::rig::place(&mut g, id("chromatophores").unwrap(), 0, Some(source)).unwrap();
+            g.deal.corp.hand = vec![incoming];
+            let mut g = begin(g);
+            let original = current(&g).site;
+            let credits = g.credits;
+            fire(&mut g);
+            // Chromatophores makes Brân both a sentry and a code gate.
+            // Decline on the first copy, then install from the second.
+            select(&mut g, |a| a.site == Some(source));
+            select(&mut g, |a| a.contribution == Some(0));
+            select(&mut g, |a| a.mode == Some("decline"));
+            select(&mut g, |a| a.site == Some(source));
+            select(&mut g, |a| a.contribution == Some(0));
+            assert_eq!(focus_source(&g), Some(Source::Site(source)));
+            assert_eq!(focus(&g)["id"], "bran_1_0");
+
+            let mut decline = g.clone();
+            select(&mut decline, |a| a.mode == Some("decline"));
+            assert_eq!(decline.phase, Phase::Movement);
+            assert_eq!(current(&decline).site, original);
+            assert_eq!(decline.deal.corp.hand, [incoming]);
+
+            select(&mut g, |a| {
+                a.hand == Some(0) && a.fixed_server == Some(server)
+            });
+            assert_eq!(focus_source(&g), Some(Source::Hq(0)));
+            if target == 0 {
+                let mut remove_caller = g.clone();
+                select(&mut remove_caller, |a| a.site == Some(original));
+                select(&mut remove_caller, |a| a.mode == Some("decline"));
+                assert_eq!(remove_caller.phase, Phase::Movement);
+                let run = remove_caller.run.as_ref().unwrap();
+                assert!(run.encounter.is_none());
+                assert_eq!(run.position, 3);
+                assert_eq!(remove_caller.discard[0], [id("mycoweb").unwrap()]);
+            }
+            for replace in [false, true] {
+                let mut branch = g.clone();
+                select(&mut branch, |a| a.site == replace.then_some(source));
+                if replace && target == 0 {
+                    select(&mut branch, |a| a.mode == Some("decline"));
+                }
+                let slot = original.2 + usize::from(target == 0 && !replace);
+                assert_eq!(branch.phase, Phase::Movement);
+                assert_eq!(branch.credits, credits);
+                assert_eq!(branch.run.as_ref().unwrap().position, slot + 1);
+                assert_eq!(current(&branch).site, ("hq", true, slot));
+                assert_eq!(current(&branch).fired, 0b1111);
+                assert_eq!(branch.servers.sites[0].ice[slot].instance, 1);
+                assert_eq!(branch.servers.sites[target].ice[0].id, incoming);
+                if replace {
+                    assert!(branch.rig.pieces.is_empty());
+                    assert_eq!(branch.discard[0], [id("bran_1_0").unwrap()]);
+                } else {
+                    assert_eq!(branch.rig.pieces[0].host, Some((server, true, 1)));
+                    assert_eq!(branch.servers.sites[target].ice[1].instance, 2);
+                }
+            }
+        }
     }
 
     #[test]
