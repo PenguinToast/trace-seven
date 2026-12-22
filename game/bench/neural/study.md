@@ -56878,3 +56878,62 @@ an interim win comparison.
 Run `turn_blocks_score.py` in the E1382 environment. Two reads
 reproduced sorted JSON SHA256 before the newline
 `dc4ba2b58a0d46c25c1f632fe13b960288de9e8e088e4dcea18961141fb1305e`.
+
+### E1400. The first planning recovery passes the existing repair check
+
+The fourth verified wave-zero snapshots contain 49,248 accepted
+games total. All four first updates still match the ordinary
+baseline. Compare `fork_progress.py --through 0` with E1395.
+Each clock includes startup and the concurrent verifier workload.
+Independent CPU strength scoring is separate.
+
+| Method | Updates | Games | Decisions | Eligible | Extra lines | Training s | Games per GPU-hour |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Paired A | 48 | 20,736 | 9,113,861 | 20,134 | 20,134 | 1,378.18 | 54,166 |
+| Played only B | 66 | 28,512 | 12,314,878 | 27,804 | 0 | 1,335.51 | 76,857 |
+
+The 20,134 alternative continuations required no replacements.
+774 reached game end within the window. Both methods remain below
+the per-GPU throughput target. Retain the same two training packages
+and evaluate relative learning at equal games and similar elapsed
+times. The planning policies have no measured strength result yet.
+
+One ordinary rollout on B needed a TypeScript replacement.
+Neither device had an audit dispute. On lane 0 update 31, deal 242
+the provisional game had 433 voluntary choices and 211 passes.
+Both TypeScript checks agree through step 644. It ends after
+choosing subroutine index two. The next menu permits trashing
+a card in HQ or declining. Reuse E1381's test with this marker,
+including a twelve-step continuation for each of those choices.
+The E1390 Linux actor matched both diagnostic paths and all 903
+accepted steps, including the 608 decisions in the compact replay.
+The accepted game was a Corp win. Keep the original training
+record, with no new simulator change required for this case.
+
+Run from the operator game directory in the E1392 environment.
+The pinned update remains valid as later snapshots accumulate.
+
+```python
+from pathlib import Path
+import fork_panels, fork_plan, published_window, traverse_case as t
+
+_, _, attempt = fork_panels.study(0)
+reader = fork_plan.readers(0)
+jobs, course, scripts = reader.inputs(attempt)
+job, = [j for j in jobs if j['name'] == 'traverse-b']
+files, window, archive = published_window.read(attempt, job)
+reader.review(files, window, job, course, scripts)
+case = ('lane0/0031', 242, '.provisional.json', 644,
+        'ab5a64f98588d60c89645fcb5d1e952a4db44a37a7757c4d33edeb3254bc11a5')
+check = t._bind(t.retry_paths, RETRIES=(case,), study=reader)
+exe = Path('.neural/linux-e1390/trace7-sim').resolve()
+t.prior.actor.pinned(exe, '564180e43382d8bd84a043d7d62341254457536536241e9241d10613e9a309f2')
+print(check(exe, 'node', (job, files, window)))
+```
+
+- Wave zero A `0d7ff300fdc49a5e80b752906746c7f5f3139fef3e6683215b99b0a17caeba73`
+- Wave zero B `ae448fd2c4a290355e3d4ec9d601b1f07706fcaadcbb6c672face0dd4f800527`
+- Accepted trace `084cdf7e5d5719d970ca70303f8a1ccf62e16a62d31a4abd4d231da2d4ea868d`
+- Original prefix `f099d771dc7c6229b29e836f1d40cd5e97fc425e8aa83a813c675e615832d205`
+- Trash `d61d73df12789a77bf11f6405b83d7dd42e4fd54ddd91f34dd993b704446dfa7`
+- Decline `6413198881c8a2dd1ff7307fe3d13705df3a314c3674a14d9fd85b607d8d5190`

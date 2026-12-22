@@ -989,6 +989,8 @@ only against Hard is insufficient.
   fixed policy substitutions on the existing E1393 games.
 - E1399 measured +8.51 Runner points over a million games on Medium
   and Guarded. Switching policies within or across turns had no clear cost.
+- E1400 checked 49,248 planning games. The only replacement and
+  both continuations from the old stop matched the E1390 actor.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
