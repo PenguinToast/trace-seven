@@ -7,7 +7,7 @@ import tempo_rule as paired
 from outlook_registration import SEEDS, ROUNDS, MID, WORKLOADS, WORKLOAD_BYTES, SMOKE, TREATMENT
 
 # Fill only after review(attempt) authenticates the full Summit handoff.
-PARENTS = ''
+PARENTS = '87fb018522cb0a676ca7e60312c7ceb1e7454f64b2683036bc93750fec838b66'
 STREAMS = {
     'outlook-a': ('summit-a', 0, 1907, '82613ca58c63bdd842f2b372f070b273340ef68dd6c25eb07f786e49110637c9'),
     'outlook-b': ('summit-b', 1, 1933, 'df7f147745679910b9b3a6e5ba9a0039b0f93cce20188527597d42886e842071'),

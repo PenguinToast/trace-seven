@@ -882,6 +882,8 @@ improvement and checks for regressions against other opponents.
   superseded R2 backups. The Summit recovery chain remains protected.
 - E1354 uses `scaling_tenth.py` to compare fitted gains over each
   518,400-game half of the unchanged self-play run.
+- E1355 verifies 414,720 Summit games at 84,882 per GPU-hour, including
+  independent audits, and locks the two base optimizers for Outlook.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

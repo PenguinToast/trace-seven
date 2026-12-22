@@ -28,8 +28,8 @@ import tempo_plan as paired
 TARGET = Path('.neural/cloud-outlook-e1351')
 BINARY = Path('.neural/linux-e1147/trace7-sim')
 WORKERS = (*paired.source.WORKERS[:2], *cloud_queue.OUTLOOK_WORKERS, *paired.source.WORKERS[2:])
-PLAN = ''
-LAUNCH = ''
+PLAN = 'c938696e2c7011c49482a664b0a67db20622a2c587328fddb38ee10faab8cdcf'
+LAUNCH = '54754721a19c47b37261e6bc0ce828f98ea8a30ddd14fd161cddda4bb82edc0c'
 parents = adapter
 
 

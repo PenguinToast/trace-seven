@@ -54518,3 +54518,44 @@ deck-family resamples. A negative difference estimates slowing. Use
 the interval on the **difference** to judge uncertainty. These
 intervals condition on the four learners. They do not measure the
 effect of a new recipe or prove the emergence of planning.
+
+### E1355. Verify the tenth course and bind the two planning pairs
+
+Summit finished all **414,720** accepted games, two PPO passes per
+update and **179,757,260** voluntary decisions. No worker restart.
+Both devices published generation 21 at the final training count,
+then generation 22 with the completed evidence. The controller
+recovered from an SSH handshake error. Both terminal R2 backups and
+the signed operator report verified before reuse of the same lease.
+
+| Device | Accepted games | Games/h | Voluntary choices/s | Overlap GPU activity | Replays | Disputed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 207,360 | 84,861 | 10,258 | 66.34% | 1 | 0 |
+| B | 207,360 | 84,902 | 10,181 | 62.53% | 2 | 1 |
+
+The training clock of 17,589.12 GPU seconds includes simulation,
+independent verification, recovery, credit, staging, both passes
+and saves. At 84,882 games per GPU-hour this would require another
+17.81% throughput for 100,000. Account separately for deployment,
+final transfers and strength evaluation. Run
+`gate_activity.py ATTEMPT --capacity` and align the two training clocks to the common
+poll series. Both cards had at least 80% kernel activity together on
+32.8% of 4,396 overlapping samples. During overlap the host averaged
+22.07 cores under a 30.72-core quota. At unchanged CPU seconds per
+game the target implies 26.0 cores. This average permits headroom
+while leaving open CPU bursts, synchronization and GPU bottlenecks.
+
+Use the fixed base-rate parents A0 at 1,300,012 optimizer steps and
+B1 at 1,285,668. The other two optimizers at 1,345,750 and 1,329,396
+remain in the separate unchanged continuation. The full Traverse
+manifest includes all four. The Outlook preview verified 1,180 files
+and both training schedules. Measure playing strength on the
+development deal grids only. No endpoint score was used in selection.
+
+- Summit report `da7c2729a36690ec56c7644e655811e774dee7e3cc7ff6a0ed927a4c3e03e890`
+- Monitor `7e917c99831ce829bc890c415bd72087c7271c97cd238f780d070e8b623d560e`
+- All four parents `63c70e3be525601ab5438641f44f53f3742b671206a62b0b20f9900872512146`
+- Outlook parents `87fb018522cb0a676ca7e60312c7ceb1e7454f64b2683036bc93750fec838b66`
+- Outlook plan `c938696e2c7011c49482a664b0a67db20622a2c587328fddb38ee10faab8cdcf`
+- Outlook launch `54754721a19c47b37261e6bc0ce828f98ea8a30ddd14fd161cddda4bb82edc0c`
+- Outlook inputs `72643f0f30add3704a7ec6905931288dc530a038cfb7305d478d44cbe0da80c9`
