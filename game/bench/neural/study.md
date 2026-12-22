@@ -55376,3 +55376,43 @@ The original Traverse launch still verified after the changes.
 Both waiters selected the intended predecessor while Traverse
 retained the only claim. Queueing adds 829,440 planned training
 games across two arms. None of them is counted until verified.
+
+### E1368. Match the actual opening games before comparing planning policies
+
+`fork_progress.py` checks the original first 432 training games for
+each of the four learners, then counts accepted work up to the
+latest fully published archive. Supply `--through 0` or `--through 1`
+once the respective wave has published. A partial latest publication
+can supply just one learner. Earlier courses must have all four.
+A racing local replacement can fail the publication check. Read again
+after the corresponding backup receipt appears.
+
+The reader binds each deployment to the original assignment and its
+predecessor. It uses one authenticated archive read for the physical
+file digests, omitted history, accepted action traces and independent
+outcomes. For each first update, recheck its workload, action tape,
+repairs, outcome, counts and PPO coverage with the terminal trajectory
+validator. Compare final accepted actions and checked outcomes by
+learner, along with the original rollout and behavior. Across planning
+waves also require identical first decision counts, opening identities
+and shared targets. Later updates can diverge. Extra simulated lines
+have online verification and saved commitments. These archives alone
+cannot replay every extra line.
+
+- All 1,728 original games passed. Canonical four-learner first-batch
+  digest `ad07c91fdbe2adc81cc84d56ea598ad8a9e33ef696a2d0f18fec2fdc23e51516`.
+- Both queued selections point to the expected predecessor bytes.
+  No planning wave has published a first batch yet.
+- 30 targeted checks passed, including mismatched openings, choices,
+  outcomes, treatment order and incomplete predecessor coverage.
+
+| Traverse generation 8 | Accepted games | Voluntary choices | Replays | Disputes | Games per GPU-hour |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 71,712 | 31,868,771 | 0 | 0 | 83,598 |
+| B | 73,872 | 31,190,807 | 1 | 0 | 85,698 |
+
+These are prefix rates from the two device clocks during simultaneous
+training. They include independent checks, both passes and saving.
+They exclude the separate development evaluator. Use the completed
+courses for comparisons. Keep the 100,000 target and both strength
+criteria unchanged.

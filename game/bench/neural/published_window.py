@@ -8,6 +8,12 @@ import window_archive
 
 
 def read(attempt, job):
+    files, manifest, sha, _ = read_with_hashes(attempt, job)
+    return files, manifest, sha
+
+
+def read_with_hashes(attempt, job):
+    """Expose committed member digests from the same checked archive read."""
     name = job['name']
     path = attempt/(name+'.tar.gz')
     manifest = window_validator(job).validate(path, job)
@@ -26,9 +32,9 @@ def read(attempt, job):
     records = (line.removeprefix(prefix).split() for line in log if line.startswith(prefix))
     require(any(len(row) == 4 and row[1] in allowed and row[2] == sha for row in records),
             'Unpublished snapshot')
-    files, _ = heads.read_archive(path, job, sha, extended=True, curve=True)
+    files, physical = heads.read_archive(path, job, sha, extended=True, curve=True)
     require(files['window.json'] == window_archive.encode(manifest), 'Snapshot changed while reading')
-    return files, manifest, sha
+    return files, manifest, sha, physical
 
 
 def remaining(manifest, builds, after=None):
