@@ -29,6 +29,7 @@ import stream_space as space
 
 
 BUCKET = 'trace7-neural-checkpoints'
+FIRST_WAVE_SELECTION = '992be366bc8e5d571777909dc60fdb752ebee02cfb1dc586b77f44d3a95ff2db'
 PLACEMENT_ATTEMPT = 'attempt-63734758843440e6923ae805e6b6ee5e'
 PLACEMENT_SELECTION = '00d9044d3f512414da23f6b7c6d2e347e27edb3825f9557dae58eacbabc577f7'
 SWEEP_ATTEMPT = 'attempt-c804e8dbce1f407291d42e6d15e97081'
@@ -177,6 +178,14 @@ def _scope(run):
         return Scope(run, outlook_results, after_outlook.ATTEMPT, after_outlook.SELECTION,
                      after_outlook.plan, fork_assignment.ATTEMPT, fork_assignment.SELECTION,
                      ('outlook-a', 'outlook-b'), 80, (6, 6))
+    if run == space.TRAVERSE:
+        import traverse_results
+        import fork_assignment
+        import fork_plan
+        # Both jobs reuse the original names under a different plan and prefix.
+        return Scope(run, traverse_results, fork_assignment.ATTEMPT, fork_assignment.SELECTION,
+                     fork_plan.course(0), 'attempt-4651092d9e523debce3c8e3419779656', FIRST_WAVE_SELECTION,
+                     ('traverse-a', 'traverse-b'), 480, (21, 21))
     raise ValueError('Unknown retirement scope')
 
 
@@ -297,7 +306,7 @@ def _local(path, report_sha, spec):
             space.SEQUENCE, space.CADENCE, space.UNROLL, space.OUTLOOK) else row['games']
         if spec.run in (space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.CACHE, space.SWEEP, space.AGE,
                         space.SUSTAIN, space.LAG, space.GROW, space.REACH, space.STITCH, space.ASCENT,
-                        space.SEQUENCE, space.CADENCE, space.UNROLL, space.SUMMIT, space.OUTLOOK):
+                        space.SEQUENCE, space.CADENCE, space.UNROLL, space.SUMMIT, space.OUTLOOK, space.TRAVERSE):
             require({k: v['games'] for k, v in row['training'].items()} ==
                     {lane: spec.updates//2*432 for lane in ('lane0', 'lane1')},
                     'Incomplete matched replay lanes')

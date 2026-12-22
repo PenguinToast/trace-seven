@@ -105,7 +105,12 @@ class Closed(unittest.TestCase):
             'cloud-unroll-e1278': ((after_unroll, 'SELECTION'), (traverse_parents, 'SELECTION')),
             'cloud-summit-e1293': ((traverse_parents, 'SELECTION'), (after_outlook, 'SELECTION')),
             'cloud-outlook-e1351': ((after_outlook, 'SELECTION'), (fork_assignment, 'SELECTION')),
+            'cloud-traverse-e1343': ((fork_assignment, 'SELECTION'), (closed, 'FIRST_WAVE_SELECTION')),
         }[self.run_name]
+        if spec.run == space.TRAVERSE:
+            # The deployed planning course is a fresh namespace on every call.
+            import fork_plan
+            self.enterContext(patch.object(fork_plan, 'course', return_value=spec.following))
         tmp = Path(self.enterContext(TemporaryDirectory())).resolve()
         # These plans pin their relative paths. Validate the real protocol
         # before redirecting the fake storage into the temporary directory.
@@ -297,7 +302,7 @@ class ClosedReplay(Closed):
         self.assertFalse(self.storage.actions)
 
     def test_reject_wrong_final_count_or_unreviewed_successor(self):
-        for unreviewed in (space.ROUTE, space.MIXED, space.TRAVERSE):
+        for unreviewed in (space.ROUTE, space.MIXED, *space.PLANNING):
             with self.assertRaisesRegex(ValueError, 'scope'):
                 closed._scope(unreviewed)
         self.journal[-1]['item']['metadata']['count'] = 480
@@ -482,6 +487,24 @@ class Summit(Reach):
 class Outlook(Stitch):
     run_name = 'cloud-outlook-e1351'
     successor = 'cloud-traverse-e1343'
+
+
+class Traverse(Reach):
+    run_name = 'cloud-traverse-e1343'
+    successor = 'cloud-forkfirst-e1367'
+
+    def test_same_job_and_generation_numbers_in_active_planning_course(self):
+        active = CheckpointArchive(self.storage, closed.BUCKET, 'checkpoints', self.successor, 'scratch')
+        for job in self.spec.jobs:
+            dst = QueueArchive(active, job, self.spec.following.LAUNCH)
+            for step in self.spec.older(job):
+                raw = f'live {job} {step}'.encode()
+                record = dict(step=step, complete=False, sha256=_hash(raw))
+                tag = self.storage.put(dst._payload(record), raw)
+                self.storage.put(dst._key(step), _encode(dict(dst.scope, **record, etag=tag, size=len(raw))))
+        protected = {k: v for k, v in self.storage.data.items() if k not in self.retire}
+        self.apply(self.preview()['sha256'])
+        self.assertEqual(self.storage.data, protected)
 
 
 class Ascent(Reach):

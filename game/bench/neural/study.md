@@ -56753,3 +56753,24 @@ Seventeen tests passed on Windows. Four directory-descriptor checks
 were skipped there. All fourteen file retirement tests passed in Linux
 including those four. A new negative test blocks a private copy even
 if the total byte count matches a single expected deployment archive.
+
+### E1397. Preserve the Traverse endpoints when the planning jobs reuse both names
+
+The active planning course uses the names traverse-a and
+traverse-b again. Require the old course's complete publication
+and the actual deployment in the separate first-wave prefix.
+E1388's two-phase procedure rechecked both local archives, the
+full upload history and the new assignment. Use the original
+bucket and only the closed campaign's Scratch scope.
+
+All 190 retention tests passed, including an active successor
+with identical job names and matching generation numbers.
+Both planning waves are excluded. Removed generation 19 and
+20 payloads and their publication records with conditional
+deletes. Rechecked all eight objects absent and matched the
+four generation 21 objects to the inventory. R2 usage fell by
+1,171,759,525 bytes for this closed course. The two retained
+payloads have 302,025,156 and 300,246,737 bytes.
+
+- Traverse report `8fdc89aed92eedac449dfc4f864cfc032165089c28955afca97535da03f29f2d`
+- Locked inventory `dd73ac8e98e3fffcfe38a7e67568ce50f24bd091a93d96e5b05f6e19c96604a2`
