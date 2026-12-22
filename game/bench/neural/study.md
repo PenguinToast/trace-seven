@@ -61867,3 +61867,48 @@ can arise from compatibility between policies. It cannot by
 itself show explicit internal planning or justify replacing
 ordinary self-play. Keep unaided endpoint play, both seats,
 compute cost and independent replication as the decision tests.
+
+### E1488. Can one expensive and one inexpensive learner share a GPU better?
+
+The first planning wave published its two terminal archives
+4,250 seconds apart. Restarts and transfers were part of that
+gap. The paired worker restarted at round 37. Use only the
+uninterrupted interval of updates [40, 240) on all four
+learners, with no elapsed-time estimates for interrupted work.
+
+Run `fork_schedule.py` from the operator game directory. Verify
+the E1367 first-wave report and both raw archive hashes. Read
+each learner's on-device gate clocks. Replay 200 updates per
+lane with a shared collector and a shared learner per device.
+Allow one to overlap the other. After collector release, keep
+each update's measured time through the remaining simulation,
+verification and staging until it requests learning. Wait for
+the previous save, then play the measured learning interval.
+Do the same for collector admission. A lane cannot roll out
+its next update until its own save. Retain extra polling
+latency separately. On the original assignments the replay
+reconstructs elapsed time to within 0.1 ms on each window.
+
+| Updates per learner | Paired GPU s | Single GPU s | Mixed assignments, slowest GPU s | Two waves with independent starts, estimated savings |
+| --- | ---: | ---: | ---: | ---: |
+| 40–239 | 9,386 | 7,206 | 9,400–9,431 | 11.6% |
+| 40–119 | 4,564 | 2,567 | 4,565–4,577 | 21.9% |
+| 120–239 | 4,863 | 4,653 | 4,863–4,907 | 2.2% |
+
+Across both pairings and all four order combinations, mixing
+one of each on both devices was 0.14–0.47% slower on the long
+window. Removing extra polling latency gives the same direction.
+The slow lane still has to finish its own previous update.
+Even perfectly equal device activity need not finish the
+comparison sooner.
+
+The last column projects **two** mirrored waves assuming
+unchanged durations, instantaneous handoff and no new resource
+contention. Each device gets one job of each type. Compare the
+sum of the two measured spans with twice their maximum.
+This is a scheduling opportunity, not measured acceleration.
+The ranges differ substantially across the two intervals.
+For future independent waves, prioritize a per-device handoff
+once that device's inputs and output snapshot are safe. Keep
+one owner for the lease and distinct recovery records. Do not
+change the active, preregistered wave or its successor here.
