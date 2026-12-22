@@ -56655,3 +56655,76 @@ one quarter for upgrading both main choices. It recovered
 opening, later main and other, a 50-point gain overall. The
 interaction was +25 points and the primary contrast +75.
 No synthetic games were written.
+
+### E1395. Measure ordinary scaling and the first paired training batches
+
+Repeat E1370 with `fork_strength.py --through 240 --ordinary`.
+All four Scratch learners received 103,680 additional accepted
+games each. Use the original starting policies and 288 openings
+over two grids. The two siblings on each opening share one
+Hard control in the measured seat. For each rival there are
+576 neural games and 288 controls. Pooling Medium, Guarded
+and Past gives 1,728 games and 864 controls. Intervals cover
+the change from the same policy at the beginning of Traverse,
+in win percentage points.
+
+| Seat | Opponent | Start | End | Hard control | Gain [paired 95%] | Family 95% |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 332 | 329 | 175 | −0.52 [−5.16, +4.12] | [−8.68, +7.99] |
+| Corp | Medium | 439 | 434 | 225 | −0.87 [−5.23, +3.49] | [−8.33, +6.60] |
+| Corp | Guarded | 509 | 506 | 248 | −0.52 [−3.55, +2.51] | [−4.69, +3.82] |
+| Corp | Past | 472 | 466 | 222 | −1.04 [−4.84, +2.76] | [−7.29, +5.03] |
+| Corp | Other three | 1,420 | 1,406 | 695 | −0.81 [−3.13, +1.51] | [−4.51, +2.95] |
+| Runner | Hard | 237 | 241 | 113 | +0.69 [−4.22, +5.61] | [−7.99, +10.24] |
+| Runner | Medium | 353 | 365 | 177 | +2.08 [−2.83, +7.00] | [−6.42, +11.28] |
+| Runner | Guarded | 423 | 415 | 223 | −1.39 [−5.31, +2.53] | [−8.16, +4.69] |
+| Runner | Past | 446 | 456 | 226 | +1.74 [−2.41, +5.88] | [−6.08, +9.55] |
+| Runner | Other three | 1,222 | 1,236 | 626 | +0.81 [−1.77, +3.39] | [−3.30, +4.92] |
+
+Against Hard the endpoints scored 57.12% Corp and 41.84% Runner.
+Hard in the same seats scored 60.76% and 39.24%. The differences
+are −3.65 [−9.96, +2.66] and +2.60 [−4.26, +9.47] points.
+Against Guarded, Runner trailed the matched Hard control by
+5.38 points [−10.49, −0.28]. Treat this as exploratory given
+the other opponents and seats. The change over training itself
+was inconclusive on every row.
+
+In seed order 2003, 2011, 2017 and 2039, Corp changes against
+Hard were −4.86, zero, +7.64 and −4.86 points. Runner changes
+were +2.08, +4.17, +0.69 and −4.17. On the other three rivals
+the corresponding Corp changes were zero, −1.16, −3.01 and
++0.93. Runner changes were +1.85, zero, −0.23 and +1.62.
+A small change over one course is compatible with E1358's
+longer trend. Keep the unchanged comparison and all four fits.
+
+Mean training time was 1.2034 GPU-hours per learner.
+The 4,608 endpoint candidate games took 2,784.99 summed CPU
+panel seconds with no caps. The fresh E1375 development grids
+are scored independently. Confirmation stays sealed.
+
+- Terminal panel `1b876a25cc64ab6e8879dd0d235148fdacdf46dd08cde61ad33b93f6b8c19852`
+- Sorted JSON before newline `828633c267837367efe156c84183e44bcf3677f75939b7a730df6841e6d6f1be`
+
+#### Training cost of the alternative continuation
+
+Recheck with `fork_progress.py --through 0`. Both learners on
+both devices reproduced all 432 initial accepted games each.
+The four workload commitments, behavior, choices and checked
+games match E1368. These are the second publications from each
+GPU. They have different lengths and include startup.
+
+| Training on two Runner turns | Played games | Decisions | Openings | Alternatives | Total s | Planning s | Games/h |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A, compare another action | 7,776 | 3,392,286 | 7,566 | 7,566 | 539.20 | 324.31 | 51,917 |
+| B, played line alone | 9,504 | 4,097,862 | 9,283 | 0 | 477.26 | 1.95 | 71,689 |
+
+No repairs or disputes in the accepted games. The alternative
+branches had no replacements. Only 306 reached terminal before
+the bootstrap. A branch is extra computation and is excluded
+from game throughput. Phase times can overlap. The two GPUs
+swap roles next wave. Use E1387 to compare the policies
+within the original time allowance.
+
+- Original opening agreement `ad07c91fdbe2adc81cc84d56ea598ad8a9e33ef696a2d0f18fec2fdc23e51516`
+- Wave zero A `8573e8a1d07e76b0a40e45548d48db3a0c219a0e12501c39ba502325da1399a1`
+- Wave zero B `0974f130a9b5f44afc1c6c59ac0a95ee750a1b474c7cc863bac059598c1a0b0c`

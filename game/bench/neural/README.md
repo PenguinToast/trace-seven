@@ -944,6 +944,8 @@ improvement and checks for regressions against other opponents.
   with the Linux repair and began a fresh full-course replay.
 - E1393–94 split the Runner's million-game gain across first main
   choices, later main choices and responses in eight paired arms.
+- E1395 ordinary Scratch reached 329/576 Corp and 241/576 Runner
+  against Hard. The first planning wave matched all four starts.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
