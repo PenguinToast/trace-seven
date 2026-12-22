@@ -927,6 +927,7 @@ improvement and checks for regressions against other opponents.
 - E1377 ordinary midpoints won 42.2% as Runner and 57.8% as Corp against Hard, with no clear gain on this interval. Both fresh development grids have started.
 - E1378 collects simultaneous Runner pass triggers in rig order. `traverse_case.py` matched all 2,832 steps of the accepted replacement and the diagnostic continuation. The live comparison keeps its original binaries.
 - E1379 scores two-round forecast reversals on separate continuations. Across 1,720 scheduled openings the later favorite gained −.04 points [−.35, +.26]. Scaling did not establish a gain on those choices with the earlier policy following through.
+- E1380 reproduced the starting strength on fresh shuffles. Across both sets the same four parents won 57.55% as Corp and 40.97% as Runner against Hard. Keep the same-seat control on each shuffle.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

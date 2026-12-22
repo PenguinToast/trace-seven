@@ -55996,3 +55996,39 @@ of all 20 ordered pairs of distinct continuations matched the
 held comparison and all three whole-menu reversal contributions.
 Two executions reproduced sorted JSON SHA-256 before newline
 `2a75b6b3b5cc9beac7bee481be269fe2bb6d9a3af5d7ea7a3ec2a3c2e20610ad`.
+
+### E1380. Recheck the starting policies on fresh shuffles
+
+Run `fork_replication.py --through parent` as in E1376. Every
+starting policy played another 1,152 development games without
+a cap. The four panels took 1,949.61 summed CPU panel seconds.
+The first policy on each new grid generated its own 1,008 controls
+and the second reused them. The grids retain the same physical
+deck pairs. No treatment scores enter this comparison.
+
+| Seat | Rival | Original neural | Redraw neural | Original Hard control | Redraw Hard control | Pooled gap pp [paired 95%] | Family 95% |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 332 | 331 | 175 | 174 | −3.04 [−7.91, +1.83] | [−14.84, +8.33] |
+| Corp | Medium | 439 | 445 | 225 | 225 | −1.39 [−5.32, +2.54] | [−8.59, +6.08] |
+| Corp | Guarded | 509 | 511 | 248 | 256 | +1.04 [−2.30, +4.39] | [−5.30, +8.16] |
+| Corp | Past | 472 | 473 | 222 | 223 | +4.77 [+.72, +8.83] | [−3.04, +12.67] |
+| Corp | Other three | 1,420 | 1,429 | 695 | 704 | +1.48 [−1.05, +4.00] | [−4.05, +6.80] |
+| Runner | Hard | 237 | 235 | 113 | 114 | +1.56 [−3.02, +6.14] | [−7.03, +10.85] |
+| Runner | Medium | 353 | 352 | 177 | 168 | +1.30 [−3.31, +5.91] | [−7.12, +9.12] |
+| Runner | Guarded | 423 | 415 | 223 | 212 | −2.78 [−6.76, +1.20] | [−9.98, +4.69] |
+| Runner | Past | 446 | 439 | 226 | 226 | −1.65 [−5.50, +2.21] | [−8.34, +4.60] |
+| Runner | Other three | 1,222 | 1,206 | 626 | 606 | −1.04 [−3.54, +1.46] | [−5.96, +3.41] |
+
+Each shuffle contributes 576 neural and 288 matched control games
+per seat and opponent. Pooling the two shuffles first within each
+registration gives 663/1,152 Corp (57.55%) and 472/1,152 Runner
+(40.97%) against Hard. Hard itself scored 349/576 and 227/576.
+The starting Runner advantage over Hard on these deals is small
+and uncertain. All paired results against the other three combined
+include zero. Corp's edge against Past is uncertain across families.
+Keep the control on the same seat and shuffle for each trained
+policy. This repeat is separate from the E1377 ordinary midpoint.
+
+- Original parents `2d2e263ac0748957c9e8caf0c90f4c89c217e42c8830da382d18c0512ed72ddf`
+- Redrawn parents `0888e2d568826651d06b16d52c209cb16b01bf1c8df8083eb264f72849bfee8e`
+- Sorted report before newline `9c2fedbaa4b895075cebb8528a38484df71002ad2f630fc16149ec6841ca737f`
