@@ -1,3 +1,4 @@
+import { hostedCredits } from '../shared/hostedCredits.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { prototypePayouts, prototypeReward } from '../modeLabels.ts'
@@ -227,11 +228,8 @@ export const assetCards: Record<string, Definition> = {
     abilities: ability(publicQuote((_g, p) => ({
       effect: msg('Take {0}₡', credit(p)), creditGain: true, cue: 'credits',
       cost: msg('Return this card to HQ'), detail: msg('You may install 1 card from HQ.'),
-    })), msg('Return'), 1, function* (g, p) {
-      g.withdraw(p, credit(p), 'poolFirst')
-      g.move(p, 'hand')
-      yield* install(g, p)
-    }),
+    })), msg('Return'), 1, (g, p) =>
+      hostedCredits(g, p, { kind: 'dumont', follow: () => install(g, p) })),
   },
   hearts_and_minds: {
     changesTurnStartAdvancements: heartsReady,

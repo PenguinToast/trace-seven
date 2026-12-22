@@ -10,12 +10,14 @@ import { nativeActions } from './native.ts'
 const operation = {
   basics: 1, target: 2, select: 3, priority: 4, rez: 5, shortcut: 6,
   programs: 7, programPlan: 8, replacements: 9, discount: 10, ice: 11,
+  start: 12, clicks: 13, pool: 14, advancement: 15, purge: 16, refunds: 17, finish: 18,
+  assessRez: 19, payRez: 20, iceRez: 21,
 } as const
 const local = nativeActions && new Float64Array(64)
-function buffer(length: number) {
+export function buffer(length: number) {
   return local && length <= local.length ? local : new Float64Array(length)
 }
-function decide(op: keyof typeof operation, words: Float64Array, length: number) {
+export function decide(op: keyof typeof operation, words: Float64Array, length: number) {
   if (nativeActions!(operation[op], words, length)) throw Error('Invalid action facts for ' + op)
 }
 

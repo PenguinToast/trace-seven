@@ -32,7 +32,7 @@ pub unsafe extern "C" fn trace7_archive_read(
         let input = unsafe { std::slice::from_raw_parts(input, len as usize) };
         match branch.batch(input, last != 0) {
             Ok(bytes) => bytes.len() as i32,
-            Err(Error::Invalid) => 0,
+            Err(Error::Invalid | Error::MissingRevision) => 0,
             Err(Error::Unsupported) => -1,
             Err(Error::MissingPerspective) => -2,
         }

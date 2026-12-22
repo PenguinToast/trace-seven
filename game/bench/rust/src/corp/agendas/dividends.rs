@@ -187,7 +187,9 @@ impl Choice {
                         }
                     }
                     out[start..].sort_by_key(|a| a.id);
-                    if out.len() > start {
+                    // Embedded Reporting searches for an operation. Off the
+                    // Books must reveal a card if R&D isn't empty.
+                    if self.name(g) == "embedded_reporting" && out.len() > start {
                         out.push(Action {
                             mode: Some("decline"),
                             ..choice

@@ -22,6 +22,46 @@ playback discards partial output and runs the checked reference reader from
 the opening. A failed recovery also reruns that reader for the existing
 per-build mismatch diagnosis.
 
+## Native recovery
+
+`trace7_archive::MatchHistory` reads the same frames directly in Rust, with
+no worker or database dependency. Give each match branch its own history.
+Append records in parent order starting at revision 0 with parent −1. Pass
+the complete T7 v3 frame, including the prefix. Revisions may have gaps
+after a rewind.
+
+```rust
+use trace7_archive::{MatchHistory, Viewer};
+
+let mut history = MatchHistory::new();
+for row in rows {
+    history.push(row.rev, row.parent, &row.bytes)?;
+}
+let opening = history.position(0)?.project(Viewer::Corp)?;
+let latest = history.head()?.project(Viewer::Corp)?;
+```
+
+The native history verifies every revision including preferences, checks
+the engine envelope and all nested audience masks, and retains immutable
+positions with shared subtrees. A failed append leaves the previous head
+intact. Exact revision and audience lookups return errors for absent data.
+The worker uses the same cursor in streaming mode and keeps only the head.
+
+Only ingest trusted recording data. SHA-256 detects corruption and does
+not authenticate a recording or grant access. Authorize the viewer first.
+`Position::project` returns a compact Corp, Runner or spectator board with
+hidden hand and access handles masked. A Runner's own deck search can
+retain a handle if the engine confirms ownership. Keep `trusted_omni()`
+and `engine()` private. These expose deck order and other hidden data.
+Compacted positions can lack the engine image. Resuming executable rules
+also requires verifying the match's seed, decks and game-specific links.
+
+Run `cargo test --locked --release -p trace7-archive` in `game/rust` to
+read the checked-in Brotli fixtures without Bun. They cover 1,658
+positions on 1,412 branches, both player views, the trusted view, and
+41 spectator views. Tests also cover corruption, gapped history, missing
+perspectives and disclosure of private card handles.
+
 ## Live visibility
 
 `engine/visibility.ts` binds the same library using the recording's four

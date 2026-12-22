@@ -4,7 +4,15 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[[bin]]
+name = "trace7-sim"
+path = "src/main.rs"
+required-features = ["training"]
+
 [features]
+# The in-process match needs neither model tensors nor batch simulation.
+default = ["training"]
+training = []
 # Private differential instrumentation. Absent from native training binaries.
 listener-audit = []
 

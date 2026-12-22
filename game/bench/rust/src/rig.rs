@@ -1943,22 +1943,15 @@ fn activate_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         "beatriz_friere_gonzalez" if g.clicks[RUNNER] >= 2 => {
             g.rig.run_source = Some(slot);
-            g.clicks[RUNNER] -= 1;
-            return crate::run::initiate(
-                g,
-                Action {
-                    kind: "run",
-                    server: Some("hq"),
-                    ..Default::default()
-                },
-            );
+            g.clicks[RUNNER] -= 2;
+            return run_from_rig(g, "hq");
         }
         "baker" | "stargate" | "eru_ayase_pessoa" if p.used != Some(g.serial) => {
             let name = card(p.id).id.as_str();
             p.used = Some(g.serial);
             g.rig.run_source = Some(slot);
+            g.clicks[RUNNER] -= 1;
             if name == "eru_ayase_pessoa" {
-                g.clicks[RUNNER] -= 1;
                 g.rig.eru_cost = true;
                 if crate::identity::take_tag(g)? {
                     return Ok(());
@@ -1966,14 +1959,7 @@ fn activate_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return replacement::launch(g);
             }
             let server = if name == "stargate" { "rd" } else { "archives" };
-            return crate::run::initiate(
-                g,
-                Action {
-                    kind: "run",
-                    server: Some(server),
-                    ..Action::default()
-                },
-            );
+            return run_from_rig(g, server);
         }
         "paules_cafe" if a.ability_mode == Some("host") => {
             g.clicks[RUNNER] -= 1;
@@ -2061,15 +2047,8 @@ fn activate_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
         "conduit" => {
             // A Side Hustle payout can remove an earlier rig slot at run start.
             g.rig.run_source = Some(slot);
-            crate::run::initiate(
-                g,
-                Action {
-                    kind: "run",
-                    server: Some("rd"),
-                    ..Action::default()
-                },
-            )?;
-            return Ok(());
+            g.clicks[RUNNER] -= 1;
+            return run_from_rig(g, "rd");
         }
         _ => return Err("Unsupported Runner ability"),
     }
@@ -2378,6 +2357,17 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
     }
 }
 
+// The installed ability has already paid its clicks, even if the Runner
+// declines the server fee or can only acknowledge an unaffordable run.
+fn run_from_rig(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
+    if crate::identity::run_cost(g, server) > 0 {
+        g.rig.resource_toll = Some(server);
+        g.phase = Phase::RigChoice;
+        return Ok(());
+    }
+    crate::run::accepted_toll(g, server)
+}
+
 fn can_pay_resource_toll(g: &Game, server: &str) -> bool {
     g.credits[RUNNER] >= crate::identity::run_cost(g, server)
         && g.clicks[RUNNER] >= crate::servers::roots::run_clicks(g, server)
@@ -2581,7 +2571,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         crate::run::finish(g);
         return Ok(());
     }
-    let server = if let Some(server) = g.rig.resource_toll {
+    if let Some(server) = g.rig.resource_toll {
         if a.mode.is_some()
             || a.purpose.is_some()
             || can_pay_resource_toll(g, server) != a.answer.is_some()
@@ -2594,28 +2584,13 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.phase = Phase::Response;
             return Ok(());
         }
-        server
-    } else {
-        let server = a.mode.ok_or("Missing resource run target")?;
-        if a.purpose != Some("run") || !resource_target(g, server) {
-            return Err("Invalid resource run target");
-        }
-        if crate::identity::run_cost(g, server) > 0 {
-            g.rig.resource_toll = Some(server);
-            return Ok(());
-        }
-        server
-    };
-    // Cancel initiate's basic click. The resource already paid its own cost.
-    g.clicks[RUNNER] += 1;
-    crate::run::initiate(
-        g,
-        Action {
-            kind: "run",
-            server: Some(server),
-            ..Action::default()
-        },
-    )
+        return crate::run::accepted_toll(g, server);
+    }
+    let server = a.mode.ok_or("Missing resource run target")?;
+    if a.purpose != Some("run") || !resource_target(g, server) {
+        return Err("Invalid resource run target");
+    }
+    run_from_rig(g, server)
 }
 
 pub(crate) fn trash_boomerang(g: &mut Game, i: usize) {
@@ -3741,6 +3716,39 @@ mod tests {
             state.apply(answers[0]).unwrap();
             assert_eq!(state.rig.pieces[1].virus, Some(2));
             assert_eq!(state.phase, Phase::Response);
+        }
+    }
+
+    #[test]
+    fn beatriz_pays_both_clicks_before_earth_station_offers_the_toll() {
+        let mut g = game(&["beatriz_friere_gonzalez"]);
+        g.identities[0] = id("earth_station_sea_headquarters").unwrap();
+        play(&mut g, "play");
+        for answer in [None, Some(false), Some(true)] {
+            let mut branch = g.clone();
+            let available = i16::from(answer.is_some());
+            branch.credits[RUNNER] = available;
+            branch.apply(action(&branch, "ability")).unwrap();
+            assert_eq!(branch.phase, Phase::RigChoice);
+            assert_eq!(focus_id(&branch), id("beatriz_friere_gonzalez").ok());
+            assert_eq!(branch.clicks[RUNNER], 1);
+            assert!(branch.run.is_none());
+            let mut menu = Vec::new();
+            branch.actions(&mut menu);
+            assert_eq!(menu.len(), if available == 0 { 1 } else { 2 });
+            let choice = menu.into_iter().find(|a| a.answer == answer).unwrap();
+            branch.apply(choice).unwrap();
+            assert_eq!(branch.clicks[RUNNER], 1);
+            assert!(branch.rig.resource_toll.is_none());
+            if answer == Some(true) {
+                assert_eq!(branch.run.unwrap().server, "hq");
+                assert_eq!(branch.credits[RUNNER], 0);
+                assert_eq!(branch.rig.run_source, Some(0));
+            } else {
+                assert_eq!(branch.phase, Phase::Response);
+                assert_eq!(branch.credits[RUNNER], available);
+                assert!(branch.run.is_none() && branch.rig.run_source.is_none());
+            }
         }
     }
 

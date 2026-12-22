@@ -3,6 +3,7 @@ import { installsFaceup } from './pieces.ts'
 import type { MissionId, MissionSetup, MissionView, Side } from '../types.ts'
 import type { Game, Piece, Site } from './api.ts'
 import { goal, receiptRoute } from '../story/setup.ts'
+import { nativeOutcomes } from './native.ts'
 import { central, centralIds } from './state.ts'
 
 // Scenario placement happens after the shuffle, before the deal. A custom
@@ -61,6 +62,18 @@ export function prepare(g: Game, side: Side, setup: MissionSetup): number {
   return highest
 }
 
+// Protocol with outcomes/mission.rs. Pass the same thresholds as the
+// chapter setup and the progress display. Site names stay in the worker.
+const missions: Record<MissionId, [id: number, target: number, deadline?: number]> = {
+  theft: [1, 0], receipt: [2, receiptRoute.length], terms: [3, goal.terms],
+  license: [4, goal.license], line: [5, 1], vault: [6, goal.defense], clinic: [7, goal.defense],
+  photo: [8, goal.photo], fraud: [9, goal.fraud], envelopes: [10, goal.envelopes],
+  ballots: [11, goal.ballots], renew: [12, goal.renew, goal.renewTurns], seal: [13, goal.seal, goal.sealTurns],
+}
+const events = { score: 1, collect: 2, breach: 3, tag: 4, check: 5 }
+const missionWords = nativeOutcomes && new Float64Array(25)
+type MissionEvent = { g?: Game; server?: string; amount?: number; endTurn?: Side }
+
 // Conditions count actual game events, not the currently visible contents
 // of score areas, action labels or message logs. Only public totals and
 // server IDs leave this module. Ordinary games allocate no mission state.
@@ -80,6 +93,57 @@ export class Mission {
     this.id = id
   }
 
+  private update(event: keyof typeof events, { g, server, amount = 0, endTurn }: MissionEvent) {
+    const [id, target, deadline] = missions[this.id]
+    const w = missionWords!
+    w[0] = id
+    w[1] = events[event]
+    w[2] = !server ? 0 : server === 'hq' ? 1 : server === 'rd' ? 2 : server === 'archives' ? 3 : 4
+    w[3] = amount
+    w[4] = g?.turn ?? 0
+    w[5] = g?.serial ?? 0
+    w[6] = g?.active === 'runner' ? 2 : 1
+    w[7] = endTurn === 'runner' ? 2 : endTurn ? 1 : 0
+    w[8] = g?.runner.points ?? 0
+    w[9] = g?.runner.tags ?? 0
+    w[10] = g?.corp.points ?? 0
+    w[11] = this.visits.size
+    w[12] = this.pending
+    w[13] = target
+    w[14] = deadline ?? 0
+    w[15] = goal.breaches
+    w[16] = centralIds.length
+    w[17] = +(server === receiptRoute[this.breaches])
+    w[18] = this.breaches
+    w[19] = this.round
+    w[20] = this.hqTurn
+    w[21] = this.turns
+    w[22] = this.tags
+    w[23] = this.scores
+    w[24] = this.archiveSize ?? -1
+    if (nativeOutcomes!(2, w, w.length)) throw Error('Invalid story event')
+    if (w[1] && server) this.visits.add(server)
+    this.breaches = w[18]
+    this.round = w[19]
+    this.hqTurn = w[20]
+    this.turns = w[21]
+    this.tags = w[22]
+    this.scores = w[23]
+    this.archiveSize = w[24] < 0 ? undefined : w[24]
+    if (!g) return
+    switch (w[0]) {
+      case 1: return g.finish('corp', 'missionComplete')
+      case 2: return g.finish('runner', 'missionComplete')
+      case 3: return this.breachLoss(g)
+      case 4: return g.finish('corp', 'missionDeadline')
+      case 5: return g.finish('runner', 'missionDeadline')
+    }
+  }
+  private breachLoss(g: Game): never {
+    const site = g.servers.find(s => s.id === this.protectedSite())!
+    g.finish('runner', 'missionBreach', L.text('{server} breached {n} times', { server: L.server(site), n: goal.breaches }))
+  }
+
   // Scoring and tags may generate reactions (including further breaches).
   // Defer scenario results until the outermost instruction has resolved.
   begin() {
@@ -90,18 +154,22 @@ export class Mission {
     this.check(g)
   }
   tagged(n: number) {
+    if (nativeOutcomes) return this.update('tag', { amount: n })
     this.tags += n
   }
   scored(source: Site | undefined) {
+    if (nativeOutcomes) return this.update('score', { server: source?.id, amount: source?.ice.length })
     if (this.id === 'fraud') this.scores++
     if (!source || central(source.id)) return
     if (this.id === 'line' && source.ice.length) this.scores++
     if (this.id === 'ballots') this.visits.add(source.id)
   }
   collected(server: string | undefined) {
+    if (nativeOutcomes) return this.update('collect', { server })
     if (this.id === 'envelopes' && server && !central(server)) this.visits.add(server)
   }
   breached(g: Game, server: string, archiveSize: number) {
+    if (nativeOutcomes) return this.update('breach', { g, server, amount: archiveSize })
     switch (this.id) {
       case 'receipt':
         if (server === receiptRoute[this.breaches]) this.breaches++
@@ -132,6 +200,7 @@ export class Mission {
     return this.id === 'vault' ? 'hq' : this.id === 'clinic' ? 'rd' : 'archives'
   }
   check(g: Game, endTurn?: Side) {
+    if (nativeOutcomes) return this.update('check', { g, endTurn })
     if (this.pending) return
     const won = (s: Side) => g.finish(s, 'missionComplete')
     switch (this.id) {
@@ -159,10 +228,7 @@ export class Mission {
       case 'vault':
       case 'clinic':
       case 'seal':
-        if (this.breaches >= goal.breaches) {
-          const site = g.servers.find((s) => s.id === this.protectedSite())!
-          g.finish('runner', 'missionBreach', L.text('{server} breached {n} times', { server: L.server(site), n: goal.breaches }))
-        }
+        if (this.breaches >= goal.breaches) this.breachLoss(g)
         if (this.id === 'seal') {
           if (g.corp.points >= goal.seal) won('corp')
           if (endTurn === 'corp' && g.turn >= goal.sealTurns)

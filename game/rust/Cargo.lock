@@ -1139,6 +1139,7 @@ name = "trace7-archive"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "brotli-decompressor",
  "flate2",
  "ryu",
  "serde",
@@ -1182,6 +1183,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tokio",
  "tokio-postgres",
 ]
@@ -1204,6 +1206,18 @@ dependencies = [
  "itoa",
  "sha2 0.11.3",
  "trace7-chance",
+]
+
+[[package]]
+name = "trace7-live"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "brotli-decompressor",
+ "serde_json",
+ "trace7-archive",
+ "trace7-chance",
+ "trace7-sim",
 ]
 
 [[package]]
@@ -1230,17 +1244,31 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "futures-util",
+ "getrandom 0.4.4",
  "http",
  "http-body-util",
  "hyper",
  "hyper-util",
+ "percent-encoding",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tokio",
  "tokio-tungstenite",
  "trace7-assets",
  "trace7-database",
  "trace7-network",
+]
+
+[[package]]
+name = "trace7-sim"
+version = "0.1.0"
+dependencies = [
+ "hmac",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "trace7-chance",
 ]
 
 [[package]]

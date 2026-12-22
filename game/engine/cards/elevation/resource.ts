@@ -1,3 +1,4 @@
+import { afterPayout, hostedCredits } from '../shared/hostedCredits.ts'
 import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, msg } from '../../messages.ts'
@@ -22,13 +23,9 @@ import {
   trash,
 } from '../shared/resources.ts'
 
-const loadSide = (action: 'install' | 'runStart'): Effect => orderAs((_g, p) => credit(p) < 5 ? 'fixed' : undefined, function* (g, p) {
-  g.store(p, 1, action)
-  if (credit(p) >= 6) {
-    g.withdraw(p, credit(p), 'poolFirst')
-    return yield* sideHustleRule.resolve({ g }, g.trash(p))
-  }
-})
+const loadSide = (action: 'install' | 'runStart'): Effect =>
+  orderAs((_g, p) => credit(p) < 5 ? 'fixed' : undefined, (g, p) =>
+    hostedCredits(g, p, { kind: 'sideHustle', action, resolve: child => sideHustleRule.resolve({ g }, child) }))
 
 const rentIncome = income(R, 9)
 const rentRiotersRule = cardRule('rent_rioters', function* ({ g }: { g: Game }): Flow {
@@ -83,10 +80,7 @@ export const resourceCards: Record<string, Definition> = {
     empty: trash,
     creditFor: (g, p, k, t) =>
       k === 'install' && t?.card.type === 'resource' && (g.subtype(t, 'job') || g.subtype(t, 'connection')),
-    ...onStart(orderAs(campaignOrder(1), function* (g, p) {
-      g.withdraw(p, 1)
-      if (!credit(p)) yield* g.trash(p)
-    })),
+    ...onStart(orderAs(campaignOrder(1), (g, p) => hostedCredits(g, p, { kind: 'installment', amount: 1 }))),
   },
   knickknack_obrian: {
     runnerPayoff: { draw: true, credits: true },
@@ -104,9 +98,8 @@ export const resourceCards: Record<string, Definition> = {
   },
 }
 
-const sideHustleRule = cardRule('side_hustle', function* ({ g }: { g: Game }): Flow {
-  yield* g.draw('runner', 1)
-}, child => child.trash)
+const sideHustleRule = cardRule('side_hustle',
+  ({ g }: { g: Game }) => afterPayout(g, 'sideHustle'), child => child.trash)
 
 const fransofiaTrashResourceConfirm = ask({ card: 'fransofia_ward', choose: 'trash-to-bypass' },
   ({ g, p }: CardContext) => g.yes(R, msg('Trash {0} to bypass this ice?', cardName(p)), p, 'optional'),

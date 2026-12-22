@@ -1,3 +1,4 @@
+import { afterPayout, hostedCredits } from '../shared/hostedCredits.ts'
 import { activated } from '../../activated.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
@@ -8,7 +9,7 @@ import { removeSelf } from '../shared/abilityRules.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
 import { orderAs } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
-import { campaignOrder, campaignText, load, ownerTurn, take, takeByClick } from '../shared/gateway.ts'
+import { campaignOrder, campaignText, load, ownerTurn, takeByClick } from '../shared/gateway.ts'
 
 const recycleArchives = { count: 2, drawOnRez: 2 }
 const recycleOffer = termsOffer({
@@ -24,9 +25,8 @@ export const assetCards: Record<string, Definition> = {
     rez: load(9, 'rez'),
     when: { turnStart: ownerTurn },
     on: {
-      turnStart: orderAs(campaignOrder(3, true), function* (g, p) {
-        return yield* nicoCampaignRule.resolve({ g, p }, take(3, true)(g, p))
-      }),
+      turnStart: orderAs(campaignOrder(3, true), (g, p) =>
+        hostedCredits(g, p, { kind: 'nico', resolve: child => nicoCampaignRule.resolve({ g, p }, child) })),
     },
   },
   urtica_cipher: {
@@ -95,9 +95,8 @@ export const assetCards: Record<string, Definition> = {
   },
 }
 
-const nicoCampaignRule = cardRule('nico_campaign', function* ({ g, p }: CardContext): Flow {
-    if (p.zone === 'discard') yield* g.draw('corp', 1)
-  }, { owns: child => child.trash })
+const nicoCampaignRule = cardRule('nico_campaign',
+  ({ g, p }: CardContext) => afterPayout(g, 'nico', p), { owns: child => child.trash })
 
 function clearinghouseDamage(_g: Game, p: Piece) {
   return p.counters.advancement || 0

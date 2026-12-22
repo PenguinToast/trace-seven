@@ -1,3 +1,4 @@
+import { hostedCredits } from '../shared/hostedCredits.ts'
 import { setDerezzed } from '../../pieces.ts'
 import { nameCard } from '../../cardPool.ts'
 import { previewTerms } from '../shared/abilityDisplay.ts'
@@ -304,11 +305,8 @@ export const resourceCards: Record<string, Definition> = {
     ai: { startPayout: castsPayout },
     orderText: campaignText(castsPayout),
     install: loaded(8),
-    ...onStart(orderAs(campaignOrder(castsPayout), function* (g, p) {
-      const n = Math.min(credit(p), castsPayout)
-      g.withdraw(p, n, 'poolFirst')
-      if (!credit(p)) yield* g.trash(p)
-    })),
+    ...onStart(orderAs(campaignOrder(castsPayout), (g, p) =>
+      hostedCredits(g, p, { kind: 'dailyCasts', amount: castsPayout }))),
   },
   dreamnet: {
     runnerPayoff: { credits: true },

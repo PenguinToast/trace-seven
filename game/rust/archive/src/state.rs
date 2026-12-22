@@ -71,7 +71,7 @@ impl Node {
             projected: Cell::new((0, 0)),
         }))
     }
-    pub fn weight(&self) -> usize {
+    pub(crate) fn weight(&self) -> usize {
         match self {
             Node::Container(data) => data.weight,
             Node::Text(text) => size_of::<Self>() + text.len(),
@@ -85,16 +85,16 @@ impl Node {
             None
         }
     }
-    pub fn projected(&self) -> Option<&Cell<(u32, u32)>> {
+    pub(crate) fn projected(&self) -> Option<&Cell<(u32, u32)>> {
         self.data().map(|data| &data.projected)
     }
-    pub fn null() -> Self {
+    pub(crate) fn null() -> Self {
         Self::Null
     }
-    pub fn array(items: Vec<Node>) -> Self {
+    pub(crate) fn array(items: Vec<Node>) -> Self {
         Self::new(Value::Array(items))
     }
-    pub fn object(fields: Vec<(Rc<str>, Node)>) -> Self {
+    pub(crate) fn object(fields: Vec<(Rc<str>, Node)>) -> Self {
         Self::new(Value::Object(fields))
     }
     pub fn get(&self, key: &str) -> Option<&Node> {
@@ -141,10 +141,31 @@ impl Node {
             None
         }
     }
-    pub fn write(&self, out: &mut Vec<u8>) {
+    /// Materialize an owned JSON value. Accessors above borrow the retained
+    /// subtree without copying its siblings.
+    pub fn to_json(&self) -> serde_json::Value {
+        use serde_json::Value as Json;
+        match self {
+            Self::Null => Json::Null,
+            Self::Bool(v) => Json::Bool(*v),
+            Self::Int(v) => Json::from(*v),
+            Self::Float(v) => Json::from(*v),
+            Self::Text(v) => Json::from(v.as_ref()),
+            Self::Container(data) => match &data.value {
+                Value::Array(items) => Json::Array(items.iter().map(Self::to_json).collect()),
+                Value::Object(fields) => Json::Object(
+                    fields
+                        .iter()
+                        .map(|(key, value)| (key.to_string(), value.to_json()))
+                        .collect(),
+                ),
+            },
+        }
+    }
+    pub(crate) fn write(&self, out: &mut Vec<u8>) {
         self.encode::<false>(out, &Cell::new(0))
     }
-    pub fn canonical(&self, out: &mut Vec<u8>, budget: &Cell<usize>) {
+    pub(crate) fn canonical(&self, out: &mut Vec<u8>, budget: &Cell<usize>) {
         self.encode::<true>(out, budget)
     }
 

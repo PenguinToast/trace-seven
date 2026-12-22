@@ -1,5 +1,5 @@
 [workspace]
-members = ["engine", "entropy", "server", "network", "assets", "archive", "database", "record"]
+members = ["engine", "entropy", "server", "network", "assets", "archive", "database", "record", "live"]
 resolver = "3"
 
 [profile.dev]

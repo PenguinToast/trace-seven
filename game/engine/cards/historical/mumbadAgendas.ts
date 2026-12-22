@@ -1,3 +1,4 @@
+import { hostedCredits } from '../shared/hostedCredits.ts'
 import { psiEffect } from '../shared/psi.ts'
 import type { CardContext, Definition, Effect, Game, Piece } from '../../api.ts'
 import { needRun } from '../../activated.ts'
@@ -132,9 +133,7 @@ export const mumbadAgendas: Record<string, Definition> = {
     },
     when: { turnStart: (_g, p) => !!p.counters.credit },
     on: {
-      turnStart: function* (g, p) {
-        g.withdraw(p, 1)
-      },
+      turnStart: (g, p) => hostedCredits(g, p, { kind: 'reserve', amount: 1 }),
     },
   },
   voting_machine_initiative: {

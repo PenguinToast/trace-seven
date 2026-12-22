@@ -1,3 +1,4 @@
+import { hostedCredits } from '../shared/hostedCredits.ts'
 import { boardCosts } from '../../actionTerms.ts'
 import { cards } from '../../../catalog.ts'
 import { duringRun, type CardContext, type Definition, type Game, type Piece, type Flow } from '../../api.ts'
@@ -386,10 +387,7 @@ export const rebootRunner: Record<string, Definition> = {
     abilities: click(
       { effect: cash(3) },
       undefined,
-      function* (g, p) {
-        g.withdraw(p, 3)
-        if (!p.counters.credit) return yield* g.trash(p)
-      },
+      (g, p) => hostedCredits(g, p, { kind: 'installment', amount: 3 }),
       (g, p) =>
         needUnused(g, p) ??
         (['hq', 'rd', 'archives'].some(id => g.flags['success:' + id]) ? undefined : msg('Successful run')),

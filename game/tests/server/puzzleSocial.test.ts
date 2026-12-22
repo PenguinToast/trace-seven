@@ -75,6 +75,28 @@ test('Comments paginate across new posts, and deletion checks current ownership 
   await assert.rejects(writer.send('postPuzzleComment', { puzzle: 'branch-office', text: 'Another' }), /wait/)
 })
 
+test('Deleting a draft checks the locked revision and retires its discussion exactly once across replicas', async t => {
+  const { left, right, db } = await accountNodes(t)
+  const author = await left.peer('author'), other = await right.peer('reader')
+  const second = await right.signed('author', author.cookie)
+  const created = await author.send('savePuzzleDraft', { puzzle: findPuzzle(official)! })
+  const shared = await author.send('publishPuzzle', { ...address(created), visibility: 'public' })
+  const puzzle = shared.publication.id
+  await other.send('postPuzzleComment', { puzzle, text: 'A clue' })
+  const op = 'deletePuzzleDraft'
+  await assert.rejects(other.send(op, { draft: shared.id }), /no longer available/)
+  await assert.rejects(author.send(op, address(created)), /This draft changed/)
+  await assert.rejects(author.send(op, { draft: shared.id, revision: String(shared.revision) }), /This draft changed/)
+  assert.equal((await other.send('puzzleComments', { puzzle })).comments.length, 1)
+  const remove = () => author.send(op, address(shared), 'retire')
+  assert.deepEqual(await Promise.all([remove(), second.send(op, address(shared), 'retire')]), [null, null])
+  assert.equal(await remove(), null)
+  await assert.rejects(author.send(op, address(created), 'retire'), /Request ID already used/)
+  assert.equal((await db.query('SELECT FROM puzzle_comments WHERE puzzle=$1', [puzzle])).rowCount, 0)
+  assert.deepEqual(await author.send('puzzleDrafts'), [])
+  await assert.rejects(other.send('postPuzzleComment', { puzzle, text: 'Late clue' }), /no longer available/)
+})
+
 test('Replicas share comment receipts and check the original session before replay', { timeout: 20_000 }, async t => {
   const { left, right, db } = await accountNodes(t)
   const a = await left.peer('writer')

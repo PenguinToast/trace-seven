@@ -1,6 +1,11 @@
+import { decks } from '../catalog.ts'
+import { divisions } from '../heist/plans.ts'
+import { skirmishTitle } from '../matchSearch.ts'
+import { legacyAdaptiveLevel, matchPageSize, reopenWindow } from '../protocol.ts'
 import { communityPageSize, isCommunityPuzzle, type PuzzleDraft } from '../puzzles/author.ts'
 import { puzzleCommentLimit, puzzleStatsLimit } from '../puzzles/social.ts'
 import type { Puzzle } from '../puzzles/types.ts'
+import { lessons } from '../story/lessons.ts'
 import type { Operation } from './commands.ts'
 import { joinPushDevice } from './joinPush.ts'
 import { query } from './nativeTransport.ts'
@@ -11,6 +16,7 @@ import { annotateCommand } from './tracing.ts'
 import { check, identifier, Invalid, missingReceipt, plain, type Fields } from './validation.ts'
 
 type ReadResult =
+  | { status: 'wire'; raw: string }
   | { status: 'ok'; value: unknown }
   | { status: 'session' | 'error' | 'unsupported' }
   | { status: 'invalid'; reason: string }
@@ -19,6 +25,7 @@ type Position = { position: Puzzle; alternatives: number | null; edition?: strin
 type Result = ReadResult | { status: 'listing'; items: Position[] } | { status: 'draft'; value: PuzzleDraft }
 
 const operations = [
+  'openMatches', 'matchHistory',
   'roomDefaults', 'joinPushStatus', 'puzzleDrafts', 'puzzleDraft', 'puzzles',
   'communityPuzzles', 'communityPuzzle', 'puzzleStats', 'puzzleComments',
 ] as const satisfies readonly Operation[]
@@ -27,12 +34,29 @@ export function supports(op: Operation): op is Read {
   return operations.some(value => value === op)
 }
 
+// The same game data drives the browser, saved-match upgrades and native
+// archive projection. Keep dynamic content out of the database binary.
+const archiveRules = {
+  reopenWindow, legacyAdaptiveLevel, mediumTitle: skirmishTitle(1), mirror: decks.mirror.identity,
+  lessons: Object.fromEntries(Object.entries(lessons).map(([key, lesson]) => [key, lesson.seed])),
+  plans: Object.fromEntries(Object.entries(divisions).map(([key, division]) => [key, division.plans])),
+}
+const archive = (view: object) => ({ op: 'archive', now: Date.now(), rules: archiveRules, view })
+
 // Send only bounded protocol fields. The worker's authenticated player is
 // separate from client input, including any forged owner or session fields.
 // An invalid read still checks revocation before returning a validation error.
 function request(player: SocketIdentity, op: Read, p: Fields, publicKey: string) {
   if (p.name !== undefined && !plain(p.name, 24)) return
   switch (op) {
+    case 'openMatches': return archive({ kind: 'open' })
+    case 'matchHistory': {
+      const { page, status, asOf } = p
+      if (!(status === 0 || status === 1 || status === 2 || status === 3)) return
+      if (typeof page !== 'number' || !Number.isSafeInteger(page) || page < 0) return
+      if (asOf !== undefined && (typeof asOf !== 'number' || !Number.isSafeInteger(asOf) || asOf < 0)) return
+      return archive({ kind: 'history', page, status, asOf, size: matchPageSize })
+    }
     case 'joinPushStatus':
       // Only the fingerprint goes to the database. Never use an endpoint
       // from a request as proof of access to a saved device.
@@ -67,6 +91,8 @@ function request(player: SocketIdentity, op: Read, p: Fields, publicKey: string)
 // Never return unprojected setup or hidden inventory to a browsing client.
 // Apply the same authored clues and legacy solution rules as the engine.
 export async function read(player: SocketIdentity, op: Read, p: Fields, publicKey: string): Promise<ReadResult> {
+  // Text searches depend on the localized card and story catalog.
+  if (op === 'matchHistory' && p.query !== '') return { status: 'unsupported' }
   let fields: ReturnType<typeof request>
   let rejection: string | undefined
   try { fields = request(player, op, p, publicKey) }
@@ -74,7 +100,11 @@ export async function read(player: SocketIdentity, op: Read, p: Fields, publicKe
     if (!(error instanceof Invalid)) throw error
     rejection = error.message
   }
-  const reply: Result = JSON.parse(await query({ player, ...(fields ?? { op: 'invalid' }) }))
+  const raw = await query({ player, responseId: p.id, ...(fields ?? { op: 'invalid' }) })
+  // Only a fully projected socket reply carries the wire marker. Status
+  // objects and engine-dependent reads still need the worker.
+  if (raw.charCodeAt(0) === 1) return { status: 'wire', raw: raw.slice(1) }
+  const reply: Result = JSON.parse(raw)
   if (reply.status === 'invalid' && rejection) return { status: 'invalid', reason: rejection }
   if (reply.status === 'draft') {
     if (op !== 'puzzleDraft') throw Error('Unexpected draft')
@@ -89,7 +119,10 @@ export async function read(player: SocketIdentity, op: Read, p: Fields, publicKe
   return { status: 'ok', value: op === 'communityPuzzle' ? items[0] : items }
 }
 
-type CommentOperation = 'postPuzzleComment' | 'deletePuzzleComment'
+type Mutation = 'postPuzzleComment' | 'deletePuzzleComment' | 'deletePuzzleDraft'
+export function writes(op: Operation): op is Mutation {
+  return op === 'postPuzzleComment' || op === 'deletePuzzleComment' || op === 'deletePuzzleDraft'
+}
 type Receipt = { id: string; hash: string; recovering: boolean; channel: string }
 type WriteResult =
   | { status: 'invalid'; reason: string }
@@ -98,18 +131,26 @@ type WriteResult =
 // Preserve receipt and revocation precedence even for malformed fields.
 // Unpaired UTF-16 surrogates cannot be represented in Rust strings. Treat
 // them like other invalid message text without crossing the pipe.
-function commentChange(op: CommentOperation, p: Fields) {
-  if (p.name !== undefined && !plain(p.name, 24)) return { action: 'invalid' }
+function mutation(op: Mutation, p: Fields) {
+  const validName = p.name === undefined || plain(p.name, 24)
+  if (op === 'deletePuzzleDraft') {
+    // Check the revision only after locking the owned draft. An unknown
+    // draft should never reveal whether the supplied revision was current.
+    return { op, draft: validName && identifier(p.draft) ? p.draft : undefined,
+      revision: Number.isSafeInteger(p.revision) ? p.revision : undefined }
+  }
+  if (!validName) return { op: 'changeComment', change: { action: 'invalid' } }
   const puzzle = identifier(p.puzzle) ? p.puzzle : undefined
   if (op === 'deletePuzzleComment')
-    return { action: 'delete', puzzle, n: Number.isSafeInteger(p.n) ? p.n : undefined }
+    return { op: 'changeComment', change: { action: 'delete', puzzle, n: Number.isSafeInteger(p.n) ? p.n : undefined } }
   const text = typeof p.text === 'string' ? p.text.trim() : undefined
-  return { action: 'post', puzzle, text: text && (text.length > puzzleCommentLimit || /\p{Cs}/u.test(text)) ? '' : text }
+  return { op: 'changeComment', change: { action: 'post', puzzle,
+    text: text && (text.length > puzzleCommentLimit || /\p{Cs}/u.test(text)) ? '' : text } }
 }
 
-export async function comment(player: SocketIdentity, op: CommentOperation, p: Fields, receipt: Receipt,
+export async function write(player: SocketIdentity, op: Mutation, p: Fields, receipt: Receipt,
   active: () => boolean) {
-  const reply: WriteResult = JSON.parse(await query({ player, op: 'changeComment', receipt, change: commentChange(op, p) }, active))
+  const reply: WriteResult = JSON.parse(await query({ player, receipt, ...mutation(op, p) }, active))
   // Only an unsupported DSN before BEGIN can fall back. Never retry on the
   // gameplay session after losing a COMMIT acknowledgement.
   if (reply.status === 'unsupported') return
@@ -127,5 +168,5 @@ export async function comment(player: SocketIdentity, op: CommentOperation, p: F
   check(reply.status !== 'conflict', 'Request ID already used', 'receipt_conflict')
   check(reply.status !== 'missing', missingReceipt, 'missing_receipt')
   check(reply.status !== 'disconnected', 'Seat disconnected', 'session')
-  throw Error('Unexpected comment result')
+  throw Error('Unexpected write result')
 }

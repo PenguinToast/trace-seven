@@ -40,7 +40,7 @@ class CloudBundleTests(unittest.TestCase):
                      'bench/neural/native_forward.py', 'bench/neural/native_cohorts.py', 'bench/neural/resident.py',
                      'bench/neural/sim.ts', 'bench/rust/audit.ts', 'bench/rust/policy.ts', 'bench/rust/tensor.ts',
                      'bench/rust/Cargo.toml', 'bench/rust/Cargo.lock', 'bench/rust/preview.json',
-                     'rust/entropy/chance/Cargo.toml', 'rust/entropy/chance/src/lib.rs',
+                     'rust/entropy/chance/Cargo.toml', 'rust/entropy/chance/src/lib.rs', 'rust/entropy/chance/src/deal.rs',
                      'bench/rust/reactions_registry.json', 'engine/reactions.ts', 'data/cards.json', 'data/decks.json'):
             self.assertIn(name, names)
             self.assertEqual(files[name], (GAME / name).read_bytes())

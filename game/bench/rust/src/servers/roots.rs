@@ -4423,7 +4423,13 @@ mod tests {
                 .iter()
                 .map(|a| a.mode.unwrap())
                 .collect::<Vec<_>>(),
-            ["gain", "action"]
+            ["gain", "action", "decline"]
+        );
+        let mut declined = g.clone();
+        declined.apply(options(&g)[2]).unwrap();
+        assert_eq!(
+            (declined.credits[0], declined.clicks[0], declined.phase),
+            (1, 0, Phase::Response)
         );
         g.deal.corp.hand = vec![id("offworld_office").unwrap()];
         let mut skipped = g.clone();

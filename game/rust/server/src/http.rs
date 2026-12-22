@@ -1,5 +1,8 @@
 //! HTTP/1 admission, bounded account bodies, and immutable asset delivery.
+mod account;
+
 use crate::{bridge::App, ws::Sockets};
+use account::{Access, Dispatch, Policy};
 use bytes::{Bytes, BytesMut};
 use http::{HeaderMap, HeaderValue, Method, Request, Response, header::*};
 use http_body_util::{BodyExt, Full, Limited};
@@ -73,6 +76,7 @@ impl HttpBody for Stream {
 struct Admission<'a> {
     origin: &'a str,
     network: &'a str,
+    access: &'a Access,
 }
 
 #[derive(Serialize)]
@@ -85,15 +89,12 @@ struct Metadata<'a> {
 
 // The worker needs a handful of application headers only. The peer cannot
 // supply trusted client fields or route a request by forwarded headers.
-fn metadata<T>(req: &Request<T>, client: &Client) -> BytesMut {
+fn metadata<T>(req: &Request<T>, client: &Client, mut access: Access) -> BytesMut {
     let mut headers = BTreeMap::new();
-    for name in [
-        "cookie",
-        "content-type",
-        "content-length",
-        "origin",
-        "sec-fetch-site",
-    ] {
+    if !access.cookie.is_empty() {
+        headers.insert("cookie", std::mem::take(&mut access.cookie));
+    }
+    for name in ["content-type", "content-length", "origin"] {
         let values: Vec<_> = req
             .headers()
             .get_all(name)
@@ -101,10 +102,7 @@ fn metadata<T>(req: &Request<T>, client: &Client) -> BytesMut {
             .map(|v| String::from_utf8_lossy(v.as_bytes()))
             .collect();
         if !values.is_empty() {
-            headers.insert(
-                name,
-                values.join(if name == "cookie" { "; " } else { ", " }),
-            );
+            headers.insert(name, values.join(", "));
         }
     }
     let meta = Metadata {
@@ -114,6 +112,7 @@ fn metadata<T>(req: &Request<T>, client: &Client) -> BytesMut {
         client: Admission {
             origin: &client.origin,
             network: &client.network,
+            access: &access,
         },
     };
     let json = serde_json::to_vec(&meta).unwrap();
@@ -149,6 +148,7 @@ pub struct Router {
     assets: Assets,
     sockets: Arc<Sockets>,
     network: Network,
+    policy: Policy,
     port: u16,
     files: Arc<Semaphore>,
     accounts: Semaphore,
@@ -169,6 +169,7 @@ impl Router {
             app,
             assets,
             sockets,
+            policy: Policy::new(network.public()),
             network,
             port,
             files: Arc::new(Semaphore::new(128)),
@@ -207,7 +208,8 @@ impl Router {
             if let Some(client) =
                 client.filter(|_| req.uri() == "/" && req.headers().contains_key(ORIGIN))
             {
-                let meta = metadata(&req, &client).freeze();
+                let access = self.policy.socket(req.headers(), &client.origin);
+                let meta = metadata(&req, &client, access).freeze();
                 return self
                     .sockets
                     .upgrade(req, &client.address, meta, self.app.clone());
@@ -298,13 +300,30 @@ impl Router {
             }
             return oversized();
         }
-        let mut data = metadata(&req, client);
-        data.reserve(declared as usize);
+        let mut data = match self.policy.dispatch(&req, &client.origin) {
+            Dispatch::Forward(access) => {
+                if req.body().is_end_stream()
+                    && let Some(response) = self
+                        .policy
+                        .lookup(&self.app, &access, req.uri().query().unwrap_or_default())
+                        .await
+                {
+                    return response;
+                }
+                let mut data = metadata(&req, client, access);
+                data.reserve(declared as usize);
+                Ok(data)
+            }
+            Dispatch::Reply(response) if req.body().is_end_stream() => return response,
+            Dispatch::Reply(response) => Err(response),
+        };
         let mut body = req.into_body();
         let read = async {
             let mut bounded = Limited::new(&mut body, limit);
             while let Some(frame) = bounded.frame().await {
-                if let Ok(chunk) = frame?.into_data() {
+                if let Ok(chunk) = frame?.into_data()
+                    && let Ok(data) = &mut data
+                {
                     data.extend_from_slice(&chunk);
                 }
             }
@@ -319,6 +338,10 @@ impl Router {
             Ok(Err(_)) => return reject(400, "Invalid JSON."),
             Ok(Ok(())) => {}
         }
+        let data = match data {
+            Ok(data) => data,
+            Err(response) => return response,
+        };
         let Some(reply) = self.app.account(data.freeze()).await else {
             return busy();
         };

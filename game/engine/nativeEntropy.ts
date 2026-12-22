@@ -2,10 +2,25 @@ import type { Decision, Piece } from './api.ts'
 import { namedDesign, pricedChoice, wireTerms } from './choices.ts'
 import { stableJSON } from '../stableJSON.ts'
 
+const handleBytes = 14
+export type CopyRun = (index: number) => string
+export type OpeningDeal = { next: number; order: Piece[]; uid: CopyRun; size: number; drawn: number }
+
+// Detach the complete ASCII run before returning control to card effects.
+// A nested call can then safely reuse the FFI scratch buffer.
+function copyRun(first: number, handles: string): CopyRun {
+  return index => {
+    const start = (index - first) * handleBytes
+    if (start < 0 || start >= handles.length) throw Error('Copy outside deal')
+    return handles.slice(start, start + handleBytes)
+  }
+}
+
 type Wire = { version: 'h1'; scope: string; branch: number }
 type Symbols = {
   trace7_sample(seed: Buffer, len: number, counter: number, domain: number, out: Buffer): number
   trace7_shuffle(seed: Buffer, len: number, counter: number, uid: number, cards: number, out: Buffer): number
+  trace7_deal(seed: Buffer, len: number, counter: number, uid: number, count: number, returned: number, size: number, corp: number, out: Buffer, capacity: number): number
   trace7_key(kind: number, key: Buffer, len: number, index: number, data: Buffer, size: number, out: Buffer, capacity: number): number
 }
 
@@ -22,6 +37,7 @@ function load(path: string) {
   const api: Symbols = dlopen(path, {
     trace7_sample: { args: ['buffer', 'u32', 'f64', 'f64', 'buffer'], returns: 'f64' },
     trace7_shuffle: { args: ['buffer', 'u32', 'f64', 'f64', 'u32', 'buffer'], returns: 'f64' },
+    trace7_deal: { args: ['buffer', 'u32', 'f64', 'f64', 'u32', 'u32', 'u32', 'u8', 'buffer', 'u32'], returns: 'f64' },
     trace7_key: { args: ['u8', 'buffer', 'u32', 'f64', 'buffer', 'u32', 'buffer', 'u32'], returns: 'u32' },
   }).symbols
 
@@ -62,7 +78,13 @@ function load(path: string) {
   }
 
   return {
-    uid: (seed: string, index: number) => key(0, seed, index, '', 14),
+    uid: (seed: string, index: number) => key(0, seed, index, '', handleBytes),
+    handles(seed: string, first: number, count: number) {
+      const input = bytes(seed), size = count * handleBytes, out = output(size)
+      if (api.trace7_key(0, input, seed ? input.length : 0, first, empty, 0, out, size) !== size)
+        throw Error('Invalid copy run')
+      return copyRun(first, out.toString('ascii', 0, size))
+    },
     action: (seed: string, index: number, kind: string, uid: string) => key(1, seed, index, kind + '/' + uid, 14),
     reissue: (secret: string, generation: number, offer: string) => key(2, secret, generation, offer, 30),
     sign: (secret: string, canonical: string) => key(3, secret, 0, canonical, 43),
@@ -85,6 +107,22 @@ function load(path: string) {
         piece.uid = out.toString('ascii', offset, offset + 14)
       }
       return next
+    },
+    deal(seed: string, index: number, first: number, deck: Piece[], returned: Piece[], size: number, corp: boolean): OpeningDeal {
+      // trace7_deal numbers slots from the returned hand through the old
+      // deck. Its output stores the draw count, permutation and UID runs.
+      const slots = returned.length ? returned.concat(deck) : deck
+      const start = 4 * (slots.length + 1)
+      const shuffled = returned.length + slots.length
+      const capacity = start + handleBytes * (shuffled + Math.min(slots.length, size))
+      const input = bytes(seed), out = output(capacity)
+      const next = api.trace7_deal(input, seed ? input.length : 0, index, first, slots.length, returned.length, size, +corp, out, capacity)
+      if (next < 0 || !Number.isSafeInteger(next)) throw Error('Invalid opening')
+      const drawn = out.readInt32LE()
+      const order = new Array<Piece>(slots.length)
+      for (let i = 0; i < order.length; ++i) order[i] = slots[out.readUInt32LE(4 * (i + 1))]
+      const uid = copyRun(first, out.toString('ascii', start, start + (shuffled + Math.max(0, drawn)) * handleBytes))
+      return { next, order, uid, size, drawn }
     },
     offer(secret: string, wire: Wire, generation: number | string, d: Decision) {
       if (!d.options.length) return []

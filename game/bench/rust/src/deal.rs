@@ -6,35 +6,7 @@ pub use trace7_chance::Chance;
 
 pub type CardId = u16;
 
-#[derive(Clone, Debug)]
-pub struct Piles {
-    /// As in Match, element zero is the next card to draw.
-    pub deck: Vec<CardId>,
-    pub hand: Vec<CardId>,
-}
-
-impl Piles {
-    fn opening(cards: &[CardId], chance: &mut Chance, corp: bool) -> Result<Self, &'static str> {
-        let mut piles = Self {
-            deck: cards.to_vec(),
-            hand: Vec::with_capacity(8),
-        };
-        chance.shuffle(&mut piles.deck);
-        piles.draw(corp, 5)?;
-        Ok(piles)
-    }
-
-    fn draw(&mut self, corp: bool, n: usize) -> Result<usize, &'static str> {
-        // A failed multi-draw from R&D ends the game before any cards move.
-        // A short stack gives the Runner every remaining card.
-        if corp && n > self.deck.len() {
-            return Err("exhaustion");
-        }
-        let count = n.min(self.deck.len());
-        self.hand.extend(self.deck.drain(..count));
-        Ok(count)
-    }
-}
+pub type Piles = trace7_chance::Piles<CardId>;
 
 #[derive(Clone, Debug)]
 pub struct Deal {
@@ -50,8 +22,10 @@ pub struct Deal {
 impl Deal {
     pub fn new(seed: &str, corp: &[CardId], runner: &[CardId]) -> Result<Self, &'static str> {
         let mut chance = Chance::new(seed);
-        let corp = Piles::opening(corp, &mut chance, true)?;
-        let runner = Piles::opening(runner, &mut chance, false)?;
+        let mut corp = Piles::new(corp.to_vec());
+        corp.deal(&mut chance, true, 5)?;
+        let mut runner = Piles::new(runner.to_vec());
+        runner.deal(&mut chance, false, 5)?;
         Ok(Self {
             corp,
             runner,
@@ -74,13 +48,7 @@ impl Deal {
             } else {
                 &mut self.runner
             };
-            // Match.move unshifts each returned card in hand order. Recreate
-            // that exact permutation before Fisher-Yates without reallocating.
-            let n = piles.hand.len();
-            piles.deck.extend(piles.hand.drain(..).rev());
-            piles.deck.rotate_right(n);
-            self.chance.shuffle(&mut piles.deck);
-            piles.draw(corp, 5)?;
+            piles.deal(&mut self.chance, corp, 5)?;
         }
         self.next_mulligan = corp.then_some(false);
         Ok(())

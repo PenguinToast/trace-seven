@@ -2,9 +2,11 @@
 //! counts and local title indices. No player data is retained between calls.
 
 mod agenda;
+mod defenses;
 mod draws;
 mod ice;
 mod psi;
+mod replies;
 mod route;
 
 /// Read a non-negative integer from the shared numeric buffer. Each caller
@@ -22,6 +24,8 @@ fn solve(op: u32, words: &mut [f64]) -> Option<()> {
         4 => ice::assignments(words),
         5 => psi::mix(words),
         6 => route::allocate(words),
+        7 => replies::exposure(words),
+        8 => defenses::enumerate(words),
         _ => None,
     }
 }

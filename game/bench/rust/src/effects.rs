@@ -75,6 +75,7 @@ pub(crate) struct Pending {
     depth_modes: u8,
     expend: Option<CardId>,
     hand: Option<usize>,
+    named_type: Option<Kind>,
     archive: Option<usize>,
     server: Option<&'static str>,
     site: Option<crate::servers::Site>,
@@ -688,13 +689,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 ..choice
             });
         }
-        "focus_group" if g.effect.mode.is_none() => {
-            out.extend((0..4).map(|i| Action {
-                kind: "choice",
-                runner_type: Some(i),
-                ..Default::default()
-            }));
-        }
+        "focus_group" if g.effect.mode.is_none() => crate::menu::name_card_type(out),
         "focus_group" if g.effect.mode == Some("amount") => {
             out.extend((0..=g.effect.credits).map(|n| Action {
                 kind: "choice",
@@ -958,16 +953,13 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
         }
         "focus_group" if g.effect.mode.is_none() => {
-            let k = a.runner_type.ok_or("Missing card type")?;
-            let kind = [Kind::Event, Kind::Hardware, Kind::Program, Kind::Resource]
-                .get(usize::from(k))
-                .ok_or("Invalid card type")?;
+            let kind = a.named_type.ok_or("Missing card type")?;
             let count = g
                 .deal
                 .runner
                 .hand
                 .iter()
-                .filter(|&&id| card(id).kind == *kind)
+                .filter(|&&id| card(id).kind == kind)
                 .count();
             if count > 0 && g.credits[0] > 0 {
                 g.effect.mode = Some("amount");
@@ -1222,11 +1214,11 @@ mod tests {
             .map(|n| id(n).unwrap())
             .to_vec();
         play_first(&mut g);
-        assert_eq!(menu(&g).len(), 4);
+        assert_eq!(menu(&g).len(), 10);
         let mut other = g.clone();
-        pick(&mut other, |a| a.runner_type == Some(1));
+        pick(&mut other, |a| a.named_type == Some(Kind::Ice));
         assert_eq!(other.phase, Phase::Response);
-        pick(&mut g, |a| a.runner_type == Some(0));
+        pick(&mut g, |a| a.named_type == Some(Kind::Event));
         assert_eq!(
             menu(&g)
                 .iter()
@@ -1318,7 +1310,14 @@ mod tests {
         }
         let before = g.credits[0];
         play_first(&mut g);
-        // Mirrormorph pays for three distinct actions before Mercia.
+        // Terminal leaves only the optional income before Mercia.
+        assert_eq!(g.phase, Phase::Identity);
+        assert!(!menu(&g).iter().any(|a| a.mode == Some("action")));
+        let mut skipped = g.clone();
+        pick(&mut skipped, |a| a.mode == Some("decline"));
+        assert_eq!(skipped.credits[0], before - 2);
+        assert_eq!(skipped.phase, Phase::RootChoice);
+        pick(&mut g, |a| a.mode == Some("gain"));
         assert_eq!(g.credits[0], before - 2 + 1);
         assert_eq!((g.phase, g.tags, g.clicks[0]), (Phase::RootChoice, 2, 0));
         assert_eq!(g.discard[0], [id("oppo_research").unwrap()]);

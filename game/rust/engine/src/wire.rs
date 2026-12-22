@@ -13,6 +13,8 @@ fn dispatch(rule: u32, data: &[u8]) -> serde_json::Result<Vec<u8>> {
         4 => crate::turns::discard(data),
         5 => crate::choices::plan(data),
         6 => crate::choices::batch(data),
+        7 => crate::timeline::plan(data),
+        8 => crate::timeline::command::plan(data),
         _ => Err(serde::de::Error::custom("unknown rule")),
     }
 }
@@ -93,6 +95,7 @@ kernel!(trace7_actions, actions, 1);
 kernel!(trace7_ai, ai, 0);
 kernel!(trace7_breakers, breakers, 1);
 kernel!(trace7_cards, cards, 0);
+kernel!(trace7_outcomes, outcomes, 1);
 kernel!(trace7_payments, payments, crate::payments::INVALID);
 kernel!(trace7_reactions, reactions, 1);
 kernel!(trace7_resources, resources, 1);

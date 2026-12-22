@@ -100,109 +100,7 @@ fn index(table: &[&str], key: &str) -> i16 {
 fn phase(key: &str) -> i16 {
     index(PHASES, key) + 1
 }
-/// A pending choice replaces the decision phase, but the run still reports
-/// the timing point where that choice interrupted it. Shared with the oracle
-/// verifier so the projected timing it checks is the one a policy observes.
-pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
-    // A run event stays in play through all delayed choices. Only the
-    // current run owns timing. A child run or breach has a new Run value.
-    if run.ended {
-        return "run-end";
-    }
-    if let Some(next) = g.servers.after_swap {
-        return next.run_phase();
-    }
-    if run.redirected {
-        return "movement";
-    }
-    if run.other_root.is_some()
-        || g.effect.aside_access
-        || g.servers.prompt.is_some_and(|p| p.successful())
-    {
-        return "success";
-    }
-    match g.phase {
-        Phase::RootChoice if run.replacement_ice.is_some_and(|p| p.pending_jack) => "encounter-ice",
-        Phase::EncounterIce if run.encounter.is_none() => "movement",
-        Phase::EncounterChoice if crate::encounter::resolving_pass(g) => "movement",
-        Phase::EncounterChoice | Phase::Break => "encounter-ice",
-        Phase::Damage => g.damage.as_ref().unwrap().run_phase(),
-        Phase::Identity | Phase::Replace if let Some(off) = g.identity.synapse => off.run_phase(),
-        Phase::Replace if crate::encounter::placing(g) => "encounter-ice",
-        Phase::Replace if run.vaporframe.is_some() => "breach",
-        Phase::Replace | Phase::Program if g.servers.agenda_id().is_some() => "breach",
-        Phase::Finished if let Some(phase) = run.lost_in_window => phase,
-        Phase::Finished if crate::encounter::resolving_pass(g) => "movement",
-        Phase::Finished if run.encounter.is_some() => "encounter-ice",
-        // Successful-run damage (e.g. Argus Crackdown) can flatline the
-        // Runner before either a normal breach or its replacement.
-        Phase::Finished
-            if run.successful && !run.breached_target && run.breach_server.is_none() =>
-        {
-            "success"
-        }
-        Phase::IceRez | Phase::Finished if g.servers.rez_resume == Some(Phase::Agenda) => "breach",
-        Phase::IceRez if crate::reactions::current(g, "passIce") => "movement",
-        Phase::IceRez if let Some(ob) = crate::reactions::ob_rez(g) => ob.run_phase(),
-        Phase::IceRez if let Some(parent) = crate::reactions::interrupt_parent(g, "rez") => {
-            match parent {
-                Phase::Agenda | Phase::Access => "breach",
-                phase => phase.name(),
-            }
-        }
-        Phase::Finished if let Some(phase) = g.servers.rez_resume => phase.name(),
-        Phase::IceRez => g
-            .servers
-            .rez_resume
-            .or(g.servers.mic)
-            .map_or("approach-ice", |p| p.name()),
-        Phase::ApproachIce if crate::approach::vacant(g) => "movement",
-        _ if g.servers.rez_resume == Some(Phase::Initiation) => "initiation",
-        _ if g.servers.rez_offer.is_some() && g.phase != Phase::Agenda => "approach-ice",
-        Phase::BreakerFunding => match crate::breakers::funding_phase(g) {
-            Phase::EncounterIce if run.encounter.is_none() => "movement",
-            Phase::ApproachIce if crate::approach::vacant(g) => "movement",
-            phase => phase.name(),
-        },
-        // Ob can install under Tranquility after paying a trash cost.
-        // The original encounter is suspended until that cost resolves,
-        // even when its ICE is no longer installed.
-        _ if let Some(p) = g.servers.prompt
-            && (p.ob_install() || p.resolving_ice()) =>
-        {
-            p.resume.name()
-        }
-        _ if let Some(resume) = crate::reactions::interrupted_phase(g)
-            .or_else(|| g.servers.prompt.map(|p| p.resume)) =>
-        {
-            match resume {
-                Phase::ApproachIce if crate::approach::vacant(g) => "movement",
-                Phase::EncounterIce if run.encounter.is_none() => "movement",
-                Phase::Access | Phase::Agenda => "breach",
-                Phase::Effect => crate::effects::run_phase(g),
-                phase => phase.name(),
-            }
-        }
-        Phase::Toll => "approach-server",
-        Phase::Identity => crate::identity::run_phase(g),
-        _ if g.identity.ob.is_some() => crate::identity::run_phase(g),
-        // Trashing the encountered ice changes the run immediately. The
-        // paid window and its nested prompts still resume at EncounterIce.
-        Phase::RigChoice | Phase::Program => match crate::rig::choice_phase(g) {
-            "encounter-ice" if run.encounter.is_none() => "movement",
-            phase => phase,
-        },
-        Phase::Trigger => crate::rig::trigger_phase(g),
-        Phase::Effect => crate::effects::run_phase(g),
-        Phase::SelectAccess
-        | Phase::Access
-        | Phase::AccessChoice
-        | Phase::Finished
-        | Phase::Funding
-        | Phase::Agenda => "breach",
-        _ => g.phase.name(),
-    }
-}
+pub(crate) use crate::project::run_phase;
 type Face = [i16; 32];
 type Choice = [i16; ACTION];
 
@@ -715,7 +613,7 @@ impl Encoder {
                 score_row[0] + i as i16
             } else if let Some(i) = a.runner_score {
                 score_row[1] + i as i16
-            } else if let Some(i) = g.identities.iter().position(|&id| Some(id) == a.id) {
+            } else if let Some(i) = a.identity_slot(g) {
                 identity[i]
             } else if let Some((server, ice, i)) = a.site {
                 let (site, slot) = self.site(server);

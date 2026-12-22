@@ -1,10 +1,12 @@
 import type { BreakPool, Quote } from './breakDiscounts.ts'
+import type { Reply } from './corp/replyWindow.ts'
+import type { Face } from '../types.ts'
 import { nativeAi } from '../engine/native.ts'
 
 // See rust/engine/src/ai/mod.rs. One worker-local buffer for the synchronous
 // calls. Only counts, public estimates and indices within a query cross the
 // boundary. Copy results before yielding control to another decision.
-const op = { draw: 1, breach: 2, dive: 3, ice: 4, psi: 5, route: 6 } as const
+const op = { draw: 1, breach: 2, dive: 3, ice: 4, psi: 5, route: 6, exposure: 7, defenses: 8 } as const
 
 function bind(call: NonNullable<typeof nativeAi>) {
   const words = new Float64Array(2048)
@@ -118,7 +120,77 @@ function bind(call: NonNullable<typeof nativeAi>) {
     if (cursor <= words.length && call(op.route, words, cursor)) return menus[0][words[0]]
   }
 
-  return { draw, breach, dive, ice, psi, route }
+  function exposure(replies: Reply[], values: Map<string, number>, position: (i: number) => string) {
+    if (!replies.length || replies.length > 8) return
+    const slots = new Map<string, number>()
+    let cursor = 2
+    // Index only cards reachable by these attacks, in draw order. A card
+    // that later moves to HQ keeps its slot across both piles.
+    function add(key: string) {
+      if (!slots.has(key)) slots.set(key, slots.size)
+      words[cursor++] = slots.get(key)!
+    }
+    words[0] = replies.length
+    for (let i = 0; i < replies.length; i++) {
+      const { hand, top, attacks } = replies[i]
+      let depth = 0
+      for (const a of attacks) depth = Math.max(depth, a.rd)
+      words[cursor++] = 0.8 ** i
+      words[cursor++] = hand.length
+      const length = cursor++
+      words[cursor++] = attacks.length
+      for (const key of hand) add(key)
+      let j = 0
+      for (; j < depth && j < 96; j++) {
+        const key = position(top + j)
+        if (!values.has(key)) break
+        add(key)
+      }
+      if (j >= 96 && j < depth) return
+      words[length] = j
+      for (const a of attacks) {
+        words[cursor++] = a.hq
+        words[cursor++] = a.rd
+      }
+    }
+    words[1] = slots.size
+    for (const key of slots.keys()) words[cursor++] = values.get(key) ?? 0
+    if (cursor <= words.length && call(op.exposure, words, cursor))
+      return { points: words[0], hq: words[1], rd: words[2], route: replies.map((r, i) => r.attacks[words[3 + i]]) }
+  }
+
+  function defenses(ice: Face[], pending: { i: number; fee: number; first: number; forfeit: boolean }[],
+      bank: number, recurring: number, max: number, forfeits: number, reserveRoot: boolean) {
+    const n = ice.length
+    if (n > 32) return
+    words[0] = n
+    words[1] = pending.length
+    words[2] = bank
+    words[3] = recurring
+    words[4] = Math.min(max, n)
+    words[5] = forfeits
+    words[6] = Number(reserveRoot)
+    let cursor = 7
+    for (const f of ice) words[cursor++] = f.rezzed ? 0 : -1
+    for (const p of pending) {
+      words[cursor++] = p.i
+      words[cursor++] = p.fee
+      words[cursor++] = p.first
+      words[cursor++] = Number(p.forfeit)
+    }
+    // Up to eight subsets, including declining all unrezzed layers.
+    if (!call(op.defenses, words, Math.max(cursor, 1 + n * 8))) return
+    const result: number[][] = []
+    cursor = 1
+    for (let i = 0; i < words[0]; i++) {
+      const fees = []
+      for (let j = 0; j < n; j++) fees.push(words[cursor++])
+      result.push(fees)
+    }
+    return result
+  }
+
+  return { draw, breach, dive, ice, psi, route, exposure, defenses }
 }
 
 export const estimates = nativeAi && bind(nativeAi)

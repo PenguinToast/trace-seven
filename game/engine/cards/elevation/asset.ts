@@ -1,6 +1,7 @@
+import { afterPayout, hostedCredits } from '../shared/hostedCredits.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { publishRez } from '../../effects.ts'
-import { ask, reply, resolved, cardRule } from '../../effects.ts'
+import { ask, reply, cardRule } from '../../effects.ts'
 import { cardName, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { addCounters } from '../shared/counters.ts'
@@ -76,11 +77,8 @@ export const assetCards: Record<string, Definition> = {
     rez: orderAs('fixed', function* (g, p) {
       g.store(p, 6, 'rez')
     }),
-    ...atStart(orderAs(campaignOrder(2), function* (g, p) {
-      if (g.withdraw(p, 2, 'poolFirst') <= 0) {
-        return yield* ottoCampaignRule.resolve({ g, p }, g.trash(p))
-      }
-    })),
+    ...atStart(orderAs(campaignOrder(2), (g, p) =>
+      hostedCredits(g, p, { kind: 'otto', resolve: child => ottoCampaignRule.resolve({ g, p }, child) }))),
     ai: { deferredIncome: true },
   },
   byte: {
@@ -114,9 +112,8 @@ export const assetCards: Record<string, Definition> = {
     rez: orderAs('fixed', function* (g, p) {
       g.store(p, 8, 'rez')
     }),
-    ...atStart(orderAs((_g, p) => p.counters.credit > 4 ? 'corpDraw' : undefined, function* (g, p) {
-      return yield* anthillExcavationContractRule.resolve({ g }, g.withdraw(p, 4, 'poolFirst') <= 0 ? g.trash(p) : resolved())
-    })),
+    ...atStart(orderAs((_g, p) => p.counters.credit > 4 ? 'corpDraw' : undefined, (g, p) =>
+      hostedCredits(g, p, { kind: 'anthill', resolve: child => anthillExcavationContractRule.resolve({ g }, child) }))),
     ai: { deferredIncome: true },
   },
   plutus: {
@@ -183,13 +180,11 @@ const humanoidInstall = ask({ card: 'humanoid_resources', choose: 'install' },
     return yield* humanoidResourcesRule.resolve({ g, p, installations }, g.install(card))
   })
 
-const ottoCampaignRule = cardRule('otto_campaign', function* ({ g, p }: { g: Game; p: Piece }): Flow {
-  g.changeClicks('corp', 2, p)
-}, { owns: child => child.trash })
+const ottoCampaignRule = cardRule('otto_campaign',
+  ({ g, p }: { g: Game; p: Piece }) => afterPayout(g, 'otto', p), { owns: child => child.trash })
 
-const anthillExcavationContractRule = cardRule('anthill_excavation_contract', function* ({ g }: { g: Game }): Flow {
-  yield* g.draw('corp', 1)
-}, { owns: child => child.trash })
+const anthillExcavationContractRule = cardRule('anthill_excavation_contract',
+  ({ g }: { g: Game }) => afterPayout(g, 'anthill'), { owns: child => child.trash })
 
 const plutusPayment = reply(payPlutus)
 function* payPlutus(data: CardContext, forfeit: boolean): Flow<RezPayment> {

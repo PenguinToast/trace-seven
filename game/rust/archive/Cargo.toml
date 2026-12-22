@@ -14,3 +14,6 @@ ryu = "1"
 serde = "1"
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.10"
+
+[dev-dependencies]
+brotli-decompressor = "5"

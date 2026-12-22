@@ -52,6 +52,7 @@ function readCookie(req: Request, name: string) {
   if (/^[\w-]{43}$/.test(value)) return value
 }
 function credential(req: Request, origin: string) {
+  if ('body' in req) return req.client.access.session
   const value = readCookie(req, cookie)
   return value && sessionId(value, origin)
 }
@@ -60,8 +61,10 @@ function setCookie(res: Reply, name: string, value: string, seconds: number) {
   res.setHeader('Set-Cookie', [...(Array.isArray(existing) ? existing : [String(existing)]),
     name + '=' + value + '; Path=/; SameSite=Strict; HttpOnly; Max-Age=' + seconds + (publicOrigin ? '; Secure' : '')])
 }
-function publicGuestOwner(token: string, origin: string) {
-  return digest('guest\0' + origin + '\0' + token)
+function publicGuestOwner(req: Request, origin: string) {
+  if ('body' in req) return req.client.access.guest
+  const token = readCookie(req, guestCookie)
+  return token && digest('guest\0' + origin + '\0' + token)
 }
 
 type Account = {
@@ -276,8 +279,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
       if (signed) {
         player = { owner: signed.owner, user: signed.username, session }
       } else {
-        const token = publicOrigin ? readCookie(req, guestCookie) : undefined
-        const owner = publicOrigin ? token && publicGuestOwner(token, origin) : tokenOK(p.token) ? digest(p.token) : undefined
+        const owner = publicOrigin ? publicGuestOwner(req, origin) : tokenOK(p.token) ? digest(p.token) : undefined
         if (!owner) {
           if (publicOrigin) return reject('changed', 'Reload the game to start a guest session.')
           ws.close(1008, 'Invalid guest')
@@ -305,7 +307,8 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
   }
   async function handle(req: Request, res: Reply) {
     const url = req.url!.split('?')[0]
-    const operation = accountOperation(req.method, url)
+    const admitted = 'body' in req ? req.client.access : undefined
+    const operation = admitted ? admitted.operation : accountOperation(req.method, url)
     const host = accountOrigin(req)
     if (!host) throw new Invalid(403, 'Use the same origin to access your account.')
     const googleOAuth = googleProviders?.get(host)
@@ -314,8 +317,8 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
       await limit('oauth:' + clientNetwork(req), 40)
       return traceStep('auth.google', () => googleOAuth.callback(req, res))
     }
-    if ((req.headers.origin && req.headers.origin !== host) ||
-        (site && site !== 'none' && site !== 'same-origin'))
+    if (!admitted && ((req.headers.origin && req.headers.origin !== host) ||
+        (site && site !== 'none' && site !== 'same-origin')))
       throw new Invalid(403, 'Use the same origin to access your account.')
     if (googleOAuth && operation === 'google_start') {
       await limit('oauth:' + clientNetwork(req), 40)
@@ -335,11 +338,12 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
     const signedOutState = async (clearGoogle = false) => {
       if (publicOrigin) {
         const current = readCookie(req, guestCookie)
+        const guest = publicGuestOwner(req, host)
         // Registration retires the guest seat across all replicas. A copied
         // cookie from before signup can only start a new anonymous profile.
-        const claimed = current && (await traceStep('db.guest', () =>
-          db.query('SELECT 1 FROM accounts WHERE owner=$1', [publicGuestOwner(current, host)]))).rowCount
-        setCookie(res, guestCookie, current && !claimed ? current : secret(), guestSeconds)
+        const claimed = guest && (await traceStep('db.guest', () =>
+          db.query('SELECT 1 FROM accounts WHERE owner=$1', [guest]))).rowCount
+        setCookie(res, guestCookie, current && guest && !claimed ? current : secret(), guestSeconds)
       }
       if (clearGoogle || !google) return signedOut
       const account = await traceStep('auth.lookup', () => googleAccount(google))
@@ -373,12 +377,12 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
         return signed ? present(signed) : signedOutState()
       })
     }
-    if (req.method !== 'POST' || operation === 'other') throw new Invalid(404, 'Unknown operation.')
-    if (req.headers.origin !== host)
+    if (req.method !== 'POST' || !operation || operation === 'other') throw new Invalid(404, 'Unknown operation.')
+    if (!admitted && req.headers.origin !== host)
       throw new Invalid(403, 'Accounts require a local connection or the configured HTTPS origin.')
     const googleSignIn = url === '/api/email' ? google : undefined
     if (url === '/api/email' && !googleSignIn) throw new Invalid(401, 'Sign in with Google first.')
-    if (!session && ['/api/profile', '/api/logout', '/api/logout-all', '/api/password', '/api/code', '/api/display-name'].includes(url))
+    if (!admitted && !session && ['/api/profile', '/api/logout', '/api/logout-all', '/api/password', '/api/code', '/api/display-name'].includes(url))
       throw new Invalid(401, 'Your session changed. Sign in again.')
     const p = await traceStep('http.read_body', () => readBody(req, acceptsProfile(url)))
     const register = url === '/api/register' || (!!googleSignIn && p.username !== undefined)
@@ -570,8 +574,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
       throw new Invalid(403, 'Verify the address you want to register.')
     if (register) {
       if (publicOrigin) {
-        const token = readCookie(req, guestCookie)
-        if (token) guestOwner = publicGuestOwner(token, host)
+        guestOwner = publicGuestOwner(req, host)
       } else if (!googleSignIn || p.token !== undefined) {
         if (!tokenOK(p.token)) throw new Invalid(400, 'Missing guest seat.')
         guestOwner = digest(p.token)

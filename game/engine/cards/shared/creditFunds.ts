@@ -1,18 +1,9 @@
-import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
+import { hostedCredits } from './hostedCredits.ts'
+import type { CardContext, Definition, Flow } from '../../api.ts'
 import { joinMessages, msg, opaque } from '../../messages.ts'
 
-function interest(g: Game, p: Piece) {
-  if (p.counters.credit >= 6) g.store(p, 2)
-}
-
-export function* depositCredits({ g, p }: CardContext, n: number): Flow {
-  if (n) {
-    g.gain(p.owner, -n, p)
-    g.store(p, n)
-  }
-  // Older in-flight deposits include their own interest step.
-  if (!p.marks.separateInterest) interest(g, p)
-  delete p.marks.separateInterest
+export function depositCredits({ g, p }: CardContext, amount: number): Flow {
+  return hostedCredits(g, p, { kind: 'deposit', amount })
 }
 
 // C.I. Fund and Algo Trading have independent triggers. The balance
@@ -29,7 +20,7 @@ export function creditFund(deposit: (ctx: CardContext) => Flow): Definition {
         p.marks.separateInterest = 1
         return deposit({ g, p })
       },
-      fundInterest: function* (g, p) { interest(g, p) },
+      fundInterest: (g, p) => hostedCredits(g, p, { kind: 'interest' }),
     },
     orderText: {
       fundDeposit: joinMessages([msg('Credit pool'), msg('Place {0}₡', opaque('0–3'))], ' → '),

@@ -116,7 +116,9 @@ Use `gainFrom` for credits granted by an agenda or operation. Use `gain` for oth
 
 The transcript inherits the resolving ability’s source. A granted action names the granting card. When the played card resolves, its own instructions become the source. If an effect runs outside its ability’s scope, pass the source or its earlier transcript reference to the shared recorder and retain it across choices. Keep the affected card separate from the source. Let the recorder decide what each viewer can see. See [the recording contract](../../REPLAY.md#what-ships-today).
 
-For a payout from a card into its owner’s pool, use `g.withdraw(card, amount)`. Both ledger entries then belong to the gain, even if the card leaves play immediately. When an install, rez, click, play or run loads the card, pass that action as the third argument to `g.store`. Leave it off for an independent change. Give a triggered gain its own entry even when it refunds an earlier payment.
+For a payout from a card into its owner’s pool, use [hostedCredits](shared/hostedCredits.ts). The [Rust rules](../../rust/engine/src/cards/credits.rs) and browser fallback choose the amount, ledger order and next instruction. The helper calls `g.withdraw` so both ledger entries belong to the gain, even if the card leaves play immediately. Use `reserve` for an ordinary withdrawal and `installment` when the last one trashes the card. A reward after a trash or tag resumes through the original `cardRule` and `afterPayout`, using the fresh balance and zone without withdrawing again.
+
+When an install, rez, click, play or run loads a card, pass that action as the third argument to `g.store`. Leave it off for an independent change. Give a triggered gain its own entry even when it refunds an earlier payment.
 
 Use [`firstFullBreakRefund`](shared/ice.ts) for a breaker that earns credits the first time each turn it fully breaks a piece of ice. It records the reward on the breaking copy’s gain so the log can show it once even when other triggers resolve first.
 

@@ -1,3 +1,4 @@
+import { proposeBranch, applyBranch } from './matchBranch.ts'
 import { recordOpponentMove } from './opponentSteps.ts'
 import type { Message } from '../engine/messages.ts'
 import { checkPlayable } from '../engine/interruption.ts'
@@ -547,11 +548,13 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     check(Number.isSafeInteger(to) && to >= 0 && to < m.head, 'Choose an earlier decision on this timeline')
     check(canRewindTo(m, to, by), 'You can only rewind your own moves since the last reveal or Corp decision.')
   }
-  async function rewind(m: Match, to: number, by: Side, count = 1, restart = false) {
+  async function rewind(m: Match, to: number, by: Side, count = 1, restart = false, prepared?: ReturnType<typeof proposeBranch>) {
     checkTarget(m, to, by)
     // Refuse an incompatible or playback-only target before changing even
     // the in-memory pointer, pending vote, or result on the current match.
-    const target = { ...m, head: to, revision: m.revision + 1, branch: m.branch + 1 }
+    const fork = prepared ?? proposeBranch(m, to, by, restart)
+    check(fork, 'Undo locked')
+    const target = { ...m, head: fork.head, revision: fork.revision, branch: fork.branch }
     // Only a rewind of the exact cached head can reuse its direct parent.
     // A fork may have gaps, so follow the link, not the revision number.
     const current = m.version === version ? liveHead(m) : undefined
@@ -562,20 +565,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (m.hedgeTurns) m.hedgeTurns = m.hedgeTurns.filter(play => play.rev <= to)
     if (m.responseTurns) m.responseTurns = m.responseTurns.filter(payment => payment.rev <= to)
     if (m.diveSteals) m.diveSteals = m.diveSteals.filter(steal => steal.rev <= to)
-    if (m.puzzle) {
-      if (to < (m.puzzleOpeningThrough ?? 0)) m.puzzleOpeningThrough = to
-      if (restart && to === 0) {
-        m.puzzleRestarts = (m.puzzleRestarts ?? 0) + 1
-        // Rotate tied replies before restoring the opening checkpoint.
-        if (m.puzzlePlan) {
-          const previous = m.memory.puzzle?.line ?? m.puzzlePlan.tieBreak
-          m.puzzlePlan.tieBreak = (previous + 1) % m.puzzlePlan.scripts.length
-        }
-      } else m.puzzleRewinds = (m.puzzleRewinds ?? 0) + 1
-    }
-    // An approval or an opponent's takeback cannot restore the right to
-    // undo an earlier decision after seeing their response.
-    if (m.rewind || !canRewindFree(m, by, to) || m.freeRewind?.to === to) delete m.freeRewind
+    applyBranch(m, fork, restart)
     delete m.pendingTiming
     delete m.nextAction
     delete m.opponentMove
@@ -808,7 +798,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     const target = path.find((d) => d.parent === to)
     check(target, 'Choose an earlier decision on this timeline')
     const back = path.length - path.indexOf(target)
-    if (canRewindFree(m, s, to)) return rewind(m, to, s, back, restart)
+    const fork = proposeBranch(m, to, s, restart)
+    if (fork) return rewind(m, to, s, back, restart, fork)
     if (m.room) {
       const records = await readRecordings(db, m.id, [to, target.rev], { rewindTo: to })
       const frame = records.get(to)!.frame
@@ -821,7 +812,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       }
       m.revision++
       await save(m)
-    } else await rewind(m, to, s, back, restart)
+    }
   }
   async function answerRewind(m: Match, s: Side, proposal: string, agree: boolean) {
     check(m.rewind && m.rewind.proposal === proposal, 'That request is no longer pending')

@@ -3,6 +3,20 @@
 use crate::catalog::{Kind, Side, card};
 use crate::game::{Action, Game};
 
+// Match engine/cards/shared/typeChoices.ts. Naming a type doesn't require
+// that a card of that type could appear in the inspected zone.
+pub(crate) fn name_card_type(out: &mut Vec<Action>) {
+    use Kind::*;
+    let kinds = [
+        Event, Hardware, Program, Resource, Agenda, Asset, Ice, Operation, Upgrade, Identity,
+    ];
+    out.extend(kinds.map(|kind| Action {
+        kind: "choice",
+        named_type: Some(kind),
+        ..Default::default()
+    }));
+}
+
 pub(crate) fn available(g: &Game, name: &str) -> bool {
     match name {
         // Additional costs require an installed card.

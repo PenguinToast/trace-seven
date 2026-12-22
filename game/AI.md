@@ -126,7 +126,7 @@ The [metadata inventory](bench/rebootMetadata.ts) checks public inputs, inherita
 
 ## Checking a refactor
 
-The native worker uses [Rust](rust/engine/src/ai/mod.rs) for overlapping draw outcomes, breach and Deep Dive probabilities, hidden ice assignments, multi-layer break allocations and mixed psi bids. [The adapter](ai/native.ts) sends only numeric inputs from the acting seat’s estimates. Candidate construction, legality, memory and the final policy roll stay with the caller. The browser and unsupported query sizes use the TypeScript implementations.
+The native worker uses [Rust](rust/engine/src/ai/mod.rs) for overlapping draw outcomes, breach and Deep Dive probabilities, hidden ice assignments, multi-layer break allocations, multi-turn HQ and R&D reply searches, ice rez funding alternatives and mixed psi bids. [The adapter](ai/native.ts) sends only numeric inputs from the acting seat’s estimates. Candidate construction, legality, memory and the final policy roll stay with the caller. The browser and unsupported query sizes use the TypeScript implementations.
 
 To compare native decisions with a separate TypeScript checkout, build from `game/` with `cargo build --release --manifest-path rust/Cargo.toml -p trace7-engine`. Run the sampler below with Bun instead of Node and set `TRACE7_NATIVE_ENGINE` to the absolute path of `rust/target/release/libtrace7_engine.dylib` on macOS or `libtrace7_engine.so` on Linux. Include the [draw](tests/ai/drawOdds.test.ts), [agenda](tests/ai/agendaRisk.test.ts), [route](tests/ai/remoteOdds.test.ts), [break allocation](tests/ai/breakDiscounts.test.ts) and [bid](tests/ai/psi.test.ts) scenarios when changing those calculations.
 

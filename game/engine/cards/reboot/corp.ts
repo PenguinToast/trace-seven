@@ -1,3 +1,4 @@
+import { hostedCredits } from '../shared/hostedCredits.ts'
 import { rebootCorpSpecial } from './corpSpecial.ts'
 import { rebootCorpAgendas } from './corpAgendas.ts'
 import { rebootCorpOps } from './corpOps.ts'
@@ -106,13 +107,8 @@ export const rebootCorp: Record<string, Definition> = {
     if (surplus >= 3) return yield* draw(g, p)
   }) },
   reboot_recycling_plant: { ...atStart((g, p) => recycle({ g, p })), ai: { cycleHand: true } },
-  reboot_cdo_portfolio: { ai: { startIncome: { credits: 1, stored: true, drawWhenEmpty: true } }, ...atStart(function* (g, p) {
-    if (p.counters.credit) g.withdraw(p, 1, 'poolFirst')
-    else {
-      g.store(p, 1)
-      return yield* draw(g, p)
-    }
-  }) },
+  reboot_cdo_portfolio: { ai: { startIncome: { credits: 1, stored: true, drawWhenEmpty: true } }, ...atStart((g, p) =>
+    hostedCredits(g, p, { kind: 'portfolio', follow: () => draw(g, p) })) },
   reboot_engagement_metrics: {
     ai: { startPayout: 2 },
     rez: function* (g, p) { g.store(p, 8, 'rez') },
@@ -121,12 +117,7 @@ export const rebootCorp: Record<string, Definition> = {
       turnEnd: (_g, p) => !!p.marks.untilEndOfTurn,
     },
     on: {
-      turnStart: function* (g, p) {
-        if (!g.withdraw(p, 2, 'poolFirst')) {
-          g.delayForTurn(p)
-          return yield* g.trash(p)
-        }
-      },
+      turnStart: (g, p) => hostedCredits(g, p, { kind: 'engagement' }),
       turnEnd: tag(),
     },
   },

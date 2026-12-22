@@ -144,7 +144,7 @@ pub(crate) fn matches(ice: CardId, target: &str) -> bool {
 
 // Manual choice order in gameplayMessages.ts. Re-selecting a present
 // subtype is legal. Multiple copies accumulate until the encounter ends.
-pub(crate) const ICE_TYPES: [&str; 11] = [
+pub(crate) const ICE_TYPES: [&str; 21] = [
     "barrier",
     "code gate",
     "sentry",
@@ -156,11 +156,21 @@ pub(crate) const ICE_TYPES: [&str; 11] = [
     "mythic",
     "trap",
     "tracer",
+    "advertisement",
+    "ambush",
+    "deep net",
+    "deflector",
+    "expendable",
+    "grail",
+    "liability",
+    "morph",
+    "next",
+    "psi",
 ];
 
 // Pelangi and Lycian use the same subtype mask. A host modifier belongs to
 // this installation, even before the host ice is rezzed.
-fn gained_type(g: &Game, site: crate::servers::Site, types: u16, target: &str) -> bool {
+fn gained_type(g: &Game, site: crate::servers::Site, types: u32, target: &str) -> bool {
     (types != 0
         && ICE_TYPES
             .iter()
@@ -186,7 +196,7 @@ pub(crate) fn installed_type(
             .as_ref()
             .and_then(|r| r.encounter.as_ref())
             .filter(|e| e.site == site && e.ice == ice.id)
-            .map_or(u16::from(ice.extra.lycian_types), |e| e.gained_types)
+            .map_or(u32::from(ice.extra.lycian_types), |e| e.gained_types)
     } else {
         0
     };

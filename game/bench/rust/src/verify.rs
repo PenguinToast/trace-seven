@@ -1,9 +1,9 @@
 //! Differential replay of the referee's JSONL trace. The chosen index is
 //! applied only after independently generating and comparing the entire menu.
 //! On divergence, keep reading the trace for denominators, never resynchronize.
-use crate::catalog::{Registration, Side, card};
-use crate::deal::{CardId, Chance};
-use crate::game::{Action, Game, Phase, TriggerSubject};
+use crate::catalog::{Registration, Side};
+use crate::deal::Chance;
+use crate::game::{Action, Game};
 use crate::tensor::{
     ACTION, CORP_PROFILE, Encoder, HISTORY_PROFILE, LEGACY_PROFILE, LIVE_PROFILE, PROFILE,
     RunHistory, SUB_PROFILE, TEXT_PROFILE, registrations,
@@ -12,26 +12,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::BufRead;
-
-pub(crate) fn access_payment_focus(g: &Game, accessed: Value) -> Value {
-    crate::rig::credits::focus(g, || {
-        if let Some(i) = g.rig.hosting_access {
-            return crate::rig::credits::installed_focus(g, i);
-        }
-        // Steal fees and Thule's payment have no target. The agenda
-        // stays visible as the access, independent of the credit prompt.
-        let run = g.run.as_ref().unwrap();
-        if run.stolen_focus.is_some()
-            || run
-                .focused(g)
-                .is_some_and(|id| card(id).kind == crate::catalog::Kind::Agenda)
-        {
-            Value::Null
-        } else {
-            accessed
-        }
-    })
-}
 
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -258,269 +238,19 @@ impl Checks<'_> {
     }
 
     fn board(&mut self, field: &str, oracle: &Value, g: &Game) {
-        let view = field == "view";
-        self.compare(&format!("{field}.turn"), &oracle["turn"], json!(g.turn));
-        self.compare(
-            &format!("{field}.active"),
-            &oracle["active"],
-            json!(g.active.name()),
-        );
-        if view {
-            self.compare("view.side", &oracle["side"], json!(g.side.name()));
-            let mut focus = Value::Null;
-            let mut accessing = Value::Null;
-            if g.phase == Phase::Effect {
-                focus = crate::effects::focus(g);
-            }
-            if let Some(r) = &g.run
-                && let Some(id) = r.visible_access(g)
-            {
-                focus = json!({"id":print(id)});
-                accessing = json!({"id":print(id),"from":r.access_server(),"index":r.index});
-                if r.counted_access(g) {
-                    accessing["total"] = json!(r.total);
-                }
-                if r.root
-                    && let Some(slot) = r.slot
-                {
-                    let p = g.servers.get((r.access_server(), false, slot)).unwrap();
-                    focus = p.projection(r.access_server().starts_with("remote"), None);
-                } else if r.access_server() == "archives"
-                    && let Some(i) = r.slot
-                    && r.stolen_focus.is_none()
-                    && r.access_encounter.is_none()
-                    && !g.effect.aside_access
-                {
-                    if g.archives_public.get(i) == Some(&false) {
-                        focus["facedown"] = json!(true);
-                    }
-                    let n = g.reactions.archive_advancement(i);
-                    if n != 0 {
-                        focus["counters"] = json!({"advancement":n});
-                    }
-                }
-                if let Some(n) = crate::servers::requirement(g, id) {
-                    focus["advancement"] = json!(n);
-                }
-                if r.access_encounter.is_some()
-                    || crate::reactions::ordering(g)
-                    || (r.stolen_focus.is_some()
-                        && (r.include_root
-                            || g.phase == Phase::Trigger
-                            || crate::identity::ordering_trash(g)))
-                {
-                    focus = Value::Null;
-                } else if let Some(hand) = r.vaporframe {
-                    let selected = g.deal.corp.hand[hand];
-                    focus = json!({"id":print(selected)});
-                    if let Some(n) = crate::servers::requirement(g, selected) {
-                        focus["advancement"] = json!(n);
-                    }
-                } else if let Some((agenda, _)) = r.trend {
-                    focus = json!({"id":print(agenda)});
-                    if let Some(n) = crate::servers::requirement(g, agenda) {
-                        focus["advancement"] = json!(n);
-                    }
-                } else if r.stolen_focus.is_some() {
-                    focus = json!({"id":print(g.identities[0])});
-                }
-            }
-            if g.phase == Phase::Replace {
-                focus = g.servers.replacement_focus(g);
-            }
-            if g.phase == Phase::Program {
-                focus = if g.rig.funding.is_some() {
-                    crate::rig::credits::focus(g, || g.rig.program_focus())
-                } else {
-                    g.rig.program_focus()
+        let Value::Object(native) = crate::project::board(g, field == "view") else {
+            unreachable!()
+        };
+        for (key, value) in native {
+            if matches!(key.as_str(), "corp" | "runner") {
+                let Value::Object(player) = value else {
+                    unreachable!()
                 };
-            }
-            if g.phase == Phase::Identity
-                && !crate::identity::ordering_trash(g)
-                && !crate::identity::ob::ordering(g)
-            {
-                let id = crate::identity::focus(g);
-                focus = json!({"id": print(id)});
-                if card(id).id == crate::identity::MELIES {
-                    focus["face"] = json!(match g.identity.campus {
-                        Some("rd") => 2,
-                        Some("archives") => 3,
-                        _ => 1,
-                    });
+                for (stat, v) in player {
+                    self.compare(&format!("{field}.{key}.{stat}"), &oracle[&key][&stat], v);
                 }
-                if let Some(n) = crate::servers::requirement(g, id) {
-                    focus["advancement"] = json!(n);
-                }
-                if g.identity.top.is_some() {
-                    focus = crate::identity::top::focus(g);
-                }
-                if let Some(site) = g.identity.bangun {
-                    focus = g
-                        .servers
-                        .get(site)
-                        .unwrap()
-                        .projection(true, Some(Side::Corp));
-                }
-            }
-            if g.phase == Phase::Teia {
-                focus = json!({"id":print(g.identities[0])});
-            }
-            if let Some(prompt) = g.servers.prompt {
-                focus = prompt.focus(g);
-            }
-            if g.phase == Phase::IceRez {
-                focus = crate::approach::rez_focus(g);
-            }
-            if g.phase == Phase::EncounterChoice {
-                focus = crate::encounter::focus(g);
-            }
-            if g.phase == Phase::Damage {
-                focus = crate::encounter::reactions::focus(g);
-            }
-            if g.phase == Phase::RigChoice {
-                focus = crate::rig::focus(g);
-            }
-            if let Some((slot, _)) = g.rig.carnivore {
-                focus = crate::rig::credits::installed_focus(g, slot);
-            }
-            if g.effect.eye {
-                focus = Value::Null;
-            }
-            if g.phase == Phase::Toll && g.side == Side::Runner {
-                let site = g.run.as_ref().unwrap().server;
-                let p = g
-                    .servers
-                    .iter()
-                    .find(|s| s.id == site)
-                    .unwrap()
-                    .root
-                    .iter()
-                    .find(|p| p.rezzed && print(p.id) == "manegarm_skunkworks")
-                    .unwrap();
-                focus = p.projection(site.starts_with("remote"), None);
-            }
-            if matches!(g.phase, Phase::Break | Phase::BreakerFunding) {
-                focus = crate::breakers::focus(g);
-            }
-            if g.phase == Phase::Funding {
-                focus = if let Some(site) = g.rig.shackleton {
-                    g.servers
-                        .get(site)
-                        .unwrap()
-                        .projection(site.0.starts_with("remote"), None)
-                } else if g.rig.spend_order.is_empty() {
-                    access_payment_focus(g, focus)
-                } else {
-                    Value::Null
-                };
-            }
-            if g.phase == Phase::Toll && g.rig.funding.is_some() {
-                focus = crate::rig::credits::focus(g, || Value::Null);
-            }
-            if g.phase == Phase::Agenda
-                || (g.phase == Phase::Replace
-                    && g.servers.agenda_id().is_some()
-                    && (g.servers.barrier_source.is_some()
-                        || crate::corp::agendas::research::ice_discount(g)))
-            {
-                if g.phase == Phase::Agenda {
-                    focus = crate::corp::agendas::focus(g);
-                }
-                if let Some(r) = &g.run
-                    && !r.deck_access(g)
-                {
-                    accessing = json!({"id":print(g.servers.agenda_id().unwrap()),"from":r.access_server(),"index":r.index});
-                    if r.counted_access(g) {
-                        accessing["total"] = json!(r.total);
-                    }
-                }
-            }
-            if crate::reactions::ordering(g) {
-                focus = Value::Null;
-            }
-            self.compare("view.focus", &oracle["focus"], focus);
-            self.compare("view.accessing", &oracle["accessing"], accessing);
-        } else {
-            self.compare("state.serial", &oracle["serial"], json!(g.serial));
-            self.compare("state.goal", &oracle["goal"], json!(g.base_goal));
-        }
-        let mut servers = g.servers.projection(g, view.then_some(g.side));
-        let mut rig = g.rig.visible_rig(g);
-        g.rig
-            .nested
-            .project_held(&mut rig, view && g.side.is_corp());
-        if view && g.side.is_corp() {
-            for (slot, piece) in g.rig.pieces.iter().enumerate() {
-                for j in 0..usize::from(piece.flipped) {
-                    rig[slot]["hosted"][j] = json!({"id":null});
-                }
-            }
-        }
-        crate::breakers::projection(g, &mut rig);
-        crate::rig::hosts::projection(g, &mut servers, &mut rig);
-        crate::encounter::projection(g, &mut servers);
-        self.compare(&format!("{field}.servers"), &oracle["servers"], servers);
-        self.compare(&format!("{field}.rig"), &oracle["rig"], rig);
-        let run = g.run.as_ref().filter(|r| !r.outside_run).map(|r| {
-            let phase = crate::tensor::run_phase(g, r);
-            json!({"server":r.server,"phase":phase,"position":r.position,"credits":r.credits})
-        });
-        self.compare(&format!("{field}.run"), &oracle["run"], json!(run));
-        for side in [Side::Corp, Side::Runner] {
-            let i = side as usize;
-            let name = side.name();
-            let piles = g.piles(side);
-            let mut check = |key: &str, native: Value| {
-                self.compare(&format!("{field}.{name}.{key}"), &oracle[name][key], native)
-            };
-            check("identity", json!(print(g.identities[i])));
-            check("credits", json!(g.credits[i]));
-            check("clicks", json!(g.clicks[i]));
-            check("points", json!(g.points[i]));
-            check("goal", json!(g.goals[i]));
-            check("handSize", json!(g.hand_size(side)));
-            check("tags", json!(if side.is_corp() { 0 } else { g.tags }));
-            check("badPub", json!(if side.is_corp() { g.bad_pub } else { 0 }));
-            check("scored", names(&g.scored[i]));
-            let other = crate::run::other_cards(g, side)
-                .chain(g.identity.ob.and_then(|o| o.held))
-                .filter(|&id| card(id).side == side)
-                .chain(g.revealed.filter(|_| !side.is_corp()))
-                .chain(
-                    g.rig
-                        .nested
-                        .aside
-                        .iter()
-                        .copied()
-                        .filter(|_| !side.is_corp()),
-                )
-                .chain(g.rig.other_program().filter(|_| !side.is_corp()))
-                .map(|id| json!(print(id)))
-                .collect();
-            check("other", other);
-            if !side.is_corp() {
-                check("memory", json!(g.rig.memory()));
-                check("maxMemory", json!(g.rig.max_memory()));
-            }
-            if view {
-                check("deck", json!(piles.deck.len()));
-                check(
-                    "hand",
-                    g.visible_hand(side)
-                        .map(|id| json!(id.map(print)))
-                        .collect(),
-                );
-                check(
-                    "discard",
-                    g.visible_discard(side)
-                        .map(|id| json!(id.map(print)))
-                        .collect(),
-                );
             } else {
-                check("core", json!(if side.is_corp() { 0 } else { g.core }));
-                check("deck", names(&piles.deck));
-                check("hand", names(&piles.hand));
-                check("discard", names(&g.discard[i]));
+                self.compare(&format!("{field}.{key}"), &oracle[&key], value);
             }
         }
     }
@@ -529,101 +259,7 @@ impl Checks<'_> {
         self.report.checked_menus += 1;
         self.compare("actions.length", &json!(oracle.len()), json!(native.len()));
         for (i, (expected, action)) in oracle.iter().zip(native).enumerate() {
-            let remaining = match action.kind {
-                "select" if game.phase == Phase::Discard => {
-                    native.len().saturating_sub(game.hand_limit(game.side))
-                }
-                // engine/actions suppresses the preview until all pending
-                // actionEnd effects have run, even if none will actually fire.
-                "end-turn"
-                    if game.hand_size(game.side) < 0
-                        || print(game.identities[0]) == "nebula_talent_management_making_stars"
-                        || print(game.identities[0]) == crate::identity::MELIES
-                        || crate::servers::roots::active(game, None, "mercia_b4ll4rd")
-                        || game.rig.active(game.serial).any(|(_, p)| {
-                            matches!(print(p.id), "cacophony" | "underdome_irregulars")
-                        })
-                        || game.servers.skip_discard_turn == Some(game.serial)
-                        || game.scored[0].iter().any(|&id| print(id) == "witch_hunt") =>
-                {
-                    0
-                }
-                "end-turn" => game
-                    .hand(game.side)
-                    .len()
-                    .saturating_sub(game.hand_limit(game.side)),
-                _ => 0,
-            };
-            let server_path = |(s, ice, i): crate::servers::Site| {
-                format!("{s}.{}.{i}", if ice { "ice" } else { "root" })
-            };
-            let path = action
-                .hand
-                .map(|h| format!("{}.hand.{h}", game.side.name()))
-                .or_else(|| {
-                    action.rig.map(|i| {
-                        let mut base = crate::rig::hosts::path(game, i);
-                        if let Some(j) = action.rig_hosted {
-                            base.push_str(&format!(".hosted.{j}"));
-                        }
-                        base
-                    })
-                })
-                .or_else(|| action.other.map(|i| format!("runner.other.{i}")))
-                .or_else(|| action.corp_other.map(|i| format!("corp.other.{i}")))
-                .or_else(|| action.archives.map(|i| format!("corp.discard.{i}")))
-                .or_else(|| action.heap.map(|i| format!("runner.discard.{i}")))
-                .or_else(|| action.runner_score.map(|i| format!("runner.scored.{i}")))
-                .or_else(|| action.corp_score.map(|i| format!("corp.scored.{i}")))
-                .or_else(|| {
-                    game.identities
-                        .iter()
-                        .position(|&id| Some(id) == action.id)
-                        .map(|seat| {
-                            if seat == 0 {
-                                "corp.identity".into()
-                            } else {
-                                "runner.identity".into()
-                            }
-                        })
-                })
-                .or_else(|| action.site.map(server_path));
-            let install = action.purpose == Some("install");
-            let install_cost = if install
-                && action.kind == "select"
-                && !matches!(game.phase, Phase::Effect | Phase::RigChoice | Phase::Agenda)
-            {
-                (action.credit_cost == Some(0)
-                    || action.fixed_server.is_some()
-                    || action
-                        .id
-                        .is_some_and(|id| card(id).kind != crate::catalog::Kind::Ice))
-                .then_some(0)
-            } else {
-                action.credit_cost.filter(|_| install)
-            };
-            let actual = json!({
-                "kind":action.kind,"id":action.id.map(print),"hand":action.hand,
-                "card":path,"abilityIndex":action.ability_index,
-                "abilityMode":action.ability_mode,
-                "server":action.server,"creditCost":action.credit_cost.filter(|_| !install),"clickCost":action.click_cost,
-                "installCost":install_cost,"fixedServer":action.fixed_server,
-                "discardCount":(remaining>0).then_some(remaining),
-                "access":action.access,
-                "accessCard":action.access_rig.map(|i| crate::rig::hosts::path(game, i)).or_else(||action.access_event.then(||format!("runner.other.{}",crate::run::event_slot(game)))),
-                "accessSource":action.access_rig.map(|i| print(game.rig.pieces[i].id)).or_else(||action.access_event.then(||print(game.resolving.unwrap()))),
-                "dynamic":action.dynamic,
-                "subIndex":action.sub_index,"breakCount":action.break_count,"boostCredits":action.boost_credits,
-                "deckPosition":action.deck_position,
-                "answer":action.answer,
-                "trigger":action.trigger,
-                "triggerSubject":action.trigger_subject.map(|subject| match subject {
-                    TriggerSubject::Server(site) => server_path(site),
-                    TriggerSubject::Heap(i) => format!("runner.discard.{i}"),
-                }),
-                "mode":action.contribution.map_or_else(||json!(action.mode),|n|json!(n)),
-                "pickPurpose":if action.archives.is_some() && action.purpose.is_none() && game.phase == Phase::SelectAccess {Some("access")}else if game.phase==Phase::Discard {Some("discard")}else{action.purpose}
-            });
+            let actual = crate::project::action(game, action, native.len());
             for (key, value) in actual.as_object().unwrap() {
                 if expected[key] != *value {
                     self.compare(
@@ -635,14 +271,6 @@ impl Checks<'_> {
             }
         }
     }
-}
-
-fn print(id: CardId) -> &'static str {
-    &card(id).id
-}
-
-fn names(ids: &[CardId]) -> Value {
-    ids.iter().map(|&id| json!(print(id))).collect()
 }
 
 const BOARD_START: usize = 4 + 48;

@@ -1,7 +1,7 @@
 // Browser, Node and the reference server can all load the same decision
 // modules. Only a native worker binds the sibling library from its build.
 type Kernel = (op: number, words: Float64Array, len: number) => number
-const rules = { turns: 1, reactions: 3, discard: 4, plan: 5, batch: 6 } as const
+const rules = { turns: 1, reactions: 3, discard: 4, plan: 5, batch: 6, timeline: 7, command: 8 } as const
 
 // Rust receives a pointer, so only the worker can check that the logical
 // slice actually fits the scratch array. Guard before FFI converts to u32.
@@ -21,7 +21,7 @@ function load(path: string) {
     trace7_priority: { args: ['u32', 'u32'], returns: 'u32' },
     trace7_turn: { args: ['u32', 'u32', 'f64', 'f64'], returns: 'u32' },
     trace7_draw: { args: ['u32', 'f64', 'f64', 'f64', 'f64'], returns: 'f64' },
-    trace7_points: { args: ['f64', 'f64', 'u32', 'f64', 'f64'], returns: 'u32' },
+    trace7_outcomes: kernel,
     trace7_rule_result: { args: [], returns: 'ptr' },
     trace7_payments: kernel,
     trace7_ai: kernel,
@@ -56,7 +56,7 @@ function load(path: string) {
     priority: symbols.trace7_priority as (prompt: number, facts: number) => number,
     turn: symbols.trace7_turn as (at: number, facts: number, hand: number, limit: number) => number,
     draw: symbols.trace7_draw as (corp: number, count: number, extra: number, deck: number, limit: number) => number,
-    points: symbols.trace7_points as (corp: number, goal: number, blocked: number, runner: number, target: number) => number,
+    outcomes: checked(symbols.trace7_outcomes),
     payments: checked(symbols.trace7_payments),
     ai: checked(symbols.trace7_ai),
     breakers: checked(symbols.trace7_breakers),
@@ -77,7 +77,7 @@ export const nativePayments = api?.payments
 export const nativeAi = api?.ai
 export const nativeReactions = api?.reactions
 export const nativeDraw = api?.draw
-export const nativePoints = api?.points
+export const nativeOutcomes = api?.outcomes
 export const nativeBreakers = api?.breakers
 export const nativeResources = api?.resources
 export const nativeRun = api?.run

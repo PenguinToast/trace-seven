@@ -1,6 +1,48 @@
-use super::{Connection, Document, Output, Player, Reply, UNAVAILABLE};
+use super::{Connection, Document, INVALID, Output, Player, Reply, UNAVAILABLE};
 use serde::Serialize;
-use tokio_postgres::{Error, Row};
+use tokio_postgres::{Error, Row, Transaction, types::Type};
+
+// Lock the owned draft first, like editable() in puzzleDrafts.ts. Public
+// comment writes hold a conflicting SHARE lock on this same edition.
+pub(super) async fn delete_draft(
+    tx: &Transaction<'_>,
+    owner: &str,
+    draft: Option<String>,
+    revision: Option<i64>,
+) -> Result<Option<Reply>, Error> {
+    let Some(id) = draft else {
+        return Ok(Some(INVALID));
+    };
+    let Some(row) = tx
+        .query_typed_opt(
+            "SELECT revision, edition FROM puzzle_drafts WHERE id=$1 AND owner=$2 FOR UPDATE",
+            &[(&id, Type::TEXT), (&owner, Type::TEXT)],
+        )
+        .await?
+    else {
+        return Ok(Some(UNAVAILABLE));
+    };
+    if revision != Some(i64::from(row.try_get::<_, i32>("revision")?)) {
+        return Ok(Some(Reply::Invalid {
+            reason: "This draft changed. Reopen it before saving.",
+        }));
+    }
+    // The edition remains playable from pinned attempts, but its discussion
+    // must be removed before the draft disappears.
+    if let Some(edition) = row.try_get::<_, Option<&str>>("edition")? {
+        tx.query_typed(
+            "DELETE FROM puzzle_comments WHERE puzzle=$1",
+            &[(&edition, Type::TEXT)],
+        )
+        .await?;
+    }
+    tx.query_typed(
+        "DELETE FROM puzzle_drafts WHERE id=$1",
+        &[(&id, Type::TEXT)],
+    )
+    .await?;
+    Ok(None)
+}
 
 #[derive(Serialize)]
 pub(super) struct Draft {

@@ -1,6 +1,7 @@
 //! Project one authorized perspective, preserving shared subtrees across
 //! deltas. Only newly projected arrays and objects cross the FFI boundary.
-use crate::state::Node;
+use crate::{Error, Node};
+use serde_json::Value as Json;
 
 pub struct Projector {
     bit: u8,
@@ -17,8 +18,6 @@ enum Value<'a> {
 }
 
 const HIDDEN: u32 = u32::MAX;
-pub const MISSING: &str = "Missing required perspective";
-const MASK: &str = "Invalid observable audience";
 
 impl Projector {
     // A reader owns all its nodes. The cache tag includes the current
@@ -33,22 +32,11 @@ impl Projector {
         }
     }
 
-    pub fn push(&mut self, state: &Node) -> Result<u32, &'static str> {
-        let facts = state.get("facts").ok_or("Missing observable facts")?;
-        let audience = mask(facts.get("audience").ok_or(MASK)?)?;
-        if audience & 3 != 3 || !self.bit.is_power_of_two() {
-            return Err(MASK);
-        }
-        if audience & self.bit == 0 {
-            return Err(MISSING);
-        }
-        let board = facts.get("board").ok_or("Missing board")?;
-        if board.as_object().is_none() || board.get("$v").is_some() {
-            return Err("Invalid board");
-        }
+    pub fn push(&mut self, state: &Node) -> Result<u32, Error> {
+        let (board, audience) = board(state, self.bit)?;
         match self.visit(board, audience)? {
             Value::Ref(index) => Ok(index),
-            _ => Err("Invalid board"),
+            _ => Err(Error::Invalid),
         }
     }
 
@@ -61,7 +49,7 @@ impl Projector {
         std::mem::replace(&mut self.pool, vec![b'['])
     }
 
-    fn visit<'a>(&mut self, node: &'a Node, audience: u8) -> Result<Value<'a>, &'static str> {
+    fn visit<'a>(&mut self, node: &'a Node, audience: u8) -> Result<Value<'a>, Error> {
         let tag = self.tag | u32::from(audience);
         let Some(projected) = node.projected() else {
             return Ok(Value::Atom(node));
@@ -89,25 +77,10 @@ impl Projector {
             self.scratch.push(b']');
         } else if let Some(fields) = node.as_object() {
             if fields.len() == 1 && fields[0].0.as_ref() == "$v" {
-                let table = fields[0]
-                    .1
-                    .as_array()
-                    .ok_or("Invalid observable alternatives")?;
-                if table.is_empty() || table.len() % 2 != 0 {
-                    return Err("Invalid observable alternatives");
-                }
-                let mut remaining = audience;
-                let mut value = Value::Hidden;
-                for pair in table.chunks_exact(2) {
-                    let visible = mask(&pair[0])?;
-                    if visible & remaining != visible {
-                        return Err(MASK);
-                    }
-                    remaining &= !visible;
-                    if visible & self.bit != 0 {
-                        value = self.visit(&pair[1], visible)?;
-                    }
-                }
+                let value = match select(&fields[0].1, audience, self.bit)? {
+                    Some((child, visible)) => self.visit(child, visible)?,
+                    None => Value::Hidden,
+                };
                 match value {
                     Value::Hidden => projected.set((tag, HIDDEN)),
                     Value::Ref(i) => projected.set((tag, i)),
@@ -119,7 +92,7 @@ impl Projector {
             self.scratch.push(b'{');
             for (key, item) in fields {
                 if matches!(key.as_ref(), "$v" | "__proto__") {
-                    return Err("Invalid observable field");
+                    return Err(Error::Invalid);
                 }
                 let value = self.visit(item, audience)?;
                 if !matches!(value, Value::Hidden) {
@@ -128,11 +101,11 @@ impl Projector {
             }
             self.scratch.push(b'}');
         } else {
-            return Err("Invalid observable container");
+            return Err(Error::Invalid);
         }
 
         let index = self.next;
-        self.next = index.checked_add(1).ok_or("Too many board objects")?;
+        self.next = index.checked_add(1).ok_or(Error::Unsupported)?;
         if self.pool.len() > 1 {
             self.pool.push(b',');
         }
@@ -168,11 +141,116 @@ impl Projector {
     }
 }
 
-fn mask(node: &Node) -> Result<u8, &'static str> {
+fn mask(node: &Node) -> Result<u8, Error> {
     match node.as_i64() {
         Some(n @ 1..=15) => Ok(n as u8),
-        _ => Err(MASK),
+        _ => Err(Error::Invalid),
     }
+}
+
+fn board(state: &Node, bit: u8) -> Result<(&Node, u8), Error> {
+    let facts = state.get("facts").ok_or(Error::Invalid)?;
+    let audience = mask(facts.get("audience").ok_or(Error::Invalid)?)?;
+    if audience & 3 != 3 || !bit.is_power_of_two() {
+        return Err(Error::Invalid);
+    }
+    if audience & bit == 0 {
+        return Err(Error::MissingPerspective);
+    }
+    let board = facts.get("board").ok_or(Error::Invalid)?;
+    if board.as_object().is_none() || board.get("$v").is_some() {
+        return Err(Error::Invalid);
+    }
+    Ok((board, audience))
+}
+
+// Always check every alternative's audience. A second alternative may
+// overlap an earlier match or escape its enclosing audience.
+fn select(table: &Node, audience: u8, bit: u8) -> Result<Option<(&Node, u8)>, Error> {
+    let table = table.as_array().ok_or(Error::Invalid)?;
+    if table.is_empty() || table.len() % 2 != 0 {
+        return Err(Error::Invalid);
+    }
+    let mut remaining = audience;
+    let mut found = None;
+    for pair in table.chunks_exact(2) {
+        let visible = mask(&pair[0])?;
+        if visible & remaining != visible {
+            return Err(Error::Invalid);
+        }
+        remaining &= !visible;
+        if visible & bit != 0 {
+            found = Some((&pair[1], visible));
+        }
+    }
+    Ok(found)
+}
+
+pub(crate) fn validate(state: &Node) -> Result<(), Error> {
+    fn walk(value: &Node, audience: u8) -> Result<(), Error> {
+        if let Some(items) = value.as_array() {
+            for item in items {
+                walk(item, audience)?;
+            }
+        }
+        if let Some(fields) = value.as_object() {
+            if fields.len() == 1 && fields[0].0.as_ref() == "$v" {
+                let table = &fields[0].1;
+                select(table, audience, 0)?;
+                for pair in table.as_array().ok_or(Error::Invalid)?.chunks_exact(2) {
+                    walk(&pair[1], mask(&pair[0])?)?;
+                }
+            } else {
+                for (key, item) in fields {
+                    if matches!(key.as_ref(), "$v" | "__proto__") {
+                        return Err(Error::Invalid);
+                    }
+                    walk(item, audience)?;
+                }
+            }
+        }
+        Ok(())
+    }
+    let (board, audience) = board(state, 1)?;
+    walk(board, audience)
+}
+
+// A standalone view has no reference pool. Build just this perspective
+// directly, without serializing any hidden alternatives or engine fields.
+pub(crate) fn owned(state: &Node, bit: u8) -> Result<Json, Error> {
+    let (root, audience) = board(state, bit)?;
+    materialize(root, audience, bit)?.ok_or(Error::Invalid)
+}
+
+fn materialize(node: &Node, audience: u8, bit: u8) -> Result<Option<Json>, Error> {
+    if let Some(items) = node.as_array() {
+        let mut values = Vec::with_capacity(items.len());
+        for child in items {
+            if let Some(item) = materialize(child, audience, bit)? {
+                values.push(item);
+            }
+        }
+        return Ok(Some(Json::Array(values)));
+    }
+    let Some(fields) = node.as_object() else {
+        return Ok(Some(node.to_json()));
+    };
+    if fields.len() == 1 && fields[0].0.as_ref() == "$v" {
+        return match select(&fields[0].1, audience, bit)? {
+            Some((child, visible)) => materialize(child, visible, bit),
+            None => Ok(None),
+        };
+    }
+    let mut values = serde_json::Map::new();
+    for (key, child) in fields {
+        if matches!(key.as_ref(), "$v" | "__proto__") {
+            return Err(Error::Invalid);
+        }
+        if let Some(item) = materialize(child, audience, bit)? {
+            values.insert(key.to_string(), item);
+        }
+    }
+    Ok(Some(Json::Object(values)))
 }
 
 #[cfg(test)]
@@ -220,7 +298,7 @@ mod tests {
             obj("$v", Node::array(vec![5i64.into(), "private".into()])),
         );
         assert!(p.push(&state(board.clone(), 7)).is_ok());
-        assert_eq!(p.push(&state(board, 3)), Err(MASK));
+        assert_eq!(p.push(&state(board, 3)), Err(Error::Invalid));
 
         let board = obj(
             "card",
@@ -229,6 +307,9 @@ mod tests {
                 Node::array(vec![1i64.into(), "one".into(), 3i64.into(), "both".into()]),
             ),
         );
-        assert_eq!(Projector::new(1, 0).push(&state(board, 3)), Err(MASK));
+        assert_eq!(
+            Projector::new(1, 0).push(&state(board, 3)),
+            Err(Error::Invalid)
+        );
     }
 }

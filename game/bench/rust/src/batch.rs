@@ -581,11 +581,13 @@ mod tests {
         [[
             Deck {
                 identity: 1,
+                format: "open".into(),
                 goal: 7,
                 copies: vec![id("hedge_fund").unwrap(); 16],
             },
             Deck {
                 identity: 2,
+                format: "open".into(),
                 goal: 7,
                 copies: vec![id("sure_gamble").unwrap(); 16],
             },

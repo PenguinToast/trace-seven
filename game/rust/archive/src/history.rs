@@ -1,0 +1,158 @@
+//! A verified branch for native diagnostics and engine recovery. Positions
+//! share immutable subtrees. Streaming playback uses the same cursor without
+//! keeping every revision in memory.
+use crate::{
+    Error, Node, project,
+    reader::{Read, Reader, Verification},
+    seat,
+};
+use serde_json::Value;
+
+/// The caller must authorize the requested seat for this match first.
+/// An omniscient projection requires a separate trusted API.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Viewer {
+    Corp = 1,
+    Runner = 2,
+    Spectator = 8,
+}
+
+/// A single branch in parent order. Use a new history for a different match
+/// or fork. An invalid row never advances the cursor.
+pub struct MatchHistory {
+    cursor: Reader,
+    positions: Vec<Position>,
+}
+
+impl Default for MatchHistory {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl MatchHistory {
+    pub fn new() -> Self {
+        Self {
+            cursor: Reader::new(),
+            positions: Vec::new(),
+        }
+    }
+
+    /// Append a database step, including its three-byte T7 v3 prefix.
+    pub fn push(&mut self, rev: i32, parent: i32, frame: &[u8]) -> Result<(), Error> {
+        let step = self.cursor.advance(
+            rev,
+            parent,
+            frame,
+            Read::History,
+            &mut Verification::default(),
+        )?;
+        self.positions.push(step.position.ok_or(Error::Invalid)?);
+        Ok(())
+    }
+
+    pub fn len(&self) -> usize {
+        self.positions.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.positions.is_empty()
+    }
+    pub fn head(&self) -> Result<&Position, Error> {
+        self.positions.last().ok_or(Error::MissingRevision)
+    }
+
+    /// Rewinds leave gaps. Match the requested revision exactly.
+    pub fn position(&self, rev: i32) -> Result<&Position, Error> {
+        let i = self
+            .positions
+            .binary_search_by_key(&rev, Position::revision)
+            .map_err(|_| Error::MissingRevision)?;
+        Ok(&self.positions[i])
+    }
+
+    pub fn positions(&self) -> impl ExactSizeIterator<Item = &Position> {
+        self.positions.iter()
+    }
+}
+
+/// A verified state. Deliberately neither serializable nor printable.
+/// Only project() produces a board suitable for an authorized seat.
+pub struct Position {
+    pub(crate) rev: i32,
+    pub(crate) parent: i32,
+    pub(crate) state: Node,
+}
+
+impl Position {
+    pub fn revision(&self) -> i32 {
+        self.rev
+    }
+    pub fn parent(&self) -> i32 {
+        self.parent
+    }
+    pub fn recorded_at(&self) -> Option<i64> {
+        self.state.get("recordedAt").and_then(Node::as_i64)
+    }
+    pub fn has_engine(&self) -> bool {
+        self.engine().is_some()
+    }
+
+    /// Trusted server data. Finished or compacted games may have only facts.
+    /// Restoring live rules also requires the match seed and deck metadata.
+    pub fn engine(&self) -> Option<&Node> {
+        self.state.get("engine")
+    }
+
+    /// Return the compact board with no internal move, caption, menu,
+    /// engine image or other seat's alternatives.
+    pub fn project(&self, viewer: Viewer) -> Result<Value, Error> {
+        seat::redact(
+            project::owned(&self.state, viewer as u8)?,
+            viewer,
+            self.engine(),
+        )
+    }
+
+    /// Private engine and administrative use only. Includes deck order.
+    pub fn trusted_omni(&self) -> Result<Value, Error> {
+        project::owned(&self.state, 4)
+    }
+}
+
+pub(crate) fn validate(header: &Node, state: &Node) -> Result<(), Error> {
+    let playback = header.get("playback").ok_or(Error::Invalid)?;
+    let kind = playback
+        .get("kind")
+        .and_then(Node::as_str)
+        .ok_or(Error::Invalid)?;
+    let actor = playback.get("actor");
+    if kind == "opening" {
+        if actor.is_some() {
+            return Err(Error::Invalid);
+        }
+    } else if kind.is_empty() || !matches!(actor.and_then(Node::as_str), Some("corp" | "runner")) {
+        return Err(Error::Invalid);
+    }
+    if let Some(engine) = state.get("engine") {
+        if engine.get("schema").and_then(Node::as_i64) != Some(2) {
+            return Err(Error::Unsupported);
+        }
+        let root = engine.get("root").ok_or(Error::Invalid)?;
+        let resolution = engine.get("resolution").ok_or(Error::Invalid)?;
+        if engine.get("deal").and_then(Node::as_str).is_none()
+            || engine.get("pieces").and_then(Node::as_object).is_none()
+            || !matches!(
+                root.get("active").and_then(Node::as_str),
+                Some("corp" | "runner")
+            )
+            || root.get("turn").and_then(Node::as_i64).is_none()
+            || root.get("corp").and_then(Node::as_object).is_none()
+            || root.get("runner").and_then(Node::as_object).is_none()
+            || resolution.get("choice").and_then(Node::as_object).is_none()
+        {
+            return Err(Error::Invalid);
+        }
+    }
+    project::validate(state)
+}

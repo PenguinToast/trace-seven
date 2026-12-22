@@ -1,3 +1,4 @@
+import { afterPayout, hostedCredits } from '../shared/hostedCredits.ts'
 import { enforceMemory } from '../../memory.ts'
 import type { CardContext, Definition, Flow, Game, Piece, Effect } from '../../api.ts'
 import { optionalQuestion } from '../../publicQuestion.ts'
@@ -265,9 +266,7 @@ const guard = ask(
 const trading = abilityDisplay(joinMessages([msg('Take {0} credits', 6), msg('Take 1 tag')]), 2)
 const traded = cardRule(
   'rogue_trading',
-  function* ({ g, p }: CardContext) {
-    if (!p.counters.credit) return yield* g.trash(p)
-  },
+  ({ g, p }: CardContext) => afterPayout(g, 'trading', p),
   child => child.mechanic === 'tag' || child.event === 'tag',
 )
 const flush = cardRule(
@@ -416,10 +415,7 @@ const prize = ask(
     return g.choose(R, trash, [...offers, { value: 'decline', ...labeled(msg('Decline')) }], p)
   },
   function* ({ g, p }, n) {
-    if (n <= (p.counters.credit || 0)) {
-      g.withdraw(p, n)
-      return yield* g.trash(p)
-    }
+    return yield* hostedCredits(g, p, { kind: 'jackpot', amount: n })
   },
 )
 const oversee = cardRule(
@@ -524,8 +520,7 @@ export const kitaraRuns: Record<string, Definition> = {
         ...trading.offer(g, p),
         exec: function* () {
           g.spendClicks(R, 2, p)
-          g.withdraw(p, 6)
-          return yield* traded.resolve({ g, p }, g.tag(1, false, p))
+          return yield* hostedCredits(g, p, { kind: 'trading', resolve: child => traded.resolve({ g, p }, child) })
         },
       },
     ]),

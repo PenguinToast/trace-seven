@@ -1,25 +1,29 @@
-//! Read T7v3 deltas in parent order. A branch belongs to one request and
-//! one perspective. The reader retains only the last immutable state and
-//! the current response. The engine still validates every move and caption.
+//! Read T7v3 deltas in parent order. [MatchHistory] keeps every verified
+//! revision for native recovery. The worker streams one branch and
+//! perspective with the same cursor, retaining only its latest state and
+//! current response. The engine still validates moves and captions.
 mod ffi;
+mod history;
 mod project;
 mod reader;
+mod seat;
 mod state;
 mod visibility;
 
+pub use history::{MatchHistory, Position, Viewer};
 use project::Projector;
 pub use reader::{Error, digest};
-use reader::{Reader, Verification};
-use state::Node;
+use reader::{Read, Reader, Verification};
+pub use state::Node;
 use std::io::Write;
 
 #[derive(Clone, Copy)]
-pub enum Purpose {
+enum Purpose {
     Recover,
     Playback { viewer_bit: u8 },
 }
 
-pub struct Branch {
+struct Branch {
     purpose: Purpose,
     reader: Reader,
     generation: u32,
@@ -82,34 +86,32 @@ impl Branch {
         self.output.clear();
         self.output.extend_from_slice(b"[[");
         while !input.is_empty() {
-            let rev = i64::from(int(&mut input)?);
-            let parent = i64::from(int(&mut input)?);
+            let rev = int(&mut input)?;
+            let parent = int(&mut input)?;
             let size = int(&mut input)? as usize;
             let (frame, rest) = input.split_at_checked(size).ok_or(Error::Invalid)?;
             input = rest;
-            let row = self.reader.read(rev, parent, frame)?;
             let head = projector.is_none() && last && input.is_empty();
+            let mode = if projector.is_some() {
+                Read::Playback
+            } else {
+                Read::Recovery { head }
+            };
+            let row = self.reader.advance(rev, parent, frame, mode, &mut stats)?;
             self.output.push(b'[');
-            header(&row.saved, &mut self.output, head);
-            if let Some(p) = &mut projector {
-                // Preference deltas advance state without becoming visible
-                // replay steps. Verify each visible position before projection.
-                if !row.preference {
-                    self.reader.verify(&row, rev, &mut stats)?;
-                    let id = p.push(&row.state).map_err(|error| match error {
-                        project::MISSING => Error::MissingPerspective,
-                        _ => Error::Invalid,
-                    })?;
+            header(&row.header, &mut self.output, head);
+            if let Some(position) = row.position {
+                if let Some(p) = &mut projector {
+                    let id = p.push(&position.state)?;
                     write!(&mut self.output, ",{id}").unwrap();
-                    if let Some(at) = row.state.get("recordedAt") {
+                    if let Some(at) = position.state.get("recordedAt") {
                         self.output.push(b',');
                         at.write(&mut self.output);
                     }
+                } else {
+                    self.output.push(b',');
+                    position.state.write(&mut self.output);
                 }
-            } else if head {
-                self.reader.verify(&row, rev, &mut stats)?;
-                self.output.push(b',');
-                row.state.write(&mut self.output);
             }
             self.output.push(b']');
             if !input.is_empty() {
@@ -170,6 +172,40 @@ mod tests {
         data.extend_from_slice(&(frame.len() as i32).to_le_bytes());
         data.extend_from_slice(&frame);
         data
+    }
+
+    #[test]
+    fn history_retains_the_last_verified_head_on_a_corrupt_or_unrelated_step() {
+        let mut history = MatchHistory::new();
+        assert!(matches!(history.head(), Err(Error::MissingRevision)));
+        history.push(0, -1, &row(0, -1, |_| {})[12..]).unwrap();
+        let corrupt = row(4, 0, |f| f["reversible"] = false.into());
+        assert_eq!(history.push(4, 0, &corrupt[12..]), Err(Error::Invalid));
+        assert_eq!(history.head().unwrap().revision(), 0);
+        history.push(4, 0, &row(4, 0, |_| {})[12..]).unwrap();
+        assert_eq!(
+            history.push(5, 0, &row(5, 0, |_| {})[12..]),
+            Err(Error::Invalid)
+        );
+        assert!(matches!(history.position(1), Err(Error::MissingRevision)));
+        assert_eq!(history.position(0).unwrap().parent(), -1);
+        assert_eq!(history.head().unwrap().parent(), 0);
+        assert!(history.head().unwrap().engine().is_none());
+        assert_eq!(
+            history.head().unwrap().project(Viewer::Spectator),
+            Err(Error::MissingPerspective)
+        );
+        assert_eq!(
+            history.head().unwrap().trusted_omni(),
+            Err(Error::MissingPerspective)
+        );
+        assert_eq!(
+            history
+                .positions()
+                .map(Position::revision)
+                .collect::<Vec<_>>(),
+            [0, 4]
+        );
     }
 
     #[test]

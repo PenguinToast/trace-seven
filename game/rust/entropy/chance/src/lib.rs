@@ -1,5 +1,8 @@
 //! The stream is entirely described by its seed and counter. Resuming a
 //! position never consumes a sample. Copy handles use an independent counter.
+mod deal;
+pub use deal::Piles;
+
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 

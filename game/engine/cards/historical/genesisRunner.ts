@@ -1,3 +1,4 @@
+import { hostedCredits } from '../shared/hostedCredits.ts'
 import { stackSearch } from '../shared/stackSearch.ts'
 import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { isTagged } from '../../requirements.ts'
@@ -243,7 +244,7 @@ export const genesisRunner: Record<string, Definition> = {
     abilities: historicalModes(
       abilityMode('load', click(joinMessages([msg('Load'), msg('{0}₡', 3)]), undefined, load(3, 'click'), needUnused)),
       abilityMode('take', click(publicQuote((_g, p) => ({ effect: msg('Take {0}₡', p.counters.credit || 0), creditGain: true })), undefined,
-        function* (g, p) { g.withdraw(p, p.counters.credit || 0) }, needUnused)),
+        (g, p) => hostedCredits(g, p, { kind: 'cashOut' }), needUnused)),
     ),
   },
   retrieval_run: replacement('archives', retrieve),

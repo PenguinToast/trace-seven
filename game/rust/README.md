@@ -31,6 +31,11 @@ profile for all components.
   host, proxy, origin and client identity. [assets](assets/src/lib.rs)
   handles local files, immutable bundles, byte ranges and CDN redirects.
   The asset build reads the game's route and opening-script allowlists.
+  [Account routing](server/src/http) checks the origin, parses cookies,
+  handles anonymous bootstrap and binds credentials to the configured
+  origin. The [primary reader](database/src/auth.rs) can check guest claims
+  and refresh an identity. Account writes, renewal or an overlapping
+  account operation use the ordered application queue.
 * [The worker pipe](server/src/bridge.rs) multiplexes ordered commands,
   account requests and database results. Each little-endian header contains
   a 32-bit payload length, 32-bit request or peer ID and one type byte.
@@ -39,9 +44,14 @@ profile for all components.
   ordering across live and archive work. On failure, request receipts
   control retries. The listener never resubmits an unacknowledged move.
 * [database](database/src/lib.rs) handles room defaults, push status, puzzle
-  listings, community puzzles, drafts, stats and comments. Comment creation
-  and deletion use one PostgreSQL transaction for authorization, duplicate
-  detection, mutation, receipt and notification. The worker rechecks the
+  listings, community puzzles, drafts, stats and comments. It pages open
+  games and unfiltered history from the stored summaries. Text search and
+  chapter lookup retain their existing indexes in the worker. The first
+  byte of a successful, fully projected read marks a complete socket
+  message. The worker removes that internal marker and sends the bytes.
+  Creating or removing a comment and deleting a puzzle draft each use one
+  PostgreSQL transaction for authorization, duplicate detection, mutation,
+  receipt and notification. The worker rechecks the
   socket before commit. Unsupported connection options including TLS use the
   existing database path. An oversized read can be retried there. A write
   with an uncertain commit status must go through receipt recovery.
@@ -51,10 +61,20 @@ profile for all components.
   It computes draws and point thresholds, credit allocation, program and ice
   installs, breaker plans, access costs, damage, prevention, tags and bad
   publicity. [Shared card rules](engine/src/cards/mod.rs) include selection,
-  ordering, sabotage, printed modes, trace and psi contests. The
-  [AI](../AI.md) uses numerical decisions and multi-ice route search.
-  [Entropy](entropy/src/lib.rs) shares
-  the deterministic random stream with the training simulator and implements
+  ordering, sabotage, printed modes, hosted credit payouts, trace and psi
+  contests. [Basic actions](engine/src/actions) update clicks, payment
+  balances, advancement, purge and action counts. The rez path also
+  checks additional costs and ice allowances. [Outcome checks](engine/src/outcomes)
+  resolve both scores, simultaneous wins, retained servers, run termination
+  and progress for 13 story missions. Special scoring modifiers still call
+  their card handlers. [Branch rules](engine/src/timeline.rs) check consent,
+  puzzle restarts and takebacks. [Command rules](engine/src/timeline/command.rs)
+  check current revisions, capacity reservations, rematch votes and replay
+  sharing. The store locks the affected rows and checks exact proposal IDs
+  and parent links. The [AI](../AI.md) searches central server responses,
+  funding options and routes through multiple pieces of ice.
+  [Entropy](entropy/src/lib.rs) shares the deterministic random stream,
+  opening deals and mulligans with the manual interpreter. It implements
   copy handles, shuffling, offer authentication and choice verification.
 * [record](record/src/lib.rs) and [archive](archive/README.md) write, check,
   restore and project T7 v3 recordings. The existing binary framing, digest,
@@ -86,12 +106,57 @@ rollback server, to recognize it before the first write.
 
 The live Match object, generator continuations, card registry and most printed
 effects, projection construction, AI policy, lessons, missions and puzzle
-orchestration are still in TypeScript. So are account authentication, session
-and room management, most transactions including saved game commits, cluster
+orchestration still run in TypeScript. So do OAuth, credential writes,
+room management, most transactions including saved game commits, cluster
 notifications and background jobs. The reference server, browser and Node
-tests can run without native libraries. Training simulation under
-`bench/rust` is a separate engine with narrower card and window coverage.
-It cannot replace the live rules by itself.
+tests can run without native libraries. The separate Rust interpreter runs
+manual windows. It cannot recover arbitrary effect stacks or generate the
+complete browser contract, so the HTTP listener does not direct live matches
+to it.
+
+## Running without a JavaScript runtime
+
+The [live crate](live/src/lib.rs) has two native entry points. Run the
+commands below in `game/rust/`. Both executables work without Bun or Node.
+Their input and output can contain private cards. Use only trusted local
+drivers and synthetic fixtures.
+
+```sh
+cargo build --release --locked -p trace7-live --features manual
+printf 'corp 0.0\nrunner 1.1\n' | target/release/trace7-manual built conduit example
+target/release/trace7-live < branch.t7
+target/release/trace7-live runner 2 < branch.t7
+```
+
+* [ManualMatch](live/src/manual.rs) owns the game, pending effects, choices
+  and randomness. It validates both registered deck lists before the deal.
+  Each command supplies a seat and a zero-based `revision.index`. The example
+  keeps the Corp hand and redraws the Runner hand. The trusted controller
+  receives the normalized acting view on each line until the terminal
+  result. A failed action discards the entire candidate, including payments.
+  The six supported pairs and the signed [parity checks](MANUAL.md) are
+  separate from unrestricted card pool probes. This local index carries no
+  network authority. The feature excludes batch simulation, tensors, training
+  policies and the verifier.
+* [Recovery](live/src/checkpoint.rs) consumes an ordered branch, with a
+  signed little-endian 32-bit revision, parent and byte count before each
+  original v3 frame. The opening parent is -1. With no arguments the
+  command outputs a summary. A seat name selects its authorized projection,
+  optionally at an earlier revision. A caller must authorize the viewer
+  before invoking this API. Playable checkpoints resolve the physical
+  card links, hidden piles and balances. The stream resumes only after
+  binding the expected seed and both registrations to the saved fingerprint.
+  Recovering an engine image does not yet resume its suspended callbacks.
+
+To compare a standalone binary against the reference, run the following
+from `game/`. The controller launches Rust with an empty environment and
+compares the supplied acting-view fields, all menu indices, winner, turn,
+win condition and random counter for every deal.
+
+```sh
+cargo test --manifest-path rust/Cargo.toml --release --locked -p trace7-live --features manual
+./with-bun bun --no-env-file --no-install rust/live/check.mjs 30
+```
 
 ## Development and parity
 
@@ -180,5 +245,5 @@ tail after undo was slower. For isolated CPU and byte comparisons, see the
 [archive benchmark](archive/README.md) and [writer check](record/check.mjs).
 
 With a warm development target, touching `engine/src/flow.rs` rebuilt
-only `trace7-engine` in 1.00 s locally. The next unchanged workspace
-build took 0.11 s. These exclude browser bundling and process startup.
+only `trace7-engine` in 1.33 s locally. The next unchanged workspace
+build took 0.14 s. These exclude browser bundling and process startup.

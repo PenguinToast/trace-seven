@@ -34,10 +34,10 @@ ASSETS = {'data/' + name + '.json' for name in (
         'bench/worlds2026/swiss.json', 'bench/rust/preview.json', 'bench/rust/reactions_registry.json', 'engine/cardPool2026.json'}
 TRAINER = set(('arena collect hazard inference learning milestones model native native_audit '
                'native_cohorts native_forward native_resume resident routes styles wire workers').split())
-# Share only the Rust random stream with the game. Leave the native server
+# Share only the Rust random stream and deal logic. Leave the native server
 # and Rust decision-signing code out of training archives.
 CARGO = ('bench/rust/Cargo.lock', 'bench/rust/Cargo.toml', 'rust/entropy/chance/Cargo.toml')
-CHANCE = 'rust/entropy/chance/src/lib.rs'
+CHANCE = ('rust/entropy/chance/src/lib.rs', 'rust/entropy/chance/src/deal.rs')
 
 # Read one source at a time through stdin. The scanner never imports or
 # executes game code, and never opens paths returned by the transpiler.
@@ -59,7 +59,7 @@ def allowed(name):
     if name.endswith('.py'):
         return name.startswith('bench/neural/') and name[len('bench/neural/'):-3] in TRAINER
     if name.endswith('.rs'):
-        return name == CHANCE or name.startswith('bench/rust/src/')
+        return name in CHANCE or name.startswith('bench/rust/src/')
     return name in ASSETS or name in CARGO
 
 
@@ -107,7 +107,7 @@ def rust_deps(name, source):
 
 
 def sources(bun):
-    pending = [*CARGO, CHANCE, 'bench/rust/src/lib.rs', 'bench/rust/src/main.rs', 'bench/neural/native.py', *TS_ROOTS]
+    pending = [*CARGO, *CHANCE, 'bench/rust/src/lib.rs', 'bench/rust/src/main.rs', 'bench/neural/native.py', *TS_ROOTS]
     files = {}
     command = [bun, '--no-env-file', '--no-install', '-e', SCAN]
     env = {k: os.environ[k] for k in ('PATH', 'SystemRoot', 'PATHEXT') if k in os.environ}

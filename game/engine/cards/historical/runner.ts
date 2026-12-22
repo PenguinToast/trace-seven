@@ -1,3 +1,4 @@
+import { hostedCredits } from '../shared/hostedCredits.ts'
 import { gripForInstall, immuneToTrash } from '../../pieces.ts'
 import { stackSearch } from '../shared/stackSearch.ts'
 import { viruses } from '../shared/viruses.ts'
@@ -131,7 +132,7 @@ const bank = ask({ card: 'bank_job', choose: 'payout' },
   function* ({ g, p }, i) {
     if (!i) return
     replaceBreach(g, p)
-    if (!g.withdraw(p, i - 1)) return yield* g.trash(p)
+    return yield* hostedCredits(g, p, { kind: 'installment', amount: i - 1 })
   })
 
 const wyldside = cardRule('wyldside', function* ({ g, p }: CardContext) {

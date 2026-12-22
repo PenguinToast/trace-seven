@@ -1,0 +1,343 @@
+//! The save is private. Decode only what server/model.ts needs for a seat's
+//! Brief. Never serialize a seat, deck, seed, message, or the full document.
+use super::archive::View;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{collections::HashMap, sync::LazyLock};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Rules {
+    reopen_window: i64,
+    legacy_adaptive_level: i32,
+    medium_title: String,
+    mirror: String,
+    lessons: HashMap<String, String>,
+    plans: HashMap<String, Vec<String>>,
+}
+
+pub(super) struct Keys<'a> {
+    pub id: &'a str,
+    pub corp: &'a str,
+    pub runner: &'a str,
+    pub profile: Option<&'a str>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Pair<T> {
+    corp: T,
+    runner: T,
+}
+
+#[derive(Deserialize)]
+struct Seat {
+    name: String,
+    owner: String,
+    account: Option<bool>,
+    deck: Option<Deck>,
+}
+
+#[derive(Deserialize)]
+struct Deck {
+    identity: String,
+    format: Option<String>,
+    cards: Option<LegacyCards>,
+}
+
+#[derive(Deserialize)]
+struct LegacyCards {
+    conduit: Option<i32>,
+}
+
+#[derive(Deserialize)]
+struct Scorecards {
+    branch: i64,
+    corp: Value,
+    runner: Value,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Save {
+    id: String,
+    seats: Pair<Seat>,
+    room: Option<String>,
+    title: String,
+    at: i64,
+    revision: i64,
+    branch: i64,
+    winner: Option<String>,
+    win_condition: Option<String>,
+    reason: Option<String>,
+    deck_formats: Option<Pair<String>>,
+    identities: Option<Pair<String>>,
+    printings: Option<HashMap<String, String>>,
+    identity_printings: Option<HashMap<String, String>>,
+    score: Option<Value>,
+    scorecards: Option<Scorecards>,
+    guest_expires_at: Option<i64>,
+    open_expires_at: Option<i64>,
+    replay_expires_at: Option<i64>,
+    last_active_at: Option<i64>,
+    replay_expired: Option<bool>,
+    playback_only: Option<bool>,
+    heist: Option<Value>,
+    heist_seed: Option<String>,
+    heist_abandoned: Option<bool>,
+    puzzle: Option<String>,
+    solved: Option<bool>,
+    puzzle_solved_at: Option<i64>,
+    chapter: Option<i32>,
+    campaign: Option<String>,
+    run_id: Option<String>,
+    story_flags: Option<Value>,
+    mission: Option<String>,
+    full_game: Option<bool>,
+    lesson: Option<String>,
+    seed: Option<String>,
+    older_lesson_deal: Option<bool>,
+    level: Option<i32>,
+    shares: Vec<String>,
+    votes: Vec<String>,
+    granted_view: Option<String>,
+    replay_revealed: Option<bool>,
+    swap_sides: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct Printing {
+    code: String,
+}
+
+static CATALOG: LazyLock<HashMap<String, Vec<Printing>>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../data/poolPrintings.json"))
+        .expect("invalid card printings")
+});
+
+fn public_printings(
+    identities: Option<&Pair<String>>,
+    pins: Option<&HashMap<String, String>>,
+) -> Option<Value> {
+    let (ids, pins) = (identities?, pins?);
+    let mut choices = json!({});
+    for card in [&ids.corp, &ids.runner] {
+        if let Some(code) = pins.get(card)
+            && CATALOG
+                .get(card)
+                .is_some_and(|choices| choices.iter().any(|p| &p.code == code))
+        {
+            choices[card] = json!(code);
+        }
+    }
+    choices
+        .as_object()
+        .is_some_and(|o| !o.is_empty())
+        .then_some(choices)
+}
+
+// Only legacy campaign saves can lack story flags. Recover them from
+// the original decks without returning those decks or their card lists.
+fn story_flags(m: &Save, rules: &Rules) -> Option<Value> {
+    if let Some(flags) = &m.story_flags {
+        return Some(flags.clone());
+    }
+    let chapter = m.chapter?;
+    let conduit = m
+        .seats
+        .runner
+        .deck
+        .as_ref()
+        .and_then(|d| d.cards.as_ref()?.conduit)
+        .unwrap_or(0)
+        != 0;
+    let mirror = m
+        .seats
+        .corp
+        .deck
+        .as_ref()
+        .is_some_and(|d| d.identity == rules.mirror);
+    let mut flags = json!({});
+    if matches!(chapter, 3 | 6 | 7 | 8 | 10) {
+        flags["route"] = json!(if conduit { "conduit" } else { "docklands" });
+    }
+    if matches!(chapter, 5 | 7 | 9 | 10) {
+        let decoy = if chapter == 5 { conduit } else { mirror };
+        flags["custody"] = json!(if decoy { "decoy" } else { "vault" });
+    }
+    if chapter == 8 {
+        flags["record"] = json!(if mirror { "signed" } else { "inside" });
+    }
+    if chapter == 10 {
+        flags["address"] = json!(if m.seats.corp.owner == "AI" {
+            "renew"
+        } else {
+            "seal"
+        });
+    }
+    Some(flags)
+}
+
+fn heist_reveal(m: &Save, rules: &Rules) -> Option<Value> {
+    let h = m.heist.as_ref()?;
+    let seed = m.heist_seed.as_ref()?;
+    if m.winner.is_none()
+        || h.get("sites").is_none_or(Value::is_null)
+        || h["job"] != "hq"
+        || seed.is_empty()
+    {
+        return None;
+    }
+    let division = h["division"]
+        .as_str()
+        .or(h["corp"].as_str())
+        .unwrap_or("jinteki");
+    let plans = rules.plans.get(division).filter(|v| !v.is_empty())?;
+    let draw = Sha256::digest(seed);
+    let ice = ["barrier", "code gate", "sentry"];
+    Some(
+        json!({ "plan": plans[draw[6] as usize % plans.len()], "ice": ice[draw[0] as usize % ice.len()] }),
+    )
+}
+
+fn owns(sides: &[String], side: &str) -> bool {
+    sides.iter().any(|s| s == side)
+}
+
+fn both(sides: &[String]) -> bool {
+    owns(sides, "corp") && owns(sides, "runner")
+}
+
+pub(super) fn project(
+    data: &str,
+    keys: Keys<'_>,
+    owner: &str,
+    rules: &Rules,
+    now: i64,
+    view: &View,
+) -> Option<Value> {
+    let mut m: Save = serde_json::from_str(data).ok()?;
+    let Pair { corp, runner } = &m.seats;
+    if m.id != keys.id || corp.owner != keys.corp || runner.owner != keys.runner {
+        return None;
+    }
+    let (side, rival, opponent) = if corp.owner == owner {
+        ("corp", "runner", runner)
+    } else if runner.owner == owner {
+        ("runner", "corp", corp)
+    } else {
+        return None;
+    };
+
+    let solo = m.room.is_none() && (keys.corp == "AI" || keys.runner == "AI");
+    let winner = m.winner.is_some();
+    let open_expired = !winner && m.open_expires_at.is_some_and(|at| at <= now);
+    let pruned = m.replay_expired == Some(true);
+    let expired = winner && (pruned || m.replay_expires_at.is_some_and(|at| at <= now));
+    if m.guest_expires_at.is_some_and(|at| at <= now)
+        || (matches!(view, View::Open) && (winner || open_expired))
+    {
+        return None;
+    }
+    if solo && m.level == Some(rules.legacy_adaptive_level) && !winner && !open_expired {
+        m.level = Some(1);
+        if m.heist.is_none()
+            && m.puzzle.is_none()
+            && m.chapter.is_none()
+            && m.lesson.is_none()
+            && m.run_id.is_none()
+        {
+            m.title.clone_from(&rules.medium_title);
+        }
+    }
+    if let (Some(c), Some(r)) = (&corp.deck, &runner.deck) {
+        m.identities = Some(Pair {
+            corp: c.identity.clone(),
+            runner: r.identity.clone(),
+        });
+        if let (Some(c), Some(r)) = (&c.format, &r.format)
+            && !c.is_empty()
+            && !r.is_empty()
+        {
+            m.deck_formats = Some(Pair {
+                corp: c.clone(),
+                runner: r.clone(),
+            });
+        }
+    }
+    let pins = public_printings(
+        m.identities.as_ref(),
+        m.printings.as_ref().or(m.identity_printings.as_ref()),
+    );
+    let older = if pruned {
+        m.older_lesson_deal
+    } else {
+        m.lesson
+            .as_ref()
+            .is_some_and(|lesson| rules.lessons.get(lesson) != m.seed.as_ref())
+            .then_some(true)
+    };
+    let shared =
+        !expired && (solo || both(&m.shares)) && m.heist.as_ref().is_none_or(|h| h["job"] == "hq");
+
+    // Explicit whitelist. The opponent's link is resolved from today's
+    // public player card, and only on a history page, never on an open table.
+    let mut game = json!({
+        "id": m.id, "room": m.room, "title": m.title, "at": m.at, "revision": m.revision,
+        "branch": m.branch, "winner": m.winner, "winCondition": m.win_condition, "reason": m.reason,
+        "deckFormats": m.deck_formats, "identities": m.identities, "identityPrintings": pins,
+        "score": m.score, "guestExpiresAt": m.guest_expires_at, "openExpiresAt": m.open_expires_at,
+        "heist": m.heist, "heistAbandoned": m.heist_abandoned, "heistReveal": heist_reveal(&m, rules),
+        "puzzle": m.puzzle, "solved": m.solved, "puzzleSolvedAt": m.puzzle_solved_at,
+        "chapter": m.chapter, "campaign": m.campaign, "runId": m.run_id, "storyFlags": story_flags(&m, rules),
+        "mission": m.mission, "fullGame": m.full_game, "lesson": m.lesson, "olderLessonDeal": older,
+        "level": m.level, "side": side, "shared": shared, "share": !expired && owns(&m.shares, side),
+        "rematch": !expired && owns(&m.votes, side), "rematched": both(&m.votes), "swapSides": m.swap_sides,
+    });
+    if m.room.is_some() {
+        let mut other = json!({
+            "name": opponent.name,
+            "share": !expired && owns(&m.shares, rival),
+            "rematch": !expired && owns(&m.votes, rival),
+        });
+        if let Some(account) = opponent.account {
+            other["account"] = json!(account);
+            if account && let Some(key) = keys.profile {
+                other["profileKey"] = json!(key);
+            }
+        }
+        game["opponent"] = other;
+    }
+    if winner {
+        let reopen = if m.playback_only == Some(true) {
+            0
+        } else {
+            m.last_active_at
+                .map(|at| at.saturating_add(rules.reopen_window))
+                .unwrap_or(0)
+        };
+        game["reopenExpiresAt"] = json!(reopen);
+        game["replayExpiresAt"] = json!(m.guest_expires_at.or(m.replay_expires_at));
+        if expired {
+            game["replayExpired"] = json!(true);
+            if let Some(scores) = m.scorecards
+                && scores.branch == m.branch
+            {
+                game["totals"] = if side == "corp" {
+                    scores.corp
+                } else {
+                    scores.runner
+                };
+            }
+        } else {
+            game["replayRevealed"] = json!(m.replay_revealed);
+            if m.shares.len() == 1 {
+                game["grantedView"] = json!(m.granted_view);
+            }
+        }
+    } else if open_expired && matches!(view, View::History { .. }) {
+        game["openExpired"] = json!(true);
+    }
+    game.as_object_mut()?.retain(|_, v| !v.is_null());
+    Some(game)
+}

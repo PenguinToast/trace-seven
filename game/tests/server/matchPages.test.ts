@@ -1,11 +1,43 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { cardPrintings } from '../../poolPrintings.ts'
 import { campaignId, matchPageSize, type Brief, type MatchHistoryPage } from '../../protocol.ts'
 import { matchStore } from '../../server/matchStore.ts'
-import { localServer, session, type Peer } from './testServer.ts'
+import { localServer, peerSeat, session, type Peer } from './testServer.ts'
 
 const page = (p: Peer, query = '', status = 0, page = 0): Promise<MatchHistoryPage> =>
   p.send('matchHistory', { query, status, page })
+
+test('history keeps expired totals seat-specific and resolves current public links without disclosing private pins', async t => {
+  const { db, peer } = await localServer(t)
+  const left = await peer('SeatedCorp'), right = await peer('SeatedRunner')
+  const corp = peerSeat(left.token), runner = peerSeat(right.token)
+  const identity = 'jinteki_personal_evolution', code = cardPrintings[identity]![0].code
+  const m = {
+    id: 'expired', title: 'Saved result', at: 1, room: 'gone', winner: 'runner', seats: { corp, runner },
+    branch: 2, revision: 12, replayExpired: true, votes: ['runner'], shares: ['corp'], grantedView: 'corp',
+    identities: { corp: identity, runner: 'other' }, printings: { [identity]: code, abagnale: 'private-pin' },
+    scorecards: { branch: 2, corp: { corp: { draws: 8 }, runner: {} }, runner: { corp: {}, runner: { spent: 7 } } },
+    seed: 'private-seed', messages: [{ text: 'private-message' }],
+  }
+  await db.query('INSERT INTO matches(id,c,r,data) VALUES ($1,$2,$3,$4)', [m.id, corp.owner, runner.owner, m])
+  await db.query('INSERT INTO player_cards(owner,privacy,revision,link_key) VALUES ($1,$2,1,$3)',
+    [runner.owner, { audience: 'public' }, 'current-link'])
+  for (const [p, side] of [[left, 'corp'], [right, 'runner']] as const) {
+    const game = (await page(p)).games[0]
+    assert.equal(game.replayExpired, true)
+    assert.equal(game.grantedView, undefined)
+    assert.equal(game.opponent?.rematch, false)
+    assert.equal(game.opponent?.profileKey, p === left ? 'current-link' : undefined)
+    assert.deepEqual(game.totals, m.scorecards[side])
+    assert.deepEqual(game.identityPrintings, { [identity]: code })
+    assert.doesNotMatch(JSON.stringify(game), /private-|scorecards|seats/)
+  }
+  await db.query('UPDATE player_cards SET privacy=$1 WHERE owner=$2', [{ audience: 'link' }, runner.owner])
+  assert.equal((await page(left)).games[0].opponent?.profileKey, undefined)
+  await db.query('UPDATE matches SET data=$1 WHERE id=$2', [{ ...m, branch: 3 }, m.id])
+  assert.equal((await page(right)).games[0].totals, undefined)
+})
 
 test('history pages cover the whole archive, search seat-visible fields and refresh across connections', async t => {
   const { peer, db } = await localServer(t)

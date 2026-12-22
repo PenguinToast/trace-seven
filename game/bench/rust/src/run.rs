@@ -485,15 +485,7 @@ fn start(
         .find(|s| s.id == server)
         .ok_or("Unknown server")?;
     let position = s.ice.len();
-    let alarm = g
-        .rig
-        .run_source
-        .is_some_and(|i| card(g.rig.pieces[i].id).id == "alarm_clock");
-    if !alarm
-        && g.resolving.is_none()
-        && g.rig.fire_start.is_none()
-        && !std::mem::take(&mut g.rig.eru_cost)
-    {
+    if g.rig.run_source.is_none() && g.resolving.is_none() && g.rig.fire_start.is_none() {
         g.clicks[1] -= 1;
     }
     if !free {
@@ -1304,6 +1296,17 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
     }
 }
 
+// Access visits are keyed by copy and zone. An upgrade trashed from the
+// root of Archives can be accessed again in the pile, even if it trashed
+// itself. next() recounts only after this access and its reactions finish.
+fn archive_accessed(g: &mut Game, id: CardId) {
+    let r = g.run.as_mut().unwrap();
+    if r.access_server() == "archives" && r.root && r.other_root.is_none() {
+        r.remaining.push(g.discard[0].len());
+    }
+    g.archive(id, true);
+}
+
 // Remove exactly the selected copy and rebase remaining access indices.
 // Mandatory interrupts such as Nightmare Archive also move the copy.
 fn remove_accessed(g: &mut Game, terminal: bool) -> Result<CardId, &'static str> {
@@ -1619,10 +1622,6 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             if grid {
                 r.removed_grid = Some(r.access_server());
             }
-            if r.access_server() == "archives" && r.root && r.other_root.is_none() {
-                // Eligible on the next access, after this upgrade's reactions.
-                r.remaining.push(g.discard[0].len());
-            }
             g.rig.trashed = true;
             // Manual timing offers the intrinsic trash trigger even if
             // Public Access Plaza will not actually give a tag.
@@ -1641,7 +1640,7 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 && p.id != "public_access_plaza"
                 && (tool.is_none() || lampades || carnivore);
             crate::identity::begin_trash(g, can_pause)?;
-            g.archive(id, true);
+            archive_accessed(g, id);
             if crate::identity::ordering_trash(g) {
                 return pause_trash(g, id);
             }

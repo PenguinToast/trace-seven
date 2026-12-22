@@ -1,3 +1,4 @@
+import { afterPayout, hostedCredits } from '../shared/hostedCredits.ts'
 import { psiEffect } from '../shared/psi.ts'
 import { boardCosts } from '../../actionTerms.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
@@ -253,7 +254,7 @@ const laborPick = selectCards(
 const labor = cardRule('labor_rights', laborPick, child => child.trash)
 const funded = cardRule(
   'crowdfunding',
-  ({ g }: CardContext) => g.draw(R, 1),
+  ({ g, p }: CardContext) => afterPayout(g, 'crowdfunding', p),
   child => child.trash,
 )
 const crowd = ask(
@@ -458,9 +459,9 @@ export const reverieRunner: Record<string, Definition> = {
     couldReact: { turnEnd: canCrowdfund },
     when: { turnStart, turnEnd: canCrowdfund },
     on: {
-      turnStart: function* (g, p) {
-        if (!g.withdraw(p, 1)) return yield* funded.resolve({ g, p }, g.trash(p))
-      },
+      turnStart: (g, p) => hostedCredits(g, p, {
+        kind: 'crowdfunding', resolve: child => funded.resolve({ g, p }, child),
+      }),
       turnEnd: (g, p) => crowd({ g, p }),
     },
   },

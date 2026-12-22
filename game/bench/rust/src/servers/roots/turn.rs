@@ -60,6 +60,7 @@ pub(super) struct Wall {
 }
 
 /// Public step and selection limit of the current Wall to Wall menu.
+#[cfg(any(feature = "training", test))]
 pub(crate) fn wall_choices(g: &Game) -> Option<(u32, u32)> {
     let Step::Turn(Question::Wall(w)) = g.servers.prompt?.step else {
         return None;

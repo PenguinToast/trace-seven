@@ -126,7 +126,8 @@ pub struct Action {
     pub answer: Option<bool>,
     // Ordered text-only choices with no public mode or answer field.
     pub(crate) first_option: Option<bool>,
-    pub(crate) runner_type: Option<u8>,
+    pub(crate) named_type: Option<Kind>,
+    pub(crate) named_print: bool,
     // Pelangi's public choices carry a label only in the TS oracle.
     pub(crate) ice_type: Option<u8>,
     pub contribution: Option<i16>,
@@ -150,6 +151,17 @@ pub struct Action {
     pub credit_cost: Option<i16>,
     pub click_cost: Option<u8>,
 }
+
+impl Action {
+    // Naming an identity by title never points at the copy in play.
+    pub(crate) fn identity_slot(&self, game: &Game) -> Option<usize> {
+        if self.named_print {
+            return None;
+        }
+        game.identities.iter().position(|&id| Some(id) == self.id)
+    }
+}
+
 fn basic(kind: &'static str) -> Action {
     Action {
         kind,
@@ -178,6 +190,7 @@ pub struct Game {
     // Match.goal remains fixed even if Issuaq changes the Corp's objective.
     pub(crate) base_goal: u8,
     pub identities: [CardId; 2],
+    pub(crate) nameable: Option<&'static [CardId]>,
     pub identity: crate::identity::Abilities,
     pub rig: crate::rig::Rig,
     pub servers: crate::servers::Servers,
@@ -226,6 +239,7 @@ impl Game {
             goals: [corp.goal.max(runner.goal); 2],
             base_goal: corp.goal.max(runner.goal),
             identities: [corp.identity, runner.identity],
+            nameable: crate::catalog::nameable(&corp.format, &runner.format),
             identity: Default::default(),
             discard: Default::default(),
             archives_public: Vec::new(),
@@ -708,7 +722,9 @@ impl Game {
             self.clicks[0] = 0;
         }
         crate::identity::mirror::finish(self);
-        if terminal {
+        // A terminal operation still offers Mirrormorph's optional income.
+        // Resume actionEnd only after the Corp answers that prompt.
+        if terminal && self.phase == Phase::Response {
             self.delayed.terminal = false;
             self.finish_actions()?;
         }

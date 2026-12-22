@@ -1,6 +1,9 @@
 //! Database commands use the worker's ordered queue and schema lease.
 //! Each read includes the credential check in its PostgreSQL snapshot.
 //! Mutations hold one transaction from authorization through the receipt.
+mod archive;
+pub mod auth;
+mod brief;
 mod catalog;
 mod comments;
 mod config;
@@ -29,13 +32,39 @@ struct Player {
 #[derive(Deserialize)]
 struct Request {
     player: Player,
+    #[serde(rename = "responseId")]
+    response_id: Option<String>,
     #[serde(flatten)]
     command: Command,
+}
+
+// A successful read can travel back through the worker as one completed
+// socket message. The prefix distinguishes wire bytes from IPC status
+// objects without making correctness depend on JSON field order.
+#[derive(Serialize)]
+struct Wire<'a> {
+    id: &'a str,
+    value: &'a Output,
+}
+
+fn encode(reply: &Reply, id: Option<&str>) -> serde_json::Result<Vec<u8>> {
+    if let (Reply::Ok { value }, Some(id)) = (reply, id) {
+        let mut bytes = vec![1];
+        serde_json::to_writer(&mut bytes, &Wire { id, value })?;
+        Ok(bytes)
+    } else {
+        serde_json::to_vec(reply)
+    }
 }
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 enum Command {
+    Archive {
+        now: i64,
+        rules: brief::Rules,
+        view: archive::View,
+    },
     RoomDefaults,
     JoinPushStatus {
         device: Option<String>,
@@ -52,6 +81,11 @@ enum Command {
     ChangeComment {
         receipt: write::Receipt,
         change: comments::Change,
+    },
+    DeletePuzzleDraft {
+        receipt: write::Receipt,
+        draft: Option<String>,
+        revision: Option<i64>,
     },
     PuzzleDrafts,
     PuzzleDraft {
@@ -96,6 +130,8 @@ enum Reply {
 #[derive(Serialize)]
 #[serde(untagged)]
 enum Output {
+    Matches(Vec<serde_json::Value>),
+    Page(archive::Page),
     Defaults(Option<Document>),
     PushStatus {
         #[serde(rename = "publicKey")]
@@ -144,14 +180,18 @@ impl Database {
         request: &[u8],
         active: impl Fn() -> F,
     ) -> Vec<u8> {
-        let reply = match (&self.config, serde_json::from_slice(request)) {
+        let mut response_id = None;
+        let reply = match (&self.config, serde_json::from_slice::<Request>(request)) {
             (None, _) => Reply::Unsupported,
             (_, Err(_)) => INVALID,
-            (Some(config), Ok(request)) => self.run(config, request, active).await,
+            (Some(config), Ok(mut request)) => {
+                response_id = request.response_id.take();
+                self.run(config, request, active).await
+            }
         };
         // No raw database or decoder errors cross the pipe. Very large
         // libraries stay on the worker without crossing its 8 MiB limit.
-        match serde_json::to_vec(&reply) {
+        match encode(&reply, response_id.as_deref()) {
             Ok(bytes) if bytes.len() <= 8 * 1024 * 1024 => bytes,
             Ok(_)
                 if matches!(
@@ -172,15 +212,7 @@ impl Database {
         active: impl Fn() -> F,
     ) -> Reply {
         let mut guard = self.connection.lock().await;
-        if guard.as_ref().is_none_or(|db| db.client.is_closed()) {
-            let Ok(Some(connection)) =
-                timeout(Duration::from_secs(5), Connection::open(config)).await
-            else {
-                return Reply::Error;
-            };
-            *guard = Some(connection);
-        }
-        let Some(db) = guard.as_mut() else {
+        let Some(db) = Connection::ready(&mut guard, config).await else {
             return Reply::Error;
         };
         match timeout(Duration::from_secs(16), db.execute(request, active)).await {
@@ -210,6 +242,15 @@ const VIEWER: &str = "
     )";
 
 impl Connection {
+    async fn ready<'a>(slot: &'a mut Option<Self>, config: &Config) -> Option<&'a mut Self> {
+        if slot.as_ref().is_none_or(|db| db.client.is_closed()) {
+            *slot = timeout(Duration::from_secs(5), Self::open(config))
+                .await
+                .ok()?;
+        }
+        slot.as_mut()
+    }
+
     async fn open(config: &Config) -> Option<Self> {
         let (client, connection) = config.connect(NoTls).await.ok()?;
         tokio::spawn(async move {
@@ -275,9 +316,12 @@ impl Connection {
         request: Request,
         active: impl Fn() -> F,
     ) -> Result<Reply, Error> {
-        let Request { player, command } = request;
+        let Request {
+            player, command, ..
+        } = request;
         let p = &player;
         match command {
+            Command::Archive { now, rules, view } => self.archive(p, now, &rules, view).await,
             Command::RoomDefaults => {
                 let rows = self
                     .query(
@@ -321,7 +365,16 @@ impl Connection {
             Command::PuzzleStats { puzzles } => self.stats(p, &puzzles).await,
             Command::PuzzleComments { puzzle, before } => self.comments(p, puzzle, before).await,
             Command::ChangeComment { receipt, change } => {
-                write::comment(&mut self.client, p, receipt, change, active).await
+                let change = write::Change::Comment(change);
+                write::transact(&mut self.client, p, receipt, change, active).await
+            }
+            Command::DeletePuzzleDraft {
+                receipt,
+                draft,
+                revision,
+            } => {
+                let change = write::Change::DeleteDraft { draft, revision };
+                write::transact(&mut self.client, p, receipt, change, active).await
             }
             Command::PuzzleDrafts => self.drafts(p, None).await,
             Command::PuzzleDraft { draft } => self.drafts(p, Some(draft)).await,

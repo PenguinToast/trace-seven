@@ -1,3 +1,4 @@
+use crate::history::Position;
 use crate::state::{Node, apply};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use flate2::{Decompress, FlushDecompress, Status};
@@ -76,6 +77,30 @@ pub enum Error {
     Invalid,
     Unsupported,
     MissingPerspective,
+    MissingRevision,
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Invalid => "invalid or incomplete recording",
+            Self::Unsupported => "unsupported recording representation or size",
+            Self::MissingPerspective => "recording lacks this perspective",
+            Self::MissingRevision => "revision is absent from this branch",
+        })
+    }
+}
+impl std::error::Error for Error {}
+
+pub(crate) enum Read {
+    History,
+    Playback,
+    Recovery { head: bool },
+}
+
+pub(crate) struct Step {
+    pub header: Node,
+    pub position: Option<Position>,
 }
 
 #[derive(Default)]
@@ -93,7 +118,7 @@ pub struct Reader {
     cache_budget: Cell<usize>,
 }
 
-pub struct Row {
+struct Row {
     pub saved: Node,
     pub state: Node,
     pub preference: bool,
@@ -150,7 +175,41 @@ impl Reader {
         }
     }
 
-    pub fn read(&mut self, rev: i64, parent: i64, frame: &[u8]) -> Result<Row, Error> {
+    /// Advance only after all requested checks succeed. The native history
+    /// verifies every revision. A streaming consumer can skip positions it
+    /// never exposes, but receives no state for such steps.
+    pub fn advance(
+        &mut self,
+        rev: i32,
+        parent: i32,
+        frame: &[u8],
+        mode: Read,
+        stats: &mut Verification,
+    ) -> Result<Step, Error> {
+        let row = self.read(rev.into(), parent.into(), frame)?;
+        let selected = match mode {
+            Read::History => true,
+            Read::Playback => !row.preference,
+            Read::Recovery { head } => head,
+        };
+        if selected {
+            self.verify(&row, rev.into(), stats)?;
+        }
+        if matches!(mode, Read::History) {
+            crate::history::validate(&row.saved, &row.state)?;
+        }
+        self.prev = Some((rev.into(), row.state.clone()));
+        Ok(Step {
+            header: row.saved,
+            position: selected.then_some(Position {
+                rev,
+                parent,
+                state: row.state,
+            }),
+        })
+    }
+
+    fn read(&mut self, rev: i64, parent: i64, frame: &[u8]) -> Result<Row, Error> {
         let saved = self.inflate(frame)?;
         let delta = saved.get("delta").ok_or(Error::Invalid)?;
         let base = saved.get("base");
@@ -201,7 +260,6 @@ impl Reader {
         {
             return Err(Error::Invalid);
         }
-        self.prev = Some((rev, state.clone()));
         Ok(Row {
             saved,
             state,
@@ -209,7 +267,7 @@ impl Reader {
         })
     }
 
-    pub fn verify(&mut self, row: &Row, rev: i64, stats: &mut Verification) -> Result<(), Error> {
+    fn verify(&mut self, row: &Row, rev: i64, stats: &mut Verification) -> Result<(), Error> {
         let start = Instant::now();
         canonical_position(
             rev,

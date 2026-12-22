@@ -16,7 +16,10 @@ use tokio::{
     sync::{mpsc, oneshot},
     task::JoinHandle,
 };
-use trace7_database::Database;
+use trace7_database::{
+    Database,
+    auth::{Probe, Snapshot},
+};
 
 const READY: u8 = 1;
 const SHUTDOWN: u8 = 2;
@@ -46,6 +49,7 @@ struct Accounts {
 pub struct App {
     tx: mpsc::Sender<Frame>,
     accounts: Arc<Mutex<Accounts>>,
+    database: Arc<Database>,
     metrics: bool,
 }
 
@@ -74,6 +78,19 @@ impl App {
                 serde_json::to_vec(&(method, route, status, ms)).unwrap(),
             );
         }
+    }
+
+    // Reuse a read-only snapshot only if it did not overlap *any* ordered
+    // account request, including one whose client has since gone away.
+    // Overlap, contention and renewal all defer to the same serialized path.
+    pub async fn account_snapshot(&self, probe: Probe<'_>) -> Option<Snapshot> {
+        let idle = || {
+            let state = self.accounts.lock().unwrap();
+            (!state.stopping && state.pending.is_empty()).then_some(state.next)
+        };
+        let before = idle()?;
+        let snapshot = self.database.account(probe).await?;
+        (idle()? == before).then_some(snapshot)
     }
 
     pub async fn account(&self, payload: Bytes) -> Option<Bytes> {
@@ -139,7 +156,6 @@ async fn read(
     ready: oneshot::Sender<()>,
 ) -> io::Result<()> {
     let mut ready = Some(ready);
-    let database = Arc::new(Database::new());
     let checks = Arc::new(Mutex::new(HashMap::<u32, oneshot::Sender<bool>>::new()));
     // A snapshot and the following move receipt often arrive together.
     // Read both in one syscall when available, without waiting for a batch.
@@ -173,7 +189,7 @@ async fn read(
             QUERY => {
                 // A query can take a DB round trip. Keep draining other replies,
                 // in particular socket closes and in-flight command receipts.
-                let db = database.clone();
+                let db = app.database.clone();
                 let tx = app.tx.clone();
                 let checks = checks.clone();
                 tokio::spawn(async move {
@@ -256,6 +272,7 @@ impl Worker {
         let app = App {
             tx,
             accounts: Default::default(),
+            database: Arc::new(Database::new()),
             metrics: [
                 "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
                 "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",

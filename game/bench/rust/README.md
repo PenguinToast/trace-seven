@@ -2,6 +2,8 @@
 
 This is an offline workbench. Use the [TypeScript arena](../neural/README.md) for full-pool learning and for all strength measurements. Native policy, vector and benchmark commands require exact registered decklists, including quantities. They accept matching starter or boosted pairs and System Gateway Built or Mirror against Conduit or Docklands. The [audited mixed-deck experiment](#audited-mixed-deck-rollouts) and reference trace command also support arbitrary valid paired lists, including the varied research pool. The native catalog loads all printed designs from `data/cards.json` without consulting a ban list. A catalog entry or a legal play quote alone says nothing about whether its effect has been implemented.
 
+The [native match controller](../../rust/README.md#running-without-a-javascript-runtime) also uses this crate with default features disabled. The `training` feature keeps the command-line workbench and its policy tensors separate from the rules. Extend [the shared projection](src/project.rs) when changing the normalized acting view. The verifier uses that same projection.
+
 ## How to add a reaction
 
 When migrating an event family, bind the entire printed listener list with
@@ -52,7 +54,9 @@ Use the [shared dispatcher](src/reactions.rs) for effects that can overlap, incl
 | A hosted program blanks ice | Check the [host's current text](src/rig/hosts.rs) at match and resolution. Account for external bonuses separately from the host's text. |
 | A draw may be interrupted | Pass its completion function to [draw::then](src/rig/draw.rs) so both paths return to the same instruction. |
 | A card can prevent pending damage | Use [prevention priority](src/encounter/prevention.rs). Offer paid prevention again if the other player changes the amount. Match damage and trash reactions only for the resulting hit. |
+| A subroutine offers damage as a cost | Check that the Runner can pay before prompting. Semak-samun uses [the same check](src/encounter.rs) in an encounter and through [Unleash](src/effects/operations/selection.rs). Mandatory prevention or a grip smaller than three rules out payment. Optional prevention cannot interrupt it. |
 | A breach forces an encounter | Call [from_access](src/encounter.rs). Use the normal encounter interpreter. Preserve the breached server, the attacked server and the accessed card separately. |
+| An upgrade leaves the root of Archives during access | Use [archive_accessed](src/run.rs) for both paid trash and self-trash. Keep the current access count through reactions and forced encounters. The copy in the discard pile becomes a new access when the breach resumes. |
 
 Only the top frame can resume. Use `current` to identify that frame. `resolving` also sees suspended parents. A stale order selection must leave the menu intact. Verify both orders where possible, including loss of a source, a changed target and interruption by the other seat. The menu and compact input for each seat must match TypeScript. Keep the full game verifier enabled even after an event family passes its targeted probes.
 

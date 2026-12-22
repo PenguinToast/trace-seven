@@ -1,3 +1,4 @@
+import { hostedCredits } from '../shared/hostedCredits.ts'
 import { nameCard } from '../../cardPool.ts'
 import { needPayment, tagCount } from '../../requirements.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
@@ -106,7 +107,7 @@ const withdraw = ask({ card: 'sealed_vault', choose: 'withdraw' },
   ({ g, p }: CardContext & { trash?: true }) => g.choose(C, msg('Take {0}₡', opaque('X')), takeAmounts(p.counters.credit || 0), p),
   function* ({ g, p, trash }, n): Flow {
     if (trash) return yield* vault.resolve({ g, p, cash: n }, g.trashAsCost(p))
-    g.withdraw(p, n)
+    return yield* hostedCredits(g, p, { kind: 'reserve', amount: n })
   })
 const breakers = (g: Game) => g.rig.filter(t => g.subtype(t, 'icebreaker') && g.run?.flags['breaker:' + t.uid])
 const wisp = cardRule('will_o_the_wisp', function* ({ g, p, t }: CardContext & { t?: Piece }): Flow {
@@ -289,7 +290,7 @@ const secondHalf: Record<string, Definition> = {
     traces: { play: { consequenceMessage: msg('Trash a connection'), success: (g, p) => connection({ g, p }) } } },
   shell_corporation: { abilities: historicalModes(
     ability({ effect: msg('Place {0}₡', 3) }, msg('Place {0}₡', 3), 1, function* (g, p) { g.store(p, 3, 'click') }, needUnused),
-    abilityMode('withdraw', ability({ effect: msg('Take {0}₡', opaque('X')) }, msg('Take {0}₡', opaque('X')), 1, function* (g, p) { g.withdraw(p, Infinity) }, needUnused)),
+    abilityMode('withdraw', ability({ effect: msg('Take {0}₡', opaque('X')) }, msg('Take {0}₡', opaque('X')), 1, (g, p) => hostedCredits(g, p, { kind: 'cashOut' }), needUnused)),
   ) },
   it_department: { ongoingStrength: source => 1 + (source?.counters.power ?? 0), abilities: historicalModes(loadPower(1), abilityMode('boost', ability({ cost: msg('{0} power', 1), effect: msg('Ice boost') },
     msg('Ice boost'), 0, (g, p) => boost({ g, p }), (g, p) => p.marks.lastBoost === g.serial ? msg('Already used this turn.') : needCounter(p, 'power', 1) ?? (rezzedIce(g).length ? undefined : msg('No eligible ice'))))) },

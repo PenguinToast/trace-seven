@@ -169,18 +169,6 @@ pub extern "C" fn trace7_draw(corp: u32, count: f64, extra: f64, deck: f64, limi
     }
 }
 
-/// Evaluate both thresholds at once. The two set bits denote a draw.
-#[unsafe(no_mangle)]
-pub extern "C" fn trace7_points(
-    corp: f64,
-    goal: f64,
-    blocked: u32,
-    runner: f64,
-    target: f64,
-) -> u32 {
-    u32::from(corp >= goal && blocked == 0) | u32::from(runner >= target) << 1
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,11 +205,9 @@ mod tests {
     }
 
     #[test]
-    fn asymmetric_draw_and_simultaneous_victory() {
+    fn asymmetric_draw_and_exhaustion() {
         assert_eq!(trace7_draw(1, 2., 1., 2., f64::INFINITY), -3.);
         assert_eq!(trace7_draw(0, 4., 0., 2., 1.), 1.);
         assert_eq!(trace7_draw(0, 2., 0., 0., f64::INFINITY), 0.);
-        assert_eq!(trace7_points(7., 7., 0, 8., 8.), 3);
-        assert_eq!(trace7_points(7., 7., 1, 8., 8.), 2);
     }
 }

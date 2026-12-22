@@ -777,8 +777,14 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
             ..pick
         });
     } else if matches!(corp(g), REALITY | mirror::ID) {
-        let other = if corp(g) == REALITY { "draw" } else { "action" };
-        out.extend(["gain", other].map(|mode| Action {
+        let modes: &[_] = if corp(g) == REALITY {
+            &["gain", "draw"]
+        } else if g.delayed.terminal {
+            &["gain", "decline"]
+        } else {
+            &["gain", "action", "decline"]
+        };
+        out.extend(modes.iter().map(|&mode| Action {
             mode: Some(mode),
             purpose: Some("mode"),
             ..choice

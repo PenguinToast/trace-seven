@@ -144,7 +144,7 @@ pub(crate) fn clear_ice(g: &mut Game, displaced: bool) {
         .get(current(g).site)
         .map_or(0, |p| p.extra.lycian_types);
     let e = current_mut(g);
-    e.gained_types = u16::from(types);
+    e.gained_types = u32::from(types);
     e.boosts.clear();
     e.reduction = 0;
 }
@@ -1639,7 +1639,13 @@ mod tests {
         g.apply(pay).unwrap();
         assert_eq!(g.rig.pieces[0].virus, Some(1));
         let types = menu(&g);
-        assert_eq!(types.len(), 11);
+        assert_eq!(types.len(), 21);
+        let mut next = g.clone();
+        next.apply(types[19]).unwrap();
+        let id = current(&next).ice;
+        assert!(programs::ice_type(&next, id, "next"));
+        pass_ice(&mut next);
+        assert!(!programs::ice_type(&next, id, "next"));
         let mut repeat = g.clone();
         repeat.apply(types[1]).unwrap();
         assert!(!menu(&repeat).iter().any(|a| a.kind == "dynamic-ability"));

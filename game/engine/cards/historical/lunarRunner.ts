@@ -1,3 +1,4 @@
+import { hostedCredits } from '../shared/hostedCredits.ts'
 import { boardCosts } from '../../actionTerms.ts'
 import { stackSearch } from '../shared/stackSearch.ts'
 import { isTagged } from '../../requirements.ts'
@@ -234,7 +235,7 @@ export const lunarRunner: Record<string, Definition> = {
   zona_sul_shipping: { runnerPayoff: { credits: true }, ...tagged, when: { ...tagged.when, turnStart: ownerTurn },
     on: { ...tagged.on, turnStart: function* (g, p) { g.store(p, 1) } },
     abilities: click(publicQuote((_g, p) => ({ effect: msg('Take {0}₡', p.counters.credit || 0), creditGain: true })), undefined,
-      function* (g, p) { g.withdraw(p, p.counters.credit || 0) }) },
+      (g, p) => hostedCredits(g, p, { kind: 'cashOut' })) },
   cybsoft_macrodrive: { recurring: 1, creditFor: (_g, _p, purpose, t) => purpose === 'install' && t?.card.type === 'program' },
   incubator: { ...turn(place(1, 'virus')), abilities: click({ effect: msg('Move virus counters'), ...boardCosts.trash }, msg('Move'),
     (g, p) => incubator.resolve({ g, p, count: p.counters.virus || 0 }, g.trashAsCost(p))) },

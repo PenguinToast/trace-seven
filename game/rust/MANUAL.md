@@ -1,0 +1,99 @@
+# Checking complete manual games
+
+Run the following from `game/`. The [probe](manualParity.mjs) starts two
+in-memory TypeScript games and the Rust verifier. It needs Bun and Cargo.
+It never opens a database, starts a server or reads saved games.
+
+```sh
+cargo build --locked --manifest-path rust/Cargo.toml -p trace7-entropy
+cargo build --locked --manifest-path bench/rust/Cargo.toml --bin trace7-sim
+./with-bun bun --no-env-file --no-install rust/manualParity.mjs --debug
+```
+
+The default pool plays one synthetic deal for each of six registered pairs.
+It uses matching starter and boosted decks, then Built and Mirror each against
+Conduit and Docklands. `--games N` repeats the rotation with a different deal
+per game. `--pool starter` and `--pool gateway` use the same order as the
+[reference trace generator](../bench/rust/oracle.ts). Use a fresh synthetic
+`--seed` to sample more paths. Keep the seed and absolute `--start` index
+to reproduce the same shuffle and decisions.
+
+## Broader checks
+
+Use release builds for a longer check. `--verify` selects the executable
+that runs `verify -`. By default the script finds each artifact in its
+Cargo target directory and respects `CARGO_TARGET_DIR`.
+
+```sh
+cargo build --release --locked --manifest-path rust/Cargo.toml -p trace7-entropy
+cargo build --release --locked --manifest-path bench/rust/Cargo.toml --bin trace7-sim
+./with-bun bun --no-env-file --no-install rust/manualParity.mjs --pool standard --seed rust-live-ref-1
+./with-bun bun --no-env-file --no-install rust/manualParity.mjs --pool varied --seed rust-live-ref-1
+./with-bun bun --no-env-file --no-install rust/manualParity.mjs --pool standard --seed rust-live-ref-2 --start 49 --games 1 --verify bench/rust/target/release/trace7-sim
+```
+
+Without a count each expanded pool plays its first round of generated
+[training matchups](../bench/neural/decks.ts). A failed game remains in
+the totals. `prompts` counts every TypeScript menu, `decisions` counts
+menus with alternatives and `offers` counts individual signed options.
+`prefixSteps` counts transitions whose successor matched in Rust. A pass
+requires one checked menu per prompt plus a terminal state for each deal.
+The verifier stops comparing that deal at its first discrepancy. A rules
+mismatch, an unsupported action or a game unfinished after 6,000 prompts
+fails the command. Reported deal and step indices start at zero.
+
+These seeds exercise paths that exposed rules differences during migration.
+The first two commands covered 161 Standard and 271 varied games, with
+279,253 prompts and 644,991 signed options. The last command reproduces
+the public card naming menu. Use index 69 with the same second seed for
+an interrupted Archives encounter. Matchup generation can change as
+the deck pool evolves.
+
+On this branch, the Rust interpreter also completed 864 games across both
+seeds and both expanded pools. It matched 546,241 prompts, 547,105 states
+and 162,947 chance samples. The second sweep checked normalized actions.
+Only the first 432 games counted in the signature comparison. A separate
+Game Over test added the missing identity choice after those sweeps.
+The [controller check](live/check.mjs) then matched 30 complete registered
+games with 17,231 prompts and 37,927 options. These samples don't establish
+parity for untested decks or custom scenarios.
+
+## What this checks
+
+1. Both seats use manual windows. A full [Match](../engine/match.ts) has a
+   random scope and private key per deal. A headless oracle uses its own
+   offline credentials. Before every choice their acting seats, phases,
+   windows and ordered actions must agree apart from the credentials.
+2. [Native entropy](../engine/nativeEntropy.ts) signs the original private
+   offer terms independently, checks every generated key and resolves the
+   selected key to its unique index. The first choice also checks rejection
+   of the offline key. Both TypeScript games apply their own signed keys.
+3. The [Rust simulator](../bench/rust/src/verify.rs) independently deals
+   and advances the game. Its input is the oracle's normalized menu, chosen
+   index, chance tape and selected state and acting-seat fields. It checks
+   the generated menu before applying the index, then checks the successor
+   and terminal state. This private synthetic trace stays in the pipe.
+   Credentials and match secrets stay in the checking process.
+
+This covers ordinary two-player manual games. It excludes Smart Timing,
+bundled plans, controls, undo, saves, alternate scenarios, UI text and
+full spectator or player views. Use the [standalone check](live/check.mjs)
+for the local manual controller and [server parity](parity.mjs) for the
+live engine bindings. Neural policy tensors are a separate check.
+The simulator indexes the base catalog while the current TypeScript tensor
+encoder indexes the expanded catalog. Matching rules alone cannot validate
+policy inputs or a checkpoint.
+
+## Using a simulator result
+
+Validate both registrations and their pairing before expanding the lists.
+For a live choice, authenticate the actor and current offer, including
+scope, branch, generation and price. Resolve the signed key against that
+decision and require matching ordered menus before taking the corresponding
+native action. An index by itself carries no authorization.
+
+[`Game::apply`](../bench/rust/src/game.rs) can change state before an
+unsupported nested effect returns an error. Discard the candidate on error
+or divergence. Restore from the last confirmed live position. A successful
+apply can still produce a different successor. Keep the independent checks
+and the existing saved-game representation.

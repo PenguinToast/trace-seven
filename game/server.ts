@@ -435,8 +435,10 @@ async function message(ws: GameSocket, req: Request, raw: string, p: unknown) {
         return
       }
       if (reply.status === 'invalid') throw new Invalid(reply.reason)
-      if (reply.status === 'ok') {
-        traceSync('ws.reply', () => send(ws, { id, value: reply.value }))
+      if (reply.status === 'ok' || reply.status === 'wire') {
+        traceSync('ws.reply', () => reply.status === 'wire'
+          ? sendEncoded(ws, reply.raw, Buffer.byteLength(reply.raw))
+          : send(ws, { id, value: reply.value }))
         outcome = 'ok'
         return
       }
@@ -472,12 +474,12 @@ async function message(ws: GameSocket, req: Request, raw: string, p: unknown) {
     const start = command.op === 'solo' || command.op === 'room' || command.op === 'rematch'
     const identity = auth.socket(ws)
     const recovering = p.connectionId !== undefined && p.connectionId !== connection.connectionId
-    if (nativeDatabase && (command.op === 'postPuzzleComment' || command.op === 'deletePuzzleComment')) {
+    if (nativeDatabase?.writes(command.op)) {
       check(identity, 'Seat disconnected', 'session')
       const op = command.op
       const receipt = { id, hash, recovering, channel: cluster.channel }
       const result = await traceStep('db.transaction', () =>
-        nativeDatabase.comment(identity, op, p, receipt, () => auth.socket(ws) === identity))
+        nativeDatabase.write(identity, op, p, receipt, () => auth.socket(ws) === identity))
       if (result === 'session') ws.close(4001, 'Session changed')
       check(result !== 'session', 'Seat disconnected', 'session')
       if (result) {

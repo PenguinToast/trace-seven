@@ -1,3 +1,4 @@
+import { hostedCredits } from '../shared/hostedCredits.ts'
 import { choosePrints, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece, type Site } from '../../api.ts'
 import { cardPool } from '../../cardPool.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -157,12 +158,7 @@ export const runnerEvents: Record<string, Definition> = {
   reboot_on_the_trail: {
     ai: { chargeOnCentralSuccess: 3 },
     when: { success: g => central(g.run?.server) && centralIds.reduce((n, s) => n + (g.flags['success:' + s] || 0), 0) === 1 },
-    on: { success: function* (g, p) {
-      if (g.store(p, 1) === 3) {
-        g.withdraw(p, 3)
-        flip(g, p, 'reboot_moment_of_truth')
-      }
-    } },
+    on: { success: (g, p) => hostedCredits(g, p, { kind: 'trail', follow: () => flip(g, p, 'reboot_moment_of_truth') }) },
   },
   reboot_moment_of_truth: {
     ai: { stealBonus: { credits: 7, draw: 0 } },

@@ -1,6 +1,6 @@
 //! Keep the ordering shared with auth.authorizeWrite and server/receipts.ts.
 //! The worker owns the socket deadline, never the transaction or a SQL handle.
-use super::{Player, Reply, VIEWER, comments::Change};
+use super::{Player, Reply, VIEWER, catalog, comments};
 use serde::Deserialize;
 use tokio_postgres::{Client, Error, IsolationLevel, Transaction, types::Type};
 
@@ -10,6 +10,16 @@ pub(super) struct Receipt {
     hash: String,
     recovering: bool,
     channel: String,
+}
+
+// These operations return null and do not broadcast any game state.
+// A command returning a capability needs its own receipt replay policy.
+pub(super) enum Change {
+    Comment(comments::Change),
+    DeleteDraft {
+        draft: Option<String>,
+        revision: Option<i64>,
+    },
 }
 
 // Reserve one of the 512 slots for this result. Never publish an event
@@ -25,7 +35,7 @@ const SAVE: &str = "
         INSERT INTO receipts(owner,id,hash,result,created_at) VALUES ($1,$2,$3,$4,clock_timestamp())
     ) SELECT pg_notify($5, '{}')";
 
-pub(super) async fn comment<F: Future<Output = bool>>(
+pub(super) async fn transact<F: Future<Output = bool>>(
     client: &mut Client,
     player: &Player,
     receipt: Receipt,
@@ -96,7 +106,7 @@ async fn apply<F: Future<Output = bool>>(
         return Ok(Reply::Disconnected);
     }
     if let Some(row) = prior {
-        // Both comment operations always return null, including legacy receipts.
+        // All supported operations return null, including legacy receipts.
         return Ok(if row.try_get::<_, &str>(0)? == receipt.hash {
             Reply::Replayed
         } else {
@@ -106,7 +116,13 @@ async fn apply<F: Future<Output = bool>>(
     if receipt.recovering {
         return Ok(Reply::Missing);
     }
-    if let Some(rejection) = change.apply(tx, owner).await? {
+    let rejection = match change {
+        Change::Comment(change) => change.apply(tx, owner).await?,
+        Change::DeleteDraft { draft, revision } => {
+            catalog::delete_draft(tx, owner, draft, revision).await?
+        }
+    };
+    if let Some(rejection) = rejection {
         return Ok(rejection);
     }
     let result = serde_json::json!({"id":receipt.id, "value":null}).to_string();

@@ -1,3 +1,4 @@
+import { startBasic } from './nativeActionExecution.ts'
 import { nativeActions } from './native.ts'
 import { nativeBasics, nativePriority, nativeRez, nativeSelect, nativeTarget, type BasicFacts } from './nativeActions.ts'
 import { namedReason, needClicks, needCredits, sourcedReason } from './requirements.ts'
@@ -181,48 +182,14 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
     return [end]
   }
   const options: Option[] = []
-  const add = (o: Option, cost = 1) => {
+  const add = (o: Option, cost = 1, target?: Piece) => {
     if (cost > pl.clicks) return
     if (cost !== 1) o.clickCost = cost
-    const resolve = o.exec!
-    options.push({
-      ...o,
-      exec: function* () {
-        g.changeClicks(side, -cost, undefined, 'included')
-        if (o.kind === 'play' && o.card) g.recordCardClicks(o.card, cost)
-        else if (o.kind === 'purge' || o.kind === 'run' || o.kind === 'draw')
-          g.transcript.basicCost = { side, amount: cost, kind: o.kind }
-        return yield* resolve()
-      },
-    })
+    options.push({ ...o, exec: () => executeBasic(g, side, o, target) })
   }
-  add(
-    action('credit', msg('Gain 1 credit'), undefined, function* () {
-      const entry = g.effect('gain', L.lower(L.line(side, 'economy', L.gain(side, 1))))
-      g.transcript.detail(entry, { kind: 'clickCost', side, amount: -1 })
-      g.gain(side, 1, undefined, { at: entry, activation: 'credit' })
-      return yield* g.emit('basicCredit', pl.identity)
-    }),
-  )
+  add(action('credit', msg('Gain 1 credit')))
   if (plan.draw)
-    add(
-      action(
-        'draw',
-        msg('Draw {0} card', 1 + g.mod('basicDraw', pl.identity, side)),
-        undefined,
-        function* () {
-          const bonus = g.mod('basicDraw', pl.identity, side)
-          g.flags.basicDraw = (g.flags.basicDraw || 0) + 1
-          if (side === 'runner') for (const t of g.activeCards('runner')) {
-            const reward = g.abilitiesOf(t).mod?.basicDrawReward?.(g, t)
-            if (reward) g.gain(side, reward, t)
-          }
-          if (side === 'corp' && g.rig.some(p => g.abilitiesOf(p).tracksBasicDraw))
-            g.flags.basicCorpDraw = (g.flags['draw:corp'] || 0) + 1
-          return yield* g.draw(side, 1 + bonus)
-        },
-      ),
-    )
+    add(action('draw', msg('Draw {0} card', 1 + g.mod('basicDraw', pl.identity, side))))
   for (const p of playableHand(g, side)) {
     const d = def(p)
     options.push(...(d.handAbilities?.(g, p, side, clickWindow.phase) ?? []))
@@ -272,36 +239,25 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
       }
     }
     const { price } = plan
-    if (plan.remove)
-      add(
-        priced(action('remove-tag', msg('Remove a tag'), undefined, function* () {
-          return yield* basicCost.resolve({ g, kind: 'remove-tag', ...(price !== 2 && { price }) }, g.fund(side, price, { receipt: 'included', reason: 'removeTag' }))
-        }), price),
-      )
+    if (plan.remove) add(priced(action('remove-tag', msg('Remove a tag')), price))
   } else {
     for (const p of g.installed(side))
       if (advanceCandidate(p) && !advanceReason(g, p))
-        add(
-          priced(action('advance', msg('Advance {0}', cardName(p)), p, function* () {
-            return yield* basicCost.resolve({ g, p, kind: 'advance' }, g.payments.advance(g, p))
-          }), advanceCost),
-        )
+        add(priced(action('advance', msg('Advance {0}', cardName(p)), p), advanceCost), 1, p)
     for (const p of trashResourceTargets(g)) {
       const { cost, reason, explanation, price: minimum, full, alternative } = trashResourceQuote(g, p)
       if (reason) continue
       for (const price of alternative ? [minimum, full] : [minimum]) {
-        const trash = action('trash-resource', msg('Trash {0}', cardName(p)), p, function* () {
-          return yield* basicCost.resolve({ g, p, kind: 'trash-resource', ...(price !== trashResourceCredits && { price }) }, g.fund(side, price, { receipt: 'included' }))
-        })
+        const trash = action('trash-resource', msg('Trash {0}', cardName(p)), p)
         // Saved action keys do not include prices. Give the optional
         // undiscounted payment its own durable choice on the same target.
         if (price !== minimum) trash[choiceValue] = 'full-price'
         if (cost) trash.trashFromHQ = cost
         if (explanation) trash.costExplanation = explanation
-        add(priced(trash, price))
+        add(priced(trash, price), 1, p)
       }
     }
-    if (plan.purge) add(action('purge', msg('Purge virus counters · 3 clicks'), undefined, () => purge(g)), 3)
+    if (plan.purge) add(action('purge', msg('Purge virus counters · 3 clicks')), 3)
   }
   return options
 }
@@ -321,6 +277,44 @@ export function clickActions(g: Match, side: Side, options: Option[], printed: O
     if (runs.length) return runs
   }
   return all
+}
+
+// Commit the base click once. The action can then suspend under its
+// existing transaction owner without replaying this step on recovery.
+function* executeBasic(g: Match, side: Side, option: Option, target?: Piece): Flow {
+  const { spend, effect, amount, draws, corpDraws } = startBasic(g, side, option)
+  g.changeClicks(side, -spend, undefined, 'included')
+  if (effect === 'draw' || effect === 'run' || effect === 'purge')
+    g.transcript.basicCost = { side, amount: spend, kind: effect }
+  switch (effect) {
+    case 'gain': {
+      const entry = g.effect('gain', L.lower(L.line(side, 'economy', L.gain(side, amount))))
+      g.transcript.detail(entry, { kind: 'clickCost', side, amount: -spend })
+      g.gain(side, amount, undefined, { at: entry, activation: 'credit' })
+      return yield* g.emit('basicCredit', g[side].identity)
+    }
+    case 'draw':
+      g.flags.basicDraw = draws
+      if (side === 'runner') for (const p of g.activeCards('runner')) {
+        const reward = g.abilitiesOf(p).mod?.basicDrawReward?.(g, p)
+        if (reward) g.gain(side, reward, p)
+      }
+      if (corpDraws) g.flags.basicCorpDraw = corpDraws
+      return yield* g.draw(side, amount)
+    case 'play':
+      if (option.card) g.recordCardClicks(option.card, spend)
+      return yield* option.exec!()
+    case 'run': return yield* option.exec!()
+    case 'purge': return yield* purge(g)
+    case 'payTag':
+      return yield* basicCost.resolve({ g, kind: 'remove-tag', ...(amount !== 2 && { price: amount }) },
+        g.fund(side, amount, { receipt: 'included', reason: 'removeTag' }))
+    case 'payAdvance':
+      return yield* basicCost.resolve({ g, p: target!, kind: 'advance' }, g.payments.advance(g, target!))
+    case 'payTrash':
+      return yield* basicCost.resolve({ g, p: target!, kind: 'trash-resource',
+        ...(amount !== trashResourceCredits && { price: amount }) }, g.fund(side, amount, { receipt: 'included' }))
+  }
 }
 
 // Older paused selections have no recorded owner. Never guess one from

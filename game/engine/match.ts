@@ -14,11 +14,12 @@ import { collectPrice, quotePrice, recordPrice, type Price, type PricePart } fro
  * registered below carry the game forward across decision boundaries. */
 import { createHash, createHmac } from 'node:crypto'
 import { validateMovePlan } from './movePlan.ts'
-import { nativeDraw, nativePoints } from './native.ts'
+import { nativeDraw } from './native.ts'
+import { checkpoint } from './nativeOutcomes.ts'
 import { paidStop, paidPrompt } from './priorityTiming.ts'
 import { turnFlow } from './turnFlow.ts'
 import { nextTurn } from './nextTurn.ts'
-import { nativeEntropy } from './nativeEntropy.ts'
+import { nativeEntropy, type CopyRun, type OpeningDeal } from './nativeEntropy.ts'
 import * as resources from './nativeResources.ts'
 import { stableJSON } from '../stableJSON.ts'
 import { rigCopies } from '../decisionLabels.ts'
@@ -66,6 +67,7 @@ import {
   windowAbilities, checkActivation,
   paidOrigin, priorityOrigin, type PriorityOrigin, type PaidOrigin,
 } from './actions.ts'
+import { actionRefunds, clickChange, placeCounters, recordAction } from './nativeActionExecution.ts'
 import { approachPass } from './approachPass.ts'
 import { afterDecision, prepareResponse, quoteWindow, type Prepared } from './preparedResponse.ts'
 import { coversTurnPass, turnPassQuote, type TurnPasses } from './turnPass.ts'
@@ -77,7 +79,7 @@ import { Cascades, LiveCascadeRow } from './cascades.ts'
 import { Payments, creditSources, gain, gainFrom, modifierCredits, money } from './payments.ts'
 import { accessAbility, advanceBreach, breachCards, accessDecision, payTrashGrip, type AccessResult, type BreachStep } from './access.ts'
 import { planArchivesDeclines } from './declineRest.ts'
-import { bag, offRun, central, centralIds, serverLabel, other, remove, sides, type Occurrence } from './state.ts'
+import { bag, offRun, centralIds, serverLabel, other, remove, sides, type Occurrence } from './state.ts'
 import type { TurnOrders } from './turnOrder.ts'
 import {
   clearIntent, deferredChoices, intentView, interruptIntent, openMovement, queueEarlyAnswer, queueMovement, withEarlyQuestion,
@@ -540,16 +542,19 @@ export class Match implements Game {
       }
       for (const p of d) p.uid = this.uid()
     }
+    this.shuffled(side, batch)
+  }
+  private shuffled(side: Side, batch?: ShuffleBatch | 'opening') {
     if (side === 'runner') this.stackInfo = { changes: this.stackInfo.changes + 1 }
     // Opening draws and mulligans already have their own presentation.
     this.transcript.shuffle(side, this.resources.publicOrigin(), batch)
   }
-  private makePiece(id: string, owner: Side, zone = 'deck'): Piece {
+  private makePiece(id: string, owner: Side, zone = 'deck', copies?: CopyRun): Piece {
     if (!registry[id]) throw Error('Unsupported card: ' + id)
     return new Piece({
       id,
       card: cards[id],
-      uid: this.uid(),
+      uid: copies ? copies(this.uidIndex++) : this.uid(),
       owner,
       zone,
       counters: bag(),
@@ -565,10 +570,13 @@ export class Match implements Game {
     else this.move(p, 'hand')
   }
   private player(deck: Deck, scoredAgenda?: string): PlayerState {
-    const piece = (id: string, zone = 'deck') => this.makePiece(id, deck.side, zone)
+    const ids = deckCopies(deck.cards)
+    const copies = nativeEntropy && this.uid === Match.prototype.uid
+      ? nativeEntropy.handles(this.seed, this.uidIndex, 1 + ids.length + (scoredAgenda ? 1 : 0)) : undefined
+    const piece = (id: string, zone = 'deck') => this.makePiece(id, deck.side, zone, copies)
     return {
       identity: piece(deck.identity, 'identity'),
-      deck: deckCopies(deck.cards).map(id => piece(id)),
+      deck: ids.map(id => piece(id)),
       hand: [],
       discard: [],
       // The scenario grants this agenda outside the shuffled list. Its
@@ -704,11 +712,10 @@ export class Match implements Game {
     return p.counters.credit
   }
   placeAdvancement(target: Piece, amount: number, source: Piece | 'pool', receipt?: 'included') {
-    target.counters.advancement = (target.counters.advancement || 0) + amount
-    if (amount <= 0 || target.zone !== 'installed') return
+    const counters = placeCounters(this, target, amount)
+    if (!counters.placement) return
     this.resources.placement(target.uid, amount, source)
-    if (target.server && !target.host && target.card.type !== 'ice' && !this.flags['advancedRoot:' + target.server] &&
-        this.deckIncludes('corp', d => !!d.firstRootAdvanceIncome)) {
+    if (counters.reward) {
       this.flags['advancedRoot:' + target.server] = 1
       for (const p of this.activeCards('corp')) {
         const reward = def(p).firstRootAdvanceIncome
@@ -734,13 +741,12 @@ export class Match implements Game {
   }
   changeClicks(side: Side, amount: number, source: Piece | null = this.effectSource ?? null, receipt?: 'included') {
     if (!amount) return
+    const change = clickChange(this, side, amount, !!receipt)
     this.resources.click(side, this[side].clicks, amount, source)
-    this[side].clicks += amount
-    if (side === 'runner' && amount < 0 && this.run) {
-      if (duringRun(this) && (this.deckIncludes('corp', d => !!d.tracksRunClickLoss) ||
-          this.deckIncludes('runner', d => !!d.tracksRunClickLoss) || this.rig.some(t => def(t).tracksRunClickLoss)))
-        this.run.flags.clickLost = (this.run.flags.clickLost || 0) - amount
-      if (duringRun(this) && !this.flags.firstRunClickLost) {
+    this[side].clicks = change.balance
+    if (change.inRun && this.run) {
+      if (change.runLoss) this.run.flags.clickLost = change.runLoss
+      if (change.firstLoss) {
         this.flags.firstRunClickLost = 1
         if (this.observes('firstRunClickLost')) this.payments.note('firstRunClickLost')
       }
@@ -748,26 +754,18 @@ export class Match implements Game {
         if (p.server === this.run.server) def(p).onRunClickLoss?.(this, p)
       }
     }
-    // Paying a click during a turn-start run also rules out priority cards (CR 1.11.4).
-    if (side === this.active && this.flags.actionPhase === 0 && receipt === 'included' && amount < 0)
-      this.flags.spentBeforeActions = 1
-    if (side === 'runner' && this.active === side && receipt === 'included' && amount < 0 &&
-        !this.flags.firstClickSpent && this.deckIncludes('corp', d => !!d.onFirstRunnerSpend)) {
+    // A click paid during a turn-start run rules out priority cards (CR 1.11.4).
+    if (change.early) this.flags.spentBeforeActions = 1
+    if (change.firstSpend) {
       this.flags.firstClickSpent = 1
       for (const p of this.activeCards('corp')) def(p).onFirstRunnerSpend?.(this, p, !!this.currentAction)
     }
-    if (side === 'runner' && amount < 0 && !receipt && (this.mod('refundLostClick') ||
-        this.deckIncludes('runner', d => !!d.mod?.refundLostClick))) {
-      const n = this.flags.clickLoss = (this.flags.clickLoss || 0) + 1
-      if (n === 1 || n === 2 && this.mod('repeatGenetics')) {
-        for (const t of this.activeCards('runner')) {
-          const refund = this.abilitiesOf(t).mod?.refundLostClick?.(this, t)
-          if (refund) this.changeClicks(side, refund, t)
-        }
-      }
+    if (change.losses) this.flags.clickLoss = change.losses
+    if (change.refund) for (const t of this.activeCards('runner')) {
+      const refund = this.abilitiesOf(t).mod?.refundLostClick?.(this, t)
+      if (refund) this.changeClicks(side, refund, t)
     }
-    if (side === 'runner' && amount > 0 && duringRun(this))
-      this.flags.gainedRunClick = (this.flags.gainedRunClick || 0) + 1
+    if (change.gained) this.flags.gainedRunClick = change.gained
     if (!receipt)
       this.logBoard({ kind: 'clicks', side, amount }, L.lower(L.line(side, 'economy', L.changeClicks(side, amount), ...this.resources.attribution(source ?? undefined))), source ?? undefined)
   }
@@ -1033,37 +1031,19 @@ export class Match implements Game {
   check(scored?: { side: Side; receipt: AgendaAward; action?: CardAction }) {
     const crossing = this.pointCrossing
     this.pointCrossing = undefined
-    // An exchange can increase both scores in the same instruction.
-    // Determine both totals before checking either winning threshold.
-    for (const side of sides) this[side].points = pointTotal(this, this[side])
-    const goal = winGoal(this, 'corp')
-    const blocked = this.corp.points >= goal && !!this.mod('noCorpWin')
-    const target = winGoal(this, 'runner')
-    const won = nativePoints?.(this.corp.points, goal, +blocked, this.runner.points, target)
-    const corpWins = won === undefined ? this.corp.points >= goal && !blocked : !!(won & 1)
-    const runnerWins = won === undefined ? this.runner.points >= target : !!(won & 2)
-    if (corpWins && runnerWins) this.finish('draw', 'simultaneousPoints')
-    for (const side of sides) {
-      const award = scored?.side === side ? scored.receipt : undefined
-      if (award && this.objective?.collected(side, award.source, award.from))
-        this.finish(side, 'puzzleSolved', undefined, award.entry && { entry: award.entry, action: scored?.action })
-      if (side === 'corp' ? corpWins : runnerWins) {
-        if (award) this.agendaWin = award
-        if (side === 'runner') this.heist?.winningBreach(this)
-        const entry = award?.entry ?? (crossing?.side === side ? crossing.entry : undefined)
-        const action = award ? scored?.action : crossing?.side === side ? crossing.action : undefined
-        this.finish(side, 'points', undefined, entry ? { entry, action } : { rule: 'points', action })
-      }
+    const result = checkpoint(this, this.mod === Match.prototype.mod, !!this.windowDepth, this.objective, scored)
+    if (result === 'draw') this.finish('draw', 'simultaneousPoints')
+    if (result === 'solved') {
+      const { side, receipt, action } = scored!
+      this.finish(side, 'puzzleSolved', undefined, receipt.entry && { entry: receipt.entry, action })
     }
-    this.servers = this.servers.filter(
-      (s) => central(s.id) || s.ice.length || s.root.length || this.installs.pending.has(s),
-    )
-    const r = this.run
-    if (r && !r.flags.offRun && !this.servers.some((s) => s.id === r.server)) {
-      // CR 4.6.8e. Finish this paid window, but the queued move can never happen.
-      if (!r.ended && !r.successful) r.flags.vanished = 1
-      clearIntent(this, 'movement')
-      if (!this.windowDepth) r.ended = true
+    if (result) {
+      const award = scored?.side === result ? scored.receipt : undefined
+      if (award) this.agendaWin = award
+      if (result === 'runner') this.heist?.winningBreach(this)
+      const entry = award?.entry ?? (crossing?.side === result ? crossing.entry : undefined)
+      const action = award ? scored?.action : crossing?.side === result ? crossing.action : undefined
+      this.finish(result, 'points', undefined, entry ? { entry, action } : { rule: 'points', action })
     }
     this.mission?.check(this)
   }
@@ -1348,7 +1328,7 @@ export class Match implements Game {
       }
     }
   }
-  move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side = p.owner, context?: MoveContext) {
+  move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side = p.owner, context?: MoveContext, copies?: CopyRun) {
     if (p.rezzed && def(p).noUninstall) return
     if (this.heapLocked(p)) return
     // Created copies keep their provenance after changing zones and UID.
@@ -1410,7 +1390,7 @@ export class Match implements Game {
       zone === 'scored' ||
       zone === 'other' ||
       (zone === 'discard' && (side === 'runner' || p.rezzed || p.faceup))
-    const uid = faceup ? p.uid : this.uid()
+    const uid = faceup ? p.uid : copies ? copies(this.uidIndex++) : this.uid()
     // These batches publish their own outcomes, even across multiple choices.
     if (this.current && context !== 'draw' && context !== 'trash' && context !== 'shuffle')
       this.transcript.moved(p, zone, uid, this.resources.publicOrigin(), context)
@@ -1811,14 +1791,14 @@ export class Match implements Game {
     return this.active === 'runner' && this.mod('limitTwoDraws')
       ? Math.max(0, 2 - (this.flags.runnerDrawn || 0)) : Infinity
   }
-  private drawIntoHand(side: Side, count: number, owner?: EventRef) {
+  private drawIntoHand(side: Side, count: number, owner?: EventRef, copies?: CopyRun) {
     if (side === 'runner' && (this.deckIncludes('corp', d => !!d.mod?.limitTwoDraws) || this.mod('limitTwoDraws')))
       this.flags.runnerDrawn = (this.flags.runnerDrawn || 0) + count
     this.disclose()
     const uids: string[] = []
     for (let i = 0; i < count; i++) {
       const card = this[side].deck[0]
-      this.move(card, 'hand', side, 'draw')
+      this.move(card, 'hand', side, 'draw', copies)
       uids.push(card.uid)
     }
     const source = owner ? undefined : this.resources.publicOrigin()
@@ -1884,14 +1864,15 @@ export class Match implements Game {
     if (side === 'corp' && deck < count + extra) this.exhausted(count + extra, owner)
     return Math.min(count + extra, deck, limit)
   }
-  private *takeDraw(side: Side, n: number, owner?: EventRef): Flow {
+  private *takeDraw(side: Side, n: number, owner?: EventRef, opening?: OpeningDeal): Flow {
     const pl = this[side]
     const extra = side === 'corp' && n > 0 && this.flags['draw:corp'] === 1 ? this.mod('extraCorpDraw') : 0
-    const taken = this.drawCount(side, n, extra, owner)
+    const taken = opening?.drawn ?? this.drawCount(side, n, extra, owner)
+    if (taken < 0) this.exhausted(n, owner)
     if (taken > 0) {
       const cards = pl.deck.slice(0, taken)
       publish({ kind: 'drawn', cards })
-      this.drawIntoHand(side, taken, owner)
+      this.drawIntoHand(side, taken, owner, opening?.uid)
       if (extra) for (const p of cards) p.marks.extraDraw = this.serial
       if (this.serial > 0 && cards.some(t => this.observes('cardDrawn', t)))
         return yield* this.triggers({ event: 'draw', batch: [{ event: 'draw', target: pl.identity },
@@ -3015,15 +2996,43 @@ export class Match implements Game {
   private *opening(setup?: MissionSetup): Flow {
     return yield* this.dealHand('corp', setup)
   }
+  // The native plan spans the return, shuffle and draw. Apply each through
+  // the same movement, disclosure and transcript boundaries as a normal draw.
+  // Scenario placement and openingStack effects may change the shuffled
+  // deck before drawing. In those cases the draw is resolved separately.
+  private nativeDeal(side: Side, returned: Piece[], held = 0) {
+    if (!nativeEntropy || this.serial || this.heist ||
+        this.random !== Match.prototype.random || this.uid !== Match.prototype.uid ||
+        this.shuffle !== Match.prototype.shuffle || this.move !== Match.prototype.move ||
+        this.draw !== Match.prototype.draw || returned.some(p => p.marks.created)) return
+    const size = 5 + this.mod('openingHand', undefined, side) - held
+    if (!Number.isSafeInteger(size) || size < 0 ||
+        (side === 'runner' ? this.runnerDrawLimit() < size : this.flags['draw:corp'] === 1)) return
+    const deck = this[side].deck
+    const plan = nativeEntropy.deal(this.seed, this.randomIndex, this.uidIndex, deck, returned, size, side === 'corp')
+    for (const p of returned) this.move(p, 'deck', side, undefined, plan.uid)
+    this.randomIndex = plan.next
+    for (let i = 0; i < plan.order.length; ++i) {
+      const p = deck[i] = plan.order[i]
+      p.uid = plan.uid(this.uidIndex++)
+    }
+    this.shuffled(side, 'opening')
+    return plan
+  }
   private *dealHand(side: Side, setup?: MissionSetup): Flow {
-    this.shuffle(side, 'opening')
+    const plan = setup ? undefined : this.nativeDeal(side, [])
+    if (!plan) this.shuffle(side, 'opening')
     if (setup) this.installs.lastRemote = Math.max(this.installs.lastRemote, prepare(this, side, setup))
     if (this.observes('openingStack', this[side].identity))
       return yield* Match.openingResolution.resolve({ g: this, side, setup, deal: 'openingStack' }, this.emit('openingStack', this[side].identity))
-    return yield* this.startingHand(side, setup)
+    return yield* this.startingHand(side, setup, plan)
   }
-  private *startingHand(side: Side, setup?: MissionSetup): Flow {
-    return yield* Match.openingResolution.resolve({ g: this, side, setup, deal: 'hand' }, this.draw(side, 5 + this.mod('openingHand', undefined, side)))
+  private openingDraw(side: Side, plan?: OpeningDeal, held = 0): Flow {
+    return plan ? this.takeDraw(side, plan.size, undefined, plan)
+      : this.draw(side, 5 + this.mod('openingHand', undefined, side) - held)
+  }
+  private *startingHand(side: Side, setup?: MissionSetup, plan?: OpeningDeal): Flow {
+    return yield* Match.openingResolution.resolve({ g: this, side, setup, deal: 'hand' }, this.openingDraw(side, plan))
   }
   private static readonly openingResolution = mechanic('opening', function* (progress: OpeningResolution): Flow {
     switch (progress.deal) {
@@ -3065,9 +3074,13 @@ export class Match implements Game {
     }
     g.report({ kind: 'mulligan', side }, L.lower(L.line(side, 'other', L.msg(side === 'corp' ? 'Corp takes a mulligan' : 'Runner takes a mulligan'))))
     const held = side === 'runner' ? fixed ?? 0 : 0
-    for (const p of g[side].hand.slice(held)) g.move(p, 'deck')
-    g.shuffle(side, 'opening')
-    return yield* Match.openingResolution.resolve({ ...data, deal: 'mulligan' }, g.draw(side, 5 + g.mod('openingHand', undefined, side) - held))
+    const returned = g[side].hand.slice(held)
+    const plan = g.nativeDeal(side, returned, held)
+    if (!plan) {
+      for (const p of returned) g.move(p, 'deck')
+      g.shuffle(side, 'opening')
+    }
+    return yield* Match.openingResolution.resolve({ ...data, deal: 'mulligan' }, g.openingDraw(side, plan, held))
   })
   private static readonly keepHand = domainQuestion({ choose: 'mulligan' }, ({ g, side, fixed }: Mulligan): Decision => {
     const size = 5 + g.mod('openingHand', undefined, side)
@@ -3341,18 +3354,7 @@ export class Match implements Game {
       const cost = o.kind === 'expend' ? 'expend' : undefined
       if (paidOptions.has(o)) return yield* Match.actionPhaseResolution.resolve({ g, timing: paidOrigin(o) }, g.controlled(side, o.exec!, source, cost))
       const kind = actionKind(o)
-      // Count only clicks seen by this active copy. Refund before the
-      // action resolves so the click can pay for a nested operation.
-      for (const p of g.activeCards(side)) {
-        const refund = def(p).repeatActionRefund
-        if (!refund || p.marks.actionRefundTurn === g.serial) continue
-        const key = 'clicksSpent:' + p.uid + ':' + kind
-        g.flags[key] = (g.flags[key] || 0) + (o.clickCost ?? 1)
-        if (g.flags[key] >= refund.threshold) {
-          p.marks.actionRefundTurn = g.serial
-          g.changeClicks(side, refund.clicks, p)
-        }
-      }
+      actionRefunds(g, side, kind, o.clickCost ?? 1)
       // Standalone phase analysis has its own native iterator and no match driver.
       if (isolatedSeat(g)) return yield* Match.phaseAnalysisResolution.resolve({ g, kind, target }, g.controlled(side, o.exec!, source, cost))
       g.currentAction = {
@@ -3383,14 +3385,7 @@ export class Match implements Game {
   }
 
   private *finishAction({ kind, target }: ActiveAction): Flow {
-    const action = 'action:' + kind
-    this.flags.acted = 1
-    this.distinctAction = undefined
-    this.flags.actionRepeat = this.flags[action] = (this.flags[action] || 0) + 1
-    this.flags.actions = (this.flags.actions || 0) + 1
-    if (this.flags.actionRepeat === 1) this.flags.distinct = (this.flags.distinct || 0) + 1
-    this.flags.expend = +(action === 'action:expend')
-    this.flags.resourceAction = +(action.startsWith('action:ability:') && target?.card.type === 'resource')
+    recordAction(this, kind, target)
     return yield* Match.actionPhaseResolution.resolve({ g: this, timing: 'action' }, this.emit('action', target))
   }
 

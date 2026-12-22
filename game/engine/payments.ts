@@ -1,3 +1,4 @@
+import { poolChange } from './nativeActionExecution.ts'
 import { nativePayments } from './native.ts'
 import { nativeAllocation } from './nativePayments.ts'
 import { nativeAdvice, nativeDebit } from './nativeDebits.ts'
@@ -116,29 +117,22 @@ function corpDemand(g: Match) {
 }
 
 export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: Piece | string, receipt?: GainReceipt) {
-  if (n < 0 && side === 'runner') {
-    if (g.flags.freezePool) return
-    if (g.runner.credits && causedBy === 'corp') corpDemand(g)
-  }
+  const next = poolChange(g, side, n, causedBy, source)
+  if (!next) return
+  if (next.demand) corpDemand(g)
   const previous = g[side].credits
-  g[side].credits = Math.max(0, previous + n)
-  g.cascades.balance('credits', side, previous, g[side].credits)
-  const change = g[side].credits - previous
-  const outcome = reportPoolChange(g, side, change, source, receipt)
-  if (change > 0 && side === 'corp') {
-    const card = typeof source === 'object' ? source : g.effectSource
-    if (card && !g.flags.firstCorpIncome) {
-      g.flags.firstCorpIncome = 1
-      if (g.observes('firstCorpIncome')) g.payments.note('firstCorpIncome')
-    }
-    if (card && !def(card).on?.cardIncome && g.observes('cardIncome')) g.payments.note('cardIncome')
+  g[side].credits = next.balance
+  g.cascades.balance('credits', side, previous, next.balance)
+  const outcome = reportPoolChange(g, side, next.change, source, receipt)
+  if (next.firstIncome) {
+    g.flags.firstCorpIncome = 1
+    if (g.observes('firstCorpIncome')) g.payments.note('firstCorpIncome')
   }
-  if (change < 0) {
-    if (side === 'runner') poolEmpty(g)
-    else for (const t of g.activeCards('runner')) {
-      const reward = def(t).corpLossReward
-      if (reward) g.gain('runner', reward, t)
-    }
+  if (next.cardIncome && g.observes('cardIncome')) g.payments.note('cardIncome')
+  if (next.empty) poolEmpty(g)
+  if (next.corpLoss) for (const t of g.activeCards('runner')) {
+    const reward = def(t).corpLossReward
+    if (reward) g.gain('runner', reward, t)
   }
   return outcome
 }

@@ -243,7 +243,7 @@ fn ganked(g: &mut Game, a: Action) -> Result<(), &'static str> {
         crate::servers::roots::yakov(g, site.0);
     }
     let id = super::remove_accessed(g, false)?;
-    g.archive(id, true);
+    super::archive_accessed(g, id);
     crate::encounter::from_access(g, site, id)
 }
 
@@ -627,6 +627,47 @@ mod tests {
         assert_eq!(r.focused(&g), id("hedge_fund").ok());
         // The credit loss fires but the encounter never passes this ice.
         assert_eq!((g.credits[1], g.tags), (4, 0));
+    }
+
+    #[test]
+    fn ganked_in_the_archives_root_becomes_a_new_access_after_the_encounter() {
+        let mut g = test_game(Side::Runner, &[], 3, 5);
+        let mut ice = unrezzed_ice("virtual_service_agent");
+        ice.rezzed = true;
+        g.servers.sites[2].ice.push(ice);
+        let mut upgrade = unrezzed_ice("ganked");
+        upgrade.instance += 1;
+        g.servers.sites[2].root.push(upgrade);
+        g.archive(id("ganked").unwrap(), false);
+        g.run = Some(Run {
+            server: "archives",
+            roots: vec![0],
+            ..Run::default()
+        });
+        begin_access(&mut g).unwrap();
+        choose(&mut g, 0); // Access the installed copy first.
+        choose(&mut g, 0); // Trash it to encounter Virtual Service Agent.
+        assert_eq!(g.phase, Phase::EncounterIce);
+        assert_eq!(g.run.as_ref().unwrap().total, 2);
+        for _ in 0..2 {
+            let pass = menu(&g).into_iter().find(|a| a.kind == "continue").unwrap();
+            g.apply(pass).unwrap();
+        }
+        assert_eq!(g.phase, Phase::SelectAccess);
+        assert_eq!(g.run.as_ref().unwrap().total, 3);
+        let slots: Vec<_> = menu(&g).iter().map(|a| a.archives).collect();
+        assert_eq!(slots, [Some(0), Some(1)]);
+        choose(&mut g, 1);
+        // Neither discarded copy can force another encounter.
+        for _ in 0..2 {
+            assert_eq!((g.phase, g.side), (Phase::Access, Side::Runner));
+            let leave = menu(&g)
+                .into_iter()
+                .find(|a| a.access == Some("leave"))
+                .unwrap();
+            g.apply(leave).unwrap();
+        }
+        assert!(g.run.is_none());
     }
 
     #[test]
@@ -2304,7 +2345,7 @@ mod tests {
             id("bellona").ok()
         );
         assert!(
-            crate::verify::access_payment_focus(&g, serde_json::json!({"id":"bellona"})).is_null()
+            crate::project::access_payment_focus(&g, serde_json::json!({"id":"bellona"})).is_null()
         );
         let pay = menu(&g)
             .into_iter()

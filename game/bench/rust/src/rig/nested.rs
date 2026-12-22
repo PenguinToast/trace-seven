@@ -661,11 +661,13 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
                 }
             }
         }
-        Choice::ChestType => out.extend((0..3).map(|t| Action {
-            kind: "choice",
-            runner_type: Some(t),
-            ..Default::default()
-        })),
+        Choice::ChestType => out.extend([Kind::Hardware, Kind::Program, Kind::Resource].map(
+            |kind| Action {
+                kind: "choice",
+                named_type: Some(kind),
+                ..Default::default()
+            },
+        )),
         Choice::ChestPick(kind) => {
             for (i, &id) in n.aside.iter().enumerate() {
                 if card(id).kind == kind
@@ -979,8 +981,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             (p.extra_hosts.remove(a.rig_hosted.unwrap()), d)
         }
         Choice::ChestType => {
-            let kind =
-                [Kind::Hardware, Kind::Program, Kind::Resource][a.runner_type.unwrap() as usize];
+            let kind = a.named_type.ok_or("Missing card type")?;
             let mut count = 0;
             while count < 2 && !g.deal.runner.deck.is_empty() {
                 let id = g.deal.runner.deck.remove(0);

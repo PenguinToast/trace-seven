@@ -22,6 +22,7 @@ pub(crate) use registry::{
 mod tests;
 
 /// Shared by the private tape writer and its oracle parser.
+#[cfg(any(feature = "training", test, feature = "listener-audit"))]
 pub(crate) fn listener_event(event: &str) -> bool {
     matches!(
         event,
@@ -895,6 +896,7 @@ pub(crate) fn resolving(g: &Game, event: &str) -> bool {
 
 /// A reaction order hides the prompt focus, but an access remains visible
 /// to the original audience until the interrupted instruction completes.
+#[cfg(any(feature = "training", test))]
 pub(crate) fn suspended_access(g: &Game) -> bool {
     g.reactions.0.iter().rev().any(|frame| {
         matches!(

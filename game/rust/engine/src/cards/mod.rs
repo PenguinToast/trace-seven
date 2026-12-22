@@ -1,5 +1,6 @@
 //! Shared card effects. Derive the next instruction from saved choices on
 //! every resume, without holding pointers to the game or private bids.
+mod credits;
 mod psi;
 mod selection;
 mod trace;
@@ -42,6 +43,7 @@ pub(super) fn execute(op: u32, words: &mut [f64]) -> u32 {
         3 => psi::award(words),
         4 => selection::targets(words),
         5 => selection::modes(words),
+        6 => credits::resolve(words),
         _ => None,
     };
     u32::from(result.is_some())

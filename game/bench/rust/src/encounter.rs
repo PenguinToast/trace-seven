@@ -48,7 +48,7 @@ pub struct Encounter {
     pub printed_limit: Option<u8>,
     pub(crate) no_end: bool,
     pub boosts: Vec<i16>,
-    pub(crate) gained_types: u16,
+    pub(crate) gained_types: u32,
     pub(crate) non_killer: bool,
     pub(crate) gold_counted: u8,
     sorocaban_spent: bool,
@@ -504,7 +504,7 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
             count,
         ),
         boosts: Vec::new(),
-        gained_types: u16::from(p.extra.lycian_types),
+        gained_types: u32::from(p.extra.lycian_types),
         non_killer: false,
         gold_counted: 0,
         sorocaban_spent: false,
@@ -1690,8 +1690,11 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 }
             }
             ("semak_samun", 0) => {
-                g.phase = Phase::EncounterChoice;
-                return Ok(());
+                if can_pay_semak(g) {
+                    g.phase = Phase::EncounterChoice;
+                    return Ok(());
+                }
+                end = true;
             }
             ("f2p", 0) => {
                 if !g.rig.pieces.is_empty() {
@@ -2429,6 +2432,16 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return after_removal(g);
     }
     resolve(g)
+}
+
+// CR 1.16.1b. All three cards must be payable. Mandatory damage
+// prevention removes this option, while optional interrupts do not.
+pub(crate) fn can_pay_semak(g: &Game) -> bool {
+    g.deal.runner.hand.len() >= 3
+        && g.rig.active_count(g.serial, "guru_davinder") == 0
+        && !(g.run.is_some()
+            && g.resolving
+                .is_some_and(|id| card(id).id == "the_noble_path"))
 }
 
 // Semak-samun offers unpreventable damage as a cost paid by the Runner.
@@ -3193,9 +3206,9 @@ mod tests {
 
     #[test]
     fn saisentan_only_bonuses_the_first_hit_of_each_unbroken_row() {
-        for (kind, count) in [(0, 6), (1, 3)] {
+        for (kind, count) in [(Kind::Event, 6), (Kind::Identity, 3)] {
             let mut g = encounter("saisentan", &["sure_gamble"; 6]);
-            select(&mut g, |a| a.runner_type == Some(kind));
+            select(&mut g, |a| a.named_type == Some(kind));
             fire(&mut g);
             assert_eq!(g.phase, Phase::Movement);
             assert_eq!(g.discard[1].len(), count);
@@ -3219,7 +3232,7 @@ mod tests {
             root: vec![resonator],
         });
         let before = g.credits[1];
-        select(&mut g, |a| a.runner_type == Some(0));
+        select(&mut g, |a| a.named_type == Some(Kind::Event));
         fire(&mut g);
         assert_eq!(menu(&g).len(), 3);
         select(&mut g, |a| a.id == id("strike_fund").ok());
@@ -3395,13 +3408,24 @@ mod tests {
     }
 
     #[test]
+    fn semak_samun_ends_the_run_without_a_choice_if_the_grip_is_short() {
+        let mut g = encounter("semak_samun", &["mayfly"; 2]);
+        fire(&mut g);
+        assert!(g.run.is_none());
+        assert_eq!(g.winner, None);
+        assert_eq!(g.deal.runner.hand.len(), 2);
+        assert!(g.discard[1].is_empty());
+    }
+
+    #[test]
     fn semak_samun_cost_cannot_be_prevented_by_airblade() {
         let mut g = begin(equipped("semak_samun", &["airbladex_jsrf_ed"]));
-        g.deal.runner.hand = vec![id("mayfly").unwrap(); 2];
+        g.deal.runner.hand = vec![id("mayfly").unwrap(); 3];
         fire(&mut g);
         select(&mut g, |a| a.mode == Some("damage"));
-        assert_eq!(g.winner, Some(Side::Corp));
-        assert!(g.discard[1].iter().all(|&c| c == id("mayfly").unwrap()));
+        assert_eq!(g.winner, None);
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.discard[1], [id("mayfly").unwrap(); 3]);
     }
 
     #[test]

@@ -13,8 +13,6 @@ pub(super) enum Prompt {
     Mycoweb(mycoweb::State),
 }
 
-const TYPES: [Kind; 4] = [Kind::Event, Kind::Program, Kind::Hardware, Kind::Resource];
-
 pub(super) fn matching_grip(g: &Game) -> impl Iterator<Item = (usize, CardId)> + '_ {
     let chosen = current(g).chosen;
     g.deal
@@ -62,10 +60,7 @@ impl Prompt {
             ..choice
         };
         match self {
-            Self::NameType => out.extend((0..4).map(|i| Action {
-                runner_type: Some(i),
-                ..choice
-            })),
+            Self::NameType => crate::menu::name_card_type(out),
             Self::Reveal => {
                 out.extend(matching_grip(g).map(printed));
                 out.push(decline);
@@ -118,7 +113,7 @@ impl Prompt {
         g.side = Side::Runner;
         match self {
             Self::NameType => {
-                current_mut(g).chosen = Some(TYPES[a.runner_type.unwrap() as usize]);
+                current_mut(g).chosen = a.named_type;
                 return priority(g);
             }
             Self::Reveal => {

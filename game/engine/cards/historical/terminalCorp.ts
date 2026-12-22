@@ -1,3 +1,4 @@
+import { hostedCredits } from '../shared/hostedCredits.ts'
 import { type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
@@ -102,9 +103,7 @@ const lynn = ask(
 const invest = ask(
   { card: 'long_term_investment', choose: 'withdraw' },
   ({ g, p }: CardContext) => g.choose(C, msg('Take credits'), takeAmounts(p.counters.credit), p),
-  function* ({ g, p }, n): Flow {
-    g.withdraw(p, n)
-  },
+  ({ g, p }, amount) => hostedCredits(g, p, { kind: 'reserve', amount }),
 )
 export const terminalCorp: Record<string, Definition> = {
   seidr_laboratories_destiny_defined: { on: { firstRunClickLost: (g, p) => top({ g, p }) } },
