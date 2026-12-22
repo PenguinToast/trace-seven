@@ -61640,3 +61640,65 @@ redraw as the basis for decisions about the full learner.
 
 Sorted JSON SHA-256 before newline
 `8bf78d64f30eac91b4276ef633f67e55b1b977958edbab53027d234197692810`.
+
+### E1483. Is the selective update an artifact of changing the batch?
+
+Run `fork_sparse_layout.py` under E1481's local environment.
+Recover the same primary trajectories, both permutations and
+every original optimization result. All four target digests
+and five model plus optimizer digests matched. Freeze those
+conditions and add three more matched learners. Keep the same
+212 paired and 212 single positions per method. For each selected
+opening substitute the corresponding **verified full-batch**
+forecast into the training table. All other fields agree.
+
+At the same 212 openings, the moves taken after the branch
+changed on 14 for mass, 14 for random and 16 for distance.
+One ending category changed in each comparison. These changed
+paths accounted for 99.983%, 99.990% and 99.989% respectively of
+the squared change in the signed targets. Both layouts passed
+the independent engine checks, and repeated calls with the same
+layout agreed. The experiment changes the composition of the
+alternative batch. It does not isolate a particular numerical
+kernel or identify which forecast is more accurate.
+
+#### Update with full-batch forecasts held fixed
+
+Use E1481's definitions with the identical single-line reference.
+Each fixed-layout arm still updates the entire recurrent model
+twice over the ordinary trajectories. Log odds use all 424
+openings, including those assigned no alternative.
+
+| Method | Weight projection | Cosine | Error | Log odds projection | Cosine | Error |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mass | .706 | .755 | .680 | .753 | .823 | .575 |
+| Random | .475 | .548 | .896 | .408 | .636 | .772 |
+| Distance | .686 | .711 | .747 | .733 | .831 | .559 |
+
+For each method, let M be its fixed-forecast result minus full.
+Let B be its actual result minus the fixed-forecast result.
+Divide both by the norm of full minus single. Reconstruct the
+observed squared error exactly as ‖M‖² + ‖B‖² + 2 M·B.
+
+| Weights | ‖M‖² | ‖B‖² | Cross term | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Mass | .462 | .400 | −.477 | .385 |
+| Random | .802 | .487 | −.595 | .695 |
+| Distance | .558 | .491 | −.615 | .433 |
+
+Changing the batch moved the weights by .632–.701 of the
+full-minus-single difference. The cross terms were negative.
+In this batch, changing the layout partly offset the discrepancy
+from choosing fewer openings. Both priority rules remained closer
+to full than random with identical forecasts. The comparison is
+one training batch and one random mask. This supports an
+engineering shortcut if further full-pair training proves useful.
+E1482 and the actual E1479 midpoint provide no clear strength
+case for spending that budget yet.
+
+The E1481–83 runs passed 186 related checks. The extra three
+optimizer states were verified after saving and discarded.
+
+- Fixed mass `3718c24d25cf919f245375d9f8d49a702581bae65d996fe5198ec6ea51afcfed`
+- Fixed random `3ae2005e42fe918d240476f12c93fcf6edfa98b7719d13e9768d96b793c908bb`
+- Fixed distance `26c84011307ae3133d1ce78f244d88bfafd0cbc8b3f8ba769bc31a6ec6c97f14`

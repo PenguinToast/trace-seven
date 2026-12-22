@@ -1187,6 +1187,9 @@ only against Hard is insufficient.
 - E1482 estimates two-turn transfer from equal-count allocations
   on separate historical registrations. Neither selection rule
   establishes an advantage. Keep the unaided strength panels.
+- E1483 holds full-batch forecasts fixed. Both priority rules
+  still tracked the full update better than one random draw.
+  Batch layout itself materially changed the update.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
