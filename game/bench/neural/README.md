@@ -938,6 +938,8 @@ improvement and checks for regressions against other opponents.
 - E1388 reclaims 1.86 GB in R2 after confirming both real handoffs and the four final recovery archives.
 - E1389 finishes 414,720 ordinary games at 85.3k and 87.0k games/h and restores the original planning reserve on the same worker.
 - E1390 restores the outer encounter after swapping out a forced inner target and checks both jack-out answers.
+- E1391 verified 20 independent archives and retired 3.91 GB of
+  redundant worker files during the first planning wave.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -62,7 +62,7 @@ def copies(path, expected, requested, stamps):
     return sizes
 
 
-def inventory(folder, plan, rows, stamps):
+def inventory(folder, plan, rows, stamps, *, preserve_endpoints=False):
     project = folder.parent.name
     short = project in SHORT
     check(project in REPORTS and plan.TARGET.absolute() == folder.parent and len(rows) == 2
@@ -86,7 +86,9 @@ def inventory(folder, plan, rows, stamps):
             for key, n in (('midpoints', plan.MID), ('endpoints', plan.ROUNDS)):
                 digest = row[key][lane]
                 path = root+lane+f'/{n-1:04d}.pt'
-                if project in ARCHIVED:
+                if preserve_endpoints and n == plan.ROUNDS:
+                    protected[slot][path] = digest
+                elif project in ARCHIVED:
                     measured[path] = digest
                 elif not short and n == plan.ROUNDS:
                     successor = SUCCESSORS[project].split('-')[1]+'-'+'ab'[i]

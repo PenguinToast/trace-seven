@@ -50,6 +50,18 @@ class ClosedCopies(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, 'Incomplete'):
                     study.inventory(folder, plan, data, {})
 
+    def test_latest_endpoints_stay_even_when_archived(self):
+        plan = sweep_plan
+        folder = plan.TARGET.absolute()/'attempt'
+        with patch.object(study, 'copies', side_effect=lambda p, pin, wanted, s: dict.fromkeys(wanted, 32_000_000)):
+            names, ((files, keep, sizes),) = study.inventory(folder, plan, rows(plan), {}, preserve_endpoints=True)
+        for i, (job,) in enumerate(names):
+            base = f'.neural/{job}/'
+            self.assertEqual(files[str(i)], {base+lane+'/0119.pt': 'a'*64 for lane in ('lane0', 'lane1')})
+            self.assertEqual(keep[str(i)], {base+'scratch.pt': 'e'*64, base+'lane0/0239.pt': 'b'*64,
+                                            base+'lane1/0239.pt': 'b'*64})
+            self.assertEqual(sizes[str(i)], 64_000_000)
+
     def test_correct_tar_digest_alone_cannot_authorize_an_absent_member(self):
         import tarfile
         with TemporaryDirectory() as tmp:

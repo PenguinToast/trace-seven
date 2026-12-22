@@ -56496,3 +56496,45 @@ passed with offline locked dependencies, strict all-target
 Clippy and formatting. Removed the isolated 1.19 GB test build.
 The E1385 first prefix ends before this recovery. Its receipts
 are specific to E1384 and cannot promote the fixed actor.
+
+### E1391. Reclaim model duplicates before the second planning wave
+
+The two planning jobs are running under the original claim.
+The first staged transfer used 1,998,358 bytes for a
+206,941,955-byte package. The first published snapshots included
+both learners on A and the first on B. Each matched its original
+432 accepted games, including behavior, workload, ordered choices
+and the independent checks. A compared 832 openings with 832
+alternatives. B recorded 428 played openings. No replacements.
+The first snapshots are too short to estimate sustained rates.
+
+Keep the second wave's space check unchanged. Use
+`fork_reserve.py --receipt LEASE --ssm-tools SSM` with this
+deployment. Add `--commit` after preview. Verify the exact owner,
+device order, E1389 receipt and selection chain. For every model
+copy verify the archived member and whole independent archive,
+then match the deployed bytes. For workload files use the hashes
+and sizes in the original reproducible plans. Lock both old
+upload directories for each transaction and check surviving
+files again. Preserve all four ordinary Traverse endpoints,
+the four shared staging bases and the short-run recovery points.
+
+| Closed worker jobs | Removed files | Bytes |
+| --- | ---: | ---: |
+| Traverse | 8 | 523,447,096 |
+| Outlook | 12 | 316,623,492 |
+| Summit | 12 | 648,629,980 |
+| Unroll | 12 | 316,579,960 |
+| Cadence | 12 | 319,160,072 |
+| Sequence | 12 | 319,012,172 |
+| Ascent | 12 | 648,461,636 |
+| Stitch | 12 | 316,803,404 |
+| Reach | 8 | 250,361,024 |
+| Grow | 8 | 250,361,024 |
+
+All ten transactions verified. Removed 108 files totaling
+3,909,439,860 bytes. Free space changed from 6,728,515,584 at
+preview to 10,279,976,960 during active training. Check again
+at handoff as the active jobs continue writing. All twenty
+independent archives survive. No R2 changes or changes to the
+active training files. Seventeen focused tests passed.

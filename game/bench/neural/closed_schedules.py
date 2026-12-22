@@ -100,18 +100,20 @@ def active(receipt, token, folder):
 
 
 def run(receipt, tools, commit, *, copies=False):
+    if copies:
+        from closed_copies import verified
+        return dispatch(receipt, tools, commit, 'copies-e1281', active, verified)
+    return dispatch(receipt, tools, commit, 'deals-e1276', active, lambda f, d: (sources(f, d), None))
+
+
+def dispatch(receipt, tools, commit, tag, active, verified):
+    check(tag in ('copies-e1281', 'deals-e1276', 'reserve-e1391'), 'Unexpected receipt group')
     token = _read(receipt.with_suffix('.stream'))
     folder = Path(token['claimed']).parent
     lease = token['lease']
     active(receipt, token, folder)
     devices = _read(folder/'deployed.json')['devices']
-    tag = 'deals-e1276'
-    if copies:
-        from closed_copies import verified
-        tag = 'copies-e1281'
-        studies, recheck = verified(folder, devices)
-    else:
-        studies = sources(folder, devices)
+    studies, recheck = verified(folder, devices)
     print('Authenticated', tag, sum(sum(row[3][0][2].values()) for row in studies.values()), flush=True)
     if tools is None:
         check(not commit, 'Missing live operator')
@@ -124,7 +126,7 @@ def run(receipt, tools, commit, *, copies=False):
     with d.v.connect(vast, lease, receipt, reconnect=True, fingerprint=token['host']) as ssh:
         def guard():
             active(receipt, token, folder)
-            if copies:
+            if recheck is not None:
                 recheck()
             check(ssh.get_transport().get_remote_server_key().fingerprint == token['host'], 'Changed host')
 
