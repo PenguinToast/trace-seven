@@ -49247,3 +49247,222 @@ seven Linux worker tests passed, along with both rehearsal schedules,
 the release history and the game checks including all 12 languages.
 The existing Node module registration warning remains. No player,
 UI, release catalog or production changes.
+
+### E1272. Train on the order of the remaining Runner clicks
+
+E1269 found that a move's representation could forecast how the
+rest of that turn unfolded. Even the shuffled control let the mix
+of later actions vary. To isolate ordering, match every public
+round on the first chosen kind and the **exact multiset** of later
+chosen kinds. In each class subtract the mean E1266 order vector.
+A predictor that knows only those counts and the opening kind has
+zero possible improvement over the zero vector under squared loss.
+Neither future reveal times nor the winner enter the calculation.
+
+Use the first voluntary Runner main choice in each public round.
+Include it even if the game immediately ends, the remaining
+sequence is empty, or no comparison exists. Each such action
+still contributes one loss. For every rollout construct targets
+from the logged moves after both refereeing and credit. Exclude
+the two starter games, forced actions, Corp actions and run
+prompts. Keep ordinary observations and recurrent state unchanged.
+Only the auxiliary loss reads these targets. They are never
+presented to the policy, legal-action filter or evaluator.
+
+#### Matched training control
+
+`click_order.py` validates chronological histories and binds event
+and label bytes. `click_stage.py` maps compact absolute row IDs
+onto sparse FP32 targets, gathering the current graph's block IDs
+on each pass. `click_overlay.py` uses the input to the policy's
+last linear layer after GELU. Subtract the probability-weighted
+average over the current legal actions with detached probabilities.
+This removes the common menu component. Keep the original action,
+effect and value paths. A separate zero-initialized head uses
+E899's independent AdamW at .0003, gradient clipping and .02 loss
+weight. Both modes update that head. Only shared mode sends its
+gradients into the policy representation. Its checkpoint has a
+distinct target identifier. The two optimizer states never mix.
+
+`click_smoke.py` staged 199,966 credited rows from the E902 fixture.
+There were 6,874 first decisions and 4,769 nonzero targets. Use
+Reach A0 at update 240 for the integration check only. Run two
+passes on the first eight games with synthetic behavior records,
+as in E902. Each pass used 93 first decisions. Detached training
+reproduced every ordinary PPO metric and the unmodified policy and
+optimizer fingerprints. Shared training changed both fingerprints.
+The CPU test checks gradient routing, padding and graph inputs.
+It does not measure CUDA graph replay or playing strength.
+
+- Integration report `bd55986b1b8cdd516c809cad82f2a56f0b59ff6d38f9b859867e7304fb928f17`
+- Control and probe policy `9bf33702e7beb23e21608802cf78e92e5e771529de2d7e365b209910448363a0`
+- Shared policy `7171343bd62cdd0d53fd2eea7662df25ed59cae7b3f61ac0203796a076845657`
+
+#### Does ordinary self-play carry a learnable signal?
+
+From the operator game directory with CUDA hidden run
+`click_capture.py OUTPUT.npz`, then `click_screen.py OUTPUT.npz SHA`
+with one BLAS thread. Use five Torch threads in capture as in E1168.
+The first extraction wrapped replay in inference mode and failed
+an exact draw-statistic check. No outputs from that attempt were
+used. Restore the original replay context and apply inference mode
+only when extracting features. Use actual logged actions throughout,
+including whenever CPU resampling would have chosen differently.
+
+Split the 430 physical training registrations before grouping,
+reserving indices divisible by three across all four parents.
+Fit one ridge map per learner using only its other registrations.
+The primary feature is the centered policy input described above.
+Compare with the original readout before the policy MLP, the menu
+average alone, and the selected vector alone. Use the same penalty
+as E1262. For a negative control permute the **training** labels
+within exact matching classes, keeping held labels unchanged. The
+full rollout stats describe coverage only. Neither fitting nor
+scoring uses labels centered across the split.
+
+The four independent Scratch parents reproduced every E1168
+measurement on 1,720 games. Before splitting, the 101,816 main
+decisions gave 27,037 turn openings with 19,011 nonzero labels.
+After splitting, fitting used 18,054 openings with 12,543 nonzero
+labels. Scoring used 8,983 openings on 144 physical pairs with
+5,915 nonzero labels. Score the sum of held squared errors,
+reporting reductions as a percentage of the zero predictor's
+error. One permutation per fit is a diagnostic, not an interval.
+
+| Input | Before policy MLP vs zero | vs permuted | After GELU vs zero | vs permuted |
+|---|---:|---:|---:|---:|
+| Selected | .503% | .455% | .506% | .437% |
+| Policy mean | .794% | .728% | .662% | .610% |
+| Selected minus mean | .582% | .557% | .520% | .481% |
+
+The primary gain was small and positive for all four (.449%,
+.405%, .612% and .629%). The policy mean did better than the
+chosen move alone. In a follow-up, freeze the mean prediction,
+then regress its remaining training error on the centered action
+using the same penalty. The combined gain was 1.185% after GELU
+and 1.372% before the policy MLP. The chosen move added .523%
+and .578% of zero error respectively. Both additions were positive
+on all four fits. The expanded reader reproduced every initial
+estimate before writing a separate report.
+
+This is a weak but consistent action-dependent forecast in
+ordinary games, conditional on older policies. It cannot say
+whether the sampled sequence was good or whether another first
+action would have won. The labels remain a candidate for a short
+shared-versus-detached experiment. Do not combine it with the live
+recurrent change, scale it up based on prediction alone, or replace
+the unchanged baseline. Prioritize actual unaided transfer at
+matched cost and revisit longer horizons separately.
+
+Retired only the reproducible 78,080,426-byte feature array after
+readback of both screens and the integration report. The original
+replay evidence and policies remain.
+
+- Reconstructible capture `5925e339e04c35aa963bb95049c716b5762630904e54df6948d24f2e57492b78`
+- Initial screen `0e500fd062fa3478cc573999573a6589b570b59feeb9e9e967cfe99fcbc9719d`
+- Expanded screen `549f9c7c8e0d7811f22600d9b4e3ce6e7f98350b52aef4e514cedd22e693aee7`
+
+### E1273. How much has scaling bought after 829,440 games per learner?
+
+The final Reach scores closed E1265. All 48 files, prior grids,
+training receipts and four parent chains matched. The seven-course
+E1235 result reproduced byte for byte. Four continuous self-play
+histories cost 9.812 training GPU-hours each on average. The first
+half took 5.108 hours and the second 4.704. The fit uses fixed
+training age, including both evaluations when the weights stay
+fixed and the deal changes. It does not compare selected winners.
+
+#### Latest run on the same deals
+
+Every row pools four policies at three ages on two development grids,
+288 openings altogether. Denominators are 576 at each age for each
+opponent and 1,728 for the three non-Hard opponents together.
+Controls are frozen Hard playing the same seat once per opening,
+288 and 864 respectively. Use the paired 95% intervals from
+`pooled_growth.py --reach --through 240 --trend END`. Gains and
+gaps are in percentage points. Efficiency uses training hours only.
+
+| Seat | Rival | Start → half → end | Control | Gain [95%] | Gain/hour | End minus control [95%] |
+|---|---|---:|---:|---:|---:|---:|
+| Corp | Hard | 311 → 304 → 327 | 166 | +2.78 [−2.08, +7.63] | +2.31 | −.87 [−7.39, +5.66] |
+| Corp | Medium | 436 → 432 → 429 | 221 | −1.22 [−5.53, +3.10] | −1.01 | −2.26 [−8.11, +3.60] |
+| Corp | Guarded | 524 → 513 → 496 | 254 | −4.86 [−8.12, −1.60] | −4.04 | −2.08 [−6.93, +2.76] |
+| Corp | Past | 463 → 449 → 452 | 209 | −1.91 [−5.98, +2.17] | −1.59 | +5.90 [+.23, +11.57] |
+| Corp | Transfer | 1,423 → 1,394 → 1,377 | 684 | −2.66 [−5.05, −.27] | −2.21 | +.52 [−2.73, +3.77] |
+| Runner | Hard | 245 → 265 → 245 | 122 | .00 [−5.01, +5.01] | .00 | +.17 [−6.88, +7.23] |
+| Runner | Medium | 351 → 346 → 370 | 180 | +3.30 [−1.57, +8.17] | +2.74 | +1.74 [−4.54, +8.02] |
+| Runner | Guarded | 421 → 423 → 429 | 213 | +1.39 [−2.53, +5.31] | +1.15 | +.52 [−5.09, +6.13] |
+| Runner | Past | 459 → 460 → 465 | 217 | +1.04 [−2.73, +4.81] | +.87 | +5.38 [−.20, +10.97] |
+| Runner | Transfer | 1,231 → 1,229 → 1,264 | 610 | +1.91 [−.63, +4.45] | +1.59 | +2.55 [−1.15, +6.24] |
+
+Against Hard, Corp finished at 56.77% and Runner at 42.53%.
+Hard itself scored 57.64% and 42.36%. Runner's two grids split
++8 and −8 wins since the start. Corp improved on five of its own 12 deck
+families against Hard, Runner on six of its own 12. Transfer split more
+consistently. Corp lost 15 and 31 wins across grids and declined
+on nine own families. Runner gained 20 and 13 wins and improved
+on nine own families. Corp's transfer change becomes inconclusive
+under crossed-family resampling [−6.25, +1.04]. Do not use the
+midpoint as the endpoint or select a family to optimize.
+
+#### Two equal spans
+
+Use E1265's separate linear fits, reporting changes in percentage points
+over each entire span. Each bracket here is a 95% crossed-family
+interval across 8,000 resamples. Keep the four learners, all 24
+measurements and all opponents for each sampled pairing together.
+The last column subtracts the same-seat control before fitting.
+
+| Seat | Rival | First four | Last four | Last minus first | All eight | All eight vs control |
+|---|---|---:|---:|---:|---:|---:|
+| Corp | Hard | +3.21 | +.80 | −2.41 [−13.15, +8.60] | +3.89 [−1.62, +9.81] | +6.49 [−5.32, +16.63] |
+| Corp | Medium | +6.82 | +3.37 | −3.45 [−14.28, +7.50] | +6.68 [+1.52, +11.40] | +9.60 [−2.35, +20.50] |
+| Corp | Guarded | +5.25 | +.86 | −4.39 [−13.73, +3.86] | +3.07 [−.68, +7.10] | +4.39 [−4.24, +12.71] |
+| Corp | Past | +3.92 | −1.39 | −5.31 [−14.58, +4.17] | +2.29 [−2.52, +7.27] | +5.40 [−2.70, +14.00] |
+| Corp | Transfer | +5.33 | +.95 | −4.38 [−11.23, +2.29] | +4.01 [+.98, +6.90] | +6.46 [+1.39, +10.98] |
+| Runner | Hard | +3.43 | +4.64 | +1.21 [−8.89, +11.91] | +7.17 [+1.21, +12.88] | +4.58 [−7.61, +16.07] |
+| Runner | Medium | +3.94 | +4.62 | +.67 [−11.83, +14.20] | +7.41 [+.88, +14.07] | +8.85 [−3.44, +21.33] |
+| Runner | Guarded | +4.70 | +5.33 | +.63 [−10.15, +11.42] | +7.64 [+1.77, +14.49] | +9.25 [+.23, +18.73] |
+| Runner | Past | +1.72 | +4.88 | +3.17 [−5.94, +12.87] | +4.52 [+.08, +9.03] | +4.78 [−4.29, +14.30] |
+| Runner | Transfer | +3.45 | +4.94 | +1.49 [−5.87, +9.02] | +6.53 [+2.72, +10.67] | +7.63 [+.81, +14.79] |
+
+All four individual Runner fits improved against Hard (+2.33,
++8.72, +11.90 and +5.75 points) and on transfer (+5.94, +10.01,
++5.78 and +4.37). The smaller Corp transfer gain in the second
+half has a cell interval of [−8.46, −.20] for the difference.
+It does not survive the wider family check. Neither seat shows
+a reliable change in learning speed across deck families.
+
+As a sensitivity check, separate every observed change into
+training on fixed deals and reassessing unchanged weights.
+These are cumulative sums of observed changes, not fitted slopes.
+
+| Seat | Rival | First four matched | Last four matched | Seven reshuffles | Endpoint minus start |
+|---|---|---:|---:|---:|---:|
+| Corp | Hard | +6.94 | +1.22 | −2.95 | +5.21 |
+| Corp | Transfer | +7.64 | +.98 | −6.13 | +2.49 |
+| Runner | Hard | +5.21 | +6.25 | −5.21 | +6.25 |
+| Runner | Transfer | +5.96 | −2.55 | +4.11 | +7.52 |
+
+The late Runner transfer fit is +4.94 [+.14, +10.31], yet the
+late matched sum is −2.55 [−9.15, +4.22]. Four individual gains
+on the fitted line are compatible with weak within-course evidence.
+The long-run Runner result justifies a continuing unchanged baseline.
+There is no sound extrapolation to 70% from these curves. Keep the
+paired whole-round test separate. The estimates condition on these
+four policies, with many endpoints examined on development data.
+Confirmation remains sealed.
+
+- Training `eef5d2e957a5ed86527f64995515da9047e68abf401bafe8f828abac15874808`
+- End `87e24e0b8799dfb0a37c1ebe71feea0f4d9cd4bc5738fa5d4d74a454a5b59726`
+- Ordered outcomes `728ecb1f7619145dbf644eff6d52b3e20b135c9670e26951590e973473fd679b`
+- E1265 halves `09388b412cd94830163f6352f41eb13c43f9e1aacb3f3591ff257d06719666d8`
+- E1265 latest `6877c80558d8f988dd12b121bab21fba6d2ff186efe17499f275df61d05fce58`
+
+**Validation through E1273.** 53 focused tests passed along
+with the E1272 CPU rehearsal, release history and game checks in
+all 12 languages. The existing Node module registration warning
+remains. No player or production changes. The E1270 CPU scorer
+started at age zero after both Reach grids finished. Both Stitch
+devices have verified generation three with 44 markers each.
+No campaign winner has been inferred from these partial receipts.

@@ -707,6 +707,15 @@ improvement and checks for regressions against other opponents.
   85,200 verified games per GPU-hour through backup. Stitch started
   the paired Runner trial. Ascent is queued independently from the
   four Reach endpoints. Strength is measured separately.
+- E1272 adds a training-only order target. After matching opening
+  kinds and later counts, the chosen move added .52% of baseline
+  error reduction beyond the menu on held training registrations.
+  The detached probe preserved PPO exactly in the CPU check.
+- E1273 compares two 414,720-game spans per learner in
+  `scaling_halves.py`. Across eight runs the Runner trend against
+  Hard gained 7.17 points, but the last run tied its start. The
+  endpoint was 56.77% Corp and 42.53% Runner on development deals.
+  Keep the ordinary baseline and test planning separately.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
