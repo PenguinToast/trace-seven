@@ -119,7 +119,7 @@ enum Pending {
     Biawak(Kind),
     Bounce(Site),
     Drain,
-    Boto,
+    Boto(Site),
     Recover(Site),
     RemoveHeap,
     Lethe,
@@ -361,6 +361,7 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
         | Pending::Bounce(site)
         | Pending::Trash(site, _)
         | Pending::Install(site)
+        | Pending::Boto(site)
         | Pending::Recover(site)
         | Pending::Trace(site, trace::Bid::Corp(..) | trace::Bid::Runner(..)) => {
             Some(Source::Site(*site))
@@ -424,6 +425,7 @@ pub fn focus(g: &Game) -> Value {
         | Pending::Bounce(site)
         | Pending::Trash(site, _)
         | Pending::Install(site)
+        | Pending::Boto(site)
         | Pending::Recover(site)
             if *site != e.site =>
         {
@@ -900,7 +902,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 | Pending::Lethe
                 | Pending::LetheDestination(_)
                 | Pending::Arrange { .. }
-                | Pending::Boto
+                | Pending::Boto(_)
                 | Pending::TrashAny { .. }
                 | Pending::Thunderbolt
                 | Pending::Colossus(_)
@@ -1088,8 +1090,8 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
                 });
             }
         }
-        Pending::Boto | Pending::ReturnToDeck => {
-            pick.purpose = Some(if matches!(current(g).pending, Pending::Boto) {
+        Pending::Boto(_) | Pending::ReturnToDeck => {
+            pick.purpose = Some(if matches!(current(g).pending, Pending::Boto(_)) {
                 "trash"
             } else {
                 "returnToDeck"
@@ -1249,13 +1251,18 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.deal.corp.deck.insert(0, g.deal.corp.hand.remove(i));
             }
         }
-        Pending::Boto => {
+        Pending::Boto(_) => {
             let Some(i) = a.hand else {
                 return finish_printed(g);
             };
             return crate::reactions::hq::trash(g, &[i], false, |g| {
+                // The trash window suspends the prompt. Only the firing ice
+                // can have its stop suppressed by the current encounter.
+                let Pending::Boto(site) = current(g).pending else {
+                    return Err("Missing HQ trash source");
+                };
                 g.side = Side::Runner;
-                crate::rig::Stop::Fire.attempt(g)
+                row::stop(g, site).attempt(g)
             });
         }
         Pending::Recover(_) => {
@@ -1698,11 +1705,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             ("colossus", 0) => {
                 if crate::identity::take_tag(g)? {
                     return Ok(());
-                }
-            }
-            ("boto", 1..) => {
-                if !g.deal.corp.hand.is_empty() {
-                    return ask(g, Pending::Boto);
                 }
             }
             ("ansel_2_0", 1) => {
@@ -2380,7 +2382,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
             | Pending::Lethe
             | Pending::LetheDestination(_)
             | Pending::Arrange { .. }
-            | Pending::Boto
+            | Pending::Boto(_)
             | Pending::Drain
             | Pending::TrashAny { .. }
             | Pending::Thunderbolt
@@ -6905,6 +6907,61 @@ mod tests {
         assert!(g.discard[0].is_empty());
         assert_eq!(current(&g).ice, id("mycoweb").unwrap());
         assert_eq!(g.phase, Phase::Movement);
+    }
+
+    #[test]
+    fn copied_boto_waits_for_private_hq_trash_and_owns_its_stop() {
+        let mut g = before_run("mycoweb", &[]);
+        let mut ice = g.servers.sites[0].ice[0].clone();
+        ice.id = id("boto").unwrap();
+        ice.instance = 2;
+        g.servers.sites[1].ice.push(ice);
+        // Chromatophores makes this barrier eligible for either copy row.
+        crate::rig::place(
+            &mut g,
+            id("chromatophores").unwrap(),
+            0,
+            Some(("rd", true, 0)),
+        )
+        .unwrap();
+        g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
+        let mut g = begin(g);
+        current_mut(&mut g).no_end = true;
+        current_mut(&mut g).broken = 0b0111;
+        fire(&mut g);
+        select(&mut g, |a| a.id == id("boto").ok());
+        for row in [1, 2] {
+            let play = |branch: &mut Game| select(branch, |a| a.contribution == Some(row));
+            let mut empty = g.clone();
+            empty.deal.corp.hand.clear();
+            play(&mut empty);
+            assert_eq!(empty.phase, Phase::Movement);
+            assert_eq!(current(&empty).fired, 0b1000);
+
+            let mut paid = g.clone();
+            let asset = id("calvin_b4l3y").unwrap();
+            paid.deal.corp.hand = vec![asset];
+            play(&mut paid);
+            assert_eq!(focus(&paid)["id"], "boto");
+            assert_eq!(paid.side, Side::Corp);
+            let mut decline = paid.clone();
+            select(&mut decline, |a| a.mode == Some("decline"));
+            assert_eq!(decline.phase, Phase::Movement);
+            assert_eq!(decline.deal.corp.hand, [asset]);
+            assert_eq!(current(&decline).fired, 0b1000);
+
+            select(&mut paid, |a| a.hand == Some(0));
+            assert_eq!(paid.archives_public, [false]);
+            assert_eq!(focus(&paid), Value::Null);
+            assert_eq!(menu(&paid).len(), 2);
+            for choice in menu(&paid) {
+                assert_eq!(choice.trigger, Some("trash"));
+                let mut branch = paid.clone();
+                branch.apply(choice).unwrap();
+                assert_eq!(branch.servers.clone_power, 1);
+                assert!(branch.run.is_none());
+            }
+        }
     }
 
     #[test]

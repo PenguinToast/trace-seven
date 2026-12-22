@@ -84,20 +84,14 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
     match name {
         "deep_dive" => return dive(g, a),
         "direct_access" => {
-            crate::servers::check_unblank(g)?;
             if a.answer.ok_or("Missing shuffle choice")? {
                 let id = g.resolving.take().ok_or("Missing Direct Access")?;
                 g.deal.runner.deck.insert(0, id);
                 shuffle_stack(g);
             }
-            // Both identity texts return after the shuffle decision, even
-            // when the restoration does not exceed the remote limit.
-            let id = g.identities[0];
-            if matches!(
-                card(id).id.as_str(),
-                crate::identity::EARTH | "a_teia_ip_recovery"
-            ) {
-                crate::reactions::immediate(g, "unblanked", id);
+            g.effect.direct = false;
+            if crate::servers::unblank(g) {
+                return Ok(());
             }
         }
         "charm_offensive" => {

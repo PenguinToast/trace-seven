@@ -3,6 +3,7 @@
 From operator game/ use traverse_case.py ATTEMPT --exe ACTOR --sha256 SHA.
 Replay the accepted replacement as recorded. Also replay a disposable copy
 of the rejected game with just the original Pichação intent restored.
+Add --retries for both E1381 early stops, branches and replacements.
 """
 from argparse import ArgumentParser
 from io import BytesIO
@@ -52,6 +53,39 @@ for (const tape of [choices, moves]) {
 """
 
 
+RETRIES = (
+    ('lane0/0012', 378, '.provisional.json', 1017,
+     '2cc3bba9c29f1d7ec09b7980f069619fe97eda0ab303f2f941941154b8fe26f9'),
+    ('lane0/0172', 242, '.provisional.json', 833,
+     '3b86a7a4381b7abb07c7e69233c485334d669927841d9debe6031121660ddafc'),
+)
+EXTEND = 12
+# Use the very next menu after the old actor stopped. Exercise both
+# remotes or the two outcomes of Boto's optional trash, then pick index
+# zero through the continuation. These lines have no training status.
+RETRY_ORACLE = prior.ORACLE + r"""
+const extend = """ + str(EXTEND) + r"""
+const moves = [...original, ...Array(extend).fill(0)]
+const branch = () => [...replay(work, Array(work.games).fill(moves), deal, steps + extend)]
+const first = branch()
+const pick = first.find(row => row.step === steps)
+assert.equal(pick.side, 'corp')
+assert.equal(pick.choice, 0)
+if (deal === 378) {
+  assert.deepEqual(pick.actions.map(a=>[a.mode, a.pickPurpose]), [
+    ['remote2','targetServer'], ['remote3','targetServer']
+  ])
+} else {
+  assert.equal(pick.actions[0].pickPurpose, 'trash')
+  assert.equal(pick.actions.at(-1).mode, 'decline')
+}
+moves[original.length] = pick.actions.length-1
+for (const rows of [first, branch()]) {
+  console.log(JSON.stringify(rows.map(row => JSON.stringify(row)).join('\n')+'\n'))
+}
+"""
+
+
 def inputs(attempt):
     jobs, course, scripts = study._inputs(attempt)
     job, = (j for j in jobs if j['name'] == 'traverse-b')
@@ -67,7 +101,7 @@ def inputs(attempt):
             and case['original'][INDEX] == 1 and len(case['original']) == 635
             and case['checked']['digest'] == '6cca021cec3ab1ff5a0daaf2a333eb1b2ea8c16a307971c7c06722c2757733cf',
             'Unexpected Traverse repair')
-    return case, archive
+    return case, archive, (job, files, window)
 
 
 def compare(exe, command, choices, verdict, tape):
@@ -80,16 +114,7 @@ def compare(exe, command, choices, verdict, tape):
     return dict(verdict=verdict, expanded=expanded, compact=compact)
 
 
-def run(attempt, exe, sha256, node='node'):
-    exe = exe.resolve(strict=True)
-    prior.actor.pinned(exe, sha256)
-    case, archive = inputs(attempt.resolve(strict=True))
-    moves = case['original'].copy()
-    moves[INDEX] = 0
-    payload = dict(case, moves=moves, intent=INTENT)
-    raw = subprocess.run([node, '--input-type=module', '--eval', ORACLE], cwd=prior.ROOT,
-                         input=json.dumps(payload).encode(), stdout=subprocess.PIPE, check=True).stdout
-    accepted, corrected = raw.splitlines()
+def check_game(exe, case, accepted, other=None):
     work, deal = case['work'], case['deal']
     with TemporaryDirectory() as tmp:
         workload, seeds = Path(tmp)/'work.json', Path(tmp)/'seeds.json'
@@ -97,8 +122,45 @@ def run(attempt, exe, sha256, node='node'):
                                             pairs=[work['pairs'][deal]])))
         seeds.write_text(json.dumps([work['seed']+'/'+str(deal)]))
         command = [exe, 'replay-policy', workload, seeds]
-        result = dict(accepted=compare(exe, command, case['choices'], case['checked'], accepted),
-                      diagnostic=compare(exe, command, moves, INTENT, corrected))
+        result = dict(accepted=compare(exe, command, case['choices'], case['checked'], accepted))
+        if other is not None:
+            moves, corrected = other
+            result['diagnostic'] = compare(exe, command, moves, INTENT, corrected)
+        return result
+
+
+def retry_paths(exe, node, publication):
+    job, files, window = publication
+    results = {}
+    for spec in RETRIES:
+        stem, deal, _, steps, _ = spec
+        audit = json.loads(files[stem+'.audit.json'])
+        require(audit['replayed'] == [deal] and not audit['disputed'], 'Different retry')
+        case = _bind(prior.load, stride=study)(job['name'], files, window, spec)
+        raw = subprocess.run([node, '--input-type=module', '--eval', RETRY_ORACLE], cwd=prior.ROOT,
+                             input=json.dumps(case).encode(), stdout=subprocess.PIPE, check=True).stdout
+        original, accepted, first, last = raw.splitlines()
+        row = check_game(exe, case, accepted)
+        row['prefix'] = prior.verify([exe], json.loads(original).encode(), steps, False)
+        row['extended'] = [prior.verify([exe], json.loads(t).encode(), steps+EXTEND, False)
+                           for t in (first, last)]
+        results[stem] = row
+    return results
+
+
+def run(attempt, exe, sha256, node='node', retries=False):
+    exe = exe.resolve(strict=True)
+    prior.actor.pinned(exe, sha256)
+    case, archive, publication = inputs(attempt.resolve(strict=True))
+    moves = case['original'].copy()
+    moves[INDEX] = 0
+    payload = dict(case, moves=moves, intent=INTENT)
+    raw = subprocess.run([node, '--input-type=module', '--eval', ORACLE], cwd=prior.ROOT,
+                         input=json.dumps(payload).encode(), stdout=subprocess.PIPE, check=True).stdout
+    accepted, corrected = raw.splitlines()
+    result = check_game(exe, case, accepted, (moves, corrected))
+    if retries:
+        result['retries'] = retry_paths(exe, node, publication)
     prior.actor.pinned(exe, sha256)
     return dict(archive=archive, actor=sha256, **result)
 
@@ -109,4 +171,5 @@ if __name__ == '__main__':
     cli.add_argument('--exe', type=Path, required=True)
     cli.add_argument('--sha256', required=True)
     cli.add_argument('--node', default='node')
+    cli.add_argument('--retries', action='store_true')
     print(json.dumps(run(**vars(cli.parse_args())), allow_nan=False))

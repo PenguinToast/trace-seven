@@ -314,13 +314,11 @@ pub(super) fn uninstall(g: &mut Game, i: usize) -> Option<CardId> {
     }
 }
 
-/// Apply all changes to a server in its old coordinates. Deleting a slot in
-/// front of a host cannot transfer any programs onto the neighboring ice.
-pub(crate) fn edit_ice(g: &mut Game, server: &str, removed: &[usize], insert: Option<usize>) {
-    // trashBatch visits hosts in selection order, then the children of
-    // each host in rig order. Keep old slots until every loss is settled.
+/// A single trashBatch can remove ice on several servers. Visit hosts
+/// in target order, then children in rig order, all before attachments.
+pub(crate) fn lose_programs<'a>(g: &mut Game, hosts: impl Iterator<Item = (&'a str, usize)>) {
     let mut slots = Vec::new();
-    for &slot in removed {
+    for (server, slot) in hosts {
         slots.extend(
             g.rig
                 .pieces
@@ -336,6 +334,12 @@ pub(crate) fn edit_ice(g: &mut Game, server: &str, removed: &[usize], insert: Op
         super::trash_trees(g, &mut slots);
         g.rig.trashed_own = own;
     }
+}
+
+/// Apply all changes to a server in its old coordinates. Deleting a slot in
+/// front of a host cannot transfer any programs onto the neighboring ice.
+pub(crate) fn edit_ice(g: &mut Game, server: &str, removed: &[usize], insert: Option<usize>) {
+    lose_programs(g, removed.iter().map(|&slot| (server, slot)));
     for piece in &mut g.rig.pieces {
         if let Some((name, _, k)) = &mut piece.host
             && *name == server

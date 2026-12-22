@@ -880,13 +880,88 @@ fn can_create(g: &Game) -> bool {
     g.servers.sites.len() - 3 < remote_limit(crate::identity::corp(g))
 }
 
-// Use the restored text here. The shuffle prompt itself still has both
-// identities blanked, so checking the live modifier would miss overflow.
-pub(crate) fn check_unblank(g: &Game) -> Result<(), &'static str> {
-    if g.servers.sites.len() - 3 > remote_limit(&card(g.identities[0]).id) {
-        return Err("Unsupported choice of remotes to keep after unblanking");
+/// Direct Access has finished its shuffle decision. Both identities
+/// return before the Corp chooses which servers to keep, even on decline.
+pub(crate) fn unblank(g: &mut Game) -> bool {
+    let id = g.identities[0];
+    let limit = remote_limit(&card(id).id);
+    if limit == usize::MAX {
+        return false;
     }
-    Ok(())
+    let overflow = g.servers.sites.len() - 3 > limit;
+    if overflow {
+        g.identity.remotes = Some(KeepRemotes { first: None });
+        g.phase = Phase::Identity;
+        g.side = Side::Corp;
+    }
+    reactions::immediate(g, "unblanked", id);
+    overflow
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct KeepRemotes {
+    first: Option<&'static str>,
+}
+
+impl KeepRemotes {
+    pub(crate) fn choices(self, g: &Game) -> impl Iterator<Item = Action> + '_ {
+        g.servers
+            .iter()
+            .skip(3)
+            .filter(move |s| Some(s.id) != self.first)
+            .map(|s| Action {
+                kind: "choice",
+                mode: Some(s.id),
+                purpose: Some("targetServer"),
+                ..Action::default()
+            })
+    }
+
+    pub(crate) fn keep(self, g: &mut Game, a: Action) -> Result<(), &'static str> {
+        if !self.choices(g).any(|choice| choice == a) {
+            return Err("Invalid remote to keep");
+        }
+        if self.first.is_none() && remote_limit(crate::identity::corp(g)) == 2 {
+            g.identity.remotes = Some(Self { first: a.mode });
+            return Ok(());
+        }
+
+        // No card moves before the last pick. Snapshot in server order
+        // with roots before ice. Each uninstall shifts the next slot to 0.
+        let lost: Vec<_> = g
+            .servers
+            .iter()
+            .skip(3)
+            .filter(|s| Some(s.id) != self.first && Some(s.id) != a.mode)
+            .map(|s| (s.id, s.root.len(), s.ice.len()))
+            .collect();
+        crate::rig::hosts::lose_programs(
+            g,
+            lost.iter()
+                .flat_map(|&(server, _, n)| (0..n).map(move |slot| (server, slot))),
+        );
+
+        // Game trash pays no Runner costs, ignores trash prohibitions and
+        // reserves no player's first trash. Intrinsic runnerTrash abilities
+        // still join the same window in Archives, but resolve inertly.
+        let mut window = Window::new("trash", Phase::Trigger, |g| {
+            g.identity.remotes = None;
+            crate::effects::finish(g);
+            Ok(())
+        });
+        for (server, roots, ice) in lost {
+            for (is_ice, count) in [(false, roots), (true, ice)] {
+                for _ in 0..count {
+                    let old = roots::archive_installed(g, (server, is_ice, 0));
+                    if reactions::triggers(old.id).trash {
+                        let source = Source::archive(g, g.discard[0].len() - 1)?;
+                        window.push(source, "trash", |g, _| reactions::resume(g));
+                    }
+                }
+            }
+        }
+        window.start(g)
+    }
 }
 
 fn location(c: &Card, server: &str) -> bool {
@@ -2102,13 +2177,15 @@ mod tests {
         assert_eq!(g.servers.sites[3].root[0].id, id("la_costa_grid").unwrap());
         assert_eq!(installs(&g, 0).len(), 1);
         g.resolving = Some(id("direct_access").unwrap());
-        assert!(check_unblank(&g).is_ok());
+        assert_eq!(g.servers.sites.len() - 3, 1);
         let extra = installs(&g, 0)
             .into_iter()
             .find(|a| a.server == Some("new"))
             .unwrap();
         install(&mut g, extra).unwrap();
-        assert!(check_unblank(&g).is_err());
+        assert_eq!(g.servers.sites.len() - 3, 2);
+        assert!(unblank(&mut g));
+        assert!(!can_create(&g));
     }
 
     #[test]

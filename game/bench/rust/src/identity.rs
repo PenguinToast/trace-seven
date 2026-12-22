@@ -39,6 +39,7 @@ struct MovedTag(Option<CardId>);
 #[derive(Debug, Clone, Default)]
 pub struct Abilities {
     moved_tag: Option<MovedTag>,
+    pub(crate) remotes: Option<crate::servers::KeepRemotes>,
     pub(crate) synapse: Option<synapse::Offer>,
     pub(crate) campus: Option<&'static str>,
     campus_recover: bool,
@@ -127,7 +128,10 @@ pub(crate) fn can_blank(id: CardId) -> bool {
 // Direct Access suspends printed text, retaining both registered identities
 // and their counters in the observation.
 pub(crate) fn text(g: &Game, side: Side) -> &str {
-    if g.resolving.is_some_and(|id| card(id).id == "direct_access") {
+    // Declining the shuffle keeps Direct Access in play until all
+    // unblanked reactions finish, but the identities are already live.
+    if g.identity.remotes.is_none() && g.resolving.is_some_and(|id| card(id).id == "direct_access")
+    {
         ""
     } else {
         &card(g.identities[side as usize]).id
@@ -255,6 +259,7 @@ pub(crate) fn focus_face(g: &Game, id: crate::deal::CardId) -> Option<u8> {
             Some("archives") => 3,
             _ => 1,
         }),
+        EARTH if g.identity.flipped => Some(1),
         DEWI if g.identity.dewi_back => Some(1),
         _ => None,
     }
@@ -774,6 +779,10 @@ fn resolve_success(g: &mut Game, _: Action) -> Result<(), &'static str> {
 }
 
 pub fn choices(g: &Game, out: &mut Vec<Action>) {
+    if let Some(remotes) = g.identity.remotes {
+        out.extend(remotes.choices(g));
+        return;
+    }
     if let Some(off) = g.identity.synapse {
         return off.choices(g, out);
     }
@@ -875,6 +884,9 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if let Some(remotes) = g.identity.remotes {
+        return remotes.keep(g, a);
+    }
     if let Some(off) = g.identity.synapse {
         return off.resolve(g, a);
     }

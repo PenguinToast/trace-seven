@@ -778,6 +778,12 @@ pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
     }
     let pending = match (name, index) {
         ("mycoweb", _) => return mycoweb::begin(g, site, index),
+        ("boto", 1 | 2) => {
+            if g.deal.corp.hand.is_empty() {
+                return Ok(false);
+            }
+            Pending::Boto(site)
+        }
         ("knowledge_seeker", 0) => {
             *g.servers
                 .get_mut(site)

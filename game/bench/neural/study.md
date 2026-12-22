@@ -56032,3 +56032,68 @@ policy. This repeat is separate from the E1377 ordinary midpoint.
 - Original parents `2d2e263ac0748957c9e8caf0c90f4c89c217e42c8830da382d18c0512ed72ddf`
 - Redrawn parents `0888e2d568826651d06b16d52c209cb16b01bf1c8df8083eb264f72849bfee8e`
 - Sorted report before newline `9c2fedbaa4b895075cebb8528a38484df71002ad2f630fc16149ec6841ca737f`
+
+### E1381. Complete both remaining early stops on Traverse
+
+The first 335,664 accepted games of E1343 required three
+TypeScript replacements. E1378 covers the disputed ordering.
+The other two were explicit Rust stops with matching observed
+prefixes up to the unsupported instruction. Both were on B,
+lane 0. Reproduce all three together with E1378's command plus
+`--retries`. Keep the locked training packages unchanged.
+
+**Update 12, deal 378.** The Corp created a second remote while
+Direct Access blanked Earth Station. Restore both identities
+after the shuffle answer, including on decline. Apply the same
+server limit as for ordinary installs. The Corp keeps one server
+for Earth Station or two without replacement for A Teia. Use
+identity focus and preserve server order. Remove the remaining
+roots, ice and hosted programs under game trash rules. Finish
+the event once after the trash window. Previously the actor
+stopped before the shuffle whenever too many remotes existed.
+
+**Update 172, deal 242.** Mycoweb fired a subroutine on Boto.
+The HQ trash prompt had only been implemented for an ordinary
+encounter. Use shared row dispatch for both copies of this text,
+including a borrowed row. Preserve the source in the menu and
+tensor focus. The Runner is still encountering the original ice.
+Finish the private trash reactions before attempting to end
+the run. A restriction on the encountering ice's own end-run
+instructions does not suppress the borrowed one.
+
+| Replay | Original prefix | Two diagnostic branches | Accepted replacement | Policy rows | Winner |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Remote selection | 1,017 | 1,029 each | 2,245 | 568 | Corp |
+| Copied subroutine | 833 | 845 each | 679 | 442 | Runner |
+
+Both TypeScript checkers agreed on the original prefixes and
+the accepted results. At the first new prompt keep either remote,
+or trash the first HQ card versus declining. Extend each original
+prefix by 12 steps including this choice, taking the first legal
+action on subsequent menus. Verify all expanded state transitions,
+menus and input tensors against the TypeScript traces. Also
+replay the completed games through the compact Rust interface.
+The accepted path for deal 242 never encountered the unsupported
+row. Testing only accepted paths would have missed this bug.
+
+Across these checks and the E1378 cases, 11,354 expanded steps
+matched, counting shared prefixes on each replay. The three
+accepted games account for 4,441 of those steps and 1,591 policy
+rows. All 1,295 Rust tests passed along with formatting and
+strict Clippy. Removed the isolated build directories after
+testing and verified the original training binary again.
+
+- Traverse B generation 16 used for replay `1393a9b367f9ebf08b92a1653f4b28e714cd527cd0deff13a3904be318ac6605`
+- Windows debug actor `82d723b48139b7457ccf006c7e3bdf925dda6538f27745ae997e6527b0f79f7d`
+- Expanded remote replacement `efeaff87827fee95a1c63a7adc0c76cef29767233ad7f3befc0dc6f6eade8f7c`
+- Expanded copied row replacement `0cabad91919c01249cb1eb1eba0d5e07035db38906b5243f64dbe5037bfb6d9f`
+
+Generation 17 has 165,456 and 170,208 accepted games with
+73,372,051 and 71,755,242 voluntary decisions. The two training
+rates including verification, repair, credit, both passes and
+saves were 84,843 and 87,059 games per GPU-hour. No replay on A.
+The three replacements on B include one dispute. Those results
+measure the original comparison binary.
+
+- A `af3da390c5ca72e0cb2616407891771cd42141715e96c85ed9751c9c39a02c32`
+- B `8895d3cd89a392b738452bf524b1885c80ac0aff6d9f29036e5b9cd942eea181`

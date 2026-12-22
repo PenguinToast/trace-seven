@@ -1079,6 +1079,178 @@ mod tests {
         assert_eq!(crate::identity::run_cost(&g, "remote1"), 6);
     }
 
+    fn shuffle_prompt(corp: &str) -> Game {
+        let mut g = test_game(Side::Runner, &["direct_access"], 4, 12);
+        g.identities = [id(corp).unwrap(), id(crate::identity::ZAHYA).unwrap()];
+        pick(&mut g, |a| a.kind == "play");
+        pick(&mut g, |a| a.mode == Some("archives"));
+        for _ in 0..12 {
+            if g.effect.direct {
+                break;
+            }
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        assert!(g.run.is_none() && g.effect.direct);
+        #[cfg(feature = "listener-audit")]
+        {
+            g.listener_tape = Some(vec![]);
+        }
+        g
+    }
+
+    fn remote(g: &mut Game, name: &'static str, root: &[&str], ice: &[&str]) {
+        let mut piece = |name: &&str| {
+            g.servers.installed_count += 1;
+            crate::servers::Installed {
+                instance: g.servers.installed_count,
+                id: id(name).unwrap(),
+                rezzed: *name != "envelopment",
+                advancement: 0,
+                power: 0,
+                credit: 0,
+                extra: Default::default(),
+                serial: g.serial,
+                seen: false,
+                faceup_agenda: false,
+            }
+        };
+        g.servers.sites.push(crate::servers::Server {
+            id: name,
+            root: root.iter().map(&mut piece).collect(),
+            ice: ice.iter().map(piece).collect(),
+        });
+    }
+
+    fn keep_menu(g: &Game, expected: &[&'static str]) {
+        assert_eq!((g.phase, g.side), (Phase::Identity, Side::Corp));
+        assert_eq!(
+            crate::verify::PromptView::project(g).id(),
+            Some(g.identities[0])
+        );
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        assert_eq!(
+            menu,
+            expected
+                .iter()
+                .map(|s| choice(s, Some("targetServer")))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn direct_access_restores_earth_before_choosing_and_resumes_both_shuffle_answers() {
+        let mut base = shuffle_prompt(crate::identity::EARTH);
+        base.identity.flipped = true;
+        remote(&mut base, "remote2", &["la_costa_grid"], &[]);
+        remote(&mut base, "remote3", &[], &["envelopment"]);
+        let event = id("direct_access").unwrap();
+        let cards = base.deal.runner.deck.len();
+        for shuffle in [false, true] {
+            let mut g = base.clone();
+            pick(&mut g, |a| a.answer == Some(shuffle));
+            keep_menu(&g, &["remote2", "remote3"]);
+            assert_eq!(crate::identity::corp(&g), crate::identity::EARTH);
+            assert_eq!(
+                crate::identity::text(&g, Side::Runner),
+                crate::identity::ZAHYA
+            );
+            assert_eq!(crate::identity::run_cost(&g, "remote2"), 6);
+            assert_eq!(crate::identity::focus_face(&g, g.identities[0]), Some(1));
+            assert_eq!(g.resolving, (!shuffle).then_some(event));
+            assert_eq!(g.deal.runner.deck.len(), cards + usize::from(shuffle));
+            assert!(g.discard[1].is_empty());
+            pick(&mut g, |a| a.mode == Some("remote2"));
+            assert_eq!(g.discard[0], [id("envelopment").unwrap()]);
+            assert_eq!(g.archives_public, [false]);
+            assert_eq!(g.discard[1], if shuffle { vec![] } else { vec![event] });
+            assert!(g.resolving.is_none() && g.identity.remotes.is_none());
+            #[cfg(feature = "listener-audit")]
+            assert_eq!(
+                g.listener_tape
+                    .as_ref()
+                    .unwrap()
+                    .iter()
+                    .filter(|s| s.starts_with("fire:unblanked:"))
+                    .count(),
+                1
+            );
+            for side in [Side::Runner, Side::Corp] {
+                assert_eq!((g.phase, g.side), (Phase::Response, side));
+                pick(&mut g, |a| a.kind == "continue");
+            }
+            pick(&mut g, |a| a.kind == "run" && a.server == Some("remote2"));
+        }
+    }
+
+    #[test]
+    fn direct_access_teia_keeps_two_then_game_trashes_all_losses_as_one_batch() {
+        let mut g = shuffle_prompt("a_teia_ip_recovery");
+        remote(
+            &mut g,
+            "remote2",
+            &["calvin_b4l3y", "daniela_jorge_inacio"],
+            &["kessleroid"],
+        );
+        remote(&mut g, "remote4", &[], &["envelopment"]);
+        remote(&mut g, "remote6", &["nanoetching_matrix"], &["envelopment"]);
+        remote(&mut g, "remote9", &[], &["envelopment"]);
+        // The rig was installed in reverse order. Trash follows the servers.
+        for (server, name) in [("remote6", "hush"), ("remote2", "botulus")] {
+            rig::place(&mut g, id(name).unwrap(), 0, Some((server, true, 0))).unwrap();
+        }
+        let credits = g.credits;
+        let hand = g.deal.runner.hand.clone();
+        pick(&mut g, |a| a.answer == Some(false));
+        keep_menu(&g, &["remote2", "remote4", "remote6", "remote9"]);
+        pick(&mut g, |a| a.mode == Some("remote9"));
+        keep_menu(&g, &["remote2", "remote4", "remote6"]);
+        assert!(g.discard.iter().all(Vec::is_empty));
+        pick(&mut g, |a| a.mode == Some("remote4"));
+        assert_eq!(
+            g.discard[0],
+            [
+                "calvin_b4l3y",
+                "daniela_jorge_inacio",
+                "kessleroid",
+                "nanoetching_matrix",
+                "envelopment"
+            ]
+            .map(|s| id(s).unwrap())
+        );
+        assert_eq!(g.archives_public, [true, true, true, true, false]);
+        assert!(g.rig.pieces.is_empty());
+        assert_eq!(g.discard[1], ["botulus", "hush"].map(|s| id(s).unwrap()));
+        assert_eq!(g.deal.runner.hand, hand);
+        assert_eq!(g.servers.installed_trash, None);
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        assert_eq!(
+            menu.iter().map(|a| a.archives).collect::<Vec<_>>(),
+            [Some(0), Some(3)]
+        );
+        for first in menu {
+            assert_eq!(first.trigger, Some("trash"));
+            let mut branch = g.clone();
+            branch.apply(first).unwrap();
+            assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Runner));
+            assert_eq!(branch.credits, credits);
+            assert_eq!(
+                branch.discard[1].last(),
+                Some(&id("direct_access").unwrap())
+            );
+            assert_eq!(
+                branch
+                    .servers
+                    .iter()
+                    .skip(3)
+                    .map(|s| s.id)
+                    .collect::<Vec<_>>(),
+                ["remote4", "remote9"]
+            );
+        }
+    }
+
     #[test]
     fn direct_access_suspends_thule_for_one_run_but_still_records_the_steal() {
         let thule = "thule_subsea_safety_below";
