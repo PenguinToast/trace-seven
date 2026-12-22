@@ -1105,6 +1105,11 @@ only against Hard is insufficient.
   information, but none of the new labels reliably improved wins.
   See `turn_policy_fit.py`, `turn_policy_scale.py` and
   `turn_policy_joint.py` for the matched CPU studies.
+- E1461–E1462 use `catalog_hard.py drift` to check all 102
+  expanded tapes on d0f8d3714 and `play` to pair the E1415
+  policy with that release's Hard in both seats. All tapes
+  matched. The learner won 6/24 per seat on a separate small
+  development field. Keep the frozen league unchanged.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

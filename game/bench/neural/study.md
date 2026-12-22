@@ -60285,3 +60285,59 @@ Sorted JSON SHA256 excluding newline
 `ad33f4796771e6ff173f0eb5464ff629f696682ae0f1b906296fa6128ba209e3`.
 82 focused tests passed, including exact enumeration of
 independent and coupled draws and held-label corruption.
+
+### E1461. Check the expanded archive against a changed engine and Hard
+
+Run `catalog_hard.py drift` from operator game/ with Bun 1.4.4
+and CUDA hidden. Pin the E1318 tape and the two Git archives,
+3dff21768 and d0f8d3714. The latter includes changes to legal
+inward installs, preview generation and Hard's run planning.
+Match a selected action only by a unique key. Independently pack
+the acting views in full and headless matches on each revision.
+The 102 scheduled games matched through all 101,772 steps and
+55,140 observations. No changed legal key sequences, missing
+choices, different policy hashes or winner changes. The schedule
+registers 2,637 prints. This result only covers the realized paths.
+A script replay cannot test how the changed Hard chooses actions.
+
+- New 674-file archive `eb002c564b5fe2bb6131715d0ddfdc88b44b7844ab7a206759cfcc6c8e25e67b`
+- E1318 tape `ea93a4ec43cfa74ef535a77976762cd668f74f2c7a7455c3df9dceb8a6224667`
+
+### E1462. Play the expanded learner against Hard from the same archive
+
+Run `catalog_hard.py play` with the E1418 CPU environment,
+one Torch thread, deterministic algorithms and the E1461 revision.
+Use E1415's full 2,653-print model, E1244's 48 reserved physical
+lists, new draws and temperature .6. Keep the frozen 613-print
+league and its controls intact. This is a separate development
+screen. The new opponent has its own same-seat Hard mirror.
+
+Enable all manual timing windows and both registered lists.
+Hard sees the acting projection, its seat memory and a private
+policy roll. It receives compulsory prompts too. The neural
+controller receives only its own acting frames and remembers its
+state by game. Keep the compact history and hosted destination
+adapter. Both actors execute the engine key on the original menu.
+After terminal, replay all choices in a separate process with
+independent full-mode packing. Demand exact ordered input and
+action hashes, step counts, passes and winners for each deal.
+
+| Matchups | Corp Hard → neural | Runner Hard → neural |
+| --- | ---: | ---: |
+| Standard | 4 → 4 | 4 → 3 |
+| Historical | 5 → 1 | 3 → 2 |
+| Reboot | 4 → 1 | 4 → 1 |
+| All 24 | 13 → 6 | 11 → 6 |
+
+All 72 games verified over 59,152 steps. Corp gained five wins
+and lost twelve compared to the mirror. Runner gained none and
+lost five. A second read with simulation disabled reproduced
+the same results. The difficulty is concentrated outside the
+Standard group in this small sample. The model has little
+training on the newer rows. The test cannot distinguish
+insufficient exposure from poor generalization or deal variation.
+E1415 remains a research checkpoint. No promotion or confirmation.
+
+- Field `17dab3a867681ff56f96da8c38a79e3af4043f4ef860be6f6571b24a4b9501c6`
+- Mirror `e40da8246edbab43d9338b738bf54ec32e0951fe745c3ba7fd1001c7d0fd4ebf`
+- Outcomes `e993a80b03076edad6302d46abaecb66c13e8f1790be06f4c4cf222402695d91`
