@@ -24,3 +24,8 @@ brotli-decompressor = "5"
 name = "trace7-manual"
 path = "src/bin/manual.rs"
 required-features = ["manual"]
+
+[[bin]]
+name = "trace7-engine-bench"
+path = "src/bin/engine-bench.rs"
+required-features = ["manual"]

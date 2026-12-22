@@ -18,6 +18,25 @@ per game. `--pool starter` and `--pool gateway` use the same order as the
 `--seed` to sample more paths. Keep the seed and absolute `--start` index
 to reproduce the same shuffle and decisions.
 
+## Engine timing
+
+The [paired benchmark](live/engineBench.mjs) checks full manual games before
+replaying the choices in each runtime. Use a release executable. The four
+positional arguments before the policy select games, timed samples, passes
+per sample and seed. Set samples to zero for correctness checks alone.
+
+```sh
+cargo build --release --locked --manifest-path rust/Cargo.toml -p trace7-live --features manual --bin trace7-engine-bench
+./with-bun bun --no-env-file --no-install rust/live/engineBench.mjs 16 10 2 controller-v1 random
+./with-bun bun --no-env-file --no-install rust/live/engineBench.mjs 16 10 2 controller-v1 hard
+```
+
+The timings separate opening from updates and running the rules from
+also projecting both manual views. The chooser runs before the timers.
+The Rust and TypeScript engines consume local revision and index commands.
+The signed reference checks every selected action. This benchmark omits
+network credentials, full presentation fields, database work and transport.
+
 ## Broader checks
 
 Use release builds for a longer check. `--verify` selects the executable
