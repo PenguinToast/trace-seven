@@ -716,6 +716,11 @@ improvement and checks for regressions against other opponents.
   Hard gained 7.17 points, but the last run tied its start. The
   endpoint was 56.77% Corp and 42.53% Runner on development deals.
   Keep the ordinary baseline and test planning separately.
+- E1274 found a small −.46 point difference between later and
+  earlier first-click gains at fixed continuations after Reach.
+  E1275 reserves 17,200 fresh physical pairings after Ascent
+  for a matched planning experiment. See `sequence_registration.py`
+  and `test_sequence_registration.py --audit`.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

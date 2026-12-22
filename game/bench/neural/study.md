@@ -49466,3 +49466,93 @@ remains. No player or production changes. The E1270 CPU scorer
 started at age zero after both Reach grids finished. Both Stitch
 devices have verified generation three with 44 markers each.
 No campaign winner has been inferred from these partial receipts.
+
+### E1274. Does scaling alone improve the same consequential choices?
+
+Complete E1250 on Reach A0 and B1 after 103,680 additional
+self-play games each. The frozen prefix worker reproduced the
+E1249 histories on 864 scheduled games per time. At each root
+measure how much probability moved between the two original
+actions, conditional on playing one of those two. Multiply that
+shift by their observed difference in Runner wins over E1249's
+three paired futures. Include every scheduled game, even if no
+root was reached. Keep later play fixed to the original policies.
+
+Early means the designated round three or six. Close requires a
+later round where at least one player is within three agenda
+points of winning. This is observable at the time. The table gives
+estimated changes in win percentage points. Paired intervals use
+10,000 resamples of 144 registrations, preserving opponents, grids,
+times and draws within each registration.
+
+| Opponent | Games per time | Early | Close | Close minus Early [95%] |
+|---|---:|---:|---:|---:|
+| Medium | 288 | +.386 | −.174 | −.560 [−1.364, +.251] |
+| Guarded | 288 | +.101 | −.206 | −.307 [−1.122, +.460] |
+| Hard | 288 | +.139 | −.375 | −.514 [−1.212, +.146] |
+| Medium and Guarded | 576 | +.243 | −.190 | −.433 [−.994, +.128] |
+| All | 864 | +.209 | −.252 | −.460 [−.894, −.038] |
+
+The sign of the difference agrees across opponents. The pooled
+Early interval was [−.119, +.546] and Close [−.516, −.001].
+Only the pooled difference excluded zero among the last column.
+These are small shifts on reused histories, subject to many
+comparisons. No evidence here justifies a rule for late turns.
+
+The original pair held 92.30% of the original policy probability
+at 833 Early roots and 90.89% at 767 Close roots. Those shares
+fell to 87.97% and 86.59%. The new most probable choice was outside
+the pair at 54 and 44 roots respectively, up from zero. The test
+cannot assess those other actions, the new learner's own earlier
+positions, or its ability to follow through. An improving full-game
+trend need not imply better late decisions on old trajectories.
+Keep the 70% target and judge whole-turn training by unaided play.
+
+Reproduce with `stakes_growth.py REACH_ATTEMPT OUTPUT END A_EARLY
+A_CLOSE B_EARLY B_CLOSE` using E1273's endpoint and E1249's four
+result hashes. No new continuations or confirmation deals.
+
+- A0 `5ad54e8d0ade79ee0ffd532ff5140bacdc3c18b88c151031ca66c5496223ba25`
+- B1 `c88fa20ddbaf44e3f025a8784d077cee324ef781289eacc3efd726ca686545e6`
+- Comparison `3af9b06a81b11b317d577db1aca57f724bac49bbb049c64c6ba1f6a2ca3ba182`
+
+### E1275. Reserve fresh paired training games for the next planning comparison
+
+Reserve rounds 3632–3671 after E1268, including all 161 Standard
+and 269 Open pairs and both lessons per round. Every round includes
+all 613 prints in the frozen training pool across the registered decks.
+The 17,200 ordinary pairings were distinct under exact physical
+identity and copy counts. They avoided the early rotation of
+767,347 pairs, the 774,000 more recent pairs through the end of
+Ascent and the separate Context slice. The latter has 11,898
+pairs outside the pre-Reach recent history. Some lists recur with
+different opponents.
+
+Pair both arms on A with seed 1873 and on B with 1879. Reverse
+the arm order between devices. The two lanes on a device share
+identical deal and chance schedules. Keep two-pass training and
+independent verification, 40 updates of 432 games each, for
+69,120 total. Only the two new paired streams are accepted by the
+new private referee and its Python client. The evaluation paths
+remain unchanged. Reproduce with `test_sequence_registration.py`
+and separately `--audit` using the frozen expander under Bun.
+
+This reserves deals only, without a rental, deployment or fitting
+on development data. Prioritize an independent replication of E1259
+if its predeclared Runner transfer screen passes. Otherwise the
+next candidate is E1272 shared versus detached, using the same
+head, separate optimizer and normal inference in both arms.
+Keep each comparison independent of Ascent, which remains the
+unchanged baseline. Require a fresh paired win gain over diverse
+opponents without a reproducible Corp loss and an equal-cost
+self-play comparison before changing the default.
+
+- Table `63e359bc07f4eb105700191633392777f704b7350d563ba53d9d87fadc4af8e8`
+- Ordered lists `f5aad36ca6eafbe2cb64b6cb0e6b3c48b18681c0d0c622a076254faebe192a15`
+- Private verifier `23bb9dd3c1bef75a13c4575b7f5ae0ce1c7ff80e8166dd0e35434e34fd87d204`
+
+**Validation through E1275.** The historical pairing check, both
+frozen expansions, the full-pool and smoke workload test and
+54 further focused CPU tests passed. The release history and
+game checks passed with all 12 languages and the existing Node
+module registration warning. No player-visible change.
