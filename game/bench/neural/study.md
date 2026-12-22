@@ -47200,3 +47200,94 @@ archive. Neither the disk threshold nor the original budget changed.
 Both devices started Mixed on the retained worker at zero restored
 markers. The four learners in this control start from the frozen
 parents used for the specialist comparison. No Grow weights enter it.
+
+### E1235. Does the four-course learning curve continue?
+
+#### Final Grow scores
+
+Keep E1229's four learners and original 288 development openings,
+with two learners per opening. Each learner trained another 103,680
+games from the E1207 start. The individual rows cover 576 games at
+each age. Transfer pools 1,728 against Medium, Guarded and Past.
+Each paired change compares the start to update 240 on the same
+deals. Intervals keep both related learners together. No caps.
+
+| Seat and rival | Start | 120 | 240 | Full change, points [95%] |
+|---|---:|---:|---:|---:|
+| Corp vs Hard | 316 | 331 | 320 | +0.69 [−4.09, +5.47] |
+| Corp vs Medium | 430 | 441 | 440 | +1.74 [−2.63, +6.10] |
+| Corp vs Guarded | 516 | 503 | 513 | −0.52 [−3.51, +2.47] |
+| Corp vs Past | 458 | 446 | 462 | +0.69 [−3.40, +4.79] |
+| Corp transfer | 1,404 | 1,390 | 1,415 | +0.64 [−1.80, +3.07] |
+| Runner vs Hard | 231 | 245 | 251 | +3.47 [−1.60, +8.54] |
+| Runner vs Medium | 345 | 351 | 351 | +1.04 [−3.55, +5.63] |
+| Runner vs Guarded | 409 | 407 | 408 | −0.17 [−4.50, +4.15] |
+| Runner vs Past | 455 | 463 | 446 | −1.56 [−5.52, +2.40] |
+| Runner transfer | 1,209 | 1,221 | 1,205 | −0.23 [−2.64, +2.17] |
+
+Against Hard, Corp finished at 55.56% and Runner at 43.58%.
+The same-seat Hard controls won 175 and 113 of the 288 mirror
+openings. Gaps were −5.21 [−11.89, +1.47] and +4.34 [−1.73,
++10.41] points. Against the other three opponents the corresponding
+gaps were +1.91 [−1.58, +5.40] and −4.46 [−7.67, −1.25].
+Omitting any one own family left the Runner change against Hard
+between +2.65 and +4.73 points. Runner transfer varied from −0.95
+to +0.51. Its net wins changed by −14 on A and +10 on B.
+Retain the same-seat controls and multiple opponents.
+
+- Through-240 SHA-256 `4417060350f1d9b093ee20bf2e82d00aaf7f127d3e13ad7039d7008c2f12f4d6`
+- `pooled_growth.py --grow --through 240 --trend` with that digest, sorted JSON SHA-256 `bedde06a1e557af528ab85cd1f089f3c527d95431a72795c311dca841ddede8e`
+
+
+#### Longer trend across 725,760 additional training games per learner
+
+Use `scaling_extension.py` to extend E1077 through Sweep, Sustain
+and Grow. Use only the historical scores and signed training reports.
+Check 336 ordered outcome file digests, exact checkpoint continuity at
+all six handoffs, the rate and learner ordering, the 12 by 12 deck
+pairs, independent control grids and the unchanged CPU referee and
+Past rival. A separate count matched the 96,768 candidate outcomes,
+their controls and the reported regressions. The original four-course
+fits and intervals reproduce exactly. No physical model recovery is
+implied by the historical reader.
+
+Fit the same linear trend by training games, with each endpoint
+and the next fresh-deal start at the **same** age. Both measurements
+are useful. Bootstrap whole registrations across all learners,
+opponents, shuffles and dates together with 8,000 draws. Separately
+resample Corp and Runner families. No extrapolation. The next three
+courses continue the same four learners. This exploratory extension
+keeps confirmation sealed and does not sample new training seeds.
+The average learner spent 8.609 training GPU-hours across the seven.
+
+| Fitted change in points | First four | Next three [95%] | All seven [95%] |
+|---|---:|---:|---:|
+| Corp vs Hard | +3.21 | +2.26 [−3.13, +7.57] | +4.60 [+0.88, +8.41] |
+| Corp vs Medium | +6.82 | +3.99 [−0.87, +8.75] | +6.64 [+3.09, +10.28] |
+| Corp vs Guarded | +5.25 | +1.94 [−1.49, +5.56] | +3.51 [+0.91, +6.12] |
+| Corp vs Past | +3.92 | −1.39 [−5.38, +2.71] | +2.76 [−0.51, +6.01] |
+| Corp transfer | +5.33 | +1.52 [−1.24, +4.31] | +4.30 [+2.16, +6.46] |
+| Runner vs Hard | +3.43 | +3.40 [−2.15, +8.96] | +5.89 [+2.40, +9.48] |
+| Runner vs Medium | +3.94 | +1.67 [−3.44, +6.74] | +5.61 [+1.72, +9.58] |
+| Runner vs Guarded | +4.70 | +0.87 [−4.31, +6.22] | +5.08 [+0.99, +9.13] |
+| Runner vs Past | +1.72 | +2.99 [−0.70, +6.74] | +2.89 [−0.20, +5.94] |
+| Runner transfer | +3.45 | +1.84 [−1.10, +4.90] | +4.53 [+2.10, +7.05] |
+
+The columns are separate fits. They need not add. Across the seven
+courses all four trajectories have positive fitted changes against
+Hard (Corp +1.86 to +7.31, Runner +1.28 to +12.39) and on transfer
+(Corp +2.56 to +5.14, Runner +3.15 to +7.51). Under crossed family
+resampling the Hard intervals widen to [−1.67, +11.33] and [−0.54,
++11.50]. Transfer remains positive at [+0.99, +7.51] and [+0.65,
++8.59]. Fitting the gap to same-seat Hard instead gives +6.35
+[−0.78, +13.38] and +4.14 [−2.43, +11.11] points against Hard.
+
+Comparing recent to early slopes per 100,000 games, the changes
+against Hard were −0.05 [−2.20, +2.03] for Corp and +0.27 [−1.89,
++2.47] for Runner. Transfer changed by −0.80 [−1.98, +0.40] and
+−0.24 [−1.52, +1.06]. The later trend is poorly resolved. Keep
+the long baseline. There is evidence for learning across these
+matchups but no basis for predicting when scaling will reach 70%
+or whether these gains came from planning.
+
+- Sorted report SHA-256 `91acc0fb90fbf98c315b5ab9a90004849b59dab339dc4c4475aff8b92aa6a4ca`

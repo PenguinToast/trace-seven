@@ -26,6 +26,11 @@ def collect(end, *, relay_scores_only=False, scores_only=False):
     course = [(panels.study(**{k: True}), pin)
               for k, pin in zip(('relay', 'stride', 'credit', 'cache'),
                                 (RELAY, STRIDE, PREVIOUS, end), strict=True)]
+    return assemble(course, relay_scores_only=relay_scores_only, scores_only=scores_only)
+
+
+def assemble(course, *, relay_scores_only=False, scores_only=False):
+    """Bind consecutive scores to all four trajectories and check every handoff."""
     ref = keys = prior = None
     seen, controls, hours = set(), set(), []
     series = {s: [] for s in SIDES}

@@ -1,4 +1,4 @@
-"""Reopen four closed development panels using their signed-off local results.
+"""Reopen seven closed development panels using their signed-off local results.
 
 CPU analysis only. Do not use this reader to admit a training update, release
 a successor, choose a deployment or certify a new campaign. archived() verifies previously
@@ -18,6 +18,15 @@ from pooled_growth import LANES, MID, ROUNDS, panels, read
 
 # Previously verified training receipts, sealed inputs and terminal development scores.
 PINS = {
+    'sweep.verified.json': ('dab24697d825e3fa2573a494052a2d3ce3aac8054ecf05c02de706abb5ca4d61',
+                            '3bf810bf80a4b5150c7a0dd5bef5536258d93f4868e179409dc7243eb7afb013',
+                            'ed2a13e2a9c03fa08d9362e08c035113c1922a008ade46bb42ad4db679e42e4a'),
+    'sustain.verified.json': ('3bc90edfac338a3880ebf11fb90eb0b34859d29d73e595e7f3d8a08915c57fb7',
+                              '97992327e8da14397c609fc7e009a9285c6cbb2d5e4c21fe795be0f57fb483c8',
+                              '679cc11f31e2f1926e079d8d02ccdf0cf5b06afb930e4817d52a3e01cbb92ef6'),
+    'grow.verified.json': ('ed47764421341a82d6ce62c813fd3278e38e634f1b12c802ca194d87b55f835c',
+                           'b09c291f9aa4c11669e1ee4c393cb604f28ef70704f8a6f85255b7fc2ca27300',
+                           '4417060350f1d9b093ee20bf2e82d00aaf7f127d3e13ad7039d7008c2f12f4d6'),
     'relay.verified.json': ('31e5fb567645c94354a808bf9a96ce097589e65a083cc8c877138d9b28227029',
                             'a2350c6e3316d3ffbc4b6ccea18fc078e63a6983c545fbee9b047e35ac90f7e9',
                             '690df80d79d400018e6db4aa4810347ec0d6383f9115547e43d494b725c2738d'),
@@ -98,8 +107,11 @@ def archived(field, end, *, age=ROUNDS):
 RELAY_OUTCOMES = '46ab7117eb9583f517e4cb5d2e52b7e5e76ea5f39063e8350b087b6ee31a4541'
 
 
-# E1129. Same ordered outcome hash for the other three closed courses.
+# E1129 and E1235. Same ordered outcome hash for each later course.
 OUTCOMES = {
+    'sweep.verified.json': '69688fc1bfede29d78d0dbb5e146ef333a5162b8c8fcbe9f687b875a5605500d',
+    'sustain.verified.json': '48495c3376a260226f04fd7b50d4022532a63aa3460d1e5356048bcdea229434',
+    'grow.verified.json': '754fe0b2f445055b70a5085ee04bdd57a46722161544a0f26c644e48f3ade8b5',
     'stride.verified.json': '84ce4f32d7c4bd0b914085e4640e250b4a5a62d31744b42b080b87f927ab960b',
     'credit.verified.json': '337aedfbdafa3eb1816698bbe60fd61680a95fac02e066dc0bc732353dbde73a',
     'cache.verified.json': 'fb95f6e377d4b9479193e0772b19987b280ad07fdc6ba6881a46297527c0c0cc',

@@ -611,6 +611,9 @@ improvement and checks for regressions against other opponents.
 - E1234 closed Grow at 414,720 verified games and reclaimed 1.83 GB
   of authenticated worker duplicates before staging Mixed on the same
   lease. Preserve the shared delta base and both terminal receipts.
+- E1235 follows the four Scratch learners through seven courses.
+  Run `scaling_extension.py` on the CPU operator for the verified
+  results, preserving both assessments of each shared checkpoint.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
