@@ -57095,3 +57095,67 @@ checks and opponent totals carry over. The current collector
 has changed since the original capture. This reader uses pinned
 evidence and launches no games. Sorted JSON excluding newline
 `8efa6c9da5cd914e85bf8dc26a960092e96eaea95b30e60dd028f21c88afc289`.
+
+### E1404. Recover the paired learner and compare every pre-crash choice
+
+The paired device stopped at lane 1, update 30 (zero based).
+During ordinary action readout the process failed to allocate
+46 MiB with 6.02 GiB already allocated, 3.34 GiB in private
+pools and a 6.14 GiB actor budget. The card still reported
+6.13 GiB free. This was a per-process memory limit. The cause
+of the particular peak remains unresolved. The other device
+continued through the incident.
+
+Keep the locked 26% actor and 66% learner limits, both PPO
+passes and both training recipes. No change to menus, model
+precision, numerical settings or supervision. Check the failed
+job's exit, logs, absence of active work, deployed code, schedule
+and two optimizer tips. Apply the original sparse recovery
+packer to the 61 markers on the worker. The previous R2 archive
+had 48. Preserve all 13 additional committed updates. Validate
+each restored file against its source and check the exact marker
+set, retained weights and omissions. Archive the old directory
+and failed logs separately. Launch once, on the same GPU, with
+the new authenticated window, starting at iterations 31 and 30.
+The first resumed update passed. Reattach one operator to both
+detached jobs between completed publications. Keep the original
+lease, watchdog and second wave.
+
+Run `fork_frontier.py` from the operator root after publication.
+Verify the current archive using the planning reader and recover
+the digest of the original 61-update window even if its weights
+were later retired. Reconstruct the incomplete action trace at
+the original byte length of 488,361. Every send advances each
+occupied Rust slot once. Refill by first vacancy, then slot
+index. The failed call was after 453 completed frames with
+248 active rows at the next decision. Across 432 games the
+**160,080** previously recorded actions matched exactly. The
+restart has independent checks of its own. No failure transcript
+became a training example. This verifies the observed prefix,
+not what the interrupted model would have done afterwards.
+
+- Original restart window `ef94c1274675de7b7cb245ff037586df803c249948cfbd8c2d2832c1d51bd176`
+- Original action prefix `0fd94b1fbf365e184a3a788cc1167c87b9143051f5ce744f857bc971657ec6a5`
+- Next committed marker `a64b510283bb4305fca696ae0ffd88752481ccdc6b74608250ec7fb5a8517174`
+- Paired A generation 5 `ef574948ac8f7a54445e2778175adc5ab4bc2a4a9863c8d62b2685e2af65847e`
+- Played-only B generation 8 `e12f54503f0ae4c0594a0091396ad15065d522749d35f6eb1435e4785e818a34`
+
+The published pair now accounts for 102,816 accepted games.
+The paired arm has 28,512 games and 12,550,325 voluntary decisions.
+There were 27,723 extra lines, 1,085 early terminal results,
+zero replacements and zero disputes. The played-only arm has
+74,304 games, 31,747,907 voluntary decisions, 72,454 eligible
+openings, one ordinary replacement and zero disputes. Its clock
+gave 91,407 games per GPU-hour over 2,926.40 s including part
+of the period with an idle sibling. Do not take it as a fully
+concurrent comparison. The interrupted arm has no comparable
+clock. The original equal-game evaluation remains valid.
+E1386 excludes the interrupted arm from time matching.
+
+After publication and verification, remove 398 files totaling
+1,041,211,188 bytes from the separate recovery staging area.
+Verify every file against the original recovery pack or its
+authorized omission digest first. Keep the exception, partial
+choices and original retirement record. The earlier worker exit
+also stopped the E1369 reader. Reattach that CPU reader only
+after the new publication. Reuse every original starting panel.

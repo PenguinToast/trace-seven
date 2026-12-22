@@ -997,6 +997,9 @@ only against Hard is insufficient.
 - E1402 compared two and four rounds of credit on 576 held games.
   E1403 tested coordination across 1,728 scheduled positions.
   Neither showed a clear payoff from looking further ahead this way.
+- E1404 recovered all 61 paired updates on the same machine.
+  The replacement matched 160,080 earlier choices. Preserve
+  strength comparisons and exclude the interrupted device clock.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
