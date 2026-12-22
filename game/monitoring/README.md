@@ -252,7 +252,15 @@ The [exporter](../server/telemetry.ts) groups HTTP latency by route and status c
 
 Before adding a command, label, bucket or replica, repeat the [mock exporter check](../tests/server/telemetry.test.ts) with a value for every [storage component](../server/storageUsage.ts). Count each counter or gauge series once. For each histogram series, count the finite buckets, the overflow bucket, the sum and the count. One more WebSocket operation currently costs 17 samples per replica.
 
-A local SDK export with all seeded metrics and storage series yielded an estimate of 2,946 samples per replica. With two replicas and 10 measurements each for five containers plus three disk gauges, that is 5,945 of the 6,000 samples budgeted for a rolling update. Check the collector’s actual series and the 2 MiB response limit separately. A third process identity during the collector’s 90-second expiry interval can exceed the sample budget.
+Check the live peak against the [raw Prometheus scrape limit](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/kubernetes/apps/prometheus/raw-prometheus.yml). In Grafana Explore, select the raw Prometheus data source and run this during or just after a rollout.
+
+```promql
+max_over_time(scrape_samples_post_metric_relabeling{cluster="trace7-production",job="trace7-game"}[10m])
+```
+
+During the release 279 rollout, Prometheus counted 3,013 samples after filtering in steady state and 6,013 while the two releases overlapped. The previous limit of 6,000 dropped six complete scrapes. The 7,000 limit leaves room for 987 more samples at that peak.
+
+Compare the peak with `up{cluster="trace7-production",job="trace7-game"}` over the same interval. Check the 2 MiB response limit separately. A third process identity during the collector’s 90-second expiry interval can exceed the sample budget.
 
 ## Verify after rollout
 

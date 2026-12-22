@@ -59,7 +59,15 @@ test('public HTTP and guest commands export reproduction keys only on failures a
     { purpose: 'verify', emailToken: proof.emailToken }, account.guestCookie)
   try {
     const until = Date.now() + 4000
-    while (!(await game.db.query("SELECT 1 FROM pg_locks WHERE relation='email_verifications'::regclass AND NOT granted")).rowCount) {
+    // Startup cleanup and storage metrics can also wait on this table.
+    // Refresh the activity snapshot inside BEGIN so we see the proof read arrive.
+    for (;;) {
+      await game.db.query('SELECT pg_stat_clear_snapshot()')
+      const lookupWaiting = await game.db.query(`SELECT 1 FROM pg_locks l JOIN pg_stat_activity a USING (pid)
+        WHERE l.relation='email_verifications'::regclass AND NOT l.granted
+          AND pg_backend_pid() = ANY(pg_blocking_pids(l.pid))
+          AND starts_with(a.query, 'SELECT * FROM email_verifications ')`)
+      if (lookupWaiting.rowCount) break
       assert.ok(Date.now() < until, 'Verification request did not reach its lookup')
       await delay(10)
     }
