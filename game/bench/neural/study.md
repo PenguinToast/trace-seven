@@ -54966,3 +54966,88 @@ observer and Outlook changes are absent from this package.
 - Selection `6ea0bd9189b8296b5e8edb14a6f94c71ccc997f8b1c45e7d3fdaeca5f60c34aa`
 - First A `f716cd5a9336cbfdaad8af647041e38efc6a4e1cb10a48593f49e86519c6af63`
 - First B `c9e1d12bae17b8c9eb16fbb424330a951b96c250b34bff281966570ea6a726c0`
+
+### E1362. A second continuation changed the actual GPU update
+
+Exercise a full 432-game training batch with all 430 ordinary
+registrations and both coverage games from Ascent A0, seed 1847.
+Use its teacher-free parent and all 1,102,564 inherited AdamW steps.
+Hold back all new cloud deals. These are replays for engineering.
+Do not add any games to the scaling total or select a checkpoint.
+
+Run `fork_cuda.py` from the operator game directory, with the linked
+Python sources, Torch 2.9.1+cu130, Bun 1.4.4 and one local 4090.
+Set CUBLAS_WORKSPACE_CONFIG to `:4096:8`, TRACE7_POLICY_THREADS to
+2 and TRACE7_ENCODER_LIBRARY to the absolute path of
+`.neural/encoder-e627/union_pack.dll`. Use the E807 Windows streaming
+library. Set one thread each for BLAS and OpenMP. This measurement
+used four logical CPUs and three Bun verifiers during the cloud
+development panel. The ordinary actor uses the standard compact
+graphs and packed arena. The production training package also has
+an indexed upload path, more concurrent verifiers and two learners
+per device. Do not project these absolute times to the cloud.
+
+#### Same rollout with and without recording
+
+The first ordinary rollout and the second observed one matched
+on **208,300 observations, 187,242 voluntary choices**, the
+terminal receipts, behavior values, hidden states and advantage
+tables. Both had 1,592 batches with no recovery. Including the
+remaining independent verification and credit calculation, the
+two runs took 44.26 and 46.09 s. Within these times, the arena
+took 16.27 and 19.08 s, with sampling and recording rising from
+0.75 to 5.31 s. The first run also paid for graph capture.
+
+Of 432 games, 424 had a usable second action at the selected
+opening. The other games stayed in PPO with ordinary credit.
+Twelve branches ended, 412 reached the two-round forecast. There
+were **24,220** extra network rows (+11.63%). Peak retained menu
+size summed over a continuation was 554, out of the 4,096 limit.
+The extra work took 30.05 s, of which **27.01 s** was synchronous
+verification in one independent TypeScript process. Keep the
+verification and test whether it can run in parallel.
+
+#### Sensitivity after both passes
+
+Apply each objective to the very same credited trajectories with
+fresh optimizer copies, identical shuffles and separate BF16 CUDA
+graph pools. Every copy covered 210 minibatches per pass, 356
+graph calls across three shapes and 64 dynamic tails. Clip and
+step on each minibatch. Save each state to temporary storage,
+read back the parameters and optimizer including 1,102,984 steps,
+then discard the files. An empty paired table reproduced every
+ordinary metric and the final state digest exactly.
+
+| Actor terms | Staging + targets, s | Pass 1, s | Pass 2, s | Save, s | Final behavior KL |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ordinary | 1.785 | 4.101 | 3.164 | 0.048 | 0.000570 |
+| Single two-round | 1.749 | 3.663 | 3.161 | 0.051 | 0.000574 |
+| Paired two-round | 1.711 | 3.717 | 3.170 | 0.050 | 0.000578 |
+| Empty paired control | 1.765 | 3.627 | 3.157 | 0.047 | 0.000570 |
+
+The table is a single fixed order, including first-use overhead.
+Compare the change from the original weights in Euclidean norm.
+For odds, evaluate both moves together in full precision at the
+original pre-action recurrent state. Divide each difference by
+the corresponding ordinary update norm on the same batch.
+
+| Contrast | Relative weight change | Step cosine | RMS log odds difference | Relative log odds change |
+| --- | ---: | ---: | ---: | ---: |
+| Single vs ordinary | 15.98% | 0.9873 | 0.07365 | 57.58% |
+| Paired vs single | 14.58% | 0.9894 | 0.08404 | 65.70% |
+| Paired vs ordinary | 13.31% | 0.9912 | 0.05725 | 44.76% |
+
+Only 0.226% of voluntary decisions received paired targets.
+The optimizer and the opening odds were sensitive to this change.
+These are within-batch differences. They establish neither an
+improvement in the preferred action nor a gain in game wins.
+A strength experiment still needs a single-action control and an
+ordinary continuation, with matched deals and compute accounting.
+
+- Ordinary inputs `b43d3b65ab10a0d2cc6a8657420cb6577e8e033764fc4adadcb65b25387c2995`
+- Behavior `7ee35e4827106a04db1ce03fd4bdeeb95bd49c885830a4dc9cbab042fb30af79`
+- Audit `2ec4e6289f6135fa8ab6426368b1e5f68e26dc535f9e8ca23e53854a7323a79f`
+- Branches `08db6b7f54b0414dd01b27fdeea6e03f9e5a0d1b2fa7a76af225d2db4325415f`
+- Ordinary and empty `f15b96f7ac2cf73a1c59c4c377fd7415c15a4f956fe5b3cdb1ddc337fbdd3e12`
+- Single `b5910879d19626be7391f55a505877d4fdf0bea0772fa960ae94ab583873c854`
+- Paired `feda828ef36273647fa9c34afbe7de3209992099b10f36dd6f2fe38d3f377ba2`
