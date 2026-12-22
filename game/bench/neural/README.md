@@ -830,6 +830,8 @@ improvement and checks for regressions against other opponents.
   restore and full Match replay see `catalog_ordinary.py --help`.
 - E1312 replicated the click-order study on fresh seeds and deals. Runner transfer changed from +4.51 to −1.74 points. Keep ordinary self-play. Use `order_replication.py` for paired and family sensitivity checks.
 - E1313 reconstructed the likelihoods of 1,290 frozen games under three two-turn plan policies. The gain from preserving one code remains uncertain. See `option_density.py` for the paired and joint-block checks.
+- E1314 keeps the unchanged Ascent continuation behind the fresh Cadence and Unroll decisions. `after_unroll.py` recognizes only the assigned successor. A positive Unroll screen reserves the next slot for replication.
+- E1315 restored the worker disk reserve with verified private copies and unscored intermediates. `unroll_reclaim.py` is confined to the inspected, unstarted claim. See the study for the preflight receipts and archived-tape fallback.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

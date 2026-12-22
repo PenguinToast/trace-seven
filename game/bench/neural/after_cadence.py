@@ -31,6 +31,7 @@ def decision(proof, reader):
             and json.dumps(report, sort_keys=True, allow_nan=False) ==
             json.dumps(reader(proof.parent), sort_keys=True, allow_nan=False),
             'Incomplete or changed Cadence result')
+    return report['replication']['passes']
 
 
 def inputs():

@@ -468,10 +468,12 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
         stitch_follow.gate(folder, receipt, key, instance, after)
     summit = folder.parent.name == 'cloud-summit-e1293'
     if summit or any(p.parent.name == 'cloud-summit-e1293' for p, _ in then):
-        import summit_follow
         check(summit and quoted and not then and retire_window is None and after is not None
               and not retry_preflight and not retry_after_retirement, 'Expected one standalone Summit continuation')
-        summit_follow.gate(folder, receipt, key, instance, after)
+        import after_unroll
+        import summit_follow
+        summit_operator = after_unroll if after.name == after_unroll.ATTEMPT else summit_follow
+        summit_operator.gate(folder, receipt, key, instance, after)
     ascent = folder.parent.name == 'cloud-ascent-e1268'
     if ascent or any(p.parent.name == 'cloud-ascent-e1268' for p, _ in then):
         import ascent_follow
@@ -599,8 +601,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                 import stitch_space
                 stitch_space.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
             if summit:
-                import summit_space
-                summit_space.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
+                summit_operator.storage.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
             if ascent:
                 import ascent_space
                 ascent_space.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)

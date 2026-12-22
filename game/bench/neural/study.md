@@ -52306,3 +52306,92 @@ for each arm and `option_density.py report --pins JSON` using
 
 The sorted report without a trailing newline has SHA-256
 `0395c02906b43a195a6ed9e90f2f7ddf287accf561b08295cad77d6cddbe34b2`.
+
+### E1314. Keep the scaling comparison ready after the two fresh tests
+
+The earlier E1293 waiter stopped correctly when Sequence warranted
+replication. With E1312 now negative, use `after_unroll.py` for the
+actual Cadence → Unroll chain. The old Sequence → Unroll condition
+still applies only to the original selection. Bind the new path
+to the full E1306 selection digest even though both paths use the
+same worker plan. Check the previous retirement receipts back
+through Cadence and Sequence. The current staging bases in order
+are Unroll, Cadence, Sequence and Ascent.
+
+The operator rebuilds the Cadence result, checks the Unroll
+assignment and verifies the four unchanged Ascent optimizers. It
+waits for the original Unroll report without creating a new attempt
+or claiming another machine. A positive Unroll screen leaves the
+queue open for independent replication. A verified negative one
+allows the frozen 414,720-game Summit continuation. Check each
+decision again at dispatch, including a direct claim attempt.
+Keep the prior lease, watchdog, project-wide spend and transfer
+checks. Continue to require the verified backups and the full
+7 GB workspace plus 2 GB outstanding upload reserve.
+
+The next study measures whether more ordinary experience improves
+the unaided policy. It uses different ancestors and a much longer
+budget than Unroll. A comparison of absolute scores between them
+cannot establish a causal advantage for scaling. Evaluate Unroll
+against its paired 16-step control, and Summit against its own
+start. Do not inherit weights from any planning experiment.
+
+Use `after_unroll.py SUMMIT --after UNROLL --receipt LEASE --instance ID
+--ssm-tools TOOLS` with absolute paths on the operator. Default is
+validation. With `--run` the reserved basename is
+`attempt-0d512518df674c38b8f286a558c5c223`. There is no selection
+until the planning results permit it. Deployment has separate
+capacity and idle checks.
+
+### E1315. Recover disk headroom on the same worker
+
+The Unroll preflight stopped before staging, any training, or a
+Cadence retirement intent. The worker had 2,836,787,200 bytes free.
+Even removing all eligible intermediate Cadence checkpoints would
+have fallen short of 9 GB. Keep that floor and the original claim.
+
+On the trusted operator `unroll_reclaim.py --receipt LEASE --ssm-tools
+TOOLS` previews the two private sets of inputs from each closed job.
+With `--run` it locks the inspected, unstarted Unroll attempt. For
+each completed source it verifies the exact selection, deployment
+and local package, both terminal archives, upload journal and R2
+records. Hash every eligible private input on the worker and match
+the counts and sizes against the local archive on both devices.
+Recheck the same token before deletion, verify zero remaining
+eligible bytes and record completion outside the attempt. The
+worker checks idle status and file identities during deletion.
+Resume only an unchanged pending preview or a verified completed
+one. Shared transfer seeds and every trained output are excluded.
+
+| Closed study | Duplicate bytes removed |
+|---|---:|
+| Stitch | 610,381,042 |
+| Ascent | 736,627,680 |
+| Sequence | 610,749,176 |
+| Cadence | 611,104,338 |
+| Total | 2,568,862,236 |
+
+Readback showed 5,417,697,280 bytes free. Logical sizes and disk
+allocation differ. After checking the original lease, claim,
+empty queue, campaign digest and absence of retirement intent,
+resume the same assignment via `stream_follow.py` under the original
+claim with `--quoted-bandwidth --run`. Use the same Cadence
+predecessor, plan and attempt. No new rental or training seed.
+
+For the subsequent Summit handoff, verified locally that both
+Ascent terminal archives cover 2,885 rollout files totaling
+1,108,654,748 bytes. On this recovery route only, if space plus
+the Unroll retirement lower bound would fall short, the operator
+can reclaim those copies using the existing two-pass E1276
+validation. Require the exact Ascent report, package and private
+cleanup records, both R2 checks, the original markers, file hashes
+and a complete readback. Preserve weights. Measure free space
+again before admitting the handoff. This is prospective capacity
+and excluded from space reported as freed.
+
+After both terminal backups and all commitments reverified, the
+preflight retired 74 unscored intermediates per device. Preserve
+the initial weights and updates 16, 20 and 40 from both learners
+on each device. The worker receipts show 4,675,926,208 bytes in
+these 148 files and 7,244,788,444 total logical bytes reclaimed.
+The real claim reached staging with the original Unroll package.

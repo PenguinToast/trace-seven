@@ -59,6 +59,10 @@ def previous_cleanup(after, devices):
 def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget):
     import summit_follow as pilot
 
+    return _prepare(pilot, ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
+
+
+def _prepare(pilot, ssh, folder, key, after, receipt, lease, devices, tools, guard, budget, *, headroom=None):
     guard()
     check(folder.parent == Path('.neural', space.SUMMIT).absolute() == pilot.plan.TARGET.absolute()
           and key and key == pilot.plan.LAUNCH and after == source.TARGET.absolute()/pilot.ATTEMPT
@@ -80,10 +84,10 @@ def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budg
     check((pilot.plan.MID, pilot.plan.ROUNDS) == (120, 240)
           and tuple(j['name'] for j in jobs) == ('summit-a', 'summit-b')
           and all(cloud_queue.span_job(j) for j in jobs), 'Expected online retirement on both Summit workers')
-    check_bases(follow.staging_bases(folder, receipt, lease['id'], after))
-    # The checked E1278 receipt covers all four staging packages. Include
+    pilot.storage.check_bases(follow.staging_bases(folder, receipt, lease['id'], after))
+    # The checked Unroll receipt covers all four staging packages. Include
     # their stamps in both dispatch guards, along with the new inputs.
-    paths = {*previous_cleanup(after, devices), *records(source, after), proof, after/'load.jsonl',
+    paths = {*pilot.storage.previous_cleanup(after, devices), *records(source, after), proof, after/'load.jsonl',
              folder/'selection.json', folder/'claimed.json', *(folder.parent/name for name in PACKAGE)}
     intent, done = (after/f'retire-window.{s}.json' for s in ('intent', 'done'))
     complete = folder/'retired-unroll.json'
@@ -128,6 +132,9 @@ def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budg
     store = d.archives(space.UNROLL, secret)['scratch']
     check(store.bucket == closed.BUCKET and store.run == space.UNROLL and store.lane == 'scratch',
           'Wrong Unroll archive')
+    if headroom is not None:
+        free = headroom(ssh, folder, devices, secret, verify, budget, free, minimum)
+        verify()
     # Both passes verify terminal archives, marker commitments and idle workers.
     size = retire_rounds.handoff(ssh, after, spec, store, devices, verify,
                                  minimum_bytes=max(0, minimum-free))
