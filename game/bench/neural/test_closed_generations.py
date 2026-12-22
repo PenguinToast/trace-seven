@@ -74,6 +74,8 @@ class Closed(unittest.TestCase):
         reader = spec.reader
         self.spec = spec
         short = spec.updates == 80
+        import mixed_follow
+        import reach_follow
         earlier, following = {
             'cloud-credit-e991': ((space, 'CREDIT_SELECTION'), (space, 'ANCHOR_SELECTION')),
             'cloud-anchor-e1010': ((space, 'ANCHOR_SELECTION'), (closed, 'CACHE_SELECTION')),
@@ -83,6 +85,8 @@ class Closed(unittest.TestCase):
             'cloud-sweep-e1100': ((closed, 'SWEEP_SELECTION'), (space, 'AGE_SELECTION')),
             'cloud-age-e1115': ((space, 'AGE_SELECTION'), (space, 'SUSTAIN_SELECTION')),
             'cloud-sustain-e1148': ((space, 'SUSTAIN_SELECTION'), (space, 'LAG_SELECTION')),
+            'cloud-lag-e1165': ((space, 'LAG_SELECTION'), (space, 'ROUTE_SELECTION')),
+            'cloud-grow-e1201': ((mixed_follow, 'SELECTION'), (reach_follow, 'SELECTION')),
         }[self.run_name]
         tmp = Path(self.enterContext(TemporaryDirectory())).resolve()
         for plan in (reader.plan, spec.following):
@@ -271,8 +275,9 @@ class ClosedReplay(Closed):
         self.assertFalse(self.storage.actions)
 
     def test_reject_wrong_final_count_or_unreviewed_successor(self):
-        with self.assertRaisesRegex(ValueError, 'scope'):
-            closed._scope('cloud-lag-e1165')
+        for unreviewed in (space.ROUTE, space.REACH, space.STITCH):
+            with self.assertRaisesRegex(ValueError, 'scope'):
+                closed._scope(unreviewed)
         self.journal[-1]['item']['metadata']['count'] = 480
         self.persist()
         with self.assertRaisesRegex(ValueError, 'misassigned'):
@@ -352,6 +357,23 @@ class Sustain(Closed):
         with self.assertRaisesRegex(ValueError, 'Incomplete matched replay lanes'):
             self.preview()
         self.assertFalse(self.storage.actions)
+
+
+class Lag(ClosedReplay):
+    run_name = 'cloud-lag-e1165'
+
+
+class Grow(Closed):
+    run_name = 'cloud-grow-e1201'
+
+    def test_two_full_counts_at_twenty_still_need_terminal_twenty_one(self):
+        self.assertEqual(self.next.parent.name, 'cloud-mixed-e1205')
+        before = self.preview()
+        penultimate = [r for r in self.journal if r['item']['step'] == 20]
+        self.assertEqual([r['item']['metadata']['count'] for r in penultimate], [480, 480])
+        result = self.apply(before['sha256'])
+        self.assertEqual({row['step'] for row in result['retained'].values()}, {21})
+        self.assertEqual({before['objects'][key]['step'] for key in result['retired']}, {19,20})
 
 
 class Cache(Closed):

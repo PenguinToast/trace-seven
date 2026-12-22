@@ -48731,3 +48731,240 @@ the normal full recurrent state at play time.
 passed. Release history and the game checks passed, including the
 12 languages. Node reported the same module registration warning.
 The changes concern offline analysis only.
+
+### E1262. Can opening features predict the actions that follow a choice?
+
+E1261 measures memory when playing. E1259 changes recurrent learning.
+Here ask whether the frozen policy already represents consequences
+of a move. In E1238 two different first actions were followed by
+the same frozen policies with paired future random streams. Replay
+the authenticated choices. Record **chosen** Runner action kinds
+at later voluntary main menus, excluding the original forced choice.
+E907 forecast which options would be available. This test uses
+the difference in moves actually played after A versus B.
+
+Use the original E1238 registration split for all four independent
+learners. Hold out the 144 indices divisible by three. Some decks
+can recur, the indices have been used for earlier diagnostics, and
+there is just one continuation per choice. Each recorded action
+comes from an independently audited self-play trajectory. Keep
+development opponents and confirmation outside every fit.
+
+**Primary.** Predict the A minus B vector of counts in the next
+public round. Preserve zeros if no such decisions occur. Use only
+the two root action types and the difference of their 192 frozen
+features. The reference is least squares on the difference of the
+two type indicators. Remove this linear component from the features
+and targets using only fit rows. Add the E1238 ridge predictor on
+the residual features with penalty equal to the Gram trace divided
+by 16. All heads are antisymmetric in the two proposed moves.
+
+Measure the change in summed squared error per eligible held pair.
+Positive means improvement over the type reference. Resample whole
+registration indices 10,000 times with all four learners together.
+Also report the no-change error. Check the remainder of the current
+round separately. To detect simple postponement, exclude the two
+proposed kinds from scoring, keeping the same fitted predictors.
+Separate the case where both continuations reach a main menu next
+round. This last split uses future evidence only for analysis.
+
+**Secondary playing test.** Use four directions from the fitted
+next-round action forecasts after removing root type. Find the
+leading four right singular vectors of the fitted training outputs,
+map them back to the 192-dimensional inputs and orthonormalize.
+Fit the terminal winner contrast on those projected features plus
+the type reference. Compare to four directions of largest feature
+variance, all residual features, type alone, the original E1238
+terminal regression and keeping A. Every transformation and outcome
+fit uses the training registrations only. Negative estimates select
+B. Report all 576 scheduled held games, including absent roots and
+ties which retain A. Pair decisions before computing win differences.
+
+A predictive result alone cannot establish planning or stronger play.
+Look for positive lower paired bounds on next-round prediction and
+on actions outside the two proposed kinds before investing in this
+representation. Require a separate playing replication on new
+openings before changing training. Leave the running comparisons
+unchanged regardless of the result.
+
+#### Results of the E1262 replay
+
+All 3,440 tapes matched the E1238 observations, terminal results
+and independent audits. Of 1,720 paired starts, 1,118 intervened
+pairs went into the fit and 557 into held scoring. The remaining
+45 never reached the intervention. There were 9,697 later Runner
+main actions in the same round and 12,700 in the following round.
+
+| When | Zero contrast error | Types | Types + features | Gain over types [paired 95%] |
+|---|---:|---:|---:|---:|
+| Same round | 2.85458 | 2.58010 | 2.54447 | +.03563 [+.01545, +.05617] |
+| Following round | 3.68223 | 3.69764 | 3.70681 | −.00917 [−.02384, +.00635] |
+| Following round, both reached (541) | 3.65619 | 3.67479 | 3.68496 | −.01017 [−.02516, +.00571] |
+
+All four learners gained on the same round, just one on the
+next. Removing both opening kinds left +.00840 [−.00409,
++.02115] and −.00386 [−.01664, +.00944] respectively. Some
+predictability can come from doing the other action later.
+
+On 576 scheduled games A won 271, B 260. The four next-round
+directions switched 163 moves, gained 17 wins and lost 17,
+a change of 0 [−1.91, +1.91] points. The original terminal
+regression won 272, the type and unrestricted predictors each
+won 274 and the variance directions won 273. Neither gate passed.
+This is a linear readout of the frozen action features. It leaves
+open whether the carried memory or the nonlinear policy represents
+a useful multi-turn plan.
+
+From operator game/ with CUDA hidden and one BLAS thread, run
+`plan_actions.py SLOT` for slots 0 to 3 and `plan_actions_score.py
+.neural SHA0 SHA1 SHA2 SHA3` on the four captures (168,596 bytes).
+The checksums are also pinned in `plan_repeat_score.py`.
+
+- Slot 0 `dab9fd103684bbfb8632b4b14e9f6f8665e10ca13f00d816de2995e2c04b3d8c`
+- Slot 1 `86b04a90c4f94fa3c0082e76d46223635176f3b12ed673c02a04e88b07fbba9d`
+- Slot 2 `96db8a7328c7bdff06137c8cacd8bccb1fa1a1c99e95bf9c909e89a049c9873e`
+- Slot 3 `2a9df8e5733f5ae8dbace1aa41178152cce4b3276d38ec52acbec53ad0562098`
+- Report `3d677dfb049df3441eb9e6c6c9533d8380bc2ac5b11dbca1f685f3c79f25d4c0`
+
+### E1263. Retire superseded Lag and Grow checkpoints
+
+The closed-run allowlist now binds both pairs to their original
+dual-device claims, verified results and exact successors. Compare
+the reviewed R2 listing, markers, sizes and entity tags to the
+receipts again before conditional removal. Check absence and the
+complete retained inventory after removal.
+
+| Closed run | Superseded steps per job | Retained per job | Objects removed | Logical bytes removed |
+|---|---|---|---:|---:|
+| Lag | 4, 5 | 6 | 8 | 671,310,909 |
+| Grow | 19, 20 | 21 | 8 | 1,172,820,393 |
+
+All four final recovery archives and their markers passed readback.
+Total removed 1,844,131,302 bytes from R2. No change to worker disk,
+the active assignment, experiments or training data.
+
+- Lag review `bd520c64d911f67ab39041e460458626516f9300245ba467d3bac6bd87bd9f7c`
+- Grow review `44c1565fc0c2ad89457d0bb0a735f1ce389940384e7c03850039563643d35286`
+
+### E1264. Do the consequences of different first clicks repeat?
+
+Fix each E1238 opening, including its private world, deal, chance
+seed, full history, both frozen policies and the exact A and B
+actions. Repeat both continuations twice with fresh independent
+sampling streams for each player. Within a draw share the player's
+stream across the two arms. The policy sees only its legitimate
+inputs. The original continuation counts as draw zero. A change
+in game history can still change which moves use each variate.
+
+Use the E1262 registration split and preserve each group across
+learners and draws for paired intervals. On the 557 eligible
+held openings, let D be the A minus B vector of subsequent action
+counts. Average the three distinct cross-draw dot products per
+opening. For independent draws this estimates the squared length
+of the **expected** difference without the within-opening noise
+term from squaring a sample mean. Compare to average squared length
+within a draw. Report the ratio of means without clipping. This
+ratio depends on the coupling of the two arms. It does not tell
+us how many moves were planned or what a player could infer about
+a private world.
+
+Primary horizon is exactly the next public round. Keep zeros.
+Also measure the same round, categories other than the proposed
+kinds, and terminal Runner wins. For forecasts, reproduce the
+entire E1262 report, fit only on the original training draw and
+score the fixed predictions on the two new held draws. Report
+the original selectors on 1,152 scheduled outcomes, including 38
+with no intervention. Switch counts count the 576 openings once.
+Repeats share a deal and are not fresh playing evidence for promotion.
+
+The initial rehearsal detected interference with the round-selection
+RNG. Binding the replacement only inside the rollout function left
+the timing and opening proposals untouched. A new 24-pair rehearsal
+passed both independent arm audits. Exclude the pilot. Run
+`plan_repeat.py SLOT` once per slot from the CPU operator game/
+directory. Supply the eight proof hashes to `plan_repeat_report.py
+.neural SHA0_1 SHA0_2 ... SHA3_1 SHA3_2`. Recheck every prefix,
+independent audit and native action replay before scoring. Use
+only the original features to rank the moves.
+
+### E1265. Compare equal early and late periods of uninterrupted scaling
+
+At the end of Reach, extend E1235 to eight consecutive courses
+on four Scratch learners. Fit each half of 414,720 accepted games
+per learner separately, then subtract early from late. Reproduce
+the seven-course analysis first. Keep all 24 scores per learner,
+including both sides of each same-weight reshuffle. Report matched
+changes, redraw changes and the endpoint separately. Hold all
+learners together across courses in 8,000 cell and crossed-family
+resamples. Separate the seats, Hard, transfer rivals and same-seat
+control differences. The intervals condition on these four runs.
+
+Use `scaling_halves.py --report SHA --end SHA --outcomes SHA` from
+operator game/ with CUDA hidden. Supply the verified Reach training
+report, through-240 publication and ordered hash of all 48 score
+files independently. Require both physical final archives at the
+first analysis. Midpoint evidence alone cannot answer this question.
+
+### E1266. Can action order reveal a repeatable response that counts miss?
+
+Use the same E1264 tapes, split and paired registration resamples.
+For n later voluntary Runner main decisions within one horizon give
+ordinal j (zero based) weight n − 1 − 2j, then normalize the vector
+of weights to unit Euclidean length. Sum by kind. Fewer than two
+decisions give zeros. Reversing a sequence negates this vector and
+a random permutation of any fixed multiset has expectation zero.
+Keep one deterministic shuffle per learner, draw, opening, arm and
+horizon as a negative control. This statistic captures early versus
+late placement and can miss order changes with the same kind totals
+and mean positions.
+
+Estimate the repeated A minus B effect as in E1264. Refit the E1262
+type and residual feature regressions on draw zero for each version.
+Compare their error on the two new draws and the gain relative to
+the shuffled control. Primary horizon is next round, secondary is
+the remainder of the current one. Require positive paired lower
+bounds for repeatability and incremental prediction beyond types
+and the shuffle before pursuing an order target. The shared E1264
+reader computes both analyses without playing more games.
+
+### E1267. Is a second and third sampled future worth sacrificing breadth?
+
+At equal scheduled training paths, should the Runner learn from more
+openings or from repeating both arms of fewer openings? Use the E1264
+tapes and E1238's three separate ridge predictors. The only input is
+the original 192-dimensional difference between A and B. Fit to Runner
+value differences at the first main menu at least one or two rounds
+later, using the outcome if that menu never arrives, or fit to outcomes
+alone. Values convert from signed score to win probability. As in
+E1238 the independent engine verifies play but does not verify network
+activations. No privileged observations or opponent scripts in the fit.
+
+Retain all 144 scoring registrations. Exclude training registration
+428 before checking eligibility, leaving 285 training registrations.
+Permute them with seed 1267 into three groups of 95. Keep the four
+learners together within each registration.
+
+- Broad fits one model per draw on every training registration once.
+- Deep fits one model per group on all three draws of its registrations.
+- Combined uses all registrations and draws for a single model at
+  three times the scheduled samples. Its predictions must match the
+  arithmetic mean of the three Broad predictions to numerical precision.
+
+Each Broad and Deep fit schedules 1,140 pairs. Together the three
+fits within either allocation use every training path exactly once.
+The per-fit count of eligible pairs can differ. Keep scheduled games
+without a fork. Equal path counts need not cost the same wall time,
+particularly with reusable prefixes. Compare the average of the
+three separate **playing results** within each allocation. A selector
+takes B only on a strictly negative predicted contrast. Do not pick
+a winning split or vote on moves.
+
+Primary is Deep minus Broad with two-turn labels over the same 1,152
+new held outcomes as E1264. Secondary comparisons include the other
+labels, Combined, changes from keeping A and squared error against
+terminal contrasts at eligible roots. Resample registration indices
+as in E1264. The intervals condition on the fits and split. Require
+a positive lower paired bound over Broad and A before expanding
+repeated sampling. This is a training allocation diagnostic on a fixed
+candidate pair. It cannot certify an unaided playing gain on fresh
+opponents. `plan_repeat_report.py` computes it in the same audit pass.

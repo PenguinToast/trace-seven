@@ -676,6 +676,20 @@ improvement and checks for regressions against other opponents.
   23 against Medium. The paired interval crossed zero. On Hard the
   two conditions tied among all 287 pairs with two terminal results.
   Much of the memory benefit survived resets at every main menu.
+- E1262 uses the existing E1238 alternative moves to ask whether
+  the opening representation can predict changes to actions later
+  this round and in the next. Keep the terminal playing comparison
+  separate from the forecasting result.
+- E1262 found a small same-round prediction gain. The next-round
+  selector gained and lost 17 wins each. E1264 repeats the same
+  positions with independent later moves. E1266 checks move order
+  against shuffles of the same actions with `plan_repeat_report.py`.
+- E1263 retired 1.84 GB of superseded Lag and Grow R2 generations
+  and verified the four terminal recovery points.
+- E1265 uses `scaling_halves.py` to compare the first and last
+  414,720 games per learner after the final Reach panels arrive.
+- E1267 compares learning from more openings with repeating the
+  same openings under the same aggregate simulation budget.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

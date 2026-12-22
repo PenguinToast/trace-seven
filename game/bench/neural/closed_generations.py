@@ -104,6 +104,20 @@ def _scope(run):
         return Scope(run, sustain_results, space.SUSTAIN_ATTEMPT, space.SUSTAIN_SELECTION,
                      lag_plan, space.LAG_ATTEMPT, space.LAG_SELECTION,
                      ('sustain-a', 'sustain-b'), 480, (21, 20))
+    if run == space.LAG:
+        import lag_results
+        import route_plan
+        return Scope(run, lag_results, space.LAG_ATTEMPT, space.LAG_SELECTION,
+                     route_plan, space.ROUTE_ATTEMPT, space.ROUTE_SELECTION,
+                     ('lag-a', 'lag-b'), 80, (6, 6))
+    if run == space.GROW:
+        import grow_results
+        import mixed_deploy
+        import mixed_follow
+        import reach_follow
+        return Scope(run, grow_results, mixed_follow.ATTEMPT, mixed_follow.SELECTION,
+                     mixed_deploy, reach_follow.ATTEMPT, reach_follow.SELECTION,
+                     ('grow-a', 'grow-b'), 480, (21, 21))
     raise ValueError('Unknown retirement scope')
 
 
@@ -219,8 +233,10 @@ def _local(path, report_sha, spec):
         name = spec.jobs[slot]
         final = jobs[name][-1]
         archive = _regular(path/(name+'.tar.gz'))
-        games = row['totals']['games'] if spec.run in (space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.AGE) else row['games']
-        if spec.run in (space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.CACHE, space.SWEEP, space.AGE, space.SUSTAIN):
+        games = row['totals']['games'] if spec.run in (
+            space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.AGE, space.LAG) else row['games']
+        if spec.run in (space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.CACHE, space.SWEEP, space.AGE,
+                        space.SUSTAIN, space.LAG, space.GROW):
             require({k: v['games'] for k, v in row['training'].items()} ==
                     {lane: spec.updates//2*432 for lane in ('lane0', 'lane1')},
                     'Incomplete matched replay lanes')
