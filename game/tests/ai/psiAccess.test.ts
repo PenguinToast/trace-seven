@@ -4,7 +4,22 @@ import { decide } from '../../ai.ts'
 import { context } from '../../ai/context.ts'
 import { run } from '../../ai/runner/runs.ts'
 import { add, fixture, next, play, put, rez } from '../rulings/rigCases.ts'
-import { decisionView } from './pilot.ts'
+import { decisionView, hardPilot } from './pilot.ts'
+
+test('The Corp finishes Spin Doctor after the attacked remote disappears with Cezve in play', () => {
+  const g = fixture()
+  const doctor = rez(g, 'spin_doctor', 'new')
+  const agenda = add(g, 'send_a_message', 'discard')
+  put(g, 'cezve').counters.credit = 2
+  const corp = hardPilot(g, 'corp')
+  play(g.makeRun(doctor.server!), d => {
+    // Standalone generators need the same empty-server cleanup as a live decision.
+    g.check()
+    return corp(d)
+  })
+  assert.equal(doctor.zone, 'other')
+  assert.equal(agenda.zone, 'deck')
+})
 
 function site(id: string, corp: number, runner: number, grip: number) {
   const g = fixture('weyland_consortium_building_a_better_world', 'noise_hacker_extraordinaire')

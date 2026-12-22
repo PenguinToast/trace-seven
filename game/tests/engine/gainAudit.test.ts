@@ -206,9 +206,9 @@ test('Recurring credits refill the exact copies and animate their separate amoun
   })
   for (const seat of ['corp', 'runner'] as const) {
     const { targets } = summarizeChanges(before[seat], g.project(seat))
-    assert.deepEqual(targets.find(t => t.uid === whizzard.uid)?.counters, [{ kind: 'credit', amount: 3 }])
-    assert.deepEqual(targets.find(t => t.uid === first.uid)?.counters, [{ kind: 'credit', amount: 2 }])
-    assert.deepEqual(targets.find(t => t.uid === second.uid)?.counters, [{ kind: 'credit', amount: 1 }])
+    assert.deepEqual(targets.find(t => t.uid === whizzard.uid)?.counters, [{ kind: 'recurringCredit', amount: 3 }])
+    assert.deepEqual(targets.find(t => t.uid === first.uid)?.counters, [{ kind: 'recurringCredit', amount: 2 }])
+    assert.deepEqual(targets.find(t => t.uid === second.uid)?.counters, [{ kind: 'recurringCredit', amount: 1 }])
   }
 })
 

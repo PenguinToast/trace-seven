@@ -189,8 +189,13 @@ export function psiFollowUp(x: Context, a: Action, f?: Face) {
   const { v } = x
   if (!v.focus || v.psiBid || !v.run) return
   const effect = cardHints[v.focus.id!]?.psi
+  if (v.focus.id !== 'mind_game' && effect !== 'forceEncounter' && effect !== 'repeatIce') return
+  // A paid ability can remove the last card in the attacked remote
+  // before the current decision window closes.
+  const attacked = x.server(v.run.server)
+  if (!attacked) return
   const credits = v.runner.credits + (v.run.credits ?? 0) +
-    publicRunCredits(v, x.server(v.run.server)!) - (v.corp.badPub ?? 0)
+    publicRunCredits(v, attacked) - (v.corp.badPub ?? 0)
   if (v.focus.id === 'mind_game' && a.kind === 'choice') {
     const site = v.servers.find(s => s.label === a.label)
     if (site) return plan(10 / (1 + redirectRisk(x, site, credits)), 'Keep agendas out of vulnerable servers and Archives.')
@@ -203,8 +208,7 @@ export function psiFollowUp(x: Context, a: Action, f?: Face) {
       : plan(Math.min(15, cost.tax), 'Keep agendas out of vulnerable servers and Archives.')
   }
   if (effect === 'repeatIce' && a.answer !== undefined) {
-    const s = x.server(v.run.server)
-    const use = s && obstacle(x, s, credits).tax > 0
+    const use = obstacle(x, attacked, credits).tax > 0
     return plan(a.answer === use ? 8 : 0, 'Keep agendas out of vulnerable servers and Archives.')
   }
 }

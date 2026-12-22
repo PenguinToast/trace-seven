@@ -81,6 +81,12 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Corp decisions after a remote disappears · December 21, 2026
+
+- The [Spin Doctor regression](tests/ai/psiAccess.test.ts) reproduced the crash from the seeded game `receipts/nrdb97711/worlds26-02-runner/16` at decision 48. All 32 focused bid and access tests passed on Node and Bun after the fix.
+- Replayed all 56 audit deals with Cezve in the Runner list against `6a3c858cd`. The previous AI stopped in six games. The updated AI finished all 56. Actions, reasons and memory matched at all 5,392 Corp and 6,776 Runner decisions both versions completed.
+- The two-worker log audit covered 230 games, 53,505 decisions and 214,020 views. All 117 focused resource and feedback tests passed, including recurring refills on the identity and two separate cards for both seats.
+
 ### Opening pace choice in AI games · December 21, 2026
 
 - Both walkthroughs passed for Corp and Runner in all 13 languages on 45 Chromium and 35 WebKit profiles. After adjusting the space for paused puzzle receipts, we repeated all 208 square and 52 hinged layout and language combinations. These walkthroughs simulate input on engine-generated boards.
