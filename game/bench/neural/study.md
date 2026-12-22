@@ -61938,3 +61938,30 @@ original publication digest. The first 48 openings from A
 passed with the same hash. They assigned 0, 1,149 and 2,933
 later decisions to single under the three schedules.
 No interim outcome comparison.
+
+### E1490. Does the full catalogue get a chance to play?
+
+An optimizer can see every registered card without learning to
+use many of them. Freeze the E1465 schedule, including the
+E1471 replacement suffix. From operator game/ with the E1471
+CPU environment and Bun 1.4.4 run `catalog_exposure.py --run`.
+Read only the sealed 102-game batches. Verify both ends of the
+optimizer chain, every registration, tape and end digest.
+Require the original action indices to reproduce each game in
+full and headless TS, with identical exposure counts. The first
+batch passed with receipt
+`3a6c31495347e22edc28d5f9f3622af1bfedbfee0952d482e036d5d256f9b676`.
+Reuse these immutable per-round results on restart. Run
+`catalog_exposure.py --read` to recheck all eight receipts.
+
+Keep identities separate. For each registered nonidentity
+print count games with at least one appearance in its owner's
+visible hand at an ordinary voluntary main decision, with a
+legal play action matching that ID, and with that play chosen.
+Count each ID once per menu regardless of copies or possible
+servers. Separate original, historical and Reboot prints by
+seat. Report repeated selection in at least four distinct games
+and repeated offers without selection. These are opportunities
+to learn a play from hand. They exclude reaction windows,
+runs, abilities and non-play routes into the rig or server.
+There is no policy change or new game in this measurement.
