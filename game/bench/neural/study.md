@@ -61041,3 +61041,70 @@ play. Keep this outside all training and strength evaluations.
 
 - Original prefix `5d8aea84d5cd61dbd9432fcd09267fa43df394684cc10161478964ceedd5e263`
 - Completed trajectory `1f22bdc15b03092a6941ad9fa88a1dbdb732f6b2f1e68fdab5fd99bc9c5e0c11`
+
+### E1474. When does Runner need its own card titles after the mulligan?
+
+E1472 measured the effect of removing entire registration rows
+throughout a game. Isolate the first two Runner turns using a
+different development shuffle per grid. Hold both decklists
+intact for the mulligan, the opposing seat, Runner decisions
+during Corp turns and all play after turn two. Always preserve
+the actual cards, game rules, legal choices, identity token and
+observed board. On masked turns only, zero the design IDs of
+Runner's own registration rows while preserving their number,
+counts, positions, zones and attention tokens.
+
+| Arm | Runner turn 1 | Runner turn 2 |
+| --- | --- | --- |
+| Open | Full | Full |
+| First | Anonymous | Full |
+| Second | Full | Anonymous |
+| Both | Anonymous | Anonymous |
+
+At each active Runner turn use the engine's turn number and
+acting and active seats. Include timing decisions and in-run
+choices. Feed actual observations, previous moves and the full
+lists through a parallel open-list recurrent state. Within a
+masked turn allow the masked state to carry its decisions to
+subsequent clicks. At the next turn always resume the open
+state on the history actually played. The prior memory can
+already carry information from the list. This estimates direct
+access during each turn conditional on prior information.
+
+Apply the same E1448 sampling settings to all four copies of
+each deal. Require identical acting histories up to every pair's
+first changed draw, which must be a voluntary candidate choice
+in exactly one of their intervention windows. Check all six
+pairings per deal. Require identical results when choices agree.
+No exposure or divergence is required for inclusion.
+
+#### Planned comparison
+
+Run `list_window.py --pilot b1` in the E1448 CPU environment.
+The intact two-pass pilot required exact logits and hidden states
+for the repeated forward calls. All 48 games matched. In 48
+separate intervention games, 30 of the 36 masked copies first
+diverged within their intended turn against Medium, Guarded,
+Past or Hard. Exclude all pilot outcomes from the experiment.
+
+Use `list_window.py --lane a` and `--lane b` on the operator,
+then `list_window_report.py` after both manifests publish.
+Use `--progress` on the reporter for counts while running.
+There are 144 registration pairs, four frozen policies, four
+rivals and four treatments, **9,216 games**. Match all arms
+and keep both siblings and both grids together when resampling.
+
+The primary field pools Medium, Guarded and Past. Estimate open
+minus both and first minus both, the effect of restoring title
+access on the second turn after a masked first turn. Use 8,000
+draws and the .0125 and .9875 crossed-family quantiles for the
+two combined-field comparisons. Report each learner, individual
+rivals including Hard, open minus first, open minus second and
+the factorial interaction separately.
+
+The experiment measures dependence on access to titles at
+specific times. Later outcomes include changed board positions
+and responses from opponents. Even a gain from the second turn
+cannot by itself establish anticipation. E1367 tests whether
+teaching a longer return improves unaided play against a matched
+self-play continuation. Keep those tests and confirmation separate.

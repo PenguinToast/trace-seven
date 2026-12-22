@@ -1160,6 +1160,10 @@ only against Hard is insufficient.
 - E1473 isolated a long rearrangement loop on one training
   deal. A coarser visit counter let the frozen policy finish.
   The counter is diagnostic only.
+- E1474 tests direct access to Runner's own card titles during
+  the first turn, the second turn and both. The mulligan and
+  rival registration stay intact. The two-turn training comparison
+  remains independent of this frozen-policy experiment.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
