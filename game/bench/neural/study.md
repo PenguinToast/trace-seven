@@ -54637,3 +54637,46 @@ ba4b52ef6493e28688e51042a74e4a8623a8d1b2c034c5ea53185b591a9b47db
 a3c4126c11efd3ad72c7b6cf52b55ade146f4f38d4abc190ca7e80eec51a1d4a
 603a5cb4a18a259c2343aac80ee972ff7b31e208b2f5b3ce006625200d7b1c75
 ```
+
+### E1357. Do the same plans look good in another sampled world?
+
+Use the six closed E1333 worker receipts and reproduce E1356 first.
+This is an exploratory check on the two choices already simulated.
+For Short and Both, match the first eligible menu, prefix, proposed
+actions and policy probabilities to the ordinary arm. All 864 games
+had an opportunity. Use the alternative only if its forecast is
+strictly higher in the first world. Evaluate that same choice against
+the original proposal in each world, then exchange the roles of the
+worlds. Keep both directions together. On ties keep the original
+proposal. A missing opportunity contributes zero. The two worlds
+can differ in hidden state and hypothetical Corp replies.
+
+These are **simulated values**, in points after dividing the signed
+difference by two and multiplying by 100. They do not estimate the
+win gain in E1356. The live search used the mean of both worlds
+when selecting a proposal. This check deliberately withholds one.
+
+| First opportunity, Medium and Guarded | Selection world | Other world | Other world paired 95% | Other world family 95% |
+| --- | ---: | ---: | ---: | ---: |
+| One turn | +1.584 | +0.342 | [+0.035, +0.666] | [−0.179, +1.013] |
+| Two turns | +2.475 | +0.171 | [−0.252, +0.609] | [−0.419, +0.834] |
+| Two minus one | +0.891 | −0.171 | [−0.630, +0.273] | [−0.773, +0.483] |
+
+The 576 paired openings favor the deeper horizon on the selection
+world [+0.568, +1.224]. There is little evidence for the extra
+depth in the unused world. The proposals had opposite strict
+rankings on 237/559 and 268/564 non-tied comparisons. On the 288
+Hard openings, the other-world difference was −0.232 points
+[−0.775, +0.332]. Across all realized Medium and Guarded decision
+windows, averaging first within each game, the unused-world estimate
+was +0.434 points for Short and +0.139 for Both. Later histories
+can differ, so use the first opening for the direct depth comparison.
+
+A two-world ranking is too noisy to treat the apparent best
+continuation as a training label on this evidence. This leaves
+both model mismatch and sampling error open. Prefer an unaided
+training comparison before spending more on deeper search.
+Run `plan_execution_reliability.py .neural` with CUDA hidden. All
+13 execution and scoring checks passed. Sorted JSON digest before
+the newline
+`285ba8bd142662a7ba63d4fcecf751c1cbc7ea540f1174f4c496f72d34ac5e19`.

@@ -887,6 +887,8 @@ improvement and checks for regressions against other opponents.
 - E1356 finished 5,184 Runner games. Following the plan for another
   turn gained 0.87 points on Medium and Guarded [−3.65, +5.21].
   Two-turn search used 7.1 times the ordinary model rows.
+- E1357 checks proposals on the other sampled world. The apparent
+  two-turn advantage of +0.89 simulated points fell to −0.17 there.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
