@@ -70,7 +70,16 @@ SUMMIT_END = '4704bad44aa339cd8378109c818bc408f0a6d22121f69edcf30cbfda50c5d1c9'
 SUMMIT_BASE = '391e4213eb6a488068241504e5c0108f736528446f49c1ef6df573a93c21c0c1'
 ASCENT_END = 'f82969f57967407c186b6d6809e428c7f4860f78465589427fd61658aef609a6'
 ASCENT_BASE = '5ac0961ff715f766a32f411bd1cb6f6f8439bf5a91396add1b81d7d0c655ef19'
+TRAVERSE_END = 'ab8c7c7f4804b5960e687899cccbcd1be41d7b4107a958c69b7c396c57ae3b49'
+TRAVERSE_BASE = '77cf647fccc7496660728736d57d4dca64cfbaec0bf2e1718620f399e3b9a171'
 FORK_SOURCES = {
+    # Both planning waves reused these job names. Their launch directories
+    # differ from the ordinary course that owns the four continuing learners.
+    'advance': {
+        f'.neural/study/advance-{arm}/{name}.pt':
+            f'{directory(slot, TRAVERSE_END)}/.neural/traverse-{arm}/lane{lane}/0239.pt'
+        for slot, arm in enumerate('ab') for lane, name in enumerate(('parent', 'lane1'))
+    },
     'cadence': {
         f'.neural/study/cadence-{arm}/parent.pt':
             f'{directory(slot, REACH_END)}/.neural/reach-{arm}/lane{slot}/0239.pt'
@@ -190,7 +199,7 @@ FORKS = {'cloud-tempo-e983': 'tempo', 'cloud-forecast-e907': 'forecast', 'cloud-
          'cloud-age-e1115': 'age', 'cloud-sustain-e1148': 'sustain', 'cloud-lag-e1165': 'lag',
          'cloud-route-e1174': 'route', 'cloud-grow-e1201': 'grow', 'cloud-reach-e1239': 'reach',
          'cloud-stitch-e1259': 'stitch', 'cloud-ascent-e1268': 'ascent', 'cloud-summit-e1293': 'summit',
-         'cloud-traverse-e1343': 'traverse', 'cloud-outlook-e1351': 'outlook',
+         'cloud-traverse-e1343': 'traverse', 'cloud-outlook-e1351': 'outlook', 'cloud-advance-e1442': 'advance',
          'cloud-sequence-e1276': 'sequence', 'cloud-unroll-e1278': 'unroll', 'cloud-cadence-e1304': 'cadence'}
 ENDPOINT_RUNS = frozenset({'cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900', *FORKS})
 
@@ -201,6 +210,8 @@ def _route(relay, stride, fork=None):
     if fork is not None:
         if relay or stride or type(fork) is not str or fork not in FORK_SOURCES:
             raise ValueError('Unknown or ambiguous endpoint fork')
+        if fork == 'advance':
+            return TRAVERSE_END, TRAVERSE_BASE, FORK_SOURCES[fork]
         if fork in ('traverse', 'outlook'):
             return SUMMIT_END, SUMMIT_BASE, FORK_SOURCES[fork]
         if fork == 'summit':

@@ -1061,6 +1061,11 @@ only against Hard is insufficient.
   `--at-price` on the Sustain archives. Neither the later forecast
   nor optimizing the next policy showed a reliable gain. Keep
   ordinary scaling and the live paired training comparison separate.
+- E1442 queues Advance on the same lease after both planning waves.
+  It resumes all four ordinary Traverse histories with the repaired
+  E1390 simulator and fresh rounds 4272–4511. Use `advance_plan.py
+  --check` for inputs, `advance_results.py` for accepted games and
+  `circuit_panels.py --advance` for separate development games.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -58983,3 +58983,148 @@ second line can expose different choices and responses missing
 from a mean next-state prediction. The key test remains unaided
 transfer in the two seats after matching the same parents.
 SHA256 `4d76ec7182b4d6742a305dce4b6fba3775ab3399e55a4eded8d28cdd2fecdb75`.
+
+### E1442. Continue ordinary self-play after the two planning waves
+
+**Status at scheduling.** Advance is queued on the same supervised
+two-GPU worker. Both E1367 waves keep their original assignments
+and launch keys. The second wave supplies only the handoff. All four
+learning histories come from ordinary Traverse. This reserves
+414,720 more games, 103,680 per learner. Count none until verified.
+No policy was selected by the planning or development results.
+
+#### Keep the long baseline independent
+
+Continue the two PPO passes, architecture, open registrations,
+teacher-free ancestry and ordinary AdamW states from E1343.
+Use the repaired Linux simulator from E1390 and the same independent
+TypeScript checks. The older actor had a real ordering defect on
+pass triggers and on a mid-encounter ice swap. E1413 and E1435 matched all
+730,080 accepted games checked on the new build, including games
+recovered after a disagreement. Retain independent checking on
+every new release of training data. The simulator change can
+alter time spent on repairs. Compare strength per game and per
+end-to-end GPU-hour separately.
+
+| Learner | Inherited AdamW steps | Rate | New seed |
+| --- | ---: | ---: | ---: |
+| A0 | 1,401,560 | .000003 | 2069 |
+| A1 | 1,451,042 | .000006 | 2081 |
+| B0 | 1,429,918 | .000006 | 2083 |
+| B1 | 1,383,806 | .000003 | 2087 |
+
+Authenticate the original Traverse selection and report, both
+terminal archives and all four 31,295,128-byte checkpoints.
+Bind each origin to its exact seat-independent learner, lane,
+rate and optimizer age. Only the original E1343 launch directory
+is eligible for worker-side weight reuse. Both planning waves
+write different checkpoints under the same job names.
+
+- Traverse report `8fdc89aed92eedac449dfc4f864cfc032165089c28955afca97535da03f29f2d`
+- Advance origin records `11bac25b7aa2ca34676cc5f83d80672aaa9eebdb026cdc1e5a3ccc00df486071`
+- Actor `564180e43382d8bd84a043d7d62341254457536536241e9241d10613e9a309f2`
+
+#### Fresh training and audit inputs
+
+The two planning comparisons used the Traverse streams. Outlook
+already reserved 4232–4271. Take the next 240 rounds, 4272–4511.
+Each has 161 Standard and 269 open pairings plus the starter
+and boosted coverage fixtures. All 613 prints in this roster
+appear in every round's registered decks, including cards outside
+current competitive legality. The expanded 2,653-print work in
+E1415 and E1426 remains separate. Registration coverage does
+not establish effect coverage.
+
+Run `test_advance_registration.py --audit` from operator game/
+with the pinned Bun 1.4.4 and the linked research scripts.
+The 103,200 distinct ordinary pairings had no match among
+767,347 early, 1,049,200 recent and 11,898 additional Context
+pairings checked. Python and frozen Bun agreed on all four
+99,470,384-byte workloads. Run `test_advance_referee.py --audit`
+in the same environment. All 28 sessions, including 14 compact
+opens, agreed with the frozen reference across 112 games,
+69,672 steps and 48,778 automatic passes. All 28 invalid
+choice probes were rejected.
+
+- Table `c16396dce4c04e399e1d96a2dfbc5d18c405f7e8be97043c6c90f92cd7a7ac28`
+- Registration `325e9537bbc2bcc7a0980b28c01eadc7f20e25e9dc3ddece95f5a77e9b71daf4`
+- Referee receipts `0b2e488c4260d3a2fbc88e0e10f20963308fcf4fb3d49e28e5841aba900c3187`
+
+#### Release and recovery checks
+
+Use `advance_plan.py TRAVERSE_ATTEMPT --preview --deals` from the
+operator with the original verified E1343 attempt. Check the
+identities, publish once by removing `--preview`, then run
+`advance_plan.py --check`. The rebuilt 1,181 files matched all
+preview hashes. The earlier launch keys reproduced unchanged
+after the controller edits.
+
+On Windows, export just the 137 inputs from `f0258ab87` listed
+in the E1390 source manifest, normalize CRLF and verify every
+digest. Run `cargo build --offline --locked --release` under
+bench/rust. In the CPU environment with CUDA hidden, run
+`advance_rehearsal.py --exe WINDOWS_ACTOR --deals --count 5`.
+Each disposable worker restored five alternating updates with
+one intermediate omitted and reproduced its next three updates.
+Both pairs matched the expected optimizer ages and rates.
+This exercise uses synthetic E849 weights. Actual GPU optimizer
+restoration still needs the first verified Advance publications.
+
+The transfer rehearsal restored the full **205,095,282-byte**
+archive from a 4,708,546-byte delta, the original Traverse base
+and four independent local copies of its exact endpoint weights.
+The result matched byte for byte. This is the offline bundle
+size. Remote cache availability and actual wire bytes remain
+to be checked at handoff. Test both cache misses and wrong
+endpoint bytes. Never fall back to accepting a mismatched weight.
+
+- Windows rehearsal actor `9c3324d321b45458060d3abf097c4518ec3f842d52136c9856c3c6b5cc9efc83`
+- Plan `b5e56d6640f79bba627a05ecb3d06e496e842478ff31c4ef52b4ee2952c1f3b9`
+- Launch `a6158b0bd78931c3710196bf9ce67fa9d7e2da108774e643617bcb9503fecc62`
+- Inputs `1e24fc99df6fa08ee27bed071509774804c9b7bedf28aac82196388441b59eff`
+- Transfer bundle `20e3e6e3b4be0cc78f34101fb78d803b8ec0261d51eb1c97cfed5def919630dd`
+
+#### Handoff and strength test
+
+Run `advance_follow.py ATTEMPT --after SECOND_WAVE_ATTEMPT
+--receipt LEASE --instance ID --ssm-tools TOOLS` for local
+preflight. The existing waiter added `--run`. It requires the
+pinned planning selection, a verified idle handoff and a
+reproduced final report. Keep the original watchdog, $30/day
+total project limit, five-hour reservation check, 10 GB transfer
+guard, 9 GB staging reserve and 768 MiB snapshot bound.
+Continue direct asynchronous backups with retirement only after
+verification. The observed 11,315,249,152 free worker bytes
+during wave zero do not substitute for the live space check.
+
+Run `circuit_panels.py --advance --stage` once and
+`circuit_panels.py ATTEMPT --advance --follow --cpu-mask 65520`
+in the E1369 CPU environment. Reuse the four verified starting
+weights by hash. Use fresh, separate advance-a-dev and advance-b-dev
+grids. Each grid has 144 openings and caches its 1,008 scripted
+and frozen controls once. Each learner plays 1,152 new games per
+milestone in both seats. Keep Hard separate from Medium, Guarded
+and Past. Compare the same learners after 120 and 240 updates
+against their own starts with `pooled_growth.py --advance`.
+Keep the original E1370 paired comparison and confirmation
+deals separate. A difference between Traverse's endpoint panel
+and Advance's starting panel reflects changed deals at identical
+weights.
+
+- Advance selection `c7a9903357433439e6348cb128539e9c2e63bf6b69652f5dc1b14393eaa43afa`
+- Windows reference `c86ef3b305af00926cc26d3e348f7c49ea462594dfbda569af3393f2c782971b`
+
+#### Concurrent E1367 progress
+
+Rechecked both published archives through wave zero A generation 22
+and B's terminal publication. These are **362,448 accepted ordinary
+games** and 156,770,214 voluntary decisions. A had 155,088 games,
+150,693 additional lines and 6,132 terminal targets. B had 207,360
+games. Each had one ordinary replacement. A's restarted elapsed
+time is still excluded. Neither the new assignment nor the
+development scorer changes these counts.
+
+A generation 22 `fdae3b8f92a290601c3513b9bebf3a4da0abfe8ae0aac0f5cd4f0e117bee3a70`.
+The B archive is unchanged from E1434. The field followed its
+own selection on CPU and started both independent control caches.
+No Advance win rate is available yet.

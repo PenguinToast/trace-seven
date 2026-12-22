@@ -47,6 +47,9 @@ def course(root):
     if root == 'cloud-traverse-e1343':
         import traverse_results as reader
         return reader, 'traverse', ('standard', 'compact')
+    if root == 'cloud-advance-e1442':
+        import advance_results as reader
+        return reader, 'advance', ('standard', 'compact')
     if root == 'cloud-summit-e1293':
         import summit_results as reader
         return reader, 'summit', ('standard', 'compact')
@@ -245,13 +248,13 @@ def report(attempt, *, capacity=False, frontier=False):
             result['staging'] = reader.stage_profile(files, rows, blocks)
         if frontier:
             import stage_frontier
-            require(group in ('relay', 'stride', 'credit', 'cache', 'sweep', 'sustain', 'grow', 'reach', 'ascent', 'summit', 'traverse', 'forkfirst', 'forksecond'), 'Descriptor timing evidence required')
+            require(group in ('relay', 'stride', 'credit', 'cache', 'sweep', 'sustain', 'grow', 'reach', 'ascent', 'summit', 'traverse', 'advance', 'forkfirst', 'forksecond'), 'Descriptor timing evidence required')
             result['frontier'] = stage_frontier.report(clock, files, rows, blocks, arms[1],
                                                        rounds=block_rounds(arms[1]))
         for trim, label in ((False, 'matched'), (True, 'interior')):
             spans = windows(clock, blocks, arms[1], arms, trim)
             result[label] = {name: profile(polls, readings, parts, segments) for name, segments in spans.items()}
-            if group in ('sweep', 'sustain', 'grow', 'reach', 'ascent', 'summit', 'traverse', 'forkfirst', 'forksecond'):
+            if group in ('sweep', 'sustain', 'grow', 'reach', 'ascent', 'summit', 'traverse', 'advance', 'forkfirst', 'forksecond'):
                 result.setdefault('by_period', {})[label] = sweep_profiles(
                     slot, blocks, spans, result[label], polls, readings, parts)
             if group == 'cache':

@@ -18,6 +18,8 @@ def retire(job, count, terminal, pin):
     import tempfile
     if job['name'] in ('traverse-a', 'traverse-b'):
         import traverse_window as span
+    elif job['name'] in ('advance-a', 'advance-b'):
+        import advance_window as span
     elif job['name'] in ('summit-a', 'summit-b'):
         import summit_window as span
     elif job['name'] in ('ascent-a', 'ascent-b'):

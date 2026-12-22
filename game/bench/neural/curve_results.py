@@ -92,6 +92,9 @@ def study_for(root):
     if root.name == 'cloud-traverse-e1343':
         import traverse_results
         return traverse_results.protocol()
+    if root.name == 'cloud-advance-e1442':
+        import advance_results
+        return advance_results.protocol()
     if root.name == 'cloud-summit-e1293':
         import summit_results
         return summit_results.protocol()
