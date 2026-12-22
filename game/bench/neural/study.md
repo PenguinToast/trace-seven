@@ -63284,3 +63284,76 @@ Linux executable SHA-256
 `37b9ad8f724f4a6577105529e96d544af728f15eee73a19cbf9094a79ac445f0`.
 Source manifest SHA-256
 `1fc8401c6ae9c98fd09c4d39d1822e9575a62cd4b12f9576b8b9d91f56dc25a3`.
+
+### E1515. Do changed openings work better with another turn of follow-through?
+
+Use `fork_horizon_score.py` on the complete E1487 field
+under E1489's normalized proposal check. Compare Single to
+ordinary at the same midpoint age, 51,840 additional games
+after each of four common parents. No search is active.
+The 1,728 scheduled starts cover 144 registration pairs,
+two shuffles and three rivals. Keep each missed opening
+in the denominator at zero.
+
+At the first eligible main decision on the assigned Runner
+turn (three or six), compare a move that gained probability
+under Single with one that lost probability. Weight the
+observed win difference by the probability mass that changed.
+Play each move with the ordinary continuation, Single for
+the rest of the round, and Single through the next Runner
+turn including intervening reactions. Match the opening
+prefix, the two moves and the chance streams across schedules.
+Each policy updates its own memory with the actual decisions.
+
+The numbers are estimated changes in Runner win percentage
+points from the opening distribution shift. **Extra turn**
+is the two-round effect minus the one-round effect on the
+same starts. Transfer here is Medium and Guarded only.
+Use 10,000 paired bootstrap draws of the 144 registrations.
+These intervals describe the four selected learners.
+
+| Rival | Starts | Ordinary follow-up | One round | Two rounds | Extra turn |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Transfer | 1152 | −0.560 [−1.343, +0.222] | −0.364 [−1.078, +0.343] | −0.324 [−1.062, +0.406] | +0.040 [−0.769, +0.840] |
+| Hard | 576 | +0.651 [−0.417, +1.730] | +1.148 [−0.097, +2.447] | +0.487 [−0.596, +1.558] | −0.661 [−2.244, +0.880] |
+| Medium | 576 | −0.393 [−1.387, +0.638] | −0.124 [−1.053, +0.794] | −0.224 [−1.288, +0.811] | −0.101 [−1.281, +1.138] |
+| Guarded | 576 | −0.726 [−1.675, +0.201] | −0.604 [−1.749, +0.482] | −0.423 [−1.422, +0.550] | +0.181 [−0.958, +1.319] |
+
+| Rival | One minus ordinary | Two minus ordinary | Extra turn by learner A0 / A1 / B0 / B1 |
+| --- | ---: | ---: | --- |
+| Transfer | +0.196 [−0.641, +1.037] | +0.236 [−0.764, +1.240] | −1.523 / +1.481 / −1.182 / +1.385 |
+| Hard | +0.497 [−0.786, +1.785] | −0.164 [−1.667, +1.302] | +0.585 / +0.904 / −3.027 / −1.106 |
+| Medium | +0.270 [−0.869, +1.393] | +0.169 [−1.259, +1.567] | −0.775 / +2.153 / −2.622 / +0.841 |
+| Guarded | +0.122 [−1.110, +1.334] | +0.303 [−0.896, +1.540] | −2.271 / +0.809 / +0.257 / +1.929 |
+
+Both independent counts matched the four opening effects
+for every opponent. There were 1,109 eligible transfer starts
+and 558 against Hard. The other 61 starts contributed zero.
+Of 10,185 played continuations, four reached the 3,000-step
+limit, all against Medium. Under the E1487 scoring convention
+those are no Runner win. Resolving every affected comparison
+adversely could move the primary by at most 0.026 points.
+
+The Single policy moved an average 18.48% of opening
+probability mass on the transfer schedule, including zeros.
+Letting it handle the next round changed the value of that
+shift by only +0.040 points on average. Two learners had
+positive estimates, two negative. Both learning rates
+appeared on each side of zero. There is no reliable benefit
+from the additional round on this comparison.
+
+This tests compatibility between the opening distribution
+and the follow-up policy. It does not measure the existence
+of an internal plan, the gain from optimizing every click
+jointly or the value of explicit search. The next planning
+comparison should let the learner consider more than one
+subsequent decision before selecting the opening. Test
+whether the sequence can still be executed in another legal
+hidden world and after a different Corp reply. Keep both the
+ordinary continuation and an opening-only comparison at
+matched cost. Retain the long unchanged scaling run.
+
+Ordered batch digest
+`e9f3e35d38a5f623b45881873d6f7c50cbb55a711ac05859dd5d6c2a30eb506c`.
+Report SHA-256
+`6bc480f807945096532ba602052010124d377a5cfb8da088b20961d0d2ca7381`.
