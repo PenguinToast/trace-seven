@@ -62637,3 +62637,66 @@ The early replay check used eight archived games and rejected
 a corrupted digest. Unit checks compare the exact integrated
 probabilities to enumeration through changing menus and verify
 seat isolation, stream positions and turn resets.
+
+### E1504. A second simulated opening adds no clear gain at equal games
+
+Use `fork_strength.py --through 240` in the E1479 environment.
+Reconstruct the starting assignments, repeated openings, signed
+weights and four full training histories per method. The two
+E1367 waves reverse which seeds get the extra simulation. Each
+of the twelve descendants trained for 103,680 more games than
+its own Summit parent. No search runs at evaluation. Recount
+the 18,432 neural game records independently using the recorded
+seats, opposing policies and winners. Both counts agree on all
+288 shuffled openings, with zero evaluation caps.
+
+Each neural column has 576 games per seat and opponent.
+Hard controls play that seat on the same 288 deals. Transfer
+pools Medium, Guarded and frozen Past equally, giving 1,728
+games and 864 controls. Last columns give percentage point
+changes against ordinary with paired 95% intervals. Preserve
+shared openings across siblings. Intervals condition on these
+four learners. These are development results.
+
+| Seat | Rival | Hard control | Parent | Ordinary | Single | Paired | Single vs ordinary | Paired vs ordinary |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Runner | Hard | 113 | 237 | 241 | 262 | 262 | +3.65 [−1.05, +8.35] | +3.65 [−1.04, +8.33] |
+| Runner | Transfer | 626 | 1,222 | 1,236 | 1,229 | 1,231 | −0.41 [−3.05, +2.24] | −0.29 [−2.81, +2.23] |
+| Runner | Medium | 177 | 353 | 365 | 361 | 359 | −0.69 [−5.39, +4.00] | −1.04 [−5.78, +3.70] |
+| Runner | Guarded | 223 | 423 | 415 | 408 | 425 | −1.22 [−5.32, +2.89] | +1.74 [−2.32, +5.80] |
+| Runner | Past | 226 | 446 | 456 | 460 | 447 | +0.69 [−3.56, +4.95] | −1.56 [−5.52, +2.40] |
+| Corp | Hard | 175 | 332 | 329 | 343 | 341 | +2.43 [−2.41, +7.27] | +2.08 [−2.67, +6.83] |
+| Corp | Transfer | 695 | 1,420 | 1,406 | 1,397 | 1,393 | −0.52 [−2.78, +1.74] | −0.75 [−2.87, +1.37] |
+| Corp | Medium | 225 | 439 | 434 | 441 | 431 | +1.22 [−3.19, +5.62] | −0.52 [−4.63, +3.59] |
+| Corp | Guarded | 248 | 509 | 506 | 498 | 498 | −1.39 [−4.69, +1.91] | −1.39 [−4.66, +1.88] |
+| Corp | Past | 222 | 472 | 466 | 458 | 464 | −1.39 [−5.25, +2.47] | −0.35 [−4.12, +3.42] |
+
+Against Hard, single-line credit gained 4, 5, 8 and 4 Runner
+wins across seeds 2003, 2011, 2017 and 2039. The paired-line
+changes were −3, +4, +16 and +4. The corresponding totals on
+the other three rivals were −7 and −5. The difference between
+the single-line changes on Hard and on transfer was +4.05
+points [−1.35, +9.45], using the paired estimator on each
+opening's Hard change minus its mean change against the other
+three rivals. A real opponent-specific effect is uncertain.
+
+Resampling Corp and Runner deck families together also leaves
+the effects unresolved. The Runner interval against Hard is
+[−5.21, +12.15] for single vs ordinary and [−5.21, +12.68] for
+paired vs ordinary. On transfer the corresponding intervals
+are [−4.75, +3.65] and [−5.03, +4.34]. The second simulation
+changes Runner transfer by +0.12 [−2.45, +2.68] paired by
+opening and [−4.63, +4.40] by family. E1479's apparent
+midpoint gain of 20 Runner transfer wins for paired vs
+ordinary did not persist to the endpoint on these same deals.
+
+Mean training time per learner was 1.2034 GPU-hours for
+ordinary and 1.2596 for single, up 4.67%. Exclude the two
+restarted paired devices from the time comparison. Keep the
+long ordinary baseline. Leave the E1375 fresh shuffles,
+E1387 cost comparison and E1487 follow-through tests separate.
+There is no basis here to pay for the additional line by
+default or claim a change in general strength.
+
+Sorted E1370 result SHA-256 without a trailing newline
+`fcf41a1d6540c74116d9071965bb7b8fd36d7b7aa8f3ea1d7a654331885a9d7a`.

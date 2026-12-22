@@ -1249,6 +1249,9 @@ only against Hard is insufficient.
 - E1503 tests whether exploration across Runner clicks opens
   initially unavailable plays. A frozen learner keeps the
   same first-click probabilities on three fresh shuffles.
+- E1504 scores all four learners after 103,680 games per method.
+  Both planning variants gained 21 Runner wins against Hard and
+  neither improved the three-opponent total. Keep ordinary scaling.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
