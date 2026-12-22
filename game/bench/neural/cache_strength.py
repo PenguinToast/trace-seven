@@ -126,7 +126,7 @@ def verify_training(attempt, field, rows):
         del files
 
 
-def align(rows, ages):
+def align(rows, ages, *, allow_caps=False):
     """One common order for both lanes, grids and seats, keyed by the physical pair."""
     data, keys = {s: [] for s in SIDES}, None
     for group in rows.values():
@@ -138,7 +138,7 @@ def align(rows, ages):
                 order = sorted(lookup)
                 items = [(f, (lookup[f].identities, lookup[f].lists)) for f in order]
                 require(len(order) == len(games) == 144 and support.digest(items) == support.GRID
-                        and not any(g.capped for g in games), 'Different grid or capped game')
+                        and (allow_caps or not any(g.capped for g in games)), 'Different grid or capped game')
                 if keys is None:
                     keys = items
                 require(keys == items, 'Unmatched development lists')

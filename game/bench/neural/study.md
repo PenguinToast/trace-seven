@@ -55455,3 +55455,65 @@ the starting panels reached the development step cap.
 
 48 local panel and scorecard checks passed. No updated planning
 policy has been evaluated yet.
+
+### E1370. Compare planning with ordinary learning on paired openings and GPU time
+
+Use `fork_strength.py` under the CPU scorer environment. By default
+it rechecks the starting policies. At a scored milestone use
+`--through 120` or `--through 240`. Add `--ordinary` to inspect the
+unchanged learner before both planning waves finish.
+
+#### Pre-update development comparison
+
+The same four Summit endpoints are playing new deals. Each single
+opponent has 576 neural games on 288 openings, with Hard occupying
+the measured seat in 288 shared control games. Three-opponent rows
+have 1,728 neural games and 864 control games. Effects are neural
+minus control in percentage points. No candidate game hit the cap.
+
+| Seat | Opponent | Neural wins | Hard control wins | Difference [paired 95%] | Family 95% |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Corp | Hard | 332 | 175 | −3.13 [−9.63, +3.38] | [−16.84, +10.42] |
+| Corp | Medium | 439 | 225 | −1.91 [−7.29, +3.47] | [−11.11, +7.30] |
+| Corp | Guarded | 509 | 248 | +2.26 [−2.32, +6.84] | [−5.56, +10.94] |
+| Corp | Past | 472 | 222 | +4.86 [−0.70, +10.42] | [−4.86, +15.80] |
+| Corp | Other three | 1,420 | 695 | +1.74 [−1.68, +5.15] | [−4.86, +8.39] |
+| Runner | Hard | 237 | 113 | +1.91 [−4.83, +8.65] | [−10.94, +15.28] |
+| Runner | Medium | 353 | 177 | −0.17 [−6.46, +6.11] | [−10.59, +10.24] |
+| Runner | Guarded | 423 | 223 | −3.99 [−9.51, +1.52] | [−13.02, +5.21] |
+| Runner | Past | 446 | 226 | −1.04 [−6.52, +4.44] | [−10.24, +8.33] |
+| Runner | Other three | 1,222 | 626 | −1.74 [−5.22, +1.75] | [−8.33, +4.46] |
+
+On Hard alone the unmodified policies moved from 54.86% to
+57.64% as Corp and 46.01% to 41.15% as Runner since the E1358
+evaluation. This is deal variation. A comparison to a different
+panel can easily misstate a few points of training progress.
+The unchanged start report reproduced twice. Sorted JSON SHA-256
+`a02a4a57c98f0e15ba64ae884d7ec1d8e9f42c71754013006f48022048b015c8`.
+
+#### Readout fixed before either planning wave
+
+Require the same scored parents, same deals in order, cached
+outcomes and distinct learned checkpoints. Reassemble paired
+as A from wave zero and B from wave one. Reverse that assignment
+for single. Keep sibling rates and opponents together within each
+opening. Report differences by seed and rate, paired intervals
+over two grids and 8,000 shared crossed Corp and Runner family
+resamples. These describe deal or family variation conditional
+on the four policies. Neither interval measures seed uncertainty.
+
+The primary test is paired minus single as Runner against the
+other three at 240. Also show each against ordinary, each seat,
+Hard separately and the midpoint. For completed uninterrupted
+courses charge a device clock once to its actual treatment.
+Divide the sum of both device clocks for that method by four
+to get mean learner time. Subtract each learner's starting score
+before normalizing by that mean, then pair the gains per GPU-hour.
+Report panel seconds separately. Exclude a method with a restarted
+device from time contrasts and retain it for equal-game evidence.
+These descriptive rates cannot establish equal-budget superiority.
+
+20 checks passed. A separate in-memory test on the real grid
+recovered a deliberately injected 505-win difference in 1,728
+outcomes with one cap and zero effect on the other seat or Hard.
+Those test scores never entered the panels.
