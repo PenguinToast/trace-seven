@@ -1,4 +1,4 @@
-//! E1181/E1185/E1190/E1325/E1328/E1334/E1422. Opt-in replay of verified supplemental prints.
+//! E1181/E1185/E1190/E1325/E1328/E1334/E1422/E1493. Opt-in replay of verified supplemental prints.
 //!
 //! The deal engine uses contiguous internal IDs for array indexing. The
 //! compact policy sees E1170 IDs, including gaps for unsupported designs.
@@ -19,11 +19,34 @@ const VANILLA: &str = "6544f977147d398466f80b6939486c44ed75caab9f027876742f9132a
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum Sub {
+enum Sub {
+    #[serde(alias = "end")]
     EndRun,
     LoseClick,
+    #[serde(alias = "trashProgram")]
     TrashProgram,
     ReturnToGrip,
+    Net1,
+    Net2,
+    Net3,
+    Core1,
+}
+
+impl Sub {
+    // Resolve only the printed row, never the card itself. Encounters,
+    // detached effects and public previews must agree on the same row.
+    fn source(self) -> (&'static str, u8) {
+        match self {
+            Self::EndRun => ("ablative_barrier", 0),
+            Self::LoseClick => ("m_i_c", 0),
+            Self::TrashProgram => ("bloop", 1),
+            Self::ReturnToGrip => ("f2p", 0),
+            Self::Net1 => ("tithe", 0),
+            Self::Net2 => ("ivik", 0),
+            Self::Net3 => ("bathynomus", 0),
+            Self::Core1 => ("bloop", 0),
+        }
+    }
 }
 
 const REBOOT: &str = "4542d6da66c2e7cd5a0cc41a8e147bb732fa1a855c4276a254a750d2151ff54a";
@@ -69,6 +92,8 @@ impl Effect {
 }
 
 const INCOME: &str = "94686c7036afb6e5ba7cb27a3b672c7aa84d4a36792c69d014b417b9edc730cd";
+
+const PACKETS: &str = "39f52e3c0824558b7e2e6deebdabbe179070502eb41e01458939c66e6b6e2109";
 
 const CAPACITY: &str = "7d8f1690a1316d9c26d9e83e93a82ee1bcbba05f943bd71fa1add6db4d871542";
 
@@ -122,6 +147,10 @@ enum Rules {
         pump_cost: i16,
         boost: i16,
     },
+    Packets {
+        click: bool,
+        subs: Vec<Sub>,
+    },
     Vanilla {
         subs: Vec<Sub>,
     },
@@ -148,6 +177,7 @@ enum Extra {
     Conditional(Vec<Entry>),
     Draw(Vec<Entry>),
     Capacity(Vec<Entry>),
+    Packets(Vec<Entry>),
 }
 
 fn decode(bytes: &[u8], pin: &str) -> Result<Vec<Entry>, String> {
@@ -155,6 +185,8 @@ fn decode(bytes: &[u8], pin: &str) -> Result<Vec<Entry>, String> {
     if format!("{:x}", Sha256::digest(bytes)) != pin || primary_count() != 613 {
         return Err(if pin == MANIFEST {
             "Unverified breaker registry".into()
+        } else if pin == PACKETS {
+            "Unverified packet registry".into()
         } else if pin == CAPACITY {
             "Unverified capacity registry".into()
         } else if pin == DRAW {
@@ -178,6 +210,7 @@ fn decode(bytes: &[u8], pin: &str) -> Result<Vec<Entry>, String> {
         Extra::Conditional(rows) if pin == CONDITIONAL && rows.len() == 4 => Ok(rows),
         Extra::Capacity(rows) if pin == CAPACITY && rows.len() == 20 => Ok(rows),
         Extra::Draw(rows) if pin == DRAW && rows.len() == 2 => Ok(rows),
+        Extra::Packets(rows) if pin == PACKETS && rows.len() == 14 => Ok(rows),
         _ => Err("Wrong supplemental card group".into()),
     }
 }
@@ -187,7 +220,7 @@ static TABLE: OnceLock<Vec<Entry>> = OnceLock::new();
 
 /// Accept only a nonempty prefix of the reviewed manifest sequence.
 pub fn install(tables: &[Vec<u8>]) -> Result<(), String> {
-    const PINS: [&str; 7] = [
+    const PINS: [&str; 8] = [
         MANIFEST,
         VANILLA,
         REBOOT,
@@ -195,6 +228,7 @@ pub fn install(tables: &[Vec<u8>]) -> Result<(), String> {
         CONDITIONAL,
         DRAW,
         CAPACITY,
+        PACKETS,
     ];
     if tables.is_empty() || tables.len() > PINS.len() {
         return Err("Wrong number of supplemental tables".into());
@@ -230,6 +264,16 @@ pub fn install(tables: &[Vec<u8>]) -> Result<(), String> {
                 && *pump_cost >= 0
                 && *boost >= 0
                 && (*boost == 0) == (*pump_cost == 0) => {}
+            Rules::Packets { click, subs }
+                if c.kind == Kind::Ice
+                    && c.side == Side::Corp
+                    && c.strength.is_some()
+                    && *click == c.subtypes.iter().any(|s| s == "bioroid")
+                    && usize::from(c.printed.rows) == subs.len()
+                    && !subs.is_empty()
+                    && !subs
+                        .iter()
+                        .any(|s| matches!(s, Sub::LoseClick | Sub::ReturnToGrip)) => {}
             Rules::Vanilla { subs }
                 if usize::from(c.printed.rows) == subs.len()
                     && match c.kind {
@@ -323,15 +367,17 @@ pub(crate) fn interface(id: CardId) -> Option<Interface> {
     })
 }
 
-pub(crate) fn sub(name: &str, index: u8) -> Option<Sub> {
-    match &extra(id(name)?)?.rules {
-        Rules::Vanilla { subs } => subs.get(usize::from(index)).copied(),
-        Rules::Breaker { .. }
-        | Rules::Capacity { .. }
-        | Rules::Reboot { .. }
-        | Rules::Income { .. }
-        | Rules::Conditional { .. } => None,
+pub(crate) fn source(name: &str, index: u8) -> (&str, u8) {
+    match id(name).and_then(extra).map(|e| &e.rules) {
+        Some(Rules::Vanilla { subs } | Rules::Packets { subs, .. }) => subs
+            .get(usize::from(index))
+            .map_or((name, index), |s| s.source()),
+        _ => (name, index),
     }
+}
+
+pub(crate) fn click_break(id: CardId) -> bool {
+    extra(id).is_some_and(|e| matches!(e.rules, Rules::Packets { click: true, .. }))
 }
 
 pub(crate) fn income(id: CardId) -> Option<Income> {

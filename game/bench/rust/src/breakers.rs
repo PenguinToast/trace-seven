@@ -585,13 +585,14 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
         _ => None,
     };
     let clicks = listeners::clicks(e.ice);
+    let click_break = matches!(
+        card(e.ice).id.as_str(),
+        "bran_1_0" | "hakarl_1_0" | "ansel_1_0" | "ansel_2_0" | "bumi_1_0" | "tyr"
+    );
+    #[cfg(feature = "catalog-probe")]
+    let click_break = click_break || crate::catalog_probe::click_break(e.ice);
     if left > 0
-        && (g.clicks[1] >= clicks
-            && g.servers.bioroid_lock != Some(g.serial)
-            && matches!(
-                card(e.ice).id.as_str(),
-                "bran_1_0" | "hakarl_1_0" | "ansel_1_0" | "ansel_2_0" | "bumi_1_0" | "tyr"
-            )
+        && (g.clicks[1] >= clicks && g.servers.bioroid_lock != Some(g.serial) && click_break
             || fee.is_some_and(|n| pool >= n))
         && !only_breakers(g)
         && !crate::rig::hosts::attached(g, e.site, "hush")

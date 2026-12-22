@@ -75,14 +75,7 @@ pub(crate) enum Arrow {
 impl Arrow {
     pub(crate) fn printed(name: &str, row: u8) -> Option<Self> {
         #[cfg(feature = "catalog-probe")]
-        if let Some(sub) = crate::catalog_probe::sub(name, row) {
-            use crate::catalog_probe::Sub;
-            return match sub {
-                Sub::EndRun => Some(Self::End),
-                Sub::LoseClick => Some(Self::LoseClick),
-                Sub::TrashProgram | Sub::ReturnToGrip => None,
-            };
-        }
+        let (name, row) = crate::catalog_probe::source(name, row);
         Some(match (name, row) {
             (
                 "palisade" | "ping" | "reverb" | "kessleroid" | "flyswatter" | "tatu_bola"
@@ -188,6 +181,8 @@ impl Packet {
     }
 
     pub(crate) fn printed(name: &str, row: u8) -> Option<Self> {
+        #[cfg(feature = "catalog-probe")]
+        let (name, row) = crate::catalog_probe::source(name, row);
         Some(match (name, row) {
             (
                 "unsmiling_tsarevna" | "jaguarundi" | "hammer" | "pharos" | "doomscroll"
@@ -440,14 +435,7 @@ pub(crate) enum Prompt {
 impl Prompt {
     pub(crate) fn printed(name: &str, i: u8) -> Option<Self> {
         #[cfg(feature = "catalog-probe")]
-        if let Some(sub) = crate::catalog_probe::sub(name, i) {
-            use crate::catalog_probe::Sub;
-            return match sub {
-                Sub::TrashProgram => Some(Self::Trash(Trash::Program)),
-                Sub::ReturnToGrip => Some(Self::Bounce),
-                Sub::EndRun | Sub::LoseClick => None,
-            };
-        }
+        let (name, i) = crate::catalog_probe::source(name, i);
         Some(match (name, i) {
             #[cfg(feature = "catalog-probe")]
             ("f2p", 0) | ("lethe", 1) => Self::Bounce,

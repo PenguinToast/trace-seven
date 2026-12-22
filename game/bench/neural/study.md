@@ -62066,3 +62066,43 @@ correct future. No change to self-play. This was an offline
 choice between two continuations, with no repeated replanning.
 Sorted JSON SHA-256
 `9b41771d1a1af81d313cd996726f049bee77ac96b1920d41ad3f65ee11f94896`.
+
+### E1493. Share resolved ice rows across encounters and previews
+
+Build from bench/rust with
+`cargo build --release --locked --offline --features catalog-probe --target-dir target/packet-e1493`.
+Run `packet_replay.py EXE` from operator game/ in E1422's CPU
+environment. Keep every prior registry and check the additional
+TS manifest against
+`39f52e3c0824558b7e2e6deebdabbe179070502eb41e01458939c66e6b6e2109`.
+
+The TS scan requires a direct damage callback, the actual
+amount, kind and original source on invocation, and a matching
+public preview. Pup and Mlinzi have similar previews but allow
+avoiding damage, so neither qualifies. Resolve each verified
+row to a shared implementation. Preserve the printed ice,
+index and state in the encounter. Detached resolution and
+the visible features use the same lookup. Bioroids spend
+clicks through the existing legal break action.
+
+| Test | Games | Steps | Forced passes |
+| --- | ---: | ---: | ---: |
+| Paired legal openings | 28 | 11,688 | 7,729 |
+| Ordinary neural play | 28 | 27,182 | 12,782 |
+
+Both TS execution modes and the Rust probe agreed. The fixtures
+check resolution and avoidance, end of run, program removal,
+net and core damage, maximum hand size, remaining clicks and
+the broken and fired rows. Janus exhausts the remaining three
+clicks. The ordinary trajectories matched again on four Rust
+threads. Flipping one click permission failed before output.
+Ordered fixture and ordinary hashes respectively
+`a4b18c23e785a022c0f4a8fea5a82eba1eddb56a7ed7137b7338ee4360ed63da`
+and `bf99195abbe31ea11f90f1e6e228ddcadace2c36aa541738b8266e9eabd2a469`.
+
+The optional probe now admits 711 of 2,653 registered prints.
+This count measures registry coverage. It does not establish
+parity across all interactions. The locked GPU actors retain
+their original 613. Rust tests with and without the feature,
+formatting, 206 Python tests, release history and the game
+checks passed. Offline research only.
