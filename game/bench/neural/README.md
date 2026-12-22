@@ -1177,6 +1177,10 @@ only against Hard is insufficient.
   learner. A second line added 13 Runner wins on the transfer
   field and lost seven against Hard versus one line. The intervals
   include zero. Keep ordinary scaling and both endpoint shuffles.
+- E1480 checks 384 ordinary games across four policies. Ranking
+  openings by probability balance retains 75.3% of the reduction in
+  the follow-up gradient's second moment using 184/371 extra lines.
+  Equal-count uniform selection retains 49.6%. No strength claim.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

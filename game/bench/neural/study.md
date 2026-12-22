@@ -61399,3 +61399,84 @@ or confirmation at the midpoint. Cumulative panel seconds were
 
 Sorted JSON SHA-256 before newline
 `2f58bbf053ecfcab1856944f904f6670675411c82ab1c761ae2a14a7a02ed2cd`.
+
+### E1480. Which alternative openings help train the rest of a turn?
+
+Run `fork_follow_allocation.py` in E1478's CPU environment after
+all four records publish. Recheck E1478 without further simulation,
+then authenticate the same records before measuring selection.
+Use the E1371 probability rule unchanged. This analysis extends
+it from the opening action readout to the gradients of **later**
+Runner choices through two rounds, including the recurrent model.
+
+Let p be the probability assigned to the most likely opening move
+by the original sampling bins. Rank by p(1−p). The recorded mass
+belongs to the stratum sampled in the ordinary game. Its value
+is either p or 1−p, so its product with the complementary mass
+recovers the priority in both cases. Selection uses no sampled
+identity, hidden board, future move or eventual outcome.
+
+Keep the highest-ranked half of eligible decisions per policy,
+rounding down and breaking ties in original registration order.
+For the rest, use only the played follow-up. The comparator draws
+the same number of eligible openings uniformly without replacement
+per learner. Compute its conditional mean exactly. Keep all 96
+matchups in the denominator and rerank in each of 8,000 joint
+resamples across learners. Pool the savings before division.
+
+Charge one extra line per selected opening. The saved Runner
+histories exclude Corp rows and the bootstrap observation.
+The number of lines measures neither total simulation work
+nor GPU time. The comparison is conditional on these continuations
+and estimates only the second moment removed by averaging.
+It does not measure a gain in playing strength.
+
+#### Four-policy check of E1476
+
+All four learners completed 96 verified games each, with 191,864
+primary observations, 371 paired openings and 11 terminal
+alternatives. Keep the remaining 13 games with zero contribution.
+Of 4,992 subsequent voluntary Runner main choices, 2,480 came
+from the played lines and 2,512 from the alternatives.
+
+| Runner follow-up | Played | Alternative |
+| --- | ---: | ---: |
+| Rest of opening turn | 1,064 | 1,095 |
+| Next turn | 1,416 | 1,417 |
+
+In 360 of the 384 games both lines contained a voluntary Runner
+main choice in the next round. Pairing reduced the isolated
+follow-up gradient's conditional second moment by **25.47%**
+[18.80, 35.08]. The largest matchup accounted for 10.67% of
+the removed amount, down from 53% in E1476's small pilot.
+Omitting any one matchup left the reduction at 23.58–27.59%.
+
+#### Select half the alternatives
+
+Retained percentages use the full pairing reduction as denominator.
+Intervals describe lift over random in percentage points.
+
+| Policy | Lines used | Full reduction | Retained | Random | Lift [paired 95%] |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A0 | 45/91 | 28.27% | 73.76% | 49.45% | +24.31 [−11.40, +38.22] |
+| A1 | 46/93 | 24.80% | 58.64% | 49.46% | +9.18 [−7.28, +28.82] |
+| B0 | 46/92 | 19.40% | 76.15% | 50.00% | +26.15 [−14.99, +39.00] |
+| B1 | 47/95 | 36.50% | 88.02% | 49.47% | +38.54 [+16.67, +46.07] |
+| Pooled | 184/371 | 25.47% | **75.30%** | 49.63% | **+25.67 [9.01, 33.16]** |
+
+Independently sort by absolute distance to one half in each
+record. The resulting sums reproduce a reduction relative to
+the single-line moment of 19.18% for priority and 12.64% for
+uniform selection. The per-learner numbers vary substantially.
+Do not treat 371 pairs as 371 independent registrations.
+
+Keep the active E1367 training intervention fixed. If further
+work on follow-up credit is warranted, compare this rule with
+uniform selection at equal fork counts and with the live line
+alone. Measure end-to-end time, the whole PPO update and unaided
+play against independent opponents. E1477 found a much smaller
+change in the complete update than in this isolated component.
+No search policy, checkpoint or scoring panel changed here.
+
+- E1478 sorted report `0b49118ba9874abc83550a03dff31788bd2340917aa050778305bec7b411c4e5`
+- E1480 sorted report `c22c18420cf2547773a054384173525ac6cc6d5781a62759bb900afdbc4c96b0`
