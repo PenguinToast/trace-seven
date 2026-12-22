@@ -60804,3 +60804,68 @@ of these partial checkpoints participated in the games above.
 - Ordinary first checkpoint `2acbfb3ec450b239aa17bdabec39615a3d416bffc53afc22bbd85f50fc8623cb`
 - Reference outcomes `5aac1775d888ecc61c002482802db15a8d23396717ec88284212309cfd9e7e39`
 - Sorted baseline JSON, excluding newline `99b7725de79ec8d31d057513dfa3cf0789318127daacc43c67dec5c065743184`
+
+### E1470. Do timing 12 and the new scored hosts preserve the policy inputs?
+
+Compare the E1461 archive `d0f8d3714684db2d34cf2acb0df85381c2d4ba50`
+to `7ae73f0e1f21e03f19bb518222091f7965f548ab`. The latter has 674
+files with roster digest
+`f882e1bb59dcccee8fe3dfb28ac109ff988eff5f186ab37202fadefe8c57633f`.
+Run `catalog_timing.py` from the CPU operator with Bun 1.4.4.
+Verify the first two teacher-free generations on each schedule,
+then replay their tapes independently through both headless
+and full matches on both archives. Follow only the original
+unique selected key. Compare ordered observations and choices
+by digest and record changes to unselected legal keys separately.
+
+| Tape | Engine steps | Policy rows | Games with identical policy digest | Changed menus |
+| --- | ---: | ---: | ---: | ---: |
+| Expanded 0 | 93,065 | 47,744 | 102/102 | 17 |
+| Expanded 1 | 91,239 | 47,464 | 101/102 | 11 |
+| Ordinary 0 | 92,122 | 50,989 | 102/102 | 0 |
+| Ordinary 1 | 85,696 | 49,710 | 102/102 | 0 |
+
+All 408 games, 362,122 steps and 195,907 policy rows preserved
+the selected moves, lengths and winners. Glenn Station's
+unselected ability gained a distinct storage or retrieval key
+in 28 menus, on expanded deals 72 and 101 respectively. The
+selected indices stayed fixed. The policy used the same inputs
+on those two games.
+
+**The initial equality check failed on expanded round 1, deal
+23.** Trace the two matches in parallel from the original seed.
+At zero-based step 244 the newer projection showed Political
+Graffiti on The Future Perfect, now displaying two points. Both
+old and new referees produced a Runner win after 1,384 steps
+and 394 automatic passes. Run the original choices in parallel through
+`offline/catalog_batch.ts` on each archive. The first different
+policy row was Runner row 77 in combined zero-based order, with
+139 board tokens instead of 138. Of the 990 policy observations,
+626/668 Runner and 287/322 Corp inputs gained one board token.
+All 48 state features and the legal menu lengths agreed.
+The comparison records this specific divergence and fails on
+any additional one. A preserved recorded winner cannot establish
+that a policy would choose the same moves on the updated inputs.
+
+#### Hidden card check
+
+Run `offline/catalog_hosted.ts` on the newer archive as part of
+the check. Inject a scored Glenn Station with a public condition.
+In two copies of the same position, use the Corp's legal ability
+to store different physical cards from the same HQ. Check the
+immediate Corp observation and the next Runner action menu with
+cold memory. Both encoders preserve the host link and the public
+condition. The Corp sees a different stored design. The Runner
+sees an anonymous design with a fresh handle. Full and headless
+bytes agree and both Runner observations hash to
+`f6b601b120003788a0e0ca6364ec74db45507201316f37d91015892e667715c1`.
+
+The synthetic position tests observation privacy independently
+of rollout history. It does not certify the entire purge or host
+ruleset. Keep the original referee on E1465–E1467. Rebuild
+inputs and controls together for any future timing migration.
+
+- Expanded 0 `c9ac933e39272f660911f9ed5359fc17f49fb11244b31c8a83a0a6400f601082`
+- Expanded 1 `7ba23e45340eb0c70b8a55cd714edee77597703ef2ce9302834d63faa5a35305`
+- Ordinary 0 `18add081f9461371a4f178f639af2c49d36f289df25b8057df4fa9808c40ba5c`
+- Ordinary 1 `d19b055100a7b50431bbbb5606fe437a6c56d1a953e438a6bfb8e1125eb63cfb`

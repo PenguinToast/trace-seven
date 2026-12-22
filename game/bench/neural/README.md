@@ -1146,6 +1146,10 @@ only against Hard is insufficient.
   Runner won 39/128 and same-seat Hard won 91/128. Read the
   [matched baseline](study.md#e1469-where-does-the-original-player-struggle-on-the-expanded-field)
   separately from the long-run league scores.
+- E1470 replayed 408 games on timing 11 and 12. All recorded
+  moves and winners survived, with 28 offered key changes and
+  one game with changed policy observations. Keep the original
+  referee frozen within each training comparison.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
