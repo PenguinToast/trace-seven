@@ -1,7 +1,9 @@
 // Browser, Node and the reference server can all load the same decision
 // modules. Only a native worker binds the sibling library from its build.
 type Kernel = (op: number, words: Float64Array, len: number) => number
-const rules = { turns: 1, reactions: 3, discard: 4, plan: 5, batch: 6, timeline: 7, command: 8, append: 9 } as const
+const rules = {
+  turns: 1, reactions: 3, discard: 4, plan: 5, batch: 6, timeline: 7, command: 8, append: 9, deck: 10,
+} as const
 
 // Rust receives a pointer, so only the worker can check that the logical
 // slice actually fits the scratch array. Guard before FFI converts to u32.
@@ -72,6 +74,7 @@ function load(path: string) {
 const api = typeof process !== 'undefined' && process.versions?.bun && process.env.TRACE7_NATIVE_ENGINE
   ? load(process.env.TRACE7_NATIVE_ENGINE) : undefined
 export const native = api?.rule
+export const nativeValidDeck = api && ((deck: unknown) => api.rule<boolean>('deck', deck))
 export const nativeBoardMove = api?.boardMove
 export const nativePayments = api?.payments
 export const nativeAi = api?.ai

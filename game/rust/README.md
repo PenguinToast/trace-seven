@@ -58,6 +58,15 @@ profile for all components.
   Unsupported connection options including TLS use the
   existing database path. An oversized read can be retried there. A write
   with an uncertain commit status must go through receipt recovery.
+* [formats](formats/src/lib.rs) validates submitted decks and rechecks the
+  waiting seat's registration before a deal. Its Serde reader borrows print
+  IDs and rejects duplicate counts. [Historical rules](formats/src/history.rs)
+  use the saved pool and list IDs, including MWL, Eternal and Reboot.
+  Archived designs and pool membership load on demand. The worker checks
+  server limits and executable cards and produces localized errors.
+  The [comparison](formats/parity.mjs) covers 191 pool and list pairings,
+  including 2,399 accepted cases, 1,143 rejected lists and nine invalid
+  input shapes. A legal deck can include effects that still run in Bun.
 * [engine](engine/src/lib.rs) checks [submitted moves](engine/src/board_move.rs),
   sequences [turns](engine/src/flow.rs), [runs](engine/src/run/mod.rs)
   and [priority](engine/src/priority.rs), and orders pending abilities.
@@ -130,20 +139,25 @@ drivers and synthetic fixtures.
 ```sh
 cargo build --release --locked -p trace7-live --features manual
 printf 'corp 0.0\nrunner 1.1\n' | target/release/trace7-manual built conduit example
+target/release/trace7-manual --seat runner --decks example < inputs.txt
 target/release/trace7-live < branch.t7
 target/release/trace7-live runner 2 < branch.t7
 ```
 
 * [ManualMatch](live/src/manual.rs) owns the game, pending effects, choices
-  and randomness. It validates both registered deck lists before the deal.
-  Each command supplies a seat and a zero-based `revision.index`. The example
-  keeps the Corp hand and redraws the Runner hand. The trusted controller
-  receives the normalized acting view on each line until the terminal
-  result. A failed action discards the entire candidate, including payments.
-  The six supported pairs and the signed [parity checks](MANUAL.md) are
-  separate from unrestricted card pool probes. This local index carries no
-  network authority. The feature excludes batch simulation, tensors, training
-  policies and the verifier.
+  and randomness. Use a built-in pairing or `--decks` to read a single
+  JSON line containing two registrations in `[corp, runner]` order. Both
+  lists must pass the rules for Starter, Boosted, System Gateway, Core,
+  Startup, Standard or Open NSG. The two teaching formats require their
+  respective published lists on both sides. See [manual parity](MANUAL.md)
+  for coverage and known limits of this interpreter.
+* Each command supplies a seat and a zero-based `revision.index`. The first
+  example keeps the Corp hand and redraws the Runner hand. A failed action
+  discards the candidate, including payments. By default the controller
+  receives the normalized acting view. With `--seat` it receives one seat's
+  view throughout, including the waiting board without the opponent's offer.
+  The controller knows the seed and supplies both players' inputs. Keep
+  this interface private. The local index carries no network authority.
 * [Recovery](live/src/checkpoint.rs) consumes an ordered branch, with a
   signed little-endian 32-bit revision, parent and byte count before each
   original v3 frame. The opening parent is -1. With no arguments the
@@ -151,8 +165,8 @@ target/release/trace7-live runner 2 < branch.t7
   optionally at an earlier revision. A caller must authorize the viewer
   before invoking this API. Playable checkpoints resolve the physical
   card links, hidden piles, balances, timing and suspended choice owners.
-  The stream resumes only after
-  binding the expected seed and both registrations to the saved fingerprint.
+  Resuming the random stream requires binding the seed and both
+  registrations to the saved fingerprint.
   Recovering an engine image does not yet resume its suspended callbacks.
 
 To compare a standalone binary against the reference, run the following
@@ -163,6 +177,7 @@ win condition and random counter for every deal.
 ```sh
 cargo test --manifest-path rust/Cargo.toml --release --locked -p trace7-live --features manual
 ./with-bun bun --no-env-file --no-install rust/live/check.mjs 30
+./with-bun bun --no-env-file --no-install rust/live/check.mjs 12 standard rust-live-ref-1
 ```
 
 ## Development and parity
@@ -205,6 +220,7 @@ TRACE7_NATIVE_ARCHIVE="$lib/libtrace7_archive.dylib" \
 TRACE7_NATIVE_RECORD="$lib/libtrace7_record.dylib" \
   ./with-bun bun test tests/engine/turnDiscard.test.ts tests/matches/eventTurns.test.ts
 ./with-bun bun bench/paymentParity.mjs "$lib/libtrace7_engine.dylib"
+TRACE7_NATIVE_ENGINE="$lib/libtrace7_engine.dylib" ./with-bun bun rust/formats/parity.mjs
 ```
 
 ### Measuring a change
@@ -257,6 +273,25 @@ Early and late move medians fell from 23.5 to 15.0 and 22.7 to 16.6 ms.
 Their p95 times rose from 174 to 317 and 143 to 327 ms. The machine load
 changed during this run and the worker was under development. Repeat on an
 idle machine with fixed builds before drawing conclusions about speed.
+
+To isolate worker CPU, a separate run replayed the four full games from
+`bench/engineTiming.mjs capture` in the original and hybrid servers. Each
+used two Bun processes in A–B–B–A order. Each process warmed up once and
+replayed four times. The warmup hashes of all four perspectives agreed
+(`605aa5edba8e4fa2` prefix). Median CPU times from `process.cpuUsage()`
+over eight samples per implementation include the engine, projections and
+`archiveStep` with the fixed build label `bench`. They exclude PostgreSQL,
+AI planning and transport.
+
+| Work across four games | Original | Rust + worker |
+| --- | ---: | ---: |
+| Four deals, initial boards and saves | 6.95 ms | 6.30 ms |
+| 681 moves, board updates and saves | 2,145 ms | 1,912 ms |
+| All 685 compressed frames | 691,666 bytes | 691,552 bytes |
+
+Update CPU varied from 1,686 to 2,611 ms in the original and from 1,543
+to 2,077 ms with Rust. These samples overlap. The byte counts support
+retaining the existing storage format.
 
 With a warm development target, touching `engine/src/flow.rs` rebuilt
 only `trace7-engine` in 1.33 s locally. The next unchanged workspace

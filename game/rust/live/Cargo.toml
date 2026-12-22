@@ -7,12 +7,13 @@ publish = false
 [features]
 # The full manual interpreter includes thousands of card and trigger routines.
 # Keep it out of a listener-only edit/build cycle until it handles every window.
-manual = ["dep:trace7-sim"]
+manual = ["dep:trace7-sim", "dep:trace7-formats", "serde_json/raw_value"]
 
 [dependencies]
 trace7-archive = { path = "../archive" }
 trace7-chance = { path = "../entropy/chance" }
 trace7-sim = { path = "../../bench/rust", default-features = false, optional = true }
+trace7-formats = { path = "../formats", optional = true }
 serde_json = "1"
 
 [dev-dependencies]

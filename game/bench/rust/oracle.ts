@@ -25,7 +25,7 @@ import { COMPACT_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, HISTORY_PROFI
 
 type Pair = [Deck, Deck]
 type Mode = 'economy' | 'runs' | 'random' | 'policy'
-type Options = { seed: string; index: number; mode: Mode; limit: number; tensors?: boolean; listeners?: boolean;
+type Options = { seed: string; index: number; mode: Mode; limit: number; tensors?: boolean; listeners?: boolean; waiting?: boolean;
   liveIce?: boolean; subroutines?: boolean; captions?: boolean; runHistory?: boolean; corpText?: boolean }
 const id = (f: Face) => f.id ?? null
 
@@ -234,8 +234,10 @@ export function* trace([corp, runner]: Pair, options: Options, policy?: (v: View
     const action = v.actions[choice]
     if (!action) throw Error('No legal selection for ' + seed + ' at step ' + step)
     const view = { ...board(v), side, focus: v.focus && piece(v.focus), accessing: v.accessing, prompt: v.prompt }
+    const other = side === 'corp' ? 'runner' : 'corp'
     yield { type: 'step' as const, step, side, phase: v.phase, window: v.window ?? null,
       state: referee(game), view, actions: legal(v), choice, chance: chance.splice(0),
+      ...(options.waiting && { waiting: { ...board(game.project(other)), side: other } }),
       ...(tape && { listeners: tape.drain() }),
       ...(row && { tensor: Array.from(words(row)) }) }
     if (row) previous[side] = row.actions[choice]

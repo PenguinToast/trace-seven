@@ -35,9 +35,25 @@ pub(crate) fn access_payment_focus(g: &Game, accessed: Value) -> Value {
 }
 
 pub(crate) fn board(g: &Game, view: bool) -> Value {
+    project_board(g, view.then_some(g.side))
+}
+
+/// Project the other seat directly. Do not derive this board by redacting
+/// an acting-seat decision: the two seats know different cards.
+pub fn waiting_view(game: &Game) -> Value {
+    project_board(game, Some(game.side.other()))
+}
+
+fn project_board(g: &Game, viewer: Option<Side>) -> Value {
     let mut result = json!({"turn":g.turn,"active":g.active.name()});
-    if view {
-        result["side"] = json!(g.side.name());
+    if let Some(side) = viewer {
+        result["side"] = json!(side.name());
+    } else {
+        result["serial"] = json!(g.serial);
+        result["goal"] = json!(g.base_goal);
+    }
+    // Only the decision owner gets the prompt or temporary access face.
+    if viewer == Some(g.side) {
         let mut focus = Value::Null;
         let mut accessing = Value::Null;
         if g.phase == Phase::Effect {
@@ -212,16 +228,12 @@ pub(crate) fn board(g: &Game, view: bool) -> Value {
 
         result["focus"] = focus;
         result["accessing"] = accessing;
-    } else {
-        result["serial"] = json!(g.serial);
-        result["goal"] = json!(g.base_goal);
     }
-    let mut servers = g.servers.projection(g, view.then_some(g.side));
+    let mut servers = g.servers.projection(g, viewer);
     let mut rig = g.rig.visible_rig(g);
-    g.rig
-        .nested
-        .project_held(&mut rig, view && g.side.is_corp());
-    if view && g.side.is_corp() {
+    let hide_held = viewer == Some(Side::Corp);
+    g.rig.nested.project_held(&mut rig, hide_held);
+    if hide_held {
         for (slot, piece) in g.rig.pieces.iter().enumerate() {
             for j in 0..usize::from(piece.flipped) {
                 rig[slot]["hosted"][j] = json!({"id":null});
@@ -275,17 +287,17 @@ pub(crate) fn board(g: &Game, view: bool) -> Value {
             put("memory", json!(g.rig.memory()));
             put("maxMemory", json!(g.rig.max_memory()));
         }
-        if view {
+        if let Some(viewer) = viewer {
             put("deck", json!(piles.deck.len()));
             put(
                 "hand",
-                g.visible_hand(side)
+                g.hand_for(side, viewer)
                     .map(|id| json!(id.map(print)))
                     .collect(),
             );
             put(
                 "discard",
-                g.visible_discard(side)
+                g.discard_for(side, viewer)
                     .map(|id| json!(id.map(print)))
                     .collect(),
             );

@@ -284,17 +284,34 @@ impl Game {
     }
 
     pub fn visible_hand(&self, owner: Side) -> impl Iterator<Item = Option<CardId>> + '_ {
+        self.hand_for(owner, self.side)
+    }
+
+    pub(crate) fn hand_for(
+        &self,
+        owner: Side,
+        viewer: Side,
+    ) -> impl Iterator<Item = Option<CardId>> + '_ {
         let breach = self.run.as_ref().filter(|_| owner.is_corp());
         self.hand(owner).iter().enumerate().map(move |(i, &id)| {
-            (self.side == owner || breach.is_some_and(|r| r.seen_hq(i, id))).then_some(id)
+            (viewer == owner || breach.is_some_and(|r| r.seen_hq(i, id))).then_some(id)
         })
     }
+
     pub fn visible_discard(&self, owner: Side) -> impl Iterator<Item = Option<CardId>> + '_ {
+        self.discard_for(owner, self.side)
+    }
+
+    pub(crate) fn discard_for(
+        &self,
+        owner: Side,
+        viewer: Side,
+    ) -> impl Iterator<Item = Option<CardId>> + '_ {
         self.discard[owner as usize]
             .iter()
             .enumerate()
             .map(move |(i, &id)| {
-                (!owner.is_corp() || self.side == owner || self.archives_public[i]).then_some(id)
+                (!owner.is_corp() || viewer == owner || self.archives_public[i]).then_some(id)
             })
     }
 

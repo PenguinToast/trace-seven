@@ -1,7 +1,8 @@
-//! In-process manual play for registered matchups. Only an authorized
+//! In-process manual play for registered and constructed decks. Only an authorized
 //! controller may hold this state. No rendering, database or JS runtime.
 //! The local decision key is never a credential for an online game.
-use trace7_sim::catalog::{Registration, registered_pair};
+use serde_json::value::RawValue;
+use trace7_sim::catalog::{Deck, Registration, registered_pair};
 pub use trace7_sim::catalog::{Side, card, registered};
 pub use trace7_sim::game::{Action, Game};
 
@@ -13,7 +14,44 @@ pub struct ManualMatch {
 
 impl ManualMatch {
     pub fn new(seed: &str, corp: &Registration, runner: &Registration) -> Result<Self, String> {
-        let [corp, runner] = registered_pair(corp, runner)?;
+        Self::deal(seed, registered_pair(corp, runner)?)
+    }
+
+    /// Read the two original registrations before normalizing card quantities.
+    /// Parsing into a JSON map first could silently accept duplicate prints.
+    pub fn from_decks(seed: &str, bytes: &[u8]) -> Result<Self, String> {
+        let [corp, runner]: [&RawValue; 2] =
+            serde_json::from_slice(bytes).map_err(|_| "Expected [corp, runner]")?;
+        let expand = |list: &RawValue, side: Side| -> Result<Deck, String> {
+            let d = trace7_formats::manual_deck(list.get().as_bytes())
+                .ok_or("Invalid or unsupported deck")?;
+            if d.side != side.name() {
+                return Err("Wrong seat".into());
+            }
+            // The registration uses a BTreeMap so the initial pile (and every
+            // shuffle) is independent of input order.
+            Registration {
+                side,
+                identity: d.identity.into_owned(),
+                format: d.format.into_owned(),
+                cards: d
+                    .cards
+                    .into_iter()
+                    .map(|(id, copies)| (id.into_owned(), usize::from(copies)))
+                    .collect(),
+            }
+            .expand(side)
+        };
+        let corp = expand(corp, Side::Corp)?;
+        let runner = expand(runner, Side::Runner)?;
+        let fixed = |d: &Deck| matches!(d.format.as_str(), "starter" | "boosted");
+        if (fixed(&corp) || fixed(&runner)) && corp.format != runner.format {
+            return Err("Starter decks must use the same format".into());
+        }
+        Self::deal(seed, [corp, runner])
+    }
+
+    fn deal(seed: &str, [corp, runner]: [Deck; 2]) -> Result<Self, String> {
         let game = Game::new(seed, &corp, &runner)?;
         let mut menu = Vec::new();
         game.actions(&mut menu);
@@ -43,6 +81,16 @@ impl ManualMatch {
     pub fn acting_view(&self, seat: Side) -> Option<serde_json::Value> {
         (seat == self.game.side && self.game.winner.is_none())
             .then(|| trace7_sim::project::acting_view(&self.game, &self.menu))
+    }
+
+    /// Project exactly one authorized seat. Waiting players receive the
+    /// public board and their own hidden information without any menu.
+    pub fn view(&self, seat: Side) -> Option<serde_json::Value> {
+        if self.game.winner.is_some() {
+            return None;
+        }
+        self.acting_view(seat)
+            .or_else(|| Some(trace7_sim::project::waiting_view(&self.game)))
     }
 
     pub fn revision(&self) -> u64 {
@@ -91,10 +139,43 @@ mod tests {
     }
 
     #[test]
+    fn constructed_pairs_use_the_same_opening_and_reject_crossed_seats_or_teaching_sets() {
+        let lists: serde_json::Value =
+            serde_json::from_str(include_str!("../../../data/decks.json")).unwrap();
+        let make = |corp: &str, runner: &str| {
+            let pair = serde_json::to_vec(&[&lists[corp], &lists[runner]]).unwrap();
+            ManualMatch::from_decks("manual-finish", &pair)
+        };
+        let native = make("built", "conduit").unwrap();
+        let builtin = game("built", "conduit");
+        assert_eq!(
+            native.acting_view(Side::Corp),
+            builtin.acting_view(Side::Corp)
+        );
+        assert!(make("conduit", "built").is_err());
+        assert!(make("starter-corp", "boosted-runner").is_err());
+        assert!(make("mirror", "starter-runner").is_err());
+    }
+
+    #[test]
     fn only_the_deciding_seat_sees_the_current_hand() {
         let mut g = game("built", "docklands");
         for (owner, other) in [(Side::Corp, Side::Runner), (Side::Runner, Side::Corp)] {
             assert!(g.acting_view(other).is_none());
+            let waiting = g.view(other).unwrap();
+            assert!(waiting.get("actions").is_none() && waiting.get("focus").is_none());
+            assert_eq!(waiting["side"], other.name());
+            assert_eq!(
+                waiting[owner.name()]["hand"],
+                serde_json::json!([null, null, null, null, null])
+            );
+            assert!(
+                waiting[other.name()]["hand"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|c| c.is_string())
+            );
             let v = g.acting_view(owner).unwrap();
             assert_eq!(v[owner.name()]["hand"].as_array().unwrap().len(), 5);
             assert!(

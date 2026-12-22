@@ -16,6 +16,7 @@ fn dispatch(rule: u32, data: &[u8]) -> serde_json::Result<Vec<u8>> {
         7 => crate::timeline::plan(data),
         8 => crate::timeline::command::plan(data),
         9 => crate::timeline::append::plan(data),
+        10 => serde_json::to_vec(&trace7_formats::valid(data)),
         _ => Err(serde::de::Error::custom("unknown rule")),
     }
 }

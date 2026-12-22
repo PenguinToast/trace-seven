@@ -1195,6 +1195,7 @@ dependencies = [
  "indexmap",
  "serde",
  "serde_json",
+ "trace7-formats",
 ]
 
 [[package]]
@@ -1209,6 +1210,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "trace7-formats"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "trace7-live"
 version = "0.1.0"
 dependencies = [
@@ -1217,6 +1226,7 @@ dependencies = [
  "serde_json",
  "trace7-archive",
  "trace7-chance",
+ "trace7-formats",
  "trace7-sim",
 ]
 

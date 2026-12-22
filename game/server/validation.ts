@@ -1,4 +1,5 @@
 import { cardName, english, joinMessages, msg, type Message } from '../engine/messages.ts'
+import { nativeValidDeck } from '../engine/native.ts'
 import { DatabaseError } from 'pg'
 import { cards, knownFormat, deckIssues, type Deck } from '../catalog.ts'
 import { isCardBack } from '../protocol.ts'
@@ -98,7 +99,13 @@ export function cleanDeck(d: unknown, side: Side, requiredFormat?: string): Deck
   const deck = { identity, side, format, cards: counts, name }
   for (const key of [identity, ...Object.keys(counts)])
     if (!supported.has(key)) throw new Invalid(msg('{0} is unavailable in this version.', cardName(cards[key])))
-  const errors = deckIssues(deck)
+  const errors = registrationIssues(deck)
   if (errors.length) throw new Invalid(joinMessages(errors, ' • '))
   return deck
+}
+
+// Rust checks current and archived editions. The shared catalog also
+// supplies localized explanations and handles older worker builds.
+export function registrationIssues(deck: Deck) {
+  return nativeValidDeck?.(deck) ? [] : deckIssues(deck)
 }

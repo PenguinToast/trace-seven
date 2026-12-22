@@ -54,9 +54,31 @@ seeds and both expanded pools. It matched 546,241 prompts, 547,105 states
 and 162,947 chance samples. The second sweep checked normalized actions.
 Only the first 432 games counted in the signature comparison. A separate
 Game Over test added the missing identity choice after those sweeps.
-The [controller check](live/check.mjs) then matched 30 complete registered
+The [controller check](live/check.mjs) first matched 30 complete registered
 games with 17,231 prompts and 37,927 options. These samples don't establish
 parity for untested decks or custom scenarios.
+
+### Checking the standalone controller
+
+From `game/`, run the following after changing serving code or seat visibility.
+Each game runs three times in the Rust executable. The first pass checks
+the acting view and final random counter. The next two pass the same moves
+with output limited to the Corp and Runner respectively. The waiting view
+must retain the player's own hand while omitting the other seat's decision.
+
+```sh
+cargo build --manifest-path rust/Cargo.toml --release --locked -p trace7-live --features manual
+./with-bun bun --no-env-file --no-install rust/live/check.mjs 6
+./with-bun bun --no-env-file --no-install rust/live/check.mjs 12 standard rust-live-ref-1
+./with-bun bun --no-env-file --no-install rust/live/check.mjs 12 varied rust-live-ref-1
+```
+
+These runs compared 18,921 prompts and 42,537 options across six built-in
+matchups and 24 games with submitted registrations. The normalized view
+checks the emitted board and action fields. It omits browser-specific
+details including display copy, receipts, opaque handles and animations.
+Submitting decks to the manual controller only supports the 613-design
+base catalog. The online deck validator also accepts historical editions.
 
 ## What this checks
 
