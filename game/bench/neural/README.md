@@ -1167,6 +1167,9 @@ only against Hard is insufficient.
 - E1475–E1476 recovered later main choices from both simulated
   lines of the same opening. The [gradient test](study.md#e1476-how-much-does-pairing-change-the-follow-up-gradient)
   separates a lower second moment from evidence of stronger play.
+- E1477 compares the existing opening term with two actor updates
+  covering follow-up decisions. These disposable PPO passes
+  check learning mechanics. The live jobs retain the opening rule.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

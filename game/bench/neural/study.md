@@ -61201,3 +61201,68 @@ this calculation.
 
 Sorted JSON before newline
 `9acb11b3aaccdd8268eeaa2f03122ccda52d5253426c924f84c4e554d5205ebf`.
+
+### E1477. Can both lines train follow-up decisions in the actual recurrent learner?
+
+Run `fork_follow_epoch.py` on E1475's pinned inputs with CUDA hidden.
+Copy the starting model into three separate disposable CPU learners
+with identical fresh AdamW optimizers at 3e−6. Keep both PPO passes,
+the same shuffled 16-step primary blocks, entropy, mechanics and
+value targets. Keep the E1367 paired opening term in **all three**.
+The change starts strictly after that decision.
+
+| Treatment | Later voluntary main decisions before cutoff |
+| --- | --- |
+| Opening | Use ordinary GAE on the primary line |
+| Live | Replace GAE by that line's endpoint minus the value at each decision |
+| Paired | Replace GAE by the probability-weighted terms from both lines |
+
+For the primary part of the paired treatment, scaling the advantage
+by positive p also scales its clipped PPO term by p. The second line
+uses its own old probabilities, observations, block boundaries and
+pre-action memory. Add its clipped surrogate with weight 1−p.
+This replaces each affected ordinary contribution once. No secondary
+critic, entropy, mechanics or KL term. Compute both lines even on the
+controls, with zero weight for the additional line.
+
+Accumulate gradients of the original training objective in groups
+of 24 blocks, weighting each group by its share of the fixed primary
+decision count. Use that same count for the added terms. Clip the
+combined norm at one and take **one step per pass**. This gives an
+exact common denominator across the fixture. It differs from the
+cloud learner's sequence of optimizer steps within each pass. Avoid
+extrapolating clocks, learning rates or strength from these two steps.
+
+All three learners processed 6,915 rows and 6,254 primary
+voluntary choices in each pass. Each saw 12 paired openings.
+The two follow-up treatments replaced 82 primary terms each.
+Both ran the 86 alternative decisions through the recurrent
+learner, with gradients from those decisions enabled only on
+the paired arm. First-pass non-actor totals matched exactly.
+Every parameter remained finite. The three final policy hashes
+differed and the original model and credit arrays were unchanged.
+
+| Treatment | First gradient norm | Second gradient norm | Second pass behavior KL | First gradient change from opening |
+| --- | ---: | ---: | ---: | ---: |
+| Opening | .24384 | .19272 | .00003788 | — |
+| Live | .24312 | .19183 | .00003791 | 2.75% |
+| Paired | .24316 | .19195 | .00003764 | 2.81% |
+
+The paired follow-up gradient differed from live by 38.07%
+when considered in isolation in E1476. On the **complete** first
+backward pass the difference was just **1.23%**. The other
+decisions, critic and mechanics losses contribute to that much
+larger denominator. No primary ratio exceeded the clip window
+here. Check both sides of the clipping rule separately in
+`test_fork_follow_loss.py`.
+
+This rehearsal checked how learning changes on a fixed batch.
+It cannot establish an improvement in play. The subsequent
+identity check removed an unnecessary shallow copy of the
+unchanged Corp sequence wrapper. The saved numbers above used
+the original wrappers' shared arrays in that shallow copy. The
+post-change regression checks require the identical Corp object.
+No training checkpoint came from this diagnostic.
+
+Sorted JSON before newline
+`a7e84f2cdbca3ec05cafebd9bf9d4f4b6e131c60524229e71e38bd0b2530f2a0`.
