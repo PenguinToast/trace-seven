@@ -63150,3 +63150,70 @@ of the full sequence, including the opponent's next turn.
 
 Ordered comparison digest
 `2f7d50e685106833bbb5d3f5050f0cd37548c967738c78284b4337803afa5458`.
+
+### E1513. Does two-round credit help within the ordinary time allowance?
+
+Use `fork_time_panels.py --report` after the E1387 time
+panels close. Two planning devices restarted, one in each
+wave. Both carried Paired. E1411 therefore excludes Paired
+from all clock comparisons. All four Single and all four
+ordinary policies qualify. E1509's equal-game comparisons
+retain the restarted assignments.
+
+| Device | Ordinary seconds | Selected seconds | Single updates | Single games |
+| --- | ---: | ---: | ---: | ---: |
+| A | 8,751.65 | 8,538.60 | 219 and 219 | 189,216 |
+| B | 8,572.71 | 8,548.83 | 234 and 233 | 201,744 |
+
+Ordinary trained for 240 updates per learner, 414,720 games
+across both devices. Single completed 390,960 games by its
+selected publications, 5.73% fewer. This measures the actual
+concurrent configuration including verification. Selection
+used time alone. Do not project to identical elapsed seconds
+between discrete releases.
+
+Recount 13,824 neural game records from the time1387-a and
+time1387-b grids. Match each deck, opening, learner, rival
+and seat against the original controls for that grid. Each
+candidate has 576 games per seat against each rival. Each
+same-seat Hard control has 288. Transfer combines Medium,
+Guarded and Past equally. Differences are percentage points
+with 95% intervals paired by opening, keeping siblings together.
+
+| Seat | Rival | Hard control | Parent | Ordinary | Single | Single vs ordinary |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Runner | Hard | 125 | 251 | 263 | 262 | −0.17 [−4.99, +4.64] |
+| Runner | Transfer | 606 | 1,221 | 1,229 | 1,256 | +1.56 [−0.83, +3.95] |
+| Runner | Medium | 175 | 353 | 364 | 357 | −1.22 [−5.70, +3.27] |
+| Runner | Guarded | 210 | 410 | 410 | 434 | +4.17 [+0.04, +8.29] |
+| Runner | Past | 221 | 458 | 455 | 465 | +1.74 [−2.33, +5.80] |
+| Corp | Hard | 163 | 319 | 327 | 337 | +1.74 [−3.15, +6.62] |
+| Corp | Transfer | 709 | 1,410 | 1,423 | 1,433 | +0.58 [−1.81, +2.97] |
+| Corp | Medium | 220 | 441 | 448 | 444 | −0.69 [−5.38, +3.99] |
+| Corp | Guarded | 259 | 505 | 510 | 507 | −0.52 [−3.59, +2.55] |
+| Corp | Past | 230 | 464 | 465 | 482 | +2.95 [−0.63, +6.53] |
+
+Single gained 27 Runner wins on transfer, including 24
+against Guarded. It lost one against Hard. The transfer
+changes by seed were +18, −10, +19 and 0 wins. The changes
+against Hard were −4, +7, −11 and +7. Guarded is one of
+several secondary comparisons. Its apparently positive
+interval on these openings needs replication, especially
+given the identical 826 wins per method against Guarded
+in the two equal-game panels. Do not switch from ordinary
+or pick a recipe using a single favorable rival.
+
+The independent count matched every total and opening-based
+contrast for Single vs ordinary, with no evaluation caps.
+Resampling by deck family gave Runner intervals of [−9.38,
++8.68] against Hard, [−2.72, +5.84] on transfer and [−2.78,
++11.64] against Guarded alone. The corresponding Corp intervals
+were [−7.12, +10.42], [−3.70, +4.86] and [−5.73, +4.69].
+In the original 3e−6 and 6e−6 learning rate strata respectively,
+Runner transfer changed by +2.08 and +1.04 points, Hard by
++1.04 and −1.39. Corp transfer changed by +1.04 and +0.12,
+Hard by +2.08 and +1.39. Two learners per stratum cannot
+establish a reliable rate interaction.
+
+Sorted E1387 report SHA-256 without trailing newline
+`4074d2df0251dd9db8e0b176b93450364c23ac67dcd4933230790a4b04190514`.

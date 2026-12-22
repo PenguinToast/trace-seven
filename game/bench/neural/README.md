@@ -64,6 +64,13 @@ ordinary were −17 and −1 in 3,456 Runner games per method.
 Keep the ordinary course. The comparison leaves open whether a
 policy can learn to coordinate the actions after its opening.
 
+[Within the ordinary training time](study.md#e1513-does-two-round-credit-help-within-the-ordinary-time-allowance)
+Single gained 27 Runner wins against the other three rivals
+on fresh deals and lost one against Hard. Of the 27, 24 came
+against Guarded. The family-based intervals include zero.
+Both Paired runs restarted, so their elapsed times cannot
+support a matched comparison.
+
 ## Current Scratch comparisons
 
 - E900 completed 414,720 games. The direct TypeScript verifier
@@ -1274,6 +1281,7 @@ policy can learn to coordinate the actions after its opening.
 - E1510 resolves Envelopment through Mycoweb. The Linux candidate matched all 432 accepted games of the affected planning update.
 - E1511 finds a clear increase in within-turn alignment but no gain in late event offers across 306 paired self-play deals. Keep the ordinary sampler.
 - E1512 changed one late Runner decision in 64 of 306 games, gaining one win overall [+0.33 points, paired 95% interval −1.96 to +2.61].
+- E1513 compares Single to ordinary within the ordinary training clock. The Runner gained 27/1,728 transfer wins but lost one against Hard. Both Paired devices restarted.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
