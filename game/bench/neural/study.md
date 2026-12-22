@@ -58743,3 +58743,243 @@ in a single plan with distinct job names and checkpoint keys,
 one lease holder and separate receipts. Keep the active waves
 unchanged so a new concurrent workload cannot alter the timing
 comparison mid-run.
+
+### E1435. Share the cost of second lines between GPUs
+
+The locked E1367 waves still run in their original order. A slower
+treatment can leave a whole GPU waiting. For a future comparison
+alternate two learners per device as before, assigning one of each
+treatment to each GPU. In wave zero give lane 0 the extra line on
+both devices. In wave one reverse both assignments. Opposite lane
+orders on A and B in one wave would confound treatment with rate.
+A0 and B1 inherit 3e−6, A1 and B0 inherit 6e−6.
+
+Run `balanced_fork.py` in E1368's operator environment. Authenticate
+the original settings and project both replacements in memory.
+Recheck the 480 E1434 prefix records against the actual seal,
+then test the new validator on copies changing only the schedule
+tags. 240 fixtures passed for each proposed wave. Each learner
+keeps its own deals, starting weights and optimizer.
+
+- Layout `4e73625989b237350d2581edc0580002c66e4ca144827848aaf93b5f159c608e`
+- Settings zero `d20d42adafe9eb45a6583afc08d549ae61b68c3b7e19c35371e9bd87db00395c`
+- Settings one `f1ec3eec0ce44e9e224a8a2b2ef9762a8a6d72adc371c67a9fa165359b184009`
+
+At equal ordinary costs and equal work per assigned treatment,
+the extra 4,250.06 and 19.45 seconds would split into 2,134.76
+per device. That saves **35.3 minutes** to the midpoint under
+those assumptions. This is a scheduling estimate. New packages,
+launch keys and end-to-end checks are needed before deployment.
+Concurrent verifier cost, memory and measured savings remain open.
+
+#### Live checks on the unchanged experiment
+
+E1369 wave zero reached 120 updates per learner. Rebuilt the proof
+with `fork_panels.evaluate(0, 120, False)` and matched it exactly.
+Each of four panels covers 144 registration pairs, 1,152 new games
+and 1,008 fixed controls. All four opponents and both seats are
+present. No caps. A0, A1, B0 and B1 took 427.0, 466.4, 429.8 and
+458.5 seconds of panel time respectively. These panels overlap.
+Proof `046ae5bbb17bbda5370f1f8e3781b7f90f955b0cf99243ae5daba5d6a692cfa0`.
+Wait for the reversed assignment before comparing policies per E1370.
+
+`fork_actor_check.py 0` added 204 batches to E1421, replaying
+88,128 more ordinary games. The Linux candidate matched the
+independently accepted traces for A through 250 updates and B
+through all 480. Checked all 730 content hashes, distinct job
+and lane indices, actor, verifier and count sums. Both used
+the complete 613-print course catalogue. This check covers
+315,360 games, 152,638,810 rows, 121,446,115 passes and two
+recovered games. It excludes alternative lines and later A
+updates. Use E1434's A 250 and B terminal archives. SHA256 of
+receipt hashes as raw bytes in sorted (job, stem) order
+`0c31ad5dc87eaac536916f09dea4d4cef707e322719e35febbf8929a3d5051d2`.
+
+A's verified archive at 315 updates had 136,080 games,
+59,118,334 voluntary decisions and 132,235 second lines.
+Its interrupted clock remains excluded. Total ordinary accepted
+games through that publication on both devices were 343,440.
+A archive `44ea5703fda7c2eadc0190ed19872a86ac15d02e3a21443143d7ad9581efec74`.
+
+### E1436. Learn to forecast the next click and chain the forecasts
+
+Can ordinary play teach a Runner to anticipate the rest of the
+turn and the next one, without paying to branch every game?
+Use E1232, E1330 and E1429's CPU environment in operator game/
+with one BLAS thread. Run `successor_credit.py`. The following
+five diagnostics reuse Sustain data and train no new game policy.
+All hashes below cover sorted Python JSON before the newline.
+
+Rotate held registration indices modulo three as in E1431.
+Fit on the other two thirds of ordinary play, separately for each
+learner. The three fits cover 68,420, 67,957 and 67,255 voluntary
+Runner mains across four learners. For each fit use a constant,
+the menu's policy-weighted mean 192-dimensional action readout
+and 24 visible fields transformed with asinh. Standardize on
+fitting rows. Add the logged action minus the menu mean, scaled
+by fitting RMS. Use ridge .02 on mean squared error, exempting
+the intercept. The expected future action deviation under the
+frozen policy is zero.
+
+Fit the signed value change to the next main, or to the terminal
+outcome on the final row. Also fit the next state features times
+the indicator of staying in this turn or crossing one turn.
+Terms for absent successors are zero. Back up the immediate
+change plus the same-turn forecast and, with two turns left,
+the one-turn forecast after crossing. Stop on game end or a jump
+beyond the window. No fitting window exceeded 24 menus. Doubling
+the backup depth changed the coefficient vector by less than .035%
+in relative norm. Compare with a direct fit to the same
+return and a control shuffling successor states within turn,
+main ordinal and boundary type.
+
+On E1238 and E1323–24 change only the opening. Choose B when
+the model favors it. Keep A otherwise, including absent forks.
+Score five paired game endings per active position and average
+before resampling. Entries are changes in win percentage points
+with 95% intervals over 10,000 registration draws. Keep all four
+learners together. Across E1436–40 each interval conditions on
+its fit. The rotations share training data.
+
+| Held remainder | Games / active | Changes | Two turns vs A | vs direct two | vs shuffled |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 576 / 557 | 174 | .000 [−.938, .868] | +.347 [−.694, 1.424] | +.174 [−.347, .694] |
+| 1 | 572 / 553 | 196 | −.524 [−1.713, .629] | −.280 [−1.573, .944] | −.210 [−.874, .455] |
+| 2 | 572 / 565 | 166 | +.105 [−.874, 1.049] | +.385 [−.629, 1.434] | +.385 [−.210, .979] |
+
+No reliable improvement in which opening to play.
+SHA256 `03c8b39f4607535f787f7311f7d655d484f68bc58b709db1a7eb9ad0ff07ca00`.
+
+### E1437. Apply the forecasts throughout one turn or two
+
+Run `successor_credit.py --windows`. E1430 reweights reconstructed
+24-bit CPU draw intervals in archived games, including draws where
+the GPU chose another move. Compare adjustments scaled to .1 RMS
+logit change on the fitting menus. Leave all other decisions alone.
+Integrate terminal returns with a predictable baseline at each
+main. Average the six starts in turns 1–6, including empty windows,
+within each game. The three rotations cover 15,088, 15,139 and
+15,317 held mains. The lowest weight concentration ratio
+(mean weight squared divided by mean squared weight) was .913.
+The peak weight was 5.004. Overlapping windows share histories.
+
+| Held | First turn only | Both turns vs original | Both vs direct | Both vs shuffled |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | −.117 | −.216 [−.730, .299] | −.254 [−.805, .299] | −.004 [−.207, .206] |
+| 1 | −.019 | −.179 [−.706, .361] | +.689 [.093, 1.300] | −.170 [−.434, .081] |
+| 2 | +.094 | +.197 [−.297, .715] | +.154 [−.420, .698] | −.030 [−.241, .178] |
+
+The one positive contrast with a direct fit also occurs with
+shuffled transitions. Joint gain minus the sum of the separate
+turn gains was −.0233, +.0006 and −.0102 points. These are
+estimates for an intervention on historic draws. They do not
+establish win rates for new policy deployments.
+SHA256 `ba2a3e3d50b2d8ac330c494ae00609648bde16c35b0a5d614fe26b47e7b83a5e`.
+
+### E1438. What if the Runner also improves its future decisions?
+
+E1436 assumes the ordinary policy follows through. In
+`successor_plan.py`, compute the extra value of optimizing
+the next legal choice with a penalty for departing from that
+policy. For centered scores q and probabilities p the gain is
+τ log Σ p exp(q/τ). Leave unsupported actions at zero probability.
+Set τ to twice the RMS immediate advantage over fitting menus
+(.01889–.02791 signed value). Project this gain at the actual
+successor during each fitting backup, respecting the remaining
+horizon. At scoring time only the current visible menu is needed.
+
+Use E1437's common .1 RMS adjustment for this comparison. M
+uses the original forecast and S includes the optimized future.
+Use two turns of foresight this turn and one on the next. Cross
+the two choices on the same windows. Also try rolling two-turn
+foresight on every click. The independent M calculations passed
+the coefficient check. Rolling estimates matched E1437 within
+8e−16 points.
+
+| Held | SS minus MM, points [95%] | SS − SM − MS + MM | Rolling S minus M |
+| --- | ---: | ---: | ---: |
+| 0 | −.00081 [−.03360, .03126] | +.00014 | +.00021 |
+| 1 | −.00724 [−.05490, .04117] | +.00023 | −.00498 |
+| 2 | −.00932 [−.05142, .03301] | −.00020 | −.00300 |
+
+The score cosine for the one- and two-turn M forecasts was
+.9863–.9942 on fitting menus. For two-turn S and M it was
+.9946–.9983. Optimizing later moves barely changed the direction.
+SHA256 `de2cad3c6dcf9e9db4582663acd94d624361998cff78c4f474c3e18f9666a422`.
+
+### E1439. How much does the extra round change the predicted gap?
+
+Run `successor_gap.py`. Undo E1436's scaling and divide signed
+forecast differences by two to recover probability units. On
+active forks compare A minus B to the same difference across the
+five suffix draws. Report the reduction in squared error versus
+predicting zero, in squared percentage points. The second-round
+target subtracts the first-round critic gap from the second.
+The final column instead asks whether adding that forecast to
+the first helps predict the eventual win difference.
+
+| Held | Two-turn RMS, pp | Two-turn gain | Direct fit gain | Added RMS, pp | Added round gain [95%] | Added gain on wins [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 1.935 | −2.095 | −9.653 | .194 | −.071 [−.241, .095] | −.366 [−1.233, .485] |
+| 1 | 1.718 | +.083 | −10.579 | .227 | +.250 [−.082, .650] | +.517 [−.452, 1.492] |
+| 2 | 2.060 | −3.656 | −14.048 | .217 | −.181 [−.400, .035] | −.283 [−1.083, .500] |
+
+The extension typically changes the prediction by about .2
+percentage points. Neither the later critic nor game endings
+support a reliable contribution from those changes.
+SHA256 `81fd7057421c36579d482c3355ae699cac7c253b143cb385beb677e0296088cc`.
+
+### E1440. Give setup and execution different transition models
+
+`successor_clicks.py` fits each model separately for 1, 2, 3
+and 4+ visible clicks. Predict the joint successor clock and
+features. Only the public turn boundary consumes a round.
+An action can restore clicks or skip clocks. Test these cases
+on a synthetic game with zero immediate reward. For the shuffled
+control match turn, current click count and boundary type.
+Retain E1437's shared .1 RMS scale per direction across clocks.
+Recomputing E1437 after extending its scorer gave the same hash.
+
+| Held | Both vs original, pp | vs shared clock [95%] | vs shuffled [95%] | vs one-turn forecast [95%] |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | −.324 | −.108 [−.626, .401] | −.033 [−.251, .181] | +.069 [−.023, .163] |
+| 1 | +.251 | +.430 [−.098, .975] | +.003 [−.240, .237] | +.088 [−.024, .194] |
+| 2 | +.264 | +.067 [−.529, .656] | −.016 [−.245, .220] | +.017 [−.102, .136] |
+
+One- and two-turn score cosine fell to .9805–.9867. The
+two-turn estimates again track the shuffled control closely.
+SHA256 `74da318daf439632c9c81c0fa4753eac9014d8c377dc7b8a2771448916f2009e`.
+
+### E1441. Play the planner's own decision rule in the estimator
+
+E1438 normalized the policy change to compare its direction.
+Run `successor_plan.py --at-price` to instead use p exp(q/τ),
+normalized over each legal menu. Restore the original signed
+scores using each fit's own RMS. Apply the identical τ to M and
+S within a learner and split. Test that these actual draw
+likelihoods achieve the regularized optimum on a three-action
+example with different scores at each horizon. The four kinds
+of fitting logit changes now range from .459 to .529 RMS.
+
+| Held | SS vs ordinary, pp [95%] | SS vs MM, pp [95%] | SS vs MM dropping one registration | SS peak weight | SS concentration ratio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | −1.012 [−3.269, 1.260] | +.092 [−.153, .369] | +.009 to +.122 | 27.25 | .311 |
+| 1 | −.600 [−3.118, 2.209] | −.232 [−.628, .137] | −.300 to −.126 | 24.58 | .322 |
+| 2 | +.272 [−2.656, 3.166] | +.187 [−.146, .508] | +.136 to +.270 | 42.34 | .241 |
+
+No single omitted registration flips a within-fold SS vs MM sign,
+yet the middle fold still points the opposite way. Mean SS weights
+range from .956 to .970 and the influence of rare draws increases.
+The paired interaction was +.006, −.001 and +.003 points.
+Rolling two-turn planning gave +.164, −.214 and +.235 versus its
+matched rolling M. All these intervals include zero. The estimator
+uses overlapping windows, so the concentration fractions measure
+weight dispersion only.
+
+**Decision.** Park linear forecasts of this form. Do not add an
+inference override. Keep ordinary recurrent scaling and finish
+E1367's paired continuation training comparison. A real
+second line can expose different choices and responses missing
+from a mean next-state prediction. The key test remains unaided
+transfer in the two seats after matching the same parents.
+SHA256 `4d76ec7182b4d6742a305dce4b6fba3775ab3399e55a4eded8d28cdd2fecdb75`.

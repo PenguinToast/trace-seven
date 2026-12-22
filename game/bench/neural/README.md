@@ -1054,6 +1054,13 @@ only against Hard is insufficient.
   uncertainty across deck families on Hard. Use `summit_repeat.py`
   for matched learning and `fork_overhead.py 0 240` for the cost
   of the extra line in the first wave.
+- E1435–41 test a balanced future two-GPU schedule and Runner
+  forecasts over whole turns. `balanced_fork.py` checks the schedule
+  offline. Run `successor_credit.py --windows`, `successor_gap.py`,
+  `successor_clicks.py` and `successor_plan.py` with and without
+  `--at-price` on the Sustain archives. Neither the later forecast
+  nor optimizing the next policy showed a reliable gain. Keep
+  ordinary scaling and the live paired training comparison separate.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
