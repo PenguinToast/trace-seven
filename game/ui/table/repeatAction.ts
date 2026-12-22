@@ -11,22 +11,30 @@ export function sameOffer(a: Action, b: Action) {
   return a === b || (a.kind === b.kind && a.card === b.card && sameJSON({ ...a, key: b.key }, b))
 }
 
-// Only an ordinary, explicitly labelled pass may follow a pass at the
-// same spot. A new decision must already have arrived. Never queue it.
-type Progress = 'explicit' | { scope: string; decision: string }
-export type Tap = { x: number; y: number; at: number; repeat?: Action; sub?: string; progress?: Progress }
+// Advancing the opponent's presentation can never authorize a game move.
+// Both Next and ordinary passes need a fresh receipt. Never queue them.
+type Progress = 'explicit' | { kind: 'pass' | 'next'; scope: string; decision: string }
+export type Tap = {
+  x: number; y: number; at: number; repeat?: Action; sub?: string; progress?: Progress
+  bounds?: Pick<DOMRectReadOnly, 'left' | 'right' | 'top' | 'bottom'>
+}
+
+const repeatInterval = 350
+export function progressSpill(from: Progress | undefined, to: Progress | undefined, elapsed: number) {
+  return elapsed < repeatInterval && (!from || !to || from === 'explicit' || to === 'explicit' ||
+    from.kind !== to.kind || from.scope !== to.scope || from.decision === to.decision)
+}
 
 // Touch and remounted buttons can restart the browser's click count.
 // Across receipts only a verified repeat may spend again. A local row
 // may still toggle, but never become a paid break under the same finger.
 export function spillsIntoAction(previous: Tap | undefined, next: Tap) {
-  if (!previous || next.at - previous.at >= 350 ||
-      Math.hypot(next.x - previous.x, next.y - previous.y) >= 12) return false
-  if (previous.progress || next.progress) {
-    const from = previous.progress, to = next.progress
-    return !from || !to || from === 'explicit' || to === 'explicit' ||
-      from.scope !== to.scope || from.decision === to.decision
-  }
+  if (!previous || next.at - previous.at >= repeatInterval) return false
+  const rect = previous.bounds
+  const inButton = rect && next.x >= rect.left && next.x <= rect.right && next.y >= rect.top && next.y <= rect.bottom
+  if (!inButton && Math.hypot(next.x - previous.x, next.y - previous.y) >= 12) return false
+  if (previous.progress || next.progress)
+    return progressSpill(previous.progress, next.progress, next.at - previous.at)
   if (next.sub !== undefined && next.sub === previous.sub) return false
   return !(next.repeat && previous.repeat && sameOffer(previous.repeat, next.repeat))
 }

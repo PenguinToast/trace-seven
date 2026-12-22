@@ -20,6 +20,8 @@ import type { GameUpdates } from './clusterEvents.ts'
 import { appendChat, chatLines, spectatorChatEnabled } from './chat.ts'
 import { replayLink, setReplayLink } from './replayLinks.ts'
 import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
+import { stepBotTurn, type OpponentStep } from './botTurn.ts'
+import { canStepOpponent } from './opponentSteps.ts'
 import { soloRematch, startSolo } from './solo.ts'
 import { setPlayerPrivacy } from './playerPrivacy.ts'
 import { deletePuzzleComment, isPublicPuzzle, postPuzzleComment, puzzleComments, puzzleStats } from './puzzleSocial.ts'
@@ -51,7 +53,7 @@ const operations = {
   communityPuzzles: { ...read, cost: 5 }, communityPuzzle: { ...read, cost: 3 },
   reportBug: { ...write, cost: 10 },
   matchHistory: { ...read, cost: 3 }, openMatches: { ...read, cost: 3 }, chapterAttempt: { ...read, cost: 3 },
-  solo: { ...write, cost: 20 }, abandonHeist: write,
+  solo: { ...write, cost: 20 }, abandonHeist: write, opponentSteps: write, opponentNext: write,
   room: lobby, inspect: read, join: lobby, leave: lobby, deck: lobby, ready: lobby, switch: lobby,
   roomActive: lobby, roomDefaults: read,
   joinPushStatus: read, setJoinPush: { ...write, cost: 20 },
@@ -79,7 +81,7 @@ export type FrameRoute = ReturnType<typeof routeFrame>
 // New commands are account-only. Guest board commands must also target a
 // solo game, even if an older guest credential once held a multiplayer seat.
 const guestOperations = new Set<LiveOperation>([
-  'playSpeed', 'matchHistory', 'openMatches', 'chapterAttempt', 'solo', 'abandonHeist', 'watch', 'move', 'rewind', 'rematch',
+  'opponentSteps', 'opponentNext', 'playSpeed', 'matchHistory', 'openMatches', 'chapterAttempt', 'solo', 'abandonHeist', 'watch', 'move', 'rewind', 'rematch',
   'replayLink', 'setReplayLink', 'puzzles', 'puzzleSolution', 'communityPuzzles', 'communityPuzzle', 'puzzleStats', 'puzzleComments',
 ])
 
@@ -197,6 +199,7 @@ type CommandContext = {
   reportBug: (owner: string, fields: Fields) => Promise<string>
   postLobbyChat: (owner: string, value: unknown) => Promise<number>
   schedule: (m: Match, head: Head) => void
+  opponentStep?: OpponentStep
   pushPublicKey: string
   roomPresence: (owners: string[]) => Promise<RoomPresence>
   spectatorNames: (id: string) => string[] | undefined
@@ -437,6 +440,15 @@ export async function handleCommand(
       await store.save(m)
       return { match: m, rooms: true }
     }
+    case 'opponentSteps':
+      check(!m.winner && canStepOpponent(m, side) && typeof p.enabled === 'boolean')
+      if (p.enabled) m.opponentSteps = true
+      else delete m.opponentSteps
+      await store.save(m)
+      return { match: m }
+    case 'opponentNext':
+      await stepBotTurn(store, m, side, p.revision, context.opponentStep)
+      return { match: m }
     case 'watch': {
       store.botErrors.delete(m.id)
       const head = await store.head(m)

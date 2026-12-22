@@ -1984,5 +1984,12 @@
     "changes": [
       "On the board, recurring credits now have their own symbol and the count stays visible at zero. Each hosted card in an open fan lights up when its credits are spent or refilled."
     ]
+  },
+  {
+    "id": "solo-opponent-moves",
+    "title": "Opponent moves",
+    "changes": [
+      "Lessons now pause after each opponent move. Skirmish uses Auto by default. Open Match (Menu on mobile) to switch between Auto and Step by step."
+    ]
   }
 ]

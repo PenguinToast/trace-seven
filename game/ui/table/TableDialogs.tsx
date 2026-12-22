@@ -4,6 +4,7 @@ import { pending } from '../disabled.ts'
 import { useContext, useLayoutEffect, useState } from 'react'
 import { accountTimingMatch } from '../../protocol.ts'
 import { AccountStorage } from '../storage.ts'
+import { PaceSetting } from '../SettingsHelp.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { Readout } from './Readout.tsx'
 import { ChoiceInspector } from './ChoiceBadge.tsx'
@@ -42,7 +43,7 @@ import { commandLabels } from './commandLabels.ts'
 
 type Props = {
   match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'review' | 'waiting' | 'navigation' | 'editor' | 'puzzle'>
-  controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'zone' | 'popup' | 'replace' | 'setReplace' | 'runPrompt' | 'busy' | 'covered' | 'motion'>
+  controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'zone' | 'popup' | 'replace' | 'setReplace' | 'runPrompt' | 'busy' | 'covered' | 'motion' | 'opponentPace'>
 }
 
 function TimingDialog({ match, controls }: Props) {
@@ -131,6 +132,7 @@ function MatchMenu({ match, controls, keyboard }: Props & { keyboard: TableShort
   const close = () => open('')
   const log = () => open('log')
   const hintsKey = keyboard.binding('hints')
+  const pace = controls.opponentPace
   if (snap.spectator) return <Modal menu={!snap.admin} label={t('Game menu')} close={close}>
     {match.navigation?.render(close, log)}
   </Modal>
@@ -160,12 +162,18 @@ function MatchMenu({ match, controls, keyboard }: Props & { keyboard: TableShort
           </button>
         )}
       </div>
+      {pace && snap.opponentSteps && command && !v.winner &&
+        <PaceSetting id="opponent-pace" label={t('Opponent moves')}
+          help={t('Wait after each opponent play. Choose Auto to keep playing without pauses.')}
+          choices={['auto', 'step']} caption={choice => t(choice === 'auto' ? 'Auto' : 'Step by step')}
+          value={snap.opponentSteps === 'auto' ? 'auto' : 'step'} select={choice => pace.set(choice === 'step')}
+          busy={pace.busy || match.waiting || !!snap.rewind} />}
       {!v.stops && (
         <p>{t('This saved match uses the previous rules. New matches include individual timing controls.')}</p>
       )}
       {scripted && (
         <p>
-          {t('While the lesson guides your moves, it also decides when to pause and how to pay. Choose Free play to make your own moves and change these settings.')}
+          {t('The lesson sets your timing windows and how you pay. Choose Free play to control both.')}
         </p>
       )}
       {command && !v.winner && !scripted && !v.stops && (

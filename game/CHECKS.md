@@ -13,6 +13,7 @@ From the repository root, run `python3 -B game/deploy/check_release_notes.py` to
 | Change | What to run and check |
 | --- | --- |
 | Game code or translation | `npm run check` covers packaging, types, saved decisions, campaign audio, messages, card names and decision controls. Run the affected tests. |
+| Solo opponent pace | Run `tests/server/opponentSteps.test.ts` with the database wrapper below and `node --experimental-strip-types tests/audit/opponentSteps.mjs`. Check public costs and outcomes, duplicate Next, handoff to a real decision, Auto and reconnect on both sides. |
 | Priced ability badges | Run `node --experimental-strip-types tests/audit/abilityBadges.mjs`. Check costs, translated effects, both sides of the tap target and the exposed copy in a stack. Include wrapped double-digit counters and keyboard focus on Inspect in every locale. |
 | Card shortcuts and repeats | Run `node --experimental-strip-types --test tests/ui/{cardIntent,counterExchanges,repeatAction}.test.ts` and `node --experimental-strip-types tests/audit/counterPayouts.mjs`. Check the board, selected card and right-click menu before and after a receipt, including the last counter on a duplicate. |
 | Run controls | Run `node --experimental-strip-types tests/audit/runProgression.mjs` for both seats in every layout and language. Also run `node --experimental-strip-types tests/audit/runSequences.mjs` for deliberate clicks and taps during encounters. |
@@ -79,6 +80,14 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
 ## Results since build 268
+
+### Solo opponent moves · December 21, 2026
+
+- Both seats passed the [opponent move walkthrough](tests/audit/opponentSteps.mjs) on all 80 Chromium and WebKit profiles in all 13 languages. It uses real private board views and simulated input with controlled timing. It alternates the preferred hand. Costs, payouts, available credits and clicks stayed visible. Next and Auto disappeared on handoff. A second tap at the same point or 20 pixels away, a redirected tap and held Space could not submit a player action.
+- The [full run walkthrough](tests/audit/runProgression.mjs) passed for both seats in Smart and Always pause across all 13 languages on 382×580, 669×867, 568×320 and 1440×900 in both browsers. Native keyboard checks covered 320×568, 568×320 and 1280×720 in English.
+- Live signed-in games passed 2,080 menu checks across the same 80 profiles and 13 languages. These covered the Runner lesson and Corp Skirmish, translated labels and help, selected pace, hit targets, overflow, Escape and the absence of pace controls during player decisions.
+- Live guest games on desktop Chromium and phone WebKit covered both sides, switching modes, inspecting a payout, switching language and refreshing a paused lesson. Older tables kept their settings. The opening lesson prelude played without extra stops. These were emulated browsers without a physical device or screen reader.
+- The 22 server tests in `opponentSteps`, `networkSolo` and `moveStorage` covered access, private actions, nested choices, stale timers, repeated requests, rewind and restart. The 75 focused UI tests covered the input guard, card shortcuts, receipts and restoring the log. All 3,762 pauses sampled in 26 games had a public caption.
 
 ### Recurring credits and hosted cards · December 21, 2026
 

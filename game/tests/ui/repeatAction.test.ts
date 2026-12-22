@@ -119,7 +119,7 @@ test('a rapid tap can deselect the same row but cannot pay or target a replaceme
 })
 
 test('rapid passes follow only fresh ordinary decisions in the same run', () => {
-  const progress = { scope: 'runner/R&D', decision: 'approach' }
+  const progress = { kind: 'pass' as const, scope: 'runner/R&D', decision: 'approach' }
   const pass = { x: 170, y: 260, at: 100, progress }
   const tap = { x: 168, y: 264, at: 150 }
   const next = { ...progress, decision: 'move' }
@@ -138,4 +138,23 @@ test('rapid passes follow only fresh ordinary decisions in the same run', () => 
   assert.equal(retargeted(held, { ...held }), false)
   assert.equal(retargeted(held, { ...held, progress: 'explicit' }), true)
   assert.equal(retargeted(held, { ...held, decision: next.decision, progress: next }), true)
+})
+
+test('repeated Next can reveal another opponent step but cannot pass priority, resume Auto, or play a card', () => {
+  const progress = { kind: 'next' as const, scope: 'runner', decision: '1' }
+  const first = { x: 170, y: 260, at: 100, progress, bounds: { left: 30, right: 218, top: 238, bottom: 282 } }
+  const tap = { x: 169, y: 265, at: 170 }
+  const next = { ...progress, decision: '2' }
+  assert.equal(spillsIntoAction(first, { ...tap, progress: next }), false)
+  assert.equal(spillsIntoAction(first, { ...tap, progress }), true)
+  assert.equal(spillsIntoAction(first, { ...tap, progress: { ...next, scope: 'corp' } }), true)
+  assert.equal(spillsIntoAction(first, { ...tap, progress: { ...next, kind: 'pass' } }), true)
+  assert.equal(spillsIntoAction(first, { ...tap, progress: 'explicit' }), true)
+  assert.equal(spillsIntoAction(first, tap), true)
+  assert.equal(spillsIntoAction(first, { ...tap, x: 200 }), true)
+  assert.equal(spillsIntoAction(first, { ...tap, x: 200, progress: next }), false)
+  assert.equal(spillsIntoAction(first, { ...tap, x: 230 }), false)
+  const held = { key: 'next', decision: '1', progress }
+  assert.equal(retargeted(held, { ...held, decision: '2', progress: next }), true)
+  assert.equal(retargeted(held, { decision: '1', key: 'auto', progress: 'explicit' }), true)
 })

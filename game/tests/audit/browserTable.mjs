@@ -30,13 +30,14 @@ const { js, css } = await bundleBrowser(media, {
       window.flush = flushSync
       const root = createRoot(document.querySelector('main'))
       flushSync(() => root.render(<LanguageProvider><Probe /></LanguageProvider>))
-      window.show = (view, match, revision = 0, lesson) => {
+      window.show = (view, match, revision = 0, snapshot, opponentPace) => {
         window.moved = []
         const brief = {id: match || crypto.randomUUID(), revision, side: view.side, level: 0}
-        const snap = lesson ?? {view, brief, chat: [], step: revision}
+        const snap = snapshot ?? {view, brief, chat: [], step: revision}
         flushSync(() => root.render(<LanguageProvider><Probe><MotionPreferences>
           {match && <CardPreview />}
-          <Table key={brief.id} snap={snap} command={async (key, plan) => window.moved.push({key, plan})} />
+          <Table key={brief.id} snap={snap} opponentPace={opponentPace}
+            command={async (key, plan) => window.moved.push({key, plan})} />
         </MotionPreferences></Probe></LanguageProvider>))
       }`
   },

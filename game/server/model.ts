@@ -1,3 +1,4 @@
+import { opponentSteps } from './opponentSteps.ts'
 import { english, joinMessages, msg, recordedMessage, serverName, type Message } from '../engine/messages.ts'
 import type { MatchTotals } from '../engine/matchStats.ts'
 import { compactAction, restoreAction } from '../engine/recordedMessages.ts'
@@ -91,6 +92,8 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   fullKey?: string
   replayLinks?: { branch: number } & Partial<Record<Side, ReplayLink>>
   lessonPos?: number
+  opponentSteps?: true
+  opponentMove?: { from: number; at: number; pending?: true }
   puzzlePlan?: import('../puzzles/types.ts').PuzzlePlans
   // Last revision before the solver made a decision on this branch.
   puzzleOpeningThrough?: number
@@ -647,6 +650,9 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
     const hand = seatView(prev.frame, other)[other].hand
     view = { ...view, [other]: { ...view[other], hand } }
   }
+  const pace = opponentSteps(m, s)
+  const pos = m.lessonPos ?? 0
+  const watch = openHands && view.decision === other ? lesson.steps[pos]?.watch : undefined
   const result = brief(m, s)
   const blocked = rewindBlock(result)
   const r = blocked ? undefined : m.rewind
@@ -670,10 +676,14 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
     lastDecisionBy: prev.side ?? undefined,
     view,
     instruction: lessonStep(m, view),
+    opponentSteps: pace,
+    opponentMoveFrom: pace === 'paused' ? m.opponentMove?.from : undefined,
     independent: m.lesson && !lesson,
     openHands,
     lessonBoard: lesson?.openHands ? lesson.steps.slice(0, (m.lessonPos ?? 0) + 1).flatMap(step => step.reveal ?? []) : undefined,
-    lessonWatch: openHands && view.decision === other ? lesson.steps[m.lessonPos ?? 0]?.watch : undefined,
+    // One teaching note can span several plays. Show it with the first
+    // paused receipt only; automatic playback keeps the note in place.
+    lessonWatch: pace === 'paused' && watch === lesson?.steps[pos - 1]?.watch ? undefined : watch,
     decklist, opponentDecklist,
     printings: visiblePrintings(m.printings, view, decklist, opponentDecklist),
     undo: !blocked && (m.puzzle ? m.head > (m.puzzleOpeningThrough ?? 0) : !r && canRewindFree(m, s, prev.parent)),

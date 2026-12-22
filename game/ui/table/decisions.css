@@ -98,6 +98,19 @@
   min-height: var(--progress-height);
   background: #0e202e;
 }
+.desk > .progressDock:has([data-opponent-pace]) {
+  grid-template-columns: minmax(0, 1fr) minmax(4em, 28%);
+}
+.opponentPlay {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.opponentPlay .eventLine {
+  --rail: 5px;
+  --caption-left: 16px;
+  padding-right: 0;
+  font-size: max(14px, 0.9rem);
+}
 .desk .progressDock .panelCommand {
   height: var(--progress-height);
   padding: 2px 8px;
@@ -401,6 +414,18 @@
   font: 1.18rem/1.15 cond;
   overflow-wrap: anywhere;
 }
+.opponentTask .row .opponentStatus[data-stepping] strong {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  white-space: normal;
+}
+.opponentStatus[data-stepping] > div { min-width: 0; }
+.opponentStatus .creditPool { color: #ffda83; white-space: nowrap; }
+.opponentStatus .clicksLeft { color: #9bdfff; white-space: nowrap; }
+.opponentStatus .clicksLeft .glyph { vertical-align: -.14em; }
+.opponentTask .row:has(.respondNow) .opponentStatus[data-stepping] .statusLight { display: none; }
 .opponentStatus strong + span {
   display: block;
   margin-top: 2px;

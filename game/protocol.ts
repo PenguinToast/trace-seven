@@ -249,6 +249,10 @@ export type Brief = {
 export function isSkirmish(b: Pick<Brief, 'room' | 'heist' | 'puzzle' | 'chapter' | 'lesson' | 'runId'>) {
   return !b.room && !b.heist && !b.puzzle && !b.chapter && !b.lesson && !b.runId
 }
+export function opponentPaceMode(b: Parameters<typeof isSkirmish>[0]) {
+  if (isSkirmish(b)) return 'skirmish'
+  if (b.runId === 'lessons' && !b.room && !b.heist && !b.puzzle) return 'lessons'
+}
 export function accountTimingMatch(b: Pick<Brief, 'lesson' | 'runId' | 'puzzle'>) {
   // Scripted positions and lesson free play keep their own timing.
   return !b.lesson && b.runId !== 'lessons' && !b.puzzle
@@ -398,6 +402,10 @@ export type Snapshot = {
   openHands?: boolean
   lessonBoard?: LessonFeature[]
   lessonWatch?: string
+  /** Only for the player in a live lesson or Skirmish. */
+  opponentSteps?: 'auto' | 'step' | 'paused'
+  /** Recording step just before the opponent's visible move. */
+  opponentMoveFrom?: number
   decklist?: Record<string, number>
   /** Starting counts for the opposing seat, never draw order or hidden locations. */
   opponentDecklist?: Record<string, number>

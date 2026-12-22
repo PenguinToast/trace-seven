@@ -1,8 +1,8 @@
-import { useRef, type MouseEvent, type PointerEvent } from 'react'
+import { useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { BoardControls } from './useTableControls.ts'
-import { canBuffer, retargeted, spillsIntoAction, type PressTarget, type Tap } from './repeatAction.ts'
+import { canBuffer, progressSpill, retargeted, spillsIntoAction, type PressTarget, type Tap } from './repeatAction.ts'
 
-function stop(e: MouseEvent) {
+function stop(e: MouseEvent | KeyboardEvent) {
   e.preventDefault()
   e.stopPropagation()
 }
@@ -10,28 +10,30 @@ function stop(e: MouseEvent) {
 function target(element: EventTarget, board: BoardControls) {
   const button = (element as Element).closest<HTMLElement>('button, .subRow')
   if (!button) return
-  const { action: key, sub, effect, shortcutCommand } = button.dataset
+  const { action: key, sub, effect, shortcutCommand, opponentPace } = button.dataset
   const batch = button.matches('[data-effect], [data-collect], .triggerOrder > button')
   const third = button.matches('.basicCell:is([data-kind=purge], [data-kind=remove-tag])')
   const active = button.matches('button:not(:disabled):not([aria-disabled=true])')
   const action = active && key ? board.v.actions.find(a => a.key === key) : undefined
   const ability = action?.kind === 'ability' ||
     button.matches('.abilityUse, .windowPlay, .windowTools button, .hostFan .face, .hostFan .hostAction, .cardQuickMenu .quickMove')
-  const executes = active && !!(key || sub !== undefined || batch || shortcutCommand)
+  const executes = active && !!(key || sub !== undefined || batch || shortcutCommand || opponentPace)
   const press: PressTarget = {
     decision: board.decisionId,
-    key: !executes ? undefined : key ?? sub ?? effect ?? shortcutCommand ?? 'batch',
+    key: !executes ? undefined : key ?? sub ?? effect ?? shortcutCommand ?? opponentPace ?? 'batch',
     sub, action,
   }
-  if (button.dataset.progress === 'ordinary' && action?.kind === 'continue' && !shortcutCommand) {
+  if (active && opponentPace === 'next' && !key) {
+    press.progress = { kind: 'next', scope: board.timeline, decision: press.decision }
+  } else if (button.dataset.progress === 'ordinary' && action?.kind === 'continue' && !shortcutCommand) {
     // The timeline includes the table, branch and seat. Crossing into
     // a new turn, leaving the run or changing servers needs a fresh tap.
     press.progress = {
-      scope: JSON.stringify([board.timeline, board.v.turn, board.v.active, board.v.run?.server]),
+      kind: 'pass', scope: JSON.stringify([board.timeline, board.v.turn, board.v.active, board.v.run?.server]),
       decision: press.decision,
     }
   } else if (button.dataset.progress || action?.kind === 'continue' || action?.kind === 'jack-out' ||
-      shortcutCommand || button.matches('.progressDock .unavailableAction')) {
+      shortcutCommand || opponentPace || button.matches('.progressDock .unavailableAction')) {
     // A tap to read why Continue is disabled cannot authorize the next
     // pass if priority comes back before a second tap.
     press.progress = 'explicit'
@@ -42,8 +44,40 @@ function target(element: EventTarget, board: BoardControls) {
 export function useTapGuard(board: BoardControls, drawOnly: boolean) {
   const last = useRef<Tap & { drawOnly?: boolean }>(undefined)
   const down = useRef<{ touch?: Tap; press?: PressTarget; blocked?: boolean }>(undefined)
+  const activation = useRef<{ key: string; press: PressTarget; at: number }>(undefined)
+  const heldSpace = useRef<PressTarget>(undefined)
+
+  // Native Enter fires on keydown and Space on keyup. Focus may move to
+  // a dialog or a new decision in between, even if the button is reused.
+  function keyDown(e: KeyboardEvent) {
+    if (e.key !== 'Enter' && e.key !== ' ') {
+      activation.current = undefined
+      return
+    }
+    const previous = activation.current
+    const t = target(e.target, board)
+    if (e.key === ' ' && e.repeat && heldSpace.current) return stop(e)
+    if (previous?.key === e.key && (e.repeat ||
+        progressSpill(previous.press.progress, t?.press.progress, e.timeStamp - previous.at))) {
+      previous.at = e.timeStamp
+      return stop(e)
+    }
+    activation.current = t?.press.progress ? { key: e.key, press: t.press, at: e.timeStamp } : undefined
+    // Tab or a pointer can end a burst while Space is still held.
+    if (e.key === ' ') heldSpace.current = activation.current?.press
+  }
+
+  function keyUp(e: KeyboardEvent) {
+    const held = heldSpace.current
+    if (e.key !== ' ' || !held) return
+    heldSpace.current = undefined
+    if (activation.current?.press === held) activation.current.at = e.timeStamp
+    const t = target(e.target, board)
+    if (!t || retargeted(held, t.press)) stop(e)
+  }
 
   function pointer(e: PointerEvent) {
+    activation.current = undefined
     // WebKit sometimes moves a synthesized click toward the new button's
     // center despite consecutive touches at the same screen position.
     const tap = { x: e.clientX, y: e.clientY, at: e.timeStamp }
@@ -105,9 +139,12 @@ export function useTapGuard(board: BoardControls, drawOnly: boolean) {
     // Help, artwork inspection and keyboard presses stay available. A
     // disabled or review row might become executable after the receipt.
     const buffer = !drawOnly && action && canBuffer(board.v, action)
+    // Next can give way to a full-width game command. A second tap
+    // anywhere on the old button still belongs to that handoff.
+    const bounds = t?.button.dataset.opponentPace === 'next' ? t.button.getBoundingClientRect() : undefined
     if (progress || t?.third || !drawOnly && (buffer || t?.press.sub !== undefined || t?.batch || t?.ability || action?.paidSub || action?.splitMask))
-      last.current = { ...tap, sub, progress, drawOnly, repeat: buffer ? action : undefined }
+      last.current = { ...tap, sub, progress, bounds, drawOnly, repeat: buffer ? action : undefined }
   }
 
-  return { pointer, click, cancel: () => { down.current = undefined } }
+  return { pointer, click, keyDown, keyUp, cancel: () => { down.current = undefined } }
 }

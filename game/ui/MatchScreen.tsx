@@ -13,6 +13,7 @@ import { Glyph } from './icons.tsx'
 import { connectionWarning, Frame, PlayNavigation, type SessionFrame } from './Frame.tsx'
 import { useTableAudio } from './audio.ts'
 import { boardCommand } from './client.ts'
+import { useOpponentPace } from './opponentPace.ts'
 import { heistTitle, matchTitle } from '../matchSearch.ts'
 import { useReplayAddress } from './useReplayAddress.ts'
 import { usePuzzleDay } from './puzzles.tsx'
@@ -121,6 +122,7 @@ export function MatchScreen({ frame, snap: received, puzzles = [], reviewed, mar
   const fromBriefing = b.runId === 'lessons' && nav.route.page === 'table' && nav.route.fromBriefing
   const puzzle = b.puzzle ? puzzles.find(p => p.id === b.puzzle) : undefined
   const showResult = !!b.winner && (!puzzle || review.puzzleStats)
+  const opponentPace = useOpponentPace(snap, !review.active && !showResult)
   const [guideTip, setGuideTip] = useState<GameTipId>()
   const tips = useMemo(() => ({
     claimTip: (id: GameTipId) => profile.saveTip(id, b.id),
@@ -225,6 +227,7 @@ export function MatchScreen({ frame, snap: received, puzzles = [], reviewed, mar
           stats: b.totals || canViewReplay(b, b.side) ? review.openStats : undefined, statsButton,
         }}
         opponentOnline={opponentOnline}
+        opponentPace={opponentPace}
         waiting={!conn.online}
         seenTips={profile.seenTips}
         claimTip={allowTips && !nav.popup ? tips.claimTip : undefined}

@@ -41,7 +41,7 @@ import { paidActionLog } from './paidActionLog.ts'
 import { pricedReceipt } from './logPrice.ts'
 import { LogCost } from './LogCost.tsx'
 import { LogClickCost } from './LogClickCost.tsx'
-import { clickCaptions, clickCostLabel, logReceipts, playCaptions, type Receipt } from './logReceipts.ts'
+import { clickCaptions, clickCostLabel, logReceipts, playCaptions, playWithGain, type Receipt } from './logReceipts.ts'
 import './matchLog.css'
 
 type DisplayEvent = Omit<LogEvent, 'parts'> & { parts: MessagePart[] }
@@ -191,7 +191,7 @@ const EventLine = memo(function EventLine({ entry, expanded, cardLink, clock, fe
     setOpen(!open)
     if (!open) requestAnimationFrame(() => {
       const row = caption.current?.parentElement
-      const stream = row?.closest('.eventStream, .recentStream')
+      const stream = row?.closest('.eventStream, .recentStream, .opponentTask')
       if (!row || !stream) return
       const bounds = row.getBoundingClientRect()
       const pane = stream.getBoundingClientRect()
@@ -269,7 +269,7 @@ const Entries = memo(function Entries({
   timed: boolean
   live: boolean
   detailed: boolean
-  preview: (part?: LogPart) => void
+  preview?: (part?: LogPart) => void
   inspect: (part: LogPart) => void
   puzzle?: boolean
   compact?: boolean
@@ -290,17 +290,17 @@ const Entries = memo(function Entries({
         key={key}
         className={className}
         data-preview={image}
-        data-custom-hover={withNotes ? undefined : true}
+        data-custom-hover={!preview || withNotes ? undefined : true}
         aria-haspopup="dialog"
         aria-label={t('Inspect') + ' ' + name}
         onPointerEnter={(e) => {
-          if (e.pointerType === 'mouse') preview(compact && withNotes ? undefined : p)
+          if (e.pointerType === 'mouse') preview?.(compact && withNotes ? undefined : p)
         }}
         onFocus={(e) => {
-          if (e.currentTarget.matches(':focus-visible')) preview(p)
+          if (e.currentTarget.matches(':focus-visible')) preview?.(p)
         }}
-        onPointerLeave={compact ? () => preview() : undefined}
-        onBlur={compact ? () => preview() : undefined}
+        onPointerLeave={compact ? () => preview?.() : undefined}
+        onBlur={compact ? () => preview?.() : undefined}
         onClick={() => inspect(p)}
       >
         {name}
@@ -333,6 +333,44 @@ const Entries = memo(function Entries({
     </section>
   ))
 })
+
+// A move can span several decisions. Use the same seat-visible captions,
+// payments and outcomes as the transcript, including after reconnect.
+export function OpponentPlay({ after, log, view, heist }: {
+  after: number; log: Feedback['log']; view: View; heist?: Heist
+}) {
+  const language = useLanguage()
+  const scope = useLogScope(log)
+  const [detail, inspect] = useState<LogPart>()
+  const groups = useMemo(() => {
+    const end = log.history.findIndex(batch => batch.step <= after)
+    const history = end < 0 ? log.history : log.history.slice(0, end)
+    const count = history.reduce((sum, batch) => sum + (batch.newLines ?? 0), 0)
+    const lines = count ? log.lines.slice(-count) : []
+    const start = (view.logCount ?? lines.length) - lines.length
+    // The status above the receipt already names the turn.
+    return groupsOf(language, lines, true, history, view, heist)
+      .filter(group => group.entries.length).map(group => {
+        const entries: Entry[] = []
+        for (const entry of group.entries) {
+          const prev = entries.at(-1)
+          const merged = prev?.receipt && prev.at !== undefined && entry.receipt && entry.at !== undefined &&
+            playWithGain(prev.receipt, prev.at + 1, lines[entry.at - start], entry.receipt)
+          if (merged) prev.receipt = merged
+          else entries.push(entry)
+        }
+        return { ...group, turn: undefined, entries }
+      })
+  }, [after, language, view, heist, log.history, log.lines])
+  if (!groups.length) return log.start && log.start.step > after && (log.loading || log.failed)
+    ? <LogStatus log={log} move /> : null
+  return <ArtworkContext.Provider value={scope}>
+    <div className="opponentPlay" ref={scope.bindPreview}>
+      <Entries groups={groups} timed={false} live={false} detailed inspect={inspect} />
+      {detail && <Inspect part={detail} close={() => inspect(undefined)} />}
+    </div>
+  </ArtworkContext.Provider>
+}
 
 const logBatch = 32
 const followDistance = 12
@@ -539,12 +577,12 @@ export const RecentLog = memo(function RecentLog({ view, log, liveStep, heist, r
   )
 })
 
-function LogStatus({ log: { failed, retry } }: { log: Feedback['log'] }) {
+function LogStatus({ log: { failed, retry }, move }: { log: Feedback['log']; move?: boolean }) {
   const { t } = useLanguage()
   return <div className="eventStatus" role="status">
     {failed || !retry
-      ? <>{t('Recent events only.')} {retry && <button onClick={retry}>{t('Retry')}</button>}</>
-      : t('Loading earlier turns…')}
+      ? <>{move ? t('Match log') : t('Recent events only.')} {retry && <button onClick={retry}>{t('Retry')}</button>}</>
+      : move ? t('Loading…') : t('Loading earlier turns…')}
   </div>
 }
 

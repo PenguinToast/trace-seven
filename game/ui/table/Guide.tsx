@@ -72,7 +72,7 @@ const topics = {
   damage: topic('Damage, tags and other ways to win', 'flatline core damage empty deck tags remove tag bad publicity'),
   symbols: topic('What do the symbols on my cards mean?', 'tokens counters power virus strength credits advancement suppression hosted once per turn once per run first time checkmark arrows chevrons'),
   replace: topic('Replacing cards and playing from Archives', 'trash installed replacement discard heap ice root'),
-  controls: topic('Slow down, inspect or take back a move', 'settings animation speed motion timing priority pause respond shortcuts keyboard keys undo rewind chat multiplayer heist menu right click double right-click'),
+  controls: topic('Slow down, inspect or take back a move', 'settings animation speed motion timing priority pause respond shortcuts keyboard keys undo rewind chat multiplayer heist menu right click double right-click solo lessons skirmish match opponent moves step by step next auto'),
 }
 
 function DefinitionRow({ term }: { term: Definition }) {
@@ -109,7 +109,8 @@ export function Guide({ mission, chapter, goal = 7, firstTip }: { mission?: Miss
     if (!words) return true
     const titles = page === topics.reading ? examples.map(e => e.card)
       : page === topics.ice ? iceExamples : []
-    const labels = page === topics.piles ? [t('Opponent’s hand'), t('Sabotage')] : []
+    const labels = page === topics.piles ? [t('Opponent’s hand'), t('Sabotage')]
+      : page === topics.controls ? [t('Opponent moves'), t('Step by step'), t('Next move'), t('Auto')] : []
     const localized = normalize([t(page.title), ...labels, ...titles.map(id => card(cards[id]).title)].join(' '))
     return parts.every(word => page.index.includes(' ' + word) || localized.includes(word))
   }))
@@ -317,6 +318,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
       </details>
       <details hidden={!show.has(topics.controls)}>
         <summary>{t(topics.controls.title)}</summary>
+        <p><LessonText>In Lessons or Skirmish, choose Match (Menu on mobile) → Opponent moves → Step by step to pause and read each play. Next move advances only your opponent’s play. Auto turns off these pauses.</LessonText></p>
         <p><LessonText>Open Settings → Animation speed and choose Relaxed for more time to follow each play. Reduce motion keeps the readouts still.</LessonText></p>
         <p><LessonText>{'Right-click a playable card for its actions. Double right-click, Shift-click or use {info} to inspect it. Open Settings → Table to turn off one-click actions. Use Timing to choose which credits to spend. The back arrow leaves the table without conceding.'}</LessonText></p>
         <p><LessonText>{'Between clicks in multiplayer, choose Respond to act before the next play. Pause next {pause} stops once at your next chance to act. Use the arrow beside it to open Timing and choose when to pause, even on the other player’s turn.'}</LessonText></p>

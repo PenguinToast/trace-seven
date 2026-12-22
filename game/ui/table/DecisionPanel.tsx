@@ -86,7 +86,7 @@ import { LessonReading } from './ReadingButton.tsx'
 import { Readout } from './Readout.tsx'
 import { Icon, richText, title as printedTitle } from '../shared.tsx'
 import { LogRecap, useLogRecap } from './LogRecap.tsx'
-import { RecentLog } from './matchLog.tsx'
+import { OpponentPlay, RecentLog } from './matchLog.tsx'
 import { TableTalk, useChatDock } from './tableTalk.tsx'
 import { ViewerCount } from './ViewingLinks.tsx'
 import { ReviewControls } from './Review.tsx'
@@ -110,7 +110,7 @@ type Props = {
   keyboard: TableShortcuts
   match: TableProps
   changes: Feedback
-  controls: Pick<TableControls, 'board' | 'popup' | 'decision' | 'lesson' | 'options' | 'picker' | 'covered' | 'busy' | 'onMove' | 'back'>
+  controls: Pick<TableControls, 'board' | 'popup' | 'decision' | 'lesson' | 'options' | 'picker' | 'covered' | 'busy' | 'onMove' | 'back' | 'opponentPace'>
 }
 
 // Menus, tip claims and full log requests have separate lifetimes from
@@ -126,6 +126,7 @@ function useDeskProps({ match, controls, changes, keyboard }: Props) {
     match: useShallowStable({ snap, chapter, waiting, review, puzzle, editor, opponentOnline, viewingControls,
       retry: match.retry && retry, command: !!match.command, navigation: !!match.navigation, warning: match.navigation?.warning }),
     controls: useShallowStable({ board, decision, lesson, options, covered, busy, onMove, back, picks, showPicks,
+      opponentPace: snap.opponentSteps === 'paused' ? controls.opponentPace : undefined,
       logOpen: controls.popup === 'log' }),
     changes: useShallowStable({ latest, liveStep, incoming, log: changes.log }),
   }
@@ -249,6 +250,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const repeatTitle = (signature && v.prompt === originalIdentityName(printedTitle(signature))) ||
     (focus && (access || (!v.prompt && focus.uid === encountered?.uid)))
   const opponentMove = !onMove && !review && !v.winner && !instruction && !chosen
+  const pace = livePlayer && !onMove && !instruction && !snap.botError ? controls.opponentPace : undefined
   const showStage = !skipBreak && (!opponentMove || encountered?.id || (snap.spectator && v.prompt)) &&
     (!basicTurn || !!instruction) && (!review?.playback || v.winner || v.prompt || encountered)
   const retryEncounter = b.lesson === 'runnerTerms' && snap.independent && snap.undo && livePlayer &&
@@ -307,7 +309,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   // shortcuts and warnings stay with the choices they describe.
   const advance = livePlayer && onMove && !chosen && !guide && !instruction && !v.prompt
     ? commandsShown.find(a => progression(v, a, priority) === 'ordinary') : undefined
-  const progressDock = !!advance || (livePlayer && !!v.run && !guide && !instruction)
+  const progressDock = !!advance || !!pace || (livePlayer && !!v.run && !guide && !instruction)
   const balances = offers || (progressDock && basicOffers(v, []))
   // Panel filters produce a fresh list even when the underlying offer hasn't
   // changed. Reuse its amount index while inspecting a card or resizing.
@@ -540,10 +542,10 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     hideHeading={damageHeading}
     inspect={cascadeFocus ? () => open('detail') : undefined} />
   const hasLog = chat.layout !== 'compact' && !review?.playback && !puzzle && (!scripted || review)
-  const showLog = hasLog && (keepLog || (!focus && !funding))
+  const showLog = hasLog && !pace && (keepLog || (!focus && !funding))
   const logMode = dockChat ? 'chat' : !showLog ? 'hidden' : keepLog ? 'solo' : 'inline'
   const recap = useLogRecap(desk, review || snap.spectator || scripted || v.winner ? undefined : changes.incoming,
-    controls.board.timeline, controls.logOpen || !!v.winner, logMode)
+    controls.board.timeline, controls.logOpen || !!v.winner || !!pace, logMode)
   const compactLog = !review && (
     <button className="bare compactLog" data-unread={!!recap.lines || undefined} aria-haspopup="dialog" aria-label={t('Match log')}
       title={t('Match log')} aria-keyshortcuts={keyboard.binding('log')} onClick={() => open('log')}>
@@ -585,7 +587,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         role="region"
         hidden={discardOnly || (!!review && !showStage && !focus && !resolution && !trace)}
         aria-label={t('Decision panel')}
-        key={opponentMove ? 'opponent' : chosen?.uid || (instruction ? 'lesson' + instruction.number : v.phase)}
+        key={opponentMove ? pace ? 'move' + snap.opponentMoveFrom : 'opponent'
+          : chosen?.uid || (instruction ? 'lesson' + instruction.number : v.phase)}
       >
         {planning && <PlanningHeader board={controls.board} keyboard={keyboard} />}
         {((!trace && !funding) || opponentMove) && <div className="row">
@@ -594,6 +597,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
               view={v}
               phase={phase}
               watching={!!snap.lessonWatch}
+              stepping={!!pace}
               name={snap.spectator?.[v.decision] ?? (b.opponent && playerName(b.opponent))}
               offline={match.opponentOnline === false}
               paused={waiting ? 'Reconnecting' : snap.rewind ? 'Rewind requested' : snap.botError ? 'Opponent needs a retry' : undefined}
@@ -694,6 +698,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         {(early || movement) && <ChoiceNotice view={v} deciding={moving || decidingEarly} />}
         {effects && needsEffectStep(effects, v.promptMessage) && (signature || (compactSource && effects.limit !== 1)) &&
           <small><EffectStep progress={effects} optional={list.some(a => a.mode === 'done')} /></small>}
+        {opponentMove && pace && snap.opponentMoveFrom !== undefined &&
+          <OpponentPlay after={snap.opponentMoveFrom} log={changes.log} view={v} heist={b.heist} />}
         {opponentMove && snap.lessonWatch && !waiting && !snap.rewind && !snap.botError &&
           <p key={snap.lessonWatch} className="lessonWatch lessonText" role="status">{prose(snap.lessonWatch)}</p>}
         {result && !chosen && <PsiResult key={eventNumber(v, result) ?? result.at} event={result}
@@ -939,21 +945,25 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   )
   return (
     <aside ref={desk} className="desk" inert={covered}
-      data-opponent-bar={opponentMove && !puzzle && !snap.spectator && !v.run && !v.prepare && !nextAction && !discardOnly || undefined}
+      data-opponent-bar={opponentMove && !pace && !puzzle && !snap.spectator && !v.run && !v.prepare && !nextAction && !discardOnly || undefined}
       data-log-mode={review?.playback ? 'replay' : logMode === 'hidden' ? undefined : logMode}
       data-break-picker={!!encounterList || undefined}>
       {!!recap.lines?.length && <LogRecap lines={recap.lines} open={() => open('log')} dismiss={recap.dismiss} />}
       {puzzle}
       {(dockChat || hasLog) && (
-        <div className={dockChat ? 'deskFeeds' : keepLog ? 'soloLog' : 'inlineLog'}>
+        <div className={dockChat ? 'deskFeeds' : keepLog && !pace ? 'soloLog' : 'inlineLog'}>
           {log}
           {dockChat && <div className="chatDock" ref={chat.attach} />}
         </div>
       )}
       {decisionSlot}
       {progressDock && <fieldset className="commands progressDock" data-run={!!v.run || undefined}
-        disabled={advance ? commandsDisabled : disabled}>
-        {advance ? btn(advance) : <UnavailableProgress forced={v.run?.traversal === null}
+        aria-label={pace ? t('Opponent moves') : undefined}
+        disabled={advance ? commandsDisabled : disabled || pendingRequest(pace?.busy)}>
+        {pace ? <>
+          <PanelCommand tone="primary" data-opponent-pace="next" onClick={() => pace.next()}>{t('Next move')}</PanelCommand>
+          <PanelCommand data-opponent-pace="auto" onClick={() => pace.set(false)}>{t('Auto')}</PanelCommand>
+        </> : advance ? btn(advance) : <UnavailableProgress forced={v.run?.traversal === null}
           why={chosen ? 'card' : !onMove ? 'waiting' : priority?.fires && !v.prompt ? 'fire' : 'choice'} />}
       </fieldset>}
       {balances && <BasicActions board={controls.board} keyboard={keyboard} offers={balances} labels={labels} priority={progressDock} />}

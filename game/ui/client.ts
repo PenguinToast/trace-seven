@@ -56,7 +56,7 @@ function needsMatchNotice(op: string, message: string) {
   // Navigation handles a failed watch only if the player is still there.
   // Passive reads such as the log must never interrupt another match.
   return (message === matchErrors.expired || message === 'Table unavailable') &&
-    ['move', 'rewind', 'answer', 'rematch', 'swapRematch', 'solo'].includes(op)
+    ['move', 'rewind', 'answer', 'rematch', 'swapRematch', 'solo', 'opponentSteps', 'opponentNext'].includes(op)
 }
 
 // A tab can stay open past the next deadline without receiving another lobby.
@@ -92,7 +92,7 @@ export function rpc<T = unknown>(op: string, body: object = {}, retry?: Retry): 
   })
 }
 // A move or vote applies only to the board or result the player saw.
-export function boardCommand<T = unknown>(b: Brief, op: 'abandonHeist' | 'move' | 'rewind' | 'answer' | 'share' | 'rematch' | 'swapRematch' | 'dismissOffer', body: object = {}, retry?: Retry) {
+export function boardCommand<T = unknown>(b: Brief, op: 'abandonHeist' | 'move' | 'rewind' | 'answer' | 'share' | 'rematch' | 'swapRematch' | 'dismissOffer' | 'opponentSteps' | 'opponentNext', body: object = {}, retry?: Retry) {
   return rpc<T>(op, { ...body, match: b.id, revision: b.revision, branch: b.branch }, retry)
 }
 

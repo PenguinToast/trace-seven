@@ -1,3 +1,4 @@
+import { recordOpponentMove } from './opponentSteps.ts'
 import type { Message } from '../engine/messages.ts'
 import { checkPlayable } from '../engine/interruption.ts'
 import { winLabels } from '../outcomes.ts'
@@ -53,7 +54,7 @@ function timingOwner(m: Match, side: Side) {
 
 export type MatchOptions = Partial<Pick<Match,
   'room' | 'openDecklists' | 'livePointers' | 'messages' | 'allowSpectatorChat' | 'spectators' | 'publicSpectators' | 'publicFullInfo' | 'watchKey' | 'fullKey' | 'listed' | 'publicSeats' |
-  'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'puzzle' | 'puzzlePlan' | 'heist' | 'heistSeed' | 'setup' | 'at'
+  'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'opponentSteps' | 'puzzle' | 'puzzlePlan' | 'heist' | 'heistSeed' | 'setup' | 'at'
 >>
 
 // Each process serializes work on its own connection. Row locks serialize
@@ -215,6 +216,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     // new. Even a voluntary opposing pass is a response.
     if (!side || !f.reversible || m.winner) delete m.freeRewind
     else if (m.freeRewind?.by !== side) m.freeRewind = { by: side, to: parent }
+    if (side && previous) recordOpponentMove(m, side, previous.boards, f, fact.kind === 'preference')
     m.head = m.revision
     if (m.puzzle && side && m.seats[side].owner === 'AI' && parent === (m.puzzleOpeningThrough ?? 0))
       m.puzzleOpeningThrough = m.head
@@ -528,6 +530,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (m.rewind || !canRewindFree(m, by, to) || m.freeRewind?.to === to) delete m.freeRewind
     delete m.pendingTiming
     delete m.nextAction
+    delete m.opponentMove
     if (m.lesson) {
       m.lessonRepeats = m.lessonRepeats?.filter(rev => rev <= to)
       m.lessonPos = (await timeline(m)).length - 1 - (m.lessonRepeats?.length ?? 0)

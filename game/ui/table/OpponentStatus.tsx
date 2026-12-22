@@ -1,5 +1,5 @@
 import { catalogKey } from '../i18n/messages.ts'
-import { msg, serverName, type Message } from '../../engine/messages.ts'
+import { creditMessage, msg, serverName, type Message } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { cards } from '../../catalog.ts'
 import type { View } from '../../types.ts'
@@ -10,10 +10,11 @@ import { capitalize } from './presentation.ts'
 
 // Use only public state. A nested effect can switch between an action and
 // several private choices without changing whose turn it is.
-export function OpponentStatus({ view: v, phase, paused, name, offline, watching }: {
+export function OpponentStatus({ view: v, phase, paused, name, offline, watching, stepping }: {
   view: View
   phase: Message
   watching?: boolean
+  stepping?: boolean
   paused?: string
   name?: string
   offline?: boolean
@@ -34,7 +35,8 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
     : translate(msg('Waiting for {0}', msg(corp ? 'Corp' : 'Runner')))
   // The private answer already explains which pass this seat is waiting for.
   const queued = v.movementChoice?.state === 'queued' || v.earlyChoice?.state === 'queued'
-  const heading = paused ? t('Play paused') : name || (queued ? t(corp ? 'Corp' : 'Runner') : decision)
+  const heading = paused ? t('Play paused') : name || (queued || stepping ? t(corp ? 'Corp' : 'Runner') : decision)
+  const credits = v[v.decision].credits
   const resolving = v.reaction?.source
   const scanning = !!access && v.phase === 'access' && !resolving && !v.incomingDamage && !v.psiBid && !v.reaction?.ordering
   const accessLabel = scanning && access.total && access.total > 1
@@ -55,9 +57,9 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
   const detail = paused ? t(catalogKey(paused)) : offline ? t('Offline') + ' · ' + t('Seat reserved')
     : [server && translate(serverName(server)), activity].filter(Boolean).join(' · ')
   return (
-    <div className="opponentStatus" role="status" aria-atomic="true">
-      <span className="statusLight" aria-hidden="true" data-access-notice={scanning && !watching && !paused && !offline || undefined}>
-        {paused || offline ? (
+    <div className="opponentStatus" role="status" aria-atomic="true" data-stepping={stepping || undefined}>
+      <span className="statusLight" aria-hidden="true" data-access-notice={scanning && !watching && !paused && !stepping && !offline || undefined}>
+        {paused || offline || stepping ? (
           <Glyph name="pause" />
         ) : (
           <>
@@ -68,8 +70,13 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
         )}
       </span>
       <div>
-        <strong title={paused ? undefined : name}>{heading}</strong>
-        {((!watching && !queued) || paused || offline) && <span data-preview={paused || offline ? undefined : resolving ? cards[resolving].art : card?.art}>
+        <strong title={paused ? undefined : name}>{heading}
+          {stepping && <span className="creditPool" aria-label={translate(creditMessage(credits))}>{credits}₡</span>}
+          {stepping && turn && <span className="clicksLeft" title={activity} aria-label={activity}>
+            {clicks}<Glyph name="click" />
+          </span>}
+        </strong>
+        {((!watching && !queued && !stepping) || paused || offline) && <span data-preview={paused || offline ? undefined : resolving ? cards[resolving].art : card?.art}>
           {name && !paused && !offline && decision + ' · '}{detail}
         </span>}
       </div>

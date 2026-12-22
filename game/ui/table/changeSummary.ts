@@ -2,7 +2,7 @@ import { boostKey, breakKeys, captionOrdinal, paymentKey, resourceBank } from '.
 import type { BoardEvent, BoardReceipt, BreakerBoost, Face, ResourceChange, RunOutcome, Side, SubroutineBreak, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { boardEvents } from '../../logEvents.ts'
-import { gain } from '../../engine/logMessages.ts'
+import { gain, type StructuredLog } from '../../engine/logMessages.ts'
 import { sameJSON } from '../../engine/playbackDelta.ts'
 import { sides } from '../../protocol.ts'
 import { text } from '../symbols.ts'
@@ -103,7 +103,11 @@ function captionedGain(view: View, { logAt, deltas }: ChangeRow) {
   if (d.activation === 'credit' || d.activation === 'system') return true
   if (d.activation !== 'refund' || !d.sourceId || !d.sourceUid || view.logCount === undefined || !view.logMessages) return false
   const line = view.logMessages[logAt - view.logCount + view.logMessages.length - 1]
-  return line?.side === d.side && line.kind === 'economy' &&
+  return reportsGain(line, d)
+}
+
+export function reportsGain(line: StructuredLog | undefined, d: ResourceChange) {
+  return d.kind === 'credits' && d.amount > 0 && !d.reason && line?.side === d.side && line.kind === 'economy' &&
     sameJSON(line.message, joinMessages([gain(d.side, d.amount), d.sourceMessage ?? cardAlias(d.source)]))
 }
 

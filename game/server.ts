@@ -13,7 +13,7 @@ import { InvalidDiscard } from './engine/turnDiscard.ts'
 import { InvalidBreak } from './engine/breakers.ts'
 import { replayExpired, rival, type ReleaseInfo } from './protocol.ts'
 import { playSpeed } from './playSpeed.ts'
-import { playBotTurn, type BotTurn } from './server/botTurn.ts'
+import { playBotTurn, planOpponentStep, type BotTurn } from './server/botTurn.ts'
 import type { DraftSummary } from './puzzles/author.ts'
 import { confirmedDraft } from './server/puzzleDrafts.ts'
 import { storageUsage } from './server/storageUsage.ts'
@@ -48,6 +48,7 @@ import { saveTotals, type Backfill } from './server/scorecards.ts'
 import { clusterEvents, type Change, type GameUpdates } from './server/clusterEvents.ts'
 import { commandPolicy, handleCommand, type PlayerConnection } from './server/commands.ts'
 import type { ChatEvent, SpectatorRoom } from './protocol.ts'
+import { opponentSteps } from './server/opponentSteps.ts'
 import { opponentDelay } from './server/opponentDelay.ts'
 import { allowsRoomViewing, isSolo, isViewer, publicFullViewing, seat, seatOwners, roomInfo, roomViewing, type RoomPresence, type RoomProfile, type Match, type Head } from './server/model.ts'
 import { check, identifier, Invalid, isRecord, missingReceipt, report, type Rejection } from './server/validation.ts'
@@ -273,7 +274,7 @@ function schedule(m: Match, prev: Head) {
   const s = seat(m, 'AI')!
   const human = rival(s)
   const player = online(m.seats[human].owner)
-  if (!player || prev.frame[s].decision !== s) return
+  if (!player || prev.frame[s].decision !== s || opponentSteps(m, human) === 'paused') return
   const pace = opponentDelay(player.speed, m.revision, prev.frame[human])
   timers.add(m.id)
   const turn = { match: m, head: prev, side: s }
@@ -451,6 +452,10 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
     // A rematch might be a multiplayer vote. Keep the live socket
     // requirement for votes until dispatch identifies a solo deal.
     let finishStart = start && command.op !== 'rematch'
+    const context = command.op === 'opponentNext'
+      ? { ...commands, opponentStep: await planOpponentStep(botContext, o, p.match, p.revision,
+        async () => (await auth.authorizedSockets([ws], db)).has(ws)) }
+      : commands
     const result = await store.write(async previous => {
       if (command.admin) check(await adminAccess(ws, connection), 'Admin access required.')
       if (previous) {
@@ -484,14 +489,14 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
       const recovering = p.connectionId !== undefined && p.connectionId !== connection.connectionId
       if (recovering) {
         check(identity && retryConnectionId(p.connectionId, identity, start) &&
-          (start || command.op === 'move' || command.op === 'rewind' || command.op === 'answer' || command.op === 'abandonHeist'),
+          (start || command.op === 'move' || command.op === 'opponentNext' || command.op === 'rewind' || command.op === 'answer' || command.op === 'abandonHeist'),
           missingReceipt, 'missing_receipt')
         annotateCommand({ reconnect: 'retry' })
       }
       check(start ? sessionUnexpired(ws) : socketActive(ws), 'Seat disconnected', 'session')
       check(!publicOrigin || !command.lobby || refreshes(o), 'Too many table changes. Please wait.', 'rate_limit')
       if (start) check(await claimStart(db, o, id), missingReceipt, 'missing_receipt')
-      const reply = await traceStep('ws.dispatch', () => handleCommand(commands, command.op, p, connection, identity?.session))
+      const reply = await traceStep('ws.dispatch', () => handleCommand(context, command.op, p, connection, identity?.session))
       if (command.op === 'rematch') finishStart = !!reply.match && isSolo(reply.match)
       // Some moves (e.g. off-turn toggles) leave the same revision eligible
       // for a second application. Roll those back before recording a receipt.

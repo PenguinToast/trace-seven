@@ -24,7 +24,7 @@ import type { useAnimationSpeed } from './animationSpeed.ts'
 import { useMotionPreferences } from './motionPreferences.tsx'
 import { OpponentHandSettings } from './opponentHandPreference.tsx'
 import { ActionHandSettings } from './actionHand.tsx'
-import { SettingsHelp } from './SettingsHelp.tsx'
+import { PaceSetting, SettingsHelp } from './SettingsHelp.tsx'
 import { AudioSettings } from './audio/Settings.tsx'
 import type { useAudioSettings } from './audio.ts'
 import { PrintedRules } from './cards/PrintedRules.tsx'
@@ -325,21 +325,9 @@ export function Settings({ audio, animation, children }: {
         <OpponentHandSettings />
         <ActionHandSettings />
       </div>
-      <fieldset className="playSpeed" aria-label={t('Animation speed')} aria-describedby="speed-note">
-        <legend><span className="settingName">
-          {t('Animation speed')}
-          <SettingsHelp id="speed" label={t('Animation speed')} help={t('Also sets the pace of your solo opponent.')} />
-        </span></legend>
-        <div>
-          {playSpeeds.map(speed => (
-            <label key={speed}>
-              <input type="radio" name="speed" value={speed} checked={animation.speed === speed}
-                onChange={() => animation.setSpeed(speed)} />
-              {t(speed === 'relaxed' ? 'Relaxed' : speed === 'steady' ? 'Steady' : 'Quick')}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <PaceSetting id="speed" label={t('Animation speed')} help={t('Also sets the pace of automatic opponent moves in solo games.')}
+        choices={playSpeeds} value={animation.speed} select={animation.setSpeed}
+        caption={speed => t(speed === 'relaxed' ? 'Relaxed' : speed === 'steady' ? 'Steady' : 'Quick')} />
       <label>
         <input type="checkbox" checked={reduce} onChange={e => setReduced(e.target.checked)} /> {t('Reduce motion')}
       </label>

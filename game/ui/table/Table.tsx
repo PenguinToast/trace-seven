@@ -117,6 +117,8 @@ function TableView(match: TableProps) {
       }}
       onPointerCancelCapture={taps.cancel}
       onClickCapture={taps.click}
+      onKeyDownCapture={taps.keyDown}
+      onKeyUpCapture={taps.keyUp}
       className={'table ' + side + (review ? ' replay' : '') + (guide ? ' guided' : '')}
       onClick={(e) => {
         if (!(e.target as Element).closest('button,aside,dialog,.overlay,input,select')) cancel()

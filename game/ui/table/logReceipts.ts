@@ -2,7 +2,7 @@ import { cardAlias, joinMessages, labeled, msg } from '../../engine/messages.ts'
 import { clicks, line, type StructuredLog } from '../../engine/logMessages.ts'
 import { sameJSON } from '../../engine/playbackDelta.ts'
 import { logPrice } from './logPrice.ts'
-import type { ChangeRow, ChangeStep } from './changeSummary.ts'
+import { reportsGain, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 
 export type Receipt = Pick<ChangeStep, 'step' | 'rows' | 'cascades'> & {
   standalone: boolean
@@ -11,6 +11,18 @@ export type Receipt = Pick<ChangeStep, 'step' | 'rows' | 'cascades'> & {
 
 export type PricedLog = StructuredLog & { clickCost?: number }
 export const clickCostLabel = (cost: number) => msg('Spend {0}', clicks(cost))
+
+// In an expanded play receipt, show the debit and payout side by side.
+// Fold only a pure gain from this exact play, never a triggered payout.
+export function playWithGain(play: Receipt, at: number, line: StructuredLog, payout: Receipt) {
+  if (line.cause?.kind !== 'card' || line.cause.playAt !== at || play.standalone || payout.standalone ||
+      payout.cascades || payout.rows.length !== 1) return
+  const { side, label, labelMessage, logAt, deltas, ...other } = payout.rows[0]
+  const cost = play.rows.at(-1)
+  if (!cost || cost.price || cost.side !== side || !labelMessage || !sameJSON(cost.labelMessage, labelMessage) ||
+      Object.values(other).some(v => v !== undefined) || deltas.length !== 1 || !reportsGain(line, deltas[0])) return
+  return { ...play, rows: [...play.rows.slice(0, -1), { ...cost, deltas: cost.deltas.concat(deltas) }] }
+}
 
 // Show the cost on the action itself, even with details collapsed. Apply
 // it after folding play notes and before grouping identical captions.

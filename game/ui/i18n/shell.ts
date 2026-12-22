@@ -1199,12 +1199,12 @@ export const shell = messages({
     'Velocità animazioni', 'アニメーション速度', '애니메이션 속도', 'Szybkość animacji', 'Velocidade das animações',
     'Скорость анимации', '动画速度', '動畫速度',
   ],
-  'Also sets the pace of your solo opponent.': [
-    'També fixa el ritme del rival a les partides en solitari.', 'Bestimmt auch das Tempo des KI-Gegners.',
-    'También fija el ritmo del rival en las partidas en solitario.', 'Règle aussi le rythme de votre adversaire en solo.',
-    'Regola anche il ritmo dell’avversario in solitario.', 'ソロ対戦の相手の速度にも反映されます。', '혼자 플레이할 때 상대의 속도도 바뀝니다.',
-    'Określa też tempo gry przeciwnika w trybie solo.', 'Também define o ritmo do oponente no modo solo.',
-    'Также задаёт темп соперника в одиночной игре.', '此设置也会调整单人模式下对手的行动速度。', '此設定也會調整單人模式下對手的行動速度。',
+  'Also sets the pace of automatic opponent moves in solo games.': [
+    'També fixa el ritme de les jugades automàtiques del rival en solitari.', 'Bestimmt auch das Tempo der automatischen Züge des Gegners im Solospiel.',
+    'También fija el ritmo de las jugadas automáticas del rival en solitario.', 'Règle aussi le rythme des coups automatiques de votre adversaire en solo.',
+    'Regola anche il ritmo delle mosse automatiche dell’avversario in solitario.', 'ソロ対戦で相手が自動でプレイする速さも変わります。', '혼자 플레이할 때 상대가 자동으로 수를 두는 속도도 바뀝니다.',
+    'Określa też tempo automatycznych ruchów przeciwnika w trybie solo.', 'Também define o ritmo das jogadas automáticas do oponente no modo solo.',
+    'Также задаёт темп автоматических действий соперника в одиночной игре.', '也会调整单人游戏中对手自动行动的速度。', '也會調整單人遊戲中對手自動行動的速度。',
   ],
   Relaxed: ['Lenta', 'Langsam', 'Lenta', 'Lente', 'Lenta', 'ゆっくり', '느리게', 'Wolno', 'Lenta', 'Медленно', '慢速', '慢速'],
   Steady: ['Normal', 'Normal', 'Normal', 'Normale', 'Normale', '標準', '보통', 'Normalnie', 'Normal', 'Обычно', '标准', '標準'],

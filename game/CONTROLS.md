@@ -7,6 +7,7 @@
 - [Pay for a play](#paying-for-a-play), [use abilities](#card-abilities) or [divide an amount](#choices-and-amounts).
 - [Follow a run](#runs), [break subroutines](#breaking-subroutines) or [breach a server](#breaches).
 - [Adjust Smart timing](#smart-timing), [pass priority](#passing-priority) or [undo a play](#undo-and-rewind).
+- [Follow your solo opponent](#opponent-moves) one play at a time.
 
 ## Using the board
 
@@ -434,6 +435,12 @@ Hover over a visible card to read it up close. During access the preview sits be
 Cards overlap more as your hand fills. A faded edge and an arrow mean there are more cards on that side. Swipe along the hand or use the arrow to see them. The arrow disappears at the end. Opening a card’s actions keeps it in view unless you need to pick a target elsewhere on the board.
 
 **Cleaver ×3** means three interchangeable copies are available. Select the tile to take one. **Shuffle only** finishes a search without taking a card. If you can take another copy, the next choice shows how many remain. Positions in a known deck order, faceup and facedown cards in Archives, and cards you can select together still have separate tiles.
+
+## Opponent moves
+
+New lessons start in **Step by step**. After a visible opponent play, the board waits so you can read what happened and inspect any public card in the receipt. Select **Next move** when you're ready. When you have a choice to make, the game shows it right away. Next move never spends your clicks or passes your priority.
+
+Choose **Auto** beside Next move to let your opponent keep playing. The extra controls disappear. Skirmish starts in Auto. In either mode, open **Match → Opponent moves** (**Menu** on a small screen) to change the pace. Your browser remembers your choice for future lessons and Skirmishes separately. Each open game keeps its own pace and resumes where you left it. **Animation speed** still sets the pace of automatic moves.
 
 ## Smart timing
 

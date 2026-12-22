@@ -60,6 +60,7 @@ export type TableProps = {
   snap: Snapshot
   chapter?: Chapter
   opponentOnline?: boolean
+  opponentPace?: import('../opponentPace.ts').OpponentPace
   waiting?: boolean
   command?: (key: string, plan?: BoardPlan) => Promise<unknown>
   retry?: () => void
@@ -69,7 +70,7 @@ export type TableProps = {
 
 // Keep one selection, command guard and lesson filter across the board,
 // action list and discard dialogs. All three act on the same snapshot.
-export function useTableControls({ editor, puzzle, snap, waiting, command, review, result, learnTip, seenTips }: TableProps) {
+export function useTableControls({ editor, puzzle, snap, waiting, command, review, result, learnTip, seenTips, opponentPace }: TableProps) {
   const { view, brief: b } = snap
   const side = view.side
   // A reconnect can replace the legal choices at this revision. A partial
@@ -662,7 +663,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
       grip: canPickGrip && !snap.rewind && grip?.decision === decisionId ? grip : undefined,
       closeGrip: () => setGrip(undefined),
     },
-    popup, zone, replace, setReplace, runPrompt, covered, keyboardMove, motion, busy, onMove, back: panel.back,
+    popup, zone, replace, setReplace, runPrompt, covered, keyboardMove, motion, busy, onMove, opponentPace, back: panel.back,
     tips: {
       used: usedTips,
       ready: tipsEnabled && !busy && !waiting && !popup && !zone && !replace && !runPrompt && !drag,

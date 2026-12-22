@@ -1,3 +1,4 @@
+import { canStepOpponent } from './opponentSteps.ts'
 import { randomInt } from 'node:crypto'
 import { puzzlePlan } from '../puzzles/moves.ts'
 import { availableRunners, signaturesFor } from '../heist/roster.ts'
@@ -9,7 +10,7 @@ import { drawOpponent } from '../heist/corp.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
 import { skirmishTitle } from '../matchSearch.ts'
-import { legacyAdaptiveLevel, campaignId, difficulty, isSkirmish, levels, rival, sides } from '../protocol.ts'
+import { legacyAdaptiveLevel, campaignId, difficulty, isSkirmish, levels, opponentPaceMode, rival, sides } from '../protocol.ts'
 import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { chapterCount, getChapter } from '../story/index.ts'
@@ -233,6 +234,11 @@ export async function startSolo(store: MatchStore, quota: Limits, player: Seat, 
     title = c.title
   }
 
+  if (opponentPaceMode(options)) {
+    check(p.opponentSteps === undefined || typeof p.opponentSteps === 'boolean')
+    if (p.opponentSteps) options.opponentSteps = true
+  }
+
   check(isRecord(enemy) && enemy.side === rival(side), 'Choose an opponent deck for the other side')
   player.deck = cleanDeck(deck, side)
   const botDeck = cleanDeck(enemy, rival(side))
@@ -260,7 +266,9 @@ export async function soloRematch(store: MatchStore, quota: Limits, m: Match, si
   for (const side of sides) cleanDeck(seats[side].deck, side)
   await quota.start(seats[side].owner)
   const title = isSkirmish(m) && m.level !== undefined ? skirmishTitle(m.level) : m.title
+  check(p.opponentSteps === undefined || typeof p.opponentSteps === 'boolean')
   const match = await store.create(seats, title, {
+    ...(p.opponentSteps && canStepOpponent(m, side) && { opponentSteps: true as const }),
     level: m.level,
     chapter: m.chapter,
     campaign: m.campaign,

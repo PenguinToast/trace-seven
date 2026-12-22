@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PuzzleVisit } from './puzzleLibrary.ts'
 import type { Deck } from '../catalog.ts'
 import type { Side } from '../types.ts'
 import type { PlayerProfile } from './account/player.tsx'
-import { matchErrors, type Brief, type MatchHistoryPage, type WatchTarget } from '../protocol.ts'
+import { matchErrors, opponentPaceMode, type Brief, type MatchHistoryPage, type WatchTarget } from '../protocol.ts'
 import type { Flags } from '../story/index.ts'
 import type { Collection, Heist, heistEdition, Prep, Security } from '../heist/model.ts'
 import { pendingLesson, type Exercise } from '../story/course.ts'
@@ -12,7 +12,8 @@ import type { ProfileTab, Menu, PuzzlePage } from '../routes.ts'
 import type { AdminRequest } from '../admin.ts'
 import type { AdminTable } from './routeUrl.ts'
 import { readRoute, routeUrl, spectatorRoute, type Route, type ReturnContext, type ArchivePosition, type ReplayStart } from './routeUrl.ts'
-import { tab } from './storage.ts'
+import { AccountStorage, tab } from './storage.ts'
+import { defaultOpponentSteps } from './opponentPace.ts'
 export type { ArchivePosition } from './routeUrl.ts'
 
 export { matchTitle } from '../matchSearch.ts'
@@ -72,6 +73,7 @@ export function seatAppearance({ cardBack, cardAnimations, printings }: SeatAppe
 }
 
 export function useNavigation(conn: Connection, profile: SeatAppearance) {
+  const player = useContext(AccountStorage)
   const [route, setRoute] = useState(browserRoute)
   const current = useRef(route)
   const index = useRef<number>(history.state?.index ?? 0)
@@ -287,7 +289,9 @@ export function useNavigation(conn: Connection, profile: SeatAppearance) {
     }
   }
   function solo(setup: Solo, fromBriefing = false) {
-    return deal(() => rpc<string>('solo', { ...setup, ...seatAppearance(profile) }), fromBriefing)
+    const mode = 'lesson' in setup ? 'lessons' : 'enemy' in setup ? 'skirmish' : undefined
+    const opponentSteps = mode && defaultOpponentSteps(player, mode)
+    return deal(() => rpc<string>('solo', { ...setup, ...seatAppearance(profile), opponentSteps }), fromBriefing)
   }
   function playPuzzle(puzzle: string, visit?: PuzzleVisit, puzzleKey?: string, restartPuzzle?: string) {
     if (puzzleKey) invitation.current = { puzzle, key: puzzleKey }
@@ -295,7 +299,10 @@ export function useNavigation(conn: Connection, profile: SeatAppearance) {
     return deal(() => rpc<string>('solo', { puzzle, puzzleKey, restartPuzzle, ...seatAppearance(profile) }), false, visit)
   }
   function soloRematch(b: Brief) {
-    return deal(() => boardCommand<string>(b, 'rematch', seatAppearance(profile)))
+    const mode = opponentPaceMode(b)
+    return deal(() => boardCommand<string>(b, 'rematch', {
+      ...seatAppearance(profile), opponentSteps: mode && defaultOpponentSteps(player, mode),
+    }))
   }
   function startLesson({ key, side }: Exercise) {
     const active = pendingLesson(games, key)
