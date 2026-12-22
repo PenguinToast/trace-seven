@@ -62846,3 +62846,37 @@ the distinction between first offer and eventual use,
 and games with no available events. No truncated game is
 counted as a win, loss or draw. These are frozen diagnostics
 with no learning updates.
+
+### E1508. Does a coarser repetition check actually shorten self-play?
+
+Use `turn_widen.py --run`, then `--read` on the CPU operator.
+Freeze E1503 Clean, including list order, categorical streams,
+execution width, temperature and weights. Add E1473's uniform
+25% mixture starting on the sixteenth visit to a coarse visible
+shape with a voluntary choice. Keep E1310's earlier widening
+for exact repeats and apply the mixture at most once per choice.
+Use the same three shuffles. Do not tune the trigger from
+the new games. Check each complete tape against the referee.
+There is no change to the production match or the GPU course.
+
+First shuffle, compared to E1506 Clean, in observation order
+from zero. The clock omits automatic passes.
+
+| Deal | First extra flag | First different choice | Extra flags | Old rows | New rows | Old steps | New steps |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 23 | 290 | 322 | 13 | 871 | 423 | 1,485 | 837 |
+| 30 | 73 | 79 | 5 | 568 | 568 | 989 | 989 |
+| 36 | 367 | 371 | 80 | 9,589 | 549 | 9,986 | 828 |
+| 62 | 728 | 742 | 13 | 2,580 | 1,084 | 3,023 | 1,586 |
+
+The other 98/102 games matched every action and terminal
+record including the observation digest. Each difference
+started after the first extra flag. Only one winner changed,
+on deal 36 from Runner to Corp. Total observations fell from
+58,553 to 47,569. Engine steps fell from 102,085 to 90,842.
+The 10,192 potential extra flags on existing trajectories
+became only 111 after intervening. This is an exploratory
+check on deals already examined. One long game dominates the
+savings. It gives no reliable strength or GPU speed estimate.
+First tape SHA-256
+`bdd4e6dab959cf2e0bcd3120da41fea8bbc089c0206fc418e674110694d147d2`.
