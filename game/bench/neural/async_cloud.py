@@ -177,6 +177,9 @@ def freeze_bound(job):
     if job.name in cloud_queue.CREDIT_STAGE + cloud_queue.CACHE_STAGE + cloud_queue.SWEEP + cloud_queue.SUSTAIN + cloud_queue.GROW + cloud_queue.REACH + cloud_queue.ASCENT + cloud_queue.SUMMIT + cloud_queue.TRAVERSE:
         if job.name in cloud_queue.TRAVERSE:
             import traverse_plan as plan
+            if cloud_queue.harness_for(job.spec) == 'queue_fork.py':
+                import fork_plan
+                plan = fork_plan.course(fork_plan.queue_fork.EXES.index(job.spec['args'][-1]))
             names = cloud_queue.TRAVERSE
         elif job.name in cloud_queue.SUMMIT:
             import summit_plan as plan

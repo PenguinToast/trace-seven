@@ -270,7 +270,7 @@ print(json.dumps(native_snapshot(job,{mode == 'complete'!r},{count!r},runpy.run_
 def span_job(job):
     return (job.get('name') in ('span-a', 'span-b', *RANGE, *CIRCUIT, *RELAY, *STRIDE, *CREDIT_STAGE, *CACHE_STAGE, *SWEEP, *SUSTAIN, *GROW, *REACH, *ASCENT, *SUMMIT, *TRAVERSE)
             and harness_for(job) in ('queue_span.py', 'queue_range.py', 'queue_circuit.py', 'queue_relay.py', 'queue_stride.py', 'queue_credit_stage.py',
-                                      'queue_cache_stage.py', 'queue_sweep.py', 'queue_sustain.py', 'queue_grow.py', 'queue_reach.py', 'queue_ascent.py', 'queue_summit.py', 'queue_traverse.py'))
+                                      'queue_cache_stage.py', 'queue_sweep.py', 'queue_sustain.py', 'queue_grow.py', 'queue_reach.py', 'queue_ascent.py', 'queue_summit.py', 'queue_traverse.py', 'queue_fork.py'))
 
 
 @cache
@@ -342,7 +342,7 @@ def window_harness(job):
                        'queue_late.py', 'queue_stream.py', 'queue_frontier.py', 'queue_circuit.py',
                        'queue_relay.py', 'queue_stride.py', 'queue_credit_stage.py', 'queue_cache_stage.py',
                        'queue_forecast.py', 'queue_tempo.py', 'queue_anchor.py', 'queue_context.py',
-                       'queue_placement.py', 'queue_sweep.py', 'queue_age.py', 'queue_sustain.py', 'queue_grow.py', 'queue_reach.py', 'queue_ascent.py', 'queue_summit.py', 'queue_traverse.py', 'queue_lag.py',
+                       'queue_placement.py', 'queue_sweep.py', 'queue_age.py', 'queue_sustain.py', 'queue_grow.py', 'queue_reach.py', 'queue_ascent.py', 'queue_summit.py', 'queue_traverse.py', 'queue_fork.py', 'queue_lag.py',
                        'queue_route.py', 'queue_stitch.py', 'queue_sequence.py', 'queue_unroll.py', 'queue_outlook.py', 'queue_cadence.py'):
         raise ValueError('Invalid sparse recovery job')
     return harness
@@ -425,6 +425,8 @@ def harness_for(job):
         if name in REACH:
             return 'queue_reach.py'
         if name in TRAVERSE:
+            if args[-1] in ('.neural/progress-e1366a', '.neural/progress-e1366b'):
+                return 'queue_fork.py'
             return 'queue_traverse.py'
         if name in SUMMIT:
             return 'queue_summit.py'
@@ -823,6 +825,8 @@ def plan_inputs(root):
         'cloud-relay-e859': ('queue_relay.py', RELAY, '.neural/progress-e869'),
         'cloud-grow-e1201': ('queue_grow.py', GROW, '.neural/progress-e1147'),
         'cloud-traverse-e1343': ('queue_traverse.py', TRAVERSE, '.neural/progress-e1147'),
+        'cloud-forkfirst-e1367': ('queue_fork.py', TRAVERSE, '.neural/progress-e1366a'),
+        'cloud-forksecond-e1367': ('queue_fork.py', TRAVERSE, '.neural/progress-e1366b'),
         'cloud-summit-e1293': ('queue_summit.py', SUMMIT, '.neural/progress-e1147'),
         'cloud-ascent-e1268': ('queue_ascent.py', ASCENT, '.neural/progress-e1147'),
         'cloud-reach-e1239': ('queue_reach.py', REACH, '.neural/progress-e1147'),
@@ -861,6 +865,8 @@ def plan_inputs(root):
         if pair == GROW:
             payload.extend(here / name for name in GROW_WORKERS)
         if pair == TRAVERSE:
+            if runner == 'queue_fork.py':
+                payload.extend(here / name for name in ('queue_fork.py', 'fork_receipt.py'))
             payload.extend(here / name for name in TRAVERSE_WORKERS)
         if pair == SUMMIT:
             payload.extend(here / name for name in SUMMIT_WORKERS)

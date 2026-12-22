@@ -55329,3 +55329,50 @@ rows and matched its Windows targets as well.
 97 focused tests passed on CPU. The full remote CUDA memory footprint
 of concurrent paired rollouts and training remains unmeasured.
 None of these checks estimates playing strength.
+
+### E1367. Isolate the two planning waves on the retained training pair
+
+A package check caught an accidental change to the evaluation fingerprint.
+The early prototype installed its training observer in the packaged copy
+of `arena.py`. Leave that file intact. Install `planning_arena.py` only
+in the learner. The scheduler and the training recorder must see the
+same function. Binding only the trainer missed the scheduler's rollout
+signal in the Windows rehearsal. Binding them inside the training
+child restored the signal and both treatment orders passed again.
+
+Build from the trusted operator game directory with
+`fork_plan.py WAVE --preview` and review the signatures. Build again
+with `fork_plan.py WAVE`, then use `--check` for existing packages.
+`--deals` regenerates all four complete registration streams. It
+matched the original hashes on wave zero. Every training registration,
+optimizer input and evaluation dependency is identical across the
+two archives. The settings, their digest table and the two different
+names for the byte-identical primary Rust actor account for the entire
+difference. This keeps the internal deal names unchanged while
+giving each of the six jobs a different recovery key.
+
+| Wave | Device A | Device B | Files | Compressed bytes |
+| --- | --- | --- | ---: | ---: |
+| 0 | Paired | Single | 1,197 | 206,941,955 |
+| 1 | Single | Paired | 1,197 | 206,942,008 |
+
+- First launch `1cee6d262677b5de2c049973aaf01f2c9c6def44309f99497da30f3b9228a8d6`
+- Second launch `95b374609ce7277e24cf9e33beb3af58182d094f783ace5cb7b8d362c479a639`
+- Original development reference `73c9e9a676eb7f5b78550dba738612fd226e971b0ad14bd71abbfef6d3d14a8e`
+
+`fork_follow.py` checks the adjacent lease handoff, the same Traverse
+assignment, report and deployment, and the existing project and
+transfer limits. The lease moves in sequence from Traverse to the
+first wave and then the second. Weights always come from Summit.
+The first two verified plan readbacks each resolved 56 payload files.
+The live reservation remains 7 GB plus 2 GB for asynchronous uploads,
+with each immutable snapshot capped at 768 MiB. The original
+watchdog and daily spending checks stay in force. The controller
+can wait on this lease and has no rental or renewal action.
+
+165 local queue and recovery tests passed, including rejection of
+backup requests with any other plan key for the same job name.
+The original Traverse launch still verified after the changes.
+Both waiters selected the intended predecessor while Traverse
+retained the only claim. Queueing adds 829,440 planned training
+games across two arms. None of them is counted until verified.

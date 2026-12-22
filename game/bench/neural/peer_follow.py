@@ -356,7 +356,7 @@ def admit(group, receipt, lease):
     now = time.time()
     if vast.project_deadline(receipt, lease) <= now + 3900:
         return False
-    large = ('range', 'circuit', 'relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor', 'cache', 'context', 'placement', 'sweep', 'age', 'sustain', 'lag', 'route', 'response', 'grow', 'mixed', 'reach', 'stitch', 'ascent', 'summit', 'traverse', 'sequence', 'unroll', 'outlook', 'cadence')
+    large = ('range', 'circuit', 'relay', 'stride', 'forecast', 'tempo', 'credit', 'anchor', 'cache', 'context', 'placement', 'sweep', 'age', 'sustain', 'lag', 'route', 'response', 'grow', 'mixed', 'reach', 'stitch', 'ascent', 'summit', 'traverse', 'sequence', 'unroll', 'outlook', 'cadence', 'forkfirst', 'forksecond')
     if group != 'span' and group not in large:
         return room(receipt) >= 1_750_000_000
     if room(receipt) < (10_000_000_000 if group in large else 8_500_000_000):

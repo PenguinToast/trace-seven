@@ -914,6 +914,7 @@ improvement and checks for regressions against other opponents.
   The single-action control needs no alternative simulation. The
   matched two-round experiment can reuse the unchanged Traverse run.
 - E1366 ran the two-round learner in both treatment orders from four original optimizers and reproduced all four interrupted runs.
+- E1367 queued the matched two-round comparison behind unchanged self-play, with identical registration streams and separate recovery identities.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
