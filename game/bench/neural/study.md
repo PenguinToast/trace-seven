@@ -61965,3 +61965,54 @@ and repeated offers without selection. These are opportunities
 to learn a play from hand. They exclude reaction windows,
 runs, abilities and non-play routes into the rig or server.
 There is no policy change or new game in this measurement.
+
+### E1491. Four shuffles give little evidence of Runner text transfer
+
+`catalog_inputs_score.py` and a separate recount agreed on
+2,784 games, 2,147,076 steps. Reused 1,056 games and added
+1,728. Every one of the 576 unchanged Standard trajectories
+matched. Hash of ordered outcomes
+`01daa68e9f90ade069a488851a934296ef456f29a875d1758a5ed564392b712d`.
+Report `dc6b39b13dc6a5f336527a3e40527ac4561d83510dcd979b705bda69383949f5`.
+
+Wins on the 16 expanded registrations. Control plays Hard in
+the measured seat. Transfer pools Medium and Guarded only.
+
+| Seat and field | Games each | Control | A0 | Shuffled | Stats | Fresh |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp historical transfer | 64 | 47 | 39 | 36 | 38 | 34 |
+| Corp Reboot transfer | 64 | 57 | 50 | 48 | 44 | 42 |
+| Corp transfer | 128 | 104 | 89 | 84 | 82 | 76 |
+| Corp Medium | 64 | 48 | 32 | 35 | 31 | 24 |
+| Corp Guarded | 64 | 56 | 57 | 49 | 51 | 52 |
+| Corp Hard | 64 | 31 | 18 | 20 | 11 | 10 |
+| Runner historical transfer | 64 | 49 | 28 | 25 | 19 | 27 |
+| Runner Reboot transfer | 64 | 42 | 11 | 17 | 19 | 16 |
+| Runner transfer | 128 | 91 | 39 | 42 | 38 | 43 |
+| Runner Medium | 64 | 37 | 14 | 16 | 13 | 17 |
+| Runner Guarded | 64 | 54 | 25 | 26 | 25 | 26 |
+| Runner Hard | 64 | 33 | 13 | 13 | 12 | 13 |
+
+For the two E1484 primary Runner comparisons, resample whole
+matchups within edition 10,000 times. Simultaneous 95% ranges
+in percentage points keep all draws and opponents paired.
+
+| Runner transfer | Gained / lost | Net by draw | Difference | Joint 95% |
+| --- | ---: | --- | ---: | --- |
+| A0 minus shuffled | 17 / 20 | −2, 0, −2, +1 | −2.34 | [−10.94, +6.25] |
+| Fresh minus A0 | 19 / 15 | +1, +4, +1, −2 | +3.13 | [−5.47, +11.72] |
+
+A0 minus Stats was +0.78 points [−7.81, +9.38] for Runner.
+Against Hard the same Runner totals hid considerable change.
+Fresh gained six historical wins and lost six Reboot wins,
+finishing 13/32 and 0/32 there. Shuffling flipped 16 outcomes.
+
+Corp transfer moved +3.91 [−3.13, +11.72] with correct words
+versus shuffled and +5.47 [−3.13, +14.84] versus Stats.
+Fresh lost 13 net wins versus A0 (15 gained, 28 lost), or
+−10.16 [−19.53, −0.78]. Against Hard the Fresh difference was
+−12.50 [−21.88, −3.13]. Secondary intervals are pointwise.
+One frozen learner and one random table cannot establish
+whether training on more titles helps. Leave the existing
+initialization intact and measure actual learning opportunities
+and transfer from the expanded course separately.
