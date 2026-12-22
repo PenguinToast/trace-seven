@@ -1096,6 +1096,10 @@ only against Hard is insufficient.
 - E1455 releases verified worker copies of the closed first wave's
   round files and workloads. Keep the inputs, all scored weights,
   both local archives and their R2 recovery records.
+- E1456–E1457 checked both paired learners on each device across
+  updates and restarts. `fork_saved.py` verified 420 alternatives
+  from matching positions and rejected four different openings.
+  The saved-position path is offline only.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

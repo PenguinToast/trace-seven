@@ -59956,3 +59956,115 @@ to 9,303,683,072 bytes during the first-wave operation, measured
 while both second-wave checkpoint uploads were in flight. Keep
 the live space check at the next handoff. Verified completion
 receipt `24c2a678654e4d82db5d1961339e1febd10a62a8e50ae1dd690e9a6eccdf3def`.
+
+### E1456. Preserve the two-round learning signal across updates and restarts
+
+Use `fork_persistent.py` in the E1366 operator CPU environment
+with the pinned Windows actors and CUDA hidden. The comparison
+builds a temporary training package with E1401's extra verifier
+pool per learner. Start the replay of the common opening during
+alternative inference. Require the complete ordinary game and the
+independent alternative receipt before staging any targets. Preserve
+the original E1367 packages and live comparison.
+
+Run `--device 0 --wave 0 --count 5` and
+`--device 1 --wave 1 --count 4`. Each device trains two
+learners for four two-game updates each, first with the original
+referee and then with the persistent referee. All 16 updates
+matched on registration and action files, rollout and behavior
+commitments, openings, targets, alternative transcripts, repair
+sets and saved checkpoint bytes including AdamW. Both PPO passes
+remain enabled. Count each ordinary game once in the table.
+
+| Assignment | Ordinary games | Alternatives | Terminal | Bootstrap | Restart after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A paired | 16 | 14 | 2 | 12 | 5 |
+| B paired | 16 | 14 | 1 | 13 | 4 |
+
+Both sparse restarts reproduced the uninterrupted training
+result and rejected the wrong assignment. The A run preceded
+the optional in-process E1457 entry point. B also tested that
+the ordinary split worker remains independent of that path.
+The two CPU runs had different background loads and always
+ran the serial control first. They test correctness only.
+No temporary learner checkpoints remain.
+
+- A evidence SHA256 `f2ff64bf4134654648c2b2c307631524a60a85074ab5c113b77f530554a5e329`
+- B evidence SHA256 `ea334bc10f7cf5d5a5dbba44e3ba7973ee35e67005f6054830874efb942e5a59`
+
+### E1457. Can the independent referee reuse an opening for a second line?
+
+Run `fork_saved.py` from the operator game directory with Bun
+1.4.4. Pin the E1401 schedule and cuts plus Ascent A0 update
+zero's archived workload, choices and audit. Recreate each of
+the 432 ordinary games with the TypeScript engine. Match the
+archived winner, digest, step count and forced passes before
+using any saved position. All 210,585 ordinary action rows
+contributed to these checks.
+
+For this offline comparison the recorded root ordinal is known.
+Make a private engine save and restore immediately before
+packing that choice. Copy seat histories, previous actions
+and the partial digest. Bind the one-use position to this
+workload, deal and every preceding choice. Recompute the
+opening observation and check the digest including its legal
+menu. No state crosses the verifier boundary. No protocol field
+can supply a saved game.
+
+Of the 424 cuts, four had different preceding choices on the
+local and cloud recordings. Refuse the join on deals 2, 97, 113
+and 399. Each passed fresh replay in isolation. Eight of the 432
+ordinary games had no cut. All **420** remaining moves differed
+from their original action. Each restored result matched E1340
+fresh replay including the unplayed observation in 409 cases
+and an earlier terminal in 11. The new path skipped 38,581
+repeated choices and checked 24,013 from the alternative onward.
+The harness also checks rejection across deals, schedules and
+attempted reuse.
+
+| One local CPU process | Seconds |
+| --- | ---: |
+| Ordinary checks excluding capture | 124.13 |
+| Fresh alternatives on common openings | 30.67 |
+| Save and restore including the four unused positions | 2.42 |
+| Verify alternatives from the 420 matched positions | 12.81 |
+
+Alternate timing order by matched deal. Exclude the four
+standalone negative controls from both alternative replay times.
+The extra work fell from 30.675 to 15.236 seconds. Including
+the common ordinary checks, measured replay time fell about
+10%. This was a single pass under contention. It kept at most
+one deal's snapshot at a time. No estimate of end-to-end GPU
+speed follows from this. A training integration would have to
+mark the chosen decision for the ordinary verifier in time, keep bounded
+state until acceptance and discard positions on any repair or
+retirement. Keep fresh replay available. Leave the running
+experiments unchanged. The 116 focused checks passed.
+
+#### How much improvement would warrant more two-round training?
+
+E1198's targeted credit change altered only four actions in
+1,152 ordinary games and changed no winners. E1247's equal-cost
+mixed control left the specialist advantage uncertain. E1399
+and E1419 instead found ordinary improvement across the turn.
+Keep the ordinary E1442 continuation independent.
+
+Before seeing the reversed assignment's midpoint, record a
+supplementary decision for the completed E1376 redraws. Keep
+E1365's primary paired-minus-single test. Also read
+`fork_replication.py --through all` at 240 updates. For
+Runner against Medium, Guarded and Past, compare single and
+paired **separately** with ordinary. Show each shuffle, learner
+and rate alongside the pooled differences. Keep the siblings,
+rivals and repeat shuffles together within registrations.
+
+Use +3 percentage points as a practical benchmark. If the
+upper ends of both pooled 95% intervals (paired openings and
+crossed families) for **each** method are below +3, deprioritize
+both recipes at this training budget. A missing or wider interval
+leaves the question open. A reproducible benefit calls for a
+matched compute test with retained Corp strength. Show Hard
+separately in both seats. Interrupted paired clocks cannot
+establish efficiency. The comparison tests whether two-round
+training improves unaided decisions. It cannot identify an
+internal planning algorithm or certify the 70% target.

@@ -22,22 +22,43 @@ const digest = (s: string) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s)
 const valid = (a: number[]) => Array.isArray(a) && a.length > 0 && a.length <= POLICY_LIMIT &&
   a.every(n => Number.isSafeInteger(n) && n >= 0 && n < 32768)
 
+// E1457. Only the offline referee can provide an in-process snapshot.
+// No part of the worker protocol accepts or returns it.
+export type ReplayPoint = {
+  spec: Workload
+  deal: number
+  prefix: number[]
+  game: Match
+  previous: Partial<Record<Side, number[]>>
+  history?: RunHistory
+  hash: ReturnType<typeof createHash>
+  steps: number
+  passes: number
+}
+const consumed = new WeakSet<ReplayPoint>()
+
 // Suspend only after actually applying the alternative and its forced
 // passes. Keep the match, both private histories and rolling digest in TS.
-function begin(spec: Workload, prefix: Prefix, report: boolean) {
+export function begin(spec: Workload, prefix: Prefix, report: boolean, saved?: ReplayPoint) {
   const { deal, choices: known, opening } = prefix
   assert.ok(Number.isSafeInteger(deal) && deal >= 0 && deal < spec.games && digest(opening) && valid(known))
   const root = known.length - 1
   const [corp, runner] = spec.pairs[deal % spec.pairs.length]
-  const game = new Match(spec.seed + '/' + deal, corp, runner, undefined, undefined, false,
+  if (saved) {
+    assert.ok(!consumed.has(saved) && saved.spec === spec && saved.deal === deal &&
+      saved.steps - saved.passes === root && saved.prefix.length === root &&
+      saved.prefix.every((x, i) => known[i] === x), 'Unrelated or stale opening')
+    consumed.add(saved)
+  }
+  const game = saved?.game ?? new Match(spec.seed + '/' + deal, corp, runner, undefined, undefined, false,
     corp.format === runner.format ? corp.format : undefined, manual, 'headless')
-  const history = spec.run_history ? new RunHistory(spec.structured_runs) : undefined
+  const history = saved ? saved.history : spec.run_history ? new RunHistory(spec.structured_runs) : undefined
   const pack = { corp: auditPacker(runner.cards, spec, history), runner: auditPacker(corp.cards, spec, history) }
-  const previous: Partial<Record<Side, number[]>> = {}
-  const hash = createHash('sha256')
+  const previous: Partial<Record<Side, number[]>> = saved?.previous ?? {}
+  const hash = saved?.hash ?? createHash('sha256')
   const word = Buffer.allocUnsafe(4)
   let view: View | undefined
-  let horizon = Infinity, steps = 0, passes = 0, tick = 0
+  let horizon = Infinity, steps = saved?.steps ?? 0, passes = saved?.passes ?? 0, tick = saved ? root : 0
 
   function advance(choices: number[]): Cut['end'] | 'dispute' | 'ready' {
     while (!game.winner) {
