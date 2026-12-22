@@ -53544,3 +53544,89 @@ and CPU environment. `test_paired_resources.py` checks the gradient
 decomposition, missing outcomes and reversal of the two options.
 Sorted report before newline
 `f5528f6d9baa54c2309be18727b5d8274e3ac9cb2dd3d3c8ea06f94d26566154`.
+
+### E1333. Choose and execute a contingent policy over repeated two-turn windows
+
+E1282 compared opening choices throughout the match. E1219 and
+E1224 selected a continuation once. Here optimize the opening
+and continuation jointly throughout the game. Use the E1323
+randomization rule so that a changed number of prompts does not
+automatically scramble a plan. The goal is to measure what
+following a plan into a second turn buys on ordinary deals.
+
+**Lock.** Use the two 3e−6 Ascent Scratch endpoints A0 and B1.
+For each, play all 144 registered development matchups on a new
+shuffle against Medium, Guarded and Hard. Play all six arms in
+lockstep on each deal, 864 groups and 5,184 live games. Keep both
+policy grids and opponents together in 10,000 resamples of the
+144 registration indices with seed 1333. Also cross the two deck
+family resamples and omit each family in turn. The primary outcome
+is Both minus Current in percentage points of Runner wins pooled
+over Medium and Guarded. Report each opponent separately, including
+Hard. No tuning on Hard. Keep all games, including those without a
+search opportunity. Score a cap at 3,000 engine steps as no Runner
+win. The E1333 pilot uses its own seed and is excluded.
+
+At the first eligible main choice with two or more clicks left,
+compare the ordinary .6 sample to the highest-probability different
+legal move. A new comparison can begin two rounds later. All arms
+use this eligibility rule, including the controls. This fixes a
+common clock before play. Later positions may differ between arms.
+
+| Arm | How to choose the opening | How long to follow the chosen continuation |
+|---|---|---|
+| Sample | Original sample | None |
+| Greedy | Highest probability | None |
+| Short | Score at next Runner main phase | One turn |
+| First | Score at second subsequent Runner main phase | None |
+| Current | Same two-turn ranking | One turn |
+| Both | Same two-turn ranking | Two turns |
+
+At each search draw two common worlds using the Runner's evidence,
+remembered cards and both registered lists. Evaluate each proposal
+in each world with its own hypothetical game, Runner history and
+initially blank simulated Corp memory. Both simulated players use
+the frozen neural policy. Score the Runner value or earlier terminal
+sign. Prefer the first proposal on a tie. Revert to the ordinary
+sample with no commitment on incomplete forecasts. Carry a plan
+through the intervening Corp reply until the designated Runner
+main phase. A skipped turn cannot extend the plan indefinitely.
+
+A proposed continuation is a function of new observations. Use
+a different fixed random stream per proposal, shared across worlds
+and available to that proposal in live play. Match hypothetical
+Corp draws across proposals within each world. Use separate live,
+plan and reply namespaces. Each move competes using its current
+legal logit plus Gumbel noise addressed by the pre-choice public
+clock and prompt context, visit number and E1323 visible action
+identity. The proposal stream sees no deal seed, opponent name or
+world index. A forced move consumes no draw. Recompute the move on
+the live legal menu with the actual GRU state. Never copy a move
+index or imagined memory from the simulation. Keep advancing a
+separate ordinary stream on every voluntary live decision.
+
+Share exact network inputs within a call as in E1284. Check that
+all paired Runner observations agree until the first different
+move, with equal outcomes on identical histories. Require equal
+forecasts at common roots of the same depth. For Current and Both
+require any first move difference to be in the extra continuation.
+After a game, count which real choices match a move identity at a
+shared random address in the two chosen hypothetical paths. Compare
+with the ordinary draw on the same live menu. This diagnostic can
+describe alignment but cannot establish a win benefit.
+
+**Reproduction.** From operator game/ use E1287's environment and
+`plan_execution.py GRID FIRST .neural/plan-execution-e1333-GRID-FIRST`.
+Use grids a and b and first offsets 0, 16 and 32. Each worker plays
+three 16-registration batches spaced 48 apart. Resume a partial worker
+with `--resume` and its completed batch digests in order. Score only
+the complete field with `plan_execution_read.py .neural PINS...` in
+A0, B0, A16, B16, A32, B32 order. A one-registration technical pilot
+with `plan_execution.run('a', 0, None, pilot=True)` completed 18
+games, 17,659 requested network rows and 13,452 distinct rows.
+The Current and Both arms first diverged during the second turn
+of a plan for all three opponents. No strength estimate from that
+pilot. Keep Summit and its strength evaluation separate.
+
+- Collector `c6381fab2574154357caa4b7e7024d73bb5231b507dbe8b1ce09f6aaf709ea52`
+- Referee `ac4a0fa627cd82409d4f8c6c4a78db1df6a2e1f0701fe49b16535b163e4fbd90`

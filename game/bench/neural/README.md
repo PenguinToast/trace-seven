@@ -853,6 +853,10 @@ improvement and checks for regressions against other opponents.
   Across five seeds this improved resource forecasts over fitting
   the two arms separately. Every fit still lost ground to the
   policy favorite on these deals. See `paired_resources.py`.
+- E1333 tests whether following a chosen plan into the second
+  Runner turn helps across full games. Use `plan_execution.py` to
+  play six paired policies and `plan_execution_read.py` to verify
+  the whole development schedule. This is separate from Summit.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
