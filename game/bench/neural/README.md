@@ -942,6 +942,8 @@ improvement and checks for regressions against other opponents.
   redundant worker files during the first planning wave.
 - E1392 checked all four recoveries and their diagnostic branches
   with the Linux repair and began a fresh full-course replay.
+- E1393–94 split the Runner's million-game gain across first main
+  choices, later main choices and responses in eight paired arms.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -56574,3 +56574,84 @@ training jobs on the original binary.
 - Linux static binary, 4,123,760 bytes `564180e43382d8bd84a043d7d62341254457536536241e9241d10613e9a309f2`
 - 137 source files `ccc6ef434f8f2b633a932abdc2815ec0f1fa31139abffdb96c9503ccc89382f9`
 - Sorted case report `cad3f8b13c4a4ba31de0db67bed9e7cfd54c28406b4467b0b7af1dfffa259fda`
+
+### E1393. Separate opening clicks from later main choices and responses
+
+E1382 switches the opening and all subsequent decisions together
+or separately at block boundaries. Its remainder includes runs
+and responses to the Corp. E1367 branches at an eligible opening.
+Neither identifies how much scaling improved **later main choices**.
+Use a separate, frozen comparison. Keep the same ten-course gap
+of 1,036,800 accepted games, four learners, older and newer
+policies, observed histories, game worker, temperatures and
+registered deck pairs as E1382. Use new development deals
+parts-dev-e1393-a and parts-dev-e1393-b.
+
+Assign a bit to each decision class for the entire game.
+Zero uses the early policy and one the late policy.
+
+1. First voluntary main-menu decision of each Runner turn.
+2. Later voluntary main-menu decisions on that turn.
+3. All other voluntary decisions, including run and response
+   menus, even those on the Corp's turn.
+
+Play all eight masks on each deal. Both policies advance their
+memory from the same Runner-visible observations in their copy,
+including forced observations. A forced row has only choice
+zero. Neither policy receives credit for it. Couple the Runner
+draws by observation index and check identical proposals and
+inputs on common prefixes. A main-menu decision need not cost
+one click. This separates kinds of decisions without assuming
+how many actions a turn contains.
+
+There are 144 registrations × four learners × three rivals ×
+eight assignments, or 13,824 games. Within each grid the two
+siblings share openings. Use `turn_parts.py ORIGIN SHARD` under
+E1382's CPU environment. Run both shards per learner in
+sequence after its earlier E1382 shards finish. Keep all
+terminations including games with no qualifying opening.
+No training, move override, sampled worlds or confirmation data.
+
+The independent `a0 0 --pilot` check with the same weights
+gave exactly one trajectory per rival over all eight masks and
+2,360 observed rows. With different checkpoints the counts
+were seven, eight and eight distinct trajectories and 2,122
+rows. Nine driver and handoff tests passed. Driver SHA256
+`32843fbf37170dc12ae295e25ad4eb1cd59d2fdcba747de5714b3efc9ab8bac1`.
+
+### E1394. Measure which decisions account for the change in wins
+
+Use `turn_parts_score.py --progress` for coverage only. After
+all eight receipts exist omit the flag. Check the membership of
+every batch and replay the controller assignment from each
+observation's phase, including the forced rows. Verify both
+counts and the ordered hash.
+
+On each registration average the win change from upgrading
+one decision class over all six possible upgrade orders.
+The resulting Shapley contributions sum to the difference
+between the two pure policies, including when policies disagree
+or only a combination helps. Retain the direct interaction
+between upgrading the opening and later main menus averaged
+over both controllers for the remaining decisions. An interaction
+can reflect unfamiliar positions after a change in style.
+
+**Primary comparison.** Later main contribution minus opening
+contribution, against Medium and Guarded pooled. Keep both
+shuffles, siblings, rival policies and masks in each paired
+draw. Estimate 95% intervals on 10,000 shared registration and
+crossed-family draws. Report the components, each rival
+including Hard, the two grids and each learner. Treat a difference
+as a reason to investigate one class only if its paired interval
+excludes zero and the two grids agree on sign. This measures where
+scaling helped. It cannot identify the largest remaining mistakes
+or establish multi-turn planning by itself.
+
+Three attribution tests passed. A separate synthetic panel on
+the real registration order awarded half of games for the
+later-main bit, one quarter for the early opening policy and
+one quarter for upgrading both main choices. It recovered
+−12.5, +62.5 and zero points of contribution respectively for
+opening, later main and other, a 50-point gain overall. The
+interaction was +25 points and the primary contrast +75.
+No synthetic games were written.
