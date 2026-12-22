@@ -797,6 +797,16 @@ improvement and checks for regressions against other opponents.
 - E1297 retired 3.00 GB of superseded R2 backups, keeping all six
   terminal recovery points. Removing 18 duplicate scoring weights
   freed 563 MB locally. Both score sets reproduced from archives.
+- E1298 checked every legal move distribution at 1,675 Runner
+  openings. Four extra courses moved 27.55% of probability across
+  the schedule. The isolated opening gain was uncertain. E1299
+  found that better forecasts of the game could still rank the
+  two moves poorly.
+- E1300–E1302 trained a four-option Runner on a frozen Scratch
+  parent and tested retaining its plan into the next round.
+  All 208 CPU games passed independent verification. After three
+  updates the learned manager barely changed the marginal opening
+  probabilities. The pilot cannot establish a strength gain.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -51343,3 +51343,305 @@ explicit matched versus redraw decomposition test. The release
 history and game checks passed in all 12 locales. Node still
 warns about module registration. No game server or player UI
 changes. Confirmation remains sealed.
+
+### E1298. Do four more courses of self-play buy a better opening choice?
+
+Compare each of four Sustain starts against its own Grow, Reach and
+Ascent endpoints. The parent determined each history and the two
+actions actually played in E1238. Load the pinned parent architecture
+and all 16 sets of weights. Replay both complete taped games, maintaining
+separate GRU state for every policy, seat and branch. Preserve the
+original inference batches through the last fork including singleton
+menus. Verify every ordered observation digest, terminal and parent
+menu score. No observer steers the simulation. This matched all 1,675
+openings of 1,720 scheduled games. Assign zero change to the other 45.
+
+E1274 could only compare the two actions on offer in that study.
+Here use the randomized proposal in E1238 to estimate a shift across
+**the whole legal menu**. In a menu of width n, let A be the old
+favorite, B the sampled alternative and p and q the old and new
+policies at temperature 1. The probability of drawing B is
+r = .5/(n−1) plus .5 if it ranked second, including its chance of
+being sampled uniformly. The expected difference in wins is unchanged
+by subtracting the payoff of A from every action's payoff because
+the policy probabilities each sum to one. Its sampled estimate is
+
+    (q(B) − p(B)) × mean(win_B − win_A) / r
+
+Average the gap over the three original E1238/E1264 continuation
+pairs. No feedback from these alternatives went into scaling. Use
+10,000 paired bootstrap resamples of 430 registration indices with
+all four learners and continuation draws together. This is an
+estimate for changing a single opening on the old distribution of
+positions with old follow-through. It is conditional on these four
+learners, on reused training lists, and on the continuation rule.
+
+| Added games per learner | Mean probability moved | New favorite outside sampled pair | Change in win points [95%] |
+|---|---:|---:|---:|
+| 207,360 | 20.98% | 299 | −.59 [−2.20, +.57] |
+| 311,040 | 25.37% | 362 | −.28 [−1.90, +1.00] |
+| 414,720 | 27.55% | 384 | −.08 [−1.92, +1.54] |
+
+The Ascent estimate combines +.22 points from second-ranked moves
+and −.30 points from all lower-ranked moves. Its four learner
+estimates were −.60, +2.92, −1.68 and −.95. Dropping one registration
+at a time gave −.39 to +.52 points. The maximum reciprocal proposal
+probability was 32 and the maximum absolute probability change
+divided by proposal probability was 18.35. The noisier contributions
+can dominate. Keep them to preserve the whole-menu estimand.
+
+On the historical diagnostic subset of 576 games the endpoint
+was +.25 [−2.13, +2.65]. Lowering just the two compared root
+distributions to temperature .6 over the full schedule gave +.19
+[−1.92, +2.09]. There is substantial change in preferences. These
+data do not establish that swapping an isolated opening reliably
+improves the result. They leave room for many small gains and for
+improvements in how the agent follows through. Continue to judge
+scaling with ordinary games and avoid optimizing this diagnostic.
+
+Run `opening_shift.py SLOT` in operator game/ for slots 0–3 using
+CPU Torch with CUDA hidden. Use `opening_shift_score.py .neural SHA0
+SHA1 SHA2 SHA3` with one BLAS thread. Each generation uses the
+same parent, chance traces and TS-verified outcomes.
+
+- A0 `1e0cc0e6e356d7b0f19fe6184e138ded60799e07b2981a9529196a9a4049a9e8`
+- A1 `e8cf9e8d6977bddc507c708b447836a3926d02295e451df9a8cd9cae475df0c9`
+- B0 `99fee489f3f8f618cacdf009971ced583b2857439d9132313aef73e63a7a7876`
+- B1 `0ab0e0ce5ed0295abfb6686fb3c8a1aae329ab98e90da9ae7b23d627769b5919`
+- Sorted report with LF `11d725979bb03a746793946c4c1905684ce79d02ce9abfa4c1db201a20f4f416`
+
+### E1299. Does predicting a game result distinguish two moves?
+
+Use the historical E1238 diagnostic split of 144 training registration
+indices across four Sustain starts. Revalidate the original action pair,
+all three continuations and TS audits with `delayed_state.sources`.
+Keep 557 eligible Runner openings of 576 scheduled games. The favorite
+won 810 of 1,728 continuations, the randomized challenger 782. Games
+without an eligible opening count for both. No new games here.
+
+For a given depth use the first voluntary Runner main choice at least
+that many rounds later. Use (1 + signed critic) / 2, or the terminal
+outcome if there is no qualifying choice. One observation can fill both
+depths after a skipped round. Within a draw let m be the mean of the two
+forecasts and d half their difference. Under an equal random choice of
+arms, total variance is mean squared forecast minus squared grand mean.
+Estimate the repeatable component shared between arms by averaging m
+products across different draws, then subtract the squared grand mean.
+Estimate the repeatable difference using cross-draw products of d.
+The remainder is continuation noise. Keep negative estimates and use
+10,000 paired bootstrap draws by registration.
+
+| Signal | Shared opening | Repeatable difference [95%] | Continuation noise |
+|---|---:|---:|---:|
+| At least one round | 96.20% | 0.26% [−0.14, 0.63] | 3.54% |
+| At least two rounds | 93.45% | 0.45% [0.05, 0.92] | 6.10% |
+| Terminal win | 46.11% | 1.21% [−0.18, 2.64] | 52.69% |
+
+The shared component includes both registrations, private deal and
+all events leading to this opening. It cannot be assigned to deck
+choice alone. These shares depend on the spread across positions and
+the proposal distribution. Even a small share can matter when the
+choice changes the winner.
+
+Predict the outcome of a different continuation of the same move.
+Relative to the opening critic, Brier error improved by .00599
+[.00346, .00859] after one round and .00876 [.00447, .01309] after
+two. But compared with predicting **no difference between moves**,
+the forecast gap increased mean squared error by .00691
+[.00181, .01302] and .01486 [.00803, .02244]. A later forecast can
+help describe the game while misleading a comparison of actions.
+
+Switch from favorite to challenger only when its forecast in one
+draw is strictly higher. Score on the two other draws. Average all
+six ordered pairings per opening and include missed openings. The
+one-round gain was −.12 points [−1.39, +1.16], the two-round gain
+−.58 [−1.82, +.64]. Even using the actual win in one draw gave
++.23 [−.58, +1.13]. These are offline calculations conditioned on
+a real hidden world. Do not expose the forecasts or the realized
+outcomes to a playing agent. Avoid treating one rollout as a reliable
+target for the best action.
+
+Reproduce with `opening_variance.py` in operator game/ with CUDA
+hidden and one BLAS thread. Sorted JSON with one trailing LF has
+SHA-256 `fa800034c95d87616eaad9d9d499284c7d963d7726b53b45fac0b07ea78651de`.
+
+### E1300. Learn which plan to use and how to execute it
+
+Start from the latest Ascent A0 Scratch checkpoint. Freeze the
+recurrent policy, including Corp, reactions and timing. Both sides
+continue to see their own observations and the two lists. At voluntary
+Runner main decisions, let a manager choose among four unnamed internal
+options using the current 192-wide context. Let a second policy score
+the actual legal moves, conditioning on the chosen option. No option
+is assigned a tactic. The model can change its action as new facts
+arrive. This approach learns to coordinate play over time. It does
+not enumerate or compare explicit sequences before acting.
+
+**Learning.** Train 2,890 zero-initialized parameters. In addition to
+four affine manager logits, add a common and an option-specific linear
+correction to the parent's move logits using the last 192-dimensional
+move features. Use common and option-specific affine corrections to
+the signed value for execution. Give the manager a separate correction
+to the parent value before it chooses. Combine corrections by the
+tanh addition rule. All options initially reproduce the parent's
+legal distributions and both values exactly.
+
+Use independent per-game manager streams and separate action streams
+per game and seat. Consume a manager uniform at every eligible main,
+including while holding. Always decide from the actual history before
+the action. Reset on the first eligible decision at or after the
+anchor round plus the duration. Redraw every main for duration zero.
+Keep individual game records, then independently replay the complete
+Rust games in TypeScript before credit or updates. In this pilot a
+single discrepancy aborts the block.
+
+Use undiscounted terminal reward only. Compute generalized advantage
+estimates with λ = .8 separately over all voluntary Runner mains and
+over manager boundaries. Each critic learns its own return with the
+same λ. Retain the option, log probabilities and both sets of targets
+through the shuffle. The manager contributes once per boundary, the
+executor at every eligible main. Each level uses its own active count,
+PPO clipping at .8 and 1.2, critic coefficient .25 and entropy .003.
+Use Adam at .0003 with joint gradient norm limited to 1, two passes
+and minibatches of 256. Verify the old probabilities under different
+padding before each update. Round-trip both the model and optimizer
+between rollouts. A synthetic restart also verifies identical next
+updates and rejection of stale behavior.
+
+**Pilot.** Run `option_play.py options-e1300-a0` from operator game/
+with CUDA hidden and pinned Bun. Choose 32 ordinary training pairs
+outside E1238's historical diagnostic split. Use fresh shuffles.
+The first 16 games serve all three arms exactly. Among 919 eligible
+mains the three managers made 919, 244 and 127 draws respectively.
+Of the 127 two-round options, 117 covered decisions in both rounds.
+After one update play each arm independently on the other 16 deals.
+
+| Manager cadence | Mains | Manager draws | Spanning two rounds | TV from parent | TV across options |
+|---|---:|---:|---:|---:|---:|
+| Every main | 915 | 915 | 0 | 1.208% | .493% |
+| Each round | 957 | 252 | 0 | 1.212% | .371% |
+| Every two rounds | 960 | 131 | 122 | 1.251% | .419% |
+
+The first distance is mean total variation between the played
+conditional distribution and the parent on that same history. The
+second averages the distance of each option from their uniform
+mixture. Changing the plan now changes move probabilities. These
+distances say nothing about whether the manager picked well. Runner
+wins were 6, 7 and 7 of 16, far too few for selection. The last
+update did not play. All 64 physical games passed, eight optimizer
+steps per block per learner, maximum log probability replay error
+2.39e−7. No backbone or cloud changes. Keep the small proof and
+tapes only for this rehearsal.
+
+- A0 report `ea8f07513574cadbb6b16a469adecf02e6ab12bae60de1246e591203d5d35af6`
+
+### E1301. Separate carrying a plan from changing the credit horizon
+
+Different manager durations also change what the manager learns
+from. Here the manager sees the same two-round clock, receives the
+same number of draws on the same history and gets credit at the
+same boundaries. Change only its ability to control the next turn.
+
+On the independent Ascent B1 parent, compare holding the selected
+option with replacing it at the first main choice of the second
+round. The replacement comes from a separate uniform stream and
+persists through that round. It may equal the original one with
+probability .25. In both arms draw a spare code at each boundary,
+even for plans whose game ends in the first round. No replacement
+receives a manager policy gradient. The ordinary executor still
+learns from its actual option and moves. The observation and GRU
+history stay intact. This breaks the explicit connection through
+the plan ID. The board and recurrent state can still carry intent.
+The control also tests robustness to externally selected options.
+
+Run `option_play.py options-e1300-b1 --slot 3 --blocks 3 --paired`
+with the E1300 environment. All features, observations, first
+options, realized actions, probabilities, boundary flags, both
+credit targets and results agreed on the common starting rollout.
+The only permitted difference is the execution index away from
+a boundary. The first 16 games had 966 eligible mains and 134
+plans, 126 spanning two rounds. Each subsequent block used 16
+fresh training deals, independently played under each arm.
+
+| Before update | Held mains | Reset mains | Held wins | Reset wins |
+|---|---:|---:|---:|---:|
+| Second | 888 | 829 | 8 | 7 |
+| Third | 916 | 1,015 | 5 | 8 |
+
+All 80 physical games passed independent replay. Maximum behavior
+log probability error was 1.20e−7. Both arms took exactly 24 Adam
+steps. Kept the two 40,999-byte final heads with optimizer state
+and parent identity for inference checks. Code and evidence hashes
+are in the report. These small training counts cannot select an arm.
+
+- B1 report `47deddcf5493414419cbfacf2f21b684fd8310af3a13bc91636ae9d1594071ac`
+
+### E1302. How much does the learned plan change a decision?
+
+Load the two verified E1301 heads and their frozen Ascent B1 parent.
+Use 32 new ordinary training registration pairs per arm with common
+fresh shuffles. In the local CPU player, compute the executor outputs
+for all four options together before sampling the manager. Pack four
+scores per move, four values, four manager logits, a manager baseline
+and the base value in a contiguous buffer. Test crops of padded rows
+and menus. The player still uses the original game-local plan and
+action streams. Check every alternative against separate calls to
+the training head. No further fitting or development games.
+
+All 4,275 voluntary Runner main menus matched exactly for all four
+options and all 64 games passed the independent TS replay. The
+maximum logged action or plan probability error in log space was
+2.39e−7 when regrouping the actual choices. With ordinary scores
+also present, the extra outputs would bring these selected FP32
+transfers to 1,838,400 bytes versus 350,580 bytes. This measures
+the selected menu payload on CPU. It excludes other observations,
+CUDA graph padding, hidden state and simulator traffic. GPU
+integration, performance and precision still need verification.
+
+| B1 after three updates | Hold | Reset |
+|---|---:|---:|
+| Manager decisions | 294 | 279 |
+| Mean TV of manager from uniform | 7.25% | 9.51% |
+| First action, learned mixture vs uniform mixture | .051% | .075% |
+| Second-round voluntary main choices | 1,066 | 1,006 |
+| Second round, actual option vs uniform mixture | .905% | 1.523% |
+| Runner wins | 11/32 | 12/32 |
+
+For the opening, sum each option's conditional move probabilities
+weighted by the current manager probabilities. Compare to an equal
+mixture of those same distributions by total variation. This isolates
+the immediate effect of **which plan the manager prefers** on the
+same board. On the second round compare the realized code's move
+distribution with the equal mixture on the actual history. The latter
+measures sensitivity, including to the random control code. It does
+not isolate the effect of having followed a plan into that history.
+Only five winners differed, two favoring Hold and three Reset.
+
+The manager moved away from uniform but its choices barely affected
+the marginal opening distribution. It starts with four identical
+executors, so at initialization there is no expected difference in
+returns among plans. The early manager gradients can be noise. Use
+the frozen checks to test for later specialization before interpreting
+the value of commitment. Any larger test should keep the E1301
+matched clock control, compare to equal-cost ordinary self-play and
+require gains in both seats across independent opponents. Treat these
+small runs as checks of the learning and inference code only.
+
+Run `option_inference.py 2` and `option_inference.py reset` with the
+E1301 environment. The first attempt stopped before any inference
+because the adapter was inspecting the no-gradient decorator.
+Bind the underlying function under a fresh no-gradient guard.
+Reuse only the matching unplayed setup. Both reports pin the same
+work hash. All 20 evidence files across E1300–E1302 passed readback.
+
+- Hold `642012f2244afce93866a5f2f5e763a4f88f013f212ffa7680a9a0956ceae03c`
+- Reset `231481400713ae8aed82bbd1165e50fb26f1d0e0ce82e1ca7d7276b4b95277f7`
+
+**Checks for E1298–E1302.** The 19 new tests passed, including
+exact menu expectations, plan resets, restored optimizer steps,
+selection across padded menus and incorrect boundary rejection.
+Both archived heads also reloaded separately. The wider planning and operator suites passed
+with two Linux cases verified under WSL. Release history and game
+checks passed in all 12 locales. Node emitted the existing module
+registration warning. No production, player UI or confirmation
+changes.
