@@ -53799,3 +53799,168 @@ pilot from estimates. No changes to Summit or the sealed field.
 - Collector `059cdf5489802ec434aca3c812c8c19a645399c6a06fc822b22a6c290b6850b8`
 - Registration order `e339727a7ebec003367084c805abec3bd5aabb3e50adc6bfbe77be14087d5935`
 - Pilot `bd9f1db8e436fb441db7baf03ab25f96d89b1c80dd4c6bacb989d3dd8eb9335a`
+
+#### Direct result
+
+All 3,440 Rust trajectories passed TypeScript replay across
+2,938,278 steps. The four parents reached 422, 425, 421 and 420
+eligible roots. Keep all 1,720 starts, including 32 with no fork.
+No ordered pair of registered identities and card lists in this
+batch matched one in the 430-registration E1238 batch. Individual
+decks, families and learner ancestry can still overlap.
+
+| Horizon | Logits stratified | Logits difference | Readout stratified | Readout difference | Extra network rows per ordinary game, % |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One | .581 | .499 | .606 | .529 | 5.57 |
+| Two | **.595** | .531 | .615 | .551 | **11.39** |
+| Terminal | .700 | .808 | .682 | .755 | 81.16 |
+
+The two-round primary paired interval was [.520, .670]. The
+individual learner ratios were .684, .658, .545 and .516. Removing
+one registration at a time gave .578 to .604. The two-round
+difference interval was [.399, .689]. At the final readout the
+corresponding intervals were [.531, .700] and [.415, .707].
+The direction replicated. The direct effect was smaller than
+E1336's projection. Keep the stratified formulation for the
+clipped-objective test below. A difference of two forecasts need
+not preserve the clipped objective.
+
+One ordinary game per start would require an estimated 830,502
+network rows in total. One complementary continuation per eligible
+game would add 46,288, 94,570 or 674,036 rows. Conditional on
+the fork, both two-round continuations together cost 2.003 times
+the suffix rows for a single draw. The actual study deliberately
+ran **both** trajectories to terminal to check all outcomes.
+The 11.39% is a hypothetical cost in network inputs with a shared
+prefix and early stopping. It excludes the two full audits and
+other overhead. Lower energy at these decisions gives a reason
+to test learning. It does not show that long credit improves
+a policy or that an entire training update is quieter.
+
+Run `stratified_score.py .neural SHA0 SHA1 SHA2 SHA3` as above
+with one BLAS thread. Read the final Ascent archive identities
+against the earlier E1279 markers and parent checkpoints.
+
+- A0 `53cbd38ff005a41856379b8a9e136a0c6526a1005ad4c4e2d16b151358bf603d`
+- A1 `e74b69bcc694b31a5433d6d2852ac7379849a9436910ea991eeaf1592344fcde`
+- B0 `81a464eb26fe50acc8cc1cb515bbc1c5c54f29fbabfd2cb117c317cbacbd6bfc`
+- B1 `47d4b3e8c448cd39bf80caddf36add5843745689466fd7175bad0e8bcf7a2722`
+- Sorted report before newline `ed03c2fd327318f56eddd517a57dce39f78f0d3d4d274940e1d7ad251d4520b3`
+
+### E1338. Can one ordinary self-play trajectory supply half a paired update?
+
+Keep the actual action I drawn by the arena. Recover the exact
+integer counts of the 24-bit draws producing each action under
+the FP32 sampler, including CDF rounding and its nextafter cap.
+Use `actor_drift.cuts` on the original pre-action log probabilities.
+Call this distribution q and the highest log probability action A.
+If I is A, draw B proportionally to its count among the alternatives
+using an independent stream. Otherwise B is I and simulate A.
+Skip a menu with no alternative draw. The pair always contains A
+and a draw from q conditional on the complement. No likelihood
+ratio correction for a new policy is needed to form this pair.
+
+Use two signed changes in forecast from the same starting value,
+each through the first voluntary Runner main menu at least two
+rounds later or a verified earlier terminal. Evaluate the ordinary
+clipped PPO surrogate separately for each move with its own original
+log probability. Weight A by q(A) and B by 1−q(A). This integrates
+to the expected **single-action clipped objective with that same
+two-round target**, even away from the behavior policy. It changes
+the credit horizon relative to ordinary .8 GAE. Never expose the
+extra trajectory to the live critic, memory, entropy or optimizer as
+another training game. The supplementary target is a stopped label.
+Use a separate unchanged arm and a single-action two-round arm
+before attributing any learning benefit to pairing.
+
+#### Preserve the original suffix
+
+We can also share noise without changing the original game's
+random stream. Given an observed action i and probabilities q,
+imagine independent exponential clocks with rates q. The winning
+time T has unit rate independently of i. For a fresh unit exponential
+R per loser, set E(i) = q(i)T and E(j) = q(j)T + R(j) otherwise.
+These are draws of unit exponential noise conditional on i winning.
+In the extra simulation maximize the new probability divided by E
+for each move. Reuse E by seat, public clock, prompt context, visit
+and visible move identity. New actions get independent noise. Use
+this construction only after the ordinary trajectory is verified,
+inside training target construction. The acting player cannot read
+the other continuation. It does not require the two menus to match.
+
+In `test_fork_surrogate.py` exact enumeration agreed in expected
+loss and gradient under three policies, including active clipping
+in both directions. In `test_fork_coupling.py` all 120,000 original
+draws were recovered. Each entry of the changed four-action
+distribution matched within .006 absolute, including a previously
+zero-mass action. Checks also cover reordered menus, duplicate
+visits, both seats, forced prompts, a skipped round, early terminal
+and untouched PPO rows. These are isolated research components.
+
+### E1339. Rehearse a real paired backward pass
+
+From operator game/ run `fork_rehearsal.py` with hidden CUDA,
+pinned Bun and the first Ascent training inputs. Use the E1337
+post-Reach parent A0 on 12 training registrations and separate
+E1339 policy streams. Play the ordinary FP32 arena draws on both
+seats. Once each game reaches the selected turn, save its first
+eligible opening and the two separate post-observation memories.
+The chosen action first enters recurrence in a subsequent input.
+Complete and verify the primary games before using the recorded
+menus to condition the E1338 clocks.
+
+Replay the primary indices up to the fork without a second network
+pass over the prefix. Require equal raw observations and history
+digests. Restore both memories, take the extra action, then recompute
+every decision using the new observations. Continue all the way to
+a real terminal in each arm to use the existing TypeScript audit.
+Take the signed target from the first voluntary Runner main menu at
+least two rounds later, with terminal fallback. Backpropagate the
+paired loss through the model from the saved pre-choice states.
+Discard gradients without an optimizer step.
+
+| Path | Games | Steps verified | Network rows |
+| --- | ---: | ---: | ---: |
+| Ordinary | 12 | 12,485 | 6,915 |
+| Extra | 12 | 13,172 | 6,323 |
+
+All 12 openings branched and both complete audits passed. Replaying
+each root with its original hidden state in a new batch changed the
+two log probabilities by at most 5.01e−6. The pre-clip parameter
+gradient norm was .94529. This covers a root-only backward pass
+from detached histories on one CPU model, outside recurrent PPO
+minibatches. No evidence of a win gain yet. A training worker that
+actually stops at the bootstrap must independently verify that
+unapplied observation as well as the history leading to it.
+
+- Live digests `f5dbf5376dd36bf9caceebe9793873dd1994750887a360027537d4efd06359f4`
+- Extra digests `a68ffb7060624592cf5fbb7b61b3d6625f6d5d139aa9ded12de8705fe6842f16`
+
+### E1340. Verify the last observation before stopping a branch early
+
+Run `fork_stop.py` as in E1339. Use the existing E1337 pilot's
+verified 23 eligible roots in both arms. Compare its recorded
+bootstrap ticks against a fresh native pass. Keep sending saved
+actions through the Rust driver to verify the full digest without
+running the model again. Give the TypeScript cutoff checker only
+the workload, selected opening, fork action, proposed stopping
+digest, end type and choices up to the cutoff. For each application,
+recompute the legal observation and choice with the reference
+packer and project forced passes. Include the entire final ordered
+observation in the digest without applying a move. Enforce the
+first qualifying main menu, with a terminal exception only if
+the referee independently reaches an actual winner.
+
+The checker reproduced 45 bootstrap receipts and one earlier
+terminal over 14,058 steps including 6,815 automatic passes.
+These branches used 7,288 observations including the final
+unapplied menus, versus 24,282 complete observations. The counts
+here include the prefixes. False opening and ending hashes,
+truncation, an extra choice and a false winner were rejected.
+A bootstrap receipt cannot stand in for an accepted training game.
+The native driver still drains complete games. Next, allow the
+extra branch alone to retire at a verified cutoff and compare
+unchanged self-play, ordinary two-round credit and paired credit
+at matched compute. Keep every ordinary game fully audited.
+
+- Ordered cutoff receipts `053fa9fb606b79cca8cabfd579a72d9e8579079828199aaf715c9451d8e17323`

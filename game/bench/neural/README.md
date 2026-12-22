@@ -860,6 +860,7 @@ improvement and checks for regressions against other opponents.
 - E1334 adds two opt-in Reboot assets. Use `income_replay.py EXE --draw` to verify that a draw can change the next pending effect before the mandatory draw. The native probe accepts 677 prints.
 - E1335–36 found little benefit from a linear action correction for long credit. On archived two-round decisions a proportional challenger projected to about half the squared gradient magnitude at equal continuation count. Direct sampling and strength remain separate tests.
 - E1337 fixes a direct test on four post-Reach parents. Count the extra network rows for following the second plan through the next two rounds.
+- E1337–40 directly measured a .595 two-round squared gradient ratio across four learners, rehearsed a paired PPO backward pass, and verified early stopping observations against TypeScript. Use `fork_rehearsal.py` and `fork_stop.py` on the CPU operator. No change to the scaling recipe.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
