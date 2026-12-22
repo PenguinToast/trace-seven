@@ -1173,6 +1173,10 @@ only against Hard is insufficient.
 - E1478 extends the gradient check to four later Traverse policies
   on 96 matched training registrations with fresh shuffles.
   No development win or held-out result enters the estimator.
+- E1479 compares the three training methods at 51,840 games per
+  learner. A second line added 13 Runner wins on the transfer
+  field and lost seven against Hard versus one line. The intervals
+  include zero. Keep ordinary scaling and both endpoint shuffles.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

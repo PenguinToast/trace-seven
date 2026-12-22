@@ -61308,3 +61308,94 @@ Run without `--run` to check all four and print the report.
 The first policy (A0) passed both checks for all 96 games,
 with 47,796 primary observations and 91 paired openings.
 Hold pooled estimates until all four records pass.
+
+### E1479. Does training on two Runner lines improve unaided play at midpoint?
+
+Run `fork_strength.py --through 120` in the E1370 CPU environment.
+Recheck both E1367 assignments, the original panels, the published
+opening games, the shared controls and the development shuffles.
+Independently sum winners by seat, rival and treatment over the
+matched game records. All 40 candidate totals and the 30 differences
+between training methods reproduced. Zero capped games.
+
+All four teacher-free Summit parents inherited their optimizers.
+Each method trained for 120 updates of 432 games **per learner**.
+The two waves reverse which learners get the extra simulation.
+These policies play unaided, without test-time search.
+
+- **Ordinary** continues the long E1343 baseline.
+- **Single** assigns the change in value through two rounds, or
+  the earlier game outcome relative to the opening estimate, to
+  one eligible Runner opening using the line actually played.
+- **Paired** also simulates a complementary opening action. It
+  weights the two clipped terms using the probability of each
+  stratum. The changed training target is still one opening.
+  E1475–78's later-click updates are separate CPU experiments.
+
+#### Wins and the effect of adding a second line
+
+Each rival has 576 games per neural column on 288 shuffled
+openings. Hard control plays the same seat on each opening once.
+Transfer pools Medium, Guarded and Past, giving 1,728 games per
+neural column and 864 controls. Intervals are in percentage points.
+
+| Seat | Field | Hard control | Parent | Ordinary | Single | Paired | Paired minus single [paired 95%] | Family 95% |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Runner | Medium | 177 | 353 | 364 | 361 | 363 | +0.35 [−4.50, +5.20] | [−7.29, +7.81] |
+| Runner | Guarded | 223 | 423 | 416 | 422 | 440 | +3.12 [−0.92, +7.17] | [−3.12, +10.42] |
+| Runner | Past | 226 | 446 | 447 | 451 | 444 | −1.22 [−5.09, +2.66] | [−8.85, +5.73] |
+| Runner | Transfer | 626 | 1,222 | 1,227 | 1,234 | 1,247 | +0.75 [−1.72, +3.23] | [−3.47, +4.69] |
+| Runner | Hard | 113 | 237 | 243 | 261 | 254 | −1.22 [−6.14, +3.71] | [−10.07, +8.16] |
+| Corp | Medium | 225 | 439 | 439 | 437 | 443 | +1.04 [−3.02, +5.10] | [−5.90, +7.64] |
+| Corp | Guarded | 248 | 509 | 515 | 498 | 494 | −0.69 [−3.82, +2.43] | [−5.73, +4.51] |
+| Corp | Past | 222 | 472 | 474 | 469 | 458 | −1.91 [−5.56, +1.75] | [−8.16, +4.34] |
+| Corp | Transfer | 695 | 1,420 | 1,428 | 1,404 | 1,395 | −0.52 [−2.78, +1.73] | [−4.34, +3.36] |
+| Corp | Hard | 175 | 332 | 333 | 351 | 325 | −4.51 [−9.39, +0.36] | [−12.50, +3.47] |
+
+#### Variation across learners
+
+Seeds in order are 2003, 2011, 2017 and 2039. Rate averages are
+for 3e−6 and 6e−6. The paired intervals preserve shared deals.
+The 8,000 crossed resamples keep Corp and Runner families together
+across arms. Both condition on these four trained learners.
+
+| Seat | Field | Difference | Points [paired 95%] | Family 95% | By seed | By rate |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Runner | Transfer | paired vs single | +0.75 [−1.72, +3.23] | [−3.47, +4.69] | +1.85, −0.46, +0.23, +1.39 | +1.62, −0.12 |
+| Runner | Transfer | paired vs ordinary | +1.16 [−1.36, +3.67] | [−3.36, +5.90] | −0.46, +4.40, +0.00, +0.69 | +0.12, +2.20 |
+| Runner | Transfer | single vs ordinary | +0.41 [−2.13, +2.94] | [−3.70, +4.51] | −2.31, +4.86, −0.23, −0.69 | −1.50, +2.31 |
+| Runner | Hard | paired vs single | −1.22 [−6.14, +3.71] | [−10.07, +8.16] | −4.17, −3.47, −4.17, +6.94 | +1.39, −3.82 |
+| Runner | Hard | paired vs ordinary | +1.91 [−3.07, +6.89] | [−6.25, +10.42] | +0.69, −4.17, +0.69, +10.42 | +5.56, −1.74 |
+| Runner | Hard | single vs ordinary | +3.12 [−1.64, +7.89] | [−5.21, +10.59] | +4.86, −0.69, +4.86, +3.47 | +4.17, +2.08 |
+| Corp | Transfer | paired vs single | −0.52 [−2.78, +1.73] | [−4.34, +3.36] | −0.46, −1.16, +0.23, −0.69 | −0.58, −0.46 |
+| Corp | Transfer | paired vs ordinary | −1.91 [−4.10, +0.28] | [−6.02, +1.74] | −1.85, −5.09, +0.46, −1.16 | −1.50, −2.31 |
+| Corp | Transfer | single vs ordinary | −1.39 [−3.51, +0.74] | [−4.51, +1.56] | −1.39, −3.94, +0.23, −0.46 | −0.93, −1.85 |
+| Corp | Hard | paired vs single | −4.51 [−9.39, +0.36] | [−12.50, +3.47] | −4.17, −6.94, −4.86, −2.08 | −3.12, −5.90 |
+| Corp | Hard | paired vs ordinary | −1.39 [−6.02, +3.24] | [−8.68, +5.56] | +3.47, −3.47, −1.39, −4.17 | −0.35, −2.43 |
+| Corp | Hard | single vs ordinary | +3.12 [−1.83, +8.08] | [−5.21, +11.81] | +7.64, +3.47, +3.47, −2.08 | +2.78, +3.47 |
+
+#### Decision
+
+The 13 extra Runner wins from pairing on the transfer field
+break down into +2 against Medium, +18 against Guarded and −7
+against Past. Against ordinary, Guarded alone accounts for +24
+of the +20 Runner wins and −21 of the −33 Corp wins. Both
+Guarded changes exclude zero by paired openings and include
+zero across families. These individual contrasts are exploratory.
+
+Against Hard, single finished 351/576 as Corp (60.94%) and
+261/576 as Runner (45.31%). Both gained 18 wins over ordinary.
+Paired won 325/576 (56.42%) and 254/576 (44.10%). In the Corp
+seat every seed favored single over paired against Hard.
+Both transfer and Hard intervals still span zero for both
+seats. The 70% target remains open.
+
+Keep the E1370 primary test at 240 updates, the E1375 independent
+development redraw and the ordinary E1442 continuation. Wait for
+the E1386 time comparison wherever clocks are valid. No selection
+or confirmation at the midpoint. Cumulative panel seconds were
+2,002.17 for the parents, 1,608.23 ordinary, 2,148.04 single and
+2,071.10 paired. These measure evaluation work only.
+
+Sorted JSON SHA-256 before newline
+`2f58bbf053ecfcab1856944f904f6670675411c82ab1c761ae2a14a7a02ed2cd`.
