@@ -25,7 +25,9 @@ def _outside(h, i, tick, raw, action):
     Avoid building a NumPy board and slicing CUDA memory for every late
     observation. Other buffer formats go through the original decoder.
     """
-    if type(raw) is not bytes or len(raw) < 104:
+    byte_view = (isinstance(raw, memoryview) and raw.ndim == 1 and raw.c_contiguous
+                 and raw.format == 'B')
+    if (type(raw) is not bytes and not byte_view) or len(raw) < 104:
         return None
     n, a, picked, result, side, _, turn = _HEADER.unpack_from(raw)
     root = h.data[i]
@@ -37,7 +39,7 @@ def _outside(h, i, tick, raw, action):
             return None
     require(not h.closed and tick == h.ticks[i] and n > 0 and a > 0 and side in (0, 1)
             and len(raw) == 2*(52+33*n+36*a) and picked == -1 and result == 0
-            and raw.endswith(b'\xff\xff'*n) and type(action) is int and 0 <= action < a,
+            and raw[-2*n:] == b'\xff\xff'*n and type(action) is int and 0 <= action < a,
             'Invalid observation outside fork')
     digest = h.digests[i]
     digest.update(len(raw).to_bytes(4, 'little'))

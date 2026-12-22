@@ -55266,3 +55266,66 @@ a new recipe. This assignment is a plan. No comparison wins have
 been measured on these arms yet.
 
 - Assignment `fbcbf2b40ca8ac803c33760f620476452a640477c83936fe94540d4b8c23effe`
+
+### E1366. Teach the alternating learners from the same decision over two rounds
+
+Keep the E1343 course running as the ordinary comparison. Create
+a separate training package from its authenticated sources.
+`fork_overlay.py` derives a separate training arena and changes its
+caller in that copy. The actor records the ordinary selected action and its pre-action
+memory. The trainer aligns verified openings after final repairs,
+stages fixed targets for both epochs, and restores the ordinary loss
+binding on exit. Both arms still use their original value target and
+optimizer. The single arm uses only the played line. The paired arm
+also simulates and independently checks an alternative. No alternative
+is counted as a training game. A position with no eligible decision
+does not get an invented move.
+
+`queue_fork.py` checks the same two learners per device and the same
+alternation, registrations, parents, training seeds and inherited
+rates. Each wave has its own settings digest. Each publication and
+restart checks treatment, assignment, target coverage against both
+PPO passes, extra work, replacements and timing. The first full update
+must also match the original voluntary decision count, rollout and
+behavior digests for the corresponding learner. The operator checks
+these constants against E1365 before assembly. Keep the original
+course package available for recovery. The additional simulator and
+referee run separately from the ordinary pair.
+
+#### End-to-end rehearsal
+
+From the operator game directory, with the pinned Bun, CPU training
+Python, CUDA hidden and the E1364 auxiliary actor available, run
+`fork_duplex.py --device 0` and `--device 1`. These use temporary
+copies of all four Summit states and the Windows actor in place of
+the ordinary Linux executable. Each learner runs four two-game
+updates per arm, then repeats from the fifth alternating save on
+each device. The Windows trial explicitly selects the planning
+worker when substituting the local actor path. A restart under the
+opposite wave must be rejected.
+
+| Learner | Single openings | Paired openings | Verified alternatives |
+| --- | ---: | ---: | ---: |
+| A0 | 7 | 7 | 7 |
+| A1 | 7 | 7 | 7 |
+| B0 | 6 | 6 | 6 |
+| B1 | 8 | 8 | 8 |
+
+All four first batches matched on actions, behavior, selected openings
+and common targets across arms. All four restarts reproduced the saved
+models, optimizer ages, target and cut commitments. This accounts for
+32 ordinary games per arm before repeating work for recovery. Only
+the first batches are constrained to agree. Subsequent policies can
+and should diverge. The ordinary learners on Vast were unaffected.
+
+The separate Linux x86-64 static PIE built with the Rust
+`fork-policy` feature from `6151bbb0b` has SHA-256
+`5459d632ede9e7a6d131e4e27803c21aabab92cb540c9047a6cc9eda72f6edcd`.
+Using this executable under Ubuntu 24.04 in WSL for the E1364
+auxiliary actor reproduced all 12 cuts (819 rows, 10 terminal) and
+the Windows PPO targets. The mixed replacement case restored 212
+rows and matched its Windows targets as well.
+
+97 focused tests passed on CPU. The full remote CUDA memory footprint
+of concurrent paired rollouts and training remains unmeasured.
+None of these checks estimates playing strength.

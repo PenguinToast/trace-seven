@@ -16,8 +16,10 @@ def driver(ids, *, primary=False):
                            hashes=[sha256() for _ in ids], trace=[[] for _ in ids])
 
 
-def step(see, sim, j, observation, move, value, memories):
+def step(see, sim, j, observation, move, value, memories, *, indexed=False):
     raw = observation.tobytes()
+    if indexed:
+        raw = memoryview(raw)
     sim.hashes[j].update(len(raw).to_bytes(4, 'little')+raw)
     scores = np.array([[*np.log([.25, .625, .125]), value, 0., 0.]], dtype=np.float32)
     see([dict(i=j, row=raw)], SimpleNamespace(_history=memories), scores, 3, [move])
@@ -36,25 +38,28 @@ def receipts(original, replaced):
 
 class RecorderTest(unittest.TestCase):
     def test_sparse_observation_keeps_prefix_clock_and_late_action_evidence(self):
-        def play(sparse, tamper=False, single_only=False):
+        def play(sparse, tamper=False, single_only=False, indexed=False):
             recorder = Recorder(1, 'A', 31, width=2, sparse=sparse, single_only=single_only)
             original = driver([0], primary=True)
             see = recorder.bind(original)
             memory = torch.arange(4, dtype=torch.float32).view(2, 2)
             for r in (row(1), row(7, 0), row(7), row(8), row(9), row(10), row(10, 0)):
-                step(see, original, 0, r, 1, .25, None if single_only else memory)
+                step(see, original, 0, r, 1, .25, None if single_only else memory, indexed=indexed)
             if tamper:
                 original.trace[0][-1] = 2
             return recorder.verified(original, *receipts(original, []))['data'][0]
 
         full, fast = play(False), play(True)
-        single = play(True, single_only=True)
+        indexed = play(True, indexed=True)
+        single = play(True, single_only=True, indexed=True)
         self.assertTrue({'after', 'clocks', 'observed'}.isdisjoint(single))
         for key in ('offset', 'tick', 'bootstrap', 'pair', 'before', 'future', 'prefix'):
             self.assertEqual(full[key], fast[key])
+            self.assertEqual(full[key], indexed[key])
             self.assertEqual(full[key], single[key])
         self.assertEqual(fast['offset'], 1)
         self.assertEqual(full['clocks'].times, fast['clocks'].times)
+        self.assertEqual(full['clocks'].times, indexed['clocks'].times)
         torch.testing.assert_close(full['after'], fast['after'])
         with self.assertRaisesRegex(ValueError, 'unverified'):
             play(True, True)
