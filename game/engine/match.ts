@@ -243,6 +243,15 @@ export { InvalidInstall }
 // Restore public effects before the engine constructs the first menu.
 export type AnalysisPosition = { position: Puzzle; restore: (game: Match) => void }
 
+// Only synchronous reads of the same board can share membership. A hypothetical
+// board inheriting from a match (e.g. an approach preview) must read its own zones.
+type ProjectionInputs = {
+  active: Record<Side | 'both', readonly Piece[]>
+  modifiers: readonly Piece[]
+  key: (index: number) => string
+}
+const projecting = new WeakMap<Match, ProjectionInputs>()
+
 export class Match implements Game {
   // The active decision stays private to the match. Rules modules
   // share the live board through Match. Cards receive the narrower Game API.
@@ -787,7 +796,10 @@ export class Match implements Game {
     return cardSubtype(this, p, type)
   }
   hosted(host: Piece) {
-    return [...this.rig, ...this.runner.other, ...this.corp.other].filter((p) => p.host === host)
+    const children: Piece[] = []
+    for (const zone of [this.rig, this.runner.other, this.corp.other])
+      for (const p of zone) if (p.host === host) children.push(p)
+    return children
   }
   hostIdentity(p: Piece, id: string) {
     const card = this.makePiece(id, 'runner', 'other')
@@ -860,6 +872,8 @@ export class Match implements Game {
   activeCards(side?: Side): Piece[] {
     // Callers append other eligible sources or resolve effects that change zones.
     // Build a fresh snapshot in active-player order without copying each zone.
+    const reading = projecting.get(this)
+    if (reading) return reading.active[side ?? 'both'].slice()
     const cards: Piece[] = []
     this.appendActiveCards(cards, side ?? this.active)
     if (!side) this.appendActiveCards(cards, other(this.active))
@@ -896,7 +910,8 @@ export class Match implements Game {
     if (key === 'trashCost' && target?.card.type === 'asset' && duringRun(this))
       total += this.run!.flags.assetTrashTax || 0
     if (this.heist?.effects) total += this.heist.effects.mod(key, target, contribute)
-    for (const p of modifierSources(this, key, side)) {
+    const candidates = !side && !this.run?.persistent?.length ? projecting.get(this)?.modifiers : undefined
+    for (const p of candidates ?? modifierSources(this, key, side)) {
       const value = def(p).mod?.[key]?.(this, p, target) ?? 0
       if (value < 0 && key === 'strength' && target?.rezzed && def(target).cannotLower) continue
       if (value) contribute?.(p, value)
@@ -4186,11 +4201,34 @@ export class Match implements Game {
     return (this.current.psiBid ? this.flags.psiGames : this.flags.actions) ?? 0
   }
   get preparedSide() { return this.prepared?.side }
+  private withProjection<T>(read: (inputs: ProjectionInputs) => T, frame = false): T {
+    const existing = projecting.get(this)
+    if (existing) return read(existing)
+    const corp = this.activeCards('corp'), runner = this.activeCards('runner')
+    const both = this.active === 'corp' ? corp.concat(runner) : runner.concat(corp)
+    // The actor and replay can request the same signed offer. Only reuse
+    // the key for display in this frame. Submission still checks live terms.
+    const keys: string[] | undefined = frame ? [] : undefined
+    const inputs: ProjectionInputs = {
+      active: { corp, runner, both },
+      modifiers: both.filter(p => def(p).mod),
+      key: keys ? i => keys[i] ??= this.wireKey(i) : i => this.wireKey(i),
+    }
+    projecting.set(this, inputs)
+    try {
+      return read(inputs)
+    } finally {
+      projecting.delete(this)
+    }
+  }
   project(viewer: Viewer, includeDeck = true, offerResponses = true): View {
+    return this.withProjection(inputs => this.projectView(viewer, includeDeck, offerResponses, inputs))
+  }
+  private projectView(viewer: Viewer, includeDeck: boolean, offerResponses: boolean, inputs: ProjectionInputs): View {
     const d = this.current,
       side = viewer === 'spectator' ? 'runner' : viewer === 'omni' ? d.side : viewer,
       r = this.run
-    const active = this.activeCards()
+    const active = inputs.active.both
     const { face, pile, player, suppressed } = boardView(this, viewer, active)
     const choices = choiceView(this, viewer, active)
     const { log, logMessages, logCount, eventCount, events, boardReceipts, statChanges } = this.transcript.project(viewer)
@@ -4206,7 +4244,7 @@ export class Match implements Game {
     const next = viewer === side ? this.nextClicks(side) : undefined
     const plan = offerResponses && viewer === side && d.side !== side ? this.preparation(side) : undefined
     const decision = viewer === 'spectator' ? { actions: [] } :
-      decisionView(this, d, viewer, face, this.reveal, i => this.wireKey(i))
+      decisionView(this, d, viewer, face, this.reveal, inputs.key)
     const turnPasses = viewer === side && !this.winner && this.turnPasses?.[side]
       ? sides.filter(owner => this.turnPasses?.[side]?.[owner]) : undefined
     if (viewer === side && side === d.side && this.canKeepTurnPass(d)) {
@@ -4302,13 +4340,13 @@ export class Match implements Game {
     return view
   }
   frame(offerResponses = true): Frame {
-    return {
+    return this.withProjection(() => ({
       // Seat setup already persists initial decklists once per match.
       corp: this.project('corp', false, offerResponses),
       runner: this.project('runner', false, offerResponses),
       omni: this.project('omni'),
       ...(this.spectators && { spectator: this.project('spectator') }),
       reversible: this.reversible,
-    }
+    }), true)
   }
 }

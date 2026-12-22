@@ -23,7 +23,7 @@ const closed: CardWindow = { phase: 'closed' }
 // A plan previews a different menu. Never union it with the current
 // offers or let one preparable mode hide the other modes of its copy.
 export function explainCardActions(
-  g: Match, view: View, decision: Decision, active: Piece[], suppressed: Map<Piece, Message>,
+  g: Match, view: View, decision: Decision, active: readonly Piece[], suppressed: Map<Piece, Message>,
 ) {
   const deciding = view.side === view.decision
   // Both seats see the same priority window. Only one can act in it.
@@ -43,7 +43,7 @@ export function explainCardActions(
 // card's choice may grant special permission; it isn't a standing offer.
 function unavailableActions(
   g: Match, side: View['side'], window: CardWindow, menu: View['actions'],
-  active: Piece[], suppressed: Map<Piece, Message>, waiting?: Message,
+  active: readonly Piece[], suppressed: Map<Piece, Message>, waiting?: Message,
 ): View['unavailable'] {
   const { phase } = window
   const offered = new Map<string, Set<string>>()

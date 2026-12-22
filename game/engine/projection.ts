@@ -230,13 +230,16 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
       if (publicCard(source)) (memorySources ??= []).push({ uid: source.uid, amount })
     }) : undefined
     const identityAbility = viewer === s ? def(p.identity).identityAbility?.(g, p.identity) : undefined
+    const seesHand = viewer === s || viewer === 'omni'
+    const openGrip = !seesHand && s === 'runner' && p.hand.length > 0 && g.mod('openGrip')
+    const tagAdjustment = s === 'runner' ? g.mod('removeTagCredits') : 0
     return {
       identity: face(p.identity),
       ...(identityAbility && { identityAbility }),
       hand:
-        viewer === s || viewer === 'omni'
+        seesHand
           ? pile(p.hand)
-          : p.hand.map((t, index) => s === 'runner' && g.mod('openGrip') || viewer === 'runner' && hqVisible(g, t)
+          : p.hand.map((t, index) => openGrip || viewer === 'runner' && hqVisible(g, t)
               ? face(t, true)
               : { uid: viewer === 'spectator' ? 'hidden-' + s + '-' + index : 'hidden-' + index }),
       deck: p.deck.length,
@@ -253,7 +256,7 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
       ...(s === 'corp'
         ? { badPub: p.badPub, playedDouble: g.active === 'corp' && !!g.flags.double }
         : {
-            tags: p.tags, ...(g.mod('removeTagCredits') && { tagPrice: 2 + g.mod('removeTagCredits') }), memory: g.memory(), maxMemory, ...(memorySources && { memorySources }),
+            tags: p.tags, ...(tagAdjustment && { tagPrice: 2 + tagAdjustment }), memory: g.memory(), maxMemory, ...(memorySources && { memorySources }),
             ...(viewer === s && g.active === s && g.flags.playedRunEvent ? { playedRunEvent: true } : {}),
             ...(viewer === s && g.active === s && g.flags.trashableAccess ? { trashableAccess: true } : {}),
           }),

@@ -81,6 +81,18 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Engine projection · December 22, 2026
+
+- Compared with `f924eecec` on local Bun 1.4.4. The [replay benchmark](bench/engineTiming.mjs) captures signed decisions on four stock and twelve Unlimited deck pairs. It replays each decision with either all four views or the acting seat alone under headless manual timing. All 16 full games finished. Fifteen headless games reached the 500-decision limit, which counts priority passes.
+- Both engines accepted the same 3,726 full and 7,959 headless decisions. The SHA-256 digests of the serialized initial views, move results and views after every decision matched in each mode.
+- All 492 focused rule, visibility and recovery tests passed. The match audit passed 2,465 tests covering 20,339 submissions and detected all 2,345 answer substitutions.
+- Ran four processes per version in counterbalanced order, discarding the first of four repetitions in each process. The table gives the median of 12 per-run averages in milliseconds, before → after. Setup includes the first view. Decision time includes applying the move and projecting the next board. Timing excludes AI selection, comparison hashes, storage, network and rendering.
+
+| Mode | Setup per game | Projection per decision | Total per decision |
+| --- | ---: | ---: | ---: |
+| Four views | 0.402 → 0.398 | 0.305 → 0.202 | 0.532 → 0.415 |
+| Headless | 0.357 → 0.346 | 0.059 → 0.047 | 0.115 → 0.101 |
+
 ### Shared rule state · December 22, 2026
 
 - Ran the [architecture checker](tests/audit/sharedState.mjs) against the previous engine and confirmed that it detects the card names and abbreviations removed from shared state. Exercised direct fields, local aliases, string keys, computed prefixes, modifiers and initial run flags.

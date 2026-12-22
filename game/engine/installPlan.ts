@@ -464,7 +464,8 @@ export function installReason(g: Game, p: Piece, discount = 0) {
   if (def(p).hostIce && !g.servers.some((s) => s.ice.some(i => canHostOnIce(i, p))))
     return sourcedReason(g, msg('No eligible ice'), g.servers.flatMap(s => s.ice))
   if (def(p).requiresRigHost && !installHosts(g, p).length) return msg('No eligible installed card')
-  if (programMemory(g, p) > g.maxMemory()) return msg('Exceeds your memory limit.')
+  const memory = programMemory(g, p)
+  if (memory > 0 && memory > g.maxMemory()) return msg('Exceeds your memory limit.')
   if (p.owner === 'corp' && !g.destinations(p).some(s => affordableSite(g, p, installKey(s), discount))) return msg('No eligible server.')
   return def(p).playRestriction?.(g, p) ?? installFundingReason(g, p, discount + hostDiscount(g, p) + discountFunding(g, p))
 }
