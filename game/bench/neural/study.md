@@ -59128,3 +59128,262 @@ A generation 22 `fdae3b8f92a290601c3513b9bebf3a4da0abfe8ae0aac0f5cd4f0e117bee3a7
 The B archive is unchanged from E1434. The field followed its
 own selection on CPU and started both independent control caches.
 No Advance win rate is available yet.
+
+### E1443. Do the same weaknesses persist as the player scales?
+
+E1018 and E1037 found little early Runner improvement where
+Scratch trailed a same-seat Hard reference. Revisit that question
+with ten complete ordinary courses. Separate the two families in
+a matchup and account for the actual lists. No games against
+Hard enter the discovery score.
+
+From the operator game directory run `deficit_transfer.py` in the
+E1433 CPU environment. Rebuild E1358 from its checked scores,
+including the four learner handoffs at every course boundary,
+fixed controls and physical list order. This verifies outcomes.
+It does not require restoring retired training archives.
+
+1. On Relay through Sweep, calculate Hard's win percentage minus
+   Scratch's against Medium, Guarded and Past on each registration.
+   Take the same seat, opponent and shuffle for each comparison.
+   Average three policy ages and the two learners on each of two
+   grids per course. Count a shared control once. There are
+   25,920 neural outcomes and 4,320 controls per seat in discovery.
+2. Score that frozen deficit on Sustain through Summit. These
+   have the same registrations and learners on separate shuffles.
+   Five more courses cover 518,400 training games per learner.
+   Each handoff includes a new assessment of identical weights.
+   Measure within-course gains only on matched openings.
+3. Split the centered score into two family means, additional
+   additive physical list effects, and the remaining pairing
+   residual. There are 12 families and 24 lists per seat. Joint
+   list indicators have rank 47 including the intercept. After
+   centering, the four orthogonal components have dimensions 11,
+   11, 24 and 97. The residual includes estimation noise.
+
+Each entry gives the additional **later deficit in percentage
+points per standard deviation of earlier deficit**. Positive
+means continued relative difficulty. Refit the slope and
+intercept in each of 8,000 crossed family draws. Keep the same
+scale, learners, opponents, controls and observations on each
+registration. Intervals condition on the discovery score and
+these learners. Component comparisons are exploratory.
+
+| Seat | Earlier source | Medium, Guarded, Past [95%] | Hard [95%] |
+| --- | --- | ---: | ---: |
+| Corp | Complete score | +6.91 [3.53, 9.37] | +11.61 [5.41, 15.97] |
+| Corp | Own family | +7.81 [5.03, 10.78] | +12.26 [6.65, 16.20] |
+| Corp | Opposing family | +1.59 [−.89, 4.24] | +1.35 [−4.65, 6.36] |
+| Corp | Additional list effects | +1.94 [−1.63, 4.81] | +3.41 [−2.60, 8.73] |
+| Corp | Remaining pairing | +1.34 [−1.33, 3.82] | +3.42 [−1.66, 8.50] |
+| Runner | Complete score | +5.11 [1.60, 7.47] | +6.51 [.93, 11.53] |
+| Runner | Own family | +3.16 [−1.08, 5.78] | +2.68 [−2.49, 9.53] |
+| Runner | Opposing family | +3.77 [−.10, 6.65] | +5.70 [−.82, 11.48] |
+| Runner | Additional list effects | +2.06 [−.60, 4.54] | +1.69 [−3.13, 7.36] |
+| Runner | Remaining pairing | +1.90 [−1.10, 4.91] | +2.94 [−1.29, 7.96] |
+
+For Corp the own-family result against Hard combined **−10.67
+points in Scratch wins** with +1.59 in Hard's own wins. Against
+the other three it was −7.38 and +.43. The relative deficit
+appeared on Medium, Guarded and Past separately at +7.97, +6.81
+and +8.66 points. As a sensitivity check, remove all opposing
+list effects from the joint list fit. The remaining Corp list
+score predicted +8.13 points on the three rivals and +12.54 on
+Hard. This includes variation between lists within a family.
+
+The complete score predicted only +.48 Corp and +.38 Runner
+points of additional gain per later course on the three rivals,
+and +1.02 and −.63 on Hard. All four intervals include zero.
+A recurring deficit does not demonstrate that additional
+training will close it. The deck families here have already
+appeared in discovery. E1445 tests a stricter comparison.
+
+Sorted JSON SHA256 before newline
+`c35bf37bd110ac5890ef6c98232e5c1370dac0ab0ea1f2e6f5fff67ce3925114`.
+
+### E1444. Which parts of a Runner turn improved in weak matchups?
+
+Run `deficit_planning.py` in the same environment. Reproduce
+the complete E1399 and E1419 reports before reordering their
+31,104 games into E1358 registration order. Verify the original
+E1419 storage helper by reading its Git blob from `54f309951`.
+The later controller added Advance to a disk-space check. Read
+the old helper for its digest only. Check every recorded assignment
+and require the original report hashes including the shard receipts.
+
+Ask how much **more** Runner improved for each standard deviation
+of the earlier E1443 score. Use the two independent early-to-Summit
+comparisons over 1,036,800 training games per learner. Their
+evaluation shuffles are separate from discovery. These are the
+same learners, and the discovery period overlaps the training
+span. This is retrospective. No unmixed comparison includes an
+arm that switches policies.
+
+| Change per SD, points [crossed families 95%] | Medium and Guarded | Hard |
+| --- | ---: | ---: |
+| Overall growth, both studies | +3.96 [−1.14, 8.65] | +.75 [−4.13, 5.42] |
+| E1399 keeping a turn together | −.56 [−3.11, 1.58] | −2.15 [−4.86, .85] |
+| E1399 keeping adjacent turns together | −1.95 [−5.87, 1.73] | +.50 [−4.42, 4.39] |
+| E1419 opening main choice | +.76 [−2.10, 3.85] | −1.37 [−5.82, 3.52] |
+| E1419 later main choices | +1.92 [−.81, 5.25] | −1.38 [−5.30, 2.66] |
+| E1419 other choices | −.13 [−2.81, 2.94] | +.38 [−4.16, 4.43] |
+
+Against Medium and Guarded, one SD of earlier difficulty predicted
+8.82 points fewer wins for the early Runner and 4.85 fewer for
+Summit, rounded independently. The two growth contrasts were
++5.39 and +2.54. Against Hard they were +3.88 and −2.38.
+The opening, later and other contributions sum to the E1419
+contrast alone. Neither handoff test shows clear additional
+coordination costs in weaker matchups. Retain the full-turn
+and two-turn training question. No evidence here warrants
+isolating one kind of click or steering play by matchup.
+
+Sorted JSON SHA256 before newline
+`3fcd1058dfefba9ff0d8b3c7c671788dc287e3df86bf020bd8871b3a79114d09`.
+
+### E1445. Does the weakness follow a deck family to a different list?
+
+Run `variant_transfer.py` after E1443. For every registration on
+each side, use **only the other list in that family**. The other
+list faced the six opposing families absent from the target
+list's schedule. In each of those six cells subtract the mean
+deficit of the other eleven families against the same opposing
+family. Average the six differences. Thus neither the focal
+list nor any of its six opposing families enters its prediction.
+Use all five discovery courses and the three rivals from E1443.
+No later outcomes enter a score.
+
+A single SD always refers to the spread of that predictor across
+the original 144 pairs. Report the own-list and opposing-list
+predictions separately, then subtract their slopes in each
+paired resample. Each slope measures one forecast on its own. Use the same crossed
+family draws for all twelve contrasts.
+
+| Seat | Rival | Own family [95%] | Opposing family [95%] | Own minus opposing [95%] |
+| --- | --- | ---: | ---: | ---: |
+| Corp | Other three | +6.41 [2.16, 9.92] | +1.10 [−1.42, 3.96] | +5.31 [−.19, 9.96] |
+| Corp | Hard | +9.73 [1.34, 14.43] | +.41 [−4.48, 4.98] | +9.32 [−.45, 16.62] |
+| Runner | Other three | +1.53 [−3.24, 4.96] | +2.99 [−1.69, 6.06] | −1.46 [−7.25, 3.74] |
+| Runner | Hard | +1.67 [−3.54, 6.94] | +4.55 [−2.39, 10.26] | −2.89 [−10.58, 4.87] |
+
+Pointwise intervals support continuing to investigate Corp deck
+play. The direct differences are inconclusive. As a check on
+multiple comparisons, take the 95th percentile of the largest
+absolute departure from the point estimates in each draw.
+The common half-width of 10.00 points covers zero for every
+contrast. Family count is small. The two lists are related
+and still follow a fixed rotation. This is conditional on
+the discovery scores, with no fit over new training seeds.
+
+Sorted JSON SHA256 before newline
+`a281429281584bc655cf2e68704aabd162cf45ed01c62538442b91b16c9337a1`.
+
+### E1446. Check the later policies on three sets of openings
+
+The Advance starting panel finished before Advance training.
+It supplied another independent deal stream for exactly the
+four ordinary Traverse endpoints. Use `variant_repeat.py PIN`
+from operator game/ in the E1433 environment. PIN is the
+Advance starting report SHA256 below. Bind the E1407 primary
+and redraw panels, the new selection, four physical weight
+hashes in order and 24 distinct control hashes. Rebuild the
+new report and compare every control and settings record
+before pooling. There were no capped games.
+
+Each column of wins uses 576 games per seat and opponent with
+288 unique openings. Combine 864 openings from six grids across
+the three columns. Each opening has two sibling learners and
+one same-seat Hard reference. All 144 physical pairs recur.
+There are 1,728 neural outcomes and 864 controls per row.
+The Hard-vs-Hard control game supplies both seats.
+
+| Seat | Rival | Original | Redraw | Advance start | Scratch | Same-seat Hard | Difference, pp |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 329 | 344 | 335 | 58.33% | 61.00% | −2.66 |
+| Corp | Medium | 434 | 460 | 441 | 77.26% | 79.63% | −2.37 |
+| Corp | Guarded | 506 | 516 | 525 | 89.53% | 88.54% | +.98 |
+| Corp | Past | 466 | 456 | 472 | 80.67% | 77.31% | +3.36 |
+| Runner | Hard | 241 | 264 | 256 | 44.04% | 39.00% | +5.03 |
+| Runner | Medium | 365 | 365 | 363 | 63.25% | 58.22% | +5.03 |
+| Runner | Guarded | 415 | 411 | 398 | 70.83% | 74.42% | −3.59 |
+| Runner | Past | 456 | 448 | 464 | 79.17% | 78.82% | +.35 |
+
+Use `--strength-only` with the same pin for paired intervals.
+Subtract the control within each registration before resampling.
+All four learners, three panels and rivals stay together.
+
+| Seat and opponent | Scratch wins | Win % [family 95%] | Scratch minus control, pp [paired 95%] | Difference [family 95%] |
+| --- | ---: | ---: | ---: | ---: |
+| Corp vs Hard | 1,008/1,728 | 58.33 [47.69, 68.98] | −2.66 [−6.66, 1.50] | [−10.48, 5.61] |
+| Runner vs Hard | 761/1,728 | 44.04 [34.38, 54.11] | +5.03 [.75, 9.26] | [−4.57, 14.12] |
+| Corp vs other three | 4,276/5,184 | 82.48 [75.83, 88.08] | +.66 [−1.54, 2.85] | [−4.38, 4.86] |
+| Runner vs other three | 3,685/5,184 | 71.08 [61.79, 78.86] | +.60 [−1.72, 2.95] | [−3.84, 4.88] |
+
+The four learners won 55.32%, 61.81%, 59.72% and 56.48% as
+Corp against Hard. Their corresponding Runner scores were
+41.44%, 49.31%, 45.37% and 40.05%. All four cleared Hard's
+pooled Runner control and all four remain below 50%. Different
+learner pairs played different shuffles, so use the paired
+comparison for inference. The pooled Runner advantage over Hard
+is positive under registration resampling. It is uncertain across
+families. Medium and Guarded even disagree in direction. We
+remain 11.67 Corp and 25.96 Runner points short of 70%.
+
+#### Transfer to another list
+
+Keep E1445's discovery scores fixed. On these three assessments
+the extra same-seat Hard advantage per SD of earlier Corp
+own-family difficulty was **+7.51 points** against Hard, pointwise
+family interval [+.49, +14.48]. Against the other three it
+was +3.58 [−1.31, +7.72]. The own minus opposing forecast
+differences were +4.09 [−6.57, +15.68] and +1.65 [−3.82, +6.44].
+Runner's opposing-family estimates were +3.71 [−6.19, +12.17]
+and +2.68 [−1.57, +6.52]. All twelve simultaneous intervals
+span zero, with common half-width 14.08 points.
+
+The Corp direction repeated on a second list and later training
+ages. It is worth tracking in broad evaluations. This evidence
+does not justify deck-specific controllers, rewards or changing
+the training schedule to favor the development decks. Keep
+evaluating normal unaided play in both seats. The three columns
+do not measure a training gain. The new planning contenders
+have yet to complete the paired comparison. Confirmation remains
+sealed.
+
+- Advance start `dd694d86dea537f608ec89c6ebde4560c6b2e9c7d27dbe06b065a6dc2d84420c`
+- Alternate list report `6978c948211eee733de03817b7499a536637a80821c89333ea943b097c701f91`
+- Pooled strength report `e0cc1a59d66f4110a5873000c4fa5ac9e2de077c76ff96b91e2eb45f7f309f4e`
+
+### E1447. Finish actor checks when each planning wave closes
+
+Run `python3 -IB fork_actor_finish.py` under operator Ubuntu from
+game/ with the linked script path. The preflight verified both
+selections and the E1390 binary. Add `--follow` once. The local
+low-priority reader waits for forkfirst.verified.json, then
+forksecond.verified.json. It takes a single lock for both
+waves, apart from E1413's lock per wave. Its output is in
+`.neural/replay-e1413/terminal.log` on the operator.
+
+E1413 reauthenticates each source archive and update marker and
+reuses only matching replay proofs. A single two-thread Rust
+process replays each missing batch. Compare the resulting
+wave, actor, jobs, terminal flags, archive digests, print
+coverage, accepted games and recoveries against the two-device
+publication. Reject a changed receipt during replay. No
+training admission, upload or rental operation depends on
+this additional comparison. The independent TypeScript check
+still runs before every training update.
+
+At launch both terminal reports were pending. Only the first
+730 batches of E1435 were already checked against the candidate.
+The regular training reader verified 404 batches of A and 480
+of B through generation 24 of A. That gives **381,888 accepted
+games**, 165,301,418 voluntary decisions, and 169,577 additional
+continuations. Of those, 6,894 reached a terminal outcome.
+There was one ordinary recovery on each job and one alternative
+recovery on A. The restarted A clock is excluded. B finished at
+84,958 games per training GPU-hour. Wait for the reversed wave
+to compare strength.
+
+- A `7dd99f8b0177e8ee319ae773dad838ebfbe6e2a5dfffc7e96333dd8d9e0053be`
+- B `bbc2c441e0425df54ff1890516ffe53ef8e8faa69891f52bc027907c724077d5`

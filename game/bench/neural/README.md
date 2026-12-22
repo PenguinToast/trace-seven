@@ -1066,6 +1066,15 @@ only against Hard is insufficient.
   E1390 simulator and fresh rounds 4272–4511. Use `advance_plan.py
   --check` for inputs, `advance_results.py` for accepted games and
   `circuit_panels.py --advance` for separate development games.
+- E1443–E1446 check whether weaknesses persist across shuffles and
+  different lists within a deck family. Use `variant_repeat.py` with
+  the Advance start pin in E1446 and `--strength-only` for the pooled
+  comparison. All three columns use identical weights. They give
+  1,008/1,728 Corp and 761/1,728 Runner wins against Hard.
+- E1447 uses `fork_actor_finish.py --follow` under operator Ubuntu
+  to extend existing Rust replay receipts at both planning endpoints.
+  The additional replay covers accepted ordinary games. Count extra
+  planning continuations separately.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
