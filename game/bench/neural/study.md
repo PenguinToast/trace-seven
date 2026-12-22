@@ -62957,3 +62957,47 @@ for Single and [−6.08, +7.64] for Paired. The independent game
 recount agreed with the E1376 totals across all opponents.
 Report SHA-256
 `55a9d221a2406911e1f570245c047018bff4b8fc920e0ddd48511f2c7c7fadc7`.
+
+### E1510. Complete the planning replay that stopped at Mycoweb
+
+The additional Linux replay of the reversed planning wave
+stopped in Traverse A, lane 1, update 115, deal 102. Both
+E1147 and E1390 stopped on the same borrowed instruction.
+Arissana had hosted Chromatophores on an installed Envelopment.
+In the Archives run Mycoweb rezzed that ice, selected it as
+the source and borrowed row zero with four power counters.
+The prior Rust simulator supported that row during an ordinary
+encounter and lacked it in the borrowed dispatcher.
+
+Both TypeScript modes ended the run on rows 0 through 3.
+Row 4 instead trashed the source and offered a Corp reaction
+during the surviving Mycoweb encounter. The original independent
+referee had already recovered this game before optimization.
+The optional rerun found a coverage gap in Rust. No game or
+weight was replaced in the existing experiment.
+
+Use `linux_actor.py e1510 --commit c477cdad1173658e4fbd4a7cef0a138a86f6dca1`
+and verify the result with `--check`. The shared row dispatcher
+now takes the source's base row count. The trash continuation
+checks for a surviving encounter after the reactions finish.
+Formatting, all 1,288 default Rust tests and all 1,290 with
+`catalog-probe` passed. The regression includes host disposal,
+nested triggers and remaining Mycoweb rows.
+
+Read the four `lane1/0115` JSON members (ready, configuration,
+choices and audit) from the E1367 second wave Traverse A
+archive. Bind the marker below and use `curve_replay._task`
+to verify the three content hashes. Run `actor_promotion.replay`
+on the accepted choices and TypeScript checked array. The
+candidate matched all 432 games, 380,326 steps, 215,291 ordered
+observation and move pairs and 165,035 automatic passes. Deal
+102 finished in 1,433 steps with 671 passes and a Corp win.
+This verifies one full update. Keep the ongoing baseline on
+its original executable. Do not reuse another build's proofs.
+
+| SHA-256 | Digest |
+| --- | --- |
+| Update marker | `ba6b162eed1d2c45e57f74a438856d3d5fd255a3e7dd69fc92fe742cd44b67ab` |
+| Linux actor | `0c3c4e16631af902e9bba679f814e9d43ca9b49097a1f2434ac40380d81a4ce2` |
+| Build manifest | `8c9db92345af55159c472c5e45c10de7b12fad839f5bf2c3d8cb240f62ed7596` |
+| Deal 102 | `167fafa90a9d4f643b04f5f2dc1850cba655668e53f74016978906f26e42bff1` |
