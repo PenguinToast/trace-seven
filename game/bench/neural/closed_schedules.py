@@ -58,7 +58,7 @@ def inventory(plan, project, rows):
     return jobs, [(targets, protected, sizes)]
 
 
-def sources(folder, devices):
+def assignments(folder, devices, reports, resolve):
     key, found = OWNERS[folder.parent.name], {}
     for _ in range(32):
         check(folder.parent.parent == ROOT.absolute() and folder.resolve(strict=True) == folder
@@ -67,23 +67,28 @@ def sources(folder, devices):
         project = folder.parent.name
         check(current['project'] == project and current['attempt'] == folder.name
               and current['lease'] == shared_failed.LEASE, 'Unexpected assignment')
-        if project in REPORTS:
-            reader, proof = retire_tapes._training_reader(project)
+        if project in reports:
+            reader, proof = resolve(project)
             plan = reader.plan
             check(project not in found and current['plan'] == plan.LAUNCH
-                  and d.digest(folder/proof) == REPORTS[project]
+                  and d.digest(folder/proof) == reports[project]
                   and d.digest(folder/'claimed.json') == shared_failed.PINS['claimed.json']
                   and _read(folder/'deployed.json') == dict(attempt=folder.name, devices=devices, key=plan.LAUNCH),
                   'Changed closed deployment')
-            jobs, batches = inventory(plan, project, _read(folder/proof)['devices'])
-            found[project] = (folder, plan.LAUNCH, jobs, batches, {proof: REPORTS[project], 'selection': key})
-            if found.keys() == REPORTS.keys():
+            found[project] = (folder, plan, _read(folder/proof)['devices'], {proof: reports[project], 'selection': key})
+            if found.keys() == reports.keys():
                 return found
         previous = current['after']
         check(re.fullmatch('cloud-[a-z0-9-]+', previous['project'])
               and re.fullmatch('attempt-[a-f0-9]{32}', previous['attempt']), 'Unexpected predecessor')
         folder, key = ROOT.absolute()/previous['project']/previous['attempt'], previous['sha256']
     raise ValueError('Missing schedule sources')
+
+
+def sources(folder, devices):
+    verified = assignments(folder, devices, REPORTS, retire_tapes._training_reader)
+    return {k: (path, plan.LAUNCH, *inventory(plan, k, rows), proof)
+            for k, (path, plan, rows, proof) in verified.items()}
 
 
 def active(receipt, token, folder):
@@ -94,14 +99,20 @@ def active(receipt, token, folder):
           and d.v.watching(receipt), 'Changed schedule cleanup owner')
 
 
-def run(receipt, tools, commit):
+def run(receipt, tools, commit, *, copies=False):
     token = _read(receipt.with_suffix('.stream'))
     folder = Path(token['claimed']).parent
     lease = token['lease']
     active(receipt, token, folder)
     devices = _read(folder/'deployed.json')['devices']
-    studies = sources(folder, devices)
-    print('Authenticated schedules', sum(sum(row[3][0][2].values()) for row in studies.values()), flush=True)
+    tag = 'deals-e1276'
+    if copies:
+        from closed_copies import verified
+        tag = 'copies-e1281'
+        studies, recheck = verified(folder, devices)
+    else:
+        studies = sources(folder, devices)
+    print('Authenticated', tag, sum(sum(row[3][0][2].values()) for row in studies.values()), flush=True)
     if tools is None:
         check(not commit, 'Missing live operator')
         return
@@ -113,12 +124,14 @@ def run(receipt, tools, commit):
     with d.v.connect(vast, lease, receipt, reconnect=True, fingerprint=token['host']) as ssh:
         def guard():
             active(receipt, token, folder)
+            if copies:
+                recheck()
             check(ssh.get_transport().get_remote_server_key().fingerprint == token['host'], 'Changed host')
 
         guard()
         check(d.devices(ssh, lease['gpu']) == devices and len(set(devices)) == 2, 'Different devices')
         for project, (old, launch, names, batches, proof) in studies.items():
-            preview, done = (old/f'deals-e1276.{stage}.json' for stage in ('preview', 'done'))
+            preview, done = (old/f'{tag}.{stage}.json' for stage in ('preview', 'done'))
             with ExitStack() as locks:
                 for directory in (old, old/'outbox'):
                     check(shared_failed.regular(directory/'uploads.lock'), 'Missing original upload lock')

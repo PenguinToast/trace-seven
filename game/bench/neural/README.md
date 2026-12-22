@@ -731,6 +731,17 @@ improvement and checks for regressions against other opponents.
   and −5.56 [−11.93, +.82] vs Hard. Keep the unchanged learner.
   Round boundaries produced more gradient segments overall, so a
   continuous multi-turn learning comparison remains open.
+- E1278 isolates continuous 64-step Runner gradients from 16-step
+  cuts. Both CPU restarts passed. An actual trial requires a verified
+  negative E1276 screen. Keep the unchanged scaling run independent.
+- E1279 traced 27,348 opening advantages on four fresh self-play
+  histories. Later rounds contributed 3.27% by signed projection.
+  Only 7% of measured two-round spans fit in 16 rows and 56% in 64.
+  E1280's redistribution of credit away from nonmain forecasts
+  worsened paired prediction on earlier games. Keep ordinary credit.
+- E1281 reclaimed 2.16 GB on the retained worker after verifying
+  independent copies of 52 measured checkpoints and authenticating
+  32 reproducible schedules. Keep the original recovery archives.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

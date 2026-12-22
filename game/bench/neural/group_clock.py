@@ -32,6 +32,7 @@ ANCHOR = 'cloud-anchor-e1010'
 CONTEXT = 'cloud-context-e1047'
 PLACEMENT = 'cloud-placement-e1056'
 AGE = 'cloud-age-e1115'
+UNROLL = 'cloud-unroll-e1278'
 SEQUENCE = 'cloud-sequence-e1276'
 STITCH = 'cloud-stitch-e1259'
 LAG = 'cloud-lag-e1165'
@@ -42,7 +43,7 @@ ROUTE = 'cloud-route-e1174'
 PILOT_SCHEDULES = {
     FORECAST: 'forecast_rule', TEMPO: 'tempo_rule', ANCHOR: 'anchor_rule',
     CONTEXT: 'context_schedule', PLACEMENT: 'placement_rule', AGE: 'age_rule', LAG: 'lag_rule',
-    ROUTE: 'route_rule', STITCH: 'stitch_rule', SEQUENCE: 'sequence_rule',
+    ROUTE: 'route_rule', STITCH: 'stitch_rule', SEQUENCE: 'sequence_rule', UNROLL: 'unroll_rule',
 }
 RATE_PILOTS = (TEMPO, PLACEMENT)
 MATCHED_PILOTS = tuple(PILOT_SCHEDULES)

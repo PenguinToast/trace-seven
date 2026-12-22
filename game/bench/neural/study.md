@@ -49792,3 +49792,271 @@ CPU regression suite passed 387 tests. All 23 Linux checks of
 storage and handoff behavior passed. The release history and game
 checks passed including all 12 languages. Node issued the existing
 module registration warning. No player-visible changes.
+
+### E1278. Can Runner learn across a complete turn and the next one?
+
+E1277 moved the gradient boundaries but increased their number.
+Here every Runner sequence is packed into contiguous groups of up
+to 64 observations. Short stops the backward gradient at each
+internal 16-row boundary. Long permits it through the whole group,
+including round changes. Both carry forward the same memory within
+a group. At the start of a group both load the recorded actor
+memory. Corp always uses 16. Inference still uses the entire
+available seat history. The treatment leaves the return calculation,
+policy inputs, sampling, clipping and reward alone.
+
+Each training marker checks both PPO passes. The first pair on
+each device must agree on its complete action tape, behavior,
+training population, reach counts, block order and batch shapes.
+The later populations may diverge. Count reach once per ordinary
+game, excluding both lesson games. Count a single round from
+its first to its last voluntary Runner main choice when it has
+at least two. The adjacent span starts at the previous round's
+first main choice, if present, and ends at that same last choice.
+Include forced observations in the distance and exclude them as
+endpoints. A path fits if both ends lie in one group starting
+from row zero of this Runner's game. No cross-seat or cross-game
+links. E1255 measured local sensitivities. This cheaper check
+counts available paths, without assuming that a derivative is
+large or that the player has a plan.
+
+#### Comparison and decision
+
+Use the verified E1239 Reach A0 and B1 optimizers. Each is the
+common parent within one pair. A uses seed 1889, Short then Long.
+B uses 1901, Long then Short. Keep 3e−6 and two PPO passes for
+40 updates of 432 games per learner, 69,120 games total. The two
+branches inherit no Sequence training. Keep the four unmodified
+Ascent continuations as a separate scaling reference.
+
+Screen on Runner wins against Medium, Guarded and frozen Past at
+40. Require a positive paired 95% lower bound, gains in both grids
+and gains against at least two of those opponents. Keep opponents
+together on each deal. Report both sides, Hard separately, both
+16 and 40, caps, reach, gains per game and per training GPU-hour.
+These intervals condition on two fixed trained pairs. Review
+Corp harm, reversals and independent seeds before adopting any
+change. Keep confirmation sealed.
+
+#### Validation and eligibility
+
+`test_unroll_registration.py --audit` verified rounds 3672–3711.
+The 17,200 physical pairings avoid 767,347 earlier and 791,200
+recent pairs through Sequence and the 11,898 additional Context
+pairs. Each round retains the 613-print research catalogue and
+161 Standard, 269 Open and two lesson games. This matched study
+does not exercise the separate expanded 2,653-print pool.
+Both expanded workload schedules contain 16,554,734 bytes each.
+
+From operator `game/`, use `unroll_plan.py REACH_ATTEMPT --preview --deals`,
+then build without preview and check with `--check --deals`. The
+preview, verified build and independent reread agreed on the
+1,180-file, 146,384,828-byte package. The private referee continues
+to check each game independently before learning.
+
+- Parent manifest `fe9f5b3df27a0782211d3e93e31479b1416fe627aad19cd4d28480e26bae3e40`
+- Registration order `dfeabff766e534d963b2121b563787ece8701766e9687104a488e9a462e9b77f`
+- Plan `2c2bdaad2ff492caec69525405417629e480483d01f6c17836347fa512f7b13b`
+- Launch `1f8f792ea4556318c5d8209073a7d0d7a990022c13f207242462cd5d6e0a9532`
+- Inputs `b3ed90359e6be72201b4c362149e256626b5341901dd23709b896bc58033fbf6`
+
+`unroll_rehearsal.py` reproduced uninterrupted training on CPU
+after a restart at five of eight markers on both devices' fixtures.
+The three new markers and five evaluation panels matched for
+each. Both A optimizers advanced ten steps and both B optimizers
+advanced twelve. Separate derivative tests checked forward and
+backward behavior across turns, padding, seats and bundle resets.
+CUDA cost and win rates remain unknown.
+
+The dry run of `unroll_follow.py` checked the existing lease,
+the exact waiting Sequence selection and all four staging bases.
+It created no attempt. An actual launch requires a recomputed,
+verified **negative** Sequence screen before creating a waiter
+and again at handoff. A positive result reserves the next test
+for replication. After a negative screen, the exclusive successor
+can retire only the 148 unscored Sequence weights covered by
+verified archives and receipts. Keep updates 16, 20 and 40,
+all four bases and a 9 GB reserve including pending uploads.
+
+### E1279. How much of an opening click's signal comes from later decisions?
+
+The one-credit test in E1198 changed four actions and zero winners
+on 1,152 ordinary games. E1247 controlled specialist sparring
+for training time. Neither comparison supports a tactical change.
+Here use unfiltered self-play at the start of Ascent. Separate
+two possible obstacles to multi-turn learning. A gradient may
+stop at a memory boundary, and the return may give later actions
+little weight even if that boundary is removed.
+
+Replay the first 430 ordinary games per learner, the same
+registrations on all four learners, using the authenticated
+first training markers, action tapes and Reach weights. No
+lesson games. Recompute behavior values in CPU FP32 with
+private Runner memory. This reconstructs the learner rules
+on the recorded actions without assuming bitwise agreement
+with GPU values. The 1,720 games contained 569,772 Runner
+observations and 513,607 voluntary choices. The backward
+recursions for actor (.8) and critic (.95) agreed with the
+learner to within 2e−7 on every voluntary row.
+
+Let A be the unnormalized actor advantage at the first voluntary
+main choice of a Runner round. Each subsequent voluntary choice
+k contributes .8ᵏ times the change from its pre-action forecast
+to the next one. Use the signed result for the last transition.
+Group by the outgoing action. For each group contribution C,
+report Σ(A × C) / ΣA². These signed shares add to one. A negative
+share is possible. Use 4,000 paired resamples of 430 physical
+registrations, keeping all learners and turns together. A sign
+reversal requires both |A| and |A − C| above 2e−7.
+
+| Outgoing transition | Share of squared opening advantage [95%] | Reversed signs when removed / 27,348 |
+|---|---:|---:|
+| First voluntary main choice | 22.97% [21.26, 24.75] | 6,833 |
+| Later main choices this round | 12.10% [10.96, 13.30] | 4,831 |
+| Other Runner-active choices this round | 61.65% [59.20, 64.01] | 7,182 |
+| Corp-active choices later in this same round | 0% | 0 |
+| Next public round | 3.11% [2.72, 3.51] | 1,130 |
+| Two or more rounds later | .16% [.10, .22] | 156 |
+
+Removing everything after the opening transition flipped 30.89%
+of signs. Removing all later public rounds flipped 1,146 signs
+(4.19%) and removed 3.27% [2.86, 3.70] by the signed measure.
+Across learners the latter ranged from 2.55 to 3.61%. The next
+Corp turn can already be in a new public round. Ignoring round
+boundaries, the shares after the first transition were 13.56%
+later mains, 63.28% other Runner-active choices and .19%
+Corp-active reactions. Nonmain choices include prompts as well
+as timing. A change in forecast may reflect a draw, a reveal or
+an opponent reply. These shares give no causal attribution to
+the outgoing action. Earlier estimates can anticipate later
+outcomes. None of these figures is a fraction of games lost.
+
+| Paths on these exact observations | Fit in 16 | Fit in 64 |
+|---|---:|---:|
+| First through last main choice | 12,089 / 26,319 (45.93%) | 22,258 / 26,319 (84.57%) |
+| Previous first through current last | 1,721 / 24,607 (6.99%) | 13,777 / 24,607 (55.99%) |
+
+#### Where the next opening loses weight
+
+Use every adjacent pair of first main choices, including rounds
+with just one main choice. This gives 25,628 links. They averaged
+18.74 voluntary choices apart. The mean multiplier on the next
+opening's advantage was 8.72% and the median was 1.80%. The
+suffix starting there contributed 4.44% [3.80, 5.10] on these
+links and flipped 786 signs (3.07%). This starts later than
+the next public round and uses a different set of openings.
+
+Nonmain choices accounted for 381,531 of 480,275 intervening
+steps (79.44%). Of these, 291,828 were Runner-active and 89,703
+Corp-active. Hold the number of main choices between openings
+fixed at four, counting just one endpoint. Call a link short if
+it contains at most three additional voluntary menus, since
+.8³ retains at least half the weight and .8⁴ does not.
+Among 22,784 such four-main links, 4,735 short links accounted
+for 20.78% of cases and 25.79% of absolute next-opening advantage.
+After discounting, they accounted for **70.70%** [68.78, 72.45]
+of the transmitted magnitude. This is concentration in a learning
+signal. It cannot determine whether the most important plans are
+long or short.
+
+Reproduce using `opening_credit.py capture SLOT` for 0–3 and
+`opening_credit.py report SHA0 SHA1 SHA2 SHA3` with the ordered
+capture digests in `opening_delay.PINS`. Run `opening_delay.py`
+on those same captures. The interval calculation now fixes the
+order of summation. On two CPU configurations the three analysis
+reports including E1280 matched byte for byte. The largest change
+from the original threaded reduction was below 8e−16.
+
+- Credit report `e95bd27b3ed8a6d5d436b71ab5f690db220deff2fa69acfe68daea26659258f7`
+- Delay report `191aacaee63cf07475a1e75942adf7fc7412293e24f08e708f5d4cd8b449bfc3`
+
+### E1280. Does giving less weight to prompt forecasts help identify the better opening?
+
+Use the E1279 counts alone to distribute trace decay differently.
+Set the nonmain coefficient to the existing value trace .95.
+Choose the main coefficient so 98,744 main and 381,531 nonmain
+steps have the same total log attenuation as a constant .8.
+This gives .4118296778. No outcomes enter the calibration.
+Holding the next-opening advantage fixed in the four-main
+subset, the short links' share of transmitted magnitude drops
+from 70.70% to 40.23%. Equal geometric means across all links
+still allow the arithmetic mean multiplier to fall from .0872
+to .0218. Lower concentration can come at a cost.
+
+Use the existing E1216 paired opening alternatives and three
+continuations for each move. Recompute both full returns. The
+primary estimator, incoming, selects the multiplier using the
+next voluntary menu. It puts only 5% weight on the forecast
+at a nonmain prompt. The outgoing control selects it by the
+preceding menu. Their products between successive main choices
+are identical. They can weight intervening forecasts and early
+terminal outcomes differently. The ordinary estimates reproduced
+exactly on all continuations.
+
+As in E1216, compare half the difference in signed returns
+between the two moves with the win difference in other draws
+of that position. Lower excess squared error is better. Keep
+47 games without a root as zeros in all 864. Use delete-one
+intervals across 144 physical registrations. These are reused
+development positions from two earlier Scratch policies.
+
+| Change in squared error | Estimate [95%], millionths |
+|---|---:|
+| Incoming minus ordinary, all | +888 [+77, +1,700] |
+| Incoming minus ordinary, Medium and Guarded | +1,400 [+358, +2,442] |
+| Incoming minus ordinary, Hard | −135 [−1,484, +1,214] |
+| Outgoing minus ordinary, all | −17 [−793, +759] |
+| Incoming minus outgoing, all | +905 [+126, +1,684] |
+
+The primary change was worse on both grids (+400 and +1,376).
+Estimated single-draw noise added +168 [+74, +262] and the
+estimated persistent component added +720 [−95, +1,535].
+Keep ordinary credit. Giving prompts less influence did not
+improve the ranking forecast on these positions. These estimates
+are exploratory, conditional on the original deals and frozen
+follow-through. They do not measure the win rate of a trained
+policy. Keep the unchanged scaling run and judge the planning
+experiments by unaided play.
+
+- `prompt_trace.py .neural` sorted JSON with final LF `019727eb6f2e90014656c775f2ca38d920364319fcf362705e08ea58a07c1b04`
+
+### E1281. Reclaim storage without losing measured checkpoints
+
+On the existing two-GPU Ascent worker, `closed_copies.py` checked
+15 completed studies against the selection chain, both device
+assignments, launch keys and pinned result hashes. It verified
+the entire independent archive and each target weight inside
+it before allowing removal. Five successor input packages
+contained the 20 final weights from Circuit, Relay, Stride,
+Credit and Cache. Eight terminal archives contained all 32
+midpoint and final weights from Sweep, Sustain, Lag and Route.
+Keep potentially unique measurements and all update 20
+recovery weights. The only other targets were 32 reproducible
+deal schedules for the eight closed 40-update comparisons.
+
+The separate remote preview and removal used the same strict
+single-link file and parent checks, protected weights, idle
+study directories, terminal exits, upload locks and live
+lease checks as E1276. Recheck all 13 surviving archive stamps
+during removal. The worker verified absence of every target.
+An independent read matched all 15 receipt pairs and their
+pinned source evidence.
+
+| Worker copies retired | Files | Bytes |
+|---|---:|---:|
+| Scored weights with an independent copy | 52 | 1,627,348,704 |
+| Reproducible deals | 32 | 530,949,104 |
+| Total | 84 | 2,158,297,808 |
+
+Free space was 10,796,351,488 bytes at readback. Ongoing Ascent
+writes affect that measurement. No R2 objects or local recovery
+archives were removed. Both devices published verified generation
+three backups at 46 training markers each. The click-order
+comparison is waiting on the same pair. The continuous-gradient
+trial has no attempt. No additional rental or budget change.
+
+**Checks.** 420 CPU regression tests and 30 Linux storage and
+handoff checks passed. Release history validation and the game
+checks passed for all 12 languages. Node issued its existing
+module registration deprecation warning. Research only, with
+no change to the game server, player UI or release catalog.
