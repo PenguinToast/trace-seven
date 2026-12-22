@@ -1013,7 +1013,7 @@ hearts_and_minds/advancement-source	decline	tests/engine/auditAssetOptional.test
 hearts_and_minds/place-extra-advancement	#target	tests/engine/auditAssetOptional.test.ts	With no ice on Hearts and Minds, moving a counter and placing one are independent choices	decline
 hearts_and_minds/place-extra-advancement	decline	tests/engine/auditAssetOptional.test.ts	hearts_and_minds can decline its start-of-turn effects and preserve both players’ cards and counters	#target
 helheim_servers/trash	#target	tests/rulings/legacyUpgrades.test.ts	NRDB 254 · Helheim can pay on a bare server and applies to later ice	other target
-heliamphora/host-instead-of-access	no	tests/engine/archivesOrder.test.ts	Skipping faceup hosting preserves the root, Mavirus, Heliamphora and a hidden card added during the breach	yes
+heliamphora/host-instead-of-access	no	tests/engine/archivesOrder.test.ts	A purge during Archives access can add a facedown card. It stays hidden until the Runner reads it.	yes
 heliamphora/host-instead-of-access	skip-card	tests/engine/archivesOrder.test.ts	Declining every Heliamphora for one card preserves the steal and offers every copy on the last card	yes
 heliamphora/host-instead-of-access	yes	tests/engine/archivesOrder.test.ts	Hosting choices disappear as soon as the tool is used. Only actual accesses count.	no
 helium_3_deposit/power-counters	#0	tests/engine/auditAgendaChoices.test.ts	Helium-3 and Award Bait place the chosen number of counters, including zero	#1
