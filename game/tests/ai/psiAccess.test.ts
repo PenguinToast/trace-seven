@@ -21,6 +21,36 @@ test('The Corp finishes Spin Doctor after the attacked remote disappears with Ce
   assert.equal(agenda.zone, 'deck')
 })
 
+test('Save the break click when Self-destruct removes the remote during a forced encounter elsewhere', () => {
+  const g = fixture()
+  const blast = rez(g, 'self_destruct', 'new')
+  const server = blast.server!
+  rez(g, 'konjin', server)
+  const ice = rez(g, 'bran_1_0', 'hq')
+  g.manualWindows.runner = g.manualWindows.corp = true
+  const runner = hardPilot(g, 'runner', { self_destruct: 1, konjin: 1, bran_1_0: 1, hedge_fund: 8 })
+  let passed = false
+  play(g.makeRun(server), d => {
+    g.check()
+    if (d.psiBid) return d.side === 'corp' ? 1 : 0
+    if (d.traceBid) return d.side === 'corp' ? 0 : 1
+    if (d.side === 'corp') {
+      const target = g.run?.ice === ice ? blast : ice
+      const i = d.options.findIndex(a => a.card === target.uid)
+      return i < 0 ? next(d) : i
+    }
+    if (g.run?.ice !== ice || g.servers.some(s => s.id === server)) return next(d)
+    assert.ok(d.options.some(a => a.kind === 'runner-ability'))
+    const i = runner(d)
+    assert.equal(d.options[i].kind, 'continue')
+    passed = true
+    return i
+  })
+  assert.ok(passed)
+  assert.equal(g.run, undefined)
+  assert.equal(g.runner.clicks, 4)
+})
+
 function site(id: string, corp: number, runner: number, grip: number) {
   const g = fixture('weyland_consortium_building_a_better_world', 'noise_hacker_extraordinaire')
   const prize = put(g, id, 'new')

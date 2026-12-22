@@ -81,6 +81,11 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Paid windows after a remote disappears · December 22, 2026
+
+- Reproduced two Hard Runner exceptions. The [movement case](tests/ai/runSequence.test.ts) ends the run without success after the last card leaves. The [forced encounter](tests/ai/psiAccess.test.ts) leaves ice on a different server and verifies that the Runner passes without spending a click.
+- All 103 focused cases and all 1,199 AI and simulator scenarios passed. Compared with `cdb008f4c`, both seats made the same 17,558 decisions with the same winners across 16 manual and 16 automatic games.
+
 ### Hard planning and headless play · December 22, 2026
 
 - Timed 40 fresh Hard vs. Hard deals with manual priority on local Bun 1.4.4. Ran `both`, `old`, `old`, `both` with `44 speed-final 540` and the expanded pools, omitting four warm-up deals per process. Throughput rose from 2.19 to 2.89 games/s and from 1,744 to 2,271 decisions/s. Average Runner time per game fell from 293 to 195 ms and projection from 53 to 39 ms. Two move sequences changed and all winners matched. These times include the engine and pilots only.

@@ -81,7 +81,7 @@ function stakes(x: Context, t: TraceBid, runnerCash: number) {
   if (id === 'caduceus' && row === 0) return 2
   if ((id === 'viper' || id === 'uroboros') && row === 0) return r.clicks ? 1 : 0
   const server = x.server(v.run?.server)
-  if (server && (cardHints[t.id]?.restrictAccessTrace !== undefined || stops.has(id) || id === 'caduceus' || id === 'viper' || id === 'uroboros')) {
+  if (v.run && (cardHints[t.id]?.restrictAccessTrace !== undefined || stops.has(id) || id === 'caduceus' || id === 'viper' || id === 'uroboros')) {
     const value = contestAccess(x, server, runnerCash)
     const tag = id === 'draco' || id === 'security_nexus' ? 3 : 0
     return value === 'win' ? Infinity : Math.min(18, value + tag)
@@ -109,7 +109,9 @@ function stakes(x: Context, t: TraceBid, runnerCash: number) {
 function payForAccess(x: Context, t: TraceBid, bid: number, traceOnly: number) {
   const { v } = x, run = v.run
   if (!run || !x.opponent?.list || cardHints[t.id]?.restrictAccessTrace === undefined) return
-  const site = x.server(run.server)!, source = site.root.find(f => f.uid === t.uid)
+  const site = x.server(run.server)
+  if (!site) return false
+  const source = site.root.find(f => f.uid === t.uid)
   if (!bid || !source) return
   if (run.noAccess || run.noSteal) return false
   const goal = breachGoal(x, site, v.runSource?.id, source.uid)
@@ -182,7 +184,7 @@ export function traceBid(x: Context) {
       if (payForAccess(x, t, evade.mode, f.traceOnly) ?? pool <= stakes(x, t, cash)) bid = evade.mode
       else if (x.opponent?.list && v.run && cardHints[t.id]?.traceStop &&
           x.face(t.uid)?.subs?.findLast(row => row.fired)?.subEffect?.end) {
-        const prize = contestAccess(x, x.server(v.run.server)!, cash)
+        const prize = contestAccess(x, x.server(v.run.server), cash)
         if (prize === 'win' || pool <= prize) bid = evade.mode
       }
     } else if (cardHints[t.id]?.traceMarginTags !== undefined && !t.runnerFirst) {

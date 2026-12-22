@@ -73,7 +73,8 @@ function decisiveMix(x: Context, opposing: number[], outcomes: Outcome[][], loss
 
 // Value the access still possible *after* paying the bid. Never assume a
 // hidden root is a particular agenda, even when its title is in the list.
-export function contestAccess(x: Context, server: Server, credits: number): number | 'win' {
+export function contestAccess(x: Context, server: Server | undefined, credits: number): number | 'win' {
+  if (!server) return 0
   // Before success the Runner may still abandon a dangerous breach.
   const result = accessOutcome(x, server, credits)
   return result === 'flatline' ? 0 : result
@@ -271,7 +272,7 @@ function printedStakes(x: Context, id: string, credits: number): Stakes {
     case 'bullfrog':
     case 'clairvoyant_monitor': {
       const server = x.server(x.v.run?.server)
-      return { match: server ? contestAccess(x, server, credits) : 0, differ: baseDesign(id) === 'marcus_batty' ? -3 : 0 }
+      return { match: contestAccess(x, server, credits), differ: baseDesign(id) === 'marcus_batty' ? -3 : 0 }
     }
     default: return loss(3)
   }

@@ -172,10 +172,14 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
       (v.run.server === 'rd' || v.run.server === 'hq' && v.corp.hand.length >= 2))
     return plan(8, 'Several accesses in one breach improve your chance of finding an agenda.')
   if (v.run) {
+    // A forced encounter can outlive the attacked remote. The paid
+    // window still closes normally, but there is no route to open.
+    const site = x.server(v.run.server)
+    if (!site) return skip
     const effect = cardHints[f?.id ?? '']
     if (x.opponent?.list && a.kind === 'ability' && f && v.phase === 'encounter-ice' &&
         (effect?.installHeapProgram || effect?.installHostedDiscount !== undefined || effect?.stackSearchCost !== undefined)) {
-      const ice = x.face(v.run.ice), site = x.server(v.run.server)!
+      const ice = x.face(v.run.ice)
       if (ice && remaining(ice)?.length && price(x, ice, site) > encounterBudget(v)) {
         const answer = reactiveInstall(x, f, ice, site)
         if (answer && answer.cost <= v.runner.credits + (v.run.credits ?? 0))
@@ -186,7 +190,7 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
         effect?.trashToInfect || effect?.paidProgramInstall !== undefined || effect?.installHeapProgram ||
         effect?.installHostedDiscount !== undefined))
       return abilityValue(x, a, f)
-    return duringRun(x, a, f)
+    return duringRun(x, site, a, f)
   }
   const r = v.runner, hand = r.hand.length, money = r.credits
   const id = f?.id ?? ''

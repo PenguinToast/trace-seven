@@ -20,6 +20,35 @@ function offers(g: ReturnType<typeof fixture>, list: Record<string, number>) {
   }
 }
 
+test('Hard passes movement priority after the attacked remote disappears, even with a prize elsewhere', () => {
+  const g = fixture()
+  const doctor = rez(g, 'spin_doctor', 'new')
+  const server = doctor.server!
+  put(g, 'project_atlas', 'new').rememberInstalled()
+  add(g, 'hedge_fund', 'discard')
+  g.manualWindows.corp = g.manualWindows.runner = true
+  const runner = hardPilot(g, 'runner', { spin_doctor: 1, project_atlas: 1, hedge_fund: 9 })
+  let passed = false
+  play(g.makeRun(server), d => {
+    g.check()
+    if (d.window === 'movement' && d.side === 'corp') {
+      const use = d.options.findIndex(a => a.kind === 'ability' && a.card === doctor.uid)
+      if (use >= 0) return use
+    }
+    if (d.window === 'movement' && d.side === 'runner' && !g.servers.some(s => s.id === server)) {
+      assert.equal(g.run?.server, server)
+      const i = runner(d)
+      assert.equal(d.options[i].kind, 'continue')
+      passed = true
+      return i
+    }
+    return next(d)
+  })
+  assert.ok(passed)
+  assert.equal(g.run, undefined)
+  assert.ok(!g.flags['success:' + server])
+})
+
 test('Whizzard uses Dirty Laundry on the last click and pays for the trash with recurring credits', () => {
   const g = fixture(undefined, 'reboot_whizzard_master_gamer')
   const target = rez(g, 'reboot_jackson_howard', 'new')

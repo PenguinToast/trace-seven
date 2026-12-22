@@ -409,9 +409,8 @@ function cardChoice(x: Context, a: Action, id: string, f?: Face) {
        v.focus?.id === 'self_modifying_code' || v.focus?.id === 'simulchip' ||
        x.opponent?.list && (cardHints[v.focus?.id ?? '']?.installHeapProgram ||
          cardHints[v.focus?.id ?? '']?.installHostedDiscount !== undefined))) {
-    const ice = x.face(v.run.ice)
-    if (ice) {
-      const site = x.server(v.run.server)!
+    const ice = x.face(v.run.ice), site = x.server(v.run.server)
+    if (ice && site) {
       const cost = x.opponent?.list && removesNow(x, id, ice, site)
         ? a.installCost ?? programPrice(v, id)
         : encounterInstallCost(x, id, ice, site, a.installCost)
@@ -554,18 +553,18 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
     return plan((a === v.actions[tags.tagChoice]) === safe ? 12 : 0, 'A tag costs one click and two credits to remove later.')
   }
   if (v.phase === 'access') return accessChoice(x, a, v.focus?.id ?? '')
-  if (v.run?.ice && a.subIndex !== undefined) {
+  const s = x.server(v.run?.server)
+  if (s && v.run?.ice && a.subIndex !== undefined) {
     const ice = x.face(v.run.ice)
     const fx = ice?.subs?.[a.subIndex] && rowEffect(ice, a.subIndex, v)
-    if (x.hard && ice && fx?.damage && lethalSubs(ice, x.server(v.run.server)!, v))
+    if (x.hard && ice && fx?.damage && lethalSubs(ice, s, v))
       return plan(20 + fx.damage, 'Stop the dangerous subroutines using the available counters or credits.')
     return plan(
-      x.opponent?.list && fx?.core ? 16 : breakPriority(x, x.server(v.run.server)!, fx),
+      x.opponent?.list && fx?.core ? 16 : breakPriority(x, s, fx),
       'Prioritize effects that block access, damage you or remove a program.',
     )
   }
-  if (x.opponent?.list && f && v.run?.ice === f.uid && v.focus?.id &&
-      removesNow(x, v.focus.id, f, x.server(v.run.server)!))
+  if (s && x.opponent?.list && f && v.run?.ice === f.uid && v.focus?.id && removesNow(x, v.focus.id, f, s))
     return plan(30, 'Put the tool on the ice that would otherwise stop this run.')
   const iceDecision = breakerChoice(x, a, f)
   if (iceDecision) return iceDecision
@@ -645,7 +644,6 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
       return plan(7, 'Accept the −1 point to protect your grip and its size limit.')
   }
   const effect = a.subEffect
-  const s = x.server(v.run?.server)
   if (s && v.run && a.mode === 'damage' && effect?.damage && v.actions.some(t => t.subEffect?.end)) {
     const hand = r.hand.length - effect.damage
     return canPayDamageToll(x, s, x.m.runCard ?? '', hand, runShield(x), v.run.position > 1) &&

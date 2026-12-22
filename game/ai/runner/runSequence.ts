@@ -125,6 +125,10 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
   if (phase === 'start-window' && x.v.actions.length === 1 && best.action.kind === 'continue') return best
   x = knownBoard(x)
   const { v } = x, r = v.runner
+  // The last card can leave a remote before paid priority closes.
+  // Keep ranking those legal offers, but there is no route left to plan.
+  const attacked = v.run && x.server(v.run.server)
+  if (v.run && !attacked) return best
 
   const beliefs = new WeakMap<Context, Map<string, ReturnType<typeof breachGoal>>>()
   function goal(id: string, via = '', from = x) {
@@ -156,7 +160,7 @@ export function runSequence(x: Context, best: Pick, options?: Pick[]): Pick {
   if (ceiling < 6) return best
   if (leave && !x.m.runGoal && ceiling < winningValue) return best
 
-  const moving = v.run && launch(x, x.server(v.run.server)!, v.runSource?.id)
+  const moving = attacked && launch(x, attacked, v.runSource?.id)
   if (v.run && !moving) return best
   // At the final exit even an uncertain second access can be worth
   // protecting from a compulsory trash, damage or another success cost.

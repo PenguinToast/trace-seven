@@ -112,7 +112,7 @@ For a payoff that requires several successful central runs, reserve the event’
 
 [Psi bids](ai/psi.ts) use the sealed menu, the public bid cap and what each seat can still pay after the reveal. Income from success can fund a steal only if success is still ahead and the pool is spendable. Account for damage before access, points from trashing and whether the Runner can survive a forced encounter by breaking just its damage subroutine.
 
-The attacked remote can disappear while the Corp still has a choice to make. Only price a redirect or encounter when that server remains on the board. Other prompts, such as [choosing cards from Archives](tests/ai/psiAccess.test.ts), still resolve normally.
+The attacked remote can disappear before a paid ability window closes. Only plan a route, redirect or encounter while that server remains on the board. Both seats still rank the legal offers, including [choosing cards from Archives](tests/ai/psiAccess.test.ts) and [passing movement priority](tests/ai/runSequence.test.ts).
 
 Take a guaranteed win or block when possible. When survival or immediate victory depends on guessing a secret bid, maximize the minimum chance across the replies that can be answered. If one legal reply defeats every bid, [Hard Skirmish memory](ai/revealed.ts) can also use the last eight voluntary, revealed opposing bids. Count observations of the same card with the same limit. Keep at least half the balanced distribution even against a predictable opponent. An unanswered legal bid remains a risk. [A production case and controls](bench/server-defenses/psi.md) illustrate the difference.
 
