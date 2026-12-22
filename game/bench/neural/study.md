@@ -53330,3 +53330,138 @@ then `income_replay.py EXE` from operator game/.
 - Registry `c56a3bff3cae174290d9dd469ea0311b4318cc539b28799e569a4cd299779136`
 - Orders `4f95edc9f3cafc30d2fd4542a44aa57e32e48bf1bafa6843a3e797368f635565`
 - Neural games `2c09a26203d907e04876a68570965fcc2eea6fd203b1f2461567c9d613272175`
+
+### E1329. Does predicting the whole outcome distribution help rank moves?
+
+Keep Summit unchanged. Reuse the archived teacher-free Sustain
+policies for three CPU comparisons. Split the E1232 data by
+registration exactly as in E1236. Fit on 68,420 logged choices and
+score the first voluntary Runner main of each held round (8,983).
+Each head receives the 192 frozen features for the offered move
+minus their policy average, and the average itself, through two
+linear maps into a 32-unit tanh layer. Predict the signed value
+change to the first voluntary main at least one or two rounds
+later, with terminal fallback. Also fit a separate terminal head.
+
+For each duration initialize two identical heads with 33 logits,
+zero output weights and log frequency biases from the fit split
+with half a count per bin. Bin locations are twice the cubes of
+33 equally spaced points from −1 to 1. Linearly split each label
+across adjacent bins to preserve its mean. Compare squared error
+of the expected value divided by training variance to cross entropy
+on this distribution. Use seed 1329, AdamW at .002 and three passes
+of the same shuffled batches of 256. Only the logged action gets
+a loss. The choice always uses the mean of the learned distribution.
+
+At the E1326 paired openings subtract the two predictions and
+divide by two to express a win probability gap. Pick B if strictly
+favored and keep A otherwise. Count all 576 held games per draw
+including 19 without an opportunity. Score both options using five
+archived continuation pairs. Bootstrap all draws and all four
+learners of each of 144 held registration indices together 10,000
+times. These are conditional exploratory comparisons across the
+same repeated deals. They do not test closed-loop playing strength.
+
+| Target | Switches out of 557, mean / distribution | Changed picks | Mean vs A, pp | Distribution vs A, pp | Distribution minus mean, pp [95%] |
+|---|---:|---:|---:|---:|---:|
+| One round | 82 / 115 | 153 | +.17 | +.28 | +.10 [−.83, +1.01] |
+| Two rounds | 170 / 192 | 232 | +.24 | −.45 | −.69 [−1.74, +.35] |
+| Terminal | 292 / 236 | 250 | −.14 | +.03 | +.17 [−1.01, +1.42] |
+
+On the 557 active pairs the reductions in mean squared forecast
+error were −.000031, +.000005 and +.001395. All intervals crossed
+zero. On the ordinary held first clicks, compare the log score of
+the played action under the distribution head to the log score
+of its policy mixture on the same menu. Average over interpolated
+target mass, in nats. Gains were −.00095 [−.00463, +.00266],
+−.00340 [−.00499, −.00174] and −.00407 [−.00555, −.00267].
+Even this head often did better pooling its predictions across
+actions. Keep the distribution loss out of the live learner.
+
+### E1330. Does an explicit description of the current menu improve forecasts?
+
+Replay the 1,720 archived games on the pinned CPU actor. Align
+all 101,816 voluntary main choices and 1,063,944 legal options by
+game, step, round, width and logged index. Check each of the 1,675
+eligible openings against the E1238 visible state and proposed
+actions. Read the observation before acting, with hidden labels
+absent. The new features exclude the chosen index, raw offsets,
+printed identifiers and presentation strings.
+
+Keep E1329's categorical objective, split and initialization. Enable
+zero-initialized input paths in stages. State adds 24 visible fields
+including clicks, credits, points, hand and deck sizes and recent run
+information. Full adds an action kind embedding and 13 numeric fields,
+then the zones and 18 live fields of each locally linked source and
+target. Use signed log1p for numeric inputs. Mask unused paths during
+each fit. The readout arm reproduces the E1329 distribution decisions.
+
+| Target | Switches, readout / state / full | Wins vs A in pp, same order | Full minus readout, pp [95%] | Full minus state, pp [95%] |
+|---|---:|---:|---:|---:|
+| One round | 115 / 98 / 121 | +.28 / 0 / −.03 | −.31 [−1.04, +.42] | −.03 [−.69, +.63] |
+| Two rounds | 192 / 198 / 182 | −.45 / −.83 / −.59 | −.14 [−1.01, +.73] | +.24 [−.45, +.94] |
+
+Full changed 94 and 130 decisions compared with readout. Its ordinary
+first-click log gains over the menu mixture were −.00064 [−.00459,
++.00324] and −.00366 [−.00540, −.00190]. Richer local inputs moved
+the decisions without establishing a better ranking.
+
+### E1331. Does learning what a click changes improve the choice?
+
+Give both full heads the same additional linear readout of 14
+visible resources for each of the next two distinct played rounds
+with a voluntary Runner main. Predict the difference from the
+current asinh level at the first such main. Mask absent observations.
+A skipped round can separate these dates from the value horizons.
+Scale by training RMS per field and horizon with a .1 floor. There
+were 65,252 and 60,857 training targets. Add the mean scaled squared
+error over observed targets to cross entropy. Route gradients from
+the new readout into the hidden layer for the shared treatment.
+Detach that input in the control. No coupled clipping, prediction
+feedback or resource preference. Verify the control duplicates
+every E1330 full choice.
+
+For the resource check use the three paired E1295 tapes. Compare
+the predicted A minus B difference with the actual difference at
+each later opening. Sum squared errors over fields in asinh units,
+then average over draws. Positive gains below improve on predicting
+zero difference. Require both branches to survive to the relevant
+opening on all three draws. These levels can reflect immediate
+effects of a click as well as consequences of later actions.
+
+| Value target | Later opening | Pairs | Error predicting zero | Detached gain | Shared gain [95%] | Shared minus detached [95%] |
+|---|---|---:|---:|---:|---:|---:|
+| One round | First | 536 | .98321 | −.05367 | −.00162 [−.01988, +.01650] | +.05205 [+.03839, +.06624] |
+| One round | Second | 504 | 1.57147 | −.10485 | −.07858 [−.10029, −.05750] | +.02628 [+.00068, +.05058] |
+| Two rounds | First | 536 | .98321 | −.03596 | +.00218 [−.01635, +.02064] | +.03815 [+.01991, +.05676] |
+| Two rounds | Second | 504 | 1.57147 | −.08793 | −.06048 [−.08143, −.03988] | +.02745 [+.00011, +.05485] |
+
+The win comparison retains all five continuations and every
+scheduled opening. No survival filter applies.
+
+| Value target | Shared switches | Changed picks | Shared vs A, pp [95%] | Shared minus detached, pp [95%] |
+|---|---:|---:|---:|---:|
+| One round | 114 | 117 | +.03 [−.80, +.90] | +.07 [−.73, +.87] |
+| Two rounds | 194 | 120 | −.17 [−1.28, +.94] | +.42 [−.35, +1.18] |
+
+Sharing improves resource prediction over a weak detached probe.
+Predicting zero still beats both second-opening forecasts. The
+two-round win change amounts to 12 net wins over the control
+across 2,880 correlated comparisons, with five fewer wins than
+always keeping A. These small readouts learned from one observed
+action per menu. This leaves open what a learner trained on
+counterfactual differences could do. No change to Summit or
+the sealed confirmation field.
+
+#### Reproducing E1329–31
+
+Use the E1327 CPU environment and E1232 features. From operator
+game/ run `outcome_atoms.py`, `menu_context_capture.py` once,
+`menu_context_value.py` and `turn_resources.py`. The last needs
+the four verified E1295 captures. Report hashes cover sorted JSON
+before the trailing newline.
+
+- Outcome report `b36d6b5031bc2bd8757784cd079d94c71e8291333320db751170192e60ba369f`
+- Menu archive `daa49ffac3eecab55fcde7eef089c0a4c7396a12f412fcd7d5aedd26618c76a7`
+- Context report `4c3ccb0a0cc303553038be42cd828db1da057842a172e324b10e8438cbff2c69`
+- Resources report `1079e244491bddc8ba8fb0af35caae2ef6225999abf6adb3cd0a0e3e0dfbaa5d`

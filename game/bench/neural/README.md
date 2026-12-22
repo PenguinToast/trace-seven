@@ -843,6 +843,12 @@ improvement and checks for regressions against other opponents.
 - E1326 replicated the terminal noise reduction with a second independent policy draw. At four paired futures, looking ahead two rounds changed wins by −.21 points [−.76, +.33] versus one. Use `fork_depth.py` to separate the observed choices from projections at larger budgets.
 - E1327 used cross-fitted estimates of later choices to adjust earlier Runner labels. Two-round label noise did not improve and terminal mean square rose 5.03%. Keep this control out of PPO. Reproduce with `draw_adjustment.py`.
 - E1328 verifies noncommuting turn-start effects on four more prints in the optional Rust probe (675 total). Run `income_replay.py EXE --conditional` to check an expiring asset, unrezzed protecting ice and fresh neural games.
+- E1329–31 compare outcome distributions, visible menu links and
+  joint resource prediction for Runner openings. Shared training
+  improved the detached resource probe but still missed the zero
+  baseline at the second opening. No reliable gain in paired wins.
+  Keep the unchanged scaling comparison. See the E1329–31 reproduction
+  commands in [the study](study.md#reproducing-e132931).
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
