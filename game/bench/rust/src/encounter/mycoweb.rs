@@ -154,7 +154,7 @@ impl State {
                     return Err("Unsupported borrowed gained subroutine");
                 }
                 begin_fire(g)?;
-                return row::fire(g, site, index);
+                return row::fire(g, site, index, count - after);
             }
         }
         Ok(false)
@@ -273,6 +273,56 @@ mod tests {
             assert_eq!(g.run.as_ref().unwrap().boosted_ice, [2; 5]);
             assert_eq!(g.effect.power, 2);
             assert_eq!(g.effect.pending_fire, 0);
+        }
+    }
+
+    #[test]
+    fn borrowed_envelopment_uses_its_live_power_and_returns_after_trash() {
+        let source = ("rd", true, 0);
+        for power in [0, 1, 4] {
+            let mut g = setup(&[], &["mycoweb", "envelopment", "whitespace"]);
+            g.servers.get_mut(source).unwrap().power = power;
+            crate::rig::place(&mut g, id("chromatophores").unwrap(), 0, Some(source)).unwrap();
+            select(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+            g.resolving = id("raindrops_cut_stone").ok();
+            for _ in 0..6 {
+                select(&mut g, |a| a.kind == "continue");
+            }
+            select(&mut g, |a| a.site == Some(source));
+            assert_eq!(menu(&g).len(), usize::from(power) + 1);
+            for i in 0..power {
+                let mut branch = g.clone();
+                // Protection against the encountered ice does not extend
+                // to a borrowed end-the-run instruction.
+                current_mut(&mut branch).no_end = true;
+                select(&mut branch, |a| a.contribution == Some(i.into()));
+                assert!(branch.run.is_none());
+                assert!(branch.servers.get(source).unwrap().rezzed);
+            }
+
+            for ob in [false, true] {
+                let mut branch = g.clone();
+                if ob {
+                    branch.identities[0] =
+                        id("ob_superheavy_logistics_extract_export_excel").unwrap();
+                }
+                select(&mut branch, |a| a.contribution == Some(power.into()));
+                assert!(branch.servers.get(source).is_none());
+                assert_eq!(branch.discard[0], [id("envelopment").unwrap()]);
+                assert_eq!(branch.discard[1], [id("chromatophores").unwrap()]);
+                if ob {
+                    assert_eq!(current(&branch).fired, 0b0111);
+                    assert_eq!((branch.effect.power, branch.effect.pending_fire), (2, 2));
+                    select(&mut branch, |a| a.answer == Some(false));
+                }
+                assert_eq!(current(&branch).site, ("hq", true, 0));
+                assert_eq!(current(&branch).fired, 0b1111);
+                assert_eq!((branch.effect.power, branch.effect.pending_fire), (4, 1));
+                select(&mut branch, |a| a.id == id("whitespace").ok());
+                select(&mut branch, |a| a.contribution == Some(0));
+                assert_eq!(branch.phase, Phase::Movement);
+                assert_eq!((branch.effect.power, branch.effect.pending_fire), (6, 0));
+            }
         }
     }
 

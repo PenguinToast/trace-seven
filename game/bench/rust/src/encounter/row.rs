@@ -702,7 +702,7 @@ pub(super) fn resolve_toll(g: &mut Game, site: Site, toll: Toll) -> Result<bool>
 /// Fire one installed instruction. The source is used for targeting and
 /// projection, while the *current encounter* remains the continuation.
 /// True transfers control to a prompt, run stop, or another continuation.
-pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
+pub(super) fn fire(g: &mut Game, site: Site, index: u8, base_count: u8) -> Result<bool> {
     let ice = g.servers.get(site).ok_or("Missing firing ice")?.id;
     let name = card(ice).id.as_str();
     if let Some(arrow) = Arrow::printed(name, index) {
@@ -759,6 +759,16 @@ pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
         return packet.fire(g, Resume::Fired);
     }
     let pending = match (name, index) {
+        ("envelopment", _) => {
+            // Only the last base row trashes the source. The variable
+            // prefix belongs to this ice, even when Mycoweb fires it.
+            if index + 1 < base_count {
+                stop(g, site).attempt(g)?;
+            } else {
+                crate::approach::sacrifice::trash(g, site, crate::approach::AfterTrash::Fired)?;
+            }
+            return Ok(true);
+        }
         ("mycoweb", _) => return mycoweb::begin(g, site, index),
         ("boto", 1 | 2) => {
             if g.deal.corp.hand.is_empty() {

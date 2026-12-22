@@ -2647,3 +2647,16 @@ of the affordability threshold. Run
 `cargo test --offline --locked --manifest-path bench/rust/Cargo.toml --lib a_run_event_changes`.
 See E904 in the [training study](../neural/study.md) for the original
 disagreement and verified replacement.
+
+### Firing Envelopment from another encounter
+
+Use the firing source's current base row count for both direct
+and Mycoweb instructions. Only the last base row trashes the
+source. Earlier rows attempt to end the run with the correct
+source, even when the encountered ice cannot end it. Finish
+host cleanup and any Ob installation before checking whether
+the outer encounter survived. A surviving Mycoweb continues
+with its remaining rows and the run event receives the nested
+fire notifications. The regression covers zero, one and four
+power counters, each stop row, the trash row and the Ob prompt.
+Run `cargo test --locked borrowed_envelopment` here.

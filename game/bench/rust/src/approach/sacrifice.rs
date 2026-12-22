@@ -81,10 +81,10 @@ impl AfterTrash {
                 return Self::Fired.resume(g, timing);
             }
             Self::Fired => {
-                // Any Ob installation has returned and priority has already
-                // closed. Retire boosts before restoring the parent window.
+                // A borrowed row can trash its own ice while Mycoweb is
+                // still firing. Check what survived the entire Ob window.
                 run.fired_subroutine = true;
-                return crate::encounter::after_removal(g);
+                return crate::encounter::resume_after_ice_change(g);
             }
             Self::EndRun { offer_click: true } if g.clicks[1] > 0 => {
                 g.servers.mic = Some(timing);

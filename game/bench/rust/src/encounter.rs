@@ -1560,19 +1560,8 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             row::Position::StickAndPoke => return row::stick_and_poke(g, false),
             row::Position::Base(index) => index,
         };
-        let before = current(g).before;
         let mut end = false;
         match (name, i) {
-            ("envelopment", _) if i + 1 < current(g).count - before - current(g).after => {
-                end = true
-            }
-            ("envelopment", _) => {
-                return crate::approach::sacrifice::trash(
-                    g,
-                    current(g).site,
-                    crate::approach::AfterTrash::Fired,
-                );
-            }
             ("akhet", 0) => {
                 g.credits[0] += 1;
                 return ask(g, Pending::Advance(current(g).site, row::Advance::Any));
@@ -1804,8 +1793,8 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 }
             }
             _ => {
-                let site = current(g).site;
-                if row::fire(g, site, i)? {
+                let e = current(g);
+                if row::fire(g, e.site, i, e.count - e.before - e.after)? {
                     return Ok(());
                 }
             }
