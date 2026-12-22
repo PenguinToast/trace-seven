@@ -815,6 +815,19 @@ improvement and checks for regressions against other opponents.
   training seeds, deals and development shuffles. Evaluate the two
   new grids on their own with `cadence_results.py CADENCE_ATTEMPT`
   before comparing to E1303. Confirmation remains sealed.
+- E1305–08 trained a two-turn manager, a reset control and an
+  ordinary shared readout. The two-turn model won 190/430, drawing
+  again from the same manager won 191, and the ordinary readout
+  won 200. These were CPU experiments against one frozen Corp.
+  E1306 separately schedules the reserved 64 vs 16 comparison after
+  the Cadence replication, with no change in its training inputs.
+- E1309 and E1311 average the manager update over all four possible
+  codes after verification. Grouping the terms eliminated the
+  cold-start drift. It reached 209/430, an uncertain +2.09 points
+  over the ordinary readout. Keep the full self-play baseline.
+- E1310 trained and restored the expanded policy on 45 ordinary
+  constructed matchups with the newer TS rules. For an independent
+  restore and full Match replay see `catalog_ordinary.py --help`.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

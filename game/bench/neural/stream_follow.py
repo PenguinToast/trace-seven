@@ -445,10 +445,15 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
         cadence_follow.gate(folder, receipt, key, instance, after)
     unroll = folder.parent.name == 'cloud-unroll-e1278'
     if unroll or any(p.parent.name == 'cloud-unroll-e1278' for p, _ in then):
-        import unroll_follow
         check(unroll and quoted and not then and retire_window is None and after is not None
               and not retry_preflight and not retry_after_retirement, 'Expected one standalone Unroll comparison')
-        unroll_follow.gate(folder, receipt, key, instance, after)
+        if after.parent.name == 'cloud-cadence-e1304':
+            import after_cadence as unroll_operator
+            import after_cadence_space as unroll_storage
+        else:
+            import unroll_follow as unroll_operator
+            import unroll_space as unroll_storage
+        unroll_operator.gate(folder, receipt, key, instance, after)
     sequence_pilot = folder.parent.name == 'cloud-sequence-e1276'
     if sequence_pilot or any(p.parent.name == 'cloud-sequence-e1276' for p, _ in then):
         import sequence_follow
@@ -586,8 +591,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                 import cadence_space
                 cadence_space.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
             if unroll:
-                import unroll_space
-                unroll_space.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
+                unroll_storage.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
             if sequence_pilot:
                 import sequence_space
                 sequence_space.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)

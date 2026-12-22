@@ -51782,3 +51782,376 @@ checkpoints and all four staging bases. Both devices accepted the
 pinned launch after a 1,593,310-byte differential upload. Read the
 completed pair with
 `cadence_results.py CADENCE_ATTEMPT`.
+
+### E1305. Can a plan change enough decisions to matter?
+
+Extend E1300–02 to an independent matched CPU experiment. Start all
+three learners at the same teacher-free Ascent B1 policy, retaining the
+frozen Corp, Runner backbone, visible memory and legality checks. The
+first 64 games have exactly identical action tapes and terminal evidence
+across arms. Every game passes full TypeScript verification before PPO.
+The three first-block evidence files have SHA-256
+`be75d8f2d04e0521e400ce47752cd2a7161bd6c372fd681499628719e7f3f79a`.
+
+- **Hold** chooses a code at the first voluntary Runner main choice,
+  uses it throughout the turn and the next turn, and learns both the
+  manager and executor from the original terminal outcome.
+- **Reset** trains with the same two-turn manager clock and value
+  targets but acts with a fresh uniform code throughout turn two.
+- **Plain** can update only the common action and value corrections.
+  Discard every other gradient before clipping. Both the manager and
+  every plan-specific correction must stay exactly zero. This controls
+  for generic adaptation of the same frozen policy. It cannot replace
+  the full-network scaling comparison.
+
+In operator game/ run `plan_learning.py ARM` separately for
+`hold`, `reset`, `plain` with CUDA hidden, CPU Torch and pinned Bun.
+Exclude the two lessons from each of Sustain rows 1 and 2. Shuffle
+the remaining 860 ordinary registered pairs together and take 512
+in order. Exclude E1300–02's entire row 0. Reserve row 3 for evaluation.
+Verify 1,720 distinct physical pairings across the four original
+rows. All are historical training lists with new shuffles. There is
+no new development or confirmation information in the updates.
+
+Every arm uses eight updates of 64, two passes of 16 balanced batches
+and exactly 256 Adam steps. The observations in the last batch now
+carry nearly the same weight as those in the first, even with different
+game lengths. Save a digest of the plan and move history and round-trip
+each optimizer. Training counts include the identical first block
+executed once per arm.
+
+| Arm | Runner wins / 512 | Runner mains | Plan draws | Plans reaching turn two | Seconds |
+|---|---:|---:|---:|---:|---:|
+| Hold | 246 | 29,370 | 4,037 | 3,762 | 270.9 |
+| Reset | 246 | 29,803 | 4,102 | 3,835 | 282.8 |
+| Plain | 247 | 29,722 | 4,098 | 3,838 | 272.5 |
+
+Three workers under concurrent CPU load. The largest absolute
+log-probability replay error was 7.16e−7. Training scores mix changing
+policies. Judge frozen strength separately. The three training report
+digests are pinned in `option_field.py`.
+
+### E1306. Test longer recurrent credit after the order replication
+
+E1288's original Unroll waiter correctly exited before creating any
+selection. E1304 has since taken the replication slot. Use a new
+assignment of the **unchanged** E1278 package after E1304, conditional
+on a fully reproduced Cadence result of either sign. This tests a
+separate hypothesis. Keep the original E1288 rule on its original
+path. Neither result chooses a parent, rate, arm order or registration.
+
+Keep both 3e−6 Reach pairs, seeds 1889 and 1901, identical within-pair
+deals, two passes and 40 updates of 432 games per learner. Long passes
+gradients through up to 64 Runner observations. Short stops them every
+16 within the same groups. Forward memory and the full Corp path stay
+matched. Reuse the existing 69,120-game plan and Runner transfer
+screen. The Ascent scaling histories are independent.
+
+Run `after_cadence.py NEW_ATTEMPT --after CADENCE_ATTEMPT --receipt LEASE --instance ID --ssm-tools TOOLS`
+with absolute paths from the operator game directory. Default checks
+only. The supervised `--run` waiter pins the Cadence selection,
+its remote deployment, four bases and the Sequence retirement
+receipt, including the older Reach package. It must see the released
+claim on the same supervised lease and verify the whole publication
+before taking over. Keep the rolling budget and free-space checks.
+Recheck local and R2 archives before retiring any unscored Cadence
+weights. Keep all scored weights, receipts, initial weights and tapes.
+
+- Cadence selection `140ff517db2e136778df87e61a807b06af43b6daad8d52e3024c4116213e1696`
+- E1278 launch `1f8f792ea4556318c5d8209073a7d0d7a990022c13f207242462cd5d6e0a9532`
+- New selection `1c2ea124c8102e8353bd2f390a6799a0145455511478d8b978356b9c54e60c7d`
+
+### E1307. Does keeping the first plan win more games?
+
+Freeze all three E1305 heads and the original Ascent B1. Against
+the same frozen Corp, play all 430 ordinary registered pairs in
+Sustain row 3 on common fresh draws. The six conditions share their
+deal, chance and per-seat move streams. The manager draws from
+its own stream. Nothing is fitted on these outcomes.
+
+The important intervention is **Redraw**. At the opening, sample
+the ordinary plan and a second independent plan from the very same
+opening probabilities. Only the latter acts on turn two. Its code
+stays fixed through that turn. This preserves the opening preferences
+and the first turn while breaking the connection to the original
+sample. It uses neither a new forecast nor a uniform substitute.
+**Fixed** replaces only the Hold manager by the observed aggregate
+plan frequencies from training. It preserves persistence while removing
+context dependence. The change also includes any difference between
+those frequencies and the final manager's overall preferences.
+
+| Opponent is frozen Ascent B1 Corp | Runner wins | Hold only | Other only | Hold minus other, points [paired 95%] |
+|---|---:|---:|---:|---:|
+| Hold | 190 | | | |
+| Redraw | 191 | 34 | 35 | −.23 [−3.95, +3.49] |
+| Fixed | 194 | 9 | 13 | −.93 [−3.02, +1.16] |
+| Reset trained separately | 200 | 52 | 62 | −2.33 [−7.21, +2.56] |
+| Plain trained separately | 200 | 51 | 61 | −2.33 [−7.21, +2.56] |
+| Original parent | 193 | 53 | 56 | −.70 [−5.35, +3.95] |
+
+Relative to the parent, Plain gained 1.63 points [−2.09, +5.35].
+Use the exact percentile bootstrap law of the mean paired win difference
+by convolving 430 draws from the empirical loss, tie and gain counts.
+These are single fits against one training opponent. Intervals condition
+on these fits and treat deals as exchangeable. They do not estimate
+generalization to other training seeds or new deck families.
+
+| First differing action against Hold | Opening | Later in turn | Following turn | Unchanged |
+|---|---:|---:|---:|---:|
+| Redraw | 0 | 0 | 291 | 139 |
+| Fixed | 21 | 37 | 34 | 338 |
+| Reset | 62 | 176 | 180 | 12 |
+| Plain | 54 | 161 | 177 | 38 |
+| Parent | 56 | 166 | 176 | 32 |
+
+All first differences were voluntary Runner main decisions. Unchanged
+tapes reproduced the same winner, duration and full digest. Hold and
+Redraw matched all opening codes up to the first difference. No
+intervention success filter. All 2,580 games and 2,175,035 engine
+steps passed independent replay, with maximum absolute log-probability
+error below 2.39e−7. A large number of divergent games coexists with
+an uncertain effect on wins. Keep ordinary PPO as the baseline.
+
+**Specialization.** On the identical 24,961 Hold menus, switching
+between different codes moved an average 3.82% of move probability
+for Hold versus 3.47% for the Reset executor. On Reset histories the
+corresponding numbers were 3.81% and 3.51%. These are averages over
+all six unordered code pairs, without weighting by manager preference.
+At 12,053 second-turn decisions on Hold histories, the mean shift
+was 3.88% and the probability of changing the move with the same
+uniform draw was 6.89%. The latter depends on the ordering of actions.
+
+The opening code carried an estimated .0330 bits of information
+in Runner main actions per started window, .0162 in second turns.
+Update code probabilities with the likelihood of earlier chosen moves
+only. Take the conditional mutual information before each choice,
+sum over the full collection and divide by the 3,422 windows. In
+Reset the original code carries zero *direct* information in turn
+two by design once the earlier history is given.
+
+Run `option_field.py ARM` per row, then `option_field_results.py PINS`
+with the following JSON as one argument. Keep the three E1305 reports
+under the pinned identities in `option_field.py`.
+
+```json
+{
+  "redraw": "43d61c373cc2849c0ed70dd319e595652e4142ee38d38797dd796319052a9c37",
+  "fixed": "0d9c5bb455d7df99cc7cb7708bc43e9a36acdb2060f8bc44166b115d93b21766",
+  "reset": "c72abfc0f6008b2eddd528e4b02401f89a2ffdfbac3cc3160c3314475468ea1b",
+  "plain": "0b12e6a7cb55121b27590b90374c061f181c84e2f86d1a752a7e72e7808eb2e2",
+  "parent": "582c195bd54bb88961fcbbc5b531db91775dc340cecf0d4957c1b55f4c4ba925",
+  "hold": "5efc0e5ffade95ed3776cca8606208193280e51f88310fa2e6725fe0e9260311"
+}
+```
+
+Sorted result JSON SHA-256 before the newline
+`b79e10f01c2af3adc8b3c3722dad808785eef9c0e2ad78ec66fbcb0e37afae4e`.
+
+### E1308. Why do so many games change if the plan matters so little?
+
+Replay every Hold game exactly with `option_replay.py HOLD_REPORT_SHA`.
+Require each action trace, plan choice, outcome and independent TS
+digest to match E1307. Then integrate out the hidden code on each
+history. The first decision uses its original manager probabilities.
+Each later decision uses the probability of every possible code given
+the **previous** actions in the same window. For Redraw, start again
+with the opening probabilities at the first decision in the second
+turn and include earlier actions of that turn only. The frozen
+backbone and all other actions have identical likelihood conditional
+on this same history.
+
+| Hold vs | Opening TV | Later TV | Next-turn TV | Overall TV | KL bits/game |
+|---|---:|---:|---:|---:|---:|
+| Parent | 3.216% | 3.532% | 3.569% | 3.507% | .48339 |
+| Fixed | .256% | .222% | .222% | .227% | .00324 |
+| Redraw | 0 | 0 | .265% | .128% | .00276 |
+
+TV is mean total variation between the two distributions of the next
+observable action. KL sums the conditional divergences over a game,
+averaging over Hold histories. These are separate comparisons. There
+is no additive attribution across rows. The actual plan changes action
+probabilities much more than the **observable** difference between
+the two ways of selecting a plan. Under common draws, small shifts
+can cross a sampling threshold. Once a different move is made the
+rest of a game can diverge. This supports checking both playing
+strength and the magnitude of the observable change.
+
+- All 430 tapes reproduced, including all 3,422 opening codes.
+- Report `54c14846168c070d91cdd1826a4feb1bda93fc7b5df3123ced5e0cd89a464acd`
+
+### E1309. Reduce credit assigned to an arbitrary plan draw
+
+Use the complete recorded Runner main decisions of a two-turn window
+**only after audit and only for training**. For each code k, multiply
+the opening manager probability by the likelihood of the sampled
+Runner mains under executor k. Normalize in log space. Conditional
+on the observed history, the rest of the trajectory has the same
+likelihood given every possible code. Later independent plan draws
+carry no additional information once this window ends.
+
+Use that posterior q to integrate the **four separately clipped**
+old-to-new manager probability ratios. Freeze it before shuffling.
+The manager's value inputs, its advantage under E1300 and all reward
+observations are fixed by the recorded game, independent of the code
+given the full history. The executor's baseline depends directly on
+the code, so keep its PPO loss on the recorded executor and choice.
+A fingerprint checks every behavior weight before computing targets.
+No posterior is an input to a player.
+
+**Diagnostic.** For x equal to the manager context augmented with 1
+for the bias, manager prior p, signed advantage A, the score term
+at the behavior policy is A times the outer product of (onehot(k) − p)
+and x. Its conditional mean replaces onehot(k) by q. Conditional
+variance summed over coordinates is A² ‖x‖² (1 − ‖q‖²). Measure the
+sum over all starts divided by the sum of this quantity and squared
+conditional means. On E1308 the result was **98.00%**. The observed
+moves shifted posterior plan probabilities by 7.75% TV on average.
+This is the avoidable component of a per-window second moment. It
+cannot predict a 98% improvement to batch gradient variance, learning
+speed or wins. Batch cancellation, clipping and Adam all matter.
+
+**Matched fit.** Run `plan_learning.py average` on exactly the E1305
+training schedules, using its head initialization, sampling, critic,
+entropy, optimizer, clipping and update counts. On 4,081 windows
+the corresponding fraction was 99.20%. The first block was exactly
+100% because every executor started identical. The full on-policy
+fit used 29,801 Runner main decisions and 263.85 CPU wall seconds.
+Training wins were 244/512. Evaluate separately in E1311.
+
+The first implementation repeated the manager logits per code
+before differentiation. Although the clipped objective and gradients
+matched enumeration to numerical tolerance, the first block's peak
+manager KL was .000280 where the exact value is zero. The manager
+preference norm after this block was .00541 compared with .04941
+under Hold. E1311 checks the order of summation and normalization.
+
+### E1310. Train on ordinary constructed lists in the expanded catalogue
+
+Resume the expanded teacher-free E1243 model and Adam state through
+both earlier generations. Verify the historical inputs and use the
+current E1291 rules at `62306a7b13f8016ee145f00bed84c204d15b2335`.
+Take 12 Unlimited, 12 Eternal, 20 Reboot and one historical Standard
+same-format matchups. These cover 25 physical lists, 23 identities
+and 366 registered prints. Verify exact list contents against the
+48 reserved E1244 presets and the E1243 parent games. No overlap.
+
+The 45 games used both registrations and each seat's own observations.
+Temperature 1 preserves the action probabilities when fitting. Keep
+the existing repeat-visit protection. No row reached the threshold.
+A second full Match referee independently replayed every headless
+decision before the two PPO passes. A fresh process reconstructed
+the chain, reloaded the child and optimizer and reproduced the full
+tape again.
+
+| Measurement | Result |
+|---|---:|
+| Engine steps | 48,172 |
+| Automatic passes | 25,113 |
+| Observations | 23,059 |
+| Voluntary choices | 20,032 |
+| Longest game in steps | 2,666 |
+| Pre-update behavior KL and clipping | 0, 0 |
+| First and second pass KL | .003096, .004304 |
+| Adam before and after | 1,007,352 → 1,007,724 |
+| Rollout plus independent audit | 104.20 s |
+| Training | 128.88 s |
+
+The additional registered vocabulary on these lists comprised 293
+historical and 69 Reboot prints. All 362 of those design rows changed.
+Generated entities can introduce additional prints. On Corp choices
+the actor saw 357 expanded IDs in board fields and 255 in menus,
+and selected actions with 223 different expanded IDs. On Runner
+choices those counts were 354, 312 and 300. These are distinct IDs
+per category, not a count of abilities exercised. Existing momentum
+can also move a design embedding. The 34 Corp wins and 11 Runner
+wins are a rollout distribution with both seats under one learner.
+This verifies the TypeScript update and restoration path. The native
+training schedule still covers 613 prints.
+
+From operator game/ run
+`catalog_ordinary.py .neural/catalog-ordinary-e1310 --check` before
+collection. Remove `--check` to create a new generation. Use
+`--verify CHILD_SHA` on an existing output for a fresh restore and replay.
+
+- Anchors `2c362304a8d620796ce883310294ae67773411943569f836b1db7b86e822020e`
+- Schedule `97036cd3282cac09d693ef39b15c87b65043a613ffdea6d0d81c872497511576`
+- Tape `2ecc6046b7947ed5c96dc4d04e924e751bd46cf0f76f94ca78b7d03455e644ec`
+- Audit `caae49f00b81eea22af4b581b1d40f4c31153d7a6a1afaea5c7d7e731b3745d9`
+- Child `02c8ea258d7bc476a030e51ad0e4b58e9a7bfb12b4a018a562599a7be7a4336d`
+
+### E1311. Remove numerical drift at initialization and score both estimators
+
+Group the four posterior-weighted, separately clipped manager terms
+under a single log-softmax per window. This puts cancellation before
+the backward pass through normalization. Do not duplicate logits and
+sum four nearly cancelling gradients in FP32. The cold manager must
+remain exactly uniform for all 32 first-block optimizer steps.
+
+Test the gradients for every parameter against explicit enumeration
+of all 16 assignments for a two-window example with both signs of
+advantage and active clipping. Keep the executor choices fixed.
+The analytical second moments match direct score gradients including
+biases. Also test negative weights, zero advantages, no boundary,
+cross-window evidence isolation and a changed unsampled executor.
+
+Run `plan_learning.py grouped` with the same schedule. The first
+update had exactly zero manager KL. It finished with 29,577 mains,
+4,071 plan windows and 244 training wins in 261.11 seconds. The
+within-window score diagnostic from E1309 was 99.35%. Neither
+implementation gives a useful manager policy gradient before the
+executors specialize.
+
+**Frozen comparison.** Keep the same 430 E1307 registrations, deals
+and frozen Corp opponent. E1309 and E1311 are two implementations
+of the same estimator, using the same seed. Their agreement cannot
+be counted as independent replication. Retain the original sampled
+Hold and all E1307 results. Report the two primary baselines as
+matched win differences in percentage points with paired 95%
+intervals.
+
+| Runner | Wins | vs Hold | vs Plain | Bits per plan |
+|---|---:|---:|---:|---:|
+| Repeated logits | 206 | +3.72 [−.93, +8.37] | +1.40 [−3.26, +6.05] | .0323 |
+| Grouped logits | 209 | +4.42 [−.47, +9.30] | +2.09 [−2.79, +6.98] | .0373 |
+
+The two implementations differed by +.70 points [−3.72, +5.12].
+All 860 additional games passed replay. The grouped approach is
+better grounded numerically. Its apparent strength gain still needs
+new fits and independent opponents. Neither this one frozen baseline
+nor 512 CPU training games answers the full-network scaling question.
+
+**One first divergence outside the intended intervention.** The
+grouped measurement retained all 430 games. At deal 24, action index
+48, the first change against Hold, Plain and E1309 was a Corp action.
+Use `option_boundary.py` to reconstruct the frozen Hold and Grouped
+prefixes, retaining each actual batch. Every observed row on that
+deal and all earlier moves matched. Shapes differed on 22 of 49
+frames. The last frame used 63 games, 101 board rows, 19 actions
+versus 62, 94, 19. Maximum differences were 1.79e−7 in incoming
+memory and 1.07e−6 in log probability. The identical Corp draw
+.4691963524964726 fell between .46919602716758 and
+.46919651703951726. It selected different moves. Keep this case
+out of causal claims about first moves. Its maximum single-deal
+contribution to any of these win differences is .233 points.
+
+Run `option_field.py ARM --learning-pin SHA` for each added arm.
+Pass the following mapping as `--extra` to `option_field_results.py`
+and extend the E1307 evaluation digest mapping with the second one.
+
+```json
+{
+  "average": "418b8ded1ca7455c66b328180c9b43f2ecf34f57e4a9db8e979dc1ef79fd0a5c",
+  "grouped": "e2d7ce2a62b3282499a93eba2a766dc21efc27da7f0fbea56efd23b153be0b6d"
+}
+```
+
+```json
+{
+  "average": "cd391ba378ad4738bf2c9681b4e92c369a1bb2273e1482dc1ee227bbf8500f2c",
+  "grouped": "8b7eedf202a71c2e89e4e5b72f19e32acb320b713b248b6e0b541cc044f03e66"
+}
+```
+
+The sorted combined report before the newline has SHA-256
+`75967eba34f51c992dd76d97c6a02dadb4fa7a4ce67514b1b8a62ce5d8fc9ecc`.
+Extracting the original six arms reproduced the E1307 report digest.
