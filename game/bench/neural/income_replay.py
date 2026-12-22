@@ -1,6 +1,6 @@
-"""E1325/E1328. Verify income windows in the isolated cargo --features catalog-probe build.
+"""E1325/E1328/E1334. Verify income windows in the isolated cargo --features catalog-probe build.
 
-Run income_replay.py EXE [--conditional] from operator game/ on CPU. Keep fixtures and
+Run income_replay.py EXE [--conditional | --draw] from operator game/ on CPU. Keep fixtures and
 ordinary neural self-play separate. No generated tapes persist.
 """
 from argparse import ArgumentParser
@@ -24,6 +24,11 @@ DECKS = '4634bc57031268f0b17fc70a6b9fe0ba8dac2080e23470857ecfb487b95fc58f'
 CONDITIONAL = 'c56a3bff3cae174290d9dd469ea0311b4318cc539b28799e569a4cd299779136'
 ORDER_FIXTURE = '40fd50c598783264aa9530043a80b23deae4a039b11613c4af8d4aaead6c6bf8'
 ORDER_DECKS = 'e8d59458ec676c1abb5348de2b8f4342ec6435f00a5cd72a63b7508e2e04be5c'
+
+
+DRAW = 'ed2fae0a62e4b672ac0ceb06f407b5e385de349e49ac7984d107ddec1cd1134a'
+DRAW_FIXTURE = 'b6e17706e5b17b4f9c8bd1338eaf83cb61c55b18b55bcd36c54b8bea29716755'
+DRAW_DECKS = 'a26e8af93d443cc00549d36f7cc6850b1debc9536e24f22d4ca1f0388a07a555'
 
 
 def result(rows):
@@ -77,7 +82,8 @@ def ordinary(exe, path, spec, files, base, game, oracle, seed):
     return dict(result(rows), parent=rollout.transfer.PARENT)
 
 
-def run(exe, conditional=False):
+def run(exe, conditional=False, *, draw=False):
+    require(not (conditional and draw), 'Choose one fixture')
     bun = shutil.which('bun')
     require(bun and subprocess.check_output([bun, '--version']).strip() == b'1.4.4', 'Unexpected runtime')
     base = [bun, '--no-install', '--no-env-file']
@@ -88,8 +94,18 @@ def run(exe, conditional=False):
 
         files = replay.tables(bun, game, path, False, True)
         families = [('income_scope', INCOME)]
-        if conditional:
+        if conditional or draw:
             families.append(('income_order', CONDITIONAL))
+        if draw:
+            families.append(('income_draw', DRAW))
+            expected, count, seed = (DRAW_FIXTURE, DRAW_DECKS), 10, 'e1334'
+            message = b'Unverified income draw registry'
+        elif conditional:
+            expected, count, seed = (ORDER_FIXTURE, ORDER_DECKS), 8, 'e1328'
+            message = b'Unverified conditional income registry'
+        else:
+            expected, count, seed = (FIXTURE, DECKS), 14, 'e1325'
+            message = b'Unverified income registry'
         for script, pin in families:
             raw = subprocess.check_output([*base, HERE/'offline'/f'{script}.ts', game, '--catalog'],
                                           timeout=180).strip()
@@ -102,18 +118,15 @@ def run(exe, conditional=False):
                                            timeout=180).strip()
 
         fixture, decks = oracle('--tapes'), oracle('--decks')
-        expected = (ORDER_FIXTURE, ORDER_DECKS) if conditional else (FIXTURE, DECKS)
         require((sha256(fixture).hexdigest(), sha256(decks).hexdigest()) == expected
                 and json.loads(fixture)['workload'] == json.loads(decks), 'Different family or fixtures')
-        orders = scripted(exe, path, json.loads(fixture), files, 8 if conditional else 14)
-        playing = ordinary(exe, path, json.loads(decks), files, base, game, oracle,
-                           'e1328' if conditional else 'e1325')
-        bad = raw.replace(b'"payout":3', b'"payout":1', 1)
+        orders = scripted(exe, path, json.loads(fixture), files, count)
+        playing = ordinary(exe, path, json.loads(decks), files, base, game, oracle, seed)
+        bad = raw.replace(b'"payout":1' if draw else b'"payout":3', b'"payout":2', 1)
         require(bad != raw, 'Missing payout')
         files[-1].write_bytes(bad)
         refusal = subprocess.run([exe, 'catalog-replay', path/'workload.json', path/'seeds.json', *files],
                                  input=b'', capture_output=True, timeout=10)
-        message = b'Unverified conditional income registry' if conditional else b'Unverified income registry'
         require(refusal.returncode and not refusal.stdout and message in refusal.stderr,
                 'Changed payment accepted')
         return dict(revision=NEW, orders=orders, ordinary=playing)
@@ -122,6 +135,8 @@ def run(exe, conditional=False):
 if __name__ == '__main__':
     cli = ArgumentParser(description=__doc__)
     cli.add_argument('exe', type=Path)
-    cli.add_argument('--conditional', action='store_true')
+    family = cli.add_mutually_exclusive_group()
+    family.add_argument('--conditional', action='store_true')
+    family.add_argument('--draw', action='store_true')
     args = cli.parse_args()
-    print(json.dumps(run(args.exe.resolve(strict=True), args.conditional), sort_keys=True))
+    print(json.dumps(run(args.exe.resolve(strict=True), args.conditional, draw=args.draw), sort_keys=True))

@@ -53630,3 +53630,45 @@ pilot. Keep Summit and its strength evaluation separate.
 
 - Collector `c6381fab2574154357caa4b7e7024d73bb5231b507dbe8b1ce09f6aaf709ea52`
 - Referee `ac4a0fa627cd82409d4f8c6c4a78db1df6a2e1f0701fe49b16535b163e4fbd90`
+
+### E1334. Resume a turn-start window after an optional draw changes eligibility
+
+Use the shared prompt and reaction machinery in the optional native
+catalogue for Reboot CDO Portfolio (1726) and Nootropics Campaign
+(2037). Both match the owner's turn start. At resolution, an empty
+Portfolio receives a credit before the draw prompt. On the next
+start the Corp takes that credit instead. Nootropics reads the
+actual hand sizes when its pending effect runs. It pays a credit
+if HQ is larger than the grip and offers a draw at a surplus of at
+least three.
+
+Play both orders on two openings of the same legal Reboot matchup,
+with five policies for accepting optional draws. At equality,
+drawing with Portfolio before Nootropics adds one credit. With
+two more cards in HQ, it adds a second optional draw prompt.
+Check the counter cycle, hand changes, credit balance and the
+mandatory draw after the window resumes. Repeat with ten ordinary
+neural games on seeds `e1334/0` through `e1334/9`.
+
+| Paths | Games | Packed decisions | Forced passes | Steps |
+|---|---:|---:|---:|---:|
+| Both orders | 10 | 1,553 | 2,802 | 4,355 |
+| Unaided self-play | 10 | 3,555 | 3,309 | 6,864 |
+| Earlier E1325 and E1328 replays | 44 | 14,185 | 16,054 | 30,239 |
+
+Both TypeScript paths agreed with native replay through the terminal
+state. All four earlier report hashes reproduced, and the three
+changed-payment fixtures failed admission as intended. Eight targeted
+default Rust tests passed. The opt-in build accepts 677 of 2,653
+prints. This is limited coverage evidence on a small set of
+interactions. Active Summit keeps the unmodified 613-print worker.
+
+With E1328's environment and the isolated `catalog-probe` executable,
+run `income_replay.py EXE --draw`, then `--conditional` and the
+default mode. Use the same binary for all three modes.
+
+- Draw registry `ed2fae0a62e4b672ac0ceb06f407b5e385de349e49ac7984d107ddec1cd1134a`
+- Registrations `a26e8af93d443cc00549d36f7cc6850b1debc9536e24f22d4ca1f0388a07a555`
+- Tapes `b6e17706e5b17b4f9c8bd1338eaf83cb61c55b18b55bcd36c54b8bea29716755`
+- Orders `e00df3e139031f2cf9dbc724ec60548e05cb716e81f3f46f416ea959ac7ca0d1`
+- Neural games `ec14fd54fbe8b64cdaee121cd234ae02e99e1b3fe2d384def4630463be2e9d80`

@@ -297,9 +297,9 @@ fn main() -> Result<std::process::ExitCode, String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     #[cfg(feature = "catalog-probe")]
     let args = if args.first().is_some_and(|arg| arg == "catalog-replay") {
-        if !matches!(args.len(), 4..=8) {
+        if !matches!(args.len(), 4..=9) {
             return Err(
-                "Expected catalog-replay WORKLOAD SEEDS BREAKERS [VANILLA [REBOOT [INCOME [CONDITIONAL]]]]"
+                "Expected catalog-replay WORKLOAD SEEDS BREAKERS [VANILLA [REBOOT [INCOME [CONDITIONAL [DRAW]]]]]"
                     .into(),
             );
         }

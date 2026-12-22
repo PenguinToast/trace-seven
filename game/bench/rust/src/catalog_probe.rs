@@ -1,4 +1,4 @@
-//! E1181/E1185/E1190/E1325/E1328. Opt-in replay of verified supplemental prints.
+//! E1181/E1185/E1190/E1325/E1328/E1334. Opt-in replay of verified supplemental prints.
 //!
 //! The deal engine uses contiguous internal IDs for array indexing. The
 //! compact policy sees E1170 IDs, including gaps for unsupported designs.
@@ -67,6 +67,8 @@ impl Effect {
 
 const INCOME: &str = "94686c7036afb6e5ba7cb27a3b672c7aa84d4a36792c69d014b417b9edc730cd";
 
+const DRAW: &str = "ed2fae0a62e4b672ac0ceb06f407b5e385de349e49ac7984d107ddec1cd1134a";
+
 const CONDITIONAL: &str = "c56a3bff3cae174290d9dd469ea0311b4318cc539b28799e569a4cd299779136";
 
 #[derive(Clone, Copy, Deserialize)]
@@ -74,6 +76,8 @@ const CONDITIONAL: &str = "c56a3bff3cae174290d9dd469ea0311b4318cc539b28799e569a4
 pub(crate) enum Condition {
     Unprotected,
     RezzedAsset,
+    LargerHq,
+    StoreCycle,
 }
 
 #[derive(Clone, Copy)]
@@ -133,6 +137,7 @@ enum Extra {
     Reboot(Vec<Entry>),
     Income(Vec<Entry>),
     Conditional(Vec<Entry>),
+    Draw(Vec<Entry>),
 }
 
 fn decode(bytes: &[u8], pin: &str) -> Result<Vec<Entry>, String> {
@@ -140,6 +145,8 @@ fn decode(bytes: &[u8], pin: &str) -> Result<Vec<Entry>, String> {
     if format!("{:x}", Sha256::digest(bytes)) != pin || primary_count() != 613 {
         return Err(if pin == MANIFEST {
             "Unverified breaker registry".into()
+        } else if pin == DRAW {
+            "Unverified income draw registry".into()
         } else if pin == CONDITIONAL {
             "Unverified conditional income registry".into()
         } else if pin == INCOME {
@@ -157,6 +164,7 @@ fn decode(bytes: &[u8], pin: &str) -> Result<Vec<Entry>, String> {
         Extra::Reboot(rows) if pin == REBOOT && rows.len() == 11 => Ok(rows),
         Extra::Income(rows) if pin == INCOME && rows.len() == 5 => Ok(rows),
         Extra::Conditional(rows) if pin == CONDITIONAL && rows.len() == 4 => Ok(rows),
+        Extra::Draw(rows) if pin == DRAW && rows.len() == 2 => Ok(rows),
         _ => Err("Wrong supplemental card group".into()),
     }
 }
@@ -166,7 +174,7 @@ static TABLE: OnceLock<Vec<Entry>> = OnceLock::new();
 
 /// Accept only a nonempty prefix of the reviewed manifest sequence.
 pub fn install(tables: &[Vec<u8>]) -> Result<(), String> {
-    const PINS: [&str; 5] = [MANIFEST, VANILLA, REBOOT, INCOME, CONDITIONAL];
+    const PINS: [&str; 6] = [MANIFEST, VANILLA, REBOOT, INCOME, CONDITIONAL, DRAW];
     if tables.is_empty() || tables.len() > PINS.len() {
         return Err("Wrong number of supplemental tables".into());
     }
@@ -233,7 +241,9 @@ pub fn install(tables: &[Vec<u8>]) -> Result<(), String> {
                     && *payout > 0
                     && c.kind
                         == match condition {
-                            Condition::Unprotected => Kind::Asset,
+                            Condition::Unprotected
+                            | Condition::LargerHq
+                            | Condition::StoreCycle => Kind::Asset,
                             Condition::RezzedAsset => Kind::Upgrade,
                         } => {}
             _ => return Err("Invalid supplemental effect".into()),

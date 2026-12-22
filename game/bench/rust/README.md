@@ -12,9 +12,9 @@ from game/ with a listener-audit build for the 19 payment prefixes.
 
 ## Expanded catalogue probe
 
-For E1181–82, E1185 and E1190 use a separate Cargo target directory and build with
+For E1181–82, E1185, E1190 and the income probes, use a separate Cargo target directory and build with
 `cargo build --offline --locked --features catalog-probe`. Only the
-`catalog-replay WORKLOAD SEEDS BREAKERS [VANILLA [REBOOT]]` subcommand opts in. It accepts
+`catalog-replay WORKLOAD SEEDS BREAKERS [VANILLA [REBOOT [INCOME [CONDITIONAL [DRAW]]]]]` subcommand opts in. It accepts
 the pinned 22 fixed numeric breakers exported by
 `../neural/offline/catalog_subset.ts --catalog` (supply the expanded
 game directory before the flag). The Rust engine uses dense internal
@@ -45,6 +45,28 @@ uses the local E1100 parent and checks every transcript against
 TypeScript before exercising the optimizer in memory. See the
 [study](../neural/study.md) for scope and prerequisites. An
 unregistered design still requires the TypeScript engine.
+
+### Ordered income and optional draws
+
+Use the same CPU environment with Bun 1.4.4 on PATH and
+`CUDA_VISIBLE_DEVICES=-1`. From operator game/ run
+`python PATH_TO_NEURAL/income_replay.py EXE` for E1325,
+add `--conditional` for E1328 or `--draw` for E1334. Each mode
+loads its earlier manifests in order. The harness stages the
+pinned 3dff21768 TypeScript engine, validates the registrations
+and checks every selected index and packed observation through
+the terminal result. It also verifies fresh neural play with both
+TypeScript encoders and rejects a changed payout.
+
+The INCOME, CONDITIONAL and DRAW manifests add five, four and two
+prints respectively. The opt-in registry then admits 677 of 2,653
+prints. Active training retains its original registry. Corp start
+matches the listeners once. Check hand sizes, counters and board
+conditions when each pending instruction resolves. E1334 runs both
+orders of CDO Portfolio and Nootropics Campaign. With equal hand
+sizes, accepting the Portfolio draw first enables one extra credit.
+With two more cards in HQ than the grip, it enables a second draw
+prompt. Neither optional draw replaces the mandatory draw.
 
 ## Current menu replay
 

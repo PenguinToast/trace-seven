@@ -487,37 +487,71 @@ fn transactions(g: &Game) -> impl Iterator<Item = (usize, CardId)> + '_ {
     })
 }
 
-/// Pure turn-start income. Zero load draws from the bank, otherwise
-/// exhaust stored credits and trash the physical copy without a bonus.
-fn income(_g: &Game, _site: Site, id: CardId) -> Result<Option<(u8, u8)>, &'static str> {
+/// Return a payout amount only for limited campaigns that trash on
+/// depletion. Other income resolves here, potentially pausing for a draw.
+fn income(g: &mut Game, p: Prompt) -> Result<Option<u8>, &'static str> {
     #[cfg(feature = "catalog-probe")]
-    if let Some(rule) = crate::catalog_probe::income(id) {
-        if let Some(condition) = rule.condition {
-            // The listener always matches an own start. Test the live
-            // server here, after previous reactions in the same window.
-            use crate::catalog_probe::Condition;
-            let server = _g
-                .servers
+    if let Some(rule) = crate::catalog_probe::income(p.id) {
+        use crate::catalog_probe::Condition;
+        let site = p.site.ok_or("Missing income site")?;
+        let server = || {
+            g.servers
                 .iter()
-                .find(|s| s.id == _site.0)
-                .ok_or("Missing income server")?;
-            let eligible = match condition {
-                Condition::Unprotected => server.ice.is_empty(),
-                Condition::RezzedAsset => server
-                    .root
-                    .iter()
-                    .any(|p| p.rezzed && card(p.id).kind == Kind::Asset),
-            };
-            if !eligible {
+                .find(|s| s.id == site.0)
+                .ok_or("Missing income server")
+        };
+        // Each listener matches its owner's turn. Read hand sizes, board
+        // and counters only now, after earlier effects and their prompts.
+        let eligible = match rule.condition {
+            Some(Condition::LargerHq) => {
+                let surplus = g
+                    .deal
+                    .corp
+                    .hand
+                    .len()
+                    .saturating_sub(g.deal.runner.hand.len());
+                if surplus > 0 {
+                    g.credits[0] += i16::from(rule.payout);
+                }
+                if surplus >= 3 {
+                    ask(g, p, Question::Draw);
+                }
                 return Ok(None);
             }
+            Some(Condition::StoreCycle) => {
+                let stored = &mut g
+                    .servers
+                    .get_mut(site)
+                    .ok_or("Missing income asset")?
+                    .credit;
+                if *stored == 0 {
+                    *stored = rule.payout;
+                    ask(g, p, Question::Draw);
+                } else {
+                    let n = (*stored).min(rule.payout);
+                    *stored -= n;
+                    g.credits[0] += i16::from(n);
+                }
+                return Ok(None);
+            }
+            Some(Condition::Unprotected) => server()?.ice.is_empty(),
+            Some(Condition::RezzedAsset) => server()?
+                .root
+                .iter()
+                .any(|p| p.rezzed && card(p.id).kind == Kind::Asset),
+            None if rule.load > 0 => return Ok(Some(rule.payout)),
+            None => true,
+        };
+        if eligible {
+            g.credits[0] += i16::from(rule.payout);
         }
-        return Ok(Some((rule.load, rule.payout)));
+        return Ok(None);
     }
-    match card(id).id.as_str() {
-        "refuge_campaign" => Ok(Some((0, 2))),
-        _ => Err("Missing campaign rule"),
+    if card(p.id).id != "refuge_campaign" {
+        return Err("Missing campaign rule");
     }
+    g.credits[0] += 2;
+    Ok(None)
 }
 
 fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
@@ -605,13 +639,9 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
                 Otto => (2, AfterTrash::GainClicks(2)),
                 Anthill => (4, AfterTrash::Draw),
                 Income => {
-                    let Some((load, payout)) = income(g, s, id)? else {
+                    let Some(payout) = income(g, p)? else {
                         return Ok(());
                     };
-                    if load == 0 {
-                        g.credits[0] += i16::from(payout);
-                        return Ok(());
-                    }
                     (payout, AfterTrash::NoReward)
                 }
                 _ => unreachable!(),

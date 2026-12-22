@@ -857,6 +857,7 @@ improvement and checks for regressions against other opponents.
   Runner turn helps across full games. Use `plan_execution.py` to
   play six paired policies and `plan_execution_read.py` to verify
   the whole development schedule. This is separate from Summit.
+- E1334 adds two opt-in Reboot assets. Use `income_replay.py EXE --draw` to verify that a draw can change the next pending effect before the mandatory draw. The native probe accepts 677 prints.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
