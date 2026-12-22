@@ -161,6 +161,22 @@ def _scope(run):
         return Scope(run, unroll_results, after_unroll.ATTEMPT, after_unroll.SELECTION,
                      after_unroll.plan, traverse_parents.ATTEMPT, traverse_parents.SELECTION,
                      ('unroll-a', 'unroll-b'), 80, (6, 6))
+    if run == space.SUMMIT:
+        import summit_results
+        import traverse_parents
+        import outlook_plan
+        import after_outlook
+        # Traverse inherited Summit's optimizers. Outlook inherited its lease first.
+        return Scope(run, summit_results, traverse_parents.ATTEMPT, traverse_parents.SELECTION,
+                     outlook_plan, after_outlook.ATTEMPT, after_outlook.SELECTION,
+                     ('summit-a', 'summit-b'), 480, (22, 22))
+    if run == space.OUTLOOK:
+        import outlook_results
+        import after_outlook
+        import fork_assignment
+        return Scope(run, outlook_results, after_outlook.ATTEMPT, after_outlook.SELECTION,
+                     after_outlook.plan, fork_assignment.ATTEMPT, fork_assignment.SELECTION,
+                     ('outlook-a', 'outlook-b'), 80, (6, 6))
     raise ValueError('Unknown retirement scope')
 
 
@@ -278,10 +294,10 @@ def _local(path, report_sha, spec):
         archive = _regular(path/(name+'.tar.gz'))
         games = row['totals']['games'] if spec.run in (
             space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.AGE, space.LAG, space.STITCH,
-            space.SEQUENCE, space.CADENCE, space.UNROLL) else row['games']
+            space.SEQUENCE, space.CADENCE, space.UNROLL, space.OUTLOOK) else row['games']
         if spec.run in (space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.CACHE, space.SWEEP, space.AGE,
                         space.SUSTAIN, space.LAG, space.GROW, space.REACH, space.STITCH, space.ASCENT,
-                        space.SEQUENCE, space.CADENCE, space.UNROLL):
+                        space.SEQUENCE, space.CADENCE, space.UNROLL, space.SUMMIT, space.OUTLOOK):
             require({k: v['games'] for k, v in row['training'].items()} ==
                     {lane: spec.updates//2*432 for lane in ('lane0', 'lane1')},
                     'Incomplete matched replay lanes')

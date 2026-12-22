@@ -56377,3 +56377,34 @@ Hard unchanged and subtract 18 Corp wins per learner versus
 each opponent. Undoing the crossover recovered exactly
 +50.00, 0 and −12.50 points respectively. The other planning
 treatment matched ordinary. The live results remain unscored.
+
+### E1388. Verify the actual handoffs before pruning old cloud generations
+
+The Summit learners supplied Traverse's initial weights. The
+**machine** went from Summit to Outlook to Traverse. The
+first preview used the optimizer lineage and stopped before
+deletion because the successor did not match. Use the
+independent selection hashes and verify both actual deployments
+in their original device order. Leave Traverse and both
+planning attempts outside this retirement allowlist.
+
+Run the two-phase E1353 procedure with `closed_generations.py`.
+Compare both local archives, complete publication histories,
+report digests and retained payload metadata before any delete.
+Require the reviewed inventory under both locks, condition
+each deletion on the reviewed entity tag and verify absence.
+All 180 retention tests passed.
+
+| Completed course | Removed on both devices | Retained on both devices | Bytes removed | Retained payloads A and B |
+| --- | --- | --- | ---: | --- |
+| Summit | 20 and 21 | 22 | 1,189,886,449 | 300,674,215 and 300,834,034 |
+| Outlook | 4 and 5 | 6 | 671,780,934 | 169,970,556 and 169,654,046 |
+
+Verified the four retained payloads and their publication
+markers after removing 16 superseded objects (1,861,667,383
+bytes). The local operator and worker storage are separate.
+
+- Summit report `da7c2729a36690ec56c7644e655811e774dee7e3cc7ff6a0ed927a4c3e03e890`
+- Summit inventory `a123c03f40d05923ac2ea1a9911699a8c8787da6174709ac5504e68699afb5d8`
+- Outlook report `d09f4bb5ade3bee84afcdd6ab6924e5549ad6afa9fc0393dcfeca749c0668878`
+- Outlook inventory `f4a13a9e201c36aaed26ab40f0c67b0c9964ec89e4eaaea290a537011350a8ec`

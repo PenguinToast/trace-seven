@@ -84,6 +84,8 @@ class Closed(unittest.TestCase):
         import after_cadence
         import after_unroll
         import traverse_parents
+        import fork_assignment
+        import after_outlook
         earlier, following = {
             'cloud-credit-e991': ((space, 'CREDIT_SELECTION'), (space, 'ANCHOR_SELECTION')),
             'cloud-anchor-e1010': ((space, 'ANCHOR_SELECTION'), (closed, 'CACHE_SELECTION')),
@@ -101,11 +103,13 @@ class Closed(unittest.TestCase):
             'cloud-sequence-e1276': ((cadence_follow, 'SELECTION'), (after_cadence, 'SELECTION')),
             'cloud-cadence-e1304': ((after_cadence, 'SELECTION'), (after_unroll, 'SELECTION')),
             'cloud-unroll-e1278': ((after_unroll, 'SELECTION'), (traverse_parents, 'SELECTION')),
+            'cloud-summit-e1293': ((traverse_parents, 'SELECTION'), (after_outlook, 'SELECTION')),
+            'cloud-outlook-e1351': ((after_outlook, 'SELECTION'), (fork_assignment, 'SELECTION')),
         }[self.run_name]
         tmp = Path(self.enterContext(TemporaryDirectory())).resolve()
         # These plans pin their relative paths. Validate the real protocol
         # before redirecting the fake storage into the temporary directory.
-        if spec.run in (space.SEQUENCE, space.CADENCE):
+        if spec.run in (space.SEQUENCE, space.CADENCE, space.OUTLOOK):
             self.enterContext(patch.object(reader, 'protocol', return_value=reader.protocol()))
         for plan in (reader.plan, spec.following):
             self.enterContext(patch.object(plan, 'TARGET', tmp/plan.TARGET.name))
@@ -293,7 +297,7 @@ class ClosedReplay(Closed):
         self.assertFalse(self.storage.actions)
 
     def test_reject_wrong_final_count_or_unreviewed_successor(self):
-        for unreviewed in (space.ROUTE, space.MIXED, space.SUMMIT, space.OUTLOOK, space.TRAVERSE):
+        for unreviewed in (space.ROUTE, space.MIXED, space.TRAVERSE):
             with self.assertRaisesRegex(ValueError, 'scope'):
                 closed._scope(unreviewed)
         self.journal[-1]['item']['metadata']['count'] = 480
@@ -397,11 +401,12 @@ class Grow(Closed):
 class Reach(Closed):
     run_name = 'cloud-reach-e1239'
     successor = 'cloud-stitch-e1259'
+    finals = (21, 21)
 
     def test_require_deployed_successor_and_full_lanes(self):
         # The next deployment can be a pilot using different optimizer parents.
         self.assertEqual(self.next.parent.name, self.successor)
-        self.assertEqual(self.spec.finals, (21, 21))
+        self.assertEqual(self.spec.finals, self.finals)
         ready = self.next/'deployed.json'
         saved = ready.read_bytes()
         ready.unlink()
@@ -456,7 +461,9 @@ class Unroll(Stitch):
                 self.storage.put(archive._key(step), _encode(dict(archive.scope, **record,
                                                                   etag=tag, size=len(payload))))
         protected = {k: v for k, v in self.storage.data.items() if k not in self.retire}
-        with self.assertRaisesRegex(ValueError, 'scope'):
+        # Summit now has a reviewed scope. A deployment alone still
+        # supplies neither the locked publication journal nor a terminal report.
+        with self.assertRaisesRegex(ValueError, 'Unsafe local handoff evidence'):
             closed.preview(active, self.next, self.report)
         self.assertFalse(self.storage.actions)
         self.assertEqual([(r['item']['metadata']['count'], r['item']['terminal'])
@@ -464,6 +471,17 @@ class Unroll(Stitch):
                          [(80, False), (80, True)] * 2)
         self.apply(self.preview()['sha256'])
         self.assertEqual(self.storage.data, protected)
+
+
+class Summit(Reach):
+    run_name = 'cloud-summit-e1293'
+    successor = 'cloud-outlook-e1351'
+    finals = (22, 22)
+
+
+class Outlook(Stitch):
+    run_name = 'cloud-outlook-e1351'
+    successor = 'cloud-traverse-e1343'
 
 
 class Ascent(Reach):
