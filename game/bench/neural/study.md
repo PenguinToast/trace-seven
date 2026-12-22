@@ -54880,3 +54880,89 @@ full update before scaling. Confirmation remains sealed.
 - Terminal B `258bfa098cc92cbd48b3a49a0c7d6a44372c0919abff74e0c692be99405ea689`
 - Published report `d09f4bb5ade3bee84afcdd6ab6924e5549ad6afa9fc0393dcfeca749c0668878`
 - Sorted family analysis `df745814d8ecafc22d2990608d11a7975eafecb00d83d7d05452fff3c6c5a27b`
+
+### E1361. Compare another opening from the actual self-play batch
+
+An optional observer now collects E1348's bounded history from
+`arena.play`. It sees the actual sampled move, legal log probabilities,
+forecast and both memories after processing that prompt. It is off by
+default. Use one `fork_arena.Recorder` per update on the primary and
+all retries. The draw keys use the original learner, update and deal.
+Retry slots index only the current inference batch. Keep no earlier
+memories, clocks, probabilities, opening or bootstrap for a replaced
+deal, even when its actions match again.
+
+Use the final verifier report to check replacements, all digests,
+step counts, forced passes and outcomes. Fork only those verified
+histories, with the same policy in evaluation mode. Return all scores
+and forecasts in a single host read per frame. Match each forecast to
+the original credited Runner sequence before staging. Only a single
+actor term per selected game can change. The alternative moves stay
+outside the ordinary game, the critic, future memory and game count.
+
+#### Forced recovery on real games
+
+Run `fork_recovery.py EXE SHA256` under E1342's CPU setup with the
+E1341 executable. Use seed 1361 and the first twelve training deals
+from the archived Ascent A0 workload. Check three complete rollouts.
+
+1. Collect ordinary self-play without a planning observer.
+2. Repeat with the observer, pinned readback and dispatch before
+   trajectory recording. Match all 6,492 observations, 5,935 voluntary
+   choices and both training digests, including hidden states.
+3. Repeat and deliberately retire deals 2, 7 and 10. Replay them
+   together through the TypeScript policy transport, then independently
+   check the merged twelve on the original workload.
+
+The three replacements left every action, observation and outcome
+unchanged. **1,749** rows changed at least one behavior quantity.
+Maximum absolute differences were 0.00000453 for the sampled log
+probability, 0.000000492 for value and 0.00000203 for a memory
+element. At the selected openings on 7 and 10 the records for the two
+proposed actions differed. The retry changes both batch composition
+and readback path, so this does not isolate the source of rounding.
+
+All twelve alternate continuations passed Rust and independent
+TypeScript checks through the two-round forecast. They used 686 extra
+observations (+10.57%). Only twelve of 5,935 voluntary decisions
+(0.20%) received paired targets. The earlier E1348 fixture still
+matches its published digest, including the early terminal. All
+88 targeted CPU checks passed with the frame library enabled, as did
+release history and the project checks in twelve languages.
+
+The exercise establishes collection and repair semantics on CPU.
+It does not measure GPU performance or strength. Before a longer
+trial, measure one full audited 432-game update, two passes and a
+save, with the actual graph and precision. Compare ordinary PPO, the
+same single opening with a two-round target, and the paired opening.
+Check changes in the optimizer step and the cost of the extra replay.
+The sparse effect could still be too small to justify a long run.
+
+- Input `04a2fbcad98a3a768432741f982aacbecfe1b4fb857c0f81781f728cc45572f4`
+- Ordinary behavior `eb3728fc56c577c2e151762c84a26088f69f3a70775e8e3d99eef1ac35508e5a`
+- Repaired behavior `d47df4224bd8ceebe07927d1e8f7d7cec3549911c2beeea6a9f865761e9bb19c`
+- Continuations `5fef2db8562d4db797e8625911644c035b23e2477b613d2575807a92ebae8f1e`
+- Staged targets `0522b88f7c66238c6401b133e315987021edfa2a1f73993e59b5ee7305b89f2a`
+
+#### Independent scaling comparison
+
+The retained dual worker reclaimed 5,845,974,868 bytes before Traverse,
+including 4,631,678,944 from Outlook intermediates. Checked the
+retirement window and all twelve additional preview and completion
+pairs. The free space was 9,101,479,936 bytes before staging. The
+incremental package transferred 2,780,648 of 205,042,813 bytes.
+
+Both first Traverse archives passed `traverse_results.py ATTEMPT
+--progress` checks on the original Summit continuation. They cover
+864 games and 369,352 voluntary decisions without a dispute or
+recovery. Exclude any inference about sustained pace from these
+startup measurements. The independent desktop scorer uses
+`circuit_panels.py ATTEMPT --traverse --follow --cpu-mask 65520`
+with CUDA hidden and the frozen Bun reference. Its initial policies
+are the four Summit endpoints, with new development deals. The
+observer and Outlook changes are absent from this package.
+
+- Reclaim receipt `01f33ffc71e628068796742a729649fff8eb8104af51f79ef07c77e9432c9cb7`
+- Selection `6ea0bd9189b8296b5e8edb14a6f94c71ccc997f8b1c45e7d3fdaeca5f60c34aa`
+- First A `f716cd5a9336cbfdaad8af647041e38efc6a4e1cb10a48593f49e86519c6af63`
+- First B `c9e1d12bae17b8c9eb16fbb424330a951b96c250b34bff281966570ea6a726c0`

@@ -898,6 +898,9 @@ improvement and checks for regressions against other opponents.
 - E1360 found five extra Runner wins in 864 outcomes after two-round
   feedback. Only Past improved. The grids disagreed, so continue
   unchanged self-play from all four Summit parents.
+- E1361 collects paired openings during packed self-play. Verify
+  repaired games with fresh histories even if the choices match.
+  Both first Traverse backups passed independent checks.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

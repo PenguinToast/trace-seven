@@ -130,7 +130,7 @@ def _record(pending, seats, rows, moves, output, width, record_menu):
 
 
 def _submit(batch, memory, pending, generators, stats, bf16, record_menu, drain_hashes, readback,
-            *, defer_record=False, frame_storage=False):
+            *, defer_record=False, frame_storage=False, observe=None):
     """Submit a packed self-play frame. Resolve exactly once before reusing its cohort."""
     start = perf_counter()
     logits, values, hidden, ready = memory.step(batch, bf16=bf16)
@@ -170,6 +170,8 @@ def _submit(batch, memory, pending, generators, stats, bf16, record_menu, drain_
         inferred = perf_counter()
         stats['inference_s'] += inferred - before_wait
         moves = _sample(output[:, :width], seats, generators, draws)
+        if observe is not None:
+            observe(batch, memory, output, width, moves)
         if defer_record:
             # Both rows and output own their storage. The caller sends a
             # slice of moves, then records from these same pre-action inputs.
@@ -184,7 +186,7 @@ def _submit(batch, memory, pending, generators, stats, bf16, record_menu, drain_
 def _decide(batch, networks, memory, pending, generators, record, stats, bf16, temperature, graphs=None,
             refinement=False, styles=None, record_menu=False, ice_style=None, *, packed_rollout=False,
             drain_hashes=None, readback=None, past_corp_temperature=1., defer_answer=False, defer_record=False,
-            frame_storage=False):
+            frame_storage=False, observe=None):
     # The simulator interleaves opponents. Return answers in its original order.
     answers = [None] * len(batch)
     if readback is not None and (not packed_rollout or generators is None):
@@ -198,7 +200,7 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
         if temperature != 1.:
             raise ValueError('Pinned readback requires unit training temperature')
         finish = _submit(batch, memory, pending, generators, stats, bf16, record_menu, drain_hashes, readback,
-                         defer_record=defer_record, frame_storage=frame_storage)
+                         defer_record=defer_record, frame_storage=frame_storage, observe=observe)
         return finish if defer_answer else finish()
     if defer_answer:
         raise ValueError('Delayed answers require pinned readback')
@@ -261,6 +263,8 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
                     menu[corp] = weights / past_corp_temperature
         moves = (_sample(menu, seats, generators) if generators is not None
                  else menu.argmax(axis=1).tolist())
+        if observe is not None:
+            observe(batch, memory, output, width, moves)
         for i, move in zip(indices, moves):
             answers[i] = move
         if refinement and pilot == 'net':
@@ -331,8 +335,10 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
          record: bool = False, pool: WorkerPool | None = None, graphs=None,
          schedule=None, simulator=rollout, record_menu=False, *, packed_rollout=False,
          pinned_readback=False, pipeline=False, record_order=False, early_frame=None,
-         dispatch_before_record=False, frame_storage=False) -> tuple[list[dict], list[Trajectory]]:
+         dispatch_before_record=False, frame_storage=False, sample_observer=None) -> tuple[list[dict], list[Trajectory]]:
     start = perf_counter()
+    if sample_observer is not None and (not packed_rollout or pipeline or config.get('workers', 1) != 1):
+        raise ValueError('Sample observer requires single-worker packed self-play')
     if early_frame is not None and (not packed_rollout or config.get('workers', 1) != 1
                                     or not getattr(simulator, 'shadow', False) or pipeline):
         raise ValueError('Early inference requires a single packed shadow simulator')
@@ -473,6 +479,9 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
         # Prefetch while the GPU works. Fixed cohorts keep the next batch
         # independent of which OS pipe happens to finish first.
         sim = stack.enter_context(simulator(command, config, jobs, pool))
+        # The observer sees the sampled legal log probabilities and post-observation
+        # memories before either the driver or the learner mutates the frame.
+        observe = sample_observer.bind(sim) if sample_observer is not None else None
         if early_frame is not None:
             sim.on_frame = memory.start
         drain = sim.drain_hashes if packed_rollout and getattr(sim, 'defer_hashes', False) else None
@@ -548,7 +557,7 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
                                   config.get('bf16', False), temperature, graphs, bool(config.get('refinement')), styles,
                                   record_menu, ice_style, packed_rollout=packed_rollout, drain_hashes=drain,
                                   readback=readback, past_corp_temperature=past_corp_temperature,
-                                  defer_record=dispatch_before_record, frame_storage=frame_storage)
+                                  defer_record=dispatch_before_record, frame_storage=frame_storage, observe=observe)
                 if dispatch_before_record:
                     answers, retained = answers
                 for w, offset, size in routes:

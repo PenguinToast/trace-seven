@@ -63,9 +63,11 @@ def plan(live, i):
 
 
 @torch.inference_mode()
-def supplement(net, exe, work, live):
+def supplement(net, exe, work, live, *, bf16=False, graphs=None):
     """Gather separate continuation labels. No shadow rows enter live PPO histories."""
-    policy = pilot.base.Forward(net, None, len(live['data']), optimized=True)
+    require(not net.training and (graphs is None or (graphs.net is net and graphs.bf16 == bf16)),
+            'Expected the evaluation policy and matching precision')
+    policy = pilot.base.Forward(net, graphs, len(live['data']), optimized=True)
     plans = []
     for i, root in enumerate(live['data']):
         if 'tick' in root:
@@ -77,8 +79,11 @@ def supplement(net, exe, work, live):
     def answer(rows, pending):
         nonlocal seen
         seen += len(rows)
-        logits, values, _, _ = policy.step(rows, bf16=False)
-        logp = logits.log_softmax(-1).numpy()
+        logits, values, _, _ = policy.step(rows, bf16=bf16)
+        # One readback per frame including all bootstrap forecasts. A view
+        # into the graph's output would be overwritten by its next replay.
+        scores = torch.cat((logits.float().log_softmax(-1), values[:, None]), dim=1).cpu().numpy()
+        logp, values = scores[:, :-1], scores[:, -1]
         replies, variable, menus = {}, [], []
         for j, item in enumerate(rows):
             i = item['i']
