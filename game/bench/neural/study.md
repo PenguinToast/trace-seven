@@ -60341,3 +60341,71 @@ E1415 remains a research checkpoint. No promotion or confirmation.
 - Field `17dab3a867681ff56f96da8c38a79e3af4043f4ef860be6f6571b24a4b9501c6`
 - Mirror `e40da8246edbab43d9338b738bf54ec32e0951fe745c3ba7fd1001c7d0fd4ebf`
 - Outcomes `e993a80b03076edad6302d46abaecb66c13e8f1790be06f4c4cf222402695d91`
+
+### E1463. Does ordinary self-play transfer beyond the training catalogue?
+
+The E1462 pilot motivated this separate scaling comparison.
+Use `catalog_scaling.py` from operator game/ under E1462's settings
+and `catalog_scaling_score.py` to verify and score without playing.
+Pin the Reach, Ascent, Summit and Traverse ending reports. Require
+each final weight hash to match the next course's starting hash
+for each of A0, A1, B0 and B1. Compare Reach with Traverse after
+three additional courses of 240 updates × 432 games per learner.
+The ordinary learners have 311,040 more games each. No expanded
+training or tuning against the new Hard. The E1415 pilot remains
+separate from this comparison.
+
+Retain trained vectors, extend ID rows and feature columns with
+zeros and recompute the full printed features per E1170. All
+policies and Hard receive both lists. Give each learner a new
+shuffle of the 24 physical pairs. Hold each deal and policy
+random stream fixed across the two ages. Play each seat against
+d0f8d3714 Hard and share one Hard mirror within those four
+comparisons. Verify full and headless transcripts as in E1462.
+
+| Pool | Corp copies beyond 613 | Runner copies beyond 613 | New identities per 16 decks |
+| --- | ---: | ---: | ---: |
+| Standard | 0/372 | 0/345 | 0 |
+| Historical | 345/392 | 296/365 | 15 |
+| Reboot | 362/387 | 325/366 | 16 |
+
+Copies exclude identities. The expanded group pools the last
+two rows. Each field has eight matchup pairs. Draw whole pairs
+within each field with replacement 10,000 times, keeping all four
+learners, both ages, the two seats and their controls together.
+The intervals condition on these learners. They do not measure
+training-seed or deck-family uncertainty. The editions differ
+in many other ways besides card novelty.
+
+| Seat and edition | Same-seat Hard | Reach | Traverse | Change in points [paired 95%] |
+| --- | ---: | ---: | ---: | ---: |
+| Corp Standard | 10/32 | 15 | 10 | −15.62 [−40.62, +9.38] |
+| Corp Historical | 14/32 | 4 | 7 | +9.38 [+3.12, +18.75] |
+| Corp Reboot | 20/32 | 10 | 10 | 0 [−12.50, +15.62] |
+| Corp expanded | 34/64 | 14 | 17 | +4.69 [−3.12, +14.06] |
+| Corp overall | 44/96 | 29 | 27 | −2.08 [−11.46, +8.33] |
+| Runner Standard | 22/32 | 17 | 18 | +3.12 [−18.75, +25.00] |
+| Runner Historical | 18/32 | 5 | 10 | +15.62 [−3.12, +37.50] |
+| Runner Reboot | 12/32 | 2 | 2 | 0 [−12.50, +12.50] |
+| Runner expanded | 30/64 | 7 | 12 | +7.81 [−3.12, +20.31] |
+| Runner overall | 52/96 | 24 | 30 | +6.25 [−5.21, +16.67] |
+
+Across the two expanded fields Corp gained eight wins and lost
+five. Runner gained ten and lost five. By learner the nets were
+−1, +1, +2, +1 as Corp and 0, +2, −1, +4 as Runner. All of the
+net gain came from Historical. These small pointwise intervals
+include no correction for checking multiple fields. The same-seat
+Hard advantage over Traverse in the expanded group was 26.56
+points [10.94, 42.19] as Corp and 28.12 [15.62, 42.19] as Runner.
+Even the direction of overall growth remains uncertain.
+
+Keep ordinary scaling as the baseline. Prioritize direct experience
+with the additional cards in a separate experiment. Use different
+training registrations and audit all legal choices, including
+the opponent's. Do not infer that training on the original 613
+alone will close the gap, or that the new Hard changed strength.
+Leave the planning comparison and confirmation field untouched.
+
+480 games and 360,467 steps verified. The cache-only scorer matched
+the cold digest `817f26f3ce5c825eeee3821240eb2a15dea0ee9801929f6c48c5cde3a183ff52`.
+All 120 focused tests passed.

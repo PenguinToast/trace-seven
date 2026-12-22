@@ -1110,6 +1110,11 @@ only against Hard is insufficient.
   policy with that release's Hard in both seats. All tapes
   matched. The learner won 6/24 per seat on a separate small
   development field. Keep the frozen league unchanged.
+- E1463 compares four matched learners across three more courses
+  on the 613-print catalogue using `catalog_scaling.py` and
+  `catalog_scaling_score.py`. All 480 games verified. Growth on
+  Historical and Reboot combined was uncertain. Compare direct
+  training on the extra prints while retaining ordinary scaling.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
