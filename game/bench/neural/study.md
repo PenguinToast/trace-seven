@@ -62201,3 +62201,64 @@ the learner could actually choose from hand.
 The E1467 follower has started its 1,152 new endpoint games
 against the existing parent and control field. Wait for all
 four draws before estimating strength.
+
+### E1496. Does the second turn of a plan predict its value in another world?
+
+Hold the original opening move fixed. Rank two contingent
+Runner follow-ups by how well their score difference predicts
+a separately sampled hidden world and Corp response. Run
+`plan_reliability.py .neural` in the E1453 CPU environment.
+Use only archived forecasts to fit the coefficients. No Hard,
+real continuation outcomes or private game facts enter the fit.
+
+#### Separate the information from the extra turn
+
+For each E1219 and E1222 eligible Medium and Guarded opening
+let d1 and d2 be the gaps after one and two rounds. Regress d2
+in the opposite world and opposite Corp stream on d1 and
+(d2 − d1) in the first scenario. Use all four scenarios with
+equal weights and zero intercept. Hold out the scoring
+registration across grids and studies. This leaves 1,087 to
+1,091 of the 1,095 fitting positions. For 16 controls rotate
+the four increments together among fitting positions within
+study, grid, rival and turn, preserving d1 and the targets.
+
+Average forecasts before choosing the continuation. Integrate
+fair draws on ties and average over the 16 control fits.
+Keep every scheduled start. Recheck the prior reports and all
+batch hashes. E1224 uses another stream schedule and supplies
+no training rows. Its outcomes were already known from earlier
+work. This is exploratory development evidence.
+
+| E1224 full execution | Games | Usable | Learned | Two | One | Shuffled | Fair |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Medium | 288 | 278 | 179 | 174 | 175 | 176.875 | 173.5 |
+| Guarded | 288 | 281 | 201 | 195 | 197.5 | 198.5 | 200.5 |
+| Transfer | 576 | 559 | 380 | 369 | 372.5 | 375.375 | 374 |
+
+| Learned minus raw two-round score | Points | Paired 95% | Crossed family 95% |
+| --- | ---: | --- | --- |
+| E1224 transfer | +1.91 | [−1.04, +4.86] | [−3.82, +7.47] |
+| E1224 Hard | −0.69 | [−5.21, +3.82] | [−9.03, +7.29] |
+| E1219 transfer | −2.95 | [−6.25, +0.35] | [−7.64, +1.74] |
+| E1222 transfer | −4.51 | [−7.81, −1.22] | [−10.59, +1.56] |
+
+Use 10,000 draws of whole registrations and crossed families
+conditional on the fitted scores. The E1224 transfer gains
+over one round, shuffled and fair were +1.30 [−0.87, +3.47],
++0.80 [−0.93, +2.57] and +1.04 [−0.69, +2.78] respectively.
+Relative to a fair draw under each execution schedule, carrying
+the plan through instead of cutting after the first divergence
+added +1.22 [−0.95, +3.39]. No E1224 transfer game capped.
+The Hard comparison was 105.5 versus 107.5 expected wins in
+288 starts. Resolving its one full-game cap either way puts the
+gap between −1.04 and −0.69 points. E1219's one transfer cap
+allows −2.95 to −2.78.
+
+Mean slopes were +.01559 on d1 and −.04621 on the increment.
+Every fit put negative weight on the increment. On E1224
+transfer this reversed 414 strict rankings. A signal learned
+from one sample of worlds can easily point the wrong way on
+another panel. Leave plan scoring unchanged.
+Report SHA-256
+`a05f48dd7c3605698849d80515645bdba8ec2776a2277c4de85f384d6e253dc1`.

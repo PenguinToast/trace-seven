@@ -1225,6 +1225,9 @@ only against Hard is insufficient.
 - E1495 verifies both 816-game CPU courses. All 2,024
   additional registrable IDs changed in every expanded batch.
   The original-pool arm made 17,338 more voluntary decisions.
+- E1496 `plan_reliability.py .neural` fits the weight on a
+  second turn using separate hidden worlds. The ranking
+  reversed between the earlier and later panels.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
