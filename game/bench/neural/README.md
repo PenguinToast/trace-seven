@@ -929,6 +929,7 @@ improvement and checks for regressions against other opponents.
 - E1379 scores two-round forecast reversals on separate continuations. Across 1,720 scheduled openings the later favorite gained −.04 points [−.35, +.26]. Scaling did not establish a gain on those choices with the earlier policy following through.
 - E1380 reproduced the starting strength on fresh shuffles. Across both sets the same four parents won 57.55% as Corp and 40.97% as Runner against Hard. Keep the same-seat control on each shuffle.
 - E1381 handles excess remotes after identity restoration and borrowed HQ trash subroutines. Add `--retries` to the E1378 check to verify both early stops, alternate branches and the accepted games.
+- E1382 compares Scratch checkpoints 1,036,800 games apart. `turn_blocks.py` varies control of the opening and follow-through in two-round blocks. The separate same-weight pilot matched every trajectory.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

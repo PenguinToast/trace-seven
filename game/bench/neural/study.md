@@ -56097,3 +56097,84 @@ measure the original comparison binary.
 
 - A `af3da390c5ca72e0cb2616407891771cd42141715e96c85ed9751c9c39a02c32`
 - B `8895d3cd89a392b738452bf524b1885c80ac0aff6d9f29036e5b9cd942eea181`
+
+### E1382. Separate coordination within and across turns after a million games
+
+E1226 switched policies by the same rule in every round after
+103,680 training games. E1231 isolated one opening in one round.
+Use the entire E1358 training span here, 1,036,800 additional
+games per learner. Randomize checkpoint assignment in independent
+two-round blocks. The second opening can match the previous round,
+its own follow-through, both or neither. This tests whether
+consistency helps when two versions of the policy play together.
+
+Check all ten ordered handoffs, the original Relay input members
+and the Summit weights admitted by Traverse. All eight endpoints
+have matching teacher-free architecture and observation schema.
+No new weights, training or sampled hidden worlds. The acting
+Runner sees the same information as in E1226, including both
+lists. Each model advances its own memory on every observed row
+of that copy, including the actions the other checkpoint chose.
+
+Use fresh development deals, 144 registrations per grid,
+two shuffles, four learners, three real Corp opponents, ten
+copies each. Keep the two siblings on each grid together. Each
+arm plays 1,728 games, totaling 17,280. Couple the Runner's
+categorical uniforms across arms and rivals by decision index at
+temperature .6. All assignments start before play. Sample block
+orientations separately from action draws. The paired sample
+unit is the registration including all learners and rivals.
+
+Use public turn numbers. The random offset can put a singleton
+first. In each full block a fair bit selects X, one checkpoint,
+for the first round. Y is the other. The first voluntary Runner
+main menu starts a segment. Its remainder includes any run,
+other choices, responses to the Corp and pre-action decisions
+up to the next such opening. Never renumber skipped rounds.
+The initial controller also plays before the first opening.
+Within each schedule play the complement of all bits as well.
+
+| Schedule | First round | Second opening | Remainder |
+| --- | --- | --- | --- |
+| Same | X | X | X |
+| Both change | X | Y | Y |
+| Opening changes | X | Y | X |
+| Follow-through changes | X | X | Y |
+
+Average each complementary pair before comparison. Also play
+pure early and pure late. Keep games where no opening occurs.
+Record the number of observations in every segment. Reconstruct
+the complete sequence of controllers and compare its digest and
+total exposure with those recorded at choice time.
+
+**Primary.** Against Medium and Guarded combined, compare keeping
+the second turn together with splitting its opening from the
+rest. Estimate (same + both − opening − follow) / 2 in win points.
+**Secondary.** Compare same minus both for keeping two consecutive
+turns together. Also compare both minus follow for handing off at
+the second opening versus immediately after it. This changes
+only the assignment of the opening at each scheduled boundary.
+Report pure late minus early to check the strength gap. Use
+10,000 paired and crossed-family draws. Show Hard, each rival
+and each learner separately. Interpret a coordination signal
+only with a positive paired lower bound and matching signs on
+both grids. Style differences or unfamiliar states after a switch
+could cause it. A null result leaves room for shared strategies.
+
+Run `turn_blocks.py ORIGIN SHARD` from operator game/ with
+CUDA hidden and one BLAS thread, origins a0, a1, b0, b1 and
+shards 0 and 1. Recheck existing batches before resuming.
+Use Bun 1.4.4, Torch 2.9.1+cu130 and the E1224 real-game
+worker at zero worlds. The current planning referee has a
+different fingerprint from E1226. Compare only within this
+new experiment. Keep confirmation sealed.
+
+The independent pilot `turn_blocks.py a0 0 --pilot` produced
+one identical trajectory per rival across all ten roles with
+identical weights (7,270 observed Runner rows). Switching to
+both ages produced 9, 10 and 9 trajectories respectively
+(9,736 rows). Seven focused tests passed.
+
+- Ten-course history `edc5b442e932657873ae4581e411916a7efea75115ce6c4c4dc22385491e1f41`
+- Planning reference `38eae06d0f35b8afd8fcd6180aeeebcdeba4d3ed4e391ab0d73c7b18022a95f5`
+- Assignment and worker driver `c7154607a3b5d503479dbb4c30aa5b4f7b1008da87ce398960e7048fd526c682`
