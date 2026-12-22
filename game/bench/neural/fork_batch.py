@@ -1,0 +1,120 @@
+"""E1342. Collect short, audited two-round supervision from ordinary games."""
+from pathlib import Path
+import sys
+from time import perf_counter
+
+import torch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from checkpoint_window import require
+import fork_coupling
+import fork_rehearsal as pilot
+import fork_surrogate
+import fork_wire
+import learning
+
+
+class Capture:
+    """Retain only actual seat histories and their order, independent of later forks."""
+    def __init__(self, games):
+        self.sequences = [learning.Sequence([], None, []) for _ in range(2*games)]
+        self.order = [[] for _ in range(games)]
+
+    def append(self, game, tick, row, action, old, value, hidden):
+        side = int(row[4])
+        require(side in (0, 1) and len(self.order[game]) == tick, 'Misordered seat')
+        seq = self.sequences[2*game+side]
+        self.order[game].append((side, len(seq.rows)))
+        selected = row.copy()
+        selected[2] = action
+        seq.rows.append(selected)
+        seq.behavior.append((old, value, hidden.numpy().copy()))
+
+    def credit(self, live):
+        for i, (order, trace, end) in enumerate(zip(self.order, live['trace'], live['ends'], strict=True)):
+            seats = self.sequences[2*i:2*i+2]
+            require(end['i'] == i and end['winner'] in pilot.base.SEATS
+                    and [seats[s].rows[k][2] for s, k in order] == trace, 'Wrong accepted history')
+            for side, seq in zip(pilot.base.SEATS, seats, strict=True):
+                seq.result = 1 if end['winner'] == side else -1
+                learning.credit(seq, .8, .95)
+
+    def align(self, live, values):
+        selected = []
+        for i, info in enumerate(live['data']):
+            if 'tick' not in info:
+                continue
+            side, k = self.order[i][info['tick']]
+            seq = self.sequences[2*i+1]
+            require(side == 1 and fork_surrogate.target(seq, k) == info['future']
+                    and seq.behavior[k][1] == info['before'], 'Different live decision or target')
+            selected.append((seq, k, info['pair'], values[i]))
+        require(len(values) == len(selected), 'Unexpected shadow target')
+        return selected
+
+
+def plan(live, i):
+    root = live['data'][i]
+    t = root['tick']
+    trace = live['trace'][i]
+    require(trace[t] == root['pair'].live and root['pair'].extra != trace[t]
+            and root['prefix'] == root['observed'].hexdigest(), 'Wrong original action')
+    return fork_wire.Prefix(i, (*trace[:t], root['pair'].extra), root['turn'], root['observed'])
+
+
+@torch.inference_mode()
+def supplement(net, exe, work, live):
+    """Gather separate continuation labels. No shadow rows enter live PPO histories."""
+    policy = pilot.base.Forward(net, None, len(live['data']), optimized=True)
+    plans = []
+    for i, root in enumerate(live['data']):
+        if 'tick' in root:
+            plans.append(plan(live, i))
+            policy._history[2*i:2*i+2].copy_(root['after'])
+    forecasts = {}
+    seen = 0
+
+    def answer(rows, pending):
+        nonlocal seen
+        seen += len(rows)
+        logits, values, _, _ = policy.step(rows, bf16=False)
+        logp = logits.log_softmax(-1).numpy()
+        replies, variable, menus = {}, [], []
+        for j, item in enumerate(rows):
+            i = item['i']
+            r = pilot.raw(item)
+            if i not in pending:
+                require(i not in forecasts and -1 <= values[j] <= 1, 'Invalid final forecast')
+                forecasts[i] = float(values[j])
+            elif r[1] == 1:
+                replies[i] = 0
+            else:
+                variable.append((i, r))
+                menus.append(logp[j, :r[1]])
+        if menus:
+            for (i, r), p in zip(variable, fork_coupling.masses(menus), strict=True):
+                replies[i] = live['data'][i]['clocks'].choose(r, p[:r[1]])
+        return replies
+
+    cuts = fork_wire.drive(exe, work, plans, answer) if plans else []
+    for cut in cuts:
+        i, end = cut['deal'], cut['end']
+        require((i in forecasts) == (end == 'bootstrap'), 'Expected one receipt per branch')
+        if end != 'bootstrap':
+            forecasts[i] = 1. if end == 'runner' else -1.
+    require(set(forecasts) == {p.deal for p in plans}, 'Unverified target')
+    return forecasts, cuts, seen
+
+
+def collect(net, exe, work, seed):
+    history = Capture(pilot.N)
+    begin = perf_counter()
+    live = pilot.rollout(net, work, seed, record=history.append)
+    history.credit(live)
+    done = perf_counter()
+    values, cuts, count = supplement(net, exe, work, live)
+    selected = history.align(live, values)
+    metrics = dict(roots=len(selected), ordinary=live['rows'], extra=count,
+                   bootstrap=sum(c['end'] == 'bootstrap' for c in cuts),
+                   ordinary_s=round(done-begin, 3), branch_s=round(perf_counter()-done, 3))
+    return history.sequences, selected, metrics, live['digests'], cuts

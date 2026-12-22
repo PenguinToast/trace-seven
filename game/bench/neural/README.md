@@ -861,6 +861,11 @@ improvement and checks for regressions against other opponents.
 - E1335–36 found little benefit from a linear action correction for long credit. On archived two-round decisions a proportional challenger projected to about half the squared gradient magnitude at equal continuation count. Direct sampling and strength remain separate tests.
 - E1337 fixes a direct test on four post-Reach parents. Count the extra network rows for following the second plan through the next two rounds.
 - E1337–40 directly measured a .595 two-round squared gradient ratio across four learners, rehearsed a paired PPO backward pass, and verified early stopping observations against TypeScript. Use `fork_rehearsal.py` and `fork_stop.py` on the CPU operator. No change to the scaling recipe.
+- E1341–44 end extra branches at a verified two-round cutoff and test
+  actor credit through two complete CPU passes and grouped gradients.
+  Traverse reserves fresh deals for the unchanged learning comparison.
+- E1345 Summit midpoint scored 55.7% Corp and 45.7% Runner vs Hard.
+  All paired learning-change intervals include zero on these 288 openings.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

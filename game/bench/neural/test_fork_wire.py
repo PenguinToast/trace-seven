@@ -1,0 +1,56 @@
+"""Reject missing cutoffs, label leaks and missing actions on the auxiliary wire."""
+from hashlib import sha256
+from io import BytesIO
+from types import SimpleNamespace
+import unittest
+
+import numpy as np
+
+import fork_wire as w
+
+
+def row(i, *, main, label=-1):
+    data = np.zeros(52+33+72, '<i2')
+    data[:9] = 1, 2, -1, 0, 1, 1, 6 if main else 5, 2, 0
+    data[18], data[-1] = 1, label
+    return w.ROW.pack(i, len(data))+data.tobytes()
+
+
+def frame(rows, ends):
+    payload = b''.join(ends+rows)
+    return w.HEADER.pack(w.MAGIC, len(payload), len(rows), len(ends))+payload
+
+
+class WireTest(unittest.TestCase):
+    def test_final_observation_required_once_and_terminal_must_be_absent(self):
+        done = w.STOP.pack(8, 2, 5, 1, bytes(32))
+        term = w.STOP.pack(1, 1, 5, 1, bytes(32))
+        last = row(8, main=True)
+        live = row(1, main=False)
+        rows, stops = w.decode(BytesIO(frame([last], [term, done])), {1, 8})
+        self.assertEqual([r['i'] for r in rows], [8])
+        self.assertEqual(stops[1]['end'], 'runner')
+        for r, e in [([], [term, done]), ([last, live], [term, done]), ([last, last], [done]),
+                     ([live, row(8, main=True, label=0)], [done]), ([last], [done, done])]:
+            with self.assertRaises(ValueError):
+                w.decode(BytesIO(frame(r, e)), {1, 8})
+
+    def test_reject_premature_bootstrap_and_digest_mismatch_before_prediction(self):
+        origin = w.Prefix(3, (1,), 4, sha256(b'prefix'))
+        for main, outcome in [(False, 2), (True, None), (True, 2)]:
+            stops = [] if outcome is None else [w.STOP.pack(3, outcome, 1, 0, bytes(32))]
+            child = SimpleNamespace(stdout=BytesIO(frame([row(3, main=main)], stops)))
+            with self.assertRaises(ValueError):
+                w.stream(child, [origin], [origin.packet()], lambda *_: self.fail('Unverified cutoff'))
+
+    def test_invalid_suffix_answer_never_written(self):
+        origin = w.Prefix(3, (1,), 4, sha256(b'prefix'))
+        for bad in [{}, {3: -1}, {3: 2}, {3: True}, {2: 0}]:
+            child = SimpleNamespace(stdout=BytesIO(frame([row(3, main=False)], [])), stdin=BytesIO())
+            with self.assertRaises(ValueError):
+                w.stream(child, [origin], [origin.packet()], lambda *_: bad)
+            self.assertEqual(child.stdin.getvalue(), b'')
+
+
+if __name__ == '__main__':
+    unittest.main()

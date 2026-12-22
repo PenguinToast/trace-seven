@@ -23,7 +23,7 @@ PIN = 'bd9f1db8e436fb441db7baf03ab25f96d89b1c80dd4c6bacb989d3dd8eb9335a'
 N = 24
 
 
-def cut(path, seed, roots, arm, lane):
+def cut(path, seed, roots, arm, lane, *, observed=None):
     jobs = [dict(index=i, corp='net', runner='net') for i in range(N)]
     config = dict(version=2, parallel=N, maxSteps=base.POLICY_LIMIT, seed=seed)
     sim = base.Manual(path, base.source.EXE, shadow=True)
@@ -41,6 +41,9 @@ def cut(path, seed, roots, arm, lane):
                 root, t = roots[i], len(driver.trace[i])
                 if root and t == root['tick']:
                     require(root['digest'] == driver.hashes[i].hexdigest(), 'Changed fork origin')
+                    if observed is not None:
+                        require(i not in observed, 'Repeated fork origin')
+                        observed[i] = driver.hashes[i].copy()
                 if root and i not in stops and t > root['tick']:
                     state = base.row_state(item)
                     if (int.from_bytes(item['row'][2:4], 'little') > 1 and base.main_menu(state)

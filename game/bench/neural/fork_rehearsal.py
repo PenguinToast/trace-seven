@@ -42,7 +42,7 @@ def watch(info, row, value, tick):
 
 
 @torch.inference_mode()
-def rollout(net, path, seed, *, primary=None):
+def rollout(net, path, seed, *, primary=None, record=None):
     ordinary = primary is None
     config = dict(version=2, parallel=N, maxSteps=base.POLICY_LIMIT, seed=seed)
     jobs = [dict(index=i, corp='net', runner='net') for i in range(N)]
@@ -96,6 +96,8 @@ def rollout(net, path, seed, *, primary=None):
                     i = item['i']
                     t = len(driver.trace[i])
                     replies[i] = action
+                    if ordinary and record is not None:
+                        record(i, t, row, action, float(logp[j, action]), float(values[j]), hidden[j])
                     info = data[i]
                     if 'tick' in info:
                         watch(info, row, values[j], t)
@@ -109,6 +111,7 @@ def rollout(net, path, seed, *, primary=None):
                         if pair is not None:
                             info.update(tick=t, turn=int(row[6]), pair=pair, wire=bytes(item['row']),
                                         before=float(values[j]), prefix=driver.hashes[i].hexdigest(),
+                                        observed=driver.hashes[i].copy(),
                                         hidden=hidden[j].clone(), after=policy._history[2*i:2*i+2].clone())
             if driver.pending:
                 driver.send(0, [replies[i] for i, _ in driver.pending])

@@ -53964,3 +53964,172 @@ unchanged self-play, ordinary two-round credit and paired credit
 at matched compute. Keep every ordinary game fully audited.
 
 - Ordered cutoff receipts `053fa9fb606b79cca8cabfd579a72d9e8579079828199aaf715c9451d8e17323`
+
+### E1341. Retire auxiliary branches at the verified decision
+
+Build the Rust executable with `cargo build --locked --release --features fork-policy` in bench/rust using an isolated target
+directory. The new mode is absent from the default build. The ordinary
+and auxiliary paths share slot creation, observations, action
+application, run history, automatic passes and step limits.
+
+The new `fork-policy WORKLOAD PREFIXES` protocol accepts an ordered
+subset of original deal IDs. Reconstruct each prefix inside the
+simulator with the original deal seed. Check the hash through the
+observed Runner opening before applying the additional move. No
+network batch is emitted until every prefix has passed this check.
+Continue the branches together. A terminal removes its row. At the
+first eligible Runner main menu at least two rounds later, transmit
+the last observation once and retire it without asking for an action.
+The bootstrap status uses its own message format. A rejection fails
+the supplemental batch.
+
+The operator starts from a copy of each original hash state and
+independently adds the extra choice, actual subsequent observations
+and replies. Require agreement with Rust and a new TypeScript replay
+through that same last observation, including exact steps, passes
+and ending. Keep branch targets out of credit until all three agree.
+No ordinary training game may stop at such a cutoff.
+
+#### Matched replay
+
+Run `fork_wire_replay.py EXE SHA256` with the E1340 operator inputs.
+Keep every choice, both arms and the earlier terminal. The fresh
+native and TypeScript receipts reproduced E1340's aggregate digest.
+
+| Quantity | Count |
+| --- | ---: |
+| Branches | 46 |
+| Full trajectory observations | 24,282 |
+| Post-fork observations through terminal | 19,674 |
+| Actual network rows on the new transport | 2,680 |
+
+The transport skipped 86.38% of post-fork inputs in this fixture.
+Prefixes still require CPU work and independent replay. This is a
+fixed-action observation count, with no timing or strength claim.
+Incorrect last origin, invalid extra action and duplicate ID all
+failed before the first batch. Wire checks cover early cutoff,
+duplicate or omitted final observations, privileged data, digest
+mismatch and incorrect replies.
+
+- Windows release `9465b621b9def0f578bbcb082ec382c9e1f0da31c87041f4f694017fd8ba695c`
+- Cutoff receipts `053fa9fb606b79cca8cabfd579a72d9e8579079828199aaf715c9451d8e17323`
+
+
+### E1342. Run the actual recurrent learner for two passes
+
+Run `fork_epoch.py EXE SHA256` with the E1341 binary, CPU Torch, CUDA
+hidden, one thread and the pinned Bun referee. Reproduce E1339's
+12 complete primary games. Start each extra continuation at the
+same game prefix and post-observation memories. Sample the other
+stratum from the original policy. Share E1338's conditional clocks
+at matched decisions. Check both histories with TypeScript.
+
+At one opening in each game, replace just the actor term. In the
+single-action arm use the two-round forecast minus the old value
+at the opening. In the paired arm use both forecasts and clip
+each ratio separately before weighting by the probability of
+each stratum. Use the actual terminal result for an early finish.
+All 12 extra branches in this fixture reached their bootstrap.
+The additional trajectories never enter the recurrent training
+histories, critic labels or accepted game counts. Shared weights
+can still change future value estimates.
+
+Replay 16-step blocks, 24 blocks per batch, with the 12 openings
+together in the first batch and a shuffled second pass. Every
+copy gets the same weights, fresh AdamW state at 0.000003 and the
+same ordering. Each consumed 13,830 rows in 38 optimizer steps.
+Only the initial actor total changed. The empty paired table also
+matched the initial gradients and every final parameter exactly.
+
+| Arm | Initial actor total | Final parameter SHA-256 prefix |
+| --- | ---: | --- |
+| Ordinary | 1.437572 | 0626aa628680 |
+| Empty paired table | 1.437572 | 0626aa628680 |
+| Single two-round | 1.867382 | c27a5bc7d1f6 |
+| Paired two-round | 1.940551 | 26498155fe79 |
+
+There were 761 extra inputs on 6,915 primary observations (+11.0%).
+Collection and checks took 23.349 s for the primaries and 5.009 s
+more for the branches on a shared CPU. Count the branch work in
+the eventual GPU-hour comparison. The actor totals test wiring
+only. Discard these four models. There is no playing-strength
+result here. The conditional expectation comparison in E1338
+is for a fixed row and fixed weights. The live move can still
+change later lengths, minibatch denominators and optimizer steps.
+
+- Ordered supplemental receipts `019a5b3bd3b66c8d82f309cc671af0de0b1ef004e36a7450f52c6f3beeeebd7e`
+
+### E1343. Reserve fresh deals for the unchanged scaling comparison
+
+Keep the four independent teacher-free optimizers available for
+a longer unchanged comparison while testing multi-round learning.
+Reserve rounds 3992 through 4231 after Summit and Cadence. Use seeds
+2003 and 2011 on Traverse A and 2017 and 2039 on Traverse B. Each
+round has 161 Standard and 269 open pairings and two coverage
+fixtures. Every round includes all 613 prints across the lists.
+Registration coverage alone cannot establish rules parity.
+
+Run the two `test_traverse_*.py` registration and referee checks
+with `--audit` from the operator game directory. The 103,200 ordinary
+physical pairings were distinct and excluded all 767,347 early,
+928,800 recent and 11,898 additional Context pairings checked.
+The frozen Bun expander matched Python for each of four 99,566,646
+byte workloads. In 28 audit sessions including 14 compact ones the
+two referee paths agreed over 112 games, 62,272 steps and 43,423
+automatic passes. All 28 altered choices failed. This reserves
+inputs only. Launch still requires verified terminal parents,
+storage and lease checks.
+
+- Table `e8970e62c0cdf5f83ee8813555d83ae96bfd062400bab0069b1e166da2dbab91`
+- Registration `5a65d2ef43f3a32d899a933429ba33eb1644ac272041ae177f9aa55e8b9540f9`
+- Referee `9e7abbf0ffba520220c27f238b49ba45fbe85f491ccb80c5d8e54bc269ef5b51`
+
+### E1344. Check changing minibatches against the grouped encoder
+
+Run `fork_grouped.py EXE SHA256` on the same CPU fixture and require
+both E1342 trajectory digests. Use the SHA-pinned Summit encoder
+because the current encoder also expects newer architecture methods
+absent from the frozen model. Compare ordinary, single and paired
+gradients for a batch with 12 Runner targets, a batch of Corp tails
+with no targets, then the original Runner batch in reverse order.
+Keep one ID buffer and overwrite it between batches. Check all
+gathered rows against host order, including padded positions.
+
+The largest relative gradient norm error between grouped and dense
+scoring was 0.000004944 across the nine comparisons. Within each route, all three
+objectives agreed exactly on the blank batch after a populated batch.
+This checks dynamic CPU indexing. CUDA graph capture, native repair
+of interrupted branches and matched playing strength remain open.
+
+### E1345. Summit midpoint on the same 288 development openings
+
+All four learners completed their first 120 updates (51,840
+ordinary training games per learner). Recheck the published panels
+with `pooled_growth.py --summit --through 120 --midpoint SHA256`.
+There are two learners per opening. Count the shared same-seat
+Hard control once. Intervals pair each opening across checkpoints
+and keep both learners together.
+
+| Seat | Rival | Start | Midpoint | Change, pp (paired 95%) | Hard in same seat |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Corp | Hard | 340/576 | 321/576 | −3.30 [−8.10, +1.50] | 177/288 |
+| Corp | Medium | 439/576 | 438/576 | −0.17 [−4.34, +3.99] | 217/288 |
+| Corp | Guarded | 514/576 | 502/576 | −2.08 [−4.88, +0.71] | 252/288 |
+| Corp | Past | 457/576 | 452/576 | −0.87 [−4.46, +2.73] | 219/288 |
+| Corp | Non-Hard pooled | 1410/1728 | 1392/1728 | −1.04 [−3.16, +1.08] | 688/864 |
+| Runner | Hard | 277/576 | 263/576 | −2.43 [−7.44, +2.58] | 111/288 |
+| Runner | Medium | 359/576 | 344/576 | −2.60 [−7.28, +2.07] | 171/288 |
+| Runner | Guarded | 416/576 | 402/576 | −2.43 [−6.46, +1.60] | 214/288 |
+| Runner | Past | 447/576 | 458/576 | +1.91 [−1.60, +5.42] | 221/288 |
+| Runner | Non-Hard pooled | 1222/1728 | 1204/1728 | −1.04 [−3.56, +1.48] | 606/864 |
+
+Both grids lost wins against Hard in both seats. All change intervals
+include zero. The Runner's 45.66% against Hard exceeded the matched
+Hard Runner by 7.12 points [+0.89, +13.35]. Corp's 55.73% trailed
+its control by 5.73 points [−11.92, +0.46]. These are exploratory
+comparisons on this panel, with no multiplicity correction. The
+absolute Runner gap to 70% is still large. Compare unchanged
+endpoints on these same deals and test the value of longer-horizon
+learning against an equal-cost continuation. Keep confirmation sealed.
+
+- Midpoint `0723bc98f3b6c20c73b25bda529aa130ae32351e4a1035c80513ef80f494d0fa`

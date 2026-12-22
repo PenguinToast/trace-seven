@@ -9,6 +9,8 @@ publish = false
 listener-audit = []
 # Offline differential checks with the E1181 printed interfaces.
 catalog-probe = []
+# Separately audited counterfactual continuations for policy learning.
+fork-policy = []
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

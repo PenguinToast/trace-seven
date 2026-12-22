@@ -10,6 +10,9 @@ use trace7_sim::{
     tensor::{ACTION, Encoder, RunHistory, UNRESOLVED_CURRENT, registrations},
 };
 
+#[cfg(feature = "fork-policy")]
+pub(super) mod fork;
+
 struct Slot {
     deal: usize,
     game: Game,
@@ -191,6 +194,36 @@ impl<'a> Session<'a> {
         })
     }
 
+    fn start_slot(&self, deal: usize) -> Result<Slot, String> {
+        let spec = self.spec;
+        let [corp, runner] = &self.pairs[deal % self.pairs.len()];
+        // The slot and wire ID are local to this stream. Only
+        // the referee's chance sequence uses the archived seed.
+        let mut game = match &spec.replay_seeds {
+            Some(seeds) => Game::new(&seeds[deal], corp, runner)?,
+            None => Game::new(&format!("{}/{}", spec.seed, deal), corp, runner)?,
+        };
+        if let Some(pools) = &self.menu_pools {
+            game.menu_pool = Some(pools[deal]);
+        }
+        if spec.structured_runs {
+            game.track_public_runs();
+        }
+        Ok(Slot {
+            deal,
+            game,
+            steps: 0,
+            passes: 0,
+            previous: [None; 2],
+            history: spec.run_history.then(RunHistory::default),
+            menu: Vec::new(),
+            actions: Vec::new(),
+            words: Vec::new(),
+            answer: 0,
+            failure: None,
+        })
+    }
+
     fn drive(
         &self,
         workers: &[Worker],
@@ -236,32 +269,7 @@ impl<'a> Session<'a> {
                     break;
                 }
                 if slot.is_none() {
-                    let [corp, runner] = &self.pairs[next % self.pairs.len()];
-                    // The slot and wire ID are local to this stream. Only
-                    // the referee's chance sequence uses the archived seed.
-                    let mut game = match &spec.replay_seeds {
-                        Some(seeds) => Game::new(&seeds[next], corp, runner)?,
-                        None => Game::new(&format!("{}/{}", spec.seed, next), corp, runner)?,
-                    };
-                    if let Some(pools) = &self.menu_pools {
-                        game.menu_pool = Some(pools[next]);
-                    }
-                    if spec.structured_runs {
-                        game.track_public_runs();
-                    }
-                    *slot = Some(Slot {
-                        deal: next,
-                        game,
-                        steps: 0,
-                        passes: 0,
-                        previous: [None; 2],
-                        history: spec.run_history.then(RunHistory::default),
-                        menu: Vec::new(),
-                        actions: Vec::new(),
-                        words: Vec::new(),
-                        answer: 0,
-                        failure: None,
-                    });
+                    *slot = Some(self.start_slot(next)?);
                     next += 1;
                 }
             }

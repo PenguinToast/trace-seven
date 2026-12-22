@@ -295,6 +295,23 @@ fn bench(spec: Workload) -> Result<Value, String> {
 }
 fn main() -> Result<std::process::ExitCode, String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    #[cfg(feature = "fork-policy")]
+    if args.first().is_some_and(|arg| arg == "fork-policy") {
+        if args.len() != 3 || args[1] == "-" {
+            return Err("Expected fork-policy WORKLOAD.json PREFIXES.json".into());
+        }
+        let workload = std::fs::File::open(&args[1]).map_err(|e| e.to_string())?;
+        let prefixes = std::fs::File::open(&args[2]).map_err(|e| e.to_string())?;
+        let spec: Workload =
+            serde_json::from_reader(BufReader::new(workload)).map_err(|e| e.to_string())?;
+        policy::fork::stream(
+            &spec,
+            BufReader::new(prefixes),
+            std::io::stdin().lock(),
+            std::io::stdout().lock(),
+        )?;
+        return Ok(std::process::ExitCode::SUCCESS);
+    }
     #[cfg(feature = "catalog-probe")]
     let args = if args.first().is_some_and(|arg| arg == "catalog-replay") {
         if !matches!(args.len(), 4..=9) {
