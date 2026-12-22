@@ -60588,3 +60588,87 @@ effect of adding a single print or demonstrate equal compute.
 - Ordered lesson registrations, choices and ends `67915c52a16ea7701b7b5c062615ba9be4112d8755b24e230a71b1676d68e9a9`
 - Expanded first replay `1809efa44a0e45c3013e3fc64df1ff2b6fa40e8e02490ee247f37e3bb8d00fdf`
 - Ordinary first replay `31e3aff5574b1909d1926281a22595277e62496cdd42644005bf99171f67ffac`
+
+### E1467. Does training across the catalogue help on unfamiliar decks?
+
+Predeclare the readout while E1465 and E1466 are training.
+Compare both 816-game descendants and the common Traverse A0 parent.
+The question is whether the expanded training distribution helps an
+unaided player more than continuing on the original pool. Different
+deck construction, repetition, game length and update counts all
+belong to this treatment. A win would still need a larger replication
+on fresh lists and parents at matched cost.
+
+#### Development games
+
+Keep the E1244 registration holdout of 48 physical lists. Draw four
+new shuffles on each of 24 pairings with seeds
+`catalog-rivals-e1467-{draw}/{i}`, starting both indices at zero.
+Use full manual timing, both registered lists, temperature 0.6 and
+common policy random streams across the three ages. Each neural seat
+gets its own observation history and skips sole Continue choices.
+Each script sees its own projected position even at compulsory
+prompts. As in `sim.ts`, Hard gets the opposing list, Medium uses
+its normal inputs and each gets the engine roll for its decision.
+Guarded uses its own historical Hard interface and memory.
+
+Pin the 2,653-print E1461 engine and Hard on
+`d0f8d3714684db2d34cf2acb0df85381c2d4ba50`. Add that revision's
+`bench/guarded.ts` for this evaluation only. Its SHA-256 is
+`87523d213820f32097e965b4bfedf6cd6d2f13e2046cfa0beab149c8159a5b21`.
+The 675-file inventory gives
+`8148851cc575f19ea6396daf8858d9dc042481d0915da561b95c3eebd5106835`.
+The original 613-print league and independent confirmation stay
+separate. These results cannot be pooled with either.
+
+Each draw needs one Hard mirror, plus Hard in each seat against
+Medium and Guarded. Play each policy in both seats against all
+three rivals in separate batches. That gives 480 fixed controls,
+576 parent games and 1,152 endpoint games. Validate the evaluator,
+schedule, release, seat, rival and model identity on reuse. Before
+publishing any panel, replay every game independently and check the
+ordered observation and move digest, steps, passes and winner.
+Require 24 natural terminals and reject a game beyond 24,000 steps.
+
+#### Primary comparison
+
+For Corp and Runner separately, subtract E1466 wins from E1465
+wins over Medium and Guarded on the 16 Historical and Reboot
+matchups. Each method has 128 games per seat. Resample entire
+matchups within edition 10,000 times with seed 1467, retaining
+all shuffles, methods, opponents and seats together. Use the
+95th percentile of the maximum absolute centered error across
+the two seats for simultaneous intervals in percentage points.
+Report Hard separately. Individual rivals, edition splits,
+Standard regressions and same-seat Hard comparisons have pointwise
+intervals. Record gained and lost games and net wins by shuffle.
+Only eight matchups per edition and one parent limit inference.
+
+#### Operation
+
+Use the E1465 operator directory, pinned Bun 1.4.4 and CPU
+environment. Run `catalog_rivals.py --parent` and one
+`catalog_rivals_score.py --follow`. Three workers use one Torch
+thread each for evaluation. The follower waits for all 44 initial
+panels and both final generation seals. It verifies both full
+training chains with the original two-thread restore settings
+before running the remaining games. It reports game, decision,
+observation and optimizer counts plus collection, audit and
+learning time. Use `catalog_rivals.py --endpoints WIDE_PIN ORDINARY_PIN`
+for a manual restart after the follower exits. Use
+`catalog_rivals_score.py --baseline` or `--read` for read-only
+scoring of a complete parent field or the entire comparison.
+
+The first 264 published games passed cache revalidation in a
+separate process. They covered 191,745 engine steps. Their ordered
+outcome hash is
+`fa60a2ebb4c79975f492d44706baa9ea5819daea7b7d2ca5771aa05abd069db5`.
+No endpoint scores were used to set this protocol.
+
+For a separate restoration rehearsal, restrict the E1465 reader
+to the first verified generation after checking all eight planned
+schedules. Generation
+`22e7ecb6f0ce113cb8a205b61ea887751f698d533467be67a13918cbc00a0bec`
+restored finite weights after 102 games, 47,744 observations,
+41,347 voluntary decisions and 772 optimizer steps. The unchanged
+follower requires all eight generations on both sides.

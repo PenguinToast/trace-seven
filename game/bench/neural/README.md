@@ -1126,6 +1126,11 @@ only against Hard is insufficient.
   816-game control on the original card pool. Use
   `catalog_classic.py --check`. Start new ordinary registrations
   at 4514 or later. The first shared lessons replayed identically.
+- E1467 compares both eight-round adaptations with their frozen
+  parent on four fresh development shuffles against Hard, Medium
+  and Guarded. Start `catalog_rivals.py --parent` and one
+  `catalog_rivals_score.py --follow`. Use the latter with `--read`
+  to verify a finished comparison without playing again.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
