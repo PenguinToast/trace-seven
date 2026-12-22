@@ -70,6 +70,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   const change = useRef<SleevePlan | undefined>(undefined)
   const grid = useRef<ReturnType<typeof discardGrid>>(undefined)
   const paid = useRef<ReturnType<typeof handPicks>>(undefined)
+  const handPick = useRef<{ uid: string; box: DOMRect }>(undefined)
   const step = playback?.index ?? snap.step ?? b.revision
   const prev = useRef({ view: v, step })
   const positions = useRef(new Map<string, DOMRect>())
@@ -127,8 +128,14 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const keys = plan.gripBreak?.cards ?? plan.pickKeys ?? (a?.pickPurpose === 'trash' ? [a.key] : undefined)
     paid.current = keys && handPicks(table.current!, keys)
     // A selection may finish lifting after the last frame was recorded.
-    if (v.pickProgress || keys || (a?.card && v[v.side].hand.some(f => f.uid === a.card)))
-      rememberHands(table.current!, v, positions.current)
+    const fromHand = a?.card && v[v.side].hand.some(f => f.uid === a.card)
+    if (v.pickProgress || keys || fromHand) rememberHands(table.current!, v, positions.current)
+    // The chooser may be the only visible copy on a short board. Use
+    // its rectangle only if the receipt identifies this hand handle.
+    if (fromHand && a?.kind === 'select') {
+      const box = visibleBox(table.current!.querySelector('.pickSheet [data-action="' + CSS.escape(a.key) + '"] img'))
+      if (box) handPick.current = { uid: a.card!, box }
+    }
     // The player may have scrolled to the card since the last frame.
     for (const uid of [a?.card, ...(plan.trashInstalled ?? a?.replaces ?? [])]) {
       if (!uid || !positions.current.has(uid)) continue
@@ -190,9 +197,11 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const peek = free && !flips && step > previousStep ? deckPeek(events, v, snap.perspective) : undefined
     const picker = grid.current
     const payment = paid.current
+    const pickedHand = handPick.current
     if (v !== p || rewound) {
       grid.current = undefined
       paid.current = undefined
+      handPick.current = undefined
     }
     const shuffles = showPile ? events.filter(e => e.kind === 'shuffle') : []
     const handArrivals = new Set<string>()
@@ -369,7 +378,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const landings: (() => void)[] = []
     function installOrigin(uid: string, old?: DOMRect) {
       const install = arriving.get(uid)
-      if (!install) return { box: positions.current.get(uid), slot: previousHandSlot(positions.current, uid) }
+      if (!install) return pickedHand?.uid === uid ? { box: pickedHand.box }
+        : { box: positions.current.get(uid), slot: previousHandSlot(positions.current, uid) }
       const hand = install.handUid
       const held = hand && pending?.uid === hand ? pending : undefined
       const box = install.zone === 'hand' && install.side !== v.side ? handOrigin(positions.current, install.side, hand)
@@ -381,12 +391,12 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       return { box, slot, install }
     }
     if (v !== p && showPile && step > previousStep)
-      landings.push(...hostArrivals(hostChanges(p, v, events, step === previousStep + 1), cardArt, installOrigin))
+      landings.push(...hostArrivals(hostChanges(p, v, events, step === previousStep + 1), cardArt, installOrigin, v))
     const movements: Animation[] = []
     if (p !== v && (v.heist || v.mission)) track(animateObjective(table.current!, p, v))
     if (!v.winner && p !== v) for (const side of ['corp', 'runner'] as const) {
       if (p[side].points !== v[side].points && (hits.length || !awards.some(a => a.side === side)))
-        track(animatePointChange(table.current!, side, p[side].points))
+        track(animatePointChange(table.current!, side, p[side], v[side]))
     }
     if (hits.length && !v.winner) showDamage()
     if (trash.length) showTrash()

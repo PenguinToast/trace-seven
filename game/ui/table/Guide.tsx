@@ -301,6 +301,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
           { kind: 'virus', description: 'Virus counters' },
           { kind: 'credit', description: 'Credits on this card' },
           { kind: 'recurringCredit', description: t('Recurring credits') },
+          { kind: 'credit', stealthCredit: true, description: t('Stealth') },
           { kind: 'advancement', description: 'Advancement counters' },
           { kind: 'agenda', description: 'Agenda counters' },
           { kind: 'badPub', description: 'Bad publicity counters' },

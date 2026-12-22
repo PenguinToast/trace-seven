@@ -9,7 +9,7 @@ import { definitionText, glossaryEntry } from '../table/lessonTerms.ts'
 import { Readout } from '../table/Readout.tsx'
 import type { CardStat } from './cardStats.ts'
 import { printedGlyphs, recurringGem } from '../printedGlyphs.ts'
-import { Icon } from '../icons.tsx'
+import { Glyph, Icon } from '../icons.tsx'
 
 // Use the same silhouettes on the miniature and its full-text summary.
 const glyphs: Record<string, string> = {
@@ -55,6 +55,7 @@ export function counterStamp(kind: string, text: string) {
 }
 
 export function StatGlyph({ kind }: { kind: string }) {
+  if (kind === 'points') return <Glyph name="points" />
   if (kind === 'recurringCredit') return <Icon name={kind} />
   return (
     <svg
@@ -78,12 +79,12 @@ export const CardTokens = memo(function CardTokens({ stats }: { stats: CardStat[
   if (!stats.length) return null
   return (
     <span className="tokens" aria-hidden="true">
-      {stats.map(({ kind, count, description }) => (
+      {stats.map(({ kind, count, description, stealthCredit }) => (
         <span className="token" key={kind} data-stat={kind} data-description={description}
-          data-empty={count === 0 || undefined}>
+          data-empty={count === 0 || undefined} data-stealth={stealthCredit}>
           <StatGlyph kind={kind} />
           {/* Update text in place. The circuit shows changes on the board. */}
-          {count != null && <span>{count}</span>}
+          {count != null && <span>{count < 0 ? '−' + Math.abs(count) : count}</span>}
         </span>
       ))}
     </span>
@@ -122,12 +123,12 @@ export function StrengthReadout({ face, compact }: { face: Face; compact?: boole
   </Readout>
 }
 
-export function TokenSummary({ stats, face }: { stats: Pick<CardStat, 'kind' | 'description'>[]; face?: Face }) {
+export function TokenSummary({ stats, face }: { stats: Omit<CardStat, 'count'>[]; face?: Face }) {
   if (!stats.length) return null
   return (
     <div className="tokenSummary">
-      {stats.map(({ kind, description }) => (
-        <span className="tokenSummaryItem" key={kind} data-stat={kind}>
+      {stats.map(({ kind, description, stealthCredit }) => (
+        <span className="tokenSummaryItem" key={stealthCredit ? kind + '/stealth' : kind} data-stat={kind} data-stealth={stealthCredit}>
           <StatGlyph kind={kind} />
           {kind === 'strength' && face ? <StrengthReadout face={face} /> : <span>{keywordText(description)}</span>}
         </span>

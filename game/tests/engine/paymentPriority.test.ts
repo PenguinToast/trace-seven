@@ -27,6 +27,11 @@ test('ordinary run payments offer to save stealth for Penrose, which spends recu
   assert.deepEqual([mantle.counters.credit, toolkit.counters.credit], [1, 4])
   use(g, penrose, r.phase, automatic)
   assert.deepEqual([mantle.counters.credit, toolkit.counters.credit, g.runner.credits], [0, 4, pool - 1])
+  for (const seat of ['runner', 'corp'] as const) {
+    const rig = g.project(seat).rig
+    const types = rig.filter(f => f.stealthCredit).map(f => [f.id, !!f.recurringCredit])
+    assert.deepEqual(types, [[toolkit.id, false], [mantle.id, true]])
+  }
 })
 
 test('Touchstone funds ordinary breaks before the pool when the Runner has no Stealth costs', () => {
@@ -59,8 +64,10 @@ test('Aircheck keeps the pool locked and spends its expiring stealth before the 
   const asset = add(g, 'regolith_mining_license')
   const pool = g.runner.credits
   const aircheck = add(g, 'aircheck')
+  assert.equal(g.project('runner').runner.hand.find(f => f.uid === aircheck.uid)!.stealthCredit, undefined)
   play(g.play(aircheck), d => {
     if (d.phase !== 'access') return next(d)
+    assert.ok(g.project('corp').runner.other.find(f => f.uid === aircheck.uid)!.stealthCredit)
     assert.equal(g.money('runner', 'trash', asset), 8)
     const short = needPayment(g, 'runner', 9, 'trash', asset)!
     assert.deepEqual(cardMention(short, aircheck.card), cardName(aircheck))

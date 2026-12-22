@@ -2046,5 +2046,13 @@
       "If No One Home’s trace fails, you can now choose to prevent the tag or all 3 net damage from Byte!",
       "With Smart timing, Rez & pass now skips the extra pause when you reach the run’s ice rez limit."
     ]
+  },
+  {
+    "id": "stealth-credits-and-agenda-hosts",
+    "title": "Stealth credits and scored agendas",
+    "changes": [
+      "Violet notches on card counters and split payment receipts now mark credits from Stealth cards.",
+      "In either score area, you can now fan out the cards hosted on an agenda and see which ones change its point value."
+    ]
   }
 ]

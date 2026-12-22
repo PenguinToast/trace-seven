@@ -25,12 +25,17 @@ function signed(amount: number, repeats: number) {
 
 // Paint the outline once. A repeated payment or advance updates the
 // same tally while this pulse and any incoming trails finish.
-function edges(layer: HTMLElement, kind: string, delay = 0) {
-  if (layer.querySelector(':scope > svg[data-stat="' + CSS.escape(kind) + '"]')) return
+function edges(layer: HTMLElement, kind: string, delay = 0, stealthCredit?: true) {
+  const pulseEdge = layer.querySelector(':scope > svg[data-stat="' + CSS.escape(kind) + '"]')
+  if (pulseEdge) {
+    pulseEdge.toggleAttribute('data-stealth', !!stealthCredit)
+    return
+  }
   const svg = document.createElementNS(svgNS, 'svg')
   svg.setAttribute('viewBox', '0 0 100 100')
   svg.setAttribute('preserveAspectRatio', 'none')
   svg.dataset.stat = kind
+  if (stealthCredit) svg.dataset.stealth = 'true'
   const rim = document.createElementNS(svgNS, 'rect')
   rim.setAttribute('width', '100')
   rim.setAttribute('height', '100')
@@ -228,16 +233,18 @@ export class CounterMotion {
         }
       }
       if (advanceFrom) advanceTrail(circuit, advanceFrom, archives)
-      else edges(circuit.layer, counters[0].kind, delay)
+      else edges(circuit.layer, counters[0].kind, delay, counters[0].stealthCredit)
     }
   }
 
-  private stamp(uid: string, { layer, stamps }: Circuit, { kind, amount }: CounterDelta, delay: number) {
+  private stamp(uid: string, { layer, stamps }: Circuit, { kind, amount, stealthCredit }: CounterDelta, delay: number) {
     const at = performance.now()
     const last = stamps.get(kind)
-    const repeats = last && last.amount === amount && at - last.at < rapidMs ? last.repeats + 1 : 1
+    const repeats = last && last.amount === amount && at - last.at < rapidMs &&
+      last.el.hasAttribute('data-stealth') === !!stealthCredit ? last.repeats + 1 : 1
     const value = signed(amount, repeats)
     const el = last?.el ?? counterStamp(kind, value)
+    el.toggleAttribute('data-stealth', !!stealthCredit)
     // Keep this kind in the same row and resume its rise, even when
     // the previous value was still waiting on the incoming light.
     let start: Keyframe = { opacity: 0, translate: '0 5px', scale: 1 }

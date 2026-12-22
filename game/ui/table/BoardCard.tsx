@@ -111,7 +111,8 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
   const showOptions = () => {
     if (pay || readIce) return inspect({ title: titleMessage(readingFace(f)), faces: [f], detail: f, standalone: readIce })
     if (picked) return open(controls.reading ? 'readCard' : 'detail')
-    if (fromHost && !plays.length) return inspect({ title: titleMessage(f), faces: [f], detail: f, standalone: true })
+    if (fromHost && !plays.length) return inspect(controls.scoreZone ? { ...controls.scoreZone, detail: f }
+      : { title: titleMessage(f), faces: [f], detail: f, standalone: true })
     if (zone && !plays.length) return inspect({ ...zone, detail: f })
     select(f)
     if (taught?.card === f.uid) open('detail')
@@ -200,7 +201,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
     },
   })
   const display = {
-    f, owner, back: controls.cardBacks?.[owner], hand: i !== undefined, angle, kept, stack, scoreRow, copyNumber,
+    f, owner, back: controls.cardBacks?.[owner], hand: i !== undefined, angle, kept, stack, scoreRow, scored, copyNumber,
     identify, fromPile, fromHost, picked, staged, blocked, review, counters, credits, dragHint, choiceNote,
     replace: canDrag && controls.memoryControls && !!drop?.programTargets?.length,
     agenda: !!zone && v.side === 'runner' && v.corp.hand.includes(f),
@@ -231,7 +232,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
     },
   }
   const badge = group && !inZone && !scoreRow && <ChoiceBadge group={group} controls={controls} />
-  const hosted = !!f.hosted?.length && !fromHost && <HostButton face={f} controls={controls} />
+  const hosted = !!f.hosted?.length && !fromHost && <HostButton face={f} controls={controls} scored={scored} />
   const quickMenuPanel = visible && <CardQuickMenu point={point} controls={controls} close={() => setPoint(undefined)}
     name={language.title(readingFace(f))} copy={copyNumber}
     inspect={showOptions} />

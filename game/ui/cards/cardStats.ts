@@ -1,13 +1,13 @@
 import { cardCounterKinds, counterOn, type CardCounter } from '../../cardCounters.ts'
 import type { Language } from '../i18n/translator.ts'
 import { attachmentSuppression, suppressionMessage } from '../../engine/suppression.ts'
-import { opaque, english, joinMessages, msg, named } from '../../engine/messages.ts'
+import { opaque, english, joinMessages, msg, named, signedValue } from '../../engine/messages.ts'
 import { cards } from '../../catalog.ts'
 import type { Face } from '../../types.ts'
 import { titleMessage } from './names.ts'
 import { text } from '../symbols.ts'
 
-export type CardStat = { kind: string; count: number | undefined; description: string }
+export type CardStat = { kind: string; count: number | undefined; description: string; stealthCredit?: true }
 
 // Both kinds spend the same credit counter. Only the projected source
 // determines which symbol to show on the card and its signed changes.
@@ -44,7 +44,7 @@ export function suppressionNote(suppressed: NonNullable<Face['suppressed']>, lan
 // face.advancement is an agenda's requirement, never its current counter count.
 export function cardStats(
   face: Face,
-  opts: { strength?: boolean; unrezzed?: boolean; hosted?: boolean; inspected?: { stores?: CardCounter }; language?: Language } = {},
+  opts: { strength?: boolean; scored?: boolean; unrezzed?: boolean; hosted?: boolean; inspected?: { stores?: CardCounter }; language?: Language } = {},
 ): CardStat[] {
   const stats: CardStat[] = []
   const seen = seenStatus(face, opts.language)
@@ -67,6 +67,11 @@ export function cardStats(
   }
   if (opts.strength && face.strength !== undefined)
     stats.push({ kind: 'strength', count: face.strength, description: render(msg('Strength {0}', face.strength)) })
+  const points = face.pointsModifier ?? face.points ?? (opts.scored ? cards[face.id ?? '']?.points : undefined)
+  if (points != null) {
+    const value = face.pointsModifier || points < 0 ? signedValue(points) : points
+    stats.push({ kind: 'points', count: points, description: render(msg(Math.abs(points) === 1 ? '{0} point' : '{0} points', value)) })
+  }
   if (face.facedown && face.id)
     stats.push({ kind: 'facedown', count: undefined, description: render(
       opts.unrezzed ? joinMessages([msg('Facedown'), msg('Unrezzed')]) : msg('Facedown'),
@@ -76,18 +81,23 @@ export function cardStats(
   const counters: Face['counters'] = face.counters ?? (face.recurringCredit || opts.inspected?.stores ? {} : undefined)
   if (counters) {
     for (const kind of cardCounterKinds) {
-      const display = tokenKind(face, kind)
-      if (display === 'recurringCredit') {
-        const count = counterOn(face, kind)
-        stats.push({ kind: display, count, description: (opts.language?.text ?? text)(count + '[recurring-credit]') })
-        continue
-      }
       // Show the balance before the first deposit and after the last
       // payment without moving the controls. On the board, an installed
       // attachment needs a zero beside copies that can still break.
       const showZero = opts.inspected?.stores === kind || (counters[kind] === 0 &&
         (!!opts.inspected || (kind === 'virus' && face.hostedState === 'installed' && opts.hosted)))
-      add(kind, counterOn(face, kind), counterNames[kind], showZero)
+      const count = counterOn(face, kind)
+      if (kind === 'credit' && (face.recurringCredit || count > 0 || showZero)) {
+        const description = face.recurringCredit
+          ? (opts.language?.text ?? text)(count + '[recurring-credit]')
+          : render(counter(kind, count, counterNames.credit))
+        const credit: CardStat = { kind: tokenKind(face, kind), count, description }
+        if (face.stealthCredit) {
+          credit.stealthCredit = true
+          credit.description += ' · ' + render(msg('Stealth'))
+        }
+        stats.push(credit)
+      } else add(kind, count, counterNames[kind], showZero)
     }
     for (const kind of Object.keys(counters).sort()) {
       if (Object.hasOwn(counterNames, kind) || kind === 'hostedBadPub') continue

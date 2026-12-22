@@ -18,7 +18,9 @@ Decision-local `statChanges` record the target, previous value, new value and ca
 
 These fields are optional when reading v3 recordings. Continue from the recorded facts, including any open prompt. Never fill gaps by matching neighboring entries or counter changes. The live rules tests and `npm run audit:log` check new causes, local references, explicit sources, private handles and the costs and results declared by grouped actions.
 
-A public card that holds recurring credits carries `recurringCredit: true` even when its balance is zero. The amount remains in `counters.credit`, and payment receipts identify the card by `bankUid`. Older boards without the marker keep the ordinary credit display.
+A public card that holds recurring credits carries `recurringCredit: true` even when its balance is zero. A Stealth source also carries `stealthCredit: true` whether or not its credits recur. A host borrowing an identity's credit ability keeps its own subtypes. The amount remains in `counters.credit`, and payment receipts identify the card by `bankUid`. Older boards keep the credit display supported by the markers they recorded.
+
+Score areas record attachments with the same visibility rules as other hosts. A public condition carries `hostedCondition` and any nonzero `pointsModifier` it contributes to its host. A scored card carries its effective `points` if its value changes or a condition modifies it. Never infer a missing condition from a historical score. When a card moves from hand to a host facedown, only its owner's view and the full-information view retain `fromHand` on the move receipt. Everyone else sees the new hosted slot.
 
 A hidden attachment can carry `hostedSide` so its sleeve matches its owner even on the other player's card. This adds no printing or title. For older boards without the field, the viewer falls back to the immediate host's side. An encounter during access uses the temporary public handle for subroutine breaks and replay captions. Keep the original pile handle private.
 
@@ -258,6 +260,8 @@ The [pool version](engine/poolVersion.ts) and the public format answer different
 - Pool 10 keeps the same cards. Once the Runner chooses from an Archives order with Quick picks, the last public card can still offer Access, Steal, Host or Remove. Earlier recordings and puzzle solutions retain their original decision sequence.
 
 Timing version 11 separates these rule fixes from pool membership. Resuming a live match or branching from a rewind refreshes an ordinary, uncommitted version 10 action or paid-ability menu. If its legal choices or quoted prices change, the server reissues the keys and rejects the stale offer. A pending payment, queued action or older timing format instead upgrades at a safe boundary. A paid activation or selected install finishes under its existing terms. The original position, replay and public naming pool remain unchanged.
+
+Timing version 12 uses the same upgrade boundaries for versions 10 and 11. Glenn Station distinguishes storing a card from HQ from retrieving one, even with a public condition on the agenda. A purge preview includes active conditions that react to the purge. Facedown storage leaves an event or operation inactive. When a storage ability holds an unplayed condition card faceup, the engine marks that copy as stored until it moves. Earlier positions without that distinction keep their recorded faceup conditions.
 
 The upgrade applies the corrected break fees even in older pools. It corrects the paid window after an operation, reapplies the Corp's remote limit when a Runner current stops blanking the identity, requires a removable tag for a rez payment and checks gained subtypes when choosing a host.
 

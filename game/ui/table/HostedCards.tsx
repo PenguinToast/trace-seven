@@ -20,11 +20,15 @@ export const HostFanContext = createContext<{
 } | undefined>(undefined)
 
 export function hostedStatus(face: Face, t: (key: string) => string = String) {
+  if (face.hostedCondition) {
+    const label = t('condition')
+    return label.charAt(0).toUpperCase() + label.slice(1)
+  }
   const state = face.hostedState === 'installed' ? 'Installed' : face.hostedState === 'held' ? 'Uninstalled' : ''
   return [state && t(state), face.facedown && t('Facedown')].filter(Boolean).join(' · ')
 }
 
-export function HostButton({ face, controls, inline }: { face: Face; controls: BoardControls; inline?: boolean }) {
+export function HostButton({ face, controls, inline, scored }: { face: Face; controls: BoardControls; inline?: boolean; scored?: boolean }) {
   const language = useLanguage()
   const { t: tr, title, translate } = language
   const faceArt = useFaceArt()
@@ -34,12 +38,13 @@ export function HostButton({ face, controls, inline }: { face: Face; controls: B
   useEffect(() => cancelHover, [face.uid, controls.timeline, controls.drag])
   const rows = hostedRows(face)
   if (!rows.length) return null
-  const socket = !inline && !controls.v.rig.includes(face) && !controls.v.servers.some(s => s.root.includes(face))
+  const socket = !inline && !scored && !controls.v.rig.includes(face) && !controls.v.servers.some(s => s.root.includes(face))
   const ready = rows.find(row => controls.menu.plays.has(row.face.uid))
   const install = controls.menu.plays.get(face.uid)?.some(a => a.abilityMode === 'install')
   // Prefer a usable attachment on ice. Never put a nested card in
   // the place of its direct parent on the board.
   const direct = face.hosted!
+  const modifier = scored ? direct.reduce((sum, f) => sum + (f.pointsModifier ?? 0), 0) : 0
   const encountered = controls.v.run?.ice
   const front = (encountered && direct.find(child => child.uid === encountered)) ||
     (socket && ready?.parent === face ? ready.face : direct.at(-1)!)
@@ -69,7 +74,7 @@ export function HostButton({ face, controls, inline }: { face: Face; controls: B
     }).join(' · ') + (rows.length > 3 ? ' …' : '')
   return <button className={inline ? 'hostLink' : 'hostTab'} aria-haspopup="dialog"
     data-host={face.uid} aria-expanded={fan?.uid === face.uid}
-    data-kind={inline ? undefined : socket ? 'socket' : 'tuck'}
+    data-kind={inline ? undefined : scored ? 'score' : socket ? 'socket' : 'tuck'}
     data-hosting={inline ? undefined : rows.map(row => row.face.uid).join(' ')}
     aria-label={translate(msg(one ? 'View {0} hosted card on {1}' : 'View {0} hosted cards on {1}', rows.length, titleMessage(face)))}
     aria-description={[note, limitNote].filter(Boolean).join(' · ')}
@@ -104,11 +109,13 @@ export function HostButton({ face, controls, inline }: { face: Face; controls: B
       {print(front, art, 'hostArt')}
       {limitNote && <AbilityNotches key={front.uid} face={front} />}
       {socket && rows.length === 1 && <span className="hostName">{cardLabel(title(front))}</span>}
-      {faceup !== undefined || rows.length > 1 ?
+      {modifier ? <span className="hostBadge" data-stat="points">
+        {modifier < 0 ? '−' : '+'}{Math.abs(modifier)}<StatGlyph kind="points" />
+      </span> : scored || faceup !== undefined || rows.length > 1 || front.hostedCondition && !stat ?
         <span className="hostBadge" data-stat="hosted"><StatGlyph kind="hosted" />
           {faceup === undefined ? rows.length : faceup + '/' + rows.length}
         </span> : stat ?
-        <span className="hostBadge" data-stat={stat.kind} data-empty={stat.count === 0 || undefined}>
+        <span className="hostBadge" data-stat={stat.kind} data-empty={stat.count === 0 || undefined} data-stealth={stat.stealthCredit}>
           <StatGlyph kind={stat.kind} />{stat.count}
         </span>
         : front.hostedState === 'held' && <span className="hostBadge held">{tr('Held')}</span>}

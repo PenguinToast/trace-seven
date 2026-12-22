@@ -67,8 +67,9 @@ export function showPaymentTally(mat: Element, tally: PaymentTally) {
       { opacity: 1 }, { opacity: 0, offset: .12 }, { opacity: 0, offset: .88 }, { opacity: 1 },
     ], ms))
   }
-  for (const [i, { message, amount, recurringCredit }] of tally.shares.entries()) {
+  for (const [i, { message, amount, recurringCredit, stealthCredit }] of tally.shares.entries()) {
     const cell = document.createElement('span')
+    if (stealthCredit) cell.dataset.stealth = 'true'
     const label = document.createElement('span')
     const title = document.createElement('bdi')
     const value = document.createElement('b')

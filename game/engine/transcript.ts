@@ -271,7 +271,9 @@ export class Transcript {
     for (const history of this.histories) {
       if (audience && !history.hasSeatView(audience)) continue
       const event = entry.events?.[history.viewer]
-      history.boardReceipts.push(Object.freeze({ ...detail, at: entry[history.viewer], ...(event && { event }), ...(action && { action }) }))
+      const visible = detail.kind === 'move' && detail.fromHand && !history.hasSeatView(detail.fromHand.side)
+        ? { kind: detail.kind, uid: detail.uid, host: detail.host } : detail
+      history.boardReceipts.push(Object.freeze({ ...visible, at: entry[history.viewer], ...(event && { event }), ...(action && { action }) }))
     }
   }
 

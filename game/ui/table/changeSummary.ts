@@ -14,6 +14,7 @@ import { catalogKey, signedValue, cardAlias, cardName, english, joinMessages, la
 import { cardLocations, fundingMessage } from './choiceLabels.ts'
 
 type Activation = { at: number; cost: number; boost?: BreakerBoost }
+type CreditSource = Pick<Face, 'recurringCredit' | 'stealthCredit'>
 export type ChangeRow = {
   archiveFacedown?: boolean
   inlineMessage?: Message
@@ -23,7 +24,7 @@ export type ChangeRow = {
   compactLabel?: string
   logMessage?: BoardChange['logMessage']
   compactMessage?: BoardChange['compactMessage']
-  deltas: (ResourceChange & { recurringCredit?: true })[]
+  deltas: (ResourceChange & CreditSource)[]
   price?: import('./logPrice.ts').LogPrice
   privateCost?: true
   inferred?: boolean
@@ -176,7 +177,11 @@ function resourceRows(previous: View | undefined, current: View, targets: BoardC
         d.bank = english(bank)
         // Use the public copy at payment time, including one that left
         // play. Older or anonymous receipts keep the ordinary credit gem.
-        if (d.reason === 'paid' && places.get(uid)?.face.recurringCredit) d.recurringCredit = true
+        if (d.reason === 'paid') {
+          const source = places.get(uid)?.face
+          if (source?.recurringCredit) d.recurringCredit = true
+          if (source?.stealthCredit) d.stealthCredit = true
+        }
       }
     }
   }
@@ -362,7 +367,7 @@ export function signedResource({ kind, amount, bank, reason }: Pick<ResourceChan
   return value + unit
 }
 
-type PaymentShare = { name: string; amount: number; message: Message; recurringCredit?: true }
+type PaymentShare = CreditSource & { name: string; amount: number; message: Message }
 export type PaymentTally = { side: Side; shares: PaymentShare[] }
 
 // Only consecutive, settled payments share a total. A refund, loss
@@ -378,6 +383,7 @@ export function paymentReceipt({ deltas }: ChangeRow) {
     const message = d.bankMessage ?? (d.bank ? cardAlias(d.bank) : msg(d.kind === 'runCredits' ? 'Run' : 'Pool'))
     const share: PaymentShare = shares.get(key) ?? { name, message, amount: 0 }
     if (d.recurringCredit) share.recurringCredit = true
+    if (d.stealthCredit) share.stealthCredit = true
     share.amount -= d.amount
     total -= d.amount
     shares.set(key, share)

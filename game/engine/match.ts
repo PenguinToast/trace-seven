@@ -87,7 +87,7 @@ import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
 import { extraClickPrice, isEventOrOperation, playAdjustment, playReason } from './playPlan.ts'
 import { accessAudience, boardView, decisionView, isVisible, lingeringUpgrades, publicCard, publicAction, runSource, runView, type Viewer } from './projection.ts'
 import { interchangeableSources } from './interchangeable.ts'
-import { immuneToTrash, accessOrigin, attachInstalled, preventedDamage, def, printed, programLocked, sub, action, modifierSources, runnerScoreActive, trashDiscount } from './pieces.ts'
+import { immuneToTrash, accessOrigin, attachInstalled, preventedDamage, def, printed, programLocked, sub, action, isHostedCondition, modifierSources, noteStorage, runnerScoreActive, trashDiscount } from './pieces.ts'
 import { EncounterRow, iceSubs, refreshSubs } from './encounterSubs.ts'
 import { canPumpToBreak, InvalidBreak, plannedBreak } from './breakers.ts'
 import {
@@ -341,14 +341,14 @@ export class Match implements Game {
   // Earlier timing formats and interruptions still upgrade at a boundary.
   // Playback never calls this and the original archived board stays intact.
   refreshCardOffer() {
-    if (this.timingVersion !== 10 || this.windowDepth > 1 || this.priorityIntent ||
+    if (this.timingVersion < 10 || this.timingVersion >= currentTimingVersion || this.windowDepth > 1 || this.priorityIntent ||
         this.prepared || this.pendingApproach || this.responseRequest) return false
     const position = this.decisionState()
     const { choice } = position
     if (choice.card || choice.mechanic || (choice.choose !== 'action' && choice.choose !== 'paid-ability')) return false
     if (position.active.some(({ owner }) => !('mechanic' in owner) ||
         !['encounter', 'run', 'action-phase'].includes(owner.mechanic))) return false
-    this.timingVersion = 11
+    this.timingVersion = currentTimingVersion
     this.current = reprojectDecision(position)
     return true
   }
@@ -362,8 +362,8 @@ export class Match implements Game {
       if (version < 10) return
       // An old paid activation or install can already carry a signed
       // price or host. Finish it before changing either requirement.
-      if (committedOffer && version >= 11 && this.timingVersion < 11) {
-        this.timingVersion = 10
+      if (committedOffer && version >= 11 && this.timingVersion < version) {
+        this.timingVersion = Math.max(this.timingVersion, 10)
         return
       }
     } else if (this.windowDepth || this.priorityIntent || this.prepared ||
@@ -808,14 +808,17 @@ export class Match implements Game {
   }
   host(host: Piece, p: Piece, faceup = true) {
     if (this.heapLocked(p)) return
+    const fromHand = !faceup && p.zone === 'hand' ? { side: p.owner, uid: p.uid } : undefined
     const caption = this.placeOnHost(host, p, faceup, 'hosted')
-    this.logBoard({ kind: 'move', uid: p.uid, host: host.uid }, caption, host)
+    this.logBoard({ kind: 'move', uid: p.uid, host: host.uid, ...(fromHand && { fromHand }) }, caption, host)
   }
   placeOnHost(host: Piece, p: Piece, faceup: boolean, zone: 'hosted' | 'installed') {
+    const playing = p.marks.resolving
     this.move(p, 'other')
     p.zone = zone
     p.faceup = faceup
     p.host = host
+    if (!playing && zone === 'hosted') noteStorage(this, p)
     if (!faceup) p.uid = this.uid()
     return this.hostCaption(host, p, host)
   }
@@ -889,7 +892,12 @@ export class Match implements Game {
       for (const p of this.corp.scored) cards.push(p)
       for (const p of this.runner.scored) if (runnerScoreActive(this, def(p))) cards.push(p)
     }
-    for (const p of this[side].other) if (p.marks.resolving || p.host && (def(p).hostedCondition || p.marks.guestIdentity && def(p.host).hostsIdentity)) cards.push(p)
+    for (const p of this[side].other) {
+      if (p.marks.resolving || p.host && (
+        def(p).hostedCondition && (this.timingVersion < 12 || isHostedCondition(p)) ||
+        p.marks.guestIdentity && def(p.host).hostsIdentity
+      )) cards.push(p)
+    }
   }
   protectedBy(p: Piece) {
     const r = this.run

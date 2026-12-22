@@ -21,7 +21,8 @@ export function motionTargets<T>(changes: BoardChange[], fanCard: (uid: string) 
       if (counters.length === 1) tab.counters = [{ ...counters[0] }]
     } else {
       const first = last.counters?.[0], next = counters[0]
-      if (first && counters.length === 1 && first.kind === next.kind && first.amount * next.amount > 0)
+      if (first && counters.length === 1 && first.kind === next.kind &&
+          first.stealthCredit === next.stealthCredit && first.amount * next.amount > 0)
         first.amount += next.amount
       else last.counters = undefined
     }

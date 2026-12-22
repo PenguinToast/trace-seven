@@ -3,7 +3,7 @@ import { noteInstall, noteOccurrence } from './turnHistory.ts'
 import { recordAbilityUses } from './abilityIdentity.ts'
 import { positionCopies } from '../puzzles/locations.ts'
 import * as L from './logMessages.ts'
-import { attachInstalled, installsFaceup } from './pieces.ts'
+import { attachInstalled, installsFaceup, noteStorage } from './pieces.ts'
 import { hostedCards, idOf, isCommunityPuzzle, openingClicks, openingSide, openingSerial, puzzleTurn, startsFaceup, type Puzzle, type Slot } from '../puzzles/types.ts'
 import type { Side } from '../types.ts'
 import { registry, type Game, type Piece } from './api.ts'
@@ -65,6 +65,7 @@ export function placePuzzle(g: Game, p: Puzzle) {
         held.zone = 'hosted'
         held.host = f
         held.faceup = rule.face !== 'down' && startsFaceup(child)
+        noteStorage(g, held)
         g[held.owner].other.push(held)
       }
     }

@@ -87,7 +87,7 @@ export function pileCaption(layer: HTMLElement, end: ReturnType<typeof pileDesti
   let top = Math.max(gap / 2, Math.min(innerHeight - gap / 2, y))
   const roomAbove = top >= gap * 3
   const direction = roomAbove && (top < innerHeight / 2 || top > innerHeight - gap * 3) ? -1 : 1
-  const rows = [...layer.closest('.table')!.querySelectorAll<HTMLElement>('.playArrival')]
+  const rows = [...layer.ownerDocument.querySelectorAll<HTMLElement>('.playArrival')]
     .filter(el => el !== badge && Math.abs(parseFloat(el.style.left) - x) < half + el.offsetWidth / 2)
     .map(el => parseFloat(el.style.top)).sort((a, b) => direction * (a - b))
   for (const row of rows) if (Math.abs(row - top) < gap) top = row + direction * gap

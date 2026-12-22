@@ -3,9 +3,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { logReceipts } from '../../ui/table/logReceipts.ts'
 import { boardEvents, logWindow } from '../../logEvents.ts'
+import { boardChanges } from '../../ui/table/boardChanges.ts'
 import { cardPayouts, changeHistory, paymentReceipt, paymentTally, runCreditChange, subroutineReceipt, summarizeChanges, statusChange, type ChangeRow, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import type { Cascade } from '../../types.ts'
-import { add, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, exercise, fixture, install, live, pick, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 test('A tag receipt belongs to the resolving subroutine only on the matching public copy of the ice', () => {
   const ice = { id: 'f2p', uid: 'outer' }
@@ -225,6 +226,35 @@ test('Both seats can account for a split Funhouse payment, including two Cezves'
     assert.equal(after.runner.credits, before[side].runner.credits - 1)
   }
   assert.deepEqual(banks.map(bank => bank.counters.credit), [0, 0])
+})
+
+test('Only a settled Stealth contribution marks a split payment and its exact hosted card', () => {
+  for (const spend of [0, 1]) {
+    const g = fixture()
+    g.active = 'runner'
+    live(g, 'hive', 'hq')
+    const djinn = install(g, 'djinn'), mantle = add(g, 'mantle')
+    exercise(g.install(mantle), d => pick(d, djinn))
+    const cat = install(g, 'blackat')
+    start(g)
+    g.applyTiming({ side: 'runner', settings: { manualFunding: true } })
+    g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+    g.apply('runner', g.project('runner').actions.find(a => a.card === cat.uid && a.dynamic === 'pump')!.key)
+    const before = g.frame()
+    assert.ok(before.runner.funding)
+    assert.equal(before.corp.funding, undefined)
+    g.apply('runner', before.runner.actions.find(a => a.mode === spend)!.key)
+    for (const side of ['corp', 'runner'] as const) {
+      const after = g.project(side)
+      const tally = paymentTally(summarizeChanges(before[side], after).rows)
+      const debit = boardChanges(before[side], after).find(c => c.hosted === mantle.uid)
+      assert.deepEqual(tally?.shares, spend ? [
+        { name: 'Mantle', message: cardAlias('Mantle'), amount: 1, recurringCredit: true, stealthCredit: true },
+        { name: 'Pool', message: msg('Pool'), amount: 1 },
+      ] : undefined)
+      assert.deepEqual(debit?.counters, spend ? [{ kind: 'recurringCredit', amount: -1, stealthCredit: true }] : undefined)
+    }
+  }
 })
 
 test('Manual installation funding stays private until settlement and never identifies the hidden ice to the Runner', () => {

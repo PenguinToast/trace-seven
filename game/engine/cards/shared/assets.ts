@@ -6,7 +6,7 @@ import { warn } from '../../pieces.ts'
 import { reply, ask, mechanic } from '../../effects.ts'
 import { cardName, creditMessage, english, msg, type Message } from '../../messages.ts'
 import { activated, type Requirement } from '../../activated.ts'
-import { registry, orderAs, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
+import { choiceValue, registry, orderAs, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { addCounters } from './counters.ts'
 import { abilityDisplay, previewTerms, publicQuote, type AbilityLabel } from './abilityDisplay.ts'
 
@@ -70,12 +70,14 @@ export const runnerTrash = (fx: Effect): Effect =>
 
 export function ability(
   label: AbilityLabel, badge: Message, n: number, fx: Effect, need?: Requirement,
+  choice?: (g: Game, p: Piece) => string | undefined,
 ): NonNullable<Definition['abilities']> {
   const display = abilityDisplay(label, n)
   return activated({ ...display.action, side: C, need }, (g, p) => [
     {
       kind: 'ability',
       ...display.offer(g, p),
+      ...(choice && { [choiceValue]: choice(g, p) }),
       pickVerb: english(badge), pickVerbMessage: badge,
       exec: function* () {
         g.spendClicks('corp', n, p)

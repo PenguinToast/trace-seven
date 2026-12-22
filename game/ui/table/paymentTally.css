@@ -32,8 +32,8 @@
   font: 18px/1 cond;
   color: #e3edf3;
 }
-.paymentTally > span:first-child { clip-path: polygon(9px 0, 100% 0, 100% 100%, 0 100%, 0 9px); }
-.paymentTally > span:last-child { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%); }
+.paymentTally > span:where(:first-child) { clip-path: polygon(9px 0, 100% 0, 100% 100%, 0 100%, 0 9px); }
+.paymentTally > span:where(:last-child) { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%); }
 /* Keep the copy number or server location at the end of a long name.
    The isolated title inside the clipping box keeps its own direction. */
 .paymentTally > span > span { min-width: 0; direction: rtl; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -61,6 +61,7 @@
 }
 @container tally (max-width: 145px) {
   .paymentTally > span { padding-inline: 2px; font-size: 14px; }
+  .paymentTally > span[data-stealth] { padding-inline-start: 6px; }
 }
 /* Keep four to six contributions within the same ribbon height. */
 .paymentTally.dense {
@@ -87,5 +88,6 @@
   border-top-left-radius: 8px;
 }
 .paymentTally.fanTitle > span { height: 35px; padding-inline: 3px; font-size: 14px; }
+.paymentTally.fanTitle > span[data-stealth] { padding-inline: 7px; }
 .paymentTally.fanTitle.dense > span { height: 17px; }
 .still .paymentTally, .divider:has(.outcomeCaption) > .paymentTally { display: none; }

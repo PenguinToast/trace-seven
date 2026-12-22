@@ -1,7 +1,9 @@
 import { display } from '../i18n/slots.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import { memo, useLayoutEffect, useRef, useState } from 'react'
-import type { Side } from '../../types.ts'
+import { Component, memo, useLayoutEffect, useRef, useState } from 'react'
+import type { Side, View } from '../../types.ts'
+import { captureScoreHosts } from './hostMotion.ts'
+import { eventRewind } from '../../engine/eventWindow.ts'
 import { ScorePips } from '../icons.tsx'
 import { Readout } from './Readout.tsx'
 import { BoardCard } from './BoardCard.tsx'
@@ -72,6 +74,24 @@ const ScoreButton = memo(function ScoreButton({ side, points, goal, more, hasPla
 
 type Props = Pick<ScoreButtonProps, 'side' | 'open'> & { controls: BoardControls; scores: ReturnType<typeof useScoreSpace> }
 
+type Capture = { side: Side; view: View; timeline: string }
+class ScoreCapture extends Component<Capture> {
+  shouldComponentUpdate(next: Capture) {
+    const scored = this.props.view[this.props.side].scored
+    return scored !== next.view[next.side].scored &&
+      (!!this.props.view.runSource || scored.some(f => f.hosted?.length))
+  }
+  getSnapshotBeforeUpdate(previous: Capture) {
+    const { view, side, timeline } = this.props
+    if (previous.view !== view && previous.timeline === timeline && previous.side === side &&
+        !eventRewind(previous.view, view) && !document.documentElement.classList.contains('still'))
+      captureScoreHosts(previous.view, view, side)
+    return null
+  }
+  componentDidUpdate() {}
+  render() { return null }
+}
+
 export function ScoreArea({ side, controls, scores, open }: Props) {
   const { t } = useLanguage()
   const p = controls.v[side]
@@ -82,6 +102,7 @@ export function ScoreArea({ side, controls, scores, open }: Props) {
   const label = side === 'corp' ? 'Corp score area' : 'Runner score area'
   return (
     <>
+      <ScoreCapture side={side} view={controls.v} timeline={controls.timeline} />
       <ScoreButton side={side} points={p.points} goal={p.goal} more={rows.length ? more : 0} hasPlay={hasPlay} open={open} />
       {!!rows.length && (
         <div className="scoreTray" role="group" aria-label={t(label)}>

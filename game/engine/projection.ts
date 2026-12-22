@@ -1,9 +1,9 @@
 import { attachmentSuppression, suppressionMessage } from './suppression.ts'
 import { catalogKey, cardName, labeled, msg, type Message } from './messages.ts'
-import { def, runnerScoreActive } from './pieces.ts'
+import { def, isHostedCondition, runnerScoreActive, sub } from './pieces.ts'
 import { describeSub, displayedIce, displayedSubs, replacementSub } from './encounterSubs.ts'
 import { hasPurgeEffect } from './purge.ts'
-import { winGoal } from './playerStats.ts'
+import { pointValue, winGoal } from './playerStats.ts'
 import type { Action, Face, Player, RunTraversal, Side, View } from '../types.ts'
 import { choiceValue, grantedAbility, publicDesign, registry, duringRun, sourcePiece, type AbilityLimit, type Decision, type Game, type Option, type Piece, type Run } from './api.ts'
 
@@ -52,17 +52,18 @@ export function publicCard(p?: Piece): p is Piece {
 }
 
 // Counter kind survives depletion and suppression. A borrowed identity
-// grants its text to the host, which holds the credits.
-function recurringBank(p: Piece, hosted?: readonly Piece[]) {
-  if (p.zone !== 'identity' && p.zone !== 'installed' && !(p.zone === 'other' && p.marks.resolving)) return false
-  if (!publicCard(p)) return false
+// grants its text to the host. Payments use the host's own subtypes.
+function describeCreditSource(f: Face, p: Piece, hosted?: readonly Piece[]) {
+  if (p.zone !== 'identity' && p.zone !== 'installed' && !(p.zone === 'other' && p.marks.resolving)) return
+  if (!publicCard(p)) return
   let rule = registry[p.id]
   if (rule.hostsIdentity) {
     const guest = hosted?.find(q => q.marks.guestIdentity && publicCard(q))
-    if (!guest) return false
+    if (!guest) return
     rule = registry[guest.id]
   }
-  return !!(rule.recurring || rule.recurringAmount)
+  if (rule.recurring || rule.recurringAmount) f.recurringCredit = true
+  if (rule.creditFor && sub(p, 'stealth')) f.stealthCredit = true
 }
 
 // Root and Archives choices name the card only when visible to the Runner.
@@ -140,7 +141,7 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
     if (p.host && (p.zone === 'installed' || p.zone === 'hosted'))
       f.hostedState = p.zone === 'installed' ? 'installed' : 'held'
     if (Object.keys(p.counters).length) f.counters = { ...p.counters }
-    const hosted = p.zone === 'installed' || p.zone === 'identity' ? g.hosted(p) : undefined
+    const hosted = p.zone === 'installed' || p.zone === 'identity' || p.zone === 'scored' ? g.hosted(p) : undefined
     if (hosted) {
       if (p.zone === 'installed' && viewer === p.owner && g.serial > 0 && p.installed === g.serial) f.installedThisTurn = true
       if (hosted.length) f.hosted = hosted.map((q) => face(q))
@@ -151,7 +152,8 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
     }
     if (force || isVisible(viewer, p)) {
       f.id = p.id
-      if (recurringBank(p, hosted)) f.recurringCredit = true
+      describeCreditSource(f, p, hosted)
+      if (isHostedCondition(p)) f.hostedCondition = true
       // Seeing an unrezzed, held or suppressed card doesn't activate its text.
       if (g.serial && (p.zone === 'identity' || p.zone === 'installed' || p.zone === 'scored' || p.marks.resolving)) {
         const { turnLimits, runLimits, programUse } = def(p)
@@ -206,8 +208,19 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
     return f
   }
   const pile = (cards: Piece[]) => cards.map((p) => face(p))
+  let modifiesPoints: boolean | undefined
   const scoredFace = (p: Piece, side: Side) => {
     const f = face(p)
+    if ((modifiesPoints ??= active.some(t => def(t).mod?.points)) || p.marks.bonusPoints) {
+      // Use the same contributions as the score check. Only disclose a
+      // condition's share on its visible attachment, never a stored card.
+      const points = pointValue(g, p, f.hosted && ((source, amount) => {
+        if (source.host !== p) return
+        const condition = f.hosted?.find(q => q.uid === source.uid && q.hostedCondition)
+        if (condition) condition.pointsModifier = amount
+      }))
+      if (points !== (p.card.points ?? 0) || f.hosted?.some(q => q.pointsModifier)) f.points = points
+    }
     const d = def(p), { scoreEffect } = d
     const charged = p.counters.agenda > 0
     const relevant = (side === 'corp' || runnerScoreActive(g, d)) && (

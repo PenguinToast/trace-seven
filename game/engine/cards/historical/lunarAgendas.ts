@@ -72,12 +72,15 @@ const firmware = ask({ card: 'firmware_updates', choose: 'advance-ice' },
 const station = ask({ card: 'glenn_station', choose: 'host-from-hq' },
   ({ g, p }: CardContext) => g.pick(C, msg('Host a card from HQ'), g.corp.hand, false, p),
   function* ({ g, p }, t) { if (t) g.host(p, t, false) })
-const storage = ability(publicQuote((g, p) => ({ effect: g.hosted(p).length ? msg('Add to HQ') : msg('Host a card from HQ') })),
+const storedHQCard = (g: Game, p: Piece) => g.timingVersion < 12
+  ? g.hosted(p)[0] : g.hosted(p).find(t => t.owner === C && !t.faceup)
+const storage = ability(publicQuote((g, p) => ({ effect: storedHQCard(g, p) ? msg('Add to HQ') : msg('Host a card from HQ') })),
   msg('HQ'), 1, function* (g,p) {
-    const t = g.hosted(p)[0]
+    const t = storedHQCard(g, p)
     if (t) g.move(t, 'hand')
     else return yield* station({g,p})
-  }, (g,p) => g.hosted(p).length || g.corp.hand.length ? undefined : msg('HQ is empty.'))
+  }, (g,p) => storedHQCard(g, p) || g.corp.hand.length ? undefined : msg('HQ is empty.'),
+  (g, p) => g.timingVersion < 12 ? undefined : storedHQCard(g, p) ? 'retrieve' : 'store')
 
 export const lunarAgendas: Record<string, Definition> = {
   house_of_knives: {

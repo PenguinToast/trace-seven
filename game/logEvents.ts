@@ -21,14 +21,14 @@ export function boardReceipts(before: View, after: View) {
 // Installs and moves share a public destination. If a copy moves
 // twice in one decision only the last arrival can own its final slot.
 export function hostMoves(before: View, after: View, events = boardEvents(before, after)) {
-  const moves = new Map<string, { host: string; at: number; event?: number }>()
+  const moves = new Map<string, { host: string; at: number; event?: number; handUid?: string }>()
   for (const e of events)
     if (e.kind === 'install' && e.uid && e.host) moves.set(e.uid, { host: e.host, at: e.at, event: eventNumber(after, e) })
   for (const r of boardReceipts(before, after) ?? []) {
     if (r.kind !== 'move' || !r.host) continue
     const last = moves.get(r.uid)
     if (!last || (r.event && last.event ? r.event >= last.event : r.at >= last.at))
-      moves.set(r.uid, { host: r.host, at: r.at, event: r.event })
+      moves.set(r.uid, { host: r.host, at: r.at, event: r.event, handUid: r.fromHand?.uid })
   }
   return moves
 }

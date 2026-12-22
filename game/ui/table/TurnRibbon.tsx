@@ -3,6 +3,8 @@ import { display } from '../i18n/slots.ts'
 import { english, serverName, type Message } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
+import { cardStats } from '../cards/cardStats.ts'
+import { CardTokens } from '../cards/CardTokens.tsx'
 import { AbilityNotches, abilityLimitNote } from '../cards/AbilityLimits.tsx'
 import { ChoiceBadge } from './ChoiceBadge.tsx'
 import { useState } from 'react'
@@ -28,6 +30,8 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
   const card = localize(cards[source.id])
   const face = runSourceFace(v, source.uid)
   const limitNote = face && abilityLimitNote(face, t)
+  const bank = face?.stealthCredit && card.type === 'event'
+    ? cardStats(face, { language }).find(stat => stat.stealthCredit) : undefined
   const reminder = runReminder(v, source, face)
   const targets = v.run ? [] : v.servers.filter(s => {
     const a = menu.targets.get(s.id)
@@ -40,8 +44,9 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
     <small className="runphase relay" data-run-source={source.uid} data-choice-end={source.uid} data-tentative={!v.runSource && !v.run || undefined}>
       <span className="relayHeading">
         <button className="relaySource" data-preview={cardArt(card.art)} data-limit-note={limitNote} onClick={() => inspect(true)}
-          aria-label={t('Inspect {0}', { 0: card.title })} aria-description={limitNote} aria-haspopup="dialog">
+          aria-label={t('Inspect {0}', { 0: card.title })} aria-description={bank?.description ?? limitNote} aria-haspopup="dialog">
           <span className="relayArt" style={{ backgroundImage: `url("${cardArt(card.art)}")` }}>
+            {bank && <CardTokens stats={[bank]} />}
             {face?.runLimits && <AbilityNotches face={face} />}
           </span>
           {cardLabel(card.title)}

@@ -121,6 +121,9 @@ nav .matchOptions svg { width: 14px; rotate: 90deg; }
 .tablePreferences > button { margin-top: 12px; width: 100%; }
 .tablePreferences > button svg { width: 20px; color: var(--mint); }
 @container style(--compact-table: yes) {
+  /* Without an app bar the board supplies the top inset itself, so its
+     score row clears fixed notices positioned below the camera cutout. */
+  .tablePage:not(:has(> nav, > header)) { padding-top: var(--safe-top); }
   .tablePage:has(> .table > .desk:not([inert]) > .tools:not([hidden]) > .playMenu) {
     --nav: var(--safe-top);
     padding-top: var(--safe-top);

@@ -75,13 +75,21 @@ export type Face = {
   installedThisTurn?: boolean
   // An ongoing effect in this score area, even outside a paid window.
   scoreEffect?: boolean
+  /** Effective value in a score area when modified. */
+  points?: number
+  /** This public condition's contribution to its scored host's value. */
+  pointsModifier?: number
   counters?: Record<string, number>
   /** This public card's credit counters recur. An absent balance means zero. */
   recurringCredit?: true
+  /** The public bank itself has the Stealth subtype. */
+  stealthCredit?: true
   hosted?: Face[]
   /** Visible sleeve of a hidden attachment, independent of its host. */
   hostedSide?: Side
   hostedState?: 'installed' | 'held'
+  /** A public event or operation hosted as a condition counter. */
+  hostedCondition?: true
   suppressesHost?: true
   /** Public source of the loss of all abilities, even on an unrevealed target. */
   suppressed?: { source: string; until: 'event' | 'run' | 'corpTurn' | 'nextCorpTurn' }
@@ -594,12 +602,12 @@ export type StatChange = { action?: CardAction; side: Side; uid?: string; cause:
 )
 export type ModifierPart = { label: Message; amount: number; until?: 'run' }
 
-// Public board facts that share a caption with an action. Use public slots
-// rather than printed IDs. The transcript assigns at independently per viewer.
+// Board facts that share a caption with an action. The transcript filters
+// private hand origins and assigns at independently per viewer.
 export type BoardDetail =
   | { kind: 'price'; base: number; paid: number; parts: ModifierPart[]; extra?: Message }
   | { kind: 'rez' | 'derez' | 'flip' | 'subtype'; uid: string }
-  | { kind: 'move'; uid: string; host?: string }
+  | { kind: 'move'; uid: string; host?: string; fromHand?: { side: Side; uid: string } }
   | { kind: 'counter'; initial?: true; uid: string; counter: 'power' | 'virus' | 'agenda' | 'advancement' | 'badPub'; amount: number }
   | { kind: 'clicks'; side: Side; amount: number }
   | { kind: 'clickCost'; side: Side; amount: number }

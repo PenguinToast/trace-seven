@@ -54,7 +54,7 @@ export function useSeatPiles({ v, editor, inspect, open }: ResourceControls, sco
   return useTableEvents({
     score(side: Side) {
       if (editor) return editor.zone(side === 'corp' ? 'corpScored' : 'runnerScored')
-      inspect({ title: side === 'corp' ? 'Corp score area' : 'Runner score area', faces: scored[side] })
+      inspect({ title: side === 'corp' ? 'Corp score area' : 'Runner score area', faces: scored[side], score: side })
     },
     hand(side: Side) {
       const runner = side === 'runner'

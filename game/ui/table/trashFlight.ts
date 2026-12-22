@@ -270,7 +270,10 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: Card
     if (!moves.length) return
     if (fromFan) appendFanFlight(layer)
     else table.append(layer)
-    return named.length ? readLosses(overlay, stage, anchors, { recap }) : finishDeparture(layer, moves, stage, ...anchors)
+    // Both the floating origin and the Heap stay put when a short
+    // board auto-pans. Only a scroll affecting those anchors matters.
+    const origin = fromFan && events.length === 1 && events[0].side === 'runner' ? layer : stage
+    return named.length ? readLosses(overlay, stage, anchors, { recap }) : finishDeparture(layer, moves, origin, ...anchors)
   }
   // The floating fan is independent of the mat. Cut a confirmed
   // self-trash in the same paint that closes the gap between copies.

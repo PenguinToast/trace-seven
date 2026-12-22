@@ -42,6 +42,7 @@
   border-right: 1px solid #429f97;
 }
 .relaySource:is(:hover,:focus-visible) .relayArt { filter: brightness(1.25); }
+.relayArt .tokens { --unit: 17px; position: absolute; inset: auto 0 0; }
 .relayEffect { color: #cfdae3; font-size: 14px; }
 .relayTargets { display: grid; }
 .relayTargets > span { grid-area: 1 / 1; }

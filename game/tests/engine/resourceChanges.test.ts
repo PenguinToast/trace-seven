@@ -300,7 +300,9 @@ test('Recurring credit markers follow the visible bank, including variable and b
     assert.equal(v.runner.other.find(f => f.id === 'net_celebrity')!.recurringCredit, true)
     const host = v.rig.find(f => f.uid === fenris.uid)!
     assert.equal(host.recurringCredit, true)
+    assert.equal(host.stealthCredit, undefined)
     assert.equal(host.hosted![0].recurringCredit, undefined)
+    assert.equal(host.hosted![0].stealthCredit, undefined)
     assert.equal(v.rig.find(f => f.uid === savings.uid)!.recurringCredit, undefined)
     checkStoredBoard({ ...packBoard(v), actions: [] })
   }

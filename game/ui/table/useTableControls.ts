@@ -1,4 +1,6 @@
 import { runIce } from '../../decisionLabels.ts'
+import { orderedScores } from './scoreOrder.ts'
+import { eventRewind } from '../../engine/eventWindow.ts'
 import { pending as pendingRequest } from '../disabled.ts'
 import { useShallowStable, useTableEvents } from './useTableEvents.ts'
 import { adjustSplit, paymentRanges, type Split } from './fundingSplit.ts'
@@ -96,7 +98,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const tip = useMemo(() => showTip ? coachTip({ ...v, decklist: snap.decklist }) : undefined,
     [showTip, v, snap.decklist])
   const [selected, setSelected] = useState<Face>(),
-    [zone, inspect] = useState<{ title: string | Message; faces: Face[]; side?: Side; discard?: Side; detail?: Face; standalone?: boolean; links?: string }>()
+    [zone, inspect] = useState<{ title: string | Message; faces: Face[]; side?: Side; discard?: Side; score?: Side; detail?: Face; standalone?: boolean; links?: string }>()
   const [more, setMore] = useState(false),
     [popup, open] = useState(''),
     [pending, setPending] = useState<Pending>()
@@ -436,7 +438,11 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     if (v.winner && (popup === 'timing' || popup === 'exit')) open('')
     cancel()
     if (followed && followed.uid === selected?.uid) setSelected(followed)
-    inspect(undefined)
+    // Let an open score drawer receive a change just like the rail.
+    // Never retain a printing from a previous projection or hide a prompt.
+    const score = zone?.score
+    inspect(score && !v.winner && selectionView.side === v.side && !eventRewind(selectionView, v) &&
+      !(v.prompt && onMove) ? { title: zone.title, score, faces: orderedScores(v[score].scored) } : undefined)
   }
   const motion = useTableMotion(snap, review, stackCopies, groupRig, rigOrder)
   const siteRow = useRef<HTMLDivElement>(null)
@@ -663,7 +669,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
       discard, selection, handChoice, decisionId, repeatOffer, followedCard, disabled: pendingRequest(!!(busy || waiting || snap.rewind)), drag, breaks, fullGrip,
       guide, taught, guidedPile: zone ? undefined : guidedPile, control, runKey, siteRow,
       archivesOrder, choosingArchives: zone?.discard === 'corp' && menu.piles.corp.size > 0,
-      payCards, paymentDraft, editInstall, inspect, open, setDrag,
+      payCards, paymentDraft, editInstall, inspect, open, setDrag, scoreZone: zone?.score ? zone : undefined,
       memoryControls, canReviewPrograms, learnTip: learn, onJumpTip: gestures.onJumpTip,
     }),
     decision,

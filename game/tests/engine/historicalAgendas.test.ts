@@ -1,5 +1,5 @@
 import { choiceValue } from '../../engine/api.ts'
-import { reopen } from './restore.ts'
+import { reopen, save } from './restore.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { registry } from '../../registry.ts'
@@ -7,7 +7,8 @@ import { advanceReason } from '../../engine/actions.ts'
 import { cardSets, cards, rebootIds, printedInfluence, validate, workshopCards } from '../../catalog.ts'
 import { library } from '../../lists.ts'
 import { resolvePrinting } from '../../ui/deckPrintings.ts'
-import { add, agenda, exercise, fixture, identity, install, live, pick, run, scored, step, use } from '../rulings/corpRulingsHelpers.ts'
+import { add, agenda, exercise, fixture, identity, install, live, pick, run, scored, start, step, use } from '../rulings/corpRulingsHelpers.ts'
+import { purge } from '../../engine/purge.ts'
 
 test('Unlimited admits the constructed archive and keeps special products out of deck imports', () => {
   const excluded = ['terminal_directive_campaign', 'draft', 'napd_multiplayer']
@@ -245,6 +246,72 @@ test('Bifrost repeats Chronos without rescoring it, and License installs and rez
   const t=add(g,'adonis_campaign','discard')
   exercise(g.score(agenda(g,'license_acquisition')),d=>pick(d,t))
   assert.ok(t.rezzed)
+})
+
+test('Glenn Station holds and returns a private HQ card independently of a public condition', () => {
+  const old = fixture(true)
+  old.timingVersion = 11
+  const host = scored(old, 'glenn_station'), secret = add(old, 'mca_informant')
+  old.host(host, add(old, 'political_graffiti'))
+  start(old)
+  const frame = old.frame()
+  for (const view of [frame.corp, frame.runner, frame.omni!, frame.spectator!]) {
+    // Earlier boards kept the condition only in private engine state.
+    delete view.corp.scored[0].hosted
+    delete view.corp.scored[0].points
+  }
+  const g = save(old, frame)()
+  const ability = () => g.project('corp').actions.find(a => a.card === host.uid)!
+  assert.match(ability().label, /Add to HQ/)
+  const previous = ability().key
+  assert.ok(g.refreshCardOffer())
+  assert.match(ability().label, /Host a card from HQ/)
+  assert.throws(() => g.apply('corp', previous), /stale input/)
+  assert.ok(!g.project('corp').actions.find(a => a.kind === 'purge')!.emptyPurge)
+  step(g, 'ability', host)
+  for (const h of [g, reopen(g)]) {
+    step(h, 'select', secret)
+    assert.equal(h.mod('additionalTags'), 0)
+    for (const seat of ['corp', 'omni', 'runner', 'spectator'] as const) {
+      const v = h.project(seat), agenda = v.corp.scored[0]
+      const [condition, held] = agenda.hosted!
+      assert.equal(agenda.points, 1)
+      assert.equal(condition.hostedCondition, true)
+      assert.equal(condition.pointsModifier, -1)
+      assert.equal(held.hostedCondition, undefined)
+      const receipt = v.boardReceipts!.find(r => r.kind === 'move' && r.uid === held.uid)!
+      assert.ok(receipt.kind === 'move')
+      if (seat === 'corp' || seat === 'omni') {
+        assert.equal(held.id, secret.id)
+        assert.equal(receipt.fromHand?.uid, secret.uid)
+      } else {
+        assert.equal(held.hostedSide, 'corp')
+        assert.ok(!JSON.stringify(v).includes(secret.id))
+        assert.ok(!JSON.stringify(v).includes(secret.uid))
+      }
+    }
+    step(h, 'ability', host)
+    assert.ok(h.corp.hand.some(p => p.id === secret.id))
+    assert.equal(h.corp.points, 1)
+    exercise(purge(h))
+    assert.equal(h.corp.points, 2)
+    assert.equal(h.project('runner').corp.scored[0].hosted, undefined)
+  }
+})
+
+test('Holding a condition operation faceup does not play it or activate its text', () => {
+  const g = fixture()
+  const host = install(g, 'detente'), card = add(g, 'mca_informant')
+  g.host(host, card)
+  const held = g.project('runner').rig[0].hosted![0]
+  assert.equal(held.id, card.id)
+  assert.equal(held.hostedCondition, undefined)
+  assert.equal(g.mod('additionalTags'), 0)
+  const supplier = install(g, 'the_supplier')
+  const event = add(g, 'on_the_lam')
+  exercise(g.play(event), d => pick(d, supplier))
+  assert.ok(g.activeCards().includes(event))
+  assert.ok(g.project('corp').rig.find(f => f.uid === supplier.uid)!.hosted![0].hostedCondition)
 })
 
 test('Domestic Sleepers and Order and Chaos agenda actions pay their actual costs', () => {

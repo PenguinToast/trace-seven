@@ -34,7 +34,7 @@ export const CardTile = memo(function CardTile({ display, events, peekMouse, bad
   const stats = cardStats(f, {
     strength: !hand && (f.rezzed || card?.side === 'runner'),
     unrezzed: !!art && unrezzed,
-    hosted: fromHost, language,
+    hosted: fromHost, scored: display.scored, language,
   })
   const actionHint = pay ? t('Use {0}₡', { 0: pay.amount }) + ' · ' + (pay.full ? t('Choose credit sources') : t('Spend one more'))
     : staged ? t('Deselect') : blocked ? t('Deselect another card first') : picked && !intent ? t('Back to board')

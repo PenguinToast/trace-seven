@@ -41,7 +41,7 @@ export function HostedBoard({ controls, children }: { controls: BoardControls; c
     // An inspector can also open a nested host or a card in a score area.
     return cardLocations(v).get(uid)?.face
   }, [uid, v, controls.installed])
-  if (target && (!host || controls.drag)) setTarget(undefined)
+  if (target && (!host || controls.drag || target.anchor.closest('[data-score-pile]') && !controls.scoreZone)) setTarget(undefined)
   return <HostFanContext.Provider value={fan}>
     {children}
     {target && host && createPortal(

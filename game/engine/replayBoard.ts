@@ -83,7 +83,8 @@ const strengthSource: Rule = (v, budget) => {
 const faceShape = shape({
   uid: token, id: opt(card), seenId: opt(card), otherZone: opt(oneOf('resolving', 'removed', 'aside')),
   rezzed: opt(bool), facedown: opt(bool), installedThisTurn: opt(bool), counters: opt(dictionary(token, integer)),
-  recurringCredit: opt(v => v === true),
+  recurringCredit: opt(v => v === true), stealthCredit: opt(v => v === true),
+  points: opt(integer), pointsModifier: opt(integer), hostedCondition: opt(v => v === true),
   hosted: opt(faces), hostedSide: opt(side), strength: opt(integer), iceTypes: opt(list(text)), advancement: opt(integer),
   strengthSources: opt(list(strengthSource)),
   hostedState: opt(oneOf('installed', 'held')), suppressesHost: opt(v => v === true), scoreEffect: opt(bool),
@@ -95,7 +96,10 @@ const faceShape = shape({
 } satisfies Fields<Omit<Face, 'overadvanceBenefit'>>)
 const face: Rule = (v, budget) => faceShape(v, budget) && object(v) &&
   (v.seenId === undefined || (v.id === undefined && !v.rezzed)) &&
-  (!v.recurringCredit || (v.id !== undefined && !v.facedown && v.hostedState !== 'held')) &&
+  (!(v.recurringCredit || v.stealthCredit) || (v.id !== undefined && !v.facedown && v.hostedState !== 'held')) &&
+  (!v.hostedCondition || (v.id !== undefined && !v.facedown && v.hostedState === 'held')) &&
+  (v.pointsModifier === undefined || v.hostedCondition === true) &&
+  (v.points === undefined || (v.id !== undefined && !v.facedown)) &&
   (v.strengthSources === undefined || (v.id !== undefined && v.strength !== undefined))
 const player = shape({
   identity: (v, budget) => face(v, budget) && object(v) && card(v.id, budget),
@@ -234,7 +238,7 @@ const boardReceipt = byKind({
   price: receipt({ base: count, paid: count,
     parts: list(shape({ label: validMessageData, amount: nonzero })), extra: opt(validMessageData) }),
   rez: slotReceipt, derez: slotReceipt, boost: slotReceipt, flip: slotReceipt, resolve: slotReceipt, subtype: slotReceipt,
-  move: receipt({ uid: token, host: opt(token) }),
+  move: receipt({ uid: token, host: opt(token), fromHand: opt(shape({ side, uid: token })) }),
   counter: receipt({ uid: token, counter: oneOf('power', 'virus', 'agenda', 'advancement', 'badPub'), amount: nonzero, initial: opt(v => v === true) }),
   clicks: receipt({ side, amount: nonzero }),
   clickCost: receipt({ side, amount: v => pips(v) && Number(v) < 0 }),

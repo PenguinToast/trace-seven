@@ -1,7 +1,7 @@
 import { type Artwork } from '../cards/artwork.ts'
 import type { Face, InstallEvent, Side, View } from '../../types.ts'
 import { cardFlight } from './cardFlight.ts'
-import { hostedOwner, type hostChanges } from './hosted.ts'
+import { hostedOwner, hostedRows, type hostChanges } from './hosted.ts'
 import { boardFlash, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
 import { appendEffect, prepareFlight, trackFlight } from './motionLifecycle.ts'
 import { smallCard } from './cardPose.ts'
@@ -9,7 +9,7 @@ import { previousHandSlot, type HandSlot } from './handOrigins.ts'
 import { holdHand } from './handPickup.ts'
 import { exitHand, installPrint, installStart } from './installMotion.ts'
 import { settledBox, settledCenter } from './glide.ts'
-import { appendFanFlight, inHostFan } from './fanOrigins.ts'
+import { appendFanFlight, captureFanSlot, inHostFan } from './fanOrigins.ts'
 
 const hostSlots = new WeakSet<DOMRect>()
 
@@ -36,7 +36,37 @@ export function hostedPositions(positions: Map<string, DOMRect>, view: View, pre
 
 type Departure = { box?: DOMRect; slot?: HandSlot; install?: InstallEvent }
 
-export function hostArrivals(moves: ReturnType<typeof hostChanges>, cardArt: Artwork, from: (uid: string) => Departure) {
+function scoreAnchor(side: Side, uid: string) {
+  const tab = '.hostTab[data-host="' + CSS.escape(uid) + '"]'
+  for (const selector of ['dialog[open] [data-score-pile] ' + tab, '.scoreTray ' + tab, '.pilot.' + side + ' .track']) {
+    const el = document.querySelector<HTMLElement>(selector)
+    const box = el && visibleBox(el)
+    if (box) return { el, box }
+  }
+}
+
+// The score row or drawer can disappear at the very same commit as the
+// card. Read just the departing tabs. An open fan's exact copy takes priority.
+export function captureScoreHosts(before: View, view: View, side: Side) {
+  const source = before.runSource?.uid
+  if (source && before.runner.other.some(f => f.uid === source) &&
+      view[side].scored.some(f => f.hosted?.some(child => child.uid === source))) {
+    const box = visibleBox(document.querySelector('[data-run-source="' + CSS.escape(source) + '"] .relayArt'))
+    if (box) captureFanSlot(view, source, box, true)
+  }
+  for (const root of before[side].scored) {
+    if (!root.hosted?.length) continue
+    const next = view[side].scored.find(f => f.uid === root.uid)
+    if (next?.hosted === root.hosted) continue
+    const kept = new Set(next && hostedRows(next).map(row => row.face.uid))
+    const gone = hostedRows(root).filter(row => !kept.has(row.face.uid))
+    if (!gone.length) continue
+    const slot = scoreAnchor(side, root.uid)
+    if (slot) for (const { face } of gone) captureFanSlot(view, face.uid, smallCard(slot.box), true)
+  }
+}
+
+export function hostArrivals(moves: ReturnType<typeof hostChanges>, cardArt: Artwork, from: (uid: string) => Departure, view: View) {
   // One flight per tab. Keep the latest explicit arrival ahead of any
   // position-only changes and retain every copy in the log.
   const tabs: typeof moves = new Map()
@@ -46,10 +76,12 @@ export function hostArrivals(moves: ReturnType<typeof hostChanges>, cardArt: Art
       tabs.set(move.root.uid, move)
   }
   const stops: (() => void)[] = []
-  for (const { root, face, parent } of tabs.values()) {
-    const tab = document.querySelector<HTMLElement>('.arena .face[data-uid="' + CSS.escape(root.uid) + '"] ~ .hostTab')
+  for (const { root, face, parent, handUid } of tabs.values()) {
+    const score = view.corp.scored.includes(root) ? 'corp' : view.runner.scored.includes(root) ? 'runner' : undefined
+    const tab = score ? scoreAnchor(score, root.uid)?.el :
+      document.querySelector<HTMLElement>('.arena .face[data-uid="' + CSS.escape(root.uid) + '"] ~ .hostTab')
     if (!tab) continue
-    const source = from(face.uid)
+    const source = from(handUid ?? face.uid)
     const side = hostedOwner(face, parent)
     const stop = prepareFlight(tab, () => dock(tab, face, side, cardArt, source), undefined, source.slot && holdHand([source.slot]))
     if (stop) stops.push(stop)
@@ -74,7 +106,8 @@ function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, { box,
   }
   const destination = () => previousFace(side, face, cardArt)
   if (!visibleBox(tab, end, true)) return exitHand(tab, end, side, destination, slot)
-  const table = tab.closest('.table')!
+  const table = tab.closest('.table') ?? document.querySelector('.table')!
+  const score = tab.matches('[data-kind=score], .track')
   const batch = cardFlight('installFlight hostFlight ' + side, { fill: 'backwards', easing: 'ease-out' })
   const { layer, moves, fx: animate } = batch
   const x = midX(end), y = midY(end)
@@ -100,7 +133,16 @@ function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, { box,
   const scale = slot ? slot.width / width : start?.width ? Math.min(2.2, start.width / width) : .45
   const takeoff = start ? { transform: pose(start.x, start.y, scale, slot?.angle ?? (start.fan ? 0 : 5)), opacity: 1 }
     : { transform: pose(x, y - 16, .8), opacity: 0 }
-  if (tuck) {
+  if (score) {
+    // A score bar has no lip or socket. Shrink the public face (or
+    // anonymous sleeve) toward the tab or, on compact rails, the bar.
+    const rise = y < innerHeight / 2 ? 54 : -54
+    animate(tile, [takeoff,
+      { transform: pose(Math.max(width / 2, Math.min(innerWidth - width / 2, x)), y + rise), opacity: 1, offset: .54 },
+      { transform: pose(x, y, .32), opacity: 0 },
+    ], 396)
+    if (tab.matches('.hostTab')) animate(tab, [{ opacity: 0 }, { opacity: 1 }], 100, 300)
+  } else if (tuck) {
     // Slide the bottom of the incoming card behind the lip of the host.
     // Clip the flying copy so it can cross the hand and rig scrollports.
     const host = tab.previousElementSibling!
@@ -133,7 +175,7 @@ function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, { box,
     if (label) animate(label, [{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0)' }], 138, 453)
   }
   glow(tuck ? 350 : 387)
-  if (start?.fan) appendFanFlight(layer)
+  if (start?.fan || score && tab.closest('dialog[open]')) appendFanFlight(layer)
   else appendEffect(table, layer)
   return trackFlight(moves, () => layer.remove(), [tab], { input: 'finish' })
 }

@@ -81,6 +81,28 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Stealth credits and scored hosts · December 22, 2026
+
+Compared to `d0f8d3714` on the same Mac. The focused engine, restore and UI checks covered source attribution, private funding, older menus and pending payments, storing and retrieving a facedown card alongside a public condition, and the right copy of two identical scored agendas. The owner and full-information views retained the hand origin. The Runner and spectator views contained neither that handle nor the printing.
+
+Checked the game board in headless Chromium and WebKit across the 80 responsive profiles above, both seats and both preferred hands. Stealth payments and refills covered 960 cases. All 320 open fans showed the signed changes on the card without a second stamp on the tab. All receipts fit. In six WebKit cases the source scrolled out of view during access and the spend stamp was skipped. Separate checks covered a Stealth run event, mixed recurring sources, reduced motion, keyboard payment and a switch to German during play. Device layouts and touch were emulated. We did not test a physical phone or screen reader.
+
+Scored hosts passed 320 cases covering both the desktop tray and the score drawer. The owner’s move began at a visible hand card or picker. The other seat saw a sleeve appear at the agenda. Political Graffiti left the run portrait when visible and docked at the score area when the portrait was offscreen. Checked 64 German reduced-motion cases, keyboard inspection, folding and unfolding, and 16 quick purges during scroll and after closing Inspect. One WebKit resize warning during a diagnostic did not recur. The crowded desktop tray kept Inspect, the play, points and agenda counters accessible.
+
+For warm updates, we alternated both versions in headless Chromium at 1440×900 and 390×844, both seats, two pairs per interaction after warmup. Median synchronous board update times in milliseconds across the 72 captures were as follows.
+
+| Interaction | Earlier board | Updated board |
+| --- | ---: | ---: |
+| Split Stealth payment | 8.35 | 7.90 |
+| Hosted recurring refill | 6.90 | 6.85 |
+| Attach Political Graffiti | 11.10 | 14.90 |
+| Purge, closed fan | 7.65 | 11.55 |
+| Purge, open score fan | Unavailable | 11.60 |
+
+Layout counts for payment and refill were unchanged. Attachment and purge added work at setup and cleanup. Median cumulative layout time rose from 5.94 to 7.16 ms and 8.06 to 9.53 ms respectively. Eight attachment checks after the final changes to the score row and run origin found seven additional board layouts on desktop and two on the phone. Across all 80 runs the worst per-run 95th percentile animation frame interval was 16.67 ms. No interval reached 50 ms. Transient layers cleared by 1.8 s. The machine was busy throughout, so small timing differences are inconclusive. Frame intervals measure browser callbacks. Display performance is unverified.
+
+The final browser JS and CSS grew by 2,257 bytes gzipped (+0.154%). For [cold starts](bench/coldLoad.mjs), use the same English Standard Corp opening hand, Chromium at 390×844, DPR 3, 4× CPU slowdown, 150 ms latency, 1.6 Mbps down and 750 kbps up with cache disabled. Across five alternating pairs before the last score layout changes, the median within-pair difference to tappable **Keep** was +19 ms. One run took 1.69 s longer, including about a second waiting for the WebSocket. One final-build pair took 9.16 → 9.31 s to tappable **Keep**, 12.10 → 12.22 s to decode all five cards and 12.47 → 12.66 s to accept the choice. All runs completed eight requests to playable. Load varied too much to isolate a small startup delay.
+
 ### Saving and delivering moves · December 22, 2026
 
 - Compared with `b1e69c1ff` using the [WebSocket benchmark](bench/moveTiming.mjs) on Bun 1.4.4 with PostgreSQL 14 on a local socket. Six paired launches per deck pair alternated the build order. Each launch ran three games with metrics and traces sent to a local collector. The starter and Worlds games ran for 220 and 420 decisions respectively, with safe undos and replays after decision 100 and a final concession. Timing ends when the acknowledgement and both private boards arrive. Both seats’ views and rewind details matched across builds after normalizing match-specific signatures. The first watch and first move below sample only the first game in each launch. Regular moves exclude the first 20, undos, replays and concessions.

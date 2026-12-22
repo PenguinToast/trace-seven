@@ -23,6 +23,28 @@
   fill: var(--accent);
   stroke: none;
 }
+/* Stealth describes the source. Keep the credit gem and its optional
+   return arrow. Cut opposite corners without changing the footprint. */
+[data-stealth] { --stealth: #c6a6ff; }
+[data-stealth][data-empty] { --stealth: #98aabd; }
+.counterCircuit > svg[data-stealth] { --accent: var(--stealth); }
+:is(.token, .tokenSummaryItem, .hostBadge, .counterStamp)[data-stealth],
+.paymentTally > span[data-stealth] {
+  --cut: .38em;
+  --edge: calc(.707 * var(--cut));
+  --stripe: var(--stealth) calc(var(--edge) + 1px),
+    transparent calc(var(--edge) + 1px) calc(var(--edge) + 2px),
+    var(--stealth) calc(var(--edge) + 2px) calc(var(--edge) + 3px),
+    transparent calc(var(--edge) + 3px);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  border-color: var(--stealth);
+  background:
+    linear-gradient(135deg, var(--stripe)),
+    linear-gradient(315deg, var(--stripe)),
+    linear-gradient(135deg, color-mix(in srgb, var(--stealth) 23%, #0c1428), #0e182c);
+  background-origin: border-box;
+}
+.paymentTally.dense > span[data-stealth] { --cut: 3px; }
 [data-stat='advancement'] {
   --accent: #ffa268;
 }

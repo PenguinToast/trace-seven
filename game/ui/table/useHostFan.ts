@@ -7,7 +7,7 @@ export type FanTarget = { uid: string; anchor: HTMLButtonElement; timeline: stri
 
 function trigger(target: FanTarget) {
   return target.anchor.isConnected ? target.anchor :
-    document.querySelector<HTMLElement>('.arena [data-host="' + CSS.escape(target.uid) + '"]')
+    document.querySelector<HTMLElement>(':is(.arena, .scoreTray, .pile) [data-host="' + CSS.escape(target.uid) + '"]')
 }
 
 export function useHostFan(ref: RefObject<HTMLElement | null>, target: FanTarget, close: () => void, reviewing: boolean) {
@@ -40,7 +40,7 @@ export function useHostFan(ref: RefObject<HTMLElement | null>, target: FanTarget
       // the last remaining one), including in a scrolled row.
       const faces = ref.current?.querySelectorAll<HTMLElement>('[data-host-slot] .face')
       const next = faces?.[Math.min(focused.current.index, faces.length - 1)] ?? trigger(target) ??
-        document.querySelector<HTMLElement>('.arena .face[data-uid="' + CSS.escape(target.uid) + '"]')
+        (ref.current?.closest('dialog[open]') ?? document).querySelector<HTMLElement>(':is(.arena, .scoreTray, .pile) .face[data-uid="' + CSS.escape(target.uid) + '"]')
       focused.current = undefined
       // placeFan already checked for overflow. Avoid forcing another layout
       // with scrollIntoView when every remaining card is on screen.
@@ -75,7 +75,7 @@ export function useHostFan(ref: RefObject<HTMLElement | null>, target: FanTarget
       else if (el.matches(':focus-visible')) close()
     }, options)
     window.addEventListener('keydown', e => {
-      if (e.key !== 'Escape' || document.querySelector('dialog[open]') ||
+      if (e.key !== 'Escape' || panel.closest('dialog[open]') !== document.activeElement?.closest('dialog[open]') ||
           panel.hasAttribute('data-yield')) return
       e.preventDefault()
       e.stopPropagation()

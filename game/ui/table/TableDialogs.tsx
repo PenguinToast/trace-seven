@@ -307,7 +307,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
               )}
             </>
           ) : (
-            <div className="pile">{zone.faces.map(card)}</div>
+            <div className="pile" data-score-pile={zone.score}>{zone.faces.map(card)}</div>
           )}
         </Modal>
       )}

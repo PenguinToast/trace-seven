@@ -62,7 +62,7 @@ const contains = (area: Area, box: DOMRect) =>
 export function placeFan(panel: HTMLElement, a: DOMRect, previous?: Placement, reviewing = false) {
   const scroll = panel.querySelector<HTMLElement>('.hostFanScroll')!
   const count = Math.min(scroll.childElementCount, 4)
-  let regions = decisionRoom(a, !previous)
+  let regions = panel.closest('dialog[open]') ? [paneBounds(a)] : decisionRoom(a, !previous)
   if (!previous && !regions.some(fitsCard)) regions = decisionRoom(a)
   // Costs, counters and the decision can all change while a card is
   // under the pointer. Don't follow a moving host or pick another

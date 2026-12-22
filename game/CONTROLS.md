@@ -390,6 +390,8 @@ Both players can select the banner above the board to inspect the active Current
 
 Scored cards appear under each points bar when space allows. The tray and full score area put ongoing effects first, then ordinary and spent cards. Each group shows the newest arrivals first. On a crowded board a selected card or available play can take a visible slot. Hover to read an agenda and its counters. With one-click actions enabled, a solid badge such as **Draw 4** spends an agenda counter. **Forfeit ↗** and **Recover ↗** always open the panel first. Click the points bar to open the complete score area. **Ready** means a card you can use or select is out of view.
 
+In either score area, open the tab beside an agenda to fan out its hosted cards. On a compact board, tap the points bar first. The agenda shows its current value. The tab shows the combined point change from its conditions, or a card count when there’s no change. In the fan, each condition shows its own contribution. Your opponent’s private cards stay facedown. When a condition leaves, the remaining cards slide together in the open fan.
+
 ### Hosted cards
 
 Look for the strip behind a card in a server’s root or the Runner’s rig, or the round portrait on the exposed edge of ice. A stack shows how many cards are hosted, including nested ones. A green rim marks an available play. During a Corp install you can choose a highlighted host in the root or drag the card onto it.
@@ -411,6 +413,8 @@ Blue arrows mark an ability that resets **each run**. For example, run again thi
 The blue shield shows current strength, including zero. Colored symbols count power, viruses, hosted credits, advancement, agenda and bad publicity counters. Hover to read the current values beneath the enlarged card, or use ⓘ to inspect it on touchscreens. A card back shows only public information. Open the **field guide** for the symbol key.
 
 The gold credit symbol with a return arrow marks **recurring credits**. It shows the balance on that card, even at zero. At refill, the signed number shows how many credits were added. When a payment uses several sources, the turn ribbon briefly shows each contribution with the same symbol. Pool credits keep their usual symbol.
+
+Two violet corner notches mark credits on a **Stealth** card. A return arrow on the same counter means those credits recur. In a split payment, only the amounts spent from Stealth cards get the notches. This also applies when using Stealth is optional. Open a host’s fan to see the balance and payment on the individual card.
 
 When a counter changes, the card’s edges light up and a signed number appears beside the new total. If a hosted card is visible in the open fan, the change appears on that copy. Otherwise it appears on the host’s tab. If several cards on a tab gain and spend counters together, check **Match log** for each amount. Hover or focus the tab to see any linked choices. A hosted breaker’s signal also starts there. For advancement, a trail leads from the credit pool or the card that supplied the counters. After an operation leaves play, the trail can start at Archives if you can see the pile and identify that copy there. Otherwise the counter still pulses. **+2** means two counters were added together. **+1 ×3** means three successive increases of one. You can click repeatedly while the card shows **Advance** with a price. Score takes a separate click. The log keeps the individual decisions, including with reduced motion.
 

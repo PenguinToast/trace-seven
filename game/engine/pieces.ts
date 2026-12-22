@@ -27,6 +27,18 @@ export const def = (p: Piece): RegisteredDefinition => {
 
 export const canDerez = (p: Piece) => p.rezzed && !def(p).noDerez
 
+// The same operation or event can be held as an ordinary card.
+export function isHostedCondition(p: Piece) {
+  return !!(p.host && p.zone === 'hosted' && p.faceup && !p.marks.storedCard && registry[p.id].hostedCondition)
+}
+
+// A faceup copy of a condition card in storage would otherwise look
+// identical to one attached by its own play. Moving resets these marks.
+export function noteStorage(g: Game, p: Piece) {
+  if (g.timingVersion >= 12 && isHostedCondition(p) && registry[p.host!.id].hosts?.installed === false)
+    p.marks.storedCard = 1
+}
+
 // Some effects issue their own derez receipt or resolve multiple derezzes
 // before the first reaction. Keep card state and attribution consistent.
 export function setDerezzed(g: Game, target: Piece, actor?: Side) {

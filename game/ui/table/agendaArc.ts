@@ -94,11 +94,19 @@ function pointLights(track: Element, before: number, delay = 0) {
 
 // Forfeits, delayed points and a score behind a damage receipt all
 // change the same track, without a flying card to time the lights to.
-export function animatePointChange(table: Element, side: View['side'], before: number) {
+export function animatePointChange(table: Element, side: View['side'], before: View['corp'], after: View['corp']) {
   if (document.documentElement.classList.contains('still')) return
   const track = table.querySelector('.pilot.' + side + ' .track')
-  if (!track || !visibleBox(track)) return
-  const moves = pointLights(track, before)
+  if (!track) return
+  const moves = visibleBox(track) ? pointLights(track, before.points) : []
+  for (const face of after.scored) {
+    const prior = before.scored.find(f => f.uid === face.uid)
+    if (!prior || prior.points === face.points) continue
+    const selector = ' [data-uid="' + CSS.escape(face.uid) + '"] .token[data-stat=points]'
+    const badge = document.querySelector('dialog[open] [data-score-pile]' + selector) ??
+      table.querySelector('.scoreTray' + selector)
+    if (badge) moves.push(boardFlash(badge, { color: '#ffe8b4', style: 'ring', ms: 485, peak: .24 }))
+  }
   if (moves.length) return clearFlight([], moves, track)
 }
 

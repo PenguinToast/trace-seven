@@ -21,7 +21,7 @@ import { subroutineChange, type SubroutineChange } from './subroutineChanges.ts'
 
 type Pile = 'hand' | 'score' | 'discard' | keyof typeof extraPiles
 type Target = Pile | 'card' | 'server' | 'mark' | 'deck' | 'clicks' | 'memory' | 'purge' | 'turn' | 'run' | 'mission'
-export type CounterDelta = { kind: string; amount: number }
+export type CounterDelta = { kind: string; amount: number; stealthCredit?: true }
 export type RootPower = { from: Face; viewer: Side; rezzedId?: string }
 export type StrengthChange = { from: number; to: number }
 export type ClickMotion = { from: number; to: number; effects?: ClickChange[] }
@@ -257,7 +257,11 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
     if (surface !== face.uid) card.hosted = face.uid
     // Docking already shows the initial count on an attachment.
     if (counters?.length && !(moved && card.hosted)) {
-      card.counters = counters.map(({ kind, amount }) => ({ kind: tokenKind(face, kind), amount }))
+      card.counters = counters.map(({ kind, amount }) => {
+        const delta: CounterDelta = { kind: tokenKind(face, kind), amount }
+        if (kind === 'credit' && face.stealthCredit) delta.stealthCredit = true
+        return delta
+      })
       const delta = counters.find(c => c.kind === 'advancement' && c.amount > 0)
       // The net change can span several effects or a missed decision.
       // Draw a link only when one placement accounts for the entire gain.
@@ -271,7 +275,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
     }
     changes.push(card)
     if (moved && site) changes.push({ side: 'corp', target: 'server', server: site.id })
-    if (area !== 'identity' && area !== 'rig' && area !== 'root' && area !== 'ice')
+    if (!card.hosted && area !== 'identity' && area !== 'rig' && area !== 'root' && area !== 'ice')
       changes.push({ side, target: area })
     return card
   }

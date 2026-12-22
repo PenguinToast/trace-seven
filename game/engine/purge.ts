@@ -1,7 +1,7 @@
 import * as L from './logMessages.ts'
 import type { Game, Piece } from './api.ts'
 import type { VirusRemoval } from '../types.ts'
-import { def } from './pieces.ts'
+import { def, isHostedCondition } from './pieces.ts'
 
 const infected = (p: Piece) => p.counters.virus > 0
 
@@ -43,10 +43,12 @@ export function hasPurgeEffect(g: Game) {
     const d = def(p)
     return !!d.on?.purge && d.when?.purge?.(g, p) !== false
   }
+  const condition = (p: Piece) => isHostedCondition(p) && reacts(p)
   return (
     infected(g.runner.identity) || infected(g.corp.identity) ||
     g.rig.some(p => infected(p) || reacts(p)) ||
     g.servers.some(s => s.ice.some(infected) || s.root.some(infected)) ||
+    g.timingVersion >= 12 && (g.runner.other.some(condition) || g.corp.other.some(condition)) ||
     // Cyberdex Sandbox checks the count AFTER the purge is recorded.
     (!g.flags.purges && g.corp.scored.some(reacts))
   )
