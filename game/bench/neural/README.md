@@ -1141,6 +1141,11 @@ only against Hard is insufficient.
 - E1468 retired 1.06 GB of duplicate deployment files in the
   completed first planning wave with `fork_retire.py --inputs`.
   Its shared archive and measured policies remain available.
+- E1469 verified 1,056 games before adaptation. Against Medium and
+  Guarded on Historical and Reboot lists, the original Traverse A0
+  Runner won 39/128 and same-seat Hard won 91/128. Read the
+  [matched baseline](study.md#e1469-where-does-the-original-player-struggle-on-the-expanded-field)
+  separately from the long-run league scores.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

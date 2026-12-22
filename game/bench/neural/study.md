@@ -60719,3 +60719,88 @@ which lacks the required `hashlib.file_digest`.
 
 - Shared archive SHA-256 `089a9eb72b0dcffd8caa1c27398e34b4904bcbd97d0b8f28788c640f4339f0de`
 - Completion receipt `cb229dc22e8506c94a5283275eed6dc53f78732a0733d6c7558e4244f8fbecfa`
+
+### E1469. Where does the original player struggle on the expanded field?
+
+Complete the E1467 reference before evaluating either descendant.
+Run `catalog_rivals_score.py --baseline` in its operator environment.
+The second reader verified all 44 published panels, **1,056 games**
+and **801,667 steps**. Independently count the winner field in the
+24 ordered rows of each panel, grouping the first eight by Standard,
+the next eight by Historical and the last eight by Reboot. Read
+Hard's single mirror once per draw to supply both signs. The raw
+counts and step total agreed with the evaluator.
+
+#### Historical and Reboot pooled
+
+Each row compares the original Traverse A0 policy to Hard in
+the same seat against the named rival. Keep all four shuffles of
+each registration together in E1467's bootstrap. The intervals
+below are pointwise, conditional on one policy and 16 matchups.
+
+| Seat | Opponent | Original | Same-seat Hard | Difference in points [paired 95%] |
+| --- | --- | ---: | ---: | ---: |
+| Corp | Hard | 18/64 | 31/64 | −20.31 [−35.94, −3.13] |
+| Corp | Medium | 32/64 | 48/64 | −25.00 [−35.94, −14.06] |
+| Corp | Guarded | 57/64 | 56/64 | +1.56 [−4.69, +9.38] |
+| Corp | Medium and Guarded | 89/128 | 104/128 | −11.72 [−18.75, −3.91] |
+| Runner | Hard | 13/64 | 33/64 | −31.25 [−51.56, −10.94] |
+| Runner | Medium | 14/64 | 37/64 | −35.94 [−50.00, −21.88] |
+| Runner | Guarded | 25/64 | 54/64 | −45.31 [−59.38, −31.25] |
+| Runner | Medium and Guarded | 39/128 | 91/128 | −40.63 [−49.22, −32.03] |
+
+Against Medium and Guarded, Corp gained nine wins and lost 24
+relative to Hard, trailing on 11 pairs, tying on four and leading
+on one. Runner gained five wins and lost 57. Count its net wins
+by matchup in registration order, out of eight games per matchup.
+
+- Historical `−1 −3 −3 −5 −4 −2 0 −3`
+- Reboot `−4 −5 −4 −4 −2 −4 −6 −2`
+
+The Runner trailed on 15 pairs and tied on one. Its net across
+pairs on each shuffle was −17, −15, −13 and −7. A single deck,
+shuffle or Hard opponent cannot account for the whole gap.
+
+#### Split by card pool
+
+Counts show original and same-seat Hard wins, respectively. Each
+Hard cell is out of 32. Medium and Guarded cells are out of 64.
+
+| Deck group | Corp vs Hard | Runner vs Hard | Corp vs Medium and Guarded | Runner vs Medium and Guarded |
+| --- | ---: | ---: | ---: | ---: |
+| Standard | 15 / 14 | 12 / 18 | 49 / 54 | 42 / 45 |
+| Historical | 8 / 14 | 7 / 18 | 39 / 47 | 28 / 49 |
+| Reboot | 10 / 17 | 6 / 15 | 50 / 57 | 11 / 42 |
+
+Reboot Runner has the largest observed shortfall against the
+two non-Hard rivals. The Standard shortfall was three games,
+−4.69 points [−14.06, +3.13]. These groups differ in deck construction,
+matchups and engine behavior as well as prior experience with the
+cards. E1170 initializes the new ID rows and extra input columns
+at zero but retains shared features. The data cannot isolate an
+encoding problem, a planning mistake or a lack of experience.
+
+Keep the E1467 primary comparison intact. Judge both unaided
+descendants on all scheduled matchups and check Standard for
+regressions. Never select a checkpoint or adjust a reward based on
+these decks. Keep the original league, E1367 and confirmation separate.
+
+#### First restore checks
+
+With the E1467 scoring settings, limit the offline reader to one
+generation after verifying all eight schedules, once for each arm.
+Check the receipt, teacher-free origin and finite model parameters.
+The two saved optimizers and policies restored in separate processes.
+
+| First 102 games | Voluntary choices | Observed rows | AdamW steps | Collection and audit seconds | PPO seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Expanded | 41,347 | 47,744 | 772 | 214.43 | 462.38 |
+| Ordinary | 45,854 | 50,989 | 822 | 265.51 | 442.46 |
+
+These are CPU clocks under concurrent work. Even with equal game
+counts and the same number of passes, the workloads differ. Neither
+of these partial checkpoints participated in the games above.
+
+- Ordinary first checkpoint `2acbfb3ec450b239aa17bdabec39615a3d416bffc53afc22bbd85f50fc8623cb`
+- Reference outcomes `5aac1775d888ecc61c002482802db15a8d23396717ec88284212309cfd9e7e39`
+- Sorted baseline JSON, excluding newline `99b7725de79ec8d31d057513dfa3cf0789318127daacc43c67dec5c065743184`
