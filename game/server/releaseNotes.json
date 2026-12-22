@@ -1991,5 +1991,13 @@
     "changes": [
       "Lessons now pause after each opponent move. Skirmish uses Auto by default. Open Match (Menu on mobile) to switch between Auto and Step by step."
     ]
+  },
+  {
+    "id": "archives-and-private-peeks",
+    "title": "Archives and private peeks",
+    "changes": [
+      "When you breach Archives, the access list shows how many cards just turned faceup. You can choose cards while they flip.",
+      "When you peek at the top of R&D or the Stack, the board shows you a private list in deck order, top card first."
+    ]
   }
 ]

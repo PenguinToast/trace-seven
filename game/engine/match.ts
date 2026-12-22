@@ -87,7 +87,7 @@ import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
 import { extraClickPrice, isEventOrOperation, playAdjustment, playReason } from './playPlan.ts'
 import { accessAudience, boardView, decisionView, isVisible, lingeringUpgrades, publicCard, publicAction, runSource, runView, type Viewer } from './projection.ts'
 import { interchangeableSources } from './interchangeable.ts'
-import { immuneToTrash, accessOrigin, attachInstalled, prevented, def, printed, programLocked, sub, action, modifierSources, runnerScoreActive, trashDiscount } from './pieces.ts'
+import { immuneToTrash, accessOrigin, attachInstalled, preventedDamage, def, printed, programLocked, sub, action, modifierSources, runnerScoreActive, trashDiscount } from './pieces.ts'
 import { EncounterRow, iceSubs, refreshSubs } from './encounterSubs.ts'
 import { canPumpToBreak, InvalidBreak, plannedBreak } from './breakers.ts'
 import {
@@ -1909,8 +1909,7 @@ export class Match implements Game {
         if (before > remaining) {
           const amount = before - remaining
           g.cascades.prevent({ kind: 'damage', source: p.id, amount, type })
-          const effect = L.text('Prevented {damage}', { damage: L.damage(amount, type) })
-          prevented(g, p, remaining ? effect : L.join([L.msg('No hit'), effect]), p.owner, undefined, origin)
+          preventedDamage(g, p, type, amount, remaining, origin)
         }
         state.pending.delete(p)
         state.passes = 0

@@ -8,13 +8,44 @@ import { drawAccent } from './playAccent.ts'
 import { orbitalTag, kineticTiming } from './kineticStrike.ts'
 import { arcTally } from './counterCircuit.ts'
 import { boardFlash, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
-import { clearFlight, finishDeparture, groupFlights } from './motionLifecycle.ts'
+import { clearFlight, finishDeparture, groupFlights, trackFlight } from './motionLifecycle.ts'
 import { departingArt, handClip } from './handPickup.ts'
 import { departureBox } from './pileAnchor.ts'
 import { appendFanFlight, inHostFan } from './fanOrigins.ts'
 import { cardLocations } from './choiceLabels.ts'
 import { previousHandSlot, takeHandSlot } from './handOrigins.ts'
 import './agendaArc.css'
+
+// Reveal a fixed rim down both sides and light the live action. Keeping
+// these layers on the copy lets it move or scroll without measuring it.
+export function animateScoreReady(table: Element, uids: string[]) {
+  if (table.hasAttribute('data-seek')) return
+  const color = '#ffcf76'
+  const rims: Element[] = []
+  const moves: Animation[] = []
+  for (const uid of uids) {
+    const card = table.querySelector('.arena .roots .face[data-uid="' + CSS.escape(uid) + '"]')
+    if (!card) continue
+    const rim = document.createElement('mark')
+    rim.className = 'boardFlash scoreOutline'
+    rim.dataset.light = 'rim'
+    rim.dataset.motionLayer = ''
+    rim.setAttribute('aria-hidden', 'true')
+    rim.style.setProperty('--flash-color', color)
+    card.append(rim)
+    rims.push(rim)
+    moves.push(rim.animate([
+      { clipPath: 'inset(-20px 49% 97%)', opacity: 0 },
+      { clipPath: 'inset(-20px -20px 90%)', opacity: 1, offset: .15 },
+      { clipPath: 'inset(-20px)', opacity: 1, offset: .49 },
+      { clipPath: 'inset(-20px)', opacity: 1, offset: .67 },
+      { clipPath: 'inset(-20px)', opacity: 0 },
+    ], { delay: duration(145), duration: duration(710) }))
+    const chip = card.querySelector(':scope > .cardChip.activation')
+    if (chip) moves.push(boardFlash(chip, { color, style: 'ring', ms: 435, delay: 385, peak: .28 }))
+  }
+  if (moves.length) return trackFlight(moves, () => rims.forEach(rim => rim.remove()), undefined)
+}
 
 // The face starts edge-on. Effects leaving it use its revealed position.
 export const agendaOrigins = new WeakMap<Element, { x: number; y: number; delay: number }>()

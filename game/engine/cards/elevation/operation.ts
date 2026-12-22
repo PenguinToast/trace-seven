@@ -8,7 +8,7 @@ import { abilityOffer, describe, gainCredits, preventDamage } from '../../action
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
-import { prevented, priced } from '../../pieces.ts'
+import { preventedDamage, priced } from '../../pieces.ts'
 import { activated } from '../../activated.ts'
 import { playActionReason } from '../../playPlan.ts'
 import { choosePrints } from '../../api.ts'
@@ -324,7 +324,7 @@ const measuredResponsePreventConfirm = ask({ card: 'measured_response', choose: 
   })
 
 const measuredResponseRule = cardRule('measured_response', function* ({ g, p }: CardContext): Flow {
-    prevented(g, p, L.text('Prevented {damage}', { damage: L.damage(successDamage.damage, 'meat') }), R)
+    preventedDamage(g, p, 'meat', successDamage.damage)
   }, child => child.paying)
 
 type TouchUps = { g: Game; type: string; chosen: Piece[] }

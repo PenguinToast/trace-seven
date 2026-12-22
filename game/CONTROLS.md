@@ -522,6 +522,10 @@ When abilities trigger together, Smart offers the ones you can use now. If Ferme
 
 On an Archives breach, choose the order of cards that can affect play. You still access the other cards automatically. For example, Cerebral Overwriter needs to be installed to do damage, so a copy in the discard pile usually needs no input. You can still choose it for an ability like Cupellation. The count above the picker covers the individual accesses, with a separate note for the automatic ones.
 
+When **Quick picks** opens, you can choose actions immediately. **Faceup +3** means three discards just turned faceup. On a row marked **×2**, a thumbnail marked **+1** means one of the two copies was newly revealed. Expand the row to see which one. **One at a time** keeps the same reveal count.
+
+Quick picks keeps the rows in place. Tap actions in the order you want to resolve them. The numbers on the buttons show that order. Tap a selected action again to undo it. **Resolve 2** submits the two numbered choices. **Resolve & access rest** also queues ordinary accesses for the remaining cards. The game pauses if it needs another decision.
+
 With Smart timing, if Heliamphora or Cupellation can host at least two faceup discards, the Archives picker lets you skip that ability on those discards for this breach. Each title has its own button. Steals, purges and other effects still resolve. Cards in the root and new discards keep their usual choices. If you open one discard with several Heliamphoras ready, **Skip Heliamphora for this card** keeps them available for the next one.
 
 Smart timing can go straight to an ability when only interchangeable copies would resolve. For example, **Backstitching ×3** offers **Use one** or **Skip all this encounter**. A later encounter with the same ice gives you a fresh choice. The Corp can similarly decline all copies of Divested Trust for one steal. After you use a copy, the game checks which abilities can still resolve. If another ability needs ordering, the game keeps the order picker. Manual timing keeps individual choices.

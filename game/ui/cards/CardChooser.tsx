@@ -16,7 +16,7 @@ import { normalize } from '../../searchText.ts'
 import { Glyph } from '../icons.tsx'
 import { NameCards } from './NameCards.tsx'
 import { ChoiceSource } from './ChoiceSource.tsx'
-import { QuickArchives } from './QuickArchives.tsx'
+import { ArchivesFlipCount, QuickArchives } from './QuickArchives.tsx'
 import { ChoiceTile, useFullArt } from './ChoiceTile.tsx'
 import { Details, Modal, richText, text } from '../shared.tsx'
 import { cardStats } from './cardStats.ts'
@@ -254,7 +254,9 @@ export function CardChooser({
           </div>}
           <ReactionPath view={view} named={signature?.id ?? source?.id} />
           {steps && <PickSteps steps={steps} />}
-          <h2>{ordering ? t('Arrange the top of R&D') : richText(prompt)}</h2>
+          <h2>{ordering ? t('Arrange the top of R&D') : richText(prompt)}
+            {items[0]?.a.pickPurpose === 'access' && <ArchivesFlipCount view={view} />}
+          </h2>
           {hasQuick && !scope && <button data-archives-quick onClick={() => setManual(false)}>{t('Quick picks')}</button>}
           {wholePool && !(flipChoices && wholePool.destination === 'reveal') &&
             <PoolTitle batch={wholePool} named={[signature?.id, source?.id]} />}

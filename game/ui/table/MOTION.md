@@ -229,6 +229,22 @@ Use the source projected with each event or its own caption. Split groups when t
 
 If an install also resolves the source into the discard pile named on a visible grid, [pulse the pile](playLanding.ts). Keep the full landing when the grid is gone, when more than one play lands there or when the copy, side or destination differs. Otherwise a second flight can trigger layout and repaint throughout the install.
 
+### Breach Archives and look at a deck
+
+[Archives flips](zoneMoves.ts) use the public discard slots named by the breach's faceup receipts. Revealing a card leaves it in the same pile and doesn't choose its place in the access order. Without a picker, [spread](opponentDiscard.ts) up to five newly faceup cards together and return them to Archives. Show the full count even when the entire pile flips at once. Let an immediate steal take over.
+
+When [Quick picks](../cards/QuickArchives.tsx) opens, use its existing portraits. Keep the titles, tools and action buttons still and usable. **Faceup +N** counts all the newly revealed copies. A collapsed row counts its newly revealed copies even if the one pictured was already faceup. Only turn a portrait whose own copy was revealed. Expanding a group shows the individual counts. Neither expansion nor switching to **One at a time** replays the reveal. The count and badges remain available with reduced motion.
+
+Use the [private look receipt](deckPeek.ts) in the looking seat's view for the [ordered list](peekMotion.ts). The first card is the top of the pile. Keep a picker that is already showing the cards. Suppress a stale list after a draw, shuffle or reorder, and retire it on the next decision. Show the list at rest with reduced motion.
+
+### Show a change in what a card can do
+
+[Score readiness](agendaFeedback.ts) follows the Corp's first legal Score offer for a copy. Sweep the gold outline once, even after the last click or a change to the requirement. A temporary prompt doesn't rearm the cue. The Runner sees only the public change.
+
+For a [forced encounter](runBranch.ts) away from the run position, keep the marker on the attacked server and trace the branch to the visible ice. Retrace it on resumption. A stop or redirect owns its own motion. For [Charge and virus counters](counterCircuit.ts), follow a recorded source to the named copy. If either card is obscured, retain the counter tally.
+
+[Prevention](preventionMotion.ts) uses the amount blocked and remaining on a public prevention event. Shield the Grip if nothing remains. Otherwise turn the blocked pips into shields and leave the pending ones marked. Only a confirmed hit can cut cards. Older recordings without these amounts keep their ordinary text and loss feedback.
+
 ### Show end-of-turn discards
 
 The discard benchmark watches three consecutive Runner turns as Corp. Compare the first discard with the next two. Each “Public discard” sample includes a 200 ms wait after the spread layer disappears. To compare launch CPU in DevTools, count the same number of board layer updates on both builds. Stopping when the cards appear can charge one build for an extra update.

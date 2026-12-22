@@ -1,5 +1,36 @@
 import { signedValue, joinMessages, msg } from '../../engine/messages.ts'
-import type { BoardEvent, Face, TrashEvent } from '../../types.ts'
+import type { Perspective } from '../../protocol.ts'
+import type { BoardEvent, Face, TrashEvent, View } from '../../types.ts'
+
+// Only a current Corp offer makes a card ready. A payment, priority
+// pass or other prompt can hide that offer without undoing readiness.
+export class ScoreReadiness {
+  private shown = new Set<string>()
+
+  update(v: View, reset: boolean, perspective?: Perspective) {
+    const fresh: string[] = []
+    if (reset) this.shown.clear()
+    if (v.side !== 'corp' || v.winner || (perspective && perspective !== 'corp')) {
+      this.shown.clear()
+      return fresh
+    }
+    const offers = v.decision === 'corp' ? v.actions.filter(a => a.kind === 'score' && !a.secondary) : []
+    if (!offers.length && !this.shown.size) return fresh
+    const keep = new Set<string>()
+    for (const site of v.servers) for (const f of site.root) {
+      if (!f.id) continue
+      if (offers.some(a => a.card === f.uid)) {
+        keep.add(f.uid)
+        if (!reset && !this.shown.has(f.uid)) fresh.push(f.uid)
+      } else if (this.shown.has(f.uid) && (f.counters?.advancement ?? 0) >= (f.advancement ?? 0)) {
+        // Rearm when this copy leaves play or falls below its requirement.
+        keep.add(f.uid)
+      }
+    }
+    this.shown = keep
+    return fresh
+  }
+}
 
 export type Award = Extract<BoardEvent, { kind: 'score' | 'steal' | 'addToScore' }>
 export const isAward = (event: BoardEvent): event is Award =>

@@ -1,14 +1,16 @@
 import { duration } from '../animationSpeed.ts'
 import type { Face } from '../../types.ts'
-import { counterStamp } from '../cards/CardTokens.tsx'
+import { counterIcon, counterStamp } from '../cards/CardTokens.tsx'
 import { showPurge } from './purgeMotion.ts'
 import { rootRevealAt } from './rootPower.ts'
 import type { BoardChange, CounterDelta } from './boardChanges.ts'
 import type { MotionTarget } from './motionTargets.ts'
 import { boardFlash, boardSource, midX, midY, svgNS, visibleBox, visibleFanCard } from './motionElements.ts'
 import { beam } from './beam.ts'
-import { appendEffect, finishDeparture, groupFlights } from './motionLifecycle.ts'
+import { afterBoardScroll, appendEffect, clearFlight, finishDeparture, groupFlights } from './motionLifecycle.ts'
 import { pileAnchor } from './pileAnchor.ts'
+import { trailDuration, transfer } from './effectTrail.ts'
+import { gliding } from './glide.ts'
 import './counterCircuit.css'
 
 type Stamp = { amount: number; repeats: number; at: number; el: HTMLElement; rise: Animation }
@@ -90,6 +92,46 @@ function advanceTrail(circuit: Circuit, source: Source, archives: Face[]) {
   trails.add(() => cancelAnimationFrame(frame))
 }
 
+// The badge fits the exposed strip even on stacked copies. When the
+// source has no badge (a breaker granting Charge), start on its face.
+function counterPoint(card: Element, kind: string) {
+  const badge = card.querySelector(':is(.token, .hostBadge)[data-stat="' + kind + '"]')
+  for (const el of [badge, card]) {
+    const box = visibleBox(el)
+    if (!box) continue
+    const x = midX(box), y = midY(box)
+    if (card.contains(document.elementFromPoint(x, y))) return { x, y }
+  }
+}
+
+function counterTrail(layer: HTMLElement, uid: string, { uid: source, kind }: NonNullable<BoardChange['counterFrom']>) {
+  const table = document.querySelector('.table')!
+  if (table.hasAttribute('data-seek')) return
+  const card = layer.parentElement!
+  const origin = visibleFanCard(source) ?? boardSource(table, source)
+  // Multiple attachments share a closed tab. Only a single attachment
+  // or an exposed fan card has its own unambiguous endpoint.
+  if (!origin || origin === card || (origin.getAttribute('data-hosting') ?? source) !== source ||
+      (card.getAttribute('data-hosting') ?? uid) !== uid) return
+  return afterBoardScroll(layer, () => {
+    if (document.querySelector('dialog[open]') || origin.closest('[data-yield]') || card.closest('[data-yield]')) return
+    const from = counterPoint(origin, kind), to = counterPoint(card, kind)
+    if (!from || !to) return
+    const route = document.createElement('div')
+    route.className = 'effectTrail counterTrail'
+    route.setAttribute('aria-hidden', 'true')
+    Object.assign(route.dataset, { stat: kind, from: source, to: uid })
+    const packet = document.createElement('span')
+    packet.append(counterIcon(kind))
+    const fan = origin.closest('.hostFan') ?? card.closest('.hostFan')
+    if (fan) fan.append(route)
+    else appendEffect(table, route)
+    const moves: Animation[] = []
+    transfer(route, moves, from, to, 0, packet)
+    return clearFlight(route, moves, origin, card)
+  }, { cancelOnReframe: true, ready: () => !gliding(origin) && !gliding(card) })
+}
+
 function remove(el: Element) {
   for (const a of el.getAnimations({ subtree: true })) a.cancel()
   el.remove()
@@ -106,8 +148,10 @@ function retire({ layer, trails, glint }: Circuit) {
 export class CounterMotion {
   private active = new Map<string, Circuit>()
   private stopPurge?: () => void
+  private transfers = groupFlights()
 
   clear() {
+    this.transfers()
     this.stopPurge?.()
     this.stopPurge = undefined
     for (const circuit of this.active.values()) retire(circuit)
@@ -121,6 +165,7 @@ export class CounterMotion {
   }
 
   show(targets: MotionTarget[], archives: Face[]) {
+    this.transfers()
     if (targets.length) {
       this.stopPurge?.()
       this.stopPurge = undefined
@@ -136,7 +181,7 @@ export class CounterMotion {
     // A turn can refill many banks at once. Read visibility across the
     // whole batch before mounting any stamps. Fan visibility is known.
     const hits = []
-    for (const { counters, uid: surface, hosted, fan, advanceFrom, rootPower } of targets) {
+    for (const { counters, uid: surface, hosted, fan, advanceFrom, counterFrom, rootPower } of targets) {
       if (!surface || !counters?.length) continue
       const key = CSS.escape(surface)
       // Attachments share a tab, independent of the host's own counters.
@@ -149,9 +194,9 @@ export class CounterMotion {
       // The last click can pan a short mat. A live tally follows its
       // card through the pan, even if its center briefly leaves view.
       if (card && (fan || this.active.get(uid)?.layer.parentElement === card || visibleBox(card)))
-        hits.push({ card, uid, counters, advanceFrom, rootPower })
+        hits.push({ card, uid, copy: hosted ?? surface, counters, advanceFrom, counterFrom, rootPower })
     }
-    for (const { card, uid, counters, advanceFrom, rootPower } of hits) {
+    for (const { card, uid, copy, counters, advanceFrom, counterFrom, rootPower } of hits) {
       let circuit = this.active.get(uid)
       if (circuit && circuit.layer.parentElement !== card) {
         retire(circuit)
@@ -166,7 +211,9 @@ export class CounterMotion {
         circuit = { layer, stamps: new Map() }
         this.active.set(uid, circuit)
       }
-      const delay = rootPower && !rootPower.from.rezzed ? rootRevealAt : 0
+      const route = counterFrom && counterTrail(circuit.layer, copy, counterFrom)
+      this.transfers.add(route)
+      const delay = route ? trailDuration - 60 : rootPower && !rootPower.from.rezzed ? rootRevealAt : 0
       // Sample a continuing rise before adding the light that surrounds it.
       for (const delta of counters) this.stamp(uid, circuit, delta, advanceFrom ? 175 : delay + 94)
       const recurring = counters.find(c => c.kind === 'recurringCredit')

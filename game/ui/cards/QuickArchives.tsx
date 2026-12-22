@@ -8,11 +8,18 @@ import { Modal, richText } from '../shared.tsx'
 import type { cardChoices } from '../table/board.ts'
 import { cardLocations, rigCopies } from '../table/choiceLabels.ts'
 import { useFaceArt } from '../table/presentation.ts'
+import { archivesFlips } from '../table/zoneMoves.ts'
 import type { BoardControls } from '../table/useTableControls.ts'
 import { CopyBadge } from './CopyBadge.tsx'
 import './quickArchives.css'
 
 type Tool = ArchivesOffer['tools'][number]
+export function ArchivesFlipCount({ view }: { view: View }) {
+  const { t } = useLanguage()
+  const count = useMemo(() => archivesFlips(view)?.length, [view])
+  return count ? <span className="archivesFlipCount">{t('Faceup')} +{count}</span> : null
+}
+
 type Pick = { a: Action; tool?: Tool }
 const safe = ({ a, tool }: Pick) => tool ? tool.safe : a.archives?.safe
 const price = (p: Pick) => p.tool?.price ?? 0
@@ -31,7 +38,8 @@ function sources(v: View, items: Items) {
   const source = (s: Tool) => places.get(s.uid)?.face ?? s
   const copies = rigCopies(v.rig)
   const discards = rigCopies(v.corp.discard)
-  return { tools, places, source, copies, discards }
+  const flipped = new Set(archivesFlips(v)?.map(f => f.uid))
+  return { tools, places, source, copies, discards, flipped }
 }
 
 function selection(picks: Pick[], credits: number) {
@@ -57,9 +65,10 @@ function useArchivesLabels({ source, copies }: ReturnType<typeof sources>) {
   const art = useFaceArt()
   const toolName = (s: Tool) => cardLabel(title(source(s))) + (copies.has(s.uid) ? ' #' + copies.get(s.uid) : '')
   const action = (s: Tool) => t(s.action === 'remove' ? 'Remove' : 'Host')
-  function portrait(f: Face, copy?: number) {
-    return <span className="quickPortrait">
+  function portrait(f: Face, copy?: number, flipped = 0) {
+    return <span className="quickPortrait" title={flipped ? t('Faceup') + ' +' + flipped : undefined}>
       <img src={art(f)} alt="" draggable={false} loading="lazy" /><CopyBadge copy={copy} />
+      {flipped > 0 && <span className="archivesFlipBadge" aria-hidden="true">+{flipped}</span>}
     </span>
   }
   return { art, portrait, toolName, action }
@@ -86,12 +95,18 @@ const ArchiveRow = memo(function ArchiveRow({
   const name = f.id ? cardLabel(title(f)) : label(a)
   const copy = !many || open ? discards.get(f.uid) : undefined
   const spoken = name + (copy ? ' #' + copy : '')
+  // A group can show an old face while other copies just turned over.
+  // Keep its total visible, then identify the exact copies on expansion.
+  const flipped = many && !open ? item.copies.filter(c => c.card && info.flipped.has(c.card)).length
+    : Number(info.flipped.has(f.uid))
+  const flipLabel = flipped ? ' · ' + t('Faceup') + ' +' + flipped : ''
   const offer = a.archives
-  return <div data-split={a.key !== key || undefined} data-archives-key={a.key} data-picked={!!pick || undefined}>
+  return <div data-split={a.key !== key || undefined} data-archives-key={a.key}
+    data-archive-uid={a.pickByTitle ? a.card : undefined} data-picked={!!pick || undefined}>
     <div className="quickCardName">
-      {f.id ? <button className="bare" aria-label={t('Inspect') + ' ' + spoken}
+      {f.id ? <button className="bare" aria-label={t('Inspect') + ' ' + spoken + flipLabel}
         aria-haspopup="dialog" data-preview={art(f)} onClick={() => inspect(f)}>
-        {portrait(f, copy)}
+        {portrait(f, copy, flipped)}
         <span>{name}
           {pick?.tool && <small data-verb={pick.tool.action}>
             {copies.has(pick.tool.uid) && portrait(source(pick.tool), copies.get(pick.tool.uid))}
@@ -100,7 +115,7 @@ const ArchiveRow = memo(function ArchiveRow({
         </span>
       </button> : name}
       {many && a.key === key && !selected && <button className="bare" aria-expanded={open}
-        aria-label={t(open ? 'Hide copies' : 'Show copies') + ' · ' + spoken}
+        aria-label={t(open ? 'Hide copies' : 'Show copies') + ' · ' + spoken + (open ? '' : flipLabel)}
         onClick={() => expand(key)}>
         ×{item.copies.length} <Glyph name="chevron" />
       </button>}
@@ -181,7 +196,7 @@ export const QuickArchives = memo(function QuickArchives({ board, items, inspect
   }
   return <section className="quickArchives">
     <header>
-      <h2>{t('Breach Archives')}</h2>
+      <h2>{t('Breach Archives')}<ArchivesFlipCount view={v} /></h2>
       <div className="quickTabs">
         <button aria-pressed="true" data-archives-quick>{t('Quick picks')}</button>
         <button aria-pressed="false" data-archives-manual onClick={manual}>{t('One at a time')}</button>

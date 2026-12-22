@@ -442,6 +442,9 @@ test('AirbladeX replays distinguish an interrupted encounter from later damage p
     assert.ok(boardEvents(a, b).some(e => e.kind === 'prevent' && e.intercept === 'encounter'))
     assert.equal(b.cascades, undefined)
     assert.ok(!boardEvents(b, c).some(e => e.kind === 'prevent' && e.intercept))
+    assert.deepEqual(boardEvents(b, c).filter(e => e.kind === 'prevent').map(e => e.damage), [
+      { type: 'net', prevented: 1, remaining: 0 }, { type: 'net', prevented: 1, remaining: 0 },
+    ])
     const rows = c.cascades![0].rows
     assert.equal(c.cascades![0].owner, g.project(seat).cascades![0].owner)
     const blocked = [{ kind: 'damage', source: shield.id, type: 'net', amount: 1 }]

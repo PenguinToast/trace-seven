@@ -19,6 +19,20 @@ export type RevealedCard = {
   move?: ZoneMove
 }
 
+// A breach can finish before either seat gets another decision. Use the
+// flip receipts, never a rise in the number of visible discards. Even the
+// Corp and full-information replay must use the newly public surfaces.
+export function archivesFlips(view: View) {
+  const flipped = view.statChanges?.filter(c => c.stat === 'faceup' && c.side === 'corp' &&
+    c.from === 0 && c.to === 1 && c.cause.kind === 'rule' && c.cause.rule === 'breach-archives')
+  if (!flipped?.length) return
+  const slots = new Set(flipped.map(c => c.uid))
+  const faces = view.corp.discard.filter(f => slots.has(f.uid) && f.id && !f.facedown)
+  // A subsequent move or an older recording may leave holes. Don't
+  // substitute an identical printing or report a partial flip count.
+  if (faces.length === flipped.length) return faces
+}
+
 // Only the Corp and full-information views have this receipt's printings.
 // Match the HQ prefix against handles that actually left the hand. A
 // duplicate still in HQ or an identical printing in R&D is never a source.

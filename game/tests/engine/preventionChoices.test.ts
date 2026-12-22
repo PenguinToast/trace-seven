@@ -70,6 +70,8 @@ test('Every printed prevention offer prices the actual reduction, cost and benef
 
     assert.equal(h.runner.clicks, pay ? 0 : 3)
     assert.equal(h.winner, pay ? undefined : 'corp')
+    assert.deepEqual(h.project('runner').events!.find(e => e.kind === 'prevent')?.damage,
+      pay ? { type: 'core', prevented: 1, remaining: 0 } : undefined)
 
     const m = fixture(), response = add(m, 'measured_response')
     const credits = m.runner.credits
@@ -85,6 +87,8 @@ test('Every printed prevention offer prices the actual reduction, cost and benef
 
     assert.equal(m.runner.credits, credits - (pay ? 8 : 0))
     assert.equal(m.winner, pay ? undefined : 'corp')
+    assert.deepEqual(m.project('runner').events!.find(e => e.kind === 'prevent')?.damage,
+      pay ? { type: 'meat', prevented: 4, remaining: 0 } : undefined)
   }
 
   {

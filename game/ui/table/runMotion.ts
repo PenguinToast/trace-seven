@@ -5,6 +5,8 @@ import { animateSwitchback, switchbackTime } from './runSwitchback.ts'
 import { animateRunOutcome } from './runOutcome.ts'
 import { animateBridge, bridgeLaunch } from './runBridge.ts'
 import { animateIntercept } from './runIntercept.ts'
+import { encounterBranch } from './runRoute.ts'
+import { animateBranch } from './runBranch.ts'
 import { runMessage } from './boardChanges.ts'
 
 // Approach lights follow the moving rail. An outcome can outlive that
@@ -12,11 +14,13 @@ import { runMessage } from './boardChanges.ts'
 export class RunMotion {
   private step?: () => void
   private outcome?: () => void
+  private branch?: () => void
 
   clear() {
     this.step?.()
     this.outcome?.()
-    this.step = this.outcome = undefined
+    this.branch?.()
+    this.step = this.outcome = this.branch = undefined
   }
 
   // Decide where to pan before measuring the board. Start the actual
@@ -47,7 +51,13 @@ export class RunMotion {
       this.outcome = undefined
     }
 
-    const follow = view.run?.ice !== before.run?.ice || moved || !!start || !!replacement?.target
+    const branch = !runEvent && !replacement && !scoring && !view.winner ? encounterBranch(before, view) : undefined
+    // A just-passed ice can force a new encounter with the same copy.
+    const follow = view.run?.ice !== before.run?.ice || moved || !!start || !!replacement?.target || !!branch
+    if (this.branch && (follow || events.length || view.run?.phase !== before.run?.phase || view.winner)) {
+      this.branch()
+      this.branch = undefined
+    }
     const show = (table: HTMLElement) => {
       // Enter with the real run, including a second run in the same move.
       // A remount, a redirect or a replay seek doesn't refresh the markers.
@@ -73,7 +83,7 @@ export class RunMotion {
           const site = table.querySelector('.site[data-site="' + CSS.escape(view.run.server) + '"]')
           this.step?.()
           if (site) this.step = animateIntercept(site, passed)
-        }
+        } else if (branch) this.branch = animateBranch(table, branch)
       }
       const routeDelay = redirect ? switchbackTime : damage ? 190 : 0
       if (outcome && showRoute) {

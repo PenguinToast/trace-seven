@@ -5,7 +5,7 @@ type Point = [x: number, y: number]
 
 // The light travels along a polyline. Size and rotate each section once.
 // Only its transform and opacity change while the board is animating.
-export function beam(name: 'accessBeam' | 'advanceTrail', moves: Animation[],
+export function beam(name: 'accessBeam' | 'advanceTrail' | 'runBranch', moves: Animation[],
   points: Point[], delay: number, ms: number) {
   const layer = document.createElement('div')
   layer.className = name

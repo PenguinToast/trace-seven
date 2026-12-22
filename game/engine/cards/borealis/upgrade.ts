@@ -8,7 +8,7 @@ import { cardName, joinMessages, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, SmartContext, Subroutine } from '../../api.ts'
-import { def, immuneToTrash, prevented } from '../../pieces.ts'
+import { def, immuneToTrash, preventedDamage } from '../../pieces.ts'
 import { beforeVirusCashOut, beforeVirusTrigger, hasPurgeEffect, purge } from '../../purge.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import {
@@ -290,6 +290,6 @@ const hendrikPreventConfirm = ask({ card: 'mr_hendrik', choose: 'lose-clicks-to-
   function* ({ g, p }, prevent): Flow {
     if (prevent) {
       g.changeClicks('runner', -g.runner.clicks, p)
-      prevented(g, p, L.text('Prevented {damage}', { damage: L.damage(1, 'core') }), R)
+      preventedDamage(g, p, 'core', hendrik.base)
     } else yield* g.damage(hendrik.base, 'core', p)
   })

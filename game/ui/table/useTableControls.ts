@@ -28,6 +28,7 @@ import type { RigOrder } from './rigOrder.ts'
 import type { Review } from './Review.tsx'
 import { centrals, describeBoard, discardName, guidePoint, pileOf, type GuidePoint } from './presentation.ts'
 import { discardButton, focusTarget, followLesson, followPlay, handChoiceTarget, reframeBoard, reveal, runTarget, serverChoice } from './focus.ts'
+import { encounterBranch } from './runRoute.ts'
 import { useTableMotion } from './motion.tsx'
 import type { GameTipId } from '../../gameTips.ts'
 import { useBoardGestureTips } from './useBoardGestureTips.ts'
@@ -564,9 +565,12 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     }, () => { if (current) setHintStatus('failed') })
     return () => { current = false }
   }, [hintStatus, hintBlocked, v, snap.decklist, learning, menu])
+  const lastFocusView = useRef(v)
   useLayoutEffect(() => {
     // Back from a server choice can leave the entire hand offscreen.
     // Reveal the source once, after the action panel has given back its space.
+    const previous = lastFocusView.current
+    lastFocusView.current = v
     const source = returnToHand.current
     returnToHand.current = undefined
     if (taught || drag || zone) return
@@ -582,7 +586,10 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     const pile = pileOf(menu, attention || undefined)
     // Keep the threat in view until the player selects a setup ability.
     // Otherwise an optional install in the rig can pan past the ice.
-    const threat = decision.opportunity?.noBreak && !keyboardMove.current && !review && runTarget()
+    // On a short mat a breaker can also scroll the newly forced ice
+    // offscreen. Keep it in view on entry, then follow ordinary actions.
+    const threat = !keyboardMove.current && !review &&
+      (decision.opportunity?.noBreak || encounterBranch(previous, v)?.direction === 'out') && runTarget()
     const next =
       suggested ||
       (handChoice && handChoiceTarget(motion.table.current!)) ||

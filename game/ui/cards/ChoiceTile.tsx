@@ -85,6 +85,7 @@ export function ChoiceTile({ face, art, reveal, title, action, copies, copy, mar
   const number = copy ? ' #' + copy : ''
   const seen = seenStatus(face, language)
   const print = readingFace(face)
+  const archived = action?.pickPurpose === 'access' && action.pickByTitle
   const image = reveal ?? (art
     ? <img src={art} alt="" draggable={false} loading="lazy" width="58" height="81" />
     : seen ? <span className="tokenSummaryItem" data-stat="seen"><StatGlyph kind="seen" /></span> : <Glyph name="outlineDiamond" />)
@@ -100,7 +101,8 @@ export function ChoiceTile({ face, art, reveal, title, action, copies, copy, mar
           if (e.shiftKey || e.ctrlKey) inspect()
           else if (!button['aria-disabled']) button.onClick?.(e)
         }}>
-        {row && !copy ? image : <span className={row ? 'choiceRowArt' : 'choiceArt'}>
+        {row && !copy && !archived ? image : <span className={row ? 'choiceRowArt' : 'choiceArt'}
+          data-archive-uid={archived ? action.card : undefined}>
           {image}<CopyBadge copy={copy} />
         </span>}
         {marked && <span className="choiceMark" data-binding={button['data-keycap']}>

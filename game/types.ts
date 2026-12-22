@@ -317,6 +317,8 @@ export type Action = {
   id?: string
 }
 export type DamageType = 'net' | 'meat' | 'core'
+// This interrupt's result. Other interrupts can still change the remainder.
+export type DamagePrevention = { type: DamageType; prevented: number; remaining: number }
 export type DamageFormula = Readonly<{ base: number; bonus: number; reason: string }>
 export type DamageHit = {
   formula?: DamageFormula
@@ -537,7 +539,7 @@ export type VirusRemoval = { uid: string; amount: number }
 export type PlayEvent =
   | { kind: 'recover'; side: Side; source?: string; handUid?: string; revealed?: true }
   | TransferEvent
-  | { kind: 'prevent'; side: Side; id: string; uid: string; effect: string; effectMessage?: Message; intercept?: 'endRun' | 'encounter' }
+  | { kind: 'prevent'; side: Side; id: string; uid: string; effect: string; effectMessage?: Message; intercept?: 'endRun' | 'encounter'; damage?: DamagePrevention }
   | { kind: 'psi'; id: string; uid: string; corp: number; runner: number; effect?: string; effectMessage?: Message }
   | (TraceBid & { kind: 'trace'; corp: number; runner: number; success: boolean })
   | { kind: 'play'; side: Side; id: string; uid?: string; action?: CardAction; grantedBy?: CardAction; zone?: string; clickCost?: number }

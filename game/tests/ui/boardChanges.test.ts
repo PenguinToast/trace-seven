@@ -438,6 +438,38 @@ test('Virus spending on Botulus pulses its socket, separately from the ice', () 
   }
 })
 
+test('Power and virus gains follow the recorded card to the exact copy, never a coincident change', () => {
+  const g = fixture()
+  const chip = install(g, 'friday_chip'), first = install(g, 'leech'), second = install(g, 'leech')
+  const orca = install(g, 'orca'), blade = install(g, 'airbladex_jsrf_ed')
+  chip.counters.virus = 2
+  start(g)
+  const before = g.frame()
+  addCounters(g, chip, 'virus', -1)
+  addCounters(g, first, 'virus')
+  addCounters(g, second, 'virus', 1, chip)
+  addCounters(g, blade, 'power', 1, orca)
+  for (const side of ['corp', 'runner'] as const) {
+    const after = g.project(side)
+    const routes = boardChanges(before[side], after).filter(c => c.counterFrom)
+    assert.equal(routes.length, 2)
+    assert.deepEqual(routes.find(c => c.uid === second.uid)?.counterFrom, { kind: 'virus', uid: chip.uid })
+    assert.deepEqual(routes.find(c => c.uid === blade.uid)?.counterFrom, { kind: 'power', uid: orca.uid })
+    assert.ok(!boardChanges(before[side], after, false).some(c => c.counterFrom))
+    const unlinked = { ...after, boardReceipts: after.boardReceipts!.map(r => ({ ...r, event: undefined })) }
+    assert.ok(!boardChanges(before[side], unlinked).some(c => c.counterFrom))
+    const concealed = { ...after, rig: after.rig.map(f =>
+      f.uid === chip.uid || f.uid === blade.uid ? { ...f, facedown: true } : f) }
+    assert.ok(!boardChanges(before[side], concealed).some(c => c.counterFrom))
+  }
+  // The combined tally includes two separate placements. Neither card
+  // accounts for the full amount.
+  addCounters(g, second, 'virus')
+  const target = boardChanges(before.runner, g.project('runner')).find(c => c.uid === second.uid)!
+  assert.deepEqual(target.counters, [{ kind: 'virus', amount: 2 }])
+  assert.equal(target.counterFrom, undefined)
+})
+
 test('A shared socket combines parallel gains but keeps distinct receipts and never nets a spend', () => {
   const g = fixture()
   const ice = live(g, 'karuna', 'rd')

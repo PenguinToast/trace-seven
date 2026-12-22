@@ -1,7 +1,8 @@
 import { msg } from '../../engine/messages.ts'
 import { motionCard, motionText } from './motionText.ts'
 import { cards } from '../../catalog.ts'
-import type { DamageHit, Face, View } from '../../types.ts'
+import type { BoardEvent, DamageHit, Face, View } from '../../types.ts'
+import { guardLead } from './preventionMotion.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { damageCut, sharedDamageCut, type CardLoss } from './cardLoss.ts'
 import { duration } from '../animationSpeed.ts'
@@ -78,7 +79,7 @@ function source(table: Element, hit: DamageHit, last: DamageHit) {
 }
 
 export function animateDamage(hits: DamageHit[], previous: View, view: View, positions: Map<string, DOMRect>,
-  art: Artwork, named?: CardLoss[], kinetic = false) {
+  art: Artwork, named?: CardLoss[], kinetic = false, events: BoardEvent[] = []) {
   const table = document.querySelector<HTMLElement>('.table')!
   const still = document.documentElement.classList.contains('still')
   const { losses, count } = still ? { losses: [], count: 0 } : heapLosses(hits, previous, view, positions)
@@ -98,7 +99,7 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
     const heap = pileDestination(table, 'runner', mat, 'discard')
     const last = hits.at(-1)!
     const origins = new Map(still ? [] : hits.map(hit => [hit, source(table, hit, last)]))
-    const flight = cardFlight('shockline', { fill: still ? 'none' : 'both' })
+    const flight = cardFlight('shockline', { fill: still ? 'none' : 'both', wait: still ? 0 : guardLead(events) })
     const { layer, moves, fx } = flight
     layer.dataset.damage = last.type
     if (still) layer.dataset.stationary = ''

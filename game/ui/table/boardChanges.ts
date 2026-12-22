@@ -64,6 +64,7 @@ export type BoardChange = {
   faces?: Face[]
   revealed?: readonly string[]
   counters?: CounterDelta[]
+  counterFrom?: { uid: string; kind: 'power' | 'virus' }
   rootPower?: RootPower
   turnFrom?: Face
   strength?: StrengthChange
@@ -172,7 +173,7 @@ function hostedOn(host: Face, { site, area }: Spot) {
   return slot ? join([description, slot]) : description
 }
 
-type CounterFact = CounterDelta & { at: number; covered: boolean }
+type CounterFact = CounterDelta & { at: number; event?: number; covered: boolean }
 
 function counterDeltas(before: Face | undefined, after: Face, facts?: CounterFact[], banks?: Map<string, number>) {
   if (!before?.counters && !after.counters && !facts?.length && !banks?.has(after.uid)) return []
@@ -230,12 +231,27 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
     placed.set(uid, list)
   }
   for (const r of facts ?? []) if (r.kind === 'counter') record(r.uid, {
-    kind: r.counter, amount: r.amount, at: r.at, covered: !r.initial && r.counter !== 'advancement' &&
+    kind: r.counter, amount: r.amount, at: r.at, event: r.initial ? undefined : r.event,
+    covered: !r.initial && r.counter !== 'advancement' &&
       !events.some(e => e.kind === 'run' && e.break?.source.uid === r.uid &&
         (r.event === undefined ? e.at === r.at : eventByNumber(current, r.event) === e)),
   })
   for (const e of events) if (e.kind === 'purge') for (const victim of e.removed ?? [])
     record(victim.uid, { kind: 'virus', amount: -victim.amount, at: e.at, covered: false })
+  // The placement links to its source in this seat's event stream.
+  // Never pair a gain with a coincident debit or a matching card title.
+  function counterOrigin(face: Face): BoardChange['counterFrom'] {
+    const receipts = placed.get(face.uid)
+    if (!face.id || face.facedown || receipts?.length !== 1) return
+    const { kind, amount, at, event } = receipts[0]
+    if (amount <= 0 || (kind !== 'power' && kind !== 'virus')) return
+    const effect = eventByNumber(current, event)
+    if (effect?.at !== at || effect.kind !== 'effect' || effect.type !== 'board') return
+    const cause = effect.cause
+    if (cause?.kind !== 'card' || !cause.uid || cause.uid === face.uid) return
+    const origin = now.get(cause.uid)
+    if (origin?.face.id === cause.id && !origin.face.facedown) return { uid: cause.uid, kind }
+  }
   function pulse({ side, area, surface, site, face }: Spot, label?: Message, moved = false, counters?: CounterDelta[]) {
     const card: BoardChange = { side, target: 'card', uid: surface, ...(label && labeled(label)) }
     if (surface !== face.uid) card.hosted = face.uid
@@ -250,6 +266,8 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
         const source = placed[0].source
         if (source === 'pool' || (source && source.uid !== face.uid)) card.advanceFrom = source
       }
+      const origin = consecutive && !moved && counterOrigin(face)
+      if (origin) card.counterFrom = origin
     }
     changes.push(card)
     if (moved && site) changes.push({ side: 'corp', target: 'server', server: site.id })

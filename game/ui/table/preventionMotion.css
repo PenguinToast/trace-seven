@@ -1,0 +1,82 @@
+.damageGuard {
+  --guard: #69f6dc;
+  --crest: polygon(50% 0, 100% 17%, 92% 68%, 50% 100%, 8% 68%, 0 17%);
+  position: fixed;
+  z-index: 7;
+  pointer-events: none;
+  translate: -50% -50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: max-content;
+  color: var(--guard);
+}
+.still .damageGuard { display: none; }
+.guardLabel, .guardPips {
+  padding: 4px 9px;
+  background: #0a1c2bf7;
+  border: 1px solid #4fa998;
+  box-shadow: 0 2px 12px #031322aa;
+  border-radius: 5px;
+  font: 17px/1.12 cond;
+  text-align: center;
+}
+.guardPlate {
+  position: relative;
+  width: clamp(56px, 13vh, 108px);
+  aspect-ratio: 1;
+}
+.guardShield, .guardSafe {
+  position: absolute;
+  inset: 0;
+  clip-path: var(--crest);
+  background: var(--guard);
+  display: grid;
+  place-items: center;
+}
+.guardShield::before, .guardSafe::before {
+  content: '';
+  position: absolute;
+  clip-path: inherit;
+  inset: 2px;
+  background: linear-gradient(90deg, #15465b 50%, #0d3044 50%);
+}
+.guardCount {
+  position: relative;
+  font: clamp(25px, 6vh, 48px)/1 slant;
+  text-shadow: 0 0 12px #60fbe074;
+}
+.guardStrike, .guardBolt, .guardRipple { position: absolute; }
+.guardBolt {
+  bottom: 0;
+  height: 14px;
+  width: 3px;
+  rotate: 18deg;
+  transform-origin: bottom center;
+  background: #fff;
+  box-shadow: 0 0 4px 2px var(--hit);
+}
+.guardRipple {
+  inset: -14px;
+  border: 2px solid var(--guard);
+  border-radius: 50%;
+  box-shadow: 0 0 7px var(--guard);
+}
+.guardPips { display: flex; gap: 6px; }
+.guardPip { position: relative; height: 21px; padding-left: 21px; color: #f6ffff; }
+.guardSafe, .guardLive { width: 20px; }
+.guardLive {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--hit);
+  border-radius: 4px;
+  background: #2e1523;
+}
+.guardLive::before {
+  content: '';
+  position: absolute;
+  inset: 16% 43%;
+  rotate: 42deg;
+  background: var(--hit);
+}

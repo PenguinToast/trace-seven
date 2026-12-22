@@ -1,12 +1,13 @@
 import { cards } from '../../catalog.ts'
 import { msg } from '../../engine/messages.ts'
-import type { Side } from '../../types.ts'
+import type { Face, Side } from '../../types.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { cardFlight, cardReveal, pose, type CardFlight } from './cardFlight.ts'
 import { handOrigin, takeHandSlot, type HandSlot } from './handOrigins.ts'
 import { holdHand, liftHand, part } from './handPickup.ts'
 import { boardFlash, midX, midY, previousFace } from './motionElements.ts'
-import { afterBoardScroll, appendEffect, measureFlightMat, trackReceipt } from './motionLifecycle.ts'
+import { afterBoardScroll, appendEffect, groupFlights, measureFlightMat, trackReceipt } from './motionLifecycle.ts'
+import { turnFace } from './faceTurn.ts'
 import { motionCard, motionText } from './motionText.ts'
 import { pileDestination, pilePath } from './pileAnchor.ts'
 import type { DiscardMove } from './zoneMoves.ts'
@@ -53,7 +54,7 @@ function flyCard(batch: CardFlight, side: Side, rest: HTMLElement, print: HTMLEl
   const back = previousFace(side)
   if (slot) back.classList.add('departingBack')
   sheet.append(back)
-  if (side === 'runner') {
+  if (print.matches('img')) {
     const front = print.cloneNode(true) as HTMLElement
     sheet.append(front)
     // Swap sides explicitly. WebKit can keep showing the top sleeve
@@ -73,20 +74,48 @@ function flyCard(batch: CardFlight, side: Side, rest: HTMLElement, print: HTMLEl
 
 export function opponentDiscard(table: HTMLElement, side: Side, group: DiscardMove[],
   positions: Map<string, DOMRect>, art: Artwork) {
+  return discardSpread(table, side, group.map(d => ({ uid: '', id: side === 'runner' ? d.id : undefined })), art, positions)
+}
+
+// The access picker already has the right artwork and copy order. Turn
+// just the represented copies once, never their buttons or labels. Opening
+// a collapsed group or switching tabs doesn't repeat the breach.
+function turnArchivesPicker(table: HTMLElement, group: Face[]) {
+  const stop = groupFlights()
+  if (document.documentElement.classList.contains('still')) return stop
+  const slots = new Set(group.map(f => f.uid))
+  for (const row of table.querySelectorAll<HTMLElement>('dialog[open] [data-archive-uid]')) {
+    if (!slots.has(row.dataset.archiveUid!)) continue
+    const front = row.querySelector(':scope > img, .quickCardName > button > .quickPortrait > img')
+    if (front) stop.add(turnFace(front, previousFace('corp'), 'Y'))
+  }
+  return stop
+}
+
+export function showArchives(table: HTMLElement, group: Face[], art: Artwork) {
+  if (table.querySelector('dialog[open]')) return turnArchivesPicker(table, group)
+  return discardSpread(table, 'corp', group, art)
+}
+
+function discardSpread(table: HTMLElement, side: Side, group: Face[], art: Artwork, positions?: Map<string, DOMRect>) {
   const still = document.documentElement.classList.contains('still')
-  const hidden = side === 'corp'
+  const archives = !positions
+  const hidden = !archives && side === 'corp'
   // Consume only anonymous outgoing sleeves. An open replay hand can
   // supply positions and faces for HQ. Neither belongs in this spread.
-  const slots = still ? [] : group.map(() => takeHandSlot(positions, side))
-  const fan = handOrigin(positions, side)
+  const slots = still || !positions ? [] : group.map(() => takeHandSlot(positions, side))
+  const fan = positions && handOrigin(positions, side)
   const hold = holdHand(slots.filter(slot => !!slot))
   return afterBoardScroll(table, () => {
+    // The chooser can mount while the run pans to the central.
+    if (archives && table.querySelector('dialog[open]')) return turnArchivesPicker(table, group)
     const arena = table.querySelector<HTMLElement>('.arena')!
     const stage = measureFlightMat(arena), mat = stage.box
     const seats = table.querySelector('.players')!.getBoundingClientRect()
     const pile = pileDestination(table, side, mat, 'discard')
     const batch = cardFlight('opponentDiscard', { fill: still ? 'none' : 'both' })
     const { layer, fx } = batch
+    if (archives) layer.classList.add('archivesFlip')
     // Seats are above the mat or to its left. Let cards cross the
     // gutter and tuck behind the seat without covering its counters.
     layer.style.clipPath = seats.right <= mat.left
@@ -94,7 +123,7 @@ export function opponentDiscard(table: HTMLElement, side: Side, group: DiscardMo
     const compact = mat.height < 240
     if (compact) layer.dataset.compact = mat.height < 172 ? 'tiny' : ''
     layer.dataset.side = side
-    const light = hidden ? '#ffb879' : '#73f5d7'
+    const light = side === 'corp' ? '#ffb879' : '#73f5d7'
     layer.style.setProperty('--light', light)
     const tint = part(layer, 'discardTint', mat.x, mat.y)
     Object.assign(tint.style, { width: mat.width + 'px', height: mat.height + 'px' })
@@ -106,10 +135,11 @@ export function opponentDiscard(table: HTMLElement, side: Side, group: DiscardMo
     const captionHeight = 25
     const height = compact ? Math.min(138, mat.height - captionHeight - 4) : mat.height - 102
     const total = group.length
-    // One short fan and an exact count for hidden discards. Public ones
-    // paginate in choice order so even a whole grip has readable titles.
-    const shown = hidden ? Math.min(5, total) : total
-    const perPage = hidden ? shown : Math.max(1, Math.min(5, Math.floor(room / 106)))
+    // One simultaneous Archives flip, even if the entire pile turns over.
+    // Keep the full count and let the player inspect the pile for the rest.
+    // Public Grip discards still paginate in choice order.
+    const perPage = hidden ? 5 : Math.max(archives ? 3 : 1, Math.min(5, Math.floor(room / (archives ? 88 : 106))))
+    const shown = hidden || archives ? Math.min(perPage, total) : total
     function fade(el: HTMLElement, start: number, end: number) {
       if (still) {
         el.style.opacity = '0'
@@ -132,42 +162,46 @@ export function opponentDiscard(table: HTMLElement, side: Side, group: DiscardMo
       titles.style.setProperty('--name-space', (mat.bottom - y - half - 6) + 'px')
       const header = part(page, 'discardHeading', cx, y - half - (compact ? 13 : 19))
       header.style.maxWidth = room + 'px'
-      header.textContent = motionText(msg('Discarded {0}', total))
-      if (shown > perPage) header.append(' · ' + (i + 1) + '–' + (i + n))
+      header.textContent = archives
+        ? motionText(msg('Archives')) + ' · ' + motionText(msg('Faceup')) + ' +' + total
+        : motionText(msg('Discarded {0}', total))
+      if (!hidden && total > perPage) header.append(' · ' + (i + 1) + '–' + (i + n))
       const canWrap = !compact && y - half - mat.top >= 50
-      pilePath(header, hidden ? 'HQ' : 'Grip', { showOrigin: canWrap || room >= 400 })
+      if (!archives) pilePath(header, hidden ? 'HQ' : 'Grip', { showOrigin: canWrap || room >= 400 })
       const start = arrival
       const leave = start + (hidden ? 470 + 75 * (n - 1) : n === 1 ? release : release + 160 * n)
-      arrival = leave + (still ? 0 : 255 + 22 * (n - 1))
+      const stagger = archives ? 0 : 44
+      arrival = leave + (still ? 0 : 255 + stagger / 2 * (n - 1))
       if (still) fade(page, start, arrival)
       else {
         fade(header, start + 35, leave + 85)
-        fade(titles, start + face - 76 + (n - 1) * 44, leave + 85)
+        fade(titles, start + face - 76 + (n - 1) * stagger, leave + 85)
       }
       for (let j = 0; j < n; j++) {
-        const id = hidden ? undefined : group[i + j].id
+        const f = group[i + j]
+        const id = f.id
         const card = id && cards[id]
         const u = j - (n - 1) / 2
         const x = cx + u * (hidden ? width * .54 : step), angle = u * (hidden ? 9 : 1.8)
-        const delay = start + j * 44, slot = slots[i + j]
+        const delay = start + j * stagger, slot = slots[i + j]
         if (card || (hidden && !j)) {
           const tag = part(titles, 'discardTitle', hidden ? cx : x, y + half + 4)
-          tag.textContent = card ? motionCard(card) : motionText(msg('Facedown'))
+          tag.textContent = card ? motionCard({ id, face: f.face }) : motionText(msg('Facedown'))
           tag.style.width = (hidden || n === 1 ? Math.min(245, room) : step - 4) + 'px'
         }
         const at = { x, y: y + Math.abs(u) * 3, width, angle }
         const rest = part(page, 'discardRest', at.x, at.y)
         rest.style.width = width + 'px'
         rest.style.rotate = angle + 'deg'
-        const print = previousFace(side, card ? { uid: '', id } : undefined, art)
+        const print = previousFace(side, card ? f : undefined, art)
         if (card) print.classList.add('discardPrint')
         else if (slot) print.classList.add('departingBack')
         rest.append(print)
         if (still) continue
         const box = slot?.box ?? fan
-        const from = pose(box ? midX(box) : hand!.x, box ? midY(box) : hand!.y,
+        const from = archives ? pose(pile.x, pile.y, 0, .3, 0) : pose(box ? midX(box) : hand!.x, box ? midY(box) : hand!.y,
           slot?.angle ?? 0, (slot?.width ?? 42) / width, slot && !i ? 1 : 0)
-        const read = leave - delay + (n - j - 1) * 22
+        const read = leave - delay + (n - j - 1) * stagger / 2
         flyCard(batch, side, rest, print, { slot, from, at, pile, delay, read })
       }
     }

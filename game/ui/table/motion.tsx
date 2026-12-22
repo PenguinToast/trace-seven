@@ -16,19 +16,22 @@ import { handPicks } from '../cards/pickMotion.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { PlayMotion } from './playMotion.ts'
 import { rememberActivePlays } from './activePlayMotion.ts'
-import { departingHQ, isAward } from './agendaFeedback.ts'
+import { departingHQ, isAward, ScoreReadiness } from './agendaFeedback.ts'
 import { holdHand } from './handPickup.ts'
-import { animateAgendas, animatePointChange } from './agendaArc.ts'
+import { animateAgendas, animatePointChange, animateScoreReady } from './agendaArc.ts'
 import { CounterMotion } from './counterCircuit.ts'
 import { kineticTiming, orbitalTag } from './kineticStrike.ts'
 import { spotlight } from './receiptAccent.ts'
 import { animateDamage } from './damageMotion.ts'
+import { animatePrevention } from './preventionMotion.ts'
 import { animateDraw, markHandArrivals } from './drawMotion.ts'
 import { drawBatches } from './drawFeedback.ts'
 import { animateRedraw } from './foldMotion.ts'
 import { animateDiscards, discardGrid } from './discardMotion.ts'
-import { opponentDiscard } from './opponentDiscard.ts'
-import { zoneMoves } from './zoneMoves.ts'
+import { opponentDiscard, showArchives } from './opponentDiscard.ts'
+import { archivesFlips, zoneMoves } from './zoneMoves.ts'
+import { deckPeek } from './deckPeek.ts'
+import { showDeckPeek } from './peekMotion.ts'
 import { animateZoneMoves } from './zoneMotion.ts'
 import { animateShuffle } from './shuffleMotion.ts'
 import { rdLosses, type CardLoss } from './cardLoss.ts'
@@ -79,6 +82,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   const branch = useRef(timeline)
   const damage = useDamageCue()
   const [counters] = useState(() => new CounterMotion())
+  const [readiness] = useState(() => new ScoreReadiness())
   const stopArc = useRef<FlightStop | undefined>(undefined)
   const receiptFlight = useRef<FlightStop | undefined>(undefined)
   const [pileFlights] = useState(() => groupFlights())
@@ -144,6 +148,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const { view: p, step: previousStep } = prev.current
     if (p !== v) origins.current = positions.current
     const rewound = branch.current !== timeline
+    const readyScores = readiness.update(v, rewound, snap.perspective)
     // The victory scene owns the last move. Don't start a second score
     // flight or damage readout over it or measure destinations beneath it.
     const finale = !reduce && finaleFor(v, snap.cardAnimations)
@@ -178,6 +183,11 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     // Keep just one reading area when a discard itself triggers a loss.
     const theirs = discards.length ? discards.filter(d => d.side === far) : discards
     const spread = theirs.length && !archived.length && !reveals.length && (far === 'corp' || theirs.every(d => d.id))
+    // A chooser or an existing receipt owns its reading space. Archives
+    // can turn the chooser's own portraits without adding a second fan.
+    const free = showPile && !rewound && p !== v && !spread && !archived.length && !reveals.length && !publicEvents
+    const flips = free && step === previousStep + 1 ? archivesFlips(v) : undefined
+    const peek = free && !flips && step > previousStep ? deckPeek(events, v, snap.perspective) : undefined
     const picker = grid.current
     const payment = paid.current
     if (v !== p || rewound) {
@@ -191,7 +201,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     // The Runner can keep playing while the Corp reads a loss. Only
     // supersede it when another receipt or a new prompt needs the space.
     if (receiptFlight.current && (rewound || p !== v)) {
-      if (rewound || !showPile || spread || publicEvents || archived.length || reveals.length || (v.prompt && v.prompt !== p.prompt) ||
+      if (rewound || !showPile || spread || flips || peek || publicEvents || archived.length || reveals.length || (v.prompt && v.prompt !== p.prompt) ||
           (v.traceBid && !p.traceBid)) {
         receiptFlight.current()
         receiptFlight.current = undefined
@@ -203,7 +213,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       else pileFlights.add(stop)
     }
     function showDamage() {
-      const stop = animateDamage(hits, p, v, positions.current, cardArt, grip, kinetic)
+      const stop = animateDamage(hits, p, v, positions.current, cardArt, grip, kinetic, events)
       if (grip) receiptFlight.current = stop
       else pileFlights.add(stop)
     }
@@ -300,7 +310,9 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         else followPlay(slot)
       }
     }
-    function showDiscards(still = false) {
+    function showPiles(still = false) {
+      if (flips) receiptFlight.current = showArchives(table.current!, flips, cardArt)
+      if (peek) receiptFlight.current = showDeckPeek(table.current!, peek, cardArt)
       if (!discards.length) return
       if (spread) receiptFlight.current = opponentDiscard(table.current!, far, theirs, positions.current, cardArt)
       const slips = spread ? discards.filter(d => d.side !== far) : discards
@@ -308,7 +320,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     }
     if (finale || document.documentElement.classList.contains('still')) {
       if (archived.length) showTrash()
-      showDiscards(true)
+      showPiles(true)
       if (grip) showDamage()
       plays.clear()
       positions.current.clear()
@@ -337,13 +349,15 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       change.current = before !== after || plan.leaving.length ? plan : undefined
     }
     const track = pileFlights.add
+    if (readyScores.length && step > previousStep) track(animateScoreReady(table.current!, readyScores))
+    if (!v.winner && events.length) track(animatePrevention(table.current!, events))
     track(run.show(table.current!))
     const pending = flight.current
     if (v.winner) plays.clear()
     else {
       const play = events.findLast(e => e.kind === 'play')
       const fromHand = pending && play?.side === v.side && play.uid === pending.uid && play.zone === 'hand'
-      const busy = !!(publicEvents || awards.length || hits.length || dealing || trash.length || transfers.length || discards.length || shuffles.length || reveals.length)
+      const busy = !!(publicEvents || flips || peek || awards.length || hits.length || dealing || trash.length || transfers.length || discards.length || shuffles.length || reveals.length)
       plays.update(p, v, individual, positions.current, busy, cardArt, fromHand ? pending.drop : undefined,
         frame.matPool?.batches.length === 1 ? frame.matPool.batches[0] : undefined, snap.cardAnimations)
       if (play) flight.current = undefined
@@ -376,7 +390,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     }
     if (hits.length && !v.winner) showDamage()
     if (trash.length) showTrash()
-    showDiscards()
+    showPiles()
     for (const redraw of redraws) track(animateRedraw(redraw, p, positions.current, cardArt))
     for (const draw of draws) {
       // Stage the artwork in event order without delaying input.

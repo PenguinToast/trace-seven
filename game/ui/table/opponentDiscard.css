@@ -69,7 +69,7 @@
 /* Keep the public print paintable beneath its opaque sleeve from takeoff.
    Hiding both reverse sides caused partial frames at the edge of the turn.
    Let the print cast a single shadow throughout the flip. */
-.opponentDiscard[data-side="runner"] .discardSheet > .cardback {
+.opponentDiscard:is([data-side="runner"], .archivesFlip) .discardSheet > .cardback {
   z-index: 1;
   box-shadow: none;
 }

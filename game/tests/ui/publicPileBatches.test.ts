@@ -3,11 +3,38 @@ import test from 'node:test'
 import { compactView, restoreView } from '../../engine/recordedMessages.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { publicPileBatches, type PublicPileBatch } from '../../ui/table/publicPileBatches.ts'
-import { zoneMoves } from '../../ui/table/zoneMoves.ts'
+import { archivesFlips, zoneMoves } from '../../ui/table/zoneMoves.ts'
 import { add, fixture, install, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 type Game = ReturnType<typeof fixture>
 type Frame = ReturnType<Game['frame']>
+
+test('An Archives breach identifies newly public copies even if the run ends in the same decision', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const first = add(g, 'hedge_fund', 'discard')
+  const second = add(g, 'hedge_fund', 'discard')
+  first.faceup = second.faceup = false
+  add(g, 'hedge_fund', 'discard').faceup = true
+  start(g)
+  const breach = () => {
+    g.apply('runner', g.project('runner').actions.find(a => a.server === 'archives')!.key)
+    step(g, 'continue')
+  }
+  breach()
+  const frame = g.frame()
+  for (const seat of ['runner', 'corp', 'spectator', 'omni'] as const) {
+    const live = frame[seat]!
+    for (const view of [live, restoreView(JSON.parse(JSON.stringify(compactView(live))))]) {
+      assert.deepEqual(archivesFlips(view)?.map(f => f.uid), [second.uid, first.uid])
+      assert.equal(archivesFlips({ ...view, statChanges: undefined }), undefined)
+      const discard = view.corp.discard.map(f => f.uid === first.uid ? { ...f, facedown: true } : f)
+      assert.equal(archivesFlips({ ...view, corp: { ...view.corp, discard } }), undefined)
+    }
+  }
+  breach()
+  assert.equal(archivesFlips(g.project('runner')), undefined)
+})
 
 function runnerTurn(g: Game) {
   start(g)
