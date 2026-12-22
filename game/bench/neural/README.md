@@ -614,6 +614,12 @@ improvement and checks for regressions against other opponents.
 - E1235 follows the four Scratch learners through seven courses.
   Run `scaling_extension.py` on the CPU operator for the verified
   results, preserving both assessments of each shared checkpoint.
+- E1236 fits separate action values from ordinary self-play. The
+  two-turn head changed opening preferences without a clear gain.
+  `opening_value.py .neural` reads the four original E1232 arrays.
+- E1237 closes the E1209 observer comparison. The two original moves
+  now cover 87.97% of probability. Changes in their relative odds
+  do not explain the longer-run strength trend.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

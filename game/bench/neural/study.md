@@ -47291,3 +47291,117 @@ matchups but no basis for predicting when scaling will reach 70%
 or whether these gains came from planning.
 
 - Sorted report SHA-256 `91acc0fb90fbf98c315b5ab9a90004849b59dab339dc4c4475aff8b92aa6a4ca`
+
+### E1236. Predict action values at the opening click from ordinary self-play
+
+E1232 can change later choices only. Instead freeze the same four
+Scratch parents and train a separate nonlinear action model that
+can score every legal move before the first voluntary main action
+of a Runner turn. No scripted labels, additional simulation, updates
+to the playing network or development outcomes. Use the identical
+E1232 training features, checked by digest. This tests the information
+available in the final 192-dimensional policy readout.
+
+For each move combine its readout minus the policy-weighted menu
+mean with a separate linear transform of that mean. Use 32 tanh
+units, one output and subtract its policy-weighted mean over legal
+moves. Thus a position-only offset cannot fit the target. Regress
+the recorded action's centered prediction with mean squared error.
+Fit three heads from identical initialization, three identical passes
+of shuffled 256-row batches, AdamW at 0.002 and target scale set by
+the fit standard deviation. Change only the response.
+
+- Ordinary advantage from the existing .8 estimator.
+- Change in the frozen Runner value to the first voluntary main
+  menu at least one turn later.
+- Same, at least two turns later.
+
+Use signed outcome minus current value if no later menu qualifies.
+Subtracting the two terminal residuals cancels the outcome whenever
+a later menu exists. Skipped turns can extend the interval. Only
+the **label** uses future information. A model never sees which
+move was executed until its prediction is scored.
+
+**Evaluation.** Fit all main decisions on indices not divisible by
+three. Check only the first main choice per observed Runner turn on
+the other 144 indices, keeping all four learners together. The same
+indices were previously examined in E1232 and E1233. These are
+exploratory diagnostics. For comparison include simply increasing
+the policy logits, with no outcome fitting.
+
+Scale each predicted direction to a 0.10 probability-weighted RMS
+on check menus before clipping to ±0.25 and centering again. The
+scaling uses no outcomes. Multiply the selected relative change by
+the terminal residual and 50 to express the mean in point units.
+This is a local association on recorded histories. It does not
+estimate playing strength of a policy used throughout a game.
+Compare the two-turn and ordinary heads on the same choices.
+Bootstrap 10,000 times over complete registration indices at fixed
+models and scales. Also check the CPU-reconstructed action, since
+a small fraction of GPU samples fall in a different bin. A different
+sample has no observed counterfactual outcome.
+
+#### First-click result
+
+Run `opening_value.py .neural` after rebuilding the four original
+E1232 arrays with `plan_features.py` at five threads. All four
+hashes reproduced. The heads trained on 68,420 main choices. There
+were 8,983 check openings in 576 games, with 136 differences
+between logged and CPU-reconstructed samples. The ordinary head
+is quite close to a simple sharpening (weighted cosine 0.789).
+The one-turn and two-turn cosines were 0.458 and 0.112.
+
+| Local diagnostic | Realized RMS | Logged, point units [95%] | CPU sensitivity |
+|---|---:|---:|---:|
+| Sharpen | 0.081 | +0.051 [−0.006, +0.108] | +0.060 |
+| Ordinary | 0.084 | +0.057 [+0.002, +0.114] | +0.055 |
+| One turn | 0.080 | +0.051 [−0.010, +0.114] | +0.057 |
+| Two turns | 0.071 | +0.023 [−0.009, +0.055] | +0.031 |
+| Two minus ordinary | | −0.034 [−0.096, +0.026] | −0.024 |
+| Two minus one | | −0.028 [−0.096, +0.036] | −0.026 |
+| Ordinary minus sharpen | | +0.006 [−0.029, +0.041] | −0.005 |
+
+The two-turn target produces a different preference. There is no
+convincing advantage over ordinary credit here. Clipping also
+left the two-turn intervention smaller. Adding a direct sharpening
+comparison and recording the realized scales reproduced all original
+contrasts exactly. No change to the main learner. This probe learns
+from just one realized action per menu, with no independent outcome
+for unchosen moves. For a stronger test collect paired futures on a
+training-only subset, use the same future draws across alternatives,
+and measure whether their action gaps generalize to other training
+registrations before paying for a long policy update trial.
+Keep the development histories outside fitting and confirmation sealed.
+
+- Full diagnostic SHA-256 `079ab2278fb8e4a365212e225c49a3945d077c9ffc8574ff66dc22b8fbf032d2`
+
+### E1237. Do scaled policies prefer better first clicks under fixed continuations?
+
+Finish the locked E1209 comparison with the Grow endpoint on A0
+and B1. Use the E1235 through-240 digest for `turn_scale_score.py
+.neural 240`. Both observer files reproduced the original 864
+histories, including 817 eligible roots. Average the three paired
+continuations per proposal. Cluster by registration, including
+47 games without a decision as zero. As in E1230, only the normalized
+preference between the **original** two moves varies. All later
+play uses the original policy.
+
+| Opponent | Games | Change in expected wins, points [paired 95%] |
+|---|---:|---:|
+| All | 864 | −0.19 [−0.55, +0.16] |
+| Hard | 288 | +0.05 [−0.70, +0.83] |
+| Medium and Guarded | 576 | −0.32 [−0.67, +0.02] |
+| Medium | 288 | −0.18 [−0.80, +0.41] |
+| Guarded | 288 | −0.45 [−0.86, −0.06] |
+
+Conditional preferences moved by 12.41 points on average. The two
+proposals accounted for 91.87% of original probability and 87.97%
+at the end. A third move ranked first in 59 menus at the end.
+Those moves and the benefit of playing later clicks differently
+are outside this comparison. The Guarded result is one of several
+contrasts. The endpoint provides no positive evidence for better
+choices **within the original pair** overall. Avoid using this
+narrow probe to infer a cause for the full-game trend or to pick
+a recipe.
+
+- Observer comparison SHA-256 `b64b2dc148fcd8b27372b34c8363c538decb54083c5d482e0a8136d5f6042da1`
