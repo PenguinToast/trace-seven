@@ -16,7 +16,9 @@ def retire(job, count, terminal, pin):
     import os
     from pathlib import Path
     import tempfile
-    if job['name'] in ('grow-a', 'grow-b'):
+    if job['name'] in ('reach-a', 'reach-b'):
+        import reach_window as span
+    elif job['name'] in ('grow-a', 'grow-b'):
         import grow_window as span
     elif job['name'] in ('sustain-a', 'sustain-b'):
         import sustain_window as span

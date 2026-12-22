@@ -1,8 +1,9 @@
-"""E851, E859, E900, E991, E1027, E1100 and E1148. CPU development panels for the four continuing policies.
+"""CPU development panels for the four continuing policies.
 
 Run with the pinned Bun on PATH and CUDA disabled. Recreate the evaluator
-once with --stage. Use --relay for E859, --stride for E900, --credit for E991
---cache for E1027, --sweep for E1100 --sustain for E1148 or --grow for E1201.
+once with --stage. Use --relay for E859, --stride for E900, --credit for E991,
+--cache for E1027, --sweep for E1100, --sustain for E1148, --grow for E1201
+or --reach for E1239.
 All subsequent courses reuse the E859 scorer and Past.
 Each course has two fresh grids with independent control caches. Each
 grid scores six checkpoints on 144 openings, both seats and four opponents.
@@ -75,10 +76,16 @@ class Field:
         return self.scorer or self.root
 
 
-def study(relay=False, *, stride=False, credit=False, cache=False, sweep=False, sustain=False, grow=False):
-    require(sum((relay, stride, credit, cache, sweep, sustain, grow)) <= 1, 'Expected a single course')
-    if stride or credit or cache or sweep or sustain or grow:
-        if grow:
+def study(relay=False, *, stride=False, credit=False, cache=False, sweep=False, sustain=False, grow=False,
+          reach=False):
+    require(sum((relay, stride, credit, cache, sweep, sustain, grow, reach)) <= 1, 'Expected a single course')
+    if stride or credit or cache or sweep or sustain or grow or reach:
+        if reach:
+            import reach_plan as course
+            import reach_results as results
+            import reach_rule as rule
+            name, number = 'reach', 'e1239'
+        elif grow:
             import grow_plan as course
             import grow_results as results
             import grow_rule as rule
@@ -432,6 +439,7 @@ if __name__ == '__main__':
     course.add_argument('--relay', action='store_true', help='Use E859 sources, receipts and fresh deals')
     course.add_argument('--stride', action='store_true', help='Use E900 receipts and fresh deals')
     course.add_argument('--sweep', action='store_true', help='Use E1100 receipts and fresh deals')
+    course.add_argument('--reach', action='store_true', help='Use E1239 receipts and fresh deals')
     course.add_argument('--grow', action='store_true', help='Use E1201 receipts and fresh deals')
     course.add_argument('--sustain', action='store_true', help='Use E1148 receipts and fresh deals')
     course.add_argument('--cache', action='store_true', help='Use E1027 receipts and fresh deals')
@@ -448,7 +456,7 @@ if __name__ == '__main__':
             cli.error('--cpu-mask requires an attempt and --play or --follow')
         print(json.dumps(place_scorer(args.cpu_mask)), file=sys.stderr, flush=True)
     selected = study(args.relay, stride=args.stride, credit=args.credit, cache=args.cache,
-                     sweep=args.sweep, sustain=args.sustain, grow=args.grow)
+                     sweep=args.sweep, sustain=args.sustain, grow=args.grow, reach=args.reach)
     if args.stage:
         print(selected.reference(stage=True))
     elif args.attempt is None:

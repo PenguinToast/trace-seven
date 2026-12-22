@@ -623,6 +623,9 @@ improvement and checks for regressions against other opponents.
 - E1238 fits value differences from paired self-play branches.
   All 3,440 games passed the rules audit. On the 576 check games
   the two-turn model gained 15 wins and lost 16 against the favorite.
+- E1239 schedules the next four unchanged Scratch continuations
+  after Mixed. Use `reach_plan.py`, `reach_follow.py` and the
+  `--reach` development panel option. Compare through 240 updates.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

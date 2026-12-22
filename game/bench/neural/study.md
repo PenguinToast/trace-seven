@@ -47477,3 +47477,53 @@ capture. No rehearsal games enter the comparison.
 - 2 `788337240e85b64950c557a3ba17b03660a9885b260b529bbec59e4695d9c8c2`
 - 3 `bd4825a5efc1fa23ab51d2cf6261137e3a12af429ecfb118599eaf0c2b1b859a`
 - Sorted report SHA-256 `85b9d562bee81433391dd9ba84562b358ace7e5cc427568748856f516399e5d1`
+
+### E1239. Keep the scaling comparison independent of fitted opening decisions
+
+Continue the four E1201 endpoints without a tournament, sparring
+weights, new learning targets or temperature changes. Preserve both
+3e−6 lanes (A0 and B1) and both 6e−6 lanes (A1 and B0), including their
+AdamW states. Two passes and 432 games per update, 240 updates per
+learner. That schedules 103,680 games each and 414,720 in total.
+Use the E1147 simulator, independent TypeScript replay and the
+existing crossed verifier schedule. Exclude interrupted runs from
+pooled clock comparisons and keep them in strength reports.
+
+Use offsets 3112–3351, each with 430 generated pairs and the fixed
+starter and boosted games. The 103,200 generated registrations were
+distinct and checked against 767,347 early, 550,400 recent and
+11,898 additional context pairs. The same schedule serves all four
+policies with independent seeds 1787, 1789, 1801 and 1811. All four
+Bun workload digests matched. Each round covers the 613 prints in
+the fixed Rust workload. E1227–28 cover the much wider 2,653-print
+TypeScript input path separately. This keeps the historical scaling
+comparison consistent and leaves wider training coverage open.
+
+**Procedure.** Run `reach_plan.py GROW_ATTEMPT --preview --deals`,
+build the package once and repeat with `--check --deals`. Readback
+covered 1,181 files. A local round trip reconstructed the 204,755,104
+byte package from the Grow base with a 2,477,363 byte delta. Actual
+transfer depends on which bases remain available. Both synthetic
+interrupted CPU rehearsals resumed five committed updates and reproduced
+the next three after one superseded checkpoint was omitted.
+
+Queue `reach_follow.py` against the exact E1205 selection and existing
+supervised lease. Verify the Mixed report before claiming the stream.
+Only after exclusive handoff may `reach_space.py` remove the verified
+private Lag and Route input copies and one expired Lag staging package.
+The remote preview found 1,364,709,128 bytes eligible. Repeat the
+checks under the new owner, including the archive receipts, devices
+and exact inventories. Keep the shared Mixed, Grow, Response and Route
+bases, the training space floor and the 2 GB outstanding upload limit.
+
+Use `circuit_panels.py --reach --stage`, then `circuit_panels.py
+ATTEMPT --reach --follow` on the CPU operator. Score ages 0, 120
+and 240 on both fresh 144-opening development grids with separate
+controls, the fixed Hard, Medium, Guarded and Past rivals, both seats
+and the original reference. Require the verified final report before
+scoring update 240. Confirmation stays sealed.
+
+- Plan `874eace4639d961ceb90839e268da66b43687a014964fdf9a04fe40425609ee7`
+- Launch `6a86e15e392992eb885d3e5f7884732215f48b19ceb1b5a5b8f5c9dd1d0480c8`
+- Inputs `a9d1803dcfb51ea32ef364c0e38da363a2cb16ab633a977d904b8b79436c6389`
+- Assignment `453dfa7fbb1a4d44219a352def80c6f66b89170f22917f191ca176c95d2f759e`

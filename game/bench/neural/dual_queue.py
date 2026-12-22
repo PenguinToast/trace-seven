@@ -51,6 +51,8 @@ def partition(jobs, lanes):
         raise ValueError('Expected the E1148 endpoint order')
     if any(j['name'] in queue.GROW for j in jobs) and lanes != [[name] for name in queue.GROW]:
         raise ValueError('Expected the E1201 endpoint order')
+    if any(j['name'] in queue.REACH for j in jobs) and lanes != [[name] for name in queue.REACH]:
+        raise ValueError('Expected the E1239 endpoint order')
     if any(j['name'] in queue.SWEEP for j in jobs) and lanes != [[name] for name in queue.SWEEP]:
         raise ValueError('Expected the E1100 verifier order')
     if any(j['name'] in queue.CACHE_STAGE for j in jobs) and lanes != [[name] for name in queue.CACHE_STAGE]:

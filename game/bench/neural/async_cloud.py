@@ -51,7 +51,7 @@ class Job:
     def check(self, item):
         if (self.name != item.job or item.plan != self.key or item.slot != self.slot
                 or item.name != filename(self.name, item.step) or item.size > MAX_BYTES
-                or (self.name in cloud_queue.ANCHOR + cloud_queue.CONTEXT + cloud_queue.PLACEMENT + cloud_queue.AGE + cloud_queue.LAG + cloud_queue.ROUTE + cloud_queue.CACHE_STAGE + cloud_queue.SWEEP + cloud_queue.SUSTAIN + cloud_queue.GROW and item.size > freeze_bound(self))
+                or (self.name in cloud_queue.ANCHOR + cloud_queue.CONTEXT + cloud_queue.PLACEMENT + cloud_queue.AGE + cloud_queue.LAG + cloud_queue.ROUTE + cloud_queue.CACHE_STAGE + cloud_queue.SWEEP + cloud_queue.SUSTAIN + cloud_queue.GROW + cloud_queue.REACH and item.size > freeze_bound(self))
                 or (self.name.startswith(('response-', 'mixed-')) and item.size > freeze_bound(self))
                 or self.archive.scope != dict(job=self.name, plan_sha256=self.key,
                                               version=1, run=self.folder.parent.name)
@@ -69,13 +69,13 @@ _FREEZE = """
 import fcntl, hashlib, json, os, runpy, shutil, subprocess, sys
 idx,job,step,name,final,count,packer,manifest,limit=sys.argv[1:]
 bound=int(limit)
-if job in ('cache-a','cache-b','sweep-a','sweep-b','sustain-a','sustain-b','grow-a','grow-b') and bound!=768<<20:
+if job in ('cache-a','cache-b','sweep-a','sweep-b','sustain-a','sustain-b','grow-a','grow-b','reach-a','reach-b') and bound!=768<<20:
     raise ValueError('Invalid cache limit')
 if job in ('anchor-a','anchor-b','context-a','context-b','placement-a','placement-b','age-a','age-b','lag-a','lag-b','route-a','route-b') and bound!=512<<20:
     raise ValueError('Invalid staging limit')
 if (bound==256<<20)!=job.startswith(('response-', 'mixed-')):
     raise ValueError('Invalid response limit')
-if bound not in (256<<20,512<<20,768<<20,4<<30) or (bound==768<<20 and job not in ('circuit-a','circuit-b','relay-a','relay-b','stride-a','stride-b','credit-a','credit-b','cache-a','cache-b','sweep-a','sweep-b','sustain-a','sustain-b','grow-a','grow-b')):
+if bound not in (256<<20,512<<20,768<<20,4<<30) or (bound==768<<20 and job not in ('circuit-a','circuit-b','relay-a','relay-b','stride-a','stride-b','credit-a','credit-b','cache-a','cache-b','sweep-a','sweep-b','sustain-a','sustain-b','grow-a','grow-b','reach-a','reach-b')):
     raise ValueError('Invalid staging limit')
 if (hashlib.sha256(Path('queue_pack.py').read_bytes()).hexdigest()!=packer
     or hashlib.sha256(Path('jobs.json').read_bytes()).hexdigest()!=manifest
@@ -174,8 +174,11 @@ def freeze_bound(job):
                 and plan.jobs()[job.index] == job.spec and job.slot == job.index % 2):
             return 256 << 20
         raise ValueError('Expected a pinned frozen-Runner assignment')
-    if job.name in cloud_queue.CREDIT_STAGE + cloud_queue.CACHE_STAGE + cloud_queue.SWEEP + cloud_queue.SUSTAIN + cloud_queue.GROW:
-        if job.name in cloud_queue.GROW:
+    if job.name in cloud_queue.CREDIT_STAGE + cloud_queue.CACHE_STAGE + cloud_queue.SWEEP + cloud_queue.SUSTAIN + cloud_queue.GROW + cloud_queue.REACH:
+        if job.name in cloud_queue.REACH:
+            import reach_plan as plan
+            names = cloud_queue.REACH
+        elif job.name in cloud_queue.GROW:
             import grow_plan as plan
             names = cloud_queue.GROW
         elif job.name in cloud_queue.SUSTAIN:
