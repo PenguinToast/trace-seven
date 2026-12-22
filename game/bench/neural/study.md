@@ -47613,3 +47613,54 @@ A loss from truncation could arise from forgotten information,
 temporary state or unfamiliar GRU inputs. A policy can also plan
 directly from the current board. This intervention tests reliance
 on recurrent history and cannot establish intentional planning.
+
+### E1242. Finish both 50/50 sparring controls per parent
+
+The E1205 operator verified all four final archives and their
+training assignments. As in E1221, start each learner from the
+assigned parent with AdamW and train as Corp for 40 two-pass
+updates of 432 games. Each update assigns 216 games to each of
+the frozen A1 and B0 Runners and the second replicate reverses
+the assignments. Neither Runner learns in this experiment.
+
+| Device | Parent and replicate | Games | Decisions | Reported seconds |
+|---|---|---:|---:|---:|
+| 0 | A0, 0 | 17,280 | 1,926,122 | 970.96 |
+| 0 | A0, 1 | 17,280 | 1,983,659 | 973.79 |
+| 1 | B1, 1 | 17,280 | 1,940,133 | 974.25 |
+| 1 | B1, 0 | 17,280 | 1,933,160 | 967.14 |
+
+Across 69,120 games there were 7,783,074 learning decisions,
+zero disputes and zero recovery plays. From first GPU assignment
+to last published terminal archive the campaign took 2,024.12
+seconds, averaging 61,467 games per GPU-hour. This includes
+publication and excludes deployment, later operator readback
+and the separate development grid. Use the normal two-seat
+self-play campaigns for the 100,000 games/hour target.
+
+Equal training addresses the extra updates in the original
+comparison. Strength requires the matched E1213 field, including
+the original parent and specialist cells. A stronger sparring
+partner alone would not show that training a Runner against it
+improves play.
+
+- Terminal E1205 report SHA-256 `82a4ec1c308ad9d81d7bd129d206cd1a5ec6a98c2cf39909779196cecc177433`
+
+**E1239 handoff.** Retain the same two devices under the original
+project watchdog. After operator verification of Mixed and private
+archive checks, the worker removed 1,364,709,128 bytes of closed
+Lag and Route input copies. The staged delta matched the local
+2,477,363 byte rehearsal. Both devices reported the expected
+4090 runtime. The first assignment followed the final Mixed
+publication by 237.1 seconds. Both workers produced their first
+immutable snapshots, A at 93,857,568 bytes and B at 93,839,965
+bytes. Both direct R2 uploads reached verified backup receipts
+within 111 seconds of the first device assignment. These are
+deployment checks. Report accepted throughput
+and strength only on the corresponding audited samples.
+
+After verifying the E1240 result and reproducing E1236 exactly,
+we removed the four local, regenerable E1232 feature arrays by digest
+(361,028,657 bytes). We kept the registration, source trajectories,
+compact results and hash records. Regenerate the four arrays
+with `plan_features.py` only if needed for a new fit.

@@ -630,6 +630,9 @@ improvement and checks for regressions against other opponents.
   same futures. Two turns changed 187 choices and broke even.
 - E1241 tests within-round and longer Runner memory on two fresh
   development grids. Use `turn_recall.py` and `turn_recall_score.py`.
+- E1242 closes the four mixed sparring fits at 69,120 audited
+  games. Both E1239 workers started and backed up their first
+  snapshots on the same lease. The mixed strength grid is separate.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
