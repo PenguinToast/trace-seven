@@ -58380,3 +58380,220 @@ gain, and the GPU experiments have not switched engines.
 - Alternative audit `adb006595ec42b526c3083bdb48cec29d0ffa21ca3bb01da87e76549d235a067`
 - Paired tape `58051f342236f6d39f016031dd87dda877e70efb7d3ec2285c3906d1f9c7da02`
 - Targets `7372d9877fb9c2556c41db5895191846d061fe0bfa97b6f10111d876b4c50fa4`
+
+### E1427. Can the same two continuations teach the setup turn?
+
+Look one Runner turn **before** E1337's fork. A is the favorite,
+B is drawn from the conditional complement and q is the favorite's
+full-menu probability. For every earlier voluntary main decision
+subtract its own E1279 value from each signed endpoint. Integrating
+out which stratum the live policy drew saves q(1−q)(A−B)² in the
+conditional second moment. Variation within the complement, across
+continuations and across deals remains. This is an endpoint residual.
+The current learner also uses intermediate values for GAE.
+
+Check the first eligible main menu and its forecast against the
+ordinary tape. Of 1,720 scheduled games, 1,688 had a fork and
+6,623 earlier main choices. The other 32 contribute zero saved
+variance per scheduled game. Resample 430 registration indices
+10,000 times, keeping all four Ascent learners and both estimates
+together. Seed 1427. Horizons start at the fork, one round after
+the decisions being credited.
+
+| Horizon | Signed variance saved per game | Single second moment per row | Mixed | Reduction, paired 95% |
+| --- | ---: | ---: | ---: | ---: |
+| One round | .003409 | .045886 | .042414 | 7.57% [5.82, 9.60] |
+| Two rounds | .006957 | .075217 | .068112 | 9.45% [7.36, 11.97] |
+| Terminal | .137496 | .737307 | .596302 | 19.12% [17.15, 21.18] |
+
+**Keeping the terminal objective.** Can a short branch stand
+in for playing both games to the end? Subtract β times the live
+forecast minus the mixed forecast from the single terminal target.
+This correction has conditional mean zero. Fit the terminal gap
+on the forecast gap without intercept, weighting each game by its
+number of setup decisions times q(1−q). Fit only on the 286 indices
+whose remainder modulo three is nonzero. Score on the remaining
+144, with 564 forks and 2,212 setup decisions in 576 games.
+
+| Forecast | Fitted β | Held terminal second moment | Reduction, paired 95% |
+| --- | --- | ---: | ---: |
+| None | 0 | .663314 | — |
+| One | .780 | .662450 | .13% [−.30, .59] |
+| Two | .839 | .656209 | 1.07% [.27, 1.92] |
+| Both | .071, .808 | .656406 | 1.04% [.25, 1.89] |
+| Both terminal continuations | — | .525923 | 20.71% [16.82, 24.68] |
+
+The cheaper correction retains little of the full terminal gain.
+Even the two-round correction ranged from −.07% to +2.59% by
+learner. These are measurements of training targets only.
+
+Use operator game/, the E1373 CPU environment, CUDA hidden and
+one BLAS thread throughout E1427–31. Run `setup_noise.py` with
+the E1279 and E1337 archives and again with `--terminal-control`.
+Sorted JSON SHA256 before newline for each report, respectively,
+`c25d7e0d98882e7dc60e1c847bc43f2b10fc345563f76ff5825c83d5008a4f24`
+and `aea74c5537b44458992f30e48a702eb227a5e0df3a0e102dbce6c5a084a6156a`.
+
+### E1428. Carry a verified fork back through a recurrent update
+
+Use `setup_trial.py EXE SHA256` with E1342's pinned CPU executable
+and environment. Start from the same audited 12 Ascent games and
+12 alternative lines. Keep the E1342 paired term at each opening.
+Compare the original update with two ways of replacing the earlier
+turn's actor terms. Live uses the played endpoint alone. Paired
+also uses the already verified alternative. Both use the first
+voluntary Runner main value at least two rounds past the scheduled
+fork or the actual terminal result.
+
+In `setup_credit.py` require a scheduled round t for each Runner
+before play. Include every voluntary Runner main decision of t−1,
+even if the game ends before t. A delayed or missing fork uses
+just the live endpoint. The action and old log probability at
+each earlier decision stay the same. Only its two advantages
+differ. Clip the two losses **before** averaging with the actual
+24-bit mass of the sampled stratum. This preserves the marginal
+clipped objective at fixed parameters even when the signs differ.
+Keep the critic, mechanics, entropy, policy observations and
+recurrent history on the original trajectory.
+
+Out of 6,915 rows, 6,254 were voluntary. All 47 setup decisions
+were eligible, in addition to the 12 existing openings. Subtract
+the identical backward pass with setup actor losses zeroed, undo
+decision averaging and sum within each game before squaring.
+The sum of conditional squared gradient norms was 19,352.27 for
+a single stratum and 19,152.55 for the mixture, down **1.03%**.
+The largest relative discrepancy from the weighted gradient
+was 0.00000215. This small fixture checks the full learner.
+It cannot estimate a general reduction in optimizer noise.
+
+Run two shuffled PPO passes, fresh AdamW at 3e−6, 24 blocks of
+16 per batch, seed 1428. Each arm took 38 steps. All 12 or 59
+labels appeared exactly once per pass. Initial non-actor metrics
+matched and the three resulting model digests differed. No
+weights were saved. No changes to the active GPU treatments.
+
+### E1429. Does crediting the setup change good opening choices?
+
+Join E1232's ordinary Sustain prefixes with E1238 and all five
+audited E1323–24 continuation draws. Match the fork's turn, menu,
+probabilities, action readouts and signed value against the
+ordinary rollout. Of 1,720 schedules, 1,675 reached a fork.
+Fit one 192-dimensional change to the final Runner policy layer
+per learner on 286 registration indices. Hold out the same
+144 indices across learners. This first diagnostic conditions
+the **fit** on reaching the fork. E1431 removes that condition.
+
+There were 1,118 fitting forks with 4,394 preceding main decisions.
+Use the GPU action for the executed prefix, including 57 differences
+from reconstructed CPU draws. Subtract the menu mean readout.
+Multiply by ordinary GAE or a paired residual. Anchor each paired
+target on A and add p(B)/u(B) times B minus A, where u is the
+recorded half-uniform, half-second-choice proposal. Average the
+five suffixes within each game. Normalize each direction to .1
+RMS logit change under the same fitting setup menus.
+
+Change just the first eligible main decision on the scoring games.
+Use E1373's importance correction and actual terminal wins, with
+zero change for all 19 absent openings out of 576 games. The
+largest absolute change in probability divided by proposal mass
+was 1.869. Each entry is an estimated change in win percentage
+points against the original policy. Resample registrations 10,000
+times, seed 1429, conditional on the fitted directions.
+
+| Which setup decisions taught the change | GAE | One after fork | Two after fork | Terminal |
+| --- | ---: | ---: | ---: | ---: |
+| First | −.070 | −.064 | −.056 | −.021 |
+| Later | +.071 | +.051 | +.035 | +.055 |
+| Whole turn | −.005 | −.028 | −.018 | −.005 |
+
+The whole-turn two-round estimate moved 3.21% of probability
+mass yet gave −.018 points [−.119, +.078]. Relative to GAE the
+estimate was −.013 [−.122, +.082]. Each of the twelve intervals
+included zero. An isolated opening could miss gains from applying
+a change at later decisions.
+
+Run `setup_direction.py` with E1373's Sustain inputs and E1232.
+Sorted JSON SHA256 excluding newline
+`0fd7c397f03c272f8ab1ebf676141fc99fac08396b66c4bd369c1d455f3ab0af`.
+
+### E1430. Apply the same update to one or two whole turns
+
+Use each E1429 whole-turn direction on the 576 held ordinary
+games. Average over six possible starting rounds, 1 through 6.
+Keep all games, even if no choice is reached. Tilt probabilities
+of the reconstructed 24-bit random draw intervals. Use the drawn
+interval for reweighting, even where the actual GPU action differs.
+There were 204 such differences in 15,088 main choices through
+round seven. This estimates a change to historical sampling.
+Replay batch shapes and rounding can differ from deployment.
+
+At each affected decision accumulate the preceding product of
+ratios times (current ratio − 1) times the difference between
+the final outcome and the predecision forecast in win units.
+The baseline term has zero expectation for a predictable forecast.
+All earlier factors remain in the product at later decisions.
+Check against an enumerated game with an early ending and a
+history-dependent menu. Window weights ranged from .264 to
+3.722. Means across conditions ranged from .994 to 1.009.
+Use 10,000 paired registration resamples with seed 1430.
+
+| Label | First click | Later mains | Whole turn, paired 95% | Two turns, paired 95% |
+| --- | ---: | ---: | ---: | ---: |
+| GAE | +.044 | +.229 | +.294 [.019, .569] | +.460 [−.072, .999] |
+| One after fork | +.080 | +.288 | +.374 [.064, .688] | +.670 [.070, 1.306] |
+| Two after fork | +.062 | +.296 | +.358 [.069, .669] | +.642 [.055, 1.288] |
+| Terminal | +.002 | +.109 | +.126 [−.155, .413] | +.285 [−.293, .873] |
+
+The paired two-round label gained only +.182 points relative
+to GAE across two turns [−.375, +.760]. The extra effect beyond
+the sum of both turns separately was +.0005 [−.080, +.100].
+A positive estimate for the whole window alone would not establish
+coordination. Check its stability before funding more simulations.
+
+Run `setup_window.py` on E1429's inputs. Sorted JSON SHA256
+`ff72984ca3703949806a10603e3eb4cf4bc5c9fc89507e6c80ee903d2eeaca2e`.
+
+### E1431. Would ordinary games supply the same signal?
+
+Rotate which remainder modulo three is held out. Each fit uses
+only the other indices. Include the setup decisions of games
+that end before the scheduled fork, using the original endpoint
+in those cases. There are 4,422, 4,413 and 4,353 scheduled
+setup rows in the three fits, including 28, 22 and 30 fallback
+rows. Training on all main choices in rounds 1–6 instead gives
+26,361, 26,299 and 26,160 rows from the same ordinary games.
+Normalize all directions on that common larger set per fit.
+
+Two rounds beyond the fork is **three rounds from setup**.
+Compare with the first live main forecast at or past that
+horizon, falling back to the game result. The paired study
+also uses five draws, a different proposal and CPU inference.
+It cannot isolate the effect of a second simulation at equal
+cost. Use E1430's two-turn estimate and 10,000 paired resamples
+per fold, seeds (1431, fold). Fits overlap, so these are
+sensitivity tests and cannot be pooled as independent replications.
+
+| Fitting data and label | Fold 0, 144 | Fold 1, 143 | Fold 2, 143 |
+| --- | ---: | ---: | ---: |
+| Scheduled GAE | +.381 | −.551 | +.031 |
+| Scheduled live three rounds | +.286 | −.396 | +.436 |
+| Scheduled paired | +.614 | −.597 | +.192 |
+| All GAE | +.398 | −.408 | +.117 |
+| All live one round | +.347 | −.189 | +.181 |
+| All live two rounds | +.592 | −.403 | +.264 |
+| All live three rounds | +.552 | −.592 | +.196 |
+| All terminal | −.047 | −.352 | +.552 |
+
+The paired estimate reversed from +.614 [.027, 1.258] to −.597
+[−1.108, −.092], then +.192 [−.329, .726]. All live three
+rounds minus scheduled paired gave −.062 [−.549, .395],
++.005 [−.272, .293] and +.004 [−.591, .625]. The corresponding
+single-turn differences were −.020, −.013 and −.006. This fails
+to justify new setup simulations. Preserve the live E1367 test
+of credit at the opening itself. For a future evaluation of
+earlier setup decisions, keep all eligible ordinary decisions
+as the inexpensive control. These small policy-layer estimates
+cannot establish how a recurrent learner improves after training.
+
+Run `setup_free.py` on E1429's inputs. Sorted JSON SHA256
+`df0b1d0e08fd6ce83f8935a1cb56e9b5efc1f15b48c33883d4aad373602fde0b`.

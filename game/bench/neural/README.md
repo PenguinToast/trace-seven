@@ -1043,6 +1043,11 @@ only against Hard is insufficient.
   Whole turns steered more than opening clicks. A contextual goal
   selector showed no clear win gain. See `goal_delta.py`,
   `goal_window.py` and `goal_manager.py` for the CPU diagnostics.
+- E1427–31 carried paired training credit into the preceding
+  Runner turn. The recurrent update passed both PPO passes.
+  Gains over ordinary three-round targets did not hold across
+  registration splits. See `setup_trial.py`, `setup_window.py`
+  and `setup_free.py`. The live opening comparison is unchanged.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
