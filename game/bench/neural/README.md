@@ -1222,6 +1222,9 @@ only against Hard is insufficient.
 - E1494 completes the E1474 test on 9,216 games. Hiding
   Runner's own titles during the first two turns changed play
   on nearly every transfer deal, with no reliable net gain.
+- E1495 verifies both 816-game CPU courses. All 2,024
+  additional registrable IDs changed in every expanded batch.
+  The original-pool arm made 17,338 more voluntary decisions.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

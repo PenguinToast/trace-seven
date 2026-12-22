@@ -62154,3 +62154,50 @@ and lost 234. Against Hard it gained 96 and lost 87. That much
 movement in sampled decisions gives little net evidence about
 early list access. The mulligan and recurrent history already
 carry information. Keep both registered lists for every move.
+
+### E1495. Verify the expanded course before comparing strength
+
+Recovered both complete AdamW chains from the ordinary
+Traverse A0 checkpoint at step 1,401,560. Use
+`catalog_rivals.restore` with E1466 and the E1471 bindings in
+`catalog_retry.report`. Check all eight 102-game generations
+in each arm including the original two seals of E1465. Each
+tape and full TS audit matched the corresponding receipt.
+The failed E1465 collection supplied no optimizer update.
+
+| Measure | Original pool | Expanded |
+| --- | ---: | ---: |
+| Accepted games | 816 | 816 |
+| Neural observations | 399,132 | 391,238 |
+| Voluntary decisions | 357,647 | 340,309 |
+| AdamW steps added | 6,438 | 6,312 |
+| Longest accepted trajectory | 2,728 | 5,886 |
+| Collection and audit seconds | 2,068.15 | 2,353.41 |
+| Training seconds | 3,586.93 | 4,295.63 |
+| Self-play Corp wins | 471 | 363 |
+| Last pass behavior KL | .00437 | .00537 |
+| Last pass clipped fraction | .0407 | .0511 |
+| Last pass value MSE | .02928 | .04211 |
+| Last pass entropy | .3988 | .4222 |
+
+Weight the last pass metrics by voluntary decisions in each
+batch. Collection and audit cover the accepted batches.
+Including at least 331.94 seconds from E1471's abandoned
+collection puts the expanded arm at **at least 6,980.98
+seconds** versus 5,655.08 on the control. These are recorded
+CPU phase totals on a shared host. Both the number of moves
+and their distribution changed. Self-play seat balance on
+different lists cannot tell us which policy improved.
+
+The control preserved zero new ID and text parameters. Every
+expanded batch moved all 2,024 registered additional ID rows.
+The model also contains 16 other entries. Registration features
+alone can move a row. E1490 separately measures which prints
+the learner could actually choose from hand.
+
+- Original seal `e42d333f66f3552eece4decbab4f562d9b92a5ba3b1cf5b21b790b2478342769`
+- Expanded seal `72dc69bf53b8429087995afd31c3de1816c6174c1e0d319e0caefc32ebb7f1e5`
+
+The E1467 follower has started its 1,152 new endpoint games
+against the existing parent and control field. Wait for all
+four draws before estimating strength.
