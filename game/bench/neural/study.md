@@ -54752,3 +54752,51 @@ for reaching the target. No independent confirmation was opened.
 - Summit terminal panel `c73b12009e1c2b9e72ff9adf814543846a81459d30d7238c921daaa3b650cff8`
 - Ordered outcomes `11460fa42fa3d8958dbff8e915dbc1e70e99f6264981e4da372b97b31cdc6356`
 - E1354 analysis `01305ce41ad923641ce06a2d3a19b70a19b9bd7e82e7c605e1fd5f31562bb7eb`
+
+### E1359. Preserve the scaling comparison after Outlook
+
+The completed E1351 handoff reclaimed **3,132,251,772** bytes
+on the retained worker in 14 Summit and six Unroll transactions.
+Verify all 40 preview and commit receipts. The resulting free
+space was 9,550,618,624 bytes before staging. Both real Outlook
+packages also passed the CPU comparison after restoring five of
+eight markers. The lane pairs advanced by 12 and 10 optimizer
+steps respectively in the rehearsal, with exact matching
+continuations and five panels per device. The real GPU experiment
+uses 432 games per accepted update.
+
+The next unchanged course keeps all four E1355 optimizers.
+It inherits no Outlook updates. Verify both schedules, the
+preview and the published package with `traverse_plan.py`.
+The package contains 1,181 files, 205,042,813 compressed bytes.
+The retained machine now has Outlook as its immediate predecessor.
+Keep the original verified Summit terminal as the source of all
+training inputs. There is no second rental.
+
+From the operator run `after_outlook.py` with the planned Traverse
+folder, exact Outlook predecessor, receipt, dual instance and trusted
+SSM tools. Dry-run verified these identities without creating a new
+attempt. With `--run` wait for the complete Outlook evidence, rebuild
+the result from both final archives and require all 69,120 games.
+A passing Runner screen leaves the machine available for replication.
+Only a verified negative screen permits an unchanged continuation.
+A missing report, failed job or changed assignment cannot substitute
+for that decision. Preserve the original watchdog, project cap,
+transfer budget and single owner.
+
+Require 9 GB of worker space before staging. If necessary after
+the new claim, verify both completed Outlook archives and receipts
+before retiring unscored intermediate checkpoints. Keep the initial
+weights, updates 16, 20 and 40 and all four staging bases. Resume any
+additional verified cleanup with Cadence or earlier intact studies.
+Skip the already retired Summit and Unroll copies. Stop at adequate
+space. No future cleanup is counted as realized savings here.
+
+270 of 271 targeted Windows checks passed with one Linux-only skip.
+The 27 Linux checks passed including that retirement case.
+
+- Outlook selection `5a270f0e54bb10df0d0285e025be2f5e57f54160bb68cb11586377a285a69cfb`
+- Worker receipts `cec1b181ce1ce1209a1763c7df8559970cadc20d4fe28ff9976d88e6f68614b7`
+- Traverse plan `5a69f5a184325c760d25891cc032d10571e8d60fe8e580b5c867b04fa5e2771b`
+- Traverse launch `ab8c7c7f4804b5960e687899cccbcd1be41d7b4107a958c69b7c396c57ae3b49`
+- Traverse inputs `77cf647fccc7496660728736d57d4dca64cfbaec0bf2e1718620f399e3b9a171`

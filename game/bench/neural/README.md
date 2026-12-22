@@ -892,6 +892,9 @@ improvement and checks for regressions against other opponents.
 - E1358 checks ten courses per learner. The fitted gains against
   Medium, Guarded and Past were +4.72 points as Corp and +6.33 as
   Runner. Endpoint wins vs Hard were 54.86% and 46.01%.
+- E1359 verifies 3.13 GB reclaimed on the worker. Use
+  `after_outlook.py` for the unchanged continuation after a verified
+  negative planning result. Positive results go to replication.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

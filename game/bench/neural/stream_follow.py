@@ -481,8 +481,11 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
     if traverse or any(p.parent.name == 'cloud-traverse-e1343' for p, _ in then):
         check(traverse and quoted and not then and retire_window is None and after is not None
               and not retry_preflight and not retry_after_retirement, 'Expected one standalone Traverse continuation')
-        import traverse_follow
-        traverse_follow.gate(folder, receipt, key, instance, after)
+        if after.parent.name == 'cloud-outlook-e1351':
+            import after_outlook as traverse_operator
+        else:
+            import traverse_follow as traverse_operator
+        traverse_operator.gate(folder, receipt, key, instance, after)
     summit = folder.parent.name == 'cloud-summit-e1293'
     if summit or any(p.parent.name == 'cloud-summit-e1293' for p, _ in then):
         check(summit and quoted and not then and retire_window is None and after is not None
@@ -620,7 +623,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                 import stitch_space
                 stitch_space.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
             if traverse:
-                traverse_follow.storage.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
+                traverse_operator.storage.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
             if summit:
                 summit_operator.storage.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
             if ascent:

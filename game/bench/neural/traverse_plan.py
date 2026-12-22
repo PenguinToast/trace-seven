@@ -32,8 +32,8 @@ import unroll_registration as unroll
 TARGET = Path('.neural/cloud-traverse-e1343')
 BINARY = Path('.neural/linux-e1147/trace7-sim')
 WORKERS = (*source.WORKERS[:2], *cloud_queue.TRAVERSE_WORKERS, *source.WORKERS[2:])
-PLAN = ''
-LAUNCH = ''
+PLAN = '5a69f5a184325c760d25891cc032d10571e8d60fe8e580b5c867b04fa5e2771b'
+LAUNCH = 'ab8c7c7f4804b5960e687899cccbcd1be41d7b4107a958c69b7c396c57ae3b49'
 
 
 def check_registration():
