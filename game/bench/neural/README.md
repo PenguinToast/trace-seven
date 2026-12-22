@@ -1246,6 +1246,9 @@ only against Hard is insufficient.
 - E1502 identifies a shared multi-click prerequisite for all
   nine missing Runner offers. On 552 openings with four or more
   clicks, the events stayed unavailable. No move is scripted.
+- E1503 tests whether exploration across Runner clicks opens
+  initially unavailable plays. A frozen learner keeps the
+  same first-click probabilities on three fresh shuffles.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -62570,3 +62570,70 @@ unaided wins, both seats and fresh matchups. Treat this family
 of events as a diagnostic and avoid directing the actor toward
 specific servers. Replayed turn records
 `5380f2e6ed642a8c6fb9de026178366be6ec1373eb8009ede16da680fdcf0650`.
+
+### E1503. Does exploration across clicks open new plays during a turn?
+
+Freeze the expanded E1495 Scratch learner after 816 games. Use
+it in both seats at temperature 1 with E1310's fourth-visit
+mixture. Reuse the first 102 training list pairs on three fresh
+shuffles. Match the deal and both categorical streams by seat
+and game. Leave both development opponents and confirmation out.
+Test the E1502 discovery problem without directing the Runner
+to a server, event, card or sequence. There is no optimization.
+
+The intervention applies only at voluntary Runner main menus
+with clicks remaining, outside a run or another timing window.
+Use only the public action kind, grouping moves of the same
+kind together. For a fixed menu with probabilities p, and a
+uniform latent code z, use
+
+    q_z(a) = p(a) [1 + .9 (z[kind(a)] − sum_b p(b) z[kind(b)])]
+
+Codes are the 128 rows of a Sylvester Hadamard matrix and
+their negatives, divided by two. Each column has zero mean.
+Distinct columns are orthogonal. Every factor lies between
+0.1 and 1.9. Each conditional policy sums to one, preserves
+support and preserves the odds for two moves of the same kind.
+
+* **Clean** integrates a fresh code at every main decision.
+  The mixture equals p exactly. Use the ordinary sampler.
+* **Hold** integrates one code per Runner turn. Update the
+  posterior by the factor for each realized move. The first
+  main has the same distribution as Clean. Later moves
+  condition on earlier choices, so reached states and their
+  own move distributions can differ. A new turn resets the
+  posterior. Other decisions use the ordinary draw stream.
+
+This differs from E700's fixed menus and E1127's game-long
+hidden feature direction. Here the policy can reach new
+states and the shared random variable lasts only one turn.
+Use separate recurrent states, no labels and no code input to
+the network. Never use the ordinary log probabilities attached
+to these trajectories for training.
+
+**Primary screen.** Count per scheduled game, including zeros,
+event prints initially in hand with no legal play at the first
+voluntary Runner main that first become playable on menu three
+or later of that same turn. Require a visible opening copy to
+remain in grip on the intervening Runner views. Count once per
+turn and print. Also report earlier offers, actual selections,
+turns, game duration, wins and alignment. Alignment sums the
+pairwise dot products within each turn of the chosen-kind
+indicator minus clean kind probabilities. Positive movement
+checks whether the mechanism works. Resample 102 list pairings
+12,000 times with both arms and all three shuffles together.
+An increase in repeated actions alone cannot establish useful
+exploration. Any training decision still needs unaided strength.
+
+Run `turn_discovery.py hold --check` in the E1490 CPU
+environment. The two-game pilot matched 1,088 observation and
+move pairs through the independent full engine. Use
+`turn_discovery.py clean` and `turn_discovery.py hold`,
+then `turn_discovery_score.py --follow` or `--read` on sealed
+data. The observer replays headless and full games, checks
+terminal digests and matches every observed turn and menu
+count to the sampler. Keep the 24,000-step training limit.
+The early replay check used eight archived games and rejected
+a corrupted digest. Unit checks compare the exact integrated
+probabilities to enumeration through changing menus and verify
+seat isolation, stream positions and turn resets.
