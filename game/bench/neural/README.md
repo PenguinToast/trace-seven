@@ -1020,6 +1020,9 @@ only against Hard is insufficient.
   56.77% Corp and 45.66% Runner against Hard.
 - E1413 matched the Linux candidate to all 414,720 accepted
   ordinary games. The separate planning replay is in progress.
+- E1414 traced the paired wave’s first audit dispute to the E1378
+  pass-order issue. The existing Linux repair passed both the
+  actual replacement and a separate replay with the original intent.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

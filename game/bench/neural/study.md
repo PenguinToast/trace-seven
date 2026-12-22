@@ -57646,3 +57646,74 @@ marker-bound receipts instead of playing them again. Wave
 zero started on the new policies. Wait for both terminal
 archives before declaring a wave complete. The candidate
 binary remains outside the locked GPU comparison.
+
+### E1414. A second pass-order failure on a different server
+
+On the paired planning device, the independent referee rejected
+deal 204 of lane 1 update 60 at step 449. Replay the frozen
+E1147 Linux actor against the two TypeScript implementations.
+Both rejected the original stream. The first legal menu difference
+is two steps earlier. After passing HQ ice the old actor listed
+Sipa before Pichação. TypeScript put the hosted Pichação first.
+Index one selected different abilities. The next TypeScript
+selection targeted ice on R&D before the invalid choice.
+
+E1378 caught this on a remote. The same repair works on HQ.
+The E1390 actor matched every menu and tensor through the
+449-step rejected prefix. On a disposable copy change only
+voluntary choice 228 from one to zero to select Pichação.
+Both TypeScript checks and both E1390 replay formats agreed
+on all 1,204 steps. The 703 choices and 501 passes ended with
+the original Corp win. The digest changed with the ordering.
+This reconstructed line is diagnostic only.
+
+Training used the separately replayed replacement, also a Corp
+win, with 584 choices and 374 passes. All 958 steps agree on
+the repaired build. Leave both locked deployments unchanged.
+Run from operator game/ in the E1392 environment with the
+E1400 helper imports. The ready marker pins the case as later
+generations arrive.
+
+```python
+from pathlib import Path
+import json, subprocess
+import fork_panels, fork_plan, published_window, traverse_case as t
+
+_, _, attempt = fork_panels.study(0)
+reader = fork_plan.readers(0)
+jobs, course, scripts = reader.inputs(attempt)
+job, = [j for j in jobs if j['name'] == 'traverse-a']
+files, window, archive = published_window.read(attempt, job)
+reader.review(files, window, job, course, scripts)
+spec = ('lane1/0060', 204, '.disputed.json', 449,
+        'dc0b370f393962ae4ac417545a0fb835c8053b1fa733308ec99ffbdbf3cf7a6e')
+case = t._bind(t.prior.load, stride=reader)(job['name'], files, window, spec)
+moves = case['original'].copy()
+assert len(moves) == 703 and moves[228] == 1
+moves[228] = 0
+intent = dict(deal=204, steps=1204, passes=501, winner='corp',
+              digest='757bd5aa7039d47413466d95b95990280dcc9ecd0c22a5e30befa4eb9431a8cb')
+oracle = t.ORACLE.replace('641', '449').replace('597', '447').replace('remote1.', 'hq.')
+def run(script):
+    return subprocess.run(['node', '--input-type=module', '--eval', script], cwd=t.prior.ROOT,
+                          input=json.dumps(dict(case, moves=moves, intent=intent)).encode(),
+                          stdout=subprocess.PIPE, check=True).stdout.splitlines()
+
+original, accepted = run(t.prior.ORACLE)
+same, edited = run(oracle)
+assert same == accepted
+prefix = json.loads(original).encode()
+old = Path('.neural/linux-e1147/trace7-sim').resolve()
+t.prior.actor.pinned(old, '85b3447f9f49ef01891d233492e1980c42bf79a7bea975b085b2dc45e4f70bd8')
+out = subprocess.run([*t.actor_command(old), 'verify', '-'], input=prefix, stdout=subprocess.PIPE)
+print(json.loads(out.stdout)['first']['actions.card'])
+exe = Path('.neural/linux-e1390/trace7-sim').resolve()
+t.prior.actor.pinned(exe, '564180e43382d8bd84a043d7d62341254457536536241e9241d10613e9a309f2')
+print(t.prior.verify(t.actor_command(exe), prefix, 449, False))
+print(t._bind(t.check_game, INTENT=intent)(exe, case, accepted, (moves, edited)))
+```
+
+- Wave zero A generation 9 `d463634a0f2ebcc629c8ca5213003c6814b0405ab0ed7e6aa1864ea44fb69dd6`
+- Original prefix `0ceaac0889a7051c86972da8f1fc063c19295fb7abade2405152d71399e11456`
+- Accepted trace `afce28be1115f95e3763b6eeb4102d8bbeb936fef8e97c43b09ca75e5f937092`
+- Restored intent `864da1786ba059ae1c25d88db7299372beca9c7d7c89a41b094fd7409b780f4b`
