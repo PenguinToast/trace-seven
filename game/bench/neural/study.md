@@ -60527,3 +60527,64 @@ before scoring the treatments.
 
 - A publication 11 `d90e4f0de0be715e968bff0192fc4a5ade244ba9b41ef034626aa184b7153a8e`
 - B publication 9 `385bc36f0480f3edb2bbac664e436974c2878ccf0be4c9e6550a0f3d1f44d49d`
+
+### E1466. Give the original card pool the same number of extra games
+
+Use `catalog_classic.py --check` and `--train` under E1465's CPU
+settings. Reserve **[4512, 4514)** after Advance. Begin subsequent
+fresh ordinary courses at 4514 or later. The control uses the
+same Traverse A0 weights and AdamW state as E1465. It retains the
+expanded model shape and the 613-print training pool. Keep the
+same learning rate, entropy, two passes, visit rule, update sizes,
+policy random streams, clock seeds, manual timing and independent
+verification. No changes to the live E1465 script.
+
+Generate two E985 rotation rows with `fresh_registration.table`.
+The slice contains 860 distinct ordinary physical pairings.
+Filtering out E1244's 48 evaluation decks leaves 292 Standard
+and 520 Open pairings. Shuffle the pools deterministically.
+Alternate 36 and 37 Standard opponents per batch. Fill to 100
+using Open. Keep the two common starter and boosted games at
+indices 0 and 1 on both arms. Across eight planned updates that
+makes 292 Standard, 508 Open and 16 lesson games. All 613
+original prints occur among 1,429 distinct physical decks.
+The extra design parameters and new text columns must stay zero.
+
+The first preflight caught the optional `plan` field in some
+source registrations. Strip this coaching prose at the boundary
+as the engine resolver does. Verified every normalized list
+under d0f8d3714. Separate all control receipts, locks and tapes
+from E1465. Use `--verify SHA256` to replay a completed generation
+or `--train --previous SHA256` to continue after a verified
+boundary with an absent successor directory.
+
+#### First rollout check
+
+Read `anchors.json` and `games.json` from each round 0 after
+the independent replay. Check the schedule digest, count,
+terminal winner and number of choices plus automatic passes per
+game. Compare the two settings objects. Only study, course,
+ordinary schedule identifier, registration hash and software
+differ. All 102 chance seeds agree. Identical seeds on different
+decks do not imply the same hands. On the shared lessons require
+identical registrations, action sequences, terminal results and
+ordered observation digests before either learner updates.
+
+| Initial batch | Games | Engine steps | Observation rows |
+| --- | ---: | ---: | ---: |
+| Expanded | 102 | 93,065 | 47,744 |
+| Ordinary | 102 | 92,122 | 50,989 |
+
+The two lessons matched for all 1,118 steps. The other 100
+matchups differ by design. Equal games and generations leave the
+number of optimizer steps, voluntary decisions and elapsed time
+free to vary. This compares two training distributions including
+their deck construction and variety. It cannot isolate the
+effect of adding a single print or demonstrate equal compute.
+
+- Source `6fffc353473a7bcc4d7281af7e0191778e89aded8ab0f982bb2f859a153490a0`
+- Control schedule `eda91306c9ea3fe7aae28b853362b09964cdb6ec9b68774d7cbd056e190465a9`
+- Initial settings `30142f9e96d0714056f19d8e5d8bae63455ab3672bffb10d696cfae2e0912f47`
+- Ordered lesson registrations, choices and ends `67915c52a16ea7701b7b5c062615ba9be4112d8755b24e230a71b1676d68e9a9`
+- Expanded first replay `1809efa44a0e45c3013e3fc64df1ff2b6fa40e8e02490ee247f37e3bb8d00fdf`
+- Ordinary first replay `31e3aff5574b1909d1926281a22595277e62496cdd42644005bf99171f67ffac`

@@ -1122,6 +1122,10 @@ only against Hard is insufficient.
   all 2,637 deck-legal prints. See `catalog_breadth.py --check`
   for the eight rotations. It keeps the E1463 development decks
   out of training and preserves the two cloud planning assignments.
+- E1466 reserves ordinary rounds 4512 and 4513 for a matched
+  816-game control on the original card pool. Use
+  `catalog_classic.py --check`. Start new ordinary registrations
+  at 4514 or later. The first shared lessons replayed identically.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
