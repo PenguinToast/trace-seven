@@ -137,7 +137,7 @@ def disjoint(keys, controls, old):
     require(len(fresh) == len(existing) == 8 and fresh.isdisjoint(existing), 'Repeated reference results')
 
 
-def evaluate(stage, play=False):
+def evaluate(stage, play=False, *, include_original=False):
     app = field()
     pin, points, origin = inputs(stage)
     original = panels.study(traverse=True)
@@ -154,7 +154,7 @@ def evaluate(stage, play=False):
     if play and not target.exists():
         save(target, header, exclusive=True)
     require(json.loads(regular(target).read_bytes()) == header, 'Changed replicated results')
-    return header, rows
+    return (header, rows, origin) if include_original else (header, rows)
 
 
 def follow():

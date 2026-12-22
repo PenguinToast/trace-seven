@@ -55807,3 +55807,32 @@ All four parent files verified before scheduling. The new CPU
 follower started while E1343 was scoring its midpoint. The
 80 focused checks include incomplete publication, changed decks,
 repeated control evidence and scheduling order. Results are pending.
+
+### E1376. Measure what changes on the second shuffle
+
+Run `fork_replication.py --through parent`, then `--through ordinary`
+and finally `--through all` after the relevant E1375 publications.
+Read the earlier and new development scores together. Verify
+each checkpoint identity across the two shuffles and each physical
+registration across learners. Undo the crossover before comparing
+policies. Keep original, redraw, pooled and redraw minus original
+effects. No training or gameplay runs during this analysis.
+
+For each learner, opponent and physical pairing, average the two
+shuffles before computing the pooled change. Apply E1370 to that
+table. Apply the same estimator to the difference between the two
+shuffles to study repeatability directly. Count actual wins on
+both draws but keep 144 registration cells per grid, retaining
+both siblings and both draws in each. Use the same 8,000 deck
+family resamples for all contrasts. Count Hard playing the same
+seat only once on each physical opening. Report the added scoring
+time separately. E1370 owns the training clocks and the primary
+test. Do not charge the same training time again for replication.
+
+83 focused checks passed. The original E1370 start report still
+reproduced exactly. A disposable test used a second copy of the
+real starting grids, reversed their order and changed 506 Runner
+outcomes against Medium, Guarded and Past. The pooled difference
+increased by 14.6412 points over 3,456 candidate games. Hard
+and the other seat were unchanged. No synthetic scores were
+written. The first actual redraw is pending.

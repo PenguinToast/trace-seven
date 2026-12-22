@@ -152,7 +152,7 @@ def contrast(rates, crossed, age, times):
                 gain_pp_per_mean_gpu_hour={k: effect(v, crossed) for k, v in per_hour.items()})
 
 
-def analyze(groups, age, times):
+def aligned(groups):
     arms = {}
     keys = None
     for arm, observations in groups.items():
@@ -162,6 +162,11 @@ def analyze(groups, age, times):
         arms[arm] = {side: data[side][:, 0, :, 0, :] for side in SIDES}
         if arm == 'parent':
             arms['hard_control'] = {side: data[side][:, 0, :, 1, :] for side in SIDES}
+    return keys, arms
+
+
+def analyze(groups, age, times):
+    keys, arms = aligned(groups)
     _, sample = cache_strength.resample(keys, draws=8000)
     scores = {}
     for side in SIDES:
