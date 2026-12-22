@@ -124,8 +124,9 @@ impl Wall {
 pub(crate) enum AfterTrash {
     Excavate,
     Extract,
-    Campaign,
-    Nihilo,
+    Draw,
+    GainClicks(u8),
+    NoReward,
     Search,
     Reap,
     Clearinghouse(u8),
@@ -377,7 +378,7 @@ fn spend_nihilo(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let power = &mut g.servers.get_mut(site).unwrap().power;
     *power -= 1;
     if *power == 0 {
-        trash(g, site, AfterTrash::Nihilo)?;
+        trash(g, site, AfterTrash::NoReward)?;
     }
     Ok(())
 }
@@ -429,9 +430,9 @@ pub(crate) fn after_ob(g: &mut Game, id: CardId, after: AfterTrash) -> Result<()
 fn reward(g: &mut Game, id: CardId, after: AfterTrash) -> Result<(), &'static str> {
     match after {
         AfterTrash::Excavate | AfterTrash::Extract => g.credits[0] += 3,
-        AfterTrash::Campaign if card(id).id == "otto_campaign" => g.clicks[0] += 2,
-        AfterTrash::Campaign => draw(g, 1),
-        AfterTrash::Nihilo => {}
+        AfterTrash::GainClicks(n) => g.clicks[0] += n,
+        AfterTrash::Draw => draw(g, 1),
+        AfterTrash::NoReward => {}
         AfterTrash::Reap => {
             crate::encounter::take(g, 2, false, Side::Corp, crate::encounter::Resume::CorpTurn)?;
         }
@@ -486,6 +487,19 @@ fn transactions(g: &Game) -> impl Iterator<Item = (usize, CardId)> + '_ {
     })
 }
 
+/// Pure turn-start income. Zero load draws from the bank, otherwise
+/// exhaust stored credits and trash the physical copy without a bonus.
+fn income(id: CardId) -> Result<(u8, u8), &'static str> {
+    #[cfg(feature = "catalog-probe")]
+    if let Some(rule) = crate::catalog_probe::income(id) {
+        return Ok((rule.load, rule.payout));
+    }
+    match card(id).id.as_str() {
+        "refuge_campaign" => Ok((0, 2)),
+        _ => Err("Missing campaign rule"),
+    }
+}
+
 fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
     let id = site.map_or(g.identities[0], |s| g.servers.get(s).unwrap().id);
     let p = Prompt {
@@ -524,7 +538,6 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
             ice.power = ice.power.saturating_sub(1);
             ice.extra.spent_power = true;
         }
-        Refuge => g.credits[0] += 2,
         Portal => {
             if !g.deal.corp.deck.is_empty() {
                 crate::identity::reveal(g);
@@ -566,11 +579,19 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
                 sources(g).any(|(site, piece)| site != s && card(piece.id).kind == Kind::Asset);
             ask(g, p, Question::Wall(Wall { single, used: 0 }));
         }
-        Nico | Anthill | Otto => {
-            let amount = match rule {
-                Nico => 3,
-                Otto => 2,
-                Anthill => 4,
+        Income | Nico | Anthill | Otto => {
+            let (amount, after) = match rule {
+                Nico => (3, AfterTrash::Draw),
+                Otto => (2, AfterTrash::GainClicks(2)),
+                Anthill => (4, AfterTrash::Draw),
+                Income => {
+                    let (load, payout) = income(id)?;
+                    if load == 0 {
+                        g.credits[0] += i16::from(payout);
+                        return Ok(());
+                    }
+                    (payout, AfterTrash::NoReward)
+                }
                 _ => unreachable!(),
             };
             let c = &mut g.servers.get_mut(s).unwrap().credit;
@@ -578,7 +599,7 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
             g.credits[0] += i16::from(n);
             *c -= n;
             if *c == 0 {
-                trash(g, s, AfterTrash::Campaign)?;
+                trash(g, s, after)?;
             } else if rule == Anthill {
                 draw(g, 1);
             }

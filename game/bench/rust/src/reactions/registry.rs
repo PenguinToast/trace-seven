@@ -33,7 +33,7 @@ struct Rules {
 /// All printed effects, including families that still have their own
 /// collectors. A source normally has zero or one, so scan the short slice
 /// for this print instead of hashing strings on every queued occurrence.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(super) struct Ability {
     event: String,
     pub intrinsic: bool,
@@ -70,9 +70,7 @@ impl Rules {
                 keys.push(Ability {
                     event: event.to_owned(),
                     intrinsic,
-                    persistent: false,
-                    discard: false,
-                    once_per_trash: false,
+                    ..Ability::default()
                 });
             }
         }
@@ -621,7 +619,7 @@ listeners! { TurnStart, register_turn_start, on_turn_start, "turnStart";
     Portal => ("public_health_portal", Corp, Asset, true),
     Share => ("read_write_share", Runner, Program, true),
     Reaper => ("reaper_function", Corp, Asset, true),
-    Refuge => ("refuge_campaign", Corp, Asset, true),
+    Income => ("refuge_campaign", Corp, Asset, true),
     Rezeki => ("rezeki", Runner, Program, true),
     Smartware => ("smartware_distributor", Runner, Resource, true),
     Badge => ("solidarity_badge", Runner, Hardware, true),
@@ -669,7 +667,7 @@ pub(crate) fn turn_start_at(
         Anthill | Balanced | Bladderwort | Cayambe | Charlotte | Clearinghouse | Cohort
         | ColdSite | Csr | DailyQuest | Keeling | Federal | Gaslight | Hearts | Idiosyncresis
         | Janaina | Costa | Luana | Nico | Nihilo | Otto | Plutus | Plaza | Portal | Reaper
-        | Refuge | Borehole | Excavator | Holo | Vig | WallToWall | Warm => Root,
+        | Income | Borehole | Excavator | Holo | Vig | WallToWall | Warm => Root,
         Clones => Identity(Side::Corp),
         Descent | Envelopment => Ice,
         Hoshiko | Muslihat | Sable => Identity(Side::Runner),
@@ -1038,18 +1036,13 @@ struct Index {
 static INDEX: LazyLock<Index> = LazyLock::new(|| {
     let rules: Rules = serde_json::from_str(include_str!("../../reactions_registry.json"))
         .expect("invalid reactions registry");
-    // The optional catalogue admits only listener-free supplemental prints.
+    // Validate the base registry independently before adding any supplemental listeners.
     assert_eq!(
         rules.count,
         catalog::primary_count(),
         "stale reactions registry"
     );
     let mut index = vec![Triggers::default(); catalog::count() + 1];
-    #[cfg(feature = "catalog-probe")]
-    for (id, triggers) in index.iter_mut().enumerate().skip(rules.count + 1) {
-        // An empty printed definition can safely be blanked by Direct Access.
-        triggers.empty_identity = crate::catalog_probe::empty_identity(id as CardId);
-    }
     let mut mark = |ids: &[String], set: fn(&mut Triggers)| {
         for id in ids {
             set(&mut index[catalog::id(id).expect("unregistered reaction source") as usize]);
@@ -1105,6 +1098,33 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
         .and_then(|()| register_prevention(&rules, &mut index))
         .and_then(|()| validate_local_sources(&rules, &mut index))
         .and_then(|()| rules.abilities());
+    #[cfg(feature = "catalog-probe")]
+    let abilities = abilities.map(|mut cards| {
+        // Window preparation authenticates each event separately from its
+        // collector. Add both tables together from the same pinned print.
+        for (id, triggers) in index.iter_mut().enumerate().skip(rules.count + 1) {
+            let mut keys = Vec::new();
+            let id = id as CardId;
+            triggers.empty_identity = crate::catalog_probe::empty_identity(id);
+            if let Some(income) = crate::catalog_probe::income(id) {
+                triggers.on_turn_start = Some(TurnStart::Income);
+                keys.push(Ability {
+                    event: "turnStart".into(),
+                    ..Ability::default()
+                });
+                if income.load > 0 {
+                    triggers.rez = true;
+                    keys.push(Ability {
+                        event: "rez".into(),
+                        intrinsic: true,
+                        ..Ability::default()
+                    });
+                }
+            }
+            cards.push(keys);
+        }
+        cards
+    });
     Index {
         cards: index,
         abilities,

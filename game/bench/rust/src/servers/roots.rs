@@ -370,8 +370,12 @@ fn load_nihilo(g: &mut Game, site: Site) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn campaign_credits(name: &str) -> u8 {
-    match name {
+fn campaign_credits(id: CardId) -> u8 {
+    #[cfg(feature = "catalog-probe")]
+    if let Some(income) = crate::catalog_probe::income(id) {
+        return income.load;
+    }
+    match card(id).id.as_str() {
         "nico_campaign" => 9,
         "anthill_excavation_contract" => 8,
         "otto_campaign" => 6,
@@ -406,7 +410,12 @@ fn resolve_printed_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
         "reduced_service" => utility::ask(g, site, utility::Choice::Buy, g.phase),
         "superdeep_borehole" => utility::borehole(g, site)?,
         "spin_doctor" => draw(g, 2),
-        name if campaign_credits(name) > 0 => p.credit += campaign_credits(name),
+        _ if campaign_credits(p.id) > 0 => {
+            p.credit = p
+                .credit
+                .checked_add(campaign_credits(p.id))
+                .ok_or("Too many stored credits")?;
+        }
         _ => return Err("Invalid rez trigger"),
     }
     Ok(())
@@ -573,7 +582,9 @@ fn reveal_paid(
     }
     let stored = match c.id.as_str() {
         "mahkota_langit_grid" => 2,
-        name if campaign_credits(name) > 0 => 0,
+        _ if campaign_credits(id) > 0 => 0,
+        #[cfg(feature = "catalog-probe")]
+        _ if crate::catalog_probe::income(id).is_some() => 0,
         // Ambushes still go through supported_access. A paid ability,
         // turn-start effect or other prompt is checked at its own timing.
         "urtica_cipher"

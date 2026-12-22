@@ -53034,3 +53034,67 @@ zero. No new head beats the favorite. Reducing terminal disagreement
 does not suffice to promote this recipe. Use the transfer section of
 the E1323 report. The next draw tests sensitivity to label randomness
 on the same roots.
+
+### E1325. Verify turn-start campaign income in the expanded simulator
+
+Use E1318's pinned game revision `3dff217688d94f8bf1ce5155fdbf7887e92825a1`.
+Of 94 Corp asset or upgrade turn-start listeners, 29 share the
+same own-turn condition and a restricted set of definition fields.
+Only six have the reviewed pure income behavior. The probe explicitly
+accounts for the 23 exceptions. No rule is inferred from displayed
+text. Keep Nico's final draw and Otto's bonus clicks distinct.
+
+| Print | Physical index | Rez | Load | Payout |
+|---|---:|---:|---:|---:|
+| Refuge Campaign (existing) | 432 | 4 | 0 | 2 |
+| Adonis Campaign | 631 | 4 | 12 | 3 |
+| Eve Campaign | 1027 | 5 | 16 | 2 |
+| Launch Campaign | 1316 | 1 | 6 | 2 |
+| PAD Campaign | 1531 | 2 | 0 | 1 |
+| Eve Campaign (Reboot) | 1834 | 4 | 16 | 2 |
+
+Pin the five additional prints as one table. Register both the
+collector and its printed event in the native window. A positive
+load adds a rez instruction. Pay at most the remaining counters
+and trash the exhausted copy through the normal interruptible
+path. Keep the completion effect in the continuation so an
+intervening reaction cannot change which bonus is due. A zero
+load pays from the bank. Reject a modified payout before play.
+
+Seven legal pairs put each campaign and both near misses beside
+PAD. Each pair plays the same opening twice, choosing the two
+different trigger orders. Use separate native invocations for
+these repeated seeds to preserve the actor's uniqueness check.
+Compare all menu indices, packed observations, history, passes,
+terminal steps and winners against full and headless manual timing.
+The fixtures check the rezzed copies, counters, credits, final
+draw or clicks and later turns after depletion. They end by R&D
+exhaustion. Also play 14 ordinary games on these registrations
+from the E1171 extension of the frozen Scratch checkpoint, one private
+history per seat. Use independent seeds `e1325/0` through
+`e1325/13` and no scripted choices. Replay in TypeScript and
+again with four native slots.
+
+| Panel | Games | Packed choices | Forced passes | Steps |
+|---|---:|---:|---:|---:|
+| Paired trigger orders | 14 | 2,228 | 4,664 | 6,892 |
+| Sampled self-play | 14 | 7,195 | 5,928 | 13,123 |
+
+The 16 prior legal Reboot transcripts also matched on 7,017 steps.
+The registrations in the income trial contain 37 primary, 32 prior supplemental
+and five new prints. The optional simulator now admits 671
+of 2,653 prints. This tests particular interactions and games.
+Other interactions can still fail closed. The running 613-print
+training cohort and the expanded TypeScript experiments remain
+separate. No change to the served game or to active weights.
+
+Build in a separate target with `cargo build --locked --features catalog-probe`
+in bench/rust. From operator game/ with Bun 1.4.4, CPU Python and
+CUDA hidden, run `income_scope.py` and `income_replay.py EXE`.
+The latter checks the four manifests, registrations, fixtures and
+a negative control. The optional CLI takes the income registry
+after the original Reboot registry.
+
+- Income registry `94686c7036afb6e5ba7cb27a3b672c7aa84d4a36792c69d014b417b9edc730cd`
+- Orders `39c0f288e5312d07a51e6017525e312553c6db81815998715d62d85e4c142d07`
+- Sampled play `5ba4c58735013e5de6549ce310862e8325e90e1e592e773d231e9e16e444c320`
