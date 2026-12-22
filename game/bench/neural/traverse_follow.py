@@ -34,7 +34,13 @@ def inputs():
 
 
 def contract(folder, receipt, instance, after):
-    require(folder.parent == plan.TARGET.absolute() and folder.resolve() == folder
+    require(not list(Path('.neural/cloud-outlook-e1351').glob('attempt-*')), 'Summit assigned to Outlook')
+    return successor(folder, receipt, instance, after, plan.TARGET)
+
+
+def successor(folder, receipt, instance, after, target):
+    require(target in (plan.TARGET, Path('.neural/cloud-outlook-e1351')), 'Unknown Summit successor')
+    require(folder.parent == target.absolute() and folder.resolve() == folder
             and after == origin() and after.resolve(strict=True) == after
             and receipt.resolve(strict=True) == receipt and instance == space.shared_failed.INSTANCE,
             'Wrong Traverse handoff')
@@ -58,6 +64,11 @@ def gate(folder, receipt, key, instance, after):
     require(key and key == plan.LAUNCH, 'Wrong Traverse plan')
     terminal(*contract(folder, receipt, instance, after))
     inputs()
+    admit(folder, receipt, instance, after, 'traverse')
+
+
+def admit(folder, receipt, instance, after, group):
+    require(group in ('traverse', 'outlook'), 'Wrong Summit successor')
     lease = json.loads(regular(receipt).read_bytes())
     prior.safe(receipt, lease, instance)
     deployment = json.loads(regular(after/'deployed.json').read_bytes())
@@ -67,7 +78,7 @@ def gate(folder, receipt, key, instance, after):
             'Changed Summit deployment')
     storage.previous_cleanup(after, devices)
     if not (folder/'claimed.json').exists():
-        require(peer.admit('traverse', receipt, lease), 'Traverse admission expired')
+        require(peer.admit(group, receipt, lease), 'Summit successor admission expired')
 
 
 def launch(folder, receipt, instance, tools, after, *, run=False, resume_wait=False):

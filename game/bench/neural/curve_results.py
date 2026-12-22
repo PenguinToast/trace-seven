@@ -119,6 +119,9 @@ def study_for(root):
     if root.name == 'cloud-cadence-e1304':
         import cadence_results
         return cadence_results.protocol()
+    if root.name == 'cloud-outlook-e1351':
+        import outlook_results
+        return outlook_results.protocol()
     if root.name == 'cloud-unroll-e1278':
         import unroll_results
         return unroll_results.protocol()

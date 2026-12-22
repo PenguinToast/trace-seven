@@ -76,7 +76,7 @@ def inspect_rollout(net, sequences):
     return output
 
 
-def run():
+def primary():
     require(os.environ.get('CUDA_VISIBLE_DEVICES') == '-1' and not torch.cuda.is_available(), 'CPU only')
     torch.use_deterministic_algorithms(True)
     torch.manual_seed(1342)
@@ -92,7 +92,12 @@ def run():
     require(sha256(json.dumps(live['digests']).encode()).hexdigest() == grouped.epoch.LIVE
             and pilot.base.pin(pilot.base.source.EXE) == stamp['actor'], 'Changed primary games')
     capture.credit(live)
-    return inspect_rollout(net, capture.sequences)
+    return net, stamp, capture.sequences
+
+
+def run():
+    net, _, sequences = primary()
+    return inspect_rollout(net, sequences)
 
 
 if __name__ == '__main__':

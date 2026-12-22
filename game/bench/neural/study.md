@@ -54333,3 +54333,100 @@ each separately, Hard separately, and check for any Corp cost.
 Replicate before adopting. Keep confirmation closed. Neither this
 comparison nor the more expensive paired simulation has produced
 a playing-strength result yet.
+
+### E1351. Compare two-round opening credit with unchanged self-play
+
+Reserve the next Summit handoff for **Outlook**, a test of whether
+Runner can learn useful setup moves from consequences two rounds
+later. Keep the unchanged Traverse course as the scaling comparison.
+Neither route is allowed to claim a second worker. No confirmation
+deal enters this experiment.
+
+Take the A0 and B1 endpoints of Summit, including the optimizer and
+its accumulated step counts. Clone each twice at its inherited rate
+of 0.000003. Compare ordinary two-pass PPO with the E1350 quarter
+blend for 40 updates of 432 games each. Use the same seeds, lists
+and chance streams within each device. Assign the blend to A1 and
+B0. Each arm gets 17,280 games per parent, 69,120 in total across
+the four learners. A repeat of a registration within this comparison
+does not create independent evidence.
+
+At the first voluntary Runner main choice in each round, compute
+
+    new advantage = 0.75 × ordinary advantage
+                  + 0.25 × (later signed value − opening signed value)
+
+Take the first such opening at least two rounds later, or the
+terminal result if it comes first. This covers the intervening
+clicks and Corp replies. A missing main phase can lengthen the
+interval. It gives the learner delayed feedback. It does not make
+the deployed policy search a tree or commit to a fixed sequence.
+
+Compute both columns on both arms after verification and any
+recovery. Only write the assigned actor column in the packed
+minibatch table. Leave the Corp, critic, behavior data, observation
+and legal actions unchanged. Check both pass permutations against
+the original recurrent block indices, the table version and the
+assignment. At the first update require identical choices, rollout,
+behavior, both possible columns and both pass orders within each
+pair. Require evidence for all 160 updates in the final report.
+
+#### Checks before selecting parents
+
+- `test_outlook_registration.py --audit` verified rounds 4232–4271
+  after the reserved Traverse range. There are 17,200 different
+  ordinary list pairs and two coverage games per update. All 613
+  prints are represented each update. Exclude 767,347 earlier
+  pairs, 1,032,000 recent ones and the 11,898 Context pairs.
+  Each full assignment expands to 16,565,617 bytes. Table SHA-256
+  `8dc41b968a61987c8d72afb6569abe92a03169ab5195175315dfd2e3d49e19ef`.
+- `test_outlook_referee.py --audit` used Bun 1.4.4 on 40 games
+  across ten schedules, 25,343 steps including 17,755 forced passes.
+  Each schedule rejected an invalid trajectory and accepted the
+  separately recovered game. Reject invalid seed pairs before play.
+- `outlook_parity.py` reproduced all 232 selected labels on the 6,915
+  rows of the twelve E1350 games, with 24 terminal targets. All
+  original advantages and all three other packed columns survived.
+  The ordinary arm changed zero rows and the new one changed 232.
+  The two columns including the common row and horizon identities
+  hashed to `08f1b61a6e6b3f23dcd4a763eab3f7f4e8de7625df027385d9affd18e61d97d2`
+  and `a18bea2aedddd9be3fb56dc59b7466215fa666360e834c3e6359f383a73349c6`.
+
+Rehearse both mirrored assignments with temporary E849 CPU weights
+and synthetic ages using the real Summit workload identities. Pin
+the fixture manifest only in the disposable copy. At the first
+update both arms of A selected the same 25 openings and both arms
+of B selected the same 28. Only A1 and B0 changed credit. Compare
+an uninterrupted run to restoring five markers, omitting one older
+weight and executing three more updates on each device. Verify the
+same checkpoint bytes, optimizer ages, label proofs and all five
+development panels per pair. No fixtures enter the real package.
+
+Of 417 targeted Windows tests, 410 passed and seven required Linux.
+All 36 checks in the corresponding Linux suites passed. The release
+history and local game checks passed in all 12 languages. Node still
+reports the module registration deprecation. No player UI or game
+server changed.
+
+#### Handoff and decision
+
+Rebuild Summit's complete report and four terminal records as in
+E1346. Review `outlook_rule.review(attempt)` for the selected pair,
+then run `outlook_plan.py SUMMIT_ATTEMPT --preview --deals`. Review
+the package digests before publishing and checking the package.
+Use `outlook_rehearsal.py` for the approved CPU package. Use
+`outlook_follow.py` only on the retained lease with its deadline,
+transfer headroom, two devices and existing daily reservation.
+Protect all Summit endpoints. No fresh training is claimed here.
+
+Use `outlook_results.py` on both final archives. At updates 16 and
+40 compare unaided play on the matched development grids, preserving
+each opponent, both seats, the parent and same-seat Hard control.
+Count shared controls once. Only Runner at 40 on Medium, Guarded
+and Past can trigger replication. Require a positive lower paired
+95% limit, improvement on both grids and positive change against
+at least two of the three opponents. Report Hard separately, examine
+Corp losses, behavior KL and reversals, and run `--families` for
+deck sensitivity. Measure accepted games and voluntary choices per
+GPU-hour with and without panels. Compare improvement per game
+and per training hour. Require replication before changing the recipe.

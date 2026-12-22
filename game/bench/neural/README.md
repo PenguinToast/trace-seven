@@ -873,6 +873,9 @@ improvement and checks for regressions against other opponents.
   32% of openings in 1,720 ordinary training games.
 - E1350 checks two-round targets on all seven packed minibatches. Test
   the quarter blend once per Runner turn against unchanged self-play.
+- E1351 pairs two independent teacher-free parents with equal-cost
+  controls. Test 25% two-round credit at Runner openings with
+  `outlook_plan.py`, `outlook_follow.py` and `outlook_results.py`.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

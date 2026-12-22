@@ -76,6 +76,11 @@ FORK_SOURCES = {
             f'{directory(slot, REACH_END)}/.neural/reach-{arm}/lane{slot}/0239.pt'
         for slot, arm in enumerate('ab')
     },
+    'outlook': {
+        f'.neural/study/outlook-{arm}/parent.pt':
+            f'{directory(slot, SUMMIT_END)}/.neural/summit-{arm}/lane{slot}/0239.pt'
+        for slot, arm in enumerate('ab')
+    },
     'unroll': {
         f'.neural/study/unroll-{arm}/parent.pt':
             f'{directory(slot, REACH_END)}/.neural/reach-{arm}/lane{slot}/0239.pt'
@@ -185,7 +190,7 @@ FORKS = {'cloud-tempo-e983': 'tempo', 'cloud-forecast-e907': 'forecast', 'cloud-
          'cloud-age-e1115': 'age', 'cloud-sustain-e1148': 'sustain', 'cloud-lag-e1165': 'lag',
          'cloud-route-e1174': 'route', 'cloud-grow-e1201': 'grow', 'cloud-reach-e1239': 'reach',
          'cloud-stitch-e1259': 'stitch', 'cloud-ascent-e1268': 'ascent', 'cloud-summit-e1293': 'summit',
-         'cloud-traverse-e1343': 'traverse',
+         'cloud-traverse-e1343': 'traverse', 'cloud-outlook-e1351': 'outlook',
          'cloud-sequence-e1276': 'sequence', 'cloud-unroll-e1278': 'unroll', 'cloud-cadence-e1304': 'cadence'}
 ENDPOINT_RUNS = frozenset({'cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900', *FORKS})
 
@@ -196,7 +201,7 @@ def _route(relay, stride, fork=None):
     if fork is not None:
         if relay or stride or type(fork) is not str or fork not in FORK_SOURCES:
             raise ValueError('Unknown or ambiguous endpoint fork')
-        if fork == 'traverse':
+        if fork in ('traverse', 'outlook'):
             return SUMMIT_END, SUMMIT_BASE, FORK_SOURCES[fork]
         if fork == 'summit':
             return ASCENT_END, ASCENT_BASE, FORK_SOURCES[fork]

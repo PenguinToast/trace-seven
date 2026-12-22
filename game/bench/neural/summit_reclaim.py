@@ -249,13 +249,17 @@ def _record(evidence, binding, receipts, free):
 
 def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget):
     """Check every dependency before staging, reusing completed worker receipts."""
-    import traverse_plan as plan
-
     guard()
-    check(folder.parent == Path('.neural', space.TRAVERSE).absolute() == plan.TARGET.absolute()
+    if folder.parent.name == space.OUTLOOK:
+        import outlook_plan as plan
+        root, parents, number = space.OUTLOOK, plan.handoff, '1351'
+    else:
+        import traverse_plan as plan
+        root, parents, number = space.TRAVERSE, plan.parents, '1343'
+    check(folder.parent == Path('.neural', root).absolute() == plan.TARGET.absolute()
           and key and key == plan.LAUNCH and after == source.TARGET.absolute()/ATTEMPT
           and lease['id'] == space.shared_failed.INSTANCE and lease['gpus'] == len(set(devices)) == len(devices) == 2
-          and space.LIVE_BYTES + space.upload_limit(space.TRAVERSE) == MINIMUM,
+          and space.LIVE_BYTES + space.upload_limit(root) == MINIMUM,
           'Changed Traverse scope or reserve')
     token = _read(receipt.with_suffix('.stream'))
     check(token['lease'] == lease and token['claimed'] == str(folder/'claimed.json')
@@ -270,12 +274,12 @@ def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budg
     paths = {*previous_cleanup(after, devices), *records(source, after), after/'summit.verified.json',
              after/'load.jsonl', folder/'selection.json', folder/'claimed.json',
              *(folder.parent/name for name in summit.PACKAGE)}
-    evidence = folder.parent.parent/('reclaim-e1343-'+folder.name)
+    evidence = folder.parent.parent/(f'reclaim-e{number}-'+folder.name)
     complete = evidence/'complete.json'
     staging = [folder/k for k in ('staging.json', 'deployed.json')]
     binding = dict(launch=key, campaign=token['campaign'], selection=SELECTION, devices=devices,
                    summit=d.digest(_regular(after/'summit.verified.json')))
-    check(binding['summit'] == plan.parents.REPORT and source.LAUNCH == plan.parents.LAUNCH,
+    check(binding['summit'] == parents.REPORT and source.LAUNCH == parents.LAUNCH,
           'Changed Summit terminal proof')
     if any(map(os.path.lexists, (complete, *staging))):
         check(evidence.resolve(strict=True) == evidence, 'Unsafe Traverse receipt')
