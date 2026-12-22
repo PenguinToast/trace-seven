@@ -1093,6 +1093,9 @@ only against Hard is insufficient.
   choices before interruption and verified the next R2 backup.
   `fork_frontier.py --wave-one` checks the restart. The Linux
   replay matched all 414,720 accepted games of wave zero.
+- E1455 releases verified worker copies of the closed first wave's
+  round files and workloads. Keep the inputs, all scored weights,
+  both local archives and their R2 recovery records.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -54,6 +54,9 @@ def _training_reader(root):
     if root == 'cloud-grow-e1201':
         import grow_results as reader
         return reader, 'grow.verified.json'
+    if root == 'cloud-forkfirst-e1367':
+        import fork_plan
+        return fork_plan.readers(0), 'forkfirst.verified.json'
     if root == 'cloud-traverse-e1343':
         import traverse_results as reader
         return reader, 'traverse.verified.json'
@@ -155,6 +158,13 @@ def _archive(path, job, sha, device, rounds):
         for lane in ('lane0', 'lane1'):
             stem = f'{lane}/{i:04d}'
             protected[root+'/'+stem+'.ready.json'] = manifest['markers'][stem]
+            if training and training[1] == 'forkfirst.verified.json' and i == 0:
+                # Each planning output also contains its own copy of the
+                # workload. The terminal archive and marker bind this copy.
+                # Keep the staging inputs and the four scored weights intact.
+                key = lane+'-workload.json'
+                targets[root+'/'+key] = hashes[key]
+                size += len(files[key])
             # _record has bound these optional files to the protected marker.
             repairs = tuple(k for k in CIRCUIT_REPAIRS if stem+k in hashes) if training else ()
             for suffix in SUFFIXES + repairs:

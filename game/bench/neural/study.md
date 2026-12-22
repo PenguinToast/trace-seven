@@ -59911,3 +59911,48 @@ a separate training check. Both registrations together covered the
 613-print course catalogue on each device. This does not establish
 effect coverage for every print. Follow E1413 to reproduce the
 sorted raw receipt digest `0b06a5bea92e30bf0fc910f8b4d001403054c59176b90a9986d8aa145519215d`.
+
+### E1455. Keep disk space available for independent self-play
+
+The reversed E1367 deployment and E1442 handoff share this
+worker. The next handoff checks for 9,000,000,000 available
+bytes before staging. Even after E1454 removed duplicate
+recovery files, a sample showed 8,874,459,136 bytes free.
+Target only the completed first planning wave.
+
+Use `fork_retire.py --receipt LEASE --ssm-tools TOOLS` on the
+trusted operator from game/. The default checks the original
+worker, active successor and report locally. With `--apply`
+verify the current contract, watchdog, GPU identities and
+pinned host key. Use the existing traffic ledger. Acquire
+both closed-study locks and verify both local terminal archives
+and the corresponding R2 receipts, ETags and lengths. Check the
+terminal report, every marker, workload, repair, checkpoint
+commitment and launch assignment before retiring round files.
+
+In ten 24-round batches, preview, recheck, apply and verify
+absence by file. Bind all relevant ready markers and each
+device's four scored checkpoints to every applicable transaction.
+Save paired receipts. A retry checks completed groups for absence.
+No private staging inputs, shared archives, parent weights, active
+files or evaluation caches are targets. The E1343 checkpoints
+reserved for Advance remain in their original deployment.
+
+| Closed device | Files | Bytes |
+| --- | ---: | ---: |
+| A | 1,445 | 757,506,015 |
+| B | 1,443 | 755,309,258 |
+| Total | 2,888 | 1,512,815,273 |
+
+These are 2,884 ordinary training files including repairs and
+four copies of the lane workloads from the output directories.
+Together with the E1454 recovery directory this accounts for
+2,454,206,412 bytes of retired files. Free space varies while
+both GPUs continue producing updates and retiring old weights.
+
+Read back 20 receipt hashes, ten committed inventories and
+the byte and file totals. Available space went from 8,452,087,808
+to 9,303,683,072 bytes during the first-wave operation, measured
+while both second-wave checkpoint uploads were in flight. Keep
+the live space check at the next handoff. Verified completion
+receipt `24c2a678654e4d82db5d1961339e1febd10a62a8e50ae1dd690e9a6eccdf3def`.
