@@ -288,7 +288,15 @@ impl Game {
             #[cfg(feature = "listener-audit")]
             run_events: None,
             selected: Vec::new(),
+            #[cfg(not(feature = "catalog-probe"))]
             rig: Default::default(),
+            #[cfg(feature = "catalog-probe")]
+            rig: {
+                let mut rig = crate::rig::Rig::default();
+                rig.identity_mu =
+                    crate::catalog_probe::capacity::modifiers(runner.identity).map_or(0, |m| m.mu);
+                rig
+            },
             servers: Default::default(),
             run: None,
             success: false,
@@ -699,8 +707,9 @@ impl Game {
             + self
                 .rig
                 .active(self.serial)
-                .filter(|(_, p)| matches!(effect(p.id), Some(Effect::Link1 | Effect::Mu1Link1)))
-                .count() as i16;
+                .filter_map(|(_, p)| crate::catalog_probe::capacity::modifiers(p.id))
+                .map(|m| m.link)
+                .sum::<i16>();
         base + bonus
     }
 
@@ -709,13 +718,16 @@ impl Game {
     }
 
     pub(crate) fn hand_size(&self, side: Side) -> i16 {
-        if side.is_corp() {
+        let size = if side.is_corp() {
             crate::corp::hand_limit(self) as i16
         } else {
             self.rig.hand_limit(self.serial) as i16
                 - i16::from(self.core)
                 - crate::servers::roots::hand_penalty(self) as i16
-        }
+        };
+        #[cfg(feature = "catalog-probe")]
+        let size = size + crate::catalog_probe::capacity::hand_delta(self, side);
+        size
     }
 
     pub(crate) fn operation(&mut self, mut a: Action) -> Result<(), &'static str> {

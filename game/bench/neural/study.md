@@ -58085,3 +58085,298 @@ all valid receipts and replay only new updates.
 - A snapshot `8d74c5222d8f4f93da5377c7645c5b09a3f2909f251d53d1ad1343d2f06abab6`
 - B snapshot `51bb8d9b84a44d773224cec3948457dc1e7089802c3ba0ea3e9bfb8dac601dd7`
 - Receipt set in E1413 order `864016df7c3158912788507f88655f22f5adb21de08422f904e505e59c78323e`
+
+### E1422. Share passive modifiers between historical and Reboot rules
+
+The optional Rust catalogue now admits 697 of the 2,653 registered
+prints. Keep the original 613 in the locked GPU treatments. E1422
+adds 20 prints with passive rules across six legal matchups in
+Unlimited and Reboot new_normal. The pinned E1318 engine still
+matches local main 360363d01 on engine/, data/, catalog.ts,
+registry.ts, reboot.ts and lists.ts.
+
+Translate the existing five E1190 rig effects and the new registry
+into the same memory, link and hand-size calculation. Accumulate
+installed Runner bonuses from the appropriate sources. Corp
+identities, rezzed assets and Corp-scored agendas can change hand
+limits, including the opponent's. Test Cybernetics Division with
+Self-Destruct Chips, two copies of Borrowed Satellite, both versions
+of Chaos Theory and Cerebral Imaging, among others. Track the
+actual credit balance through payment, credit actions and discards.
+Passive identities cannot use the inert identity exception for
+Direct Access. That combination remains unsupported. The tagged
+bonus on Communalink Rollout has a focused native test. The legal
+Reboot fixture only reaches its untagged branch.
+
+Run `capacity_replay.py EXE` from operator game/ in the E1334 CPU
+environment with the isolated Rust build. Validate each callback
+shape, printed metadata and physical index before use. Choose the
+first seed with the requested opening cards in each fixture's
+namespace and keep both hands. The first draft reused seed prefixes
+out of order, rejected by the existing native guard. Use disjoint
+prefixes for the final fixtures. Compare both TS modes to one and
+four native slots. Run the neural policy on fresh seeds
+`capacity-e1422/0` through `/11` and check an altered MU manifest
+fails before play.
+
+| Path | Games | Packed choices | Forced passes | Steps |
+| --- | ---: | ---: | ---: | ---: |
+| Scripted | 12 | 1,677 | 3,508 | 5,185 |
+| Unaided | 12 | 7,727 | 5,106 | 12,833 |
+| Three previous income suites | 64 | 19,293 | 22,165 | 41,458 |
+
+All packed observation and index digests, counts and results
+agreed. The three earlier suites used their original manifest
+prefixes. These tests cover specific interactions. A separate
+native family still requires its own registration and parity
+work. The full pool remains available through TypeScript.
+
+- Seventh manifest `7d8f1690a1316d9c26d9e83e93a82ee1bcbba05f943bd71fa1add6db4d871542`
+- Scripted `5ecfd3b888534cc87e092609c7d57547e89a789fbf85a67e2116e53bcb8b23a8`
+- Unaided `e80d6350afdac7d4489f648bdce764852648c869470d4765a2e8b308cd74c9d2`
+
+#### Incremental E1421 verification
+
+The next independent candidate replay on the live planning runs
+added 62 A and 69 B markers. All 526 receipts matched the pinned
+actor and their own SHA-256 names in the E1413 order. A now
+covers 74,736 games and B 152,496. The 227,232 total includes both
+recoveries. All 109,836,369 policy rows and 87,277,306 forced
+passes matched over 197,113,675 steps. This partial read concerns
+the ordinary trajectories. Both recovered examples now appear
+in the verified totals. Keep the locked binaries unchanged.
+
+- A `2a9ab66443af1b1134f5491741c5f488ef4402adde9760940a99f6d65e8f29e5`
+- B `4f59b8aff5ea999b788d06fe5d6e8f031e7f2a8669934eb0066ecbff91c601c3`
+- Receipts `322c854d52b766b5b913f551d6c6c6698abaa882378002d00eda67dee84d6ca0`
+
+### E1423. Can a Runner move the board toward a learned goal?
+
+Keep the four Sustain starts frozen. Build goals from the
+changes players actually observed in ordinary self-play, with
+no chosen tactics, bonuses, teacher or privileged observations.
+This is a training diagnostic on the same 286 fitting and 144
+held registrations as E1330. All three goal experiments use
+operator game/, one CPU thread, CUDA hidden, the E1232 menu
+tables and E1330 resource capture. E1423 additionally uses
+E1295's three paired continuations.
+
+Run `goal_delta.py`. A window starts at the first voluntary
+Runner main decision and expires two public rounds later.
+A skipped round never extends it. Measure the change in the
+14 E1331 fields in asinh units at the first voluntary main
+of +1 and +2. Fit four centers by seeded k-means++ on the
+8,176 complete fitting windows, dividing each field and horizon
+by its fitting RMS with a .1 floor. Assign 558 partial windows
+using observed horizons. For 586 with no later opening teach
+every goal the moves in proportion to the fitted prior
+(55.08%, 14.40%, 8.79%, 21.73%). Goals can capture changes
+due to the opponent, chance and the original policy.
+
+On each of the 68,420 fitting menus add a linear logit shift
+from the frozen 192 move features for each goal. Use a separate
+matrix on the second turn. Fit three passes on the actual
+chosen moves from zero with AdamW .002, batch 256. For a
+control shuffle window labels within learner, availability
+and counts of choices in each turn. This changed 5,297 labels.
+Same data order and optimization. Only training targets see the
+future. Integrate held code probabilities from the fitted prior
+and the already played actions in that window.
+
+| Held phase | Menus | Mean TV from prior mixture | Log probability gain vs shuffled labels in nats [95%] |
+| --- | ---: | ---: | ---: |
+| First turn | 17,274 | 2.79% | −.000097 [−.000471, +.000278] |
+| Second turn | 16,122 | 2.51% | +.000305 [−.000240, +.000856] |
+
+Keeping the inferred goal into turn two instead of drawing
+afresh changed second-turn log probability by −.000163
+[−.000324, −.000006]. Successful reconstruction with hindsight
+would give the policy information it cannot use.
+
+#### Test the opening alone
+
+Start a new goal at the E1238 fork regardless of ordinary
+window boundaries. Give each of four commands equal probability.
+Restrict each executor to the two available alternatives.
+Compare matching the request to drawing a command independently,
+averaging all sixteen pairs with the same marginal move frequency.
+After that one choice, every action is from the original policy.
+Compare squared distance to the requested prototype averaged over
+14 normalized fields. All 576 scheduled games count, including
+19 without an eligible opening. Use zero difference if either
+trajectory lacks the endpoint. Average all three suffix draws.
+
+| Change | Both observed out of 1,728 | Blind cost | Gain × 10⁶ [95%] | Gain minus shuffle × 10⁶ |
+| --- | ---: | ---: | ---: | ---: |
+| First opening to +1 | 1,634 | .92548 | +434 [189, 705] | +453 [242, 686] |
+| First opening to +2 | 1,585 | .82863 | +96 [−49, 240] | +161 [8, 309] |
+| New movement from +1 to +2 | 1,585 | .37812 | −23 [−62, 13] | −7 [−45, 31] |
+
+For new movement subtract the first displacement from the second
+in both target and observed path, then use the second horizon
+scale. The first effect is about 0.047% of blind loss. The
+opening alone did little to direct movement on the next turn.
+For E1423–25 the intervals use 10,000 paired registration resamples
+with all four learners together, seed 1423. They condition on
+the fitted models, split, shuffle and historical games. The
+different contrasts are exploratory.
+
+Sorted JSON SHA-256 excluding newline
+`3819457a84edf848e9345ff46bafc80db591375b19b4ac0f4e29d1a8f3d407a4`.
+
+### E1424. Keep a goal through all main choices of both turns
+
+E1423's paired games changed only the opening. Use
+`goal_window.py` to compare assigning that same goal at each
+eligible choice. Estimate one intervention window at a time
+in the E1232 held histories. Leave the policy before and after
+the window alone. Hold the request fixed even when later
+observations change. Training, held registrations and both
+executors are unchanged.
+
+Reweight the actual 24-bit uniform draw at a main choice using
+the corresponding E1232 CPU interval. Multiply each interval
+mass by the exponential of the goal's logit shift and normalize
+over the legal menu in double precision. Accumulate the ratio
+of new to original interval mass along the observed trajectory.
+The played GPU action remains the one in the record. On 444 of
+33,396 held menus it differs from the CPU bucket containing that
+draw. Use the draw's bucket for the ratio and keep the recorded
+choice for learning the E1423 executor. These estimates depend
+on the CPU reconstruction, including batch rounding. They
+describe a change in draw probabilities on the archived paths.
+A live network may produce different actions.
+
+Let A and B be those products separately in each turn for every
+goal. An absent turn has weight one. No clipping or division
+by empirical mass. For a weight vector W, score the mean over
+goals of W times (mean distance over goals minus distance to the
+requested goal). This compares execution aligned to a uniform
+request versus independent assignment with the same move mixture.
+Each treatment has its own blind reference. Use only A before
+the second turn. Holding the request has weight AB, redrawing
+has A times the average B. For interaction subtract the effect
+of responding on the second turn when the first has an
+independent code. This isolates the product of the two centered
+weights. A small tree test enumerates all code pairs with an
+early exit and a history-dependent second move.
+
+Of 4,641 windows, 4,342 reach +1 and 4,065 both horizons.
+Unobserved endpoints contribute zero. Weight means by goal were
+.9971–1.0030, maximum 6.76 and effective counts 3,752–4,386
+before clustering. Resample registrations and retain all their
+windows. The estimand weights windows equally.
+
+| Steering gain × 10⁶ | Learned goals [95%] | Minus shuffled goals [95%] |
+| --- | ---: | ---: |
+| First click to +1 | +1,149 [493, 1,826] | +1,207 [607, 1,826] |
+| All main choices to +1 | +5,219 [3,949, 6,492] | +4,216 [3,013, 5,392] |
+| Additional first-turn clicks | +4,071 [2,999, 5,102] | +3,008 [1,963, 4,019] |
+| Both turns to +2 | +3,223 [1,777, 4,682] | +4,599 [2,758, 6,441] |
+| Hold minus redraw to +2 | +1,865 [912, 2,776] | +3,410 [1,969, 4,890] |
+| Hold minus redraw on new movement | +456 [325, 593] | +851 [637, 1,080] |
+| Interaction on new movement | −1 [−27, 26] | 0 [−30, 30] |
+
+A sensitivity check replaces missing movement with its fitting
+mean and measures the dot product of centered movement with
+centered goals. This removes goal-specific distance offsets
+caused by missing observations. Effects in the same units were
++5,247 [4,336, 6,176] at +1 and +3,043 [1,720, 4,365] at +2.
+The hold minus redraw change in steering new movement was +443
+[311, 581]. In the first turn the largest contributions included
+Runner points, credits and memory use. A goal need not be
+desirable. One cluster had an unusually large rise in Corp points.
+
+Directing every main decision had around 4.5 times the estimated
+first-turn effect of directing only the first. It was still
+small relative to mean baseline cost .90935. Most evidence for
+the second turn is consistent with local responses to the goal.
+There was no clear additional interaction across turns.
+
+Sorted JSON SHA-256 excluding newline
+`03204a3cf942f2844abef094f2aa2eac38dc13eb0fdf2a53807d9a87715a361e`.
+
+### E1425. Does selecting a goal from the opening improve the result?
+
+Use `goal_manager.py` with E1424's two frozen executors.
+On fitting windows only, multiply each goal's centered two-turn
+weight by half the terminal signed residual at the opening.
+This estimates relative return in win units. Fit four outputs by
+ridge regression from the opening's 192 move features averaged
+under the original CPU distribution. Standardize features on
+the fitting rows with a .01 floor. Penalize slopes by .1 per
+sample and leave the intercept unpenalized. Choose uniformly
+half the time and otherwise take the estimated best goal,
+splitting ties. The fixed comparison uses just the mean return
+for each goal with the same mixing rule.
+
+Only the original opening can inform the choice. Compute the
+held manager distribution before reading the held trajectory
+weights. Reuse the exact E1424 split and bootstrap. For the
+redraw control draw a second time independently from that same
+opening distribution. Multiply the difference in each pair of
+weights by half the opening signed residual, then average.
+The alternative trajectory after the two-turn window follows
+the original policy. Each row below is an estimated change
+in percentage points for **one window** drawn from the held
+histories. These effects cannot be summed over the game.
+
+| Opening-conditioned goal vs | Estimate [paired 95%] |
+| --- | ---: |
+| Uniform goals | −0.024 [−0.198, +0.150] |
+| Best fixed mixture from fitting | −0.028 [−0.283, +0.212] |
+| Original network | −0.146 [−0.402, +0.111] |
+| Redraw for turn two | −0.019 [−0.053, +0.013] |
+
+The mean manager probabilities were .200, .336, .248 and .216.
+Held weights averaged 1.00033, maximum 3.09 and effective count
+4,383 before clustering. The uniform comparison improved by
++0.090 [−0.156, +0.340] relative to a manager trained identically
+on shuffled-goal execution. Neither comparison justifies a
+live allocation to this selector. Steering the observed board
+toward a prototype did not establish better choices of goals.
+Keep the direct two-line learning experiment and unchanged
+self-play as the active comparisons. No Hard games or confirmation
+deals went into the analysis.
+
+Sorted JSON SHA-256 excluding newline
+`8c61be36cdc01e40512a0334f89137f3c7bfb6afa8ca18fa573a74c0c3e2216b`.
+
+### E1426. Rehearse an expanded paired update with two native paths
+
+Run `capacity_lines.py EXE` in E1422's environment with the E1415
+child. Restore the learner, both lists, all 2,653 print features
+and the AdamW state. Check its previous publication, paired proof
+and training receipt. Use the twelve E1422 pairs on fresh seeds
+`capacity-plan-e1426/0` through `/11`. These are small mechanical
+fixtures. No development opponent or confirmation deal is used.
+
+The Rust actor runs both complete games. The Python controller
+uses E1415's visit-aware sampler, two private recurrent states
+per game and the same opening intervention as the ordinary
+expanded TS path. Preserve the prefix and the post-observation
+memory of each side. The alternative must select a different legal
+move at the chosen Runner opening. Require both TS modes to replay
+each path independently through terminal, with exact transcript
+hash, outcome, steps and forced passes. No mixed prefix or
+unverified line is eligible for the update.
+
+| Path | Games | Policy rows | Forced passes | Steps | Terminal fallback |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ordinary | 12 | 5,050 | 3,475 | 8,525 | 1 |
+| Alternative | 12 | 5,131 | 3,864 | 8,995 | 1 |
+
+All 12 games produced a verified pair. Only the ordinary rows
+entered the credit calculation. Check both action probabilities
+at all twelve openings before the update. Maximum log probability
+error was 0.00000501. Both PPO passes consumed all twelve targets
+exactly once per pass. Optimizer step 1,008,032 advanced to
+1,008,114 in memory. Discard the update and both tapes. This
+checks the connection between the native replay interface and
+the expanded learner. It does not benchmark speed or show a win
+gain, and the GPU experiments have not switched engines.
+
+- Original audit `7eb6a3865f5e5941fefb81020451788a1727043646c31ef3bbd4e1c8d008b760`
+- Alternative audit `adb006595ec42b526c3083bdb48cec29d0ffa21ca3bb01da87e76549d235a067`
+- Paired tape `58051f342236f6d39f016031dd87dda877e70efb7d3ec2285c3906d1f9c7da02`
+- Targets `7372d9877fb9c2556c41db5895191846d061fe0bfa97b6f10111d876b4c50fa4`

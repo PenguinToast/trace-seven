@@ -1035,6 +1035,14 @@ only against Hard is insufficient.
   stronger preferences along that learned direction help.
 - E1421 matched 170,640 additional ordinary games under planning
   to the repaired Linux actor. Both development waves remain open.
+- E1422 and E1426 expanded the isolated native catalogue to 697
+  prints and checked both full paths of a twelve-game paired update.
+  Use `capacity_replay.py EXE` and `capacity_lines.py EXE` in the
+  [expanded catalogue environment](../rust/README.md#expanded-catalogue-probe).
+- E1423–25 learned four two-turn Runner goals from visible changes.
+  Whole turns steered more than opening clicks. A contextual goal
+  selector showed no clear win gain. See `goal_delta.py`,
+  `goal_window.py` and `goal_manager.py` for the CPU diagnostics.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

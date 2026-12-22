@@ -592,6 +592,8 @@ fn reveal_paid(
         _ if campaign_credits(id) > 0 => 0,
         #[cfg(feature = "catalog-probe")]
         _ if crate::catalog_probe::income(id).is_some() => 0,
+        #[cfg(feature = "catalog-probe")]
+        _ if crate::catalog_probe::capacity::modifiers(id).is_some() => 0,
         // Ambushes still go through supported_access. A paid ability,
         // turn-start effect or other prompt is checked at its own timing.
         "urtica_cipher"

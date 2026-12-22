@@ -12,9 +12,9 @@ from game/ with a listener-audit build for the 19 payment prefixes.
 
 ## Expanded catalogue probe
 
-For E1181–82, E1185, E1190 and the income probes, use a separate Cargo target directory and build with
+For E1181–82, E1185, E1190, the income probes, E1422 and E1426, use a separate Cargo target directory and build with
 `cargo build --offline --locked --features catalog-probe`. Only the
-`catalog-replay WORKLOAD SEEDS BREAKERS [VANILLA [REBOOT [INCOME [CONDITIONAL [DRAW]]]]]` subcommand opts in. It accepts
+`catalog-replay WORKLOAD SEEDS BREAKERS [VANILLA [REBOOT [INCOME [CONDITIONAL [DRAW [CAPACITY]]]]]]` subcommand opts in. It accepts
 the pinned 22 fixed numeric breakers exported by
 `../neural/offline/catalog_subset.ts --catalog` (supply the expanded
 game directory before the flag). The Rust engine uses dense internal
@@ -67,6 +67,26 @@ orders of CDO Portfolio and Nootropics Campaign. With equal hand
 sizes, accepting the Portfolio draw first enables one extra credit.
 With two more cards in HQ than the grip, it enables a second draw
 prompt. Neither optional draw replaces the mandatory draw.
+
+### Passive modifiers and two-round alternatives
+
+The optional seventh manifest, CAPACITY, brings the registry to
+697 prints. With the same E1334 build and environment run
+`python PATH_TO_NEURAL/capacity_replay.py EXE`. Check the active
+sources for hand limits, link and memory on both seats in Unlimited
+and Reboot. Reject a modified MU bonus. The eight new identities
+have live modifiers and cannot pass the empty-identity test for
+Direct Access. The tagged branch of Communalink Rollout is tested
+separately from the untagged Reboot fixture.
+
+With the private E1415 checkpoint also available, run
+`python PATH_TO_NEURAL/capacity_lines.py EXE`. This exercises
+two complete native trajectories per registration using the E1415
+sampler and recurrent state. Both TS paths must agree on both
+trajectories before training. Only the ordinary games enter PPO.
+The alternative contributes a single comparison over two rounds.
+The demonstration update stays in memory and creates no checkpoint.
+The locked GPU worker still uses the original 613 prints.
 
 ## Current menu replay
 

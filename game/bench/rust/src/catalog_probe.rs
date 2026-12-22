@@ -1,11 +1,14 @@
-//! E1181/E1185/E1190/E1325/E1328/E1334. Opt-in replay of verified supplemental prints.
+//! E1181/E1185/E1190/E1325/E1328/E1334/E1422. Opt-in replay of verified supplemental prints.
 //!
 //! The deal engine uses contiguous internal IDs for array indexing. The
 //! compact policy sees E1170 IDs, including gaps for unsupported designs.
 //! Never allocate an action for a print merely because it has a vocabulary ID.
+#[path = "catalog_capacity.rs"]
+pub(crate) mod capacity;
 use crate::catalog::{Card, Kind, Side, primary_count};
 use crate::deal::CardId;
 use crate::rig::programs::Interface;
+use capacity::Modifiers;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::sync::OnceLock;
@@ -67,6 +70,8 @@ impl Effect {
 
 const INCOME: &str = "94686c7036afb6e5ba7cb27a3b672c7aa84d4a36792c69d014b417b9edc730cd";
 
+const CAPACITY: &str = "7d8f1690a1316d9c26d9e83e93a82ee1bcbba05f943bd71fa1add6db4d871542";
+
 const DRAW: &str = "ed2fae0a62e4b672ac0ceb06f407b5e385de349e49ac7984d107ddec1cd1134a";
 
 const CONDITIONAL: &str = "c56a3bff3cae174290d9dd469ea0311b4318cc539b28799e569a4cd299779136";
@@ -106,6 +111,10 @@ struct Entry {
 #[derive(Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 enum Rules {
+    Capacity {
+        #[serde(rename = "mod")]
+        modifiers: Modifiers,
+    },
     Breaker {
         target: String,
         fee: i16,
@@ -138,6 +147,7 @@ enum Extra {
     Income(Vec<Entry>),
     Conditional(Vec<Entry>),
     Draw(Vec<Entry>),
+    Capacity(Vec<Entry>),
 }
 
 fn decode(bytes: &[u8], pin: &str) -> Result<Vec<Entry>, String> {
@@ -145,6 +155,8 @@ fn decode(bytes: &[u8], pin: &str) -> Result<Vec<Entry>, String> {
     if format!("{:x}", Sha256::digest(bytes)) != pin || primary_count() != 613 {
         return Err(if pin == MANIFEST {
             "Unverified breaker registry".into()
+        } else if pin == CAPACITY {
+            "Unverified capacity registry".into()
         } else if pin == DRAW {
             "Unverified income draw registry".into()
         } else if pin == CONDITIONAL {
@@ -164,6 +176,7 @@ fn decode(bytes: &[u8], pin: &str) -> Result<Vec<Entry>, String> {
         Extra::Reboot(rows) if pin == REBOOT && rows.len() == 11 => Ok(rows),
         Extra::Income(rows) if pin == INCOME && rows.len() == 5 => Ok(rows),
         Extra::Conditional(rows) if pin == CONDITIONAL && rows.len() == 4 => Ok(rows),
+        Extra::Capacity(rows) if pin == CAPACITY && rows.len() == 20 => Ok(rows),
         Extra::Draw(rows) if pin == DRAW && rows.len() == 2 => Ok(rows),
         _ => Err("Wrong supplemental card group".into()),
     }
@@ -174,7 +187,15 @@ static TABLE: OnceLock<Vec<Entry>> = OnceLock::new();
 
 /// Accept only a nonempty prefix of the reviewed manifest sequence.
 pub fn install(tables: &[Vec<u8>]) -> Result<(), String> {
-    const PINS: [&str; 6] = [MANIFEST, VANILLA, REBOOT, INCOME, CONDITIONAL, DRAW];
+    const PINS: [&str; 7] = [
+        MANIFEST,
+        VANILLA,
+        REBOOT,
+        INCOME,
+        CONDITIONAL,
+        DRAW,
+        CAPACITY,
+    ];
     if tables.is_empty() || tables.len() > PINS.len() {
         return Err("Wrong number of supplemental tables".into());
     }
@@ -224,6 +245,7 @@ pub fn install(tables: &[Vec<u8>]) -> Result<(), String> {
                         Kind::Identity => subs.is_empty(),
                         _ => false,
                     } => {}
+            Rules::Capacity { modifiers } if modifiers.permits(c) => {}
             Rules::Reboot { effect } if effect.permits(c) => {}
             Rules::Income { load, payout }
                 if c.side == Side::Corp
@@ -305,6 +327,7 @@ pub(crate) fn sub(name: &str, index: u8) -> Option<Sub> {
     match &extra(id(name)?)?.rules {
         Rules::Vanilla { subs } => subs.get(usize::from(index)).copied(),
         Rules::Breaker { .. }
+        | Rules::Capacity { .. }
         | Rules::Reboot { .. }
         | Rules::Income { .. }
         | Rules::Conditional { .. } => None,
@@ -339,7 +362,11 @@ pub(crate) fn is_ice(id: CardId) -> bool {
 }
 
 pub(crate) fn empty_identity(id: CardId) -> bool {
-    extra(id).is_some_and(|e| e.card.card.kind == Kind::Identity)
+    // Direct Access must fail closed for passive identities. The MU
+    // bonus is constant in this probe and cannot be suspended during a run.
+    extra(id).is_some_and(|e| {
+        e.card.card.kind == Kind::Identity && matches!(e.rules, Rules::Vanilla { .. })
+    })
 }
 
 // Called after caption, history and link generation. Only the first word
