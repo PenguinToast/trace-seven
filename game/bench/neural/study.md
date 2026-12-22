@@ -62016,3 +62016,53 @@ One frozen learner and one random table cannot establish
 whether training on more titles helps. Leave the existing
 initialization intact and measure actual learning opportunities
 and transfer from the expanded course separately.
+
+### E1492. Does learning next turn's options improve the opening move?
+
+Run `turn_menu_future.py` in E1458's CPU environment. The same
+101,816 Runner decisions train the E1329 two-round distribution
+of signed value changes. Keep E1458's current action, visible
+state and policy-weighted 192-dimensional menu mean. Compare
+value alone with an extra linear readout of the change in that
+mean. Predict either the next main decision this turn, the
+first main exactly one round later, or another game's next
+round. Rotate the latter among games of the same learner,
+public round and current ordinal after a seeded shuffle.
+Subtract the actual current mean in each case.
+
+Keep a common auxiliary mask with all these futures available
+inside the fit fold. Drop singletons from that loss. The three
+folds had 48,256, 47,775 and 47,271 auxiliary examples. Center
+each feature and normalize by overall RMS on that support.
+Add mean squared error to the value cross entropy. Use three
+passes of AdamW at 0.002, batches of 256, the same 32-unit
+shared readout and shuffle order across arms. Average the
+action value gaps from seeds 1458, 2458 and 3458. No future
+features or auxiliary prediction enter the deciding readout.
+The logged choice supplies the action even for the 1,330
+sampling reconstructions that disagree (791 change kind).
+
+Use the five recorded terminal continuations only for scoring.
+Choose between two real alternatives for 1,675 openings.
+Keep the original favorite on ties and the 45 missing pairs.
+Resample the 430 registrations 10,000 times within held folds,
+keeping all four learners and five continuations together.
+Use the 95th percentile of the maximum absolute centered
+error across three paired differences. Intervals condition
+on these trained readouts and repeatedly used development data.
+
+| Readout | Points over favorite, all 1,720 | Choices differing from next | Next minus row, joint 95% |
+| --- | ---: | ---: | --- |
+| Value | −0.151 | 483 | +0.523 [−0.093, +1.140] |
+| Same turn | +0.012 | 430 | +0.360 [−0.256, +0.977] |
+| Next round | +0.372 | 0 | — |
+| Shuffled | +0.453 | 344 | −0.081 [−0.698, +0.535] |
+
+Next beat value in all five continuation averages, but trailed
+shuffled in three of four learners. Both targets contain a
+predictable negative copy of the current menu. This test
+provides no evidence for the additional information in the
+correct future. No change to self-play. This was an offline
+choice between two continuations, with no repeated replanning.
+Sorted JSON SHA-256
+`9b41771d1a1af81d313cd996726f049bee77ac96b1920d41ad3f65ee11f94896`.

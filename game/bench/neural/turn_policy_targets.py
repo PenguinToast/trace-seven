@@ -81,7 +81,8 @@ def training(folder):
         means[i:j] = np.add.reduceat(data['p'][cut, None]*data['z'][cut], offset[i:j]-offset[i], axis=0)
     chosen = offset[:-1]+logged
     x = np.column_stack((data['z'][chosen], state, actions[chosen])).astype(np.float32)
-    training_set = dict(match=data['match'], x=torch.from_numpy(x), mean=torch.from_numpy(means),
+    training_set = dict(match=data['match'], game=game, turn=turn,
+                        x=torch.from_numpy(x), mean=torch.from_numpy(means),
                         two=torch.from_numpy(targets['two']).float(),
                         observed=observed, expected=expected, corrected=corrected)
     changed = np.count_nonzero(logged != data['chosen'])

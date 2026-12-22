@@ -1213,6 +1213,9 @@ only against Hard is insufficient.
 - E1491 closes E1484 on 2,784 games. Correct words and
   shuffled words scored 39 and 42 Runner transfer wins in
   128 expanded games. Keep existing ID initialization.
+- E1492 `turn_menu_future.py` predicts how a move changes
+  the first menu next round. Runner improved 0.52 points
+  over value alone but finished 0.08 below shuffled targets.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
