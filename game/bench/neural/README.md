@@ -1000,6 +1000,9 @@ only against Hard is insufficient.
 - E1404 recovered all 61 paired updates on the same machine.
   The replacement matched 160,080 earlier choices. Preserve
   strength comparisons and exclude the interrupted device clock.
+- E1405 traced the memory failure to one 251-option menu.
+  Isolating wide menus reduced local peak memory but changed
+  BF16 probabilities, so it remains an offline experiment.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

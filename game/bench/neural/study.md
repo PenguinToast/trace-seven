@@ -57159,3 +57159,48 @@ authorized omission digest first. Keep the exception, partial
 choices and original retirement record. The earlier worker exit
 also stopped the E1369 reader. Reattach that CPU reader only
 after the new publication. Reuse every original starting panel.
+
+### E1405. Measure a wide action menu at the precise memory failure
+
+Replay the recovered lane 1 update 30 without resampling any
+choice. The local native actor matched the 432 accepted action
+traces and every independent TS observation digest. There were
+1,536 frames. Exactly one exceeded the area of 384 menus of
+64 choices. It was frame 453, the first frame without a recorded
+answer when the old process exited.
+
+The 248 seats in this batch had **1,432** choices. Corp on deal
+183 had 251. The next largest menu had 47. The actor allocated
+space for 62,248 options, 43.5 times the actual number. The
+next highest frame by area had 17,304 slots. A single dense
+float32 residual of shape 248 × 251 × 192 uses 45.6 MiB,
+consistent with the 46 MiB request in the exception.
+
+#### What changes if we isolate the outlier?
+
+Run `wide_bench.py` in the E1365 local GPU environment. Use
+the same archived Ascent policy as E1365. Its weights differ
+from the failed job. Advance both seats' recurrent states from
+the first frame with the accepted histories. On frame 453,
+reuse the packed inputs and pre-decision memories. Compare
+dense uncaptured inference with three contiguous groups of
+131 × 28, 1 × 251 and 116 × 47 options (9,371 slots).
+Keep each decision intact. Reassemble outputs in original
+order and check the complete legal mask. After warming both
+paths run two dense, split, split, dense blocks.
+
+| Frame 453 on local 4090 | Peak extra allocation | Median forward time |
+| --- | ---: | ---: |
+| Dense | 626.62 MiB | 10.39 ms |
+| Split | 97.74 MiB | 33.73 ms |
+
+The split cut peak incremental allocation by 84.4% but changed
+801 valid logits, 45 values and 10,379 memory entries. The
+largest absolute differences were 0.125, 0.00391 and 0.00391
+respectively. The largest total variation distance between
+action distributions was 0.0312. All 248 greedy choices matched.
+Stochastic sampling and later memory can diverge. Keep this
+path offline and give the dense actor more headroom separately.
+Three CPU tests cover intact menus, preserved order and history,
+mask disagreement, the observed partition and 19,530 short
+synthetic shapes, including single menus larger than the budget.
