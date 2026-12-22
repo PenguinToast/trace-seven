@@ -742,6 +742,15 @@ improvement and checks for regressions against other opponents.
 - E1281 reclaimed 2.16 GB on the retained worker after verifying
   independent copies of 52 measured checkpoints and authenticating
   32 reproducible schedules. Keep the original recovery archives.
+- E1282 tests planning the first voluntary main choice of every Runner
+  turn with at least two clicks left. Compare the next choice, next
+  Runner turn and two turns ahead with the original draw, greedy play
+  and a coin on the same two moves. Verify the common live histories
+  and compare forecasts on a second simulated future.
+- E1283 reanalyzed 2,592 earlier games with three paired futures each.
+  A one-turn search gained .76 points over the original draw but
+  only .10 [−.36, +.56] over switching as often on similar decisions.
+  Keep the unaided player and the unchanged scaling comparison.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

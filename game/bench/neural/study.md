@@ -50060,3 +50060,151 @@ handoff checks passed. Release history validation and the game
 checks passed for all 12 languages. Node issued its existing
 module registration deprecation warning. Research only, with
 no change to the game server, player UI or release catalog.
+
+### E1282. What if Runner plans the opening of every turn?
+
+E1198 found only four interventions in 1,152 games with a specific
+setup move. E1215 replanned several clicks of one selected turn.
+Here a decision on one turn can change the opportunities searched
+on all subsequent turns. Keep the unaided learner as the benchmark.
+No training, tactical trigger, extra reward or Hard advice.
+
+#### Locked development comparison
+
+Use the verified 3e−6 Reach A0 and B1 endpoints. Give each the same
+144 registered matchups with a new seeded shuffle per grid. Play
+each against Medium, Guarded and Hard. That gives 864 games per
+arm and 5,184 games in total. The first 16 matchups per grid are
+a technical pilot included in the fixed total. No stopping rule
+based on wins. Medium and Guarded make up the non-Hard comparison
+here. Past is outside this experiment.
+
+At the first voluntary main decision with at least two clicks left
+on every Runner turn, pair the ordinary temperature .6 sample
+with the highest-probability different move. Reconstruct the game
+separately for each arm. Continue drawing from the same frozen
+Runner between these decisions.
+
+| Arm | Choice at this turn |
+|---|---|
+| Sample | Keep the original draw |
+| Greedy | Take the more probable move, with stable menu order for ties |
+| Coin | Choose one of the pair by an independent fair bit |
+| Next | Simulate to the next voluntary Runner decision |
+| Turn | Simulate through the Corp reply to the next Runner main phase |
+| Two | Simulate to the second subsequent Runner main phase |
+
+For each simulation arm average the signed Runner value of a move
+in two common sampled worlds. Use the terminal sign if it ends
+sooner. Keep the original draw on a tie or any missing path.
+The same number of starts does not give equal compute. Record live
+and simulated policy rows per arm and elapsed time per mixed batch.
+These are adaptive continuations from a policy. The search compares
+two opening moves and lets the recurrent player supply the rest
+of each plan. It cannot enumerate every legal sequence.
+
+Build each new world from the Runner's current seat transcript,
+known cards and both registrations. Do this again after movement
+or disclosure. Simulation clones Runner memory just after the
+current observation. The simulated Corp starts with empty memory.
+Both simulated seats use the same neural checkpoint. The opponent's
+actual hand, stack, memory and future actions are unavailable.
+Only the selected move index returns. Maintain distinct live
+and simulated policy streams. Omit the arm and candidate from
+the paired random seeds. Compare live observation and move hashes
+and candidates through the first disagreement. Require complete
+agreement through the result if no action differs.
+
+The primary measure is **Turn minus Next in Runner wins over every
+scheduled game**. Include games without an opportunity. A live
+3,000-step cap scores no Runner win. Report each comparison against
+Sample, Greedy and Coin, differences at two turns, both grids and
+Hard separately. Resample all grids and opponents together by the
+144 registered pairings 10,000 times and separately cross the 12
+families on each side. These are development comparisons with two
+fixed policies. No confirmation results enter the analysis.
+
+#### Does the forecast survive a different sampled future?
+
+At every opportunity reached by Two, also store the earlier values
+along the very same paths. Check those against the shorter arms
+as long as their live histories match. For a separate diagnostic
+pick a move by each horizon on just one sampled future. Multiply
+the change in move indicator by half the deeper alternative-minus-
+original value on the **other** future. Swap futures and repeat.
+Count reversals, support, contradictions and ties. An incomplete
+pair contributes zero. Average by opportunity, retaining both
+directions of every turn of a registration in the resample.
+Report same-draw optimism beside the second-draw estimate. These
+values measure agreement inside the simulator. Actual wins above
+are the test of useful planning.
+
+#### Reproduction
+
+Use the operator game directory, CPU Torch with one thread, CUDA
+hidden and Bun 1.4.4. Run `turn_course.py GRID OUTPUT OFFSETS...`
+for a and b at each of `0`, `16 64 112`, `32 80 128` and `48 96`.
+Use `.neural/turn-course-e1282-GRID-FIRST` as OUTPUT. Groups of six
+advance together. Unrelated groups can progress independently.
+Use `turn_course_read.py .neural PINS...` with result SHA-256s in
+that offset order, A then B in each group. Use `--pilot` with the
+first two only. Verify the deployed code, runtime, endpoint pins,
+schedules, file hashes, actions, stops and all matchups before
+reading the paired comparison.
+
+### E1283. Does the search identify which clicks to change?
+
+A positive gain over the ordinary random draw could come from
+switching to the alternative more often. Keep the number of
+switches fixed and compute what they would have earned if placed
+uniformly within comparable groups. This is a retrospective
+control. No outcomes are used to pick moves or train a learner.
+
+Pool 864 E1206 games with 864 Early and 864 Close E1249 games.
+Of 2,592 scheduled games, 2,417 had a choice. For each, let D
+be the sum of three paired Runner win differences for alternative
+minus sample. For a given horizon let z indicate a switch. In each
+group the advantage in net wins is the sum of D times (z minus
+the group mean of z), the exact expectation over permutations.
+Divide by 7,776 including the 175 games with no eligible root.
+
+Match on campaign and timing, policy grid, opponent, whether the
+original sample was greedy, and whether the ratio between the
+two probabilities was at least three. All 72 groups had at least
+seven decisions. The coarse comparison omits the last two factors.
+Recompute both switch rates and outcomes after omitting each of
+the 144 registered pairings jointly across policies, opponents
+and timings. Use normal intervals from that jackknife. These
+estimates condition on the original draws and fixed policies.
+
+| Horizon | Switches | Net wins over sample | vs sample, pp | vs coin, pp | vs coarse, pp | vs matched, pp [95%] |
+|---|---:|---:|---:|---:|---:|---:|
+| Next choice | 1,010 | +45 | +.58 | −.06 | +.05 | +.10 [−.32, +.52] |
+| One turn | 1,161 | +59 | +.76 | +.12 | +.12 | +.10 [−.36, +.56] |
+| Two turns | 1,156 | +22 | +.28 | −.35 | −.34 | −.28 [−.75, +.19] |
+
+The one-turn forecast gained 59 wins over the draw. Randomly
+placing its switches within matched groups would gain about 51.
+The extra benefit of placement over the next-choice forecast was
+under .01 points [−.60, +.60]. Two turns minus next choice was
+−.38 [−.99, +.22] on that measure.
+
+| Rival | Next vs matched, pp | One turn [95%] | Two turns [95%] |
+|---|---:|---:|---:|
+| Medium and Guarded | +.29 | +.47 [−.09, +1.03] | +.12 [−.44, +.67] |
+| Hard | −.28 | −.64 [−1.45, +.16] | −1.08 [−1.94, −.23] |
+
+The opponent splits reuse development outcomes and the intervals
+have no multiple-testing correction. There is no consistent reason
+to adopt a longer search. Keep the random-choice control in E1282
+and measure whole games. E1283 alone cannot predict how often later
+opportunities will arise after a different first move.
+
+- `turn_permute.py .neural` sorted JSON plus LF `529892774a84b04e9df68b3919e8ed6c531fd818051c5da43f6605f91d1b6e1f`
+
+**Checks.** All 122 Python planning tests and eight Bun planning
+tests passed. Independent recomputation after deleting each
+registration confirmed the three effects and intervals to 1e−12
+points. The game and release history checks passed, including all
+12 languages. Node reported its existing module registration
+deprecation. No change to production play, the UI or release notes.
