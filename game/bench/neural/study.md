@@ -59549,3 +59549,78 @@ difficulty slope and its interval endpoints were below 1e−8 in
 absolute value. No generated outcome was written to an evaluation
 directory. These are test fixtures. E1448 was still collecting
 games when the scorer was committed.
+
+### E1450. Keep encounter prompts consistent with the board after a route swap
+
+Wave zero A, lane 1 update 220 deal 88. Konjin on R&D forced
+an encounter with Karunā on a remote. Project Yagi-Uda then
+swapped Konjin for Diviner. The Runner stayed at the Yagi-Uda
+prompt, took two damage, then left at Karunā's prompt. Distinguish
+three versions of that same prefix.
+
+- Frozen E1147 had three unequal tensors and stopped at step
+  519 with unsupported Konjin movement. The ordinary training
+  data came from the independently verified replacement.
+- E1390, queued for ordinary scaling, already matched the whole
+  accepted compact policy stream, including all 711 voluntary
+  choices and 400 forced passes. Its expanded check stopped on
+  the prompt at step 518. The board hid the fired flag but the
+  prompt still displayed it. The E1366 auxiliary binary showed
+  the same prompt difference on the prefix.
+- Use the board's displayed installation check before overlaying
+  encounter rows on a prompt. Preserve the actual damage and
+  pending instruction. The regression reproduced the mismatch
+  before this change. The test checks both answers, including
+  lethal damage for a Runner who stays with one card in grip.
+
+Both TypeScript verifiers and the repaired Windows actor agree
+on the original prefix and the Corp win. The 309 original choices
+are an exact prefix of the replacement here. Also vary the jack-out
+and the following Rising Tide decision, then use action zero to
+step 531. These are diagnostic paths. Keep the locked actors
+and existing training receipts unchanged.
+
+| Trace | Steps | Sampled events | Expanded SHA256 |
+| --- | ---: | ---: | --- |
+| Original | 519 | 202 | a147b1ee3583deff2c09c66ce1f597a8c9ada772817a4951f3df91ac5589c8c9 |
+| Accepted | 1,111 | 242 | f173434e9e9620576495bb98e3b6ba3140c25262bcd1ac29a27efbd170bbd2f7 |
+| Leave, pump | 531 | 202 | 6d3d45ad0570304cd461afcfe29994c3a3a042fc294fad15d6866d0fee1608de |
+| Leave, continue | 531 | 202 | 8a2efbaadca602ce266e04f2b04e0630592008ef4c08ed156aa4e93c1f7013e5 |
+| Stay | 531 | 204 | d1cfafbf085bb44a38f2408eaa9d1410bb5b43ed587b1efa853c6ca7f9c84a81 |
+
+Use the E1414 operator imports and publication reader through
+`reader.review`, then supply a pinned executable as `exe`.
+Run the default offline locked Rust tests, formatting and strict
+all-target Clippy from bench/rust. All 1,286 tests passed.
+
+```python
+spec = ('lane1/0220', 88, '.provisional.json', 519,
+        'e14f62245b78895f039fe5674ba9ba6b537a520972e3370089ee0e3e0342fd45')
+case = t._bind(t.prior.load, stride=reader)(job['name'], files, window, spec)
+assert case['original'] == case['choices'][:309] and case['original'][-1] == 0
+oracle = t.prior.ORACLE + r"""
+const a = auditor(work, 'audit'), b = auditor(work, 'reference')
+for (const [answer, next] of [[0,0], [0,1], [1,0]]) {
+  const moves = [...original.slice(0,-1), answer]
+  let r
+  do {
+    moves.push(moves.length === original.length ? next : 0)
+    const q = {deal, choices:moves, complete:false}
+    r = a(q)
+    assert.deepEqual(r,b(q))
+  } while (!r.winner && r.steps < steps+12)
+  const rows = [...replay(work, Array(work.games).fill(moves), deal, r.winner ? undefined : r.steps)]
+  const menu = rows.find(x => x.step === steps-1).actions
+  assert.deepEqual(menu.map(m=>m.answer),[true,false])
+  console.log(JSON.stringify([r,rows.map(x=>JSON.stringify(x)).join('\n')+'\n']))
+}
+"""
+raw = subprocess.run(['node','--input-type=module','--eval',oracle], cwd=t.prior.ROOT,
+                     input=json.dumps(case).encode(), stdout=subprocess.PIPE, check=True)
+prefix, accepted, *paths = raw.stdout.splitlines()
+print(t.check_game(exe, case, accepted))
+print(t.prior.verify(t.actor_command(exe), json.loads(prefix).encode(), 519, False))
+for line in paths:
+    r, tape = json.loads(line)
+    print(t.prior.verify(t.actor_command(exe), tape.encode(), r['steps'], bool(r['winner'])))
+```

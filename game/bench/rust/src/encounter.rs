@@ -446,6 +446,11 @@ pub fn focus(g: &Game) -> Value {
         }
         _ => {}
     }
+    // A route swap can hide the rows of a still-resolving forced
+    // encounter. Show the same installation and flags as the board.
+    if displayed(g).is_none_or(|shown| shown.instance != e.instance) {
+        return standalone_focus(g, e.site);
+    }
     let mut face = g
         .servers
         .get(e.site)

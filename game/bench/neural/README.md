@@ -1080,6 +1080,9 @@ only against Hard is insufficient.
   Score only after both lanes finish. These are input interventions
   on a frozen player. Keep the normal open-list development results
   and the independent planning comparison separate.
+- E1450 checks a forced encounter after swapping the outer Konjin.
+  Use the same visible ice on the board and the prompt. Replay both
+  answers to Karunā and the complete accepted game independently.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -437,11 +437,10 @@ mod tests {
         assert_eq!(run.approached_ice, Some(3));
     }
 
-    #[test]
-    fn yagi_swaps_the_route_while_konjin_still_owns_a_forced_encounter() {
+    fn forced_target(name: &str) -> Game {
         let mut g = scored(4);
         g.servers.sites[0].ice.push(installed("konjin", 2));
-        g.servers.sites[1].ice.push(installed("flyswatter", 3));
+        g.servers.sites[1].ice.push(installed(name, 3));
         g.deal.corp.hand = vec![id("flyswatter").unwrap()];
         g.credits[1] = 10;
         crate::rig::place(&mut g, id("unity").unwrap(), 0, None).unwrap();
@@ -452,6 +451,43 @@ mod tests {
         select(&mut g, |a| a.contribution == Some(1));
         select(&mut g, |a| a.contribution == Some(0));
         select(&mut g, |a| a.site == Some(("rd", true, 0)));
+        g
+    }
+
+    #[test]
+    fn yagi_swap_hides_forced_rows_on_the_prompt_without_cancelling_damage() {
+        let mut g = forced_target("karuna");
+        g.deal.runner.hand = vec![id("sure_gamble").unwrap(); 3];
+        select(&mut g, |a| a.kind == "continue");
+        select(&mut g, |a| a.corp_score == Some(0));
+        select(&mut g, |a| a.site == Some(("hq", true, 0)));
+        select(&mut g, |a| a.hand == Some(0));
+        select(&mut g, |a| a.answer == Some(false));
+        for _ in 0..2 {
+            select(&mut g, |a| a.kind == "continue");
+        }
+
+        assert_eq!(g.deal.runner.hand.len(), 1);
+        assert_eq!(g.run.as_ref().unwrap().encounter.as_ref().unwrap().fired, 1);
+        let mut board = g.servers.projection(&g, Some(Side::Runner));
+        crate::encounter::projection(&g, &mut board);
+        assert_eq!(
+            board[1]["ice"][0]["subs"],
+            serde_json::json!([[0, 0], [0, 0]])
+        );
+        assert_eq!(crate::encounter::focus(&g), board[1]["ice"][0]);
+
+        let mut leave = g.clone();
+        select(&mut leave, |a| a.answer == Some(true));
+        assert!(leave.run.is_none() && leave.winner.is_none());
+        select(&mut g, |a| a.answer == Some(false));
+        assert_eq!(g.winner, Some(Side::Corp));
+        assert_eq!(g.reason, Some("flatline"));
+    }
+
+    #[test]
+    fn yagi_swaps_the_route_while_konjin_still_owns_a_forced_encounter() {
+        let mut g = forced_target("flyswatter");
         select(&mut g, |a| a.dynamic == Some("auto-pump-and-break"));
         assert_eq!(crate::encounter::displayed(&g).unwrap().broken, 1);
         select(&mut g, |a| a.kind == "continue");
