@@ -57004,3 +57004,94 @@ directory to the benchmark for fixed replay only. Run
 Five tests cover rejection of malformed evidence, moves, ordering,
 generation and opening commitments, strict rechecks, discard,
 missing or unsealed batches and pool rotation.
+
+### E1402. Does teaching a four-round return improve the opening?
+
+Extend the ordinary detached E1236 action readout from two to
+four rounds. Use the first voluntary Runner main menu at or beyond
+the horizon. Subtract its terminal residual from the signed
+residual at the original menu. This gives the change in estimated
+win value. With no such later menu use the terminal result minus
+the original prediction. Of 68,420 logged training choices,
+7,563 use the terminal fallback at two rounds and 16,280 at four.
+Use the same held registration split, fit order, model, features,
+seed and optimizer. Only the horizons differ.
+
+Score terminal wins after the chosen move, using all five E1327
+continuations. Retain A on ties or absent openings. Hold out
+every third registration, producing 144 clusters of four learners
+and 576 scheduled games including 19 without a choice. Average
+the five draws per game before 10,000 paired resamples, seed 1262.
+Intervals are conditional on these fits and policies.
+
+| Readout | Switches from A | Net wins by continuation draw | Change in points, paired 95% |
+| --- | ---: | --- | --- |
+| Two rounds | 187 | 0, 8, −11, −2, 2 | −0.10 [−1.18, +0.97] |
+| Four rounds | 265 | −7, 10, −17, 3, 3 | −0.28 [−1.63, +1.04] |
+| Four minus two | 230 changed | −7, 2, −6, 5, 1 | −0.17 [−1.42, +1.04] |
+
+The original two-round targets matched exactly. The four-round
+fit gained 122 wins and lost 127 across the draws. The four
+learner estimates were −0.14, +0.42, +0.97 and −1.94 points.
+The rankings change often without a persuasive payoff. This
+historical Scratch test changes one decision. It cannot establish
+how a policy trained end to end would carry out a sequence.
+
+Run `long_credit.py` from the operator game directory with the
+archived panels, CUDA hidden, Python 3.13.9, Torch 2.9.1, NumPy
+2.3.5 and a single CPU and BLAS thread. No new games or weights.
+Sorted JSON SHA256 excluding newline
+`2f07c05a28303bf0d76f8079161c58f8e2c6e4e1d402cb49e3f2854bd29bca9e`.
+
+### E1403. Match the follow-through to the opening while holding frequencies fixed
+
+Use E1219 and E1222 to isolate coordination. The historical
+experiments crossed two opening moves with two streams of
+subsequent recurrent decisions. Each pairing has a simulated
+forecast and an actual game outcome. Keep execution over the
+same two-turn interval for both forecast horizons. Change only
+how the two opening moves are paired with the two streams.
+
+Let D be the sum of the diagonal entries minus the other two
+entries of a two-by-two table. Pick an opening with equal odds.
+When D of the forecast is positive, follow the diagonal. When
+negative, use the opposite pairing. On ties use independent draws.
+Within each complete crossing both moves and both streams remain
+equally frequent. A forecast consisting of a move effect plus a
+stream effect has D zero. The expected gain over independent fair
+draws is sign(D of the forecast) times D of the win table divided
+by four. Missing forecasts keep the same move in both arms,
+contributing zero. This is a comparison among these fixed options.
+
+There were 1,643 complete crossings in 1,728 scheduled positions.
+84 lacked a root and one lacked a complete forecast. Average
+within the 144 registration indices before 10,000 paired and
+crossed-family draws. All estimates are in percentage points.
+
+| Opponents | Scheduled | One-turn score | Two-turn score | Two minus one |
+| --- | ---: | ---: | ---: | ---: |
+| Medium and Guarded | 1,152 | +0.54 [−0.17, +1.26] | +0.26 [−0.59, +1.06] | −0.28 [−1.17, +0.59] |
+| Hard | 576 | −0.26 [−1.52, +1.00] | +0.09 [−1.22, +1.35] | +0.35 [−1.22, +1.82] |
+
+The longer forecast changed 412 pairings against Medium and
+Guarded. It gained three expected wins over 729 independent
+control wins. By opponent the gain was +0.17 and +0.35 points,
+by shuffle +0.22 and +0.30, and by policy −0.43 and +0.95.
+The two-turn family interval was [−1.15, +1.80]. Counting
+the one capped line as either outcome gives +0.239 to +0.260.
+Against Hard the two shuffles gave −0.95 and +1.13 points.
+
+Restrict pairing to the 461 transfer cases where changing the
+opening strictly reverses the ordering of the two follow-ups.
+Keeping the entire denominator gives +0.17 [−0.37, +0.72].
+For Hard 243 triggers give +0.39 [−0.52, +1.30]. There is no
+clear benefit from matching these particular streams. The
+experiment leaves open whether a policy can learn a stronger
+contingent plan or propose a more useful pair of moves.
+
+Run `turn_coordination.py .neural` in the E1223 CPU environment.
+The archived reports and batch hashes, original roots, legality
+checks and opponent totals carry over. The current collector
+has changed since the original capture. This reader uses pinned
+evidence and launches no games. Sorted JSON excluding newline
+`8efa6c9da5cd914e85bf8dc26a960092e96eaea95b30e60dd028f21c88afc289`.

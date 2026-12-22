@@ -994,6 +994,9 @@ only against Hard is insufficient.
 - E1401 halves local time for the extra two-round lines on one
   frozen batch by overlapping independent replay. All transcripts
   and training targets matched. Both live recipes stay fixed.
+- E1402 compared two and four rounds of credit on 576 held games.
+  E1403 tested coordination across 1,728 scheduled positions.
+  Neither showed a clear payoff from looking further ahead this way.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
