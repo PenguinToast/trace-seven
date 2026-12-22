@@ -52395,3 +52395,52 @@ the initial weights and updates 16, 20 and 40 from both learners
 on each device. The worker receipts show 4,675,926,208 bytes in
 these 148 files and 7,244,788,444 total logical bytes reclaimed.
 The real claim reached staging with the original Unroll package.
+
+### E1316. Where did GPU time go in the two planning comparisons?
+
+Use the original `curve_activity.py ATTEMPT VERIFIED_JSON` on Sequence
+and Cadence. It checks the terminal archives, device assignment, two
+clock bases, recorded phase lengths and two-second poll coverage.
+The collector interval ends at the recorded early handoff. Its final
+games and verification can still be running when the table shows
+only a learner. GPU utilization measures kernel activity. It gives
+neither achieved arithmetic throughput nor useful training progress.
+
+| Run and GPU | Training | Collector only | Both | Learner only | Evaluation | Through panels |
+|---|---:|---:|---:|---:|---:|---:|
+| Sequence A | 61.72% | 29.73% | 65.65% | 83.79% | 14.37% | 47.34% |
+| Sequence B | 59.12% | 26.19% | 65.01% | 78.60% | 14.65% | 44.72% |
+| Cadence A | 62.14% | 33.55% | 66.79% | 75.30% | 14.74% | 47.15% |
+| Cadence B | 58.18% | 24.38% | 63.73% | 80.61% | 14.71% | 43.99% |
+
+The two runs agree on the broad pattern. On Cadence, 779 and 738
+training polls included 132 and 148 collector-only polls. Excluding
+polls within a second of a transition left 66 and 76 collector-only
+samples at 30.27% and 24.58%. Low activity persists away from the
+phase boundaries. As a diagnostic, split these 132 and 148 polls by
+the other lane's clock in the same archive. Of them 99 and 114 fell
+between the other lane's `primary_end` and `verified` stamps, at
+31.10% and 21.78% activity. Map each poll to the coordinator clock
+as start + (monitor start Unix − training start Unix) + poll time.
+Use half-open intervals. The coincidence is a reason to profile the
+tail of verification, with CPU contention and learner readiness
+measured together. It does not establish how much faster the
+pipeline could run.
+
+On the two short comparisons, the panel union consumed about 31%
+and 32% of through-panel device seconds respectively. Keep the full
+opponent set. Longer uninterrupted training runs amortize that cost.
+The fresh run's 81,996 accepted games per training GPU-hour fell to
+55,744 through panels. From worker deployment to the verified report
+the two-device wall clock gave 53,296 games per GPU-hour. Counting
+from the original claim, including its delayed handoff, gave 39,265.
+The last two figures use local operator file times for the deployment
+or claim and publication, 69,120 divided by twice elapsed hours.
+They are operational estimates. The training clocks include the
+two-pass learner, independent checks and training saves. Keep those
+clocks separate from panel and recovery overhead in future comparisons.
+
+| Run | Load trace SHA-256 | Sorted report SHA-256 before newline |
+|---|---|---|
+| Sequence | `5f6e0667f458c99e99ebc97319d3e49e1de8bf6d2cc8cf0c5febd2a6d8f706ad` | `b7c3909b336b9879313ab212dde5caeb740997b0320e4b341737b43564a66880` |
+| Cadence | `7616d7d363c528a546af6833f75209a7af7777c57bacbc1f3ebf76182d274143` | `b25a49cbe312ccefb0b9b93c27c714c2124425dddc8fd359eb37249b6fa073f5` |
