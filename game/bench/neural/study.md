@@ -62805,3 +62805,44 @@ Keep the original sampling rule for E1503 and measure the
 effect separately before changing any training recipe.
 Ordered row summary SHA-256
 `e40da022150ad12f1c99cb81f1e98fb90d17dcbdf7b7dac50fbec16c6b26b713`.
+
+### E1507. Measure exploration through the step limit
+
+Three E1503 batches exited with an unfinished game. Clean and
+Hold both stopped on deal 11 of shuffle 1. Clean also stopped
+on deal 69 of shuffle 2. Number shuffles and deals from zero.
+The completed-game reader correctly refused to score these
+batches. Keep its checks and the original step limit.
+
+This is a post hoc extension for censoring. Keep the E1503
+estimand through the observed steps of all 306 scheduled games
+per arm. The terminal win comparison on all games is unavailable.
+Show counts on the 304 matched complete pairs separately as
+a sensitivity check. A prefix cannot establish what would
+have happened later.
+
+* Keep the original errors. Check their hashes, unique failure
+  messages and scheduled seeds. Resume the third shuffle using
+  `turn_third.py ARM` after a shuffle 1 exit.
+* For the two failed second batches run `turn_limit.py ARM 1`
+  and for the failed third use `turn_third.py clean --prefix`.
+  Recreate the whole 102-game batch with identical lists, seeds,
+  sampling, execution order and weights. Require exactly the
+  same failing deal, the exact error and 101 terminal results.
+  The original failed jobs did not save complete action tapes,
+  so identical actions across attempts cannot be established.
+* Run `turn_limit_score.py --follow`, then `--read` in the
+  E1503 environment. Replay each completed game through the
+  usual two referees. Check the remaining game to precisely
+  24,000 steps under both engines. Require matching packed
+  observations, action indices, automatic passes, Runner
+  menus and turn counts, with no winner at the limit.
+  Cache the two checks separately. Restore original deal
+  positions before resampling whole list pairs.
+
+The scorer rejects missing or unexpected caps. Unit tests
+exercise the original ordering, two caps in a single batch,
+the distinction between first offer and eventual use,
+and games with no available events. No truncated game is
+counted as a win, loss or draw. These are frozen diagnostics
+with no learning updates.

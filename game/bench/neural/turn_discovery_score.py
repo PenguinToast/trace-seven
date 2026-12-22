@@ -26,8 +26,15 @@ from peer_follow import save
 
 
 def counts(turns, logs, end):
-    require(len(turns) == len(logs) and end['winner'] in ('corp', 'runner'), 'Different turn count')
-    data = Counter(games=1, win=int(end['winner']=='runner'), steps=end['steps'], turns=len(turns))
+    require(end['winner'] in ('corp', 'runner'), 'Missing result')
+    data, observed = opportunities(turns, logs, end['steps'])
+    data.update(win=int(end['winner']=='runner'))
+    return data, observed
+
+
+def opportunities(turns, logs, steps):
+    require(len(turns) == len(logs), 'Different turn count')
+    data = Counter(games=1, steps=steps, turns=len(turns))
     observed = set()
     for v, log in zip(turns, logs, strict=True):
         target = set(v['hand'])-set(v['offered'])
@@ -78,6 +85,10 @@ def summarize(by_arm):
     result['per_game'] = {m:effect(*[[r[m] for r,_ in by_arm[k]] for k in ARMS], draws)
                           for m in ('late','late_used','any_late','found','any_found','used','blocked',
                                     'prints','alignment','win','steps','turns','menus','kinds')}
+    if any(x['capped'] for x in totals.values()):
+        # A censored prefix contributes to observed offers only. Never
+        # report an implicit draw, loss or paired win-rate estimate.
+        del result['per_game']['win']
     return result
 
 
