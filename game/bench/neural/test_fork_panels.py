@@ -56,6 +56,30 @@ class PanelTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Changed checkpoint'):
                     f.redraw.warm_panel(None, 'job', panel, point, {}, True, str)
 
+    def test_recovery_requires_a_new_milestone_on_the_interrupted_device(self):
+        with TemporaryDirectory() as tmp:
+            attempt = Path(tmp)
+            field = SimpleNamespace(rule=SimpleNamespace(SEEDS={'a': (), 'b': ()}), receipt='verified')
+            log = attempt/'campaign.log'
+            log.write_text('a completed 1 480 h 1\nb completed 1 480 h 2\nworker exit b 1 3\n')
+            changes = iter(['frozen b 2 480 bytes 4', 'a completed 2 480 h 5',
+                            'b backed up 2 100 h 6', 'b completed 3 480 h 7', None])
+
+            def tick(_):
+                line = next(changes)
+                if line is None:
+                    (attempt/field.receipt).touch()
+                else:
+                    with log.open('a') as out:
+                        print(line, file=out)
+
+            with patch.object(f.time, 'sleep', side_effect=tick) as wait:
+                f.wait_for(attempt, field, f.ROUNDS)
+                self.assertEqual(wait.call_count, 5)
+            with patch.object(f.panels, 'ready', side_effect=RuntimeError('corrupted journal')):
+                with self.assertRaisesRegex(RuntimeError, 'corrupted journal'):
+                    f.wait_for(attempt, field, f.ROUNDS)
+
     def test_only_retry_publication_races(self):
         with patch.object(f.time, 'sleep') as wait, patch.object(f.fork_progress, 'report') as read:
             read.side_effect = [ValueError('Unpublished snapshot'), dict(matched=list(range(4)))]

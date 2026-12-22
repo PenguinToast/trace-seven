@@ -59812,3 +59812,102 @@ learning comparison separate.
 
 Sorted JSON SHA256 before newline
 `3b800a76fbe8099ec777dd5e38fd20da34a3db595d01107584304bab60a725ce`.
+
+### E1454. Recover the reversed planning assignment and verify the full first wave
+
+E1367 wave one puts single on A and paired on B. Rebuild
+`fork_progress.py --through 1` from the operator game directory.
+The four learners matched their first 432 ordinary games across
+ordinary, single and paired training. There are 1,728 matched
+games in these training batches and 734,936 voluntary
+decisions. In both planning waves 1,676 opening targets were
+eligible, with matching sampled actions and common targets.
+No later training outcomes need to match once the updates diverge.
+
+| Learner | Voluntary decisions in first batch | Eligible openings |
+| --- | ---: | ---: |
+| A0 | 182,075 | 411 |
+| A1 | 188,778 | 421 |
+| B0 | 187,277 | 428 |
+| B1 | 176,806 | 416 |
+
+The fourth learner hit the original 26% rollout memory limit
+during update 0009. The failed request was 36 MiB with 10.64 GiB
+still free on the device. The earlier allocation change was
+specific to the interrupted first assignment. Keep the first
+nine committed updates on each B learner. Discard neither the
+uncommitted partial choices nor the original exception until
+checking the replacement. Verify both marker and model digests,
+the retirement receipt for the first two updates and both
+workloads. Under the snapshot and recovery locks, build a
+sparse 18-update window with the original packer. Compare each
+member to the original, authenticate the manifest, quarantine
+the failed tree and restore only committed files.
+
+On the retained B device use `fork_second_headroom.py` in the
+original worker directory with the original arguments and
+`TRACE7_WINDOW_SHA256` below. The parent and both children
+check the second planning executable and the expected window.
+The replacement applies the E1406 split of 34% for rollout
+and 58% for learning. Keep dense scores for every legal action,
+the original random and optimizer states, independent game
+verification and both PPO passes. Leave A running. Reattach
+the one backup controller between completed transfers, with
+the original lease, watchdog and budget.
+
+#### Readback after recovery
+
+Run `fork_frontier.py --wave-one` after B's second R2 publication.
+Rebuild the exact original window from its 18 marker hashes and
+omitted weight commitments. Reconstruct all **48,000** recorded
+choices through frame 125 of lane 1, with all 384 games active.
+Lane 0 reproduced the complete choices file for its uncommitted
+update. The corresponding audit JSON matched after removing
+only native, audit and recovery seconds. Both workload rows
+matched. The two wave-zero reconstructions also still pass on
+the terminal archive, covering 160,080 and 78,336 choices.
+
+| Wave one | Updates | Accepted games | Voluntary decisions | Openings | Extra lines | Terminal lines |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A generation 4 | 59 | 25,488 | 11,091,166 | 24,721 | 0 | 0 |
+| B generation 2 | 28 | 12,096 | 5,239,110 | 11,799 | 11,799 | 437 |
+
+A had one ordinary dispute with replacement. B required none
+on either path. These are interim counts. Both paired devices
+now have interrupted clocks. Report paired strength at equal
+games only. Preserve the single and ordinary clocks separately.
+Leave the primary E1370 comparison locked until all four learners
+have both treatment assignments at the same milestone.
+
+The planning scorer now waits through a worker exit. A freeze
+or a sibling publication cannot clear the interruption. Require
+a fresh publication on the affected device at the requested
+milestone, and a verified end report at 240. Still reject
+unrelated failures. Reattached the CPU scorer and verified
+both published first-wave panels without replaying the games.
+The scorer is waiting for wave one at 120. Retired 76 duplicate
+files (941,391,139 bytes) under the isolated failed staging
+directory after verification. Kept 2,398,442 diagnostic bytes.
+
+- Sorted compact JSON of the three opening tables `4434e226b8cb58016902637e7e2ddf251164c32195157ff6a32362a3dc43e65e`
+- Restart window `dd8cfa657780cb983ff3980aecd989c04fa70ddea244b5b1960d7aaba588978c`
+- Launcher `eadc9946be1d36e0a7355100c1008ebbc8afe397f3c1010260767b572b3a88a6`
+- Lane 0 choices `23baaab37c867ffa26f7c03c09f784e1f04af97574c1b2162d77859b98b05ecd`
+- Lane 1 replacement marker `0658a737141efd6fc8624362b2a7099f3cb76e9c930b238157fc1dc50729374c`
+- A publication `935f001894d35d0b32fe3ce4310e63384e4476d9e025ed53c29defed5f5fd34e`
+- B publication `1ebe0b5eb8e3d62d43b21bb46e496078e73abf8c02ba7c1d5a5196efc295dad0`
+- First-wave 240 panel `7a53e7d847c52e8703971d60044b36aff535f8161840f206c0c21913588ec3e6`
+
+#### E1447 first terminal replay
+
+The E1390 Linux actor matched all 414,720 accepted ordinary
+games of the first planning wave. Add only the last 230
+unseen A batches to E1435. Check both full terminal archives
+from E1451 by digest, 960 unique receipts, the verifier and the
+actor. Sum 358,176,547 steps from 200,721,166 rows and 157,455,381
+passes. There were 224,267 Corp and 190,453 Runner self-play wins.
+All three recovered games matched. Alternative continuations have
+a separate training check. Both registrations together covered the
+613-print course catalogue on each device. This does not establish
+effect coverage for every print. Follow E1413 to reproduce the
+sorted raw receipt digest `0b06a5bea92e30bf0fc910f8b4d001403054c59176b90a9986d8aa145519215d`.

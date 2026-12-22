@@ -130,11 +130,20 @@ def evaluate(wave, age, play=False):
 
 
 def wait_for(attempt, field, age):
+    journal = attempt/'campaign.log'
+    interrupted = False
     while True:
-        journal = attempt/'campaign.log'
-        if (journal.is_file() and panels.ready(regular(journal).read_text().splitlines(), age, field.rule.SEEDS)
-                and (age != ROUNDS or (attempt/field.receipt).is_file())):
-            return
+        try:
+            ready = journal.is_file() and panels.ready(
+                regular(journal).read_text().splitlines(), age, field.rule.SEEDS)
+        except panels.TrainingInterrupted:
+            if not interrupted:
+                print('Waiting for a verified backup from the recovered worker', flush=True)
+            interrupted = True
+        else:
+            interrupted = False
+            if ready and (age != ROUNDS or (attempt/field.receipt).is_file()):
+                return
         time.sleep(30)
 
 

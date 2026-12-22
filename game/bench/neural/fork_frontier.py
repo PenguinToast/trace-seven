@@ -1,6 +1,6 @@
 """E1404. Check the first restarted update against the original partial transcript.
 
-Use only a fully published, independently checked wave-zero snapshot.
+Use only a fully published, independently checked planning snapshot.
 Recover the pre-crash frontier from the original marker hashes even after
 a later snapshot retires the two physical weights.
 """
@@ -15,6 +15,7 @@ from checkpoint_window import require
 import fork_panels
 import fork_plan
 import published_window
+from span_window import retention
 from window_archive import encode
 
 WINDOW = 'ef94c1274675de7b7cb245ff037586df803c249948cfbd8c2d2832c1d51bd176'
@@ -60,22 +61,31 @@ SECOND = '2f06dae6be965889336784d4682c147c78ba8f871c9f7e6337e5e8314b5e90e5'
 SECOND_FAILED = '2e4696250a1971d7fef528b3f8f589e20187cb426f46b47187b6847e60ac5533'
 
 
-def verify(*, second=False):
-    count, stem, expected, size, failed = (
-        (74, 'lane1/0037', SECOND, 239452, SECOND_FAILED) if second else
-        (61, 'lane1/0030', WINDOW, SIZE, FAILED))
-    _, _, attempt = fork_panels.study(0)
-    reader = fork_plan.readers(0)
+RECOVERIES = (
+    (0, 'traverse-a', 61, WINDOW, SIZE, FAILED),
+    (0, 'traverse-a', 74, SECOND, 239452, SECOND_FAILED),
+    (1, 'traverse-b', 18, 'dd8cfa657780cb983ff3980aecd989c04fa70ddea244b5b1960d7aaba588978c',
+     147096, 'e8b0833a005322797cbf9d54a1ea35156da24bbc812a20f299770561ee27ddd9'),
+)
+
+
+def verify(*, second=False, wave_one=False):
+    require(not (second and wave_one), 'Expected one recovery')
+    wave, name, count, expected, size, failed = RECOVERIES[2 if wave_one else int(second)]
+    stem = f'lane1/{count//2:04d}'
+    _, _, attempt = fork_panels.study(wave)
+    reader = fork_plan.readers(wave)
     jobs, course, scripts = reader.inputs(attempt)
-    job, = [j for j in jobs if j['name'] == 'traverse-a']
+    job, = [j for j in jobs if j['name'] == name]
     files, manifest, archive, physical = published_window.read_with_hashes(attempt, job)
     checked = reader.review(files, manifest, job, course, scripts)
     n = manifest['count']
     require(n >= 2*(count//2+1) and checked['games'] == n*432, 'Restart has no verified successor')
     keys = [f'lane{i%2}/{i//2:04d}' for i in range(count)]
     hashes = physical | manifest['omitted']
+    kept = retention(count)
     window = dict(manifest, count=count, terminal=False, markers={k: pin(files[k+'.ready.json']) for k in keys},
-                  omitted={k+'.pt': hashes[k+'.pt'] for k in keys[:-2]})
+                  omitted={k+'.pt': hashes[k+'.pt'] for k in keys if k+'.pt' not in kept})
     require(pin(encode(window)) == expected, 'Changed original restart window')
     work = json.loads(files[stem+'.json'])
     traces = json.loads(files.get(stem+'.provisional.json', files.get(
@@ -87,5 +97,6 @@ def verify(*, second=False):
 
 
 if __name__ == '__main__':
-    require(sys.argv[1:] in ([], ['--second']), 'Expected only --second')
-    print(json.dumps(verify(second=len(sys.argv) == 2), sort_keys=True))
+    args = sys.argv[1:]
+    require(args in ([], ['--second'], ['--wave-one']), 'Expected --second or --wave-one')
+    print(json.dumps(verify(second=args == ['--second'], wave_one=args == ['--wave-one']), sort_keys=True))

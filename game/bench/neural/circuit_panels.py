@@ -422,6 +422,10 @@ def run(attempt, through, evaluate, field=None):
                      'The paired change in gains does not isolate the effect of the learning rate.')
 
 
+class TrainingInterrupted(RuntimeError):
+    """An exited worker has no subsequent publication yet."""
+
+
 def ready(lines, through, seeds=SEEDS):
     """Observe only published generations. The actual reader authenticates them before use."""
     required = max(1, 2*through)
@@ -432,6 +436,7 @@ def ready(lines, through, seeds=SEEDS):
             continue
         if fields[:2] == ['worker', 'exit'] and len(fields) >= 4 and fields[2] in seeds and fields[3] != '0':
             failed.add(fields[2])
+            found.discard(fields[2])
         if fields[0] not in seeds:
             continue
         if fields[1:3] == ['backed', 'up']:
@@ -446,7 +451,7 @@ def ready(lines, through, seeds=SEEDS):
             if required <= int(record[1]) <= 2*ROUNDS or fields[1] == 'completed' and record[1] == '0':
                 found.add(fields[0])
     if failed:
-        raise RuntimeError('Training interrupted, resume evaluation after worker recovery')
+        raise TrainingInterrupted('Training interrupted, resume evaluation after worker recovery')
     return found == seeds.keys()
 
 

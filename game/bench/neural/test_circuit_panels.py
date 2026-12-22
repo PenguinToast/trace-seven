@@ -26,6 +26,8 @@ class Scoring(unittest.TestCase):
     def test_recovered_publication_supersedes_failed_worker(self):
         lines = ['worker exit circuit-a 1 22', 'circuit-b completed 1 480 abc 23']
         self.assertTrue(ready(lines+['circuit-a completed 4 0 def 25'], 240))
+        old = ['circuit-a backed up 1 260 abc 21']
+        self.assertFalse(ready(old+lines+['circuit-a backed up 2 238 def 25'], 120))
 
     def test_midpoint_keeps_exact_verified_generations_during_replacement(self):
         with TemporaryDirectory() as tmp:
