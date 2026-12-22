@@ -1,7 +1,8 @@
 """E1387. Fresh unaided games within the E1386 device limits.
 
 Use fork_time_panels.py --follow under the E1375 CPU environment.
-Use --report after completion to rebuild the paired comparisons.
+Use --ordinary after the ordinary endpoints and --report after both waves.
+Missing clocks remove only the relevant devices from each time comparison.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -17,6 +18,7 @@ from checkpoint_window import digest, regular, require
 import fork_budget as budget
 import fork_redraw as prior
 import fork_replication
+import fork_clock_subset as subset
 import fork_strength as strength
 from peer_follow import save
 from span_window import _bind
@@ -42,9 +44,14 @@ def inputs(stage):
         windows = json.loads(path.read_bytes())
         require(windows == budget.finalize(wave, app, attempt, jobs, budget.caps()),
                 'Different time selection or checkpoints')
+        valid = subset.eligible(windows, strength.JOBS)
         for job in strength.JOBS:
+            if job not in valid:
+                del ages[job]
+                for lane in strength.LANES:
+                    del points[job, lane]
+                continue
             choice = windows[job]['chosen']
-            require(choice is not None, 'Incomplete timing comparison for '+job)
             ages[job] = choice['updates']
             for lane, sha in choice['checkpoints'].items():
                 if choice['count'] == budget.TOTAL:
@@ -54,7 +61,7 @@ def inputs(stage):
                 require(digest(points[job, lane][0]) == sha and sha != app.plan.PAST_SHA,
                         'Unexpected selected checkpoint')
         pin = digest(path)
-    require(len({v[1] for v in points.values()}) == 4, 'Repeated selection')
+    require(len({v[1] for v in points.values()}) == len(points) == 2*len(ages), 'Repeated selection')
     return pin, points, origin, ages
 
 
@@ -63,10 +70,21 @@ def evaluate(stage, play=False):
     pin, points, origin, ages = inputs(stage)
     original = prior.panels.study(traverse=True)
     zero = prior.redraw.pinned(original.root/'through-0.json', prior.primary.fork_assignment.START)
+    def verify(job):
+        if job in ages:
+            return grid(app, job, stage, points, origin, zero['reference'], play)
+        # Authenticate both control sets even when a clock is absent. Never
+        # play a substitute or include parent results as candidate rows.
+        row = origin[job][strength.LANES[0], 0]
+        point = regular(original.root/'weights'/(row['sha']+'.pt')), row['sha']
+        require(digest(point[0]) == point[1], 'Changed clock control parent')
+        controls, _, cache = cold(app, GRIDS[job], point, zero['reference'], prior.lineup(row['games']), False)
+        return {}, controls, set(cache)
+
     with ThreadPoolExecutor(max_workers=2) as pool:
-        tasks = {j: pool.submit(grid, app, j, stage, points, origin, zero['reference'], play) for j in GRIDS}
+        tasks = {j: pool.submit(verify, j) for j in GRIDS}
         pairs = {j: task.result() for j, task in tasks.items()}
-    rows = {j: p[0] for j, p in pairs.items()}
+    rows = {j: p[0] for j, p in pairs.items() if j in ages}
     controls = {j: p[1] for j, p in pairs.items()}
     repeated = json.loads(regular(prior.ROOT/'parent.json').read_bytes())
     require(repeated['deals'] == prior.GRIDS and set(GRIDS.values()).isdisjoint(prior.GRIDS.values()),
@@ -75,9 +93,11 @@ def evaluate(stage, play=False):
         prior.disjoint({j: p[2] for j, p in pairs.items()}, controls, reference['controls'])
     # E1376 uses a common end slot in memory. Publish the actual age
     # for each lane, including odd prefixes with unequal sibling ages.
-    actual = {j: {(lane, ages[j][lane]): r for (lane, _), r in pairs[j][0].items()} for j in GRIDS}
+    actual = {j: {(lane, ages[j][lane]): r for (lane, _), r in pairs[j][0].items()} for j in ages}
     header = dict(stage=stage, selection=pin, reference=zero['reference'], deals=GRIDS,
                   panels=prior.primary.compact(actual), controls=controls)
+    if set(ages) != set(GRIDS):
+        header['excluded_no_clock'] = sorted(set(GRIDS)-set(ages))
     target = ROOT/(stage+'.json')
     if play and not target.exists():
         save(target, header, exclusive=True)
@@ -92,17 +112,23 @@ def changes(rates, crossed, age, times):
     return dict(changes_pp={a+'_minus_'+b: strength.effect(rates[a]-rates[b], crossed) for a, b in pairs})
 
 
-def report():
+def report(*, ordinary=False):
     stages, evidence, controls = {}, {}, None
-    for stage in prior.LABELS:
+    for stage in prior.LABELS[:2] if ordinary else prior.LABELS:
         header, stages[stage] = evaluate(stage)
         require(controls is None or controls == header['controls'], 'Changed reference outcomes')
         controls = header['controls']
         evidence[stage] = digest(ROOT/(stage+'.json'))
-    groups = fork_replication.join(stages)
-    analyze = _bind(strength.analyze, contrast=changes)
-    return dict(inputs=evidence, scores=analyze(groups, None, {}),
-                times=[json.loads(regular(budget.ROOT/f'wave{w}.json').read_bytes()) for w in (0, 1)],
+    partial = ordinary or any(set(rows) != set(GRIDS) for rows in stages.values())
+    if partial:
+        groups = subset.join(stages)
+        scores = subset.analyze(groups)
+    else:
+        groups = fork_replication.join(stages)
+        scores = _bind(strength.analyze, contrast=changes)(groups, None, {})
+    return dict(inputs=evidence, scores=scores, partial=partial,
+                times=[] if ordinary else [json.loads(regular(budget.ROOT/f'wave{w}.json').read_bytes())
+                                           for w in (0, 1)],
                 caps={name: sum(len(g.capped) for grid in arm.values() for row in grid.values()
                                 for g in row['games']) for name, arm in groups.items()})
 
@@ -132,6 +158,7 @@ if __name__ == '__main__':
     actions = cli.add_mutually_exclusive_group()
     actions.add_argument('--follow', action='store_true')
     actions.add_argument('--report', action='store_true')
+    actions.add_argument('--ordinary', action='store_true')
     cli.add_argument('--cpu-mask', type=lambda v: int(v, 0))
     args = cli.parse_args()
     if os.environ.get('CUDA_VISIBLE_DEVICES') != '-1':
@@ -140,7 +167,7 @@ if __name__ == '__main__':
         print(prior.panels.place_scorer(args.cpu_mask), flush=True)
     if args.follow:
         follow()
-    elif args.report:
-        print(json.dumps(report(), allow_nan=False))
+    elif args.report or args.ordinary:
+        print(json.dumps(report(ordinary=args.ordinary), sort_keys=True, allow_nan=False))
     else:
         print(field().reference(), GRIDS, inputs('parent')[0])

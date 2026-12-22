@@ -146,3 +146,41 @@ def play(session, net, actor, work, live, group, *, bf16=False, graphs=None):
     disputes = session.finish(cuts) if cuts else {}
     timing = dict(rows=rows, actor_s=simulated-start, verify_s=perf_counter()-simulated)
     return values, cuts, disputes, timing
+
+
+def supplement(session, net, exe, work, live, *, bf16=False, graphs=None):
+    """Repeat E1364's recovery rule with overlapped independent replay.
+
+    Live repairs bypass the native path. Discard a disputed value before
+    re-running its opening. Never let a reference attempt request a retry.
+    """
+    require(exe is not None, 'Missing native actor')
+    ids = [i for i, root in enumerate(live['data']) if 'tick' in root]
+    repaired = live['replayed']
+    require(all(type(i) is int and 0 <= i < len(live['data']) for i in repaired)
+            and repaired == sorted(set(repaired)), 'Invalid ordinary repairs')
+    known = set(ids).intersection(repaired)
+    details, values, accepted = {}, {}, {}
+
+    def run(group, actor, phase):
+        forecast, cuts, disputes, stats = play(session, net, actor, work, live, group,
+                                               bf16=bf16, graphs=graphs)
+        retired = {c['deal']: c['steps'] for c in cuts if c['end'] == 'retired'}
+        require([c['deal'] for c in cuts] == group and set(forecast) == set(group)-retired.keys()
+                and disputes.keys() <= forecast.keys() and (actor is not None or not (retired or disputes)),
+                'Invalid alternative recovery')
+        details[phase] = stats
+        for cut in cuts:
+            i = cut['deal']
+            if i not in retired and i not in disputes:
+                require(i not in accepted, 'Duplicate alternative')
+                values[i], accepted[i] = forecast[i], cut
+        return retired, disputes
+
+    retired, disputes = run([i for i in ids if i not in known], exe, 'native')
+    retry = sorted(known | retired.keys() | disputes.keys())
+    if retry:
+        run(retry, None, 'reference')
+    require(set(values) == set(accepted) == set(ids), 'Incomplete alternative coverage')
+    cost = dict(ordinary=sorted(known), retired=retired, disputed=disputes, replayed=retry, **details)
+    return {i: values[i] for i in ids}, [accepted[i] for i in ids], cost

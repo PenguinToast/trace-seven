@@ -57336,3 +57336,313 @@ Endpoint evidence
 `9d44f2c41d09ff2d5626772bd73d94a7d4881702cb49c2764bba797f9ec31b19`.
 Sorted report excluding newline
 `0250525e45e3a99d4ec92c896bbfd07267b75cabddaa0a19e662e8bdc9287ee3`.
+
+### E1408. Verify the faster alternative checker through a mixed retry and two PPO passes
+
+The E1401 timing covered one attempt. Add a persistent recovery
+loop to `fork_session.py`. Exclude known ordinary repairs from
+the native attempt. Only accept independently verified cuts.
+Retry the union of ordinary repairs with an eligible opening,
+native retirements and digest disputes, once per opening.
+Require a strict receipt on each replacement. Return the exact
+original deal order. No change to the active queue or frozen
+verification packages.
+
+Run `fork_overlap_check.py` in the E1365 deterministic local
+4090 environment from the operator game directory. Reconstruct
+the 432-game batch, 208,300 observations, 187,242 voluntary
+decisions and actual pre-opening memories. Use the original
+six-worker E1364 path as the reference. Verify the full 424
+alternative traces, including the observed final bootstrap.
+Use the same already checked ordinary batch throughout.
+
+Then mark deals 0 and 14 as ordinary repairs in a copy. Deal
+14 has no fork. Force terminal 248 to retire on step 90 and
+change the digest of deal 1 only at the verifier boundary.
+Both paths requested exactly 0, 1 and 248. They processed 24,177
+native and 95 reference rows. They returned identical forecasts,
+transcripts, stage tables and reasons for recovery. Removing
+the ordinary repair from the first inference batch shifted 43
+forecasts relative to the clean run. Compare only matching
+batch assignments.
+
+| Attempt | Serial with fresh verifiers, s | Overlap, s |
+| --- | ---: | ---: |
+| Clean, first use | 12.25 | 8.88 |
+| Mixed, one strict retry | 14.29 | 7.30 |
+| Clean, after retry | — | 6.04 |
+
+These are single local timings for the alternatives only.
+Persistent workers were warm after the first split. Full
+ordinary rollout, audit, credit and history took 47.94 s here
+with three ordinary audit workers under concurrent local CPU
+load. No extrapolation to cloud training.
+
+Only the final clean result trained the disposable network.
+All 24,220 alternative rows and all clean targets matched
+E1365 again. Both 210-batch PPO passes, the saved parameters
+and the optimizer after reload reproduced the original digest.
+Training took 4.52 and 3.39 s, staging 2.57 s, target preparation
+.05 s and saving .08 s. Remove the temporary file on exit.
+
+- Mixed targets `8d52f002e18ee96ff02b22106b9427827afa1b7a8374ffd3c1de0651a65421ef`
+- Clean targets `7f32348a20bb6c4b935b290f964785f3bb1714d9b857bcd206fc8ff162d1bc8f`
+- Restored state `feda828ef36273647fa9c34afbe7de3209992099b10f36dd6f2fe38d3f377ba2`
+
+### E1409. Is another round worth fewer continuations?
+
+Spend four nominal paired rounds on an opening. Compare four
+one-round trajectories, two one-round plus one two-round
+trajectory, or two two-round trajectories. The primary contrast
+is two deep minus four shallow. This is a diagnostic in fixed
+private worlds from E1326. No sampled state becomes a policy
+input. Actual costs need not match because lines can end early.
+
+For each assignment let X be the mean first-round forecast
+gap of favorite A minus alternative B across all paths. Let Z
+be the average change in that gap from the first to the second
+round on extended paths only. Use zero-intercept least squares
+to predict a separate suffix's terminal A minus B win from X
+and, when available, Z. Fit a shared calibration on 1,118
+eligible openings across four earlier Scratch learners and
+286 registrations. The remaining 144 registration indices,
+divisible by three, give 576 scheduled scoring games. Keep
+19 missing forks with zero change. Pick B for a negative
+prediction. On ties keep A.
+
+Rotate the scoring suffix over all five archived draws. It
+never appears in the forecasts in its assignment. Average
+over all 5, 60 and 30 assignments respectively within game.
+Draw 10,000 paired registration resamples, seed 1262. Intervals
+condition on the fits, the two coupling schemes and these
+fixed worlds. Of 17,200 archived games none hit the 24,000
+step cap. The longest took 3,825 steps. Among 16,750 eligible
+continuations, 323, 432 and 15,995 had zero, one and two live
+forecasts before terminal fallback. The held A and B choices
+won 1,345 and 1,317 out of 2,880 respectively.
+
+| Budget | X coefficient | Z coefficient | Gain vs A in points [paired 95%] | Gain vs four shallow |
+| --- | ---: | ---: | ---: | ---: |
+| Four shallow | .736 | — | +.10 [−.94, +1.15] | — |
+| Mixed | .685 | .146 | −.20 [−1.11, +.71] | −.30 [−.77, +.17] |
+| Two deep | .597 | .259 | −.21 [−1.09, +.65] | −.32 [−.95, +.33] |
+
+For two deep, changes from breadth by learner were −.12,
++.19, −1.09 and −.26 points. The reduction in mean squared
+error was −.000305 [−.001000, +.000393] and for mixed
+−.000205 [−.000586, +.000167].
+
+Refit with only X on the same sampled paths. Adding Z
+changed 16.91% of choices for two deep and 11.05% for mixed.
+The win changes were −.13 [−.58, +.31] and −.15 [−.44, +.15]
+points. These estimates give no clear reason to buy extra
+depth at this budget. They leave open whether a trained
+multi-turn policy can improve unaided play.
+
+Use `depth_budget.py` from operator game/ with CUDA hidden
+and single-thread CPU and BLAS as in E1402. Three tests check
+the compact design against all 120 permutations, disjoint
+scoring, held registration isolation and sensitivity to a
+second-round-only signal. Sorted JSON SHA256 before newline
+`da0b62b79e13b3209aa715fb3c2c63d679ecc1ff05c6c351e7079ba87cb52c1e`.
+
+### E1410. Do the same deals predict the wide-menu failures?
+
+The two failed frames contain Complete Image's choice among 251
+non-identity Runner cards in this vocabulary. Every alternating
+432-game update contains two registered Corp decks with the card.
+Replay those two games, retaining their original seeds and both
+lists. Bind the full ordinary course and the first 97 A and 240 B
+planning markers to their hashes. Use the E1365 Windows actor,
+`menu_pressure.py` from operator game/ with CUDA hidden. Match the
+ordered print IDs, observations, ordinal histories, pass counts,
+endings and digests to the original checked trajectories. None of
+the sampled games was a replacement.
+
+Reconstruct occupancy on the original 384 slots using the first
+attempt's action counts for **all** deals, including any later
+replaced games. Fill the first empty slot, breaking ties by slot
+index. Measure width at the actual frame. Never infer it from the
+chosen ordinal or use the replay shard's occupancy.
+
+| Device and treatment | Updates | Sample | Games with menu | Menu frames | Over 24,576 slots | At least 248 rows | Full 384 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ordinary A | 480 | 960 | 45 | 47 | 43 | 34 | 18 |
+| Ordinary B | 480 | 960 | 36 | 38 | 32 | 27 | 8 |
+| Paired A | 97 | 194 | 5 | 5 | 5 | 5 | 1 |
+| Matched ordinary A | 97 | 194 | 10 | 10 | 10 | 7 | 6 |
+| Single B | 240 | 480 | 13 | 15 | 13 | 10 | 5 |
+| Matched ordinary B | 240 | 480 | 21 | 22 | 17 | 15 | 5 |
+
+Count the ordinary prefixes once. The 2,594 distinct replayed
+games covered 1,117,280 rows and 794,573 forced passes, or
+1,911,853 steps. The ordinary games had the same triggering
+deals as **zero of five** paired cases and **one of thirteen**
+single cases. The five paired cases were lane 1 at updates
+1, 6, 30, 36 and 37 with 294, 346, 248, 289 and 384 active
+rows respectively. Both failure frames matched. The ordinary
+path passed 26 full-width frames. The card explains the size
+of the menu. Occupancy alone cannot explain which calls failed.
+
+Three tests check simultaneous slot refills, coincident menus
+and the exact offered print list. Sorted report SHA256
+before newline
+`3a6b8a3edcab132a3860ba34da31ffb4d690effad0b36343a304f1e017d3d428`.
+
+### E1411. Preserve valid time comparisons after the restarts
+
+The first paired device has no valid clock. E1387 originally
+required a selected prefix for every device before evaluating
+either. Keep the original E1386 marker rule and missing-clock
+exclusion. In `fork_time_panels.py`, omit both siblings of
+a missing timed selection. Authenticate the original control
+cache even for that grid. Never substitute its full endpoint,
+parent or opposite treatment. The equal-game comparison remains
+unchanged.
+
+For each time comparison take the intersection of devices for
+the two methods. If empty, return no estimate. With one device,
+report the two siblings together on their 144 openings. Use
+8,000 paired cell and crossed family bootstrap draws. With both
+devices retain E1370's four-learner estimate. Report individual
+rates and seeds. A two-learner comparison cannot establish the
+predeclared four-learner result. There can be a four-learner
+single versus ordinary comparison even without four timed paired
+learners. This rule uses the clocks only, before scoring either
+planning wave.
+
+Three tests cover exclusion, the crossover, partial lanes,
+controls, seed order and denominators. An in-memory rehearsal
+using both actual parent panels retained each possible subset
+of devices, including neither. The original two control sets
+were unchanged every time. Hand over the idle CPU observer
+only after checking both published hashes. Use the original
+E1387 `--follow --cpu-mask 65520` command and the same directories.
+
+#### Separate development baseline
+
+Run `fork_time_panels.py --ordinary` in the E1375 CPU
+environment. These deal shuffles are independent of E1407.
+Keep them separate for the timing comparison. The four
+ordinary learners each trained for 103,680 more games.
+Each rival contributes 576 games per seat and method and
+288 same-seat controls. Other three pools Medium, Guarded
+and Past. No caps. Differences are end minus start in points.
+
+| Seat | Field | Start | End | Hard control | Change [paired 95%] | Family 95% |
+| --- | --- | ---: | ---: | ---: | --- | --- |
+| Corp | Hard | 319 | 327 | 163 | +1.39 [−3.34, +6.12] | [−5.21, +8.16] |
+| Corp | Medium | 441 | 448 | 220 | +1.22 [−3.09, +5.52] | [−6.77, +9.72] |
+| Corp | Guarded | 505 | 510 | 259 | +.87 [−2.53, +4.26] | [−4.69, +6.42] |
+| Corp | Past | 464 | 465 | 230 | +.17 [−3.72, +4.06] | [−6.25, +6.42] |
+| Corp | Other three | 1,410 | 1,423 | 709 | +.75 [−1.54, +3.05] | [−3.41, +4.98] |
+| Runner | Hard | 251 | 263 | 125 | +2.08 [−2.69, +6.86] | [−5.90, +9.72] |
+| Runner | Medium | 353 | 364 | 175 | +1.91 [−2.75, +6.57] | [−5.39, +9.38] |
+| Runner | Guarded | 410 | 410 | 210 | 0 [−3.98, +3.98] | [−7.29, +6.94] |
+| Runner | Past | 458 | 455 | 221 | −.52 [−4.39, +3.35] | [−6.25, +5.21] |
+| Runner | Other three | 1,221 | 1,229 | 606 | +.46 [−1.91, +2.84] | [−3.70, +4.28] |
+
+Against Hard, ordinary self-play reached 56.77% as Corp and
+45.66% as Runner. Hard on the same openings won 56.60% and
+43.40% respectively. No interval for the change excludes zero.
+An independent reconstruction from the raw scorecards matched
+the full reader's digest. No planning endpoints or confirmation
+outcomes were used.
+
+- Time parent `abd4eb0710876f5ecdc51ba2a2c6b8442dd1c8053b246c5655562c07d5abdfe1`
+- Time ordinary `644b03b88209711cb90882a27ace1b8f723552e5214fbf45537a800385b7415d`
+- Sorted report before newline `c6ec6de6c9434a49b2f0d1a3e8855773e67a67a8dc49b48bd37069d1fc8cb08d`
+
+### E1412. Release idle graph buffers and keep every dense score
+
+Ordinary self-play uses at most 384 active games. The alternate
+actor can need 512-row graph buffers because it branches on
+up to 432 games together. The paired launch keeps up to 19
+graph shapes, two more than ordinary. A warm graph's private
+pool remains reserved across updates even when the allocation
+counter is much lower.
+
+Try releasing only the two larger captures before a dynamic
+batch exceeds 384 × 64 choices after padding. Leave regular
+buckets and small dynamic batches alone. Synchronize before
+dropping those entries. Reuse the original dense forward with
+every legal choice in its original location and let the next
+large call recapture on demand. Never change batch shape,
+split one decision or catch an OOM in the new scoring path.
+
+Run `wide_cache_check.py` with and without `--second` in the
+E1405 environment. Repeat each with `--stress`. Keep the
+original seat histories, 432 action traces, TS digests and
+the same frozen E1365 model. Fill all 19 real graph shapes,
+using a padded observation to exercise any missing shapes.
+Include the two probe inputs. Verify an unrestricted reference
+at 34%, a control with no release and a trial with automatic
+release. Check every output byte and the CUDA generator state.
+After the wide decision, recapture and compare both 512-row
+shapes under the normal 26% actor limit.
+
+| Frame | Active | Full peak reserved MiB | Automatic peak MiB | Release and score ms | Recapture ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 453 | 248 | 5,044 | 4,304 | 34.5 | 146.1 |
+| 204 | 384 | 5,452 | 4,378 | 42.7 | 145.8 |
+
+The table uses process-wide peaks, including the release step.
+A preliminary manual eviction measurement started its peak
+counter after eviction, giving 3,970 MiB for frame 453.
+The automatic path dropped idle reservations by 1,040 MiB in
+each case. The pool can grow again when the larger captures
+are needed. These are individual timings.
+
+Both controls fit at the local 26% limit of 6,386.51 MiB.
+The historical Linux crashes did not recur here. At a deliberately
+tight 19% quota of 4,667.06 MiB, both controls ran out of memory.
+Both automatic calls succeeded with the same peaks as above.
+All four calls and all recaptures matched byte for byte. This
+establishes a pressure safeguard on these frames. Long-lived
+allocator behavior on the cloud worker remains to be measured.
+Keep the live 34/58 recovery and the original locked packages
+unchanged. Two tests check the area threshold, capturable large
+calls and the supported cache layouts.
+
+### E1413. Linux candidate completes the entire ordinary course
+
+E1392 finished both terminal archives with the E1390 Linux
+repair. For all 960 primary updates compare every accepted
+trajectory to the existing independent TypeScript receipts.
+Check legal inputs, observation tape, terminal, winner,
+decision counts and passes. All four original replacements
+matched on their accepted choices. Nothing was dropped to
+obtain a pass.
+
+| Device | Games | Rows | Forced passes | Steps | Recovered |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 207,360 | 102,549,138 | 77,235,412 | 179,784,550 | 1 |
+| B | 207,360 | 98,367,210 | 82,089,821 | 180,457,031 | 3 |
+| Both | 414,720 | 200,916,348 | 159,325,233 | 360,241,581 | 4 |
+
+Corp won 223,832 of the archived self-play games. Runner won
+190,888. Each device's registered lists covered all 613 prints.
+This establishes replay on these policies and deals. List
+membership does not establish that every effect or reaction
+ordering was exercised.
+
+The Windows readback verified all 960 filenames by content,
+the 480 expected alternating markers on each device, actor
+identity, verifier and sums. Concatenate the raw receipt digests
+in (job, stem) order and hash once. Preserve the evidence in
+`.neural/replay-e1392/verified`.
+
+- Actor `564180e43382d8bd84a043d7d62341254457536536241e9241d10613e9a309f2`
+- Verifier `5946836b1090fbd9c470339c7f0026afa1045941f4aba1eb887be0f72124a4e2`
+- Receipt set `4b463f491bf411f149008de5c7bdbbb1912811dcf5d40037b9d12f0d0a689311`
+
+Extend the check to the shifted policy distribution under
+planning. From the same Linux operator directory use
+`python3 -IB fork_actor_check.py 0` and later `1`, one CPU
+process with at most two Rust threads. Read only published
+ordinary games inside those treatments. The two-round auxiliary
+lines have their own independent verifier. Recheck prior
+marker-bound receipts instead of playing them again. Wave
+zero started on the new policies. Wait for both terminal
+archives before declaring a wave complete. The candidate
+binary remains outside the locked GPU comparison.

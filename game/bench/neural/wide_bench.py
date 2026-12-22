@@ -63,7 +63,7 @@ def compare(net, inputs, counts):
 
 
 @torch.inference_mode()
-def run(tmp, *, second=False):
+def run(tmp, *, second=False, probe=None, graph_factory=inference.RolloutGraphs):
     _, _, attempt = frontier.fork_panels.study(0)
     job = json.loads((attempt.parent/'jobs.json').read_bytes())['jobs'][0]
     files, _, archive = frontier.published_window.read(attempt, job)
@@ -88,7 +88,7 @@ def run(tmp, *, second=False):
     raw, _ = trial.inputs(tmp)
     with torch.inference_mode(False):
         net, _ = trial.learner(raw)
-    graphs = inference.RolloutGraphs(net.eval(), True, compact=True)
+    graphs = graph_factory(net.eval(), True, compact=True)
     runner = Forward(net, graphs, 432, optimized=True)
     simulator = native.Manual(work, trial.ACTOR, shadow=True)
     config = dict(version=2, seed=spec['seed'], parallel=spec['parallel'], maxSteps=native.POLICY_LIMIT)
@@ -109,7 +109,8 @@ def run(tmp, *, second=False):
                 slots = [2*x['i']+int(x['side'] == 'runner') for x in batch]
                 inputs, index = runner._pack(batch, slots)
                 hidden = runner._history.index_select(0, index)
-                record = compare(net, (*inputs, hidden), counts)
+                record = (probe(graphs, (*inputs, hidden), counts) if probe else
+                          compare(net, (*inputs, hidden), counts))
                 record.update(choices=sum(counts), next_largest=sorted(counts)[-2],
                               widest=batch[counts.index(max(counts))]['i'])
             areas.append(len(counts)*max(counts))

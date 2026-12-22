@@ -1009,6 +1009,17 @@ only against Hard is insufficient.
 - E1407 replicated ordinary scaling on fresh shuffles. Across
   both draws Scratch won 58.42% as Corp and 43.84% as Runner
   against Hard. Every gain interval included zero.
+- E1408 matched all clean targets and the saved PPO state after
+  exercising overlapped replay and three kinds of recovery.
+- E1409 tested four short versus two longer continuations.
+  The estimated change was −.32 points [−.95, +.33].
+- E1410 identified recurring 251-choice menus. E1412 preserved
+  exact outputs by releasing idle graphs on two wide frames.
+- E1411 handles missing GPU clocks by matching each contrast on
+  eligible devices. Its separate ordinary baseline reached
+  56.77% Corp and 45.66% Runner against Hard.
+- E1413 matched the Linux candidate to all 414,720 accepted
+  ordinary games. The separate planning replay is in progress.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
