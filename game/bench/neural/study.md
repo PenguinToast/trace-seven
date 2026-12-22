@@ -61563,3 +61563,80 @@ E1483's `fork_sparse_layout.py` records the four exact label
 hashes and four model plus optimizer hashes. The E1481 program
 subsequently gained an in-memory return of its completed metrics
 for that comparison. All temporary learner files remain disposable.
+
+### E1482. Do sparse opening updates help throughout two turns?
+
+E1481 measured how closely an actual GPU update follows the
+full-pair update. Check whether those selection rules favor
+better choices in a cheaper, separate transfer experiment.
+Run `fork_sparse_transfer.py` using E1431's CPU environment,
+without new simulation. Reuse the archived E1336 Sustain forks
+for fitting and E1232 ordinary histories for scoring. No current
+development outcome or confirmation deal is used.
+
+#### Hold out registrations, including their continuations
+
+Use four independent Sustain checkpoints with separate weights.
+Rotate the held registration index modulo three, together across
+learners. On the other registrations fit E1373's 192-dimensional
+policy readout change for the two-round target. Use the archived
+alternative proposal correction exactly once. Each fit gets a
+single continuation draw per stratum. The five original suffix
+replicas share openings and challengers.
+
+For each replica draw 16 synthetic live stratum assignments.
+Single uses the live draw. Full uses the conditional average of
+the two contributions at every opening. Use that average at only
+half the openings for mass, distance and matched random, keeping
+the same live draw elsewhere. The random subset is drawn without
+replacement per learner and assignment. Both priority rules see
+only the fitting menu and its action features. No continuation
+or outcome enters selection. Normalize each step separately to
+RMS .1 on the fitting menus and average the **effects** after
+scoring. Fit counts below sum over the four learners for one
+replica and draw. Scoring counts are distinct registrations.
+
+| Held remainder | Scoring | Available | Half budget | Scored main decisions | Peak window weight |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 144 | 1,118 | 558 | 15,088 | 5.66 |
+| 1 | 143 | 1,122 | 559 | 15,139 | 5.84 |
+| 2 | 143 | 1,110 | 554 | 15,317 | 5.81 |
+
+Apply E1430's history likelihood estimator to every voluntary
+Runner main choice in the starting turn and the next. Average
+starts 1 through 6. Use terminal residuals and the reconstructed
+sampling interval at each recorded menu. It differed from the
+actual logged choice in 615 of 45,544 rows, a limitation of
+the reconstruction. Empty windows have unit likelihood.
+Average weights by intervention and arm were .9963 to 1.0037.
+
+#### Estimated two-turn change in win probability, points
+
+Use 8,000 paired resamples of the scoring registrations for
+each rotation. Keep all four learners together. Intervals condition
+on training data, allocation draws and scoring histories. Training
+sets overlap, so do not pool the rotations as independent runs.
+
+| Difference | Remainder 0 [95%] | Remainder 1 [95%] | Remainder 2 [95%] |
+| --- | ---: | ---: | ---: |
+| Mass minus random | −.007 [−.061, .043] | −.015 [−.070, .038] | −.016 [−.061, .027] |
+| Distance minus random | −.015 [−.096, .066] | −.008 [−.086, .068] | −.007 [−.084, .073] |
+| Mass minus single | −.055 [−.150, .039] | −.017 [−.099, .063] | −.042 [−.126, .043] |
+| Distance minus single | −.063 [−.197, .079] | −.010 [−.121, .102] | −.033 [−.151, .087] |
+| Full minus single | −.100 [−.277, .080] | −.011 [−.194, .175] | −.070 [−.245, .111] |
+
+For mass minus random, the estimated differences on the first
+click alone were +.005, +.004 and −.004 points. Over the opening
+turn they were −.003, −.011 and −.002. Interactions across turns
+were −.003, −.004 and −.003. The two-turn standard deviation
+across allocation draws was .125, .086 and .117 points, larger
+than the corresponding differences. Neither priority establishes
+better play than uniform selection or ordinary single-line credit.
+
+These are local projections on earlier policies and a restricted
+set of decisions. The shared recurrent network and Corp behavior
+remain fixed. Keep E1370's actual endpoint games and the fresh
+redraw as the basis for decisions about the full learner.
+
+Sorted JSON SHA-256 before newline
+`8bf78d64f30eac91b4276ef633f67e55b1b977958edbab53027d234197692810`.

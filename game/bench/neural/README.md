@@ -1184,6 +1184,9 @@ only against Hard is insufficient.
 - E1481 measured five matched two-pass GPU updates. Balancing
   opening probabilities cut the independently checked extra phase
   from 5.90 s to 3.29 s. Changing batch shape also changed play.
+- E1482 estimates two-turn transfer from equal-count allocations
+  on separate historical registrations. Neither selection rule
+  establishes an advantage. Keep the unaided strength panels.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
