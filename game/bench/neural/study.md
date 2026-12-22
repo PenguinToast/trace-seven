@@ -61806,3 +61806,64 @@ draw survived and all 144 corresponding Standard traces matched.
 No new simulation for any of them. Resume with the same
 `catalog_inputs.py --run` command. The comparison and endpoints
 are unchanged.
+
+### E1487. Do the openings learned with two-round credit need another turn?
+
+Freeze the four E1479 **single** and four ordinary midpoint
+checkpoints (51,840 training games each since the same four
+parents). Read the three pinned through-120 reports and reverse
+the treatment assignment between waves. Use fresh development
+shuffles, separate from the locked full-game comparison. This
+uses E1382's turn referee, with reference
+`38eae06d0f35b8afd8fcd6180aeeebcdeba4d3ed4e391ab0d73c7b18022a95f5`.
+The E1479 panel referee has a different hash. Compare policies
+only within the same experiment.
+
+Run `fork_horizon.py --pilot`, then `fork_horizon.py a` and
+`fork_horizon.py b` from the E1484 CPU environment. Run
+`fork_horizon_score.py` only when all 36 batches have been
+published. A grid resumes by checking each complete batch.
+In the pilot both policies were first set to the ordinary
+learner on six separate games. The three schedules agreed on
+the entire visible prefix, chosen moves and resulting terminal
+records with zero weight. The ordinary versus single pilot
+used the same six deals with distinct policies, nonzero weight
+and additional Runner decisions under the longer schedule.
+
+Use 144 registered pairings per learner against Medium, Guarded
+and Hard (1,728 starts). Within each grid both learners share the
+shuffle. Balance public turn three versus six at each registration
+and rival. The ordinary Runner takes the prefix. Both policies
+observe the same Runner-visible rows, keeping independent
+recurrent states. Take the first voluntary main menu with two
+or more clicks remaining in the assigned round. Keep missed
+rounds as zeros and never select by revealed information.
+
+Repeat E1231's whole-menu probability comparison at that
+opening. At temperature .6 let p be ordinary and q be single.
+Sample one move from normalized positive p − q, another from
+normalized positive q − p. For each move on the real deal,
+play to terminal under all three schedules. Return immediately
+to ordinary, use single for the rest of that round, or use
+single through the next Runner turn. Include responses during
+the intervening Corp turn in the last schedule. The returning
+GRU observes all actions on its own path. Match chance and
+continuation streams across both moves and all schedules.
+Keep proposal randomness distinct from continuation randomness.
+
+Multiply the difference in Runner wins between gaining and
+losing moves by half the L1 distance of the distributions.
+The **primary** is the resulting two-round effect minus the
+one-round effect against Medium and Guarded over 1,152 starts.
+Report Hard separately, all three levels, changes versus the
+ordinary follow-up and variation across learners. Pair 10,000
+bootstrap resamples by registration across both shuffles,
+opponents and learners. Count any E1231 3,000-step caps as
+no Runner win and bound their effect on the primary contrast.
+
+This tests whether single's changed opening probabilities work
+better with another round of its follow-through. An interaction
+can arise from compatibility between policies. It cannot by
+itself show explicit internal planning or justify replacing
+ordinary self-play. Keep unaided endpoint play, both seats,
+compute cost and independent replication as the decision tests.

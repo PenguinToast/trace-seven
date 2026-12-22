@@ -1198,6 +1198,9 @@ only against Hard is insufficient.
   including temporarily exceeding the limit during a run.
 - E1486 separates E1484's new game count from the controls already
   loaded on the first pass. Resume authenticated panels without replay.
+- E1487 isolates the additional Runner turn using E1479's real
+  single and ordinary midpoint policies. See `fork_horizon.py`
+  and `fork_horizon_score.py` for the matched terminal comparison.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
