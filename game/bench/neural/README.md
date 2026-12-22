@@ -633,6 +633,11 @@ improvement and checks for regressions against other opponents.
 - E1242 closes the four mixed sparring fits at 69,120 audited
   games. Both E1239 workers started and backed up their first
   snapshots on the same lease. The mixed strength grid is separate.
+- E1243–44 saved, restored and compared two successive CPU training
+  updates across 102 legal matchups with the expanded
+  2,653-print schema. See `expanded_course.py` and `expanded_duel.py`.
+  One capped deal required a declared resample. The 24-game
+  per-seat check against the parent is a recovery test.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

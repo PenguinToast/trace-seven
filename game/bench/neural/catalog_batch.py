@@ -64,12 +64,51 @@ def frame(packet, expected, ids, first):
     return row
 
 
+def dispatch(seats, rows, memory, rng, policies, temperature):
+    """Only matched CPU simulations. Group by network and restore original game order."""
+    require(0 < temperature <= 1 and len(rows) == len(seats) == len(set(seats)), 'Invalid batch')
+    groups = {}
+    for j, (i, side) in enumerate(seats):
+        net = policies[i][SIDES.index(side)]
+        groups.setdefault(net, []).append(j)
+    output = [None]*len(rows)
+    for net, indices in groups.items():
+        keys = [seats[j] for j in indices]
+        selected = [rows[j] for j in indices]
+        h = torch.stack([memory[k] for k in keys])
+        logits, values, _, after = net(*transfer.model.batch_rows(selected, net.device, net.spec),
+                                       h, compute_belief=False)
+        scores = (logits/temperature).log_softmax(-1).numpy()
+        require(torch.isfinite(values).all() and torch.isfinite(after).all()
+                and np.array_equal(np.isfinite(scores), np.arange(scores.shape[1]) <
+                                   np.array([r[1] for r in selected])[:,None]), 'Bad output')
+        actions = _sample(scores, keys, rng)
+        for local, (j, a) in enumerate(zip(indices, actions, strict=True)):
+            require(0 <= a < rows[j][1], 'Out-of-range move')
+            output[j] = (a, float(scores[local,a]), float(values[local]), after[local].clone())
+    return output
+
+
+def streams(keys, label, retry):
+    """Resample both seat streams for one declared incomplete game only."""
+    require(retry is None or (type(retry) is int and all((retry,s) in keys for s in SIDES)),
+            'Invalid incomplete game')
+    return {k:random.Random(json.dumps([label if k[0] != retry else label+'/retry1', *k]))
+            for k in keys}
+
+
 @torch.inference_mode()
-def collect(proc, pairs, ids, net):
-    net.eval()
+def collect(proc, pairs, ids, net, *, policies=None, label='e1227', temperature=1., retry=None):
+    if policies is None:
+        policies = [(net, net)]*len(pairs)
+    require(len(policies) == len(pairs) and all(len(p) == 2 for p in policies), 'Missing seat policy')
+    for actor in {n for pair in policies for n in pair}:
+        require(actor.device.type == 'cpu' and actor.spec == net.spec and actor.width == net.width,
+                'Changed observation schema')
+        actor.eval()
     keys = [(i,s) for i in range(len(pairs)) for s in SIDES]
     memory = {k:torch.zeros(net.width) for k in keys}
-    rng = {k:random.Random(json.dumps(['e1227', *k])) for k in keys}
+    rng = streams(keys, label, retry)
     histories = {k:[] for k in keys}
     registered = [(lists(p, ids), p) for p in pairs]
     choices = [[] for p in pairs]
@@ -94,15 +133,9 @@ def collect(proc, pairs, ids, net):
             break
         seats = [(f['i'], f['side']) for f in batch]
         rows = [frame(f, registered[k[0]], ids, not histories[k]) for f,k in zip(batch,seats,strict=True)]
-        h = torch.stack([memory[k] for k in seats])
-        logits, values, _, after = net(*transfer.model.batch_rows(rows, net.device, net.spec),
-                                       h, compute_belief=False)
-        scores = logits.log_softmax(-1).numpy()
-        require(torch.isfinite(values).all() and torch.isfinite(after).all()
-                and np.array_equal(np.isfinite(scores), np.arange(scores.shape[1]) <
-                                   np.array([r[1] for r in rows])[:,None]), 'Bad output')
-        actions = _sample(scores, seats, rng)
-        for j,(k,row,a) in enumerate(zip(seats,rows,actions,strict=True)):
+        replies = dispatch(seats, rows, memory, rng, policies, temperature)
+        actions = [r[0] for r in replies]
+        for k, row, (a, score, value, after) in zip(seats, rows, replies, strict=True):
             i = k[0]
             require(0 <= a < row[1], 'Out-of-range move')
             choices[i].append(a)
@@ -110,8 +143,8 @@ def collect(proc, pairs, ids, net):
             traces[i].update(row)
             traces[i].update(a.to_bytes(4,'little'))
             row[2] = a
-            histories[k].append((row, float(scores[j,a]), float(values[j]), h[j].numpy().copy()))
-            memory[k] = after[j].clone()
+            histories[k].append((row, score, value, memory[k].numpy().copy()))
+            memory[k] = after
         proc.stdin.write(json.dumps(actions).encode()+b'\n')
         proc.stdin.flush()
         tick += 1

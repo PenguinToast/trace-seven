@@ -10,7 +10,7 @@ import { openEngine, replay } from './catalog_oracle.ts'
 import { checkVisible } from './catalog_preflight.ts'
 import { encoder, profile, checkFrame, visibleInstalls } from './expanded_catalog.ts'
 
-async function play(engine: Awaited<ReturnType<typeof openEngine>>,
+export async function play(engine: Awaited<ReturnType<typeof openEngine>>,
   pairs: { corp: Deck; runner: Deck; seed: string }[]) {
   const { Match, ext } = engine
   const { RunHistory, policyObservation, words, POLICY_LIMIT } = await encoder(ext)

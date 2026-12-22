@@ -47664,3 +47664,103 @@ we removed the four local, regenerable E1232 feature arrays by digest
 (361,028,657 bytes). We kept the registration, source trajectories,
 compact results and hash records. Regenerate the four arrays
 with `plan_features.py` only if needed for a new fit.
+
+### E1243. Can a learner keep training after expanding to every print?
+
+Start from the E1235 Grow A0 Scratch endpoint and retain its AdamW
+history, 3e−6 learning rate and ordinary credit. Use E1171's
+2,653-print extension. Keep the two teaching decks as fixed
+registrations with no teacher actions. Rotate the other Runner
+registrations forward one within each edition, then alternate the
+102 pairs into two rounds. Resolve every deck again. The course
+covers the 2,637 registerable prints including the E1227 banned
+cards. E1228 separately tested the other 16 outside deck construction.
+Registration does not mean every printed ability fired.
+
+Freeze the 668 engine inputs from `e0c74d51a9021833b5e775d25a683fddd27892e9`.
+Under `game/` take top-level TypeScript and package.json plus
+TypeScript and JSON in ai, data, engine, heist, story and puzzles,
+with Git archive byte contents. Verify the manifest before and
+after each session. In the operator game directory, hide CUDA,
+put Bun 1.4.4 on PATH and run `expanded_course.py RULES OUTPUT`.
+Use `--previous SHA` with the verified midpoint to start round 1
+in an existing output with no second round. Require the expected
+parent, optimizer associations, deck and clock order, full tapes,
+audit hashes and schema on restore. Never replace a published
+checkpoint. The operator used Windows rename. The POSIX link
+publication path did not run here.
+
+Each game supplies both registrations, seat-specific visible
+observations and separate recurrent states. The headless Match
+skips sole continues. Independently replay every legal choice in
+the full TypeScript Match and match the observation digest,
+step counts, skipped continues and result before training.
+Check unchanged action probabilities on recurrent replay, then
+train two PPO passes with length 16, batch 128 and entropy .003.
+Save and reload both weights and optimizer after each round.
+
+**Exception.** In the original round 0, deal 31 exceeded 24,000
+steps. No games from that attempt entered PPO. Isolated replay
+found repeated Corp selections in round 9. At one four-action
+menu the probability of the different action kind was .00000114.
+The engine continued accepting choices. A longer timeout alone
+would not address this policy failure. Keep the decks, shuffle,
+parent and schedule. Rerun the batch with one explicit new random
+stream per seat for that deal alone. The retry ended after 325
+steps. No forced action and no retry in the evaluation. This
+replacement conditions training on completion. Count the original
+failure when judging reliability. It is a reason to test general
+exploration and reversible selection behavior on the larger pool.
+
+| Round | Games | Steps | Network rows | Voluntary | Rollout + audit s | Train s | AdamW end |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 51 | 45,888 | 23,877 | 20,902 | 101.48 | 184.83 | 1,006,946 |
+| 1 | 51 | 49,707 | 25,135 | 21,684 | 102.62 | 188.85 | 1,007,352 |
+
+Start at 1,006,560. Both pre-update divergences and clipped
+fractions were zero at recorded precision. All 1,616 and 1,719
+additional registered design rows changed in their respective
+rounds. Counts overlap and a later change can also come from
+momentum or decay. Times exclude the failed attempt, checkpoint
+publication and reload. This is a CPU feasibility test independent
+of the 613-print Rust throughput workload.
+
+- Engine `7e2dbc77259584d865d09c9ea2cc5430e9acac166cdbf6e1c7a371464634c891`
+- Course `596e4482c20bb0c6ee0417f9d1ca1c2816b8efe01bf2f6fa692b605719dcdac5`
+- Grow parent `6a8a422b2d82203ceb61f265065c885bc0705d8767e543c91fc02c83e729c289`
+- Round 0 `e895d8ab06a1df5a8288bb8afd42642d0d230198bf2ecaa2193ee1c28e519bc1`
+- Round 1 `a7b920b8b76d42a2177e663525aba0ece586a4254c293d63148358501397c9dc`
+
+### E1244. Play the restored learner on new lists in both seats
+
+Resolve 24 fresh library matchups with 48 distinct physical
+registrations disjoint from E1243. Use eight Standard, eight
+Historical and eight Reboot pairs. Freeze the expanded parent,
+temperature .6, deck order, policy streams, private seat memories
+and independent full referee. Give each seat its own network copy
+in the parent mirror so the batch split stays the same. Cache the
+24 parent games independently of candidate weights. Play both
+candidate seats against the parent. Each of the 72 games passed
+replay without a cap.
+
+| Matchups | Corp wins, parent → child | Runner wins, parent → child |
+|---|---:|---:|
+| Standard | 4 → 4 | 4 → 2 |
+| Historical | 5 → 6 | 3 → 3 |
+| Reboot | 5 → 5 | 3 → 5 |
+| All | 14 → 15 | 10 → 10 |
+
+Corp gained two and lost one on paired games. Runner gained three
+and lost three. The Standard and Reboot Runner changes point in
+opposite directions. Eight pairs per group cannot resolve a
+strength difference. Use this to check recovery and execution,
+not to select weights or estimate progress against Hard.
+
+Run `expanded_duel.py RULES OUTPUT` with `--check`, then
+`--mirror` and `--child ROUND_1_FOLDER ROUND_1_SHA`. Preserve
+this revision for reproducing cache hits. A source change requires
+a new output directory.
+
+- Matchups `26e5612f7fbf9cc94d1be3c3f9d6f53a107ecb0fd91b1e8ab3141883fa1d5e1d`
+- Mirror `08beac1b11bef7ffe0bf85fbe8f52f810fa64c9653b90f6e1b9704a15b2af9e5`
+- All three arms `3487e05d493e58f8eb2df05ba719f457c44325db8d2f00f98a08ce5b88434df8`

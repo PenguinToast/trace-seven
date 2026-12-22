@@ -237,7 +237,7 @@ def update_check(cmd, doc, parent, net, opt):
     return train_sample(doc, parent, net, opt, results, trainees, formats=('historical', 'reboot'))
 
 
-def train_sample(doc, parent, net, opt, results, trainees, *, formats):
+def train_sample(doc, parent, net, opt, results, trainees, *, formats, seed=1171, entropy=0.):
     """Check behavior replay, two PPO epochs and gradient reach on an in-memory fork."""
     import native
     from learning import epoch
@@ -256,8 +256,11 @@ def train_sample(doc, parent, net, opt, results, trainees, *, formats):
     require(all(seen & ids for ids in groups.values()), 'Missing new prints in training')
     start = int(opt.state[net.design.weight]['step'])
     # Check credit and stored recurrent inputs before fitting anything.
-    args = SimpleNamespace(length=16, batch=128, entropy=0., kl_penalty=0., belief_mode='none')
-    rng = random.Random(1171)
+    args = SimpleNamespace(length=16, batch=128, entropy=entropy, kl_penalty=0., belief_mode='none')
+    rng = random.Random(seed)
+    # Before the first expanded update these rows are all zero. On later
+    # rounds AdamW can also move prior rows through momentum and decay.
+    prior = set(net.design.weight.detach().ne(0).any(1).nonzero().flatten().tolist())
     rows = []
     for do_update in (False, True, True):
         metrics = epoch(net, opt if do_update else None, seqs, args, rng, rl=True)
@@ -273,11 +276,11 @@ def train_sample(doc, parent, net, opt, results, trainees, *, formats):
     words = int(net.text.weight.detach()[:, parent.text.in_features:].ne(0).any(0).sum())
     # A fixed breaker can use only previously known text columns. The
     # full three-format regression must additionally teach new columns.
-    require(start < end and updated <= seen and (words or formats == ('historical',))
+    require(start < end and updated <= (seen | prior) and (words or formats == ('historical',))
             and all(updated & ids for ids in groups.values())
             and all(torch.isfinite(p).all() for p in net.parameters()), 'Invalid or missing learning')
     return dict(games=results, trace=trace.hexdigest(), behavior=behavior.hexdigest(), epochs=rows,
-                adam=[start, end], columns=words, designs={k: dict(observed=len(v & seen), updated=len(v & updated))
+                adam=[start, end], columns=words, designs={k: dict(observed=len(v & seen), updated=len(v & updated & seen))
                                                          for k, v in groups.items()})
 
 

@@ -64,12 +64,13 @@ export function workload(pairs: [Deck, Deck][]) {
 // headless Match uses the actor encoder. A second, full Match independently
 // packs the same acting-seat views using the reference implementation.
 export async function replay(engine: Engine, pairs: [Deck, Deck][],
-  script: { seeds: string[], start: (deal: number) => Check } | { auditPath: string }) {
+  script: { seeds: string[], start: (deal: number) => Check } | { auditPath: string, expectedSeeds?: string[] }) {
   const { catalog, lists, Match, ext } = engine
   const { RunHistory, auditPacker, policyObservation, words, POLICY_LIMIT } = await encoder(ext)
   const audit = 'auditPath' in script ? inputs(script.auditPath, pairs.length, POLICY_LIMIT) : undefined
   const seeds = 'seeds' in script ? script.seeds : audit!.seeds
   assert.equal(seeds.length, pairs.length)
+  if ('expectedSeeds' in script) assert.deepEqual(seeds, script.expectedSeeds, 'Changed schedule seeds')
   const choices = audit?.choices ?? pairs.map((): number[] => [])
   function play(deal: number, full: boolean) {
     const [corp, runner] = pairs[deal]
