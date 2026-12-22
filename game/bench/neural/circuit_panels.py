@@ -3,7 +3,7 @@
 Run with the pinned Bun on PATH and CUDA disabled. Recreate the evaluator
 once with --stage. Use --relay for E859, --stride for E900, --credit for E991,
 --cache for E1027, --sweep for E1100, --sustain for E1148, --grow for E1201,
---reach for E1239, --ascent for E1268, --summit for E1293, --traverse for E1343 or --advance for E1442.
+--reach for E1239, --ascent for E1268, --summit for E1293, --traverse for E1343, --advance for E1442 or --voyage for E1505.
 All subsequent courses reuse the E859 scorer and Past.
 Each course has two fresh grids with independent control caches. Each
 grid scores six checkpoints on 144 openings, both seats and four opponents.
@@ -78,11 +78,19 @@ class Field:
 
 
 def study(relay=False, *, stride=False, credit=False, cache=False, sweep=False, sustain=False, grow=False,
-          reach=False, ascent=False, summit=False, traverse=False, advance=False):
-    require(sum((relay, stride, credit, cache, sweep, sustain, grow, reach, ascent, summit, traverse, advance)) <= 1,
+          reach=False, ascent=False, summit=False, traverse=False, advance=False, voyage=False):
+    require(sum((relay, stride, credit, cache, sweep, sustain, grow, reach, ascent, summit, traverse, advance, voyage)) <= 1,
             'Expected a single course')
-    if stride or credit or cache or sweep or sustain or grow or reach or ascent or summit or traverse or advance:
-        if advance:
+    if stride or credit or cache or sweep or sustain or grow or reach or ascent or summit or traverse or advance or voyage:
+        if voyage:
+            import voyage_plan as course
+            import voyage_results as results
+            import voyage_rule as rule
+            name, number = 'voyage', 'e1505'
+            require(course.TARGET == Path('.neural/cloud-voyage-e1505')
+                    and tuple(course.SEEDS.items()) == tuple(rule.SEEDS.items())
+                    and rule.TREATMENT == {'voyage-a': 1, 'voyage-b': 0}, 'Unexpected Voyage assignment')
+        elif advance:
             import advance_plan as course
             import advance_results as results
             import advance_rule as rule
@@ -167,6 +175,8 @@ def study(relay=False, *, stride=False, credit=False, cache=False, sweep=False, 
         # Use the verified ordinary weights once across fields. Controls
         # and new scores still belong to this course's own deals.
         shared = study(traverse=True).root/'weights' if advance else None
+        if voyage:
+            shared = study(advance=True).root/'weights'
         return Field(root, course, results, rule, reference_for_course, name+'.verified.json', prior.source,
                      initial_weights=shared)
     if relay:
@@ -491,6 +501,7 @@ if __name__ == '__main__':
     course.add_argument('--sweep', action='store_true', help='Use E1100 receipts and fresh deals')
     course.add_argument('--reach', action='store_true', help='Use E1239 receipts and fresh deals')
     course.add_argument('--summit', action='store_true', help='Use E1293 receipts and fresh deals')
+    course.add_argument('--voyage', action='store_true', help='Use E1505 receipts and fresh deals')
     course.add_argument('--advance', action='store_true', help='Use E1442 receipts and fresh deals')
     course.add_argument('--traverse', action='store_true', help='Use E1343 receipts and fresh deals')
     course.add_argument('--ascent', action='store_true', help='Use E1268 receipts and fresh deals')
@@ -511,7 +522,7 @@ if __name__ == '__main__':
         print(json.dumps(place_scorer(args.cpu_mask)), file=sys.stderr, flush=True)
     selected = study(args.relay, stride=args.stride, credit=args.credit, cache=args.cache,
                      sweep=args.sweep, sustain=args.sustain, grow=args.grow, reach=args.reach,
-                     ascent=args.ascent, summit=args.summit, traverse=args.traverse, advance=args.advance)
+                     ascent=args.ascent, summit=args.summit, traverse=args.traverse, advance=args.advance, voyage=args.voyage)
     if args.stage:
         print(selected.reference(stage=True))
     elif args.attempt is None:

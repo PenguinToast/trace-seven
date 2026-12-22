@@ -51,7 +51,7 @@ def build(root, jobs, extra, bun):
     compact = [dict(name=j['name'], args=j['args'], outputs=j['outputs']) for j in jobs]
     review(compact)
     names_at_start = tuple(j['name'] for j in compact)
-    stream = names_at_start in (STREAM, FRONTIER, CIRCUIT, RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, STITCH, SEQUENCE, UNROLL, OUTLOOK, CADENCE, LAG, ROUTE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN, GROW, REACH, ASCENT, SUMMIT, TRAVERSE, ADVANCE)
+    stream = names_at_start in (STREAM, FRONTIER, CIRCUIT, *_COMPLETED_PAIRS)
     names = set(extra)
     for job in jobs:
         if job['args'][0] not in job['inputs']:
@@ -77,11 +77,11 @@ def build(root, jobs, extra, bun):
                     re.fullmatch(r'\.neural/(?:long-[def]|study|native-b|native-c2)/[\w./-]+\.(?:pt|json|jsonl)', name)
                     or name in ('.neural/libframe_pack.so', '.neural/libboard_pack.so', '.neural/libactor_guard.so',
                                 '.neural/libunion_pack.so') or exe
-                    or (names_at_start in (CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN, GROW, REACH, ASCENT, SUMMIT, TRAVERSE, ADVANCE) and name == '.neural/libcredit_stream.so')
+                    or (names_at_start in _CREDIT_PAIRS and name == '.neural/libcredit_stream.so')
                     or (names_at_start == ROUTE and name == '.neural/libactor_route.so')
                     or (names_at_start == CACHE_STAGE and name == '.neural/libcredit_cache.so')
                     or (stream and name in ('.neural/libframe_offsets.so', '.neural/libcompact_stream.so'))
-                    or (names_at_start in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, STITCH, SEQUENCE, UNROLL, OUTLOOK, CADENCE, LAG, ROUTE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN, GROW, REACH, ASCENT, SUMMIT, TRAVERSE, ADVANCE) and name == '.neural/libcompleted_stream.so')):
+                    or (names_at_start in _COMPLETED_PAIRS and name == '.neural/libcompleted_stream.so')):
                     raise ValueError('Disallowed file: ' + name)
                 elif not file.exists():
                     file = Path(name)
@@ -136,6 +136,10 @@ ADVANCE = ('advance-a', 'advance-b')
 ADVANCE_WORKERS = ('queue_advance.py', 'advance_rule.py', 'advance_parents.py', 'advance_registration.py',
                    'sustained_fork.py', 'advance_window.py', 'stride_gate.py', 'credit_gate.py', 'cache_gate.py',
                    'sweep_gate.py')
+VOYAGE = ('voyage-a', 'voyage-b')
+VOYAGE_WORKERS = ('queue_voyage.py', 'voyage_rule.py', 'voyage_parents.py', 'voyage_registration.py',
+                  'sustained_fork.py', 'voyage_window.py', 'stride_gate.py', 'credit_gate.py', 'cache_gate.py',
+                  'sweep_gate.py')
 TRAVERSE = ('traverse-a', 'traverse-b')
 TRAVERSE_WORKERS = ('queue_traverse.py', 'traverse_rule.py', 'traverse_parents.py', 'traverse_registration.py',
                   'sustained_fork.py', 'traverse_window.py', 'stride_gate.py', 'credit_gate.py', 'cache_gate.py',
@@ -203,13 +207,27 @@ RELAY_WORKERS = ('queue_relay.py', 'relay_rule.py', 'relay_parents.py', 'relay_r
                  'relay_window.py', 'completed_gate.py')
 
 
+# Keep exact pair order for archives and job-level membership for recovery.
+_CACHE_PAIRS = (CACHE_STAGE, SWEEP, SUSTAIN, GROW, REACH, ASCENT, SUMMIT, TRAVERSE, ADVANCE, VOYAGE)
+_CREDIT_PAIRS = (CREDIT_STAGE, *_CACHE_PAIRS)
+_COMPLETED_PAIRS = (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, STITCH,
+                    SEQUENCE, UNROLL, OUTLOOK, CADENCE, LAG, ROUTE, *_CREDIT_PAIRS)
+CACHE_JOBS = tuple(job for pair in _CACHE_PAIRS for job in pair)
+CREDIT_JOBS = CREDIT_STAGE + CACHE_JOBS
+_COURSE_JOBS = CIRCUIT + RELAY + STRIDE + CREDIT_JOBS
+_SPAN_HARNESSES = ('queue_span.py', 'queue_range.py', 'queue_circuit.py', 'queue_relay.py', 'queue_stride.py',
+                   'queue_credit_stage.py', 'queue_cache_stage.py', 'queue_sweep.py', 'queue_sustain.py',
+                   'queue_grow.py', 'queue_reach.py', 'queue_ascent.py', 'queue_summit.py',
+                   'queue_traverse.py', 'queue_advance.py', 'queue_voyage.py', 'queue_fork.py')
+
+
 def window_loader(job=None):
     """Load the exact staged worker modules in python -IBc without importing from the cwd."""
     here = Path(__file__).resolve().parent
     modules = ['checkpoint_window', 'window_archive']
     if job is not None and span_job(job):
         modules.append('span_window')
-        if job['name'] in CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP + SUSTAIN + GROW + REACH + ASCENT + SUMMIT + TRAVERSE + ADVANCE:
+        if job['name'] in _COURSE_JOBS:
             modules.append('circuit_window')
         if job['name'] in RELAY:
             modules.append('relay_window')
@@ -231,6 +249,8 @@ def window_loader(job=None):
             modules.append('traverse_window')
         if job['name'] in ADVANCE:
             modules.append('advance_window')
+        if job['name'] in VOYAGE:
+            modules.append('voyage_window')
         if job['name'] in SUMMIT:
             modules.append('summit_window')
         if job['name'] in ASCENT:
@@ -274,9 +294,8 @@ print(json.dumps(native_snapshot(job,{mode == 'complete'!r},{count!r},runpy.run_
 
 
 def span_job(job):
-    return (job.get('name') in ('span-a', 'span-b', *RANGE, *CIRCUIT, *RELAY, *STRIDE, *CREDIT_STAGE, *CACHE_STAGE, *SWEEP, *SUSTAIN, *GROW, *REACH, *ASCENT, *SUMMIT, *TRAVERSE, *ADVANCE)
-            and harness_for(job) in ('queue_span.py', 'queue_range.py', 'queue_circuit.py', 'queue_relay.py', 'queue_stride.py', 'queue_credit_stage.py',
-                                      'queue_cache_stage.py', 'queue_sweep.py', 'queue_sustain.py', 'queue_grow.py', 'queue_reach.py', 'queue_ascent.py', 'queue_summit.py', 'queue_traverse.py', 'queue_advance.py', 'queue_fork.py'))
+    return (job.get('name') in ('span-a', 'span-b', *RANGE, *_COURSE_JOBS)
+            and harness_for(job) in _SPAN_HARNESSES)
 
 
 @cache
@@ -318,6 +337,9 @@ def window_validator(job):
         if job['name'] in ADVANCE:
             import advance_window
             return advance_window
+        if job['name'] in VOYAGE:
+            import voyage_window
+            return voyage_window
         if job['name'] in SUMMIT:
             import summit_window
             return summit_window
@@ -345,13 +367,12 @@ def window_harness(job):
     harness = harness_for(job)
     if harness not in ('queue_window_curve.py', 'queue_tail.py', 'queue_mix.py', 'queue_warm.py',
                        'queue_soft.py', 'queue_pairing.py', 'queue_trace.py', 'queue_order.py',
-                       'queue_peer.py', 'queue_span.py', 'queue_range.py', 'queue_switch.py', 'queue_group.py',
+                       'queue_peer.py', *_SPAN_HARNESSES, 'queue_switch.py', 'queue_group.py',
                        'queue_phase.py', 'queue_baseline.py', 'queue_tiling.py', 'queue_shared.py',
                        'queue_mechanics.py', 'queue_balance.py', 'queue_menu_cost.py', 'queue_interaction.py',
-                       'queue_late.py', 'queue_stream.py', 'queue_frontier.py', 'queue_circuit.py',
-                       'queue_relay.py', 'queue_stride.py', 'queue_credit_stage.py', 'queue_cache_stage.py',
+                       'queue_late.py', 'queue_stream.py', 'queue_frontier.py',
                        'queue_forecast.py', 'queue_tempo.py', 'queue_anchor.py', 'queue_context.py',
-                       'queue_placement.py', 'queue_sweep.py', 'queue_age.py', 'queue_sustain.py', 'queue_grow.py', 'queue_reach.py', 'queue_ascent.py', 'queue_summit.py', 'queue_traverse.py', 'queue_advance.py', 'queue_fork.py', 'queue_lag.py',
+                       'queue_placement.py', 'queue_age.py', 'queue_lag.py',
                        'queue_route.py', 'queue_stitch.py', 'queue_sequence.py', 'queue_unroll.py', 'queue_outlook.py', 'queue_cadence.py'):
         raise ValueError('Invalid sparse recovery job')
     return harness
@@ -414,13 +435,13 @@ def harness_for(job):
                 or job['outputs'] != [args[1], args[1]+'-controls']):
             raise ValueError('Mismatched E834 delayed-switch learner')
         return 'queue_late.py'
-    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-', 'frontier-', 'circuit-', 'relay-', 'stride-', 'forecast-', 'tempo-', 'anchor-', 'context-', 'placement-', 'cache-', 'sweep-', 'age-', 'sustain-', 'grow-', 'reach-', 'ascent-', 'summit-', 'traverse-', 'advance-', 'lag-', 'route-', 'stitch-', 'sequence-', 'unroll-', 'outlook-', 'cadence-')
+    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-', 'frontier-', 'circuit-', 'relay-', 'stride-', 'forecast-', 'tempo-', 'anchor-', 'context-', 'placement-', 'cache-', 'sweep-', 'age-', 'sustain-', 'grow-', 'reach-', 'ascent-', 'summit-', 'traverse-', 'advance-', 'voyage-', 'lag-', 'route-', 'stitch-', 'sequence-', 'unroll-', 'outlook-', 'cadence-')
     paths = tuple('.neural/'+prefix for prefix in prefixes)
     if name in CREDIT_STAGE or (name or '').startswith(prefixes) or any(
             (p.startswith(paths) or p in {'.neural/'+job for job in CREDIT_STAGE}) for p in [*args[1:2], *job.get('outputs', ())]):
         # The CPU rehearsal substitutes the local simulator after checking the sealed pair.
-        length = '240' if name in CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP + SUSTAIN + GROW + REACH + ASCENT + SUMMIT + TRAVERSE + ADVANCE else '40'
-        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM + FRONTIER + CIRCUIT + RELAY + STRIDE + CREDIT_STAGE + CACHE_STAGE + SWEEP + SUSTAIN + GROW + REACH + ASCENT + SUMMIT + TRAVERSE + ADVANCE + FORECAST + TEMPO + ANCHOR + CONTEXT + PLACEMENT + AGE + STITCH + SEQUENCE + UNROLL + OUTLOOK + CADENCE + LAG + ROUTE
+        length = '240' if name in _COURSE_JOBS else '40'
+        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM + FRONTIER + _COURSE_JOBS + FORECAST + TEMPO + ANCHOR + CONTEXT + PLACEMENT + AGE + STITCH + SEQUENCE + UNROLL + OUTLOOK + CADENCE + LAG + ROUTE
                 or len(args) != 10
                 or args[:9] != ['.neural/bounded-ab-source/bench/neural/native_trial.py', '.neural/'+name,
                                 '--window-curve', length, '--scratch', f'.neural/study/{name}/parent.pt',
@@ -439,6 +460,8 @@ def harness_for(job):
             return 'queue_traverse.py'
         if name in ADVANCE:
             return 'queue_advance.py'
+        if name in VOYAGE:
+            return 'queue_voyage.py'
         if name in SUMMIT:
             return 'queue_summit.py'
         if name in ASCENT:
@@ -835,6 +858,7 @@ def plan_inputs(root):
         'cloud-circuit-e851': ('queue_circuit.py', CIRCUIT, '.neural/progress-e850'),
         'cloud-relay-e859': ('queue_relay.py', RELAY, '.neural/progress-e869'),
         'cloud-grow-e1201': ('queue_grow.py', GROW, '.neural/progress-e1147'),
+        'cloud-voyage-e1505': ('queue_voyage.py', VOYAGE, '.neural/progress-e1505'),
         'cloud-advance-e1442': ('queue_advance.py', ADVANCE, '.neural/progress-e1442'),
         'cloud-traverse-e1343': ('queue_traverse.py', TRAVERSE, '.neural/progress-e1147'),
         'cloud-forkfirst-e1367': ('queue_fork.py', TRAVERSE, '.neural/progress-e1366a'),
@@ -878,6 +902,8 @@ def plan_inputs(root):
             payload.extend(here / name for name in GROW_WORKERS)
         if pair == ADVANCE:
             payload.extend(here / name for name in ADVANCE_WORKERS)
+        if pair == VOYAGE:
+            payload.extend(here / name for name in VOYAGE_WORKERS)
         if pair == TRAVERSE:
             if runner == 'queue_fork.py':
                 payload.extend(here / name for name in ('queue_fork.py', 'fork_receipt.py'))
@@ -924,7 +950,7 @@ def plan_inputs(root):
             payload.extend(here / name for name in TEMPO_WORKERS)
         if pair == FORECAST:
             payload.extend(here / name for name in FORECAST_WORKERS)
-        if pair in (RELAY, STRIDE, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT, AGE, STITCH, SEQUENCE, UNROLL, OUTLOOK, CADENCE, LAG, ROUTE, CREDIT_STAGE, CACHE_STAGE, SWEEP, SUSTAIN, GROW, REACH, ASCENT, SUMMIT, TRAVERSE, ADVANCE):
+        if pair in _COMPLETED_PAIRS:
             payload.extend(here / name for name in RELAY_WORKERS)
         payload.extend(here / name for name in (
             'queue_circuit.py', 'circuit_gate.py', 'queue_span.py', 'span_window.py', 'circuit_window.py',

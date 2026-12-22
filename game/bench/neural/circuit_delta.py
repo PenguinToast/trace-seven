@@ -72,7 +72,14 @@ ASCENT_END = 'f82969f57967407c186b6d6809e428c7f4860f78465589427fd61658aef609a6'
 ASCENT_BASE = '5ac0961ff715f766a32f411bd1cb6f6f8439bf5a91396add1b81d7d0c655ef19'
 TRAVERSE_END = 'ab8c7c7f4804b5960e687899cccbcd1be41d7b4107a958c69b7c396c57ae3b49'
 TRAVERSE_BASE = '77cf647fccc7496660728736d57d4dca64cfbaec0bf2e1718620f399e3b9a171'
+ADVANCE_END = 'a6158b0bd78931c3710196bf9ce67fa9d7e2da108774e643617bcb9503fecc62'
+ADVANCE_BASE = '1e24fc99df6fa08ee27bed071509774804c9b7bedf28aac82196388441b59eff'
 FORK_SOURCES = {
+    'voyage': {
+        f'.neural/study/voyage-{arm}/{name}.pt':
+            f'{directory(slot, ADVANCE_END)}/.neural/advance-{arm}/lane{lane}/0239.pt'
+        for slot, arm in enumerate('ab') for lane, name in enumerate(('parent', 'lane1'))
+    },
     # Both planning waves reused these job names. Their launch directories
     # differ from the ordinary course that owns the four continuing learners.
     'advance': {
@@ -200,6 +207,7 @@ FORKS = {'cloud-tempo-e983': 'tempo', 'cloud-forecast-e907': 'forecast', 'cloud-
          'cloud-route-e1174': 'route', 'cloud-grow-e1201': 'grow', 'cloud-reach-e1239': 'reach',
          'cloud-stitch-e1259': 'stitch', 'cloud-ascent-e1268': 'ascent', 'cloud-summit-e1293': 'summit',
          'cloud-traverse-e1343': 'traverse', 'cloud-outlook-e1351': 'outlook', 'cloud-advance-e1442': 'advance',
+         'cloud-voyage-e1505': 'voyage',
          'cloud-sequence-e1276': 'sequence', 'cloud-unroll-e1278': 'unroll', 'cloud-cadence-e1304': 'cadence'}
 ENDPOINT_RUNS = frozenset({'cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900', *FORKS})
 
@@ -210,6 +218,8 @@ def _route(relay, stride, fork=None):
     if fork is not None:
         if relay or stride or type(fork) is not str or fork not in FORK_SOURCES:
             raise ValueError('Unknown or ambiguous endpoint fork')
+        if fork == 'voyage':
+            return ADVANCE_END, ADVANCE_BASE, FORK_SOURCES[fork]
         if fork == 'advance':
             return TRAVERSE_END, TRAVERSE_BASE, FORK_SOURCES[fork]
         if fork in ('traverse', 'outlook'):

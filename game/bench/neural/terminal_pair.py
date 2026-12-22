@@ -20,7 +20,7 @@ READERS = {'cloud-relay-e859': 'relay_results', 'cloud-stride-e900': 'stride_res
            'cloud-grow-e1201': 'grow_results', 'cloud-reach-e1239': 'reach_results',
           'cloud-ascent-e1268': 'ascent_results',
           'cloud-summit-e1293': 'summit_results', 'cloud-traverse-e1343': 'traverse_results',
-          'cloud-advance-e1442': 'advance_results'}
+          'cloud-advance-e1442': 'advance_results', 'cloud-voyage-e1505': 'voyage_results'}
 
 
 def _reader(attempt):

@@ -51,7 +51,7 @@ class Job:
     def check(self, item):
         if (self.name != item.job or item.plan != self.key or item.slot != self.slot
                 or item.name != filename(self.name, item.step) or item.size > MAX_BYTES
-                or (self.name in cloud_queue.ANCHOR + cloud_queue.CONTEXT + cloud_queue.PLACEMENT + cloud_queue.AGE + cloud_queue.STITCH + cloud_queue.SEQUENCE + cloud_queue.UNROLL + cloud_queue.OUTLOOK + cloud_queue.CADENCE + cloud_queue.LAG + cloud_queue.ROUTE + cloud_queue.CACHE_STAGE + cloud_queue.SWEEP + cloud_queue.SUSTAIN + cloud_queue.GROW + cloud_queue.REACH + cloud_queue.ASCENT + cloud_queue.SUMMIT + cloud_queue.TRAVERSE + cloud_queue.ADVANCE and item.size > freeze_bound(self))
+                or (self.name in cloud_queue.ANCHOR + cloud_queue.CONTEXT + cloud_queue.PLACEMENT + cloud_queue.AGE + cloud_queue.STITCH + cloud_queue.SEQUENCE + cloud_queue.UNROLL + cloud_queue.OUTLOOK + cloud_queue.CADENCE + cloud_queue.LAG + cloud_queue.ROUTE + cloud_queue.CACHE_JOBS and item.size > freeze_bound(self))
                 or (self.name.startswith(('response-', 'mixed-')) and item.size > freeze_bound(self))
                 or self.archive.scope != dict(job=self.name, plan_sha256=self.key,
                                               version=1, run=self.folder.parent.name)
@@ -65,17 +65,17 @@ class Job:
 # A dropped channel may leave an in-progress pack. Serialize packers per
 # workspace, and reuse the exact sealed bytes if the acknowledgement was lost.
 # Only this process touches queue_pack.py's scratch snapshot in this workspace.
-_FREEZE = """
+_FREEZE_TEMPLATE = """
 import fcntl, hashlib, json, os, runpy, shutil, subprocess, sys
 idx,job,step,name,final,count,packer,manifest,limit=sys.argv[1:]
 bound=int(limit)
-if job in ('cache-a','cache-b','sweep-a','sweep-b','sustain-a','sustain-b','grow-a','grow-b','reach-a','reach-b','ascent-a','ascent-b','summit-a','summit-b','traverse-a','traverse-b','advance-a','advance-b') and bound!=768<<20:
+if job in %s and bound!=768<<20:
     raise ValueError('Invalid cache limit')
 if job in ('anchor-a','anchor-b','context-a','context-b','placement-a','placement-b','age-a','age-b','stitch-a','stitch-b','sequence-a','sequence-b','unroll-a','unroll-b','outlook-a','outlook-b','cadence-a','cadence-b','lag-a','lag-b','route-a','route-b') and bound!=512<<20:
     raise ValueError('Invalid staging limit')
 if (bound==256<<20)!=job.startswith(('response-', 'mixed-')):
     raise ValueError('Invalid response limit')
-if bound not in (256<<20,512<<20,768<<20,4<<30) or (bound==768<<20 and job not in ('circuit-a','circuit-b','relay-a','relay-b','stride-a','stride-b','credit-a','credit-b','cache-a','cache-b','sweep-a','sweep-b','sustain-a','sustain-b','grow-a','grow-b','reach-a','reach-b','ascent-a','ascent-b','summit-a','summit-b','traverse-a','traverse-b','advance-a','advance-b')):
+if bound not in (256<<20,512<<20,768<<20,4<<30) or (bound==768<<20 and job not in %s):
     raise ValueError('Invalid staging limit')
 if (hashlib.sha256(Path('queue_pack.py').read_bytes()).hexdigest()!=packer
     or hashlib.sha256(Path('jobs.json').read_bytes()).hexdigest()!=manifest
@@ -159,6 +159,15 @@ with Path('.freeze.lock').open('a') as lock:
 """
 
 
+def _freeze_script(required):
+    # Format only the operator's fixed names. Keep the original inline
+    # command byte-identical for already deployed courses.
+    allowed = cloud_queue.CIRCUIT + cloud_queue.RELAY + cloud_queue.STRIDE + cloud_queue.CREDIT_STAGE + required
+    return _FREEZE_TEMPLATE % (repr(required).replace(' ', ''), repr(allowed).replace(' ', ''))
+
+
+_FREEZE = _freeze_script(tuple(name for name in cloud_queue.CACHE_JOBS if name not in cloud_queue.VOYAGE))
+_VOYAGE_FREEZE = _freeze_script(cloud_queue.CACHE_JOBS)
 _PACK = Path(__file__).with_name('native_snapshot.py').read_text(encoding='utf8') + _FREEZE
 
 
@@ -174,7 +183,7 @@ def freeze_bound(job):
                 and plan.jobs()[job.index] == job.spec and job.slot == job.index % 2):
             return 256 << 20
         raise ValueError('Expected a pinned frozen-Runner assignment')
-    if job.name in cloud_queue.CREDIT_STAGE + cloud_queue.CACHE_STAGE + cloud_queue.SWEEP + cloud_queue.SUSTAIN + cloud_queue.GROW + cloud_queue.REACH + cloud_queue.ASCENT + cloud_queue.SUMMIT + cloud_queue.TRAVERSE + cloud_queue.ADVANCE:
+    if job.name in cloud_queue.CREDIT_JOBS:
         if job.name in cloud_queue.TRAVERSE:
             import traverse_plan as plan
             if cloud_queue.harness_for(job.spec) == 'queue_fork.py':
@@ -184,6 +193,13 @@ def freeze_bound(job):
         elif job.name in cloud_queue.ADVANCE:
             import advance_plan as plan
             names = cloud_queue.ADVANCE
+        elif job.name in cloud_queue.VOYAGE:
+            import voyage_plan as plan
+            names = cloud_queue.VOYAGE
+            if (type(job.slot) is not int or type(job.index) is not int
+                    or job.slot != names.index(job.name) or job.index != job.slot
+                    or job.folder.parent.name != plan.TARGET.name):
+                raise ValueError('Unexpected Voyage snapshot assignment')
         elif job.name in cloud_queue.SUMMIT:
             import summit_plan as plan
             names = cloud_queue.SUMMIT
@@ -291,7 +307,8 @@ def freeze(ssh, job, step, count, terminal):
     name = filename(job.name, step)
     args = [str(job.index), job.name, str(step), name, 'complete' if terminal else 'partial',
             str(count), digest(Path(__file__).with_name('queue_pack.py')), digest(job.folder.parent / 'jobs.json')]
-    pack = cloud_queue.window_loader(job.spec) + _FREEZE if cloud_queue.window_job(job.spec) else _PACK
+    script = _VOYAGE_FREEZE if job.name in cloud_queue.VOYAGE else _FREEZE
+    pack = cloud_queue.window_loader(job.spec) + script if cloud_queue.window_job(job.spec) else _PACK
     if job.name.startswith('response-'):
         pack = Path(__file__).with_name('response_snapshot.py').read_text(encoding='utf8') + _FREEZE
     elif job.name.startswith('mixed-'):

@@ -62700,3 +62700,59 @@ default or claim a change in general strength.
 
 Sorted E1370 result SHA-256 without a trailing newline
 `fcf41a1d6540c74116d9071965bb7b8fd36d7b7aa8f3ea1d7a654331885a9d7a`.
+
+### E1505. Reserve the next ordinary scaling comparison after Advance
+
+Keep the original E1442 four learners, AdamW states and learning
+rates. Only the terminal Advance archives on the same retained
+pair may supply the weights for Voyage. This is an independent
+ordinary baseline. No planning variant, catalogue adaptation,
+teacher or development opponent supplies a training choice.
+Do not start a new course from a midpoint.
+
+E1466 already used absolute registration rounds 4512 and 4513.
+Exclude the entire two-round reservation including 60 filtered
+pairs. Voyage reserves **4514 through 4753** with seeds
+2089, 2099, 2111 and 2113. Each learner would get 240 updates
+of 432 audited games, including two fixed teaching decks per
+update. Each update includes all 613 prints in the frozen
+training catalogue. This is distinct from the expanded CPU
+catalogue. Keep both PPO passes, the verifier crossover and
+independent full replay requirements.
+
+* Run `test_voyage_registration.py --audit` from the operator
+  game directory with pinned Bun. All 103,200 ordinary pairs
+  are distinct. No overlaps with 767,347 early, 1,153,260
+  later and 11,898 additional Context pairs. The later set
+  includes all 860 E1466 pairs. Python and frozen Bun agreed
+  on all four workloads, 99,629,445 bytes each.
+* Bind `test_summit_referee.audit` to `voyage_referee` and its
+  workload generator to `voyage_registration` with
+  `span_window._bind`. The two independent paths agreed on
+  112 games, 72,073 steps including 50,390 forced passes.
+  All deliberately bad moves were rejected. Audit digest
+  `9418fda6549cbbd4ddb301aa32c964f76eb4cf8fabfeb69a0f17bab8388f9892`.
+* With CUDA hidden in the E1442 CPU environment, call
+  `sustained_operator.rehearsal(voyage_plan, voyage_window)(exe, range(2), 5, True)`.
+  Use the absolute path of the Windows training simulator
+  as `exe`. The synthetic package contained 1,181 files and
+  205,382,842 bytes. Each device restored five alternating
+  updates with one intermediate omitted and reproduced the
+  next three. Both seats and all optimizer counters matched.
+* Rechecked ordinary Traverse and Advance plus both planning
+  launches after extending dispatch. Their ordered package
+  hashes stayed the same. Recovery, queue, predecessor and
+  panel tests reject the wrong job, slot, roots and seals.
+  Retain the 768 MiB freeze limit, 2 GB upload allowance,
+  10 GB transfer admission check and five-hour reservation
+  under the same project watchdog and $30/day cap.
+
+Advance is in progress. The terminal report, optimizer manifest,
+final package and launch stay unset until verified. Review
+`advance.verified.json`, bind its digest before calling
+`voyage_parents.review` on the recorded attempt, check the
+returned manifest, and run `voyage_plan.py ADVANCE_ATTEMPT
+--preview --deals` before sealing. The candidate must pass
+`voyage_follow.py` handoff checks on the retained lease.
+Use `circuit_panels.py --voyage` for fresh development grids
+with shared parent weights and their own controls.

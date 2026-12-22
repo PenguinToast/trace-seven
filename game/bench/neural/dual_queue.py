@@ -65,6 +65,8 @@ def partition(jobs, lanes):
         raise ValueError('Expected the E1343 endpoint order')
     if any(j['name'] in queue.ADVANCE for j in jobs) and lanes != [[name] for name in queue.ADVANCE]:
         raise ValueError('Expected the E1442 endpoint order')
+    if any(j['name'] in queue.VOYAGE for j in jobs) and lanes != [[name] for name in queue.VOYAGE]:
+        raise ValueError('Expected the E1505 endpoint order')
     if any(j['name'] in queue.SUMMIT for j in jobs) and lanes != [[name] for name in queue.SUMMIT]:
         raise ValueError('Expected the E1293 endpoint order')
     if any(j['name'] in queue.ASCENT for j in jobs) and lanes != [[name] for name in queue.ASCENT]:

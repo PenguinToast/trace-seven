@@ -1252,6 +1252,9 @@ only against Hard is insufficient.
 - E1504 scores all four learners after 103,680 games per method.
   Both planning variants gained 21 Runner wins against Hard and
   neither improved the three-opponent total. Keep ordinary scaling.
+- E1505 reserves 103,200 unused ordinary deck pairings after
+  the catalogue pilot. Both synthetic interruptions reproduced
+  and the next launch stays disabled pending Advance evidence.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
