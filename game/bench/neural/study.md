@@ -48343,3 +48343,169 @@ cannot bound improvements from a different policy over many turns.
 - B close `7ec3b5558dd6cf00b2d03c2142f7fe64c8091f15d478df4d3a436fa07a4c7018`
 - E1249 score `bbf1cc53572199c13841bb745cc964bf4d59aea176a17c04fc030fa0a93ce34c`
 - E1256 score `b5611dcc56e8b30b32843543eeefc30499b1a45fe0a8fb6bab20b35a78ef4449`
+
+### E1257. Vary the recurrent gradient horizon with identical forward histories
+
+#### E1241 memory comparison
+
+Completed 4,608 Runner development games on A0 and B1. Hold the
+144 physical matchups together over both learners and all opponents
+in 10,000 resamples. Only Runner memory was intervened on. A reset
+still keeps the current observation's structured history.
+
+| Opponent | Full | Last two rounds | Current round | Current row | Full minus round in points [paired 95%] |
+|---|---:|---:|---:|---:|---:|
+| Medium | 184 | 177 | 176 | 116 | +2.78 [−3.82, +9.38] |
+| Guarded | 191 | 196 | 185 | 155 | +2.08 [−3.47, +7.64] |
+| Past | 218 | 214 | 206 | 183 | +4.17 [−2.08, +10.42] |
+| Hard | 122 | 120 | 112 | 71 | +3.47 [−3.13, +10.42] |
+| Non-Hard /864 | 593 | 587 | 567 | 454 | +3.01 [−.81, +6.71] |
+| All /1,152 | 715 | 707 | 679 | 525 | +3.13 [−.43, +6.60] |
+
+Each individual opponent row is out of 288. Full minus current
+round, the primary contrast, is unresolved. Full minus two rounds
+was +.69 [−2.17, +3.56] overall. Current round minus current row
+was +13.37 [+9.81, +16.84] and full minus current row was +16.49
+[+12.93, +19.88]. Full memory gained 17.71 points against Hard
+[+11.11, +24.31] over a reset at every observation. Only the
+two-round condition on A0 vs Medium at index 115 hit 3,000 steps.
+It counted as no Runner win. Even reversing it would change a
+pooled comparison by under .09 points.
+
+The GRU matters, but a memory intervention can disrupt a trained
+model even if no planning is involved. This cannot separate
+multi-click plans from responding correctly during an action.
+Test that distinction in E1258. Keep full memory for normal play.
+
+- A0 `56f93514ac20891ebd50c009c0cbedea61c65de65f8733f48d5ac13847f0044f`
+- B1 `cddff9ae2b62df466354ee607f175535e094ba029b3dfd67babf9d391f24a530`
+- E1241 report `8c1192b40954762b010cc7273ec8629154ebaa8be4bc610e2a639f7ed9c137bc`
+
+**Deck sensitivity.** Use `recall_families.py .neural` and the
+existing E1057 family sampler. Keep each matchup's full set of
+opponents and both policies together. Resample the 12 Corp and
+12 Runner families separately 10,000 times. Against Hard, full
+memory beat resetting on every observation in each of the 12
+Runner families after averaging over Corp opponents. It also
+gained in each of the 12 Corp families after averaging over
+Runners. This does not imply a gain on every individual pairing.
+The crossed-family interval was [+8.68, +27.43] points against
+Hard and [+9.14, +23.15] over Medium, Guarded and Past. For full
+memory versus this round alone it was [−7.64, +15.28] against Hard.
+
+- Family report `967c708626203d85c9a8fc5f000041071db75088db12fd5c32ee3ac6268b730c`
+
+#### Does allowing a longer gradient help the next update?
+
+Reuse the E1252 four parents, same training and held registration
+split, rates, original optimizer and other losses. Reassemble
+32 blocks of 64 observations per minibatch for twelve update steps.
+Keep the same shuffled blocks across the three arms of one fit.
+Recompute the entire 64-row forward history from the original
+boundary memory in every arm. Use identical single-step GRU calls.
+Detach the incoming state through a mask. Short cuts the gradient
+at 16, 32 and 48. Round cuts only when the public round changes
+inside the block. Long has no internal cut. Only Runner cuts vary.
+Corp uses Short in every arm. This affects all losses using the
+Runner GRU, including value and mechanics. The first forward losses
+must match exactly. Short differs from ordinary training, which
+can shuffle 16-row blocks independently and start each with a
+stored state even after an update.
+
+Evaluate each whole held seat from zero with refreshed recurrent
+state at the new weights. Compare Long minus Short on the Runner
+importance-weighted advantage estimate as primary. Use the
+E1252 single-decision formula, omitting its interaction term.
+Also check the terminal residual, the exact forward KL and the
+decrease in terminal Brier error. Use the actual optimization
+steps without rescaling for KL. Average within each seat and game.
+Repeat on the last voluntary Runner main choice of each round with
+at least two such choices. Keep registration indices with eligible
+rounds on all learners for this secondary comparison. Bootstrap
+the registration indices together across fits 10,000 times.
+
+Run `turn_fit.py .neural SLOT` on CPU for slots zero through three.
+Use `turn_fit_score.py .neural SHA0 SHA1 SHA2 SHA3` for the pooled
+report. All scores below are multiplied by a million.
+
+#### Results
+
+The verifier accepted all twelve fits with equal first forward
+losses. Long changed the parameter update vector by 9.15–11.72%
+of the Short update norm across parents. Round changed it by
+6.77–10.74%. All 36 held registration groups contributed to every
+comparison, including the last-main-choice subset.
+
+| Held Runner score per choice × 10⁶ | Short | Round | Long |
+|---|---:|---:|---:|
+| Advantage | −38.51 | −37.12 | −37.96 |
+| Terminal residual | −64.84 | −53.75 | −60.99 |
+| KL | 172.55 | 171.13 | 173.06 |
+| Decrease in Brier error | −358.68 | −352.95 | −361.60 |
+
+| Difference in advantage × 10⁶ | Long minus Short [95%] | Round minus Short [95%] |
+|---|---:|---:|
+| Runner | +.55 [−.81, +2.21] | +1.39 [−1.07, +4.90] |
+| Last main choice | +.98 [−8.54, +13.48] | −1.33 [−16.88, +11.83] |
+| Corp | −.83 [−3.40, +1.57] | +.73 [−1.56, +2.89] |
+
+The primary Long contrast changed sign across fits (−.81, −.15,
++3.36, −.21). Round improved the Runner point estimate on all four
+(+3.98, +.75, +.72, +.10). Its secondary terminal contrast was
++11.08 [+.07, +24.93], concentrated in A0. KL also changed.
+All three Runner updates had negative held estimates versus
+their original parents, even where one treatment was less negative.
+These local comparisons leave both absolute playing strength and
+transfer after sustained training unresolved. Keep Short as the
+diagnostic reference and leave the actual training recipe alone.
+
+- A0 `93bae1dde67f81d5b06da3b89c9c27eb9f99d8ccbb8a458ff6092e582c758f98`
+- A1 `87da671f4b0728ea77741fb58aafdc34feea2ac11212e43a83ef8b4e0333e240`
+- B0 `eef22bf0c13fdab759d05191ce54150a3183113e385d40243dccfd86ca8f1931`
+- B1 `b007132560a12d1cddd49677c79b030a1d79a29db2c16dceaf895a9febbd1b3a`
+- Report `0cb685812fcbc6f1169bf662f32f292456cc7c0fc4a8a32c314acef0729a4bc3`
+
+### E1258. Does the Runner need memory across main choices within a turn?
+
+Continue E1241 with the same opponents, shuffles, sampling and
+two Grow parents. Use two new conditions. Preserve the Corp's
+normal state. Both Runner arms cut the GRU when the public round
+changes, folding pregame into round one. They also cut it before
+the first voluntary Runner main choice of that round. First then
+carries memory through all remaining actions and prompts that
+round. Each cuts it again immediately before every later voluntary
+main menu. Neither changes the observation, legal actions, previous
+move features or the input's structured history. A main choice
+can spend multiple clicks. The test uses the observed menus.
+
+Pair the two new conditions directly. Verify identical observations
+through the first different action and reject a difference before
+a second main menu. The primary contrast is First minus Each on
+Runner wins over all 1,152 scheduled games, clustered by the same
+144 registration pairs. Report Hard separately and check the other
+three opponents. A positive effect could reflect useful history
+since an earlier move even without a forward plan. A null effect
+would still allow planning using the visible board alone.
+
+For secondary contrasts reuse the E1241 Full, Round and Current
+controls. Verify the original hashes, engine, opponents, software
+versions, policy seeds and registered pairs. The new pair plays
+in batches of 72 instead of 144, so numerical differences can
+contribute to these cross-study contrasts. No control result is
+used to select a move or training position.
+
+Use `click_recall.py GRID .neural/click-recall-e1258-GRID`
+with a and b and CUDA hidden. Use `click_recall.py score .neural
+--pins SHA_A SHA_B` with the two final publication hashes.
+
+The 64-game pilot passed. Both full workers completed their first
+36 Medium pairs. Keep partial results out of the summary. For a
+separate family sensitivity check, pass the same two hashes to
+`recall_families.py .neural --pins SHA_A SHA_B`.
+
+- Pilot receipt `a88bf60876f6c6ef58d12d3865bd62114e3bc0884892ab5b2d236f40d732e531`
+
+**Local validation through E1258.** 117 CPU tests passed. The release
+history check and game check passed, including all 12 languages.
+Node warned about the deprecated module registration API. All changes
+are offline research. No release entry or gameplay change.

@@ -653,6 +653,12 @@ improvement and checks for regressions against other opponents.
   16-step training. E1256 found mixed effects from deeper search near
   the points goal. Comparing two actual moves on the same final draw
   greatly overstated how often ranking them saved a game.
+- E1257 closed E1241 with 4,608 Runner games. Carrying GRU state
+  instead of clearing it on every observation gained 17.71 points
+  against Hard. The gain beyond the current round remains uncertain.
+  An isolated 64-step training comparison had no clear advantage.
+  E1258 separates memory across main choices from memory inside one
+  action, preserving the original policy and controls.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
