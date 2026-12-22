@@ -63001,3 +63001,67 @@ its original executable. Do not reuse another build's proofs.
 | Linux actor | `0c3c4e16631af902e9bba679f814e9d43ca9b49097a1f2434ac40380d81a4ce2` |
 | Build manifest | `8c9db92345af55159c472c5e45c10de7b12fad839f5bf2c3d8cb240f62ed7596` |
 | Deal 102 | `167fafa90a9d4f643b04f5f2dc1850cba655668e53f74016978906f26e42bff1` |
+
+### E1511. More alignment within a turn did not unlock more events
+
+Run `turn_limit_score.py --read` for E1503 with E1507's
+censoring controls. Keep every scheduled pairing and all
+three shuffles. Each arm used the same fixed E1495 policy
+in both seats. This was a screen for discovery during
+self-play. The player was never optimized on these moves.
+
+| Observed through 24,000 steps | Clean | Hold |
+| --- | ---: | ---: |
+| Games | 306 | 306 |
+| Truncated | 2 | 1 |
+| Runner turns with a voluntary main | 5,017 | 5,071 |
+| Voluntary Runner main menus | 18,535 | 18,780 |
+| Initially blocked event prints across turns | 1,098 | 1,213 |
+| Subsequently offered | 256 | 229 |
+| Subsequently used | 50 | 53 |
+| First offered at menu three or later | 107 | 97 |
+| Such late offers actually used | 14 | 16 |
+| Games with any late offer | 71 | 68 |
+| Distinct prints subsequently offered | 101 | 90 |
+
+Holding a common direction throughout a Runner turn moved
+mean action-kind alignment by +1.475 per scheduled game
+(paired 95% interval +1.137 to +1.827). Mean total variation
+from the clean sampling distribution was 0.0158 per main.
+The mechanism changed actions. The primary late offer change
+was −0.033 per game [−0.131, +0.059]. Counts changed by
+−16, +4 and +2 across shuffles. Late uses changed by +0.0065
+per game [−0.0163, +0.0294]. All intervals resample the
+102 registration pairings with the three shuffles together.
+
+All three unfinished prefixes repeatedly reached Mandatory
+Seed Replacement. The main selection prompt occurred 11,083
+and 11,201 times on Corp turn 28 for deal 11 on shuffle 1,
+and 11,257 times on turn 29 for deal 69 of Clean shuffle 2.
+Removing both affected pairings on those shuffles gives 304
+matched completions. Clean and Hold respectively had 103
+and 96 late offers, 14 and 15 late uses, and 169 and 164
+Runner wins. This sensitivity estimate omits unresolved
+outcomes. The treatment does not earn a training allocation.
+
+A play offered late could be a poor use of a remaining click.
+Neither its availability nor its nonselection establishes a
+planning mistake. Test the consequences directly before
+trying to increase use. Keep experiments on sampling distinct
+from learning the value of a whole sequence.
+
+Verified input digest
+`71975e6279fd4742cb8e9b02f37732ebd750f807ded760438d62a490424a227c`.
+
+**Separate E1508 readback.** With only the additional
+repetition clock, all 306 Clean games finished. The two
+formerly capped games ended in 2,451 and 2,368 steps.
+Across the three draws, 98, 100 and 101 games respectively
+retained every original action and terminal hash. All seven
+changed tapes first differed at or after the additional
+flag. One of the 304 previously finished games changed
+winner. Engine steps fell from 329,328 (including both
+prefixes) to 273,903. Policy observations fell from 198,793
+to 143,223. The 16.8% reduction in steps depends heavily
+on two abnormal games. Do not infer a fleet speedup.
+Use these complete games as a separate baseline for E1512.
