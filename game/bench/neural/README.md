@@ -1237,6 +1237,9 @@ only against Hard is insufficient.
 - E1499 tests whether forecasting separate intervals from a
   single click to four rounds helps choose an opening. The
   direct estimate held up against both timed and shuffled returns.
+- E1500 closes the expanded-pool comparison. Each seat
+  gained six transfer wins on Reboot. The aggregate effects
+  remain uncertain, and Corp lost seven on Standard.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

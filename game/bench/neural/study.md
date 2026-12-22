@@ -62408,3 +62408,57 @@ changed many rankings without consistent win improvement.
 Keep this as an offline test. There is no demonstrated reason
 to switch GPU training. Report SHA-256
 `846a6fdb127dde9eb08f6ad735970601b9d75af9c8e4b25c48440d0e84ffd769`.
+
+### E1500. Does broader self-play help on unfamiliar registrations?
+
+Run `catalog_retry.py --read` under E1471 after the last E1467
+draw. Verified the E1495 endpoints, restored both optimizer
+chains and matched the original evaluation output exactly.
+2,208 games over 1,700,936 steps include 1,152 new candidate
+games and 1,056 existing games with fixed controls. Outcome hash
+`75964f0d6a2c280a25132e18197d71c783e058b815082b2350f4cda152a54c9b`.
+
+Each child trained for 816 games from the same Traverse A0
+checkpoint. Original used the original 613 prints. Wide used
+the expanded lists. On each physical registration keep all
+four shuffles and rivals together. Control plays Hard in the
+measured seat. Transfer pools Medium and Guarded. Expanded
+pools the 8 historical and 8 Reboot matchups. The Standard
+check has 8 separate matchups.
+
+| Seat and field | Games | Control | A0 | Original | Wide | Wide minus Original, points |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp expanded transfer | 128 | 104 | 89 | 89 | 94 | +3.91 |
+| Corp historical transfer | 64 | 47 | 39 | 43 | 42 | −1.56 |
+| Corp Reboot transfer | 64 | 57 | 50 | 46 | 52 | +9.38 |
+| Corp Standard transfer | 64 | 54 | 49 | 50 | 43 | −10.94 |
+| Corp expanded Medium | 64 | 48 | 32 | 36 | 37 | +1.56 |
+| Corp expanded Guarded | 64 | 56 | 57 | 53 | 57 | +6.25 |
+| Corp expanded Hard | 64 | 31 | 18 | 15 | 14 | −1.56 |
+| Corp Standard Hard | 32 | 14 | 15 | 12 | 9 | −9.38 |
+| Runner expanded transfer | 128 | 91 | 39 | 44 | 47 | +2.34 |
+| Runner historical transfer | 64 | 49 | 28 | 27 | 24 | −4.69 |
+| Runner Reboot transfer | 64 | 42 | 11 | 17 | 23 | +9.38 |
+| Runner Standard transfer | 64 | 45 | 42 | 37 | 41 | +6.25 |
+| Runner expanded Medium | 64 | 37 | 14 | 20 | 15 | −7.81 |
+| Runner expanded Guarded | 64 | 54 | 25 | 24 | 32 | +12.50 |
+| Runner expanded Hard | 64 | 33 | 13 | 10 | 13 | +4.69 |
+| Runner Standard Hard | 32 | 18 | 12 | 16 | 9 | −21.88 |
+
+Resample matchups 10,000 times within edition. Simultaneous
+95% ranges for the two primary expanded transfer effects are
+[−3.91, +11.72] for Corp and [−5.47, +10.16] for Runner.
+Corp gained 18 and lost 13 (net +3, +2, +4, −4 by draw).
+Runner gained 19 and lost 16 (−1, 0, +2, +2).
+
+Runner gained on Reboot in all four draws, but its transfer
+against Medium declined in every draw. The Guarded gain
+explains all the net Runner improvement. Standard Corp transfer
+lost seven wins [−21.88, −1.56 points]. These are secondary
+comparisons on small groups, with no adjustment for selecting
+a subgroup. The Hard gaps on expanded lists have pointwise
+intervals of [−20.31, +18.75] for Corp and [−6.25, +17.19]
+for Runner. Equal game counts also cost different amounts
+of training time in E1495. Keep the ordinary scaling reference.
+The Reboot result warrants a fresh test of coverage and retention
+before any change to the training distribution.
