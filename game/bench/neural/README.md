@@ -1100,6 +1100,11 @@ only against Hard is insufficient.
   updates and restarts. `fork_saved.py` verified 420 alternatives
   from matching positions and rejected four different openings.
   The saved-position path is offline only.
+- E1458–E1460 evaluated forecasts of later Runner choices on five
+  continuations per opening. Within-turn forecasts carried useful
+  information, but none of the new labels reliably improved wins.
+  See `turn_policy_fit.py`, `turn_policy_scale.py` and
+  `turn_policy_joint.py` for the matched CPU studies.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -60068,3 +60068,220 @@ separately in both seats. Interrupted paired clocks cannot
 establish efficiency. The comparison tests whether two-round
 training improves unaided decisions. It cannot identify an
 internal planning algorithm or certify the 70% target.
+
+### E1458. Can the Runner learn the rest of its turn from ordinary play?
+
+The actor already scores every legal move before it samples.
+Try using that distribution as the training target for an earlier
+decision. Ask whether better follow-up forecasts help rank moves.
+Run `turn_policy_fit.py` from operator game/ in E1436's CPU
+environment with one BLAS thread, CUDA hidden and Torch in
+deterministic mode. The readout learns from ordinary E1232
+self-play only. No new games or saved policies. The continuation
+tapes have been used for other development diagnostics.
+
+#### Matched ordinary training
+
+Verify all four E1232 tables and E1330 visible observations. For
+each of 101,816 voluntary Runner main decisions form two vectors
+of future counts by kind. Count strictly later mains in the same
+public round and all mains in exactly the next round. A missing
+round contributes zeros. The categories here are credit, draw,
+run, play, ability and remove tag. A play or ability can initiate
+a run. No future board or policy score enters the input.
+
+Use the E1330 32-unit context model with the current action,
+its linked pieces, visible state, frozen move features and their
+mean under the menu distribution. Fit E1329's distribution over
+the change in signed value to the first Runner main at least
+two rounds later, using the terminal value for an earlier ending.
+Use cross entropy on its 33 atoms. Give the same hidden layer a
+linear twelve-output readout. Compare five objectives.
+
+- **Control** uses only the value loss. Its initialized count
+  forecast gives zero difference between any two actions.
+- **Observed** adds squared error for the actual later choices.
+- **Expected** substitutes each later policy's total probability
+  by kind at the menu reached in the original game.
+- **Corrected** adds the expected vector to the played kind
+  and subtracts the kind in the reconstructed CPU interval that
+  contained the actual random draw. This retains the logged
+  choice and adds a conditionally centered term under the CPU
+  partition. The resulting label can have negative entries.
+- **Shuffled** permutes the corrected targets jointly across
+  fitting rows with an independent generator.
+
+There were 1,330 different moves between logged GPU and CPU
+draws including 791 changes of kind. All targets retain the
+observed trajectory lengths before shuffling. Replacing individual
+draws with their means need not reduce variance for a whole
+sequence. A choice may make a later move unnecessary.
+
+Center on the observed fitting means and divide each horizon
+by its fitting RMS around those means, floored at .1. Average
+squared error over both horizons and all categories. For the
+three initializations 1458, 2458 and 3458 match all five arms
+on initial weights and batch order. Use AdamW at .002 for
+three passes of 256, retaining the last batch. Rotate the held
+registration remainder modulo three. This gives 68,420, 67,957
+and 67,255 fitting decisions respectively.
+
+#### Did a better forecast win games?
+
+For the two original E1238 actions, average predicted value
+gaps across the three seeds. Pick B only on a strict preference.
+Score the actual winners across the five E1326 continuations.
+Keep A on absent forks. Each learner contributes one outcome
+averaged over draws at each registration. Include all four
+learners together in 10,000 registration resamples. The fits
+overlap across folds. The intervals condition on the fitted
+models and do not represent independent training replications.
+
+| Held | Scheduled / eligible | Control vs A, pp | Corrected vs A, pp | Corrected vs control, pp [95%] | Corrected vs observed, pp [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 576 / 557 | +.10 | −.35 | −.45 [−1.25, +.35] | −.10 [−.90, +.69] |
+| 1 | 572 / 553 | +.07 | +.49 | +.42 [−.56, +1.40] | −.07 [−.84, +.73] |
+| 2 | 572 / 565 | −.63 | +.17 | +.80 [−.10, +1.75] | +.24 [−.52, +1.01] |
+
+Compared with the control, the expected targets changed wins
+by −.66, +.52 and +.10 points. Observed targets gave −.35,
++.49 and +.56. Corrected minus shuffled gave −.63, +.66
+and +.98. The last comparison was positive on fold 2 with
+interval [+.10, +1.89], but reversed on fold 0. No reliable
+playing gain. These estimates apply to one forced opening
+followed by frozen self-play. They cannot establish gains
+after training the recurrent player.
+
+On eligible forks compare the predicted A minus B count
+difference with the recorded differences. The corrected
+readout reduced summed squared error by .316, .336 and .319
+over predicting zero for the rest of this turn. All intervals
+excluded zero. On the next turn the reductions were −.061,
+−.096 and −.059, all below zero. Smaller effects persisted
+after excluding the two proposed kinds from scoring. Against
+observed labels the corresponding changes were +.005, +.014
+and +.015 now, −.003, +.003 and +.020 next turn. A forecast
+can improve relative to another inaccurate forecast while
+losing to zero.
+
+Sorted JSON SHA256 excluding newline
+`cfcaeaab38e9fbdfa7fa647c81a37884793abc3e7f23a5e292938e1ceec9d503`.
+
+### E1459. Separate weak directions from exaggerated next-turn effects
+
+Run `turn_policy_scale.py` in the E1458 environment. After seeing
+the preceding results, reconstruct the corrected forecasts.
+Let x be the forecast A minus B vector and y the observed
+difference averaged over continuations. Reduction in expected
+squared error over zero at scale s is the mean of
+2s x·y − s² x·x. Fit s by least squares through zero and clip
+to [0, 1]. Split each held fold in two by the parity of the
+registration index divided by three with integer division.
+Fit the scale on one half and measure it on the other, then
+reverse. Resample whole registrations within each half and
+refit both scales on each of 10,000 draws. A missing opening
+does not enter these vector comparisons.
+
+Estimate repeatable squared change as in E1326 by multiplying
+observed differences from distinct continuation draws on the
+same opening. These draws keep the actual hidden deal fixed.
+The signal need not be predictable from the Runner's information.
+
+| Fold | Current signal | Current error reduction | Next signal | Next scales | Next error reduction after calibration [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | .979 | .316 | .343 | .266 / .293 | +.0107 [+.0019, +.0191] |
+| 1 | 1.083 | .336 | .411 | .082 / .171 | +.0012 [−.0067, +.0066] |
+| 2 | 1.060 | .319 | .415 | .326 / .320 | +.0172 [+.0053, +.0297] |
+
+The two current scales were one in every fold. Error reduction
+was about 30–32% of estimated repeatable change within the turn
+and 0.3–4.1% on the next turn after calibration. Removing both
+opening kinds left positive within-turn reductions of .0495,
+.0580 and .0351. All three next-turn estimates were near zero
+(−.0004, −.0038, −.0010). Calibrated terminal win-gap error
+reductions also spanned zero in each fold. The small next-turn
+signal appears concentrated in the proposed kinds. This can
+include deferring one move. No win claim follows from scaling
+the forecasts.
+
+Sorted JSON SHA256 excluding newline
+`37163863eefac46b7c467f3a8d47e7818bc848b3caab5704b48b4a51d4f6781a`.
+
+### E1460. Does the opening change which later actions occur together?
+
+Counts discard order. Run `turn_policy_joint.py` in the same
+environment. Use the five verified continuation tapes and
+1,675 eligible openings. The first comparison uses the first
+two subsequent voluntary Runner main choices of the same round.
+The second uses the last such choice after the opening and
+the first main of exactly the next round. Code missing choices
+as a seventh category. Keep skipped turns and terminal games.
+
+For each arm separately, use one-hot vectors X and Y for the two
+positions. The joint frequency table can change because the two
+frequencies change separately. To isolate dependence, subtract
+the outer product of the two marginal frequencies. For draws j
+and k, an estimate of that covariance table is
+
+```
+(Xj − Xk) (Yj − Yk)ᵀ / 2
+```
+
+Average all ten pairs to produce the label. To estimate squared
+signal in the A minus B contrast take the inner product of two
+such contrasts using disjoint draws. Average all 15 disjoint
+pairings. For the simpler joint frequency contrast use all
+distinct pairs of draws as in E1459. This assumes independent
+suffix streams and the same marginal behavior for each action
+under the two coupling procedures. Resample 430 registration
+indices, keeping all openings, learners and draws together.
+
+| Quantity, squared units [95%] | Within turn | Across turns |
+| --- | ---: | ---: |
+| Change in joint table | .4780 [.4481, .5090] | .1425 [.1261, .1590] |
+| Covariance per arm | .0237 [.0206, .0269] | .0141 [.0113, .0169] |
+| Change in covariance | .0370 [.0306, .0433] | .0169 [.0111, .0227] |
+| Change in covariance, omit missing cells | .0351 [.0288, .0413] | .0154 [.0098, .0211] |
+
+Omitting missing cells drops their contributions after centering
+and retains every eligible opening. The effects can arise from
+the game rules, random events, opponent reactions or the policy.
+A measurable dependence across turns does not establish intent.
+
+#### Can a player anticipate the difference?
+
+Use the E1266 type regression with the residual ridge fit on
+192-dimensional visible move features. Fit paired labels on
+the two other folds and test the remaining fold. No win targets.
+Positive values below mean a reduction in summed squared error
+relative to predicting no change.
+
+| Forecast | Fold 0 | Fold 1 | Fold 2 |
+| --- | ---: | ---: | ---: |
+| Within joint | +.04199 | +.04736 | +.04015 |
+| Within covariance | +.00068 | +.00071 | +.00007 |
+| Across joint | −.00006 | −.00061 | −.00120 |
+| Across covariance | −.00085 | −.00079 | −.00100 |
+
+For the within-turn joint table, features improved over
+the opening types alone by .00826, .00869 and .00643, with
+positive paired intervals throughout. For within-turn
+covariance all three full forecasts had intervals spanning
+zero against the zero reference. Across turns all three
+covariance forecasts lost to zero. Their intervals were
+[−.00149, −.00022], [−.00149, −.00009] and [−.00168, −.00029].
+The three joint forecasts across turns were inconclusive.
+
+**Decision.** The new labels show within-turn structure,
+but no consistent improvement in the opening win comparison.
+Leave them out of live training. Preserve the ordinary scaling
+run and the two ongoing E1367 assignments. Before revisiting
+contingent planning, require a way to improve on E1215's
+replanning control. Each later decision can use only evidence
+visible to the acting player at that time.
+Confirmation remains sealed.
+
+Sorted JSON SHA256 excluding newline
+`ad33f4796771e6ff173f0eb5464ff629f696682ae0f1b906296fa6128ba209e3`.
+82 focused tests passed, including exact enumeration of
+independent and coupled draws and held-label corruption.
