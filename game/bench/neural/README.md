@@ -1234,6 +1234,9 @@ only against Hard is insufficient.
 - E1498 confirms that 2,438 of 2,450 nonidentity prints
   were offered and 2,138 selected during ordinary main decisions.
   All nine unoffered Runner prints reached the hand.
+- E1499 tests whether forecasting separate intervals from a
+  single click to four rounds helps choose an opening. The
+  direct estimate held up against both timed and shuffled returns.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

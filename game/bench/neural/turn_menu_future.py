@@ -109,10 +109,10 @@ def train(data,query,fit,held,arm,seed,targets):
         return ((values[:,0]-values[:,1])/2).numpy()
 
 
-def summarize(ids,wins,predictions):
+def summarize(ids,wins,predictions,*,arms=ARMS,pairs=PAIRS,seed=1492):
     require(ids.ndim==1 and len(ids)==1675 and np.array_equal(ids,np.unique(ids))
             and ids[0]>=0 and ids[-1]<4*N and wins.shape==(5,len(ids))
-            and np.isin(wins,[-1,0,1]).all() and set(predictions)==set(ARMS),'Incomplete paired data')
+            and np.isin(wins,[-1,0,1]).all() and set(predictions)==set(arms),'Incomplete paired data')
     # A minus B is observed. Retain A on ties and all 45 absent proposals.
     moved = {}
     for arm,z in predictions.items():
@@ -123,13 +123,13 @@ def summarize(ids,wins,predictions):
         x = np.zeros((4*N,5))
         x[ids] = -100.*chosen[:,None]*wins.T
         scores[arm] = x.reshape(4,N,5)
-    rng = np.random.default_rng(1492)
+    rng = np.random.default_rng(seed)
     draws = np.zeros((10000,N),dtype=np.int16)
     for fold in range(3):
         n = len(range(fold,N,3))
         draws[:,fold::3] = rng.multinomial(n,np.full(n,1/n),size=len(draws))
     contrasts,errors = {},[]
-    for a,b in PAIRS:
+    for a,b in pairs:
         gap = scores[a]-scores[b]
         estimate = float(gap.mean())
         bootstrap = (draws@gap.mean((0,2)))/N

@@ -62360,3 +62360,51 @@ the policy reaches before attributing that gap to its move
 selection. No changes to rewards or to the registered lists.
 Eight-round receipt hash
 `13e6c86f168224102bd713f52715023dca41dfc9ad41ddb97d1c5086bbfffa27`.
+
+### E1499. Separate the value after one click from the rest of a plan
+
+Run `turn_time_bands.py` in E1492's CPU environment. Keep the
+same 101,816 original self-play decisions and three registration
+folds. Form four successive changes in estimated Runner value.
+
+1. Through the next voluntary Runner main decision.
+2. From there to the first such menu at least one round later
+   than the original action.
+3. From the first round boundary through the second.
+4. From the second through the fourth.
+
+Use the first available main at or after each boundary.
+Substitute the terminal outcome when the game ends earlier.
+A skipped main or early ending can make two boundaries
+coincide. The increment is then zero. The counts of nonzero
+targets were 101,816, 74,779, 97,099 and 90,549 respectively.
+Their row-wise sum equals E1402's four-round change. Check the
+two-round total against E1492 as well.
+
+Fit four 33-bin distributions from the same hidden layer for
+each arm. Average the four cross entropies with the original
+three passes and seeds. **Timed** adds the four predicted means.
+**Shuffled** permutes the four targets within each training
+decision independently, keeping the same total and set of
+increments. **Four** gives each head the same direct four-round
+target and averages the answers. **Two** uses the direct two-round
+target in the same shape. Check equal outputs on the repeated
+heads. No later state or sampled return is visible when deciding.
+
+| Readout | Points vs favorite | Different choices vs timed | Timed minus row, joint 95% |
+| --- | ---: | ---: | --- |
+| Timed | −0.047 | 0 | — |
+| Shuffled | −0.326 | 416 | +0.279 [−0.419, +0.977] |
+| Four | +0.105 | 632 | −0.151 [−0.849, +0.547] |
+| Two | −0.151 | 595 | +0.105 [−0.593, +0.802] |
+
+All 1,720 scheduled openings remain in the denominator, including
+45 without both candidate moves. Score using the same five
+terminal continuation draws per pair and 10,000 clustered
+resamples as E1492 with seed 1499. Two reproduced E1492's
+value-only win result. Timed minus Four by learner was −0.60,
++1.16, −0.65, −0.51 points. Separating the timing of the payoff
+changed many rankings without consistent win improvement.
+Keep this as an offline test. There is no demonstrated reason
+to switch GPU training. Report SHA-256
+`846a6fdb127dde9eb08f6ad735970601b9d75af9c8e4b25c48440d0e84ffd769`.

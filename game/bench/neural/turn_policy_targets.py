@@ -58,7 +58,7 @@ def messages(n, kind, p, logged, selected):
 
 def training(folder):
     """One logged action and its own menu context. No distant state enters x."""
-    data, _, targets, logged, _ = panel.ordinary.dataset(folder)
+    data, _, targets, logged, residual = panel.ordinary.dataset(folder)
     raw = regular(folder/menu.capture.FILE).read_bytes()
     require(sha256(raw).hexdigest() == menu.PIN, 'Different E1330 observations')
     with np.load(BytesIO(raw), allow_pickle=False) as f:
@@ -81,7 +81,7 @@ def training(folder):
         means[i:j] = np.add.reduceat(data['p'][cut, None]*data['z'][cut], offset[i:j]-offset[i], axis=0)
     chosen = offset[:-1]+logged
     x = np.column_stack((data['z'][chosen], state, actions[chosen])).astype(np.float32)
-    training_set = dict(match=data['match'], game=game, turn=turn,
+    training_set = dict(match=data['match'], game=game, turn=turn, residual=residual,
                         x=torch.from_numpy(x), mean=torch.from_numpy(means),
                         two=torch.from_numpy(targets['two']).float(),
                         observed=observed, expected=expected, corrected=corrected)
