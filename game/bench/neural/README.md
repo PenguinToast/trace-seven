@@ -751,6 +751,10 @@ improvement and checks for regressions against other opponents.
   A one-turn search gained .76 points over the original draw but
   only .10 [−.36, +.56] over switching as often on similar decisions.
   Keep the unaided player and the unchanged scaling comparison.
+- E1284 caught small differences between duplicate forecasts in the
+  E1282 pilot. Replaying only the 28 affected groups with identical
+  inputs evaluated once restored exact agreement. No winner changed.
+  Turn won 53/96 and Next 54/96. Keep the fixed 864 games per arm.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

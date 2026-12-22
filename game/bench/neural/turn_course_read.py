@@ -100,6 +100,10 @@ def load(directory, pins, *, pilot=False):
 
 def report(directory, pins, *, pilot=False):
     rows, timing = load(directory, pins, pilot=pilot)
+    return score(rows, timing, pins, pilot)
+
+
+def score(rows, timing, pins, pilot):
     result = summarize(rows, n=game.BATCH if pilot else 144)
     result.update(pins=list(pins), elapsed=timing, pilot=pilot, observations={}, shared={}, reliability={})
     cells, _ = weights(result['registrations'], result['draws'])

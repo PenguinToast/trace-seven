@@ -50208,3 +50208,123 @@ registration confirmed the three effects and intervals to 1e−12
 points. The game and release history checks passed, including all
 12 languages. Node reported its existing module registration
 deprecation. No change to production play, the UI or release notes.
+
+### E1284. Require exact duplicate forecasts before interpreting E1282
+
+The strict E1282 reader refused its first two batches. The same
+observations could have slightly different network outputs in
+different positions in a CPU batch. In B1 registration 15 against
+Hard, at the fourth search opportunity, the shorter computation
+gave exactly tied mean signed values of .157583087682724. At
+the same landmark inside the longer branch the second mean was
+.1575830914080143. This reverses a hypothetical ranking. Both
+players actually chose index 6 at this point. The different values
+are consistent with floating-point rounding. The particular kernel
+responsible has not been isolated.
+
+#### Replay rule
+
+Keep the original hashes, jobs, seeds, checkpoints, matching and
+decision rule. Select a six-arm group for replay if any common
+live prefix has nonidentical candidate probabilities, or any
+shared simulated landmark with two present scores differs at all.
+Inspect the common history up to and including the first choice
+where each pair of arms disagrees. Selection never uses winners.
+A score or probability discrepancy above 32 float32 epsilons
+(about .0000038) stops the procedure for investigation. This guard
+does not permit **any** discrepancy in the accepted duplicates.
+
+Start all six games of a flagged group again. At every forward
+pass, collapse rows only when state, board, legal actions and
+recurrent memory are byte identical. Compute the network once
+per unique input and expand the outputs into the original order.
+The controls, sampled worlds and real games keep separate RNG and
+memory updates. Never share across a live and simulated batch.
+A new batch shape can itself change a near tie. Keep the original
+result for comparison even when the replay changes the winner.
+
+Require identical live inputs and actions before any changed
+choice. Reject any changed control, large difference in shared
+scores, new missing forecast before divergence or change outside
+a numerical tie. An action may change only when both old and
+new signed margins are within twice the guard. If no action
+changes, the outcome, steps and full live digest must agree.
+Require exactly the affected set, then reapply the original
+strict checks to the whole field without numeric tolerances.
+This is a correction after a failed technical check, with the
+primary comparison and both horizons fixed.
+
+From operator game/ run `turn_exact.py .neural GRID FIRST PIN`
+for each E1282 job after it closes. Use its original result
+hash. Run `turn_exact_read.py .neural ORIGINALS... REPLAYS...`
+in E1282 order within each half. Both pilot jobs can be verified
+together with `--pilot`. Keep all replays with the original trials.
+
+#### Fixed first 16 registrations
+
+The 96 matched groups finished with all 576 games accounted for.
+There were different probabilities in 25 groups and different
+shared value forecasts in 18. Replay the union of 28 groups,
+168 games, without inspecting their win totals. The maximum
+absolute difference was 0.00000340. Of 211,963 network inputs
+in the replays, 182,692 were distinct within their forward calls.
+
+Six search games in three groups first changed an action at
+a near tie. This included all three depths in A registration 9
+vs Guarded, Turn and Two in B registration 2 vs Medium and Two
+in B registration 15 vs Medium. No control changed. **No winner
+changed.** The three comparisons reproduced all 205, 258 and
+208 shared landmarks exactly. These include repeated observations
+of some of the same positions.
+
+| Runner wins | All /96 | Medium /32 | Guarded /32 | Hard /32 | Live rows | Simulated rows |
+|---|---:|---:|---:|---:|---:|---:|
+| Sample | 52 | 20 | 21 | 11 | 27,353 | 0 |
+| Greedy | 55 | 20 | 22 | 13 | 28,470 | 0 |
+| Coin | 55 | 16 | 25 | 14 | 25,974 | 0 |
+| Next | 54 | 18 | 26 | 10 | 26,719 | 7,975 |
+| Turn | 53 | 21 | 23 | 9 | 26,383 | 176,183 |
+| Two | 48 | 16 | 19 | 13 | 25,389 | 321,814 |
+
+Turn gained 15 wins and lost 16 against Next, −1.04 points
+[−14.58, +11.46]. Two minus Next was −6.25 [−13.54, +2.08].
+Greedy had one live cap. Turn fell back to the draw at two of
+1,350 roots after reconstruction failures. The original batches
+ran for 799 and 740 seconds concurrently on CPU. The two replay
+batches ran for 249 and 231 seconds. Row counts represent the
+accepted games only. Only 16 registered pairings enter this
+pilot. Wait for the fixed comparison before interpreting play.
+
+For the 1,333 opportunities seen by Two, try picking with one
+draw at a time and score with the deeper value. The last two
+columns give percentage points of predicted win probability per
+opportunity, **not** changes in game wins.
+
+| Longer vs shorter | Changes /2,666 | Supported | Opposed | Tied | Same draw | Other draw [95%] |
+|---|---:|---:|---:|---:|---:|---:|
+| Turn vs Next | 1,257 | 630 | 563 | 64 | +2.42 | +.07 [−.32, +.46] |
+| Two vs Turn | 802 | 366 | 370 | 66 | +1.54 | +.11 [−.20, +.41] |
+| Two vs Next | 1,265 | 596 | 557 | 112 | +3.56 | +.04 [−.34, +.44] |
+
+The apparent advantage using the same future largely disappeared
+on the other draw. This can happen even if planning is useful.
+Imperfect world samples and simulated replies can both introduce
+noise. Another limitation is that Two assumes ordinary play on
+the next turn while the live controller plans again. A setup
+that needs a particular follow-up can be missed. Keep the
+unchanged training run and the unaided transfer test.
+
+**Evidence.** Original A and B, replay A and B, sorted pilot result
+with final LF, in that order.
+
+- `78c19e9f200eefcc18d55580ed0bbe6ab99025b2865bbb3f92c4c8f3ff85a5ea`
+- `770dba851c55fb79fb52c95c4856792cd50b43e608a0994ada8fb4777c85fb0b`
+- `71b9bbfa59796b578750158559181f2af6ff32c00d6ec5b5c7b407051f4ff491`
+- `dc0659e9456324086dee2425c57c0e60e7868dbe331d43c982b13532206ce52d`
+- `b756f7812bde841b39bce59cdd0176303871fc30d86f0783d4018248b630bd94`
+
+All 127 Python planning tests passed, including input and memory
+isolation, complete cohort verification, unchanged controls and
+near-tie adjudication. This correction touches the offline reader
+and CPU inference only. The game, release catalog and TypeScript
+worker are unchanged since E1283.
