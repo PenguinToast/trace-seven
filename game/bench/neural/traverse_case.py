@@ -8,6 +8,7 @@ Add --retries for both E1381 early stops, branches and replacements.
 from argparse import ArgumentParser
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -104,8 +105,24 @@ def inputs(attempt):
     return case, archive, (job, files, window)
 
 
+def actor_command(exe, *args):
+    if os.name != 'nt' or exe.suffix.lower() == '.exe':
+        return [exe, *args]
+
+    # Run the same static binary used for deployment. Pass workload and
+    # seed files directly through their local drive mounts, without a shell.
+    def mounted(path):
+        path = path.resolve(strict=True)
+        require(path.drive and len(path.drive) == 2 and path.drive[1] == ':', 'Expected mounted drive')
+        return '/mnt/'+path.drive[0].lower()+path.as_posix()[2:]
+
+    return ['wsl.exe', '--distribution', 'Ubuntu-24.04', '--exec', '/usr/bin/nice', '-n', '19',
+            '/usr/bin/env', 'CUDA_VISIBLE_DEVICES=-1', mounted(exe),
+            *(mounted(arg) if isinstance(arg, Path) else arg for arg in args)]
+
+
 def compare(exe, command, choices, verdict, tape):
-    expanded = prior.verify([exe], json.loads(tape).encode(), verdict['steps'], True)
+    expanded = prior.verify(actor_command(exe), json.loads(tape).encode(), verdict['steps'], True)
     data = subprocess.run(command, input=struct.pack(f'<{len(choices)}I', *choices),
                           stdout=subprocess.PIPE, check=True).stdout
     stream = BytesIO(data)
@@ -121,7 +138,7 @@ def check_game(exe, case, accepted, other=None):
         workload.write_text(json.dumps(dict(work, games=1, parallel=1, seed='frozen-replay',
                                             pairs=[work['pairs'][deal]])))
         seeds.write_text(json.dumps([work['seed']+'/'+str(deal)]))
-        command = [exe, 'replay-policy', workload, seeds]
+        command = actor_command(exe, 'replay-policy', workload, seeds)
         result = dict(accepted=compare(exe, command, case['choices'], case['checked'], accepted))
         if other is not None:
             moves, corrected = other
@@ -141,8 +158,8 @@ def retry_paths(exe, node, publication):
                              input=json.dumps(case).encode(), stdout=subprocess.PIPE, check=True).stdout
         original, accepted, first, last = raw.splitlines()
         row = check_game(exe, case, accepted)
-        row['prefix'] = prior.verify([exe], json.loads(original).encode(), steps, False)
-        row['extended'] = [prior.verify([exe], json.loads(t).encode(), steps+EXTEND, False)
+        row['prefix'] = prior.verify(actor_command(exe), json.loads(original).encode(), steps, False)
+        row['extended'] = [prior.verify(actor_command(exe), json.loads(t).encode(), steps+EXTEND, False)
                            for t in (first, last)]
         results[stem] = row
     return results

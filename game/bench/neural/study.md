@@ -56215,3 +56215,26 @@ schedule on 25 against Hard. The within-turn effects were exactly
 separate growth check recovered all 800 injected later-policy
 wins on the other two opponents. No synthetic outcomes were
 written to the live batches.
+
+### E1384. Verify the Linux release on the original failures and repairs
+
+Build the training actor offline with Rust 1.97.0. From the
+operator game/ use `linux_actor.py e1384 --commit 71cc293d9db3696beb4b63540c6bd4a9eebcc535`.
+Repeat with `--check --expected SHA256` to verify the manifest,
+137 source inputs and 4,123,184-byte static x86-64 musl binary.
+Run `traverse_case.py ATTEMPT --exe .neural/linux-e1384/trace7-sim
+--sha256 SHA256 --retries`. From Windows only the Rust child
+runs in Ubuntu 24.04 through WSL. Keep the two TypeScript
+checks on the original operator.
+
+All ten expanded hashes matched E1381, covering 11,354 steps
+including repeated prefixes and 1,811 sampled events. All four
+complete compact replays agreed on 2,226 voluntary decisions,
+including the alternate path for the ordering dispute. These
+are targeted checks. The ongoing matched experiments retain
+their original actors and recovery procedures.
+
+- Linux SHA256 `266cceef3184a62d8b5cc680f54c52724516625aeb301fed5c5c71b2c59c6a73`
+- Source manifest `87599b199da5ced806abaea93cf19199f29605ce7b976a1adc4af5610b5eaed3`
+- Traverse B archive `45b9e0ef42d033f683ed6457cfb6665790d08775f258209c6475ab55d904b887`
+- Sorted JSON report `e639e917bb5a57fad61c7ebc213a66551cce46f316418b8184ea834d8da8da0c`
