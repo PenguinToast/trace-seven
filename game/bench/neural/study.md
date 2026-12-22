@@ -55051,3 +55051,72 @@ ordinary continuation, with matched deals and compute accounting.
 - Ordinary and empty `f15b96f7ac2cf73a1c59c4c377fd7415c15a4f956fe5b3cdb1ddc337fbdd3e12`
 - Single `b5910879d19626be7391f55a505877d4fdf0bea0772fa960ae94ab583873c854`
 - Paired `feda828ef36273647fa9c34afbe7de3209992099b10f36dd6f2fe38d3f377ba2`
+
+### E1363. Parallel independent replay of alternative lines
+
+Run `fork_parallel.py` with the E1362 environment and logical CPU
+affinity mask 65520. The sparse observer keeps hashing every move
+and input. It avoids materializing boards and memory views when
+neither an opening nor a conditional draw can use them. The
+ordinary behavior and audit hashes matched E1362. Recording and
+sampling took 2.62 seconds inside a 14.01 second actor pass.
+CPU affinity and competing work differed from E1362.
+
+Run the extra policy with the same 424 choices of opening, the
+same 24,220 extra rows and all the same stop receipts. A single
+pass including inference, Rust simulation and independent compact
+replay took 8.40 seconds. It preserved the E1362 branch digest.
+This verifies the sampled trajectories. The digest does not
+authenticate floating point forecasts or unchosen probabilities.
+
+#### Timed on identical input
+
+Keep the evidence in memory, then start independent Bun workers
+for each trial. Assign every nth game to the same worker using
+original deal indices and the complete work file. Count process
+startup and verification of every receipt. Run down the table,
+then in reverse. All eight passes checked 124,932 game steps
+including 61,708 forced passes and the same 424 digests.
+
+| Workers | TypeScript input builder | First, s | Reverse, s | Mean, s |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | Reference | 22.675 | 21.762 | 22.22 |
+| 6 | Reference | 7.935 | 7.026 | 7.48 |
+| 6 | Compact | 5.409 | 5.437 | 5.42 |
+| 1 | Compact | 15.164 | 15.218 | 15.19 |
+
+The two changes together gave **4.10×** faster verification of
+these continuations locally. Keep the reference path as default.
+The multiplier does not apply to the entire training pipeline.
+A failed worker or wrong receipt invalidates the complete batch.
+
+Also run the 12-deal E1348 CPU fixture with three compact
+workers. It reproduced the pinned stop digest, including 11
+bootstraps and one terminal. The compact referee rejected a
+changed opening hash, changed final hash, missing final choice,
+extra final choice and a false terminal on a bootstrap.
+
+#### Starting strength on the next development deals
+
+Match each of the four Traverse parents by checkpoint hash to its
+Summit endpoint. Read the saved `through-240.json` for Summit and
+rebuild `through-0.json` with `circuit_panels.run` for Traverse.
+Check the same frozen rival. Pool two policies per opening across
+288 openings per panel. Each Hard control plays once per opening
+in the indicated seat. The other opponents are Medium, Guarded
+and Past with equal counts.
+
+| Seat | Opponent | Summit final | Traverse start | Hard control at start |
+| --- | --- | ---: | ---: | ---: |
+| Corp | Hard | 316/576 | 332/576 (57.6%) | 175/288 (60.8%) |
+| Runner | Hard | 265/576 | 237/576 (41.1%) | 113/288 (39.2%) |
+| Corp | Other three | 1427/1728 | 1420/1728 (82.2%) | 695/864 (80.4%) |
+| Runner | Other three | 1230/1728 | 1222/1728 (70.7%) | 626/864 (72.5%) |
+
+Runner moved −4.86 points against Hard without a weight change.
+Compare the unchanged scaling run to its own matched starting
+panel. None of these policies has trained with paired feedback.
+Keep confirmation closed.
+
+- Summit `c73b12009e1c2b9e72ff9adf814543846a81459d30d7238c921daaa3b650cff8`
+- Traverse `2d2e263ac0748957c9e8caf0c90f4c89c217e42c8830da382d18c0512ed72ddf`

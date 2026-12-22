@@ -3,6 +3,8 @@ from hashlib import sha256
 from io import BytesIO
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
+import json
 
 import numpy as np
 
@@ -22,6 +24,32 @@ def frame(rows, ends):
 
 
 class WireTest(unittest.TestCase):
+    def test_parallel_verifier_retains_global_ordinals_and_rejects_one_bad_receipt(self):
+        cuts = [dict(deal=i, root=1, end='bootstrap', steps=4, passes=1, choices=[0, 0, 0],
+                     digest=sha256(bytes([i])).hexdigest()) for i in (1, 3, 4, 9, 15)]
+        seen = []
+
+        def run(command, *, input, **kwargs):
+            self.assertEqual(command, ['bun', w.REFEREE, 'original', '--compact'])
+            group = json.loads(input)
+            seen.append([c['deal'] for c in group])
+            answer = [dict(deal=c['deal'], root=1, end='bootstrap', steps=4, passes=1,
+                           tick=3, digest=c['digest']) for c in group]
+            if corrupt and any(a['deal'] == 9 for a in answer):
+                answer[-1]['digest'] = '0'*64
+            return SimpleNamespace(stdout=json.dumps(answer))
+
+        with patch.object(w.subprocess, 'run', run):
+            corrupt = False
+            w.referee('original', cuts, workers=3, compact=True)
+            self.assertCountEqual(seen, [[1, 9], [3, 15], [4]])
+            corrupt = True
+            with self.assertRaisesRegex(ValueError, 'disagreed'):
+                w.referee('original', cuts, workers=3, compact=True)
+            for bad in (cuts[::-1], [cuts[0], cuts[0]], []):
+                with self.assertRaisesRegex(ValueError, 'schedule'):
+                    w.referee('original', bad, workers=3, compact=True)
+
     def test_final_observation_required_once_and_terminal_must_be_absent(self):
         done = w.STOP.pack(8, 2, 5, 1, bytes(32))
         term = w.STOP.pack(1, 1, 5, 1, bytes(32))

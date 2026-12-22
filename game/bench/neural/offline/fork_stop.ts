@@ -9,7 +9,7 @@ import { endianness } from 'node:os'
 import { Match } from '../../../engine.ts'
 import type { Side, View } from '../../../types.ts'
 import { auditor, type Workload } from '../../rust/audit.ts'
-import { RunHistory, forcedPasses, policyObservation, words, POLICY_LIMIT } from '../../rust/tensor.ts'
+import { RunHistory, forcedPasses, policyObservation, auditPacker, words, POLICY_LIMIT } from '../../rust/tensor.ts'
 
 type Cut = {
   deal: number
@@ -22,7 +22,7 @@ type Cut = {
 }
 const manual = { corp: { manualWindows: true }, runner: { manualWindows: true } }
 
-export function referee(spec: Workload) {
+export function referee(spec: Workload, compact = false) {
   auditor(spec) // Validate the policy profile, registrations and matchups once.
   assert.ok(spec.forced_passes && endianness() === 'LE')
   return ({ deal, root, opening, move, choices, digest, end }: Cut) => {
@@ -34,6 +34,11 @@ export function referee(spec: Workload) {
       corp.format === runner.format ? corp.format : undefined, manual, 'headless')
     const previous: Partial<Record<Side, number[]>> = {}
     const history = spec.run_history ? new RunHistory(spec.structured_runs) : undefined
+    // Registration prefixes are local to this match, seat and immutable list.
+    const pack = compact ? {
+      corp: auditPacker(runner.cards, spec, history),
+      runner: auditPacker(corp.cards, spec, history),
+    } : undefined
     const hash = createHash('sha256')
     const word = Buffer.allocUnsafe(4)
     let view: View | undefined
@@ -43,8 +48,22 @@ export function referee(spec: Workload) {
       const side = game.actingSeat
       const v: View = view ?? game.project(side)
       const opponent = side === 'runner' ? corp : runner
-      const row = policyObservation(v, opponent.cards, previous[side], spec, history)
-      const data = words(row)
+      const choice = choices[tick]
+      if (tick < choices.length)
+        assert.ok(Number.isSafeInteger(choice) && choice >= 0 && choice < v.actions.length)
+      // A bootstrap has a visible legal menu but no action. Use a valid slot
+      // to build the observation and discard its history entry at the cutoff.
+      const slot = tick === choices.length ? 0 : choice
+      let data: Int16Array, selected: number[]
+      if (pack) {
+        const result = pack[side](v, previous[side], slot)
+        data = result.packed
+        selected = result.selected
+      } else {
+        const row = policyObservation(v, opponent.cards, previous[side], spec, history)
+        data = words(row)
+        selected = (row.historyActions ?? row.actions)[slot]
+      }
       const bytes = Buffer.from(data.buffer, data.byteOffset, data.byteLength)
       word.writeUInt32LE(bytes.length)
       hash.update(word)
@@ -59,15 +78,14 @@ export function referee(spec: Workload) {
         assert.ok(end === 'bootstrap' && tick === choices.length && digest === hash.digest('hex'))
         return { deal, root, end, steps, passes, tick, digest }
       }
-      const choice = choices[tick]
-      assert.ok(Number.isSafeInteger(choice) && choice >= 0 && choice < v.actions.length)
+      assert.ok(tick < choices.length)
       word.writeUInt32LE(choice)
       hash.update(word)
-      previous[side] = (row.historyActions ?? row.actions)[choice]
+      previous[side] = selected
       game.apply(side, v.actions[choice].key)
       history?.afterStep(game)
       steps++
-      const next = forcedPasses(game, steps, false, history)
+      const next = forcedPasses(game, steps, compact, history)
       steps += next.passes
       passes += next.passes
       view = next.view

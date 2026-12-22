@@ -6,6 +6,7 @@ Use the result with fork_batch.supplement and align before fork_update.stage.
 A failed primary, repair or verification invalidates the entire recorder.
 """
 from hashlib import sha256
+from struct import Struct
 
 import numpy as np
 
@@ -15,8 +16,38 @@ import fork_surrogate
 import native_audit
 
 
+_HEADER = Struct('<7h')
+
+
+def _outside(h, i, tick, raw, action):
+    """Keep hashing the full trace even where no proposal or clock can use it.
+
+    Avoid building a NumPy board and slicing CUDA memory for every late
+    observation. Other buffer formats go through the original decoder.
+    """
+    if type(raw) is not bytes or len(raw) < 104:
+        return None
+    n, a, picked, result, side, _, turn = _HEADER.unpack_from(raw)
+    root = h.data[i]
+    if a > 1 and 'future' not in root and (root or (side == 1 and turn >= h.rounds[i])):
+        return None
+    require(not h.closed and tick == h.ticks[i] and n > 0 and a > 0 and side in (0, 1)
+            and len(raw) == 2*(52+33*n+36*a) and picked == -1 and result == 0
+            and raw.endswith(b'\xff\xff'*n) and type(action) is int and 0 <= action < a,
+            'Invalid observation outside fork')
+    digest = h.digests[i]
+    digest.update(len(raw).to_bytes(4, 'little'))
+    digest.update(raw)
+    move = action.to_bytes(4, 'little')
+    digest.update(move)
+    h.actions[i].update(move)
+    h.ticks[i] += 1
+    return side
+
+
 class Recorder:
-    def __init__(self, games, learner, update, **settings):
+    def __init__(self, games, learner, update, *, sparse=False, **settings):
+        self.sparse = sparse
         self.history = History(games, learner, update, **settings)
         self.runner = [0]*games
         self.replaced = set()
@@ -50,6 +81,11 @@ class Recorder:
             for item, scores, action in zip(batch, output, moves, strict=True):
                 j = item['i']
                 i = ids[j]
+                if self.sparse:
+                    side = _outside(h, i, len(driver.trace[j]), item['row'], action)
+                    if side is not None:
+                        self.runner[i] += side
+                        continue
                 row = np.frombuffer(item['row'], dtype='<i2')
                 h.append(i, len(driver.trace[j]), row, action, scores[:row[1]], float(scores[width]),
                          driver.hashes[j], memory._history[2*j:2*j+2])

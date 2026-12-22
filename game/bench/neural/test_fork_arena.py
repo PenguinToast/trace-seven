@@ -35,6 +35,34 @@ def receipts(original, replaced):
 
 
 class RecorderTest(unittest.TestCase):
+    def test_sparse_observation_keeps_prefix_clock_and_late_action_evidence(self):
+        def play(sparse, tamper=False):
+            recorder = Recorder(1, 'A', 31, width=2, sparse=sparse)
+            original = driver([0], primary=True)
+            see = recorder.bind(original)
+            memory = torch.arange(4, dtype=torch.float32).view(2, 2)
+            for r in (row(1), row(7, 0), row(7), row(8), row(9), row(10), row(10, 0)):
+                step(see, original, 0, r, 1, .25, memory)
+            if tamper:
+                original.trace[0][-1] = 2
+            return recorder.verified(original, *receipts(original, []))['data'][0]
+
+        full, fast = play(False), play(True)
+        for key in ('offset', 'tick', 'bootstrap', 'pair', 'before', 'future', 'prefix'):
+            self.assertEqual(full[key], fast[key])
+        self.assertEqual(fast['offset'], 1)
+        self.assertEqual(full['clocks'].times, fast['clocks'].times)
+        torch.testing.assert_close(full['after'], fast['after'])
+        with self.assertRaisesRegex(ValueError, 'unverified'):
+            play(True, True)
+        for position in (2, 3, 4, -1):
+            wrong = row(1)
+            wrong[position] = 2
+            sim = driver([0], primary=True)
+            with self.assertRaisesRegex(ValueError, 'outside fork'):
+                step(Recorder(1, 'A', 31, width=2, sparse=True).bind(sim),
+                     sim, 0, wrong, 1, .25, torch.zeros(2, 2))
+
     def test_retry_same_trace_different_outputs_and_compact_slot(self):
         recorder = Recorder(3, 'A', 31, width=2)
         original = driver(range(3), primary=True)

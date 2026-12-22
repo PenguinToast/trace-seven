@@ -5,6 +5,7 @@ SHA state through the observed root, then verify the short trajectory
 against BOTH the actual network rows and the TypeScript replay. This
 protocol has no training-game result for a bootstrap observation.
 """
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -69,13 +70,31 @@ def decode(stream, active):
     return rows, stops
 
 
-def referee(work, cuts):
-    result = subprocess.run(['bun', REFEREE, work], check=True, timeout=240, stdout=subprocess.PIPE,
+def _verify_slice(work, cuts, compact):
+    command = ['bun', REFEREE, work]
+    if compact:
+        command.append('--compact')
+    result = subprocess.run(command, check=True, timeout=240, stdout=subprocess.PIPE,
                             input=json.dumps(cuts, separators=(',', ':')).encode())
     witnesses = json.loads(result.stdout)
     require(witnesses == [dict(deal=c['deal'], root=c['root'], end=c['end'], steps=c['steps'],
                                passes=c['passes'], tick=len(c['choices']), digest=c['digest'])
                           for c in cuts], 'Independent fork referee disagreed')
+
+
+def referee(work, cuts, *, workers=1, compact=False):
+    """Shard only replay work. Keep the complete input, ordinal and digest for each deal."""
+    require(type(workers) is int and 1 <= workers <= 64 and type(compact) is bool and cuts
+            and all(type(c['deal']) is int and c['deal'] >= 0 for c in cuts)
+            and all(a['deal'] < b['deal'] for a, b in zip(cuts, cuts[1:])), 'Invalid fork audit schedule')
+    width = min(workers, len(cuts))
+    if width == 1:
+        _verify_slice(work, cuts, compact)
+        return
+    with ThreadPoolExecutor(max_workers=width) as pool:
+        jobs = [pool.submit(_verify_slice, work, cuts[i::width], compact) for i in range(width)]
+        for job in jobs:
+            job.result()
 
 
 def stream(child, plans, packets, answer):
@@ -124,7 +143,7 @@ def stream(child, plans, packets, answer):
                  choices=traces[p['deal']], **finishes[p['deal']]) for p in packets]
 
 
-def drive(exe, work, plans, answer):
+def drive(exe, work, plans, answer, *, workers=1, compact=False):
     """Return only trajectories accepted by the native and independent referees."""
     packets = [p.packet() for p in plans]
     require(packets and [p.deal for p in plans] == sorted({p.deal for p in plans}), 'Wrong fork order')
@@ -138,5 +157,5 @@ def drive(exe, work, plans, answer):
             finally:
                 if child.poll() is None:
                     child.kill()
-    referee(work, cuts)
+    referee(work, cuts, workers=workers, compact=compact)
     return cuts

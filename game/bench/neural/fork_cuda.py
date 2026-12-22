@@ -159,9 +159,9 @@ def alternatives(work, net, graphs, live, sequences):
     times = []
     check = fork_wire.referee
 
-    def timed(*args):
+    def timed(*args, **kwargs):
         start = perf_counter()
-        check(*args)
+        check(*args, **kwargs)
         times.append(perf_counter()-start)
 
     start = clock()

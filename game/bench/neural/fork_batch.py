@@ -63,7 +63,7 @@ def plan(live, i):
 
 
 @torch.inference_mode()
-def supplement(net, exe, work, live, *, bf16=False, graphs=None):
+def supplement(net, exe, work, live, *, bf16=False, graphs=None, workers=1, compact=False):
     """Gather separate continuation labels. No shadow rows enter live PPO histories."""
     require(not net.training and (graphs is None or (graphs.net is net and graphs.bf16 == bf16)),
             'Expected the evaluation policy and matching precision')
@@ -101,7 +101,7 @@ def supplement(net, exe, work, live, *, bf16=False, graphs=None):
                 replies[i] = live['data'][i]['clocks'].choose(r, p[:r[1]])
         return replies
 
-    cuts = fork_wire.drive(exe, work, plans, answer) if plans else []
+    cuts = fork_wire.drive(exe, work, plans, answer, workers=workers, compact=compact) if plans else []
     for cut in cuts:
         i, end = cut['deal'], cut['end']
         require((i in forecasts) == (end == 'bootstrap'), 'Expected one receipt per branch')

@@ -904,6 +904,9 @@ improvement and checks for regressions against other opponents.
 - E1362 checks one full paired GPU update. Relative to the same
   two-round target with a single action, the second continuation
   changed the update by 14.58% of the ordinary step norm.
+- E1363 cuts replay time from 22.22 to 5.42 seconds for the
+  same 424 alternative lines. The Traverse reshuffle moved Runner
+  by 4.86 points against Hard with the same four checkpoints.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
