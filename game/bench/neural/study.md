@@ -63115,3 +63115,38 @@ The observer rejected a corrupted result and matched both
 engines on an eight-game pilot (5,481 steps, 1,956 passes).
 Tests exercise the exact prefix, restoring policy control,
 seat identity, already selected events and the denominator.
+
+#### Outcome of the first late offer
+
+All 306 branch games completed. Both TypeScript modes
+matched every terminal receipt and observation digest.
+Every original action sampled identically before branching,
+including the original draw at each intervention. For the
+242 games requiring no intervention, every move and every
+receipt matched through the end.
+
+| Shuffle | Offers | Changed | Runner wins before | After | Gained | Lost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 28 | 24 | 54 | 55 | 2 | 1 |
+| 1 | 27 | 25 | 56 | 57 | 2 | 1 |
+| 2 | 16 | 15 | 59 | 58 | 2 | 3 |
+| Total | 71 | 64 | 169 | 170 | 6 | 5 |
+
+The change is +0.33 percentage points, paired 95% interval
+[−1.96, +2.61]. In the 64 affected games alone the Runner
+went from 34 to 35 wins. The median policy probability of
+all eligible actions together was 0.39% in those games.
+Even a choice which the learner almost never makes can
+help in some states and hurt in others. Simply increasing
+its frequency did not yield a reliable improvement.
+
+This isolates execution conditional on the ordinary setup.
+It cannot evaluate an earlier sequence that the learner
+never reached, distinguish intentional setup from an
+incidental offer, or establish a result against Hard. Keep
+a whole-turn planner free to decline the newly available
+move. Require alternatives to improve the expected outcome
+of the full sequence, including the opponent's next turn.
+
+Ordered comparison digest
+`2f7d50e685106833bbb5d3f5050f0cd37548c967738c78284b4337803afa5458`.
