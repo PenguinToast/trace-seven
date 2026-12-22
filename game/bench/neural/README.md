@@ -828,6 +828,8 @@ improvement and checks for regressions against other opponents.
 - E1310 trained and restored the expanded policy on 45 ordinary
   constructed matchups with the newer TS rules. For an independent
   restore and full Match replay see `catalog_ordinary.py --help`.
+- E1312 replicated the click-order study on fresh seeds and deals. Runner transfer changed from +4.51 to −1.74 points. Keep ordinary self-play. Use `order_replication.py` for paired and family sensitivity checks.
+- E1313 reconstructed the likelihoods of 1,290 frozen games under three two-turn plan policies. The gain from preserving one code remains uncertain. See `option_density.py` for the paired and joint-block checks.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

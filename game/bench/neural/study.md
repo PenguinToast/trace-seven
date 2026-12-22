@@ -52155,3 +52155,154 @@ and extend the E1307 evaluation digest mapping with the second one.
 The sorted combined report before the newline has SHA-256
 `75967eba34f51c992dd76d97c6a02dadb4fa7a4ce67514b1b8a62ce5d8fc9ecc`.
 Extracting the original six arms reproduced the E1307 report digest.
+
+### E1312. The first click-order gain did not replicate
+
+Keep the usual self-play update. E1303's +4.51 point advantage for
+the shared click-order forecast became −1.74 on the E1304 replication.
+Most of the initial gap had come from a weaker detached control.
+On fresh data the shared learner trailed its own starting Runner by
+10 wins and the detached control gained five over that same parent.
+
+Rebuilt both operator reports from their respective archives. Cadence
+kept the two Reach ancestors and optimizer states, changing training
+streams and evaluation deals. It used the same 12 × 12 family support.
+Each row below measures update 40 on 288 openings across two grids.
+Transfer sums Medium, Guarded and Past, pairing all three within each
+opening. Hard is separate. The probe learns the forecast with no
+gradient into the actor. The shared version lets the forecast train
+the common representation. Neither prediction is an action input.
+
+| Seat and opponent | Games per arm | Parent | Same-seat Hard | Probe | Shared | Shared − probe, points [paired 95%] |
+|---|---:|---:|---:|---:|---:|---:|
+| Runner vs Medium | 288 | 171 | 170 | 170 | 163 | −2.43 [−8.94, +4.08] |
+| Runner vs Guarded | 288 | 188 | 206 | 204 | 194 | −3.47 [−9.72, +2.77] |
+| Runner vs Past | 288 | 229 | 225 | 219 | 221 | +.69 [−5.22, +6.61] |
+| Runner transfer | 864 | 588 | 601 | 593 | 578 | −1.74 [−5.36, +1.89] |
+| Runner vs Hard | 288 | 121 | 124 | 123 | 122 | −.35 [−6.78, +6.09] |
+| Corp vs Medium | 288 | 214 | 217 | 218 | 221 | +1.04 [−4.94, +7.02] |
+| Corp vs Guarded | 288 | 262 | 251 | 263 | 256 | −2.43 [−6.66, +1.80] |
+| Corp vs Past | 288 | 235 | 214 | 247 | 231 | −5.56 [−10.43, −.68] |
+| Corp transfer | 864 | 711 | 682 | 728 | 708 | −2.31 [−5.23, +.60] |
+| Corp vs Hard | 288 | 161 | 164 | 163 | 183 | +6.94 [+.89, +13.00] |
+
+At update 16 transfer was +.69 points [−2.46, +3.85] for Runner and
+−.93 [−3.95, +2.10] for Corp. At 40 the locked Runner screen failed
+all three requirements. Net wins were +1 and −16 on the two grids,
+the paired lower endpoint was negative and only Past improved. Keep
+the fresh result separate from the selected screen. In particular
+the Corp result against Hard came from +22 wins on A and −2 on B.
+It coincided with losses against Guarded and Past. Scores for the
+shared model against Hard were 63.54% Corp and 42.36% Runner.
+
+As a sensitivity check align the grids by the two deck families.
+Independently draw 12 rows and 12 columns with replacement 8,000
+times, keeping all opponents, methods, seeds and deals within cells.
+This holds the four fitted pairs fixed and does not quantify the
+uncertainty of future training seeds. The original Runner difference
+had a crossed-family interval of [−1.27, +10.42] points. Fresh it
+was [−8.22, +3.94]. The change of −6.25 points has interval
+[−15.16, +2.55]. There is no clear evidence that the underlying
+effect reversed. Omitting any single Runner family gives fresh
+differences from −2.40 to −.38 points and omitting any Corp family
+gives −2.65 to −.88. The fresh Corp difference against Hard has
+crossed-family interval [−4.86, +19.10]. The 70% target remains open.
+
+| Concurrent load | GPU A | GPU B |
+|---|---:|---:|
+| Training seconds | 1,558.08 | 1,476.60 |
+| Accepted games / training hour | 79,852 | 84,258 |
+| Voluntary decisions / second | 9,559 | 9,668 |
+| Games / hour through panels | 54,680 | 56,852 |
+
+All 69,120 games and 29,170,616 voluntary choices independently
+verified. Two passes and training saves included. No disputes,
+replays, restarts or capped panel games. All later panels hit the
+1,008 cached controls per device. Pooled 81,996 games per GPU-hour
+and 55,744 including panels. Runner transfer difference per 1,000
+games was −.100 points and per mean training GPU-hour −8.24 points.
+These are short-run contrasts. Reductions in later second-pass
+squared forecast error relative to zero were .72% and .63% for
+shared and .68% and .60% for the probe on their own trajectories.
+Small gains at predicting order did not yield consistent gains
+in play. Keep testing the ability to learn over a longer horizon.
+
+From operator game run `order_replication.py SEQUENCE_ATTEMPT CADENCE_ATTEMPT`.
+Both terminal R2 backups verified. Cadence publication SHA-256
+`a77b0d4fda88ec64b32129f838f3402c91877d9b6ac38b310162b30737f3cd51`.
+Sorted comparison SHA-256 before the newline
+`0e31c58bbae955f91ef35f0401d6d143ae2a60b96cca5c03e719874b50b377b4`.
+
+### E1313. How much can these short-lived plans change outcomes?
+
+E1307 measured wins directly. It is quite possible for two near-identical
+distributions to generate different moves and game outcomes with common
+random numbers. E1308 measured how small those changes were in the second
+turn. Here we use all subsequent consequences of the shifts in action
+probabilities to estimate the difference in expected wins as well. This
+is an exploratory reanalysis of those games. The original direct score
+remains primary.
+
+Using `option_density.py` and `option_likelihood.py`, reproduced each of
+1,290 frozen trajectories including actions, plan draws and accepted
+evidence. At a two-turn opening let m be the learned distribution over
+four codes and f its context-free replacement. For each code k let U(k)
+and V(k) be the probabilities of the observed Runner moves given the
+history on turns one and two respectively. A missing turn contributes
+one. The three laws for the observed actions on this window are
+
+- Hold, sum over k of m(k) U(k) V(k)
+- Redraw, (sum of m(k) U(k)) times (sum of m(k) V(k))
+- Fixed, sum over k of f(k) U(k) V(k)
+
+Redraw uses the original opening distribution again. Sum log
+probabilities across windows, integrating out the private codes. Opponent
+and chance factors cancel on a given history. This relies on the common
+frozen actor, memory driven by observed actions and no unobserved plan
+state carried between windows. Double precision normalization of recorded
+float logits approximates the sampling distribution.
+
+For P = Hold and Q = an alternative, z = (P − Q)/(P + Q) is bounded.
+Evaluate z as tanh of half the difference in log likelihoods. Add
+z × (Runner win − 0.5) on *both* draws in a pair, then average the
+430 sums. There is no factor of one half. Under the two specified laws
+the expectation integrates (P − Q) × (win − 0.5). It gives the desired
+difference since both laws have unit mass. Correlation between paired
+draws is fine. The zero expectation of the summed z itself provides
+a check. No fitted value baseline, clipping, label input or retraining.
+
+| Hold minus | Raw pp | Weighted pp | Paired 95% pp | Center 0 / 1 pp | RMS / max abs z |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Redraw | −0.233 | −0.237 | −0.487 to +0.017 | −0.423 / −0.052 | .0320 / .1803 |
+| Fixed | −0.930 | +0.105 | −0.196 to +0.401 | +0.243 / −0.033 | .0335 / .1758 |
+
+With 8,000 paired deal resamples, the intervals for weighted minus raw
+are [−3.84, +3.75] and [−1.10, +3.22] points. Mean summed z is −.00371
+and +.00276, both compatible with zero. These are conditional on this
+one fit and opponent. The narrower intervals assume per-game laws.
+Batched arithmetic can couple games (E1311). As a sensitivity check
+treat each actual inference block as a joint trajectory, summing log
+odds before applying tanh and multiplying by summed centered wins.
+Across only seven blocks the corresponding estimates are +1.96 and
+−1.34 points, spanning +1.39 to +2.54 and −1.67 to −0.11 when leaving
+out one block at a time. Both signs change. This check is noisy. Do
+not interpret the narrow deal intervals as general equivalence bounds.
+
+There is little evidence here that merely preserving the same sampled
+code is useful. The E1311 learning comparison changes the trained
+policy and asks a different question. Prioritize fresh paired tests
+of whole-turn and longer-horizon learning against ordinary self-play.
+
+Reproduce from the operator game directory with `option_density.py ARM`
+for each arm and `option_density.py report --pins JSON` using
+
+```json
+{
+  "hold": "4fdcf4b2f3933c614c35fb62f512c541a35d8b8e3898078faa71c16faf00389b",
+  "redraw": "674cbf6fdc35feec3742c78cc957740d3635435b85f2c1dbebbce240448402ef",
+  "fixed": "a652b2f20f13d0055f5843241619bf6ed5f10f0a3fc61538471cd9347bb5e86c"
+}
+```
+
+The sorted report without a trailing newline has SHA-256
+`0395c02906b43a195a6ed9e90f2f7ddf287accf561b08295cad77d6cddbe34b2`.
