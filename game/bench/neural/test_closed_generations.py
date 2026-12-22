@@ -83,6 +83,7 @@ class Closed(unittest.TestCase):
         import cadence_follow
         import after_cadence
         import after_unroll
+        import traverse_parents
         earlier, following = {
             'cloud-credit-e991': ((space, 'CREDIT_SELECTION'), (space, 'ANCHOR_SELECTION')),
             'cloud-anchor-e1010': ((space, 'ANCHOR_SELECTION'), (closed, 'CACHE_SELECTION')),
@@ -99,6 +100,7 @@ class Closed(unittest.TestCase):
             'cloud-ascent-e1268': ((sequence_follow, 'SELECTION'), (unroll_follow, 'SELECTION')),
             'cloud-sequence-e1276': ((cadence_follow, 'SELECTION'), (after_cadence, 'SELECTION')),
             'cloud-cadence-e1304': ((after_cadence, 'SELECTION'), (after_unroll, 'SELECTION')),
+            'cloud-unroll-e1278': ((after_unroll, 'SELECTION'), (traverse_parents, 'SELECTION')),
         }[self.run_name]
         tmp = Path(self.enterContext(TemporaryDirectory())).resolve()
         # These plans pin their relative paths. Validate the real protocol
@@ -291,7 +293,7 @@ class ClosedReplay(Closed):
         self.assertFalse(self.storage.actions)
 
     def test_reject_wrong_final_count_or_unreviewed_successor(self):
-        for unreviewed in (space.ROUTE, space.MIXED, space.UNROLL, space.SUMMIT):
+        for unreviewed in (space.ROUTE, space.MIXED, space.SUMMIT, space.OUTLOOK, space.TRAVERSE):
             with self.assertRaisesRegex(ValueError, 'scope'):
                 closed._scope(unreviewed)
         self.journal[-1]['item']['metadata']['count'] = 480
@@ -437,6 +439,31 @@ class Sequence(Stitch):
 class Cadence(Stitch):
     run_name = 'cloud-cadence-e1304'
     successor = 'cloud-unroll-e1278'
+
+
+class Unroll(Stitch):
+    run_name = 'cloud-unroll-e1278'
+    successor = 'cloud-summit-e1293'
+
+    def test_protect_active_successor_even_with_the_same_generation_numbers(self):
+        active = CheckpointArchive(self.storage, closed.BUCKET, 'checkpoints', space.SUMMIT, 'scratch')
+        for job in ('summit-a', 'summit-b'):
+            archive = QueueArchive(active, job, self.spec.following.LAUNCH)
+            for step in (4, 5, 6):
+                payload = f'{job} gen {step}'.encode()
+                record = dict(step=step, complete=False, sha256=_hash(payload))
+                tag = self.storage.put(archive._payload(record), payload)
+                self.storage.put(archive._key(step), _encode(dict(archive.scope, **record,
+                                                                  etag=tag, size=len(payload))))
+        protected = {k: v for k, v in self.storage.data.items() if k not in self.retire}
+        with self.assertRaisesRegex(ValueError, 'scope'):
+            closed.preview(active, self.next, self.report)
+        self.assertFalse(self.storage.actions)
+        self.assertEqual([(r['item']['metadata']['count'], r['item']['terminal'])
+                          for r in self.journal if r['item']['step'] in (5, 6)],
+                         [(80, False), (80, True)] * 2)
+        self.apply(self.preview()['sha256'])
+        self.assertEqual(self.storage.data, protected)
 
 
 class Ascent(Reach):

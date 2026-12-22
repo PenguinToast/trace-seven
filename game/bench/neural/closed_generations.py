@@ -153,6 +153,14 @@ def _scope(run):
         return Scope(run, cadence_results, after_cadence.ATTEMPT, after_cadence.SELECTION,
                      after_cadence.plan, after_unroll.ATTEMPT, after_unroll.SELECTION,
                      ('cadence-a', 'cadence-b'), 80, (6, 6))
+    if run == space.UNROLL:
+        import unroll_results
+        import after_unroll
+        import traverse_parents
+        # Both jobs backed up 80 updates at step 5 before publishing the terminal step 6.
+        return Scope(run, unroll_results, after_unroll.ATTEMPT, after_unroll.SELECTION,
+                     after_unroll.plan, traverse_parents.ATTEMPT, traverse_parents.SELECTION,
+                     ('unroll-a', 'unroll-b'), 80, (6, 6))
     raise ValueError('Unknown retirement scope')
 
 
@@ -270,10 +278,10 @@ def _local(path, report_sha, spec):
         archive = _regular(path/(name+'.tar.gz'))
         games = row['totals']['games'] if spec.run in (
             space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.AGE, space.LAG, space.STITCH,
-            space.SEQUENCE, space.CADENCE) else row['games']
+            space.SEQUENCE, space.CADENCE, space.UNROLL) else row['games']
         if spec.run in (space.ANCHOR, space.CONTEXT, space.PLACEMENT, space.CACHE, space.SWEEP, space.AGE,
                         space.SUSTAIN, space.LAG, space.GROW, space.REACH, space.STITCH, space.ASCENT,
-                        space.SEQUENCE, space.CADENCE):
+                        space.SEQUENCE, space.CADENCE, space.UNROLL):
             require({k: v['games'] for k, v in row['training'].items()} ==
                     {lane: spec.updates//2*432 for lane in ('lane0', 'lane1')},
                     'Incomplete matched replay lanes')

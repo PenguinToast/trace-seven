@@ -54469,3 +54469,27 @@ check for zero output rows. All 1,289 Rust tests, formatting and
 all-feature Clippy passed. After replaying the case again on the
 final build, retired its 4,750,056,421 temporary bytes and rechecked
 both pinned Windows executables.
+
+### E1353. Remove superseded Unroll recovery generations
+
+Use `closed_generations.py` only after the authenticated Unroll
+to Summit handoff. Match the local terminal archives, original
+reports, assignments, devices and upload journals before preview.
+Each device finished 80 updates. Its generation 5 still lacked the
+terminal panels. Preserve generation 6. Rebuild the reviewed inventory
+under both locks and require the same entity tag on each deletion.
+Verify all four old payloads absent before retiring the four markers.
+
+| Device | Generations removed | Retained generation | Retained payload bytes |
+| --- | --- | --- | ---: |
+| A | 4, 5 | 6 | 170,012,453 |
+| B | 4, 5 | 6 | 169,844,424 |
+
+Removed **670,753,932 bytes** in eight R2 objects. Verified the
+remaining inventory against both originals and both publication
+records. No active Summit key was eligible. All 160 retention
+checks passed, including collisions with an active successor using
+the same generation numbers.
+
+- Unroll report `8fc0dea492a94470cfbc2dffa2820b714c35377d2dc886ca35971077e3c6b494`
+- Inventory `01fe36c97a16eeaafa34e75e19cc092bbdda3a3e2fd8305e53c83c7565eb7cd1`
