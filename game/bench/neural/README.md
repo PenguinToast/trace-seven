@@ -1190,6 +1190,9 @@ only against Hard is insufficient.
 - E1483 holds full-batch forecasts fixed. Both priority rules
   still tracked the full update better than one random draw.
   Batch layout itself materially changed the update.
+- E1484 freezes Traverse A0 and changes only the representation of
+  unfamiliar prints. Use `catalog_inputs.py` and `catalog_inputs_score.py`
+  for the matched words, stats and random-ID tests on the E1467 deals.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

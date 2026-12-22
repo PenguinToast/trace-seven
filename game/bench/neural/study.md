@@ -61702,3 +61702,49 @@ optimizer states were verified after saving and discarded.
 - Fixed mass `3718c24d25cf919f245375d9f8d49a702581bae65d996fe5198ec6ea51afcfed`
 - Fixed random `3ae2005e42fe918d240476f12c93fcf6edfa98b7719d13e9768d96b793c908bb`
 - Fixed distance `26c84011307ae3133d1ce78f244d88bfafd0cbc8b3f8ba769bc31a6ec6c97f14`
+
+### E1484. Does a frozen learner use the words on unfamiliar cards?
+
+Run `catalog_inputs.py --check`, then `--run`, under E1467's
+operator CPU environment. After all four draws, use
+`catalog_inputs_score.py` to read the validated panels. Reuse
+the 1,056 E1467 games for Traverse A0 and its same-seat Hard
+controls. Freeze both registrations, actual rules, all learned
+weights, the 613 trained IDs, hidden sentinel, opponent policy,
+draws and action schedule. Change the input table in memory for
+the remaining 1,405 historical and 635 Reboot prints. E1469's
+weak expanded Runner motivated the test. These are development
+openings and the results cannot serve as confirmation.
+
+* Shuffled assigns a different whole bag of words within each
+  edition, side and printed type. Preserve the distribution of
+  bags, numerical stats and actual card addresses. Seed 1484
+  moves all 2,040 rows.
+* Stats zeros only the word columns. The summed embedding
+  changes on 2,038 additions. The other two already had no
+  effective word contribution.
+* Fresh adds the original embedding layer's unit-normal
+  initialization to the 2,040 previously zero ID vectors. Use
+  a private generator seeded 1484. This assesses one arbitrary
+  set of distinct vectors without fitting them.
+
+For each variant, 345 Corp and 296 Runner physical copies in
+the historical decks see a changed embedding, as do 362 and
+325 in Reboot. All but one expanded identity changes. Compare
+24 matchups over four shuffles for each seat against Medium,
+Guarded and Hard. Require independent engine replay on each
+new game and compare all 576 Standard trajectories with their
+unmodified counterparts, including the ordered input digest.
+No candidate or baseline weights are written.
+
+Primary comparisons on the 128 expanded Runner games against
+Medium and Guarded are parent minus shuffled and fresh minus
+parent. Resample eight matchups within each edition, tying all
+opponents, seats, shuffles and variants. Take 10,000 resamples
+with seed 1485 and use the 95th percentile of the maximum
+absolute centered difference across the two contrasts as the
+common margin. Report parent minus stats, Corp, individual
+opponents including Hard, edition splits and win reversals
+as diagnostics. Only 16 distinct expanded registrations are
+paired. Even a benefit from the correct bag could reflect card
+recognition or associations with familiar designs.
