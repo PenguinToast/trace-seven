@@ -6,6 +6,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
 import { SettingsHelp } from '../SettingsHelp.tsx'
 import { Modal, richText } from '../shared.tsx'
+import { awardMessage, type Award } from '../table/agendaFeedback.ts'
 import type { cardChoices } from '../table/board.ts'
 import { cardLocations, rigCopies } from '../table/choiceLabels.ts'
 import { useFaceArt } from '../table/presentation.ts'
@@ -131,10 +132,10 @@ const ArchiveRow = memo(function ArchiveRow({
   </>
 })
 
-export const QuickArchives = memo(function QuickArchives({ board, items, inspect, manual, disabled }: Controls & {
-  board: BoardControls; items: Items
+export const QuickArchives = memo(function QuickArchives({ board, items, award, inspect, manual, disabled }: Controls & {
+  board: BoardControls; items: Items; award?: Award
 }) {
-  const { t, title, label, quantity } = useLanguage()
+  const { t, title, label, quantity, translate } = useLanguage()
   const { v } = board
   const info = useMemo(() => sources(v, items), [v, items])
   const { tools, source, copies } = info
@@ -210,7 +211,11 @@ export const QuickArchives = memo(function QuickArchives({ board, items, inspect
       })}
     </ol>
     <footer>
-      <span aria-live="polite">{quantity(actions.length, 'card')}</span>
+      <span aria-live="polite">{quantity(actions.length, 'card')}{' '}
+        {award?.kind === 'steal' && <b className="archivesAward" data-agenda={award.uid ?? award.id}>
+          {translate(awardMessage(award))}
+        </b>}
+      </span>
       {actions.length > 1 && <button data-rest-archives data-shortcut-command={'archives/' + v.archivesQuote}
         className="primary" disabled={disabled} onClick={() => submit(actions.slice(0, count))}>
         {count === actions.length ? t('Access all') : t('Access {0}', { 0: count })}

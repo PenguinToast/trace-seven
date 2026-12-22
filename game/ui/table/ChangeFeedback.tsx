@@ -279,13 +279,10 @@ export function FullChange({ row, link, inline, mentioned }: {
 
 // An automatic target picker can cover both the score area and the
 // award. Carry only this decision's result into that dialog.
-export function ChoiceAgenda({ snap, changes }: { snap: Snapshot; changes: Feedback }) {
+export function ChoiceAgenda({ snap, result }: { snap: Snapshot; result?: ChangeRow }) {
   const language = useLanguage()
   const { card: localize } = language
   const cardArt = useCardArt()
-  const batch = changes.latest
-  const result = batch?.mode === 'live' && batch.step === (snap.step ?? snap.brief.revision)
-    ? batch.rows.findLast(r => r.award || r.blockedSteal) : undefined
   if (snap.view.priorAccess && !result?.award) return <AccessReceipt result={snap.view.priorAccess} />
   if (result?.blockedSteal) return <div className="pickHint" role="status" data-preview={cardArt(cards[result.blockedSteal].art)}>
     {richText(changeLabel(result, language))}

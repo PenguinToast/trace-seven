@@ -108,6 +108,13 @@ export function animateAgendas(awards: Award[], previous: View, events: BoardEve
   cardArt: Artwork, advance?: string, lock = false) {
   const table = document.querySelector('.table')
   if (!table || document.documentElement.classList.contains('still')) return
+  // An ongoing Archives decision already shows the departure and points.
+  // Don't fly a second card or repaint its trail underneath the backdrop.
+  const latest = awards.at(-1)
+  if (latest?.kind === 'steal') {
+    const receipt = table.querySelector<HTMLElement>('dialog[open] .archivesAward')
+    if (receipt?.dataset.agenda === (latest.uid ?? latest.id)) return
+  }
   const mat = table.querySelector('.arena')!.getBoundingClientRect()
   const limit = table.querySelector('dialog[open], .matchStats') ? 1 : mat.width < 366 ? 2 : 3
   const group = awards.slice(-limit)
@@ -116,7 +123,7 @@ export function animateAgendas(awards: Award[], previous: View, events: BoardEve
     const last = index === group.findLastIndex(a => a.side === award.side)
     return animateAgenda(table, mat, award, previous, positions, cardArt, {
       lock: lock && award.kind === 'score' && award.id === 'orbital_superiority',
-      index, count: group.length, last, play: play || undefined, advance: award === awards.at(-1) ? advance : undefined,
+      index, count: group.length, last, play: play || undefined, advance: award === latest ? advance : undefined,
     })
   })
   return groupFlights(stops)

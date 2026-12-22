@@ -13,10 +13,40 @@ const colors = { success: '#73f5d7', jack: '#b5c8ff', ice: '#ff896f', stop: '#a8
 
 // Leave the position marker with the breach. Access can start in this
 // same decision, so keep the arrival local to the root and out of the panel.
-function arrive(light: Light, x: number, y: number, node: DOMRect, at: number) {
-  const a = midX(node), b = midY(node)
-  light.streak(`M${x} ${y} Q${x + (a - x) / 2} ${b} ${a} ${b}`, 255, at)
-  light.ring(a, b, at + 127, 310, Math.min(node.width / 2, 35))
+function arrive(light: Light, x: number, y: number, node: DOMRect | undefined, delay: number) {
+  const cx = node ? midX(node) : x, cy = node ? midY(node) : y
+  const radius = node ? Math.min(node.width / 2, 35) : 10, pad = radius + 22
+  const left = Math.floor(Math.min(x - 6, cx - pad)), top = Math.floor(Math.min(y - 6, cy - pad))
+  const a = cx - left, b = cy - top
+  const layer = document.createElement('div')
+  layer.className = 'runOverlay runOutcome'
+  layer.dataset.outcome = 'success'
+  layer.setAttribute('aria-hidden', 'true')
+  Object.assign(layer.style, { left: left + 'px', top: top + 'px', color: colors.success,
+    width: Math.ceil(Math.max(x + 6, cx + pad) - left) + 'px',
+    height: Math.ceil(Math.max(y + 6, cy + pad) - top) + 'px' })
+  document.body.append(layer)
+  const at = delay || 68
+  if (node) {
+    const tip = document.createElement('i')
+    light.svg.classList.remove('runOutcome')
+    layer.append(light.svg, tip)
+    const start = x - left
+    light.streak(`M${start} ${y - top} Q${(start + a) / 2} ${b} ${a} ${b}`, 255, at, false, tip)
+  }
+  // Moving SVG paths force layout on each frame. Keep only the painted
+  // dashes in the small SVG. Stretch each side of the ring lengthwise
+  // so it expands around the same center without thickening the stroke.
+  const timing = { delay: duration(node ? at + 127 : delay), duration: duration(node ? 310 : 365), easing: 'ease-out' }
+  for (const u of [-1, 1]) for (const v of [-1, 1]) {
+    const edge = document.createElement('b')
+    layer.append(edge)
+    const place = (r: number) => `translate(${a + u * r / 2}px,${b + v * r / 2}px) rotate(${-45 * u * v}deg) scaleX(${(r * Math.SQRT2 + 1) / 80})`
+    light.moves.push(edge.animate([
+      { transform: place(radius), opacity: 1 }, { transform: place(radius + 20), opacity: 0 },
+    ], timing))
+  }
+  return layer
 }
 
 function withdraw(light: Light, x: number, y: number, edge: number, top: number, delay: number, who?: DOMRect) {
@@ -38,7 +68,10 @@ function withdraw(light: Light, x: number, y: number, edge: number, top: number,
 
 function shatter(light: Light, kind: 'ice' | 'stop', x: number, y: number, delay: number, source?: Strike) {
   const strike = stopTrail(kind, x, y, delay, source)
-  if (strike) return strike
+  if (strike) {
+    light.moves.push(strike.clock)
+    return strike.canvas
+  }
   if (source) {
     const { x: sx, y: sy, near } = source
     const bend = near === undefined ? `Q${sx} ${y}` : `H${near} L`
@@ -67,8 +100,7 @@ function illustrate(light: Light, table: Element, result: RunOutcome, viewer: Si
   if (!visibleBox(site, new DOMRect(x - 1, y - 1, 2, 2))) return
   if (result.kind === 'success') {
     const node = settled(roots.querySelector('.node span') ?? roots)
-    if (node) arrive(light, x, y, node, delay || 68)
-    else light.ring(x, y, delay, 365)
+    return arrive(light, x, y, node, delay)
   } else if (result.kind === 'jack') {
     const row = site.closest('.serverrow')!.getBoundingClientRect()
     const arena = site.closest('.arena')!.getBoundingClientRect()
@@ -102,12 +134,11 @@ export function animateRunOutcome(result: RunOutcome, caption: Message | undefin
     const light = runLight('runOutcome')
     light.svg.dataset.outcome = result.kind
     light.svg.style.color = colors[result.kind]
-    const strike = illustrate(light, divider.closest('.table')!, result, viewer, delay)
-    if (strike) light.moves.push(strike.clock)
+    const layer = illustrate(light, divider.closest('.table')!, result, viewer, delay)
     // An active replacement already labels the success. Keep its source
     // visible and inspectable as the light travels from the server.
     if (!caption) {
-      if (light.moves.length) return light.finish(() => strike?.canvas.remove())
+      if (light.moves.length) return light.finish(() => layer?.remove())
       light.svg.remove()
       return
     }
@@ -121,7 +152,7 @@ export function animateRunOutcome(result: RunOutcome, caption: Message | undefin
       { opacity: 1 }, { opacity: 1, offset: .85 }, { opacity: 0 },
     ], duration(660 + delay)))
     return light.finish(() => {
-      strike?.canvas.remove()
+      layer?.remove()
       label.remove()
     })
   })

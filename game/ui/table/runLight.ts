@@ -79,7 +79,7 @@ export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDe
     ], { delay: duration(delay), duration: duration(ms), easing: 'ease-out' }))
   }
 
-  function streak(curve: string, ms: number, delay = 0, returning = false) {
+  function streak(curve: string, ms: number, delay = 0, returning = false, marker?: HTMLElement) {
     // Shared distances along the curve keep the bright tip and its
     // trailing light together on both short and long paths.
     const travel = [
@@ -96,7 +96,7 @@ export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDe
         return { offset, opacity: span ? opacity : 0, strokeDasharray: span + ' 102', strokeDashoffset: span - head }
       }), { duration: duration(ms), delay: duration(delay) }))
     }
-    const tip = path(returning ? 'M0 -8L8 0 0 8 -8 0Z' : 'M0 -4L4 0 0 4 -4 0Z', 1, true)
+    const tip = marker ?? path(returning ? 'M0 -8L8 0 0 8 -8 0Z' : 'M0 -4L4 0 0 4 -4 0Z', 1, true)
     tip.style.fill = returning ? 'currentColor' : '#edfffc'
     tip.style.offsetPath = `path("${curve}")`
     tip.style.offsetRotate = '0deg'

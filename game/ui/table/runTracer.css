@@ -180,6 +180,11 @@
   stroke-linejoin: round;
 }
 .runOverlay > path { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.runOutcome[data-outcome=success] { contain: strict; }
+.runOutcome > .runOverlay { position: absolute; z-index: auto; }
+.runOutcome > :is(i, b) { position: absolute; opacity: 0; }
+.runOutcome > i { top: 0; left: 0; width: 6.65px; height: 6.65px; transform: rotate(45deg); background: #edfffc; border-radius: .5px; }
+.runOutcome > b { top: -.8px; left: -40px; width: 80px; height: 1.6px; background: currentColor; border-radius: 1px; }
 .still :is(.runOverlay, .outcomeCaption) { display: none; }
 .objectiveHandoff { color: #ffda8e; }
 .runTracer:has(.runMarker[data-preparing]), .runSwitchback g { opacity: 0; }

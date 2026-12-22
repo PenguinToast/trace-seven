@@ -97,6 +97,29 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 - Live guest games on desktop Chromium and phone WebKit covered both sides, switching modes, inspecting a payout, switching language and refreshing a paused lesson. Older tables kept their settings. The opening lesson prelude played without extra stops. These were emulated browsers without a physical device or screen reader.
 - The 22 server tests in `opponentSteps`, `networkSolo` and `moveStorage` covered access, private actions, nested choices, stale timers, repeated requests, rewind and restart. The 75 focused UI tests covered the input guard, card shortcuts, receipts and restoring the log. All 3,762 pauses sampled in 26 games had a public caption.
 
+### Successful runs and Archives rendering · December 21, 2026
+
+Compared `906857036` with the revised board on the same [engine decisions](tests/audit/boardMotionCases.mjs). A local preview in touch Chromium 149 at 390×844 and DPR 2 alternated two fresh contexts per build at each CPU speed. After sharing the steal receipt between picker modes, repeated the three Archives decisions with five pairs at 4× slowdown. The table gives the latest median DevTools event counts in the first second after confirmation. A frame can contain several paint events.
+
+| Decision | CPU slowdown | Layouts before → after | Paint events before → after |
+| --- | ---: | ---: | ---: |
+| Steal with one card left | 1× | 12 → 7 | 182 → 20 |
+| Breach with eight new faces | 1× | 105.5 → 16.5 | 247 → 180.5 |
+| Steal with one card left | 4× | 12 → 7 | 155 → 20 |
+| Breach with eight new faces | 4× | 104 → 15 | 251 → 183 |
+| Host the last card | 4× | 15 → 15 | 72 → 71 |
+| Opponent sees a public look | 4× | 12.5 → 12 | 170 → 169 |
+
+At 4×, median paint time for the steal fell from 28.9 to 6.1 ms and layout time for the breach from 36.4 to 30.6 ms. In a 21-card picker, a grouped access, an exact-copy access and a batch exit still took 5, 5 and 9 layouts. Request counts were unchanged. No frame gap exceeded 30 ms at normal speed. The median longest gap at 4× was 118 → 67 ms for the steal, 59 → 60 ms for the breach and 108 → 99 ms for the final Host. A 142 ms Host gap in the initial comparison prompted a check of focus restoration. Skipping it saved no layouts. Keep the original keyboard behavior.
+
+Both browsers also showed 7, 3 and 9 turning portraits at 390×844, 568×320 and 1440×900 for 24 distinct newly revealed cards. Previously all 24 turned. All 24 badges, actions and review entries were available. Accessing the bottom card left 23 choices and the full review. In Chromium, switching from Quick picks to **One at a time** and back kept the same steal receipt. Hosting first and stealing last still produced the normal score-area flight and picker exit.
+
+Two matched pairs at 4× covered both deck look views, readiness after advancement, partial damage prevention, a virus counter transfer and a forced encounter ending the run. Median layout counts changed by at most one per decision. The SVG fallback for ending that run still took about 105 layouts.
+
+The [cold-load check](COLD_LOAD.md) used three alternating pairs on the same saved opening, Chromium 149, English, 390×844 at DPR 3, 4× CPU slowdown, gzip, 150 ms latency and 200 kB/s down. The old page initially displayed an update notice, which requested the font early. Matching the HTML build ID to the server in both samples removed that difference. Median time to a playable control was 8.90 → 8.84 s with overlapping ranges. All five faces decoded by 11.95 → 11.94 s. All six Keep taps succeeded. Compressed JS and CSS grew by 664 bytes in total. Neither build fetched an extra script or JSON pack.
+
+The 75 focused UI and Archives engine checks passed. Run `CASE='archives-(last|large|picks|tools)|peek|stack' node --experimental-strip-types tests/audit/boardMotion.mjs` for the interactions. All 80 emulated German-language Chromium and WebKit profiles passed, including both preferred hands, last-card Host and Remove, and reduced motion. A separate sweep checked the successful-run curve, timing, cleanup and reduced motion on all 80 layouts. The thin stroke varied slightly by browser. No physical devices or screen readers were tested.
+
 ### Last Archives pick, review and private looks · December 21, 2026
 
 - Run `CASE='archives-(last|large)|peek|stack' node --experimental-strip-types tests/audit/boardMotion.mjs` for the [last pick, eight-card reveal and private looks](tests/audit/boardMotionCases.mjs). All 80 emulated Chromium and WebKit profiles passed. Both seats and preferred hands cover a private choice, a public look with concealed faces, inspection of a moved copy, an immediate action on the last card, and a noninteractive exit. Reduced motion leaves the review and actions available. Clipping the Archives fan to the mat fixed an inaccessible View all on a hinged screen with the seats below the mat.

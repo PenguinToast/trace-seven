@@ -6,6 +6,7 @@ import { ArchivesPicks, useArchivesPicks } from './ArchivesPicks.tsx'
 import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCallback, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
+import type { Award } from '../table/agendaFeedback.ts'
 import type { Action, Face, View } from '../../types.ts'
 import type { TableBacks } from '../../protocol.ts'
 import type { cardChoices } from '../table/board.ts'
@@ -61,11 +62,12 @@ function nextCard(cards: HTMLButtonElement[], from: HTMLElement, key: string) {
 
 export function CardChooser({
   feedback, signature, choices, view, close, choose, disabled, board, draft, commit,
-  revealed = [], pools, cardBacks, keyboard, payment,
+  revealed = [], award, pools, cardBacks, keyboard, payment,
 }: {
   keyboard?: TableShortcuts
   payment?: boolean
   revealed?: string[]
+  award?: Award
   pools?: PublicPileBatch[]
   cardBacks?: TableBacks
   feedback?: ReactNode
@@ -215,7 +217,7 @@ export function CardChooser({
     <NameCards sheet={sheet} view={view} items={items} prompt={prompt} source={source ?? signature}
       inspect={inspect} choose={choose} close={close} shortcuts={shortcuts} disabled={disabled} />)
   if (quick) return showSheet(
-    <QuickArchives board={board} items={items} inspect={inspect}
+    <QuickArchives board={board} items={items} award={award} inspect={inspect}
       manual={pickManually} disabled={disabled} />, true)
 
   const places = cardLocations(view)

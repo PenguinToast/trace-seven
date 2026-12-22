@@ -84,11 +84,20 @@ function turnArchivesPicker(table: HTMLElement, group: Face[]) {
   const stop = groupFlights()
   if (document.documentElement.classList.contains('still')) return stop
   const slots = new Set(group.map(f => f.uid))
+  const fronts: Element[] = []
   for (const row of table.querySelectorAll<HTMLElement>('dialog[open] [data-archive-uid]')) {
     if (!slots.has(row.dataset.archiveUid!)) continue
     const front = row.querySelector(':scope > img, .quickCardName > button > .quickPortrait > img')
-    if (front) stop.add(turnFace(front, previousFace('corp'), 'Y'))
+    if (front) fronts.push(front)
   }
+  // Small reveals need no geometry. For a long list, read the scroll
+  // window before inserting any backs. Offscreen copies keep their badges.
+  const port = fronts.length > 5 ? fronts[0].closest('.quickCards, .pickList')?.getBoundingClientRect() : undefined
+  const visible = port ? fronts.filter(front => {
+    const box = front.getBoundingClientRect()
+    return box.bottom > port.top && box.top < port.bottom
+  }) : fronts
+  for (const front of visible) stop.add(turnFace(front, previousFace('corp'), 'Y'))
   return stop
 }
 

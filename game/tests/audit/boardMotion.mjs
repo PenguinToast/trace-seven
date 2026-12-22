@@ -413,6 +413,11 @@ async function quickLast(page, verb, still = false) {
   await showRemaining(p, id, offer, first.key, still)
   assert.equal(await p.locator('.quickCards > li').count(), 1)
   assert.equal(await p.locator('[data-rest-archives]').count(), 0)
+  const award = p.locator('.quickArchives .archivesAward')
+  assert.equal(await award.getAttribute('data-agenda'), first.card)
+  assert.match(await award.innerText(), /\+2/)
+  await p.evaluate(() => new Promise(requestAnimationFrame))
+  assert.equal(await p.locator('.agendaArc').count(), 0)
   assert.deepEqual(await p.locator('[data-quick-verb]:enabled').evaluateAll(els =>
     els.map(button => button.dataset.quickVerb).sort()), ['access', 'host', 'remove'])
   await review(page, '[data-picker-review]', last.corp.discard)

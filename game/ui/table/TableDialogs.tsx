@@ -224,8 +224,10 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
   const zoneTitle = !zone ? '' : typeof zone.title === 'string' ? t(catalogKey(zone.title)) : translate(zone.title)
   const { picking, picks, decisionId, eligible, showPicks, grip, closeGrip } = controls.picker
   const latest = changes.latest
-  const revealed = picking && latest?.mode === 'live' && latest.step === (snap.step ?? b.revision)
-    ? latest.rows.flatMap(r => r.revealed ?? []) : undefined
+  const receipts = picking && latest?.mode === 'live' && latest.step === (snap.step ?? b.revision)
+    ? latest.rows : undefined
+  const revealed = receipts?.flatMap(r => r.revealed ?? [])
+  const result = receipts?.findLast(r => r.award || r.blockedSteal)
   // A host search can ask for a second, different title in the same grid.
   const hostSearch = picks && picks.items.every(({ a }) => a.pickPurpose === 'host' && a.pickByTitle)
   const pickerKey = v.pickSteps ? 'steps/' + b.id
@@ -266,12 +268,12 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
       )}
       {picking && picks && !covered && (
         <CardChooser key={pickerKey} choices={picks} view={v} keyboard={keyboard}
-          revealed={revealed} pools={changes.pools} cardBacks={snap.cardBacks}
+          revealed={revealed} award={result?.award} pools={changes.pools} cardBacks={snap.cardBacks}
           signature={signature}
           feedback={<>
             <QueuedOrder board={controls.board} />
             {controls.motion.impact?.revision === b.revision && <DamageFeedback picker impact={controls.motion.impact} />}
-            <ChoiceAgenda snap={snap} changes={changes} />
+            <ChoiceAgenda snap={snap} result={result} />
           </>}
           board={controls.board}
           draft={controls.board.selection}

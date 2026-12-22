@@ -145,6 +145,10 @@ dialog.wide:is([open], .archivesLeaving):has(> div > .quickArchives) {
 .quickActions small { color: #ffcf7c; }
 .quickArchives footer { border-top: 1px solid var(--line); padding-top: 8px; }
 .quickArchives footer > span { margin-right: auto; font: 1.03rem/1.14 cond, sans-serif; }
+.archivesAward { margin-inline-start: .7em; color: var(--mint); }
+@container (max-width: 498px) {
+  .quickArchives footer:has(> button) .archivesAward { display: block; margin: 0; }
+}
 dialog.wide[open]:has(> .archivesFrame) {
   background: none;
   box-shadow: none;
