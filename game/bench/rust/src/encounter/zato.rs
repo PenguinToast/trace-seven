@@ -5,19 +5,25 @@ use super::*;
 // Operations and the after-trash continuation also use this API.
 pub(crate) use super::row::Arrow;
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 enum Step {
     Select,
     Confirm(u8),
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Offer {
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::site")
+    )]
     grid: Site,
     step: Step,
 }
 
-pub(super) fn begin(g: &mut Game, a: Action) -> Result<(), &'static str> {
+pub(crate) fn begin(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if current(g).count == 0 {
         return priority(g);
     }

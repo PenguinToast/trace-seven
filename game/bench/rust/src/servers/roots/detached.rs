@@ -6,6 +6,7 @@ use crate::encounter::row::{self, Draw, HORIZON_COST, Prompt as Instruction, Tra
 use crate::encounter::trace::{Bid, Outcome};
 use crate::rig::credits::{self, Purpose};
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Choice {
     Draw(Draw),

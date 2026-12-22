@@ -117,43 +117,10 @@ pub(super) fn run(data: &[u8]) -> serde_json::Result<Vec<u8>> {
     serde_json::to_vec(&start.next())
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Discard<'a> {
-    required: Option<usize>,
-    first: Option<&'a str>,
-    end: bool,
-    #[serde(borrow)]
-    eligible: Vec<Option<&'a str>>,
-    #[serde(borrow)]
-    ids: Vec<&'a str>,
-}
-
-impl Discard<'_> {
-    fn validate(&self) -> &'static str {
-        if self.ids.is_empty()
-            || self.required != Some(self.ids.len())
-            || (!self.end && self.ids.first().copied() != self.first)
-        {
-            return "count";
-        }
-        let mut selected = std::collections::HashSet::with_capacity(self.ids.len());
-        if !self.ids.iter().all(|&uid| selected.insert(uid)) {
-            return "count";
-        }
-        for uid in self.eligible.iter().flatten() {
-            selected.remove(uid);
-        }
-        if selected.is_empty() {
-            "ok"
-        } else {
-            "selection"
-        }
-    }
-}
-
 pub(super) fn discard(input: &[u8]) -> serde_json::Result<Vec<u8>> {
-    serde_json::to_vec(serde_json::from_slice::<Discard>(input)?.validate())
+    serde_json::to_vec(
+        serde_json::from_slice::<trace7_command::board_move::Discard>(input)?.validate(),
+    )
 }
 
 // Shared draw and ordinary draw must agree on when exhaustion interrupts.

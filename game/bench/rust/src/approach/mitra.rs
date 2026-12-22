@@ -3,9 +3,16 @@
 use super::*;
 use crate::catalog::Kind;
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Prompt {
-    Offer(Site),
+    Offer(
+        #[cfg_attr(
+            feature = "checkpoint",
+            serde(deserialize_with = "crate::checkpoint::site")
+        )]
+        Site,
+    ),
     Swap,
 }
 

@@ -6,12 +6,14 @@ mod history;
 pub use deck::{Deck, Quantities};
 use history::{Charges, Edition};
 use serde::Deserialize;
-use std::{collections::HashMap, sync::LazyLock};
+use std::{borrow::Cow, collections::HashMap, sync::LazyLock};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Card<'a> {
     id: &'a str,
+    #[serde(borrow)]
+    title: Cow<'a, str>,
     side: &'a str,
     #[serde(rename = "type")]
     kind: &'a str,
@@ -81,6 +83,36 @@ pub fn valid(bytes: &[u8]) -> bool {
     deck::decode(bytes).is_some_and(|deck| deck.named() && CATALOG.accepts(&deck, true))
 }
 
+/// Profiles may contain unfinished drafts. Validate named cards and editions
+/// against the server's catalog without enforcing game admission rules.
+pub fn profile_card(id: &str) -> Option<(&'static str, &'static str)> {
+    let card = CATALOG.cards.get(id).or_else(|| history::additional(id))?;
+    Some((card.side, card.kind))
+}
+
+/// Archives may include retired identities. Resolve display names from the
+/// same catalog as deck admission, including archived and Reboot editions.
+pub fn identity_title(id: &str) -> Option<&'static str> {
+    let card = CATALOG.cards.get(id).or_else(|| history::additional(id))?;
+    (card.kind == "identity").then(|| card.title.as_ref())
+}
+
+pub fn known_format(id: &str) -> bool {
+    matches!(
+        id,
+        "starter"
+            | "boosted"
+            | "system_gateway"
+            | "core"
+            | "startup"
+            | "standard"
+            | "open"
+            | "unlimited"
+    ) || Edition::open(id).is_some()
+}
+
+pub use history::current_format;
+
 /// The standalone controller supports the seven current formats. Pass the
 /// parsed counts directly to it, preserving the same duplicate-key policy.
 pub fn manual_deck(bytes: &[u8]) -> Option<Deck<'_>> {
@@ -98,7 +130,7 @@ impl Rules<'_> {
         self.catalog
             .cards
             .get(id)
-            .or_else(|| self.edition.as_ref()?.additional(id))
+            .or_else(|| self.edition.as_ref().and_then(|_| history::additional(id)))
     }
 
     fn eligible(&self, card: &Card<'_>) -> bool {

@@ -7,17 +7,19 @@ mod brief;
 mod catalog;
 mod comments;
 mod config;
+pub mod native;
 mod pace;
-mod puzzles;
+pub mod puzzles;
 mod write;
 
+pub use brief::{finished_brief, profile_brief};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use std::collections::HashMap;
 use std::time::Duration;
 use tokio::{sync::Mutex, time::timeout};
 use tokio_postgres::{
-    Client, Config, Error, NoTls, Row, Statement,
+    Client, Config, Error, Row, Statement,
     types::{Json, ToSql},
 };
 
@@ -261,23 +263,7 @@ impl Connection {
     }
 
     async fn open(config: &Config) -> Option<Self> {
-        let (client, connection) = config.connect(NoTls).await.ok()?;
-        tokio::spawn(async move {
-            let _ = connection.await;
-        });
-        // Mirror server/storage.ts. A standby may have a stale revocation
-        // even though it is otherwise capable of answering these reads.
-        let public = std::env::var_os("PUBLIC_ORIGIN").is_some_and(|s| !s.is_empty());
-        let probe = client.query_one("
-            SELECT NOT pg_is_in_recovery() AND current_setting('transaction_read_only')='off'
-              AND (NOT $1 OR NOT EXISTS (
-                SELECT 1 FROM pg_roles WHERE pg_has_role(session_user, oid, 'MEMBER')
-                  AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls OR rolreplication
-                    OR rolname IN ('pg_execute_server_program','pg_read_server_files','pg_write_server_files',
-                                   'pg_read_all_data','pg_write_all_data','pg_signal_backend'))))", &[&public]).await.ok()?;
-        if !probe.try_get::<_, bool>(0).ok()? {
-            return None;
-        }
+        let client = native::reader(config).await?;
         client
             .batch_execute(
                 "
@@ -371,8 +357,14 @@ impl Connection {
                     },
                 })
             }
-            Command::PuzzleStats { puzzles } => self.stats(p, &puzzles).await,
-            Command::PuzzleComments { puzzle, before } => self.comments(p, puzzle, before).await,
+            Command::PuzzleStats { puzzles } => {
+                puzzles::Reader::Cached(self).stats(p, &puzzles).await
+            }
+            Command::PuzzleComments { puzzle, before } => {
+                puzzles::Reader::Cached(self)
+                    .comments(p, puzzle, before)
+                    .await
+            }
             Command::ChangeComment { receipt, change } => {
                 let change = write::Change::Comment(change);
                 write::transact(&mut self.client, p, receipt, change, active).await
@@ -395,20 +387,30 @@ impl Connection {
                 let change = write::Change::DeleteDraft { draft, revision };
                 write::transact(&mut self.client, p, receipt, change, active).await
             }
-            Command::PuzzleDrafts => self.drafts(p, None).await,
-            Command::PuzzleDraft { draft } => self.drafts(p, Some(draft)).await,
-            Command::Puzzles { omit } => self.catalog(p, &omit).await,
+            Command::PuzzleDrafts => puzzles::Reader::Cached(self).drafts(p, None).await,
+            Command::PuzzleDraft { draft } => {
+                puzzles::Reader::Cached(self).drafts(p, Some(draft)).await
+            }
+            Command::Puzzles { omit } => puzzles::Reader::Cached(self).catalog(p, &omit).await,
             Command::CommunityPuzzles {
                 before,
                 limit,
                 omit,
-            } => self.community(p, before, limit, &omit).await,
+            } => {
+                puzzles::Reader::Cached(self)
+                    .community(p, before, limit, &omit)
+                    .await
+            }
             Command::CommunityPuzzle {
                 puzzle,
                 key,
                 now,
                 omit,
-            } => self.edition(p, puzzle, key, now, &omit).await,
+            } => {
+                puzzles::Reader::Cached(self)
+                    .edition(p, puzzle, key, now, &omit)
+                    .await
+            }
             Command::Invalid => {
                 let rows = self.query(p, "SELECT allowed FROM viewer", &[]).await?;
                 Ok(if rows.is_empty() {

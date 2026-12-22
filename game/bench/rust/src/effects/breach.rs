@@ -1,7 +1,7 @@
 //! Match at the actual breach, after replacements. A source can qualify
 //! with no power, target or funds. Check those when its instruction runs.
 use super::*;
-use crate::reactions::{self, Source, Window, triggers};
+use crate::reactions::{self, Finish, Handler, Source, Window, triggers};
 use crate::rig::credits;
 use serde_json::Value;
 
@@ -22,7 +22,7 @@ pub(crate) fn begin(g: &mut Game) -> Result<(), &'static str> {
             .count();
         g.run.as_mut().unwrap().central += extra;
     }
-    let mut w = Window::new("breach", Phase::Effect, crate::run::begin_access);
+    let mut w = Window::new("breach", Phase::Effect, Finish::BeginAccess);
     crate::identity::match_breach(g, &mut w);
     for (i, p) in g.rig.pieces.iter().enumerate() {
         if !triggers(p.id).on_breach || crate::rig::muted(g, i) {
@@ -43,13 +43,13 @@ pub(crate) fn begin(g: &mut Game) -> Result<(), &'static str> {
             _ => return Err("Unsupported breach listener"),
         };
         if eligible {
-            w.push(Source::rig(g, i)?, "breach", fire);
+            w.push(Source::rig(g, i)?, "breach", Handler::BreachRig);
         }
     }
     w.start(g)
 }
 
-fn fire(g: &mut Game, a: Action) -> Result<(), &'static str> {
+pub(crate) fn fire(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let i = a.rig.ok_or("Missing breach installation")?;
     let p = &g.rig.pieces[i];
     match card(p.id).id.as_str() {
@@ -149,14 +149,20 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
             after_rotary(g)
         }
-        "cupellation" => credits::pay_then(g, credits::Purpose::Ability, 1, a.contribution, paid),
+        "cupellation" => credits::pay_then(
+            g,
+            credits::Purpose::Ability,
+            1,
+            a.contribution,
+            Finish::CupellationPayment,
+        ),
         _ => Err("Unexpected breach response"),
     }
 }
 
 // Emptying a credit source can remove an earlier rig slot. Locate the
 // original installation again only after all payment reactions return.
-fn paid(g: &mut Game) -> Result<(), &'static str> {
+pub(crate) fn paid(g: &mut Game) -> Result<(), &'static str> {
     let i = reactions::running_rig(g).ok_or("Missing paid Cupellation")?;
     crate::rig::trash_source(g, i);
     g.run.as_mut().unwrap().central += 2;

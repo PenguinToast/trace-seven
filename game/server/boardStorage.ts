@@ -36,6 +36,7 @@ type Position = { facts: Facts; engine?: EngineImage; playbackOnly?: true; recor
 export type ArchiveBase = { rev: number; boards: Boards; state: Position }
 export type Archived = {
   formatVersion: typeof storageVersion
+  requires?: string[]
   build?: string
   playback: PlaybackMove
   caption?: Message
@@ -48,6 +49,13 @@ export type Archived = {
 type Row = Pick<Step, 'rev' | 'parent' | 'frame'>
 const broken = 'This recording is incomplete.'
 const missing = 'This position was removed when the match was rewound.'
+
+// Logical v3 has no mandatory extensions. Never interpret an unsupported
+// requirement as optional metadata, including during the fallback write.
+function checkFormat(header: Pick<Archived, 'formatVersion' | 'requires'>) {
+  check(header?.formatVersion === storageVersion && (header.requires === undefined ||
+    Array.isArray(header.requires) && header.requires.length === 0), broken)
+}
 
 function compress(value: Archived) {
   return Buffer.concat([signature, deflateSync(JSON.stringify(value), { level: 6 })])
@@ -64,7 +72,7 @@ export function readStored(bytes: Uint8Array): Archived {
     check(signature.every((b, i) => bytes[i] === b), broken)
     value = JSON.parse(inflateSync(bytes.subarray(signature.length)).toString())
   }
-  check(value?.formatVersion === storageVersion, broken)
+  checkFormat(value)
   // Validate but preserve the exact header for the position checksum.
   readPlaybackMove(value.playback)
   if (value.caption !== undefined) recordedMessage(value.caption)
@@ -81,9 +89,9 @@ export function readStored(bytes: Uint8Array): Archived {
 
 type Header = Omit<Archived, 'hash' | 'delta'>
 
-// One checksum catches reconstruction and attribution mistakes. PostgreSQL
-// is trusted. Nothing mutable on the match (sharing, retention, head) enters
-// the digest.
+// Keep these fields aligned with trace7_archive::wire::POSITION_FIELDS.
+// Optional envelope metadata is outside the digest. All state, including
+// any new fields that this reader does not interpret, remains covered.
 export function positionRecord(rev: number, state: Position, header: Header) {
   const { formatVersion, base, build, playback, caption, offer, reversible } = header
   return { formatVersion, rev, base, build, playback, caption, offer, reversible, state }
@@ -115,6 +123,7 @@ export function verifyPosition(base: ArchiveBase, saved: Archived) {
 
 export function encodePosition(header: Header, rev: number, state: Position, previous?: Pick<ArchiveBase, 'rev' | 'state'>,
   canonical?: ReturnType<typeof positionEncoder>) {
+  checkFormat(header)
   check(header.base === previous?.rev, broken)
   const record = positionRecord(rev, state, header)
   const hash = digest(canonical ? canonical(record).bytes : stableJSON(record))
@@ -135,7 +144,10 @@ export function playbackCompactor() {
     const { hash, delta, offer, ...header } = saved
     const parent = previous && { rev: previous.rev, state: strip(previous.state) }
     const state = strip(base.state)
-    const bytes = nativeRecord?.(positionRecord(rev, state, header), parent?.state)
+    // Preserve optional metadata when rewriting a newer envelope. The
+    // writer selects the same fixed digest fields as positionRecord.
+    const input = { ...header, rev, state }
+    const bytes = nativeRecord?.(input, parent?.state)
       ?? encodePosition(header, rev, state, parent, canonical)
     return { base, bytes }
   }

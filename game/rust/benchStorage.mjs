@@ -17,7 +17,7 @@ if (!dir || process.argv.length > 4 || !Number.isInteger(rounds) || rounds < 1 |
 // ./postgres also accepts arbitrary DATABASE_URL values. Never connect to
 // those, even if they point at localhost (which could be a forwarded port).
 const socket = fileURLToPath(new URL('../.postgres', import.meta.url))
-const local = 'postgresql://nr_game@localhost:55431/netrunner?host=' + encodeURIComponent(socket)
+const local = 'postgresql://nr_game@localhost:55431/netrunner?host=' + Buffer.from(socket).toString('hex').replace(/../g, '%$&')
 if (process.versions.bun || process.env.DATABASE_URL !== local || !lstatSync(socket).isDirectory())
   throw Error('Use ./with-bun ./postgres run node with DATABASE_URL unset. Only this checkout’s private PostgreSQL socket is supported.')
 

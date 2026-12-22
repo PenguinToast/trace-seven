@@ -15,7 +15,9 @@ const { archiveStep, readStored } = await source('server/boardStorage.ts')
 const games = JSON.parse(readFileSync(input, 'utf8')).filter(game => game.args.at(-1) === 'full')
 const moves = games.reduce((sum, game) => sum + game.trace.length, 0)
 assert(moves > 0)
-const version = process.env.TRACE7_STORAGE_FORMAT === 'postcard' ? 5 : 3
+const paired = process.env.TRACE7_WORKER === '1' && process.env.TRACE7_NATIVE_ARCHIVE && process.env.TRACE7_NATIVE_RECORD
+const format = paired ? process.env.TRACE7_STORAGE_FORMAT ?? 'cbor' : 'json'
+const version = format === 'cbor' ? 4 : format === 'postcard' ? 5 : 3
 
 // Measure the calling thread, including synchronous Rust calls. Background
 // threads and time spent descheduled do not contribute to these figures.

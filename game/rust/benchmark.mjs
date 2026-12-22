@@ -35,11 +35,22 @@ function run(implementation) {
   for (const key in env) if (key.startsWith('TRACE7_NATIVE_')) delete env[key]
   delete env.TRACE7_STORAGE_FORMAT
   delete env.TRACE7_TEST_RECORD_CODEC
-  if (implementation === values.codec) env.TRACE7_TEST_RECORD_CODEC = implementation
-  if (implementation === 'native-fast') env.TRACE7_STORAGE_FORMAT = 'postcard'
+  // Ordinary runs exercise the worker default. A three-way codec comparison
+  // keeps Rust JSON as its independent reference, alongside TypeScript.
+  if (implementation === 'rust' && values.codec) env.TRACE7_STORAGE_FORMAT = 'json'
+  if (implementation === values.codec) {
+    env.TRACE7_TEST_RECORD_CODEC = implementation
+    if (implementation === 'native-fast') env.TRACE7_STORAGE_FORMAT = 'postcard'
+    if (implementation === 'packed-fast') env.TRACE7_STORAGE_FORMAT = 'cbor'
+  }
   const native = implementation !== 'typescript'
-  if (native) env.TRACE7_SERVER = binary
-  else delete env.TRACE7_SERVER
+  if (native) {
+    env.TRACE7_SERVER = binary
+    env.TRACE7_BACKEND = 'rust'
+  } else {
+    delete env.TRACE7_SERVER
+    delete env.TRACE7_BACKEND
+  }
   const child = spawnSync(process.execPath, ['--experimental-strip-types', 'bench/moveTiming.mjs', String(rounds)], {
     env, cwd: native ? game : reference, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
   })

@@ -2,7 +2,7 @@
 //! Keiko is a Companion but does not load credits or owe upkeep.
 use super::{Action, CardId, Game, Phase, RUNNER, Side, card, trash_source};
 #[cfg(test)]
-use crate::reactions::Window;
+use crate::reactions::{Finish, Window};
 
 pub(super) fn loads(id: CardId) -> bool {
     matches!(
@@ -47,7 +47,7 @@ pub(super) fn after_score(g: &mut Game) -> Result<(), &'static str> {
         parent: g.phase,
         advanced: 0,
     };
-    let mut window = Window::score(award, |_| Ok(()));
+    let mut window = Window::score(award, Finish::NoOp);
     crate::reactions::score::runner(g, &mut window, true)?;
     window.start(g)
 }

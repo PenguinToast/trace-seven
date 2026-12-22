@@ -1,0 +1,169 @@
+//! The game session holds the PostgreSQL advisory lock until shutdown.
+//! Auxiliary command connections share its lifetime, never its transaction.
+use crate::config;
+use std::{env, time::Duration};
+use tokio::time::{Instant, sleep, timeout};
+use tokio_postgres::{Client, Config, Error, NoTls};
+
+mod rewards;
+mod schema;
+
+#[derive(Debug)]
+enum Failure {
+    Message(&'static str),
+    Database(Error),
+}
+
+impl From<Error> for Failure {
+    fn from(e: Error) -> Self {
+        Self::Database(e)
+    }
+}
+
+impl Failure {
+    // Server errors can quote credentials, puzzle definitions or save data.
+    fn message(&self) -> String {
+        match self {
+            Self::Message(text) => (*text).into(),
+            Self::Database(e) => match e.code() {
+                Some(code) => format!("PostgreSQL setup failed (SQLSTATE {})", code.code()),
+                None => "PostgreSQL connection failed".into(),
+            },
+        }
+    }
+
+    fn retryable(&self) -> bool {
+        match self {
+            Self::Database(err) => err.code().is_none_or(|code| {
+                code.code().starts_with("08") || matches!(code.code(), "57P01" | "57P02" | "57P03")
+            }),
+            Self::Message(_) => false,
+        }
+    }
+}
+
+type Setup<T> = Result<T, Failure>;
+
+fn enabled(name: &str) -> bool {
+    env::var_os(name).is_some_and(|value| !value.is_empty())
+}
+
+async fn primary(config: &Config) -> Setup<Client> {
+    let (db, connection) = config.connect(NoTls).await?;
+    tokio::spawn(async move {
+        let _ = connection.await;
+    });
+    let public = enabled("PUBLIC_ORIGIN");
+    let row = db.query_one("
+        SELECT NOT pg_is_in_recovery() AND current_setting('transaction_read_only')='off',
+          NOT $1 OR NOT EXISTS (
+            SELECT 1 FROM pg_roles WHERE pg_has_role(session_user, oid, 'MEMBER')
+              AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls OR rolreplication
+                OR rolname IN ('pg_execute_server_program','pg_read_server_files','pg_write_server_files',
+                               'pg_read_all_data','pg_write_all_data','pg_signal_backend')))",
+        &[&public]).await?;
+    if !row.try_get::<_, bool>(0)? {
+        return Err(Failure::Message("PostgreSQL is read-only"));
+    }
+    if !row.try_get::<_, bool>(1)? {
+        return Err(Failure::Message(
+            "Use a dedicated unprivileged PostgreSQL role for public hosting.",
+        ));
+    }
+    if public {
+        db.batch_execute("SET statement_timeout = '15s'; SET lock_timeout = '5s'")
+            .await?;
+    }
+    Ok(db)
+}
+
+pub(super) async fn reader(config: &Config) -> Option<Client> {
+    primary(config).await.ok()
+}
+
+async fn open(wait: Duration) -> Result<Client, String> {
+    let mut config = config::settings().ok_or("Set DATABASE_URL to a supported PostgreSQL URL")?;
+    config.application_name("trace7-native");
+    let deadline = Instant::now() + wait;
+    let mut backoff = Duration::from_millis(250);
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err("Timed out waiting for writable PostgreSQL".into());
+        }
+        // Only opening the connection and checking the primary may retry.
+        match timeout(remaining.min(Duration::from_secs(3)), primary(&config)).await {
+            Ok(Ok(db)) => return Ok(db),
+            Ok(Err(e)) if !e.retryable() => return Err(e.message()),
+            _ => {}
+        }
+        sleep(backoff.min(deadline.saturating_duration_since(Instant::now()))).await;
+        backoff = (backoff * 2).min(Duration::from_secs(3));
+    }
+}
+
+/// Open an independent command session after the game has its schema lease.
+pub async fn connect() -> Result<Client, String> {
+    let client = open(Duration::from_secs(5)).await?;
+    schema::pin(&client)
+        .await
+        .map_err(|error| error.message())?;
+    Ok(client)
+}
+
+/// Reserve an existing database for offline inspection. Acquire exactly
+/// the writer lock used by startup, without migrating any tables.
+pub async fn offline() -> Result<Client, String> {
+    let client = connect().await?;
+    schema::lease(&client, false)
+        .await
+        .map_err(|e| e.message())?;
+    Ok(client)
+}
+
+/// Prepare an independent standalone schema or validate the installed
+/// migration ledger and grants for a replica. Keep this client alive.
+pub async fn initialize() -> Result<Client, String> {
+    if enabled("DB") || enabled("GAME_WRITER_SOCKET") {
+        return Err("Unset DB and GAME_WRITER_SOCKET and use DATABASE_URL".into());
+    }
+    let replica = env::var("GAME_MULTI_ACTIVE").as_deref() == Ok("1");
+    let public = enabled("PUBLIC_ORIGIN");
+    if replica && !public {
+        return Err("A replicated game requires PUBLIC_ORIGIN".into());
+    }
+    let mut client = open(Duration::from_secs(90)).await?;
+    schema::bootstrap(&mut client, public, replica)
+        .await
+        .map_err(|error| error.message())?;
+    Ok(client)
+}
+
+/// A lost lease ends the process. Never reacquire it behind stale game state.
+pub async fn closed(client: &Client) {
+    while !client.is_closed() {
+        sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// Install the standalone schema for an isolated integration fixture.
+/// This entry point accepts only a private test schema on a local socket.
+#[doc(hidden)]
+pub async fn initialize_test(client: &mut Client) -> Result<(), String> {
+    let safe = client
+        .query_one(
+            "SELECT inet_server_addr() IS NULL AND current_database()='netrunner'
+            AND session_user='nr_game' AND current_setting('port')='55431'
+            AND current_schema() ~ '^nr_test_[0-9a-f]{32}$'",
+            &[],
+        )
+        .await
+        .and_then(|row| row.try_get::<_, bool>(0))
+        .unwrap_or(false);
+    if !safe {
+        return Err("Expected an isolated PostgreSQL test schema.".into());
+    }
+    schema::bootstrap(client, false, false)
+        .await
+        .map_err(|e| e.message())
+}

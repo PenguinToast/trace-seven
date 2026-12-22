@@ -6,10 +6,17 @@ use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 use crate::servers::{self, Installed, Site, roots};
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Choice {
     Return,
-    Replace(Site),
+    Replace(
+        #[cfg_attr(
+            feature = "checkpoint",
+            serde(deserialize_with = "crate::checkpoint::site")
+        )]
+        Site,
+    ),
     Jack,
 }
 
@@ -21,6 +28,7 @@ pub(crate) enum Next {
 
 /// A swap ends the encounter, but the replacement is passed only after both
 /// players have passed priority. Its slot may change in the meantime.
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Replacement {
     instance: u32,

@@ -5,18 +5,38 @@ use crate::catalog::Kind;
 use crate::deal::CardId;
 use crate::servers::{self, Site};
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Resume {
-    Nihilo(Site),
-    Borehole(Site),
+    Nihilo(
+        #[cfg_attr(
+            feature = "checkpoint",
+            serde(deserialize_with = "crate::checkpoint::site")
+        )]
+        Site,
+    ),
+    Borehole(
+        #[cfg_attr(
+            feature = "checkpoint",
+            serde(deserialize_with = "crate::checkpoint::site")
+        )]
+        Site,
+    ),
     Score(Phase),
     Steal(CardId),
-    Liability(Site),
+    Liability(
+        #[cfg_attr(
+            feature = "checkpoint",
+            serde(deserialize_with = "crate::checkpoint::site")
+        )]
+        Site,
+    ),
     Rez,
     Reanimation,
     Kompromat,
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Pending {
     resume: Resume,

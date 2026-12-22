@@ -1,11 +1,17 @@
 //! Runner-triggered choices before a breach. Keep the selected physical
 //! copies in their original zones until a player commits the action.
 use super::*;
+use crate::reactions::Finish;
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug)]
 pub(super) enum Prompt {
     Swap {
         slot: usize,
+        #[cfg_attr(
+            feature = "checkpoint",
+            serde(deserialize_with = "crate::checkpoint::optional_site")
+        )]
         first: Option<crate::servers::Site>,
     },
     Archives {
@@ -483,12 +489,14 @@ pub(super) fn purge_heliamphora(g: &mut Game) -> Result<(), &'static str> {
         // both original addresses and moves them as one instruction.
         slots.push(chosen + usize::from(slots.first().is_some_and(|&s| s <= chosen)));
     }
-    crate::reactions::hq::trash(g, &slots, false, |g| {
-        if let Some(i) = crate::reactions::running_rig(g) {
-            trash_source(g, i);
-        }
-        crate::reactions::resume(g)
-    })
+    crate::reactions::hq::trash(g, &slots, false, Finish::TrashBreachSource)
+}
+
+pub(crate) fn on_trash_breach_source(g: &mut Game) -> Result<(), &'static str> {
+    if let Some(i) = crate::reactions::running_rig(g) {
+        trash_source(g, i);
+    }
+    crate::reactions::resume(g)
 }
 
 #[cfg(test)]

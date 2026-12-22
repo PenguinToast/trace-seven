@@ -71,11 +71,35 @@ impl Case {
     // compares every menu and both boards to the TypeScript oracle.
     fn check(&self, out: &mut impl Write) -> Result<()> {
         let mut game = self.open()?;
+        #[cfg(feature = "checkpoint")]
+        let formats = match &self.decks {
+            Pair::Named(c, r) => [c.format.clone(), r.format.clone()],
+            Pair::Constructed(bytes) => serde_json::from_slice::<[Value; 2]>(bytes)?
+                .map(|deck| deck["format"].as_str().unwrap().to_owned()),
+        };
+        #[cfg(feature = "checkpoint")]
+        let mut binding = trace7_live::manual::Binding {
+            formats: formats.each_ref().map(String::as_str),
+            id: "controller",
+            key: &[1; 32],
+            seed: &self.seed,
+            step: 0,
+        };
+        #[cfg(feature = "checkpoint")]
+        let anchor = binding.anchor(&binding.save(&game, &())?)?;
         for (revision, &(side, choice)) in self.moves.iter().enumerate() {
             let views = [game.view(Side::Corp), game.view(Side::Runner)];
             serde_json::to_writer(&mut *out, &views)?;
             writeln!(out)?;
             game.apply(side, revision as u64, choice)?;
+            #[cfg(feature = "checkpoint")]
+            {
+                binding.step = revision as u32 + 1;
+                let bytes = binding.save_with(&game, &(), &anchor)?;
+                (game, ()) = binding
+                    .restore_with(&bytes, &anchor)
+                    .map_err(|err| format!("resume at decision {revision}: {err}"))?;
+            }
         }
         self.verify_terminal(&game)
     }

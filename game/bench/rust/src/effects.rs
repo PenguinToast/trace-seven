@@ -3,8 +3,9 @@
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
+use crate::reactions::Finish;
 pub(crate) mod breach;
-mod events;
+pub(crate) mod events;
 pub(crate) mod expend;
 pub(crate) mod operations;
 pub(crate) mod rez;
@@ -17,13 +18,19 @@ pub(crate) use events::{
 pub(crate) use operations::contest::{operation_options, play_operation};
 pub(crate) use operations::{after_corp_install, after_operation_damage, after_operation_tag};
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug, Default)]
+#[cfg_attr(feature = "checkpoint", serde(default))]
 pub(crate) struct Delayed {
     pub(crate) lockdown: Option<CardId>,
     // A lockdown stays in play where it was played. The append-only removal
     // log mixes both players, so split at this offset before filtering by owner.
     pub(crate) lockdown_slot: Option<usize>,
-    pub(crate) manifold: Option<&'static str>,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::optional_server")
+    )]
+    pub(crate) manifold: Option<crate::StaticName>,
     pub(crate) first_action: bool,
     pub(crate) next_clicks: i8,
     mandate_turn: Option<u32>,
@@ -36,10 +43,23 @@ pub(crate) struct Delayed {
     pub(crate) esa: bool,
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum EventToll {
-    Initial(&'static str),
-    Second(&'static str),
+    Initial(
+        #[cfg_attr(
+            feature = "checkpoint",
+            serde(deserialize_with = "crate::checkpoint::name")
+        )]
+        crate::StaticName,
+    ),
+    Second(
+        #[cfg_attr(
+            feature = "checkpoint",
+            serde(deserialize_with = "crate::checkpoint::name")
+        )]
+        crate::StaticName,
+    ),
 }
 
 impl EventToll {
@@ -52,7 +72,9 @@ impl EventToll {
 
 /// Private continuation state for the single public resolving card. Slot
 /// numbers only refer to a zone that cannot change before the next choice.
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug, Default)]
+#[cfg_attr(feature = "checkpoint", serde(default))]
 pub(crate) struct Pending {
     pub(crate) psi: Option<crate::encounter::psi::Bid>,
     pub(crate) sync: bool,
@@ -77,11 +99,31 @@ pub(crate) struct Pending {
     hand: Option<usize>,
     named_type: Option<Kind>,
     archive: Option<usize>,
-    server: Option<&'static str>,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::optional_name")
+    )]
+    server: Option<crate::StaticName>,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::optional_site")
+    )]
     site: Option<crate::servers::Site>,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::sites")
+    )]
     sites: Vec<crate::servers::Site>,
-    mode: Option<&'static str>,
-    first_mode: Option<&'static str>,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::optional_name")
+    )]
+    mode: Option<crate::StaticName>,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::optional_name")
+    )]
+    first_mode: Option<crate::StaticName>,
     selected: Vec<usize>,
     heap_start: usize,
     pub(crate) credits: i16,
@@ -89,6 +131,7 @@ pub(crate) struct Pending {
     pub(crate) pending_fire: bool,
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum SuccessTag {
     Transfer(i16),
@@ -877,10 +920,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         _ if events::choice_event(g, name) => return events::resolve(g, name, a),
         "hansei_review" => {
             let hand = a.hand.ok_or("Missing HQ trash")?;
-            return crate::reactions::hq::trash(g, &[hand], false, |g| {
-                finish(g);
-                Ok(())
-            });
+            return crate::reactions::hq::trash(g, &[hand], false, Finish::OperationTrash);
         }
         "sprint" => {
             let i = a.hand.ok_or("Missing recycle target")?;
@@ -1043,6 +1083,11 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             );
         }
     }
+    finish(g);
+    Ok(())
+}
+
+pub(crate) fn on_operation_trash(g: &mut Game) -> Result<(), &'static str> {
     finish(g);
     Ok(())
 }

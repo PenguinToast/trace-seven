@@ -74,7 +74,37 @@ impl<'a> Value<'a> {
         Some(self.at(i))
     }
 
-    pub fn canonical(self, out: &mut Vec<u8>) {
+    /// Keep optional envelope metadata in the stored map, outside the v3
+    /// digest. Only the root is filtered. Nested fields are always hashed.
+    pub fn canonical_position(self, out: &mut Vec<u8>) -> Option<()> {
+        let layout = self.index.layout.as_ref()?;
+        out.push(b'{');
+        for &i in &layout.sorted {
+            let key = self.key(i);
+            match key {
+                b"hash" | b"delta" => return None,
+                b"formatVersion" if self.at(i).raw != b"3" => return None,
+                b"requires" if self.at(i).raw != b"[]" => return None,
+                _ => {}
+            }
+            if !trace7_archive::wire::POSITION_FIELDS
+                .iter()
+                .any(|field| field.as_bytes() == key)
+            {
+                continue;
+            }
+            if out.len() > 1 {
+                out.push(b',');
+            }
+            let child = &layout.children[i];
+            out.extend_from_slice(&self.raw[child.start..child.value]);
+            self.at(i).canonical(out);
+        }
+        out.push(b'}');
+        Some(())
+    }
+
+    fn canonical(self, out: &mut Vec<u8>) {
         let Some(layout) = self.index.layout.as_ref() else {
             out.extend_from_slice(self.raw);
             return;

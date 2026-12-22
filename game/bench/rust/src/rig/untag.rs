@@ -2,13 +2,20 @@
 //! removed. Keep this queue separate from a suspended turn-start trigger.
 use super::*;
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Resume {
     Window(Phase),
     Trigger,
     Event,
     Bahia,
-    Valentina(&'static str),
+    Valentina(
+        #[cfg_attr(
+            feature = "checkpoint",
+            serde(deserialize_with = "crate::checkpoint::name")
+        )]
+        crate::StaticName,
+    ),
 }
 
 impl Resume {
@@ -31,6 +38,7 @@ impl Resume {
     }
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone)]
 pub(super) struct Removal {
     resume: Resume,

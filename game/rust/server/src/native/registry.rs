@@ -1,0 +1,211 @@
+//! Recipient directory. Keep each critical section synchronous and bounded.
+//! Notifications carry an intended owner or a refresh hint. No client
+//! command can select a destination for board or account data.
+use super::{Identity, State, Update, pointers::Grant};
+use bytes::Bytes;
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    sync::{Arc, LazyLock, Mutex},
+};
+use tokio::sync::mpsc;
+
+pub(super) enum Event {
+    Lobby,
+    Chat,
+    Observe,
+    Message(Arc<Value>),
+}
+
+struct Recipient {
+    owner: String,
+    member: bool,
+    tx: mpsc::Sender<Event>,
+    grant: Grant,
+    following: Option<String>,
+    chat: bool,
+    lobby_pending: bool,
+}
+
+static PEERS: LazyLock<Mutex<HashMap<u32, Recipient>>> = LazyLock::new(Mutex::default);
+pub(super) fn online(owner: &str) -> bool {
+    PEERS
+        .lock()
+        .unwrap()
+        .values()
+        .any(|peer| peer.member && peer.owner == owner)
+}
+
+// Full queues are resynchronized by reconnecting. Never wait for a slow
+// recipient while committing or delivering another player's requests.
+fn notify(state: &State, select: impl Fn(u32, &mut Recipient) -> Option<Event>) {
+    for (&id, recipient) in PEERS.lock().unwrap().iter_mut() {
+        let Some(event) = select(id, recipient) else {
+            continue;
+        };
+        // A queued refresh loads the latest committed directory, so a
+        // second notification needs no extra read until that load starts.
+        if matches!(event, Event::Lobby) && std::mem::replace(&mut recipient.lobby_pending, true) {
+            continue;
+        }
+        if recipient.tx.try_send(event).is_err() {
+            state.close(id, 1013, "Please reconnect.");
+        }
+    }
+}
+
+pub(super) fn changed(state: &State, owner: &str) {
+    notify(state, |_, p| {
+        (p.owner == owner).then(|| {
+            p.grant.revoke();
+            Event::Lobby
+        })
+    });
+}
+
+pub(super) fn profile(state: &State, owner: &str, version: i64) {
+    let message = Arc::new(json!({"profileVersion":version}));
+    notify(state, |_, p| {
+        (p.owner == owner).then(|| Event::Message(message.clone()))
+    });
+}
+
+pub(super) fn pointer(state: &State, id: u32, payload: &[u8]) {
+    let Ok(frame) = serde_json::from_slice::<Value>(payload) else {
+        return;
+    };
+    let mut peers = PEERS.lock().unwrap();
+    let Some(sender) = peers.get_mut(&id).filter(|p| p.member) else {
+        return;
+    };
+    if let Some(board) = frame.get("pointerWatch") {
+        sender.grant.watch(board);
+        return;
+    }
+    let Some(pointer) = sender.grant.project(&frame["pointer"]) else {
+        return;
+    };
+    if !state.pointers.lock().unwrap().take(&sender.owner, 1) {
+        return;
+    }
+    let owner = sender.owner.clone();
+    let data = Bytes::from(serde_json::to_vec(&json!({"pointer":pointer})).unwrap());
+    for (&recipient, other) in peers.iter() {
+        if other.member && other.owner != owner && other.grant.receives(&pointer) {
+            state.sockets.event(21, recipient, data.clone());
+        }
+    }
+}
+
+fn refresh(state: &State) {
+    notify(state, |_, p| p.member.then_some(Event::Lobby));
+}
+
+pub(super) fn deliver(state: &State, update: Update, owner: &str, sender: u32, op: &str) -> Value {
+    // Only a change to the displayed activity minute may trail the board.
+    // Finishes, reopens and viewing changes update the directory first,
+    // in each recipient's FIFO. Solo results affect only their own tabs.
+    let mut activity = false;
+    if update.refresh_lobby {
+        let brief = update
+            .notifications
+            .first()
+            .and_then(|(_, value)| value.get("snapshot")?.get("brief"));
+        activity = matches!(op, "move" | "chat")
+            && brief.is_some_and(|b| b["winner"].is_null() && b["room"].is_string());
+        if !activity {
+            let solo = brief.is_some_and(|b| b["room"].is_null());
+            notify(state, |_, p| {
+                (p.owner == owner || (p.member && !solo)).then_some(Event::Lobby)
+            });
+        }
+    }
+    // A match update contains both seats' private frames. Only the ID
+    // crosses into a spectator subscription. Resolve its grants afresh,
+    // even for same-revision chat and revoked links.
+    let mut notified = std::collections::HashSet::new();
+    for (target, value) in update.notifications {
+        if target.is_empty() && value["lobbyChat"] == true {
+            // The sender reads its own transcript before acknowledging the post.
+            notify(state, |id, p| {
+                (id != sender && p.chat).then_some(Event::Chat)
+            });
+        } else {
+            if let Some(game) = value["snapshot"]["brief"]["id"].as_str()
+                && notified.insert(game.to_owned())
+            {
+                notify(state, |_, p| {
+                    (p.following.as_deref() == Some(game)).then(|| {
+                        p.grant.revoke();
+                        Event::Observe
+                    })
+                });
+            }
+            let message = Arc::new(value);
+            notify(state, |_, p| {
+                if let Some(snapshot) = message.get("snapshot") {
+                    p.grant.invalidate(snapshot);
+                }
+                (p.owner == target).then(|| Event::Message(message.clone()))
+            });
+        }
+    }
+    if activity {
+        refresh(state);
+    }
+    update.value
+}
+
+pub(super) fn board(id: u32, snapshot: &Value) {
+    if let Some(peer) = PEERS.lock().unwrap().get_mut(&id) {
+        peer.grant.authorize(snapshot);
+    }
+}
+pub(super) fn follow(id: u32, game: Option<&str>) {
+    if let Some(peer) = PEERS.lock().unwrap().get_mut(&id) {
+        peer.following = game.map(String::from);
+        peer.grant.revoke();
+    }
+}
+pub(super) fn chat(id: u32, watch: bool) {
+    if let Some(peer) = PEERS.lock().unwrap().get_mut(&id) {
+        peer.chat = peer.member && watch;
+    }
+}
+pub(super) fn start_refresh(id: u32) {
+    if let Some(peer) = PEERS.lock().unwrap().get_mut(&id) {
+        peer.lobby_pending = false;
+    }
+}
+pub(super) fn connect(state: &State, id: u32, identity: &Identity) -> mpsc::Receiver<Event> {
+    let (tx, notifications) = mpsc::channel(32);
+    let member = identity.user.is_some();
+    let first = member && !online(&identity.owner);
+    PEERS.lock().unwrap().insert(
+        id,
+        Recipient {
+            owner: identity.owner.clone(),
+            member,
+            tx,
+            grant: Grant::default(),
+            following: None,
+            chat: false,
+            lobby_pending: false,
+        },
+    );
+    if first {
+        notify(state, |_, p| {
+            (p.member && p.owner != identity.owner).then_some(Event::Lobby)
+        });
+    }
+    notifications
+}
+pub(super) fn disconnect(state: &State, id: u32) {
+    let removed = PEERS.lock().unwrap().remove(&id);
+    if let Some(peer) = removed
+        && peer.member
+        && !online(&peer.owner)
+    {
+        refresh(state);
+    }
+}

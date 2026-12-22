@@ -2,6 +2,8 @@
 mod activity;
 mod bridge;
 mod http;
+#[cfg(feature = "native")]
+mod native;
 mod ws;
 
 use crate::bridge::Worker;
@@ -40,6 +42,10 @@ async fn interrupted() -> io::Result<()> {
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let network = Network::from_env()?;
+    #[cfg(feature = "native")]
+    if native::import_cli(network.public()).await? {
+        return Ok(());
+    }
     let port = env::var("PORT")
         .ok()
         .filter(|s| !s.is_empty())
@@ -59,7 +65,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let signal = interrupted();
     tokio::pin!(signal);
     tokio::select! {
-        status = &mut worker.ready => status.map_err(|_| "Game worker failed to start")?,
+        status = &mut worker.ready => {
+            if status.is_err() {
+                worker.task.await??;
+                return Err("Game worker failed to start".into());
+            }
+        }
         result = &mut signal => return Ok(result?),
     }
     println!("Netrunner • http://{local}");

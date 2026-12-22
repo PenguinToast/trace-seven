@@ -31,15 +31,19 @@ pub(crate) fn listener_event(event: &str) -> bool {
 }
 
 type Result<T = ()> = std::result::Result<T, &'static str>;
-pub(crate) type Handler = fn(&mut Game, Action) -> Result;
-type Finish = fn(&mut Game) -> Result;
-type TrashFinish = fn(&mut Game, CardId, bool) -> Result;
+mod callbacks;
+pub(crate) use callbacks::{Finish, Handler};
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Origin {
     Identity,
     Rig(u32),
     Board {
+        #[cfg_attr(
+            feature = "checkpoint",
+            serde(deserialize_with = "crate::checkpoint::site")
+        )]
         site: Site,
         instance: u32,
         // Only an ability matched on an active card requires it to stay
@@ -66,6 +70,7 @@ enum Origin {
 
 /// Referee-only reference. A public menu receives the current slot, never
 /// the instance number or the opposing player's pending matches.
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Source {
     id: CardId,
@@ -320,6 +325,7 @@ pub(crate) fn installed_site(g: &Game, instance: NonZeroU32) -> Option<Site> {
     })
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 enum Subject {
     Label(TriggerSubject),
@@ -339,10 +345,15 @@ impl Subject {
     }
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 struct Pending {
     source: Source,
-    event: &'static str,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::name")
+    )]
+    event: crate::StaticName,
     subject: Option<Subject>,
     run: Handler,
 }
@@ -388,6 +399,7 @@ impl Pending {
 
 /// Data captured at the transfer, before any earlier ability can change a
 /// target. Parent priority is independent of how many prompts a child takes.
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Score {
     pub id: CardId,
@@ -395,6 +407,7 @@ pub(crate) struct Score {
     pub advanced: u8,
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 enum Continuation {
     Score {
@@ -418,13 +431,17 @@ enum Continuation {
     AccessTrash {
         id: CardId,
         draw: bool,
-        finish: TrashFinish,
     },
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone)]
 pub(crate) struct Window {
-    event: &'static str,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::name")
+    )]
+    event: crate::StaticName,
     phase: Phase,
     after: Continuation,
     interrupted: Option<(Phase, Side)>,
@@ -522,12 +539,12 @@ impl Window {
         }
     }
 
-    pub(crate) fn trash(phase: Phase, id: CardId, draw: bool, finish: TrashFinish) -> Self {
+    pub(crate) fn trash(phase: Phase, id: CardId, draw: bool) -> Self {
         Self {
             event: "trash",
             phase,
             interrupted: None,
-            after: Continuation::AccessTrash { id, draw, finish },
+            after: Continuation::AccessTrash { id, draw },
             pending: Vec::new(),
         }
     }
@@ -659,6 +676,7 @@ impl Window {
     }
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone)]
 struct Frame {
     window: Window,
@@ -672,6 +690,7 @@ struct Frame {
 /// A frame has one owner at a time. Only a resolving handler may return
 /// to its window. Matching the old phase while a child effect is active
 /// cannot consume its callback or resume the next listener.
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 enum FrameState {
     Selecting,
@@ -680,6 +699,7 @@ enum FrameState {
     WaitingForEffect(Selection, Finish),
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 struct Selection {
     rig: Option<u32>,
@@ -702,6 +722,7 @@ impl FrameState {
 /// The usual zone change clears every counter. A pending instruction can
 /// still place a new counter on its original physical target after the
 /// move, e.g. when Ob replaces the target while Hype Machine pays its cost.
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone)]
 struct ArchivedTarget {
     instance: u32,
@@ -709,6 +730,7 @@ struct ArchivedTarget {
     advancement: u8,
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Stack(Vec<Frame>, Vec<ArchivedTarget>);
 
@@ -976,7 +998,7 @@ pub(crate) fn effect_returned(g: &mut Game) -> Result {
         && let FrameState::WaitingForEffect(selection, then) = frame.state
     {
         frame.state = FrameState::Resolving(selection);
-        then(g)?;
+        then.call(g)?;
     }
     Ok(())
 }
@@ -1112,7 +1134,7 @@ fn fire(g: &mut Game, mut frame: Frame, selected: usize, mut a: Action) -> Resul
     a.stack_slot = None;
     frame.state = FrameState::Resolving(Selection { rig, target });
     g.reactions.0.push(frame);
-    (p.run)(g, a)
+    p.run.call(g, a)
 }
 
 /// After a child instruction, identify the original installation even
@@ -1179,7 +1201,7 @@ fn dispatch(g: &mut Game, mut frame: Frame) -> Result {
         return fire(g, frame, first, a);
     }
     match w.after {
-        Continuation::Return(finish) | Continuation::Steal { finish, .. } => finish(g),
+        Continuation::Return(finish) | Continuation::Steal { finish, .. } => finish.call(g),
         Continuation::Restore {
             parent,
             side,
@@ -1187,14 +1209,14 @@ fn dispatch(g: &mut Game, mut frame: Frame) -> Result {
         } => {
             g.phase = parent;
             g.side = side;
-            finish(g)
+            finish.call(g)
         }
         Continuation::Score { award, finish } => {
             g.phase = award.parent;
             g.side = Side::Corp;
-            finish(g)
+            finish.call(g)
         }
-        Continuation::AccessTrash { id, draw, finish } => finish(g, id, draw),
+        Continuation::AccessTrash { id, draw } => crate::run::trash::finish(g, id, draw),
         Continuation::EffectRez(effect) => effect.resume(g),
         Continuation::Install(after) => after.resume(g),
         Continuation::Ob(offer) | Continuation::ObTrash(offer) => {

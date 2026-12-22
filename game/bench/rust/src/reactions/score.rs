@@ -5,7 +5,7 @@ use super::{
     triggers,
 };
 use crate::{
-    corp::agendas::{self, order},
+    corp::agendas,
     rig::companions,
     servers::{Installed, roots},
 };
@@ -21,7 +21,7 @@ pub(crate) fn collect(
         window.push(
             Source::corp_score(g, g.scored[0].len() - 1)?,
             "score",
-            order::printed,
+            Handler::PrintedScore,
         );
     }
 
@@ -78,39 +78,25 @@ impl Conditions {
             _ => (false, false, false),
         };
         let (valid_origin, matched, run): (bool, bool, Handler) = match rule {
-            Precision => (identity, true, order::precision),
-            Poetri => (identity, true, order::poetri),
-            Issuaq => (identity, self.unadvanced, order::issuaq),
-            Salvo => (scored, true, order::salvo),
-            Lamplighter => (ice, here, order::lamplighter),
-            Phat => (root, self.first, order::phat),
-            RedRoom => (root, self.first, order::power),
-            Perfect => (root, here, order::power),
-            Djupstad => (root, here, order::djupstad),
-            Malapert => (root, here, order::malapert),
-            Tucana => (root, here, order::tucana),
-            Magistrate => (root, true, order::magistrate),
-            Vera => (root, true, order::vera),
-            Powers => (root, true, order::powers),
-            Tao => (identity, true, |g, _| {
-                if crate::identity::tao::offer(g, None) {
-                    return Ok(());
-                }
-                resume(g)
-            }),
-            Word => (rig || scored, rig && self.older, |g, a| {
-                companions::word(g, slot(a)?)?;
-                after_rig(g)
-            }),
-            Marrow => (rig, true, companions::marrow),
-            Nanuq | Daeg => (rig, true, |g, a| {
-                companions::score_or_steal(g, slot(a)?, Phase::Trigger);
-                after_rig(g)
-            }),
-            Hermes | Pantograph => (rig, true, |g, a| {
-                agendas::runner_score_offer(g, slot(a)?)?;
-                after_rig(g)
-            }),
+            Precision => (identity, true, Handler::ScorePrecision),
+            Poetri => (identity, true, Handler::ScorePoetri),
+            Issuaq => (identity, self.unadvanced, Handler::ScoreIssuaq),
+            Salvo => (scored, true, Handler::ScoreSalvo),
+            Lamplighter => (ice, here, Handler::ScoreLamplighter),
+            Phat => (root, self.first, Handler::ScorePhat),
+            RedRoom => (root, self.first, Handler::ScorePower),
+            Perfect => (root, here, Handler::ScorePower),
+            Djupstad => (root, here, Handler::ScoreDjupstad),
+            Malapert => (root, here, Handler::ScoreMalapert),
+            Tucana => (root, here, Handler::ScoreTucana),
+            Magistrate => (root, true, Handler::ScoreMagistrate),
+            Vera => (root, true, Handler::ScoreVera),
+            Powers => (root, true, Handler::ScorePowers),
+            Tao => (identity, true, Handler::ScoreTao),
+            Word => (rig || scored, rig && self.older, Handler::ScoreWord),
+            Marrow => (rig, true, Handler::ScoreMarrow),
+            Nanuq | Daeg => (rig, true, Handler::ScoreCompanion),
+            Hermes | Pantograph => (rig, true, Handler::ScoreRunnerOffer),
         };
         if !valid_origin {
             return Err("Invalid score listener origin");
@@ -120,6 +106,28 @@ impl Conditions {
         }
         Ok(())
     }
+}
+
+pub(crate) fn on_score_companion(g: &mut Game, a: Action) -> Result {
+    companions::score_or_steal(g, slot(a)?, Phase::Trigger);
+    after_rig(g)
+}
+
+pub(crate) fn on_score_runner_offer(g: &mut Game, a: Action) -> Result {
+    agendas::runner_score_offer(g, slot(a)?)?;
+    after_rig(g)
+}
+
+pub(crate) fn on_score_tao(g: &mut Game, _: Action) -> Result {
+    if crate::identity::tao::offer(g, None) {
+        return Ok(());
+    }
+    resume(g)
+}
+
+pub(crate) fn on_score_word(g: &mut Game, a: Action) -> Result {
+    companions::word(g, slot(a)?)?;
+    after_rig(g)
 }
 
 fn slot(a: Action) -> Result<usize> {

@@ -5,13 +5,24 @@ use crate::game::{Action, Game, Phase};
 
 pub(super) const ID: &str = "mirrormorph_endless_iteration";
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Class {
-    Basic(&'static str),
+    Basic(
+        #[cfg_attr(
+            feature = "checkpoint",
+            serde(deserialize_with = "crate::checkpoint::name")
+        )]
+        crate::StaticName,
+    ),
     Printed(
         Option<u32>,
         Option<(Side, usize)>,
-        Option<&'static str>,
+        #[cfg_attr(
+            feature = "checkpoint",
+            serde(deserialize_with = "crate::checkpoint::optional_name")
+        )]
+        Option<crate::StaticName>,
         Option<u8>,
     ),
 }
@@ -39,7 +50,9 @@ fn class(g: &Game, a: Action) -> Class {
     }
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Default)]
+#[cfg_attr(feature = "checkpoint", serde(default))]
 pub(crate) struct Tracker {
     first: [Option<Class>; 3],
     // Wage Workers counts repeats even when rezzed between two actions.

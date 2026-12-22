@@ -1,9 +1,9 @@
 //! First-draw interruption and discard-phase-end draws. Only the Runner
 //! receives these choices. The remaining stack order stays in the deal.
 use super::{Action, Game, Phase, Side, card};
+use crate::reactions::{Finish, Handler};
 
-type Finish = fn(&mut Game) -> Result<(), &'static str>;
-
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Resume {
     Window(Phase),
@@ -17,6 +17,7 @@ pub(super) enum Resume {
     Success { credits: i16 },
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Selection {
     pub(crate) slot: usize,
@@ -61,7 +62,7 @@ impl Selection {
             Resume::Window(window) => g.phase = window,
             Resume::Then { phase, finish } => {
                 g.phase = phase;
-                return finish(g);
+                return finish.call(g);
             }
             Resume::Gourmand(id) => return crate::run::after_trash(g, id),
             Resume::Raindrops => {
@@ -151,7 +152,7 @@ pub(crate) fn then(
     g.deal.draw(false, count)?;
     g.side = Side::Runner;
     g.phase = phase;
-    finish(g)
+    finish.call(g)
 }
 
 pub(crate) fn gourmand(g: &mut Game, id: crate::deal::CardId) -> Result<bool, &'static str> {
@@ -170,7 +171,7 @@ pub(super) fn run_phase(g: &Game, selection: Selection) -> &'static str {
     }
 }
 
-fn finish_vic(g: &mut Game) -> Result<(), &'static str> {
+pub(crate) fn finish_vic(g: &mut Game) -> Result<(), &'static str> {
     if g.tags > 0 {
         g.tags -= 1;
         return super::untag::resolve(g, super::untag::Resume::Window(Phase::Response));
@@ -180,11 +181,11 @@ fn finish_vic(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(crate) fn vic(g: &mut Game) -> Result<(), &'static str> {
-    then(g, 1, Phase::Response, finish_vic)
+    then(g, 1, Phase::Response, Finish::Vic)
 }
 
 pub(crate) fn bahia_draw(g: &mut Game) -> Result<(), &'static str> {
-    then(g, 2, Phase::Effect, crate::effects::after_run_mode)
+    then(g, 2, Phase::Effect, Finish::RunMode)
 }
 
 pub(super) fn success(g: &mut Game, count: usize, credits: i16) -> Result<(), &'static str> {
@@ -213,9 +214,9 @@ pub(crate) fn draw_success(g: &mut Game, count: usize) -> Result<(), &'static st
 
 pub(crate) fn draw(g: &mut Game, count: usize, end: bool) -> Result<(), &'static str> {
     if end {
-        return then(g, count, Phase::Trigger, crate::reactions::resume);
+        return then(g, count, Phase::Trigger, Finish::Resume);
     }
-    then(g, count, Phase::Response, |_| Ok(()))
+    then(g, count, Phase::Response, Finish::NoOp)
 }
 
 /// Class Act also joins the opposing player's turn-end window if it was
@@ -223,7 +224,11 @@ pub(crate) fn draw(g: &mut Game, count: usize, end: bool) -> Result<(), &'static
 pub(crate) fn turn_end(g: &mut Game, w: &mut crate::reactions::Window) -> Result<(), &'static str> {
     use crate::reactions::{Source, triggers};
     if g.active == Side::Runner && triggers(g.identities[1]).on_turn_end {
-        w.push(Source::identity(g, Side::Runner), "turnEnd", identity_end);
+        w.push(
+            Source::identity(g, Side::Runner),
+            "turnEnd",
+            Handler::IdentityTurnEnd,
+        );
     }
     for (i, p) in g.rig.active(g.serial) {
         if !triggers(p.id).on_turn_end {
@@ -240,13 +245,13 @@ pub(crate) fn turn_end(g: &mut Game, w: &mut crate::reactions::Window) -> Result
             _ => return Err("Unknown Runner end-of-turn condition"),
         };
         if eligible {
-            w.push(Source::rig(g, i)?, "turnEnd", rig_end);
+            w.push(Source::rig(g, i)?, "turnEnd", Handler::RigTurnEnd);
         }
     }
     Ok(())
 }
 
-fn identity_end(g: &mut Game, _: Action) -> Result<(), &'static str> {
+pub(crate) fn identity_end(g: &mut Game, _: Action) -> Result<(), &'static str> {
     match crate::identity::text(g, Side::Runner) {
         crate::identity::LAT => {
             if g.deal.runner.hand.len() == g.deal.corp.hand.len() {
@@ -260,7 +265,7 @@ fn identity_end(g: &mut Game, _: Action) -> Result<(), &'static str> {
     crate::reactions::resume(g)
 }
 
-fn rig_end(g: &mut Game, a: Action) -> Result<(), &'static str> {
+pub(crate) fn rig_end(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let slot = a.rig.ok_or("Missing turn-end source")?;
     let p = &mut g.rig.pieces[slot];
     match card(p.id).id.as_str() {

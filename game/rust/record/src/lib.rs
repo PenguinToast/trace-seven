@@ -27,6 +27,14 @@ pub enum Codec {
 }
 
 impl Codec {
+    fn live(paired: bool, format: Option<&str>) -> Self {
+        match (paired, format) {
+            (true, None | Some("cbor")) => Self::CborFast,
+            (true, Some("postcard")) => Self::PostcardFast,
+            _ => Self::Json,
+        }
+    }
+
     fn prefix(self) -> &'static [u8] {
         match self {
             Self::Json | Self::JsonFast => b"T7\x03",
@@ -47,14 +55,7 @@ pub struct Writer {
 
 impl Writer {
     fn new() -> Self {
-        // The benchmark can also select raw CBOR, raw Postcard and level 6.
-        // Outside it, binary writes require the paired Rust reader.
-        if std::env::var("TRACE7_STORAGE_FORMAT").as_deref() == Ok("postcard")
-            && std::env::var("TRACE7_WORKER").as_deref() == Ok("1")
-            && std::env::var_os("TRACE7_NATIVE_ARCHIVE").is_some()
-        {
-            return Self::with_codec(Codec::PostcardFast);
-        }
+        // The isolated benchmark also exercises raw and level-6 encodings.
         #[cfg(feature = "bench-codecs")]
         if std::env::var("PORT").as_deref() == Ok("0")
             && std::env::var("DATABASE_URL").is_ok_and(|url| url.contains("nr_test_"))
@@ -69,7 +70,12 @@ impl Writer {
                 _ => {}
             }
         }
-        Self::with_codec(Codec::Json)
+        // A standalone FFI client can write JSON without installing the
+        // binary decoder. The Rust server launches a paired worker.
+        let paired = std::env::var("TRACE7_WORKER").as_deref() == Ok("1")
+            && std::env::var_os("TRACE7_NATIVE_ARCHIVE").is_some_and(|p| !p.is_empty());
+        let format = std::env::var("TRACE7_STORAGE_FORMAT").ok();
+        Self::with_codec(Codec::live(paired, format.as_deref()))
     }
 
     pub fn with_codec(codec: Codec) -> Self {
@@ -110,7 +116,7 @@ impl Writer {
         };
         let raw = &mut self.scratch;
         raw.clear();
-        record.canonical(raw);
+        record.canonical_position(raw)?;
         let checksum = digest_bytes(raw);
         raw.clear();
         match self.codec {
@@ -257,6 +263,76 @@ mod tests {
     use flate2::read::ZlibDecoder;
     use serde_json::{Value as Json, json};
     use trace7_archive::digest;
+
+    #[test]
+    fn only_a_paired_worker_defaults_to_binary() {
+        assert_eq!(Codec::live(true, None), Codec::CborFast);
+        assert_eq!(Codec::live(true, Some("cbor")), Codec::CborFast);
+        assert_eq!(Codec::live(true, Some("postcard")), Codec::PostcardFast);
+        assert_eq!(Codec::live(true, Some("json")), Codec::Json);
+        for format in [None, Some("json"), Some("cbor"), Some("postcard")] {
+            assert_eq!(Codec::live(false, format), Codec::Json);
+        }
+    }
+
+    #[test]
+    fn optional_metadata_is_skippable_but_new_state_fields_are_verified() {
+        use trace7_archive::MatchHistory;
+        let mut writer = Writer::with_codec(Codec::CborRaw);
+        let mut buffer = [0; 4096];
+        let mut position = json!({
+            "formatVersion": 3, "rev": 0, "playback": {"kind":"opening"}, "reversible": true,
+            "state": {"facts": {"board": {}, "audience":3}, "futureState": {"nested": [null, "verified"]}},
+        });
+        let input = serde_json::to_vec(&position).unwrap();
+        let n = writer.encode(&[], &input, &mut buffer).unwrap();
+        let original = trace7_archive::packed::decode(&buffer[4..n])
+            .unwrap()
+            .to_json();
+        position["reserved"] = json!(["optional"]);
+        let extended = serde_json::to_vec(&position).unwrap();
+        let n = writer.encode(&[], &extended, &mut buffer).unwrap();
+        let row = &mut buffer[..n];
+        let decoded = trace7_archive::packed::decode(&row[4..]).unwrap().to_json();
+        assert_eq!(decoded["reserved"], position["reserved"]);
+        assert_eq!(decoded["delta"], original["delta"]);
+        assert_eq!(decoded["hash"], original["hash"]);
+        assert_eq!(
+            decoded["delta"][0]["futureState"],
+            position["state"]["futureState"]
+        );
+        let mut history = MatchHistory::new();
+        history.push(0, -1, row).unwrap();
+
+        // New names are literal bytes. A mutation to an envelope hint is
+        // harmless, but the same edit to an opaque state field is detected.
+        let replace = |frame: &mut [u8], from: &[u8], to: &[u8]| {
+            let at = frame.windows(from.len()).position(|s| s == from).unwrap();
+            frame[at..at + from.len()].copy_from_slice(to);
+        };
+        replace(row, b"optional", b"advisory");
+        MatchHistory::new().push(0, -1, row).unwrap();
+        replace(row, b"verified", b"tampered");
+        assert!(MatchHistory::new().push(0, -1, row).is_err());
+        replace(row, b"tampered", b"verified");
+        replace(row, b"reserved", b"requires");
+        assert!(MatchHistory::new().push(0, -1, row).is_err());
+
+        position["base"] = json!(0);
+        position["rev"] = json!(1);
+        position["playback"] = json!({"kind": "private", "actor":"corp"});
+        position["state"]["futureState"]["nested"][1] = json!("next");
+        let child = serde_json::to_vec(&position).unwrap();
+        let n = writer.encode(&extended, &child, &mut buffer).unwrap();
+        history.push(1, 0, &buffer[..n]).unwrap();
+        // Positional Postcard must request the reference fallback on new
+        // top-level metadata instead of silently dropping it.
+        let mut postcard = Writer::with_codec(Codec::PostcardFast);
+        assert!(postcard.encode(&[], &extended, &mut buffer).is_none());
+        position["requires"] = json!(["unknown-rule"]);
+        let required = serde_json::to_vec(&position).unwrap();
+        assert!(writer.encode(&extended, &required, &mut buffer).is_none());
+    }
 
     fn saved(writer: &mut Writer, old: &[u8], input: &[u8]) -> Json {
         let mut output = [0; 4096];

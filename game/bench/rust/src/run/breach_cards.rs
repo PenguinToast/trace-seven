@@ -2,6 +2,7 @@
 use crate::catalog::{Card, Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
+use crate::reactions::Finish;
 use crate::servers::roots::utility;
 
 fn ambush(g: &mut Game, n: usize, core: bool) -> Result<(), &'static str> {
@@ -176,13 +177,13 @@ pub(crate) fn steal_window(g: &mut Game, id: CardId) -> Result<(), &'static str>
     // The agenda and both boards match now. Runner effects can move an
     // ice or create a legal Corp target before the Corp chooses an order.
     g.run.as_mut().unwrap().stolen_focus = Some(id);
-    let mut window = crate::reactions::Window::steal(finish_steal);
+    let mut window = crate::reactions::Window::steal(Finish::Steal);
     crate::reactions::steal::collect(g, &mut window, id)?;
     g.servers.agenda_turn = Some(g.serial);
     window.start(g)
 }
 
-fn finish_steal(g: &mut Game) -> Result<(), &'static str> {
+pub(crate) fn finish_steal(g: &mut Game) -> Result<(), &'static str> {
     g.phase = Phase::Access;
     g.side = Side::Runner;
     super::next(g)
@@ -412,7 +413,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         "mavirus" => {
             let rezzed = root.is_some_and(|p| p.rezzed);
             if yes && rezzed {
-                return crate::rig::hosts::purge_then(g, |g| ambush(g, 1, false));
+                return crate::rig::hosts::purge_then(g, Finish::AmbushAfterPurge);
             }
             if yes {
                 return crate::rig::purge(g);
@@ -461,6 +462,10 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         _ => return Err("Unexpected access prompt"),
     }
     Ok(())
+}
+
+pub(crate) fn on_ambush_after_purge(g: &mut Game) -> Result<(), &'static str> {
+    ambush(g, 1, false)
 }
 
 pub(super) fn options(g: &Game, out: &mut Vec<Action>) {

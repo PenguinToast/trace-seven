@@ -1,0 +1,360 @@
+use super::*;
+use serde_json::json;
+
+#[test]
+fn clues_name_only_selected_cards_and_preserve_only_requested_order() {
+    let mut p = json!({
+        "side":"runner","active":"corp","clicks":2,
+        "corp":{"identity":"corp","deck":["before","visible","hidden","after"]},
+        "runner":{"identity":"runner"},
+        "servers":[{"id":"rd","ice":[{"id":"outer","rezzed":false},"inner"]}],
+        "rig":[{"id":"host","hosted":[{"id":"first","counters":{"badPub":1,"hostedBadPub":2}},"secret"]}],
+        "intel":[
+            {"zone":"rd","start":2,"count":2,"show":"contents"},
+            {"zone":"ice","server":"rd"},
+            {"zone":"rig","hosts":[{"position":1}],"counter":"badPub"},
+            {"side":"runner","resource":"clicks"},
+            {"zone":"rd","start":3,"count":1,"show":"count"}
+        ],
+        "moves":[{"kind":"private"}],"alternatives":[{"replies":[{}]}]
+    });
+    let listing = listing::summary(&p).unwrap();
+    let intel = &listing["intel"];
+    assert_eq!(intel[0]["ids"], json!(["hidden", "visible"]));
+    assert_eq!(intel[0]["ordered"], false);
+    assert_eq!(intel[1]["unrezzed"], json!([true, false]));
+    assert_eq!(intel[2]["hosts"], json!([{"position":1}]));
+    assert_eq!(intel[2]["value"], 3);
+    assert_eq!(intel[3]["value"], 0);
+    assert!(intel[4].get("ids").is_none());
+    for key in ["moves", "alternatives", "corp", "runner", "rig", "servers"] {
+        assert!(listing.get(key).is_none());
+    }
+    p["intel"][2]["hosts"][0]["id"] = json!("stale");
+    assert!(listing::summary(&p).is_none());
+}
+
+const ID: &str = "user-01234567-89ab-4cde-9123-456789abcdef";
+async fn command(
+    tx: &Transaction<'_>,
+    identity: &Identity,
+    op: &str,
+    p: Value,
+) -> Result<Value, String> {
+    handle(tx, identity, op, &p).await.map(|u| u.value)
+}
+
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
+async fn retired_editions_keep_pinned_clues_and_revoke_discussion() {
+    crate::native::testdb::isolated(exercise).await;
+}
+
+async fn exercise(mut db: tokio_postgres::Client) {
+    let tx = db.transaction().await.unwrap();
+    let guest = Identity {
+        owner: "guest".into(),
+        user: None,
+        session: None,
+    };
+    let catalog = command(&tx, &guest, "puzzles", json!({})).await.unwrap();
+    assert!(catalog.as_array().is_some_and(|rows| !rows.is_empty()));
+    assert!(
+        catalog
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|entry| entry.get("moves").is_none() && entry.get("corp").is_none())
+    );
+    let author = Identity {
+        owner: "owner".into(),
+        user: Some("Author".into()),
+        session: Some("session".into()),
+    };
+    tx.batch_execute("INSERT INTO accounts(owner,username,recovery,profile) VALUES('owner','Author','stub','{}');
+           INSERT INTO sessions(token,owner,expires) VALUES('session','owner',now()+interval '1 hour')").await.unwrap();
+    tx.execute("INSERT INTO puzzle_drafts(id,owner,edition,definition,published,published_at,link_key)
+            SELECT 'draft','owner',$1, definition || '{\"title\":\"private draft\"}'::jsonb,definition,now(),'secret'
+            FROM puzzle_catalog ORDER BY ordinal LIMIT 1",&[&ID]).await.unwrap();
+    let args = json!({"puzzle":ID});
+    assert_eq!(
+        command(&tx, &guest, "communityPuzzles", json!({}))
+            .await
+            .unwrap(),
+        json!([])
+    );
+    assert!(
+        command(&tx, &guest, "communityPuzzle", args.clone())
+            .await
+            .is_err()
+    );
+    let linked = command(
+        &tx,
+        &guest,
+        "communityPuzzle",
+        json!({"puzzle":ID,"puzzleKey":"secret"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(linked["public"], false);
+    assert_ne!(linked["title"], "private draft");
+    assert!(linked.get("moves").is_none());
+    assert!(
+        command(&tx, &guest, "puzzleComments", args.clone())
+            .await
+            .is_err()
+    );
+    let drafts = command(&tx, &author, "puzzleDrafts", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(drafts[0]["publication"]["key"], "secret");
+    assert!(
+        command(&tx, &guest, "puzzleDrafts", json!({}))
+            .await
+            .is_err()
+    );
+    tx.execute("UPDATE puzzle_drafts SET link_key=NULL", &[])
+        .await
+        .unwrap();
+    let listed = command(&tx, &guest, "communityPuzzles", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(listed[0]["id"], ID);
+    assert_eq!(listed[0]["public"], true);
+    assert_eq!(
+        command(&tx, &guest, "communityPuzzles", json!({"before":ID}))
+            .await
+            .unwrap(),
+        json!([])
+    );
+    let post = json!({"puzzle":ID,"text":"  hello   "});
+    assert!(
+        command(&tx, &guest, "postPuzzleComment", post.clone())
+            .await
+            .is_err()
+    );
+    command(&tx, &author, "postPuzzleComment", post.clone())
+        .await
+        .unwrap();
+    let comments = command(&tx, &guest, "puzzleComments", args.clone())
+        .await
+        .unwrap();
+    let comment = &comments["comments"][0];
+    assert_eq!(comment["text"], "hello");
+    assert_eq!(comment["canDelete"], false);
+    assert_eq!(comment["author"], true);
+    assert!(comment.get("owner").is_none());
+    let stats = command(&tx, &guest, "puzzleStats", json!({"puzzles":[ID]}))
+        .await
+        .unwrap();
+    assert_eq!(stats[ID]["comments"], 1);
+    command(
+        &tx,
+        &author,
+        "deletePuzzleComment",
+        json!({"puzzle":ID,"n":comment["n"]}),
+    )
+    .await
+    .unwrap();
+    command(&tx, &author, "postPuzzleComment", post.clone())
+        .await
+        .unwrap();
+    tx.execute(
+        "INSERT INTO matches(id,c,r,data) VALUES('attempt','AI','guest',$1)",
+        &[&json!({"at":9,"puzzle":ID,"revision":1}).to_string()],
+    )
+    .await
+    .unwrap();
+    tx.execute(
+        "INSERT INTO puzzle_snapshots(match_id,definition,author)
+            SELECT 'attempt',published,'Author' FROM puzzle_drafts",
+        &[],
+    )
+    .await
+    .unwrap();
+    command(
+        &tx,
+        &author,
+        "deletePuzzleDraft",
+        json!({"draft":"draft","revision":1}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        command(
+            &tx,
+            &guest,
+            "communityPuzzle",
+            json!({"puzzle":ID,"puzzleKey":false})
+        )
+        .await
+        .unwrap(),
+        linked
+    );
+    assert!(command(&tx, &guest, "puzzleComments", args).await.is_err());
+    assert!(
+        command(&tx, &author, "postPuzzleComment", post)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        command(&tx, &guest, "puzzleStats", json!({"puzzles":[ID]}))
+            .await
+            .unwrap(),
+        json!({})
+    );
+}
+
+fn sample() -> Value {
+    json!({
+        "id":"draft-12-345","side":"corp","clicks":1,"turns":1,"title":"Sample","difficulty":1,
+        "art":"offworld_office","target":{"kind":"score","card":"offworld_office","server":"remote1"},
+        "corp":{"identity":"haas_bioroid_precision_design","credits":5,"hand":["hedge_fund"]},
+        "runner":{"identity":"barry_baz_wong_tri_maf_veteran","credits":5,"deck":["unity","endurance"]},
+        "rig":["cleaver","unity"],
+        "servers":[{"id":"hq","ice":["kessleroid"]},{"id":"remote1","ice":["maskirovka"],
+            "root":[{"id":"offworld_office","counters":{"advancement":3}}]}],
+        "intel":[{"zone":"ice","server":"hq"},{"side":"runner","resource":"credits"}],
+        "flags":{"success:hq":1},"timing":{"runner":{"stops":{"payment":"always"}}},
+        "hints":["",""],"insight":"","moves":[]
+    })
+}
+
+#[test]
+fn setup_requires_typed_cards_zones_and_inventory() {
+    let puzzle = sample();
+    assert!(setup::valid(&puzzle));
+    for (key, bad) in [
+        ("rig", json!(["maskirovka"])),
+        ("servers", json!([{"id":"hq","root":["offworld_office"]}])),
+        ("servers", json!([{"id":"rd"},{"id":"rd"}])),
+        (
+            "servers",
+            json!([{"id":"remote1","root":["offworld_office","offworld_office"]}]),
+        ),
+        (
+            "timing",
+            json!({"corp":{"stops":{"program-install":"always"}}}),
+        ),
+        ("intel", json!([{"zone":"hq","server":"rd"}])),
+        ("moves", json!([{"kind":"credit"}])),
+        ("turns", Value::Null),
+        ("unknown", json!(true)),
+    ] {
+        let mut changed = puzzle.clone();
+        changed[key] = bad;
+        assert!(!setup::valid(&changed), "accepted {key}");
+    }
+    let mut excess = puzzle;
+    excess["runner"]["deck"] = json!(vec!["unity"; 100]);
+    excess["runner"]["hand"] = json!(vec!["cleaver"; 100]);
+    assert!(!setup::valid(&excess));
+}
+
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
+async fn draft_ownership_revisions_and_withdrawal() {
+    crate::native::testdb::isolated(drafts).await;
+}
+
+async fn drafts(mut db: tokio_postgres::Client) {
+    let tx = db.transaction().await.unwrap();
+    tx.batch_execute("INSERT INTO accounts(owner,username,recovery,profile)
+        VALUES('author','author','stub','{}'),('other','other','stub','{}');
+        INSERT INTO sessions(token,owner,expires) SELECT owner,owner,now()+interval '1 hour' FROM accounts;")
+        .await.unwrap();
+    let who = |name: &str| Identity {
+        owner: name.into(),
+        user: Some(name.into()),
+        session: Some(name.into()),
+    };
+    let author = who("author");
+    let other = who("other");
+    let created = command(&tx, &author, "savePuzzleDraft", json!({"puzzle":sample()}))
+        .await
+        .unwrap();
+    assert_eq!(created["revision"], 1);
+    assert!(created.get("puzzle").is_none());
+    let id = &created["id"];
+    let ask = json!({"draft":id});
+    assert!(
+        command(&tx, &other, "puzzleDraft", ask.clone())
+            .await
+            .is_err()
+    );
+    let mut current = command(&tx, &author, "puzzleDraft", ask.clone())
+        .await
+        .unwrap();
+    assert_eq!(current["puzzle"]["solutionVersion"], drafts::TIMING);
+    assert_eq!(current["puzzle"]["solutionPool"], drafts::POOL);
+    current["puzzle"]["title"] = json!("Revision");
+    let update = json!({"puzzle":current["puzzle"],"draft":id,"revision":1});
+    assert!(
+        command(&tx, &other, "savePuzzleDraft", update.clone())
+            .await
+            .is_err()
+    );
+    let saved = command(&tx, &author, "savePuzzleDraft", update.clone())
+        .await
+        .unwrap();
+    assert_eq!(saved["revision"], 2);
+    assert!(
+        command(&tx, &author, "savePuzzleDraft", update)
+            .await
+            .is_err()
+    );
+    assert!(confirmed(&tx, &author, &created).await.is_err());
+    assert!(confirmed(&tx, &other, &saved).await.is_err());
+    assert!(
+        command(
+            &tx,
+            &author,
+            "publishPuzzle",
+            json!({"draft":id,"revision":2,"visibility":"link"})
+        )
+        .await
+        .is_err()
+    );
+    // An existing linked recording must remain readable by its author
+    // even if its old line cannot be audited by the native interpreter.
+    tx.execute("UPDATE puzzle_drafts SET definition=definition || '{\"solutionVersion\":4,\"moves\":[{\"kind\":\"credit\"}]}'::jsonb",&[]).await.unwrap();
+    tx.execute("UPDATE puzzle_drafts SET edition=$1,link_key='private',published_at=now(),published=definition",&[&ID]).await.unwrap();
+    let mut pinned = command(&tx, &author, "puzzleDraft", ask.clone())
+        .await
+        .unwrap();
+    assert_eq!(pinned["puzzle"]["solutionVersion"], 4);
+    assert_eq!(pinned["publication"]["key"], "private");
+    pinned["puzzle"]["title"] = json!("Renamed");
+    let edited = command(
+        &tx,
+        &author,
+        "savePuzzleDraft",
+        json!({"draft":id,"revision":2,"puzzle":pinned["puzzle"]}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(edited["publication"]["current"], false);
+    let rev = edited["revision"].clone();
+    assert!(
+        command(
+            &tx,
+            &author,
+            "savePuzzleDraft",
+            json!({"draft":id,"revision":rev,"puzzle":sample()})
+        )
+        .await
+        .is_err()
+    );
+    let result = command(
+        &tx,
+        &author,
+        "publishPuzzle",
+        json!({"draft":id,"revision":rev,"visibility":"private"}),
+    )
+    .await
+    .unwrap();
+    assert!(result.get("publication").is_none());
+    assert!(confirmed(&tx, &author, &edited).await.is_err());
+    let kept = command(&tx, &author, "puzzleDraft", ask).await.unwrap();
+    assert_eq!(kept["puzzle"], pinned["puzzle"]);
+}

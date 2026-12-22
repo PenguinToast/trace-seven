@@ -4,6 +4,7 @@ use crate::encounter::psi::Bid;
 const SEIS: &str = "adrian_seis";
 const NISEI: &str = "letheia_nisei";
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) enum State {
     Bid(Bid),

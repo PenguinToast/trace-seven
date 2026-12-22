@@ -8,6 +8,7 @@ publish = false
 # The full manual interpreter includes thousands of card and trigger routines.
 # Keep it out of a listener-only edit/build cycle until it handles every window.
 manual = ["dep:trace7-sim", "dep:trace7-formats", "dep:trace7-record", "serde_json/raw_value"]
+checkpoint = ["manual", "trace7-sim/checkpoint", "dep:ciborium", "dep:flate2", "dep:serde", "dep:trace7-entropy", "dep:subtle"]
 
 [dependencies]
 trace7-archive = { path = "../archive" }
@@ -15,6 +16,11 @@ trace7-chance = { path = "../entropy/chance" }
 trace7-sim = { path = "../../bench/rust", default-features = false, optional = true }
 trace7-formats = { path = "../formats", optional = true }
 trace7-record = { path = "../record", optional = true }
+trace7-entropy = { path = "../entropy", optional = true }
+ciborium = { version = "0.2", optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+subtle = { version = "2", optional = true }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"], optional = true }
 serde_json = "1"
 
 [dev-dependencies]

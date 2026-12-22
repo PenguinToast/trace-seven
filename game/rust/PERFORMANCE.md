@@ -1,28 +1,83 @@
 # What gets faster in Rust
 
-The clearest win is repeated simulation. The native manual interpreter spends
-roughly a microsecond advancing a decision in the random workload. Adding
-both projections takes most of the resulting time. Including both wire
-messages and a replay-only save, the Rust path was 2.87–3.21× faster.
+## Native server, including PostgreSQL
 
-The live worker used 16% less CPU per update in a four-game comparison.
-In the starter match, the current migration saved about half a millisecond
-on ordinary moves. Opening the stored game took a little longer. The Worlds
-match was sensitive to system load. The live measurements do not establish
-a reliable speedup across games.
+On a local Apple M3 Max, median time from sending a move to receiving the
+acknowledgement and both seat updates fell from **3.47 ms to 1.75 ms** with
+default timing. P95 fell from 5.20 ms to 2.47 ms. Serial throughput rose
+from 276 to 548 moves/s. The [paired socket driver](matchBench.mjs) uses two
+authenticated WebSockets and isolated PostgreSQL schemas with normal commits.
+The Rust process contains its own engine. Bun runs the TypeScript reference.
 
-Use **Postcard with fast DEFLATE** for Rust-managed saves. Both binary
-formats give a similar improvement. Postcard derives the wire layout
-from Rust types and had a small size advantage. It cut native encoding
-time by 16%, recovery time by 36% and physical database size by 15%
-relative to the Rust JSON path. The remaining worker still creates a
-JSON position for the Rust library. All tests used synthetic deals
-and disposable database schemas.
+| Elapsed time in ms | TypeScript, smart | Rust, smart | TypeScript, manual | Rust, manual |
+| --- | ---: | ---: | ---: | ---: |
+| Final ready request, median | 16.57 | 4.31 | 16.19 | 4.45 |
+| First two-seat watch, median | 1.39 | 0.95 | 1.22 | 0.92 |
+| Final ready through inspection and both boards, median | 19.10 | 6.35 | 18.64 | 6.34 |
+| Reopen both boards after restart, median | 13.37 | 6.23 | 13.75 | 5.75 |
+| First move, median | 11.65 | 2.53 | 11.19 | 2.45 |
+| Warm move through acknowledgement, median | 3.38 | 1.57 | 3.06 | 1.38 |
+| Warm move through both deliveries, median | 3.47 | 1.75 | 3.10 | 1.55 |
+| Warm move through both deliveries, p95 | 5.20 | 2.47 | 5.02 | 1.99 |
 
-These are local measurements on an Apple M3 Max with Bun 1.4.4. Use release
-binaries, the same assets and dependencies in both checkouts, and one
-benchmark at a time. Each section measures a different workload. Combining
-the ratios would double-count some work and omit other work.
+Each column used six fresh processes for creation, with the order of the
+two implementations alternating. Each server first dealt its own random game
+through the lobby. Both then restarted on identical Starter registrations and
+the same seed within each pair. The warm sample excludes the first 20 of
+100 decisions in each pair, leaving 480 per column. Each game ended with a
+separate concession. The driver compares hands, discard, deck count, credits,
+clicks, score, priority, run server, phase, actions taken and final step counts.
+
+The default sample included 384 credits, 114 turn endings, 60 discard
+selections, 12 runs and 12 passes. The manual sample included 442 passes,
+86 credits and 11 runs. These are short, serial, mostly uncontested games.
+The native server has fewer presentation details and different automation.
+These numbers do not establish full rules parity, production capacity,
+concurrent latency or performance in complex runs.
+
+### Storage per game
+
+| Mean frame payload for 102 positions | TypeScript v3 | Rust T7G with opening dictionary |
+| --- | ---: | ---: |
+| Default smart timing | 67,507 B | 64,237 B |
+| Manual timing | 50,540 B | 63,959 B |
+
+The counts sum `octet_length(frame)` for the opening, moves and concession.
+They exclude row overhead, metadata, indexes, TOAST and WAL. The [new native
+writer](live/src/manual/save.rs) stores named CBOR maps and uses the opening
+as its immutable compression dictionary. A prior run storing independently
+compressed checkpoints averaged 344,881 B with smart timing and 346,599 B
+with manual timing. The dictionary cut that by about 81%. It also keeps
+random access bounded to two frames. Against the TypeScript deltas, native
+payloads were 5% smaller for smart timing and 27% larger for manual timing.
+The TS delta format is particularly compact for a series of passes.
+
+From `game/` with prebuilt browser files and a quiet machine, use the following.
+Native socket and restart correctness can also be [checked independently](README.md#native-server).
+
+```sh
+cargo build --manifest-path rust/Cargo.toml -p trace7-server --features native --release --locked
+for timing in smart manual; do
+  env -u DATABASE_URL -u TEST_DATABASE_URL ./with-bun ./postgres run node --experimental-strip-types rust/matchBench.mjs 6 100 "$timing"
+done
+```
+
+## Interpreting the earlier benchmarks
+
+The native manual interpreter with both projections, wire messages and a
+replay-only save was 2.87–3.21× faster. The hybrid worker used 16% less CPU
+per update. Earlier hybrid socket comparisons did not show a consistent gain.
+Each section measures a different path and the ratios cannot be multiplied.
+
+Use **named CBOR maps with fast DEFLATE** for new durable data. The
+[checkpoint](live/src/manual/save.rs) serializes Rust state directly. Hybrid
+T7 v4 uses a separate CBOR representation of the existing replay delta.
+Postcard is retained as a reader and an explicit writer option. It performed
+similarly on these deltas, but changing a positional struct cannot reliably
+skip unfamiliar fields. In the four-game hybrid storage probe, fast CBOR
+used 582,750 bytes, fast Postcard 582,995 and the original compressed JSON
+691,729. These sizes describe the hybrid delta format, not the independent
+full native checkpoints.
 
 ## Standalone engine
 

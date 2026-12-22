@@ -111,15 +111,39 @@ fn fields(value: &mut Value, allowed: &[&str]) -> Result<(), Error> {
 
 // As in recordedMessage, keep only the display slots in a compact log.
 // Source references and future fields stored on the message are private.
-fn message(value: &mut Value) -> Result<(), Error> {
+pub(crate) fn message(value: &mut Value) -> Result<(), Error> {
+    read_message(value, 0, &mut 2048)
+}
+
+fn read_message(value: &mut Value, depth: usize, remaining: &mut usize) -> Result<(), Error> {
+    if depth > 24 || *remaining == 0 {
+        return Err(Error::Invalid);
+    }
+    *remaining -= 1;
     fields(value, &["key", "args"])?;
     let key = value["key"].as_str().ok_or(Error::Invalid)?;
     if value.get("args").is_none() {
         return Ok(());
     }
     match key {
-        "@card" => fields(&mut value["args"], &["0", "id", "face"]),
-        "@legacy" => fields(&mut value["args"], &["0"]),
+        "@card" | "@legacy" => {
+            let card = key == "@card";
+            let args = &mut value["args"];
+            if !args["0"].is_string() {
+                return Err(Error::Invalid);
+            }
+            if !card {
+                return fields(args, &["0"]);
+            }
+            if args.get("id").is_some_and(|id| !id.is_string())
+                || args
+                    .get("face")
+                    .is_some_and(|n| !n.is_u64() || !args["id"].is_string())
+            {
+                return Err(Error::Invalid);
+            }
+            fields(args, &["0", "id", "face"])
+        }
         _ => {
             let key = key.to_owned();
             let args = value["args"].as_object_mut().ok_or(Error::Invalid)?;
@@ -133,7 +157,7 @@ fn message(value: &mut Value) -> Result<(), Error> {
                     return Err(Error::Invalid);
                 }
                 if !arg.is_string() && !arg.is_number() {
-                    message(arg)?;
+                    read_message(arg, depth + 1, remaining)?;
                 }
             }
             Ok(())
@@ -245,10 +269,27 @@ fn mask_hq(board: &mut Value, engine: Option<&Node>) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn redact(
+pub(crate) fn redact(board: Value, viewer: Viewer, engine: Option<&Node>) -> Result<Value, Error> {
+    sanitize(board, viewer, engine, false)
+}
+
+pub(crate) fn full_replay(mut board: Value, orientation: Viewer) -> Result<Value, Error> {
+    if !matches!(board["side"].as_str(), Some("corp" | "runner")) {
+        return Err(Error::Invalid);
+    }
+    board["side"] = match orientation {
+        Viewer::Corp => "corp".into(),
+        Viewer::Runner => "runner".into(),
+        Viewer::Spectator => return Err(Error::Invalid),
+    };
+    sanitize(board, orientation, None, true)
+}
+
+fn sanitize(
     mut board: Value,
     viewer: Viewer,
     engine: Option<&Node>,
+    full: bool,
 ) -> Result<Value, Error> {
     let side = match viewer {
         Viewer::Corp => "corp",
@@ -268,15 +309,27 @@ pub(crate) fn redact(
     fields(&mut board, BOARD_FIELDS)?;
     for seat in ["corp", "runner"] {
         let player = board.get_mut(seat).ok_or(Error::Invalid)?;
-        if player.get("deckOrder").is_some() || player["deck"].as_u64().is_none() {
-            return Err(Error::Invalid);
-        }
+        let count = player["deck"].as_u64().ok_or(Error::Invalid)?;
+        let order = player
+            .as_object_mut()
+            .ok_or(Error::Invalid)?
+            .remove("deckOrder");
         fields(player, PLAYER_FIELDS)?;
+        if let Some(order) = order {
+            if !full
+                || !order.as_array().is_some_and(|ids| {
+                    ids.len() as u64 == count && ids.iter().all(Value::is_string)
+                })
+            {
+                return Err(Error::Invalid);
+            }
+            player["deckOrder"] = order;
+        }
         face(player.get_mut("identity").ok_or(Error::Invalid)?, viewer)?;
         for key in ["hand", "discard", "scored", "other"] {
             pile(player.get_mut(key).ok_or(Error::Invalid)?, viewer)?;
         }
-        if side != seat {
+        if !full && side != seat {
             for (i, card) in player["hand"]
                 .as_array_mut()
                 .ok_or(Error::Invalid)?
@@ -317,7 +370,7 @@ pub(crate) fn redact(
     }
     if let Some(events) = board.get("events") {
         for event in events.as_array().ok_or(Error::Invalid)? {
-            if event["kind"] == "look" && event["side"] != side {
+            if event["kind"] == "look" && event["side"] != side && !full {
                 return Err(Error::Invalid);
             }
         }
@@ -341,7 +394,7 @@ pub(crate) fn redact(
             message(line.get_mut("message").ok_or(Error::Invalid)?)?;
         }
     }
-    if viewer == Viewer::Runner {
+    if viewer == Viewer::Runner && !full {
         mask_hq(&mut board, engine)?;
     }
     Ok(board)

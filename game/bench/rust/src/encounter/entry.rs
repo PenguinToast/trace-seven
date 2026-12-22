@@ -1,11 +1,12 @@
 //! Match the encounter before either owner acts. Each printed or selected
 //! instruction opens its own prevention window.
 use super::*;
-use crate::reactions::{self as windows, Source, Window, triggers};
+use crate::reactions::{self as windows, Finish, Handler, Source, Window, triggers};
 use crate::rig::{self, credits};
 
 const AIRBLADE: &str = "airbladex_jsrf_ed";
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Prompt {
     Rig(usize),
@@ -35,6 +36,7 @@ pub(super) fn spend_airblade(g: &mut Game, i: usize, n: u16) -> Result<(), &'sta
     Ok(())
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Instruction {
     Printed,
@@ -46,20 +48,33 @@ pub(super) fn begin(g: &mut Game) -> Result<(), &'static str> {
     let (site, id, instance) = (e.site, e.ice, e.instance);
     // The parent regains priority only when this same encounter is live.
     g.phase = Phase::EncounterIce;
-    let mut w = Window::interrupt(g, "encounter", Phase::EncounterChoice, priority);
+    let mut w = Window::interrupt(
+        g,
+        "encounter",
+        Phase::EncounterChoice,
+        Finish::EncounterPriority,
+    );
     if triggers(id).encounter
         && !rig::hosts::attached(g, site, "hush")
         && (!matches!(card(id).id.as_str(), "jaguarundi" | "starlit_knight") || threat(g))
     {
-        w.push(Source::installed(g, site)?, "encounter", before_instruction);
+        w.push(
+            Source::installed(g, site)?,
+            "encounter",
+            Handler::EncounterInstruction,
+        );
     }
     for (grid, p) in crate::servers::roots::sources(g) {
         if grid.0 == site.0 && triggers(p.id).on_encounter {
-            w.push(Source::installed(g, grid)?, "encounter", zato::begin);
+            w.push(
+                Source::installed(g, grid)?,
+                "encounter",
+                Handler::EncounterZato,
+            );
         }
     }
     for slot in rig::encounter_start(g, id) {
-        w.push(Source::rig(g, slot)?, "encounter", selected);
+        w.push(Source::rig(g, slot)?, "encounter", Handler::EncounterSelect);
     }
     g.rig.first_encounter = Some(g.serial);
     let run = g.run.as_ref().unwrap();
@@ -67,12 +82,12 @@ pub(super) fn begin(g: &mut Game) -> Result<(), &'static str> {
         || g.resolving.is_some_and(|id| card(id).id == "s_dobrado")
             && (run.encounters == 1 || run.encounters == 2 && threat(g))
     {
-        w.push(Source::event(g)?, "encounter", selected);
+        w.push(Source::event(g)?, "encounter", Handler::EncounterSelect);
     }
     w.start(g)
 }
 
-fn before_instruction(g: &mut Game, _: Action) -> Result<(), &'static str> {
+pub(crate) fn before_instruction(g: &mut Game, _: Action) -> Result<(), &'static str> {
     interrupt(g, Instruction::Printed)
 }
 
@@ -80,22 +95,32 @@ fn before_instruction(g: &mut Game, _: Action) -> Result<(), &'static str> {
 /// on this ice. Preserve the chosen row until its own interrupt settles.
 pub(super) fn interrupt(g: &mut Game, instruction: Instruction) -> Result<(), &'static str> {
     current_mut(g).instruction = Some(instruction);
-    let mut w = Window::new("beforeEncounter", Phase::EncounterChoice, |g| {
-        g.side = Side::Runner;
-        g.phase = Phase::EncounterIce;
-        match current_mut(g).instruction.take() {
-            Some(Instruction::Printed) => intrinsic(g),
-            Some(Instruction::Grid(offer)) => offer.confirm(g),
-            None => Ok(()),
-        }
-    });
+    let mut w = Window::new(
+        "beforeEncounter",
+        Phase::EncounterChoice,
+        Finish::EnterEncounter,
+    );
     for i in airblades(g) {
-        w.push(Source::rig(g, i)?, "beforeEncounter", selected);
+        w.push(
+            Source::rig(g, i)?,
+            "beforeEncounter",
+            Handler::EncounterSelect,
+        );
     }
     w.start(g)
 }
 
-fn selected(g: &mut Game, a: Action) -> Result<(), &'static str> {
+pub(crate) fn on_enter_encounter(g: &mut Game) -> Result<(), &'static str> {
+    g.side = Side::Runner;
+    g.phase = Phase::EncounterIce;
+    match current_mut(g).instruction.take() {
+        Some(Instruction::Printed) => intrinsic(g),
+        Some(Instruction::Grid(offer)) => offer.confirm(g),
+        None => Ok(()),
+    }
+}
+
+pub(crate) fn selected(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if windows::current(g, "beforeEncounter") && current(g).instruction.is_none() {
         return windows::resume(g);
     }

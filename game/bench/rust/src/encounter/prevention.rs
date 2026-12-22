@@ -8,16 +8,28 @@ type Result<T> = std::result::Result<T, &'static str>;
 
 // Both current designs are unique. Keep the offered physical source
 // stable until answered. Recompute paid availability on priority return.
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 enum Offer {
-    Condenser(Site),
+    Condenser(
+        #[cfg_attr(
+            feature = "checkpoint",
+            serde(deserialize_with = "crate::checkpoint::site")
+        )]
+        Site,
+    ),
     Airblade(usize),
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Prevention {
     pub remaining: usize,
     pub source: Side,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::optional_site")
+    )]
     conditional: Option<Site>,
     offer: Offer,
     after_pass: bool,

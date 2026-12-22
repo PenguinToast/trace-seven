@@ -82,6 +82,8 @@ pub struct Position {
     pub(crate) rev: i32,
     pub(crate) parent: i32,
     pub(crate) state: Node,
+    pub(crate) playback: Node,
+    pub(crate) offer: Option<Node>,
 }
 
 impl Position {
@@ -98,6 +100,18 @@ impl Position {
         self.engine().is_some()
     }
 
+    /// Require the exact rules/1 commitment, including prices and targets.
+    /// Older, uncommitted menus cannot authorize an engine migration.
+    pub fn matches_offer(&self, canonical: &[u8]) -> bool {
+        use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+        self.offer
+            .as_ref()
+            .and_then(Node::as_str)
+            .is_some_and(|saved| {
+                saved == URL_SAFE_NO_PAD.encode(&crate::digest_bytes(canonical)[..16])
+            })
+    }
+
     /// Trusted server data. Finished or compacted games may have only facts.
     /// Restoring live rules also requires the match seed and deck metadata.
     pub fn engine(&self) -> Option<&Node> {
@@ -112,6 +126,13 @@ impl Position {
             viewer,
             self.engine(),
         )
+    }
+
+    /// Only for a caller who has separately authorized a full replay. Use
+    /// the explicitly recorded omniscient board, never a recovered engine
+    /// image or an inferred union of the two seats. Keep wire fields only.
+    pub fn full_replay(&self, orientation: Viewer) -> Result<Value, Error> {
+        seat::full_replay(self.trusted_omni()?, orientation)
     }
 
     /// Private engine and administrative use only. Includes deck order.

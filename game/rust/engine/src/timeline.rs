@@ -3,14 +3,8 @@
 //! proposed fork without changing the current branch until recovery succeeds.
 use serde::{Deserialize, Serialize};
 pub(crate) mod append;
-pub(crate) mod command;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-enum Side {
-    Corp,
-    Runner,
-}
+pub(crate) use trace7_command as command;
+use trace7_command::Side;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 struct Window {

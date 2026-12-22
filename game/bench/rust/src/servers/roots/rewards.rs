@@ -1,6 +1,6 @@
 //! Active installed listeners. Callers filter by the registry for each event.
 use super::*;
-use crate::reactions::{self, Window};
+use crate::reactions::{self, Finish, Handler, Window};
 
 /// Use the engine's installed order (ice then root on each server).
 /// Blanking the root does not blank the protecting ice.
@@ -28,21 +28,23 @@ pub(crate) fn charge(g: &mut Game, site: Site) -> Result<(), &'static str> {
 // current server, independently of the original score or steal server.
 pub(crate) fn lamplighter(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let (old, yakov) = trash_for_ob(g, site);
-    let mut window = Window::new("trash", Phase::Trigger, reactions::resume);
+    let mut window = Window::new("trash", Phase::Trigger, Finish::Resume);
     if old.rezzed && crate::identity::ob::available(g) {
         window.push(
             Source::identity(g, Side::Corp),
             "trash",
-            crate::identity::ob::lamplighter,
+            Handler::ObLamplighter,
         );
     }
     if let Some((_, Some(source))) = yakov {
-        window.push(Source::installed(g, source)?, "trash", |g, _| {
-            g.credits[0] += 2;
-            reactions::resume(g)
-        });
+        window.push(Source::installed(g, source)?, "trash", Handler::TrashIncome);
     }
     window.start(g)
+}
+
+pub(crate) fn on_trash_income(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    g.credits[0] += 2;
+    reactions::resume(g)
 }
 
 #[cfg(test)]

@@ -1,22 +1,41 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/game"
-if [ ! -d node_modules/pg ] || [ ! -d node_modules/jose ] || [ ! -d node_modules/aws4fetch ] || [ ! -d node_modules/web-push ]; then
-  npm ci --ignore-scripts --no-audit --no-fund
-fi
-if [ ! -s public/index.html ] || [ ! -s public/pages/game.html ] || [ ! -s public/game.js ] || [ ! -s public/game.css ] ||
-   [ ! -s public/packs/historical-en.json ] || [ ! -s public/packs/rules-en.json ] ||
-   [ ! -s public/packs/pages.js ] || [ ! -s media-manifest.json ] || [ ! -s public/site.webmanifest ]; then
-  npm run build
-fi
-case "${TRACE7_BACKEND:-rust}" in
+
+native=false
+case "${TRACE7_BACKEND:-native}" in
+  native) native=true; profile=release ;;
+  native-dev) native=true; profile=dev ;;
   rust) profile=release ;;
   rust-dev) profile=dev ;;
-  typescript) exec ./with-bun ./postgres run bun --no-env-file --no-install server.ts ;;
-  *) echo 'TRACE7_BACKEND must be rust, rust-dev or typescript' >&2; exit 2 ;;
+  typescript) profile=typescript ;;
+  *) echo 'TRACE7_BACKEND must be native, native-dev, rust, rust-dev or typescript' >&2; exit 2 ;;
 esac
-# Build the listener and the matching set of engine and recording libraries.
+
+build=false
+for file in public/index.html public/pages/game.html public/game.js public/game.css public/manifest.json \
+            public/packs/historical-en.json public/packs/rules-en.json public/packs/pages.js \
+            media-manifest.json public/site.webmanifest; do
+  if [ ! -s "$file" ]; then build=true; break; fi
+done
+if "$build" || ! "$native"; then
+  if [ ! -d node_modules/pg ] || [ ! -d node_modules/jose ] || [ ! -d node_modules/aws4fetch ] || [ ! -d node_modules/web-push ]; then
+    npm ci --ignore-scripts --no-audit --no-fund
+  fi
+  if "$build"; then npm run build; fi
+fi
+if [ "$profile" = typescript ]; then
+  exec ./with-bun ./postgres run bun --no-env-file --no-install server.ts
+fi
+
 target=${CARGO_TARGET_DIR:-"$PWD/rust/target"}
-cargo build --manifest-path rust/Cargo.toml --workspace --locked --profile "$profile" --target-dir "$target"
+if "$native"; then
+  set -- -p trace7-server --features native
+else
+  # The hybrid worker needs the matching set of shared libraries.
+  set -- --workspace
+fi
+cargo build --manifest-path rust/Cargo.toml --locked --profile "$profile" --target-dir "$target" "$@"
 if [ "$profile" = dev ]; then profile=debug; fi
+if "$native"; then exec ./postgres run "$target/$profile/trace7-server"; fi
 exec ./with-bun ./postgres run "$target/$profile/trace7-server"

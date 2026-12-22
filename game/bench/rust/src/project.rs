@@ -6,6 +6,101 @@ use crate::deal::CardId;
 use crate::game::{Action, Game, Phase, TriggerSubject};
 use serde_json::{Value, json};
 
+/// Additional facts needed to phrase the browser's private question.
+/// Keep the normalized training and differential schemas independent.
+#[cfg(feature = "checkpoint")]
+pub struct Payment {
+    pub source: Option<&'static crate::catalog::Card>,
+    pub available: i16,
+    pub owed: i16,
+}
+
+/// A visible encounter can change printed rows or lend rows to the ice.
+/// Each bit is indexed by the displayed row, including granted rows.
+#[cfg(feature = "checkpoint")]
+#[derive(Default, Clone, Copy)]
+pub struct RowEffects {
+    pub before: usize,
+    pub after: usize,
+    pub replaced: u64,
+    pub prevented: u64,
+}
+
+#[cfg(feature = "checkpoint")]
+impl Game {
+    pub fn points_scored_this_turn(&self) -> u8 {
+        self.scored_this_turn
+    }
+
+    pub fn payment(&self, viewer: Side) -> Option<Payment> {
+        if self.winner.is_some() || self.side != viewer || viewer != Side::Runner {
+            return None;
+        }
+        crate::rig::credits::quote(self)
+    }
+
+    pub fn access_order(&self, viewer: Side) -> Option<(&'static str, usize, Option<usize>)> {
+        if self.winner.is_some() || self.side != viewer || self.phase != Phase::SelectAccess {
+            return None;
+        }
+        let r = self.run.as_ref()?;
+        Some((
+            r.access_server(),
+            r.index + 1,
+            r.counted_access(self).then_some(r.total),
+        ))
+    }
+
+    pub fn draw_count(&self, viewer: Side) -> usize {
+        if viewer.is_corp() {
+            1
+        } else {
+            crate::rig::basic_draw_count(self)
+        }
+    }
+
+    pub fn pump_amount(&self, print: &str) -> Option<i16> {
+        let id = crate::catalog::id(print).ok()?;
+        let change = crate::rig::programs::interface(self, id)?.boost;
+        (change > 0).then_some(change)
+    }
+
+    /// Applies to a public face only. A settled row keeps the text in
+    /// effect when it fired or broke even as the enclosing run advances.
+    pub fn row_effects(&self, server: &str, index: usize) -> RowEffects {
+        let Some(run) = &self.run else {
+            return RowEffects::default();
+        };
+        if let Some(e) = crate::encounter::displayed(self)
+            && e.site.0 == server
+            && e.site.2 == index
+        {
+            let active = run.encounter.is_some() && run_phase(self, run) == "encounter-ice";
+            let live = !(e.broken | e.fired);
+            return RowEffects {
+                before: usize::from(e.before),
+                after: usize::from(e.after),
+                replaced: e.settled_bankhar
+                    | if active && crate::encounter::bankhar(self) {
+                        live
+                    } else {
+                        0
+                    },
+                prevented: e.settled_no_end | if active && e.no_end { live } else { 0 },
+            };
+        }
+        let mut rows = RowEffects::default();
+        if !run.thunderbolt.is_empty()
+            && let Some(s) = self.servers.iter().find(|s| s.id == server)
+            && let Some(p) = s.ice.get(index)
+            && !crate::rig::hosts::attached(self, (s.id, true, index), "hush")
+        {
+            rows.after = usize::from(run.thunderbolt_rows(p.instance));
+        }
+        rows
+    }
+}
+
 fn print(id: CardId) -> &'static str {
     &card(id).id
 }
@@ -44,6 +139,12 @@ pub fn waiting_view(game: &Game) -> Value {
     project_board(game, Some(game.side.other()))
 }
 
+/// A terminal result can still be shown to both seats. No private focus
+/// from an interrupted choice should survive the end of the match.
+pub fn seat_board(game: &Game, viewer: Side) -> Value {
+    project_board(game, Some(viewer))
+}
+
 fn project_board(g: &Game, viewer: Option<Side>) -> Value {
     let mut result = json!({"turn":g.turn,"active":g.active.name()});
     if let Some(side) = viewer {
@@ -53,7 +154,7 @@ fn project_board(g: &Game, viewer: Option<Side>) -> Value {
         result["goal"] = json!(g.base_goal);
     }
     // Only the decision owner gets the prompt or temporary access face.
-    if viewer == Some(g.side) {
+    if viewer == Some(g.side) && g.winner.is_none() {
         let mut focus = Value::Null;
         let mut accessing = Value::Null;
         if g.phase == Phase::Effect {

@@ -1,4 +1,4 @@
-use super::{Connection, Document, INVALID, Output, Player, Reply, UNAVAILABLE};
+use super::{Document, INVALID, Output, Player, Reply, UNAVAILABLE, puzzles::Reader};
 use serde::Serialize;
 use tokio_postgres::{Error, Row, Transaction, types::Type};
 
@@ -68,12 +68,12 @@ struct Publication {
 }
 
 #[derive(Serialize)]
-pub(super) struct Listing {
-    position: Document,
-    alternatives: Option<i32>,
-    edition: Option<String>,
-    author: Option<String>,
-    public: bool,
+pub struct Listing {
+    pub position: Document,
+    pub alternatives: Option<i32>,
+    pub edition: Option<String>,
+    pub author: Option<String>,
+    pub public: bool,
 }
 
 fn listings(rows: Vec<Row>, single: bool) -> Result<Reply, Error> {
@@ -98,21 +98,35 @@ fn listings(rows: Vec<Row>, single: bool) -> Result<Reply, Error> {
     Ok(Reply::Listing { items })
 }
 
-impl Connection {
+impl Reader<'_, '_> {
     pub(super) async fn drafts(
         &mut self,
         p: &Player,
         draft: Option<String>,
     ) -> Result<Reply, Error> {
+        let detail = draft.is_some();
+        self.draft_rows(p, draft, detail).await
+    }
+
+    // Receipt confirmation must re-read publication status without pulling
+    // the owner's entire recording into the server just to discard it.
+    pub(super) async fn draft_rows(
+        &mut self,
+        p: &Player,
+        draft: Option<String>,
+        detail: bool,
+    ) -> Result<Reply, Error> {
         const DRAFTS: &str = "
             SELECT allowed, id, revision, floor(extract(epoch FROM updated)*1000)::bigint AS updated,
                    definition->>'title' AS title, definition->>'side' AS side, definition->>'art' AS art,
                    edition, link_key, definition=published AS current,
-                   CASE WHEN $4::text IS NOT NULL THEN definition END AS puzzle
+                   CASE WHEN $5 AND $4::text IS NOT NULL THEN definition END AS puzzle
             FROM viewer LEFT JOIN puzzle_drafts d ON allowed AND $2 IS NOT NULL
               AND d.owner=$1 AND ($4::text IS NULL OR d.id=$4)
             ORDER BY d.updated DESC, id";
-        let rows = self.query(p, DRAFTS, &[&draft]).await?;
+        let rows = self
+            .query(p, DRAFTS, &[(&draft, Type::TEXT), (&detail, Type::BOOL)])
+            .await?;
         if rows.is_empty() {
             return Ok(Reply::Session);
         }
@@ -163,7 +177,10 @@ impl Connection {
                 jsonb_array_length(definition->'alternatives') AS alternatives,
                 NULL::text AS edition, NULL::text AS author, true AS public
             FROM viewer LEFT JOIN puzzle_catalog ON allowed ORDER BY ordinal";
-        listings(self.query(p, CATALOG, &[&omit]).await?, false)
+        listings(
+            self.query(p, CATALOG, &[(&omit, Type::TEXT_ARRAY)]).await?,
+            false,
+        )
     }
 
     pub(super) async fn community(
@@ -183,7 +200,16 @@ impl Connection {
             LEFT JOIN accounts a ON a.owner=d.owner
             ORDER BY d.published_at DESC, d.edition DESC LIMIT $6";
         listings(
-            self.query(p, COMMUNITY, &[&omit, &before, &limit]).await?,
+            self.query(
+                p,
+                COMMUNITY,
+                &[
+                    (&omit, Type::TEXT_ARRAY),
+                    (&before, Type::TEXT),
+                    (&limit, Type::INT8),
+                ],
+            )
+            .await?,
             false,
         )
     }
@@ -220,8 +246,17 @@ impl Connection {
                 EXISTS(SELECT FROM puzzle_drafts WHERE edition=$5 AND link_key IS NULL) AS public
             FROM viewer LEFT JOIN source ON allowed";
         listings(
-            self.query(p, EDITION, &[&omit, &puzzle, &key, &now])
-                .await?,
+            self.query(
+                p,
+                EDITION,
+                &[
+                    (&omit, Type::TEXT_ARRAY),
+                    (&puzzle, Type::TEXT),
+                    (&key, Type::TEXT),
+                    (&now, Type::INT8),
+                ],
+            )
+            .await?,
             true,
         )
     }

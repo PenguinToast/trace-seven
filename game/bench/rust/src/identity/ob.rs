@@ -3,6 +3,7 @@
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
+use crate::reactions::{self, Handler};
 use crate::servers::roots::YakovSource;
 use crate::servers::roots::turn::{self, AfterTrash};
 use crate::servers::{self, Site};
@@ -11,12 +12,20 @@ const ID: &str = "ob_superheavy_logistics_extract_export_excel";
 
 // The effect that caused the trash determines the continuation. The
 // physical card that went to Archives only determines Ob's search price.
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 enum After {
     Ability,
     Turn(AfterTrash),
     Ice(crate::approach::AfterTrash),
-    Letheia(Site, usize),
+    Letheia(
+        #[cfg_attr(
+            feature = "checkpoint",
+            serde(deserialize_with = "crate::checkpoint::site")
+        )]
+        Site,
+        usize,
+    ),
     Hype(u32),
     Azef(u32),
     Kimberlite,
@@ -24,6 +33,7 @@ enum After {
     TrashWindow,
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Offer {
     pub(crate) resume: Phase,
@@ -95,7 +105,7 @@ fn trash(
     after: After,
     yakov: Option<YakovSource>,
 ) -> Result<bool, &'static str> {
-    use crate::reactions::{self, Source, Window};
+    use crate::reactions::{Source, Window};
     let ob = available(g);
     let printed = reactions::triggers(trigger).trash;
     if !(ob || printed && yakov.is_some()) {
@@ -113,30 +123,38 @@ fn trash(
     };
     if printed {
         // These intrinsic abilities require Runner trash for their payout.
-        w.push(archived()?, "trash", |g, _| reactions::resume(g));
+        w.push(archived()?, "trash", Handler::ObInert);
     }
     if ob {
-        w.push(Source::identity(g, Side::Corp), "trash", |g, _| {
-            let parent = reactions::ob_trash(g).ok_or("Missing trash parent")?;
-            g.identity.ob = Some(Offer {
-                after: After::TrashWindow,
-                ..parent
-            });
-            Ok(())
-        });
+        w.push(Source::identity(g, Side::Corp), "trash", Handler::ObTrash);
     }
     if let Some((_, site)) = yakov {
         let source = match site {
             Some(s) => Source::installed(g, s)?,
             None => Source::removed_root(g, trigger)?,
         };
-        w.push(source, "trash", |g, _| {
-            g.credits[0] += 2;
-            reactions::resume(g)
-        });
+        w.push(source, "trash", Handler::ObIncome);
     }
     w.start(g)?;
     Ok(true)
+}
+
+pub(crate) fn on_ob_income(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    g.credits[0] += 2;
+    reactions::resume(g)
+}
+
+pub(crate) fn on_ob_inert(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    reactions::resume(g)
+}
+
+pub(crate) fn on_ob_trash(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    let parent = reactions::ob_trash(g).ok_or("Missing trash parent")?;
+    g.identity.ob = Some(Offer {
+        after: After::TrashWindow,
+        ..parent
+    });
+    Ok(())
 }
 
 pub(crate) fn pause_ability(

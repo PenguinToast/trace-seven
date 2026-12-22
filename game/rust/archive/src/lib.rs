@@ -4,6 +4,7 @@
 //! current response. The engine still validates moves and captions.
 mod ffi;
 mod history;
+mod moves;
 pub mod native;
 pub mod packed;
 pub mod pieces;
@@ -41,6 +42,18 @@ pub struct Branch {
 }
 
 const MAX_BYTES: usize = 8 * 1024 * 1024;
+
+/// Portable recordings skip timing controls. A report only needs this bit
+/// from the row header, never a reconstructed board or private move details.
+pub fn is_preference(frame: &[u8]) -> Result<bool, Error> {
+    Reader::new()
+        .inflate(frame)?
+        .get("playback")
+        .and_then(|p| p.get("kind"))
+        .and_then(Node::as_str)
+        .map(|kind| kind == "preference")
+        .ok_or(Error::Invalid)
+}
 
 fn int(input: &mut &[u8]) -> Result<i32, Error> {
     let (b, rest) = input.split_first_chunk::<4>().ok_or(Error::Invalid)?;

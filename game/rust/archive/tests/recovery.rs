@@ -43,7 +43,32 @@ fn frozen_playable_positions() {
             attributed |= recovery::resolution::check(image, &runtime.resolution);
             depth = depth.max(runtime.resolution.active.len());
             let omni = p.trusted_omni().unwrap();
+            let full = p.full_replay(Viewer::Runner).unwrap_or_else(|error| {
+                panic!("fixture {sample} {} full replay: {error}", p.revision())
+            });
+            assert_eq!(full["side"], "runner");
+            for seat in ["corp", "runner"] {
+                assert_eq!(full[seat]["deckOrder"], omni[seat]["deckOrder"]);
+                assert_eq!(full[seat]["hand"], omni[seat]["hand"]);
+            }
             for viewer in [Viewer::Corp, Viewer::Runner, Viewer::Spectator] {
+                let action = p.visible_move(viewer).unwrap_or_else(|error| {
+                    panic!("fixture {sample} {} {viewer:?} move: {error}", p.revision())
+                });
+                let actor = match viewer {
+                    Viewer::Corp => "corp",
+                    Viewer::Runner => "runner",
+                    Viewer::Spectator => "spectator",
+                };
+                if p.revision() == 0 {
+                    assert_eq!(action, serde_json::json!({"kind":"opening"}));
+                } else if action["actor"] != actor {
+                    assert!(matches!(
+                        action["kind"].as_str(),
+                        Some("private" | "preference")
+                    ));
+                    assert_eq!(action.as_object().unwrap().len(), 2);
+                }
                 let board = match p.project(viewer) {
                     Ok(board) => board,
                     Err(Error::MissingPerspective) if viewer == Viewer::Spectator => continue,

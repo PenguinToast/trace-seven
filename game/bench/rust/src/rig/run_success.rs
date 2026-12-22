@@ -2,7 +2,7 @@
 //! copy may leave play before its turn. Affordability, draw and search
 //! targets belong to resolution, even when the initial offer would be empty.
 use super::*;
-use crate::reactions::{self, Source, Window, triggers};
+use crate::reactions::{self, Handler, Source, Window, triggers};
 
 type Result<T = ()> = std::result::Result<T, &'static str>;
 const RYO: &str = "ryo_phoenix_ono_out_of_the_ashes";
@@ -29,7 +29,11 @@ pub(crate) fn success(g: &mut Game, server: &str, window: &mut Window) -> Result
             _ => return Err("Unknown Runner success identity"),
         };
         if matches && !crate::identity::text(g, Side::Runner).is_empty() {
-            window.push(Source::identity(g, Side::Runner), "success", identity);
+            window.push(
+                Source::identity(g, Side::Runner),
+                "success",
+                Handler::SuccessIdentity,
+            );
         }
     }
     for (i, p) in g.rig.active(g.serial) {
@@ -61,7 +65,7 @@ pub(crate) fn success(g: &mut Game, server: &str, window: &mut Window) -> Result
             _ => return Err("Unknown installed success listener"),
         };
         if matches {
-            window.push(Source::rig(g, i)?, "success", installed);
+            window.push(Source::rig(g, i)?, "success", Handler::SuccessRig);
         }
     }
     if let Some(id) = g.resolving
@@ -77,19 +81,25 @@ pub(crate) fn success(g: &mut Game, server: &str, window: &mut Window) -> Result
             _ => return Err("Unknown successful run event"),
         };
         if matches {
-            window.push(Source::event(g)?, "success", event);
+            window.push(Source::event(g)?, "success", Handler::SuccessEvent);
         }
     }
     if let Some((id, heap)) = g.run.as_ref().and_then(|r| r.fire) {
-        window.push(Source::delayed_heap(id, heap), "success", |g, _| {
-            fire::burn(g)?;
-            reactions::resume(g)
-        });
+        window.push(
+            Source::delayed_heap(id, heap),
+            "success",
+            Handler::SuccessBurn,
+        );
     }
     Ok(())
 }
 
-fn identity(g: &mut Game, a: Action) -> Result {
+pub(crate) fn on_success_burn(g: &mut Game, _: Action) -> Result {
+    fire::burn(g)?;
+    reactions::resume(g)
+}
+
+pub(crate) fn identity(g: &mut Game, a: Action) -> Result {
     match card(a.id.ok_or("Missing successful run identity")?)
         .id
         .as_str()
@@ -112,7 +122,7 @@ fn identity(g: &mut Game, a: Action) -> Result {
     advance(g)
 }
 
-fn installed(g: &mut Game, a: Action) -> Result {
+pub(crate) fn installed(g: &mut Game, a: Action) -> Result {
     let i = a.rig.ok_or("Missing installed success listener")?;
     let p = &mut g.rig.pieces[i];
     match card(p.id).id.as_str() {
@@ -162,7 +172,7 @@ fn installed(g: &mut Game, a: Action) -> Result {
     advance(g)
 }
 
-fn event(g: &mut Game, a: Action) -> Result {
+pub(crate) fn event(g: &mut Game, a: Action) -> Result {
     match card(a.id.ok_or("Missing success event")?).id.as_str() {
         "jailbreak" => {
             if draw::interrupt(g, 1, draw::Resume::Jailbreak)? {
@@ -214,7 +224,7 @@ fn advance(g: &mut Game) -> Result {
 #[cfg(test)]
 pub(crate) fn test_success(g: &mut Game, server: &str) -> Result {
     let phase = g.phase;
-    let mut w = Window::new("success", Phase::Trigger, |_| Ok(()));
+    let mut w = Window::new("success", Phase::Trigger, crate::reactions::Finish::NoOp);
     success(g, server, &mut w)?;
     w.start(g)?;
     if !reactions::current(g, "success") {

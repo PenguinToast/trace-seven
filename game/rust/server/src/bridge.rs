@@ -1,5 +1,5 @@
-//! The remaining application runs on a single ordered Bun worker. Its only
-//! ingress is this inherited pipe. Never send a second copy of a command
+//! The application consumes the same admitted frames locally or through
+//! the inherited worker pipe. Never send a second copy of a command
 //! after worker failure: the receipt may already have committed.
 use crate::ws::Sockets;
 use bytes::Bytes;
@@ -22,8 +22,8 @@ use trace7_database::{
 };
 
 const READY: u8 = 1;
-const SHUTDOWN: u8 = 2;
-const ACCOUNT: u8 = 3;
+pub(crate) const SHUTDOWN: u8 = 2;
+pub(crate) const ACCOUNT: u8 = 3;
 const RESPONSE: u8 = 4;
 const HTTP_SAMPLE: u8 = 5;
 const UPGRADE: u8 = 6;
@@ -32,10 +32,10 @@ const RESULT: u8 = 31;
 const CHECK_ACTIVE: u8 = 32;
 const ACTIVE: u8 = 33;
 
-struct Frame {
-    kind: u8,
-    id: u32,
-    payload: Bytes,
+pub(crate) struct Frame {
+    pub(crate) kind: u8,
+    pub(crate) id: u32,
+    pub(crate) payload: Bytes,
 }
 
 #[derive(Default)]
@@ -54,6 +54,12 @@ pub struct App {
 }
 
 impl App {
+    pub(crate) fn finish_account(&self, id: u32, data: Bytes) {
+        if let Some(sender) = self.accounts.lock().unwrap().pending.remove(&id) {
+            let _ = sender.send(data);
+        }
+    }
+
     pub fn send(&self, kind: u8, id: u32, payload: impl Into<Bytes>) -> bool {
         self.tx
             .try_send(Frame {
@@ -176,11 +182,7 @@ async fn read(
                 sockets.set_archive(serde_json::from_slice(&data)?);
                 let _ = ready.take().unwrap().send(());
             }
-            RESPONSE => {
-                if let Some(sender) = app.accounts.lock().unwrap().pending.remove(&id) {
-                    let _ = sender.send(data.into());
-                }
-            }
+            RESPONSE => app.finish_account(id, data.into()),
             ACTIVE => {
                 if let Some(check) = checks.lock().unwrap().remove(&id) {
                     let _ = check.send(data == [1]);
@@ -244,6 +246,36 @@ fn library(dir: &Path, name: &str) -> std::path::PathBuf {
 
 impl Worker {
     pub fn start(sockets: Arc<Sockets>) -> io::Result<Self> {
+        let native = match env::var("TRACE7_BACKEND").as_deref() {
+            Ok("rust" | "rust-dev") => false,
+            Ok("native" | "native-dev") => true,
+            _ => cfg!(feature = "native"),
+        };
+        let (tx, rx) = mpsc::channel(2048);
+        let (ready_tx, ready) = oneshot::channel();
+        let app = App {
+            tx,
+            accounts: Default::default(),
+            database: Arc::new(Database::new()),
+            metrics: !native
+                && [
+                    "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
+                    "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+                ]
+                .iter()
+                .any(|key| env::var_os(key).is_some()),
+        };
+        if native {
+            #[cfg(feature = "native")]
+            {
+                let task = tokio::spawn(crate::native::run(app.clone(), sockets, rx, ready_tx));
+                return Ok(Self { app, ready, task });
+            }
+            #[cfg(not(feature = "native"))]
+            return Err(io::Error::other(
+                "Rebuild trace7-server with --features native",
+            ));
+        }
         let mut command = Command::new("bun");
         command.args(["--no-env-file", "--no-install"]);
         if let Some(path) = env::var_os("TRACE7_TEST_PRELOAD") {
@@ -267,19 +299,6 @@ impl Worker {
             .spawn()?;
         let input = child.stdin.take().unwrap();
         let output = child.stdout.take().unwrap();
-        let (tx, rx) = mpsc::channel(2048);
-        let (ready_tx, ready) = oneshot::channel();
-        let app = App {
-            tx,
-            accounts: Default::default(),
-            database: Arc::new(Database::new()),
-            metrics: [
-                "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
-                "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
-            ]
-            .iter()
-            .any(|key| env::var_os(key).is_some()),
-        };
         let reader = read(output, app.clone(), sockets, ready_tx);
         let task = tokio::spawn(async move {
             tokio::select! {

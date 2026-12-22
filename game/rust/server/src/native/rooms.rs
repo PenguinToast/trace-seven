@@ -1,0 +1,497 @@
+//! Native tables. The socket owns the transaction (including the command
+//! receipt). Lock the room before assigning seats and keep it locked through
+//! the first deal so racing ready votes cannot start a second match.
+pub(in crate::native) mod course;
+pub(crate) mod deck;
+mod directory;
+pub(super) mod follow;
+mod import;
+mod policy;
+mod profile;
+#[cfg(feature = "native-push")]
+pub(super) mod push;
+mod result;
+mod talk;
+
+use super::{Identity, Update, matches, plain};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use deck::{Seat, Side, Style};
+pub use directory::lobby;
+use directory::{refresh, rewards};
+pub(in crate::native) use import::import_room;
+use policy::Policy;
+pub(in crate::native) use profile::resolve_links;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+pub use talk::chat;
+pub(in crate::native) use talk::text as chat_text;
+use tokio_postgres::{Transaction, types::Json};
+
+type Result<T> = std::result::Result<T, String>;
+const UNAVAILABLE: &str = "Table unavailable";
+const WAITING_MS: i64 = 24 * 60 * 60_000;
+
+fn hosted() -> bool {
+    std::env::var_os("PUBLIC_ORIGIN").is_some_and(|s| !s.is_empty())
+}
+
+async fn admit(tx: &Transaction<'_>, owner: &str, joining: bool) -> Result<()> {
+    // Skip a room in use. Its own command checks the same clock under lock.
+    let cutoff = now() - WAITING_MS;
+    if !joining {
+        tx.execute(
+            "DELETE FROM native_rooms WHERE id IN (
+                SELECT id FROM native_rooms WHERE data->>'match' IS NULL
+                AND (data->>'lastActiveAt')::bigint <= $1 LIMIT 32 FOR UPDATE SKIP LOCKED)",
+            &[&cutoff],
+        )
+        .await
+        .map_err(database)?;
+    }
+    if !hosted() {
+        return Ok(());
+    }
+    tx.query_one(
+        "SELECT pg_advisory_xact_lock(hashtext('netrunner-room-quota'), hashtext(current_schema()))",
+        &[],
+    ).await.map_err(database)?;
+    let counts = tx
+        .query_one(
+            "SELECT count(*), count(*) FILTER (WHERE data#>>'{seats,corp,owner}'=$1
+             OR data#>>'{seats,runner,owner}'=$1)
+         FROM native_rooms WHERE data->>'match' IS NULL AND (data->>'lastActiveAt')::bigint > $2",
+            &[&owner, &cutoff],
+        )
+        .await
+        .map_err(database)?;
+    if !joining && counts.get::<_, i64>(0) >= 128 {
+        return Err("All tables are in use. Try again later.".into());
+    }
+    if counts.get::<_, i64>(1) >= 4 {
+        return Err("Leave an open table before taking another seat.".into());
+    }
+    Ok(())
+}
+
+fn database<E>(_: E) -> String {
+    "Unable to update the lobby. Please try again.".into()
+}
+fn now() -> i64 {
+    super::now() as i64
+}
+fn id() -> Result<String> {
+    let mut bytes = [0; 18];
+    getrandom::fill(&mut bytes).map_err(database)?;
+    Ok(URL_SAFE_NO_PAD.encode(bytes))
+}
+fn flag(p: &Value, key: &str, default: bool) -> Result<bool> {
+    match p.get(key) {
+        None => Ok(default),
+        Some(Value::Bool(b)) => Ok(*b),
+        _ => Err("Invalid option".into()),
+    }
+}
+fn table_name(name: &str) -> String {
+    format!("{name}’s table")
+}
+fn changed(value: Value) -> Update {
+    Update {
+        value,
+        refresh_lobby: true,
+        ..Default::default()
+    }
+}
+fn reply(value: Value) -> Update {
+    Update {
+        value,
+        ..Default::default()
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Room {
+    id: String,
+    format: String,
+    title: String,
+    last_active_at: i64,
+    seats: BTreeMap<Side, Seat>,
+    #[serde(flatten)]
+    policy: Policy,
+    #[serde(rename = "match", skip_serializing_if = "Option::is_none")]
+    game: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chat_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    messages: Vec<Value>,
+}
+
+impl Room {
+    fn open(mut player: Seat, p: &Value) -> Result<Self> {
+        let side = deck::select_side(p)?;
+        let format = p["format"].as_str().ok_or("Select a format")?;
+        deck::check_format(format)?;
+        if let Some(rule) = p.get("ruleChoice") {
+            let resolved = if let Some(current) = rule["current"].as_str() {
+                trace7_formats::current_format(current)
+            } else {
+                rule["exact"].as_str()
+            };
+            if rule.as_object().map(|m| m.len()) != Some(1) || resolved != Some(format) {
+                return Err(
+                    "The selected edition changed. Review the format before opening a room.".into(),
+                );
+            }
+        }
+        let title = match p.get("title") {
+            None => "",
+            Some(Value::String(s)) if plain(s, 64, false) => s.trim(),
+            _ => {
+                return Err(
+                    "Use up to 64 characters for the room name, without control characters.".into(),
+                );
+            }
+        };
+        player.names_table = title.is_empty();
+        let title = if player.names_table {
+            table_name(&player.name)
+        } else {
+            title.to_owned()
+        };
+        let policy = Policy::new(p)?;
+        Ok(Self {
+            id: id()?,
+            title,
+            format: format.into(),
+            last_active_at: now(),
+            seats: BTreeMap::from([(side, player.at(side, format)?)]),
+            chat_id: if policy.spectators { Some(id()?) } else { None },
+            policy,
+            game: None,
+            messages: Vec::new(),
+        })
+    }
+
+    fn side(&self, owner: &str) -> Option<Side> {
+        self.seats
+            .iter()
+            .find(|(_, seat)| seat.owner == owner)
+            .map(|(side, _)| *side)
+    }
+
+    async fn insert(&self, tx: &Transaction<'_>, p: &Value) -> Result<()> {
+        tx.execute(
+            "INSERT INTO native_rooms(id,data) VALUES($1,$2)",
+            &[&self.id, &Json(self)],
+        )
+        .await
+        .map_err(database)?;
+        let mut defaults = json!({
+            "side":p["side"],"format":self.format,"openDecklists":self.policy.open_decklists,
+            "isPublic":p["private"]==false,
+            "audience":match self.policy.viewing(){"invite"=>"link", other=>other},
+            "hidden":if self.policy.public_full_info {"public"}else if self.policy.full_info {"link"}else{"off"},
+            "allowSpectatorChat":self.policy.allow_spectator_chat,
+        });
+        if let Some(rule) = p.get("ruleChoice") {
+            defaults["ruleChoice"] = rule.clone();
+        }
+        if let Some(live) = self.policy.live_pointers {
+            defaults["livePointers"] = live.into();
+        }
+        let legacy = p["private"] == false && !p["spectators"].is_string();
+        tx.execute("UPDATE accounts SET room_defaults =
+          jsonb_strip_nulls(jsonb_build_object('livePointers',room_defaults->'livePointers')) ||
+          CASE WHEN $3 AND room_defaults->>'audience' IN ('off','link','public')
+          THEN jsonb_set($2::jsonb,'{audience}',room_defaults->'audience') ELSE $2::jsonb END WHERE owner=$1",
+          &[&self.seats[&deck::select_side(p)?].owner,&defaults,&legacy]).await.map_err(database)?;
+        Ok(())
+    }
+
+    fn leave(&mut self, side: Side, player: Seat, switching: bool) -> Result<()> {
+        let other = side.other();
+        if switching && self.seats.contains_key(&other) {
+            return Err("Seat is occupied".into());
+        }
+        let us = self.seats.remove(&side).ok_or(UNAVAILABLE)?;
+        if switching {
+            let mut moved = player.at(other, &self.format)?;
+            moved.names_table = us.names_table;
+            self.seats.insert(other, moved);
+        } else {
+            if self.policy.watch_invite.is_some() {
+                self.policy.watch_invite = Some(format!("view_{}", id()?));
+            }
+            if let Some(rival) = self.seats.get_mut(&other) {
+                if us.names_table {
+                    rival.names_table = true;
+                    self.title = table_name(&rival.name);
+                }
+                rival.ready = false;
+                rival.viewing_consent = None;
+                rival.style = Style::default();
+            }
+        }
+        self.messages.clear();
+        self.chat_id = if self.policy.spectators {
+            Some(id()?)
+        } else {
+            None
+        };
+        Ok(())
+    }
+
+    async fn ready(&mut self, tx: &Transaction<'_>, side: Side, p: &Value) -> Result<()> {
+        let ready = p["ready"].as_bool().ok_or("Choose whether to ready up")?;
+        let us = self.seats.get_mut(&side).ok_or(UNAVAILABLE)?;
+        let selected = us.deck.as_ref().ok_or("Choose a legal deck first")?;
+        if !ready && !us.ready {
+            return Err("You are already unready.".into());
+        }
+        let (consent, style) = if ready {
+            deck::clean(selected, side, Some(&self.format))?;
+            (self.policy.consent(p)?, Style::select(tx, us, p).await?)
+        } else {
+            (None, Style::default())
+        };
+        if ready && us.ready && us.viewing_consent == consent && us.style == style {
+            return Err("You are already ready.".into());
+        }
+        us.ready = ready;
+        us.style = style;
+        us.viewing_consent = consent.clone();
+        let Some(other) = self
+            .seats
+            .get(&side.other())
+            .filter(|other| ready && other.ready)
+        else {
+            return Ok(());
+        };
+        if other.viewing_consent != consent {
+            return Err("Your opponent must review the viewing policy and ready up again.".into());
+        }
+        if other
+            .deck
+            .as_ref()
+            .is_none_or(|d| deck::clean(d, side.other(), Some(&self.format)).is_err())
+        {
+            return Err("Your opponent needs to choose a legal deck again.".into());
+        }
+        let mut options = self.policy.match_options(&self.id)?;
+        if !self.messages.is_empty() {
+            options["messages"] = Value::Array(std::mem::take(&mut self.messages));
+        }
+        self.game = Some(matches::create(tx, &json!(self.seats), &self.title, &options).await?);
+        Ok(())
+    }
+
+    async fn change(
+        &mut self,
+        tx: &Transaction<'_>,
+        player: Seat,
+        op: &str,
+        p: &Value,
+    ) -> Result<Update> {
+        if self.game.is_some() {
+            return Err("This table is already in play".into());
+        }
+        let side = self.side(&player.owner);
+        let mut value = json!(self.id);
+        if op == "join" {
+            let free = deck::select_side(p)?;
+            if side.is_some() || self.seats.contains_key(&free) {
+                return Err("Seat is occupied".into());
+            }
+            admit(tx, &player.owner, true).await?;
+            #[cfg(feature = "native-push")]
+            push::queue(tx, self, &player.owner).await?;
+            self.seats.insert(free, player.at(free, &self.format)?);
+            if self.chat_id.is_none() {
+                self.chat_id = Some(id()?);
+            }
+        } else {
+            let side = side.ok_or(UNAVAILABLE)?;
+            match op {
+                "roomActive" => {
+                    if (p["openOnly"] == true
+                        && (self.policy.private && !self.policy.public_seats
+                            || self.seats.len() > 1))
+                        || now() - self.last_active_at < 150_000
+                    {
+                        return Ok(Update::default());
+                    }
+                }
+                "roomChat" => value = talk::post_room(self, &player, side, p)?,
+                "leave" | "switch" => self.leave(side, player, op == "switch")?,
+                "deck" => {
+                    let us = self.seats.get_mut(&side).ok_or(UNAVAILABLE)?;
+                    us.deck = Some(deck::clean(&p["deck"], side, Some(&self.format))?);
+                    us.style = Style::default();
+                    us.ready = false;
+                    us.viewing_consent = None;
+                }
+                "ready" => self.ready(tx, side, p).await?,
+                _ => return Err("Unknown room command".into()),
+            }
+        }
+        self.last_active_at = now();
+        if self.seats.is_empty() {
+            tx.execute("DELETE FROM native_rooms WHERE id=$1", &[&self.id])
+                .await
+                .map_err(database)?;
+        } else {
+            tx.execute(
+                "UPDATE native_rooms SET data=$2 WHERE id=$1",
+                &[&self.id, &Json(&*self)],
+            )
+            .await
+            .map_err(database)?;
+        }
+        Ok(changed(value))
+    }
+}
+
+async fn solo(tx: &Transaction<'_>, mut player: Seat, p: &Value) -> Result<Update> {
+    if ["heist", "puzzle", "chapter", "lesson"]
+        .iter()
+        .any(|k| p.get(k).is_some())
+        || p["runId"] == "lessons"
+    {
+        return Err("This mode is unavailable on the native server.".into());
+    }
+    let side = deck::select_side(p)?;
+    let (level, name) = match p["level"].as_u64() {
+        Some(0) => (0, "Apprentice"),
+        Some(1 | 3) => (1, "Operator"),
+        Some(2) => (2, "Architect"),
+        _ => return Err("Choose a difficulty".into()),
+    };
+    let deck = deck::clean(&p["deck"], side, None)?;
+    let enemy = deck::opponent(&p["enemy"], side.other())?;
+    let format = deck["format"].as_str().unwrap_or_default();
+    let other = enemy["format"].as_str().unwrap_or_default();
+    if format != other && (deck::fixed(format) || deck::fixed(other)) {
+        return Err("Pick matching introductory or constructed decks".into());
+    }
+    player.deck = Some(deck);
+    player.style = Style::select(tx, &player, p).await?;
+    let bot = Seat {
+        owner: "AI".into(),
+        name: name.into(),
+        ready: true,
+        deck: Some(enemy),
+        ..Default::default()
+    };
+    let seats = BTreeMap::from([(side, player), (side.other(), bot)]);
+    let options = json!({"level":level,"opponentSteps":flag(p,"opponentSteps",false)?});
+    let game = matches::create(tx, &json!(seats), &format!("Skirmish · {name}"), &options).await?;
+    Ok(changed(game.into()))
+}
+
+pub fn handles(op: &str) -> bool {
+    if cfg!(feature = "native-push") && matches!(op, "joinPushStatus" | "setJoinPush") {
+        return true;
+    }
+    matches!(
+        op,
+        "solo"
+            | "room"
+            | "roomDefaults"
+            | "join"
+            | "inspect"
+            | "leave"
+            | "switch"
+            | "deck"
+            | "ready"
+            | "roomActive"
+            | "roomChat"
+            | "lobbyChat"
+            | "playerCard"
+            | "visitPlayerCard"
+            | "previewPlayerCard"
+            | "setPlayerPrivacy"
+            | "rematch"
+            | "swapRematch"
+            | "share"
+            | "dismissOffer"
+    )
+}
+
+pub async fn handle(
+    tx: &Transaction<'_>,
+    identity: &Identity,
+    op: &str,
+    frame: &Value,
+    recovering: bool,
+) -> Result<Update> {
+    if matches!(op, "playerCard" | "previewPlayerCard" | "visitPlayerCard") {
+        return profile::read(tx, identity, op, frame).await;
+    }
+    let player = Seat::player(identity, frame)?;
+    if op == "solo" {
+        return solo(tx, player, frame).await;
+    }
+    if matches!(op, "rematch" | "swapRematch" | "share" | "dismissOffer") {
+        return result::respond(tx, player, op, frame, recovering).await;
+    }
+    if identity.user.is_none() {
+        return Err("Sign in to use this feature.".into());
+    }
+    match op {
+        #[cfg(feature = "native-push")]
+        "joinPushStatus" | "setJoinPush" => push::settings(tx, identity, op, frame).await,
+        "setPlayerPrivacy" => profile::save(tx, &identity.owner, frame).await,
+        "roomDefaults" => {
+            let row = tx
+                .query_opt(
+                    "SELECT room_defaults FROM accounts WHERE owner=$1",
+                    &[&identity.owner],
+                )
+                .await
+                .map_err(database)?;
+            Ok(reply(
+                row.and_then(|r| r.get::<_, Option<Value>>(0))
+                    .unwrap_or(Value::Null),
+            ))
+        }
+        "room" => {
+            let room = Room::open(player, frame)?;
+            admit(tx, &identity.owner, false).await?;
+            room.insert(tx, frame).await?;
+            Ok(changed(room.id.into()))
+        }
+        "lobbyChat" => talk::post_lobby(tx, &player.owner, &frame["text"]).await,
+        _ => {
+            let key = frame["room"]
+                .as_str()
+                .filter(|s| {
+                    !s.is_empty()
+                        && s.len() <= 80
+                        && s.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+                })
+                .ok_or(UNAVAILABLE)?;
+            if op == "inspect" {
+                return directory::inspect(tx, identity, key, frame).await;
+            }
+            let row = tx
+                .query_opt(
+                    "SELECT data FROM native_rooms WHERE id=$1 FOR UPDATE",
+                    &[&key],
+                )
+                .await
+                .map_err(database)?
+                .ok_or(UNAVAILABLE)?;
+            let Json(mut room): Json<Room> = row.try_get(0).map_err(database)?;
+            if room.game.is_none() && room.last_active_at <= now() - WAITING_MS {
+                return Err(UNAVAILABLE.into());
+            }
+            refresh(tx, std::slice::from_mut(&mut room)).await?;
+            room.change(tx, player, op, frame).await
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

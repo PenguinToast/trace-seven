@@ -1,7 +1,7 @@
 //! Match the entire published group in occurrence order, then in board
 //! order. Only the reaction stack may resume a suspended caller.
 use super::*;
-use crate::reactions::{self, Handler, Rez, RezSource, Source, Window, on_rez, triggers};
+use crate::reactions::{self, Finish, Handler, Rez, RezSource, Source, Window, on_rez, triggers};
 
 type Result<T = ()> = std::result::Result<T, &'static str>;
 
@@ -21,10 +21,10 @@ impl AfterRez {
             "rez",
             Phase::RootChoice,
             match self {
-                Self::Priority => |_| Ok(()),
+                Self::Priority => Finish::NoOp,
                 Self::Effect(effect) => return Window::effect_rez(g, effect),
                 Self::Ob(offer) => return Window::ob_rez(g, offer),
-                Self::Agenda | Self::Install => crate::corp::finish_agenda,
+                Self::Agenda | Self::Install => Finish::CompleteAgenda,
             },
         )
     }
@@ -40,47 +40,55 @@ pub(super) fn replaces(g: &Game, site: Site, id: CardId) -> bool {
         })
 }
 
-fn intrinsic(g: &mut Game, a: Action) -> Result {
+pub(crate) fn intrinsic(g: &mut Game, a: Action) -> Result {
     let site = a.site.ok_or("Missing rez source")?;
     resolve_printed_rez(g, site)
 }
 
 fn listener(rule: Rez, harmonic: bool) -> Handler {
     match rule {
-        Rez::Barry => crate::rig::offers::barry_reaction,
-        Rez::Thunderbolt => grant,
-        Rez::Saci => |g, _| {
-            g.credits[1] += 3;
-            Ok(())
-        },
-        Rez::Brasilia => crate::approach::brasilia::boost,
-        Rez::Harvester => |g, a| {
-            let p = a
-                .site
-                .and_then(|s| g.servers.get_mut(s))
-                .ok_or("Missing Cybersand")?;
-            p.credit = p
-                .credit
-                .checked_add(2)
-                .ok_or("Too many Cybersand credits")?;
-            Ok(())
-        },
-        Rez::Prototype => |g, a| {
-            let p = a
-                .site
-                .and_then(|s| g.servers.get_mut(s))
-                .ok_or("Missing Working Prototype")?;
-            p.power = p.power.checked_add(1).ok_or("Too many power counters")?;
-            Ok(())
-        },
-        Rez::Echo if harmonic => {
-            |g, a| crate::approach::harmonic::charge(g, a.site.ok_or("Missing Echo")?)
-        }
-        Rez::Echo => |_, _| Ok(()),
+        Rez::Barry => Handler::RezBarry,
+        Rez::Thunderbolt => Handler::RezThunderbolt,
+        Rez::Saci => Handler::RezSaci,
+        Rez::Brasilia => Handler::RezBrasilia,
+        Rez::Harvester => Handler::RezHarvester,
+        Rez::Prototype => Handler::RezPrototype,
+        Rez::Echo if harmonic => Handler::RezEcho,
+        Rez::Echo => Handler::NoOp,
     }
 }
 
-fn grant(g: &mut Game, _: Action) -> Result {
+pub(crate) fn on_rez_echo(g: &mut Game, a: Action) -> Result {
+    crate::approach::harmonic::charge(g, a.site.ok_or("Missing Echo")?)
+}
+
+pub(crate) fn on_rez_harvester(g: &mut Game, a: Action) -> Result {
+    let p = a
+        .site
+        .and_then(|s| g.servers.get_mut(s))
+        .ok_or("Missing Cybersand")?;
+    p.credit = p
+        .credit
+        .checked_add(2)
+        .ok_or("Too many Cybersand credits")?;
+    Ok(())
+}
+
+pub(crate) fn on_rez_prototype(g: &mut Game, a: Action) -> Result {
+    let p = a
+        .site
+        .and_then(|s| g.servers.get_mut(s))
+        .ok_or("Missing Working Prototype")?;
+    p.power = p.power.checked_add(1).ok_or("Too many power counters")?;
+    Ok(())
+}
+
+pub(crate) fn on_rez_saci(g: &mut Game, _: Action) -> Result {
+    g.credits[1] += 3;
+    Ok(())
+}
+
+pub(crate) fn grant(g: &mut Game, _: Action) -> Result {
     let Some(site) = reactions::target_site(g) else {
         return Ok(());
     };
@@ -130,7 +138,7 @@ fn listeners(g: &Game, ice: bool) -> Vec<(Site, Rez)> {
 pub(super) fn root(g: &mut Game, printed: Option<Site>, after: AfterRez) -> Result {
     let mut w = after.window(g);
     if let Some(site) = printed {
-        w.push(Source::installed(g, site)?, "rez", intrinsic);
+        w.push(Source::installed(g, site)?, "rez", Handler::IntrinsicRez);
     }
     // An inert Echo participates in manual ordering even on a root rez.
     for (site, rule) in listeners(g, false) {
@@ -175,7 +183,7 @@ fn ice(g: &mut Game, targets: &[Site], after: AfterRez) -> Result {
             return Err("Unsupported nested rez publicity prevention");
         }
         if triggers(id).rez && !suppressed {
-            w.push(Source::installed(g, target)?, "rez", intrinsic);
+            w.push(Source::installed(g, target)?, "rez", Handler::IntrinsicRez);
         } else {
             crate::approach::on_rez(g, target)?;
         }

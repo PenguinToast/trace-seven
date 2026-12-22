@@ -1,0 +1,454 @@
+//! A single socket consumes commands and refreshes in order. Only verified
+//! snapshots and subscriptions can authorize a subsequent delivery.
+use super::{
+    Identity, Request, State, account, commands,
+    registry::{self, Event},
+    rooms,
+};
+use bytes::Bytes;
+use serde_json::{Value, json};
+use std::{
+    hash::{BuildHasher, RandomState},
+    sync::{
+        Arc, LazyLock,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
+use tokio::sync::mpsc;
+
+struct Peer {
+    state: Arc<State>,
+    id: u32,
+    identity: Identity,
+    connection: String,
+    network: String,
+    in_lobby: bool,
+    lobby_hash: Option<u64>,
+    watching: Option<String>,
+    following: Option<Value>,
+    waiting: Option<Value>,
+    preview: Option<String>,
+    revision: u64,
+    expiry: tokio::time::Instant,
+    disconnected: Arc<AtomicBool>,
+}
+
+// Serialize large state replies directly from borrowed command output.
+#[derive(serde::Serialize)]
+struct Response<'a> {
+    id: &'a str,
+    value: &'a Value,
+}
+
+fn auth_error(state: &State, id: u32, error: &str) {
+    if error == "Invalid guest" {
+        state.close(id, 1008, error);
+    } else {
+        let auth = if error == "Sign in to recover this seat." {
+            "claimed"
+        } else {
+            "changed"
+        };
+        state.send(id, &json!({"auth":auth,"error":error}));
+        state.close(id, 4001, "Session changed");
+    }
+}
+
+impl Peer {
+    async fn hello(
+        state: Arc<State>,
+        id: u32,
+        request: Request,
+        data: Bytes,
+        disconnected: Arc<AtomicBool>,
+    ) -> Option<Self> {
+        let Ok(frame) = serde_json::from_slice::<Value>(&data) else {
+            state.close(id, 1008, "Invalid request");
+            return None;
+        };
+        if frame["op"] != "hello" || frame["protocol"].as_f64() != Some(1.) {
+            state.close(id, 1008, "Invalid request");
+            return None;
+        }
+        let Ok(db) = state.games.acquire().await else {
+            state.close(id, 1013, "Please reconnect.");
+            return None;
+        };
+        let identity = match account::hello(&db, &request, &frame).await {
+            Ok(identity) => identity,
+            Err(message) => {
+                auth_error(&state, id, message);
+                return None;
+            }
+        };
+        if state.public && !state.refreshes.lock().unwrap().take(&identity.owner, 1) {
+            state.close(id, 1013, "Reconnecting too quickly");
+            return None;
+        }
+        let mut greeting = state.hello.clone();
+        if identity.user.is_some()
+            && matches!(
+                db.query_opt(
+                    "SELECT 1 FROM admin_accounts WHERE owner=$1",
+                    &[&identity.owner]
+                )
+                .await,
+                Ok(Some(_))
+            )
+        {
+            greeting["role"] = json!("admin");
+        }
+        drop(db);
+        let Ok(connection) = super::receipts::connection_id(&identity) else {
+            state.close(id, 1013, "Please reconnect.");
+            return None;
+        };
+        greeting["connectionId"] = json!(connection);
+        state.send(id, &greeting);
+        Some(Self {
+            state,
+            id,
+            identity,
+            connection,
+            network: request.client.network,
+            in_lobby: false,
+            lobby_hash: None,
+            watching: None,
+            following: None,
+            waiting: None,
+            preview: None,
+            revision: 0,
+            expiry: tokio::time::Instant::now(),
+            disconnected,
+        })
+    }
+
+    fn revoked(&self) {
+        if self.identity.user.is_some() && tokio::time::Instant::now() >= self.expiry {
+            self.state.close(self.id, 4001, "Session expired");
+        } else {
+            self.state.close(self.id, 4001, "Session changed");
+        }
+    }
+
+    async fn deadline(
+        db: &tokio_postgres::Client,
+        identity: &Identity,
+    ) -> Option<tokio::time::Instant> {
+        let interval = Duration::from_secs(30);
+        let next = if identity.session.is_some() {
+            account::lifetime(db, identity).await?.min(interval)
+        } else if account::valid(db, identity).await {
+            interval
+        } else {
+            return None;
+        };
+        Some(tokio::time::Instant::now() + next)
+    }
+
+    fn board(&mut self, snapshot: &Value) {
+        self.revision = snapshot["brief"]["revision"].as_u64().unwrap_or_default();
+        registry::board(self.id, snapshot);
+    }
+
+    fn client(&self) -> commands::Client<'_> {
+        commands::Client {
+            hello: &self.state.hello,
+            identity: &self.identity,
+            network: &self.network,
+            connection: &self.connection,
+            disconnected: &self.disconnected,
+            in_lobby: self.in_lobby,
+            following: self.following.as_ref(),
+            waiting: self.waiting.as_ref().and_then(|feed| feed["id"].as_str()),
+        }
+    }
+
+    fn follow(&mut self, frame: Option<&Value>) {
+        self.following = frame.map(|frame| {
+            let mut saved = json!({});
+            for key in ["match", "watchKey", "fullKey", "perspective"] {
+                if let Some(v) = frame.get(key) {
+                    saved[key] = v.clone();
+                }
+            }
+            saved
+        });
+        registry::follow(self.id, frame.and_then(|p| p["match"].as_str()));
+    }
+
+    async fn observe(&mut self) -> bool {
+        let Some(frame) = &self.following else {
+            return true;
+        };
+        match commands::read_snapshot(&self.state, &self.client(), "spectate", frame).await {
+            Ok(update) => {
+                self.board(&update.value);
+                self.state.send(self.id, &json!({"snapshot":update.value}));
+                true
+            }
+            Err(commands::Error::Expired) => {
+                self.revoked();
+                false
+            }
+            Err(commands::Error::Message(_)) => {
+                self.state
+                    .send(self.id, &json!({"viewingClosed":frame["match"]}));
+                self.follow(None);
+                true
+            }
+        }
+    }
+
+    fn waiting_room(&mut self, feed: Value) {
+        self.state.send(self.id, &json!({"spectatorRoom":feed}));
+        self.waiting = (feed["closed"] != true && feed["match"].is_null()).then_some(feed);
+    }
+
+    async fn refresh_rooms(&mut self) -> bool {
+        if let Some(previous) = &self.waiting {
+            let request = json!({"room":previous["id"],"watch":true});
+            match commands::read_snapshot(&self.state, &self.client(), "followSpectators", &request)
+                .await
+            {
+                Ok(update) if update.value != *previous => self.waiting_room(update.value),
+                Ok(_) => {}
+                Err(commands::Error::Expired) => {
+                    self.revoked();
+                    return false;
+                }
+                Err(commands::Error::Message(_)) => return false,
+            }
+        }
+        if let Some(room) = self.preview.clone() {
+            let request = json!({"room":room});
+            let result =
+                commands::read_snapshot(&self.state, &self.client(), "inspect", &request).await;
+            let value = match result {
+                Ok(update) => update.value,
+                Err(commands::Error::Expired) => {
+                    self.revoked();
+                    return false;
+                }
+                Err(commands::Error::Message(_)) => Value::Null,
+            };
+            self.state
+                .send(self.id, &json!({"roomPreview":{"id":room,"value":value}}));
+            if value.is_null() || !value["match"].is_null() || !value["side"].is_null() {
+                self.preview = None;
+            }
+        }
+        true
+    }
+
+    async fn event(&mut self, event: Event, first: bool) -> bool {
+        let lobby = matches!(event, Event::Lobby);
+        if lobby && !first {
+            registry::start_refresh(self.id);
+        }
+        if let Event::Observe = event {
+            return self.observe().await;
+        }
+        if let Event::Chat = event
+            && !self.in_lobby
+        {
+            return true;
+        }
+        let Ok(db) = self.state.games.acquire().await else {
+            return false;
+        };
+        let output = match event {
+            Event::Lobby => rooms::lobby(&*db, &self.identity).await.map(Arc::new),
+            Event::Chat => rooms::chat(&*db, &self.identity.owner)
+                .await
+                .map(|chat| Arc::new(json!({"lobbyChat":chat}))),
+            Event::Message(value) => Ok(value),
+            Event::Observe => unreachable!(),
+        };
+        let Some(expiry) = Self::deadline(&db, &self.identity).await else {
+            self.revoked();
+            return false;
+        };
+        self.expiry = expiry;
+        let Ok(output) = output else {
+            return false;
+        };
+        drop(db);
+        if lobby {
+            // A peer joining or leaving can affect another player's visible
+            // seats. Do not emit unchanged directories for unrelated peers,
+            // and do not retain a copy of every player's directory.
+            static HASHER: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+            let hash = HASHER.hash_one(output.as_ref());
+            if self.lobby_hash.replace(hash) != Some(hash) {
+                if first {
+                    self.state.send(self.id, &json!({"lobby": output.as_ref()}));
+                } else {
+                    self.state.send(self.id, output.as_ref());
+                }
+            }
+            return self.refresh_rooms().await;
+        }
+        if let Some(snapshot) = output.get("snapshot") {
+            // Each owner's tabs use seat snapshots to refresh their game
+            // lists. A background game cannot replace the active board's
+            // pointer grants, revision or spectator perspective.
+            let brief = &snapshot["brief"];
+            if let Some(subscription) = &self.following {
+                if subscription["match"] == brief["id"] {
+                    return true;
+                }
+            } else if self.watching.as_ref().is_none_or(|id| brief["id"] == *id) {
+                if self.watching.is_some()
+                    && brief["revision"]
+                        .as_u64()
+                        .is_some_and(|r| r < self.revision)
+                {
+                    return true;
+                }
+                self.board(snapshot);
+            }
+        }
+        self.state.send(self.id, output.as_ref());
+        true
+    }
+
+    async fn command(&mut self, data: Bytes) -> bool {
+        let Ok(frame) = serde_json::from_slice::<Value>(&data) else {
+            return false;
+        };
+        let Some(id) = commands::identifier(&frame["id"]) else {
+            return false;
+        };
+        let op = frame["op"].as_str().unwrap_or_default();
+        let result = commands::dispatch(&self.state, self.client(), id, op, &frame, &data).await;
+        let mut update = match result {
+            Ok(update) => update,
+            Err(commands::Error::Expired) => {
+                self.revoked();
+                return false;
+            }
+            Err(commands::Error::Message(error)) => {
+                if error == "Admin access required." {
+                    self.state.send(self.id, &json!({"role":"player"}));
+                }
+                self.state.send(self.id, &json!({"id":id,"error":error}));
+                return true;
+            }
+        };
+        match op {
+            "inspect" if frame["watch"] == true => {
+                self.preview = frame["room"]
+                    .as_str()
+                    .filter(|_| update.value["match"].is_null() && update.value["side"].is_null())
+                    .map(String::from);
+            }
+            "inspect"
+                if frame["watch"] == false && frame["room"].as_str() == self.preview.as_deref() =>
+            {
+                self.preview = None
+            }
+            "followSpectators" if frame["watch"] == true => self.waiting_room(update.value.take()),
+            "followSpectators" if frame["room"].as_str() == self.client().waiting => {
+                self.waiting = None
+            }
+            "watch" => {
+                self.follow(None);
+                self.watching = frame["match"].as_str().map(String::from);
+                self.board(&update.value);
+            }
+            "spectate" => {
+                self.watching = None;
+                self.follow(Some(&frame));
+                self.board(&update.value);
+            }
+            "unfollow"
+                if self
+                    .following
+                    .as_ref()
+                    .is_some_and(|p| p["match"] == frame["match"]) =>
+            {
+                self.follow(None)
+            }
+            "followLobby" => {
+                self.in_lobby = frame["watch"] == true;
+                registry::chat(self.id, self.in_lobby);
+            }
+            _ => {}
+        }
+        let value = registry::deliver(&self.state, update, &self.identity.owner, self.id, op);
+        // The client reads its personalized transcript as soon as either
+        // request resolves. Other tabs are notified through their own queues.
+        if self.in_lobby
+            && matches!(op, "followLobby" | "lobbyChat")
+            && !self.event(Event::Chat, false).await
+        {
+            return false;
+        }
+        self.state.send(self.id, &Response { id, value: &value });
+        true
+    }
+
+    async fn listen(
+        &mut self,
+        rx: &mut mpsc::UnboundedReceiver<Bytes>,
+        mut notifications: mpsc::Receiver<Event>,
+    ) {
+        if !self.event(Event::Lobby, true).await {
+            return;
+        }
+        while !self.disconnected.load(Ordering::Acquire) {
+            tokio::select! {
+                command = rx.recv() => {
+                    let Some(data) = command else {return};
+                    let keep = self.command(data).await;
+                    self.state.sockets.event(24,self.id,Bytes::new());
+                    if !keep {self.state.close(self.id,1008,"Invalid request"); return;}
+                }
+                Some(event) = notifications.recv() => {
+                    if !self.event(event,false).await {return;}
+                }
+                _ = tokio::time::sleep_until(self.expiry) => {
+                    let Ok(db) = self.state.games.acquire().await else {return};
+                    let Some(expiry)=Self::deadline(&db,&self.identity).await else {
+                        self.revoked(); return;
+                    };
+                    self.expiry=expiry;
+                }
+            }
+        }
+    }
+}
+
+pub(super) async fn serve(
+    state: Arc<State>,
+    id: u32,
+    request: Request,
+    mut rx: mpsc::UnboundedReceiver<Bytes>,
+    disconnected: Arc<AtomicBool>,
+) {
+    let Some(data) = rx.recv().await else { return };
+    let peer = Peer::hello(state.clone(), id, request, data, disconnected).await;
+    state.sockets.event(
+        24,
+        id,
+        if peer.is_some() {
+            Bytes::from_static(&[1])
+        } else {
+            Bytes::new()
+        },
+    );
+    if let Some(mut peer) = peer {
+        let notifications = registry::connect(&state, id, &peer.identity);
+        peer.listen(&mut rx, notifications).await;
+        registry::disconnect(&state, id);
+        if !rx.is_closed() {
+            state.close(id, 1013, "Please reconnect.");
+        }
+    }
+    rx.close();
+    while rx.recv().await.is_some() {
+        state.sockets.event(24, id, Bytes::new());
+    }
+}

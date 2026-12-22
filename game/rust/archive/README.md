@@ -3,8 +3,8 @@
 The Bun worker loads `TRACE7_NATIVE_ARCHIVE` from the Rust server's build.
 Node and standalone TypeScript retain the reference reader. All readers
 accept T7 v3 bytes, including pre-timestamp positions. Rust also handles
-[Postcard](src/native.rs) and experimental [CBOR](src/packed.rs) in the
-same branch. The Bun worker uses the Rust decoder for a single binary
+v4 [CBOR](src/packed.rs) and v5 [Postcard](src/native.rs) in the same
+branch. The Bun worker uses the Rust decoder for a single binary
 row as well as entire branches. No database rewrite is required. The v3
 logical fields, checksum and delta rules apply to all envelopes.
 
@@ -24,6 +24,41 @@ larger archives or historical strings containing isolated UTF-16 surrogates,
 playback discards partial output and runs the checked reference reader from
 the opening. A failed recovery also reruns that reader for the existing
 per-build mismatch diagnosis.
+
+## Format compatibility
+
+A Rust-launched worker pairs the archive library with the writer and defaults
+to CBOR maps and fast zlib compression. The same choice applies to retained
+replays when the worker strips the engine and pending offer. Set
+`TRACE7_STORAGE_FORMAT=cbor`, `json` or `postcard` to select future writes.
+Standalone clients without a paired worker keep writing v3 JSON. Changing
+the writer leaves existing rows untouched. Use the Rust reader for any
+database containing binary rows, including for maintenance and preflight.
+
+The physical version selects the codec. Every supported codec decodes to a
+logical `formatVersion` of 3. The v4 and v5 [dictionary](packedKeys.json)
+has exactly 224 permanent entries. New field names travel as UTF-8 text.
+Readers reject unknown integer indices and duplicate map keys, including
+literal names that collide with dictionary entries.
+
+- Optional top-level metadata can be ignored. The map writer and compactor
+  preserve it. Never put credentials or gameplay requirements there.
+- The [digest fields](src/wire.rs) match the [worker's position record](../../server/boardStorage.ts).
+  The digest covers the complete reconstructed state, including extensions
+  unknown to this build. Changing an optional envelope hint leaves the digest
+  unchanged. Changing a nested state field invalidates the digest.
+- A required extension must be declared in the envelope's `requires` list.
+  Current readers accept only an absent or empty list. Incompatible changes
+  to existing semantics or the digest require a new logical format version.
+  Readers reject unsupported versions and requirements before using a row.
+- Postcard's header is positional. For a new header field that it cannot
+  express, the worker writes the entire row as v3 JSON. Never drop a field
+  just to make a row fit a codec.
+
+[Storage checks](../checkStorage.mjs) compare each decoded record and
+verify every step of alternating branches in both directions. They also
+check raw and compressed truncation, trailing bytes, metadata and state
+extensions, and mixed-format compaction. See [benchmark commands](../PERFORMANCE.md).
 
 ## Native recovery
 

@@ -1,6 +1,6 @@
 //! Corp trash instructions from HQ and sabotage from HQ plus R&D. A discard
 //! or resolving operation going to Archives isn't a trash receipt.
-use super::{Action, Finish, Game, Result, Side, Source, Window, resume, triggers};
+use super::{Action, Finish, Game, Handler, Result, Side, Source, Window, resume, triggers};
 
 const CLONES: &str = "au_co_the_gold_standard_in_clones";
 
@@ -57,18 +57,22 @@ fn batch(
         // Printed Corp trash abilities only pay out on Runner trash. Even
         // an inert ability is a distinct choice in a manual reaction window.
         if triggers(g.discard[0][slot]).trash {
-            window.push(Source::archive(g, slot)?, "trash", |g, _| resume(g));
+            window.push(Source::archive(g, slot)?, "trash", Handler::HqInert);
         }
         // Match the identity on the first receipt only, after its intrinsic
         // and before the next card's intrinsic (TS oncePerTrash).
         if slot == first && !slots.is_empty() && crate::identity::corp(g) == CLONES {
-            window.push(Source::identity(g, Side::Corp), "trash", power);
+            window.push(Source::identity(g, Side::Corp), "trash", Handler::HqPower);
         }
     }
     window.start(g)
 }
 
-fn power(g: &mut Game, _: Action) -> Result {
+pub(crate) fn on_hq_inert(g: &mut Game, _: Action) -> Result {
+    resume(g)
+}
+
+pub(crate) fn power(g: &mut Game, _: Action) -> Result {
     g.servers.clone_power = g
         .servers
         .clone_power
@@ -170,7 +174,7 @@ mod tests {
         g.archive(asset, false);
         g.deal.corp.hand = vec![asset, asset];
         let mut other = g.clone();
-        trash(&mut g, &[0, 1], false, done).unwrap();
+        trash(&mut g, &[0, 1], false, Finish::Test(done)).unwrap();
         let menu = choices(&g);
         assert_eq!(
             menu.iter().map(|a| a.archives).collect::<Vec<_>>(),
@@ -187,7 +191,7 @@ mod tests {
             assert!(!crate::reactions::ordering(&b));
         }
         other.deal.corp.hand[0] = id("hedge_fund").unwrap();
-        trash(&mut other, &[0, 1], false, done).unwrap();
+        trash(&mut other, &[0, 1], false, Finish::Test(done)).unwrap();
         assert_eq!(
             choices(&other)
                 .iter()
@@ -301,9 +305,9 @@ mod tests {
         g.identities[0] = au_co;
         g.phase = Phase::Effect;
         let old = g.deal.corp.hand.clone();
-        assert!(trash(&mut g, &[1, 1], false, done).is_err());
+        assert!(trash(&mut g, &[1, 1], false, Finish::Test(done)).is_err());
         assert_eq!(g.deal.corp.hand, old);
-        trash(&mut g, &[2, 0], false, done).unwrap();
+        trash(&mut g, &[2, 0], false, Finish::Test(done)).unwrap();
         assert_eq!(g.deal.corp.hand, [old[1]]);
         assert_eq!(g.discard[0], [old[2], old[0]]);
         let mut choices = vec![];

@@ -11,7 +11,9 @@ import { nativeRecord } from '../../server/nativeRecord.ts'
 import { positionEncoder } from '../../server/positionJSON.ts'
 
 assert(nativeRecord, 'Set TRACE7_NATIVE_RECORD to the release library and run this check under Bun')
-const postcard = process.env.TRACE7_STORAGE_FORMAT === 'postcard'
+const paired = process.env.TRACE7_WORKER === '1' && process.env.TRACE7_NATIVE_ARCHIVE
+const format = paired ? process.env.TRACE7_STORAGE_FORMAT ?? 'cbor' : 'json'
+const version = format === 'cbor' ? 4 : format === 'postcard' ? 5 : 3
 const encoder = positionEncoder('live')
 const bun = ({ header, rev, state, previous }) => encodePosition(header, rev, state, previous, encoder)
 const rust = ({ header, rev, state, previous }) => nativeRecord({ ...header, rev, state }, previous?.state)
@@ -32,8 +34,8 @@ for (const [rev, value] of facts.entries()) {
   const native = rust(row)
   // CBOR and Postcard strings require valid UTF-8. A replacement that
   // contains a lone surrogate must stay with the reference writer.
-  if (postcard && rev === 0) assert.equal(native, undefined)
-  if (native === undefined) assert(postcard && rev < 2)
+  if (version !== 3 && rev === 0) assert.equal(native, undefined)
+  if (native === undefined) assert(version !== 3 && rev < 2)
   else assert.deepEqual(readStored(native), readStored(bun(row)))
   previous = row
 }
@@ -54,7 +56,7 @@ for (const { args, trace, winner } of JSON.parse(readFileSync(process.argv[2], '
     const row = { header, rev, state: base.state, previous }
     const reference = bun(row), native = rust(row)
     assert(native, 'Unexpected native fallback at ' + rev)
-    assert.equal(native[2], postcard ? 5 : 3)
+    assert.equal(native[2], version)
     assert.equal(bytes[2], native[2])
     const expected = readStored(reference)
     assert.deepEqual(readStored(bytes), expected)

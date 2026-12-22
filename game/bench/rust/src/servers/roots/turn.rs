@@ -3,18 +3,26 @@
 //! physical source resolves, after any earlier moves or interruptions.
 use super::*;
 use crate::corp::agendas::dividends;
-use crate::reactions::{self, Window, triggers};
+use crate::reactions::{self, Finish, Handler, Window, triggers};
 
 pub(crate) mod warm;
 
 // Selecting a donor does not spend the counter. These positions stay
 // stable through the immediately following mandatory destination pick.
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Donor {
-    Server(Site),
+    Server(
+        #[cfg_attr(
+            feature = "checkpoint",
+            serde(deserialize_with = "crate::checkpoint::site")
+        )]
+        Site,
+    ),
     Rig(usize),
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Question {
     Plutus,
@@ -53,6 +61,7 @@ pub(super) enum Question {
 
 // The asset may leave play on the first pick. The number of modes was
 // fixed at the trigger and the remaining choices still resolve.
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Wall {
     single: bool,
@@ -118,6 +127,7 @@ impl Wall {
     }
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum AfterTrash {
     Excavate,
@@ -142,7 +152,11 @@ pub(crate) fn start(g: &mut Game, w: &mut Window) -> Result<(), &'static str> {
             }
         }
         if triggers(g.identities[0]).on_turn_start && crate::identity::corp(g) == CLONES {
-            w.push(Source::identity(g, Side::Corp), "turnStart", resolve);
+            w.push(
+                Source::identity(g, Side::Corp),
+                "turnStart",
+                Handler::CorpTurn,
+            );
         }
     }
     for (site, p) in rewards::listeners(g) {
@@ -160,11 +174,15 @@ pub(crate) fn start(g: &mut Game, w: &mut Window) -> Result<(), &'static str> {
         {
             continue;
         }
-        w.push(Source::installed(g, site)?, "turnStart", resolve);
+        w.push(Source::installed(g, site)?, "turnStart", Handler::CorpTurn);
     }
     if !own {
         for &(slot, _) in &g.identity.agendas.vacheron {
-            w.push(Source::runner_score(g, slot, true)?, "turnStart", countdown);
+            w.push(
+                Source::runner_score(g, slot, true)?,
+                "turnStart",
+                Handler::CorpCountdown,
+            );
         }
     }
     Ok(())
@@ -181,7 +199,11 @@ pub(crate) fn end(g: &mut Game, w: &mut Window) -> Result<(), &'static str> {
             _ => return Err("Unknown Corp end-of-turn identity"),
         };
         if matches {
-            w.push(Source::identity(g, Side::Corp), "turnEnd", resolve);
+            w.push(
+                Source::identity(g, Side::Corp),
+                "turnEnd",
+                Handler::CorpTurn,
+            );
         }
     }
     for (site, p) in rewards::listeners(g) {
@@ -189,7 +211,7 @@ pub(crate) fn end(g: &mut Game, w: &mut Window) -> Result<(), &'static str> {
             && triggers(p.id).on_turn_end
             && (own || card(p.id).id == "lycian_multi_munition")
         {
-            w.push(Source::installed(g, site)?, "turnEnd", resolve);
+            w.push(Source::installed(g, site)?, "turnEnd", Handler::CorpTurn);
         }
     }
     // Scored copies follow board sources, in physical score-area order.
@@ -204,16 +226,16 @@ pub(crate) fn end(g: &mut Game, w: &mut Window) -> Result<(), &'static str> {
                 .iter()
                 .any(|&(i, used)| i == slot && used.is_some())
             {
-                w.push(Source::corp_score(g, slot)?, "turnEnd", super::agendas::end);
+                w.push(Source::corp_score(g, slot)?, "turnEnd", Handler::EndAgenda);
             }
         } else if own && dividends::due(g, slot) {
-            w.push(Source::corp_score(g, slot)?, "turnEnd", dividends::fire);
+            w.push(Source::corp_score(g, slot)?, "turnEnd", Handler::Dividend);
         }
     }
     Ok(())
 }
 
-fn countdown(g: &mut Game, a: Action) -> Result<(), &'static str> {
+pub(crate) fn countdown(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let slot = a.runner_score.ok_or("Missing Vacheron source")?;
     let pending = &mut g.identity.agendas.vacheron;
     let i = pending
@@ -241,7 +263,7 @@ pub(super) fn derez_lycian(g: &mut Game, site: Site) {
     crate::rig::hosts::saci(g, site);
 }
 
-fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     match a.trigger {
         Some("turnStart") if g.active == Side::Runner => return reactions::resume(g),
         Some("turnStart") => g.phase = Phase::Start,
@@ -898,10 +920,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
             }
             // Defer the next start trigger and mandatory draw until resolution.
             let id = g.discard[0][i];
-            crate::reactions::after_effect(g, |g| {
-                g.servers.plutus = None;
-                crate::reactions::resume(g)
-            })?;
+            crate::reactions::after_effect(g, Finish::Plutus)?;
             g.servers.plutus = Some(id);
             if card(id).id == "petty_cash" {
                 // Keep the Archives origin. Plutus waives the play click, but
@@ -1139,6 +1158,11 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
         _ => {}
     }
     resume(g)
+}
+
+pub(crate) fn on_plutus(g: &mut Game) -> Result<(), &'static str> {
+    g.servers.plutus = None;
+    crate::reactions::resume(g)
 }
 
 fn shuffle_deck(g: &mut Game) {

@@ -1,6 +1,7 @@
 //! Server move envelopes, before authenticating a choice against its live offer.
 //! A selection and its reserved prefix must agree. Otherwise a peer with an
 //! older vocabulary could silently execute the ordinary, unqualified move.
+use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 
@@ -192,7 +193,7 @@ fn validate(runner: bool, wire: &str, plan: &Fields) -> Result<usize, Invalid> {
     Ok(offset)
 }
 
-pub(super) fn parse(runner: bool, key: &[u8], plan: &[u8]) -> i32 {
+pub fn parse(runner: bool, key: &[u8], plan: &[u8]) -> i32 {
     let Ok(wire) = std::str::from_utf8(key) else {
         return Invalid::Request as i32;
     };
@@ -214,6 +215,58 @@ pub(super) fn parse(runner: bool, key: &[u8], plan: &[u8]) -> i32 {
         Ok(offset) => offset as i32,
         Err(error) => error as i32,
     }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Discard<'a> {
+    pub required: Option<usize>,
+    pub first: Option<&'a str>,
+    pub end: bool,
+    #[serde(borrow)]
+    pub eligible: Vec<Option<&'a str>>,
+    #[serde(borrow)]
+    pub ids: Vec<&'a str>,
+}
+
+impl Discard<'_> {
+    pub fn validate(&self) -> &'static str {
+        if self.ids.is_empty()
+            || self.required != Some(self.ids.len())
+            || (!self.end && self.ids.first().copied() != self.first)
+        {
+            return "count";
+        }
+        let mut selected = std::collections::HashSet::with_capacity(self.ids.len());
+        if !self.ids.iter().all(|&uid| selected.insert(uid)) {
+            return "count";
+        }
+        for uid in self.eligible.iter().flatten() {
+            selected.remove(uid);
+        }
+        if selected.is_empty() {
+            "ok"
+        } else {
+            "selection"
+        }
+    }
+}
+
+/// Validate the complete set of known plan fields from a socket frame.
+/// Ignore unrelated protocol metadata (connection ID, branch, etc.).
+pub fn selection(runner: bool, frame: &Value) -> Option<&str> {
+    let key = frame["key"].as_str().filter(|k| k.len() <= 256)?;
+    if frame.get("trashIce").is_some() {
+        return None;
+    }
+    let fields: Fields = PREFIXES
+        .iter()
+        .map(|p| p.1)
+        .chain(["rigHost", "trashInstalled"])
+        .filter_map(|k| frame.get(k).map(|v| (k.to_owned(), v.clone())))
+        .collect();
+    let offset = validate(runner, key, &fields).ok()?;
+    Some(&key[offset..])
 }
 
 #[cfg(test)]

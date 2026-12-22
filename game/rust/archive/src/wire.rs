@@ -1,5 +1,5 @@
-//! Shared archive dictionary and limits. Existing key indices are permanent.
-//! Append new names to packedKeys.json without reordering or removing entries.
+//! Shared archive dictionary and limits. The v4 and v5 dictionary is frozen.
+//! Encode every new key as literal UTF-8 so existing readers can decode it.
 use crate::{Error, MAX_BYTES, Node, state::Data};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -10,8 +10,26 @@ pub const MAX_FIELDS: usize = 2048;
 pub const MAX_DEPTH: usize = 120;
 pub(crate) const MAX_SAFE: i64 = 9_007_199_254_740_991;
 
-pub(crate) static KEYS: LazyLock<Vec<&str>> = LazyLock::new(|| {
-    serde_json::from_slice(include_bytes!("../packedKeys.json")).expect("archive key dictionary")
+/// Sorted as in boardStorage.positionRecord. This list is fixed for logical
+/// format 3. Every field *inside* state participates, including future ones.
+pub const POSITION_FIELDS: [&str; 9] = [
+    "base",
+    "build",
+    "caption",
+    "formatVersion",
+    "offer",
+    "playback",
+    "rev",
+    "reversible",
+    "state",
+];
+
+pub(crate) static KEYS: LazyLock<[&str; 224]> = LazyLock::new(|| {
+    let names: Vec<&str> = serde_json::from_slice(include_bytes!("../packedKeys.json"))
+        .expect("archive key dictionary");
+    names
+        .try_into()
+        .expect("the v4/v5 key dictionary is frozen")
 });
 static INDICES: LazyLock<HashMap<&[u8], u64>> = LazyLock::new(|| {
     KEYS.iter()
@@ -154,9 +172,9 @@ mod tests {
 
     #[test]
     fn dictionary_preserves_the_wire_indices_of_existing_archives() {
-        // Hash the decoded prefix so formatting and appends remain harmless.
+        // Only the spelling of the JSON file may change.
         assert_eq!(
-            crate::digest(&serde_json::to_vec(&KEYS[..224]).unwrap()),
+            crate::digest(&serde_json::to_vec(&KEYS[..]).unwrap()),
             "OTu7ww8ZVoOhwldDjrCsCk99hbB6P-0ZzaqUET0uoGU"
         );
         assert_eq!(KEYS.len(), INDICES.len());

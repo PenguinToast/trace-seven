@@ -1,11 +1,20 @@
 //! Interrupts from installed Runner cards. Each source keeps its physical
 //! slot until paid. A removed source can still identify its pending prompt.
 use super::*;
+use crate::reactions::Finish;
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Choice {
     Challenge(CardId),
-    Sacrifice(CardId, &'static str),
+    Sacrifice(
+        CardId,
+        #[cfg_attr(
+            feature = "checkpoint",
+            serde(deserialize_with = "crate::checkpoint::name")
+        )]
+        crate::StaticName,
+    ),
     Detente(usize),
     Return(usize, Option<usize>),
     Access(usize),
@@ -23,6 +32,7 @@ pub(super) enum Choice {
 
 /// Resume the instruction immediately after the prevented end-run effect.
 /// A second end-run row on the same ice is a distinct attempt.
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Stop {
     Fire,
@@ -115,6 +125,7 @@ impl Stop {
     }
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Sabotage {
     Nga,
@@ -148,13 +159,15 @@ impl Sabotage {
         // Keep the source window for projection during any Corp order, even
         // if HQ was empty and the whole batch came from R&D.
         prompt(g, Choice::Sabotage(self));
-        crate::effects::sabotage_trash(g, &picks, self.amount(), |g| {
-            g.rig.challenge = None;
-            g.phase = Phase::Trigger;
-            g.side = Side::Runner;
-            resume_triggers(g)
-        })
+        crate::effects::sabotage_trash(g, &picks, self.amount(), Finish::Challenge)
     }
+}
+
+pub(crate) fn on_challenge(g: &mut Game) -> Result<(), &'static str> {
+    g.rig.challenge = None;
+    g.phase = Phase::Trigger;
+    g.side = Side::Runner;
+    resume_triggers(g)
 }
 
 pub(super) fn cookbook(g: &mut Game, i: usize) {
@@ -163,7 +176,7 @@ pub(super) fn cookbook(g: &mut Game, i: usize) {
 
 // The delayed listener owns this prompt. The event or paid ability that
 // installed the card stays suspended until the whole window is resolved.
-pub(super) fn groove(g: &mut Game, a: Action) -> Result<(), &'static str> {
+pub(crate) fn groove(g: &mut Game, a: Action) -> Result<(), &'static str> {
     prompt(
         g,
         Choice::Groove(a.id.ok_or("Missing delayed install source")?),

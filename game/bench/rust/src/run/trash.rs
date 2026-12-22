@@ -1,7 +1,7 @@
 //! One access trash window. Reserve first-use triggers when matching and
 //! resolve in the chosen order, even when the printed ability has no effect.
 use super::{Action, CardId, Game, Phase, Side, card};
-use crate::reactions::{self, Source, Window};
+use crate::reactions::{self, Handler, Source, Window};
 use crate::servers::{Site, roots};
 
 /// Match before uninstalling the root. A surviving source follows its physical
@@ -63,28 +63,44 @@ pub(super) fn open(
     epiphany: bool,
     listeners: Listeners,
 ) -> Result<(), &'static str> {
-    let mut window = Window::trash(Phase::AccessChoice, id, draw, finish);
+    let mut window = Window::trash(Phase::AccessChoice, id, draw);
     if let Some(rezzed) = payout {
         let archive = Source::archive(g, g.discard[0].len() - 1)?;
-        window.push(archive, "trash", if rezzed { printed } else { inert });
+        window.push(
+            archive,
+            "trash",
+            if rezzed {
+                Handler::TrashPrinted
+            } else {
+                Handler::TrashInert
+            },
+        );
     }
     if epiphany {
-        window.push(Source::identity(g, Side::Corp), "trash", power);
+        window.push(
+            Source::identity(g, Side::Corp),
+            "trash",
+            Handler::TrashPower,
+        );
     }
     for source in listeners.active {
-        window.push(source, "trash", installed);
+        window.push(source, "trash", Handler::TrashListener);
     }
     if listeners.retained {
-        window.push(Source::removed_root(g, id)?, "trash", installed);
+        window.push(
+            Source::removed_root(g, id)?,
+            "trash",
+            Handler::TrashListener,
+        );
     }
     window.start(g)
 }
 
-fn inert(g: &mut Game, _: Action) -> Result<(), &'static str> {
+pub(crate) fn inert(g: &mut Game, _: Action) -> Result<(), &'static str> {
     reactions::resume(g)
 }
 
-fn printed(g: &mut Game, a: Action) -> Result<(), &'static str> {
+pub(crate) fn printed(g: &mut Game, a: Action) -> Result<(), &'static str> {
     // A nested ability can change the legal hand before this offer.
     let id = a.id.ok_or("Missing printed trash ability")?;
     if card(id).id == "vaporframe_fabricator"
@@ -99,12 +115,12 @@ fn printed(g: &mut Game, a: Action) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn power(g: &mut Game, _: Action) -> Result<(), &'static str> {
+pub(crate) fn power(g: &mut Game, _: Action) -> Result<(), &'static str> {
     g.identity.power += 1;
     reactions::resume(g)
 }
 
-fn installed(g: &mut Game, a: Action) -> Result<(), &'static str> {
+pub(crate) fn installed(g: &mut Game, a: Action) -> Result<(), &'static str> {
     match card(a.id.ok_or("Missing installed trash listener")?)
         .id
         .as_str()
@@ -125,7 +141,7 @@ fn installed(g: &mut Game, a: Action) -> Result<(), &'static str> {
     reactions::resume(g)
 }
 
-fn finish(g: &mut Game, id: CardId, draw: bool) -> Result<(), &'static str> {
+pub(crate) fn finish(g: &mut Game, id: CardId, draw: bool) -> Result<(), &'static str> {
     g.side = Side::Runner;
     g.phase = Phase::Access;
     super::finish_trash_effects(g, id, draw)

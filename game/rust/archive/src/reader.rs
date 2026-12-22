@@ -35,17 +35,7 @@ fn canonical_position(
 ) {
     out.clear();
     out.push(b'{');
-    for field in [
-        "base",
-        "build",
-        "caption",
-        "formatVersion",
-        "offer",
-        "playback",
-        "rev",
-        "reversible",
-        "state",
-    ] {
+    for field in crate::wire::POSITION_FIELDS {
         let value = match field {
             "rev" => None,
             "state" => Some(state),
@@ -147,6 +137,20 @@ impl Reader {
     }
 
     pub(crate) fn inflate(&mut self, frame: &[u8]) -> Result<Node, Error> {
+        let saved = self.decode_frame(frame)?;
+        // Optional envelope metadata is opaque. No mandatory extensions
+        // exist yet. Never ignore a requirement, even for skipped revisions.
+        if saved.get("formatVersion").and_then(Node::as_i64) != Some(3)
+            || saved
+                .get("requires")
+                .is_some_and(|v| !matches!(v.as_array(), Some([])))
+        {
+            return Err(Error::Invalid);
+        }
+        Ok(saved)
+    }
+
+    fn decode_frame(&mut self, frame: &[u8]) -> Result<Node, Error> {
         let (bytes, version) = match frame {
             [b'T', b'7', 3, bytes @ ..] => (bytes, 3),
             [b'T', b'7', 4, 0, raw @ ..] => return crate::packed::decode(raw),
@@ -216,6 +220,9 @@ impl Reader {
         if matches!(mode, Read::History) {
             crate::history::validate(&row.saved, &row.state)?;
         }
+        // Retain only the move, never the entire delta or private caption.
+        let playback = row.saved.get("playback").ok_or(Error::Invalid)?.clone();
+        let offer = row.saved.get("offer").cloned();
         self.prev = Some((rev.into(), row.state.clone()));
         Ok(Step {
             header: row.saved,
@@ -223,6 +230,8 @@ impl Reader {
                 rev,
                 parent,
                 state: row.state,
+                playback,
+                offer,
             }),
         })
     }
@@ -237,8 +246,7 @@ impl Reader {
             .and_then(Node::as_str)
             .ok_or(Error::Invalid)?;
         let preference = kind == "preference";
-        if saved.get("formatVersion").and_then(Node::as_i64) != Some(3)
-            || saved.get("reversible").and_then(Node::as_bool).is_none()
+        if saved.get("reversible").and_then(Node::as_bool).is_none()
             || !saved.get("hash").is_some_and(|v| token(v, 43))
             || saved.get("offer").is_some_and(|v| !token(v, 22))
             || (kind == "opening") != (rev == 0)

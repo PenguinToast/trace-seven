@@ -64,7 +64,7 @@ pub unsafe extern "C" fn trace7_board_move(
     }
     let data = unsafe { slice::from_raw_parts(data, len as usize) };
     let (key, plan) = data.split_at(key_len as usize);
-    catch_unwind(|| crate::board_move::parse(runner != 0, key, plan)).unwrap_or(-1)
+    catch_unwind(|| trace7_command::board_move::parse(runner != 0, key, plan)).unwrap_or(-1)
 }
 
 // Keep all raw pointers, panics and buffer lifetimes out of the rules.

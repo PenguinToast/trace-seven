@@ -3,10 +3,17 @@
 use super::*;
 use crate::servers::{self, Site};
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Choice {
     Derez,
-    Rez(Site),
+    Rez(
+        #[cfg_attr(
+            feature = "checkpoint",
+            serde(deserialize_with = "crate::checkpoint::site")
+        )]
+        Site,
+    ),
 }
 
 fn targets(g: &Game) -> impl Iterator<Item = Action> + '_ {

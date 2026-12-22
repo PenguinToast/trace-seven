@@ -1,6 +1,7 @@
 //! Multi-card choices retain the original zone order until the player has
 //! committed the selection. Action rows never carry private deck offsets.
 use super::*;
+use crate::reactions::Finish;
 use crate::servers::{Site, roots};
 
 const GAME_OVER_TYPES: [(&str, Kind); 5] = [
@@ -299,10 +300,7 @@ fn reset(g: &mut Game, a: Action) -> Result<bool, &'static str> {
         }
         let slots = std::mem::take(&mut g.effect.selected);
         g.modes_left = slots.len();
-        crate::reactions::hq::trash(g, &slots, false, |g| {
-            g.effect.mode = Some("recycle");
-            Ok(())
-        })?;
+        crate::reactions::hq::trash(g, &slots, false, Finish::SimulationReset)?;
         return Ok(true);
     }
     g.effect.selected.push(a.archives.unwrap());
@@ -321,6 +319,11 @@ fn reset(g: &mut Game, a: Action) -> Result<bool, &'static str> {
     }
     shuffle(g);
     Ok(!draw_corp(g, g.modes_left))
+}
+
+pub(crate) fn on_simulation_reset(g: &mut Game) -> Result<(), &'static str> {
+    g.effect.mode = Some("recycle");
+    Ok(())
 }
 
 fn targets(g: &mut Game, name: &str, a: Action) -> Result<bool, &'static str> {

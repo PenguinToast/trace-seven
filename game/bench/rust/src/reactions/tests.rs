@@ -24,11 +24,19 @@ fn menu(g: &Game) -> Vec<Action> {
 fn check_every_print_before_a_valid_singleton_can_resolve() {
     let mut g = test_game(Side::Corp, &[], 3, 7);
     let before = g.credits;
-    let mut w = Window::new("break", Phase::Break, finish);
-    w.push(Source::retained(id("gold_farmer").unwrap()), "break", pay);
+    let mut w = Window::new("break", Phase::Break, Finish::Test(finish));
+    w.push(
+        Source::retained(id("gold_farmer").unwrap()),
+        "break",
+        Handler::Test(pay),
+    );
     // Bukhgalter sees only a full break. An opposing match would be
     // invisible until after the Corp had resolved their own singleton.
-    w.push(Source::retained(id("bukhgalter").unwrap()), "break", pay);
+    w.push(
+        Source::retained(id("bukhgalter").unwrap()),
+        "break",
+        Handler::Test(pay),
+    );
     assert_eq!(
         w.start(&mut g),
         Err("Missing printed reaction for queued event")
@@ -42,25 +50,34 @@ fn a_removed_root_is_not_a_listener_on_a_later_trash_from_archives() {
     let mut g = test_game(Side::Corp, &[], 3, 7);
     let yakov = id("yakov_erikovich_avdakov").unwrap();
     g.archive(yakov, true);
-    let mut w = Window::new("trash", Phase::Trigger, finish);
-    w.push(Source::archive(&g, 0).unwrap(), "trash", pay);
+    let mut w = Window::new("trash", Phase::Trigger, Finish::Test(finish));
+    w.push(Source::archive(&g, 0).unwrap(), "trash", Handler::Test(pay));
     assert!(w.prepare().is_err());
     assert!(Source::removed_root(&g, id("hostile_architecture").unwrap()).is_err());
-    let mut retained = Window::new("trash", Phase::Trigger, finish);
-    retained.push(Source::removed_root(&g, yakov).unwrap(), "trash", pay);
+    let mut retained = Window::new("trash", Phase::Trigger, Finish::Test(finish));
+    retained.push(
+        Source::removed_root(&g, yakov).unwrap(),
+        "trash",
+        Handler::Test(pay),
+    );
     retained.prepare().unwrap();
 }
 
 #[test]
 fn one_or_more_trashes_match_the_first_receipt_per_physical_copy() {
-    let mut w = Window::new("damage", Phase::Damage, finish);
+    let mut w = Window::new("damage", Phase::Damage, Finish::Test(finish));
     let source = |instance| Source {
         id: id("buffer_drive").unwrap(),
         origin: Origin::Rig(instance),
     };
     for i in 0..3 {
         for copy in 1..=2 {
-            w.push_for(source(copy), "trash", Some(TriggerSubject::Heap(i)), pay);
+            w.push_for(
+                source(copy),
+                "trash",
+                Some(TriggerSubject::Heap(i)),
+                Handler::Test(pay),
+            );
         }
     }
     w.prepare().unwrap();
@@ -78,22 +95,29 @@ fn one_or_more_trashes_match_the_first_receipt_per_physical_copy() {
 #[test]
 fn matching_priority_cannot_skip_a_registered_effect_return() {
     fn suspend(g: &mut Game, _: Action) -> Result {
-        after_effect(g, |g| {
-            g.credits[1] += 1;
-            resume(g)
-        })
+        after_effect(
+            g,
+            Finish::Test(|g| {
+                g.credits[1] += 1;
+                resume(g)
+            }),
+        )
     }
 
     let mut g = test_game(Side::Runner, &[], 4, 5);
     g.identities[1] = id("barry_baz_wong_tri_maf_veteran").unwrap();
     g.phase = Phase::Response;
     let before = g.credits;
-    let mut parent = Window::interrupt(&g, "rez", Phase::RootChoice, finish);
-    parent.push(Source::identity(&g, Side::Runner), "rez", suspend);
+    let mut parent = Window::interrupt(&g, "rez", Phase::RootChoice, Finish::Test(finish));
+    parent.push(
+        Source::identity(&g, Side::Runner),
+        "rez",
+        Handler::Test(suspend),
+    );
     parent.start(&mut g).unwrap();
     assert!(current(&g, "rez"));
     assert!(!ordering(&g));
-    assert!(after_effect(&mut g, finish).is_err());
+    assert!(after_effect(&mut g, Finish::Test(finish)).is_err());
     assert!(resume(&mut g).is_err());
     assert!(restore_interrupt(&mut g, "rez").is_err());
     returned(&mut g).unwrap();
@@ -113,9 +137,9 @@ fn matching_priority_cannot_skip_a_registered_effect_return() {
 #[test]
 fn child_order_suspends_both_seats_without_replaying_the_selected_parent() {
     fn interrupt(g: &mut Game, _: Action) -> Result {
-        let mut nested = Window::new("install", Phase::Trigger, resume);
+        let mut nested = Window::new("install", Phase::Trigger, Finish::Resume);
         for i in 0..2 {
-            nested.push(Source::archive(g, i)?, "trash", pay);
+            nested.push(Source::archive(g, i)?, "trash", Handler::Test(pay));
         }
         nested.start(g)
     }
@@ -124,14 +148,22 @@ fn child_order_suspends_both_seats_without_replaying_the_selected_parent() {
     g.archive(id("nanoetching_matrix").unwrap(), true);
     g.archive(id("vaporframe_fabricator").unwrap(), true);
     let before = g.credits;
-    let mut parent = Window::new("break", Phase::Break, finish);
-    parent.push(Source::retained(id("gold_farmer").unwrap()), "break", pay);
+    let mut parent = Window::new("break", Phase::Break, Finish::Test(finish));
+    parent.push(
+        Source::retained(id("gold_farmer").unwrap()),
+        "break",
+        Handler::Test(pay),
+    );
     parent.push(
         Source::retained(id("flux_capacitor").unwrap()),
         "break",
-        interrupt,
+        Handler::Test(interrupt),
     );
-    parent.push(Source::retained(id("makler").unwrap()), "fullBreak", pay);
+    parent.push(
+        Source::retained(id("makler").unwrap()),
+        "fullBreak",
+        Handler::Test(pay),
+    );
     parent.start(&mut g).unwrap();
     assert_eq!(g.side, Side::Runner);
     let options = menu(&g);
@@ -191,18 +223,22 @@ fn a_moved_archive_copy_is_cancelled_while_its_identical_neighbor_rebases() {
     }
     let mut g = test_game(Side::Corp, &[], 3, 7);
     g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
-    let mut w = Window::new("trash", Phase::AccessChoice, finish);
-    w.push(Source::identity(&g, Side::Corp), "trash", remove);
+    let mut w = Window::new("trash", Phase::AccessChoice, Finish::Test(finish));
+    w.push(
+        Source::identity(&g, Side::Corp),
+        "trash",
+        Handler::Test(remove),
+    );
     for i in 0..2 {
         g.archive(id("nanoetching_matrix").unwrap(), true);
         w.push(
             Source::archive(&g, i).unwrap(),
             "trash",
-            if i == 0 {
+            Handler::Test(if i == 0 {
                 |_, _| panic!("stale copy")
             } else {
                 second
-            },
+            }),
         );
     }
     w.start(&mut g).unwrap();
@@ -234,7 +270,7 @@ fn paired_rez(handler: Handler) -> (Game, Window) {
         .root
         .push(installed("working_prototype", 3));
     let source = Source::installed(&g, ("hq", false, 0)).unwrap();
-    let mut w = Window::new("rez", Phase::Trigger, finish);
+    let mut w = Window::new("rez", Phase::Trigger, Finish::Test(finish));
     for i in 0..2 {
         w.push_installed(&g, source, "rez", ("hq", true, i), handler)
             .unwrap();
@@ -264,17 +300,21 @@ fn selected_rez_target_survives_child_order_and_sibling_moves_without_a_label() 
         other.derez();
         g.servers.sites[1].ice.push(other);
         assert_eq!(target_site(g), Some(("hq", true, 0)));
-        let mut child = Window::new("trash", Phase::Trigger, after_child);
+        let mut child = Window::new("trash", Phase::Trigger, Finish::Test(after_child));
         for i in 0..2 {
             g.archive(id("nanoetching_matrix").unwrap(), true);
-            child.push(Source::archive(g, i)?, "trash", |g, a| {
-                assert_eq!(target_site(g), None);
-                pay(g, a)
-            });
+            child.push(
+                Source::archive(g, i)?,
+                "trash",
+                Handler::Test(|g, a| {
+                    assert_eq!(target_site(g), None);
+                    pay(g, a)
+                }),
+            );
         }
         child.start(g)
     }
-    let (mut g, w) = paired_rez(decide);
+    let (mut g, w) = paired_rez(Handler::Test(decide));
     w.start(&mut g).unwrap();
     assert_eq!(target_site(&g), None);
     let choices = menu(&g);
@@ -305,7 +345,7 @@ fn private_choice_index_distinguishes_identical_hidden_rez_options() {
         pay(g, a)
     }
     for first in 0..2 {
-        let (mut g, w) = paired_rez(mark);
+        let (mut g, w) = paired_rez(Handler::Test(mark));
         for p in &mut g.servers.sites[0].ice {
             p.derez();
         }
@@ -348,7 +388,7 @@ fn rez_target_labels_follow_movement_and_never_bind_a_replacement() {
         }
         pay(g, a)
     }
-    let (mut g, w) = paired_rez(detached);
+    let (mut g, w) = paired_rez(Handler::Test(detached));
     g.servers.sites[0].ice.swap(0, 1);
     g.servers.sites[0].ice[0].instance = 4;
     w.start(&mut g).unwrap();

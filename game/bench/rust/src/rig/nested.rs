@@ -2,6 +2,7 @@
 //! Keep the interrupted window until every host and replacement choice resolves.
 use super::*;
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 enum AfterMemory {
     Knickknack(i16),
@@ -12,6 +13,7 @@ enum AfterMemory {
     Upkeep,
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 enum Choice {
     MarkIce(usize),
@@ -34,6 +36,7 @@ enum Choice {
     Recover(usize),
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 enum Zone {
     Stack,
@@ -41,7 +44,9 @@ enum Zone {
     Grip,
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Default, Clone, Debug)]
+#[cfg_attr(feature = "checkpoint", serde(default))]
 pub(crate) struct State {
     resume: Option<Phase>,
     choice: Option<Choice>,

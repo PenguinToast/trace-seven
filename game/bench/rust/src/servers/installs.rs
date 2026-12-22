@@ -2,12 +2,13 @@
 //! sources once, before either side answers. A Teia's target list, however,
 //! belongs to the moment its ability fires, after any earlier Grid draw.
 use super::*;
-use crate::reactions::{Install, InstallZone, on_install, triggers};
+use crate::reactions::{Handler, Install, InstallZone, on_install, triggers};
 
 type Result = std::result::Result<(), &'static str>;
 
 /// Resolve the Runner's installation listeners before the next instruction.
 /// An Ob search can itself interrupt a run or a simultaneous trash order.
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum AfterInstall {
     Action,
@@ -89,22 +90,34 @@ pub(super) fn placed(g: &mut Game, site: Site, pending: &Pending, after: AfterIn
             return Err("Unsupported intrinsic Corp installation");
         }
         let printed = if matches!(pending.origin, Origin::Hq(_)) {
-            stoke_from_hq
+            Handler::StokeHq
         } else {
-            stoke
+            Handler::Stoke
         };
         window.push(Source::entering(g, site)?, "install", printed);
     }
     match identity(g) {
         Some(Install::Bangun) if card(id).kind == Kind::Agenda => {
-            window.push_installed(g, Source::identity(g, Side::Corp), "install", site, bangun)?;
+            window.push_installed(
+                g,
+                Source::identity(g, Side::Corp),
+                "install",
+                site,
+                Handler::Bangun,
+            )?;
         }
         Some(Install::Teia) if server >= 3 => {
             if !bonus && g.servers.teia.is_none_or(|(turn, _)| turn != g.serial) {
                 // Consume the first occurrence even if HQ is empty. A bonus
                 // installation inside the window cannot retrigger this.
                 g.servers.teia = Some((g.serial, Teia::Spent));
-                window.push_installed(g, Source::identity(g, Side::Corp), "install", site, teia)?;
+                window.push_installed(
+                    g,
+                    Source::identity(g, Side::Corp),
+                    "install",
+                    site,
+                    Handler::Teia,
+                )?;
             } else {
                 note_remote_install(g, site.0, id, bonus);
             }
@@ -114,7 +127,7 @@ pub(super) fn placed(g: &mut Game, site: Site, pending: &Pending, after: AfterIn
     }
     if !site.1 {
         if let Some(grid) = note_root(g, server, id) {
-            window.push(Source::installed(g, grid)?, "install", tranquility);
+            window.push(Source::installed(g, grid)?, "install", Handler::Tranquility);
         }
         crate::rig::resources::match_shelter(g, &mut window)?;
     }
@@ -129,11 +142,11 @@ pub(super) fn placed(g: &mut Game, site: Site, pending: &Pending, after: AfterIn
     window.start(g)
 }
 
-fn stoke_from_hq(g: &mut Game, _: Action) -> Result {
+pub(crate) fn stoke_from_hq(g: &mut Game, _: Action) -> Result {
     reactions::resume(g)
 }
 
-fn stoke(g: &mut Game, a: Action) -> Result {
+pub(crate) fn stoke(g: &mut Game, a: Action) -> Result {
     if g.identity.top.is_some() {
         return Err("Nested install reveal");
     }
@@ -143,14 +156,14 @@ fn stoke(g: &mut Game, a: Action) -> Result {
     Ok(())
 }
 
-fn bangun(g: &mut Game, _: Action) -> Result {
+pub(crate) fn bangun(g: &mut Game, _: Action) -> Result {
     let site = reactions::target_site(g).ok_or("Missing BANGUN agenda")?;
     g.identity.bangun = Some(site);
     g.phase = Phase::Identity;
     Ok(())
 }
 
-fn teia(g: &mut Game, _: Action) -> Result {
+pub(crate) fn teia(g: &mut Game, _: Action) -> Result {
     let site = reactions::target_site(g).ok_or("Missing A Teia installation")?;
     offer_teia(g, site.0);
     if g.phase == Phase::Teia {
@@ -159,7 +172,7 @@ fn teia(g: &mut Game, _: Action) -> Result {
     reactions::resume(g)
 }
 
-fn tranquility(g: &mut Game, a: Action) -> Result {
+pub(crate) fn tranquility(g: &mut Game, a: Action) -> Result {
     roots::tranquility(g, a.site.ok_or("Missing install Grid")?);
     Ok(())
 }

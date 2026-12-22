@@ -2,11 +2,28 @@
 //! controller may hold this state. No rendering, database or JS runtime.
 //! The local decision key is never a credential for an online game.
 use serde_json::value::RawValue;
+pub use trace7_sim::catalog::{Card, Kind, Side, card, id, registered};
 use trace7_sim::catalog::{Deck, Registration, registered_pair};
-pub use trace7_sim::catalog::{Side, card, registered};
-pub use trace7_sim::game::{Action, Game};
+pub use trace7_sim::game::{Action, Game, Phase};
+#[cfg(feature = "checkpoint")]
+pub use trace7_sim::project::{Payment, RowEffects};
 
 pub mod facts;
+#[cfg(feature = "checkpoint")]
+mod import;
+#[cfg(feature = "checkpoint")]
+mod save;
+#[cfg(feature = "checkpoint")]
+pub use save::{Anchor, Binding, Failure};
+
+/// A board is projected independently for each authenticated seat.
+/// At terminal there is no outstanding choice, including after concession.
+pub fn board(game: &ManualMatch, seat: Side) -> serde_json::Value {
+    match game.view(seat) {
+        Some(view) => view,
+        None => trace7_sim::project::seat_board(&game.game, seat),
+    }
+}
 
 pub struct ManualMatch {
     game: Game,
@@ -97,6 +114,20 @@ impl ManualMatch {
 
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    pub fn concede(&mut self, side: Side) -> Result<(), &'static str> {
+        if self.game.winner.is_some() {
+            return Err("Match finished");
+        }
+        self.revision = self
+            .revision
+            .checked_add(1)
+            .ok_or("Decision limit reached")?;
+        self.game.winner = Some(side.other());
+        self.game.reason = Some("concession");
+        self.menu.clear();
+        Ok(())
     }
 
     /// Apply a choice from this generation only. A resolving effect can

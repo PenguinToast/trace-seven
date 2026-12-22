@@ -22,16 +22,18 @@ if (!existsSync(archive)) throw Error('Build the release archive library first. 
 // Native libraries see the environment at process launch, before Bun's
 // process.env changes. Configure the worker once in a fresh process.
 if (process.env.TRACE7_CHECK_STORAGE_CHILD !== '1') {
+  delete process.env.TRACE7_STORAGE_FORMAT
+  delete process.env.TRACE7_TEST_RECORD_CODEC
   const child = spawnSync(process.execPath, ['--no-env-file', '--no-install', process.argv[1], dir], {
     env: { ...process.env, TRACE7_CHECK_STORAGE_CHILD: '1', TRACE7_NATIVE_ARCHIVE: archive,
-      TRACE7_STORAGE_FORMAT: 'postcard', TRACE7_WORKER: '1' }, stdio: 'inherit',
+      TRACE7_WORKER: '1' }, stdio: 'inherit',
   })
   if (child.error) throw child.error
   process.exit(child.status ?? 1)
 }
 process.env.TRACE7_NATIVE_ARCHIVE = archive
 process.env.TRACE7_NATIVE_RECORD = archive.replace('trace7_archive.', 'trace7_record.')
-const { expandArchive, playbackCompactor, readStored, verifyPosition } = await import('../server/boardStorage.ts')
+const { encodePosition, expandArchive, playbackCompactor, readStored, verifyPosition } = await import('../server/boardStorage.ts')
 const compact = playbackCompactor()
 
 function* frames(name) {
@@ -56,6 +58,25 @@ function restore(saved, rev, previous) {
   verifyPosition(base, saved)
   return base
 }
+
+// A later writer may attach optional envelope hints, or add logical state
+// that older readers can relay without interpreting. Compaction must keep both.
+function checkExtensions() {
+  const header = { formatVersion: 3, playback: { kind: 'opening' }, reversible: false }
+  const future = { nested: [1, '雪', false] }
+  const state = { facts: { board: {}, audience: 3 }, future }
+  const saved = readStored(encodePosition(header, 0, state))
+  const hint = { opaque: ['extension'] }
+  const { bytes } = playbackCompactor()({ ...saved, hint }, 0)
+  if (bytes[2] !== 4) throw Error('Compaction discarded the default binary format')
+  const newer = readStored(bytes)
+  deepStrictEqual(newer.hint, hint)
+  deepStrictEqual(newer.hash, saved.hash)
+  deepStrictEqual(restore(newer, 0).state, state)
+  throws(() => restore({ ...newer, delta: [{ ...state, future: null }] }, 0))
+  throws(() => encodePosition({ ...header, requires: ['unsupported'] }, 0, state))
+}
+checkExtensions()
 
 // Exercise each binary decoder once without compression and once with zlib,
 // even when multiple compression settings produce the same envelope.
@@ -96,7 +117,7 @@ for (const { rev, parent, frame } of frames('v3.bin')) {
     deepStrictEqual(actual, expected, 'Header, hash or delta differs in ' + where)
     if (version === 4) variant.packed++
     if (version === 5) variant.native++
-    if (version === 5 && step % 2) compactInput = actual
+    if (version === 4 && step % 3 === 1 || version === 5 && step % 3 === 2) compactInput = actual
     if (version === 4 || version === 5) checkBoundary(row.frame)
 
     // Start one branch on each encoding, then alternate. This exercises both
@@ -112,7 +133,7 @@ for (const { rev, parent, frame } of frames('v3.bin')) {
   // reconstruct the game while removing the private engine and offer.
   const { base, bytes } = compact(compactInput, rev, rev === 0 ? undefined : full)
   full = base
-  if (bytes[2] !== 5 || bytes[3] !== 1) throw Error('Compaction fell back at revision ' + rev)
+  if (bytes[2] !== 4 || bytes[3] !== 1) throw Error('Compaction fell back at revision ' + rev)
   const saved = readStored(bytes)
   retained = restore(saved, rev, retained)
   if (retained.state.engine || saved.offer) throw Error('Compaction retained a live credential or engine')

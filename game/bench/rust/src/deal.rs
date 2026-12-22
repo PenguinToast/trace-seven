@@ -8,10 +8,14 @@ pub type CardId = u16;
 
 pub type Piles = trace7_chance::Piles<CardId>;
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug)]
 pub struct Deal {
+    #[cfg_attr(feature = "checkpoint", serde(with = "crate::checkpoint::PilesDef"))]
     pub corp: Piles,
+    #[cfg_attr(feature = "checkpoint", serde(with = "crate::checkpoint::PilesDef"))]
     pub runner: Piles,
+    #[cfg_attr(feature = "checkpoint", serde(with = "crate::checkpoint::chance"))]
     pub chance: Chance,
     next_mulligan: Option<bool>,
     // Draw interrupts apply even to draws deep inside a resolving card.

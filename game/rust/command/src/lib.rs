@@ -1,12 +1,34 @@
 //! A decision is scoped to its branch. A delayed concession can advance
 //! across moves, but can never concede a replacement branch. A vote is
 //! scoped to the exact result and the shape of the other seat's offer.
-use super::Side;
 use serde::{Deserialize, Serialize};
+pub mod board_move;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Ord, PartialOrd, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Side {
+    Corp,
+    Runner,
+}
+
+impl Side {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Corp => "corp",
+            Self::Runner => "runner",
+        }
+    }
+    pub fn other(self) -> Self {
+        match self {
+            Self::Corp => Self::Runner,
+            Self::Runner => Self::Corp,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "camelCase")]
-enum Operation {
+pub enum Operation {
     Move,
     Concede,
     Undo,
@@ -20,14 +42,14 @@ enum Operation {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Board {
-    branch: u64,
-    revision: u64,
-    requested_branch: Option<u64>,
-    requested_revision: Option<u64>,
-    multiplayer: bool,
-    finished: bool,
-    puzzle: bool,
+pub struct Board {
+    pub branch: u64,
+    pub revision: u64,
+    pub requested_branch: Option<u64>,
+    pub requested_revision: Option<u64>,
+    pub multiplayer: bool,
+    pub finished: bool,
+    pub puzzle: bool,
 }
 
 impl Board {
@@ -41,32 +63,32 @@ impl Board {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Command {
-    op: Operation,
-    board: Board,
-    approve: Option<bool>,
-    result: Option<ResultAction>,
+pub struct Command {
+    pub op: Operation,
+    pub board: Board,
+    pub approve: Option<bool>,
+    pub result: Option<ResultAction>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ResultAction {
-    reconnect: bool,
-    actor: Side,
-    pending: bool,
-    accept: Option<Acceptance>,
-    grant: bool,
-    offer: Option<Offer>,
-    by: Option<Side>,
-    shares: Vec<Side>,
-    votes: Vec<Side>,
-    swap: bool,
-    granted: Option<Side>,
+pub struct ResultAction {
+    pub reconnect: bool,
+    pub actor: Side,
+    pub pending: bool,
+    pub accept: Option<Acceptance>,
+    pub grant: bool,
+    pub offer: Option<Offer>,
+    pub by: Option<Side>,
+    pub shares: Vec<Side>,
+    pub votes: Vec<Side>,
+    pub swap: bool,
+    pub granted: Option<Side>,
 }
 
 #[derive(Deserialize, Clone, Copy)]
 #[serde(rename_all = "camelCase")]
-enum Acceptance {
+pub enum Acceptance {
     Yes,
     No,
     Invalid,
@@ -74,7 +96,7 @@ enum Acceptance {
 
 #[derive(Deserialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "camelCase")]
-enum Offer {
+pub enum Offer {
     Share,
     Rematch,
     SwapRematch,
@@ -82,7 +104,7 @@ enum Offer {
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-enum Effect {
+pub enum Effect {
     // None leaves cancellation and concession available at the quota.
     Decide {
         reserve: Option<u8>,
@@ -103,7 +125,7 @@ enum Effect {
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-enum Block {
+pub enum Block {
     Stale,
     Finished,
     Missing,
@@ -134,7 +156,7 @@ fn agree(votes: &mut Vec<Side>, actor: Side, accept: Option<Acceptance>) -> Resu
 }
 
 impl Command {
-    fn decide(self) -> Result<Effect, Block> {
+    pub fn decide(self) -> Result<Effect, Block> {
         use Operation::*;
         let b = self.board;
         if matches!(self.op, Share | Rematch | SwapRematch | DismissOffer) {
@@ -255,7 +277,7 @@ impl ResultAction {
     }
 }
 
-pub(crate) fn plan(input: &[u8]) -> serde_json::Result<Vec<u8>> {
+pub fn plan(input: &[u8]) -> serde_json::Result<Vec<u8>> {
     serde_json::to_vec(&serde_json::from_slice::<Command>(input)?.decide())
 }
 

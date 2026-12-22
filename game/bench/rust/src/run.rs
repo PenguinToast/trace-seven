@@ -2,20 +2,32 @@
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
+use crate::reactions::{Finish, Handler};
 
 pub(crate) mod breach_cards;
-mod trash;
+pub(crate) mod trash;
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug)]
 pub(crate) struct RetainedGrid {
-    pub server: &'static str,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::server")
+    )]
+    pub server: crate::StaticName,
     pub copy: crate::servers::Installed,
     pub archive: Option<usize>,
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug, Default)]
+#[cfg_attr(feature = "checkpoint", serde(default))]
 pub struct Run {
-    pub server: &'static str,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::server")
+    )]
+    pub server: crate::StaticName,
     pub position: usize,
     // A redirect changes the attacked server now, but restarts approach
     // only after the current priority window has finished.
@@ -39,7 +51,11 @@ pub struct Run {
     // Terminal effects leave the interrupted run window on the table.
     // The public run timing can differ from the prompt phase. Capture
     // it before lethal damage discards the stack of suspended reactions.
-    pub(crate) lost_in_window: Option<&'static str>,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::optional_name")
+    )]
+    pub(crate) lost_in_window: Option<crate::StaticName>,
     pub(crate) fired_subroutine: bool,
     pub(crate) ryo_trash: bool,
     pub(crate) breached_target: bool,
@@ -66,6 +82,7 @@ pub struct Run {
     pub(crate) ended: bool,
     pub(crate) withdrawal: bool,
     pub(crate) shred_used: bool,
+    #[cfg_attr(feature = "checkpoint", serde(skip))]
     pub(crate) interrupt: Option<&'static str>,
     // Printed types accessed from Archives, even if the physical copy
     // leaves Archives before the run-end reaction.
@@ -105,19 +122,39 @@ pub struct Run {
     pub(crate) window_target: Option<u32>,
     // Payment is complete while an outside-pool spend trigger is resolving.
     paid_access: bool,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::sites")
+    )]
     approach_order: Vec<crate::servers::Site>,
     pub root: bool,
     // Pinhole Threading accesses one other root without breaching it.
     // Run-end effects and the successful server still use `server`.
-    pub(crate) other_root: Option<&'static str>,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::optional_server")
+    )]
+    pub(crate) other_root: Option<crate::StaticName>,
     // Eru attacks Archives but opens an ordinary R&D breach, including its root.
-    pub(crate) breach_server: Option<&'static str>,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::optional_server")
+    )]
+    pub(crate) breach_server: Option<crate::StaticName>,
     // A trashed Mahkota keeps modifying trash costs at its server during this run.
-    removed_grid: Option<&'static str>,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::optional_server")
+    )]
+    removed_grid: Option<crate::StaticName>,
     // An active Tucana trashed during access retains a snapshot through
     // this run. The old root slot can already point at a different card.
     pub(crate) removed_tucana: Vec<RetainedGrid>,
-    removed_daniela: Option<&'static str>,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::optional_server")
+    )]
+    removed_daniela: Option<crate::StaticName>,
     pub(crate) roots: Vec<usize>,
     pub(crate) central: usize,
     // Unused HQ accesses beyond the current number of unvisited cards.
@@ -329,6 +366,17 @@ impl Run {
         }
         false
     }
+    /// Smart timing can resolve a no-op access only in the face-up
+    /// discard. Accessing an upgrade installed in Archives still prompts.
+    pub fn public_archive_access(&self, g: &Game) -> bool {
+        !self.root
+            && !g.effect.aside_access
+            && self.access_server() == "archives"
+            && self
+                .slot
+                .is_some_and(|i| g.archives_public.get(i) == Some(&true))
+    }
+
     pub fn focused(&self, g: &Game) -> Option<CardId> {
         if let Some((id, _)) = crate::reactions::access_trash(g) {
             return Some(id);
@@ -528,10 +576,8 @@ fn start(
         ..Run::default()
     });
     g.phase = Phase::Initiation;
-    let mut window = crate::reactions::Window::interrupt(g, "runStart", Phase::RootChoice, |g| {
-        g.side = Side::Runner;
-        Ok(())
-    });
+    let mut window =
+        crate::reactions::Window::interrupt(g, "runStart", Phase::RootChoice, Finish::RunStart);
     crate::servers::roots::run_start(g, &mut window)?;
     crate::rig::run_start(g, &mut window)?;
     if !window.is_empty() {
@@ -541,6 +587,11 @@ fn start(
         g.run.as_mut().unwrap().lost_in_window = Some(Phase::Initiation.name());
         return Ok(());
     }
+    Ok(())
+}
+
+pub(crate) fn on_run_start(g: &mut Game) -> Result<(), &'static str> {
+    g.side = Side::Runner;
     Ok(())
 }
 
@@ -605,16 +656,16 @@ pub(crate) fn finish(g: &mut Game) {
     crate::encounter::complete_fire(g);
     let finish = if crate::reactions::current(g, "passIce") {
         g.run.as_mut().unwrap().stop_requested = true;
-        crate::encounter::return_to_pass
+        Finish::ReturnToPass
     } else {
-        after_encounter_end
+        Finish::StopAfterEncounter
     };
     if let Err(reason) = crate::encounter::encounter_end(g, finish) {
         g.run.as_mut().unwrap().interrupt = Some(reason);
     }
 }
 
-fn after_encounter_end(g: &mut Game) -> Result<(), &'static str> {
+pub(crate) fn after_encounter_end(g: &mut Game) -> Result<(), &'static str> {
     // An end-the-run effect skips movement. Encounter boosts still expire
     // before any run-end choice, except those GameDragon retains for the run.
     if g.run.as_ref().is_some_and(|r| r.encounter.is_some()) {
@@ -813,25 +864,32 @@ fn approach_effect(g: &mut Game, index: usize) -> Result<bool, &'static str> {
 // Match after the last pass on the original server. Approach-server
 // listeners on the destination wait for the redirect and its payment.
 fn before_approach(g: &mut Game) -> Result<(), &'static str> {
-    use crate::reactions::{self, Source, Window, triggers};
-    let mut w = Window::nested(g, "beforeApproach", Phase::RigChoice, breach);
+    use crate::reactions::{Source, Window, triggers};
+    let mut w = Window::nested(
+        g,
+        "beforeApproach",
+        Phase::RigChoice,
+        Finish::BeforeApproach,
+    );
     crate::rig::baker::listen(g, &mut w)?;
     if let Some(id) = g.resolving.filter(|&id| triggers(id).on_before_approach) {
         if card(id).id != "maintenance_access" {
             return Err("Unknown beforeApproach event");
         }
-        w.push(Source::event(g)?, "beforeApproach", |g, _| {
-            let run = g.run.as_mut().unwrap();
-            if run.server == "archives" {
-                run.server = "hq";
-            }
-            reactions::resume(g)
-        });
+        w.push(Source::event(g)?, "beforeApproach", Handler::ChangeCentral);
     }
     if w.is_empty() {
         return breach(g);
     }
     w.start(g)
+}
+
+pub(crate) fn on_change_central(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    let run = g.run.as_mut().unwrap();
+    if run.server == "archives" {
+        run.server = "hq";
+    }
+    crate::reactions::resume(g)
 }
 
 pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
@@ -898,7 +956,8 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
     }
     r.central = 1;
     r.successful = true;
-    let mut window = crate::reactions::Window::new("success", Phase::Trigger, after_success);
+    let mut window =
+        crate::reactions::Window::new("success", Phase::Trigger, Finish::SuccessfulRun);
     crate::rig::success(g, server, &mut window)?;
     crate::servers::roots::success(g, server, &mut window)?;
     g.success = true;
@@ -919,7 +978,7 @@ pub(crate) fn argus(g: &mut Game, _: Action) -> Result<(), &'static str> {
     crate::reactions::resume(g)
 }
 
-fn after_success(g: &mut Game) -> Result<(), &'static str> {
+pub(crate) fn after_success(g: &mut Game) -> Result<(), &'static str> {
     g.side = Side::Runner;
     g.phase = Phase::ApproachServer;
     if g.run

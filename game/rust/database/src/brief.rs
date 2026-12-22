@@ -17,6 +17,52 @@ pub(super) struct Rules {
     plans: HashMap<String, Vec<String>>,
 }
 
+// Compatibility metadata for games dealt by the TS server. Protocol policy
+// and the original lesson deals and division orders affect saved Briefs.
+static LEGACY: LazyLock<Rules> = LazyLock::new(|| Rules {
+    reopen_window: 30 * 60 * 1000,
+    legacy_adaptive_level: 3,
+    medium_title: "Skirmish · Operator".into(),
+    mirror: "jinteki_restoring_humanity".into(),
+    lessons: [
+        ("firstRun", "theft-27"),
+        ("runnerIntro", "two-barriers-168"),
+        ("runnerTerms", "terms-22"),
+        ("runnerBreakers", "types-117606"),
+        ("runnerTrace", "trace-38"),
+        ("runnerGame", "remote-3937"),
+        ("corpIntro", "corp-remote-12"),
+        ("corpFlatline", "line-457"),
+        ("corpGame", "corp-game-281"),
+    ]
+    .map(|(k, v)| (k.into(), v.into()))
+    .into(),
+    plans: [
+        ("jinteki", "assets damage rush"),
+        ("nbn", "blackout paywall"),
+        ("weyland", "demolition fortress"),
+        ("hb", "skunkworks overwrite"),
+        ("au", "damage recall"),
+        ("untaian", "rush recall"),
+        ("epiphany", "paywall broadcast"),
+        ("synapse", "blackout broadcast"),
+        ("bangun", "fortress seizure"),
+        ("zwicky", "demolition seizure"),
+        ("leo", "skunkworks assembly"),
+        ("thule", "overwrite assembly"),
+    ]
+    .map(|(k, v)| (k.into(), v.split_whitespace().map(String::from).collect()))
+    .into(),
+});
+
+#[derive(PartialEq)]
+enum Scope {
+    Open,
+    History,
+    Finished,
+    Profile,
+}
+
 pub(super) struct Keys<'a> {
     pub id: &'a str,
     pub corp: &'a str,
@@ -53,7 +99,10 @@ struct LegacyCards {
 #[derive(Deserialize)]
 struct Scorecards {
     branch: i64,
+    // Older records can contain only the totals of the requesting seat.
+    #[serde(default)]
     corp: Value,
+    #[serde(default)]
     runner: Value,
 }
 
@@ -216,6 +265,64 @@ pub(super) fn project(
     now: i64,
     view: &View,
 ) -> Option<Value> {
+    let scope = match view {
+        View::Open => Scope::Open,
+        View::History { .. } => Scope::History,
+    };
+    seat_brief(data, keys, owner, now, rules, scope)
+}
+
+/// A recording may only use a completed match belonging to the requester.
+/// Callers still enforce replay expiry and any cross-seat sharing grants.
+pub fn finished_brief(
+    data: &str,
+    id: &str,
+    corp: &str,
+    runner: &str,
+    owner: &str,
+    now: i64,
+) -> Option<Value> {
+    let keys = Keys {
+        id,
+        corp,
+        runner,
+        profile: None,
+    };
+    seat_brief(data, keys, owner, now, &LEGACY, Scope::Finished)
+}
+
+/// Project the player's own legacy record. Never serialize the second
+/// result: the opponent's owner is only a grouping key for head-to-head totals.
+pub fn profile_brief(
+    data: &str,
+    id: &str,
+    corp: &str,
+    runner: &str,
+    owner: &str,
+    now: i64,
+) -> Option<(Value, String)> {
+    let keys = Keys {
+        id,
+        corp,
+        runner,
+        profile: None,
+    };
+    let game = seat_brief(data, keys, owner, now, &LEGACY, Scope::Profile)?;
+    let opponent = if owner == corp { runner } else { corp };
+    Some((game, opponent.to_owned()))
+}
+
+fn seat_brief(
+    data: &str,
+    keys: Keys<'_>,
+    owner: &str,
+    now: i64,
+    rules: &Rules,
+    scope: Scope,
+) -> Option<Value> {
+    if owner == "AI" || owner.is_empty() {
+        return None;
+    }
     let mut m: Save = serde_json::from_str(data).ok()?;
     let Pair { corp, runner } = &m.seats;
     if m.id != keys.id || corp.owner != keys.corp || runner.owner != keys.runner {
@@ -235,7 +342,11 @@ pub(super) fn project(
     let pruned = m.replay_expired == Some(true);
     let expired = winner && (pruned || m.replay_expires_at.is_some_and(|at| at <= now));
     if m.guest_expires_at.is_some_and(|at| at <= now)
-        || (matches!(view, View::Open) && (winner || open_expired))
+        || (scope == Scope::Open && (winner || open_expired))
+        || (scope == Scope::Finished && !winner)
+        || (scope == Scope::Profile
+            && open_expired
+            && !(m.puzzle.is_some() && m.solved == Some(true)))
     {
         return None;
     }
@@ -318,26 +429,68 @@ pub(super) fn project(
         };
         game["reopenExpiresAt"] = json!(reopen);
         game["replayExpiresAt"] = json!(m.guest_expires_at.or(m.replay_expires_at));
+        if (expired || scope == Scope::Profile)
+            && let Some(scores) = m.scorecards
+            && scores.branch == m.branch
+        {
+            game["totals"] = if side == "corp" {
+                scores.corp
+            } else {
+                scores.runner
+            };
+        }
         if expired {
             game["replayExpired"] = json!(true);
-            if let Some(scores) = m.scorecards
-                && scores.branch == m.branch
-            {
-                game["totals"] = if side == "corp" {
-                    scores.corp
-                } else {
-                    scores.runner
-                };
-            }
         } else {
             game["replayRevealed"] = json!(m.replay_revealed);
             if m.shares.len() == 1 {
                 game["grantedView"] = json!(m.granted_view);
             }
         }
-    } else if open_expired && matches!(view, View::History { .. }) {
+    } else if open_expired && scope == Scope::History {
         game["openExpired"] = json!(true);
     }
     game.as_object_mut()?.retain(|_, v| !v.is_null());
     Some(game)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{finished_brief, profile_brief};
+    use serde_json::json;
+
+    #[test]
+    fn legacy_seats_require_consistent_ownership_and_current_scorecards() {
+        let mut saved = json!({
+            "id":"known", "room":"table", "at":10, "title":"Test", "winner":"runner",
+            "seats":{"corp":{"name":"A","owner":"alice"}, "runner":{"name":"B","owner":"bob"}},
+            "revision":4,"branch":1,"votes":[],"shares":[],"seed":"private",
+            "scorecards":{"branch":1,"corp":{"basicDraw":2},"runner":{"basicDraw":1}},
+        });
+        let brief = |data: &str, name| finished_brief(data, "known", "alice", "bob", name, 90);
+        let profile = |data: &str| profile_brief(data, "known", "alice", "bob", "bob", 90);
+        let text = saved.to_string();
+        let (game, opponent) = profile(&text).unwrap();
+        assert_eq!(opponent, "alice");
+        assert_eq!(game["totals"], json!({"basicDraw":1}));
+        assert!(!game.to_string().contains("private"));
+        assert!(brief(&text, "outsider").is_none());
+        assert!(brief(&text, "bob").unwrap().get("totals").is_none());
+        saved["scorecards"].as_object_mut().unwrap().remove("corp");
+        let one_seat = saved.to_string();
+        assert_eq!(profile(&one_seat).unwrap().0["totals"], game["totals"]);
+        let (other, _) = profile_brief(&one_seat, "known", "alice", "bob", "alice", 90).unwrap();
+        assert!(other.get("totals").is_none());
+        saved["branch"] = json!(2);
+        assert!(
+            profile(&saved.to_string())
+                .unwrap()
+                .0
+                .get("totals")
+                .is_none()
+        );
+        saved["seats"]["corp"]["owner"] = json!("other");
+        assert!(profile(&saved.to_string()).is_none());
+        assert!(brief(&saved.to_string(), "bob").is_none());
+    }
 }

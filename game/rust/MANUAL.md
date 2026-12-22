@@ -37,6 +37,21 @@ The Rust and TypeScript engines consume local revision and index commands.
 The signed reference checks every selected action. This benchmark omits
 network credentials, full presentation fields, database work and transport.
 
+### Restart at every decision
+
+Building the same driver with the `checkpoint` feature uses the authenticated opening dictionary for a full
+serialize, authenticate, deserialize and rebind before the next decision
+during untimed preflight. This verifies the RNG stream, saved continuations
+and regenerated menus against both TypeScript seat projections. Use zero
+timing samples. The two runs below matched 10,074 Hard-policy and 6,256
+random decisions, including the final results and chance positions.
+
+```sh
+cargo build --release --locked --manifest-path rust/Cargo.toml -p trace7-live --features checkpoint --bin trace7-engine-bench
+./with-bun bun --no-env-file --no-install rust/live/engineBench.mjs 12 0 1 controller-v1 hard
+./with-bun bun --no-env-file --no-install rust/live/engineBench.mjs 12 0 1 controller-v1 random
+```
+
 ### Preparing manual replays
 
 Add `record` for a separate comparison that also prepares both outbound

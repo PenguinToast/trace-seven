@@ -1,6 +1,6 @@
 //! Runner listeners for the shared turn-start and action-end windows.
 use super::*;
-use crate::reactions::{self, Source, Window, triggers};
+use crate::reactions::{self, Handler, Source, Window, triggers};
 
 type Result = std::result::Result<(), &'static str>;
 
@@ -11,7 +11,11 @@ pub(crate) fn runner_start(g: &mut Game, w: &mut Window) -> Result {
     g.rig.stole = false;
     g.rig.trashed = false;
     if triggers(g.identities[RUNNER]).on_turn_start && crate::identity::has_turn_start(g) {
-        w.push(Source::identity(g, Side::Runner), "turnStart", identity);
+        w.push(
+            Source::identity(g, Side::Runner),
+            "turnStart",
+            Handler::RunnerTurnIdentity,
+        );
     }
     for (i, p) in g.rig.active(g.serial) {
         if !triggers(p.id).on_turn_start {
@@ -26,7 +30,7 @@ pub(crate) fn runner_start(g: &mut Game, w: &mut Window) -> Result {
             _ => true,
         };
         if eligible {
-            w.push(Source::rig(g, i)?, "turnStart", installed);
+            w.push(Source::rig(g, i)?, "turnStart", Handler::RunnerTurnRig);
         }
     }
     Ok(())
@@ -46,13 +50,13 @@ pub(crate) fn action_end(g: &Game, w: &mut Window) -> Result {
             _ => return Err("Unknown Runner action-end condition"),
         };
         if eligible {
-            w.push(Source::rig(g, i)?, "actionEnd", installed);
+            w.push(Source::rig(g, i)?, "actionEnd", Handler::RunnerTurnRig);
         }
     }
     Ok(())
 }
 
-fn identity(g: &mut Game, _: Action) -> Result {
+pub(crate) fn identity(g: &mut Game, _: Action) -> Result {
     crate::identity::runner_start(g)?;
     if g.phase == Phase::Trigger {
         reactions::resume(g)?;
@@ -60,7 +64,7 @@ fn identity(g: &mut Game, _: Action) -> Result {
     Ok(())
 }
 
-fn installed(g: &mut Game, a: Action) -> Result {
+pub(crate) fn installed(g: &mut Game, a: Action) -> Result {
     let i = a.rig.ok_or("Missing Runner turn source")?;
     let p = &mut g.rig.pieces[i];
     if card(p.id).id == "time_bomb" {

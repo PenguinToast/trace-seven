@@ -2,6 +2,7 @@
 //! The caller owns the row cursor and any firing reactions. Resolving one
 //! borrowed row never moves or marks the cursor on that second piece of ice.
 use super::*;
+use crate::reactions::Finish;
 use crate::rig::{Stop, credits};
 
 type Result<T = ()> = std::result::Result<T, &'static str>;
@@ -38,9 +39,9 @@ pub(super) fn stick_and_poke(g: &mut Game, detached: bool) -> Result {
 
 pub(super) fn draw_after_damage(g: &mut Game, detached: bool) -> Result {
     let finish = if detached {
-        super::after_removal
+        Finish::AfterRemoval
     } else {
-        super::resolve
+        Finish::ResolveEncounter
     };
     crate::rig::draw::then(g, 1, Phase::EncounterIce, finish)
 }
@@ -57,6 +58,7 @@ pub(crate) fn zato_stick_and_poke(g: &mut Game) -> Result {
 
 /// Context-independent instructions can survive the loss of the source.
 /// Their only continuation is the caller's end-run interrupt, if requested.
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Arrow {
     End,
@@ -148,6 +150,7 @@ impl Arrow {
 
 /// The instruction selects the printed restriction. Targets are looked up
 /// when it actually fires, after any reactions to losing its source.
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Trash {
     Any,
@@ -268,6 +271,7 @@ pub(crate) fn recycle(g: &mut Game, a: Action) -> Result {
     Ok(())
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Draw {
     Optional(usize),

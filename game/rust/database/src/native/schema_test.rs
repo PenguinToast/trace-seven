@@ -1,0 +1,197 @@
+//! Requires this checkout's PostgreSQL socket. No URL, credentials or schema
+//! are inherited, and all application queries use the new schema exclusively.
+use super::{Setup, bootstrap, sql};
+use crate::native::primary;
+use std::path::Path;
+use tokio_postgres::Config;
+
+async fn exercise(config: Config) -> Setup<()> {
+    let mut session = primary(&config).await?;
+    bootstrap(&mut session, false, false).await?;
+    let mut peer = primary(&config).await?;
+    assert!(bootstrap(&mut peer, false, false).await.is_err());
+    assert!(bootstrap(&mut peer, true, true).await.is_err());
+
+    let key: Vec<u8> = session
+        .query_one("SELECT secret FROM choice_signing", &[])
+        .await?
+        .try_get(0)?;
+    let catalog: i64 = session
+        .query_one("SELECT count(*) FROM puzzle_catalog", &[])
+        .await?
+        .try_get(0)?;
+    assert!(catalog > 0);
+    session
+        .batch_execute(
+            "
+        INSERT INTO matches(id,c,r,data) VALUES ('old','AI','player','{\"at\":8}');
+        INSERT INTO native_matches VALUES ('new', '{}', ARRAY['player'], 99);
+        INSERT INTO native_steps VALUES ('new',0,-1,'record');
+        DELETE FROM native_matches WHERE id='new';
+    ",
+        )
+        .await?;
+    assert!(
+        session
+            .query_opt("SELECT 1 FROM native_steps", &[])
+            .await?
+            .is_none()
+    );
+    session
+        .batch_execute("SELECT pg_advisory_unlock_all()")
+        .await?;
+    bootstrap(&mut peer, false, false).await?;
+    let restored: Vec<u8> = peer
+        .query_one("SELECT secret FROM choice_signing", &[])
+        .await?
+        .try_get(0)?;
+    assert_eq!(key, restored);
+    assert_eq!(
+        peer.query_one("SELECT (summary).activity FROM matches WHERE id='old'", &[])
+            .await?
+            .try_get::<_, i64>(0)?,
+        8
+    );
+    assert_eq!(
+        peer.query_one("SELECT count(*) FROM puzzle_catalog", &[])
+            .await?
+            .try_get::<_, i64>(0)?,
+        catalog
+    );
+
+    peer.batch_execute(
+        "SELECT pg_advisory_unlock_all();
+        ALTER TABLE matches DISABLE TRIGGER record_match_summary",
+    )
+    .await?;
+    assert!(bootstrap(&mut session, false, false).await.is_err());
+    session
+        .batch_execute(
+            "SELECT pg_advisory_unlock_all();
+        ALTER TABLE matches ENABLE TRIGGER record_match_summary;
+        DELETE FROM choice_signing",
+        )
+        .await?;
+    assert!(bootstrap(&mut peer, false, false).await.is_err());
+    assert!(
+        peer.query_opt("SELECT 1 FROM choice_signing", &[])
+            .await?
+            .is_none()
+    );
+    // Adopt the same schema as a managed deployment, then require the
+    // ledger and all runtime grants under a shared session lock.
+    peer.batch_execute(
+        "SELECT pg_advisory_unlock_all();
+        CREATE TABLE netrunner_migrations(version integer PRIMARY KEY,
+          minimum_runtime integer NOT NULL, checksum text NOT NULL)",
+    )
+    .await?;
+    peer.execute("INSERT INTO choice_signing VALUES(true,$1)", &[&key])
+        .await?;
+    for (i, (parts, minimum)) in sql::MIGRATIONS.iter().enumerate() {
+        let ddl = parts.concat();
+        peer.batch_execute(&ddl).await?;
+        peer.execute(
+            "INSERT INTO netrunner_migrations
+            VALUES ($1, $2, encode(sha256(convert_to($3, 'UTF8')), 'hex'))",
+            &[&(i as i32 + 1), minimum, &ddl],
+        )
+        .await?;
+    }
+    bootstrap(&mut session, true, true).await?;
+    bootstrap(&mut peer, true, true).await?;
+    peer.batch_execute(
+        "SELECT pg_advisory_unlock_all();
+        UPDATE netrunner_migrations SET checksum='invalid' WHERE version=1",
+    )
+    .await?;
+    assert!(bootstrap(&mut peer, true, true).await.is_err());
+    Ok(())
+}
+
+async fn legacy(config: Config) -> Setup<()> {
+    let mut db = primary(&config).await?;
+    db.batch_execute(sql::originalGameSchema).await?;
+    db.batch_execute(
+        r#"
+        INSERT INTO matches (id,c,r,data)
+          SELECT 'old-' || i,'AI','player','{ "at":8, "unknown":[true, 1.5] }'
+          FROM generate_series(1,130) i;
+        INSERT INTO steps (id,rev,parent,side,key,frame)
+          SELECT id,0,-1,'corp','original',decode('00ff0a01','hex') FROM matches;
+        INSERT INTO receipts(owner,id,hash,result) VALUES('player','prior','opaque','"ok"');
+        ALTER TABLE steps RENAME TO missing_steps;"#,
+    )
+    .await?;
+    assert!(bootstrap(&mut db, false, false).await.is_err());
+    assert!(!super::exists(&db, "steps").await?);
+    assert!(!super::exists(&db, "choice_signing").await?);
+    assert!(!super::column(&db, "matches", "summary").await?);
+    db.batch_execute("SELECT pg_advisory_unlock_all(); ALTER TABLE missing_steps RENAME TO steps;")
+        .await?;
+    bootstrap(&mut db, false, false).await?;
+    // More than two commit batches. The backfill must not touch unknown
+    // match metadata, old recording formats, seat credentials or receipts.
+    let count: i64 = db
+        .query_one(
+            r#"
+        SELECT count(*) FROM matches m JOIN steps USING(id)
+        WHERE c='AI' AND r='player' AND m.data='{ "at":8, "unknown":[true, 1.5] }'
+          AND (summary).activity=8 AND key='original' AND side='corp'
+          AND frame=decode('00ff0a01','hex') AND rev=0 AND parent=-1"#,
+            &[],
+        )
+        .await?
+        .try_get(0)?;
+    assert_eq!(count, 130);
+    db.query_one("SELECT 1 FROM receipts WHERE owner='player' AND id='prior' AND hash='opaque' AND result='\"ok\"'", &[]).await?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires checkout-local PostgreSQL"]
+fn standalone_lease_and_restore() {
+    isolated(exercise)
+}
+
+#[test]
+#[ignore = "requires checkout-local PostgreSQL"]
+fn preserve_legacy_records_during_upgrade() {
+    isolated(legacy)
+}
+
+fn isolated<F: Future<Output = Setup<()>> + Send + 'static>(run: impl FnOnce(Config) -> F) {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            let socket = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../.postgres")
+                .canonicalize()
+                .unwrap();
+            let mut config = Config::new();
+            config
+                .host_path(socket)
+                .port(55431)
+                .user("nr_game")
+                .dbname("netrunner");
+            let db = primary(&config).await.unwrap();
+            let suffix: String = db
+                .query_one("SELECT replace(gen_random_uuid()::text,'-','')", &[])
+                .await
+                .unwrap()
+                .get(0);
+            assert!(suffix.len() == 32 && suffix.bytes().all(|b| b.is_ascii_hexdigit()));
+            let schema = format!("nr_test_{suffix}");
+            db.batch_execute(&format!("CREATE SCHEMA {schema}"))
+                .await
+                .unwrap();
+            config.options(format!("-csearch_path={schema}"));
+            let result = tokio::spawn(run(config)).await;
+            db.batch_execute(&format!("DROP SCHEMA {schema} CASCADE"))
+                .await
+                .unwrap();
+            result.unwrap().unwrap();
+        });
+}

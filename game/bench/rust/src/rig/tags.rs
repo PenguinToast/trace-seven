@@ -3,6 +3,7 @@
 use super::{Action, Game, Phase, Side, card, offers, programs};
 const SEBASTIAO: &str = "sebastiao_souza_pessoa_activist_organizer";
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Pending {
     Order,

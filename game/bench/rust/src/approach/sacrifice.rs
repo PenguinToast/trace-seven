@@ -2,6 +2,7 @@
 //! the trash window, including an optional Ob search and installation.
 use super::*;
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum AfterTrash {
     Stavka(u32),

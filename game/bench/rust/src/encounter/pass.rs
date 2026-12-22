@@ -1,10 +1,10 @@
 //! Every pass (including unrezzed, replacement and bypassed ice) shares
 //! one event. Forced encounters return to that event without a new pass.
 use super::*;
-use crate::reactions::{self as windows, PassIce, Source, Window, triggers};
+use crate::reactions::{self as windows, Finish, Handler, PassIce, Source, Window, triggers};
 
 pub(crate) fn begin(g: &mut Game, site: Site) -> Result<(), &'static str> {
-    let mut w = Window::new("passIce", Phase::IceRez, movement);
+    let mut w = Window::new("passIce", Phase::IceRez, Finish::PassMovement);
     let p = g.servers.get(site).ok_or("Missing passed ice")?;
     let e = g
         .run
@@ -21,14 +21,14 @@ pub(crate) fn begin(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if outer {
         for (i, q) in g.rig.active(g.serial) {
             if triggers(q.id).on_pass_ice == Some(PassIce::Sipa) {
-                w.push(Source::rig(g, i)?, "passIce", crate::rig::outer_pass);
+                w.push(Source::rig(g, i)?, "passIce", Handler::OuterPass);
             }
         }
     }
     for (i, q) in g.rig.active(g.serial) {
         if q.host == Some(site) && triggers(q.id).on_pass_ice == Some(PassIce::Pichacao) {
             // The click prompt stays in IceRez. The frame owns its instance.
-            w.push(Source::rig(g, i)?, "passIce", |_, _| Ok(()));
+            w.push(Source::rig(g, i)?, "passIce", Handler::NoOp);
         }
     }
     // Hush and derez suppress ice text, but a rezzed bypass still counts
@@ -39,7 +39,7 @@ pub(crate) fn begin(g: &mut Game, site: Site) -> Result<(), &'static str> {
         && (listener != PassIce::VirtualServiceAgent
             || e.is_some_and(|e| e.count > 0 && !e.first_by_decoder))
     {
-        w.push(Source::installed(g, site)?, "passIce", ice);
+        w.push(Source::installed(g, site)?, "passIce", Handler::PassIce);
     }
     if (p.rezzed || e.is_some_and(|e| e.bypassed))
         && ["code gate", "sentry"]
@@ -51,7 +51,7 @@ pub(crate) fn begin(g: &mut Game, site: Site) -> Result<(), &'static str> {
     w.start(g)
 }
 
-fn movement(g: &mut Game) -> Result<(), &'static str> {
+pub(crate) fn movement(g: &mut Game) -> Result<(), &'static str> {
     g.phase = Phase::Movement;
     g.side = Side::Runner;
     if g.run.as_ref().is_some_and(|r| r.stop_requested) {
@@ -60,7 +60,7 @@ fn movement(g: &mut Game) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn ice(g: &mut Game, a: Action) -> Result<(), &'static str> {
+pub(crate) fn ice(g: &mut Game, a: Action) -> Result<(), &'static str> {
     use PassIce::*;
     let listener =
         a.id.and_then(|id| triggers(id).on_pass_ice)

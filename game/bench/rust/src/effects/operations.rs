@@ -4,7 +4,7 @@ use super::*;
 use crate::servers;
 pub(crate) mod contest;
 mod installs;
-mod selection;
+pub(crate) mod selection;
 pub(super) use installs::{begin_recovery, install_focus};
 #[cfg(test)]
 mod tests;
@@ -322,6 +322,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum TagEffect {
     Transfer(i16),

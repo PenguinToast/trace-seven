@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 #[repr(u8)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Side {
@@ -28,6 +29,7 @@ impl Side {
     }
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -69,6 +71,10 @@ pub struct Card {
 pub struct Printed {
     pub rows: u8,
     pub trash_cost: bool,
+    /// Same visible instructions as engine/ruleIndex.ts. Training only
+    /// needs their count, so it needn't keep strings for every printed row.
+    #[cfg(feature = "checkpoint")]
+    pub labels: Box<[Box<str>]>,
 }
 
 // The Back checks the cost before the first colon on each line, never a
@@ -84,13 +90,15 @@ fn trash_cost(text: &str) -> bool {
 // subroutine is not a printed row, so only count leading markers.
 fn printed_rules<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Printed, D::Error> {
     let text = String::deserialize(d)?;
-    let rows = text
+    let printed = text
         .lines()
-        .filter(|line| line.starts_with("[subroutine]"))
-        .count();
+        .filter_map(|line| line.strip_prefix("[subroutine]"));
+    let rows = printed.clone().count();
     Ok(Printed {
         rows: u8::try_from(rows).map_err(serde::de::Error::custom)?,
         trash_cost: trash_cost(&text),
+        #[cfg(feature = "checkpoint")]
+        labels: printed.map(|s| s.trim().into()).collect(),
     })
 }
 

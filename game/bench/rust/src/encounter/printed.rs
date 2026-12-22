@@ -1,6 +1,7 @@
 //! Choices that belong to a printed ability, outside the paid encounter window.
 use super::*;
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Prompt {
     NameType,

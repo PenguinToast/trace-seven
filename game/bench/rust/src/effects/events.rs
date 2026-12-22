@@ -1,6 +1,7 @@
 //! Run events use the same success trigger queue, access path, and
 //! end-of-run cleanup as basic runs. Choices here own the event only.
 use super::*;
+use crate::reactions::Finish;
 use crate::rig;
 mod board;
 mod run_choices;
@@ -741,7 +742,11 @@ pub(crate) fn sabotage_options(g: &Game, picked: &[usize], amount: usize, out: &
 
 fn trash_sabotage(g: &mut Game) -> Result<(), &'static str> {
     let picked = std::mem::take(&mut g.effect.selected);
-    sabotage_trash(g, &picked, g.modes_left, |g| after_cost(g, "chastushka"))
+    sabotage_trash(g, &picked, g.modes_left, Finish::Chastushka)
+}
+
+pub(crate) fn on_chastushka(g: &mut Game) -> Result<(), &'static str> {
+    after_cost(g, "chastushka")
 }
 
 pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'static str> {

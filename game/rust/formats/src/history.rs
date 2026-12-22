@@ -77,8 +77,11 @@ impl Charges {
 struct Pool<'a> {
     id: &'a str,
     family: &'a str,
+    list: &'a str,
     sets: Vec<&'a str>,
     lists: Vec<&'a str>,
+    #[serde(skip)]
+    current: OnceLock<String>,
     #[serde(skip)]
     members: OnceLock<Designs<'a>>,
 }
@@ -148,6 +151,35 @@ pub(super) struct Edition {
     pub list: Option<&'static List<'static>>,
 }
 
+pub(super) fn additional(id: &str) -> Option<&'static Card<'static>> {
+    HISTORY.cards.get(id)
+}
+
+fn legacy_id(pool: &str, list: &str) -> Option<&'static str> {
+    match (pool, list) {
+        ("standard-vantage_point", "standard_balance_update_26_08") => Some("standard"),
+        ("standard-vantage_point", "") => Some("open"),
+        ("startup-vantage_point", "startup_balance_update_26_09") => Some("startup"),
+        ("eternal-vantage_point", "") => Some("unlimited"),
+        _ => None,
+    }
+}
+
+/// Publications are newest first. Resolve the moving preference only when
+/// creating a table, preserving short IDs already stored by older clients.
+pub fn current_format(family: &str) -> Option<&'static str> {
+    let pool = HISTORY
+        .original
+        .pools
+        .iter()
+        .chain(&HISTORY.reboot.pools)
+        .find(|pool| pool.family == family)?;
+    Some(legacy_id(pool.id, pool.list).unwrap_or_else(|| {
+        pool.current
+            .get_or_init(|| format!("history:{}:{}", pool.id, pool.list))
+    }))
+}
+
 impl Edition {
     pub fn open(format: &str) -> Option<Self> {
         if format == "unlimited" {
@@ -158,14 +190,7 @@ impl Edition {
         }
         let (pool, id) = format.strip_prefix("history:")?.split_once(':')?;
         // These combinations have only the existing short format IDs.
-        if matches!(
-            (pool, id),
-            (
-                "standard-vantage_point",
-                "" | "standard_balance_update_26_08"
-            ) | ("startup-vantage_point", "startup_balance_update_26_09")
-                | ("eternal-vantage_point", "")
-        ) {
+        if legacy_id(pool, id).is_some() {
             return None;
         }
         for publication in [&HISTORY.original, &HISTORY.reboot] {
@@ -196,10 +221,6 @@ impl Edition {
             return Some(Self { members, list });
         }
         None
-    }
-
-    pub fn additional(&self, id: &str) -> Option<&'static Card<'static>> {
-        HISTORY.cards.get(id)
     }
 
     pub fn eligible(&self, card: &Card<'_>) -> bool {

@@ -2,10 +2,13 @@
 //! card or action paying for the install. Replacement and payment precede
 //! placement. Each entering copy owns its counters and exact continuation.
 use super::*;
-use crate::reactions::{self, Install, InstallZone, Source, Window, on_install, triggers};
+use crate::reactions::{
+    self, Finish, Handler, Install, InstallZone, Source, Window, on_install, triggers,
+};
 
 type Result<T = ()> = std::result::Result<T, &'static str>;
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 enum Parent {
     Action,
@@ -18,6 +21,7 @@ enum Parent {
     Fixture(Phase, Side),
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Frame {
     target: Source,
@@ -27,7 +31,11 @@ pub(super) struct Frame {
     power: Option<u16>,
     credit: i16,
     parent: Parent,
-    pub(super) phase: &'static str,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::name")
+    )]
+    pub(super) phase: crate::StaticName,
 }
 
 // A hosted Hush is visible before it starts suppressing its host.
@@ -143,9 +151,9 @@ fn collect(
     if !intrinsic && (frame.power.is_some() || frame.virus.is_some() || frame.credit != 0) {
         return Err("Missing printed counter trigger");
     }
-    let mut w = Window::new("install", Phase::Trigger, finish);
+    let mut w = Window::new("install", Phase::Trigger, Finish::RigInstall);
     if intrinsic {
-        w.push(target, "install", printed);
+        w.push(target, "install", Handler::PrintedInstall);
     }
     let az = az_applies(g, id);
     let identity_name = crate::identity::text(g, Side::Runner);
@@ -163,7 +171,11 @@ fn collect(
             _ => return Err("Unsupported Runner install identity"),
         };
         if matches {
-            w.push(Source::identity(g, Side::Runner), "install", identity);
+            w.push(
+                Source::identity(g, Side::Runner),
+                "install",
+                Handler::InstallIdentity,
+            );
         }
     }
     for (i, source) in g.rig.active(g.serial) {
@@ -182,7 +194,7 @@ fn collect(
             _ => return Err("Unsupported Runner install listener"),
         };
         if matches {
-            w.push(Source::rig(g, i)?, "install", listener);
+            w.push(Source::rig(g, i)?, "install", Handler::RigListener);
         }
     }
     if let Some(event) = g.delayed.groove.filter(|_| c.cost.unwrap_or(0) > 0) {
@@ -196,7 +208,7 @@ fn collect(
         w.push(
             Source::delayed_heap(event, Some(slot)),
             "install",
-            challenge::groove,
+            Handler::Groove,
         );
     }
     g.rig.installs.push(frame);
@@ -207,7 +219,7 @@ fn collect(
     w.start(g)
 }
 
-fn identity(g: &mut Game, a: Action) -> Result {
+pub(crate) fn identity(g: &mut Game, a: Action) -> Result {
     let id = a.id.ok_or("Missing installing identity")?;
     match on_install(id, InstallZone::Identity, Side::Runner) {
         Some(Install::Az) => g.rig.az_discount = Some(g.serial),
@@ -223,7 +235,7 @@ fn identity(g: &mut Game, a: Action) -> Result {
     }
 }
 
-fn printed(g: &mut Game, a: Action) -> Result {
+pub(crate) fn printed(g: &mut Game, a: Action) -> Result {
     let i = a.rig.ok_or("Missing entering card")?;
     let saved = frame(g)?;
     if !saved.intrinsic || saved.target != Source::rig(g, i)? {
@@ -293,7 +305,7 @@ pub(super) fn draw(g: &mut Game) -> Result<bool> {
     Ok(false)
 }
 
-fn listener(g: &mut Game, a: Action) -> Result {
+pub(crate) fn listener(g: &mut Game, a: Action) -> Result {
     let i = a.rig.ok_or("Missing install listener")?;
     let p = &mut g.rig.pieces[i];
     match on_install(p.id, InstallZone::Rig, Side::Runner) {
@@ -345,7 +357,7 @@ pub(super) fn resume(g: &mut Game) -> Result {
     reactions::resume(g)
 }
 
-fn finish(g: &mut Game) -> Result {
+pub(crate) fn finish(g: &mut Game) -> Result {
     let finished = g.rig.installs.pop().ok_or("Missing Runner install frame")?;
     g.phase = Phase::Response;
     g.side = Side::Runner;

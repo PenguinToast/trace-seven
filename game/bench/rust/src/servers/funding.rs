@@ -14,11 +14,16 @@ pub(super) fn affordable(g: &Game, fee: i16) -> bool {
         || sources(g).map(|(_, n)| i32::from(n)).sum::<i32>() >= i32::from(fee - g.credits[0])
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone)]
 pub(super) struct Payment {
     discount: Option<i16>,
     // Replacements are finished and no ability can intervene until debit.
     // Sources therefore stay at their original sites during every prompt.
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::accounts")
+    )]
     accounts: Vec<(Site, i16)>,
     cursor: usize,
     owed: i16,

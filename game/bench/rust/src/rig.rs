@@ -2,12 +2,13 @@
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
+use crate::reactions::{Finish, Handler};
 use serde_json::{Value, json};
 
 pub(crate) mod baker;
 pub(crate) mod breach_tools;
-mod challenge;
-mod turn;
+pub(crate) mod challenge;
+pub(crate) mod turn;
 mod upkeep;
 pub(crate) use challenge::{Stop, outer_pass};
 pub(crate) mod companions;
@@ -18,10 +19,10 @@ mod equipment;
 pub(crate) mod fire;
 pub(crate) mod heap;
 pub(crate) mod hosts;
-mod install;
+pub(crate) mod install;
 mod nested;
 pub(crate) mod run_end;
-mod run_success;
+pub(crate) mod run_success;
 #[cfg(test)]
 pub(crate) use nested::after_install as resume_paid_install;
 pub(crate) use nested::{encounter_memory, operation_memory};
@@ -47,11 +48,16 @@ pub use economy::event;
 pub(crate) use economy::finish as finish_draw_event;
 pub use equipment::{before_action, encounter_start, played};
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug)]
 pub struct Installed {
     // Referee-only. Copies of one print can enter play on the same turn.
     pub(crate) instance: u32,
     pub id: CardId,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::optional_site")
+    )]
     pub host: Option<crate::servers::Site>,
     pub installed: u32,
     // Snapshot the fixed boost. Removing its source will not undo it.
@@ -74,6 +80,7 @@ pub struct Installed {
     pub(crate) boomerang: Option<u32>,
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug)]
 struct PendingProgram {
     id: CardId,
@@ -82,6 +89,10 @@ struct PendingProgram {
     cost: i16,
     discount: i16,
     from_effect: bool,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::optional_site")
+    )]
     host: Option<crate::servers::Site>,
     // Hold the original rig positions until all trash selections are complete.
     trash: Vec<usize>,
@@ -120,7 +131,9 @@ impl PendingProgram {
     }
 }
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Default, Clone, Debug)]
+#[cfg_attr(feature = "checkpoint", serde(default))]
 pub struct Rig {
     next_instance: u32,
     pub pieces: Vec<Installed>,
@@ -129,13 +142,21 @@ pub struct Rig {
     pub(crate) spend_order: Vec<usize>,
     safecracker: Option<usize>,
     spree: Option<spree::Pending>,
-    baker: Option<&'static str>,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::optional_server")
+    )]
+    baker: Option<crate::StaticName>,
     ability_payment: Option<(usize, Phase)>,
     pub(crate) first_event: Option<u32>,
     pub(crate) first_event_trash: Option<u32>,
     pub(crate) fire_start: Option<(CardId, Option<usize>)>,
     pub(crate) aniccam_due: bool,
     pub(crate) hardware_in_run: Option<u32>,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::optional_site")
+    )]
     pub(crate) shackleton: Option<crate::servers::Site>,
     pub(crate) pending_break: Option<crate::breakers::PendingBreak>,
     pub(crate) break_window: Option<crate::breakers::BreakWindow>,
@@ -145,7 +166,11 @@ pub struct Rig {
     arissana_used: Option<u32>,
     temporary_program: Option<usize>,
     pub(crate) run_source: Option<usize>,
-    resource_toll: Option<&'static str>,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::optional_server")
+    )]
+    resource_toll: Option<crate::StaticName>,
     pub(crate) eru_cost: bool,
     stargate: Option<usize>,
     tool: Option<breach_tools::Prompt>,
@@ -208,7 +233,11 @@ pub struct Rig {
     first_root: Option<u32>,
     shelter_pending: bool,
     // Bankhar marks a public server on the current turn, never a hidden ice.
-    pub(crate) bankhar: Option<(u32, &'static str)>,
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::bankhar")
+    )]
+    pub(crate) bankhar: Option<(u32, crate::StaticName)>,
     resource_choice: Option<usize>,
     pub(crate) borrowed_tag: bool,
     untag: Option<untag::Removal>,
@@ -505,13 +534,11 @@ pub(crate) fn run_start(
         && g.rig.first_rd_run.replace(g.serial) != Some(g.serial)
         && triggers(g.identities[RUNNER]).run_start == Some(Padma)
     {
-        window.push(Source::identity(g, Side::Runner), "runStart", |g, _| {
-            if g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0) {
-                g.rig.charge = Some((g.identities[RUNNER], Phase::Initiation, true));
-                g.phase = Phase::RigChoice;
-            }
-            Ok(())
-        });
+        window.push(
+            Source::identity(g, Side::Runner),
+            "runStart",
+            Handler::Padma,
+        );
     }
     for (i, p) in g.rig.active(g.serial) {
         let listen = match triggers(p.id).run_start {
@@ -521,21 +548,31 @@ pub(crate) fn run_start(
             None => false,
         };
         if listen {
-            window.push(Source::rig(g, i)?, "runStart", run_start_ability);
+            window.push(Source::rig(g, i)?, "runStart", Handler::RunStartRig);
         }
     }
     if g.resolving
         .is_some_and(|id| triggers(id).run_start == Some(WindowOfOpportunity))
     {
-        window.push(Source::event(g)?, "runStart", |g, _| {
-            window::start(g);
-            Ok(())
-        });
+        window.push(Source::event(g)?, "runStart", Handler::WindowOfOpportunity);
     }
     Ok(())
 }
 
-fn run_start_ability(g: &mut Game, a: Action) -> Result<(), &'static str> {
+pub(crate) fn on_padma(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    if g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0) {
+        g.rig.charge = Some((g.identities[RUNNER], Phase::Initiation, true));
+        g.phase = Phase::RigChoice;
+    }
+    Ok(())
+}
+
+pub(crate) fn on_window_of_opportunity(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    window::start(g);
+    Ok(())
+}
+
+pub(crate) fn run_start_ability(g: &mut Game, a: Action) -> Result<(), &'static str> {
     use crate::reactions::{RunStart::*, triggers};
     let i = a.rig.ok_or("Missing run-start installation")?;
     let p = &mut g.rig.pieces[i];
@@ -2426,12 +2463,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if g.side != Side::Corp || !menu.contains(&a) {
             return Err("Invalid Ryo HQ trash");
         }
-        return crate::reactions::hq::trash(g, &[a.hand.unwrap()], false, |g| {
-            g.run.as_mut().unwrap().ryo_trash = false;
-            g.phase = Phase::Trigger;
-            g.side = Side::Runner;
-            resume_triggers(g)
-        });
+        return crate::reactions::hq::trash(g, &[a.hand.unwrap()], false, Finish::RyoTrash);
     }
     if g.rig.drawing.is_none()
         && let Some(q) = g.rig.untag.take()
@@ -2593,6 +2625,13 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     run_from_rig(g, server)
 }
 
+pub(crate) fn on_ryo_trash(g: &mut Game) -> Result<(), &'static str> {
+    g.run.as_mut().unwrap().ryo_trash = false;
+    g.phase = Phase::Trigger;
+    g.side = Side::Runner;
+    resume_triggers(g)
+}
+
 pub(crate) fn trash_boomerang(g: &mut Game, i: usize) {
     let id = g.rig.pieces[i].id;
     let heap = g.discard[RUNNER].len();
@@ -2750,9 +2789,14 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
 
 /// Record every basic draw, even those before Verbal Plasticity is installed.
 pub fn basic_draw(g: &mut Game) -> usize {
-    let first = g.rig.basic_draw.replace(g.serial) != Some(g.serial);
+    let n = basic_draw_count(g);
+    g.rig.basic_draw = Some(g.serial);
+    n
+}
+
+pub(crate) fn basic_draw_count(g: &Game) -> usize {
     1 + usize::from(
-        first
+        g.rig.basic_draw != Some(g.serial)
             && g.rig
                 .pieces
                 .iter()
@@ -4055,6 +4099,12 @@ mod tests {
         assert_eq!(g.clicks[1], clicks - 1);
         assert_eq!(g.credits[1], credits - 1);
         assert!(g.deal.runner.hand.is_empty());
+        #[cfg(feature = "checkpoint")]
+        {
+            // The deferred tag removal must survive a suspended draw.
+            let paused = serde_json::to_vec(&g.rig.drawing).unwrap();
+            g.rig.drawing = serde_json::from_slice(&paused).unwrap();
+        }
         let chosen = action(&g, "select");
         g.apply(chosen).unwrap();
         assert_eq!(g.deal.runner.deck.last(), chosen.id.as_ref());

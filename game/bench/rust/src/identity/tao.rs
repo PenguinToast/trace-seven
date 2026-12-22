@@ -5,8 +5,13 @@ use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 use crate::servers::Site;
 
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Swap {
+    #[cfg_attr(
+        feature = "checkpoint",
+        serde(deserialize_with = "crate::checkpoint::optional_site")
+    )]
     first: Option<Site>,
     resume: Phase,
     stolen: Option<CardId>,
