@@ -48,13 +48,24 @@ pub(super) struct Outer {
 }
 
 impl Run {
+    /// Firing an arrow outside its encounter does not move the Runner.
+    /// A real nested encounter gets its own window until it returns.
+    pub(super) fn external_window(&self) -> Option<Window> {
+        self.external
+            .iter()
+            .find(|frame| frame.encounters == self.forced.len())
+            .map(|frame| frame.phase)
+    }
+
     /// Nested encounters temporarily change the encountered ice but leave
     /// the traversal cursor at the interrupted movement window.
     pub(super) fn traversing_past_ice(&self) -> bool {
         let (phase, ice) = self
             .forced
             .first()
-            .map_or((self.phase, self.ice), |outer| (outer.phase, outer.ice));
+            .map_or((self.displayed_phase(), self.ice), |outer| {
+                (outer.phase, outer.ice)
+            });
         self.redirecting.is_none()
             && matches!(phase, Window::Movement | Window::JackOut)
             && (ice.is_some() || self.replacement_ice.is_some())
@@ -260,6 +271,8 @@ impl Run {
 pub(super) struct Firing {
     pub(super) depth: usize,
     encounters: usize,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    in_priority: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     copied_rule: Option<(Uid, trace7_catalog::PrintId)>,
     phase: Window,
@@ -303,6 +316,7 @@ pub(crate) fn fire_captured(
         side,
         passed,
         encounters: run.forced.len(),
+        in_priority: run.in_priority,
         copied_rule: run.copied_rule.take(),
         phase: run.phase,
         focus: run.focus.take(),
@@ -325,6 +339,7 @@ pub(super) fn resume_external(g: &mut Game) -> Result<bool> {
     let frame = run.external.pop().ok_or("Missing interrupted firing")?;
     run.copied_rule = frame.copied_rule;
     run.phase = frame.phase;
+    run.in_priority = frame.in_priority;
     run.focus = frame.focus;
     run.choices = frame.choices;
     run.approach_pass = frame.approach;

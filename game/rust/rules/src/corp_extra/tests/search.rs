@@ -248,7 +248,16 @@ fn search(name: &str, find: bool) {
         }
     }
     if name == "digital_rights_management" {
-        step(&mut g, Action::Answer(false));
+        if find {
+            assert!(g.actions().contains(&Action::Select(target)));
+            step(&mut g, Action::Answer(false));
+        } else {
+            // HQ contains only operations. With no legal root to install,
+            // the search decline also finishes the operation.
+            assert!(g.prompt.is_none());
+            assert_eq!(g.actions(), [Action::Continue]);
+            assert!(g.apply(Action::Answer(false)).is_err());
+        }
     }
     if name == "pivot" {
         step(

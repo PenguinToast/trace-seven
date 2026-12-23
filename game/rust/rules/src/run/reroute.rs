@@ -91,12 +91,10 @@ pub(super) fn continue_outside(g: &mut Game) -> Result<()> {
         .checked_sub(1)
         .and_then(|index| g.server(&r.server)?.ice.get(index))
         .map(|p| p.uid);
-    let mut boosts = std::mem::take(&mut current(g)?.boosts);
-    boosts.retain(|(uid, _)| breakers::long_pump(g, *uid));
+    breakers::retain_run_boosts(g)?;
     g.side = Runner;
     g.passed = false;
     let r = current(g)?;
-    r.boosts = boosts;
     r.subs.clear();
     r.ice = None;
     r.bypassed = None;
@@ -199,8 +197,8 @@ pub(crate) fn move_ice(g: &mut Game, source: Uid, server: &str, trash: bool) -> 
     if !trash && g.servers[from].id == server && index + 1 == g.servers[from].ice.len() {
         return Ok(());
     }
-    if trash {
-        before_paid_trash(g, source);
+    if trash && let Some(run) = &mut g.run {
+        run.ice_removed_at(&g.servers[from].id, index);
     }
     let p = g.servers[from].ice.remove(index);
     let card = crate::Source::from(&p);

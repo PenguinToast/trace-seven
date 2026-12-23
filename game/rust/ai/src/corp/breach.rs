@@ -101,12 +101,13 @@ impl Seat<'_> {
         let mut draws: i64 = 1;
         let mut best = 0;
         let mut multi = false;
-        if let Some(id) = runner.active_identity {
-            for m in definition(id).into_iter().flat_map(|d| d.modifiers) {
-                if let Modifier::ExtraWithoutBreaking(n) = *m {
-                    draws += i64::from(n);
-                }
-            }
+        if let Some(bonus) = runner
+            .active_identity
+            .and_then(definition)
+            .and_then(|d| d.reaction(breach))
+            .and_then(|r| r.unbroken_access_count())
+        {
+            draws += i64::from(bonus);
         }
         let source_bonus = |e: &Effect, counters: i64| match e {
             Effect::StartRun(spec) if attacks(spec.target, name) => match spec.extra_access {
@@ -135,6 +136,9 @@ impl Seat<'_> {
             let viruses = if purged { 0 } else { card.counters.virus };
             let Some(id) = card.id else { continue };
             let Some(def) = definition(id) else { continue };
+            if runner.tags > 0 && matches!(name, "hq" | "rd") {
+                draws += i64::from(def.tagged_central_access().unwrap_or_default());
+            }
             for &m in def.modifiers {
                 draws += match m {
                     Modifier::FirstBreachHq(n)
@@ -143,7 +147,6 @@ impl Seat<'_> {
                     {
                         i64::from(n)
                     }
-                    Modifier::ExtraCentralWhenTagged(n) if runner.tags > 0 => i64::from(n),
                     Modifier::ExtraBreach(t, n) if attacks(t, name) => i64::from(n),
                     _ => 0,
                 };

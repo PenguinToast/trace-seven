@@ -150,7 +150,11 @@ impl Cascade {
             if row.status == Status::Live {
                 row.instruction = template;
                 row.replacement = replacement;
-                row.no_end = no_end;
+                row.no_end = if sub.broken || sub.fired {
+                    sub.no_end
+                } else {
+                    no_end
+                };
             }
             if sub.broken {
                 row.status = Status::Broken;

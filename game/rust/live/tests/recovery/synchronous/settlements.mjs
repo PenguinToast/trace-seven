@@ -47,7 +47,7 @@ const batches = {
   ],
   reactions: [
     [518,{step:'TrashAtRunEnd'}],
-    [534, {ability:0,completed:1,forcedDecline:true}],
+    [534, {ability:0,completed:1}],
     [552,{step:'PreventScore'}],
     [553, {step:'CommittedProtection'}],
     [1054, {...use(0),emptyBreach:true}],

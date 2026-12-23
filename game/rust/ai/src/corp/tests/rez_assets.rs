@@ -29,6 +29,19 @@ pub(super) fn actions(t: &mut Office, clicks: u8) -> usize {
     panic!("Corp action phase did not end");
 }
 
+#[test]
+fn an_uncombined_response_can_rez_a_mine_when_a_click_remains() {
+    for left in [0, 1] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 5;
+        t.game.corp.clicks = left + 1;
+        t.add("regolith_mining_license");
+        t.choose(|a| a.kind == "play" && a.server.as_deref() == Some("new"));
+        assert_eq!(t.observe().window, Some("response"));
+        assert_eq!(t.pick().kind == "rez", left > 0);
+    }
+}
+
 pub(super) fn window(t: &mut Office, site: &str, stop: &str) {
     t.game.active = Runner;
     t.game.side = Runner;

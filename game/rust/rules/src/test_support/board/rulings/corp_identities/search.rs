@@ -32,6 +32,67 @@ fn find(b: &Board, a: &[Value], uid: Uid, server: &str) -> Option<usize> {
 }
 
 #[test]
+fn removing_inner_ice_shifts_the_approach_before_the_interrupted_search() {
+    for same_server in [true, false] {
+        let mut b = setup(Runner);
+        let ob = identity(&mut b, OB);
+        let inner = live(&mut b, "afshar", "hq");
+        let other = live(&mut b, "tithe", "rd");
+        let outer = install(&mut b, "stavka", "hq");
+        b.game.corp.credits = 20;
+        start_run(&mut b, "hq");
+        let handle = b.game.uid(outer);
+        roots::during(&mut b, |a| a["kind"] == "rez" && a["card"] == handle);
+        assert_eq!(b.game.run.as_ref().unwrap().position, 2);
+        let removed = if same_server { inner } else { other };
+        roots::select(&mut b, outer, removed);
+        roots::question(&mut b, ob);
+        let mut b = b.reopen();
+        assert!(has(&b.game.corp.discard, removed));
+        let expected = if same_server { 1 } else { 2 };
+        let seat = b.game.observe(Corp, &b.game.actions()).unwrap();
+        assert_eq!(seat.run.unwrap().position, expected);
+        assert_eq!(b.game.server("hq").unwrap().ice[expected - 1].uid, outer);
+        explicit(&mut b, Action::Answer(false));
+        let run = b.game.run.as_ref().unwrap();
+        assert_eq!(run.ice, Some(outer));
+        assert_eq!(run.position, expected);
+    }
+}
+
+#[test]
+fn a_click_trash_cost_opens_ob_before_the_gain_draw_and_install() {
+    let mut b = setup(Corp);
+    let ob = identity(&mut b, OB);
+    let source = live(&mut b, "humanoid_resources", "new");
+    b.game.corp.hand.clear();
+    let drawn = top(&mut b, "ice_wall");
+    roots::finish(&mut b);
+    let cash = b.game.corp.credits;
+    let deck = ids(&b.game.corp.deck);
+    roots::activate(&mut b, source);
+    assert_eq!(b.game.corp.clicks, 0);
+    assert!(has(&b.game.corp.discard, source));
+    roots::question(&mut b, ob);
+    assert_eq!(b.game.corp.credits, cash);
+    assert!(b.game.corp.hand.is_empty());
+    assert_eq!(ids(&b.game.corp.deck), deck);
+
+    // Declining the interruption resumes the original activation exactly once.
+    exact(&mut b, Action::Answer(false));
+    assert_ne!(piece(&b, ob).used, Some(b.game.serial));
+    assert_eq!(b.game.corp.credits, cash + 4);
+    assert_eq!(ids(&b.game.corp.hand), deck[..3]);
+    roots::question(&mut b, source);
+    assert!(b.game.actions().contains(&Action::Select(drawn)));
+    exact(&mut b, Action::Select(drawn));
+    b.choose_index(destination(&b, "rd").unwrap(), None);
+    assert_eq!(site(&b, drawn), "rd");
+    assert_eq!(b.game.corp.credits, cash + 4);
+    assert_eq!(b.game.corp.hand.len(), 2);
+}
+
+#[test]
 fn anemone_completes_its_rez_before_the_run_can_end_without_install_or_rez_taxes() {
     let mut b = setup(Runner);
     identity(&mut b, OB);

@@ -799,6 +799,66 @@ fn stoke_can_place_advancement_on_the_rig_after_scoring_or_revealing() {
 }
 
 #[test]
+fn a_failed_free_rez_identifies_only_the_revealed_installation_after_restore() {
+    let mut position = setup("architect_deployment_test");
+    position["corp"]["deck"] = json!(["let_them_dream", "ice_wall"]);
+    position["servers"][1]["root"] = json!([{"id":"let_them_dream","rezzed":false}]);
+    let mut b = score_position(position);
+    let hidden = installed(&b, "let_them_dream").unwrap().uid;
+    let revealed = b.game.corp.deck[0].uid;
+    pick(&mut b, "let_them_dream");
+    pick(&mut b, "new");
+    let restored = b.reopen();
+    let g = &restored.game;
+    let board = crate::view::view(g, Side::Runner, &g.actions());
+    for (uid, expected) in [(revealed, json!("let_them_dream")), (hidden, Value::Null)] {
+        let face = board["servers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|s| s["root"].as_array().unwrap())
+            .find(|p| p["uid"] == g.uid(uid))
+            .unwrap();
+        assert!(face["id"].is_null());
+        assert_eq!(face["seenId"], expected);
+    }
+}
+
+#[test]
+fn suspended_rez_disclosure_never_follows_a_copy_out_of_play_or_into_a_new_installation() {
+    use crate::{Source, effects::Task};
+    for remove_copies in [false, true] {
+        let mut b = Board::open(setup("hostile_takeover"));
+        let target = Source::from(installed(&b, "hostile_takeover").unwrap());
+        b.game.queue.push(if remove_copies {
+            Task::RemoveArchiveCopies(target)
+        } else {
+            Task::RevealIfUnrezzed(target)
+        });
+        for (left, returned) in [(false, false), (true, false), (true, true)] {
+            let mut branch = b.reopen();
+            let g = &mut branch.game;
+            if left {
+                let mut card = g.take(target.uid).unwrap();
+                g.rotate(&mut card);
+                if returned {
+                    g.server_mut("remote1").unwrap().root.push(card);
+                } else {
+                    g.corp.hand.push(card);
+                }
+            }
+            g.settle().unwrap();
+            assert_eq!(g.piece(target.uid).unwrap().runner_seen, !left);
+            assert_eq!(g.revealed.contains(&target.print), !left);
+            assert_eq!(
+                g.corp.removed.iter().any(|p| p.id == target.print),
+                remove_copies && !left
+            );
+        }
+    }
+}
+
+#[test]
 fn architect_reveals_the_install_even_when_the_optional_expend_is_declined() {
     for yes in [true, false] {
         let mut position = setup("architect_deployment_test");

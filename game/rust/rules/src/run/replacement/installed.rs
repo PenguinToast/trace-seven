@@ -84,14 +84,7 @@ pub(in crate::run) fn offer(g: &mut Game) -> Result<bool> {
     if choices.is_empty() {
         return super::offer_run_card(g);
     }
-    if let Some(uid) = r.source
-        && r.success_target(g)
-        && g.piece(uid)
-            .and_then(|p| definition(p.id))
-            .is_some_and(|d| {
-                d.run_notes.instead.is_some() || crate::resource::can_replace(d, &r.server)
-            })
-    {
+    if let Some((uid, _)) = super::source_offer(g) {
         choices.insert(0, uid);
     }
     current(g)?.breach_choices = choices;
@@ -121,7 +114,7 @@ pub(crate) fn select(g: &mut Game, uid: Uid) -> Result<()> {
         .ok_or(INVALID)?;
     r.breach_choices.remove(i);
     if r.source == Some(uid) {
-        if !super::offer_run_card(g)? && !crate::resource::replace(g)? {
+        if !super::offer_run_card(g)? {
             next(g)?;
         }
         return Ok(());

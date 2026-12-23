@@ -32,15 +32,30 @@ impl Board<'_> {
 
     // Filtering out hosted copies loses the iterator's exact size. Reserve
     // from the pile before projecting the independent installs.
-    fn installations(&self, pieces: &[Piece]) -> Vec<Card> {
-        let mut cards = Vec::with_capacity(pieces.len());
+    fn installations<'p>(&self, pieces: impl Iterator<Item = &'p Piece>) -> Vec<Card> {
+        let mut cards = Vec::with_capacity(pieces.size_hint().0);
         cards.extend(
             pieces
-                .iter()
                 .filter(|p| p.host.is_none())
                 .map(|p| self.observed(p, Zone::Installed)),
         );
         cards
+    }
+
+    fn holdings(&self, p: &Piece) -> Box<[Card]> {
+        self.held_children(p)
+            // Active operation conditions already have an installed face.
+            .filter(|q| !(q.faceup && q.id.card().kind == Kind::Operation))
+            .map(|q| {
+                let mut card = self.observed(q, Zone::Hand);
+                card.orientation = Some(if q.faceup {
+                    Orientation::Faceup
+                } else {
+                    Orientation::Facedown
+                });
+                card
+            })
+            .collect()
     }
 
     fn observed(&self, p: &Piece, zone: Zone) -> Card {
@@ -64,10 +79,12 @@ impl Board<'_> {
                     .map(|q| self.observed(q, Zone::Installed)),
             );
         }
+        if matches!(zone, Zone::Installed | Zone::Scored | Zone::CorpScored) && !g.hosted.is_empty()
+        {
+            card.held = self.holdings(p);
+        }
         if !self.visible(p, zone) {
-            if installed && self.seat == Runner && p.id.card().side == Corp && p.runner_seen {
-                card.seen_id = Some(p.id);
-            }
+            card.seen_id = self.remembered_print(p, zone);
             return card;
         }
         card.id = Some(p.id);
@@ -223,11 +240,11 @@ impl Board<'_> {
         live: Option<&'a run::Run>,
     ) -> impl Iterator<Item = Row> + 'a {
         let g = self.g;
-        let prevented = live.is_some_and(|r| r.subroutine_end_prevented());
         // A previous unresolved instruction may still change the condition.
         // Only resolve a stop now if every live predecessor is itself a
         // pure stop. Reassess after breaks and payments, never on a forecast.
         run::displayed_subroutines(g, p).scan(live.is_some(), move |stable, (slot, sub)| {
+            let prevented = live.is_some_and(|r| r.row_end_prevented(slot));
             let status = live.and_then(|r| r.subs.get(slot?));
             let replaces = slot.and_then(|i| replacement(g, p, i));
             let mut effect = if let Some(rule) = replaces {
@@ -306,6 +323,7 @@ impl Board<'_> {
         let mut stats = Player {
             identity: Some(p.identity.id),
             identity_handle: g.handle(&p.identity),
+            identity_held: self.holdings(&p.identity),
             identity_counters: self.counters(&p.identity),
             identity_used: self.uses(&p.identity),
             encountered: owner == Runner && g.runner_state.encountered,
@@ -318,12 +336,9 @@ impl Board<'_> {
             face: p.identity.face,
             limit: g.hand_limit(owner) as i64,
             scored: p.scored.iter().map(|q| self.observed(q, zone)).collect(),
-            other: p
-                .removed
-                .iter()
-                .chain(&p.resolving)
-                .chain(self.revealed_search(owner))
-                .map(|q| self.observed(q, self.other_zone(q)))
+            other: self
+                .off_board(owner)
+                .map(|(q, disposition)| self.observed(q, disposition.zone()))
                 .collect(),
             visible_hand,
             discard,
@@ -333,11 +348,19 @@ impl Board<'_> {
             clicks: p.clicks.into(),
             points: p.points.into(),
             goal: g.goal_for(owner).into(),
-            deck: p.deck.len() as i64,
+            deck: self.deck_count(owner) as i64,
             hand_size: p.hand.len(),
             core: p.core,
             ..Player::default()
         };
+        // Pending installations are faceup but never count as active rig
+        // cards. Their destination is available from the same inventory.
+        if owner == Runner {
+            stats.other.extend(
+                self.placements()
+                    .map(|(piece, _)| self.observed(piece, Zone::Revealed)),
+            );
+        }
         match owner {
             Corp => {
                 if self.seat == Corp
@@ -410,8 +433,9 @@ impl Board<'_> {
                         .iter()
                         .filter_map(|&(id, turn)| (turn == g.serial).then_some(id)),
                 );
-                stats.memory = runner::memory(g).into();
-                stats.max_memory = runner::max_memory(g).into();
+                let (used, limit) = runner::memory::visible(self);
+                stats.memory = used.into();
+                stats.max_memory = limit.into();
             }
         }
         stats
@@ -424,12 +448,7 @@ impl Board<'_> {
             return None;
         }
         let r = live.displayed();
-        let passed =
-            matches!(r.phase, run::Window::Movement | run::Window::JackOut) && r.ice.is_some();
-        let ahead = r
-            .position
-            .saturating_sub(usize::from(passed))
-            .min(g.server(&r.server).map_or(0, |s| s.ice.len()));
+        let ahead = r.ice_ahead(g);
         let source = r.source.and_then(|uid| g.piece(uid)).filter(|p| {
             p.id.card().side == self.seat
                 || p.rezzed
@@ -442,7 +461,7 @@ impl Board<'_> {
         Some(Run {
             rezzed_on_approach: r.ice.is_some_and(|uid| r.rezzed_on_approach.contains(&uid)),
             source_handle: source.map(|p| g.handle(p)),
-            phase: r.phase.name(),
+            phase: live.displayed_phase().name(),
             source: source.map(|p| p.id),
             server: r.server.clone(),
             position: r.position,
@@ -468,10 +487,18 @@ impl Board<'_> {
 
     /// An access can name a copy already on the seat's board. Reuse its
     /// public handle so the policy counts the focus and that slot once.
-    /// An access alone never grants a persistent deck or set-aside handle.
+    /// An access alone never grants a persistent handle for a hidden copy.
     fn access_focus(&self, p: &Piece) -> Card {
         let g = self.g;
         let linked = g.installed().any(|q| q.uid == p.uid)
+            // During an agenda's steal reaction the accessed copy has
+            // already moved to a public score area. Link that copy only.
+            || (p.faceup && g.runner.scored.iter().any(|q| q.uid == p.uid))
+            // A replacement breach may already have revealed the copy and
+            // set it aside before access. Do not create a second face for it.
+            || self.off_board(Corp).any(|(q, zone)| {
+                q.uid == p.uid && self.visible(q, zone.zone())
+            })
             || self
                 .discard(Corp)
                 .any(|q| q.uid == p.uid && self.visible(q, Zone::Discard))
@@ -528,6 +555,18 @@ impl Game {
                     _ => None,
                 };
             }
+            // A played card may remain in resolution until the entire
+            // effect (including another run or a bid) finishes.
+            focus = self
+                .piece(prompt.source)
+                .or_else(|| {
+                    self.player(seat)
+                        .resolving
+                        .iter()
+                        .find(|p| p.uid == prompt.source)
+                })
+                .filter(|p| p.faceup || p.rezzed || p.id.card().side == seat)
+                .map(|p| b.decision_focus(p));
             match prompt.effect {
                 Effect::Psi(_) => {
                     let source = self.piece(prompt.source).ok_or("Missing psi source")?;
@@ -558,6 +597,7 @@ impl Game {
                     let rule = crate::trace::rule(self, prompt.source, bid);
                     trace = Some(Trace {
                         runner_first: bid.runner_first,
+                        single_tag: focus.is_some() && rule.is_some_and(|r| r.single_tag()),
                         repeat_at: rule.and_then(|r| r.repeat_at).map(i64::from),
                         restrict_access: rule
                             .is_some_and(|r| r.success.contains(&Effect::AccessOnlySource)),
@@ -569,28 +609,10 @@ impl Game {
                 }
                 _ => {}
             }
-            // A played card may remain in resolution until the entire
-            // effect (including another run or a bid) finishes.
-            focus = self
-                .piece(prompt.source)
-                .or_else(|| {
-                    self.player(seat)
-                        .resolving
-                        .iter()
-                        .find(|p| p.uid == prompt.source)
-                })
-                .filter(|p| p.faceup || p.rezzed || p.id.card().side == seat)
-                .map(|p| b.decision_focus(p));
         }
-        if self.phase == Phase::Choice
-            && seat == Corp
-            && matches!(
-                self.prompt.map(|q| q.effect),
-                Some(Effect::Corp(trace7_cards::CorpEffect::OptionalTrashTopRd))
-            )
-        {
+        if let Some(p) = b.rd_focus() {
             // The option discloses the top card, never a persistent deck handle.
-            focus = self.corp.deck.first().map(|p| Card {
+            focus = Some(Card {
                 uid: "top".into(),
                 id: Some(p.id),
                 ..Default::default()
@@ -609,6 +631,7 @@ impl Game {
                 // The stack order never enters this focus.
                 Some(Pending::RevealedStack(offer)) if seat == Runner => Some(offer.source),
                 Some(Pending::InterfaceCost(payment)) if seat == Runner => Some(payment.source),
+                Some(Pending::DiscountCost(payment)) if seat == Runner => Some(payment.source),
                 Some(Pending::Search { source } | Pending::Searched { source, .. })
                     if seat == Runner =>
                 {
@@ -633,7 +656,7 @@ impl Game {
                     | Pending::Swap { source, .. }
                     | Pending::CombinedPump { source, .. }
                     | Pending::BuyPower { source, .. }
-                    | Pending::DesignateServer { source }
+                    | Pending::DesignateServer { source, .. }
                     | Pending::DeclareClass { source, .. }
                     | Pending::RunTarget { source }
                     | Pending::ChooseBreachServer { source, .. }
@@ -681,6 +704,9 @@ impl Game {
                     run::Window::ApproachCost
                         | run::Window::Break
                         | run::Window::LeaveIce
+                        | run::Window::SufferDamage
+                        | run::Window::SelectTrash
+                        | run::Window::Install
                         | run::Window::CorpToll
                         | run::Window::CostCards
                         | run::Window::CopyIce(_)
@@ -698,13 +724,24 @@ impl Game {
                 .map(installed);
         }
         if self.phase == Phase::Run
+            && seat == Corp
+            && let Some(r) = self
+                .run
+                .as_ref()
+                .filter(|r| r.phase == run::Window::InstallAt)
+        {
+            focus = r
+                .installing
+                .and_then(|uid| self.piece(uid))
+                .filter(|p| p.id.card().side == Corp)
+                .map(|p| b.decision_focus(p));
+        }
+        if self.phase == Phase::Run
             && seat == Runner
-            && let Some(r) = self.run.as_ref().filter(|r| {
-                matches!(
-                    r.phase,
-                    run::Window::AdditionalAccess | run::Window::OtherRoot | run::Window::GripCost
-                )
-            })
+            && let Some(r) = self
+                .run
+                .as_ref()
+                .filter(|r| matches!(r.phase, run::Window::OtherRoot | run::Window::GripCost))
         {
             focus = r
                 .focus
@@ -747,10 +784,23 @@ impl Game {
         // the source or target in the current allocation, never the next
         // prompt's focus.
         if let Some(payment) = &self.funding {
-            focus = payment
-                .focus(self)
-                .filter(|p| b.visible(p, Zone::Hand))
-                .map(|p| b.decision_focus(p));
+            focus = if payment.focuses_access() {
+                accessed.map(|p| b.access_focus(p))
+            } else {
+                payment
+                    .focus(self)
+                    .filter(|p| b.visible(p, Zone::Hand))
+                    .map(|p| b.decision_focus(p))
+            };
+        } else if let Some(prevention) = &self.prevention {
+            focus = prevention
+                .selection
+                .as_ref()
+                .map(|s| s.source)
+                .or(prevention.selected)
+                .and_then(|uid| self.piece(uid))
+                .filter(|p| b.visible(p, Zone::Installed))
+                .map(installed);
         }
         let central_runs = if seat == Runner && self.active == Runner && self.heist.is_none() {
             ["hq", "rd", "archives"]
@@ -781,7 +831,7 @@ impl Game {
             psi_result,
             corp_shuffles: self.observed.corp_shuffles,
             corp_draws: self.observed.corp_draws,
-            stack: self.runner_state.stack.for_seat(seat),
+            stack: b.stack_observation(),
             hq_changes: if seat == Runner {
                 self.observed.hq.clone()
             } else {
@@ -794,8 +844,11 @@ impl Game {
                 .run
                 .as_ref()
                 .is_some_and(|r| matches!(r.spec.extra_access, trace7_cards::Access::Bottom)),
+            // A question can interrupt a run while multiple triggers remain.
+            // Only the order decision itself lacks a single source.
             ordering: !self.corp_instructions().is_empty()
-                || self.run.as_ref().is_some_and(|r| r.order_key().is_some())
+                || self.phase == Phase::Run
+                    && self.run.as_ref().is_some_and(|r| r.order_key().is_some())
                 || matches!(self.runner_pending, Some(runner::Pending::Order { .. })),
             mission: self
                 .mission_view()
@@ -814,7 +867,7 @@ impl Game {
                 .iter()
                 .map(|p| b.observed(p, Zone::Hand))
                 .collect(),
-            rig: b.installations(&self.rig),
+            rig: b.installations(b.rig()),
             servers: self
                 .servers
                 .iter()
@@ -828,7 +881,7 @@ impl Game {
                         .map(|(_, source)| source.print)
                         .collect(),
                     marked: self.runner_state.mark.as_ref() == Some(&s.id),
-                    root: b.installations(&s.root),
+                    root: b.installations(s.root.iter()),
                     ice: s.ice.iter().map(installed).collect(),
                 })
                 .collect(),

@@ -103,20 +103,16 @@ fn play_event(g: &mut Game, uid: Uid, free: bool) -> Result<()> {
         g.spend(Runner, clicks)?;
     }
     let from = g.location_before_move(uid);
-    let position = (!free)
-        .then(|| runner::discount::Position::capture(g, uid, &from))
-        .flatten();
-    let mut card = g.take(uid)?;
-    card.host = None;
     if free {
+        let mut card = g.take(uid)?;
+        card.host = None;
         return g.play_with_costs(card, None, true, from);
     }
-    runner::discount::offer(
-        g,
-        card,
-        runner::discount::Destination::Event { basic: false, from },
-        position,
-    )
+    let destination = runner::discount::Destination::Event {
+        basic: false,
+        from: from.clone(),
+    };
+    runner::discount::from_pile(g, uid, from, destination)
 }
 
 pub(crate) fn recoverable_faction(g: &Game) -> bool {
@@ -501,21 +497,6 @@ pub(super) fn begin(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
     {
         return Err("Not enough cards in the grip");
     }
-    // Ordering has no decision once only one physical card remains.
-    // finish() already appends that copy after the selected prefix.
-    if matches!(rule, OrderPrefix { .. }) && remaining(g, rule) == Some(1) {
-        let last = available(g, rule).next().map(|p| p.id);
-        if g.automation().smart(Runner)
-            && let Some(id) = last
-        {
-            g.record_reminder(crate::Occurrence::ForcedChoice {
-                side: Runner,
-                id,
-                prompt: crate::ForcedPrompt::OrderHand,
-            });
-        }
-        return finish(g, source, rule);
-    }
     if available(g, rule).next().is_some() && remaining(g, rule) != Some(0) {
         let owner = g
             .piece(source)
@@ -663,7 +644,7 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
             for uid in std::mem::take(&mut g.selected) {
                 let mut p = g.take(uid)?;
                 p.host = None;
-                g.edit_deck(crate::Side::Runner).insert(0, p);
+                g.return_for_shuffle(p);
             }
             g.shuffle(Runner);
         }
@@ -723,20 +704,15 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
             {
                 return Err("Incomplete trash payment");
             }
-            let start = g.runner.discard.len();
-            for uid in selected {
-                let mut p = g.take(uid)?;
-                p.faceup = true;
-                g.runner.discard.push(p);
-            }
-            g.heap_batch(start, crate::Location::Hand, Runner)?;
+            let cards = selected
+                .into_iter()
+                .map(|uid| g.take(uid))
+                .collect::<Result<Vec<_>>>()?;
+            g.trash_grip_batch(cards)?;
         }
         TrashCorp(_) => {
-            for uid in std::mem::take(&mut g.selected) {
-                if g.installed().any(|p| p.uid == uid) {
-                    g.trash_by(Runner, uid)?;
-                }
-            }
+            let targets = std::mem::take(&mut g.selected);
+            g.trash_corp_group(Runner, targets, false)?;
         }
         DerezMany(_) => {
             let group = std::mem::take(&mut g.selected);
@@ -854,7 +830,7 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
             ReserveInstall { host, keep } => {
                 runner::set_aside::take_install(g, host, uid, Some(keep))
             }
-            ChallengeIce { .. } => g.trash_by(Corp, uid),
+            ChallengeIce { .. } => g.trash_installed(Some(Corp), uid),
             ForfeitForPoints(points) => {
                 g.effects(
                     Runner,
@@ -930,7 +906,9 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
             }
             VirusOnCorp => g.change_virus(uid, 1),
             VirusOnEmpty(n) | VirusOnGains(n) => g.change_virus(uid, n),
-            TrashNewIce | TrashPassedIce | TrashArchivedCopy => g.trash_by(Runner, uid),
+            TrashNewIce | TrashPassedIce | TrashArchivedCopy => {
+                g.trash_installed(Some(Runner), uid)
+            }
             DerezIce => g.derez_by(crate::Side::Runner, uid),
             TrashToWeakenIce(strength) => {
                 let serial = g.serial;
@@ -945,10 +923,8 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
                 finish(g, source, rule)
             }
             TakeProgram(count) => {
-                let mut p = g.take(uid)?;
-                p.faceup = false;
-                g.rotate(&mut p);
-                g.runner.hand.push(p);
+                let p = g.take(uid)?;
+                g.give_to_hand(p, crate::Location::Deck);
                 begin(
                     g,
                     source,

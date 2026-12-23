@@ -8,6 +8,8 @@ use crate::limits::{TurnLimit, Usage};
 use crate::reactions::Quote;
 use crate::shared::prelude::*;
 
+const BLADDERWORT_INCOME: u8 = 1;
+
 const fn grip_choice(event: Event) -> crate::reactions::Reaction {
     Reaction::optional(event, |facts| facts.grip_size() > 0)
         .quoted(|_| Quote::text("You may reveal the grip and trash 1 card."))
@@ -258,6 +260,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "bladderwort",
         &Definition {
+            ai: &[crate::ai::Hint::StartIncome(BLADDERWORT_INCOME)],
             timing: Timing {
                 threatens_start: Some(|w| w.corp_credits < 4),
                 ..Timing::DEFAULT
@@ -265,7 +268,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[when(Event::TurnStarted, |_| {
                 Decision::Apply(|g| {
                     let damages = g.context().stats.corp_credits < 4;
-                    g.gain(Side::Corp, 1)?;
+                    g.gain(Side::Corp, BLADDERWORT_INCOME.into())?;
                     if damages {
                         g.damage(1, Damage::Net)?;
                     }
@@ -288,7 +291,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 };
                 Quote {
                     parts: smallvec::smallvec![note],
-                    income: (short <= 0).then_some(1),
+                    income: (short <= 0).then_some(BLADDERWORT_INCOME.into()),
                     review: None,
                 }
             })],

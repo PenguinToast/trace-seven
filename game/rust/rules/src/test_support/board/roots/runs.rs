@@ -589,3 +589,127 @@ fn marcus_batty_uses_the_selected_ice_instruction_after_trashing_the_source() {
         );
     }
 }
+
+#[test]
+fn an_empty_asset_search_shuffles_and_returns_to_corp_approach_priority() {
+    let mut b = table();
+    let camp = live(&mut b, "executive_boot_camp", "new");
+    let rashida = install(&mut b, "rashida_jaheem", "new");
+    live(&mut b, "ice_wall", "hq");
+    b.hold(Corp, "approach-ice");
+    runner(&mut b);
+    b.run("hq");
+    through(&mut b, |b| {
+        b.game.side == Corp && b.game.window() == Some("approach-ice")
+    });
+    for p in &mut b.game.corp.deck {
+        p.id = id("hedge_fund").unwrap();
+    }
+    let before = b.game.corp.credits;
+    explicit(
+        &mut b,
+        Action::Ability {
+            uid: camp,
+            index: 0,
+        },
+    );
+    assert_eq!(b.game.corp.credits, before - 1);
+    assert!(has(&b.game.corp.discard, camp));
+    let events = &b.game.activity().events;
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| matches!(e.fact, crate::Occurrence::Shuffled { side: Corp, .. }))
+            .count(),
+        1
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e.fact, crate::Occurrence::Reveal { .. }))
+    );
+    assert_eq!((b.game.side, b.game.window()), (Corp, Some("approach-ice")));
+    explicit(
+        &mut b,
+        Action::Rez {
+            uid: rashida,
+            cost: 0,
+        },
+    );
+    assert!(piece(&b, rashida).rezzed);
+}
+
+#[test]
+fn an_external_redirect_finishes_the_paid_window_before_the_new_approach() {
+    for window in ["approach-ice", "encounter-ice"] {
+        let mut b = table();
+        let root = live(&mut b, "marcus_batty", "rd");
+        let inner = live(&mut b, "susanoo_no_mikoto", "rd");
+        let outer = live(&mut b, "eli_1_0", "rd");
+        let destination = live(&mut b, "ice_wall", "archives");
+        b.hold(Corp, window);
+        attack(&mut b, root);
+        through(&mut b, |b| {
+            b.game.side == Corp && b.game.window() == Some(window)
+        });
+        assert_eq!(b.game.run.as_ref().unwrap().ice, Some(outer));
+        activate(&mut b, root);
+        psi(&mut b);
+        select(&mut b, root, inner);
+        explicit(&mut b, Action::CorpChoice(Order::Subroutine(0)));
+        for side in [Corp, Runner] {
+            assert_eq!((b.game.side, b.game.window()), (side, Some(window)));
+            let menu = b.game.actions();
+            let seen = b.game.observe(side, &menu).unwrap().run.unwrap();
+            assert_eq!((seen.server.as_str(), seen.phase), ("archives", "movement"));
+            assert!(
+                !menu
+                    .iter()
+                    .any(|a| matches!(a, Action::Encounter(Choice::ClickBreak(_))))
+            );
+            explicit(&mut b, Action::Continue);
+        }
+        assert_eq!(b.game.window(), Some("approach-ice"));
+        assert_eq!(b.game.run.as_ref().unwrap().ice, Some(destination));
+    }
+}
+
+#[test]
+fn an_external_trace_preserves_the_run_window_and_the_actual_approached_ice() {
+    for window in ["initiation", "approach-ice"] {
+        let mut b = table();
+        let root = live(&mut b, "marcus_batty", "archives");
+        let inner = live(&mut b, "news_hound", "archives");
+        let outer = live(&mut b, "ice_wall", "archives");
+        b.hold(Corp, window);
+        attack(&mut b, root);
+        let handle = b.game.uid(root);
+        through(&mut b, |b| {
+            b.game.side == Corp && b.game.window() == Some(window)
+        });
+        b.choose(|a| a["kind"] == "ability" && a["card"] == handle);
+        psi(&mut b);
+        select(&mut b, root, inner);
+        fire(&mut b, root, inner, 0);
+        for side in [Corp, Runner] {
+            let mut resumed = b.reopen();
+            let g = &resumed.game;
+            assert_eq!(g.side, side);
+            let menu = g.actions();
+            let seen = g.observe(side, &menu).unwrap().run.unwrap();
+            assert_eq!(seen.phase, window);
+            assert_eq!(seen.position, 2);
+            let approached = (window == "approach-ice").then(|| g.uid(outer));
+            assert_eq!(seen.ice.map(|ice| ice.uid), approached);
+            for viewer in [Corp, Runner] {
+                let view = crate::view::view(g, viewer, &menu);
+                assert_eq!(view["run"]["phase"], window);
+                assert_eq!(view["run"]["ice"].as_str(), approached.as_deref());
+            }
+            choose_action(&mut resumed, Action::Bid(0));
+            b = resumed;
+        }
+        assert_eq!(b.game.runner.tags, 1);
+        assert_eq!(b.game.window(), Some(window));
+    }
+}

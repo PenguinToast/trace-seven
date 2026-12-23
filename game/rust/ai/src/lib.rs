@@ -119,6 +119,7 @@ fn income(d: &Definition) -> bool {
         matches!(
             h,
             Hint::DeferredIncome
+                | Hint::CashOutPerAdvance(_)
                 | Hint::EconomyAction { .. }
                 | Hint::FlexibleIncome
                 | Hint::Refill { credits: 1.., .. }
@@ -408,6 +409,8 @@ impl Seat<'_> {
             }
             "ability" if action.pump_strength > 0 && self.pump_to_survive(action) => 183,
             "ability" if !self.corp() && self.preserve_charge(action) => -10,
+            "ability" if !self.corp() && self.local_virus_income(action) => 150,
+            "ability" if !self.corp() && self.recover_income(action) => 65,
             "ability" if !self.corp() && self.search_during_encounter(action) => 106,
             "ability" if self.view.phase == "action" && !self.corp() => self.runner_click(action),
             "ability"
@@ -598,7 +601,14 @@ fn observe_choice(
             Some(out) => {
                 let menu = Menu::default();
                 let pilot = seat.preferred_with(&menu);
-                *out = if seat.corp() {
+                *out = if seat.corp() && view.phase != "action" {
+                    // A response has its own timing and scoring rules even
+                    // when a rez would also appear in a combined action menu.
+                    view.offers
+                        .iter()
+                        .map(|a| seat.rank(a) as f64 / 10.)
+                        .collect()
+                } else if seat.corp() {
                     menu.corp
                         .into_inner()
                         .unwrap_or_else(|| seat.development_scores())
@@ -643,6 +653,13 @@ fn observe_choice(
     }
     if planning {
         memory.runs.goal = plan.filter(|p| p.index == index).map(|p| p.goal);
+    } else if listed
+        && !view.side.is_corp()
+        && view.window == Some("start-window")
+        && selected.kind == "continue"
+        && memory.runs.goal.is_none()
+    {
+        memory.runs.goal = Seat::new(view, &memory, ctx).start_visit_goal();
     } else if listed && !view.side.is_corp() && view.phase == "access" {
         memory.runs.after_steal(view, selected);
     }

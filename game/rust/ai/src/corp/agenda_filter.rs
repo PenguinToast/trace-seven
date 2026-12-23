@@ -158,6 +158,13 @@ impl Seat<'_> {
 
 use trace7_rules::cards::{CorpEffect, Event, Orders, effects, orders::AgendaSource};
 
+/// Operations that can supply multiple tags at once or consume a tag
+/// as the cost of dealing damage. Preserve either half of that sequence.
+pub(super) fn setup_for_damage(d: &Definition) -> bool {
+    d.ai.iter().any(|h| matches!(h, Hint::TaggedDamage { .. }))
+        || d.play.iter().any(|e| matches!(e, Effect::Tag(2..)))
+}
+
 impl Seat<'_> {
     /// A recycler with two slots can rescue only two physical agendas,
     /// including those already committed to Archives.
@@ -234,6 +241,59 @@ impl Seat<'_> {
         )
     }
 
+    /// Value of keeping a particular print available in HQ. A temporary
+    /// return to R&D and an optional trash have different starting scores
+    /// but preserve the same scoring tools, protection and income.
+    pub(super) fn hq_preservation(&self, id: PrintId) -> i64 {
+        let face = id.card();
+        if face.kind == Kind::Agenda {
+            return 200;
+        }
+        if face.unique
+            && self
+                .view
+                .servers
+                .iter()
+                .flat_map(|s| &s.root)
+                .any(|p| p.id == Some(id))
+        {
+            return 0;
+        }
+        if let Some(d) = definition(id) {
+            if d.ai
+                .iter()
+                .any(|h| matches!(h, Hint::ProtectedRemoteAdvancement))
+            {
+                return 100;
+            }
+            if setup_for_damage(d)
+                || placement_count(d.play, false).is_some()
+                || d.play.iter().any(|e| matches!(e, Effect::GainClicks(1..)))
+            {
+                return 80;
+            }
+            if research::recycler(d).is_some() {
+                return 70;
+            }
+            if income(d)
+                || d.ai
+                    .iter()
+                    .any(|h| matches!(h, Hint::StartIncome(_) | Hint::DamagePerTag { .. }))
+                || effects(id, Event::TurnStarted)
+                    .any(|e| matches!(e, Effect::Gain(1..) | Effect::Take(1..)))
+            {
+                return 60;
+            }
+        }
+        if face.has_subtype("transaction") {
+            60
+        } else if face.kind == Kind::Ice {
+            40
+        } else {
+            20
+        }
+    }
+
     pub(super) fn hand_exchange(&self, a: &Offer) -> Option<i64> {
         let purpose = a.pick_purpose?;
         if !matches!(
@@ -279,6 +339,9 @@ impl Seat<'_> {
                 Kind::Asset => 100,
                 _ => 70,
             });
+        }
+        if purpose == "topHQ" {
+            return Some(190 - self.hq_preservation(p.id?));
         }
         if agenda(p) {
             let value = printed(p).and_then(|f| f.points).map_or(0, i64::from);

@@ -127,6 +127,41 @@ fn klevetnik_suppression_follows_the_installation_through_the_next_corp_turn() {
 }
 
 #[test]
+fn a_blanked_draw_filter_neither_interrupts_nor_exposes_the_next_card() {
+    let mut g = table();
+    let ice = put(&mut g, "klevetnik", "hq");
+    let source = put(&mut g, "the_class_act", "");
+    encounter(&mut g, ice);
+    g.rez(ice, 0).unwrap();
+    play(&mut g, |_, a| pick(a, source));
+    let mut g = super::super::ice_rows::restore(&g);
+    assert!(g.suppressed(source));
+    let top = g.runner.deck[0].uid;
+    let next = g.runner.deck[1].uid;
+    g.begin_recording();
+    g.draw(Runner, 1).unwrap();
+    assert!(g.prompt.is_none());
+    assert!(has(&g.runner.hand, top));
+    assert_eq!(g.runner.deck[0].uid, next);
+    assert!(
+        !g.activity()
+            .events
+            .iter()
+            .any(|e| matches!(e.fact, crate::Occurrence::Look { .. }))
+    );
+    // Once the next Corp turn ends, the first draw is private and filtered again.
+    g.serial += 2;
+    g.begin_recording();
+    g.draw(Runner, 1).unwrap();
+    assert!(matches!(
+        g.prompt.as_ref().map(|p| p.effect),
+        Some(crate::Effect::BottomBeforeDraw(1))
+    ));
+    assert!(g.actions().contains(&Action::Select(next)));
+    assert!(view::view(&g, Corp, &[]).get("pickHintMessage").is_none());
+}
+
+#[test]
 fn ansel_and_trebuchet_trash_hardware_but_only_trebuchet_adds_bad_publicity() {
     for name in ["ansel_1_0", "trebuchet"] {
         let mut g = table();

@@ -389,6 +389,20 @@ fn hidden_hand_random_trash_is_reproducible_and_spends_only_the_pledged_clicks()
     let before = g.runner.clicks;
     let mut saved = restore(&g);
     for next in [&mut g, &mut saved] {
+        let observed = next.observe(Runner, &next.actions()).unwrap();
+        // Breaching HQ and paying zero clicks are distinct decisions.
+        assert!(
+            observed
+                .offers
+                .iter()
+                .any(|o| o.mode.as_deref() == Some("breach") && o.amount.is_none())
+        );
+        assert!(
+            observed
+                .offers
+                .iter()
+                .any(|o| o.amount == Some(0) && o.mode.is_none())
+        );
         next.apply(amount(2)).unwrap();
         assert_eq!(next.runner.clicks, before - 2);
         assert_eq!(next.corp.discard.len(), 2);

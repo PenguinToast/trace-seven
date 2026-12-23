@@ -169,6 +169,14 @@ impl Seat<'_> {
             }
             return Some(175 + i64::from(a.id?.card().points.unwrap_or(0)));
         }
+        if matches!(definition(id)?.order_rule, Some(Rule::TrashFromHq { .. })) {
+            if a.mode.as_deref() == Some("decline") || a.answer == Some(false) {
+                return Some(7);
+            }
+            if self.hand.iter().any(|p| a.card.as_ref() == Some(&p.uid)) {
+                return Some(160 - self.hq_preservation(a.id?));
+            }
+        }
         None
     }
 }

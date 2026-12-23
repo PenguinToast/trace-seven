@@ -212,6 +212,11 @@ impl Seat<'_> {
         if self.corp()
             && let Some(Interaction::Search { first }) = a.interaction
         {
+            // The optional search comes before any card is chosen. Accepting
+            // it still permits the Corp to leave every candidate in R&D.
+            if let Some(yes) = a.answer {
+                return Some(if yes { 50 } else { -5 });
+            }
             return Some(self.search_pick(a.id?, first));
         }
         if self.corp()

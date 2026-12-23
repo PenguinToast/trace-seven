@@ -161,9 +161,7 @@ export function later({ visibility, continuation, fixtures }) {
         row.movement = true
         return resume('ice', { prior: [], blocked: true })
       case 1131:
-        const decline = row.actions.find(a => a.mode === 'decline')
-        delete decline.mode
-        decline.answer = false
+        assert.equal(row.actions.find(a => a.kind === 'choice')?.mode, 'decline')
         trigger('ServerReached')
         return resume('reached', { approached: !!g.run.flags.approached })
       case 1748: {

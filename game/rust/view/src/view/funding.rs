@@ -1,6 +1,6 @@
 //! Payment terms belong only to the side being prompted.
 use super::*;
-use crate::pay::{Pending, Source};
+use crate::pay::{FundingKind, Pending, Source};
 
 fn label(g: &Game, pending: &Pending) -> Message {
     match pending.sources[pending.assigned.len()].source {
@@ -76,7 +76,20 @@ pub(super) fn prompt(board: &Board<'_>, pending: &Pending, view: &mut DecisionVi
     } else {
         pending.target(g)
     };
-    let reason = match (pending.verb(), cause) {
+    let verb = match pending.kind() {
+        FundingKind::Install => Some("Install"),
+        FundingKind::Play => Some("Play"),
+        FundingKind::Rez => Some("Rez"),
+        FundingKind::Steal => Some("Steal cost"),
+        FundingKind::Trace => Some("Trace"),
+        FundingKind::Trash => Some("Trash"),
+        FundingKind::Ability
+        | FundingKind::Stealth
+        | FundingKind::Advance
+        | FundingKind::Ordinary
+        | FundingKind::RemoveTag => None,
+    };
+    let reason = match (verb, cause) {
         (Some(verb), Some(p)) => msg(verb).join(" · ", printed(p.id)),
         (Some(verb), None) => msg(verb),
         (None, Some(p)) => printed(p.id),

@@ -472,7 +472,10 @@ impl Seat<'_> {
             "credit" => true,
             "draw" => rank < 60,
             "play" => match printed(a)?.kind {
-                Kind::Agenda => true,
+                // A variable requirement has no comparable two-score
+                // schedule. Keep its evaluated priority instead of ranking
+                // ordinary challengers against an empty incumbent.
+                Kind::Agenda => agendas.iter().any(|p| Some(&p.uid) == a.card.as_ref()),
                 Kind::Ice => a
                     .server
                     .as_deref()

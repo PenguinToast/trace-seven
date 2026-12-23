@@ -1,4 +1,3 @@
-use crate::ability::cash_out;
 use crate::behavior::{Count, Damage, Decision, when};
 use crate::shared::prelude::*;
 
@@ -208,17 +207,6 @@ pub(super) const CARDS: crate::Definitions = &[
     ),
     (
         "reboot_thomas_haas",
-        &Definition {
-            advanceable: true,
-            abilities: &[cash_out(
-                Cost::TrashAndAdvance(0),
-                |p| Effect::Gain(p.advancement.saturating_mul(3)),
-                |p| Offer {
-                    badge: Badge::Verb(Key("Trash")),
-                    ..Offer::gain(i32::from(p.advancement) * 3)
-                },
-            )],
-            ..Definition::EMPTY
-        },
+        &crate::historical::asset::advancement_bank::<3>(),
     ),
 ];

@@ -280,11 +280,21 @@ impl Seat<'_> {
     /// actual ice. A decoder restricted to centrals still leaves a remote
     /// gap. A fixed-strength decoder does not solve every code gate.
     pub(super) fn breaker_install(&self, a: &Offer, breaker: trace7_rules::cards::Breaker) -> i64 {
-        let candidate = Seen {
+        let price = cost(a);
+        let mut candidate = Seen {
             id: a.id,
             ..Default::default()
         };
-        let price = cost(a);
+        if matches!(
+            breaker.target_strength,
+            trace7_rules::cards::ice::StrengthRule::Exact
+        ) && let Some(id) = a.id
+            && let Some(power) =
+                crate::intent::installation_power(self.view, id, self.credits - price)
+        {
+            candidate.counters.power = power;
+            candidate.strength = Some(i64::from(id.card().strength.unwrap_or_default()) + power);
+        }
         let missing = self.layers().any(|ice| {
             ice.print().is_some()
                 && self.route_price(ice).is_none()

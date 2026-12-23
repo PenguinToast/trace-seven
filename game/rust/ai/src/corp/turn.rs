@@ -51,6 +51,22 @@ impl Seat<'_> {
         }
         let roots = || self.view.servers.iter().flat_map(|s| &s.root);
         let installed = roots().find(|p| Some(&p.uid) == a.card.as_ref())?;
+        if matches!(
+            d.order_rule,
+            Some(trace7_rules::cards::orders::Rule::TrashOrReveal { .. })
+        ) {
+            let c = &self.view.corp;
+            let cycle = c.deck > 1 && self.hand.iter().any(|p| !agenda(p));
+            let advance = c.discard.iter().any(|p| p.facedown_in_archives)
+                && roots().any(|p| agenda(p) || rules(p).is_some_and(|d| d.advanceable));
+            return Some(if before && (cycle || advance) { 70 } else { 0 });
+        }
+        if let Some(credits) = d.ai.iter().find_map(|h| match h {
+            Hint::StartIncome(n) => Some(i64::from(*n)),
+            _ => None,
+        }) {
+            return Some(if before { 70 + 10 * credits } else { 0 });
+        }
         if d.modifiers
             .iter()
             .any(|m| matches!(m, Modifier::MaxRunnerHandPerPower(n) if *n<0))

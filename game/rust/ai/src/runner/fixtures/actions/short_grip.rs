@@ -64,6 +64,53 @@ fn hard(format: &str, setup: Value, goal: i16) -> Pilot {
     p
 }
 
+#[test]
+fn refill_before_two_hq_attempts_when_the_contract_leaves_a_spare_click() {
+    let mut stack = vec!["sure_gamble"; 15];
+    stack[0] = "docklands_pass";
+    let mut p = hard(
+        "starter",
+        json!({
+            "runner": {
+                "credits": 2,
+                "hand": ["carmen"],
+                "deck": stack,
+                "scored": ["offworld_office", "send_a_message"],
+                "discard": ["mayfly", "overclock", "jailbreak", "creative_commission"]
+            },
+            "corp": {
+                "credits": 4,
+                "deck": vec!["hedge_fund";12],
+                "scored": ["superconducting_hub"],
+                "hand": ["seamless_launch", "hedge_fund", "palisade", "offworld_office"],
+                "discard": ["hedge_fund", "nico_campaign", "seamless_launch"]
+            },
+            "rig": [
+                {"id": "telework_contract", "counters": {"credit": 6}},
+                {"id": "red_team", "counters": {"credit": 12}}
+            ],
+            "servers": [
+                {"id": "rd", "ice": vec![json!({"id":"bran_1_0","rezzed":false});2]},
+                {"id": "remote1", "ice": ["whitespace"]},
+                {"id": "remote3", "root": [{"id": "urtica_cipher", "rezzed": false}]}
+            ]
+        }),
+        6,
+    );
+    p.game.turn = 4;
+    assert_eq!(p.step().id, Some(id("telework_contract").unwrap()));
+    p.until_action();
+    assert!(p.memory.runs.following(trace7_rules::cards::Central::Hq));
+    assert_eq!(p.step().kind, "draw");
+    assert_eq!(p.game.runner.clicks, 2);
+    assert!(p.memory.runs.following(trace7_rules::cards::Central::Hq));
+    p.until_action();
+    // Only after the draw can one wider breach beat two blind trips.
+    assert_eq!(p.step().id, Some(id("docklands_pass").unwrap()));
+    p.until_action();
+    assert_eq!(p.pick().server.as_deref(), Some("hq"));
+}
+
 // A route evaluated with a large hypothetical bank must still leave
 // seven credits after Whitespace drains three. At six credits there is
 // no basis for abandoning the contract for a speculative Cleaver draw.

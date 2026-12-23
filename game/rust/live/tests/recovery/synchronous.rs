@@ -871,13 +871,21 @@ fn verify_settlement(
                 1
             );
         }
-        Settlement::NoAgenda => assert!(
-            after
-                .corp
-                .discard
-                .iter()
-                .all(|p| p.id.card().kind != trace7_rules::Kind::Agenda)
-        ),
+        Settlement::NoAgenda => {
+            // A resumed optional return has no targets in either pile.
+            // The original draw stands without a synthetic decline.
+            assert!(
+                after
+                    .corp
+                    .discard
+                    .iter()
+                    .chain(&after.corp.hand)
+                    .all(|p| p.id.card().kind != trace7_rules::Kind::Agenda)
+            );
+            assert_eq!(after.side, trace7_rules::Side::Corp);
+            assert_eq!(after.phase, trace7_rules::Phase::Action);
+            assert!(after.prompt.is_none());
+        }
         Settlement::ScoreLock { target } => assert_eq!(
             after.scoring_lock(find(&target).uid).unwrap().target,
             Some(find(&target).uid)
@@ -1058,11 +1066,6 @@ fn settle_after(
         .collect::<Vec<_>>();
     game.begin_recording();
     game.apply(side, game.revision(), advance).unwrap();
-    if record["resume"]["forcedDecline"] == true {
-        let seat = game.trusted_game().side;
-        assert_eq!(game.menu(seat), &[Action::Answer(false)]);
-        game.apply(seat, game.revision(), 0).unwrap();
-    }
     if record["resume"]["settleGroup"] == true {
         let seat = game.trusted_game().side;
         let choices = game.menu(seat);

@@ -45,13 +45,7 @@ impl Seat<'_> {
     }
 
     fn prefers_tags(&self) -> bool {
-        let pays = |id| {
-            definition(id).is_some_and(|d| {
-                d.modifiers
-                    .iter()
-                    .any(|m| matches!(m, Modifier::ExtraCentralWhenTagged(_)))
-            })
-        };
+        let pays = |id| definition(id).is_some_and(|d| d.tagged_central_access().is_some());
         self.own.is_some_and(|list| list.keys().copied().any(pays))
             || self.rig().filter_map(|p| p.id).any(pays)
     }
@@ -75,14 +69,20 @@ impl Seat<'_> {
     }
 
     pub(super) fn runner_prompt(&self, a: &Offer) -> Option<i64> {
+        if let Some(priority) = self.sale_priority(a) {
+            return Some(priority);
+        }
         let take = |accept| if accept { 121 } else { 0 };
         if let Some(interaction) = &a.interaction {
             return Some(match interaction {
                 Interaction::Search { .. }
+                | Interaction::InstallSites(_)
+                | Interaction::ReleaseProgram(_)
                 | Interaction::MoveHost { .. }
                 | Interaction::PlaceAdvancement(_)
                 | Interaction::Recover { .. } => return None,
                 Interaction::EffectsGroup(mask) => self.partition_value(*mask)?,
+                Interaction::VirusPayment { on_source } => take(*on_source),
                 Interaction::CombinedPump { fee } => {
                     let tool = self.view.focus.as_ref()?;
                     let ice = self.view.run.as_ref()?.ice.as_ref()?;

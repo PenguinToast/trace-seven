@@ -145,6 +145,7 @@ pub fn can_search(g: &Game, spec: &'static Install) -> bool {
 
 pub(super) fn options(g: &Game, source: Uid, origin: Origin, out: &mut Vec<Action>) {
     let spec = terms(g, source);
+    let start = out.len();
     let pick = |p: &Piece| eligible(g, spec, p).then_some(Action::Select(p.uid));
     match origin {
         Hand | Origin::HandExceptRoot(_) | HandTogether(None) => {
@@ -175,9 +176,25 @@ pub(super) fn options(g: &Game, source: Uid, origin: Origin, out: &mut Vec<Actio
         }
         Score => return,
     }
-    if spec.optional {
+    if spec.optional && (out.len() > start || spec.empty_hint.is_some()) {
         out.push(Action::Answer(false));
     }
+}
+
+pub(crate) fn quoted_sites(
+    g: &Game,
+    source: Uid,
+    uid: Uid,
+    except_root: Option<cards::selection::Site>,
+) -> impl Iterator<Item = (String, i16)> + '_ {
+    let spec = terms(g, source);
+    g.piece(uid)
+        .into_iter()
+        .flat_map(move |p| sites(g, spec, p, except_root))
+        .map(move |(server, cost)| {
+            let cost = spec.price.quote(cost, g.designated_install_tax(&server));
+            (server.into_owned(), cost)
+        })
 }
 
 pub(super) fn destinations(
@@ -187,16 +204,13 @@ pub(super) fn destinations(
     except_root: Option<cards::selection::Site>,
     out: &mut Vec<Action>,
 ) {
-    let spec = terms(g, source);
-    if let Some(p) = g.piece(uid) {
-        out.extend(
-            sites(g, spec, p, except_root).map(|(server, cost)| Action::Install {
-                uid,
-                server: Some(server.to_string()),
-                cost: spec.price.quote(cost, g.designated_install_tax(&server)),
-            }),
-        );
-    }
+    out.extend(
+        quoted_sites(g, source, uid, except_root).map(|(server, cost)| Action::Install {
+            uid,
+            server: Some(server),
+            cost,
+        }),
+    );
 }
 
 pub(in crate::corp_extra) fn choose(
@@ -289,7 +303,7 @@ pub(super) fn rez(g: &mut Game, target: Uid, allowance: i16, answer: Option<bool
     {
         g.begin_rez(target, cost)
     } else {
-        g.reveal_by_corp(id);
+        g.reveal_if_unrezzed(crate::Source::from(p));
         Ok(())
     }
 }
@@ -393,8 +407,9 @@ pub(super) fn after(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
         }
         Some(Benefit::RezAndRemoveCopies) => {
             let price = g.discounted_rez_cost(p, 0);
+            let copy = crate::Source::from(p);
             g.queue
-                .push(crate::effects::Task::RemoveArchiveCopies(target));
+                .push(crate::effects::Task::RemoveArchiveCopies(copy));
             if let Some(cost) = price {
                 g.begin_rez(target, cost)?;
             }
@@ -417,7 +432,7 @@ pub(super) fn after(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
         }
         Some(Benefit::RezFree) if !p.rezzed => {
             if p.id.card().kind == Kind::Agenda || g.rez_restriction(p.id).is_some() {
-                g.reveal_by_corp(p.id);
+                g.reveal_if_unrezzed(crate::Source::from(p));
             } else {
                 g.rez(target, 0)?
             }

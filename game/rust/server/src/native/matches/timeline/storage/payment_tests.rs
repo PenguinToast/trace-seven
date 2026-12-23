@@ -104,6 +104,62 @@ fn restore(game: &ManualMatch, payment: Option<PaymentGuard>, mode: Mode) -> Res
 }
 
 #[test]
+fn a_discounted_install_resumes_at_the_final_price_without_repeating_the_grip_cost() {
+    use trace7_rules::runner::Choice;
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"quoted","target":{"kind":"points"},"side":"runner","clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":10,
+                "deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker",
+                  "hand":["gordian_blade","sure_gamble"],"credits":7,"deck":["creative_commission"]},
+        "rig":["patchwork",{"id":"paladin_poemu","counters":{"credit":1}}]
+    })).unwrap();
+    game.set_manual_funding([true; 2]);
+    let g = game.trusted_game();
+    let uid = g.runner.hand[0].uid;
+    let trash = g.runner.hand[1].uid;
+    let bank = g.rig[1].uid;
+    for _ in 0..8 {
+        if let Some(install) = game
+            .menu(Runner)
+            .iter()
+            .find(|a| matches!(a, Action::Install { uid: target, .. } if *target == uid))
+            .cloned()
+        {
+            command(&mut game, install);
+            break;
+        }
+        command(&mut game, Action::Continue);
+    }
+    command(&mut game, Action::Runner(Choice::Pick(trash)));
+    let guard = payment_guard(&game).expect("the discounted installation is committed");
+    let g = game.trusted_game();
+    assert_eq!(g.funding.as_ref().unwrap().cost, 2);
+    assert_eq!(g.funded_placement().unwrap().incoming.uid, uid);
+    let mut changed = g.clone();
+    changed.generation = 0;
+    changed.funding.as_mut().unwrap().cost += 1;
+    let stale = payment_guard(&ManualMatch::opened(changed));
+    assert!(stale.is_some());
+    assert!(restore(&game, stale, Mode::Resume).is_err());
+    let mut resumed = restore(&game, Some(guard), Mode::Resume).unwrap();
+    for side in SIDES {
+        let board = resumed.view(side).unwrap();
+        assert_eq!(board["runner"]["other"][0]["id"], "gordian_blade");
+    }
+    command(&mut resumed, Action::Funding(1));
+    let completed = restore(&resumed, None, Mode::Resume).unwrap();
+    let g = completed.trusted_game();
+    assert_eq!((g.runner.credits, g.piece(bank).unwrap().credits), (6, 0));
+    assert_eq!(g.runner.clicks, 3);
+    assert_eq!(
+        g.runner.discard.iter().map(|p| p.uid).collect::<Vec<_>>(),
+        [trash]
+    );
+    assert_eq!(g.rig.iter().filter(|p| p.uid == uid).count(), 1);
+}
+
+#[test]
 fn changing_payment_preferences_keeps_the_commitment_and_pays_once() {
     let mut game = pending();
     let original = payment_guard(&game).unwrap();

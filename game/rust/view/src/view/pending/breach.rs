@@ -499,10 +499,8 @@ pub(super) fn instruction_answer(g: &Game, rule: Instruction, yes: bool) -> Valu
             json!({"effect":msg("No match").fields,"detail":msg("Access no cards").fields});
         return row;
     }
-    if let TrashMatchingIce(_) | DivideHand | InstallFacedown(_) = rule {
-        let mut row = msg("Decline").action("choice");
-        row["mode"] = "decline".into();
-        row["defaultDecline"] = true.into();
+    if crate::run::instructions::can_finish_selection(g, rule) {
+        let mut row = actions::decline();
         if matches!(rule, TrashMatchingIce(_)) {
             row["pickPurpose"] = "trash".into();
         }

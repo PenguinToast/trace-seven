@@ -628,6 +628,74 @@ mod tests {
     use super::*;
 
     #[test]
+    fn identical_grip_losses_keep_distinct_signed_and_portable_choices_after_restore() {
+        use crate::native::{
+            KEY,
+            matches::{Match, perspective, selective::restore, test_seats},
+        };
+        use trace7_live::manual::{
+            Action,
+            Side::{Corp, Runner},
+        };
+        KEY.get_or_init(|| [42; 32]);
+        let m: Match = serde_json::from_value(json!({
+            "id":"quoted","title":"Test","seed":"puzzle/quoted","at":10,
+            "revision":5,"branch":0,"head":5,"score":{},"seats":test_seats()
+        }))
+        .unwrap();
+        let mut game = ManualMatch::from_puzzle(&json!({
+            "id":"quoted","side":"corp","clicks":3,"target":{"kind":"points"},
+            "corp":{"identity":"skorpios_defense_systems_persuasive_power","credits":10,
+                "deck":["hedge_fund"],"hand":["high_profile_target"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"tags":1,
+                "deck":["diesel"],"hand":["sure_gamble","sure_gamble"]}
+        }))
+        .unwrap();
+        Timing::smart().settle(&mut game).unwrap();
+        let play = game
+            .menu(Corp)
+            .iter()
+            .position(|a| matches!(a, Action::Play { .. }))
+            .unwrap();
+        game.apply(Corp, game.revision(), play).unwrap();
+        let offers = board::menu(&m, &game, Corp);
+        let views = [Corp, Runner].map(|seat| trace7_live::manual::board(&game, seat));
+        let public = perspective::project(&views, "public").unwrap();
+        for view in [&views[1], &public] {
+            assert!(view["actions"].as_array().is_none_or(Vec::is_empty));
+        }
+        let menu = menu::Menu::new(&game, Corp).unwrap();
+        let mut picks = Vec::new();
+        for (i, action) in game.menu(Corp).iter().enumerate() {
+            let Action::Select(uid) = *action else {
+                continue;
+            };
+            let row = &offers[i];
+            assert_eq!(row["id"], "sure_gamble");
+            assert!(row.get("card").is_none());
+            let key = row["key"].as_str().unwrap();
+            let script = json!(menu.record(i).unwrap());
+            assert!(!script.to_string().contains(&game.trusted_game().uid(uid)));
+            let mut resumed = restore(&game);
+            let other = menu::Menu::new(&resumed, Corp).unwrap();
+            assert_eq!(other.index(&Step::deserialize(&script).unwrap()), Some(i));
+            assert_eq!(board::menu(&m, &resumed, Corp)[i], *row);
+            plan::Request::parse(Corp, &json!({"key":key}))
+                .unwrap()
+                .resolve(&m, &resumed, Corp)
+                .unwrap()
+                .apply(&mut resumed, Corp)
+                .unwrap();
+            let state = resumed.trusted_game();
+            assert_eq!(state.runner.removed.len(), 1);
+            assert_eq!(state.runner.removed[0].uid, uid);
+            picks.push(key);
+        }
+        assert_eq!(picks.len(), 2);
+        assert_ne!(picks[0], picks[1]);
+    }
+
+    #[test]
     fn redirected_breach_uses_the_run_server_and_never_selects_a_root_by_accident() {
         let step = json!({"actor":"runner","kind":"choice","purpose":"access","server":"archives"});
         let mut board = json!({"side":"runner","run":{"server":"archives"},"actions":[

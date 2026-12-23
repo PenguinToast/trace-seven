@@ -285,6 +285,21 @@ fn macrophage_removes_only_the_virus_after_a_successful_trace() {
 }
 
 #[test]
+fn returning_a_program_to_the_stack_trashes_its_hosted_hardware_once() {
+    let (mut g, ice) = setup("reboot_sherlock_1_0", 0);
+    let program = put(&mut g, "corroder", "");
+    let hardware = crate::test_support::install(&mut g, "reboot_the_personal_touch");
+    g.piece_mut(hardware).unwrap().host = Some(program);
+    row(&mut g, ice, 0, |g, a| {
+        pick(a, program).or_else(|| bids(g, a, 0, 0))
+    });
+    assert_eq!(g.runner.deck[0].uid, program);
+    assert_eq!(ids(&g.runner.discard), [hardware]);
+    assert!(!has(&g.rig, hardware));
+    assert_eq!(g.runner.discard[0].host, None);
+}
+
+#[test]
 fn program_return_rows_target_distinct_copies_after_resisted_traces() {
     for print in ["sherlock_1_0", "sherlock_2_0", "sandman"] {
         let (mut g, ice) = setup(print, 0);

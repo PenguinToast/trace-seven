@@ -5,7 +5,26 @@ use super::*;
 use trace7_rules::cards::{AlternativeBreach, Central};
 
 impl Seat<'_> {
-    fn rd_line(
+    /// Only the contiguous prefix observed by this seat is reliable. The
+    /// bottom of R&D is a different access even on a fully known deck.
+    pub(super) fn known_rd_width(&self, access: Access, via: Option<PrintId>) -> Option<usize> {
+        if access == Access::Bottom {
+            return None;
+        }
+        self.memory.knowledge.top()?;
+        let width = self
+            .access_width(true, access, via)
+            .min(self.view.corp.deck)
+            .max(0) as usize;
+        self.memory
+            .knowledge
+            .prefix()
+            .take(width)
+            .any(|id| id.card().kind == Kind::Agenda)
+            .then_some(width)
+    }
+
+    pub(super) fn rd_line(
         &self,
         known: impl IntoIterator<Item = PrintId>,
         funds: Funding,
@@ -37,7 +56,7 @@ impl Seat<'_> {
                 id: Some(id),
                 ..Default::default()
             };
-            match plan.visit(self, rd, &card, false) {
+            match plan.inspect_rd(self, &card) {
                 None => break,
                 Some(Outcome::Leave) => {
                     // Optional purchases are worthwhile only to uncover the next
@@ -147,7 +166,8 @@ impl Seat<'_> {
     pub(super) fn known_rd_finish(&self) -> Option<usize> {
         self.opponent?;
         let known = || self.memory.knowledge.prefix();
-        if known().next()?.card().kind != Kind::Agenda || self.clicks == 0 {
+        let width = self.known_rd_width(Access::None, None)?;
+        if self.clicks == 0 {
             return None;
         }
         let rd = self.server("rd");
@@ -174,20 +194,44 @@ impl Seat<'_> {
             })
         };
         let action = direct.or_else(run)?;
-        let mut funds = self.for_rd(0);
-        let mut clicks = self.clicks - 1;
-        if direct.is_none() {
-            let crossing = self.repeat_cost(rd, action)?;
-            clicks -= crossing.clicks;
-            funds.cash -= crossing.credits;
-            funds.cards -= crossing.cards;
+        let crossing = if direct.is_none() {
+            // repeat_cost includes the basic run click.
+            self.repeat_cost(rd, action)?
         } else {
-            funds.cash -= cost(&self.view.offers[action]);
+            let offer = &self.view.offers[action];
+            planning::Spend {
+                credits: cost(offer),
+                clicks: offer.click_cost.max(1),
+                cards: 0,
+            }
+        };
+        let wins = |cash: i64, grip: i64, clicks: i64| {
+            let funds = Funding {
+                cash: cash - crossing.credits,
+                cards: grip - crossing.cards,
+                ..Default::default()
+            };
+            let left = clicks - crossing.clicks;
+            funds.cash >= 0
+                && funds.cards >= 0
+                && left >= 0
+                && near_win(&self.view.runner, self.rd_line(known(), funds, left, width))
+        };
+        if wins(self.credits, self.hand.len() as i64, self.clicks) {
+            return Some(action);
         }
-        if funds.cash < 0 || funds.cards < 0 || clicks < 0 {
+        // A later known agenda can require preparation even when the first
+        // card is free. Reprice the ordered accesses after one real offer.
+        // The ordinary single-prize planner handles longer setup lines.
+        if width < 2 || self.clicks <= crossing.clicks {
             return None;
         }
-        near_win(&self.view.runner, self.rd_line(known(), funds, clicks, 1)).then_some(action)
+        let (sources, bank) = self.setup_actions();
+        sources.iter().enumerate().find_map(|(slot, source)| {
+            let mut next = bank.clone();
+            next.pay(self, source, slot)?;
+            wins(next.credits, next.grip, next.clicks).then_some(source.action)
+        })
     }
 }
 #[cfg(test)]
@@ -195,6 +239,42 @@ mod tests {
     use super::*;
     use crate::tests::pilot::Pilot;
     use trace7_rules::{Side::Runner, id};
+
+    #[test]
+    fn access_damage_is_paid_once_even_when_the_steal_is_unaffordable() {
+        let pilot = Pilot::rig(Runner);
+        let v = pilot.observe();
+        let seat = Seat::new(&v, &pilot.memory, pilot.context());
+        let points = |first, cash, cards| {
+            let known = [first, "project_atlas"].map(|name| id(name).unwrap());
+            seat.rd_line(
+                known,
+                Funding {
+                    cash,
+                    cards,
+                    ..Default::default()
+                },
+                0,
+                2,
+            )
+        };
+        assert_eq!(
+            points("fetal_ai", 0, 1),
+            0,
+            "flatline before the next access"
+        );
+        assert_eq!(
+            points("fetal_ai", 0, 2),
+            2,
+            "survive and leave the first agenda"
+        );
+        assert_eq!(points("fetal_ai", 2, 2), 4, "pay the fee and take both");
+        assert_eq!(
+            points("city_works_project", 0, 0),
+            5,
+            "installation-only damage"
+        );
+    }
 
     #[test]
     fn known_blockers_and_each_steal_consume_a_separate_payment() {

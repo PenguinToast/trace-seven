@@ -93,10 +93,17 @@ fn az_and_masterwork_reward_only_the_first_hardware_install() {
     for print in ["masterwork_v37", "docklands_pass"] {
         let before = b.game.runner.credits;
         let card = play(&mut b, print);
-        b.finish_script(print, &[], &[Answer(true)]);
+        let stamp = [Card(b.game.runner.identity.uid)];
+        let order = if print == "masterwork_v37" {
+            &stamp[..]
+        } else {
+            &[]
+        };
+        b.finish_script(print, order, &[Answer(true)]);
         let expected =
             before - id(print).unwrap().card().cost.unwrap() + i16::from(print == "masterwork_v37");
         assert!(installed(&b, card));
+        assert_eq!(b.game.runner.identity.used, Some(b.game.serial));
         assert_eq!(b.game.runner.credits, expected);
         assert_eq!(b.game.runner.hand.len(), 1);
     }

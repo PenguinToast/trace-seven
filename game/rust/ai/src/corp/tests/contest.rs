@@ -5,6 +5,27 @@ use trace7_rules::{Uid, id};
 
 const OFFICE: &str = "offworld_office";
 
+#[test]
+fn the_encounter_fee_counts_toward_a_protected_score_even_with_a_live_decoder() {
+    let mut t = Office::listed(&[("lobisomem", 1), ("conduit", 2), ("sure_gamble", 8)]);
+    t.game.turn = 5;
+    t.game.corp.clicks = 2;
+    t.game.corp.credits = 10;
+    t.game.runner.credits = 0;
+    let wall = t.put("tollbooth", "new");
+    let site = t.site(wall);
+    t.rig("lobisomem");
+    let prize = t.add("astroscript_pilot_program");
+    t.add("red_herrings");
+    let v = t.observe();
+    let seat = Seat::new(&v, &t.memory, t.context());
+    let guard = seat.guard(seat.server(&site), seat.credits);
+    assert_eq!((guard.toll, guard.tax), (6, 6.));
+    assert_eq!(t.pick().card, t.handle(prize));
+    t.game.corp.credits = 7;
+    assert_ne!(t.pick().card, t.handle(prize));
+}
+
 fn contest(ice: &str) -> (Office, String) {
     let mut t = Office::listed(&[
         ("marjanah", 1),

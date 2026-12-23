@@ -9,6 +9,14 @@ async fn follow(p: &mut Socket, id: &Value, watch: bool) {
         .await;
 }
 
+// The greeting precedes the first directory read. If the initial lobby
+// already contains the room, the server suppresses an unchanged update.
+// Start with an empty lobby so count() must observe the subsequent push.
+async fn empty_lobby(peer: &mut Socket) {
+    let first = peer.next(|v| v["lobby"].is_object()).await;
+    assert_eq!(first["lobby"]["rooms"], json!([]));
+}
+
 async fn count(p: &mut Socket, n: usize, live: bool, seated: bool) -> Value {
     p.next(|f| {
         let listing = &f["rooms"][0];
@@ -92,6 +100,8 @@ async fn tabs_seat_changes_and_deal_preserve_one_watcher_per_account() {
             let mut viewer = watcher.socket().await;
             let mut duplicate = left.resume(&watcher).socket().await;
             let mut outsider = right.member("Bystander").await.socket().await;
+            empty_lobby(&mut host).await;
+            empty_lobby(&mut outsider).await;
             let id = host
                 .send(
                     "room",
@@ -292,6 +302,7 @@ async fn private_alias_and_invitation_share_membership_without_exposing_names_or
             let mut watcher = pilot.socket().await;
             let mut duplicate = left.resume(&pilot).socket().await;
             let mut fan = right.member("Fan").await.socket().await;
+            empty_lobby(&mut outside).await;
             let room = host
                 .send(
                     "room",
@@ -348,6 +359,7 @@ async fn only_seats_receive_the_live_roster_across_full_info_and_public_revocati
         let mut viewer = audience.socket().await;
         let mut duplicate = left.resume(&audience).socket().await;
         let mut coach = right.member("Coach").await.socket().await;
+        empty_lobby(&mut outside).await;
         let room = c.send("room", json!({
             "side": "corp",
             "format": "starter",

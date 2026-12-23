@@ -275,9 +275,8 @@ pub(crate) const CARDS: crate::Definitions = &[
         "the_powers_that_be",
         &Definition {
             order_rule: Some(&Rule::Install(crate::orders::Install {
-                prompt: "Install a card from HQ or Archives?",
+                quote: true,
                 price: crate::orders::InstallPrice::Free,
-                after: None,
                 ..crate::orders::Install::DEFAULT
             })),
             triggers: &[on(

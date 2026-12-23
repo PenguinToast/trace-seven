@@ -474,7 +474,14 @@ fn the_counter_moves_to_only_the_selected_program_of_two_identical_viruses() {
 fn the_corp_only_gets_a_veto_after_the_runner_spends_both_counters() {
     for choice in ["skip", "yes", "no"] {
         let name = "the_nihilist";
-        let mut b = deal(&[name], &["leech"], json!({}));
+        let mut b = deal_as(
+            &[name, "solidarity_badge"],
+            &["leech"],
+            json!({}),
+            "sure_gamble",
+            "hedge_fund",
+            Some("epiphany_analytica_nations_undivided"),
+        );
         play(&mut b, "leech");
         end_runner(&mut b);
         answer(&mut b, choice != "skip");
@@ -489,6 +496,11 @@ fn the_corp_only_gets_a_veto_after_the_runner_spends_both_counters() {
         ready(&mut b, Runner);
         assert_eq!(b.game.runner.hand.len(), if choice == "no" { 6 } else { 4 });
         assert_eq!(b.game.corp.deck.len(), size - usize::from(choice == "yes"));
+        // The Corp trashes its own card to veto the draw. Neither observer
+        // should count this as a Runner trash or consume its first opportunity.
+        assert_eq!(installed(&b, "solidarity_badge").unwrap().power, 0);
+        assert_eq!(b.game.corp.identity.power, 0);
+        assert!(!b.game.trashed_corp_this_turn);
     }
 }
 
@@ -557,9 +569,14 @@ fn the_second_hosted_program_installs_and_the_rest_are_trashed() {
 fn the_installation_turn_draw_resolves_at_the_end_of_the_turn() {
     let mut b = deal(&[], &["the_class_act"], json!({}));
     play(&mut b, "the_class_act");
+    b.game.runner_state.mark = Some("archives".into());
     end_runner(&mut b);
     until(&mut b, |b| b.offers().iter().any(|a| a["kind"] == "select"));
+    let mut b = b.reopen();
+    assert_eq!(b.game.runner_state.mark.as_deref(), Some("archives"));
     b.card("sure_gamble");
+    ready(&mut b, Corp);
+    assert!(b.game.runner_state.mark.is_none());
     ready(&mut b, Runner);
     assert_eq!(b.game.runner.hand.len(), 8);
 }

@@ -130,6 +130,7 @@ fn an_empty_credit_pool_does_not_prevent_zaibatsu_trashing_itself() {
 #[test]
 fn discounts_cannot_pay_the_additional_cost_for_a_duplicate_event() {
     let mut b = table();
+    let sacrifice = hand(&mut b, "easy_mark");
     let event = hand(&mut b, "easy_mark");
     install(&mut b, "ghosttongue", "");
     let patch = install(&mut b, "patchwork", "");
@@ -155,16 +156,26 @@ fn discounts_cannot_pay_the_additional_cost_for_a_duplicate_event() {
     assert!(crate::pay::reserve(&mut branch.game, &play).unwrap());
     identity::choose(&mut b, event);
     let mut discounted = b.reopen();
-    let sacrifice = discounted.game.runner.hand[0].uid;
+    // The reserved event stays in grip until payment. Only the other
+    // physical copy can pay for Patchwork, even after reconnecting.
+    assert!(has(&discounted.game.runner.hand, event));
+    assert!(
+        !discounted
+            .game
+            .actions()
+            .contains(&Action::Runner(crate::runner::Choice::Pick(event)))
+    );
     choose_action(
         &mut discounted,
         Action::Runner(crate::runner::Choice::Pick(sacrifice)),
     );
     assert!(has(&discounted.game.runner.discard, sacrifice));
+    assert!(has(&discounted.game.runner.discard, event));
     assert_eq!(discounted.game.runner.credits, 3);
     choose_action(&mut b, Action::Runner(crate::runner::Choice::Pass));
     finish(&mut b);
     assert!(has(&b.game.runner.discard, event));
+    assert!(has(&b.game.runner.hand, sacrifice));
     assert_eq!(b.game.runner.credits, 3);
 }
 

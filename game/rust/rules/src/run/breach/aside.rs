@@ -9,22 +9,20 @@ pub struct Access {
     pub second: bool,
     first: Option<Uid>,
     pub(super) current: Option<Uid>,
+    #[serde(default)]
+    pub(super) prevent_steal: bool,
     pub(super) grip: Option<Payment>,
 }
 
 impl Game {
-    pub fn accessed_card(&self) -> Option<Uid> {
-        self.run
-            .as_ref()
-            .and_then(|r| r.access)
-            .or_else(|| self.runner_state.aside.as_ref()?.current)
-    }
-
+    /// Only the active effect's copies, in the order they left R&D.
+    /// An unrelated install or deferred move can share the resolving zone.
     pub fn aside_pieces(&self) -> impl Iterator<Item = &Piece> {
-        self.corp
-            .resolving
+        self.runner_state
+            .aside
             .iter()
-            .filter(|p| self.is_set_aside(p.uid))
+            .flat_map(|set| &set.cards)
+            .filter_map(|uid| self.corp.resolving.iter().find(|p| p.uid == *uid))
     }
 
     pub fn is_set_aside(&self, uid: Uid) -> bool {
@@ -134,6 +132,7 @@ pub(crate) fn set_aside(g: &mut Game, source: Uid, n: u8, second: bool) -> Resul
         second,
         first: None,
         current: None,
+        prevent_steal: false,
         grip: None,
     });
 

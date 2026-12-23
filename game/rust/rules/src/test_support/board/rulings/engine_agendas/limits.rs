@@ -171,8 +171,14 @@ fn masterwork_and_tatu_bola_installs_each_consume_the_first_install() {
     let ice = live(&mut b, "tatu_bola", "new");
     let remote = site(&b, ice);
     install(&mut b, "mayfly", "");
-    install(&mut b, "masterwork_v37", "");
-    resolve(&mut b, |_, _| None);
+    let console = install(&mut b, "masterwork_v37", "");
+    resolve(&mut b, |b, _| {
+        b.game
+            .actions()
+            .iter()
+            .position(|a| *a == Action::Runner(crate::runner::Choice::Order(console)))
+    });
+    assert_eq!(b.game.runner.identity.used, Some(b.game.serial));
     b.game.serial += 1;
     let docklands = hand(&mut b, "docklands_pass");
     let tithe = hand(&mut b, "tithe");

@@ -104,14 +104,14 @@ impl Board<'_> {
             "actions":[],"log":[]});
         out["corp"] = self.player(Side::Corp);
         out["runner"] = self.player(Side::Runner);
-        out["rig"] = self.installed(&g.rig);
+        out["rig"] = self.installed(self.visibility().rig());
         out["servers"] = g.servers.iter().map(|s| {
             let mut site = json!({"id":s.id, "marked":g.runner_state.mark.as_deref()==Some(&s.id), "label":server_label(&s.id)});
             if let Some(r) = &g.run {
                 let upgrades: Vec<_> = r.lingering.iter().filter(|(id,_)| id == &s.id).map(|(_,source)| source.print.name()).collect();
                 if !upgrades.is_empty() { site["persistentUpgrades"] = upgrades.into(); }
             }
-            site["root"]=self.installed(&s.root);
+            site["root"]=self.installed(s.root.iter());
             site["ice"]=self.pile(&s.ice,Zone::Installed);
             site
         }).collect();
@@ -121,9 +121,8 @@ impl Board<'_> {
         out
     }
 
-    fn installed(&self, pieces: &[Piece]) -> Value {
+    fn installed<'p>(&self, pieces: impl Iterator<Item = &'p Piece>) -> Value {
         pieces
-            .iter()
             .filter(|p| p.host.is_none())
             .map(|p| self.face(p, Zone::Installed))
             .collect()

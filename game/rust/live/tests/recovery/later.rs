@@ -119,7 +119,7 @@ pub(super) fn resume(
             saved["active_breach"] = json!({});
             saved["remaining"] = parent["quota"].clone();
             if let Some(uid) = parent["access"].as_str().map(lookup) {
-                saved["visited"] = json!([uid]);
+                saved["visited"] = instructions::single_visit(&archive, uid);
                 saved["index"] = json!(1);
                 saved["actual_accesses"] = json!(1);
                 if kind == "access" {
@@ -177,12 +177,11 @@ pub(super) fn resume(
             let id = source();
             g.phase = Phase::Response;
             g.side = Runner;
-            let index = g.runner.hand.iter().position(|p| p.uid == id).unwrap();
-            let incoming = g.runner.hand.remove(index);
+            assert!(g.runner.hand.iter().any(|p| p.uid == id));
             let mut state = json!(g.runner_state);
             state["virus_offer_resolved"] = json!(id);
             g.runner_state = serde_json::from_value(state).unwrap();
-            let offer = json!({"incoming":incoming,"amount":2,"source":id,"optional":true,"destination":"Virus","resume":[Phase::Response,Runner]});
+            let offer = json!({"incoming":{"Grip":id},"amount":2,"source":id,"optional":true,"destination":"Virus","resume":[Phase::Response,Runner]});
             g.runner_pending = Some(Pending::DiscountCost(
                 serde_json::from_value(offer).unwrap(),
             ));
@@ -210,9 +209,10 @@ pub(super) fn resume(
             state["active_breach"] = json!({});
             state["index"] = json!(1);
             state["actual_accesses"] = json!(1);
-            state["access"] = json!(lookup(parent["access"].as_str().unwrap()));
+            let card = lookup(parent["access"].as_str().unwrap());
+            state["access"] = json!(card);
             state["remaining"] = json!(0);
-            state["visited"] = json!([state["access"].clone()]);
+            state["visited"] = instructions::single_visit(&archive, card);
             *r = serde_json::from_value(state).unwrap();
             g.phase = Phase::Run;
             g.side = Runner;
@@ -324,7 +324,7 @@ pub(super) fn resume(
             let mut run = json!(r);
             run["active_breach"] = json!({});
             run["remaining"] = json!(0);
-            run["visited"] = json!([card]);
+            run["visited"] = instructions::single_visit(&archive, card);
             *r = serde_json::from_value(run).unwrap();
             let played = r.source.unwrap();
             g = instructions::pending(
@@ -354,13 +354,8 @@ pub(super) fn resume(
         "after-discount" => {
             let src = source();
             let uid = lookup(parent["target"].as_str().unwrap());
-            let ix = g.runner.hand.iter().position(|p| p.uid == uid).unwrap();
-            let position = g.runner.hand[..ix]
-                .iter()
-                .map(|p| p.uid)
-                .collect::<Vec<_>>();
-            let incoming = g.runner.hand.remove(ix);
-            let offer = json!({"incoming":incoming,"amount":2,"source":src,"position":position,"optional":false,"destination":{"Event":{"basic":true,"from":"Hand"}},"resume":[Phase::Response,Runner]});
+            assert!(g.runner.hand.iter().any(|p| p.uid == uid));
+            let offer = json!({"incoming":{"Grip":uid},"amount":2,"source":src,"optional":false,"destination":{"Event":{"basic":true,"from":"Hand"}},"resume":[Phase::Response,Runner]});
             let after =
                 trace7_rules::runner::After::DiscountCost(serde_json::from_value(offer).unwrap());
             g = instructions::pending(g, seed, vec![Task::RunnerAfter(after)]);

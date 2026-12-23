@@ -290,6 +290,17 @@ impl Board<'_> {
                         }
                     } else {
                         o.target(self, *uid);
+                        if !self.seat.is_corp()
+                            && server.is_none()
+                            && p.id.card().kind == trace7_catalog::Kind::Program
+                            && runner::needs_memory(g, p, &[])
+                        {
+                            let choices = runner::replacement_options(g, p, &[])
+                                .filter(|old| !runner::needs_memory(g, p, &[old.uid]))
+                                .map(|old| g.handle(old))
+                                .collect();
+                            o.interaction = Some(Interaction::ReleaseProgram(choices));
+                        }
                         o.play_warning = definition(p.id).and_then(|d| d.warning)
                             == Some(Warning::NoIceToMark)
                             && g.servers.iter().all(|s| s.ice.is_empty());

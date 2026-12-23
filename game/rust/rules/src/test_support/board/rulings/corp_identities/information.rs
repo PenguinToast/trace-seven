@@ -215,6 +215,16 @@ fn the_named_central_is_secret_until_a_success_and_the_real_run_target_decides()
         let mut correct = false;
         resolve(&mut b, |b, _| {
             if b.game.side == Corp && b.game.prompt.is_some_and(|p| p.source == who) {
+                let g = &b.game;
+                let seen = g.observe(Corp, &g.actions()).unwrap().focus.unwrap();
+                assert_eq!(seen.id, Some(piece(b, first).id));
+                assert_ne!(seen.uid, g.uid(first));
+                assert_eq!(g.announced_pick(&Action::Answer(true)), Some(first));
+                assert!(
+                    crate::visibility::Board { g, seat: Runner }
+                        .rd_focus()
+                        .is_none()
+                );
                 correct = true;
             }
             None

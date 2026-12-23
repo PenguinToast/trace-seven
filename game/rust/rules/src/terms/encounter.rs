@@ -117,7 +117,15 @@ impl<Source, Ice, Row> BreakQuote<Source, Ice, Row> {
     }
 
     pub fn per_activation(&self) -> usize {
-        self.max.min(usize::from(self.rate.per))
+        let per = usize::from(self.rate.per);
+        // A standalone counter ability advertises its printed capacity.
+        // A breaker interface quotes the live number of targets instead.
+        // Both pay for whole activations at the printed rate.
+        if self.rate.ability.is_some() && self.rate.payment.counter().is_some() {
+            per
+        } else {
+            self.max.min(per)
+        }
     }
 }
 

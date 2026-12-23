@@ -34,7 +34,7 @@ pub(super) fn matching_offer(g: &Game, target: Uid) -> Option<Uid> {
     if r.single_access
         || !r.successful
         || r.breach_server() != "archives"
-        || r.visited.contains(&target)
+        || r.visited(target, super::breach::Area::Discard)
         || r.archive_uses.contains(&source)
         || g.declined_in_archives(source, target)
     {
@@ -137,7 +137,7 @@ pub(crate) fn start(g: &mut Game, source: Uid, rule: Rule) -> Result<()> {
                 .flat_map(|s| s.root.iter().chain(&s.ice))
                 .map(|p| p.uid)
                 .collect::<Vec<_>>();
-            g.trash_corp_group(Runner, ids, true)?;
+            g.trash_corp_group(Runner, ids, false)?;
         }
         TurnRigFacedown => {
             g.chosen_servers
@@ -150,7 +150,9 @@ pub(crate) fn start(g: &mut Game, source: Uid, rule: Rule) -> Result<()> {
             return ask(g, source, rule);
         }
         OfferPassedIce(uid) if in_reach(g, uid).is_some() => return ask(g, source, rule),
-        TrashPassedIce(uid) if g.installed().any(|p| p.uid == uid) => g.trash_by(Runner, uid)?,
+        TrashPassedIce(uid) if g.installed().any(|p| p.uid == uid) => {
+            g.trash_installed(Some(Runner), uid)?
+        }
         RecoverInstead if !g.runner.discard.is_empty() && !g.heap_locked() => {
             let count = active(g)?.remaining;
             if count > 0 {
@@ -160,6 +162,16 @@ pub(crate) fn start(g: &mut Game, source: Uid, rule: Rule) -> Result<()> {
         _ => {}
     }
     Ok(())
+}
+
+/// Finishing a selection keeps the cards already picked. A hand split
+/// requires a nonempty first pile, while optional picks can stop at zero.
+pub fn can_finish_selection(g: &Game, rule: Rule) -> bool {
+    match rule {
+        TrashMatchingIce(_) | InstallFacedown(_) => true,
+        DivideHand => !g.selected.is_empty(),
+        _ => false,
+    }
 }
 
 pub(crate) fn options(g: &Game, rule: Rule, out: &mut Vec<Action>) {
@@ -182,7 +194,6 @@ pub(crate) fn options(g: &Game, rule: Rule, out: &mut Vec<Action>) {
                     .filter(|p| !g.selected.contains(&p.uid))
                     .map(|p| Action::Select(p.uid)),
             );
-            out.push(Action::Answer(false));
         }
         DivideHand => {
             out.extend(
@@ -192,9 +203,6 @@ pub(crate) fn options(g: &Game, rule: Rule, out: &mut Vec<Action>) {
                     .filter(|p| !g.selected.contains(&p.uid))
                     .map(|p| Action::Select(p.uid)),
             );
-            if !g.selected.is_empty() {
-                out.push(Action::Answer(false));
-            }
         }
         ChoosePile => {
             out.extend(piles(g).map(|(n, _)| Action::Runner(crate::runner::Choice::Amount(n))))
@@ -218,7 +226,6 @@ pub(crate) fn options(g: &Game, rule: Rule, out: &mut Vec<Action>) {
         ),
         TrashMatchingIce(target) => {
             out.extend(matches(g, target).map(Action::Select));
-            out.push(Action::Answer(false));
         }
         PayWithRig { .. } | PickFromHeap(_) => {
             let pieces = if matches!(rule, PickFromHeap(_)) {
@@ -237,6 +244,9 @@ pub(crate) fn options(g: &Game, rule: Rule, out: &mut Vec<Action>) {
             out.extend([Action::Answer(true), Action::Answer(false)])
         }
         _ => {}
+    }
+    if can_finish_selection(g, rule) {
+        out.push(Action::Answer(false));
     }
 }
 
@@ -341,7 +351,7 @@ pub(crate) fn apply(g: &mut Game, source: Uid, rule: Rule, action: Action) -> Re
         {
             let r = current(g)?;
             r.archive_uses.push(source);
-            r.visited.push(target);
+            r.visited.push((target, super::breach::Area::Discard));
             g.trash_by(Runner, uid)
         }
         (Protect { target, cost }, Action::Answer(answer)) => {

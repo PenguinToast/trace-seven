@@ -1,6 +1,6 @@
 [
   {"index":518,"owner":"arissana_rocha_nahu_street_artist","resume":{"step":"TrashAtRunEnd"},"receipt":"w3k2Ma9yZCbCkNqNzecW6j","initial":"OCRUcLcgDYPC-Nykovmq7B_OZTfYLG6uRmjHYiDQJBs","delta":{},"settlement":{"DelayedTrash":{"source":"44fVJsUxV_9uKB","target":"test132"}}},
-  {"index":534,"owner":"descent","resume":{"ability":0,"completed":1,"forcedDecline":true},"receipt":"gh_Oy-lx5AXIsN15kLAuaf","initial":"1Fyrwuc4xiQB3ffXWQzifsWiByGwVvqt2SPaDrZDiig","delta":{},"settlement":"NoAgenda"},
+  {"index":534,"owner":"descent","resume":{"ability":0,"completed":1},"receipt":"gh_Oy-lx5AXIsN15kLAuaf","initial":"1Fyrwuc4xiQB3ffXWQzifsWiByGwVvqt2SPaDrZDiig","delta":{},"settlement":"NoAgenda"},
   {"index":552,"owner":"a_teia_ip_recovery","resume":{"step":"PreventScore"},"receipt":"InqUIwyYLYVNWSRkhSZ9cB","initial":"pXxbI7F3w5gPIblIPsZqRMgQEQMTHE4cIeOBNmLVxfo","delta":{},"settlement":{"ScoreLock":{"target":"555l18xD9fFvsq"}}},
   {"index":553,"owner":"anvil","resume":{"step":"CommittedProtection"},"receipt":"N9EwjVu8baJqMaVpoDAzLo","initial":"aa8H1FpucrUxtLIG2GGD2JLXeOybB7DFu-hd19npfJw","delta":{},"settlement":{"ProtectedRows":{"ice":"V1cMJh7fNcqEko"}}},
   {"index":1054,"owner":"hades_shard","resume":{"ability":0,"completed":0,"emptyBreach":true},"receipt":"vOSig144-kPL7Gu_f7kO9m","initial":"ltPE_HfsveVanvGCWFJXVfZVxrDceajJ3bss7AduGg8","delta":{},"settlement":"ArchivesRevealed"},

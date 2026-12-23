@@ -48,6 +48,7 @@ mod windows;
 /// None of these estimates are persisted in the player's memory.
 #[derive(Default)]
 pub(crate) struct Estimates {
+    ice_profile: OnceCell<defense::IceProfile>,
     central_risk: OnceCell<f64>,
     income: OnceCell<contest::Income>,
     guards: Quotes<defense::Position, defense::Guard>,
@@ -94,6 +95,13 @@ fn tag_score(card: &Seen) -> bool {
 fn remote(s: &Server) -> bool {
     !matches!(s.id.as_str(), "hq" | "rd" | "archives")
 }
+
+fn discounts_ice(d: &Definition) -> bool {
+    d.modifiers
+        .iter()
+        .any(|m| matches!(m, Modifier::IceDiscountPerClick(_)))
+}
+
 fn legal(action: &Offer) -> bool {
     !action.secondary && !action.play_warning && !action.early_answer
 }
@@ -215,7 +223,6 @@ impl Seat<'_> {
             .or_else(|| self.limited_install())
             .or_else(|| self.stage_grid())
             .or_else(|| self.scoring_schedule())
-            .or_else(|| self.disguise())
             .or_else(|| self.psi_cover())
             .or_else(|| self.stage_start_threat())
             .or_else(|| self.development(menu))
@@ -473,7 +480,7 @@ impl Seat<'_> {
         } else if self.credits < 5 {
             50
         } else if self.credits < target {
-            33
+            if self.fortress() { 30 } else { 33 }
         } else {
             8
         }
@@ -543,7 +550,9 @@ impl Seat<'_> {
                 }
             }
             if count == 0 {
-                return 47;
+                // A fortress has enough defensive layers in its list to
+                // prioritize using one over digging for a different card.
+                return if self.fortress() { 26 } else { 47 };
             }
         }
         // A final draw cannot dilute HQ when those cards must be discarded
@@ -741,21 +750,25 @@ impl Seat<'_> {
     fn development_rank(&self, a: &Offer) -> i64 {
         if !legal(a) {
             0
-        } else if self.opponent.is_some()
-            && a.kind == "play"
+        } else if a.kind == "play"
             && rules(a).and_then(|d| d.archive_play).is_some_and(|p| {
                 i64::from(p.refund) >= a.click_cost.max(1) && i64::from(p.gain) > cost(a)
             })
-            && self
-                .view
-                .corp
-                .discard
-                .iter()
-                .any(|p| a.card.as_ref() == Some(&p.uid))
         {
             // The copy in Archives generates cash and refunds its click.
             // Spend it before a first-action restriction closes that line.
-            150
+            if self.opponent.is_some()
+                && self
+                    .view
+                    .corp
+                    .discard
+                    .iter()
+                    .any(|p| a.card.as_ref() == Some(&p.uid))
+            {
+                150
+            } else {
+                90
+            }
         } else if let Some(rank) = self
             .horizontal_offer(a)
             .or_else(|| self.draw_reserve(a))
@@ -843,8 +856,13 @@ impl Seat<'_> {
         let funded = (self.level > APPRENTICE)
             .then(|| self.funded_defense())
             .flatten();
+        let conceal = self.can_conceal();
         let mut ranks = Vec::with_capacity(actions.len());
         for (i, a) in actions.iter().enumerate() {
+            if conceal && let Some(score) = self.disguise_value(a) {
+                ranks.push(score);
+                continue;
+            }
             if legal(a)
                 && a.kind == "play"
                 && let Some(face) = printed(a).filter(|f| f.kind == Kind::Ice)
@@ -902,7 +920,7 @@ impl Seat<'_> {
             || self.clicks < 2
             || self.view.corp.deck <= 6
             || scores[best] >= 12.
-            || plan.kind != "play"
+            || !matches!(plan.kind, "play" | "credit")
             || plan.click_cost >= self.clicks
             || agenda(plan)
             || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
@@ -918,10 +936,10 @@ impl Seat<'_> {
         let draw = offers.iter().position(|a| a.kind == "draw" && legal(a))?;
         let room = self.view.corp.limit - self.hand.len() as i64;
         let agendas = self.hand.iter().filter(agenda).count();
-        if room < -1 || (agendas >= 2 && room <= 0) {
+        if room < -1 || (agendas >= 2 && (room <= 0 || plan.kind != "play")) {
             return None;
         }
-        let installed = printed(plan)?;
+        let installed = printed(plan);
         let income = |a: &Offer| {
             rules(a).and_then(|d| {
                 d.ai.iter().find_map(|h| match *h {
@@ -938,20 +956,15 @@ impl Seat<'_> {
         // Only schedule a transaction whose credit gain we can account for.
         let first_only =
             |a: &Offer| rules(a).is_some_and(|d| d.requires.contains(&Condition::FirstAction));
-        if first_only(plan) || (installed.kind == Kind::Operation && income(plan).is_none()) {
+        if first_only(plan)
+            || (installed.is_some_and(|p| p.kind == Kind::Operation) && income(plan).is_none())
+        {
             return None;
         }
         let dest = plan.server.as_deref().unwrap_or_default();
-        let fee = if installed.kind == Kind::Ice {
-            i64::from(installed.cost?)
-        } else {
-            0
-        };
-        if agendas > 0
-            && self.clicks == 2
-            && installed.kind == Kind::Ice
-            && remote(self.server(dest))
-        {
+        let ice = installed.filter(|p| p.kind == Kind::Ice);
+        let fee = i64::from(ice.and_then(|p| p.cost).unwrap_or_default());
+        if agendas > 0 && self.clicks == 2 && ice.is_some() && remote(self.server(dest)) {
             return None;
         }
         // Protect against an immediate win before looking for a better
@@ -982,6 +995,23 @@ impl Seat<'_> {
                 break;
             }
         }
+        if plan.kind == "credit" && spent < self.clicks {
+            // A transaction absent from the current menu may become playable
+            // after taking one or more credits. Reserve both the fee and play.
+            for card in self.hand {
+                let Some(gain) = race::transaction(card) else {
+                    continue;
+                };
+                let fee = i64::from(printed(card)?.cost.unwrap_or_default());
+                let gap = fee - self.credits;
+                if gain > fee && gap > 0 && gap < self.clicks {
+                    spent += gap + 1;
+                    played += 1;
+                    cash += gap + gain - fee;
+                    break;
+                }
+            }
+        }
         if room + played <= 0 {
             return None;
         }
@@ -997,17 +1027,16 @@ impl Seat<'_> {
             reserve = (reserve + 3).max(14)
         }
         spent += (reserve - cash).max(0);
-        let refill = agendas > 0 && self.hand.len() <= 3;
+        let refill = plan.kind == "play" && agendas > 0 && self.hand.len() <= 3;
         let fund = self.credits < 4 && income(plan).is_none() && self.hand.len() >= 3;
         if !fund && (refill || spent < self.clicks) {
             return Some(draw);
         }
 
         if agendas == 0
-            && self.clicks == 3
-            && room < 0
-            && installed.kind == Kind::Ice
-            && self.expects_draw_after_ice(best)
+            && self.clicks <= 3
+            && (ice.is_some() || plan.kind == "credit")
+            && self.expects_draw(best, scores)
         {
             return Some(draw);
         }
@@ -1283,11 +1312,23 @@ impl Seat<'_> {
             }
             Kind::Operation if remotes::remote_income(d) => self.collect_remote_income(),
             Kind::Operation => {
+                if let Some(clicks) = d.ai.iter().find_map(|hint| match hint {
+                    Hint::ClicksUnlessGripTrash(n) => Some(i64::from(*n)),
+                    _ => None,
+                }) {
+                    return if grip == 0 { 60 * clicks } else { 50 };
+                }
                 if face.has_subtype("terminal")
-                    && self.clicks > action.click_cost.max(1)
                     && d.play.iter().any(|e| matches!(e, Effect::Tag(_)))
                 {
-                    return 0;
+                    // The terminal operation ends this turn. Use earlier
+                    // clicks to fund it, then force a response before the
+                    // Runner can spend their next turn on other plans.
+                    return if self.clicks == action.click_cost.max(1) {
+                        190
+                    } else {
+                        0
+                    };
                 }
                 let hit = self.strike(action, d, runner.tags);
                 if self.level == ARCHITECT
@@ -1410,8 +1451,18 @@ impl Seat<'_> {
                     91
                 }) - i64::from(duplicate && self.opponent.is_some())
             }
+            Kind::Asset if self.swarm_asset(action, target, d) => 80,
             Kind::Asset if self.exposed_income(target, d) => 0,
-            Kind::Asset if root.is_empty() && income(d) => {
+            Kind::Asset
+                if root.is_empty()
+                    && (income(d)
+                        || discounts_ice(d)
+                        || recycle::capacity(d).is_some()
+                        || action.id.is_some_and(|id| {
+                            trace7_rules::cards::effects(id, trace7_rules::cards::Event::TurnEnded)
+                                .any(|e| matches!(e, Effect::Tag(1..)))
+                        })) =>
+            {
                 if !target.ice.is_empty()
                     || self
                         .view
@@ -1448,6 +1499,12 @@ impl Seat<'_> {
                             .any(|p| p.id == action.id)
                 {
                     return 0;
+                }
+                if purge::purge_upgrade(d) {
+                    let central = name == "rd" || name == "hq" && self.hand.iter().any(agenda);
+                    let scoring =
+                        remote(target) && (!target.ice.is_empty() || root.iter().any(agenda));
+                    return if scoring || central { 50 } else { 20 };
                 }
                 match face.id.as_str() {
                     "flagship" | "the_red_room" => {
@@ -1541,11 +1598,18 @@ impl Seat<'_> {
                 }
                 if self.level == ARCHITECT
                     && server == "hq"
-                    && self.hand.is_empty()
+                    && self.credits < 6
+                    && !self.hand.iter().any(agenda)
                     && !site.root.iter().any(agenda)
                     && self.view.mission.is_none()
                     && !self.hq_income()
+                    && run
+                        .and_then(|r| r.source)
+                        .and_then(|id| self.alternate(id))
+                        .is_none()
                 {
+                    // The current hand is known to the Corp. Keep the
+                    // reserve if this HQ run cannot collect a prize.
                     return 0;
                 }
                 if self.view.heist.is_none() && self.view.mission.is_none() {
@@ -1585,13 +1649,29 @@ impl Seat<'_> {
                 }
             }
             Kind::Ice => 0,
+            Kind::Asset if rules(action).is_some_and(discounts_ice) => 60,
             Kind::Asset if rules(action).is_some_and(income) => {
-                if (self.view.phase != "action" || self.clicks == 0)
-                    && rules(action).is_some_and(|d| {
-                        d.ai.iter().any(|h| matches!(h, Hint::EconomyAction { .. }))
-                    })
+                if let Some(d) = rules(action)
+                    && d.ai.iter().any(|h| matches!(h, Hint::EconomyAction { .. }))
                 {
-                    return 0;
+                    // A separate paid window and a combined action menu both
+                    // allow the Corp to fund the next click from this asset.
+                    let active = self.view.active.is_corp()
+                        && (self.view.phase == "action" || self.view.window == Some("response"))
+                        && self.clicks > 0;
+                    return if active
+                        && !self.view.offers.iter().any(|a| a.kind == "score")
+                        && !self
+                            .view
+                            .servers
+                            .iter()
+                            .flat_map(|s| &s.root)
+                            .any(|p| p.rezzed && !p.suppressed && p.id == action.id)
+                    {
+                        self.income_priority(action, d)
+                    } else {
+                        0
+                    };
                 }
                 if run.is_some() && self.credits - cost(action) < 3 && self.level > APPRENTICE {
                     0

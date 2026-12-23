@@ -9,6 +9,235 @@ fn piece(p: &Pilot, name: &str) -> bool {
 }
 
 #[test]
+fn cash_out_local_viruses_before_passing_priority_even_with_a_full_bank() {
+    let mut p = access_position(json!({"runner":{"hand":["cache"]}}));
+    p.game.manual_windows = [true; 2];
+    p.choose(|a| a.kind == "play" && a.id == Some(print("cache")));
+    let credits = p.game.runner.credits;
+    let clicks = p.game.runner.clicks;
+    for n in 1..=3 {
+        assert_eq!(p.game.phase, Phase::Response);
+        let gain = p.step();
+        assert_eq!((gain.kind, gain.id), ("ability", Some(print("cache"))));
+        assert_eq!(p.game.rig[0].virus, 3 - n);
+        assert_eq!(p.game.runner.credits, credits + n);
+        assert_eq!(p.game.runner.clicks, clicks);
+    }
+    assert_eq!(p.step().kind, "continue");
+    assert_eq!(p.game.side, Corp);
+}
+
+#[test]
+fn spend_the_local_counter_and_preserve_the_shared_pool() {
+    let mut p = access_position(json!({
+        "rig":[{"id":"hivemind","counters":{"virus":2}},{"id":"cache","counters":{"virus":1}}]
+    }));
+    p.game.phase = Phase::Response;
+    let credits = p.game.runner.credits;
+    assert_eq!(p.step().id, Some(print("cache")));
+    let mut payment = p.observe();
+    assert_eq!(payment.offers.len(), 2);
+    payment.offers.reverse();
+    let chosen = crate::decide(&payment, &p.memory, p.context()).unwrap();
+    assert_eq!(payment.offers[chosen.index].id, Some(print("cache")));
+    assert_eq!(p.step().id, Some(print("cache")));
+    assert_eq!(p.game.runner.credits, credits + 1);
+    assert_eq!(p.game.rig[1].virus, 0);
+    assert!(
+        p.observe()
+            .offers
+            .iter()
+            .any(|a| a.kind == "ability" && a.id == Some(print("cache")))
+    );
+    assert_eq!(p.step().kind, "continue");
+    assert_eq!(p.game.rig[0].virus, 2);
+}
+
+#[test]
+fn sell_only_the_depleted_copy_then_reinstall_and_cash_it_out_without_a_click() {
+    for (outlet, chip) in [
+        ("aesops_pawnshop", "clone_chip"),
+        ("reboot_aesops_pawnshop", "reboot_clone_chip"),
+    ] {
+        let mut p = access_position(json!({
+            "runner":{"credits":1},
+            "rig":[outlet,chip,{"id":"imp","counters":{"virus":1}},"cache"]
+        }));
+        p.game.manual_windows = [true; 2];
+        let spent = p.game.rig[3].uid;
+        let clicks = p.game.runner.clicks;
+        p.game.phase = Phase::Start;
+        p.pass();
+        p.pass();
+        assert_eq!(p.step().id, Some(print("cache")));
+        assert!(p.game.runner.discard.iter().any(|q| q.uid == spent));
+        assert_eq!(p.game.runner.credits, 4);
+        assert_eq!(p.step().id, Some(print(chip)));
+        settle(&mut p);
+        assert!(p.game.rig.iter().any(|q| q.uid == spent && q.virus == 0));
+        assert!(piece(&p, "imp"));
+        assert!(piece(&p, outlet));
+        assert!(!piece(&p, chip));
+        assert_eq!(p.game.runner.credits, 6);
+        assert_eq!(p.game.runner.clicks, clicks);
+    }
+}
+
+#[test]
+fn preserve_live_counters_and_decline_an_unfunded_recovery() {
+    let mut p = access_position(json!({
+        "runner":{"credits":0,"discard":["cache"]},
+        "rig":["aesops_pawnshop","clone_chip",{"id":"imp","counters":{"virus":1}}]
+    }));
+    p.game.manual_windows = [true; 2];
+    p.game.phase = Phase::Start;
+    p.pass();
+    p.pass();
+    assert_eq!(p.step().mode.as_deref(), Some("decline"));
+    settle(&mut p);
+    assert!(piece(&p, "imp"));
+    assert!(piece(&p, "clone_chip"));
+    assert_eq!(p.game.runner.credits, 0);
+}
+
+#[test]
+fn a_paid_event_with_two_legal_branches_earns_credits_even_when_options_rotate() {
+    let mut p = access_position(json!({
+        "clicks":1,
+        "runner":{"credits":5,"hand":["escher","infiltration"]},
+        "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]},
+                   {"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]},
+                   {"id":"remote1","root":["pad_campaign"],"ice":[{"id":"ice_wall","rezzed":true}]}]
+    }));
+    p.opponent = list(json!({"ice_wall":3,"pad_campaign":3}));
+    assert_eq!(p.step().id, Some(print("infiltration")));
+    let mut prompt = p.observe();
+    assert_eq!(prompt.offers.len(), 2);
+    assert!(
+        prompt
+            .offers
+            .iter()
+            .any(|o| o.mode.as_deref() == Some("expose"))
+    );
+    prompt.offers.reverse();
+    let pick = crate::decide(&prompt, &p.memory, p.context()).unwrap();
+    assert_eq!(prompt.offers[pick.index].mode.as_deref(), Some("gain"));
+    assert_eq!(p.step().mode.as_deref(), Some("gain"));
+    assert_eq!(p.game.runner.credits, 7);
+}
+
+#[test]
+fn an_extra_install_prefers_a_funded_break_over_relying_on_a_partial_rig() {
+    for hand in [
+        ["reboot_sage", "reboot_d4v1d", "self_modifying_code"],
+        ["reboot_d4v1d", "reboot_sage", "self_modifying_code"],
+    ] {
+        let mut p = access_position(json!({
+            "runner":{"identity":"hayley_kaplan_universal_scholar","hand":hand,"credits":12},
+            "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]},
+                       {"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]}]
+        }));
+        p.game.serial += 2;
+        p.opponent = list(json!({"ice_wall":2,"enigma":3}));
+        p.choose(|o| o.id == Some(print("self_modifying_code")));
+        settle(&mut p);
+        assert!(piece(&p, "self_modifying_code"));
+        assert!(piece(&p, "reboot_d4v1d"));
+        assert!(!piece(&p, "reboot_sage"));
+    }
+}
+
+#[test]
+fn budget_the_same_exact_strength_when_installing_and_buying_power() {
+    let mut p = access_position(json!({
+        "clicks":1,
+        "runner":{"credits":12,"hand":["reboot_atman","self_modifying_code"]},
+        "servers":[{"id":"hq","ice":[{"id":"reboot_rototurret","rezzed":true}]}]
+    }));
+    p.opponent = list(json!({"reboot_rototurret":3,"hedge_fund":9}));
+    let expected = print("reboot_atman");
+    let rank = |p: &Pilot| {
+        inspect(p, |s| {
+            let a = s
+                .view
+                .offers
+                .iter()
+                .find(|a| a.id == Some(expected))
+                .unwrap();
+            s.rank(a)
+        })
+    };
+    let funded = rank(&p);
+    p.game.runner.credits = 4;
+    assert!(rank(&p) < funded);
+    p.game.runner.credits = 12;
+    assert_eq!(step(&mut p).id, Some(expected));
+    let tool = p.game.rig.iter().find(|p| p.id == expected).unwrap();
+    assert_eq!(tool.power, 1);
+    assert_eq!(p.game.runner.credits, 7);
+}
+
+#[test]
+fn a_full_rig_can_replace_an_idle_break_tool_but_keeps_the_only_live_answer() {
+    for (ice, replace) in [("reboot_rototurret", true), ("wall_of_thorns", false)] {
+        let engine = if replace {
+            "self_modifying_code"
+        } else {
+            "magnum_opus"
+        };
+        let mut p = access_position(json!({
+            "clicks":1,
+            "runner":{"hand":["cache"]},
+            "rig":[{"id":"reboot_d4v1d","counters":{"power":3}},"mimic",engine],
+            "servers":[{"id":"hq","ice":[{"id":ice,"rezzed":true}]}]
+        }));
+        p.opponent = list(json!({(ice):1,"hedge_fund":7}));
+        let rank = inspect(&p, |s| {
+            let a = s
+                .view
+                .offers
+                .iter()
+                .find(|a| a.kind == "play" && a.id == Some(print("cache")))
+                .unwrap();
+            s.rank(a)
+        });
+        assert_eq!(rank > 0, replace, "{ice} {rank}");
+        if replace {
+            // Exercise the second decision even when Smart would accept
+            // the first legal installation on the Runner's behalf.
+            p.game.runner_state.always_review_programs = true;
+            p.choose(|o| o.id == Some(print("cache")) && o.kind == "play");
+            assert_eq!(p.step().id, Some(print("reboot_d4v1d")));
+            assert!(
+                p.observe()
+                    .offers
+                    .iter()
+                    .any(|a| a.id == Some(print(engine)))
+            );
+            assert_eq!(p.step().mode.as_deref(), Some("decline"));
+            settle(&mut p);
+            for name in [engine, "mimic", "cache"] {
+                assert!(piece(&p, name));
+            }
+            assert!(!piece(&p, "reboot_d4v1d"));
+        }
+    }
+}
+
+#[test]
+fn a_funded_multiaccess_install_can_wait_for_a_draw_and_a_wider_run() {
+    let mut p = access_position(json!({
+        "clicks":3,
+        "runner":{"credits":14,"hand":["escher","r_d_interface"],"deck":["the_makers_eye"]}
+    }));
+    p.opponent = list(json!({"reboot_napd_contract":2, "hedge_fund":6, "ice_wall":2}));
+    assert_eq!(step(&mut p).kind, "draw");
+    assert_eq!(p.pick().id, Some(print("the_makers_eye")));
+    assert_eq!(p.game.runner.credits, 14);
+    assert!(!piece(&p, "r_d_interface"));
+}
+
+#[test]
 fn draw_and_income_belong_to_the_beneficiary_not_the_charging_trigger() {
     let value = |name| crate::runner::draw_priority::engine_value(definition(print(name)).unwrap());
     assert!(value("chop_bot_3000") > value("unregistered_s_w_35"));

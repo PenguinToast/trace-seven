@@ -590,10 +590,9 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             if !matching_copies(g, source).any(|p| p.uid == *uid) {
                 return Err(INVALID);
             }
-            let mut piece = g.take(*uid)?;
-            piece.faceup = false;
-            g.edit_deck(crate::Side::Runner).push(piece);
-            g.shuffle(Runner);
+            let piece = g.take(*uid)?;
+            g.return_for_shuffle(piece);
+            g.shuffle_batch(Runner, crate::ShuffleBatch::Discard(1));
             finish(g)
         }
         (Pending::ShuffleCopy { .. }, Choice::Pass) => finish(g),
@@ -605,19 +604,16 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             },
             Choice::Confirm(true),
         ) if heap_programs(g).any(|p| p.uid == source) => {
-            let mut card = g.take(source)?;
-            card.faceup = true;
-            install::begin(g, card, crate::Location::Discard)
+            install::from_pile(g, source, crate::Location::Discard)
         }
         (Pending::InstallFromHeap { source, offer }, Choice::Confirm(true))
             if offer == HeapOffer::LoseClick && heap_installable(g, source)
                 || offer == HeapOffer::Install && reinstallable(g, source) =>
         {
-            let piece = g.take(source)?;
             if offer == HeapOffer::LoseClick {
                 g.lose_clicks(crate::Side::Runner, 1)?;
             }
-            install::begin(g, piece, crate::Location::Discard)
+            install::from_pile(g, source, crate::Location::Discard)
         }
         (Pending::HeapBatch { .. }, Choice::Pass) => {
             g.runner_state.install_discount = 0;
@@ -637,8 +633,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             if !valid {
                 return Err(INVALID);
             }
-            let piece = g.take(*uid)?;
-            install::begin(g, piece, crate::Location::Discard)
+            install::from_pile(g, *uid, crate::Location::Discard)
         }
         (Pending::RecycleInstalled { .. }, Choice::Pass) => finish(g),
         (Pending::RecycleInstalled { source, discount }, Choice::Pick(uid)) => {

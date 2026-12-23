@@ -64,6 +64,18 @@ impl Offer {
                 self.target(b, uid);
                 if let PerRow { index, .. } = c {
                     self.encounter_mode(g, uid, uid, index);
+                } else if (matches!(c, Alternate { .. })
+                    || matches!(c, Break { .. })
+                        && self.break_quote.as_ref().is_some_and(|q| {
+                            q.rate.payment != trace7_cards::ice::BreakPayment::Credits
+                        }))
+                    && let Some(mode) = self
+                        .id
+                        .and_then(crate::definition)
+                        .and_then(|d| d.break_mode)
+                {
+                    self.ability_mode = mode.id;
+                    self.ability_order = mode.order;
                 }
             }
             ClickBreak(_) | GripBreak | CreditBreak(_) => {

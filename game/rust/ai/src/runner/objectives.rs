@@ -2,7 +2,7 @@
 //! of a follow-up event before committing the last spare click.
 use super::*;
 use trace7_rules::cards::{
-    Central, Condition, Cost, Redirect,
+    Central, Condition, Cost, Event, Redirect,
     ability::Encounter,
     selection::{Aside, RunnerPile},
 };
@@ -42,7 +42,9 @@ impl Seat<'_> {
         }
         match route {
             Redirect::Forced { .. } => Some(280),
-            Redirect::Optional { stealth, .. } => {
+            Redirect::Optional {
+                stealth, choices, ..
+            } => {
                 let bank: i64 = self
                     .rig()
                     .filter(|p| {
@@ -74,9 +76,16 @@ impl Seat<'_> {
                         .active_identity
                         .and_then(definition)
                         .is_some_and(|d| {
-                            d.modifiers
-                                .iter()
-                                .any(|m| matches!(m, Modifier::ExtraWithoutBreaking(_)))
+                            choices.iter().any(|choice| {
+                                let event = match choice.destination {
+                                    Central::Hq => Event::HqBreach,
+                                    Central::Rd => Event::RdBreach,
+                                    Central::Archives => return false,
+                                };
+                                d.reaction(event)
+                                    .and_then(|r| r.unbroken_access_count())
+                                    .is_some()
+                            })
                         });
                 Some(390 + 150 * (i64::from(hq) + i64::from(unbroken)))
             }
@@ -271,6 +280,7 @@ impl Seat<'_> {
         via: Option<PrintId>,
         funding: i64,
         fee: i64,
+        refund: i64,
     ) -> i64 {
         let payoff = self.central_reward(site, funding, fee).unwrap_or_default();
         let Some(rule) = via.and_then(definition) else {
@@ -304,8 +314,7 @@ impl Seat<'_> {
                 let likes_tags = self
                     .rig()
                     .filter_map(rules)
-                    .flat_map(|d| d.modifiers)
-                    .any(|m| matches!(m, Modifier::ExtraCentralWhenTagged(_)));
+                    .any(|d| d.tagged_central_access().is_some());
                 let premium = if tags == 0 {
                     0
                 } else if likes_tags {
@@ -318,6 +327,6 @@ impl Seat<'_> {
                 return payoff + gain * 75 + credits * 35 + premium;
             }
         }
-        payoff
+        payoff + 100 * refund
     }
 }

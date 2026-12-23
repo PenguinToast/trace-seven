@@ -4,7 +4,7 @@
 pub(crate) mod discount;
 pub(crate) mod hosting;
 mod install;
-pub(crate) use install::{event_adjustment, extra_cost};
+pub(crate) use install::{event_adjustment, extra_cost, install_pick};
 pub mod memory;
 pub mod program_hosts;
 pub mod protect;
@@ -33,11 +33,12 @@ pub(crate) use reactions::{
 };
 mod returns;
 pub(crate) use reactions::{
-    TrashBatch, after_break, interrupt, notify_encounter, notify_host, notify_on, trash_reactions,
+    TrashBatch, after_break, encounter_triggers, interrupt, notify_host, notify_on, trash_reactions,
 };
 pub use reactions::{Trigger, notify, triggers};
 pub(crate) use reactions::{
-    after_first_event, collect_observers, ice_rezzed, observe, played, queue as queue_observers,
+    after_first_event, collect_observers, collect_observers_with, ice_rezzed, observe, played,
+    queue as queue_observers,
 };
 pub(crate) use reactions::{archive_replacements, exchange, swap_ice};
 pub use returns::AfterInstall;
@@ -50,6 +51,7 @@ pub use install::{
     PaidInstall, ProgramReview, conflicts, cost, enforce_memory, install_price, max_memory, memory,
     needs_memory, printed_cost, replacement_options,
 };
+pub(crate) use install::{after_program_trash, ready_for_placement, room as place_after_funding};
 pub(crate) use reactions::{agenda_accessed, bypassed};
 pub(crate) use returns::has_install;
 pub(crate) use routes::can_offer as can_offer_run;
@@ -76,6 +78,49 @@ pub struct TagWindow {
     pub remaining: u8,
     #[serde(default)]
     pub first_in_run: bool,
+}
+
+/// The original movement survives the Corp's replacement decision. A
+/// temporary discard position can't tell us which zone the card left.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct PendingHeapTarget {
+    pub uid: Uid,
+    pub from: crate::Location,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<crate::EventRef>,
+    /// A pending destination separates the trash instruction from the
+    /// physical departure. Detaching clears counters, attachments and
+    /// activation state, so retain the installation until consent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installation: Option<Box<Departing>>,
+    /// A held card loses its host and turns faceup on the way to the
+    /// heap. Unlike an installation, it has no retained rig slot.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held_faceup: bool,
+}
+
+impl PendingHeapTarget {
+    pub(crate) fn new(uid: Uid, from: crate::Location, parent: Option<crate::EventRef>) -> Self {
+        Self {
+            uid,
+            from,
+            parent,
+            installation: None,
+            held_faceup: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct Departing {
+    pub slot: usize,
+    pub piece: crate::Piece,
+}
+
+impl State {
+    pub(crate) fn pending_heap(&self, uid: Uid) -> bool {
+        self.heap_targets.iter().any(|target| target.uid == uid)
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -106,7 +151,7 @@ pub struct State {
     /// Physical targets of one trash instruction, including hosted cards
     /// lost by rule. Discard reactions are held until the choice is final.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) heap_targets: Vec<Uid>,
+    pub(crate) heap_targets: Vec<PendingHeapTarget>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) muted: Vec<(Uid, u32)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -453,6 +498,7 @@ pub enum Pending {
     },
     DesignateServer {
         source: Uid,
+        designation: trace7_cards::selection::Designation,
     },
     AdjustPower {
         source: Uid,
@@ -661,6 +707,9 @@ pub enum Pending {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PowerPrice {
     pub adjustment: i16,
+    /// Additional costs survive any unused discount on X.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub minimum: i16,
     pub maximum: i16,
     pub rate: u8,
     pub draw: bool,
@@ -668,14 +717,14 @@ pub struct PowerPrice {
 
 impl PowerPrice {
     pub fn cost(self, n: i16) -> i16 {
-        n.saturating_add(self.adjustment).max(0)
+        n.saturating_add(self.adjustment).max(self.minimum)
     }
 }
 
 impl Pending {
     pub(crate) fn incoming(&self) -> Option<&Piece> {
         match self {
-            Self::DiscountCost(offer) => Some(&offer.incoming),
+            Self::DiscountCost(offer) => offer.detached(),
             Self::VariableInstall { incoming, .. }
             | Self::Host { incoming }
             | Self::Memory { incoming, .. } => Some(incoming),
@@ -905,9 +954,7 @@ pub(crate) fn install_heap_program(g: &mut Game, uid: Uid) -> Result<()> {
         return Err(INVALID);
     }
     g.runner_state.return_to = Some((g.phase, g.side));
-    let mut piece = g.take(uid)?;
-    piece.faceup = true;
-    install::begin(g, piece, crate::Location::Discard)
+    install::from_pile(g, uid, crate::Location::Discard)
 }
 
 fn action_sources(g: &Game) -> impl Iterator<Item = &Piece> {
@@ -968,9 +1015,16 @@ fn playable_hand(g: &Game) -> impl Iterator<Item = &Piece> {
 }
 
 pub(crate) fn active(g: &Game) -> impl Iterator<Item = &Piece> {
+    active_in(g, g.rig.iter())
+}
+
+pub(crate) fn active_in<'a>(
+    g: &'a Game,
+    rig: impl Iterator<Item = &'a Piece>,
+) -> impl Iterator<Item = &'a Piece> {
     std::iter::once(&g.runner.identity)
         .filter(|p| !g.suppressed(p.uid))
-        .chain(g.rig.iter().filter(|p| p.faceup && !g.suppressed(p.uid)))
+        .chain(rig.filter(|p| p.faceup && !g.suppressed(p.uid)))
         .chain(
             g.hosted
                 .iter()
@@ -1035,11 +1089,18 @@ pub fn grip_limit(g: &Game) -> i16 {
 }
 
 pub fn link(g: &Game) -> i16 {
+    link_in(g, g.rig.iter())
+}
+
+fn link_in<'a>(g: &'a Game, rig: impl Iterator<Item = &'a Piece>) -> i16 {
     let identity = &g.runner.identity;
     let printed = identity
         .reverse_identity()
         .map_or_else(|| identity.id.card().link, |(link, _)| link);
-    printed + g.runner_bonuses().map(|b| b.link).sum::<i16>()
+    printed
+        + g.runner_sources_in(g.runner.hand.len(), rig)
+            .map(|(_, b)| b.link)
+            .sum::<i16>()
 }
 
 pub fn identity_has_subtype(g: &Game, subtype: &str) -> bool {
@@ -1538,6 +1599,7 @@ fn play(g: &mut Game, uid: Uid, price: i16, event: bool) -> Result<()> {
         return Err(INVALID);
     }
     let variable = event && definition(p.id).is_some_and(|d| d.variable_play_cost());
+    let held = p.host.is_some();
     g.spend(Runner, g.play_clicks(p.id))?;
     if variable {
         g.after_action()?;
@@ -1548,21 +1610,19 @@ fn play(g: &mut Game, uid: Uid, price: i16, event: bool) -> Result<()> {
     }
     let from = if from_heap {
         crate::Location::Discard
+    } else if held {
+        crate::Location::Hosted
     } else {
         crate::Location::Hand
     };
-    let position = discount::Position::capture(g, uid, &from);
-    let mut piece = g.take(uid)?;
-    piece.host = None;
-    piece.faceup = true;
     if !event {
-        return install::begin_reserved(g, piece, from, position);
+        return install::from_pile(g, uid, from);
     }
-    discount::offer(
+    discount::from_pile(
         g,
-        piece,
+        uid,
+        from.clone(),
         discount::Destination::Event { basic: true, from },
-        position,
     )
 }
 
@@ -1820,7 +1880,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                 }
                 finish(g)?;
                 g.effects(Runner, source, a.effects())?;
-                g.trash_by(Runner, uid)
+                g.trash_grip_cost(&[uid])
             }
             Pending::MoveHost { .. } | Pending::InstallOtherProgram { .. } => {
                 hosting::resume(g, pending, choice)
@@ -1908,7 +1968,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                 }
                 finish(g)
             }
-            Pending::DesignateServer { source } => {
+            Pending::DesignateServer { source, .. } => {
                 let Choice::Assign(Some(site)) = choice else {
                     return Err(INVALID);
                 };
@@ -2254,12 +2314,13 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::InstallHeld => holding::offer_storage_install(g, uid),
         RunnerEffect::InstallHostedProgram => holding::offer_install(g, uid, 0, false),
         RunnerEffect::OfferHeldInstall(discount) => holding::offer_install(g, uid, discount, true),
-        RunnerEffect::HostStackFacedown(n) => {
-            for _ in 0..n {
+        RunnerEffect::HostStack { count, faceup } => {
+            for _ in 0..count {
                 let Some(p) = g.runner.deck.first() else {
                     break;
                 };
-                g.host_hidden(uid, p.uid)?;
+                let card = g.take(p.uid)?;
+                g.host_card(card, uid, faceup)?;
             }
             Ok(())
         }
@@ -2408,6 +2469,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::ExtraAccessForPower(max) => depths::access(g, uid, max),
         RunnerEffect::ExtraMultiAccess => depths::access(g, uid, 0),
         RunnerEffect::ExtraAccess(n) => run::extra_access(g, n.into()),
+        RunnerEffect::GrantRunAccess => g.grant_run_access(uid),
         RunnerEffect::TrashNextAccess => {
             g.run.as_mut().ok_or(INVALID)?.trash_next_access = Some(uid);
             Ok(())
@@ -2463,7 +2525,9 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
                 };
                 run.central_access[slot] += 1;
             } else {
-                run.deferred.push(uid);
+                // The installed source reacts at run end. Leaving play
+                // clears this activation, even if the copy is reinstalled.
+                run.activated.push(uid);
             }
             Ok(())
         }
@@ -2539,7 +2603,13 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::ChooseServerForIceTrash => {
             interrupt(g, Pending::ServerIceTrash { source: uid })
         }
-        RunnerEffect::DesignateServer => interrupt(g, Pending::DesignateServer { source: uid }),
+        RunnerEffect::DesignateServer(designation) => interrupt(
+            g,
+            Pending::DesignateServer {
+                source: uid,
+                designation,
+            },
+        ),
         RunnerEffect::AdjustPower => interrupt(g, Pending::AdjustPower { source: uid }),
         RunnerEffect::CheckHost => virus::check_host(g, uid),
         RunnerEffect::PlaceVirus(kind) => virus::offer(g, uid, kind),
@@ -2790,7 +2860,7 @@ impl Game {
                 }
             }
             let p = self.piece_mut(uid).ok_or(INVALID)?;
-            p.runner_seen = true;
+            p.remember_installation();
             let print = p.id;
             self.reveal_one(Runner, print, Some(crate::Location::Installed(None)));
             self.trigger(uid, Event::Exposed)?;
@@ -2840,7 +2910,6 @@ pub fn turn_end(g: &mut Game) -> Result<()> {
     g.runner_state.ice_rezzed_this_turn.clear();
     g.runner_state.equipped.clear();
     if g.active == Runner {
-        g.runner_state.mark = None;
         g.runner_state.run_targets.clear();
         g.runner_state.installed_program = None;
         g.runner_state.installed_hardware = None;

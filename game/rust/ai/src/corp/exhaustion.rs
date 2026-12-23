@@ -45,7 +45,27 @@ impl Seat<'_> {
             "top_down_solutions" | "corporate_hospitality" | "sudden_commandment" => (93, 2),
             "mindscaping" if self.view.runner.tags > 0 => return Some(90),
             "sprint" | "mindscaping" => (90, 1),
-            _ => return None,
+            _ => {
+                let (credits, draw) = rules(a)?.ai.iter().find_map(|h| match h {
+                    Hint::Refill {
+                        credits,
+                        draw: n @ 1..,
+                        lose_click: false,
+                    } => Some((i64::from(*credits), i64::from(*n))),
+                    _ => None,
+                })?;
+                if c.deck <= draw || self.spends_last_turns(draw) {
+                    return Some(0);
+                }
+                let room = self.hand.len() as i64 <= c.limit;
+                if credits == 0 {
+                    return Some(if room { 60 } else { 0 });
+                }
+                // An operation that refills HQ is worth one more credit of
+                // tempo only when the drawn card can usefully replace it.
+                let net = credits - i64::from(printed(a)?.cost.unwrap_or(0)) + i64::from(room);
+                return Some(self.net_income_priority(net));
+            }
         };
         let peak = match name {
             "sprint" => 3,

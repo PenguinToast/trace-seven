@@ -57,7 +57,7 @@ pub(super) fn options(g: &Game, step: Inspection, out: &mut Vec<Action>) {
             out.extend(g.corp_targets().filter(|p| g.advanceable(p)).map(pick))
         }
         PayForAdvancement(max) => out.extend((0..=max).map(amounts)),
-        PlacePaid(_) => out.extend(g.corp_targets().chain(&g.rig).map(pick)),
+        PlacePaid(_) => out.extend(g.installed_targets().map(pick)),
         TrashNamed(kind) | ShuffleGrip { kind, .. } => out.extend(grip(g, kind).map(pick)),
         ShuffleHq(_) => out.extend(
             g.corp
@@ -92,9 +92,8 @@ fn shuffle(g: &mut Game, side: Side) -> Result<()> {
         return Ok(());
     }
     for uid in picked {
-        let mut card = g.take(uid)?;
-        card.faceup = false;
-        g.edit_deck(side).insert(0, card);
+        let card = g.take(uid)?;
+        g.place_from_hand(card, false);
     }
     g.shuffle(side);
     Ok(())
@@ -226,13 +225,8 @@ pub(super) fn trash_up_to_cost(g: &mut Game, limit: i32) -> Result<()> {
         .hand
         .extract_if(.., |p| i32::from(p.id.card().cost.unwrap_or(0)) <= limit)
         .collect();
-    let start = g.runner.discard.len();
-    for mut p in cards {
-        p.faceup = true;
-        g.runner.discard.push(p);
-    }
-    if g.runner.discard.len() > start {
-        g.heap_batch(start, crate::Location::Hand, Corp)?;
+    if !cards.is_empty() {
+        g.trash_from_grip(cards, Corp)?;
     }
     Ok(())
 }

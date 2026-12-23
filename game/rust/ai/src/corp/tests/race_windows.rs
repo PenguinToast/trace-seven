@@ -15,6 +15,57 @@ fn corp() -> Office {
     t
 }
 
+#[test]
+fn installs_competing_for_an_empty_hq_leave_room_to_draw_first() {
+    use crate::tests::pilot::registered;
+    let mut table = Office::new();
+    table.own = registered("boosted-corp");
+    table.opponent = registered("boosted-runner");
+    table.game.goal = 7;
+    table.game.corp.clicks = 3;
+    table.game.corp.credits = 5;
+    table.game.runner.credits = 3;
+    table.game.runner.points = 4;
+    table.game.corp.points = 1;
+    table.live("palisade", "rd");
+    table.put("bran_1_0", "rd");
+    let wall = table.live("palisade", "new");
+    table.put("manegarm_skunkworks", &table.site(wall));
+    table.rig("conduit");
+    for id in ["diviner", "tithe", "bran_1_0", "seamless_launch"] {
+        table.add(id);
+    }
+    assert_eq!(table.pick().kind, "draw");
+}
+
+#[test]
+fn find_the_agenda_before_banking_two_credits_for_a_new_layer() {
+    use crate::tests::pilot::registered;
+    let mut table = Office::new();
+    table.own = registered("boosted-corp");
+    table.opponent = registered("boosted-runner");
+    table.game.goal = 7;
+    table.game.corp.clicks = 3;
+    table.game.corp.credits = 4;
+    table.game.runner.credits = 3;
+    table.game.runner.points = 4;
+    super::forfeit::scored(&mut table, "superconducting_hub");
+    table.game.corp.points = 5;
+    table.live("palisade", "rd");
+    table.put("karuna", "rd");
+    table.live("bran_1_0", "rd");
+    table.put("bran_1_0", "hq");
+    let wall = table.live("palisade", "new");
+    table.put("manegarm_skunkworks", &table.site(wall));
+    table.rig("conduit");
+    for id in ["diviner", "tithe", "funhouse", "diviner", "tithe"] {
+        table.add(id);
+    }
+    assert_eq!(table.pick().kind, "draw");
+    table.game.corp.clicks = 1;
+    assert_eq!(table.pick().kind, "credit");
+}
+
 fn act(t: &mut Office, clicks: u8) -> &'static str {
     t.game.corp.clicks = clicks;
     t.pick().kind

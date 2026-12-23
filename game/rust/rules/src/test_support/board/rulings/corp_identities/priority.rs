@@ -88,11 +88,7 @@ fn mercury_adds_only_one_access_to_two_split_breaches_with_no_rows_broken() {
     let event = play(&mut b, "divide_and_conquer");
     let mut granted = 0;
     resolve(&mut b, |b, a| {
-        if b.game
-            .run
-            .as_ref()
-            .is_some_and(|r| r.phase == run::Window::AdditionalAccess && r.focus == Some(id))
-        {
+        if b.game.prompt.is_some_and(|p| p.source == id) {
             granted += 1;
             return accept(b);
         }

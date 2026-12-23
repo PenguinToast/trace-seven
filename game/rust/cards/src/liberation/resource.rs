@@ -17,11 +17,18 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..crate::RunNotes::STANDARD
             },
             triggers: &[
-                on(Event::Installed, Effect::Load(2)),
+                crate::behavior::when(Event::Installed, |g| {
+                    use crate::behavior::Decision;
+                    if g.available {
+                        Decision::Apply(|g| g.queue(&[Effect::Load(2)]))
+                    } else {
+                        Decision::Done
+                    }
+                }),
                 on(Event::RunEventPlayed, Effect::Load(1)),
             ],
             reactions: &[
-                Reaction::when(Event::Installed, |g| g.threat() >= 4),
+                Reaction::fixed(Event::Installed).available_if(|g| g.threat() >= 4),
                 Reaction::fixed(Event::RunEventPlayed),
             ],
             hosted_credits: Some(|use_for| matches!(use_for, crate::bonuses::Spend::OwnRun)),
@@ -176,14 +183,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "manuel_lattes_de_moura",
         &Definition {
-            modifiers: &[
-                Modifier::ExtraCentralWhenTagged(1),
-                Modifier::SelfTrashTaxAtThreat {
-                    threat: 3,
-                    amount: 1,
-                },
-            ],
-            ..Definition::EMPTY
+            modifiers: &[Modifier::SelfTrashTaxAtThreat {
+                threat: 3,
+                amount: 1,
+            }],
+            ..Definition::extra_central_while_tagged::<1>()
         },
     ),
     (
@@ -229,14 +233,14 @@ pub(crate) const CARDS: crate::Definitions = &[
             ))],
             turn_limits: &[TurnLimit::new("Draw on root install", Usage::RootInstalled)],
             triggers: &[crate::behavior::when(Event::FirstRootInstall, |g| {
-                use crate::behavior::{Branch, Choice, Decision, Label, Prompt};
+                use crate::behavior::{Decision, optional_trigger};
                 if !g.available {
                     return Decision::Done;
                 }
-                Decision::Choose(Choice {
-                    side: Side::Runner,
-                    prompt: Prompt::Message(Key("Trash the top of your stack to draw a card?")),
-                    yes: Branch::new(Label::Answer, |g| {
+                optional_trigger(
+                    Side::Runner,
+                    Key("Trash the top of your stack to draw a card?"),
+                    |g| {
                         g.queue(&[
                             Effect::TrashStack {
                                 by: Side::Runner,
@@ -244,9 +248,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                             },
                             Effect::Draw(1),
                         ])
-                    }),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
-                })
+                    },
+                )
             })],
             reactions: &[Reaction::optional(Event::FirstRootInstall, |g| {
                 g.has_stack()

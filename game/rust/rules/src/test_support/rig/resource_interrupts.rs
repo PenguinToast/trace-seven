@@ -234,6 +234,25 @@ fn the_empty_grip_draw_uses_the_invested_amount_then_discards_the_bag() {
     assert!(b.game.runner.discard.iter().any(|p| p.uid == bag));
 }
 
+#[test]
+fn safety_first_draws_only_below_the_modified_grip_limit() {
+    for (rig, count, limit, draws) in [
+        (json!(["safety_first"]), 2, 2, 0),
+        (json!(["safety_first", "brain_cage", "brain_chip"]), 7, 8, 1),
+        (json!(["safety_first", "brain_cage", "brain_chip"]), 8, 8, 0),
+    ] {
+        // The position already includes three stolen points for Brain Chip.
+        let mut b = table(rig, &vec!["diesel"; count], json!([]), &[]);
+        b.game.runner.core = 1;
+        assert_eq!(b.game.hand_limit(Runner), limit);
+        let stack = b.game.runner.deck.len();
+        end_runner(&mut b);
+        ready(&mut b, Corp);
+        assert_eq!(b.game.runner.hand.len(), count + draws);
+        assert_eq!(b.game.runner.deck.len(), stack - draws);
+    }
+}
+
 // resourcesInterrupts:107
 #[test]
 fn the_end_of_turn_trace_can_clear_a_tag_from_the_prior_click_reward() {

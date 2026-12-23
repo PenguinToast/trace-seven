@@ -468,6 +468,7 @@ pub enum Payment {
 
 pub struct Branch {
     pub label: Label,
+    mode: Option<&'static str>,
     pub price: Price,
     pub payment: Payment,
     body: Body,
@@ -503,10 +504,35 @@ impl Branch {
 
     fn with_body(label: Label, body: Body) -> Self {
         Self {
+            mode: None,
             label,
             price: Price::default(),
             payment: Payment::Ordinary,
             body,
+        }
+    }
+
+    /// A stable identifier for an answer with a caption-only public label.
+    /// The identifier binds signed terms and is independent of translation.
+    pub fn named_choice(id: &'static str, caption: Text, effects: &'static [Effect]) -> Self {
+        let mut choice = Self::steps(Label::Choice(caption), effects);
+        choice.mode = Some(id);
+        choice
+    }
+
+    pub fn mode(&self) -> Option<&'static str> {
+        match &self.label {
+            Label::Mode { id, .. } => Some(*id),
+            _ => self.mode,
+        }
+    }
+
+    /// Consume an evaluated branch when quoting it. Static instructions
+    /// remain borrowed, and dynamically resolved targets are moved intact.
+    pub fn into_instructions(self) -> Option<std::borrow::Cow<'static, [Effect]>> {
+        match self.body {
+            Body::Instructions(effects) => Some(effects),
+            Body::Dynamic(_) => None,
         }
     }
 
@@ -622,6 +648,15 @@ pub struct ModeTerms {
 pub enum Detail {
     Text(Text),
     Count(&'static str, i16),
+}
+
+pub(crate) fn optional_trigger(side: Side, prompt: Text, effect: Handler) -> Decision {
+    Decision::Choose(Choice {
+        side,
+        prompt: Prompt::Message(prompt),
+        yes: Branch::new(Label::Optional, effect),
+        no: Branch::new(Label::Optional, |_| Ok(())),
+    })
 }
 
 pub fn paid_trigger(side: Side, credits: i16, effect: Handler) -> Decision {

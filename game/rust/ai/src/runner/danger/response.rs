@@ -4,6 +4,47 @@ use super::*;
 use crate::tactics::response::recovery;
 
 impl Seat<'_> {
+    /// A visible agenda is already outside the unknown pool. Settle its
+    /// own steal costs before checking what the Corp can play next turn.
+    pub(in crate::runner) fn exposed_steal_risk(
+        &self,
+        site: &Server,
+        path: &Approach,
+        cash: i64,
+        income: i64,
+        setup_draws: i64,
+    ) -> Option<bool> {
+        use crate::runner::access::{Breach, Funding, Outcome};
+        let target = site.root.iter().find(|p| agenda(*p))?;
+        let permanent = (cash - path.drained).min(path.credits).max(0);
+        let drawn = self.access_cover(setup_draws);
+        let funds = Funding {
+            cash: permanent + income,
+            temporary: path.credits - permanent,
+            cards: path.grip + drawn,
+            ..Default::default()
+        };
+        let mut breach = Breach::start(self, funds, path.clicks);
+        if breach.visit(self, site, target, true)? != Outcome::Steal {
+            return None;
+        }
+        let level = breach.points.max(self.view.corp.points);
+        let left = breach.funds;
+        Some(
+            breach.points < self.view.runner.goal
+                && self.success_damage(left.cards, left.cash, level, false)
+                && self.score_window(site).wins < 0.5
+                && !self.can_recover(
+                    left.cards,
+                    left.cash,
+                    breach.clicks,
+                    self.view.runner.deck - setup_draws - drawn,
+                    level,
+                    false,
+                ),
+        )
+    }
+
     /// Use the same survival decision after passing the last ice and
     /// immediately before agreeing to take damage to pass it.
     pub(crate) fn escape_success(&self, site: &Server, grip: i64) -> bool {

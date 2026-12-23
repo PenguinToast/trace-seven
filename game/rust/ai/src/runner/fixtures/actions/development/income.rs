@@ -51,6 +51,57 @@ fn a_full_grip_can_bank_with_a_draw_until_the_stack_is_short() {
 }
 
 #[test]
+fn a_free_draw_competes_with_access_only_while_refilling() {
+    for (size, credits, value) in [(4, 14, 70), (5, 13, 36), (5, 14, 0)] {
+        let p = access_position(json!({
+            "clicks": 3,
+            "rig": ["professional_contacts"],
+            "runner": {"credits": credits, "hand": vec!["professional_contacts"; size]}
+        }));
+        let quote = inspect(&p, |s| {
+            let ability = s
+                .view
+                .offers
+                .iter()
+                .find(|a| a.kind == "ability" && a.id == Some(print("professional_contacts")))
+                .unwrap();
+            s.runner_click(ability)
+        });
+        assert_eq!(quote, value);
+        let a = p.pick();
+        if size < 5 {
+            assert_eq!(a.id, Some(print("professional_contacts")));
+            assert_eq!(a.kind, "ability");
+        } else {
+            assert_eq!(a.kind, "run");
+            assert_eq!(a.server.as_deref(), Some("rd"));
+        }
+    }
+}
+
+#[test]
+fn separate_installments_make_a_second_income_source_worth_playing() {
+    let mut p = access_position(json!({
+        "clicks": 3,
+        "rig": ["professional_contacts", {"id":"daily_casts","counters":{"credit":4}}],
+        "runner": {"credits": 8, "hand":["daily_casts","femme_fatale","femme_fatale"]}
+    }));
+    let choice = step(&mut p);
+    let source = print("daily_casts");
+    assert_eq!(choice.kind, "play");
+    assert_eq!(choice.id, Some(source));
+    let mut balances = p
+        .game
+        .rig
+        .iter()
+        .filter(|p| p.id == source)
+        .map(|p| p.credits)
+        .collect::<Vec<_>>();
+    balances.sort_unstable();
+    assert_eq!(balances, [4, 8]);
+}
+
+#[test]
 fn install_a_draw_engine_before_taking_a_basic_draw() {
     let mut p = access_position(
         json!({"clicks":2,"runner":{"credits":5,"hand":["professional_contacts","femme_fatale","femme_fatale"]},

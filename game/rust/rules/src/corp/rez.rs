@@ -13,26 +13,22 @@ impl Game {
         let ice = card.id.card().kind == Kind::Ice;
         let foreign = self.foreign_print(card.id);
         let identity = &self.corp.identity;
-        let mut sources = Vec::new();
         let mut instructions = Vec::new();
         let mut include = |source: &Piece, event| {
-            if !self.matches_subject(source, event, Some(uid)) {
-                return;
-            }
-            // Printed-subject triggers can decline to bind for this print.
-            // Do not include an empty instruction in the order menu.
-            if cards::effects_on(self.ability_print(source), event, Some(uid), Some(card.id))
-                .next()
-                .is_none()
-            {
-                return;
-            }
-            if !sources.contains(&source.uid) {
-                sources.push(source.uid);
-            }
-            instructions.push((source.uid, event));
+            instructions.extend(self.instruction_on(source, event, card));
         };
+        // The rezzed card's own text precedes observers in the order
+        // menu, including when it only applies on the attacked server.
+        let location = self
+            .servers
+            .iter()
+            .position(|site| site.ice.iter().chain(&site.root).any(|p| p.uid == uid));
         include(card, Rezzed);
+        if let (Some(index), Some(run)) = (location, &self.run)
+            && run.server == self.servers[index].id
+        {
+            include(card, RezzedAgainstThisServer);
+        }
         if ice {
             include(identity, IceRezzed);
         }
@@ -42,11 +38,8 @@ impl Game {
         if identity.used != Some(self.serial) && self.corp_has_type(card, "advertisement") {
             include(identity, FirstAdvertisementRez);
         }
-        for site in &self.servers {
-            let local = site.ice.iter().chain(&site.root).any(|p| p.uid == uid);
-            if local && self.run.as_ref().is_some_and(|r| r.server == site.id) {
-                include(card, RezzedAgainstThisServer);
-            }
+        for (index, site) in self.servers.iter().enumerate() {
+            let local = location == Some(index);
             for p in site.root.iter().filter(|p| p.rezzed) {
                 include(p, CardRezzed);
                 if local && p.uid != uid {
@@ -66,13 +59,16 @@ impl Game {
                 include(p, CardRezzed);
             }
         }
-        if instructions.contains(&(identity.uid, FirstAdvertisementRez)) {
+        if instructions
+            .iter()
+            .any(|t| t.source == identity.uid && t.event == FirstAdvertisementRez)
+        {
             self.corp.identity.used = Some(self.serial);
         }
         // Even a lone Corp observer must still be active after the Runner's
         // earlier reactions have resolved. Queue it with the same liveness
         // check as a group instead of committing its effects here.
-        self.queue_triggers_on(Rezzed, Some(uid), sources, instructions);
+        self.queue_instructions(Rezzed, Some(uid), instructions);
         Ok(())
     }
 
@@ -399,6 +395,59 @@ impl Game {
     ) {
         if let Some(p) = self.piece(uid) {
             self.rez_payment(source, kind(p.id));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        Server, id,
+        test_support::{install, restore, table},
+    };
+
+    #[test]
+    fn local_rez_text_precedes_identity_and_earlier_server_observers() {
+        for attacked in ["remote2", "hq"] {
+            let mut g = table();
+            g.corp.identity.id = id("the_foundry_refining_the_process").unwrap();
+            let identity = g.corp.identity.uid;
+            let prototype = install(&mut g, "working_prototype");
+            let mut first = Server::new("remote1".into());
+            first.root = std::mem::take(&mut g.server_mut("hq").unwrap().root);
+            g.servers.push(first);
+            let ping = install(&mut g, "ping");
+            let mut second = Server::new("remote2".into());
+            second.ice = std::mem::take(&mut g.server_mut("hq").unwrap().ice);
+            second.ice[0].rezzed = false;
+            g.servers.push(second);
+            crate::run::start(&mut g, attacked, None, cards::Run::ANY).unwrap();
+            g.complete_rez(ping, 0).unwrap();
+            g.settle().unwrap();
+
+            let observers = [
+                (identity, Event::FirstIceRezzed),
+                (prototype, Event::CardRezzed),
+            ];
+            let mut expected = observers.to_vec();
+            if attacked == "remote2" {
+                expected.insert(0, (ping, Event::RezzedAgainstThisServer));
+            }
+            assert_eq!(g.order_occurrences().collect::<Vec<_>>(), expected);
+            let menu = g.actions();
+            assert_eq!(menu.len(), expected.len());
+            let mut resumed = restore(&g);
+            for (action, (source, event)) in menu.iter().zip(expected) {
+                assert_eq!(resumed.ordered_source(action), Some(source));
+                assert_eq!(resumed.ordered_event(action), Some(event));
+                assert_eq!(resumed.order_subject(action), Some(ping));
+            }
+            if attacked == "remote2" {
+                resumed.apply(menu[0].clone()).unwrap();
+                assert_eq!(resumed.runner.tags, 1);
+                assert_eq!(resumed.order_occurrences().collect::<Vec<_>>(), observers);
+            }
         }
     }
 }

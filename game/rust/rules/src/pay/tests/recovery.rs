@@ -74,6 +74,405 @@ fn resuming_a_manual_action_reviews_the_first_install_from_the_actual_active_sou
     assert_eq!(g.runner.credits, before - 1);
 }
 
+fn fund_botulus(g: &mut Game) -> (Uid, Uid, Uid) {
+    let bank = loaded(g, "paladin_poemu", 1);
+    let host = put(g, "palisade");
+    put(g, "ice_wall");
+    g.runner.hand[0].id = crate::id("botulus").unwrap();
+    let uid = g.runner.hand[0].uid;
+    g.manual_funding[Runner as usize] = true;
+    g.apply(Action::Install {
+        uid,
+        server: None,
+        cost: 2,
+    })
+    .unwrap();
+    g.apply(Action::Runner(crate::runner::Choice::Host(host)))
+        .unwrap();
+    (bank, host, uid)
+}
+
+fn assert_botulus_slot(g: &Game, handle: u64, installed: bool) {
+    for side in [Corp, Runner] {
+        let board = view::view(g, side, &g.actions());
+        let ice = &board["servers"][0]["ice"];
+        assert_eq!(ice[0]["hosted"].as_array().unwrap().len(), 1);
+        let child = &ice[0]["hosted"][0];
+        assert_eq!(child["id"], "botulus");
+        assert_eq!(child["uid"], g.public_handle(handle));
+        if installed {
+            assert_eq!(child["hostedState"], "installed");
+        } else {
+            assert!(child["hostedState"].is_null());
+        }
+        assert!(ice[1]["hosted"].is_null());
+        assert!(board["runner"]["other"].as_array().unwrap().is_empty());
+        let mut slots = Vec::new();
+        crate::visibility::visit_slots(g, side, |token, zone, print, _| {
+            if token == handle {
+                slots.push((zone, print));
+            }
+        });
+        let zone = if installed { "installed" } else { "other" };
+        assert_eq!(slots, [(zone, Some(crate::id("botulus").unwrap()))]);
+    }
+}
+
+#[test]
+fn choosing_a_host_keeps_the_incoming_program_visible_to_the_payer_through_funding() {
+    let mut g = table();
+    let (bank, host, uid) = fund_botulus(&mut g);
+    let mut g = restore(&g);
+    let placement = g.funded_placement().unwrap();
+    assert_eq!((placement.incoming.uid, placement.host), (uid, Some(host)));
+    assert_botulus_slot(&g, placement.incoming.handle, false);
+    let observation = g.observe(Runner, &g.actions()).unwrap();
+    assert_eq!(
+        observation
+            .runner
+            .other
+            .iter()
+            .filter(|p| p.uid == g.uid(uid))
+            .count(),
+        1
+    );
+    assert!(!g.rig.iter().any(|p| p.uid == uid));
+    let pool = g.runner.credits;
+    g.apply(Action::Funding(1)).unwrap();
+    assert!(g.funded_placement().is_none());
+    assert_eq!(g.piece(bank).unwrap().credits, 0);
+    assert_eq!(g.runner.credits, pool - 1);
+    assert!(g.rig.iter().any(|p| p.uid == uid && p.host == Some(host)));
+}
+
+#[test]
+fn a_paid_attachment_stays_on_its_host_while_spend_reactions_interrupt_installation() {
+    let mut g = table();
+    let bonus = put(&mut g, "keiko");
+    let twin = put(&mut g, "the_twinning");
+    let (bank, host, uid) = fund_botulus(&mut g);
+    let handle = g.funded_placement().unwrap().incoming.handle;
+    let pool = g.runner.credits;
+    g.apply(Action::Funding(1)).unwrap();
+
+    // Both triggers observe the same Companion spend. Neither has paid
+    // out yet and the staged program cannot use any installed abilities.
+    for (mut game, first) in [(restore(&g), twin), (g, bonus)] {
+        assert!(game.funding.is_none());
+        assert_eq!(game.piece(bank).unwrap().credits, 0);
+        assert_eq!(game.runner.credits, pool - 1);
+        assert_eq!(game.piece(twin).unwrap().power, 0);
+        assert!(!game.installed().any(|p| p.uid == uid));
+        assert_botulus_slot(&game, handle, false);
+
+        game.begin_recording();
+        game.apply(Action::Runner(runner::Choice::Order(first)))
+            .unwrap();
+        assert_eq!(game.piece(bank).unwrap().credits, 0);
+        assert_eq!(game.runner.credits, pool);
+        assert_eq!(game.piece(twin).unwrap().power, 1);
+        assert_eq!(game.rig.iter().filter(|p| p.uid == uid).count(), 1);
+        assert_eq!(game.piece(uid).unwrap().host, Some(host));
+        assert_eq!(
+            game.activity().events.iter().filter(|event| {
+                matches!(event.fact, crate::Occurrence::Installed { card, .. } if card.uid == uid)
+            }).count(),
+            1
+        );
+        assert_botulus_slot(&game, handle, true);
+    }
+}
+
+#[test]
+fn funding_a_held_install_keeps_the_hosted_copy_and_the_matching_grip_card_distinct() {
+    let mut g = table();
+    let host = put(&mut g, "bling");
+    let bank = loaded(&mut g, "paladin_poemu", 1);
+    let mut card = g.runner.deck.pop().unwrap();
+    card.id = crate::id("the_twinning").unwrap();
+    let held = card.uid;
+    g.runner.hand[0].id = card.id;
+    let grip = g.runner.hand[0].uid;
+    g.host_card(card, host, true).unwrap();
+    g.manual_funding[Runner as usize] = true;
+    let (pool, clicks) = (g.runner.credits, g.runner.clicks);
+    g.apply(Action::Install {
+        uid: held,
+        server: None,
+        cost: 3,
+    })
+    .unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.piece(held).unwrap().host, Some(host));
+    assert_eq!(
+        g.funding.as_ref().unwrap().sources[0].source,
+        Source::Card(bank)
+    );
+    g.apply(Action::Funding(1)).unwrap();
+    assert!(g.funding.is_none());
+    assert_eq!(g.piece(bank).unwrap().credits, 0);
+    assert_eq!(g.runner.credits, pool - 2);
+    assert_eq!(g.runner.clicks, clicks - 1);
+    assert!(g.runner.hand.iter().any(|p| p.uid == grip));
+    assert!(g.rig.iter().any(|p| p.uid == held && p.host.is_none()));
+    assert!(!g.hosted.iter().any(|p| p.uid == held));
+}
+
+#[test]
+fn a_reserved_program_quotes_its_split_after_the_grip_cost_and_resumes_recycling() {
+    use crate::runner::Choice::Pass;
+
+    let mut g = table();
+    let bank = loaded(&mut g, "paladin_poemu", 1);
+    let source = put(&mut g, "gachapon");
+    put(&mut g, "patchwork");
+    for _ in 0..2 {
+        let filler = g.create_copy(crate::id("sure_gamble").unwrap()).unwrap();
+        g.runner.deck.push(filler);
+    }
+    let sacrifice = g.runner.hand[0].uid;
+    g.runner.deck[0].id = crate::id("gordian_blade").unwrap();
+    let program = g.runner.deck[0].uid;
+    let pool = g.runner.credits;
+    g.manual_funding[Runner as usize] = true;
+    g.combined = true;
+    g.apply(Action::Ability {
+        uid: source,
+        index: 0,
+    })
+    .unwrap();
+    g.apply(Action::Select(program)).unwrap();
+    assert!(g.funding.is_none());
+    assert!(g.actions().contains(&Action::Runner(Pick(sacrifice))));
+    for spend in [true, false] {
+        let mut fork = restore(&g);
+        fork.apply(Action::Runner(if spend { Pick(sacrifice) } else { Pass }))
+            .unwrap();
+        if !spend {
+            let mut resumed = restore(&fork);
+            let quote = resumed.funding.as_ref().unwrap();
+            assert_eq!(quote.cost, 2);
+            assert_eq!(quote.target(&resumed).unwrap().uid, program);
+            assert_eq!(resumed.piece(program).unwrap().id.name(), "gordian_blade");
+            assert!(!resumed.rig.iter().any(|p| p.uid == program));
+            assert_eq!(resumed.runner.credits, pool);
+            assert_eq!(resumed.piece(bank).unwrap().credits, 1);
+            let mut duplicated = resumed.clone();
+            let copy = duplicated.piece(program).unwrap().clone();
+            duplicated.runner.resolving.push(copy);
+            assert_eq!(validate_commitment(&duplicated), Err(INVALID));
+            assert_eq!(duplicated.apply(Action::Funding(1)), Err(INVALID));
+            assert_eq!(duplicated.runner.credits, pool);
+            assert_eq!(duplicated.piece(bank).unwrap().credits, 1);
+            resumed.apply(Action::Funding(1)).unwrap();
+            fork = resumed;
+        }
+        assert!(fork.funding.is_none());
+        assert_eq!(fork.piece(bank).unwrap().credits, i16::from(spend));
+        assert_eq!(fork.runner.credits, pool - i16::from(!spend));
+        assert_eq!(
+            fork.runner.discard.iter().any(|p| p.uid == sacrifice),
+            spend
+        );
+        assert_eq!(fork.rig.iter().filter(|p| p.uid == program).count(), 1);
+        assert!(!fork.runner.resolving.iter().any(|p| p.uid == program));
+        let unchosen = fork.runner.resolving[0].uid;
+        assert!(fork.actions().contains(&Action::Select(unchosen)));
+    }
+}
+
+fn taxed_install(print: &str) -> (Game, Uid, Uid) {
+    let mut g = table();
+    let bank = loaded(&mut g, "paladin_poemu", 1);
+    let mut agenda = g.corp.deck.pop().unwrap();
+    agenda.id = crate::id("reboot_oddly_specific_horoscope").unwrap();
+    let card = &mut g.runner.hand[0];
+    card.id = crate::id(print).unwrap();
+    let uid = card.uid;
+    g.named_cards.push((agenda.uid, card.id));
+    g.corp.scored.push(agenda);
+    g.manual_funding[Runner as usize] = true;
+    (g, uid, bank)
+}
+
+fn start_install(g: &mut Game, target: Uid) {
+    let action = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Install { uid, .. } if *uid == target))
+        .unwrap();
+    g.apply(action).unwrap();
+}
+
+#[test]
+fn automatic_and_restored_splits_follow_the_same_sacrifice_without_replaying_it() {
+    let mut g = table();
+    let bank = loaded(&mut g, "paladin_poemu", 1);
+    put(&mut g, "patchwork");
+    for card in &mut g.runner.hand[..2] {
+        card.id = crate::id("gordian_blade").unwrap();
+    }
+    let target = g.runner.hand[0].uid;
+    let sacrifice = g.runner.hand[1].uid;
+    let pool = g.runner.credits;
+    start_install(&mut g, target);
+    let paid = compare_payment(g, Action::Runner(Pick(sacrifice)), &[1, 1]);
+    assert_eq!(paid.runner.credits, pool - 1);
+    assert_eq!(paid.piece(bank).unwrap().credits, 0);
+    assert_eq!(paid.rig.iter().filter(|p| p.uid == target).count(), 1);
+    assert_eq!(
+        paid.runner
+            .discard
+            .iter()
+            .filter(|p| p.uid == sacrifice)
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn a_virus_discount_precedes_the_taxed_split_even_when_declined() {
+    let (mut g, uid, bank) = taxed_install("reboot_p3tri");
+    let ice = put(&mut g, "wall_of_static");
+    g.piece_mut(ice).unwrap().virus = 1;
+    let pool = g.runner.credits;
+    start_install(&mut g, uid);
+    assert!(g.funding.is_none());
+    for spend in [true, false] {
+        let mut fork = restore(&g);
+        fork.apply(Action::Runner(if spend {
+            Pick(ice)
+        } else {
+            runner::Choice::Pass
+        }))
+        .unwrap();
+        let mut resumed = restore(&fork);
+        let expected = if spend { 3 } else { 5 };
+        assert_eq!(resumed.funding.as_ref().unwrap().cost, expected);
+        assert_eq!(resumed.funded_placement().unwrap().incoming.uid, uid);
+        resumed.apply(Action::Funding(1)).unwrap();
+        assert_eq!(resumed.piece(bank).unwrap().credits, 0);
+        assert_eq!(resumed.piece(ice).unwrap().virus, i16::from(!spend));
+        assert_eq!(resumed.runner.credits, pool - expected + 1);
+        assert_eq!(resumed.rig.iter().filter(|p| p.uid == uid).count(), 1);
+    }
+}
+
+#[test]
+fn x_is_selected_before_funding_the_total_including_a_mandatory_tax() {
+    let (mut g, uid, bank) = taxed_install("angel_arena");
+    let pool = g.runner.credits;
+    start_install(&mut g, uid);
+    assert!(g.funding.is_none());
+    let mut g = restore(&g);
+    g.apply(Action::Runner(runner::Choice::Amount(2))).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.funding.as_ref().unwrap().cost, 5);
+    assert_eq!(g.funded_placement().unwrap().incoming.uid, uid);
+    g.apply(Action::Funding(1)).unwrap();
+    assert_eq!(g.runner.credits, pool - 4);
+    assert_eq!(g.piece(bank).unwrap().credits, 0);
+    assert_eq!(g.piece(uid).unwrap().power, 2);
+}
+
+#[test]
+fn a_discount_can_pay_for_x_but_not_for_additional_install_costs() {
+    let (mut g, uid, bank) = taxed_install("angel_arena");
+    put(&mut g, "patchwork");
+    let sacrifice = g.runner.hand[1].uid;
+    g.runner.credits = 4;
+    start_install(&mut g, uid);
+    g.apply(Action::Runner(Pick(sacrifice))).unwrap();
+    let g = restore(&g);
+    let amount = |n| Action::Runner(runner::Choice::Amount(n));
+    assert!(g.actions().contains(&amount(4)));
+    assert!(!g.actions().contains(&amount(5)));
+    for (x, fee) in [(0, 3), (1, 3), (2, 3), (3, 4)] {
+        let mut fork = g.clone();
+        fork.apply(amount(x)).unwrap();
+        let mut paid = restore(&fork);
+        assert_eq!(paid.funding.as_ref().unwrap().cost, fee);
+        paid.apply(Action::Funding(1)).unwrap();
+        assert_eq!(paid.runner.credits, 5 - fee);
+        assert_eq!(paid.piece(bank).unwrap().credits, 0);
+        assert_eq!(
+            paid.runner
+                .discard
+                .iter()
+                .filter(|p| p.uid == sacrifice)
+                .count(),
+            1
+        );
+        if x == 0 {
+            assert!(paid.runner.discard.iter().any(|p| p.uid == uid));
+        } else {
+            assert_eq!(paid.piece(uid).unwrap().power, x);
+        }
+    }
+}
+
+#[test]
+fn a_reserved_install_split_survives_the_replacement_prompt_without_retargeting() {
+    use crate::effects::Task;
+    use crate::runner::Choice::Replace;
+
+    let mut g = table();
+    g.corp.identity.id = crate::id("skorpios_defense_systems_persuasive_power").unwrap();
+    let old = put(&mut g, "gourmand");
+    let bank = loaded(&mut g, "paladin_poemu", 1);
+    let pool = g.runner.credits;
+    g.manual_funding[Runner as usize] = true;
+    g.runner.hand[0].id = crate::id("rising_tide").unwrap();
+    let uid = g.runner.hand[0].uid;
+    g.apply(Action::Install {
+        uid,
+        server: None,
+        cost: 1,
+    })
+    .unwrap();
+    g.apply(Action::Runner(Replace(old))).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Funding(1)).unwrap();
+    assert!(g.funding.is_none());
+    assert_eq!(g.side, Corp);
+    assert_eq!(g.piece(bank).unwrap().credits, 1);
+    assert_eq!(g.runner.credits, pool);
+    validate_commitment(&g).unwrap();
+
+    let reject = |edit: fn(&mut Pending)| {
+        let mut stale = g.clone();
+        let Some(Task::AfterProgramTrash {
+            funding: Some(split),
+            ..
+        }) = stale.queue.last_mut()
+        else {
+            panic!("Missing reserved install split")
+        };
+        edit(split);
+        assert_eq!(validate_commitment(&stale), Err(INVALID));
+        assert_eq!(stale.bind("production-rules", ["starter"; 2]), Err(INVALID));
+        assert_eq!(stale.piece(bank).unwrap().credits, 1);
+        assert_eq!(stale.runner.credits, pool);
+        assert!(stale.runner.removed.is_empty());
+    };
+    reject(|p| p.sources[0].source = Source::Pool);
+    reject(|p| p.purpose = Purpose::Ordinary);
+    reject(|p| p.assigned.clear());
+    reject(|p| p.assigned.fill(0));
+    reject(|p| {
+        p.cost = 2;
+        p.assigned.fill(1);
+    });
+    for answer in [Action::Select(old), Action::Answer(false)] {
+        let mut fork = restore(&g);
+        fork.apply(answer).unwrap();
+        let settled = restore(&fork);
+        assert_eq!(settled.piece(bank).unwrap().credits, 0);
+        assert_eq!(settled.runner.credits, pool);
+        assert_eq!(settled.rig.iter().filter(|p| p.uid == uid).count(), 1);
+    }
+}
+
 #[test]
 fn the_click_loss_and_its_credit_penalty_wait_for_the_last_steal_debit() {
     let mut g = table();

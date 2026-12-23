@@ -98,9 +98,9 @@ impl Game {
 
 fn currents(g: &Game) -> impl Iterator<Item = &Piece> {
     g.corp
-        .discard
+        .hand
         .iter()
-        .chain(&g.corp.hand)
+        .chain(&g.corp.discard)
         .filter(|p| p.id.card().has_subtype("current") && g.can_grant_operation(p))
 }
 
@@ -171,11 +171,77 @@ pub(crate) fn score_reactions(
     g.order_triggers_on(Event::Scored, Some(agenda), sources, observers)
 }
 
+/// A steal creates one simultaneous window. Match every instruction before
+/// either player acts, including observers whose conditions depend on where
+/// the stolen card came from or what happened earlier this turn.
+pub(crate) fn steal_reactions(
+    g: &mut Game,
+    agenda: Uid,
+    origin: Option<usize>,
+    first_steal: bool,
+    suppressed: bool,
+) -> Result<()> {
+    use crate::{runner, triggers::CorpInstruction};
+    use Event::{AgendaStolen, FirstAgenda, FirstInterference, Stolen, StolenFromServer};
+
+    let first_agenda = first_steal && !g.scored_this_turn;
+    let first_interference = first_steal && !g.trashed_corp_this_turn;
+    let mut corp = Vec::new();
+    let mut add = |p: &Piece, event| {
+        if g.matches_subject(p, event, Some(agenda)) {
+            corp.push(CorpInstruction::new(p.uid, event));
+        }
+    };
+    if !suppressed {
+        add(g.piece(agenda).ok_or("Missing stolen agenda")?, Stolen);
+    }
+    add(&g.corp.identity, Stolen);
+    if first_interference {
+        add(&g.corp.identity, FirstInterference);
+    }
+    for (i, site) in g.servers.iter().enumerate() {
+        for p in site.ice.iter().chain(&site.root).filter(|p| p.rezzed) {
+            add(p, AgendaStolen);
+            if first_agenda {
+                add(p, FirstAgenda);
+            }
+            if origin == Some(i) {
+                add(p, StolenFromServer);
+            }
+        }
+    }
+    for p in &g.corp.scored {
+        add(p, AgendaStolen);
+    }
+    if let Some(i) = origin {
+        for p in g.persistent_observers(&g.servers[i].id, StolenFromServer) {
+            add(p, StolenFromServer);
+        }
+    }
+    let mut runner = Vec::new();
+    for p in runner::active(g) {
+        runner.extend(runner::Trigger::new(g, p, Stolen, Some(agenda)));
+        if first_interference {
+            runner.extend(
+                runner::Trigger::new(g, p, FirstInterference, Some(agenda))
+                    .map(|t| t.in_window(Stolen)),
+            );
+        }
+    }
+    // The active player's instructions resolve first on the effect stack.
+    if g.active == Corp {
+        runner::queue_observers(g, runner)?;
+        g.queue_instructions(Stolen, Some(agenda), corp);
+    } else {
+        g.queue_instructions(Stolen, Some(agenda), corp);
+        runner::queue_observers(g, runner)?;
+    }
+    Ok(())
+}
+
 fn paid_sources(g: &Game) -> impl Iterator<Item = &Piece> {
     std::iter::once(&g.corp.identity).chain(
-        g.servers
-            .iter()
-            .flat_map(|site| site.root.iter().chain(&site.ice))
+        g.corp_targets()
             .filter(|p| p.rezzed && !g.suppressed(p.uid))
             .chain(g.scored_sources())
             .chain(g.copied_agenda()),
@@ -213,19 +279,11 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     } else {
         ability.effects()
     };
-    // Capture the paid effect while the source and its counters are still
-    // available. The trash is a Corp cost, and reactions to that payment
-    // resolve above the effect before its targets are determined.
-    let pay_trash = |g: &mut Game| {
-        crate::run::before_paid_trash(g, uid);
-        g.effects(Corp, uid, effects)?;
-        g.trash_corp_cost(uid)
-    };
     match ability.cost {
         Cost::Pay(n) => g.pay(Corp, n)?,
         Cost::TrashAndPay(n) => {
             g.pay(Corp, n)?;
-            return pay_trash(g);
+            return g.trash_for_corp_ability(uid, effects);
         }
         Cost::Power(n) => g.spend_power(uid, n)?,
         Cost::TrashAfterSelection | Cost::SelectPayment => {}
@@ -236,7 +294,7 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
             if n > 0 {
                 g.spend_advancement(uid, n)?;
             }
-            return pay_trash(g);
+            return g.trash_for_corp_ability(uid, effects);
         }
         // Transfers spend when a legal target is chosen, never on opening
         // the picker or a second time when a pending choice resumes.
@@ -417,6 +475,13 @@ pub(crate) fn recovery_target(g: &Game, source: Uid, p: &Piece) -> bool {
     }
 }
 
+/// Keep the physical copies, but never offer a private search in shuffle order.
+fn select_by_print<'a>(cards: impl Iterator<Item = &'a Piece>, out: &mut Vec<Action>) {
+    let mut choices: Vec<_> = cards.collect();
+    choices.sort_by_key(|p| p.id.name());
+    out.extend(choices.into_iter().map(|p| Action::Select(p.uid)));
+}
+
 fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &Piece> {
     let choices: &[Piece] = match effect {
         Batch(Group::RevealTrashHq(_)) => &g.corp.hand,
@@ -591,8 +656,7 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
                 g.runner_state
                     .heap_targets
                     .iter()
-                    .copied()
-                    .map(Action::Select),
+                    .map(|target| Action::Select(target.uid)),
             );
             out.push(Action::Answer(false));
             return;
@@ -803,9 +867,7 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
         }
         MoveAdvancement(from) => {
             out.extend(
-                g.servers
-                    .iter()
-                    .flat_map(|s| s.root.iter().chain(&s.ice))
+                g.corp_targets()
                     .filter(|p| from.map_or(p.advancement > 0, |uid| uid != p.uid))
                     .map(|p| Action::Select(p.uid)),
             );
@@ -826,11 +888,7 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
             return;
         }
         AlternateTrash { side, .. } => {
-            out.extend(
-                g.installed()
-                    .filter(|p| p.id.card().side == side && !p.immune_to_trash())
-                    .map(|p| Action::Select(p.uid)),
-            );
+            out.extend(alternate_trash_targets(g, side).map(|p| Action::Select(p.uid)));
             out.push(Action::Answer(false));
             return;
         }
@@ -888,11 +946,13 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
         out.extend([Action::Answer(true), Action::Answer(false)]);
         return;
     }
-    if matches!(effect, ToHq(s) if !s.from_archives()) || effect == RevealNonAgenda {
-        // A search is a private list of copies, never a peek at deck order.
-        let mut choices: Vec<_> = targets(g, source, effect).collect();
-        choices.sort_by_key(|p| p.id.name());
-        out.extend(choices.into_iter().map(|p| Action::Select(p.uid)));
+    if matches!(effect, ToHq(s) if !s.from_archives())
+        || matches!(
+            effect,
+            RevealNonAgenda | Batch(Group::TakeFromRd(_) | Group::PartitionRd(_))
+        )
+    {
+        select_by_print(targets(g, source, effect), out);
     } else {
         out.extend(
             targets(g, source, effect)
@@ -1398,22 +1458,22 @@ pub(crate) fn other_ice(g: &Game) -> impl Iterator<Item = &Piece> {
 }
 
 fn derez_targets(g: &Game, source: Uid) -> impl Iterator<Item = &Piece> {
-    g.servers
-        .iter()
-        .flat_map(|s| s.root.iter().chain(&s.ice))
+    g.corp_targets()
         .filter(move |p| p.uid != source && p.rezzed)
 }
 
+fn alternate_trash_targets(g: &Game, side: crate::Side) -> impl Iterator<Item = &Piece> {
+    g.installed_targets()
+        .filter(move |p| p.id.card().side == side && !p.immune_to_trash())
+}
+
 fn advance_targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &Piece> {
-    g.servers
-        .iter()
-        .flat_map(|s| s.root.iter().chain(&s.ice))
-        .filter(move |p| match effect {
-            AdvanceIce(_) => p.id.card().kind == Kind::Ice,
-            OptionalAdvance { .. } | OptionalPaidAdvance(_) => g.advanceable(p),
-            MatchAdvancementOnOtherIce => p.uid != source && p.id.card().kind == Kind::Ice,
-            _ => false,
-        })
+    g.corp_targets().filter(move |p| match effect {
+        AdvanceIce(_) => p.id.card().kind == Kind::Ice,
+        OptionalAdvance { .. } | OptionalPaidAdvance(_) => g.advanceable(p),
+        MatchAdvancementOnOtherIce => p.uid != source && p.id.card().kind == Kind::Ice,
+        _ => false,
+    })
 }
 
 pub(crate) fn apply(
@@ -1461,12 +1521,12 @@ pub(crate) fn apply(
             let eligible = std::mem::take(&mut g.runner_state.heap_targets);
             match answer {
                 Some(Action::Answer(false)) => {}
-                Some(Action::Select(uid)) if eligible.contains(&uid) && g.can_replace_heap() => {
-                    let mut p = g.take(uid)?;
-                    p.faceup = true;
-                    p.host = None;
-                    g.runner.removed.push(p);
-                    g.corp.identity.used = Some(g.serial);
+                Some(Action::Select(uid)) if g.can_replace_heap() => {
+                    let target = eligible
+                        .into_iter()
+                        .find(|target| target.uid == uid)
+                        .ok_or("Invalid trash replacement")?;
+                    g.replace_heap_destination(target)?;
                 }
                 _ => return Err("Invalid trash replacement"),
             }
@@ -1524,10 +1584,7 @@ pub(crate) fn apply(
             _ => (),
         },
         AlternateTrash { side, reward, draw } => {
-            if answer.is_none()
-                && g.installed()
-                    .any(|p| p.id.card().side == side && !p.immune_to_trash())
-            {
+            if answer.is_none() && alternate_trash_targets(g, side).next().is_some() {
                 return g.ask(side, Corp, source, Effect::Corp(effect));
             }
             if let Some(Action::Select(uid)) = answer {
@@ -1576,12 +1633,8 @@ pub(crate) fn apply(
             g.effects(Corp, source, &moves)?;
         }
         UninstallToStack(uid) => {
-            if g.rig.iter().any(|p| p.uid == uid)
-                && let Some(mut p) = g.leave_play(uid)?
-            {
-                p.faceup = false;
-                g.rotate(&mut p);
-                g.edit_deck(crate::Side::Runner).insert(0, p);
+            if g.rig.iter().any(|p| p.uid == uid) {
+                g.return_to_stack(uid, false)?;
             }
         }
         BuildRemote { previous, left } => match answer {
@@ -1661,11 +1714,11 @@ pub(crate) fn apply(
             }
             _ => (),
         },
-        FetchRezzed(id) => {
+        FetchRezzed(_) => {
             if let Some(Action::Select(uid)) = answer {
                 let copy = g.take(uid)?;
-                g.reveal_by_corp(id);
-                g.corp.hand.push(copy);
+                let reveal = g.reveal_from_rd(copy.id);
+                g.give_revealed_to_hand(copy, crate::Location::Deck, reveal);
             }
             g.shuffle(Corp);
         }
@@ -2055,13 +2108,7 @@ pub(crate) fn apply(
             }
         }
         EndRun => crate::run::end_from_card(g, source)?,
-        PreventSteal => {
-            let run = g.run.as_mut().ok_or("Missing access")?;
-            if run.access != Some(source) {
-                return Err("Unexpected access target");
-            }
-            run.prevent_steal = true;
-        }
+        PreventSteal => g.prevent_access_steal(source)?,
         PreventSuccess => {
             let suppressor = g
                 .queue

@@ -46,8 +46,8 @@ impl Facts for Context<'_> {
             .iter()
             .any(|p| p.faceup && self.game.install_destinations(p).next().is_some())
     }
-    fn installed_corp_card(&self) -> bool {
-        self.game.corp_targets().next().is_some()
+    fn has_installed_card(&self) -> bool {
+        self.game.installed_targets().next().is_some()
     }
     fn can_offer_run(&self, target: trace7_cards::Target) -> bool {
         crate::runner::can_offer_run(self.game, target)
@@ -437,6 +437,10 @@ impl Facts for Context<'_> {
         self.game.runner.hand.len()
     }
 
+    fn grip_limit(&self) -> usize {
+        self.game.hand_limit(crate::Side::Runner)
+    }
+
     fn corp_credits(&self) -> i16 {
         self.game.corp.credits
     }
@@ -542,6 +546,13 @@ impl Facts for Context<'_> {
             .as_ref()
             .is_some_and(|run| !run.off_run() && run.phase != crate::run::Window::RunEnd)
     }
+    fn broke_subroutine(&self) -> bool {
+        self.game
+            .run
+            .as_ref()
+            .and_then(crate::run::Run::attack)
+            .is_some_and(|run| run.broke_subroutine)
+    }
     fn subject_ice_has_subtype(&self, subtype: &str) -> bool {
         self.target
             .and_then(|uid| self.game.piece(uid))
@@ -624,7 +635,7 @@ impl Facts for Context<'_> {
             .and_then(|uid| g.runner.resolving.iter().find(|p| p.uid == uid && p.faceup));
         [&g.corp.identity, &g.runner.identity]
             .into_iter()
-            .chain(&g.corp.scored)
+            .chain(g.scored_agendas(crate::Side::Corp))
             .chain(g.copied_agenda())
             .chain(installed)
             .chain(g.rig.iter().filter(|p| p.faceup))
@@ -756,13 +767,14 @@ impl Game {
     /// Count all required draws together to avoid choosing who decks out.
     pub(crate) fn automatic_first(
         &self,
-        hints: impl Iterator<Item = Option<Hint>>,
+        hints: impl Iterator<Item = (Uid, Option<Hint>)>,
     ) -> Option<usize> {
         let mut group = None;
         let mut draws = 0;
         let mut first_fixed = None;
         let mut needs_choice = false;
-        for (i, hint) in hints.enumerate() {
+        let mut movers = Vec::new();
+        for (i, (uid, hint)) in hints.enumerate() {
             let Some(hint) = hint else {
                 needs_choice = true;
                 continue;
@@ -771,6 +783,14 @@ impl Game {
                 if next == Group::Inert {
                     return Some(i);
                 }
+                // Assignment prompts and movement prompts commute unless
+                // one movement can take a later destination off the board.
+                let next = if next == Group::MoveRoot {
+                    movers.push(uid);
+                    Group::Assignment
+                } else {
+                    next
+                };
                 if group.is_some_and(|current| current != next || next == Group::SingleChoice) {
                     needs_choice = true;
                 }
@@ -780,7 +800,19 @@ impl Game {
             }
             draws += usize::from(hint.corp_draws);
         }
-        let first = if matches!(group, Some(Group::SingleChoice | Group::OptionalCorpDraw)) {
+        if movers.len() > 1
+            && self.servers.iter().any(|s| {
+                !crate::run::central(&s.id)
+                    && s.ice.is_empty()
+                    && s.root_cards().all(|p| movers.contains(&p.uid))
+            })
+        {
+            return None;
+        }
+        let first = if matches!(
+            group,
+            Some(Group::SingleChoice | Group::OptionalCorpDraw | Group::Assignment)
+        ) {
             first_fixed.unwrap_or(0)
         } else {
             0

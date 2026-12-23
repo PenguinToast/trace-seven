@@ -231,14 +231,10 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 .action("choice")
         }
         Choice::Assign(Some(id))
-            if matches!(g.runner_pending, Some(Pending::ChallengeServer { .. })) =>
-        {
-            let mut row = server(id).action("choice");
-            row["pickPurpose"] = "targetServer".into();
-            row
-        }
-        Choice::Assign(Some(id))
-            if matches!(g.runner_pending, Some(Pending::ServerIceTrash { .. })) =>
+            if matches!(
+                g.runner_pending,
+                Some(Pending::ChallengeServer { .. } | Pending::ServerIceTrash { .. })
+            ) =>
         {
             let mut row = server(id).action("choice");
             row["mode"] = id.as_str().into();
@@ -256,25 +252,13 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             if matches!(g.runner_pending, Some(Pending::DesignateServer { .. })) =>
         {
             let mut row = server(id).action("choice");
-            if let Some(Pending::DesignateServer { source }) = g.runner_pending
-                && let Some(p) = g.piece(source)
-                && crate::view::choices::designated_reward(p.id).is_some()
-            {
-                row["mode"] = id.as_str().into();
-                row["pickPurpose"] = "targetServer".into();
-            } else if let Some(Pending::DesignateServer { source }) = g.runner_pending
-                && let Some(p) = g.piece(source)
-                && definition(p.id).is_some_and(|d| {
-                    d.modifiers.iter().any(|m| {
-                        matches!(
-                            m,
-                            trace7_cards::Modifier::BreakAtDesignation(_)
-                                | trace7_cards::Modifier::DesignatedInstallTax(_)
-                        )
-                    })
-                })
-            {
-                row["mode"] = id.as_str().into();
+            if let Some(Pending::DesignateServer { designation, .. }) = g.runner_pending {
+                if designation.has_mode() {
+                    row["mode"] = id.as_str().into();
+                }
+                if designation == trace7_cards::selection::Designation::Target {
+                    row["pickPurpose"] = "targetServer".into();
+                }
             }
             row
         }
@@ -582,62 +566,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             let Some(trigger) = g.ordered_runner_trigger(a) else {
                 return Value::Null;
             };
-            let key = match trigger.event {
-                TurnStarted => Some("turnStart"),
-                EncounterFromHeap
-                | EncounteredIce
-                | OwnEncounter
-                | OwnFirstEncounter
-                | FirstEncounterThisRun
-                | EncounterAfterRez
-                | HostEncountered => Some("encounter"),
-                FirstCore | GeneticsDamage => Some("damage"),
-                DiscardEnded | DelayedTurnEnd | InstallationTurnEnded | CreditSpentTurnEnded => {
-                    Some("turnEnd")
-                }
-                RunStarted | FirstRunStarted | FirstRdRun => Some("runStart"),
-                WouldEndRun => Some("wouldEndRun"),
-                FirstResourceAction => Some("action"),
-                RunnerActionPhaseEnded => Some("actionEnd"),
-                UnsuccessfulRunEnded => Some("runEnd"),
-                RunnerPoolEmptied => Some("noCredits"),
-                MemoryFull => Some("memoryFull"),
-                WhileTagged => Some("tag"),
-                FirstTagEscape => Some("removeTag"),
-                GripOrDeckTrash
-                | NetOrMeatDamageTrash
-                | FirstGripOrStackTrash
-                | PaidTrash
-                | FirstRigTrash
-                | FirstTrashedOwn
-                | FirstEventTrashed
-                | RunnerTrashedHardware
-                | FirstCorpCardTrashedByRunner
-                | InstalledProgramTrashed => Some("trash"),
-                FirstEventPlayed | FirstRunEventPlayed => Some("played"),
-                Installed
-                | NonzeroCostInstall
-                | VirusInstalled
-                | FirstVirusInstalled
-                | HostedProgramInstalled
-                | HostedCardInstalled
-                | EquipmentInstalled
-                | FirstGripProgramInstalled
-                | FirstProgramInstalled
-                | HeapInstalled => Some("install"),
-                Scored => Some("score"),
-                Stolen => Some("steal"),
-                IceRezzed | FirstIceRezzed => Some("rez"),
-                RemoteCreated | FirstRootInstall => Some("install"),
-                RdBreach | HqBreach => Some("breach"),
-                FirstInstalledSpend | FirstCompanion => Some("spendInstalled"),
-                HqAccessCount | RdAccessCount => Some("accessCount"),
-                RdMultiAccess => Some("accessCount"),
-                ArchivesFlipped => Some("archivesFlipped"),
-                LeftOutsideArchives | LeftTrashableCard | LeftRdCard => Some("accessEnd"),
-                BeforeArchivesAccess => Some("beforeArchivesAccess"),
-                _ => None,
-            };
+            let key = trigger.order_window().map(crate::OrderWindow::key);
             g.piece(*uid).map_or(Value::Null, |p| {
                 let public = trigger.public_subject(g);
                 let title = public.map(|p| p.id).or_else(|| {
@@ -1644,7 +1573,7 @@ impl Board<'_> {
             Pending::ChooseBreachServer { source, .. }
             | Pending::RunTarget { source }
             | Pending::ServerIceTrash { source }
-            | Pending::DesignateServer { source }
+            | Pending::DesignateServer { source, .. }
             | Pending::CentralAccess { source, .. } => (msg("Choose a server"), g.piece(*source)),
             Pending::PlaceVirus { source, kind } => {
                 use trace7_cards::selection::VirusGrant::*;
@@ -1830,10 +1759,11 @@ impl Board<'_> {
                 replacing,
                 ..
             } => {
-                if replacing.is_empty() {
+                if replacing.is_empty()
+                    && let Some(plan) = g.program_quote(incoming)
+                {
                     let mut programs = Vec::new();
                     let mut target = None;
-                    let plan = g.program_quote(incoming);
                     for contribution in plan.programs {
                         let p = contribution.piece;
                         let mut row = json!({
@@ -1886,13 +1816,16 @@ impl Board<'_> {
                 );
                 (
                     nested("−{0}", cost).join(" · ", msg("Install with a discount of 2")),
-                    Some(&payment.incoming),
+                    payment.target(g),
                 )
             }
             Pending::DiscountCost(payment) => {
+                let Some(target) = payment.target(g) else {
+                    return;
+                };
                 let price = nested("−{0}", number("{0}₡", payment.amount));
                 let prompt = msg("Trash a card from the grip")
-                    .join(" · ", printed(payment.incoming.id))
+                    .join(" · ", printed(target.id))
                     .join(" · ", price);
                 (prompt, g.piece(payment.source))
             }

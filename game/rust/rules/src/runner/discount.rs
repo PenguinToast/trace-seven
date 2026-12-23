@@ -15,40 +15,48 @@ pub enum Destination {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Payment {
     pub source: Uid,
-    pub incoming: Piece,
+    incoming: Incoming,
     pub amount: i16,
     pub(crate) optional: bool,
     destination: Destination,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    position: Option<Position>,
     resume: (Phase, Side),
 }
 
-/// A paid trash can remove an earlier card and its reactions may draw
-/// more cards before the play is cancelled. Resume immediately after the
-/// surviving predecessors, preserving the pile order for random losses.
+/// A play or install selected from a pile still belongs to that pile until
+/// the cost resolves. Only effects that have already moved their target
+/// (a search, for example) need to carry a detached piece through the pick.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub(crate) struct Position(Box<[Uid]>);
+enum Incoming {
+    Grip(Uid),
+    Heap(Uid),
+    Hosted { uid: Uid, host: Uid },
+    Detached(Piece),
+}
 
-impl Position {
-    pub(crate) fn capture(g: &Game, uid: Uid, from: &crate::Location) -> Option<Self> {
-        let pile = match from {
-            crate::Location::Hand => &g.runner.hand,
-            crate::Location::Discard => &g.runner.discard,
-            _ => return None,
-        };
-        source(g)?;
-        let index = pile.iter().position(|p| p.uid == uid)?;
-        Some(Self(pile[..index].iter().map(|p| p.uid).collect()))
+impl Incoming {
+    fn piece<'a>(&'a self, g: &'a Game) -> Option<&'a Piece> {
+        match self {
+            Self::Grip(uid) => g.runner.hand.iter().find(|p| p.uid == *uid),
+            Self::Heap(uid) => g.runner.discard.iter().find(|p| p.uid == *uid),
+            Self::Hosted { uid, host } => g
+                .hosted
+                .iter()
+                .find(|p| p.uid == *uid && p.host == Some(*host)),
+            Self::Detached(piece) => Some(piece),
+        }
     }
 
-    fn restore(position: Option<Self>, pile: &mut Vec<Piece>, piece: Piece) {
-        let index = position.map_or(pile.len(), |before| {
-            pile.iter()
-                .rposition(|p| before.0.contains(&p.uid))
-                .map_or(0, |n| n + 1)
-        });
-        pile.insert(index, piece);
+    fn take(self, g: &mut Game) -> Result<Piece> {
+        match self {
+            Self::Detached(piece) => Ok(piece),
+            Self::Grip(uid) | Self::Heap(uid) | Self::Hosted { uid, .. } => {
+                self.piece(g).ok_or(INVALID)?;
+                let mut p = g.take(uid)?;
+                p.host = None;
+                p.faceup = true;
+                Ok(p)
+            }
+        }
     }
 }
 
@@ -141,26 +149,54 @@ pub(crate) fn available(g: &Game, piece: &Piece) -> Option<(Uid, i16)> {
     source(g).filter(|_| candidates(g, piece).next().is_some())
 }
 
-pub(crate) fn offer(
+pub(crate) fn from_pile(
     g: &mut Game,
-    piece: Piece,
+    uid: Uid,
+    from: crate::Location,
     destination: Destination,
-    position: Option<Position>,
 ) -> Result<()> {
-    let Some((source, amount)) = available(g, &piece) else {
-        return complete(g, piece, destination, 0, None);
+    let incoming = match from {
+        crate::Location::Hand => Incoming::Grip(uid),
+        crate::Location::Discard => Incoming::Heap(uid),
+        crate::Location::Hosted => Incoming::Hosted {
+            uid,
+            host: g
+                .hosted
+                .iter()
+                .find(|p| p.uid == uid)
+                .and_then(|p| p.host)
+                .ok_or(INVALID)?,
+        },
+        _ => {
+            let mut piece = g.take(uid)?;
+            piece.host = None;
+            Incoming::Detached(piece)
+        }
+    };
+    offer(g, incoming, destination)
+}
+
+pub(super) fn detached_install(g: &mut Game, incoming: Piece) -> Result<()> {
+    offer(g, Incoming::Detached(incoming), Destination::Install)
+}
+
+fn offer(g: &mut Game, incoming: Incoming, destination: Destination) -> Result<()> {
+    let piece = incoming.piece(g).ok_or(INVALID)?;
+    let Some((source, amount)) = available(g, piece) else {
+        if matches!(destination, Destination::Install) {
+            return install_offer(g, incoming, false);
+        }
+        return complete(g, incoming, destination, 0);
     };
     let optional = match destination {
-        Destination::Install | Destination::Virus => install::can_pay(g, &piece, 0),
+        Destination::Install | Destination::Virus => install::can_pay(g, piece, 0),
         Destination::Event { .. } => {
-            definition(piece.id).is_some_and(|d| g.runner.hand.len() >= required(d))
-                && install::cost(g, &piece) <= pay::event(g, piece.id)
+            enough_cards(g, &incoming, piece) && install::cost(g, piece) <= pay::event(g, piece.id)
         }
     };
     let payment = Payment {
-        incoming: piece,
+        incoming,
         destination,
-        position,
         source,
         amount,
         optional,
@@ -181,26 +217,44 @@ pub(super) fn virus(g: &Game, p: &Piece) -> Option<i16> {
     })
 }
 
-fn install_offer(g: &mut Game, incoming: Piece) -> Result<()> {
-    let Some(amount) = virus(g, &incoming) else {
-        return install::after_discount(g, incoming);
+fn install_offer(g: &mut Game, incoming: Incoming, deferred: bool) -> Result<()> {
+    let piece = incoming.piece(g).ok_or(INVALID)?;
+    let Some(amount) = virus(g, piece) else {
+        let piece = incoming.take(g)?;
+        return install::after_discount(g, piece, deferred);
     };
     // Lock this copy's price before calculating whether the player can
     // decline. Its preview discount now only applies if they pay the cost.
-    g.runner_state.virus_offer_resolved = Some(incoming.uid);
+    let source = piece.uid;
+    g.runner_state.virus_offer_resolved = Some(source);
     let payment = Payment {
-        source: incoming.uid,
+        source,
         amount,
-        optional: install::can_pay(g, &incoming, 0),
+        optional: install::can_pay(g, incoming.piece(g).ok_or(INVALID)?, 0),
         incoming,
         destination: Destination::Virus,
-        position: None,
         resume: (g.phase, g.side),
     };
     ask(g, Pending::DiscountCost(Box::new(payment)))
 }
 
+fn enough_cards(g: &Game, incoming: &Incoming, piece: &Piece) -> bool {
+    let held = usize::from(matches!(incoming, Incoming::Grip(_)));
+    definition(piece.id).is_some_and(|d| g.runner.hand.len() >= required(d) + held)
+}
+
 impl Payment {
+    pub fn target<'a>(&'a self, g: &'a Game) -> Option<&'a Piece> {
+        self.incoming.piece(g)
+    }
+
+    pub(super) fn detached(&self) -> Option<&Piece> {
+        match &self.incoming {
+            Incoming::Detached(p) => Some(p),
+            _ => None,
+        }
+    }
+
     pub fn is_virus(&self) -> bool {
         matches!(self.destination, Destination::Virus)
     }
@@ -212,10 +266,8 @@ impl Payment {
                     .filter(|p| p.virus > 0)
                     .map(|p| Action::Runner(Choice::Pick(p.uid))),
             );
-        } else {
-            out.extend(
-                candidates(g, &self.incoming).map(|(p, _)| Action::Runner(Choice::Pick(p.uid))),
-            );
+        } else if let Some(target) = self.target(g) {
+            out.extend(candidates(g, target).map(|(p, _)| Action::Runner(Choice::Pick(p.uid))));
         }
         if self.optional {
             out.push(Action::Runner(Choice::Pass));
@@ -234,13 +286,14 @@ impl Payment {
                 }
                 _ => return Err(INVALID),
             }
-            return install::after_discount(g, self.incoming);
+            let piece = self.incoming.take(g)?;
+            return install::after_discount(g, piece, true);
         }
         match *choice {
-            Choice::Pass if self.optional => {
-                complete(g, self.incoming, self.destination, 0, self.position)
-            }
-            Choice::Pick(uid) if candidates(g, &self.incoming).any(|(p, _)| p.uid == uid) => {
+            Choice::Pass if self.optional => complete(g, self.incoming, self.destination, 0),
+            Choice::Pick(uid)
+                if candidates(g, self.target(g).ok_or(INVALID)?).any(|(p, _)| p.uid == uid) =>
+            {
                 g.piece_mut(self.source).ok_or(INVALID)?.used = Some(g.serial);
                 g.queue
                     .push(Task::RunnerAfter(After::DiscountCost(Box::new(self))));
@@ -251,13 +304,7 @@ impl Payment {
     }
 
     pub(super) fn resume(self, g: &mut Game) -> Result<()> {
-        complete(
-            g,
-            self.incoming,
-            self.destination,
-            self.amount,
-            self.position,
-        )
+        complete(g, self.incoming, self.destination, self.amount)
     }
 }
 
@@ -280,26 +327,19 @@ fn event_reductions(g: &Game, p: &Piece, paid: i16) -> Option<(i16, Vec<(crate::
     (left == paid).then_some((base, parts))
 }
 
-fn complete(
-    g: &mut Game,
-    mut piece: Piece,
-    destination: Destination,
-    amount: i16,
-    position: Option<Position>,
-) -> Result<()> {
+fn complete(g: &mut Game, incoming: Incoming, destination: Destination, amount: i16) -> Result<()> {
     let basic = matches!(destination, Destination::Event { basic: true, .. });
     if matches!(destination, Destination::Install | Destination::Virus) {
         g.runner_state.install_discount = g.runner_state.install_discount.saturating_add(amount);
-        if amount == 0 || install::can_pay(g, &piece, 0) {
-            return install_offer(g, piece);
+        if amount == 0 || install::can_pay(g, incoming.piece(g).ok_or(INVALID)?, 0) {
+            return install_offer(g, incoming, true);
         }
         g.runner_state.install_discount = 0;
     } else {
-        let cost = install::price(g, &piece).discounted(amount);
-        if amount == 0
-            || cost <= pay::event(g, piece.id)
-                && definition(piece.id).is_some_and(|d| g.runner.hand.len() >= required(d))
-        {
+        let piece = incoming.piece(g).ok_or(INVALID)?;
+        let cost = install::price(g, piece).discounted(amount);
+        if amount == 0 || cost <= pay::event(g, piece.id) && enough_cards(g, &incoming, piece) {
+            let piece = incoming.take(g)?;
             let quote = if g.activity.is_some() && amount == 0 && g.play_tax() == 0 {
                 event_reductions(g, &piece, cost)
             } else {
@@ -350,19 +390,22 @@ fn complete(
     }
     // A contingent income/draw may have been declined. The sacrifice
     // and clicks stand, but the unaffordable card remains in its pile.
-    if g.runner_state.heap_install.take() == Some(piece.uid)
+    let uid = incoming.piece(g).ok_or(INVALID)?.uid;
+    let heap = g.runner_state.heap_install.take() == Some(uid)
         || matches!(
             destination,
             Destination::Event {
                 from: crate::Location::Discard,
                 ..
             }
-        )
-    {
-        Position::restore(position, &mut g.runner.discard, piece);
-    } else {
-        piece.faceup = false;
-        Position::restore(position, &mut g.runner.hand, piece);
+        );
+    if let Incoming::Detached(mut piece) = incoming {
+        if heap {
+            g.runner.discard.push(piece);
+        } else {
+            piece.faceup = false;
+            g.runner.hand.push(piece);
+        }
     }
     match destination {
         Destination::Install | Destination::Virus => super::finish(g),

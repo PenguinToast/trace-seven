@@ -35,6 +35,117 @@ fn at(g: &Game, card: Uid, site: &str) -> Option<Action> {
 }
 
 #[test]
+fn replacing_a_rezzed_asset_does_not_offer_or_spend_obs_search() {
+    use crate::{Cause, Occurrence, Rule, Server};
+    for (print, upgrade) in [("azef_protocol", false), ("svyatogor_excavator", true)] {
+        let mut g = table();
+        g.active = Corp;
+        g.side = Corp;
+        g.corp.clicks = 3;
+        g.corp.identity.id = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        let observer = install(&mut g, "gravedigger");
+        let old = install(&mut g, "spin_doctor");
+        let mut site = Server::new("remote1".into());
+        site.root
+            .push(g.server_mut("hq").unwrap().root.pop().unwrap());
+        if upgrade {
+            let kept = install(&mut g, "mavirus");
+            g.piece_mut(kept).unwrap().rezzed = false;
+            site.root
+                .push(g.server_mut("hq").unwrap().root.pop().unwrap());
+        }
+        g.servers.push(site);
+        g.next_remote = 2;
+        let target = incoming(&mut g, print);
+        g.begin_recording();
+        g.apply(at(&g, target, "remote1").unwrap()).unwrap();
+        if upgrade {
+            assert_eq!(g.phase, Phase::Replace);
+            g = restore(&g);
+            g.begin_recording();
+            g.apply(Action::Answer(false)).unwrap();
+        }
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.corp.clicks, 2);
+        assert!(
+            g.server("remote1")
+                .unwrap()
+                .root
+                .iter()
+                .any(|p| p.uid == target)
+        );
+        assert_eq!(g.piece(observer).unwrap().virus, 1);
+        assert!(g.activity().events.iter().any(|e| {
+            e.origin.cause == Cause::Rule(Rule::Install)
+                && matches!(e.fact, Occurrence::Trash { card, by: Some(Corp), .. } if card.uid == old)
+        }));
+        // The first unrelated, qualifying trash still asks in this turn.
+        let mut g = restore(&g);
+        let paid = install(&mut g, "ice_wall");
+        g.trash_corp_cost(paid).unwrap();
+        g.settle().unwrap();
+        assert!(g.actions().contains(&Action::Answer(true)));
+    }
+}
+
+#[test]
+fn replacing_an_asset_finishes_its_trash_choice_before_the_new_card_leaves_hq() {
+    use crate::{Occurrence, Server};
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    let campaign = install(&mut g, "marilyn_campaign");
+    let mut site = Server::new("remote1".into());
+    site.root
+        .push(g.server_mut("hq").unwrap().root.pop().unwrap());
+    g.servers.push(site);
+    g.next_remote = 2;
+    let target = incoming(&mut g, "sundew");
+    let initial = g.corp.hand.len();
+    g.begin_recording();
+    g.apply(at(&g, target, "remote1").unwrap()).unwrap();
+    assert_eq!(g.corp.clicks, 2);
+    assert_eq!(g.corp.hand.len(), initial);
+    assert!(g.corp.hand.iter().any(|p| p.uid == target));
+    assert!(g.server("remote1").unwrap().root.is_empty());
+    assert!(g.corp.discard.iter().any(|p| p.uid == campaign));
+    assert!(
+        !g.activity().events.iter().any(|e| {
+            matches!(e.fact, Occurrence::Installed { card, .. } if card.uid == target)
+        })
+    );
+
+    for shuffle in [false, true] {
+        let mut resumed = restore(&g);
+        resumed.begin_recording();
+        resumed.apply(Action::Answer(shuffle)).unwrap();
+        assert_eq!(resumed.corp.clicks, 2);
+        assert_eq!(resumed.corp.hand.len(), initial - 1);
+        assert_eq!(resumed.corp.deck.iter().any(|p| p.uid == campaign), shuffle);
+        assert_eq!(
+            resumed.corp.discard.iter().any(|p| p.uid == campaign),
+            !shuffle
+        );
+        let row = &resumed.server("remote1").unwrap().root;
+        assert_eq!(row.len(), 1);
+        assert_eq!(row[0].uid, target);
+        assert!(!row[0].rezzed);
+        assert_eq!(
+            resumed
+                .activity()
+                .events
+                .iter()
+                .filter(|e| {
+                    matches!(e.fact, Occurrence::Installed { card, .. } if card.uid == target)
+                })
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
 fn trashing_the_last_defender_clears_only_the_outer_layer_charge() {
     let mut g = taxed("hq");
     let rd = install(&mut g, "ice_wall");

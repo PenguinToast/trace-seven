@@ -35,6 +35,23 @@ fn guard(t: &Office, site: &str, bank: i64) -> Guard {
 }
 
 #[test]
+fn an_avoidable_trace_tag_does_not_deter_like_a_mandatory_encounter_tag() {
+    let mut t = Office::standard();
+    t.own = pool(&[
+        ("scorched_earth", 2),
+        ("matrix_analyzer", 1),
+        ("data_raven", 1),
+    ]);
+    t.live("matrix_analyzer", "rd");
+    t.live("data_raven", "hq");
+    assert_eq!(guard(&t, "rd", 0).tax, 2.);
+    assert_eq!(guard(&t, "hq", 0).tax, 3.);
+    t.game.runner.tags = 1;
+    assert_eq!(guard(&t, "rd", 0).tax, 1.);
+    assert_eq!(guard(&t, "hq", 0).tax, 1.);
+}
+
+#[test]
 fn a_prior_tag_or_an_outer_pass_tag_activates_the_knight_only_at_threat_four() {
     let mut t = Office::new();
     t.opponent = pool(&[("starlit_knight", 1), ("virtual_service_agent", 1)]);

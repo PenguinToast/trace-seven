@@ -26,6 +26,17 @@ pub enum Task {
     BeginDiscard,
     ResolveInterface(Box<crate::run::interface::Payment>),
     CloseAccess(Uid),
+    /// The access decision has been consumed, but its consequences are
+    /// still resolving. A direct access can lose its site on movement.
+    EndAccess {
+        uid: Uid,
+        shared: bool,
+        direct_server: Option<String>,
+    },
+    AfterAccessTrash {
+        uid: Uid,
+        priced: bool,
+    },
     /// Complete an access after the Runner has had an earlier reaction.
     ContinueAccess {
         uid: Uid,
@@ -53,7 +64,7 @@ pub enum Task {
         ice: Uid,
         latent: Vec<Uid>,
     },
-    RemoveArchiveCopies(Uid),
+    RemoveArchiveCopies(crate::Source),
     RevealIfUnrezzed(crate::Source),
     ResumeBreak(Box<run::ResumeBreak>),
     PaidActivation(Box<run::PaidActivation>),
@@ -171,6 +182,16 @@ pub enum Task {
     },
     PayPrintedSteal(Uid),
     PaidAccessTrash(Uid),
+    /// Paying the tool's own trash cost can open a separate reaction window.
+    PaidToolTrash {
+        target: Uid,
+        source: Uid,
+        follow: Effect,
+    },
+    PowerIfInstalled {
+        source: Uid,
+        amount: i16,
+    },
     PaidAccessHost {
         target: Uid,
         source: Uid,
@@ -220,6 +241,7 @@ pub enum Task {
         #[serde(default)]
         runner: bool,
     },
+    SettleBreach,
     FinishBreach,
     AccessInHand(Uid),
     MandatoryDraw,
@@ -249,7 +271,44 @@ pub enum Task {
         payment: Option<Payment>,
     },
     CorpInstallReactions(crate::corp::install::Placement),
+    AfterProgramTrash {
+        incoming: Box<Piece>,
+        funding: Option<Box<crate::pay::Pending>>,
+    },
     PaidRunnerInstall(Box<runner::PaidInstall>),
+    /// Offer replacement of the game-rule trash after every play effect,
+    /// including any run or optional instruction at its conclusion.
+    BeforeEventDiscard(Uid),
+    StrengthenIce {
+        source: Uid,
+        amount: i16,
+    },
+    /// Keep the firing's causal scope until the instruction and its
+    /// interruptions, including a pending attempt to end the run, finish.
+    SubroutineResolved {
+        run: Option<crate::EventId>,
+        ice: Uid,
+    },
+    AfterIceDamage {
+        run: Option<crate::EventId>,
+        ice: Uid,
+        next: run::AfterHit,
+    },
+    /// Resume after replacement trash, before a discount or payment.
+    FundCorpInstall(Box<crate::corp::install::Replacement>),
+    /// Damage is recorded, but the grip still contains every physical card
+    /// until a replacement has chosen its destination. Never sample twice.
+    DamageLosses {
+        kind: cards::behavior::Damage,
+        actor: Side,
+        hit: Option<EventRef>,
+        losses: Vec<Uid>,
+        removed: Option<Uid>,
+    },
+    GripPayment {
+        losses: Vec<Uid>,
+        removed: Option<Uid>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -273,8 +332,8 @@ pub struct Prompt {
 }
 
 impl Prompt {
-    /// A single public, mandatory target may skip review in Smart timing.
-    /// Hidden choices, trash costs and optional targets retain their menus.
+    /// A mandatory target can skip review in Smart timing when the owner
+    /// already knows it and need not consent to a loss or payment.
     pub(super) fn forced_target_for(g: &Game, source: Uid, effect: Effect) -> bool {
         if let Effect::RunnerPile(cards::selection::RunnerPile::Storage(step)) = effect {
             return g
@@ -290,6 +349,8 @@ impl Prompt {
                 cards::selection::RunnerPile::ForfeitForPoints(_)
                     | cards::selection::RunnerPile::InstallProgramFree(_)
                     | cards::selection::RunnerPile::CorpDerez
+                    // The private look precedes ordering, even for one card.
+                    | cards::selection::RunnerPile::OrderPrefix { .. }
             )
         ) {
             return true;
@@ -518,13 +579,17 @@ impl Game {
         if owner == Runner {
             runner::after_first_event(self, source);
         }
+        let remove_after = rule
+            .remove_after_play
+            .or(archive_refund.map(|_| cards::Removal::Cleanup));
         self.queue.push(Task::FinishPlay {
             owner,
             source,
-            remove_after: rule
-                .remove_after_play
-                .or(archive_refund.map(|_| cards::Removal::Cleanup)),
+            remove_after,
         });
+        if owner == Runner && remove_after.is_none() && self.has_heap_replacement() {
+            self.queue.push(Task::BeforeEventDiscard(source));
+        }
         if rule.triggers.iter().any(|t| t.on == Event::PlayEnded) {
             self.queue.push(Task::AfterPlay(source));
         }
@@ -711,6 +776,7 @@ impl Game {
                 | Event::AfterAttackedBreach
                 | Event::OwnTargetSuccessful
                 | Event::OwnRunEnded
+                | Event::OwnSubroutineResolved
                 | Event::OwnFirstNonAgenda
                 | Event::OwnFirstRemoteNonAgenda
         ) && let Some(play) = self.resolving_run_play(source)
@@ -861,10 +927,10 @@ impl Game {
 
     fn finish_tags(&mut self, source: Uid, n: u8, remaining: u8) -> Result<()> {
         if remaining > 0 {
-            self.unpreventable_tag(remaining)?;
-            if source != self.runner.identity.uid && self.piece(source).is_some() {
-                self.trigger(source, Event::OwnTagApplied)?;
-            }
+            self.take_tags(
+                remaining,
+                (source != self.runner.identity.uid).then_some(source),
+            )?;
         }
         if remaining < n {
             self.tag_escaped(Event::TagAvoided)?;
@@ -873,25 +939,20 @@ impl Game {
     }
 
     pub(crate) fn unpreventable_tag(&mut self, n: u8) -> Result<()> {
+        self.take_tags(n, None)
+    }
+
+    fn take_tags(&mut self, n: u8, source: Option<Uid>) -> Result<()> {
         let was_untagged = self.effective_tags() == 0;
         self.runner.tags = self.runner.tags.checked_add(n).ok_or("Tag limit")?;
         if n > 0 {
-            self.record_occurrence(Occurrence::Tags {
+            let receipt = self.record_occurrence(Occurrence::Tags {
                 by: Runner,
                 delta: i16::from(n),
                 purpose: None,
             });
-            let events = [
-                Some(Event::RunnerTagged),
-                was_untagged.then_some(Event::TaggedFromZero),
-            ];
-            if self.active == Corp {
-                runner::observe(self, &events)?;
-            }
-            self.trigger_rezzed_roots(Event::RunnerTagged)?;
-            if self.active == Runner {
-                runner::observe(self, &events)?;
-            }
+            let first = !std::mem::replace(&mut self.received_tag, true);
+            self.queue_tag_reactions(receipt, source, was_untagged, first)?;
         }
         if let Some(m) = &mut self.mission {
             m.tag(n);
@@ -904,9 +965,6 @@ impl Game {
             run.approach_pass = None;
             run.passed_tag = false;
             run.passed_removal = false;
-        }
-        if n != 0 && !std::mem::replace(&mut self.received_tag, true) {
-            self.trigger(self.corp.identity.uid, Event::FirstTag)?;
         }
         Ok(())
     }
@@ -930,10 +988,10 @@ impl Game {
                     || !s.ice.is_empty()
                     || run::central(&s.id)
                     || reserved == Some(s.id.as_str())
-                    || self
-                        .queue
-                        .iter()
-                        .any(|task| crate::corp_extra::orders::top::reserves(task, &s.id))
+                    || self.queue.iter().any(|task| {
+                        matches!(task, Task::FundCorpInstall(plan) if plan.server == s.id)
+                            || crate::corp_extra::orders::top::reserves(task, &s.id)
+                    })
             });
             // A paid action may suspend for target selection before the
             // window resumes. Never retain a queued choice for a lost site.
@@ -977,12 +1035,15 @@ impl Game {
             {
                 return Ok(());
             }
-            let running = matches!(self.queue.last(), Some(Task::FinishPlay {source,..} | Task::AfterPlay(source) | Task::AwaitRun(source))
+            let running = matches!(self.queue.last(), Some(Task::FinishPlay {source,..} | Task::BeforeEventDiscard(source) | Task::AfterPlay(source) | Task::AwaitRun(source))
                 if self.run.as_ref().is_some_and(|r| r.source==Some(*source)));
-            let suspended = self
-                .run
-                .as_ref()
-                .is_some_and(|r| r.waiting_on_access(self.queue.len()));
+            let suspended = self.run.as_ref().is_some_and(|r| {
+                r.waiting_on_access(self.queue.len())
+                    // An ice instruction can ask for a choice directly in
+                    // the run window, without creating a separate prompt.
+                    || matches!(self.queue.last(), Some(Task::SubroutineResolved { .. }))
+                        && r.awaiting_subroutine_choice()
+            });
             if !running
                 && !suspended
                 && let Some(task) = self.queue.pop()
@@ -1002,7 +1063,78 @@ impl Game {
                     Task::RunnerPlayed(source) => runner::played(self, source)?,
                     Task::OpenRunEnd => run::open_run_end(self)?,
                     Task::AwaitRun(_) => (),
+                    Task::StrengthenIce { source, amount } => {
+                        if self
+                            .servers
+                            .iter()
+                            .any(|s| s.ice.iter().any(|p| p.uid == source))
+                            && let Some(run) = &mut self.run
+                        {
+                            run.strengthen(source, amount);
+                        }
+                    }
+                    Task::AfterIceDamage { run, ice, next } => {
+                        if self.run.as_ref().is_some_and(|r| {
+                            r.started.map(|e| e.id) == run && r.phase != run::Window::RunEnd
+                        }) {
+                            run::after_damage(self, ice, next)?;
+                        }
+                    }
+                    Task::SubroutineResolved { run, ice } => {
+                        if let Some(r) = self.run.as_mut()
+                            && r.started.map(|e| e.id) == run
+                        {
+                            r.resolved_subroutine = true;
+                            // An event can leave play during a nested effect.
+                            // Its copy in the heap cannot gain new counters.
+                            if let Some(source) = r.source
+                                && self
+                                    .runner
+                                    .resolving
+                                    .iter()
+                                    .chain(runner::active(self))
+                                    .find(|p| p.uid == source)
+                                    .is_some_and(|p| {
+                                        self.matches_subject(
+                                            p,
+                                            Event::OwnSubroutineResolved,
+                                            Some(ice),
+                                        )
+                                    })
+                            {
+                                self.trigger_on(source, Event::OwnSubroutineResolved, Some(ice))?;
+                            }
+                        }
+                    }
                     Task::AfterPlay(source) => self.trigger(source, Event::PlayEnded)?,
+                    Task::DamageLosses {
+                        kind,
+                        actor,
+                        hit,
+                        losses,
+                        removed,
+                    } => self.commit_damage_losses(kind, actor, hit, &losses, removed)?,
+                    Task::GripPayment { losses, removed } => {
+                        self.commit_grip_payment(&losses, removed)?;
+                    }
+                    Task::BeforeEventDiscard(source) => {
+                        if self.can_replace_heap()
+                            && self.current(Runner).is_none_or(|p| p.uid != source)
+                            && self
+                                .runner
+                                .resolving
+                                .iter()
+                                .any(|p| p.uid == source && !p.created)
+                        {
+                            self.runner_state
+                                .heap_targets
+                                .push(runner::PendingHeapTarget::new(
+                                    source,
+                                    Location::Resolving,
+                                    None,
+                                ));
+                        }
+                    }
                     Task::Expose(uid) => self.expose(uid)?,
                     Task::CompleteExposure {
                         target,
@@ -1099,10 +1231,11 @@ impl Game {
                             if owner == Corp && remove_after.is_none() {
                                 runner::notify_on(self, Event::DiscardedOperation, Some(source))?;
                             }
-                            // Completing an event trashes it from the resolving
-                            // zone, distinct from a grip or stack trash.
+                            // Replacing the trash destination still counts as
+                            // trashing the event. Printed removal and cleanup do
+                            // not involve a trash at all.
                             if owner == Runner
-                                && remove_after.is_none()
+                                && matches!(remove_after, None | Some(cards::Removal::ReplaceTrash))
                                 && !self.runner_state.event_trashed
                             {
                                 self.runner_state.event_trashed = true;
@@ -1164,28 +1297,21 @@ impl Game {
                         runner::notify_on(self, Event::Scored, Some(agenda))?;
                         crate::corp_extra::score_reactions(self, agenda, site, first, waited)?;
                     }
-                    Task::RevealIfUnrezzed(target) => {
-                        let remains = self
-                            .installed()
-                            .any(|p| p.uid == target.uid && p.handle == target.handle && !p.rezzed);
-                        if remains {
-                            self.reveal_by_corp(target.print);
-                        }
-                    }
+                    Task::RevealIfUnrezzed(target) => self.reveal_if_unrezzed(target),
                     Task::RemoveArchiveCopies(target) => {
-                        if let Some(p) = self
-                            .piece(target)
-                            .filter(|p| self.installed().any(|q| q.uid == p.uid))
-                        {
-                            let print = p.id;
-                            if !p.faceup && !p.rezzed {
-                                self.reveal_by_corp(print);
+                        let faceup = self
+                            .corp_targets()
+                            .find(|p| crate::Source::from(*p) == target)
+                            .map(|p| p.faceup);
+                        if let Some(faceup) = faceup {
+                            if !faceup {
+                                self.reveal_if_unrezzed(target);
                             }
                             let copies: Vec<_> = self
                                 .corp
                                 .discard
                                 .iter()
-                                .filter(|p| p.id == print)
+                                .filter(|p| p.id == target.print)
                                 .map(|p| p.uid)
                                 .collect();
                             for uid in copies {
@@ -1231,6 +1357,19 @@ impl Game {
                         if self.accessed_card() == Some(uid) {
                             crate::run::finish_access(self, uid)?;
                         }
+                    }
+                    Task::EndAccess { .. } => {
+                        self.record_occurrence(Occurrence::AccessEnded);
+                    }
+                    Task::AfterAccessTrash { uid, .. }
+                        if !self.corp.discard.iter().any(|p| p.uid == uid) =>
+                    {
+                        // Reactions to the trash can move a card out of
+                        // Archives before access-trash eligibility is checked.
+                        run::did_not_trash(self, uid);
+                    }
+                    Task::AfterAccessTrash { uid, priced } => {
+                        runner::access_trash(self, uid, priced)?;
                     }
                     Task::RemoveAccess { source, target } => {
                         if self.accessed_card() == Some(target) {
@@ -1303,6 +1442,18 @@ impl Game {
                         self.start_rule(crate::Rule::AccessTrash);
                         run::trash_after_payment(self, uid)?;
                     }
+                    Task::PaidToolTrash {
+                        target,
+                        source,
+                        follow,
+                    } => {
+                        run::trash_with_tool(self, target, source, follow)?;
+                    }
+                    Task::PowerIfInstalled { source, amount } => {
+                        if self.rig.iter().any(|piece| piece.uid == source) {
+                            self.add_power(source, amount)?;
+                        }
+                    }
                     Task::CompleteSteal(uid) => run::complete_steal(self, uid)?,
                     Task::CompleteRez {
                         source,
@@ -1348,7 +1499,15 @@ impl Game {
                     }
                     Task::CompleteJackOut => run::finish_jack(self)?,
                     Task::BeginBreach => run::begin_breach(self)?,
+                    Task::FundCorpInstall(plan) => plan.fund(self)?,
                     Task::CorpInstallReactions(placement) => placement.react(self)?,
+                    Task::AfterProgramTrash { incoming, funding } => {
+                        self.funding = funding;
+                        runner::after_program_trash(self, *incoming)?;
+                        if self.funding.is_some() {
+                            return Err("Installation payment did not settle");
+                        }
+                    }
                     Task::PaidRunnerInstall(paid) => paid.place(self)?,
                     Task::ResumeArchive(uid) => run::archive_host::resume(self, uid)?,
                     Task::OrderAfterTrash {
@@ -1356,6 +1515,7 @@ impl Game {
                         remaining,
                         runner,
                     } => order::resume_stack(self, source, &remaining, runner)?,
+                    Task::SettleBreach => run::settle_breach(self)?,
                     Task::FinishBreach => run::finish(self)?,
                     Task::ContinueTop {
                         source,
@@ -1363,10 +1523,7 @@ impl Game {
                         handles,
                     } => crate::corp_extra::orders::top::resume(self, source, count, handles)?,
                     Task::AccessInHand(uid) => run::instructions::access_in_hand(self, uid)?,
-                    Task::OpenFirstTurn => {
-                        self.prepare_starting_cards()?;
-                        self.begin_turn(Corp)?;
-                    }
+                    Task::OpenFirstTurn => self.open_first_turn()?,
                     Task::OpeningDeck(seat) => self.open_stack(seat)?,
                     Task::OpeningPreset(preset) => {
                         let seat = preset.prepare(self)?;
@@ -1401,17 +1558,23 @@ impl Game {
                             }
                         }
                     }
-                    Task::ShuffleHeld(mut cards) => {
+                    Task::ShuffleHeld(cards) => {
                         let count = cards.len();
-                        for card in &cards {
+                        // Move in host order, each onto the top. Even though
+                        // the stack is shuffled, its input order fixes the
+                        // next draw for a seeded deal.
+                        for card in cards {
+                            let Some(card) = self.deck_entry(card, crate::Location::Hosted) else {
+                                continue;
+                            };
                             self.record_occurrence(crate::Occurrence::Returned {
-                                card: crate::Source::from(card),
+                                card: crate::Source::from(&card),
                                 hand: None,
                                 public: card.faceup,
                                 reported: false,
                             });
+                            self.return_for_shuffle(card);
                         }
-                        self.edit_deck(crate::Side::Runner).append(&mut cards);
                         self.shuffle_batch(Runner, crate::ShuffleBatch::Hosted(count));
                     }
                     Task::ResolveInterface(payment) => payment.finish(self)?,
@@ -1731,11 +1894,6 @@ impl Game {
         {
             out.push(decline);
         }
-        if let Some(source) = self.joint_encounter_decline()
-            && out.contains(&Action::Answer(false))
-        {
-            out.push(Action::Runner(runner::Choice::SkipEncounterCopies(source)));
-        }
     }
 
     fn trash_stack(&mut self, by: Side, count: u8) -> Result<()> {
@@ -1826,10 +1984,11 @@ impl Game {
                 }
             }
             Effect::TrashExposedAsset(uid) => {
-                if self.piece(uid).is_some_and(|p| {
-                    p.runner_seen && matches!(p.id.card().kind, Kind::Asset | Kind::Upgrade)
-                }) && self.installed().any(|p| p.uid == uid)
-                {
+                // OwnExposure already established success. Hosted assets
+                // are eligible even though their faces are not remembered.
+                if self.installed().any(|p| {
+                    p.uid == uid && matches!(p.id.card().kind, Kind::Asset | Kind::Upgrade)
+                }) {
                     self.trash_by(Runner, uid)?;
                 }
             }
@@ -2032,11 +2191,13 @@ impl Game {
                 }
             }
             Effect::ShuffleHandAndDiscard => {
-                let player = self.player_mut(owner);
-                for p in &mut player.discard {
-                    p.faceup = false;
+                if owner != Runner || !self.heap_locked() {
+                    let player = self.player_mut(owner);
+                    for p in &mut player.discard {
+                        p.faceup = false;
+                    }
+                    player.hand.append(&mut player.discard);
                 }
-                player.hand.append(&mut player.discard);
                 self.shuffle_hand_back(owner);
             }
             Effect::ToGrip(cards::selection::ToGrip::Breaker) => {
@@ -2684,14 +2845,6 @@ impl Game {
                     self.record_occurrence(Occurrence::BadPublicity(-i16::from(n)));
                 }
             }
-            Effect::AddRdTopToHq => {
-                if !self.corp.deck.is_empty() {
-                    self.disclose();
-                    let mut card = self.corp.deck.remove(0);
-                    self.rotate(&mut card);
-                    self.corp.hand.push(card);
-                }
-            }
             Effect::RecycleSelfFromArchives => {
                 if self.corp.discard.iter().any(|p| p.uid == source) {
                     let piece = self.take(source)?;
@@ -2703,13 +2856,18 @@ impl Game {
                 self.card_gain(source, owner, credits)?;
                 self.draw(owner, usize::from(cards))?;
             }
-            Effect::RevealRdTop => {
+            Effect::RevealRdTop | Effect::RevealRdTopToHq => {
                 if let Some(card) = self.corp.deck.first() {
                     let top = card.id;
-                    self.reveal_by_corp(top);
+                    let reveal = self.reveal_from_rd(top);
                     for side in [Corp, Runner] {
                         self.observed
                             .inspected_rd(side, &[(Corp, top)], self.corp.deck.len());
+                    }
+                    if matches!(effect, Effect::RevealRdTopToHq) {
+                        self.disclose();
+                        let card = self.corp.deck.remove(0);
+                        self.give_revealed_to_hand(card, Location::Deck, reveal);
                     }
                 }
             }

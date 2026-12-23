@@ -221,7 +221,7 @@ impl Seat<'_> {
                 .map(|(_, i)| i);
         }
         if effects(focus.id?, Event::Installed)
-            .any(|e| matches!(e, Effect::Runner(RunnerEffect::DesignateServer)))
+            .any(|e| matches!(e, Effect::Runner(RunnerEffect::DesignateServer(_))))
             && effects(focus.id?, Event::SuccessfulRun).any(|e| matches!(e, Effect::Take(_)))
         {
             return v

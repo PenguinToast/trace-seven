@@ -324,32 +324,38 @@ fn prepare(s: &Seat<'_>, id: PrintId, credits: i64) -> Option<Parameter> {
             })
             .map(|p| Parameter::Ice(p.uid.clone()));
     }
-    if triggers().any(|e| matches!(e, Effect::Runner(RunnerEffect::DesignateServer))) {
+    if triggers().any(|e| matches!(e, Effect::Runner(RunnerEffect::DesignateServer(_)))) {
         return s.best_designation(id, None).map(Parameter::Server);
     }
-    if let Some(terms) = definition.power_purchase
-        && triggers().any(|e| matches!(e, Effect::Runner(RunnerEffect::BuyPower)))
-    {
-        let budget = Budget {
-            credits: credits.max(0).try_into().ok()?,
-            strength: id.card().strength.unwrap_or_default(),
-            power: 0,
-        };
-        let mut ice = v
-            .servers
-            .iter()
-            .flat_map(|site| &site.ice)
-            .filter(|p| p.rezzed)
-            .filter_map(|p| {
-                Some(Defense {
-                    rows: p.subs.len(),
-                    strength: p.strength?.try_into().ok()?,
-                    current: current.is_some_and(|ice| ice.uid == p.uid),
-                })
-            });
-        return (terms.suggest)(&budget, &mut ice).map(|n| Parameter::Power(i64::from(n)));
+    installation_power(v, id, credits).map(Parameter::Power)
+}
+
+/// Share the purchasable strength with initial install pricing. The target
+/// selection and the later purchase use the same visible defenses and cash.
+pub(crate) fn installation_power(v: &Observation, id: PrintId, credits: i64) -> Option<i64> {
+    let terms = definition(id)?.power_purchase?;
+    if !effects(id, Event::Installed).any(|e| matches!(e, Effect::Runner(RunnerEffect::BuyPower))) {
+        return None;
     }
-    None
+    let current = v.run.as_ref().and_then(|r| r.ice.as_ref());
+    let budget = Budget {
+        credits: credits.max(0).try_into().ok()?,
+        strength: id.card().strength.unwrap_or_default(),
+        power: 0,
+    };
+    let mut ice = v
+        .servers
+        .iter()
+        .flat_map(|site| &site.ice)
+        .filter(|p| p.rezzed)
+        .filter_map(|p| {
+            Some(Defense {
+                rows: p.subs.len(),
+                strength: p.strength?.try_into().ok()?,
+                current: current.is_some_and(|ice| ice.uid == p.uid),
+            })
+        });
+    (terms.suggest)(&budget, &mut ice).map(i64::from)
 }
 
 fn program(s: &Seat<'_>, id: PrintId, bank: i64) -> Option<(i64, i64)> {

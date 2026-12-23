@@ -1,7 +1,7 @@
 //! Engine-owned barriers to a free rewind. The persisted counter is shared
 //! by all automatic continuations of an action. A branch can compare signed
 //! parent and child positions without reconstructing offers or seat views.
-use crate::{Action, Effect, Game, Uid, cards::CorpEffect, runner::Choice};
+use crate::{Action, Game, Uid, runner::Choice, visibility::Board};
 
 impl Game {
     pub fn disclosure(&self) -> u64 {
@@ -54,13 +54,12 @@ impl Game {
                 | Choice::OrderPart(uid, _)
                 | Choice::Reveal(uid),
             ) => Some(*uid),
-            Action::Answer(true)
-                if self
-                    .prompt
-                    .is_some_and(|p| p.effect == Effect::Corp(CorpEffect::OptionalTrashTopRd)) =>
-            {
-                self.corp.deck.first().map(|p| p.uid)
+            Action::Answer(true) => Board {
+                g: self,
+                seat: self.side,
             }
+            .rd_focus()
+            .map(|p| p.uid),
             _ => None,
         }
     }

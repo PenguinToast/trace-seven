@@ -9,9 +9,10 @@ import { interruptedSettlements, pendingMenus, runEffects, disclosures, paidInte
 // or answer positions are duplicated here.
 const staged = [
   ['Activated', 0, [1480]],
-  ['AfterMandatoryDraw', 2, [1365]],
+  // The reveal and move to HQ commit together before the top-card choice.
+  ['AfterMandatoryDraw', 1, [1365]],
   ['ApproachIce', 0, [402, 648]],
-  ['DiscardEnded', 0, [376, 424, 455, 461]],
+  ['DiscardEnded', 0, [376, 455, 461]],
   ['Encountered', 0, [667, 874, 875, 878, 985]],
   ['Encountered', 1, [1559]],
   ['EncounteredIce', 0, [1209, 1218]],
@@ -49,6 +50,8 @@ const staged = [
   ['SuccessfulRunElsewhere', 0, [478]],
   ['ThreeSuccessesFromHeap', 0, [1384]],
   ['TrashedRezzedByRunner', 0, [383, 456, 457]],
+  // PT's optional payment shares the Corp turn-end window with other observers.
+  ['TurnEnded', 0, [424]],
   ['TurnStarted', 0, [913, 1284, 1411, 1442, 1527]],
   ['ZeroCreditInstall', 0, [360]],
   [0, 0, [
@@ -264,7 +267,7 @@ const subjects = [
 // replay an earlier deposit, mode or tag that already changed the board.
 const suspended = [
   ['Play', 0, [9]],
-  ['DiscardEnded', 0, [43]],
+  ['TurnEnded', 0, [43]],
   ['TurnStarted', 0, [66, 68, 152, 208, 398]],
   ['FirstBadPublicity', 0, [124]],
   ['FirstTag', 0, [139]],

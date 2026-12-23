@@ -26,8 +26,10 @@ fn accepting_a_counter_price_locks_the_price_after_spending_the_last_virus() {
         assert_eq!(g.actions().contains(&skip), funds == 2);
 
         let mut paid = restore(&g);
+        assert!(paid.runner.hand.iter().any(|p| p.uid == tool));
         paid.apply(Action::Runner(Choice::Pick(target))).unwrap();
         assert!(paid.rig.iter().any(|p| p.uid == tool));
+        assert!(!paid.runner.hand.iter().any(|p| p.uid == tool));
         assert_eq!(paid.runner.credits, funds);
         assert_eq!(paid.piece(target).unwrap().virus, 0);
 

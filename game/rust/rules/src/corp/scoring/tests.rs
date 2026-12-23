@@ -828,6 +828,45 @@ fn an_empty_search_is_legal_but_a_missing_cost_or_required_target_is_not() {
 }
 
 #[test]
+fn hush_removes_only_its_hosts_printed_permission_to_advance() {
+    let mut g = board();
+    let astro = score(&mut g, "astroscript_pilot_program", 3);
+    let [host, other] = ["akhet"; 2].map(|print| install(&mut g, print));
+    let hush = install(&mut g, "hush");
+    g.piece_mut(hush).unwrap().host = Some(host);
+    g.piece_mut(host).unwrap().advancement = 2;
+
+    let mut paid = restore(&g);
+    paid.apply(Action::Ability {
+        uid: astro,
+        index: 0,
+    })
+    .unwrap();
+    assert_eq!(paid.actions(), [Action::Select(other)]);
+    paid.apply(Action::Select(other)).unwrap();
+    assert_eq!(paid.piece(other).unwrap().advancement, 1);
+    assert_eq!(paid.piece(host).unwrap().advancement, 2);
+
+    g.phase = Phase::Action;
+    g.side = Corp;
+    for manual in [true, false] {
+        let mut turn = restore(&g);
+        turn.manual_windows = [manual; 2];
+        let before = (turn.corp.clicks, turn.corp.credits);
+        let actions = turn.legal_actions();
+        assert!(actions.contains(&Action::Advance(other)));
+        assert!(!actions.contains(&Action::Advance(host)));
+        assert!(turn.apply(Action::Advance(host)).is_err());
+        assert_eq!((turn.corp.clicks, turn.corp.credits), before);
+        turn.trash(hush).unwrap();
+        turn.settle().unwrap();
+        assert!(turn.legal_actions().contains(&Action::Advance(host)));
+        turn.apply(Action::Advance(host)).unwrap();
+        assert_eq!(turn.piece(host).unwrap().advancement, 3);
+    }
+}
+
+#[test]
 fn advancement_abilities_share_the_target_check_and_preserve_reboot_restrictions() {
     for (print, target_count) in [
         ("astroscript_pilot_program", 2),
@@ -1049,10 +1088,34 @@ fn filtered_searches_allow_declining_only_in_rd_and_place_the_physical_copy() {
     g.corp.hand[0].id = id("offworld_office").unwrap();
     let wanted = g.corp.hand[0].uid;
     score(&mut g, "let_them_dream", 4);
-    let mut deck = restore(&g);
     let choose = |origin| Action::CorpChoice(Choice::SearchPile(Some(origin)));
+    let mut empty = restore(&g);
+    empty.begin_recording();
+    empty.apply(choose(Origin::Deck)).unwrap();
+    assert!(empty.prompt.is_none());
+    assert_eq!(
+        empty
+            .activity()
+            .events
+            .iter()
+            .filter(|e| { matches!(e.fact, crate::Occurrence::Shuffled { side: Corp, .. }) })
+            .count(),
+        1
+    );
+
+    // Failing a filtered search is a choice only if a match exists.
+    let mut deck = restore(&g);
+    let card = &mut deck.corp.deck[0];
+    card.id = id("offworld_office").unwrap();
+    let agenda = card.uid;
     deck.apply(choose(Origin::Deck)).unwrap();
-    assert!(deck.actions().contains(&Action::Answer(false)));
+    assert_eq!(
+        deck.actions(),
+        [Action::Select(agenda), Action::Answer(false)]
+    );
+    let mut deck = restore(&deck);
+    deck.apply(Action::Answer(false)).unwrap();
+    assert!(deck.corp.deck.iter().any(|p| p.uid == agenda));
     g.apply(choose(Origin::Hand)).unwrap();
     assert!(!g.actions().contains(&Action::Answer(false)));
     g.apply(Action::Select(wanted)).unwrap();

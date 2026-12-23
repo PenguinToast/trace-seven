@@ -152,3 +152,45 @@ fn lethe_names_only_faceup_archives_cards_at_the_time_of_recovery() {
         }
     }
 }
+
+#[test]
+fn a_later_trash_replacement_links_only_the_selected_copy_after_resume() {
+    for accept in [false, true] {
+        let mut t = Table::position(json!({
+            "id":"quoted", "target":{"kind":"points"}, "side":"runner", "clicks":4,
+            "corp":{"identity":"skorpios_defense_systems_persuasive_power","credits":5,"deck":["hedge_fund"]},
+            "runner":{"identity":CATALYST,"credits":5,"hand":["cleaver"],"deck":["diesel"]},
+            "rig":["fall_guy","fall_guy"],"servers":[]
+        }));
+        let game = t.game.trusted_game();
+        let target = game.rig[1].uid;
+        let handle = game.uid(target);
+        t.step(Action::Ability {
+            uid: target,
+            index: 0,
+        });
+        assert_eq!(t.game.trusted_game().side, Side::Corp);
+        t.step(if accept {
+            Action::Select(target)
+        } else {
+            Action::Answer(false)
+        });
+        for seat in ["corp", "runner", "public", "omni"] {
+            let events = history(&t, seat, "events");
+            let trash = events
+                .iter()
+                .find(|e| e["kind"] == "trash" && e["uid"] == handle)
+                .unwrap();
+            let removed: Vec<_> = events.iter().filter(|e| e["kind"] == "remove").collect();
+            assert_eq!(removed.len(), usize::from(accept));
+            if accept {
+                let movement = removed[0];
+                assert_eq!(movement["id"], "fall_guy");
+                assert_eq!(movement["zone"], "installed");
+                assert!(trash["eventId"].is_string());
+                assert_ne!(movement["eventId"], trash["eventId"]);
+                assert_eq!(movement["cause"]["event"], trash["eventId"]);
+            }
+        }
+    }
+}

@@ -209,6 +209,19 @@ impl Seat<'_> {
         else {
             return 0;
         };
+        // A trace-only credit cannot pay to clear a tag. Compare just the
+        // pool cost against the public price of removal plus one click.
+        let stake = if t.single_tag {
+            if (v.active.is_corp() || v.runner.clicks == 0)
+                && self.tag_damage_at(v.runner.tags + 1, true) > v.runner.hand_size as i64
+            {
+                max
+            } else {
+                v.runner.remove_tag_price.unwrap_or(2) + 1
+            }
+        } else {
+            stake
+        };
         if bid > stake + restricted + shared + purse
             || t.restrict_access && !self.can_access_after_bid(restricted, bid)
         {

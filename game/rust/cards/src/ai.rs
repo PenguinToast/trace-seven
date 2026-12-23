@@ -140,6 +140,8 @@ pub enum Hint {
     AccessOnly,
     /// The card helps the Corp's economy or provides a utility action.
     UtilityAsset,
+    /// Extra Corp clicks unless the Runner trashes a random card.
+    ClicksUnlessGripTrash(u8),
     /// A Runner strategy that benefits from trashing Corp cards.
     TrashPayoff,
     Setup(Setup),
@@ -187,6 +189,8 @@ pub enum Hint {
     /// Reimburses each click spent during a run only after the run ends.
     ReimburseClicksOnSuccess,
     DeferredIncome,
+    /// Each copy pays out independently, even with another copy installed.
+    IndependentIncome,
     FlexibleIncome,
     ExtraAccess,
     ExtraDraw,
@@ -203,6 +207,9 @@ pub enum Hint {
     RemoveToWeaken(i16),
     /// Tags granted on score and cleared when that turn ends.
     TemporaryScoreTags(u8),
+    /// Forfeit this scored agenda to remove that many remaining Runner
+    /// clicks, provided the full amount is available.
+    ForfeitToDenyClicks(u8),
     /// Number of other agendas required to repeat a score effect.
     ReplayScore(u8),
     /// Each trashed rezzed ice of this subtype enables one placement.
@@ -252,12 +259,18 @@ pub enum Hint {
     ScoreDraw(u8),
     /// Guaranteed credit gain for a basic advance before any thresholds.
     AdvanceIncome(u8),
+    /// A later paid ability can cash in every advancement on this asset.
+    CashOutPerAdvance(u8),
+    /// Compare this operation by its net return after the offered play cost.
+    NetIncome,
     IncomePerRunnerCard,
     /// Count distinct titles in the Corp score area, never scored copies.
     IncomePerScoredTitle,
     /// Conditional start-of-turn payouts defined by callback triggers.
     StartTake(u8),
     StartIncomeIfLargerHq(u8),
+    /// Guaranteed credits in a callback whose other effects are conditional.
+    StartIncome(u8),
     /// Public Corp points scored before an accessed agenda can be stolen.
     ScoreOnAgendaAccess(u8),
     /// The Runner may take tags in place of a negative point card.
@@ -268,6 +281,8 @@ pub enum Hint {
     DeductGrip,
     /// Score into a free install and rez from HQ or Archives.
     FreeRootsOnScore(u16),
+    /// Optionally install and rez ice from the top of R&D, trashing the rest.
+    FreeIceFromTop(u8),
     DrainGripOnScore,
     ScoreBankThreshold(i16),
     BonusIfTagged,

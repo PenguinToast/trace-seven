@@ -80,14 +80,9 @@ impl Game {
                 out.push(Action::Play { uid: p.uid, cost });
             }
         }
-        let installed = || {
-            self.servers
-                .iter()
-                .flat_map(|s| s.root.iter().chain(&s.ice))
-        };
         if !self.advance_blocked {
             out.extend(
-                installed()
+                self.corp_targets()
                     .filter(|p| {
                         self.advanceable(p)
                             && self.can_advance_now(p)
@@ -119,16 +114,17 @@ impl Game {
             out.push(Action::Purge);
         }
         self.click_abilities(&self.corp.identity, out);
+        // Printed actions follow active-player order, even when a Runner
+        // card grants the Corp an action.
         for p in self
-            .rig
-            .iter()
-            .filter(|p| p.faceup && !self.suppressed(p.uid))
-        {
-            self.click_abilities(p, out);
-        }
-        for p in installed()
+            .corp_targets()
             .filter(|p| p.rezzed)
             .chain(self.scored_sources())
+            .chain(
+                self.rig
+                    .iter()
+                    .filter(|p| p.faceup && !self.suppressed(p.uid)),
+            )
         {
             self.click_abilities(p, out);
         }
@@ -193,9 +189,12 @@ impl Game {
             })
     }
 
+    /// Agendas can be advanced by rule. Other cards need the ability
+    /// granting that permission on this particular copy.
     pub fn advanceable(&self, p: &Piece) -> bool {
         p.id.card().kind == Kind::Agenda
-            || definition(p.id).is_some_and(|d| d.advanceable(p.rezzed))
+            || (definition(p.id).is_some_and(|d| d.advanceable(p.rezzed))
+                && !self.suppressed(p.uid))
     }
     pub fn requirement(&self, p: &Piece) -> i16 {
         self.requirement_parts(p).0
@@ -282,7 +281,9 @@ impl Game {
         // This also sets the tie-breaking order for equally ranked choices.
         if let Some(run) = self.run.as_ref().filter(|_| self.phase == Phase::Run) {
             if !matches!(run.phase, Movement | EncounterIce | Displaced) {
-                let ice = (run.phase == ApproachIce).then_some(run.ice).flatten();
+                let ice = (run.phase == ApproachIce && !run.displaced())
+                    .then_some(run.ice)
+                    .flatten();
                 self.rez_options(out, ice);
             }
         } else {
@@ -370,7 +371,7 @@ impl Game {
             .ok_or("Missing derez target")?;
         p.rezzed = false;
         p.faceup = false;
-        p.runner_seen = true;
+        p.remember_installation();
         let card = Source::from(&*p);
         if let Some(source) = lock {
             self.printed_ice_locks.push(source);
@@ -545,19 +546,7 @@ impl Game {
     }
 
     pub fn steal(&mut self, uid: Uid) -> Result<()> {
-        if !self.stolen_this_turn && !self.trashed_corp_this_turn {
-            self.trigger(self.corp.identity.uid, Event::FirstInterference)?;
-            runner::notify(self, Event::FirstInterference)?;
-        }
-        let first = !std::mem::replace(&mut self.stolen_this_turn, true);
-        self.award(uid, Runner)?;
-        if !self.is_finished() {
-            if first && !self.scored_this_turn {
-                self.trigger_rezzed_roots(Event::FirstAgenda)?;
-            }
-            crate::heist::systems::collected(self, first)?;
-        }
-        Ok(())
+        self.award(uid, Runner)
     }
     /// Whether an installed agenda could score if its advancement requirement
     /// were satisfied. Ignore progress, but honor all scoring restrictions.
@@ -642,10 +631,7 @@ impl Game {
         }
         // Local reactions follow the agenda's original zone, including central
         // cards stolen outside a run or while breaching another server.
-        let from = match self.location_before_move(uid) {
-            Location::Resolving if self.is_set_aside_from_rd(uid) => Location::Deck,
-            zone => zone,
-        };
+        let from = self.location_before_move(uid);
         let server = from.origin(Corp);
         let origin = server.and_then(|id| self.servers.iter().position(|site| site.id == id));
         let installed = matches!(from, Location::Installed(_));
@@ -674,6 +660,7 @@ impl Game {
             agenda.scored_excess = excess;
         }
         agenda.faceup = true;
+        let first_steal = seat == Runner && !std::mem::replace(&mut self.stolen_this_turn, true);
         let movement = self.award_agenda(agenda, seat, from, suppressed)?;
         if seat == Runner && !from_archives {
             self.stolen_outside_archives = true;
@@ -717,39 +704,10 @@ impl Game {
         // Punishment for a steal uses the printed value, independently
         // of point modifiers while the card is in a score area.
         self.stolen_points += points;
-        if let Some(index) = origin {
-            let event = Event::StolenFromServer;
-            let sources = self.servers[index]
-                .root
-                .iter()
-                .chain(&self.servers[index].ice)
-                .filter(|p| p.rezzed)
-                .chain(self.persistent_observers(&self.servers[index].id, event))
-                .filter(|p| self.matches_trigger(p, event))
-                .map(|p| p.uid)
-                .collect();
-            self.order_triggers(event, sources, Vec::new())?;
-        }
-        let observers: Vec<_> = self
-            .corp
-            .scored
-            .iter()
-            .chain(
-                self.servers
-                    .iter()
-                    .flat_map(|s| &s.root)
-                    .filter(|p| p.rezzed),
-            )
-            .filter(|p| self.matches_trigger(p, Event::AgendaStolen))
-            .map(|p| p.uid)
-            .collect();
-        self.queue_triggers_on(Event::AgendaStolen, Some(uid), observers, Vec::new());
-        runner::notify_on(self, Event::Stolen, Some(uid))?;
-        self.trigger(self.corp.identity.uid, Event::Stolen)?;
-        if !suppressed {
-            self.trigger(uid, Event::Stolen)?;
-        }
-        Ok(())
+        self.during_event(movement, |g| {
+            corp_extra::steal_reactions(g, uid, origin, first_steal, suppressed)?;
+            crate::heist::systems::collected(g, first_steal)
+        })
     }
     pub(crate) fn complete_advance(&mut self, uid: Uid) -> Result<()> {
         self.complete_advance_with(uid, None)
@@ -769,32 +727,53 @@ impl Game {
             1,
             paid.map_or(upgrades::Placement::Effect, upgrades::Placement::Paid),
         )?;
-        if self.piece(uid).is_some_and(|p| p.advancement == 1) {
-            self.trigger(self.corp.identity.uid, Event::AdvancedFromZero)?;
-        }
+        // One advancement creates one Corp reaction window. Schedule the
+        // opposing current beneath it, so that neither an order decision
+        // nor a nested effect can make the Runner resolve first.
         self.trigger_current(Runner, Event::Advanced)?;
-        self.trigger_conditions(uid, Event::Advanced)?;
-        self.trigger(uid, Event::Advanced)?;
+        let target = self.piece(uid).ok_or("Missing advancement target")?;
+        let mut instructions = Vec::new();
+        if target.advancement == 1 {
+            instructions.extend(self.instruction_on(
+                &self.corp.identity,
+                Event::AdvancedFromZero,
+                target,
+            ));
+        }
         if let Some(site) = self
             .servers
             .iter()
-            .find(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == uid))
+            .find(|s| s.ice.iter().chain(&s.root).any(|p| p.uid == uid))
         {
-            let sources: Vec<_> = site
-                .root
-                .iter()
-                .filter(|p| p.rezzed && p.used != Some(turn) && !self.suppressed(p.uid))
-                .filter(|p| self.matches_trigger(p, Event::FirstAdvanceHere))
-                .map(|p| p.uid)
-                .collect();
-            for source in sources.into_iter().rev() {
-                self.piece_mut(source)
-                    .ok_or("Missing advancement source")?
-                    .used = Some(turn);
-                self.trigger_on(source, Event::FirstAdvanceHere, Some(uid))?;
+            for p in site.ice.iter().chain(&site.root) {
+                if p.uid == uid {
+                    instructions.extend(self.instruction_on(p, Event::Advanced, target));
+                }
+                if p.rezzed && p.used != Some(turn) {
+                    instructions.extend(self.instruction_on(p, Event::FirstAdvanceHere, target));
+                }
             }
         }
+        instructions.extend(
+            self.operations_on(uid)
+                .filter_map(|p| self.instruction_on(p, Event::Advanced, target)),
+        );
+        for instruction in &instructions {
+            if instruction.event == Event::FirstAdvanceHere {
+                self.piece_mut(instruction.source)
+                    .ok_or("Missing advancement source")?
+                    .used = Some(turn);
+            }
+        }
+        self.queue_instructions(Event::Advanced, Some(uid), instructions);
         self.after_action()
+    }
+
+    /// Keep the instructions from this activation even if the source
+    /// leaves play. Reactions to the cost resolve before those instructions.
+    pub(crate) fn trash_for_corp_ability(&mut self, uid: Uid, effects: &[Effect]) -> Result<()> {
+        self.effects(Corp, uid, effects)?;
+        self.trash_corp_cost(uid)
     }
 
     pub(crate) fn corp_apply(&mut self, a: Action) -> Result<()> {
@@ -862,6 +841,11 @@ impl Game {
                     .and_then(|d| d.ability(index))
                     .ok_or("Unknown ability")?;
                 let cash_out = a.cash_out_effect(self.ability_counters(p));
+                let effects = if cash_out.is_some() {
+                    cash_out.as_slice()
+                } else {
+                    a.effects()
+                };
                 // A repeatable click on the same copy does not spend a
                 // separate once-per-turn ability.
                 if a.mark_on_activation() {
@@ -885,13 +869,15 @@ impl Game {
                     }
                     Cost::ClickAndTrash(n) => {
                         self.spend(Corp, n)?;
-                        self.trash_corp_cost(uid)?;
+                        self.trash_for_corp_ability(uid, effects)?;
+                        return self.after_action();
                     }
                     Cost::ClickPower(n) | Cost::ClickPowerAndTrash(n) => {
                         self.spend(Corp, 1)?;
                         self.spend_power(uid, n)?;
                         if matches!(a.cost, Cost::ClickPowerAndTrash(_)) {
-                            self.trash_corp_cost(uid)?;
+                            self.trash_for_corp_ability(uid, effects)?;
+                            return self.after_action();
                         }
                     }
                     Cost::ClickThenPay(_) => self.spend(Corp, 1)?,
@@ -923,11 +909,7 @@ impl Game {
                     }
                     _ => return Err("Invalid Corp cost"),
                 }
-                if let Some(effect) = cash_out {
-                    self.effects(Corp, uid, &[effect])?;
-                } else {
-                    self.effects(Corp, uid, a.effects())?;
-                }
+                self.effects(Corp, uid, effects)?;
             }
             Action::Purge => self.purge_for(3)?,
             Action::Trash { uid, .. } => {

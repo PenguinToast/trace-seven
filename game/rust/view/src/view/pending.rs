@@ -154,7 +154,7 @@ fn current_reaction(g: &Game, seat: Side, v: &mut DecisionView) {
         v.reaction = json!({"source":p.id.name()});
         if seat == g.side {
             let pending: Vec<_> = run
-                .pending_order()
+                .pending_order(g)
                 .filter_map(|(uid, _)| g.piece(uid).filter(|p| p.faceup).map(|p| p.id.name()))
                 .collect();
             if !pending.is_empty() {
@@ -220,7 +220,7 @@ fn current_reaction(g: &Game, seat: Side, v: &mut DecisionView) {
     if g.phase == Phase::Run
         && let Some(run) = g.run.as_ref().filter(|r| r.order_key().is_some())
     {
-        let sources: Vec<_> = run.pending_order().map(|(uid, _)| uid).collect();
+        let sources: Vec<_> = run.pending_order(g).map(|(uid, _)| uid).collect();
         show_order(g, seat, v, &sources, false);
         return;
     }
@@ -486,22 +486,7 @@ pub(super) fn order_choice(g: &Game, p: &Piece, action: &Action) -> Value {
     let Some(Effect::Order(window)) = g.prompt.map(|p| p.effect) else {
         return Value::Null;
     };
-    let key = match window {
-        crate::Event::TurnStarted | crate::Event::OpponentTurnStarted => Some("turnStart"),
-        crate::Event::RunnerRemovedTag => Some("removeTag"),
-        crate::Event::TagAvoided => Some("avoidedTag"),
-        crate::Event::CorpCardTrashedByRunner => Some("trash"),
-        crate::Event::Scored => Some("score"),
-        crate::Event::Forfeited => Some("forfeit"),
-        crate::Event::Rezzed => Some("rez"),
-        crate::Event::FirstAgenda | crate::Event::StolenFromServer => Some("steal"),
-        crate::Event::TurnEnded => Some("turnEnd"),
-        crate::Event::SuccessfulRun => Some("success"),
-        crate::Event::RunStarted => Some("runStart"),
-        crate::Event::SuccessfulTrace => Some("successfulTrace"),
-        crate::Event::SecretBid => Some("secretBid"),
-        _ => None,
-    };
+    let key = crate::OrderWindow::corp(event, window).map(crate::OrderWindow::key);
     let public = g.ordered_trigger_subject(action);
     let mut row = order_entry(
         g,
@@ -583,10 +568,6 @@ pub(super) fn order_entry(
     }
     let mut row = actions::link(g, p, label.action("choice"));
     row["pickPurpose"] = "order".into();
-    let key = match event {
-        Some(crate::Event::CorpCardDrawn | crate::Event::RunnerCardDrawn) => Some("cardDrawn"),
-        _ => key,
-    };
     if let Some(key) = key {
         row["trigger"] = key.into();
     }
@@ -669,20 +650,16 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
         }
         Some(Effect::Inspect(step)) => return inspect::target_card(g, p, step),
         Some(Effect::Corp(CorpEffect::SelectCards(trace7_cards::Selection::TrashRevealedGrip))) => {
-            let mut row = printed(p.id).action("choice");
-            row["id"] = p.id.name().into();
-            row["cardPick"] = true.into();
+            let mut row = actions::print_pick(p.id, "choice");
             row["pickByTitle"] = true.into();
             return row;
         }
         Some(Effect::OrderRd { side, .. }) => return breach::position(g, p, side),
         Some(Effect::SiftRd { step, .. }) => return breach::sift_target(g, p, step),
         Some(Effect::TrashThenOrderStack(_) | Effect::OrderStack(_)) => {
-            let mut row = printed(p.id).action("choice");
-            row["id"] = p.id.name().into();
-            row["cardPick"] = true.into();
-            if let Some(index) = g.runner.deck.iter().position(|q| q.uid == p.uid) {
-                row["deckPosition"] = (index + 1).into();
+            let mut row = actions::print_pick(p.id, "choice");
+            if let Some(position) = g.stack_pick_position(p.uid) {
+                row["deckPosition"] = position.into();
             }
             return row;
         }
@@ -747,6 +724,19 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             }
             CorpEffect::ExchangeStorage => "",
             CorpEffect::RunnerTrash(_) => "",
+            CorpEffect::PlayCurrent => {
+                let mut row = target(g, p, "select", "");
+                // HQ keeps each hand slot. In Archives, selecting a
+                // particular copy can still change an active breach.
+                if g.corp.discard.iter().any(|q| q.uid == uid)
+                    && g.run
+                        .as_ref()
+                        .is_none_or(|r| r.breach_server() != "archives")
+                {
+                    row["pickByTitle"] = true.into();
+                }
+                return row;
+            }
             CorpEffect::InstallIceAnywhere | CorpEffect::BuildRemote { .. } => {
                 let mut row = target(g, p, "select", "");
                 row["installCost"] = 0.into();
@@ -756,7 +746,13 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 return row;
             }
             CorpEffect::ReplaceHeapTrash => {
-                let mut row = actions::select(g, p, "");
+                let Some(target) = g.heap_replacement_target(uid) else {
+                    return Value::Null;
+                };
+                let mut row = actions::print_pick(target.id, "select");
+                if let Some(handle) = target.card {
+                    row["card"] = handle.into();
+                }
                 row["pickByTitle"] = true.into();
                 return row;
             }
@@ -1276,9 +1272,8 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             CorpEffect::OptionalAdvance { .. }
             | CorpEffect::OptionalPaidAdvance(_)
             | CorpEffect::MatchAdvancementOnOtherIce
-            | CorpEffect::AdvanceIce(_)
-            | CorpEffect::ResolveDividend(Dividend::Advance(_)) => "advance",
-            CorpEffect::ResolveDividend(Dividend::InstallFromArchives) => "install",
+            | CorpEffect::AdvanceIce(_) => "advance",
+            CorpEffect::ResolveDividend(benefit) => benefit.pick_purpose().unwrap_or_default(),
             _ => "",
         },
         Some(Effect::BottomBeforeDraw(_) | Effect::BottomBeforeSharedDraw(_)) => "discard",
@@ -1433,14 +1428,13 @@ impl Board<'_> {
                         msg("Resolve which ability first?").prompt(v);
                         return;
                     }
+                    let top = self.visibility().rd_focus();
                     let source = match prompt.effect {
+                        _ if top.is_some() => top,
                         Effect::OfferBottomStack => g.runner.deck.first(),
                         Effect::InstallRevealedTop(top) | Effect::OfferTopToGrip(top) => {
                             g.runner.deck.first().filter(|p| p.uid == top)
                         }
-                        Effect::Corp(CorpEffect::Orders(
-                            trace7_cards::Orders::TrashTopToRecover,
-                        )) => g.corp.deck.first(),
                         Effect::Trace(_) => g
                             .piece(prompt.source)
                             .filter(|p| p.id.card().kind == Kind::Ice),
@@ -1463,7 +1457,6 @@ impl Board<'_> {
                             trace7_cards::orders::Search::AgendaOrOperation(_),
                         )) => None,
                         Effect::Corp(CorpEffect::ChooseServer { focus: false }) => None,
-                        Effect::Corp(CorpEffect::OptionalTrashTopRd) => g.corp.deck.first(),
                         Effect::Corp(
                             CorpEffect::ChooseHqAccess | CorpEffect::TrashForEncounter(_),
                         ) => None,
@@ -1554,7 +1547,7 @@ impl Board<'_> {
                                 ))
                         )
                     {
-                        let accessed = g.run.as_ref().is_some_and(|r| r.access == Some(p.uid));
+                        let accessed = g.accessed_card() == Some(p.uid);
                         let installed = g.installed().any(|t| t.uid == p.uid);
                         let in_deck = g.corp.deck.iter().any(|t| t.uid == p.uid);
                         if !accessed || run::access_visible(g, self.seat) {
@@ -2300,9 +2293,7 @@ pub(super) fn skip_copies(p: &Piece, scope: DeclineScope) -> Value {
 pub(super) fn response(g: &Game, yes: bool) -> Value {
     use CorpEffect::*;
     if g.phase == Phase::Replace {
-        let mut row = msg("Decline").action("choice");
-        row["mode"] = "decline".into();
-        row["defaultDecline"] = true.into();
+        let mut row = actions::decline();
         row["pickPurpose"] = "replace".into();
         return row;
     }
@@ -2354,9 +2345,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
                 row["mode"] = mode.into();
                 return row;
             }
-            let mut row = msg("Decline").action("choice");
-            row["mode"] = "decline".into();
-            row["defaultDecline"] = true.into();
+            let mut row = actions::decline();
             row["pickPurpose"] = "forfeit".into();
             row
         }
@@ -2403,16 +2392,12 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             row
         }
         Effect::Corp(Orders(OfferHqForResource)) => {
-            let mut row = msg("Decline").action("choice");
-            row["mode"] = "decline".into();
-            row["defaultDecline"] = true.into();
+            let mut row = actions::decline();
             row["pickPurpose"] = "trash".into();
             row
         }
         Effect::Corp(Orders(AdvanceThenAccess { .. })) => {
-            let mut row = msg("Decline").action("choice");
-            row["mode"] = "decline".into();
-            row["defaultDecline"] = true.into();
+            let mut row = actions::decline();
             row["pickPurpose"] = "advance".into();
             row
         }
@@ -2630,12 +2615,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
                     row
                 }
                 Position(_) => msg("Decline").action("choice"),
-                ReturnArchive => {
-                    let mut row = msg("Decline").action("choice");
-                    row["mode"] = "decline".into();
-                    row["defaultDecline"] = true.into();
-                    row
-                }
+                ReturnArchive => actions::decline(),
                 _ => actions::answer(yes),
             }
         }
@@ -2826,7 +2806,9 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             row["pickPurpose"] = "draw".into();
             row
         }
-        Effect::Corp(ResolveDividend(Dividend::FindOperation | Dividend::FindCard)) if !yes => {
+        Effect::Corp(
+            FetchRezzed(_) | ResolveDividend(Dividend::FindOperation | Dividend::FindCard),
+        ) if !yes => {
             let mut row = msg("Shuffle only").action("choice");
             row["mode"] = "decline".into();
             row["defaultDecline"] = false.into();
@@ -2991,6 +2973,9 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
                 | SearchSubtype(_),
             )
             | ReplaceHeapTrash
+            | RepeatScore { optional: true }
+            | DenyRunWithRez { selected: None }
+            | PlayCurrent
             | DerezToLockIceAbilities
             | RezAttackedIce(_)
             | DiscountedSubtypeRez
@@ -3021,12 +3006,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             | RevealNonAgenda,
         ) if !yes => match prompt.effect {
             Effect::Corp(effect) => decline(g, effect),
-            _ => {
-                let mut row = msg("Decline").action("choice");
-                row["mode"] = "decline".into();
-                row["defaultDecline"] = true.into();
-                row
-            }
+            _ => actions::decline(),
         },
         _ => actions::answer(yes),
     }

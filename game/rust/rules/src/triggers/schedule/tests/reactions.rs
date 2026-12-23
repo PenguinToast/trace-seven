@@ -94,6 +94,8 @@ fn a_full_bypass_order_cannot_spend_a_counter_or_include_a_joint_decline() {
     let first = install(&mut g, "malandragem");
     let alt = install(&mut g, "curupira");
     let last = install(&mut g, "malandragem");
+    let dormant = install(&mut g, "curupira");
+    g.piece_mut(dormant).unwrap().power = 2;
     let ids = [first, alt, last];
     for (uid, n) in ids.into_iter().zip([2, 3, 2]) {
         g.piece_mut(uid).unwrap().power = n;
@@ -105,6 +107,8 @@ fn a_full_bypass_order_cannot_spend_a_counter_or_include_a_joint_decline() {
         json!(ids.map(|id| g.uid(id)))
     );
     let menu = g.actions();
+    assert!(g.legal_actions().contains(&Encounter(Order(dormant))));
+    assert!(!menu.contains(&Encounter(Order(dormant))));
     assert_eq!(menu[..3], ids.map(|uid| Encounter(Order(uid))));
     for indices in [vec![2, 0], vec![2, 0, 0], vec![2, 0, 3], vec![2, 0, 1, 3]] {
         let invalid = indices
@@ -124,6 +128,15 @@ fn a_full_bypass_order_cannot_spend_a_counter_or_include_a_joint_decline() {
             {"uid":g.uid(first),"id":"malandragem"},
             {"uid":g.uid(alt),"id":"curupira"},
         ])
+    );
+    // A dormant instruction outside this order stays pending. It only
+    // invalidates the remaining plan if it becomes available.
+    let mut follow = restore(&g);
+    follow.apply(Encounter(BypassDecline)).unwrap();
+    assert_eq!(own(&follow)["focus"]["uid"], follow.uid(first));
+    assert_eq!(
+        own(&follow)["reaction"]["queued"][0]["uid"],
+        follow.uid(alt)
     );
     let mut stop = restore(&g);
     stop.cancel_order(Runner).unwrap();

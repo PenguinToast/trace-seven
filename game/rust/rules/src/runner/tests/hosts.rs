@@ -11,6 +11,369 @@ fn pick(uid: Uid) -> Action {
 }
 
 #[test]
+fn replacement_destination_precedes_install_payment_and_activation() {
+    let mut g = table();
+    g.corp.identity.id = id("skorpios_defense_systems_persuasive_power").unwrap();
+    let old = install(&mut g, "gourmand");
+    let before = (g.runner.credits, memory(&g));
+    let new = play(&mut g, "rising_tide");
+    g.apply(Action::Runner(Choice::Replace(old))).unwrap();
+    assert_eq!(g.side, Side::Corp);
+    assert_eq!(g.runner.credits, before.0);
+    let restored = restore(&g);
+    let v = restored.observe(Side::Corp, &restored.actions()).unwrap();
+    assert_eq!(v.runner.memory, i64::from(before.1));
+    assert_eq!(v.rig[0].uid, restored.uid(old));
+    assert_eq!(v.runner.other.last().unwrap().uid, restored.uid(new));
+    assert!(!restored.rig.iter().any(|p| p.uid == new));
+    for remove in [true, false] {
+        let mut branch = restore(&restored);
+        branch
+            .apply(if remove {
+                Action::Select(old)
+            } else {
+                Action::Answer(false)
+            })
+            .unwrap();
+        let settled = restore(&branch);
+        assert_eq!(settled.runner.credits, before.0 - 1);
+        assert_eq!(settled.rig.iter().filter(|p| p.uid == new).count(), 1);
+        assert_eq!(settled.runner.removed.iter().any(|p| p.uid == old), remove);
+        assert_eq!(settled.runner.discard.iter().any(|p| p.uid == old), !remove);
+    }
+}
+
+#[test]
+fn a_pending_heap_destination_preserves_host_waivers_and_memory_providers() {
+    for (parent, child, hosted) in [
+        ("leprechaun", "cleaver", true),
+        ("knobkierie", "fermenter", false),
+        ("patchwork", "cleaver", false),
+    ] {
+        let mut g = table();
+        g.corp.identity.id = id("skorpios_defense_systems_persuasive_power").unwrap();
+        let provider = install(&mut g, parent);
+        let program = install(&mut g, child);
+        if hosted {
+            g.piece_mut(program).unwrap().host = Some(provider);
+        }
+        let before = (memory(&g), max_memory(&g));
+        g.trash_as_cost(provider).unwrap();
+        g.settle().unwrap();
+        let pending = restore(&g);
+        assert!(pending.actions().contains(&Action::Select(provider)));
+        let v = pending.observe(Side::Corp, &pending.actions()).unwrap();
+        assert_eq!(v.runner.memory, i64::from(before.0));
+        assert_eq!(v.runner.max_memory, i64::from(before.1));
+        for side in [Side::Corp, Side::Runner] {
+            let board = crate::visibility::Board {
+                g: &pending,
+                seat: side,
+            };
+            let mut sources = Vec::new();
+            let visible = memory::visible_with_sources(&board, |p, amount| {
+                sources.push((p.uid, amount));
+            });
+            assert_eq!(visible, before);
+            if parent == "patchwork" {
+                assert_eq!(sources, [(provider, 1)]);
+            }
+        }
+        let mut finished = pending;
+        finished.apply(Action::Select(provider)).unwrap();
+        let after = (memory(&finished), max_memory(&finished));
+        assert_ne!(before, after);
+        let board = crate::visibility::Board {
+            g: &finished,
+            seat: Side::Runner,
+        };
+        assert_eq!(memory::visible(&board), after);
+    }
+}
+
+#[test]
+fn replacing_a_memory_provider_requires_the_full_install_to_fit_the_surviving_rig() {
+    let keep = Action::Runner(Choice::Keep);
+    let replace = |uid| Action::Runner(Choice::Replace(uid));
+    for penalty in [false, true] {
+        let mut g = table();
+        let space = install(&mut g, "reboot_negative_space");
+        let breakers = ["corroder"; 3].map(|name| install(&mut g, name));
+        let (to_free, limit) = if penalty {
+            // Bad Times initially affects only the two utility slots.
+            memory::reduce(&mut g, 2, 0, 0, 2);
+            ([breakers[0], breakers[1]], 2)
+        } else {
+            (["reboot_hype"; 2].map(|name| install(&mut g, name)), 4)
+        };
+        assert_eq!((memory(&g), max_memory(&g)), (3, 4));
+        let before = g.runner.credits;
+        let next = play(&mut g, "corroder");
+        assert!(g.actions().contains(&keep));
+        // A voluntary replacement may remove a zero-MU program. Doing so
+        // here displaces two utility users or transfers two MU of penalty.
+        g.apply(replace(space)).unwrap();
+        for target in to_free {
+            g = restore(&g);
+            assert!(!g.actions().contains(&keep));
+            assert!(g.clone().apply(keep.clone()).is_err());
+            assert_eq!(g.runner.credits, before);
+            assert!(g.runner.discard.is_empty());
+            assert!(g.rig.iter().any(|p| p.uid == space));
+            g.apply(replace(target)).unwrap();
+        }
+        let mut g = restore(&g);
+        g.apply(keep.clone()).unwrap();
+        assert_eq!(g.runner.credits, before - 2);
+        assert!(g.rig.iter().any(|p| p.uid == next));
+        assert!(!g.rig.iter().any(|p| p.uid == space));
+        assert_eq!((memory(&g), max_memory(&g)), (limit, limit));
+        assert!(!matches!(
+            g.runner_pending,
+            Some(Pending::OverMemory { .. })
+        ));
+    }
+}
+
+#[test]
+fn a_memory_provider_cannot_be_replaced_if_the_incoming_program_alone_would_exceed_the_limit() {
+    let mut g = table();
+    let space = install(&mut g, "reboot_negative_space");
+    let old = install(&mut g, "corroder");
+    memory::reduce(&mut g, 2, 0, 0, 2);
+    play(&mut g, "hyperdriver");
+    let mut g = restore(&g);
+    assert!(
+        !g.actions()
+            .contains(&Action::Runner(Choice::Replace(space)))
+    );
+    assert!(g.actions().contains(&Action::Runner(Choice::Replace(old))));
+    g.apply(Action::Runner(Choice::Keep)).unwrap();
+    assert_eq!((memory(&g), max_memory(&g)), (4, 4));
+}
+
+#[test]
+fn removable_programs_can_yield_their_restricted_slots_but_a_required_payer_must_fit() {
+    let mut g = table();
+    let space = install(&mut g, "reboot_negative_space");
+    let hype = ["reboot_hype"; 2].map(|name| install(&mut g, name));
+    let bank = install(&mut g, "cezve");
+    g.piece_mut(bank).unwrap().credits = 1;
+    memory::reduce(&mut g, 2, 0, 0, 0);
+    g.apply(Action::Run("rd".into())).unwrap();
+    g.runner.credits = 0;
+    g.runner.hand[0].id = id("hyperdriver").unwrap();
+    let incoming = &g.runner.hand[0];
+    // Both utility slots are occupied. Releasing both Hypes makes room
+    // for the 3-MU program and leaves Cezve installed to pay for it.
+    assert!(install::eligible_free(&g, incoming));
+    assert!(install::affordable(&g, incoming, 0));
+    assert_eq!(
+        replacement_options(&g, incoming, &[])
+            .map(|p| p.uid)
+            .collect::<Vec<_>>(),
+        hype
+    );
+    assert!(needs_memory(&g, incoming, &hype[..1]));
+    assert!(!needs_memory(&g, incoming, &hype));
+    assert!(needs_memory(&g, incoming, &[space, bank, hype[0], hype[1]]));
+
+    // With one less ordinary slot, the free install can still discard
+    // the bank. The paid one needs both programs and cannot go ahead.
+    memory::reduce(&mut g, 1, 0, 0, 0);
+    let incoming = &g.runner.hand[0];
+    assert!(install::eligible_free(&g, incoming));
+    assert!(!install::affordable(&g, incoming, 0));
+}
+
+#[test]
+fn a_shared_host_counts_once_and_must_fit_for_both_icebreaker_discounts() {
+    let mut g = table();
+    let daemon = install(&mut g, "leprechaun");
+    for _ in 0..2 {
+        let breaker = install(&mut g, "unity");
+        g.piece_mut(breaker).unwrap().host = Some(daemon);
+    }
+    g.runner.hand[0].id = id("principia").unwrap();
+    g.runner.credits = 2;
+    memory::reduce(&mut g, 2, 0, 0, 0);
+    let incoming = &g.runner.hand[0];
+    assert!(install::affordable(&g, incoming, 0));
+    assert!(replacement_options(&g, incoming, &[]).next().is_none());
+
+    // Now keeping the daemon uses the only available slot. Removing it
+    // also loses the two hosted discounts that made Principia affordable.
+    memory::reduce(&mut g, 1, 0, 0, 0);
+    let incoming = &g.runner.hand[0];
+    assert!(!install::affordable(&g, incoming, 0));
+    g.runner.credits = 4;
+    assert!(install::affordable(&g, &g.runner.hand[0], 0));
+}
+
+#[test]
+fn using_hosted_utility_slots_requires_keeping_the_daemon_but_releasing_both_is_legal() {
+    let mut g = table();
+    let daemon = install(&mut g, "leprechaun");
+    for name in ["reboot_negative_space", "unity"] {
+        let child = install(&mut g, name);
+        g.piece_mut(child).unwrap().host = Some(daemon);
+    }
+    g.runner.hand[0].id = id("hyperdriver").unwrap();
+    memory::reduce(&mut g, 2, 0, 0, 0);
+    // Leprechaun and Hyperdriver need four MU between them. The hosted
+    // program provides two, leaving two ordinary MU to cover.
+    assert!(install::affordable(&g, &g.runner.hand[0], 0));
+    assert!(install::eligible_free(&g, &g.runner.hand[0]));
+    memory::reduce(&mut g, 1, 0, 0, 0);
+    let incoming = &g.runner.hand[0];
+    assert!(!install::affordable(&g, incoming, 0));
+    assert!(!install::eligible_free(&g, incoming));
+    assert!(
+        !g.actions()
+            .iter()
+            .any(|a| matches!(a, Action::Install {uid, ..} if *uid == incoming.uid))
+    );
+
+    // Corroder fits the one ordinary MU without using the utility slots.
+    // Releasing the daemon and its children is still a valid choice.
+    g.runner.hand[0].id = id("corroder").unwrap();
+    assert!(install::eligible_free(&g, &g.runner.hand[0]));
+    let breaker = play(&mut g, "corroder");
+    g.apply(Action::Runner(Choice::Replace(daemon))).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Runner(Choice::Keep)).unwrap();
+    assert_eq!(g.rig.iter().map(|p| p.uid).collect::<Vec<_>>(), [breaker]);
+    assert_eq!((memory(&g), max_memory(&g)), (1, 1));
+}
+
+#[test]
+fn choosing_a_host_for_replacement_still_allows_selecting_its_program_once() {
+    let mut g = table();
+    let host = install(&mut g, "muse");
+    let child = install(&mut g, "propeller");
+    g.piece_mut(child).unwrap().host = Some(host);
+    let incoming = play(&mut g, "fermenter");
+    let replace = |uid| Action::Runner(Choice::Replace(uid));
+    g.apply(replace(host)).unwrap();
+    let g = restore(&g);
+    assert!(!g.actions().contains(&replace(host)));
+    assert!(g.actions().contains(&replace(child)));
+    assert!(g.rig.iter().any(|p| p.uid == child));
+    for (answer, actor) in [
+        (replace(child), Some(Runner)),
+        (Action::Runner(Choice::Keep), None),
+    ] {
+        let mut fork = restore(&g);
+        fork.begin_recording();
+        fork.apply(answer).unwrap();
+        let losses: Vec<_> = fork
+            .activity()
+            .events
+            .iter()
+            .filter_map(|event| match &event.fact {
+                crate::Occurrence::Trash { card, by, .. } => Some((card.uid, *by)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(losses, [(host, Some(Runner)), (child, actor)]);
+        assert_eq!(
+            fork.runner
+                .discard
+                .iter()
+                .map(|p| p.uid)
+                .collect::<Vec<_>>(),
+            [host, child]
+        );
+        assert!(fork.rig.iter().any(|p| p.uid == incoming));
+    }
+}
+
+#[test]
+fn choosing_a_zero_mu_host_frees_its_children_before_the_next_replacement() {
+    let mut g = table();
+    let daemon = install(&mut g, "scheherazade");
+    let children = ["rising_tide"; 2].map(|title| install(&mut g, title));
+    for child in children {
+        g.piece_mut(child).unwrap().host = Some(daemon);
+    }
+    let breaker = install(&mut g, "audrey_v2");
+    assert_eq!(memory(&g), 4);
+    let incoming = play(&mut g, "gourmand");
+    g.apply(Action::Runner(Choice::Decline)).unwrap();
+    let keep = Action::Runner(Choice::Keep);
+    let replace = |uid| Action::Runner(Choice::Replace(uid));
+    assert!(!g.actions().contains(&keep));
+    g.apply(replace(daemon)).unwrap();
+
+    // The children still occupy the live rig until commitment, but the
+    // pending replacement already frees both. Extra trashes are optional.
+    let mut g = restore(&g);
+    assert_eq!(memory(&g), 4);
+    assert_eq!(
+        g.actions(),
+        [
+            replace(children[0]),
+            replace(children[1]),
+            replace(breaker),
+            keep.clone()
+        ]
+    );
+    g.apply(keep).unwrap();
+    assert_eq!(memory(&g), 3);
+    assert!(g.rig.iter().any(|p| p.uid == incoming && p.host.is_none()));
+    assert!(g.rig.iter().any(|p| p.uid == breaker));
+    assert_eq!(
+        g.runner.discard.iter().map(|p| p.uid).collect::<Vec<_>>(),
+        [daemon, children[0], children[1]]
+    );
+}
+
+#[test]
+fn simultaneous_replacements_cannot_leave_a_facedown_child_on_a_missing_host() {
+    let mut g = table();
+    let host = install(&mut g, "muse");
+    let child = install(&mut g, "harbinger");
+    g.piece_mut(child).unwrap().host = Some(host);
+    let incoming = play(&mut g, "fermenter");
+    for targets in [[host, child], [child, host]] {
+        let mut fork = restore(&g);
+        for uid in targets {
+            fork.apply(Action::Runner(Choice::Replace(uid))).unwrap();
+        }
+        let heap: Vec<_> = fork.runner.discard.iter().map(|p| p.uid).collect();
+        assert_eq!(heap, targets);
+        assert_eq!(fork.rig.len(), 1);
+        assert_eq!(fork.rig[0].uid, incoming);
+    }
+}
+
+#[test]
+fn losing_an_installed_host_puts_it_in_the_heap_before_its_attachment() {
+    let mut g = table();
+    let program = install(&mut g, "inti");
+    let hardware = install(&mut g, "reboot_the_personal_touch");
+    g.rig.iter_mut().find(|p| p.uid == hardware).unwrap().host = Some(program);
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.trash_unpreventable(Side::Corp, program).unwrap();
+    let history = g.activity();
+    let losses: Vec<_> = history
+        .events
+        .iter()
+        .filter_map(|e| match &e.fact {
+            crate::Occurrence::Trash { card, .. } => Some((card.uid, e.id, e.parent)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(losses.len(), 2);
+    assert_eq!((losses[0].0, losses[1].0), (program, hardware));
+    assert_eq!(losses[1].2, Some(losses[0].1));
+    let g = restore(&g);
+    let heap = g.runner.discard.iter().map(|p| p.uid).collect::<Vec<_>>();
+    assert!(heap.ends_with(&[program, hardware]));
+}
+
+#[test]
 fn holding_a_grip_card_draws_a_replacement_then_cashout_rescues_it_before_host_loss() {
     let mut g = table();
     let card = g.runner.hand[1].uid;
@@ -34,6 +397,41 @@ fn holding_a_grip_card_draws_a_replacement_then_cashout_rescues_it_before_host_l
             .any(|p| p.uid == card && p.host.is_none())
     );
     assert!(g.runner.discard.iter().any(|p| p.uid == program));
+}
+
+#[test]
+fn releasing_a_host_shuffles_the_stack_from_top_placements_in_host_order() {
+    let mut g = table();
+    let first = g.runner.hand[1].uid;
+    let host = play(&mut g, "read_write_share");
+    g.apply(pick(first)).unwrap();
+    let created = g.create_event(id("easy_mark").unwrap()).unwrap();
+    let mut expected: Vec<_> = g.runner.deck.iter().map(|p| p.uid).collect();
+    expected.insert(0, first);
+    for uid in [created, g.runner.hand[0].uid] {
+        let card = g.take(uid).unwrap();
+        g.host_card(card, host, false).unwrap();
+        if uid != created {
+            expected.insert(0, uid);
+        }
+    }
+    let mut resumed = restore(&g);
+    for last in (1..expected.len()).rev() {
+        expected.swap(last, g.random(last + 1));
+    }
+    resumed.apply(ability(host)).unwrap();
+    assert_eq!(
+        resumed
+            .runner
+            .deck
+            .iter()
+            .map(|p| p.uid)
+            .collect::<Vec<_>>(),
+        expected
+    );
+    assert_eq!(resumed.random_index, g.random_index);
+    assert!(resumed.runner.removed.iter().any(|p| p.uid == created));
+    assert!(resumed.runner.discard.iter().any(|p| p.uid == host));
 }
 
 #[test]

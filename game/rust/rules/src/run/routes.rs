@@ -151,8 +151,19 @@ impl Run {
         }
     }
 
+    /// Before arrival a public suppression effect can still change the
+    /// expected route. Once declared, the recorded success is authoritative.
+    fn breach_modifiers(&self, g: &Game) -> &'static [Modifier] {
+        let source = self.source.map_or(&[][..], |uid| modifiers(g, uid));
+        if !source.is_empty() && !self.successful && self.success_blocked(g) {
+            &[]
+        } else {
+            source
+        }
+    }
+
     pub(super) fn replacement(&self, g: &Game) -> Option<(trace7_cards::Central, u8)> {
-        modifiers(g, self.source?).iter().find_map(|m| match *m {
+        self.breach_modifiers(g).iter().find_map(|m| match *m {
             Modifier::BreachInstead { from, to, extra } if from.id() == self.server => {
                 Some((to, extra))
             }
@@ -251,18 +262,14 @@ pub(super) fn marked_breach(g: &Game, r: &Run, server: &str) -> bool {
 }
 
 fn run_root_at_risk(g: &Game, r: &Run, server: &str) -> bool {
-    if !r.success_blocked(g)
-        && r.source.is_some_and(|source| {
-            modifiers(g, source)
-                .iter()
-                .any(|m| matches!(m, Modifier::ReplaceSabotage(_)))
-        })
+    let source = r.breach_modifiers(g);
+    if source
+        .iter()
+        .any(|m| matches!(m, Modifier::ReplaceSabotage(_)))
     {
         return false;
     }
-    if r.source
-        .is_some_and(|source| modifiers(g, source).contains(&Modifier::OtherRootAccess))
-    {
+    if source.contains(&Modifier::OtherRootAccess) {
         return server != r.server;
     }
     match redirect(g, r) {
@@ -279,7 +286,7 @@ fn run_root_at_risk(g: &Game, r: &Run, server: &str) -> bool {
 /// Could this approach expose a card? Only zone sizes, potential routes
 /// and the public run source may affect this answer.
 pub(crate) fn may_access(g: &Game, r: &Run) -> bool {
-    let source = r.source.map_or(&[][..], |uid| modifiers(g, uid));
+    let source = r.breach_modifiers(g);
     if source.contains(&Modifier::OtherRootAccess) {
         return other_root_ids(g, r).next().is_some();
     }
@@ -304,7 +311,7 @@ pub(crate) fn may_steal(g: &Game, r: &Run, public_only: bool) -> bool {
     if r.locked || g.steal_restricted() {
         return false;
     }
-    let source = r.source.map_or(&[][..], |uid| modifiers(g, uid));
+    let source = r.breach_modifiers(g);
     if source.contains(&Modifier::OtherRootAccess) {
         return false;
     }
@@ -437,6 +444,11 @@ impl Run {
     pub fn bypass_hint(&self, g: &Game, p: &Piece) -> Option<trace7_cards::ability::Text> {
         use trace7_cards::ice::{BypassQuote, JointDecline};
         let rule = definition(p.id)?.bypass?;
+        if !self.bypass_available(g, p) {
+            return Some(trace7_cards::ability::Text::Key(
+                "Can’t use this ability right now.",
+            ));
+        }
         let JointDecline::Quoted(label) = rule.decline? else {
             return None;
         };
@@ -476,42 +488,69 @@ pub(super) fn bypass_modes(g: &Game, run: &Run, out: &mut Vec<Action>) {
     }
 }
 
-fn eligible(g: &Game, ice: &Piece, p: &Piece) -> bool {
-    let Some(rule) = definition(p.id).and_then(|d| d.bypass) else {
-        return false;
-    };
+// Match the encounter before evaluating payment. A simultaneous
+// instruction can change the ice, the number of rows or the available
+// credits before the Runner resolves this bypass.
+fn bypass_for(g: &Game, ice: &Piece, p: &Piece) -> Option<Bypass> {
+    let rule = definition(p.id)?.bypass?;
     use trace7_cards::ice::BypassTarget;
     let applies = match rule.target {
         BypassTarget::Any => true,
         BypassTarget::CorpCreditsAtLeast(amount) => g.corp.credits >= amount,
-        BypassTarget::HostExcept(class) => {
-            p.host == Some(ice.uid) && class.subtype().is_none_or(|s| !g.ice_has_type(ice, s))
-        }
+        BypassTarget::HostExcept(_) => p.host == Some(ice.uid),
         BypassTarget::ChosenIce => g.runner_state.marked_ice.contains(&(p.uid, Some(ice.uid))),
         BypassTarget::MarkedServer => g
             .run
             .as_ref()
             .is_some_and(|r| g.runner_state.mark.as_ref() == Some(&r.server)),
     };
-    if !applies
-        || (rule.once && p.used == Some(g.serial))
-        || (!rule.subtypes.is_empty() && !rule.subtypes.iter().any(|s| g.ice_has_type(ice, s)))
-    {
-        return false;
+    (applies
+        && !(rule.once && p.used == Some(g.serial))
+        && (rule.subtypes.is_empty() || rule.subtypes.iter().any(|s| g.ice_has_type(ice, s))))
+    .then_some(rule)
+}
+
+impl Trigger {
+    pub(super) fn bypass_ready(&self, g: &Game, r: &Run) -> bool {
+        match self.event {
+            RunEvent::Emit(Event::EncounteredIce) => g
+                .rig
+                .iter()
+                .find(|p| p.uid == self.uid)
+                .is_some_and(|p| r.bypass_available(g, p)),
+            RunEvent::EncounterReaction(event) => g.trigger_available(self.uid, event),
+            _ => true,
+        }
     }
-    match rule.cost {
-        BypassCost::Stealth(n) => crate::pay::stealth(g, p.uid) >= n,
-        BypassCost::Power(n) => p.power >= i16::from(n),
-        BypassCost::PowerOrRemove {
-            max_strength,
-            remove_at_threat,
-        } => power_available(g, p, ice.uid, max_strength) || g.stats().threat >= remove_at_threat,
-        BypassCost::Trash | BypassCost::TrashOnUse => true,
-        BypassCost::PerSubroutine(unit) => g
-            .run
-            .as_ref()
-            .and_then(|r| r.per_row(unit))
-            .is_some_and(|n| crate::pay::ability(g, p.uid) >= n),
+}
+
+impl Run {
+    fn bypass_available(&self, g: &Game, p: &Piece) -> bool {
+        let Some(ice) = self.ice.and_then(|uid| g.piece(uid)) else {
+            return false;
+        };
+        let Some(rule) = bypass_for(g, ice, p) else {
+            return false;
+        };
+        if let trace7_cards::ice::BypassTarget::HostExcept(class) = rule.target
+            && class.subtype().is_some_and(|s| g.ice_has_type(ice, s))
+        {
+            return false;
+        }
+        match rule.cost {
+            BypassCost::Stealth(n) => crate::pay::stealth(g, p.uid) >= n,
+            BypassCost::Power(n) => p.power >= i16::from(n),
+            BypassCost::PowerOrRemove {
+                max_strength,
+                remove_at_threat,
+            } => {
+                power_available(g, p, ice.uid, max_strength) || g.stats().threat >= remove_at_threat
+            }
+            BypassCost::Trash | BypassCost::TrashOnUse => true,
+            BypassCost::PerSubroutine(unit) => self
+                .per_row(unit)
+                .is_some_and(|n| crate::pay::ability(g, p.uid) >= n),
+        }
     }
 }
 
@@ -572,7 +611,9 @@ pub(super) fn offer_access(g: &Game, run: &Run, p: &Piece) -> Option<Trigger> {
         },
         _ => None,
     })?;
-    (crate::pay::stealth(g, p.uid) >= n).then_some(Trigger::new(p.uid, RunEvent::BuyAccess(n)))
+    // The server determines whether the ability triggers. Its cost is
+    // checked when the Runner resolves it, after any earlier instructions.
+    Some(Trigger::new(p.uid, RunEvent::BuyAccess(n)))
 }
 
 fn other_root_ids<'a>(g: &'a Game, r: &'a Run) -> impl Iterator<Item = Uid> + 'a {
@@ -587,61 +628,19 @@ pub(super) fn other_roots(g: &Game, r: &Run, out: &mut Vec<Action>) {
     out.extend(other_root_ids(g, r).map(Action::Select));
 }
 
-pub(super) fn replace(g: &mut Game) -> Result<bool> {
-    let r = active(g)?;
-    if let Some(source) = r.source
-        && modifiers(g, source).contains(&Modifier::OtherRootAccess)
-    {
-        let mut candidates = other_root_ids(g, r);
-        let targets = (candidates.next(), candidates.next());
-        drop(candidates);
-        g.record_breach_replacement(source, None);
-        let r = current(g)?;
-        r.focus = Some(source);
-        r.phase = Window::OtherRoot;
-        match targets {
-            (None, _) => finish(g)?,
-            (Some(uid), None) => {
-                g.record_forced_target(uid);
-                apply(g, Action::Select(uid))?;
-            }
-            _ => {}
-        }
-        return Ok(true);
+pub(super) fn access_other_root(g: &mut Game, source: Uid) -> Result<()> {
+    let has_target = other_root_ids(g, active(g)?).next().is_some();
+    g.record_breach_replacement(source, None);
+    let r = current(g)?;
+    r.focus = Some(source);
+    r.phase = Window::OtherRoot;
+    if !has_target {
+        finish(g)?;
     }
-    Ok(false)
-}
-
-impl Run {
-    pub(crate) fn additional_access(&self, g: &Game) -> Option<u8> {
-        let p = &g.runner.identity;
-        if !matches!(self.breach_server(), "rd" | "hq")
-            || self.broke_subroutine
-            || p.used == Some(g.serial)
-            || g.suppressed(p.uid)
-        {
-            return None;
-        }
-        modifiers(g, p.uid).iter().find_map(|m| match m {
-            Modifier::ExtraWithoutBreaking(n) => Some(*n),
-            _ => None,
-        })
-    }
+    Ok(())
 }
 
 pub(super) fn begin(g: &mut Game) -> Result<()> {
-    let r = active(g)?;
-    if r.access_only.is_empty() && r.additional_access(g).is_some() {
-        let uid = g.runner.identity.uid;
-        let r = current(g)?;
-        r.open(Window::AdditionalAccess);
-        r.focus = Some(uid);
-        return Ok(());
-    }
-    continue_breach(g)
-}
-
-fn continue_breach(g: &mut Game) -> Result<()> {
     let run = current(g)?;
     run.open(Window::Breach);
     if run.breach_server() == "rd" {
@@ -788,16 +787,6 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             }
             current(g)?.open(Window::Success);
             Ok(())
-        }
-        (Window::AdditionalAccess, Action::Answer(yes)) => {
-            if yes {
-                let extra = r
-                    .additional_access(g)
-                    .ok_or("Access bonus no longer available")?;
-                g.runner.identity.used = Some(g.serial);
-                extra_access(g, usize::from(extra))?;
-            }
-            continue_breach(g)
         }
         (Window::OtherRoot, Action::Select(uid)) => {
             let agenda =

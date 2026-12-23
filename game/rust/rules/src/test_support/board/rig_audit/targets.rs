@@ -272,7 +272,7 @@ fn climactic_showdown_offers_only_the_challenged_servers_defender() {
         let mut b = table();
         let p = rig(&mut b, "climactic_showdown");
         let rd = install(&mut b, "ice_wall", "rd");
-        let archives = install(&mut b, "ice_wall", "archives");
+        let archives = live(&mut b, "ice_wall", "archives");
         let (chosen, other) = if site == "rd" {
             (rd, archives)
         } else {
@@ -284,6 +284,12 @@ fn climactic_showdown_offers_only_the_challenged_servers_defender() {
         take(&mut b, chosen);
         finish(&mut b);
         assert!(has(&b.game.corp.discard, chosen));
+        // The Corp selected this layer. Choosing an unrezzed copy does
+        // not disclose it to the Runner when it moves to Archives.
+        let public = chosen == archives;
+        assert_eq!(piece(&b, chosen).faceup, public);
+        let runner = b.game.observe(Runner, &[]).unwrap();
+        assert_eq!(runner.corp.discard.last().unwrap().id.is_some(), public);
         assert!(installed(&b, other));
         assert!(has(&b.game.runner.removed, p));
         assert_eq!(b.game.central_extra_access, 0);

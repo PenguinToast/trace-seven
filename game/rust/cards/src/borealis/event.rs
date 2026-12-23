@@ -62,11 +62,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                 (g.power() == 0).then_some(OrderHint::FIXED)
             })],
             run_notes: crate::RunNotes::CHOOSE,
-            play: &[Effect::StartRun(Run {
-                power_on_fire: true,
-                ..Run::ANY
-            })],
+            play: &[Effect::StartRun(Run::ANY)],
             triggers: &[
+                on(
+                    Event::OwnSubroutineResolved,
+                    Effect::Runner(crate::RunnerEffect::Power(1)),
+                ),
                 on(Event::OwnRunEnded, Effect::DrawPerPower),
                 on(Event::OwnRunEnded, Effect::Gain(3)),
             ],
@@ -110,6 +111,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 extra_access: AccessCount::Extra(3),
                 ..Run::ANY
             })],
+            reactions: &[Reaction::fixed(Event::OwnTargetSuccessful)],
+            triggers: &[on(
+                Event::OwnTargetSuccessful,
+                Effect::Runner(RunnerEffect::GrantRunAccess),
+            )],
             ..Definition::EMPTY
         },
     ),

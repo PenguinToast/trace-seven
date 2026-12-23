@@ -25,6 +25,17 @@ pub struct Trace {
 }
 
 impl Trace {
+    /// Only a plain, preventable tag has the same stakes as a basic
+    /// clear-tag action. Margin, threshold and failure effects add stakes.
+    pub fn single_tag(&self) -> bool {
+        self.success == [Effect::Tag(1)]
+            && self.ice_success.is_none()
+            && self.on_success.is_none()
+            && !self.margin_trash
+            && self.repeat_at.is_none()
+            && self.failure.is_empty()
+    }
+
     pub const fn new(base: i16, consequence: Text, success: &'static [Effect]) -> Self {
         Self {
             base,

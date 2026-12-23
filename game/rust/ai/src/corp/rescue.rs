@@ -70,6 +70,54 @@ impl Seat<'_> {
                 .any(|target| left(target) > 2 && left(target) <= 2 + usable)
     }
 
+    /// Until the final approach the Runner can still jack out. Revealing
+    /// or consuming the asset earlier can give away the whole bluff.
+    fn approached_asset(&self, a: &Offer) -> bool {
+        self.view.run.as_ref().is_some_and(|run| {
+            run.phase == "approach-server"
+                && self
+                    .server(&run.server)
+                    .root
+                    .iter()
+                    .any(|p| a.card.as_ref() == Some(&p.uid))
+        })
+    }
+
+    pub(super) fn recycle_priority(&self, a: &Offer, slots: usize) -> Option<i64> {
+        let c = &self.view.corp;
+        if c.discard.is_empty() {
+            return None;
+        }
+        let now = self.approached_asset(a);
+        let agendas = c.discard.iter().filter(agenda).count();
+        if !now && c.deck > 4 && agendas == 0 {
+            return None;
+        }
+        // Against repeatable milling, keep enough recycling slots for
+        // later prizes unless this asset or Archives is under attack.
+        if !now
+            && c.deck > 4
+            && agendas < slots
+            && !self
+                .view
+                .run
+                .as_ref()
+                .is_some_and(|r| r.server == "archives")
+            && self.opponent.is_some_and(|list| {
+                list.keys().any(|id| {
+                    definition(*id).is_some_and(|d| {
+                        d.modifiers
+                            .iter()
+                            .any(|m| matches!(m, Modifier::ReplaceRevealTrash(_)))
+                    })
+                })
+            })
+        {
+            return Some(0);
+        }
+        Some(170)
+    }
+
     pub(super) fn archive_response(&self, a: &Offer) -> Option<i64> {
         if !matches!(a.kind, "ability" | "rez") || self.level != ARCHITECT {
             return None;
@@ -134,20 +182,44 @@ impl Seat<'_> {
                 return Some(0);
             }
             if let Some(run) = &self.view.run {
-                let threatened = self
-                    .server(&run.server)
-                    .root
-                    .iter()
-                    .any(|p| a.card.as_ref() == Some(&p.uid));
                 return Some(
-                    if run.phase == "approach-server"
-                        && (run.server == "archives" && waiting || threatened)
+                    if (run.phase == "approach-server" && run.server == "archives" && waiting)
+                        || self.approached_asset(a)
                     {
-                        165
+                        160
                     } else {
                         0
                     },
                 );
+            }
+            if draws > 0
+                && self.view.active.is_corp()
+                && self.clicks > 0
+                && matches!(self.view.phase, "response" | "action")
+            {
+                if self.can_conceal()
+                    && self.view.servers.iter().any(|s| {
+                        bluff::fresh_remote(s)
+                            && s.root.iter().any(|p| a.card.as_ref() == Some(&p.uid))
+                    })
+                {
+                    return Some(0);
+                }
+                let overflow = self.hand.len() as i64 + draws - c.limit;
+                if self.opponent.is_some() && cost(a) == 0 {
+                    if self.exposes_top(draws as usize) {
+                        return Some(0);
+                    }
+                    if c.deck > draws + 2
+                        && overflow < self.clicks
+                        && (overflow <= 0 || self.hand.iter().filter(agenda).count() < slots)
+                    {
+                        return Some(150);
+                    }
+                }
+                if overflow <= 0 {
+                    return Some(90);
+                }
             }
             if self.view.active.is_corp()
                 && self.clicks > 0
@@ -156,7 +228,7 @@ impl Seat<'_> {
                 && self.hand.iter().filter(agenda).count() > slots
             {
                 return Some(if !waiting && c.deck > draws + 4 {
-                    85
+                    75
                 } else {
                     0
                 });

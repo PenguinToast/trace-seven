@@ -579,6 +579,9 @@ pub(super) fn offer(
         }
         row["breakCount"] = count.into();
         if let Some((kind, n)) = selection.rate.payment.counter() {
+            if selection.full {
+                row["fullBreakActivation"] = true.into();
+            }
             row["breakQuote"] = selection.attach(json!({
                 "ice":g.uid(ice),"boost":0,"price":0,"per":selection.rate.per,
                 "breakCounter":{"type":kind,"count":n}

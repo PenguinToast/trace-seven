@@ -2,24 +2,33 @@
 //! breach. The forecast does not inspect the hidden deck or a future draw.
 mod events;
 use super::*;
-use trace7_rules::cards::{AlternativeBreach, Central, Event, Run, effects, selection::Instead};
+use trace7_rules::cards::{AlternativeBreach, Central, Event, effects, selection::Instead};
 
 impl Seat<'_> {
     pub(super) fn known_rd_points(
         &self,
         site: &Server,
-        plan: Option<&Run>,
+        access: Access,
+        via: Option<PrintId>,
         cash: i64,
         clicks: i64,
         grip: i64,
     ) -> Option<i64> {
-        if site.id != "rd" || plan.is_some_and(|r| r.extra_access == Access::Bottom) {
+        if site.id != "rd" {
             return None;
         }
-        let id = self.memory.knowledge.top()?;
-        let (credits, actions, cards) = self.future_steal(site, id)?;
-        (cash >= credits && clicks >= actions && grip >= cards)
-            .then_some(i64::from(id.card().points?))
+        let width = self.known_rd_width(access, via)?;
+        let points = self.rd_line(
+            self.memory.knowledge.prefix().take(width),
+            access::Funding {
+                cash,
+                cards: grip,
+                ..Default::default()
+            },
+            clicks,
+            width,
+        );
+        (points > 0).then_some(points)
     }
 
     pub(super) fn program_replacement(&self, via: PrintId, target: Option<PrintId>) -> Option<i64> {

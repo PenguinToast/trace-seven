@@ -459,11 +459,7 @@ impl Resolution<'_> {
 
     fn detach(&mut self) -> Result<Piece> {
         let game = &mut self.game;
-        if game
-            .run
-            .as_ref()
-            .is_some_and(|run| run.access == Some(self.source))
-        {
+        if game.accessed_card() == Some(self.source) {
             run::finish_access(game, self.source)?;
         }
         let mut piece = game.detach(self.source)?;
@@ -614,18 +610,21 @@ impl Actions for Resolution<'_> {
     }
 
     fn reveal_source(&mut self) -> Result<()> {
-        let p = self.game.piece_mut(self.source).ok_or("Missing source")?;
-        p.runner_seen = true;
-        let id = p.id;
         if self.owner == Side::Corp {
+            let from = self.game.location_before_move(self.source);
+            let p = self.game.piece_mut(self.source).ok_or("Missing source")?;
+            if matches!(from, crate::Location::Installed(_)) {
+                p.remember_installation();
+            }
+            let id = p.id;
             // Explicitly revealing a facedown card authorizes its printed
             // name, without turning its physical slot into a public action.
             if !p.rezzed && !p.faceup {
                 self.game.start_source(self.source, crate::Cause::PrintOnly);
             }
-            let from = self.game.location_before_move(self.source);
             self.game.corp_reveal(id, Some(from));
         } else {
+            let id = self.game.piece(self.source).ok_or("Missing source")?.id;
             self.game.reveal_one(Side::Runner, id, None);
         }
         Ok(())
@@ -856,9 +855,9 @@ impl Actions for Resolution<'_> {
                 EncounterRows => game.run.as_ref().map_or(0, |run| run.subs.len()),
                 PrintedX => {
                     use trace7_cards::ice::Strength;
-                    return game
-                        .piece(self.source)
-                        .map_or(0, |card| crate::run::IceContext { game, card }.printed_x());
+                    return game.piece(self.source).map_or(0, |card| {
+                        crate::run::IceContext::new(game, card).printed_x()
+                    });
                 }
                 ProtectingIce => game
                     .servers
@@ -942,12 +941,13 @@ impl Actions for Resolution<'_> {
     }
 
     fn shuffle_source_into_deck(&mut self) -> Result<()> {
-        let mut card = self.detach()?;
+        let from = self.game.location_before_move(self.source);
+        let card = self.detach()?;
         let source = crate::Source::from(&card);
         let owner = card.id.card().side;
-        card.faceup = false;
-        self.game.rotate(&mut card);
-        self.game.edit_deck(owner).insert(0, card);
+        if let Some(card) = self.game.deck_entry(card, from) {
+            self.game.return_for_shuffle(card);
+        }
         self.game.with_print_source(source, |g| g.shuffle(owner));
         Ok(())
     }
@@ -1123,9 +1123,7 @@ impl Actions for Resolution<'_> {
     }
 
     fn protect_title(&mut self) -> Result<()> {
-        if self.game.run.as_ref().and_then(|r| r.access) != Some(self.source)
-            || self.facts.title_protected_before
-        {
+        if self.game.accessed_card() != Some(self.source) || self.facts.title_protected_before {
             return Err("Unavailable agenda protection");
         }
         let id = self.game.piece(self.source).ok_or("Missing agenda")?.id;
@@ -1262,7 +1260,6 @@ impl Actions for Resolution<'_> {
     }
 
     fn return_to_hand(&mut self) -> Result<()> {
-        run::before_paid_trash(self.game, self.source);
         let from = self.game.location_before_move(self.source);
         if matches!(from, crate::Location::Installed(_)) {
             let p = self

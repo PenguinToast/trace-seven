@@ -3,6 +3,45 @@ use super::*;
 use trace7_rules::cards::{CorpEffect, Event, effects};
 
 impl Seat<'_> {
+    /// A net return of one credit is already available as a basic click.
+    pub(super) fn net_income_priority(&self, net: i64) -> i64 {
+        if net < 2 {
+            0
+        } else {
+            (if self.credits < 12 { 70 } else { 34 }) + net.min(8) * 3
+        }
+    }
+
+    /// Value the advancement on the selected copy. Wait for a second
+    /// counter before exposing it unless this run threatens that server.
+    pub(super) fn advancement_bank(&self, a: &Offer) -> Option<i64> {
+        if !matches!(a.kind, "advance" | "rez" | "ability") {
+            return None;
+        }
+        let rate = rules(a)?.ai.iter().find_map(|h| match h {
+            Hint::CashOutPerAdvance(amount) => Some(i64::from(*amount)),
+            _ => None,
+        })?;
+        let (site, card) = self.view.servers.iter().find_map(|site| {
+            Some((
+                site,
+                site.root.iter().find(|p| Some(&p.uid) == a.card.as_ref())?,
+            ))
+        })?;
+        let n = card.counters.advancement;
+        let threatened = self.view.run.as_ref().is_some_and(|r| r.server == site.id);
+        Some(match a.kind {
+            "ability" if n > 0 => 110,
+            "rez" if n >= 2 || n > 0 && (threatened || self.credits == 0) => 90,
+            "advance" if n < 2 && self.credits < 9 && rate - cost(a) > 1 => {
+                self.net_income_priority(rate - cost(a))
+            }
+            "advance" if n == 0 => 60,
+            "advance" if n == 1 => 44,
+            _ => 0,
+        })
+    }
+
     pub(super) fn shared_hard_policy(&self) -> bool {
         self.level == ARCHITECT
             && self.view.mission.is_none()
@@ -44,51 +83,43 @@ impl Seat<'_> {
             })
     }
 
-    /// A spare shuffle can put useful cards back in R&D. Restrict this
-    /// ranking to the Archives choices, leaving HQ rescue, advancement
-    /// payments and choices already made to their own decision rules.
+    /// Recycle even a modest card before finishing an optional shuffle.
+    /// The ordinary decline score would otherwise outrank it after the
+    /// Corp has already removed the asset from play. Restrict this to the
+    /// Archives recycler, as HQ rescue and advancement have different costs.
     pub(super) fn archive_recycling(&self, a: &Offer) -> Option<i64> {
-        if a.pick_purpose != Some("recycle") || a.unselect {
+        let done = a.answer == Some(false) || matches!(a.mode.as_deref(), Some("decline" | "done"));
+        if !done && a.pick_purpose != Some("recycle") {
             return None;
         }
-        if agenda(a) {
-            return Some(145);
+        let from_asset = self
+            .view
+            .focus
+            .as_ref()
+            .and_then(rules)
+            .and_then(research::recycler)
+            .is_some();
+        if !from_asset {
+            return (a.pick_purpose == Some("recycle") && !a.unselect && agenda(a)).then_some(145);
         }
-        let source = self.view.focus.as_ref()?;
-        let _capacity = research::recycler(rules(source)?)?;
+        if done {
+            return self
+                .view
+                .offers
+                .iter()
+                .any(|p| p.pick_purpose == Some("recycle"))
+                .then_some(-5);
+        }
+        if a.unselect {
+            return Some(-10);
+        }
         let picked = self
             .view
             .corp
             .discard
             .iter()
             .find(|p| Some(&p.uid) == a.card.as_ref())?;
-        let face = printed(picked)?;
-        let d = rules(picked)?;
-        let keep = if d
-            .ai
-            .iter()
-            .any(|h| matches!(h, Hint::ProtectedRemoteAdvancement))
-        {
-            10
-        } else if face.unique
-            && self
-                .view
-                .servers
-                .iter()
-                .flat_map(|s| &s.root)
-                .any(|p| p.id == picked.id)
-        {
-            0
-        } else if research::recycler(d).is_some() {
-            7
-        } else if face.has_subtype("transaction") || income(d) {
-            6
-        } else if face.kind == Kind::Ice {
-            4
-        } else {
-            2
-        };
-        Some(keep * 20)
+        Some(self.hq_preservation(picked.id?))
     }
 
     pub(super) fn restore_priority(&self, a: &Offer) -> Option<i64> {

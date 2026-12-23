@@ -9,6 +9,15 @@ pub(super) fn link(g: &Game, p: &Piece, mut row: Value) -> Value {
     row
 }
 
+/// Identify the eligible print without making a private copy trackable.
+/// The signed action still selects one specific physical target.
+pub(super) fn print_pick(id: PrintId, kind: &str) -> Value {
+    let mut row = printed(id).action(kind);
+    row["id"] = id.name().into();
+    row["cardPick"] = true.into();
+    row
+}
+
 pub(super) fn priced(kind: &str, label: Message, cost: i16) -> Value {
     let mut row = label.priced(cost).action(kind);
     row["creditCost"] = cost.into();
@@ -291,6 +300,13 @@ pub(super) fn select(g: &Game, p: &Piece, purpose: &str) -> Value {
 pub(super) fn answer(yes: bool) -> Value {
     let mut row = msg(if yes { "Yes" } else { "No" }).action("choice");
     row["answer"] = yes.into();
+    row
+}
+
+pub(super) fn decline() -> Value {
+    let mut row = msg("Decline").action("choice");
+    row["mode"] = "decline".into();
+    row["defaultDecline"] = true.into();
     row
 }
 

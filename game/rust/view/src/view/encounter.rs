@@ -79,15 +79,10 @@ fn trash_terms(g: &Game, p: &Piece, cost: i16) -> Option<Message> {
 /// Disabled actions are projected only after the active Runner has
 /// seen the matching card. Do not inspect another copy by its title.
 pub fn trash_shortfall(game: &Game, expected: PrintId) -> Option<(Value, Value)> {
-    let r = game.run.as_ref()?;
-    if game.side != Side::Runner
-        || game.phase != Phase::Run
-        || r.locked
-        || r.phase != Window::Access
-    {
+    if !game.access_decision() {
         return None;
     }
-    let p = run::viewed_access(game, Side::Runner)?;
+    let p = game.piece(game.accessed_card()?)?;
     if p.id != expected
         || game.runner_trash_blocked(p)
         || game.corp.discard.iter().any(|q| q.uid == p.uid)
@@ -255,6 +250,57 @@ fn prior_view(prior: &run::PriorAccess) -> Value {
 }
 
 impl Board<'_> {
+    pub(super) fn access_hint(&self, p: &Piece, v: &mut DecisionView) {
+        let g = self.g;
+        if self.seat != Side::Runner
+            || !g.access_decision()
+            || g.run.as_ref().is_some_and(|r| r.locked)
+        {
+            return;
+        }
+        if p.id.card().kind == Kind::Agenda {
+            let q = g.steal_quote(p);
+            if g.cannot_steal(p, &q.taxes) {
+                return;
+            }
+            let count = q.taxes.grip;
+            let grip = grip_reason(
+                "steal",
+                &q.taxes.grip_prints(),
+                count,
+                usize::from(count) > g.runner.hand.len(),
+            );
+            let money = (q.fee > q.available).then(|| steal_shortfall(q.fee, q.available));
+            let missing = q.clicks > g.runner.clicks
+                || q.missing_target
+                || q.net > 0 && usize::from(q.net) + usize::from(count) > g.runner.hand.len();
+            let extra = missing.then(|| {
+                if let Some(label) = q.printed_price() {
+                    nested("Can’t steal · you must {0}.", label)
+                } else {
+                    nested(
+                        "Additional cost · {0}",
+                        Message::series(q.prices()).expect("unpaid cost"),
+                    )
+                }
+            });
+            if let Some(hint) = grip
+                .into_iter()
+                .chain(money)
+                .chain(extra)
+                .reduce(|a, b| a.join(" ", b))
+            {
+                v.selection.hint = Some(hint);
+            }
+        } else if let Some(cost) = g.trash_cost(p)
+            && !g.runner_trash_blocked(p)
+            && !g.corp.discard.iter().any(|q| q.uid == p.uid)
+            && let Some(hint) = trash_terms(g, p, cost)
+        {
+            v.selection.hint = Some(hint);
+        }
+    }
+
     pub(super) fn run(
         &self,
         run: &mut RunView,
@@ -264,7 +310,8 @@ impl Board<'_> {
     ) {
         let g = self.g;
         let r = live.displayed();
-        let passed = matches!(r.phase, Window::Movement | Window::JackOut) && r.ice.is_some();
+        let passed =
+            matches!(r.displayed_phase(), Window::Movement | Window::JackOut) && r.ice.is_some();
         let ahead = r.ice_ahead(g);
         let reached = r.successful
             || matches!(
@@ -284,7 +331,7 @@ impl Board<'_> {
                     .or_else(|| g.locked_pool_event().filter(|p| Some(p.uid) == r.source))
                     .map_or(0, |event| event.credits)
             });
-        let mut state = json!({"server":r.server,"position":r.position,"phase":r.phase.name(),"credits":credits,
+        let mut state = json!({"server":r.server,"position":r.position,"phase":live.displayed_phase().name(),"credits":credits,
             "traversal":{"iceAhead":ahead,"reached":reached}});
         if r.prevented_stop {
             state["preventedStop"] = true.into();
@@ -342,9 +389,6 @@ impl Board<'_> {
         if r.off_run() {
             state["traversal"] = Value::Null;
         }
-        if live.first_hq.is_some() {
-            state["phase"] = live.phase.name().into();
-        }
         if !live.single_access || !live.off_run() {
             run.current = state;
         }
@@ -367,50 +411,7 @@ impl Board<'_> {
             && g.phase == Phase::Run
             && r.phase == Window::Access
         {
-            if self.seat == Side::Runner
-                && p.id.card().kind == Kind::Agenda
-                && !r.locked
-                && !g.cannot_steal(p, &g.steal_taxes(p))
-            {
-                let q = g.steal_quote(p);
-                let count = q.taxes.grip;
-                let grip = grip_reason(
-                    "steal",
-                    &q.taxes.grip_prints(),
-                    count,
-                    usize::from(count) > g.runner.hand.len(),
-                );
-                let money = (q.fee > q.available).then(|| steal_shortfall(q.fee, q.available));
-                let missing = q.clicks > g.runner.clicks
-                    || q.missing_target
-                    || q.net > 0 && usize::from(q.net) + usize::from(count) > g.runner.hand.len();
-                let extra = missing.then(|| {
-                    if let Some(label) = q.printed_price() {
-                        nested("Can’t steal · you must {0}.", label)
-                    } else {
-                        nested(
-                            "Additional cost · {0}",
-                            Message::series(q.prices()).expect("unpaid cost"),
-                        )
-                    }
-                });
-                if let Some(hint) = grip
-                    .into_iter()
-                    .chain(money)
-                    .chain(extra)
-                    .reduce(|a, b| a.join(" ", b))
-                {
-                    v.selection.hint = Some(hint);
-                }
-            }
-            if self.seat == Side::Runner
-                && let Some(cost) = g.trash_cost(p)
-                && !g.runner_trash_blocked(p)
-                && !g.corp.discard.iter().any(|q| q.uid == p.uid)
-                && let Some(hint) = trash_terms(g, p, cost)
-            {
-                v.selection.hint = Some(hint);
-            }
+            self.access_hint(p, v);
             if r.single_access
                 && p.id.card().kind == Kind::Agenda
                 && let Some(source) = r.source.and_then(|uid| g.piece(uid))
@@ -477,7 +478,6 @@ impl Board<'_> {
         }
         match r.phase {
             Window::Redirect => redirect(g, r, v),
-            Window::AdditionalAccess => msg("Access 1 additional card this breach?").prompt(v),
             Window::OtherRoot => {
                 msg("Access a card in the root of another server").prompt(v);
                 v.focus["otherZone"] = "resolving".into();
@@ -1061,8 +1061,8 @@ fn pump(g: &Game, p: &Piece, cost: i16, amount: i16, selection: Option<&BreakTer
         if let Some(kind) = counter {
             row["breakQuote"]["counterBoost"] = json!({"type":kind,"count":times});
         }
-        if let Some(mode) = definition(p.id).and_then(|d| d.break_mode) {
-            row["breakMode"] = mode.id.into();
+        if let Some(id) = definition(p.id).and_then(|d| d.break_mode?.id) {
+            row["breakMode"] = id.into();
         }
         if let Some((kind, n)) = q.rate.payment.counter() {
             row["breakQuote"]["breakCounter"] = json!({"type":kind,"count":n});
@@ -1120,8 +1120,10 @@ fn noncredit(g: &Game, p: &Piece, q: &BreakTerms) -> Value {
         row["creditCost"] = plan.credits.into();
     }
     if let Some(mode) = definition(p.id).and_then(|d| d.break_mode) {
-        row["breakMode"] = mode.id.into();
-        row["abilityMode"] = mode.id.into();
+        if let Some(id) = mode.id {
+            row["breakMode"] = id.into();
+            row["abilityMode"] = id.into();
+        }
         if let Some(order) = mode.order {
             row["abilityOrder"] = order.into();
         }
@@ -1616,8 +1618,8 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                 actions::priced("dynamic-ability", base, cost)
             };
             row["dynamic"] = "auto-pump-and-break".into();
-            if let Some(mode) = definition(p.id).and_then(|d| d.break_mode) {
-                row["breakMode"] = mode.id.into();
+            if let Some(id) = definition(p.id).and_then(|d| d.break_mode?.id) {
+                row["breakMode"] = id.into();
             }
             if boost != 0 {
                 row["boostCredits"] = boost.into();
@@ -2099,11 +2101,9 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                     event,
                     r.order_key(),
                     None,
-                    r.pending_order().map(|(id, _)| id),
+                    r.pending_order(g).map(|(id, _)| id),
                 );
-                if r.phase == Window::Bypass
-                    && let Some(text) = r.bypass_hint(g, p)
-                {
+                if let Some(text) = r.order_hint(g, &choice, p) {
                     let message = Message::from_text(text, Some(p.id));
                     row["triggerMessage"] = message.fields;
                 }

@@ -333,6 +333,9 @@ impl Seat<'_> {
             .or_else(|| self.draw_before_play(menu))
             .or_else(|| {
                 let pilot = self.route_menu(menu)?;
+                if let Some(draw) = self.efficient_draw(pilot) {
+                    return Some(draw);
+                }
                 let pilot = self.wider_breach(pilot).unwrap_or(pilot);
                 Some(
                     self.fund_trash_run(&self.view.offers[pilot])
@@ -607,6 +610,14 @@ impl Seat<'_> {
             .min()
     }
 
+    fn known_agenda_reward(&self) -> i64 {
+        if near_win(&self.view.corp, 2) || near_win(&self.view.runner, 2) {
+            210
+        } else {
+            139
+        }
+    }
+
     fn reward(
         &self,
         site: &Server,
@@ -634,7 +645,6 @@ impl Seat<'_> {
             access == Access::Bottom,
         );
         let corp = &self.view.corp;
-        let threat = near_win(corp, 2) || near_win(&self.view.runner, 2);
         let remote = !matches!(name, "hq" | "rd" | "archives");
 
         let root = site
@@ -645,7 +655,7 @@ impl Seat<'_> {
                     .print()
                     .or_else(|| self.memory.knowledge.known_root(&p.uid));
                 if known.is_some_and(|print| print.card().kind == Kind::Agenda) {
-                    return if threat { 210 } else { 139 };
+                    return self.known_agenda_reward();
                 }
                 if known.is_none() {
                     // An unidentified central root is an upgrade. It cannot
@@ -795,7 +805,7 @@ impl Seat<'_> {
                 let listed = self.opponent.is_some() && access != Access::Bottom;
                 let prefix = || self.memory.knowledge.prefix().take(count);
                 if listed && prefix().any(|id| id.card().kind == Kind::Agenda) {
-                    if threat { 210 } else { 139 }
+                    self.known_agenda_reward()
                 } else if listed && prefix().count() >= count {
                     0
                 } else if repeat
@@ -816,7 +826,7 @@ impl Seat<'_> {
                 let known = || self.memory.knowledge.known_hq();
                 if self.opponent.is_some() && known().any(|id| id.card().kind == Kind::Agenda) {
                     if n == 1 {
-                        if threat { 210 } else { 139 }
+                        self.known_agenda_reward()
                     } else {
                         hq + 45 / n
                     }
@@ -1463,6 +1473,8 @@ impl Seat<'_> {
         if cash < 0 && minimum_charge > 0 {
             return -1000;
         }
+        let refund = self.memory.runs.event_refund(self.view, via);
+        let clicks = clicks - refund;
         let toll = self.server_tolls(name, cash, self.clicks - clicks);
         let cash = cash - toll.credits;
         let clicks = clicks + toll.clicks;
@@ -1518,7 +1530,7 @@ impl Seat<'_> {
             value += if depth < 3 { -500 } else { 165 * depth };
         }
         value += self.denied_operation_value(breach, budget, tax);
-        value += pressure + self.run_objective(target, via, funds, fee)
+        value += pressure + self.run_objective(target, via, funds, fee, refund)
             - 100 * (toll.clicks + toll.credits);
         let drain = drain::Drain::from_source(via);
         if value <= 0 && drain.is_none() && !cross_access {
@@ -1646,15 +1658,34 @@ impl Seat<'_> {
                 + routes::success_income(via)
                 + plan.map_or(0, |p| i64::from(p.take_on_success));
             if self.level != APPRENTICE {
-                if let Some(points) = self.known_rd_points(
+                let prize = self.known_rd_points(
                     breach,
-                    plan,
+                    access,
+                    via,
                     after.credits + success,
                     after.clicks,
                     after.grip,
-                ) && near_win(&self.view.runner, points)
-                {
+                );
+                if prize.is_some_and(|points| near_win(&self.view.runner, points)) {
                     value = value.max(2000);
+                } else if hard
+                    && prize.is_none()
+                    && via.is_none()
+                    && breach.id == "rd"
+                    && breach.root.is_empty()
+                    && self.opponent.is_some()
+                    && self.memory.runs.fresh_rd() == Some(false)
+                    && self.view.heist.is_none()
+                    && self.view.mission.is_none()
+                    && self.breach_reward(name).is_none()
+                    && self
+                        .known_rd_width(access, via)
+                        .is_some_and(|width| self.memory.knowledge.prefix().count() >= width)
+                {
+                    // The unchanged top is entirely known and the remaining
+                    // budget cannot pay for any agenda. Preserve independent
+                    // run rewards, removing just the estimated central prize.
+                    value -= self.known_agenda_reward() * 10;
                 }
                 if reserve.is_some()
                     && self.visible_win(breach)
@@ -1682,22 +1713,26 @@ impl Seat<'_> {
                 };
                 value -= cost;
             }
-            // A normal run can wait for a recovery draw. Do not extend
-            // this forecast to events that replace the breach or draw
-            // before access, or to an immediate winning contest.
-            if hard
-                && via.is_none()
-                && self.clicks == 1
-                && !near_win(&self.view.corp, 2)
-                && !near_win(&self.view.runner, 2)
-                && self.opponent.is_some()
-                && self.response_risk(
-                    after.grip,
-                    (cash - after.drained).min(after.credits).max(0) + success,
-                    self.steal_threat(),
-                )
-            {
-                return 0;
+            // An exposed steal has a specific payout and can deny an
+            // imminent win. Only use the hidden pool for a blind breach.
+            if hard && via.is_none() && self.opponent.is_some() {
+                if let Some(risk) =
+                    self.exposed_steal_risk(breach, &after, cash, success, setup.draw)
+                {
+                    if risk {
+                        value -= 2100;
+                    }
+                } else if self.clicks == 1
+                    && !near_win(&self.view.corp, 2)
+                    && !near_win(&self.view.runner, 2)
+                    && self.response_risk(
+                        after.grip,
+                        (cash - after.drained).min(after.credits).max(0) + success,
+                        self.steal_threat(),
+                    )
+                {
+                    return 0;
+                }
             }
             if hard
                 && via.is_none()
@@ -1993,10 +2028,16 @@ impl Seat<'_> {
         if self.worth_discount(face, d) {
             return self.priced(86, price);
         }
+        if d.ai.iter().any(|h| matches!(h, Hint::IndependentIncome)) {
+            return 71;
+        }
         if self.installed(&face.id) {
             return 0;
         }
         if face.kind == Kind::Program {
+            if let Some(score) = self.income_replacement(action) {
+                return score;
+            }
             let player = &self.view.runner;
             if player.memory + i64::from(face.memory.unwrap_or_default()) > player.max_memory {
                 return 0;

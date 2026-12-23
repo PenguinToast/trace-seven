@@ -844,6 +844,32 @@ fn warm_reception_prevents_scoring_only_its_own_install() {
 }
 
 #[test]
+fn an_empty_install_resumes_the_next_instruction_with_its_own_targets() {
+    for partner in [false, true] {
+        let mut g = corp();
+        let source = install(&mut g, "warm_reception");
+        let other = partner.then(|| install(&mut g, "nico_campaign"));
+        for p in &mut g.corp.hand {
+            p.id = id("hedge_fund").unwrap();
+        }
+        g.phase = Phase::Response;
+        g.trigger(source, Event::TurnStarted).unwrap();
+        g.settle().unwrap();
+        if let Some(target) = other {
+            assert_eq!(g.actions(), [Action::Select(target), Action::Answer(false)]);
+            let mut resumed = restore(&g);
+            resumed.apply(Action::Select(target)).unwrap();
+            assert!(!resumed.piece(source).unwrap().rezzed);
+            assert!(!resumed.piece(target).unwrap().rezzed);
+        } else {
+            assert!(g.prompt.is_none());
+            assert!(g.piece(source).unwrap().rezzed);
+            assert_eq!(g.phase, Phase::Response);
+        }
+    }
+}
+
+#[test]
 fn warm_reception_checks_protection_after_the_install_even_on_resume() {
     let mut g = corp();
     let source = install(&mut g, "warm_reception");

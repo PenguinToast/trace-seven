@@ -16,7 +16,7 @@ pub(super) fn incoming(g: &Game, seat: Side, batch: &Pending) -> Value {
     if let Some(uid) = batch.source
         && let Some(p) = g.piece(uid)
     {
-        let accessed = g.run.as_ref().is_some_and(|r| r.access == Some(uid));
+        let accessed = g.accessed_card() == Some(uid);
         let visible = if accessed {
             run::access_visible(g, seat)
         } else {

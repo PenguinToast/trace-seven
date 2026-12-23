@@ -93,7 +93,8 @@ fn archives_is_the_attacked_server_for_extra_rd_accesses_and_the_campus() {
         } else {
             run::start(&mut b.game, "archives", None, trace7_cards::Run::ANY).unwrap();
             b.game.begin_recording();
-            run::breach_server(&mut b.game, Central::Rd, false).unwrap();
+            // Divide and Conquer grants an extra breach within the Archives attack.
+            run::additional_breach(&mut b.game, "rd").unwrap();
             settle(&mut b);
         }
         assert_eq!(
@@ -298,6 +299,7 @@ fn tucana_splits_a_discount_and_checks_forfeiture_and_affordability_after_instal
         assert_eq!(b.game.corp.credits, if expected { 0 } else { 1 });
         if !expected {
             assert!(revealed);
+            assert!(piece(&b.reopen(), ice).runner_seen);
         }
         if print == "biawak" {
             assert!(has(&b.game.corp.removed, agenda));

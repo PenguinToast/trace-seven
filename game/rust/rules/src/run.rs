@@ -32,8 +32,8 @@ pub(crate) use archives::Declines;
 pub use archives::{ArchiveOffer, ArchiveTool};
 pub mod replacement;
 pub(crate) use breach::aside;
-pub(crate) use breach::{hq_candidates, select_hq};
-pub(crate) use breach::{leave_access, trash_after_payment};
+pub(crate) use breach::{hq_candidates, select_hq, settle_breach};
+pub(crate) use breach::{leave_access, resolve_access, trash_after_payment, trash_with_tool};
 mod breakers;
 pub(crate) use breakers::{confirm_break, report_break};
 pub mod interface;
@@ -210,6 +210,7 @@ pub(crate) use targets::{install as install_ice, lease_inward};
 mod tests;
 mod toll;
 pub(crate) use breach::needs_access_credits;
+pub(crate) use breach::prior::did_not_trash;
 pub use breach::prior::{AccessResult, PriorAccess, Restriction};
 pub use breach::viewed_access;
 pub use breach::{StealQuote, access_visible, finish_access};
@@ -217,8 +218,9 @@ pub(crate) use breach::{complete_steal, continue_access, pay_printed};
 pub use breakers::{BreakPlan, break_plan, tool_plan};
 pub(crate) use breakers::{PaidInteraction, select};
 pub use breakers::{breaker, pump_options};
-pub(crate) use encounter::after_damage;
+pub use encounter::AfterHit;
 pub(crate) use encounter::fire_printed;
+pub(crate) use encounter::{after_damage, damage_outcome};
 pub use encounter::{displayed_subroutines, live_subroutines};
 pub use events::RunStop;
 pub(crate) use events::{finish, finish_by, finish_jack, open_run_end};
@@ -228,8 +230,8 @@ pub(super) use routes::{approach_target, may_access, may_steal, root_at_risk};
 pub use routes::{extra_access, passed_count, remaining, stealth_cost};
 pub(crate) use strength::Context as IceContext;
 pub(crate) use strength::observed_strength;
-pub use strength::strength;
 pub use strength::{Source as StrengthSource, with_sources};
+pub use strength::{strength, strength_for_piles};
 pub use toll::advanced_toll;
 pub(crate) use toll::approach_offers;
 pub use toll::ice_preview;
@@ -249,7 +251,6 @@ pub enum Window {
     Redirect,
     Bypass,
     AccessCost,
-    AdditionalAccess,
     OtherRoot,
     ApproachOrder,
     ApproachCost,
@@ -281,7 +282,13 @@ pub enum Window {
     Access,
     GripCost,
     RunEnd,
-    RootFee { uid: Uid, price: i16 },
+    RootFee {
+        uid: Uid,
+        price: i16,
+    },
+    /// The approached ice left play. Keep the original paid window open
+    /// until both players pass, without starting an encounter.
+    DisplacedApproach,
 }
 
 impl Window {
@@ -290,6 +297,7 @@ impl Window {
             Self::Access => "access",
             Self::JackOut => "movement",
             Self::Displaced => "encounter-ice",
+            Self::DisplacedApproach => "approach-ice",
             w if w.paid().is_some() => w.name(),
             _ => "choice",
         }
@@ -299,7 +307,7 @@ impl Window {
         use Window::*;
         Some(match self {
             Initiation => "initiation",
-            ApproachIce => "approach-ice",
+            ApproachIce | DisplacedApproach => "approach-ice",
             EncounterIce | Displaced => "encounter-ice",
             Movement => "movement",
             Inward => "inward",
@@ -313,18 +321,12 @@ impl Window {
         match self {
             Initiation => "initiation",
             ApproachIce => "approach-ice",
-            Movement | JackOut | Inward | Displaced => "movement",
+            Movement | JackOut | Inward | Displaced | DisplacedApproach => "movement",
             Redirect | ApproachServer | ApproachOrder | ApproachCost | CorpToll | CostCards => {
                 "approach-server"
             }
             Success | AccessCost => "success",
-            Breach
-            | SelectAccess
-            | Access
-            | GripCost
-            | RootFee { .. }
-            | AdditionalAccess
-            | OtherRoot => "breach",
+            Breach | SelectAccess | Access | GripCost | RootFee { .. } | OtherRoot => "breach",
             RunEnd => "run-end",
             _ => "encounter-ice",
         }
@@ -447,6 +449,9 @@ pub struct Sub {
     pub granted: bool,
     pub broken: bool,
     pub fired: bool,
+    /// Prevention at the instant this instruction was broken or fired.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) no_end: bool,
     pub by: Option<Uid>,
 }
 
@@ -467,7 +472,9 @@ enum RunEvent {
     BuyAccess(i16),
     FollowUp,
     RunBypass,
+    EncounterReaction(Event),
     EncounterPrefix,
+    EncounterSubtype(trace7_cards::Class),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -697,7 +704,7 @@ pub struct Run {
     #[serde(default)]
     pub(crate) approached_ice: bool,
     #[serde(default)]
-    broke_subroutine: bool,
+    pub(crate) broke_subroutine: bool,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) resolved_subroutine: bool,
     pub(crate) clicks_to_break: bool,
@@ -782,7 +789,7 @@ pub struct Run {
     #[serde(default)]
     pub(crate) central_access: [u16; 2],
     remaining: usize,
-    visited: Vec<Uid>,
+    visited: Vec<(Uid, breach::Area)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) archive_uses: Vec<Uid>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
@@ -920,7 +927,16 @@ impl Run {
         if phase != Window::Movement {
             self.moving = None;
         }
-        if phase != Window::Displaced {
+        // Selecting rows suspends the current paid window. A reaction to
+        // the break can remove the ice before priority returns to the
+        // Runner. Keep the existing window open without creating one for
+        // effects that broke rows before encounter priority began.
+        if !matches!(
+            (self.phase, phase),
+            (_, Window::Displaced | Window::DisplacedApproach)
+                | (Window::EncounterIce, Window::Break)
+                | (Window::Break, Window::EncounterIce)
+        ) {
             self.in_priority = false;
         }
         if phase != Window::ApproachIce {
@@ -1034,6 +1050,7 @@ pub fn combined_movement(g: &Game) -> bool {
         && g.funding.is_none()
         && g.run.as_ref().is_some_and(|r| {
             r.phase == Window::Movement
+                && !r.redirected_window()
                 && !r.manual
                 && (g.server(&r.server).is_some() || r.leaving_scored_ice(g))
         })
@@ -1113,14 +1130,18 @@ impl Run {
         !self.forced.is_empty()
     }
 
-    /// Accessing a different server borrows the breach machinery without
-    /// changing the target of an ongoing attack.
-    pub(crate) fn attacked_server(&self) -> Option<&str> {
+    /// A nested breach keeps the original attack and its break history.
+    /// An off-run breach inherits neither, even if a run is suspended.
+    pub(crate) fn attack(&self) -> Option<&Self> {
         match self.interrupted {
-            Some(i) if i.during_run => self.suspended.as_deref()?.attacked_server(),
+            Some(i) if i.during_run => self.suspended.as_deref()?.attack(),
             Some(_) => None,
-            None => Some(&self.server),
+            None => Some(self),
         }
+    }
+
+    pub(crate) fn attacked_server(&self) -> Option<&str> {
+        Some(&self.attack()?.server)
     }
 
     pub fn displayed(&self) -> &Self {
@@ -1128,6 +1149,46 @@ impl Run {
             self.suspended.as_deref().unwrap_or(self)
         } else {
             self
+        }
+    }
+
+    /// Redirecting in an open paid window changes the attacked server
+    /// immediately. Both players still get priority before the next approach.
+    /// A forced encounter finishes before its redirect takes effect.
+    fn redirected_window(&self) -> bool {
+        self.in_priority
+            && self.phase.paid().is_some()
+            && self.forced.is_empty()
+            && matches!(self.redirecting, Some(reroute::Arrival::Approach))
+    }
+
+    /// A paid ability can invalidate the ice being approached or encountered
+    /// without closing priority. Only ordinary movement abilities remain.
+    pub(crate) fn displaced(&self) -> bool {
+        matches!(self.phase, Window::Displaced | Window::DisplacedApproach)
+            || self.redirected_window()
+    }
+
+    /// A nested breach changes the phase but retains the attacked server
+    /// and position. A single access without a breach keeps the outer phase.
+    pub fn displayed_phase(&self) -> Window {
+        if self.displaced() {
+            Window::Displaced
+        } else if !self.off_run()
+            && self.phase != Window::RunEnd
+            && let Some(window) = self.external_window()
+        {
+            window
+        } else if self.phase == Window::EncounterToll
+            && let Some((window, _)) = self.toll_resume
+        {
+            // A paid ability may impose a toll in any priority window.
+            // Its cost prompt does not start another encounter.
+            window
+        } else if self.single_access {
+            self.displayed().phase
+        } else {
+            self.phase
         }
     }
 
@@ -1148,6 +1209,28 @@ impl Run {
 
     pub fn off_run(&self) -> bool {
         self.interrupted.is_some()
+    }
+
+    pub(crate) fn awaiting_subroutine_choice(&self) -> bool {
+        use Window::*;
+        matches!(
+            self.phase,
+            TrashProgram
+                | SelectTrash
+                | CopyIce(_)
+                | CopyRow
+                | Pick(_)
+                | Install
+                | InwardInstall
+                | InstallAt
+                | CorpContinue
+                | PayOrTrash
+                | AvoidTag
+                | LeaveIce
+                | JackOutOrDamage(_)
+                | SufferDamage
+                | IceToll
+        )
     }
 
     pub(crate) fn waiting_on_access(&self, pending: usize) -> bool {
@@ -1172,7 +1255,9 @@ pub(crate) fn breach_server(
     if g.server(server.id()).is_none() {
         return Ok(());
     }
-    interrupt(g, server.id(), skip_root, g.active_run().is_some())?;
+    // A standalone breach suspends any attack in progress. Only an
+    // additional breach granted by that run inherits its attack context.
+    interrupt(g, server.id(), skip_root, false)?;
     g.record_reminder(crate::Occurrence::StandaloneBreach(server));
     breach::begin(g)
 }
@@ -1445,6 +1530,22 @@ pub(crate) fn enter(
     begin(g, server, position, source, spec)
 }
 
+fn event_bank(g: &Game, source: Option<Uid>, budget: i16) -> Option<Uid> {
+    source.filter(|&uid| budget > 0 && g.runner.resolving.iter().any(|p| p.uid == uid))
+}
+
+/// The event reserve quoted for a selected destination. A toll still
+/// precedes the run, so this balance cannot pay that toll.
+pub fn pending_event_bank(g: &Game) -> Option<(Uid, i16)> {
+    use crate::runner::Pending;
+    let (source, spec) = match g.runner_pending.as_ref()? {
+        Pending::RunToll { source, spec, .. } => (Some(*source), spec),
+        Pending::ScoreToll { source, spec, .. } => (*source, spec),
+        _ => return None,
+    };
+    Some((event_bank(g, source, spec.credits)?, spec.credits))
+}
+
 pub(crate) fn begin(
     g: &mut Game,
     server: &str,
@@ -1457,8 +1558,7 @@ pub(crate) fn begin(
     }
     let bad_publicity = g.effective_bad_pub();
     let mut credits = i16::from(bad_publicity);
-    let bank =
-        source.filter(|&uid| spec.credits > 0 && g.runner.resolving.iter().any(|p| p.uid == uid));
+    let bank = event_bank(g, source, spec.credits);
     if spec.credits > 0 && bank.is_none() {
         credits = credits
             .checked_add(spec.credits)
@@ -1759,9 +1859,8 @@ pub fn actions(g: &Game, out: &mut Vec<Action>) {
     if run.phase.paid().is_some() {
         if g.side == Side::Corp {
             g.corp_paid(out);
-        } else if run.phase == EncounterIce {
+        } else if run.phase == EncounterIce && !run.displaced() {
             breakers::options(g, run, out);
-            crate::runner::paid_abilities(g, out);
         } else {
             crate::runner::paid(g, out);
         }
@@ -1774,12 +1873,9 @@ pub fn actions(g: &Game, out: &mut Vec<Action>) {
         JackOut => out.extend([Action::Continue, Encounter(Choice::JackOut)]),
         OtherRoot => routes::other_roots(g, run, out),
         Bypass => routes::bypass_modes(g, run, out),
-        LeaveIce
-        | JackOutOrDamage(_)
-        | CorpToll
-        | AccessCost
-        | RootFee { .. }
-        | AdditionalAccess => out.extend([Action::Answer(true), Action::Answer(false)]),
+        LeaveIce | JackOutOrDamage(_) | CorpToll | AccessCost | RootFee { .. } => {
+            out.extend([Action::Answer(true), Action::Answer(false)])
+        }
         CostCards => toll::options(g, run, out),
         Install | InstallAt | SelectTrash | Pick(_) => targets::options(g, run, out),
         CopyIce(_) | CopyRow => copying::options(g, run, out),
@@ -1891,7 +1987,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<()> {
         }
     }
     match (phase, a) {
-        (Redirect | AccessCost | AdditionalAccess | Bypass | OtherRoot, a) => routes::apply(g, a),
+        (Redirect | AccessCost | Bypass | OtherRoot, a) => routes::apply(g, a),
         (CopyIce(_) | CopyRow, a) => copying::apply(g, a),
         (JackOut, Action::Continue) => {
             let run = current(g)?;
@@ -1922,21 +2018,14 @@ pub fn apply(g: &mut Game, a: Action) -> Result<()> {
     }
 }
 
-/// Adjust the inward cursor only when a still-unpassed piece of ice
-/// leaves play as an ability cost. For the approached copy itself we
-/// keep the slot until movement, which consumes it in the usual way.
-pub(crate) fn before_paid_trash(g: &mut Game, uid: Uid) {
-    let Some(r) = &mut g.run else { return };
-    let Some(index) = g
-        .servers
-        .iter()
-        .find(|s| s.id == r.server)
-        .and_then(|s| s.ice.iter().position(|p| p.uid == uid))
-    else {
-        return;
-    };
-    if r.ice != Some(uid) && index < r.position {
-        r.position -= 1;
+impl Run {
+    /// An ice leaving inward of the Runner shifts their position immediately,
+    /// before any reaction can inspect the server or install another ice.
+    /// Movement consumes the current slot even if its ice has left play.
+    pub(crate) fn ice_removed_at(&mut self, server: &str, index: usize) {
+        if self.server == server && index < self.position.saturating_sub(1) {
+            self.position -= 1;
+        }
     }
 }
 
@@ -1953,9 +2042,20 @@ pub(crate) fn approach_corp(g: &mut Game, ice: Uid) -> Result<()> {
 
 fn advance(g: &mut Game, phase: Window) -> Result<()> {
     use Window::*;
-    let r = active(g)?;
+    // A redirect during priority waits for both passes. Close priority
+    // before running arrival reactions: they can redirect in turn while
+    // the old phase is still visible to a pending choice.
+    let r = current(g)?;
+    let redirected = r.redirected_window();
+    r.in_priority = false;
+    if redirected {
+        // Leave the old ice and phase available for encounter-end reactions.
+        // The common resume path will continue at the new destination.
+        return Ok(());
+    }
     // CR 4.6.8e. The two passes close the window, not a movement
     // instruction, approach or jack-out against a nonexistent server.
+    let r = active(g)?;
     if !r.off_run() && g.server(&r.server).is_none() {
         return finish(g);
     }
@@ -1996,6 +2096,9 @@ fn advance(g: &mut Game, phase: Window) -> Result<()> {
             g.start_rule(crate::Rule::Run);
             encounter::enter(g)?;
         }
+        // An empty position consumes no encounter and passes no ice. The
+        // movement choice will still step inward from the original slot.
+        DisplacedApproach => current(g)?.movement(None),
         Displaced if active(g)?.replacement_ice.is_some() => {
             current(g)?.open(LeaveEncounter);
         }
@@ -2028,6 +2131,13 @@ impl Run {
 
     pub fn subroutine_end_prevented(&self) -> bool {
         self.subroutine_end_prevention().is_some()
+    }
+
+    pub fn row_end_prevented(&self, slot: Option<usize>) -> bool {
+        match slot.and_then(|i| self.subs.get(i)) {
+            Some(row) if row.broken || row.fired => row.no_end,
+            _ => self.subroutine_end_prevented(),
+        }
     }
 }
 
@@ -2091,7 +2201,7 @@ pub fn effect(g: &mut Game, source: Uid, instruction: Effect) -> Result<()> {
     match instruction {
         Effect::LockAccess => lock_access(g, source)?,
         Effect::AccessOnlySource => current(g)?.access_only.push(source),
-        Effect::SkipAccessSource => current(g)?.visited.push(source),
+        Effect::SkipAccessSource => current(g)?.visited.push((source, breach::Area::Skipped)),
         Effect::StrengthenAttackedServer(n) => {
             let run = current(g)?;
             if let Some((_, bonus)) = run
@@ -2186,23 +2296,29 @@ pub(crate) fn begin_breach(g: &mut Game) -> Result<()> {
 /// can open a Corp question before the Runner chooses their next access.
 pub fn resume(g: &mut Game) -> Result<bool> {
     use Window::*;
+    if active(g)?.phase == Fire {
+        cascade::resume(g);
+        current(g)?.copied_rule = None;
+        // A copied instruction can redirect the run from a paid ability.
+        // Restore its actual window before deciding whether priority is over.
+        if forced::resume_external(g)? {
+            return Ok(true);
+        }
+    }
     if active(g)?.redirecting.is_some()
         && active(g)?.phase != RunEnd
         && active(g)?.forced.is_empty()
     {
+        if active(g)?.redirected_window() {
+            automation::pin(g)?;
+            return Ok(false);
+        }
         cascade::finish_run(g, false);
         current(g)?.external.clear();
         reroute::continue_outside(g)?;
         return Ok(true);
     }
     automation::pin(g)?;
-    if active(g)?.phase == Fire {
-        cascade::resume(g);
-        current(g)?.copied_rule = None;
-    }
-    if active(g)?.phase == Fire && forced::resume_external(g)? {
-        return Ok(true);
-    }
     if matches!(active(g)?.phase, EncounterIce | Fire) {
         encounter::refresh_rows(g)?;
     }
@@ -2230,6 +2346,12 @@ pub fn resume(g: &mut Game) -> Result<bool> {
     }
     let r = active(g)?;
     match r.phase {
+        ApproachIce
+            if r.ice
+                .is_some_and(|uid| !g.installed().any(|p| p.uid == uid)) =>
+        {
+            current(g)?.open(DisplacedApproach);
+        }
         EncounterIce if !r.ice.and_then(|id| g.piece(id)).is_some_and(|p| p.rezzed) => {
             current(g)?.open(Displaced);
         }

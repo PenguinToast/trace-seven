@@ -201,7 +201,13 @@ fn scoring_and_theft_can_leave_identity_bonuses_unclaimed() {
         let pad = top(&mut b, "pad_campaign");
         let target = agenda(&mut b, "project_atlas", "new");
         score(&mut b, target);
-        identity::decline(&mut b);
+        if print == "new_angeles_sol_your_news" {
+            b.choose(|a| {
+                a["mode"] == "decline" && a["defaultDecline"] == true && a.get("answer").is_none()
+            });
+        } else {
+            identity::decline(&mut b);
+        }
         let untouched = |b: &Board| {
             assert!(has(&b.game.corp.discard, lag));
             assert_eq!(site(b, a), "hq");
@@ -344,6 +350,13 @@ fn epiphany_pays_a_click_and_counter_even_when_the_top_card_stays() {
     let card = top(&mut b, "pad_campaign");
     edit(&mut b, me).power = 1;
     activate(&mut b, me);
+    let mut b = b.reopen();
+    let copy = b.game.uid(card);
+    assert!(
+        b.offers()
+            .iter()
+            .any(|o| o["card"] == copy && o["installCost"] == 0)
+    );
     identity::decline(&mut b);
     assert_eq!(b.game.corp.clicks, 2);
     assert_eq!(piece(&b, me).power, 0);
@@ -360,6 +373,15 @@ fn foundry_decline_keeps_the_next_wall_and_its_handle_in_place() {
     let handle = b.game.uid(other);
     b.game.rez(wall, 1).unwrap();
     settle(&mut b);
+    // Starting the search commits a shuffle even if no card is taken.
+    let mut searched = b.reopen();
+    boolean(&mut searched, true);
+    assert!(searched.offers().iter().any(|o| {
+        o["mode"] == "decline" && o["defaultDecline"] == false && o.get("answer").is_none()
+    }));
+    identity::decline(&mut searched);
+    assert!(has(&searched.game.corp.deck, other));
+    assert_ne!(searched.game.uid(other), handle);
     identity::decline(&mut b);
     assert!(piece(&b, wall).rezzed);
     assert_eq!(b.game.corp.deck[0].uid, other);
@@ -395,12 +417,16 @@ fn the_corp_may_leave_turn_end_advancements_and_credits_untouched() {
         "pt_untaian_lifes_building_blocks",
     ] {
         let mut b = fixture(Corp);
-        let me = set_identity(&mut b, print);
+        set_identity(&mut b, print);
         install(&mut b, "oaktown_renovation", "new");
         let wall = install(&mut b, "ice_wall", "hq");
         b.game.corp.hand.truncate(3);
         let before = b.game.corp.credits;
-        trigger(&mut b, me, Event::DiscardEnded);
+        // Use the turn boundary itself so each identity is offered its
+        // own instruction after the Corp finishes discarding.
+        b.game.discard_step().unwrap();
+        b.present();
+        through(&mut b, |b| b.game.actions().contains(&Action::Select(wall)));
         identity::decline(&mut b);
         assert_eq!(b.game.corp.credits, before);
         assert_eq!(piece(&b, wall).advancement, 0);
@@ -456,7 +482,7 @@ fn skorpios_can_pass_on_two_and_remove_the_later_trashed_card() {
     let batch = vec![b.game.runner.hand.remove(0)];
     b.game.trash_grip_batch(batch).unwrap();
     settle(&mut b);
-    choose(&mut b, third);
+    identity::exact(&mut b, Action::Select(third));
     assert!(has(&b.game.runner.discard, first) && has(&b.game.runner.discard, second));
     assert!(has(&b.game.runner.removed, third));
 }

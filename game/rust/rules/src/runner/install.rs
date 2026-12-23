@@ -4,33 +4,52 @@ use super::{Choice, INVALID, Pending, ask, bonuses, modifiers};
 use crate::{Action, Game, Kind, Phase, Piece, PrintId, Result, Side::Runner, Uid, definition};
 use trace7_cards::Modifier;
 
-use super::{
-    memory::{self as pool, Ledger},
-    program_hosts as hosts,
-};
+use super::{memory as pool, program_hosts as hosts};
 
 pub fn memory_cost(g: &Game, p: &Piece) -> i16 {
-    Ledger::new(g).cost(g, p)
+    pool::cost_in(g, p, g.rig.iter())
 }
 
 pub fn memory(g: &Game) -> i16 {
-    Ledger::new(g).total(g, &[])
+    pool::used_after_removing(g, &[])
 }
 
-fn limit(g: &Game, grip: usize) -> i16 {
-    let extra: i16 = g.runner_sources(grip).map(|(_, b)| b.memory).sum();
-    (4 + extra - pool::ordinary_penalty(g)).max(0)
+pub(super) fn limit_in<'a>(
+    g: &'a Game,
+    grip: usize,
+    rig: impl Iterator<Item = &'a Piece> + Clone,
+    mut observe: impl FnMut(&Piece, i16),
+) -> i16 {
+    let extra: i16 = g
+        .runner_sources_in(grip, rig.clone())
+        .map(|(p, b)| {
+            if b.memory != 0 {
+                observe(p, b.memory);
+            }
+            b.memory
+        })
+        .sum();
+    (4 + extra - pool::ordinary_penalty(g, rig)).max(0)
 }
 
 pub fn max_memory(g: &Game) -> i16 {
-    limit(g, g.runner.hand.len())
+    limit_in(g, g.runner.hand.len(), g.rig.iter(), |_, _| {})
 }
 
-fn max_with_install(g: &Game, incoming: &Piece) -> i16 {
+fn max_with_install<'a>(
+    g: &'a Game,
+    incoming: &Piece,
+    rig: impl Iterator<Item = &'a Piece> + Clone,
+) -> i16 {
     // During a quote the incoming card can still be in the grip. During
     // replacement review it's already in transit and mustn't count twice.
     let from_hand = g.runner.hand.iter().any(|p| p.uid == incoming.uid);
-    limit(g, g.runner.hand.len() - usize::from(from_hand))
+    limit_in(
+        g,
+        g.runner.hand.len() - usize::from(from_hand),
+        rig,
+        |_, _| {},
+    )
 }
 
 /// A physical heap copy can be installed as an action while the heap is
@@ -339,8 +358,6 @@ fn printed_discount(g: &Game, id: PrintId) -> (i16, i16) {
 }
 
 /// Only programs that stay installed can fund or discount an install.
-/// A single pass per program finds the highest credit value retainable
-/// within the memory left for the current rig.
 fn fundable(
     g: &Game,
     incoming: &Piece,
@@ -351,16 +368,29 @@ fn fundable(
     if incoming.id.card().kind != Kind::Program {
         return true;
     }
+    pool::with_providers(g, removed, candidate, |removed, providers| {
+        fits_with_funding(g, incoming, removed, candidate, extra, providers)
+    })
+}
+
+fn fits_with_funding(
+    g: &Game,
+    incoming: &Piece,
+    removed: &[Uid],
+    candidate: Option<Uid>,
+    extra: i16,
+    providers: &[&Piece],
+) -> bool {
     let host = incoming
         .host
         .and_then(|uid| g.rig.iter().find(|p| p.uid == uid));
     if host.is_some_and(|p| hosts::leaving(g, p, removed, candidate)) {
         return false;
     }
-    let available = free_memory_after_install(g, incoming, host);
-    if available < 0 {
+    let rig = pool::retained(g, removed, candidate);
+    let Some(available) = free_memory_after_install(g, incoming, rig.clone(), providers) else {
         return false;
-    }
+    };
     let discounting = modifiers(incoming)
         .iter()
         .any(|m| matches!(m, Modifier::IcebreakerDiscount(_)));
@@ -373,10 +403,7 @@ fn fundable(
         return true;
     }
     let (base, discount) = quote(g, incoming.id);
-    let budget = crate::pay::install(g, incoming.id)
-        .saturating_add(extra)
-        .saturating_add(hosts::discount(g, incoming, |_, _| {}));
-    let mut shortfall = i32::from(base) + i32::from(extra_cost(g, incoming)) - i32::from(budget);
+    let mut budget = i32::from(crate::pay::install(g, incoming.id));
     let mut programs = Vec::new();
     for p in g
         .rig
@@ -384,7 +411,7 @@ fn fundable(
         .filter(|p| p.faceup && p.id.card().kind == Kind::Program)
     {
         let credits = i32::from(crate::pay::install_credit(g, p, incoming.id));
-        shortfall += credits;
+        budget -= credits;
         if hosts::leaving(g, p, removed, candidate) {
             continue;
         }
@@ -395,29 +422,16 @@ fn fundable(
                 0
             };
         if value > 0 {
-            // Memory of the selected host has already been reserved.
-            let memory = if Some(p.uid) == incoming.host {
-                0
-            } else {
-                memory_cost(g, p) as usize
-            };
-            programs.push((memory, value));
+            programs.push((p, pool::Funding { value, credits }));
         }
     }
-    if shortfall <= 0 {
-        return true;
-    }
-    let capacity = usize::min(available as usize, programs.iter().map(|(n, _)| n).sum());
-    let mut best = vec![0; capacity + 1];
-    for (memory, value) in programs {
-        for n in (memory..=capacity).rev() {
-            best[n] = best[n].max(best[n - memory] + value);
-        }
-        if best[capacity] >= shortfall {
-            return true;
-        }
-    }
-    false
+    let additional = i32::from(extra_cost(g, incoming));
+    let host_discount = i32::from(hosts::discount(g, incoming, |_, _| {}));
+    let shortfall = pool::Funding {
+        value: i32::from(base) - host_discount - i32::from(extra) + additional - budget,
+        credits: (additional.max(0) - i32::from(extra.min(0)) - budget).max(0),
+    };
+    available.supports(g, rig, incoming, providers, &programs, shortfall)
 }
 
 pub fn replacement_options<'a>(
@@ -425,11 +439,12 @@ pub fn replacement_options<'a>(
     incoming: &'a Piece,
     removed: &'a [Uid],
 ) -> impl Iterator<Item = &'a Piece> {
-    g.rig.iter().filter(move |p| {
-        removable(p, removed)
-            && !hosts::leaving(g, p, removed, None)
-            && fundable(g, incoming, removed, Some(p.uid), 0)
-    })
+    // Replacements are chosen before anything leaves play. A child can
+    // still be chosen after its host. The funding check excludes both
+    // from payment and protects the incoming program's own host.
+    g.rig
+        .iter()
+        .filter(move |p| removable(p, removed) && fundable(g, incoming, removed, Some(p.uid), 0))
 }
 
 fn hosted(p: &Piece) -> bool {
@@ -457,25 +472,45 @@ pub(super) fn eligible(g: &Game, p: &Piece) -> bool {
 
 // Reserve memory for the incoming program and for its host, which cannot
 // be removed to make room. The same restriction applies to free installs.
-fn free_memory_after_install(g: &Game, incoming: &Piece, host: Option<&Piece>) -> i16 {
-    max_with_install(g, incoming) - memory_cost(g, incoming) - host.map_or(0, |h| memory_cost(g, h))
+fn free_memory_after_install<'a>(
+    g: &'a Game,
+    incoming: &Piece,
+    rig: impl Iterator<Item = &'a Piece> + Clone,
+    providers: &[&Piece],
+) -> Option<pool::Room> {
+    pool::Room::for_install(
+        g,
+        rig.clone(),
+        max_with_install(g, incoming, rig),
+        incoming,
+        providers,
+    )
 }
 
 pub(super) fn eligible_free(g: &Game, p: &Piece) -> bool {
     if !permitted(g, p) {
         return false;
     }
-    if !hosts::requires_breaker(p) {
-        let host = p.host.and_then(|uid| g.rig.iter().find(|h| h.uid == uid));
-        if p.id.card().kind != Kind::Program || free_memory_after_install(g, p, host) >= 0 {
-            return true;
-        }
+    let fits = |incoming: &Piece| {
+        incoming.id.card().kind != Kind::Program
+            || pool::with_providers(g, &[], None, |removed, providers| {
+                !hosts::leaving(g, incoming, removed, None)
+                    && free_memory_after_install(
+                        g,
+                        incoming,
+                        pool::retained(g, removed, None),
+                        providers,
+                    )
+                    .is_some()
+            })
+    };
+    if !hosts::requires_breaker(p) && fits(p) {
+        return true;
     }
     hosts::destinations(g, p).any(|(host, _)| {
         let mut incoming = p.clone();
         incoming.host = Some(host.uid);
-        incoming.id.card().kind != Kind::Program
-            || free_memory_after_install(g, &incoming, Some(host)) >= 0
+        fits(&incoming)
     })
 }
 
@@ -523,9 +558,8 @@ pub(super) fn removable(p: &Piece, removed: &[Uid]) -> bool {
 }
 
 pub fn needs_memory(g: &Game, incoming: &Piece, replacing: &[Uid]) -> bool {
-    let mut pools = Ledger::new(g);
-    let occupied = pools.total(g, replacing);
-    occupied + pools.allocate(g, incoming) > max_with_install(g, incoming)
+    let rig = pool::retained(g, replacing, None);
+    pool::usage(g, rig.clone(), Some(incoming)) > max_with_install(g, incoming, rig)
 }
 
 pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
@@ -569,32 +603,53 @@ pub(super) fn install_on_source(g: &mut Game, incoming: Piece) -> Result<()> {
     if hosted(&incoming) {
         return ask(g, Pending::Host { incoming });
     }
-    room(g, incoming, Vec::new())
+    room(g, incoming)
 }
 
 pub(super) fn begin(g: &mut Game, incoming: Piece, from: crate::Location) -> Result<()> {
-    begin_reserved(g, incoming, from, None)
+    set_origin(g, incoming.uid, from);
+    super::discount::detached_install(g, incoming)
 }
 
-pub(super) fn begin_reserved(
-    g: &mut Game,
-    incoming: Piece,
-    from: crate::Location,
-    position: Option<super::discount::Position>,
-) -> Result<()> {
+/// An install selected from the grip or heap remains there while the
+/// Runner decides whether to pay a discount's additional cost.
+pub(super) fn from_pile(g: &mut Game, uid: Uid, from: crate::Location) -> Result<()> {
+    set_origin(g, uid, from.clone());
+    super::discount::from_pile(g, uid, from, super::discount::Destination::Install)
+}
+
+fn set_origin(g: &mut Game, uid: Uid, from: crate::Location) {
     // The origin travels with the pending install through discount, hosting
     // and memory choices. Heap observers use the physical origin even when
     // the same selection also accepted cards from the grip.
-    g.runner_state.heap_install = (from == crate::Location::Discard).then_some(incoming.uid);
+    g.runner_state.heap_install = (from == crate::Location::Discard).then_some(uid);
     g.runner_state.install_from = Some(from);
-    super::discount::offer(g, incoming, super::discount::Destination::Install, position)
 }
 
-pub(super) fn after_discount(g: &mut Game, incoming: Piece) -> Result<()> {
+pub(super) fn after_discount(g: &mut Game, incoming: Piece, deferred: bool) -> Result<()> {
     if hosted(&incoming) || hosts::choices(g, &incoming, 0).next().is_some() {
         return ask(g, Pending::Host { incoming });
     }
-    room(g, incoming, Vec::new())
+    // Host, replacement and X choices carry their own final price. With
+    // no further choice, the resolved discount itself must offer funding.
+    if deferred && final_price_known(g, &incoming) {
+        return crate::pay::deferred_install(g, incoming);
+    }
+    room(g, incoming)
+}
+
+fn final_price_known(g: &Game, incoming: &Piece) -> bool {
+    variable_price(g, incoming).is_none() && !review(g, incoming, &[])
+}
+
+/// A detached split may resume only the same immediate placement. Never
+/// carry its allocations into a changed host, replacement or X question.
+pub(crate) fn ready_for_placement(g: &Game, incoming: &Piece) -> bool {
+    g.runner_pending.is_none()
+        && !hosted(incoming)
+        && hosts::choices(g, incoming, 0).next().is_none()
+        && final_price_known(g, incoming)
+        && !needs_memory(g, incoming, &[])
 }
 
 /// Present the signed price before clamping. Each removed program takes
@@ -625,10 +680,12 @@ impl Game {
         }
     }
 
-    pub fn program_quote(&self, incoming: &Piece) -> ProgramQuote<'_> {
+    pub fn program_quote(&self, incoming: &Piece) -> Option<ProgramQuote<'_>> {
+        if !additive_review(self, incoming) {
+            return None;
+        }
         let terms = adjusted(self, incoming.id);
-        let mut pools = Ledger::new(self);
-        let memory = pools.total(self, &[]) + pools.allocate(self, incoming);
+        let memory = pool::usage(self, self.rig.iter(), Some(incoming));
         let host_discount = hosts::discount(self, incoming, |_, _| {});
         let programs = self
             .rig
@@ -641,14 +698,23 @@ impl Game {
                 credits: crate::pay::install_credit(self, p, incoming.id),
             })
             .collect();
-        ProgramQuote {
+        Some(ProgramQuote {
             memory,
-            max_memory: max_with_install(self, incoming),
+            max_memory: max_with_install(self, incoming, self.rig.iter()),
             cost: signed_price(self, terms) - host_discount + extra_cost(self, incoming),
             credits: crate::pay::install(self, incoming.id),
             programs,
-        }
+        })
     }
+}
+
+/// Batch review adds each lost discount to a signed price before clamping
+/// the total. A mandatory fee must instead be added after the price floors
+/// at zero. Use individual decisions when those totals would disagree.
+fn additive_review(g: &Game, incoming: &Piece) -> bool {
+    pool::additive(g, incoming)
+        && (extra_cost(g, incoming) <= 0
+            || signed_price(g, adjusted(g, incoming.id)) >= hosts::discount(g, incoming, |_, _| {}))
 }
 
 fn review(g: &Game, incoming: &Piece, replacing: &[Uid]) -> bool {
@@ -667,9 +733,9 @@ pub struct ProgramReview {
 
 impl Game {
     pub fn program_review(&self, action: &Action) -> Option<ProgramReview> {
-        let offered = install_pick(self, action)?;
+        let offered = selectable_install(self, action)?;
         self.review_offer(
-            &offered,
+            offered.for_price(),
             matches!(action, Action::Install { server: None, .. }),
         )
     }
@@ -686,7 +752,7 @@ impl Game {
         Some(ProgramReview {
             incoming: incoming.uid,
             required,
-            targets: if direct {
+            targets: if direct && additive_review(self, incoming) {
                 options.map(|p| p.uid).collect()
             } else {
                 vec![]
@@ -695,11 +761,51 @@ impl Game {
     }
 }
 
-/// Resolve a pick to the proposed physical installation. Host selection can
-/// change both its memory and the set of programs that can be removed.
-fn install_pick<'a>(g: &'a Game, action: &Action) -> Option<std::borrow::Cow<'a, Piece>> {
+/// A pile search can establish a destination before removing the card.
+/// Price that placement, but keep its original copy for payment and visibility.
+pub(crate) struct InstallPick<'a> {
+    pub original: &'a Piece,
+    proposed: Option<Piece>,
+}
+
+impl<'a> InstallPick<'a> {
+    fn new(original: &'a Piece) -> Self {
+        Self {
+            original,
+            proposed: None,
+        }
+    }
+
+    fn for_price(&self) -> &Piece {
+        self.proposed.as_ref().unwrap_or(self.original)
+    }
+
+    pub fn destination(&self) -> Option<Uid> {
+        self.proposed.as_ref()?.host
+    }
+}
+
+/// A confirmation can name the incoming card in the pending question.
+pub(crate) fn install_pick<'a>(g: &'a Game, action: &Action) -> Option<InstallPick<'a>> {
+    let piece = match (&g.runner_pending, action) {
+        (Some(Pending::InstallFromHeap { source, .. }), Action::Runner(Choice::Confirm(true))) => {
+            g.runner.discard.iter().find(|p| p.uid == *source)?
+        }
+        (None, Action::Answer(true)) => {
+            let crate::Effect::InstallRevealedTop(uid) = g.prompt?.effect else {
+                return None;
+            };
+            g.runner.deck.first().filter(|p| p.uid == uid)?
+        }
+        _ => return selectable_install(g, action),
+    };
+    Some(InstallPick::new(piece))
+}
+
+/// Only a card pick or direct install can open an optional program review.
+/// Host selection can change both memory use and replacement targets.
+fn selectable_install<'a>(g: &'a Game, action: &Action) -> Option<InstallPick<'a>> {
     use super::resource;
-    use std::borrow::Cow;
     let uid = match (&g.runner_pending, action) {
         (
             Some(Pending::HostFromPile {
@@ -708,7 +814,11 @@ fn install_pick<'a>(g: &'a Game, action: &Action) -> Option<std::borrow::Cow<'a,
             }),
             Action::Runner(Choice::Pick(uid)),
         ) => {
-            return hosts::proposed(g, *source, g.piece(*uid)?).map(Cow::Owned);
+            let original = g.piece(*uid)?;
+            return Some(InstallPick {
+                original,
+                proposed: Some(hosts::proposed(g, *source, original)?),
+            });
         }
         (
             Some(
@@ -738,9 +848,13 @@ fn install_pick<'a>(g: &'a Game, action: &Action) -> Option<std::borrow::Cow<'a,
         (None, Action::Select(uid))
             if matches!(
                 g.prompt.map(|p| p.effect),
-                Some(crate::Effect::ReplaceBreach(
-                    trace7_cards::selection::Instead::HeapProgram
-                ))
+                Some(
+                    crate::Effect::ReplaceBreach(trace7_cards::selection::Instead::HeapProgram)
+                        | crate::Effect::RunnerPile(
+                            trace7_cards::selection::RunnerPile::ReserveInstall { .. }
+                                | trace7_cards::selection::RunnerPile::ReserveProgram(_)
+                        )
+                )
             ) =>
         {
             *uid
@@ -753,7 +867,7 @@ fn install_pick<'a>(g: &'a Game, action: &Action) -> Option<std::borrow::Cow<'a,
         ) => *uid,
         _ => return None,
     };
-    g.piece(uid).map(Cow::Borrowed)
+    g.piece(uid).map(InstallPick::new)
 }
 
 /// Only the action committing the final install owes the quoted credits.
@@ -767,12 +881,6 @@ pub fn install_price(g: &Game, action: &Action) -> Option<(PrintId, i16)> {
     let incoming = match (&g.runner_pending, action) {
         (Some(Pending::VariableInstall { incoming, price }), Action::Runner(Choice::Amount(n))) => {
             return Some((incoming.id, price.cost(*n)));
-        }
-        (None, Action::Answer(true))
-            if g.prompt
-                .is_some_and(|q| matches!(q.effect, crate::Effect::InstallRevealedTop(_))) =>
-        {
-            g.runner.deck.first()?
         }
         (
             Some(Pending::Memory {
@@ -808,52 +916,71 @@ pub fn install_price(g: &Game, action: &Action) -> Option<(PrintId, i16)> {
             destination = true;
             incoming
         }
-        (Some(Pending::InstallFromHeap { source, .. }), Action::Runner(Choice::Confirm(true))) => {
-            g.piece(*source)?
-        }
         (Some(Pending::Searched { found, .. }), Action::Runner(Choice::Install(true))) => found,
         _ => {
             picked = install_pick(g, action)?;
-            &*picked
+            picked.for_price()
         }
     };
+    // A direct install and a pick from a search or set-aside pile all
+    // enter the same cost sequence. Even declining an optional discount
+    // consumes a separate choice before this copy has a payable price.
+    let choosing = !commit && !destination && !matches!(action, Action::Runner(Choice::Replace(_)));
+    if variable_price(g, incoming).is_some()
+        || choosing
+            && (super::discount::available(g, incoming).is_some()
+                || super::discount::virus(g, incoming).is_some())
+    {
+        return None;
+    }
     if !commit
-        && ((!destination
-            && !matches!(action, Action::Runner(Choice::Replace(_)))
-            && (hosted(incoming) || hosts::choices(g, incoming, 0).next().is_some()))
+        && ((choosing && (hosted(incoming) || hosts::choices(g, incoming, 0).next().is_some()))
             || review(g, incoming, &removed))
     {
         return None;
     }
-    let (fee, per_breaker) = quote(g, incoming.id);
-    let retained = g
-        .rig
-        .iter()
-        .filter(|p| contributes(p) && !hosts::leaving(g, p, &removed, None))
-        .count() as i16;
-    let reduction = hosts::discount(g, incoming, |_, _| {});
     Some((
         incoming.id,
-        (fee - per_breaker * retained - reduction)
-            .max(0)
-            .saturating_add(extra_cost(g, incoming))
-            .max(0),
+        g.install_cost_after_replacements(incoming, &removed),
     ))
 }
 
-fn room(g: &mut Game, incoming: Piece, replacing: Vec<Uid>) -> Result<()> {
-    let prompt = review(g, &incoming, &replacing);
+impl Game {
+    /// The price of this specific plan, before any of its cards move.
+    /// Excess discounts cannot pay mandatory additional costs.
+    pub(crate) fn install_cost_after_replacements(&self, incoming: &Piece, removed: &[Uid]) -> i16 {
+        let (fee, per_breaker) = quote(self, incoming.id);
+        let retained = pool::retained(self, removed, None)
+            .filter(|p| contributes(p))
+            .count() as i16;
+        let reduction = hosts::discount(self, incoming, |_, _| {});
+        (fee - per_breaker * retained - reduction)
+            .max(0)
+            .saturating_add(extra_cost(self, incoming))
+            .max(0)
+    }
+}
+
+pub(crate) fn room(g: &mut Game, incoming: Piece) -> Result<()> {
     // Pin explicit consent to this review. A later timing change must
     // neither consume it for another install nor silently dismiss it.
-    let requested = replacing.is_empty()
-        && (g.runner_state.review_programs
-            || g.runner_state
-                .program_target
-                .is_some_and(|(uid, _)| uid == incoming.uid));
+    let requested = g.runner_state.review_programs
+        || g.runner_state
+            .program_target
+            .is_some_and(|(uid, _)| uid == incoming.uid);
     if incoming.id.card().kind == Kind::Program {
         g.runner_state.review_programs = false;
     }
-    if prompt {
+    continue_review(g, incoming, Vec::new(), requested)
+}
+
+fn continue_review(
+    g: &mut Game,
+    incoming: Piece,
+    replacing: Vec<Uid>,
+    requested: bool,
+) -> Result<()> {
+    if review(g, &incoming, &replacing) {
         return ask(
             g,
             Pending::Memory {
@@ -881,7 +1008,9 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             .any(|p| p.uid == *uid && pool::valid_trash(g, &selected, p)) =>
         {
             selected.push(*uid);
-            if Ledger::new(g).total(g, &selected) > max_memory(g) {
+            let rig = pool::retained(g, &selected, None);
+            if pool::usage(g, rig.clone(), None) > limit_in(g, g.runner.hand.len(), rig, |_, _| {})
+            {
                 return ask(
                     g,
                     Pending::OverMemory {
@@ -905,7 +1034,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                 && !hosts::requires_breaker(&incoming)
                 && affordable(g, &incoming, 0) =>
         {
-            room(g, incoming, Vec::new())
+            room(g, incoming)
         }
         (Pending::Host { mut incoming }, Choice::Host(uid))
             if if hosted(&incoming) {
@@ -915,19 +1044,23 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             } =>
         {
             incoming.host = Some(*uid);
-            room(g, incoming, Vec::new())
+            room(g, incoming)
         }
         (
             Pending::Memory {
                 incoming,
                 mut replacing,
-                ..
+                requested,
             },
             Choice::Replace(uid),
         ) if replacement_options(g, &incoming, &replacing).any(|p| p.uid == *uid) => {
             clear_target(g, incoming.uid);
             replacing.push(*uid);
-            room(g, incoming, replacing)
+            // In a sequential review there is no batch plan to signal the
+            // last pick. Keep explicit consent across those intermediate
+            // choices. An ordinary shortage still ends when the program fits.
+            let reviewing = requested && !additive_review(g, &incoming);
+            continue_review(g, incoming, replacing, reviewing)
         }
         (
             Pending::Memory {
@@ -968,32 +1101,53 @@ fn place(g: &mut Game, incoming: Piece, replacing: Vec<Uid>) -> Result<()> {
     if needs_memory(g, &incoming, &replacing) {
         return Err("Free memory before installing this program");
     }
-    for uid in replacing {
-        if g.rig.iter().any(|p| p.uid == uid) {
-            g.trash_unpreventable(Runner, uid)?;
-        }
+    g.replace_programs(&replacing)?;
+    // The trash is a prerequisite for this installation. Its destination
+    // may be a Corp choice. Preserve an already selected split payment,
+    // but don't spend it or activate the incoming copy during that choice.
+    if !g.runner_state.heap_targets.is_empty() {
+        g.queue.push(crate::effects::Task::AfterProgramTrash {
+            incoming: Box::new(incoming),
+            funding: g.funding.take(),
+        });
+        return Ok(());
     }
+    after_program_trash(g, incoming)
+}
+
+fn variable_price(g: &Game, incoming: &Piece) -> Option<(u8, bool)> {
+    if g.runner_state.free_install {
+        return None;
+    }
+    modifiers(incoming).iter().find_map(|m| match *m {
+        Modifier::BuyPower {
+            per_credit,
+            prefer_draw,
+        } => Some((per_credit, prefer_draw)),
+        _ => None,
+    })
+}
+
+pub(crate) fn after_program_trash(g: &mut Game, incoming: Piece) -> Result<()> {
     // Choose X before committing payment. A discount can cover positive
     // values of X and must not be lost by flooring the base price first.
-    if !g.runner_state.free_install
-        && let Some((rate, draw)) = modifiers(&incoming).iter().find_map(|m| match *m {
-            Modifier::BuyPower {
-                per_credit,
-                prefer_draw,
-            } => Some((per_credit, prefer_draw)),
-            _ => None,
-        })
-    {
+    if let Some((rate, draw)) = variable_price(g, &incoming) {
+        let additional = extra_cost(g, &incoming);
+        let minimum = additional.max(0);
         let adjustment = adjusted(g, incoming.id)
             .0
             .saturating_sub(hosts::discount(g, &incoming, |_, _| {}))
-            .saturating_add(extra_cost(g, &incoming));
-        let maximum = crate::pay::install(g, incoming.id)
+            .saturating_add(additional);
+        let available = crate::pay::install(g, incoming.id);
+        if available < minimum.max(adjustment) {
+            return Err(INVALID);
+        }
+        let maximum = available
             .saturating_sub(adjustment)
-            .max(0)
             .min(i16::MAX / i16::from(rate.max(1)));
         let price = super::PowerPrice {
             adjustment,
+            minimum,
             maximum,
             rate,
             draw,
@@ -1079,7 +1233,7 @@ fn commit_install(g: &mut Game, incoming: Piece, fee: i16, power: i16) -> Result
         grant,
         discounts,
     };
-    if g.queue.len() == before {
+    if g.cost_settled(before) {
         paid.place(g)?;
     } else {
         g.queue.insert(
@@ -1091,6 +1245,10 @@ fn commit_install(g: &mut Game, incoming: Piece, fee: i16, power: i16) -> Result
 }
 
 impl PaidInstall {
+    pub(crate) fn incoming(&self) -> &Piece {
+        &self.incoming
+    }
+
     pub(crate) fn place(self, g: &mut Game) -> Result<()> {
         let Self {
             mut incoming,
@@ -1110,9 +1268,9 @@ impl PaidInstall {
         if let Some(balance) = crate::bonus::printed(&incoming).recurring {
             incoming.credits = crate::bonus::refill(g, &incoming, balance.amount);
         }
-        // A matching installation consumes the first opportunity even if
-        // the identity was blank and contributed nothing to the price.
-        if first_install_amount(g, incoming.id) > 0 {
+        // A blanked identity cannot resolve its normal installation
+        // instruction, but its first opportunity still passes.
+        if g.suppressed(g.runner.identity.uid) && first_install_amount(g, incoming.id) > 0 {
             g.runner.identity.used = Some(g.serial);
         }
         let first_install = first_install(g);

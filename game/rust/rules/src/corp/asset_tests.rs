@@ -441,6 +441,12 @@ fn repeated_draw_filters_share_one_batch_and_cannot_return_a_previous_hq_card() 
     let sources = g.trigger_order();
     assert!(sources.contains(&first) && sources.contains(&second));
     let mut g = restore(&g);
+    for source in [first, second] {
+        let action = Action::Select(source);
+        assert_eq!(g.ordered_event(&action), Some(crate::Event::FirstCorpDraw));
+        assert_eq!(g.order_subject(&action), Some(g.corp.identity.uid));
+        assert_eq!(crate::view::action(&g, &action)["trigger"], "draw");
+    }
     g.apply(Action::Select(second)).unwrap();
     for uid in targets.iter().copied().take(2) {
         assert!(!g.actions().contains(&Action::Select(previous)));
@@ -562,6 +568,57 @@ fn interest_and_deposit_share_one_physical_card_but_can_be_ordered_separately() 
             g.piece(source).unwrap().credits,
             if interest_first { 6 } else { 8 }
         );
+    }
+}
+
+#[test]
+fn an_exposure_reveals_either_copy_but_only_the_independent_installation_is_remembered() {
+    let mut g = table();
+    let host = install(&mut g, "reboot_consolidation");
+    let hosted = install(&mut g, "reboot_public_support");
+    let root = install(&mut g, "reboot_public_support");
+    let print = g.piece(root).unwrap().id;
+    g.piece_mut(hosted).unwrap().host = Some(host);
+    for uid in [hosted, root] {
+        g.piece_mut(uid).unwrap().rezzed = false;
+        g.begin_recording();
+        g.expose(uid).unwrap();
+        g.settle().unwrap();
+        assert!(g.activity().events.iter().any(|entry| matches!(
+            &entry.fact,
+            crate::Occurrence::Reveal { side: Side::Runner, ids, .. } if ids == &[print]
+        )));
+        assert_eq!(g.piece(uid).unwrap().runner_seen, uid == root);
+    }
+
+    let mut g = restore(&g);
+    // A stale remembered mark from an old position must not turn a
+    // hosted card into a separately trackable installation.
+    for stale in [false, true] {
+        g.piece_mut(hosted).unwrap().runner_seen = stale;
+        let observation = g.observe(Side::Runner, &g.actions()).unwrap();
+        let site = observation.servers.iter().find(|s| s.id == "hq").unwrap();
+        assert_eq!(site.root[1].seen_id, Some(print));
+        let child = &site.root[0].hosted[0];
+        assert_eq!(child.uid, g.uid(hosted));
+        assert_eq!((child.id, child.seen_id), (None, None));
+        for side in [Side::Runner, Side::Corp] {
+            let board = crate::view::view(&g, side, &[]);
+            let site = board["servers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|s| s["id"] == "hq")
+                .unwrap();
+            let child = &site["root"][0]["hosted"][0];
+            assert!(child.get("seenId").is_none());
+            if side == Side::Runner {
+                assert!(child.get("id").is_none());
+                assert_eq!(site["root"][1]["seenId"], print.name());
+            } else {
+                assert_eq!(child["id"], print.name());
+            }
+        }
     }
 }
 

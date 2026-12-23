@@ -37,6 +37,85 @@ fn steal_rd(print: &str, scored: &[&str]) -> Board {
 }
 
 #[test]
+fn cacophony_binds_the_first_steal_or_trash_window_through_restore() {
+    for (trigger, target) in [("steal", "hostile_takeover"), ("trash", "pad_campaign")] {
+        let mut position = runner(json!([]));
+        position["rig"] = json!(["cacophony", "human_first", "demolisher"]);
+        let mut b = Board::open(position);
+        let uid = b
+            .game
+            .corp
+            .hand
+            .iter()
+            .find(|p| p.id.name() == target)
+            .unwrap()
+            .uid;
+        if trigger == "steal" {
+            b.game.steal(uid).unwrap();
+        } else {
+            b.game.trash_accessed(uid).unwrap();
+        }
+        b.game.settle().unwrap();
+        let mut resumed = b.reopen();
+        let menu = resumed.offers();
+        assert_eq!(menu.len(), 2, "{menu:?}");
+        assert!(menu.iter().all(|a| a["trigger"] == trigger), "{menu:?}");
+        resumed.card("cacophony");
+        assert_eq!(installed(&resumed, "cacophony").unwrap().power, 1);
+        assert_eq!(resumed.game.runner.credits, 13);
+    }
+}
+
+#[test]
+fn stealing_orders_the_agenda_and_first_observer_once_with_the_original_access_audience() {
+    const AGENDA: &str = "fujii_asset_retrieval";
+    const OBSERVER: &str = "phat_gioan_baotixita";
+    for from in ["remote1", "rd"] {
+        let mut position = runner(json!([
+            {"id":"remote1","root":[AGENDA]},
+            {"id":"remote2","root":[{"id":OBSERVER,"rezzed":true,"counters":{"power":2}}]},
+            {"id":"remote3","root":["hostile_takeover"]}
+        ]));
+        position["corp"]["deck"][0] = AGENDA.into();
+        let mut b = run(position, from);
+        steal(&mut b);
+        let agenda = b.game.runner.scored[0].uid;
+        let observer = installed(&b, OBSERVER).unwrap().uid;
+        assert_eq!(b.game.trigger_order(), [agenda, observer]);
+        for action in b.game.actions() {
+            assert_eq!(b.game.order_subject(&action), Some(agenda));
+        }
+        let check_access = |b: &Board| {
+            for seat in [Side::Corp, Side::Runner] {
+                let p = crate::run::viewed_access(&b.game, seat);
+                let visible = seat == Side::Runner || from != "rd";
+                assert_eq!(p.map(|p| p.uid), visible.then_some(agenda));
+            }
+        };
+        check_access(&b);
+        for first in [OBSERVER, AGENDA] {
+            let mut branch = b.reopen();
+            branch.card(first);
+            check_access(&branch);
+            let grip = branch.game.runner.hand.len();
+            assert_eq!(grip, if first == AGENDA { 3 } else { 5 });
+            let mut resumed = branch.reopen();
+            amount(&mut resumed, 1);
+            assert_eq!(resumed.game.runner.hand.len(), 1);
+            assert_eq!(resumed.game.piece(observer).unwrap().power, 1);
+            proceed(&mut resumed);
+            resumed.run("remote3");
+            proceed(&mut resumed);
+            steal(&mut resumed);
+            assert_eq!(resumed.game.runner.scored.len(), 2);
+            assert_eq!(resumed.game.runner.hand.len(), 1);
+            assert!(resumed.game.trigger_order().is_empty());
+            assert!(resumed.game.prompt.is_none());
+        }
+    }
+}
+
+#[test]
 fn stolen_value_depends_on_the_agenda_and_its_owner() {
     for (print, points) in [
         ("global_food_initiative", 2),
@@ -69,6 +148,32 @@ fn can_score(b: &Board) -> bool {
         .actions()
         .iter()
         .any(|a| matches!(a, Action::Score(_)))
+}
+
+#[test]
+fn advancing_the_second_target_behind_advanceable_ice_unlocks_the_agenda() {
+    let mut b = Board::open(table(json!([{
+        "id":"remote1",
+        "ice":["tree_line"],
+        "root":[{"id":"sacrifice_zone_expansion","faceup":true,"counters":{"advancement":3}}]
+    }])));
+    let ice = installed(&b, "tree_line").unwrap().uid;
+    let agenda = installed(&b, "sacrifice_zone_expansion").unwrap().uid;
+    let menu = b.game.actions();
+    let first = menu
+        .iter()
+        .position(|a| matches!(a, Action::Advance(_)))
+        .unwrap();
+    assert_eq!(
+        menu[first..first + 2],
+        [Action::Advance(ice), Action::Advance(agenda)]
+    );
+    let credits = b.game.corp.credits;
+    b.choose_index(first + 1, None);
+    assert_eq!(b.game.corp.credits, credits - 1 + 3);
+    assert_eq!(b.game.piece(ice).unwrap().advancement, 0);
+    assert_eq!(b.game.piece(agenda).unwrap().advancement, 4);
+    assert!(b.game.actions().contains(&Action::Score(agenda)));
 }
 
 #[test]

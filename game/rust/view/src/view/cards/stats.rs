@@ -42,38 +42,41 @@ impl IceTypes {
 
 #[derive(Clone)]
 pub struct Rows {
-    labels: Vec<(Row, Option<&'static Assignment>)>,
-    no_end: bool,
+    labels: Vec<Instruction>,
     pub replaced_by: Option<Source>,
+}
+
+#[derive(Clone)]
+struct Instruction {
+    row: Row,
+    replacement: Option<&'static Assignment>,
+    no_end: bool,
 }
 
 impl Rows {
     fn capture(g: &Game, ice: &Piece) -> Self {
+        let run = g.run.as_ref().filter(|r| r.ice == Some(ice.uid));
         let labels: Vec<_> = run::displayed_subroutines(g, ice)
-            .map(|(slot, row)| (row, slot.and_then(|i| replacement(g, ice, i))))
+            .map(|(slot, row)| Instruction {
+                row,
+                replacement: slot.and_then(|i| replacement(g, ice, i)),
+                no_end: run.is_some_and(|r| r.row_end_prevented(slot)),
+            })
             .collect();
         let replaced_by = g
             .assigned_sub(ice.uid)
-            .filter(|_| labels.iter().any(|(_, replacement)| replacement.is_some()))
+            .filter(|_| labels.iter().any(|r| r.replacement.is_some()))
             .map(Source::from);
-        let no_end = g
-            .run
-            .as_ref()
-            .is_some_and(|r| r.ice == Some(ice.uid) && r.subroutine_end_prevented());
         Self {
             labels,
-            no_end,
             replaced_by,
         }
     }
     pub fn changed(&self, other: &Self) -> bool {
-        self.no_end != other.no_end
-            || self.labels.len() != other.labels.len()
-            || self
-                .labels
-                .iter()
-                .zip(&other.labels)
-                .any(|(a, b)| a.1.is_some() != b.1.is_some())
+        self.labels.len() != other.labels.len()
+            || self.labels.iter().zip(&other.labels).any(|(a, b)| {
+                a.no_end != b.no_end || a.replacement.is_some() != b.replacement.is_some()
+            })
     }
     /// Encounter grants with their own named template use its print.
     /// Live variable counts, shared operation instructions and self-grants
@@ -90,7 +93,7 @@ impl Rows {
         let count = |rows: &Rows, id| {
             rows.labels
                 .iter()
-                .filter(|(row, _)| source(row) == Some(id))
+                .filter(|r| source(&r.row) == Some(id))
                 .count()
         };
         let mut changed = None;
@@ -98,7 +101,7 @@ impl Rows {
             .labels
             .iter()
             .chain(&previous.labels)
-            .filter_map(|(r, _)| source(r))
+            .filter_map(|r| source(&r.row))
         {
             if changed == Some(id) || count(self, id) == count(previous, id) {
                 continue;
@@ -114,9 +117,7 @@ impl Rows {
         Value::Array(
             self.labels
                 .iter()
-                .map(|&(row, replace)| {
-                    resolved_sub(id, row, replace, self.no_end)["labelMessage"].take()
-                })
+                .map(|r| resolved_sub(id, r.row, r.replacement, r.no_end)["labelMessage"].take())
                 .collect(),
         )
     }

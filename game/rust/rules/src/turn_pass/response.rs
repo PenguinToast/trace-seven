@@ -134,10 +134,7 @@ impl ResponsePass {
             remove_tag,
             credit_gap,
             first_draw_used: g.runner_state.drew == Some(g.serial)
-                && crate::runner::active(g).any(|p| {
-                    definition(p.id)
-                        .is_some_and(|d| d.modifiers.contains(&Modifier::FilterFirstDraw))
-                }),
+                && g.first_draw_filter().is_some(),
             tag_removal_used: g.removed_tag
                 && !g.suppressed(g.corp.identity.uid)
                 && definition(g.corp.identity.id).is_some_and(|d| {

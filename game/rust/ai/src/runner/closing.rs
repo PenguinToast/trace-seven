@@ -126,9 +126,9 @@ impl Seat<'_> {
     }
 
     pub(super) fn hq_win_density(&self, site: &Server) -> f64 {
-        self.payable_hq_density(|| {
-            self.prize_pool(site, self.credits, self.clicks, self.hand.len() as i64)
-        })
+        // At setup time we are deciding whether it is worth raising the
+        // money. Test affordability only after quoting the proposed route.
+        self.payable_hq_density(|| self.eligible_prizes(site, None))
     }
 
     /// Expected winning draws use the cash and time actually left at access.
@@ -291,6 +291,10 @@ impl Seat<'_> {
     }
 
     fn prize_pool(&self, site: &Server, cash: i64, clicks: i64, grip: i64) -> Option<Pool> {
+        self.eligible_prizes(site, Some((cash, clicks, grip)))
+    }
+
+    fn eligible_prizes(&self, site: &Server, budget: Option<(i64, i64, i64)>) -> Option<Pool> {
         let list = self.opponent?;
         let v = self.view;
         let memory = &self.memory.knowledge;
@@ -317,11 +321,13 @@ impl Seat<'_> {
             if hidden {
                 hidden_agendas += count;
             }
-            let Some((price, action, cards)) = self.future_steal(site, id) else {
-                continue;
-            };
-            if price > cash || action > clicks || cards > grip {
-                continue;
+            if let Some((cash, clicks, grip)) = budget {
+                let Some((price, action, cards)) = self.future_steal(site, id) else {
+                    continue;
+                };
+                if price > cash || action > clicks || cards > grip {
+                    continue;
+                }
             }
             if prize(id, false).is_some_and(|n| near_win(&v.runner, n as i64)) {
                 wins += count;

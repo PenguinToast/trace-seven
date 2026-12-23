@@ -38,6 +38,52 @@ fn sabotage_hq_is_private_until_the_ordered_batch_finishes() {
     );
 }
 
+#[test]
+fn sabotage_triggers_hq_losses_once_per_complete_batch() {
+    for from_hand in 0..=2 {
+        let mut g = table();
+        g.corp.identity.id = crate::id("au_co_the_gold_standard_in_clones").unwrap();
+        let uid = g.runner.identity.uid;
+        g.begin_recording();
+        sabotage(&mut g, uid, 2).unwrap();
+        for _ in 0..from_hand {
+            assert_eq!(g.corp.identity.power, 0);
+            let pick = g.actions()[0].clone();
+            g.apply(pick).unwrap();
+        }
+        if from_hand < 2 {
+            let mut saved = restore(&g);
+            saved.begin_recording();
+            saved
+                .apply(Action::Runner(Pick::Resource(Choice::Decline)))
+                .unwrap();
+            g = saved;
+        }
+        assert_eq!(g.corp.discard.len(), 2);
+        assert_eq!(g.corp.identity.power, i16::from(from_hand > 0));
+        let history = g.activity();
+        let sabotage = history
+            .events
+            .iter()
+            .find(|e| matches!(&e.fact, crate::Occurrence::Sabotage { hq, .. } if *hq == from_hand))
+            .unwrap();
+        let gains = history
+            .events
+            .iter()
+            .filter_map(|e| match e.fact {
+                crate::Occurrence::Counter {
+                    card,
+                    kind: crate::CounterKind::Power,
+                    delta: 1,
+                    ..
+                } if card.uid == g.corp.identity.uid => Some(e.parent),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(gains, vec![Some(sabotage.id); usize::from(from_hand > 0)]);
+    }
+}
+
 fn play(g: &mut Game, name: &str) -> Uid {
     let p = &mut g.runner.hand[0];
     p.id = crate::id(name).unwrap();

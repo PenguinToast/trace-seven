@@ -45,6 +45,26 @@ fn independent_campus_and_upgrade_choices_do_not_ask_for_order() {
     let campus = identity(&mut b, "melies_u_only_the_brightest");
     let adrian = live(&mut b, "adrian_seis", "new");
     start(&mut b);
+    let mut manual = b.reopen();
+    manual.game.manual_windows[Corp as usize] = true;
+    through(&mut manual, |b| !b.game.trigger_order().is_empty());
+    assert_eq!(manual.game.trigger_order(), [campus, adrian]);
+    for first in [campus, adrian] {
+        let mut fork = manual.reopen();
+        exact(&mut fork, Select(first));
+        for source in [first, if first == campus { adrian } else { campus }] {
+            question(&mut fork, source);
+            if source == campus {
+                fork.choose(|a| a["mode"] == "rd");
+            } else {
+                exact(&mut fork, CorpChoice(MoveTo("rd".into())));
+            }
+        }
+        turn(&mut fork, Runner);
+        assert_eq!(frame(&fork, Corp)["choices"][0]["server"], "rd");
+        assert!(frame(&fork, Runner)["choices"].is_null());
+        assert_eq!(site(&fork, adrian), "rd");
+    }
     through(&mut b, |b| b.game.prompt.is_some());
     for _ in 0..2 {
         assert!(b.game.trigger_order().is_empty());
@@ -289,4 +309,179 @@ fn trashing_a_queued_campaign_reopens_the_remaining_order_before_any_payout() {
         v["reaction"]["order"]["cards"],
         json!([b.game.uid(portal), b.game.uid(csr)])
     );
+}
+
+#[test]
+fn the_archives_credit_and_power_counter_resolve_in_either_order() {
+    let mut b = table();
+    let id = identity(&mut b, "jinteki_restoring_humanity");
+    let asset = live(&mut b, "phat_gioan_baotixita", "new");
+    let hidden = super::roots::archived(&mut b, "hedge_fund");
+    edit(&mut b, hidden).faceup = false;
+    start(&mut b);
+    through(&mut b, |b| b.game.actions().contains(&Action::EndTurn));
+    let before = b.game.corp.credits;
+    let mut manual = b.reopen();
+    manual.game.manual_windows[Corp as usize] = true;
+    through(&mut manual, |b| !b.game.trigger_order().is_empty());
+    assert_eq!(manual.game.trigger_order(), [id, asset]);
+    assert_eq!(manual.game.corp.credits, before);
+    assert_eq!(piece(&manual, asset).power, 0);
+
+    // Smart must reach the Runner without an ordering prompt. A player
+    // opening that prompt manually can still resolve either ability first.
+    turn(&mut b, Runner);
+    assert_eq!(b.game.corp.credits, before + 1);
+    assert_eq!(piece(&b, asset).power, 1);
+    for first in [asset, id] {
+        let mut branch = manual.reopen();
+        exact(&mut branch, Select(first));
+        turn(&mut branch, Runner);
+        assert_eq!(branch.game.corp.credits, b.game.corp.credits);
+        assert_eq!(piece(&branch, asset).power, piece(&b, asset).power);
+        assert!(!piece(&branch, hidden).faceup);
+    }
+}
+
+#[test]
+fn facedown_archives_and_an_upgrade_share_the_corp_end_window() {
+    let mut b = table();
+    let id = identity(&mut b, "jinteki_restoring_humanity");
+    let moving = live(&mut b, "adrian_seis", "new");
+    let hidden = super::roots::archived(&mut b, "hedge_fund");
+    edit(&mut b, hidden).faceup = false;
+    start(&mut b);
+    b.game.manual_windows[Corp as usize] = true;
+    through(&mut b, |b| !b.game.trigger_order().is_empty());
+    assert_eq!(b.game.trigger_order(), [id, moving]);
+    let before = b.game.corp.credits;
+    for first in [moving, id] {
+        let mut fork = b.reopen();
+        exact(&mut fork, Select(first));
+        question(&mut fork, moving);
+        assert_eq!(fork.game.corp.credits, before + i16::from(first == id));
+        fork = fork.reopen();
+        exact(&mut fork, CorpChoice(MoveTo("hq".into())));
+        turn(&mut fork, Runner);
+        assert_eq!(site(&fork, moving), "hq");
+        assert_eq!(fork.game.corp.credits, before + 1);
+    }
+}
+
+#[test]
+fn an_access_trash_may_award_points_before_or_after_the_identity_trace_offer() {
+    let mut b = table();
+    let id = identity(&mut b, "nbn_controlling_the_message");
+    let executive = super::roots::install(&mut b, "victoria_jenkins", "new");
+    super::roots::runner(&mut b);
+    b.game.trash_accessed(executive).unwrap();
+    b.game.settle().unwrap();
+    assert_eq!(b.game.trigger_order(), [executive, id]);
+    for first in [executive, id] {
+        let mut fork = b.reopen();
+        fork.game.apply(Select(first)).unwrap();
+        assert_eq!(
+            fork.game.runner.points,
+            if first == executive { 2 } else { 0 }
+        );
+        let mut answer = fork.reopen();
+        answer.game.apply(Answer(false)).unwrap();
+        assert_eq!(answer.game.runner.points, 2);
+        assert!(has(&answer.game.runner.scored, executive));
+    }
+}
+
+#[test]
+fn the_corp_end_window_includes_discard_requirements_before_either_effect_runs() {
+    let mut b = table();
+    let id = identity(&mut b, "pt_untaian_lifes_building_blocks");
+    let moving = live(&mut b, "adrian_seis", "new");
+    let ice = super::roots::install(&mut b, "ice_wall", "hq");
+    start(&mut b);
+    b.game.corp.hand.truncate(3);
+    through(&mut b, |b| !b.game.trigger_order().is_empty());
+    assert_eq!(b.game.trigger_order(), [id, moving]);
+    let credits = b.game.corp.credits;
+    let mut fork = b.reopen();
+    fork.game.apply(Select(id)).unwrap();
+    fork.game.apply(Select(ice)).unwrap();
+    assert_eq!(piece(&fork, ice).advancement, 1);
+    assert_eq!(fork.game.corp.credits, credits - 1);
+    assert_eq!(fork.game.prompt.unwrap().source, moving);
+}
+
+#[test]
+fn no_free_install_prompt_when_the_only_remaining_card_is_an_operation() {
+    let mut b = table();
+    let id = identity(&mut b, "a_teia_ip_recovery");
+    start(&mut b);
+    let operation = super::identity::hand(&mut b, "hedge_fund");
+    b.game.corp.hand.retain(|p| p.uid == operation);
+    super::roots::install(&mut b, "project_yagi_uda", "new");
+    assert!(b.game.prompt.is_none());
+    assert_eq!(piece(&b, id).used, Some(b.game.serial));
+    super::identity::hand(&mut b, "nico_campaign");
+    super::roots::install(&mut b, "ice_wall", "new");
+    assert!(b.game.prompt.is_none());
+}
+
+#[test]
+fn creating_a_remote_binds_all_install_reactions_to_the_same_unrezzed_copy() {
+    let mut b = table();
+    let turtle = live(&mut b, "turtlebacks", "new");
+    let id = identity(&mut b, "near_earth_hub_broadcast_center");
+    start(&mut b);
+    let before = (b.game.corp.hand.len(), b.game.corp.credits);
+    let installed = super::roots::install(&mut b, "disposable_hq", "new");
+    assert_eq!(b.game.trigger_order(), [id, turtle]);
+    assert!(b.game.public_piece(installed).is_none());
+    for first in [turtle, id] {
+        let mut fork = b.reopen();
+        assert_eq!(fork.game.order_subject(&Select(first)), Some(installed));
+        assert!(fork.game.ordered_trigger_subject(&Select(first)).is_none());
+        assert!(
+            frame(&fork, Runner)["actions"]
+                .as_array()
+                .is_none_or(Vec::is_empty)
+        );
+        exact(&mut fork, Select(first));
+        assert_eq!(fork.game.corp.hand.len(), before.0 + 1);
+        assert_eq!(fork.game.corp.credits, before.1 + 1);
+        super::roots::install(&mut fork, "ice_wall", "new");
+        assert!(fork.game.trigger_order().is_empty());
+        assert_eq!(fork.game.corp.hand.len(), before.0 + 1);
+        assert_eq!(fork.game.corp.credits, before.1 + 2);
+    }
+}
+
+#[test]
+fn trash_order_remembers_whether_the_departing_source_was_rezzed() {
+    for (rezzed, accessed) in [(false, true), (true, true), (false, false)] {
+        let mut b = table();
+        let id = identity(&mut b, "epiphany_analytica_nations_undivided");
+        let plaza = if rezzed {
+            live(&mut b, "public_access_plaza", "new")
+        } else {
+            super::roots::install(&mut b, "public_access_plaza", "new")
+        };
+        super::roots::runner(&mut b);
+        b.game.runner.points = 2;
+        if accessed {
+            b.game.trash_accessed(plaza).unwrap();
+        } else {
+            b.game.trash_installed(Some(Runner), plaza).unwrap();
+        }
+        b.game.settle().unwrap();
+        assert_eq!(b.game.trigger_order(), [plaza, id]);
+        for first in [plaza, id] {
+            let mut fork = b.reopen();
+            assert_eq!(
+                fork.game.order_subject(&Select(first)),
+                (accessed || rezzed).then_some(plaza),
+            );
+            exact(&mut fork, Select(first));
+            assert_eq!(fork.game.runner.tags, u8::from(rezzed));
+            assert_eq!(fork.game.corp.identity.power, 1);
+        }
+    }
 }

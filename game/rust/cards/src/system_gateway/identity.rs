@@ -18,7 +18,8 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "jinteki_restoring_humanity",
         &Definition {
-            triggers: &[on(Event::EndWithFacedownArchives, Effect::Gain(1))],
+            reactions: &[Reaction::fixed(Event::TurnEnded).only_if(|g| g.facedown_archive())],
+            triggers: &[on(Event::TurnEnded, Effect::Gain(1))],
             ..Definition::EMPTY
         },
     ),

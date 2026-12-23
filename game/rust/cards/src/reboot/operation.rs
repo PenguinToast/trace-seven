@@ -1,5 +1,5 @@
 use crate::behavior::{Count, Damage, Decision, when};
-use crate::historical::operation::trace;
+use crate::historical::operation::{fixed_income, trace};
 use crate::orders::modes::ModeId;
 use crate::orders::modes::{Benefit as Mode, Count as Modes, Menu, Progress};
 use crate::orders::{Benefit, Filter, Install, InstallPrice, Rule, Search};
@@ -292,22 +292,13 @@ pub(super) const CARDS: crate::Definitions = &[
         "reboot_midseason_replacements",
         &trace::midseason_replacements::<3>(),
     ),
-    (
-        "reboot_natural_monopoly",
-        &Definition {
-            ai: &[Hint::credits(20)],
-            play: &[Effect::Gain(20)],
-            ..Definition::EMPTY
-        },
-    ),
+    ("reboot_natural_monopoly", &fixed_income::<20>()),
     ("reboot_snatch_and_grab", &trace::snatch_and_grab::<4>()),
     (
         "reboot_successful_demonstration",
         &Definition {
             requires: &[Condition::UnsuccessfulLastTurn],
-            ai: &[Hint::credits(8)],
-            play: &[Effect::Gain(8)],
-            ..Definition::EMPTY
+            ..fixed_income::<8>()
         },
     ),
 ];

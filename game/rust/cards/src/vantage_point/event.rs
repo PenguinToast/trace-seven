@@ -95,6 +95,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 extra_access: AccessCount::Extra(2),
                 ..Run::ANY
             })],
+            reactions: &[Reaction::fixed(Event::OwnTargetSuccessful)],
+            triggers: &[on(
+                Event::OwnTargetSuccessful,
+                Effect::Runner(RunnerEffect::GrantRunAccess),
+            )],
             modifiers: &[Modifier::HqIceDiscount(1)],
             ..Definition::EMPTY
         },

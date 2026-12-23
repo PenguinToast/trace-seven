@@ -2,6 +2,20 @@
 use super::*;
 use trace7_rules::cards::{CorpEffect, Event, Selection, effects};
 
+/// Charged on encounter, before any subroutine can be broken. A forecast
+/// can price unrezzed ice only when this seat knows its print.
+pub(super) fn encounter_fee(ice: &Seen) -> i64 {
+    let Some(id) = ice.id.filter(|_| !ice.suppressed) else {
+        return 0;
+    };
+    effects(id, Event::Encountered)
+        .filter_map(|effect| match effect {
+            Effect::PayIfAbleOrEndRun(n) => Some(i64::from(n)),
+            _ => None,
+        })
+        .sum()
+}
+
 impl Seat<'_> {
     pub(super) fn ice(&self) -> Option<&Seen> {
         self.view.run.as_ref()?.ice.as_ref()
@@ -460,16 +474,10 @@ impl Seat<'_> {
     /// A toll is paid before a break opportunity. Abort when it
     /// strands the Runner at a stop that clicks cannot open.
     fn stranded_after_toll(&self, ice: &Seen, cash: i64) -> bool {
-        if !ice.rezzed || ice.suppressed {
+        if !ice.rezzed {
             return false;
         }
-        let Some(id) = ice.id else { return false };
-        let toll: i64 = effects(id, Event::Encountered)
-            .filter_map(|effect| match effect {
-                Effect::PayIfAbleOrEndRun(n) => Some(i64::from(n)),
-                _ => None,
-            })
-            .sum();
+        let toll = encounter_fee(ice);
         if toll == 0 {
             return false;
         }

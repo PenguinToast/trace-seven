@@ -57,13 +57,6 @@ function secretFace(row, source) {
 function replies(row) {
   for (const menu of [row.actions, ...(row.answers ?? []).map(a => a.next?.[2])]) {
     if (!menu) continue
-    if ([872, 926, 1472].includes(row.index)) {
-      for (const action of menu) {
-        if (action.mode !== 'decline') continue
-        delete action.mode
-        action.answer = false
-      }
-    }
     if ([846, 880, 1264].includes(row.index) && menu[0]?.value !== undefined) {
       const pair = row.index === 1264 ? ['tag', 'points'] : ['damage', 'agenda']
       assert.deepEqual(menu.map(a => a.value), pair)

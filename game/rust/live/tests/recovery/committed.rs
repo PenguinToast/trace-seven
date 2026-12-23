@@ -359,10 +359,24 @@ impl Commitment {
                 }];
             }
             Self::PaidInterface => {
+                // The debit belongs to this installation, even if another
+                // copy of the same program is available when play resumes.
+                let installed = game
+                    .rig
+                    .iter()
+                    .find(|p| p.uid == source && p.faceup)
+                    .unwrap();
+                let ice = game.run.as_ref().unwrap().ice.unwrap();
+                assert_eq!(
+                    aliases[&game.handle(game.piece(ice).unwrap())],
+                    settlement["image"]["root"]["run"]["ice"]
+                );
                 let terms = game.manual_interface(source, false).unwrap();
-                let paid=serde_json::from_value(serde_json::json!({
-                    "source":source, "terms":terms,"picked":[], "pump":false, "ice":game.run.as_ref().unwrap().ice, "batch":null
-                })).unwrap();
+                let paid = serde_json::from_value(serde_json::json!({
+                    "source": source, "installation": installed.handle, "terms": terms,
+                    "picked": [], "pump": false, "ice": ice, "batch": null
+                }))
+                .unwrap();
                 return vec![Task::ResolveInterface(Box::new(paid))];
             }
             Self::PaidBreak => {

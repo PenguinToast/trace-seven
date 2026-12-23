@@ -11,25 +11,20 @@ fn installable(g: &Game, p: &Piece) -> bool {
     g.install_destinations(p).next().is_some()
 }
 
-fn picks(g: &Game, benefit: Dividend) -> impl Iterator<Item = Action> {
+fn picks(g: &Game, benefit: Dividend) -> impl Iterator<Item = &Piece> {
     let pile: &[Piece] = match benefit {
         InstallFromArchives => &g.corp.discard,
         FindCard | FindOperation => &g.corp.deck,
         Advance(_) => &[],
     };
+    let installed = matches!(benefit, Advance(_)).then(|| g.installed_targets());
     pile.iter()
         .filter(move |p| match benefit {
             InstallFromArchives => installable(g, p),
             FindOperation => p.id.card().kind == Kind::Operation,
             _ => true,
         })
-        .chain(
-            g.servers
-                .iter()
-                .filter(move |_| matches!(benefit, Advance(_)))
-                .flat_map(|s| s.root.iter().chain(&s.ice)),
-        )
-        .map(|p| Action::Select(p.uid))
+        .chain(installed.into_iter().flatten())
 }
 
 pub(super) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<Action>) {
@@ -38,7 +33,13 @@ pub(super) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
             out.extend([Action::Answer(true), Action::Answer(false)])
         }
         ResolveDividend(benefit) => {
-            out.extend(picks(g, benefit));
+            let candidates = picks(g, benefit);
+            match benefit {
+                FindCard | FindOperation => super::select_by_print(candidates, out),
+                Advance(_) | InstallFromArchives => {
+                    out.extend(candidates.map(|p| Action::Select(p.uid)));
+                }
+            }
             if benefit == FindOperation {
                 out.push(Action::Answer(false));
             }
@@ -59,14 +60,6 @@ pub(super) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
         }
         _ => {}
     }
-}
-
-fn add_to_hand(g: &mut Game, source: Uid) -> Result<()> {
-    let mut found = g.take(source)?;
-    found.faceup = false;
-    g.rotate(&mut found);
-    g.corp.hand.push(found);
-    Ok(())
 }
 
 fn resolve(g: &mut Game, source: Uid, benefit: Dividend, answer: Option<Action>) -> Result<()> {
@@ -95,13 +88,11 @@ fn resolve(g: &mut Game, source: Uid, benefit: Dividend, answer: Option<Action>)
             Ok(())
         }
         FindCard => {
-            let p = g.piece(uid).ok_or("Missing revealed card")?;
-            let (print, can_install) = (p.id, installable(g, p));
-            g.reveal_by_corp(print);
-            if can_install {
+            g.reveal_for_destination(uid)?;
+            if g.piece(uid).is_some_and(|p| installable(g, p)) {
                 g.ask(Corp, Corp, uid, Effect::Corp(ConfirmFreeInstall))
             } else {
-                add_to_hand(g, uid)
+                g.accept_revealed_to_hq(uid)
             }
         }
     }
@@ -134,7 +125,7 @@ pub(super) fn apply(
         (ConfirmFreeInstall, Some(Action::Answer(true))) => {
             g.ask(Corp, Corp, source, Effect::Corp(FreeInstall))?
         }
-        (ConfirmFreeInstall, Some(Action::Answer(false))) => add_to_hand(g, source)?,
+        (ConfirmFreeInstall, Some(Action::Answer(false))) => g.accept_revealed_to_hq(source)?,
         (
             FreeInstall,
             Some(Action::Install {

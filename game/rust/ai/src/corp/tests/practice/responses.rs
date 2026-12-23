@@ -65,7 +65,22 @@ fn last_click_steal_risk_gives_way_to_immediate_match_points() {
     t.game.runner.points = 2;
     let site = Some(t.site(uid));
     t.opponent = pool(&[("measured_response", 1), ("sacrifice_zone_expansion", 1)]);
+    let v = t.observe();
+    let target = v
+        .servers
+        .iter()
+        .find(|s| Some(&s.id) == site.as_ref())
+        .unwrap();
+    assert_eq!(target.root[0].id, id("sacrifice_zone_expansion").ok());
     assert_ne!(action(&t).server, site);
+    // Expiring credits cannot pay to prevent a hit next turn.
+    t.game.bad_pub = 1;
+    t.game.runner.credits = 7;
+    assert_ne!(action(&t).server, site);
+    t.game.runner.credits = 8;
+    assert_eq!(action(&t).server, site);
+    t.game.bad_pub = 0;
+    t.game.runner.credits = 2;
     t.opponent = pool(&[("sacrifice_zone_expansion", 1)]);
     assert_eq!(action(&t).server, site);
     t.game.corp.points = 5;

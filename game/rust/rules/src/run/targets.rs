@@ -120,9 +120,7 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
     match r.phase {
         Window::Pick(pick) => match pick {
             Target::Advance => out.extend(
-                g.servers
-                    .iter()
-                    .flat_map(|s| s.root.iter().chain(&s.ice))
+                g.corp_targets()
                     .chain(&g.rig)
                     .map(|p| Action::Select(p.uid)),
             ),

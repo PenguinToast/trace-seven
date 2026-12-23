@@ -100,7 +100,7 @@ pub(super) fn apply(
             } else {
                 if matches!(host, Host::FacedownAgenda) {
                     let target = g.piece_mut(uid).ok_or("Missing agenda")?;
-                    target.runner_seen = true;
+                    target.remember_installation();
                     target.faceup = true;
                     let print = target.id;
                     g.reveal_by_corp(print);
@@ -134,7 +134,7 @@ pub(super) fn apply(
 mod tests {
     use super::*;
     use crate::{
-        id,
+        Side, id,
         run::{self, Choice, Window},
         test_support::{install, restore, table},
     };
@@ -242,6 +242,40 @@ mod tests {
     }
 
     #[test]
+    fn full_break_orders_two_conditions_on_the_same_ice_by_physical_copy() {
+        let mut g = table();
+        let ice = install(&mut g, "eli_1_0");
+        let copies = [(); 2].map(|()| {
+            g.derez(ice).unwrap();
+            play(&mut g, "reboot_oversight_ai", ice)
+        });
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass_to(&mut g, Window::EncounterIce);
+        g.apply(Action::Encounter(Choice::ClickBreak(1))).unwrap();
+        g.apply(Action::Encounter(Choice::Sub(0))).unwrap();
+        g.apply(Action::Encounter(Choice::ClickBreak(1))).unwrap();
+        let g = restore(&g);
+        assert_eq!(g.trigger_order(), copies);
+        let options = g.actions();
+        assert_eq!(options.len(), 2);
+        for (action, source) in options.into_iter().zip(copies) {
+            assert_eq!(g.ordered_source(&action), Some(source));
+            assert_eq!(g.order_subject(&action), Some(ice));
+            let row = crate::view::action(&g, &action);
+            assert_eq!(row["trigger"], "fullBreak");
+            assert_eq!(row["card"], g.uid(source));
+            let mut branch = restore(&g);
+            branch.apply(action).unwrap();
+            for uid in [ice, copies[0], copies[1]] {
+                assert_eq!(
+                    branch.corp.discard.iter().filter(|p| p.uid == uid).count(),
+                    1
+                );
+            }
+        }
+    }
+
+    #[test]
     fn full_break_ends_each_free_rez_according_to_the_hosted_instruction() {
         for operation in ["bioroid_efficiency_research", "oversight_ai"] {
             let mut g = table();
@@ -290,6 +324,32 @@ mod tests {
     }
 
     #[test]
+    fn advancing_a_host_orders_its_identity_and_condition_before_paying_either() {
+        let mut g = table();
+        g.corp.identity.id = id("weyland_consortium_built_to_last").unwrap();
+        let identity = g.corp.identity.uid;
+        let agenda = install(&mut g, "graft");
+        g.piece_mut(agenda).unwrap().rezzed = false;
+        let condition = play(&mut g, "transparency_initiative", agenda);
+        let before = g.corp.credits;
+        g.complete_advance(agenda).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.trigger_order(), [identity, condition]);
+        assert_eq!(g.corp.credits, before);
+        for first in [identity, condition] {
+            let mut branch = restore(&g);
+            let action = Action::Select(first);
+            assert_eq!(branch.order_subject(&action), Some(agenda));
+            branch.apply(action).unwrap();
+            assert_eq!(branch.corp.credits, before + 3);
+            branch.complete_advance(agenda).unwrap();
+            branch.settle().unwrap();
+            assert!(branch.trigger_order().is_empty());
+            assert_eq!(branch.corp.credits, before + 4);
+        }
+    }
+
+    #[test]
     fn an_advanced_faceup_agenda_pays_only_its_own_condition() {
         let mut g = table();
         let uid = install(&mut g, "offworld_office");
@@ -311,6 +371,25 @@ mod tests {
         g.steal(uid).unwrap();
         g.settle().unwrap();
         assert!(g.corp.discard.iter().any(|p| p.uid == source));
+    }
+
+    #[test]
+    fn accessing_the_unplayed_condition_does_not_trigger_its_hosts_ability() {
+        let print = id("casting_call").unwrap();
+        for server in ["hq", "rd"] {
+            let mut g = table();
+            for card in g.corp.hand.iter_mut().chain(&mut g.corp.deck) {
+                card.id = print;
+            }
+            g.apply(Action::Run(server.into())).unwrap();
+            pass_to(&mut g, Window::Access);
+            let mut g = restore(&g);
+            assert_eq!(run::viewed_access(&g, Side::Runner).unwrap().id, print);
+            assert_eq!(run::viewed_access(&g, Side::Corp).is_some(), server == "hq");
+            assert_eq!(g.runner.tags, 0);
+            g.apply(Action::Encounter(Choice::Leave)).unwrap();
+            assert_eq!(g.runner.tags, 0);
+        }
     }
 
     #[test]

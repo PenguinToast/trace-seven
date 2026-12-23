@@ -462,6 +462,70 @@ fn derezzing_a_passed_ice_cancels_a_pending_repeat_without_opening_another() {
 }
 
 #[test]
+fn paid_redirection_completes_the_original_window_before_starting_the_new_route() {
+    use crate::run::{Choice::ClickBreak, Window::*};
+
+    for window in [ApproachIce, EncounterIce, ApproachServer] {
+        let mut b = setup(Runner);
+        let source = scored(&mut b, Corp, "proprionegation");
+        edit(&mut b, source).agenda = 1;
+        let asset = install(&mut b, "urtica_cipher", "new");
+        let ice = match window {
+            ApproachIce => Some(install(&mut b, "ice_wall", "rd")),
+            EncounterIce => Some(live(&mut b, "eli_1_0", "rd")),
+            _ => None,
+        };
+        start_run(&mut b, "rd");
+        for _ in 0..16 {
+            if b.game.side == Runner && b.game.run.as_ref().unwrap().phase == window {
+                break;
+            }
+            explicit(&mut b, Action::Continue);
+        }
+        assert_eq!(b.game.window(), window.paid());
+        let click_break = |a: &Action| matches!(a, Action::Encounter(ClickBreak(_)));
+        let rez_ice = |a: &Action| matches!(a, Action::Rez { uid, .. } if Some(*uid) == ice);
+        assert_eq!(
+            b.game.actions().iter().any(click_break),
+            window == EncounterIce
+        );
+        explicit(&mut b, Action::Continue);
+        assert_eq!(b.game.actions().iter().any(rez_ice), window == ApproachIce);
+        let activate = b
+            .game
+            .actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Ability { uid, .. } if *uid == source))
+            .unwrap();
+        explicit(&mut b, activate);
+
+        let mut b = b.reopen();
+        assert_eq!((b.game.side, b.game.window()), (Corp, window.paid()));
+        let seat = b.game.observe(Corp, &b.game.actions()).unwrap();
+        let run = seat.run.unwrap();
+        assert_eq!((run.server.as_str(), run.phase), ("archives", "movement"));
+        assert!(!b.game.actions().iter().any(rez_ice));
+        if window != EncounterIce {
+            explicit(
+                &mut b,
+                Action::Rez {
+                    uid: asset,
+                    cost: 0,
+                },
+            );
+            assert!(piece(&b, asset).rezzed);
+        }
+        explicit(&mut b, Action::Continue);
+        assert_eq!((b.game.side, b.game.window()), (Runner, window.paid()));
+        assert!(!b.game.actions().iter().any(click_break));
+        explicit(&mut b, Action::Continue);
+        assert_eq!(b.game.window(), Some("movement"));
+        assert!(b.game.run.as_ref().unwrap().ice.is_none());
+        assert_eq!(piece(&b, source).agenda, 0);
+    }
+}
+
+#[test]
 fn archive_redirection_allows_jacking_out_only_after_passing_the_outermost_ice() {
     for defended in [true, false] {
         let mut b = setup(Runner);

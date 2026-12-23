@@ -84,6 +84,278 @@ fn deep_dive_can_stop_after_one_of_two_identical_agendas() {
     assert_eq!(b.game.runner.clicks, 3);
 }
 
+fn dive(print: &str) -> (Board, Uid, Uid) {
+    let mut b = runner();
+    b.game.runner.clicks += 3;
+    centrals(&mut b);
+    let a = top(&mut b, print);
+    let other = top(&mut b, print);
+    launch(&mut b, "deep_dive");
+    exact(&mut b, Action::Select(a));
+    (b, a, other)
+}
+
+#[test]
+fn deep_dive_protects_only_the_psi_access_that_lost_and_keeps_the_bid_secret() {
+    use crate::run::Choice::{Leave, Steal};
+    use crate::view::view;
+
+    let print = "the_future_perfect";
+    let (mut b, a, other) = dive(print);
+    assert_eq!(b.game.side, Corp);
+    assert!(b.game.run.is_none());
+    for seat in [Corp, Runner] {
+        let v = view(&b.game, seat, &b.game.actions());
+        assert_eq!(v["accessing"]["id"], print);
+        assert_eq!(v["accessing"]["from"], "rd");
+    }
+    let mut alternate = b.reopen();
+    exact(&mut alternate, Action::Bid(0));
+    exact(&mut b, Action::Bid(1));
+    assert_eq!(b.game.side, Runner);
+    assert_eq!(
+        view(&b.game, Runner, &b.game.actions()),
+        view(&alternate.game, Runner, &alternate.game.actions())
+    );
+    exact(&mut b, Action::Bid(0));
+    assert_eq!(b.reopen().game.actions(), [Action::Encounter(Leave)]);
+    exact(&mut b, Action::Encounter(Leave));
+    exact(&mut b, Action::Select(other));
+    assert_eq!(b.game.side, Corp);
+    exact(&mut b, Action::Bid(1));
+    exact(&mut b, Action::Bid(1));
+    exact(&mut b, Action::Encounter(Steal));
+    assert!(has(&b.game.runner.scored, other));
+    assert!(has(&b.game.corp.deck, a));
+    assert_eq!(b.game.corp.credits, 28);
+}
+
+#[test]
+fn deep_dive_title_protection_pays_once_and_covers_both_set_aside_copies() {
+    use crate::run::Choice::{Leave, Steal};
+
+    for protect in [false, true] {
+        let (mut b, a, other) = dive("reboot_plausible_deniability");
+        assert_eq!(b.game.side, Corp);
+        exact(&mut b, Action::Answer(protect));
+        if protect {
+            assert_eq!(b.reopen().game.actions(), [Action::Encounter(Leave)]);
+            exact(&mut b, Action::Encounter(Leave));
+            exact(&mut b, Action::Select(other));
+            assert_eq!(b.game.side, Runner);
+            assert_eq!(b.game.actions(), [Action::Encounter(Leave)]);
+            exact(&mut b, Action::Encounter(Leave));
+            assert!(has(&b.game.corp.deck, a) && has(&b.game.corp.deck, other));
+        } else {
+            exact(&mut b, Action::Encounter(Steal));
+            exact(&mut b, Action::Answer(false));
+            assert!(has(&b.game.runner.scored, a));
+        }
+        assert_eq!(b.game.corp.credits, if protect { 28 } else { 30 });
+    }
+}
+
+#[test]
+fn deep_dive_trashes_only_the_first_operation_with_edward_kim() {
+    let mut b = opening();
+    identity(&mut b, "edward_kim_humanitys_hammer");
+    top(&mut b, "ice_wall");
+    start(&mut b, Runner);
+    b.game.runner.clicks += 3;
+    centrals(&mut b);
+    let a = top(&mut b, "hedge_fund");
+    let other = top(&mut b, "hedge_fund");
+    launch(&mut b, "deep_dive");
+    exact(&mut b, Action::Select(a));
+    assert!(has(&b.game.corp.discard, a));
+    assert_eq!(b.game.runner.identity.used, Some(b.game.serial));
+    exact(&mut b, Action::Select(other));
+    assert_eq!(b.game.accessed_card(), Some(other));
+    exact(&mut b, Action::Encounter(crate::run::Choice::Leave));
+    assert!(has(&b.game.corp.deck, other));
+    assert_eq!(b.game.accessed_card(), None);
+}
+
+#[test]
+fn deep_dive_binds_the_steal_offer_to_the_accessed_copy_and_charges_only_on_acceptance() {
+    use crate::run::Choice::{Leave, Steal};
+
+    let (mut b, a, other) = dive("bellona");
+    let steal = Action::Encounter(Steal);
+    let terms = |b: &Board| serde_json::to_vec(&b.game.offer_terms(&steal)).unwrap();
+    let balance = b.game.runner.credits;
+    let quote = terms(&b);
+    assert_eq!(terms(&b.reopen()), quote);
+    exact(&mut b, Action::Encounter(Leave));
+    exact(&mut b, Action::Select(other));
+    assert_ne!(terms(&b), quote);
+    assert_eq!(b.game.runner.credits, balance);
+    exact(&mut b, steal);
+    assert_eq!(b.game.runner.credits, balance - 5);
+    assert!(has(&b.game.runner.scored, other));
+    assert!(has(&b.game.corp.deck, a));
+}
+
+#[test]
+fn deep_dive_keeps_rd_as_the_origin_for_damage_and_local_steal_costs() {
+    use crate::run::Choice::{Leave, Steal};
+
+    for (site, cost) in [("hq", 0), ("rd", 5)] {
+        let mut b = runner();
+        b.game.runner.clicks += 3;
+        centrals(&mut b);
+        live(&mut b, "red_herrings", site);
+        ready(&mut b, Runner);
+        let loss = hand(&mut b, "diesel");
+        let agenda = top(&mut b, "project_atlas");
+        let asset = top(&mut b, "reboot_kaede_ueno");
+        launch(&mut b, "deep_dive");
+        exact(&mut b, Action::Select(asset));
+        assert!(has(&b.game.runner.discard, loss));
+        exact(&mut b, Action::Encounter(Leave));
+        exact(&mut b, Action::Select(agenda));
+        let balance = b.game.runner.credits;
+        assert_eq!(b.game.steal_quote(piece(&b, agenda)).fee, cost);
+        exact(&mut b, Action::Encounter(Steal));
+        assert_eq!(b.game.runner.credits, balance - cost);
+        assert!(has(&b.game.runner.scored, agenda));
+    }
+}
+
+fn khusyuk_picker(b: &mut Board) {
+    // Two matching costs leave the initial selection open.
+    install(b, "cleaver", "");
+    install(b, "unity", "");
+    start(b, Runner);
+    b.game.runner.credits = cost("khusyuk");
+    launch(b, "khusyuk");
+    until(b, |b| {
+        b.offers()
+            .iter()
+            .enumerate()
+            .any(|(i, a)| Number(3).offered(b, a, i))
+    });
+    answer(b, Number(3));
+}
+
+#[test]
+fn khusyuk_never_offers_or_names_a_private_copy_deferred_by_another_effect() {
+    use crate::view::view;
+
+    let mut b = opening();
+    let chip = install(&mut b, "reboot_refragmenter", "");
+    let second = top(&mut b, "bellona");
+    let first = top(&mut b, "ice_wall");
+    khusyuk_picker(&mut b);
+
+    // Another effect shares the same holding zone until the run ends.
+    // The picker must follow its own saved R&D order even if the backing
+    // inventory changes order when the unrelated copy enters it.
+    let deferred = b.game.create_copy(id("pad_campaign").unwrap()).unwrap();
+    let hidden = deferred.uid;
+    b.game
+        .run
+        .as_mut()
+        .unwrap()
+        .deferred_rd
+        .push((chip, hidden));
+    b.game.corp.resolving.push(deferred);
+    b.game.corp.resolving.reverse();
+    let mut b = b.reopen();
+    let menu = b.game.actions();
+    assert_eq!(menu, [Action::Select(first), Action::Select(second)]);
+    let seen = b.game.observe(Runner, &menu).unwrap();
+    assert_eq!(
+        seen.offers.iter().map(|o| o.id).collect::<Vec<_>>(),
+        ["ice_wall", "bellona"].map(|name| Some(id(name).unwrap()))
+    );
+    let runner = view(&b.game, Runner, &menu);
+    let corp = view(&b.game, Corp, &menu);
+    assert_eq!(corp["corp"]["other"][0]["id"], "pad_campaign");
+    assert_eq!(runner["corp"]["other"][0]["otherZone"], "aside");
+    assert!(runner["corp"]["other"][0]["id"].is_null());
+    assert!(runner["corp"]["other"][0]["seenId"].is_null());
+    assert_eq!(runner["actions"][0]["card"], b.game.uid(first));
+    assert_eq!(runner["actions"][1]["card"], b.game.uid(second));
+    assert!(b.game.apply(Action::Select(hidden)).is_err());
+    assert_eq!(b.game.actions(), menu);
+    exact(&mut b, Action::Select(first));
+    assert_eq!(b.game.accessed_card(), Some(first));
+    exact(&mut b, Action::Encounter(crate::run::Choice::Leave));
+    ready(&mut b, Runner);
+    assert_eq!(b.game.corp.deck.last().unwrap().uid, hidden);
+}
+
+#[test]
+fn an_access_trigger_keeps_the_handle_of_the_revealed_set_aside_copy() {
+    let mut b = opening();
+    let other = top(&mut b, "behold");
+    let trap = top(&mut b, "behold");
+    khusyuk_picker(&mut b);
+    assert!(b.game.actions().contains(&Action::Select(other)));
+    exact(&mut b, Action::Select(trap));
+
+    let mut b = b.reopen();
+    let menu = b.game.actions();
+    let actor = b.game.observe(Corp, &menu).unwrap();
+    let focus = actor.focus.unwrap();
+    assert_eq!(focus.uid, b.game.uid(trap));
+    assert_eq!(focus.id, Some(id("behold").unwrap()));
+    assert!(
+        actor
+            .corp
+            .other
+            .iter()
+            .any(|p| p.uid == focus.uid && p.id == focus.id)
+    );
+    assert!(actor.corp.other.iter().any(|p| p.uid == b.game.uid(other)));
+    assert_eq!(
+        crate::view::view(&b.game, Corp, &menu)["focus"]["uid"],
+        focus.uid
+    );
+    let credits = b.game.corp.credits;
+    exact(&mut b, Action::Answer(true));
+    assert_eq!(b.game.corp.credits, credits - 4);
+    assert_eq!(b.game.runner.tags, 2);
+}
+
+#[test]
+fn khusyuk_quotes_unaffordable_cards_only_to_the_runner_during_the_access() {
+    use crate::run::Choice::Leave;
+    use crate::view::{trash_shortfall, view};
+
+    for print in ["bellona", "nico_campaign"] {
+        let mut b = opening();
+        let target = top(&mut b, print);
+        khusyuk_picker(&mut b);
+        let name = id(print).unwrap();
+        assert!(b.game.steal_shortfall(name).is_none());
+        assert!(trash_shortfall(&b.game, name).is_none());
+        exact(&mut b, Action::Select(target));
+        let restored = b.reopen();
+        let g = &restored.game;
+        assert!(g.run.is_some());
+        assert_eq!(g.runner.credits, 0);
+        assert_eq!(g.actions(), [Action::Encounter(Leave)]);
+        let menu = view(g, Runner, &g.actions());
+        let hint = &menu["pickHintMessage"];
+        assert!(view(g, Corp, &[])["pickHintMessage"].is_null());
+        if print == "bellona" {
+            let quote = g.steal_shortfall(name).unwrap();
+            assert_eq!((quote.fee, quote.available), (5, 0));
+            assert_eq!(hint["args"]["0"], quote.fee);
+        } else {
+            let (_, reason) = trash_shortfall(g, name).unwrap();
+            assert_eq!(hint, &reason);
+        }
+        assert_eq!(hint["args"]["1"], 0);
+        exact(&mut b, Action::Encounter(Leave));
+        assert!(has(&b.game.corp.deck, target));
+        assert!(b.game.steal_shortfall(name).is_none());
+        assert!(trash_shortfall(&b.game, name).is_none());
+    }
+}
+
 #[test]
 fn unmatched_khusyuk_cost_replaces_the_breach_without_touching_the_agenda() {
     let mut b = opening();

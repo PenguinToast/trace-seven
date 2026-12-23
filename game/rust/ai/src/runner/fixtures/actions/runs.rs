@@ -2,6 +2,171 @@ use super::*;
 use trace7_live::manual::view::view;
 use trace7_rules::Side::Corp;
 
+fn tag_list() -> List {
+    serde_json::from_value(json!({
+        "breaking_news":3,"project_beale":3,"global_food_initiative":2,
+        "astroscript_pilot_program":1,"quantum_predictive_model":1,
+        "jackson_howard":3,"sansan_city_grid":1,"resistor":3,"data_raven":3,
+        "turnpike":2,"enigma":2,"wraparound":2,"tollbooth":1,
+        "hedge_fund":3,"sweeps_week":3,"boom":2,"hard_hitting_news":2,
+        "24_7_news_cycle":2,"exchange_of_information":1,"closed_accounts":1,
+        "best_defense":1,"echo_chamber":2
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_first_run_event_refund_is_worth_buying_before_the_next_hq_attack() {
+    let mut p = pilot(
+        "adv-criminal",
+        json!({
+            "clicks":3,
+            "corp":{"identity":"sync_everything_everywhere","credits":9,"hand":vec!["hedge_fund";3]},
+            "runner":{"identity":"mercury_chrome_libertador","credits":8,
+                "discard":["carpe_diem"],
+                "hand":["expert_schedule_analyzer","swift","jailbreak","transfer_of_wealth"]},
+            "servers":[{"id":"hq","ice":[{"id":"wraparound","rezzed":false}]},
+                {"id":"rd","ice":[{"id":"tollbooth","rezzed":false}]}]
+        }),
+    );
+    p.opponent = tag_list();
+    p.game.runner_state.played_run = Some(p.game.serial);
+    p.memory.runs.prior_success(p.game.turn);
+    assert_eq!(p.step().id, Some(id("swift").unwrap()));
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 6);
+    assert_eq!(p.pick().id, Some(id("transfer_of_wealth").unwrap()));
+}
+
+#[test]
+fn take_the_refunded_multiaccess_before_drawing_and_do_not_rebate_the_destination_twice() {
+    let mut p = pilot(
+        "adv-criminal",
+        json!({
+            "corp":{"identity":"sync_everything_everywhere","credits":6,"hand":vec!["hedge_fund";5]},
+            "runner":{"identity":"mercury_chrome_libertador","credits":6,
+                "discard":["carpe_diem","transfer_of_wealth"],
+                "hand":["expert_schedule_analyzer","jailbreak","switchblade"]},
+            "rig":["swift"],
+            "servers":[{"id":"hq","ice":["wraparound"]},
+                {"id":"rd","ice":[{"id":"tollbooth","rezzed":false},{"id":"enigma","rezzed":false}]}]
+        }),
+    );
+    p.opponent = tag_list();
+    p.game.turn = 2;
+    p.game.serial = 4;
+    let v = p.observe();
+    let (decision, scores) = crate::ranked(&v, &p.memory, p.context()).unwrap();
+    let event = id("jailbreak").unwrap();
+    assert_eq!(v.offers[decision.index].id, Some(event), "{scores:?}");
+    assert_eq!(p.step().id, Some(event));
+    assert_eq!(p.game.runner.clicks, 4);
+    assert_eq!(p.memory.runs.event_refund(&p.observe(), Some(event)), 0);
+    assert_eq!(p.pick().mode.as_deref(), Some("rd"));
+}
+
+#[test]
+fn contest_the_exposed_campaign_before_collecting_another_payout() {
+    let mut p = pilot(
+        "starter-runner",
+        json!({
+            "corp":{"credits":22,"hand":vec!["hedge_fund";5],"deck":vec!["palisade";8],
+                "scored":["offworld_office"],
+                "discard":["nico_campaign","government_subsidy","seamless_launch","government_subsidy"]},
+            "runner":{"credits":13,"deck":["unity"],
+                "scored":["offworld_office","superconducting_hub"],
+                "hand":["carmen","verbal_plasticity","carmen","smartware_distributor","telework_contract"],
+                "discard":["vrcation","mayfly","mayfly","jailbreak","creative_commission",
+                    "tread_lightly","vrcation","tread_lightly","overclock","sure_gamble","creative_commission","jailbreak"]},
+            "rig":[{"id":"pennyshaver","counters":{"credit":1}},"cleaver","unity",
+                {"id":"telework_contract","counters":{"credit":6}}],
+            "servers":[{"id":"hq","ice":["palisade"]},{"id":"rd","ice":["bran_1_0"]},
+                {"id":"remote2","root":[{"id":"urtica_cipher","rezzed":false}]},
+                {"id":"remote3","ice":[{"id":"karuna","rezzed":false}],
+                    "root":[{"id":"manegarm_skunkworks","rezzed":true}]},
+                {"id":"remote4","root":[{"id":"nico_campaign","rezzed":true,"counters":{"credit":6}}]}]
+        }),
+    );
+    p.game.turn = 8;
+    p.game.serial = 16;
+    p.opponent = registered("starter-corp");
+    let campaign = p.game.server("remote4").unwrap().root[0].uid;
+    let picked = p.step();
+    assert_eq!(picked.server.as_deref(), Some("remote4"), "{picked:?}");
+    settle(&mut p);
+    assert!(
+        p.game
+            .corp
+            .discard
+            .iter()
+            .any(|piece| piece.uid == campaign)
+    );
+    assert_eq!(p.game.runner.credits, 11);
+    assert_eq!(p.step().id, Some(id("telework_contract").unwrap()));
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 14);
+    assert_eq!(p.game.runner.clicks, 2);
+    let opening = p.pick();
+    assert_eq!(opening.server.as_deref(), Some("hq"), "{opening:?}");
+}
+
+#[test]
+fn price_the_next_rd_access_after_a_steal_and_a_paid_remote_trash() {
+    let mut p = pilot(
+        "starter-runner",
+        json!({
+            "corp":{"credits":19, "hand":["seamless_launch","palisade","diviner","tithe","whitespace"],
+                "deck":["superconducting_hub","send_a_message","send_a_message","palisade",
+                        "offworld_office","urtica_cipher","regolith_mining_license"],
+                "scored":["offworld_office"],
+                "discard":["nico_campaign","government_subsidy","seamless_launch","government_subsidy",
+                           "nico_campaign","hedge_fund","hedge_fund","hedge_fund"]},
+            "runner":{"credits":17,"hand":["cleaver"], "scored":["offworld_office","superconducting_hub"]},
+            "rig":[{"id":"pennyshaver","counters":{"credit":1}},"cleaver","unity","smartware_distributor",
+                   {"id":"red_team","counters":{"credit":12}},"carmen"],
+            "servers":[{"id":"hq","ice":["palisade","karuna","bran_1_0",{"id":"tithe","rezzed":false}]},
+                       {"id":"rd","ice":["bran_1_0"]},{"id":"archives","ice":[{"id":"diviner","rezzed":false}]},
+                       {"id":"remote2","root":[{"id":"urtica_cipher","rezzed":false}]},
+                       {"id":"remote3","ice":[{"id":"karuna","rezzed":false},{"id":"whitespace","rezzed":false}],
+                            "root":[{"id":"manegarm_skunkworks","rezzed":false}]},
+                       {"id":"remote5","root":[{"id":"regolith_mining_license","rezzed":true,"counters":{"credit":12}}]}]
+        }),
+    );
+    p.game.turn = 13;
+    p.game.serial = 26;
+    p.game.corp.deck.truncate(7);
+    p.game.runner.deck.truncate(5);
+    p.opponent = registered("starter-corp");
+    // The two older unrezzed roots have survived multiple Corp turns.
+    // Treating both as new installations would put too much of the
+    // remaining agenda probability in those remotes.
+    let mut earlier = p.observe();
+    earlier.turn = 5;
+    earlier.servers.retain(|s| s.id != "remote5");
+    p.memory = p.memory.observed(&earlier);
+    p.game.phase = Phase::Start;
+    let pass = p.step();
+    assert_eq!(pass.kind, "continue");
+    assert!(p.memory.runs.following(trace7_rules::cards::Central::Rd));
+    settle(&mut p);
+    let opening = p.step();
+    assert_eq!(opening.server.as_deref(), Some("rd"), "{opening:?}");
+    settle(&mut p);
+    assert_eq!((p.game.runner.points, p.game.runner.credits), (4, 9));
+    assert_eq!(p.step().id, id("pennyshaver").ok());
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 12);
+    let detour = p.step();
+    assert_eq!(detour.server.as_deref(), Some("remote5"), "{detour:?}");
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 9);
+    p.memory = serde_json::from_slice(&serde_json::to_vec(&p.memory).unwrap()).unwrap();
+    let last = p.step();
+    assert_eq!(last.server.as_deref(), Some("rd"), "{last:?}");
+    settle(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
 #[test]
 fn pump_the_killer_and_spend_a_round_without_trashing_it() {
     let mut p = pilot(
@@ -258,4 +423,130 @@ fn remove_a_charged_damage_source_before_the_multiaccess() {
     settle(&mut p);
     assert!(p.game.runner.scored.iter().any(|c| c.uid == prize));
     assert_eq!(p.game.winner, None);
+}
+
+fn taxed_remote() -> Pilot {
+    let mut p = pilot(
+        "adv-criminal",
+        json!({
+            "corp":{"identity":"sync_everything_everywhere","credits":7,
+                "hand":vec!["hedge_fund";5],"deck":vec!["enigma";25],"discard":["hedge_fund"]},
+            "runner":{"identity":"mercury_chrome_libertador","credits":9,
+                "deck":vec!["sure_gamble";27],
+                "discard":["carpe_diem","transfer_of_wealth","jailbreak","cbi_raid"],
+                "hand":["expert_schedule_analyzer","switchblade","carmen","backstitching","tread_lightly"]},
+            "rig":["swift"],
+            "servers":[{"id":"hq","ice":["wraparound"]},
+                {"id":"rd","ice":[{"id":"tollbooth","rezzed":false},"enigma"]},
+                {"id":"remote1","ice":[{"id":"turnpike","rezzed":false}],
+                    "root":[{"id":"sansan_city_grid","rezzed":false}]}]
+        }),
+    );
+    p.opponent = tag_list();
+    p.game.turn = 4;
+    p.game.serial = 8;
+    p.game.goal = 7;
+    p.game.corp.clicks = 0;
+    p.roll = Some(0.83);
+    p
+}
+
+#[test]
+fn take_a_refunded_rez_tax_run_when_the_remote_is_already_funded() {
+    let mut p = taxed_remote();
+    assert_eq!(p.step().id, Some(id("tread_lightly").unwrap()));
+    assert_eq!(p.game.runner.clicks, 4);
+    assert_eq!(p.pick().mode.as_deref(), Some("remote1"));
+}
+
+#[test]
+fn preserve_trash_money_when_a_single_trace_tag_is_cheaper_to_remove() {
+    let mut p = taxed_remote();
+    let ice = p.game.server("remote1").unwrap().ice[0].uid;
+    p.choose(|a| a.id == Some(id("tread_lightly").unwrap()));
+    p.choose(|a| a.mode.as_deref() == Some("remote1"));
+    for _ in 0..20 {
+        if p.observe().trace.is_some() {
+            break;
+        }
+        if let Some(rez) = p
+            .game
+            .actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Rez { uid, .. } if *uid == ice))
+        {
+            p.apply(rez);
+        } else {
+            p.pass();
+        }
+    }
+    assert_eq!(p.game.side, Corp);
+    p.apply(Action::Bid(0));
+    assert_eq!(p.game.runner.credits, 7);
+    assert_eq!(p.step().amount, Some(0));
+    settle(&mut p);
+    assert_eq!(p.game.runner.tags, 1);
+    assert!(
+        p.game
+            .corp
+            .discard
+            .iter()
+            .any(|q| q.id == id("sansan_city_grid").unwrap())
+    );
+    assert_eq!(p.game.runner.credits, 2);
+}
+
+fn tagged_runner(cash: i16) -> Pilot {
+    let mut p = pilot(
+        "adv-criminal",
+        json!({
+            "corp":{"identity":"sync_everything_everywhere","credits":cash,
+                "hand":vec!["hedge_fund";5],
+                "discard":["hedge_fund","sansan_city_grid","hard_hitting_news"]},
+            "runner":{"identity":"mercury_chrome_libertador","credits":2,"tags":3,
+                "hand":["expert_schedule_analyzer","switchblade","carmen","backstitching"]},
+            "rig":["swift"],
+            "servers":[{"id":"hq","ice":["wraparound"]},
+                {"id":"rd","ice":[{"id":"tollbooth","rezzed":false},"enigma"]},
+                {"id":"remote1","ice":["turnpike",{"id":"resistor","rezzed":false}]}]
+        }),
+    );
+    p.opponent = tag_list();
+    p.game.turn = 6;
+    p.game.serial = 12;
+    p.game.goal = 7;
+    p.game.corp.clicks = 0;
+    p
+}
+
+#[test]
+fn a_double_tag_finisher_needs_two_clicks_after_the_corp_funds_it() {
+    // BOOM! costs four. One click for money still leaves two to play
+    // the operation, but a second click for money makes it too late.
+    let mut p = tagged_runner(2);
+    assert_eq!(p.step().kind, "credit");
+    settle(&mut p);
+    assert_eq!(p.step().kind, "remove-tag");
+    assert_eq!(p.game.runner.tags, 2);
+    assert_eq!(p.game.runner.credits, 0);
+    let p = tagged_runner(3);
+    assert_eq!(p.pick().kind, "draw");
+}
+
+#[test]
+fn preserve_draw_and_bypass_outs_over_reactive_tools_when_discarding() {
+    let mut p = pilot(
+        "adv-criminal",
+        json!({
+            "runner":{"tags":2,"credits":3,
+                "hand":["expert_schedule_analyzer","switchblade","carmen","backstitching","lie_low","capybara","sure_gamble"]},
+            "rig":["swift"],
+            "servers":[{"id":"hq","ice":["wraparound"]},{"id":"rd","ice":["enigma"]},{"id":"remote1","ice":["turnpike"]}]
+        }),
+    );
+    p.opponent = tag_list();
+    p.game.phase = Phase::Discard;
+    for expected in ["capybara", "expert_schedule_analyzer"] {
+        assert_eq!(p.step().id, Some(id(expected).unwrap()));
+    }
 }

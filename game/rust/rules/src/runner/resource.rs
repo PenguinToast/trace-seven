@@ -107,13 +107,22 @@ fn discard(g: &mut Game, uid: Uid, mut selected: Vec<Uid>, count: usize) -> Resu
         g.rotate(&mut p);
         g.discard_card(p);
     }
-    if !cards.is_empty() {
-        g.record_occurrence(crate::Occurrence::Sabotage { source, hq, cards });
-    }
-    if let Some(uid) = first_rd {
-        g.corp_trashed_from_rd(uid)?;
-    }
-    Ok(())
+    let receipt = if cards.is_empty() {
+        None
+    } else {
+        g.record_occurrence(crate::Occurrence::Sabotage { source, hq, cards })
+    };
+    // The Corp trashes both groups. As with a normal simultaneous trash,
+    // HQ listeners see one batch, after all chosen cards have moved.
+    g.during_event(receipt, |g| {
+        if hq != 0 {
+            g.trigger(g.corp.identity.uid, Event::CorpTrashedFromHq)?;
+        }
+        if let Some(uid) = first_rd {
+            g.corp_trashed_from_rd(uid)?;
+        }
+        Ok(())
+    })
 }
 
 pub fn resolve_effect(g: &mut Game, uid: Uid, e: Response) -> Result<()> {
@@ -295,10 +304,7 @@ pub(super) fn resume(g: &mut Game, p: Pending, choice: &Pick) -> Result<()> {
     if matches!(p.question, Question::Install)
         && let Choice::Card(target) = choice
     {
-        let from = g.location_before_move(target);
-        let mut piece = g.take(target)?;
-        piece.faceup = true;
-        return install::begin(g, piece, from);
+        return install::from_pile(g, target, crate::Location::Hand);
     }
     finish(g)?;
     use Question::*;

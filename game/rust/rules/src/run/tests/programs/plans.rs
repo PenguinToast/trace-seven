@@ -267,6 +267,64 @@ fn revolver_defers_spending_counters_until_the_credit_reaction_resolves() {
 }
 
 #[test]
+fn counter_breakers_quote_the_live_target_count_but_pay_the_printed_batch() {
+    for program in ["cerberus_lady_h1", "audrey_v2"] {
+        let mut g = table();
+        install(&mut g, "ice_wall");
+        let source = install(&mut g, program);
+        let p = g.piece_mut(source).unwrap();
+        if program == "audrey_v2" {
+            p.virus = 1;
+        } else {
+            p.power = 1;
+        }
+        begin(&mut g, false);
+        if program == "audrey_v2" {
+            g.apply(Action::Ability {
+                uid: source,
+                index: 0,
+            })
+            .unwrap();
+            g.apply(Action::Runner(runner::Choice::Pick(g.runner.hand[0].uid)))
+                .unwrap();
+        }
+        let v = action(&g, &quote(&g, source));
+        assert_eq!(v["breakCount"], 1);
+        assert_eq!(v["breakQuote"]["per"], 2);
+        assert_eq!(v["breakQuote"]["max"], 1);
+        assert_eq!(v["fullBreakActivation"], true);
+        selection(&mut g, source, &[0]).unwrap();
+        assert_eq!(broken(&g), [0]);
+        let p = g.piece(source).unwrap();
+        assert_eq!((p.power, p.virus), (0, 0));
+    }
+}
+
+#[test]
+fn a_counter_tool_keeps_its_batch_size_when_fewer_rows_are_selectable() {
+    for (ice, max, full) in [("lotus_field", 1, true), ("pharos", 2, false)] {
+        let mut g = table();
+        install(&mut g, ice);
+        let source = power(&mut g, "endurance", 2);
+        begin(&mut g, false);
+        let offer = quote(&g, source);
+        let v = action(&g, &offer);
+        assert_eq!(v["breakCount"], 2);
+        assert_eq!(v["breakQuote"]["per"], 2);
+        assert_eq!(v["breakQuote"]["max"], max);
+        assert_eq!(v["fullBreakActivation"].as_bool().unwrap_or(false), full);
+        assert_eq!(super::full(&g, source).is_some(), full);
+        let mut g = restore(&g);
+        let rows: Vec<_> = (0..=max as usize).collect();
+        assert!(selection(&mut g, source, &rows).is_err());
+        assert_eq!(g.piece(source).unwrap().power, 2);
+        selection(&mut g, source, &[0]).unwrap();
+        assert_eq!(broken(&g), [0]);
+        assert_eq!(g.piece(source).unwrap().power, 0);
+    }
+}
+
+#[test]
 fn endurance_buys_only_complete_activations_for_the_selected_rows() {
     for rows in [vec![0, 2], vec![0, 1, 2]] {
         let mut g = table();

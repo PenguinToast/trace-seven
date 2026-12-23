@@ -116,8 +116,6 @@ pub struct Run {
     #[serde(default)]
     pub store_on_success: i16,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub power_on_fire: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stop_first_subroutine: bool,
     #[serde(default)]
     pub gain_after_success: i16,
@@ -142,7 +140,6 @@ impl Run {
         draw_on_success: 0,
         store_on_success: 0,
         follow_up: None,
-        power_on_fire: false,
         stop_first_subroutine: false,
         gain_after_success: 0,
         gain_after: 0,

@@ -98,17 +98,12 @@ pub(in super::super) fn retired(
     }
 }
 
-/// The old hand included the committed copy until payment. It is held by
-/// the current consent or continuation and cannot be paid a second time.
-pub(in super::super) fn reserved(
-    mut before: Value,
-    g: &Game,
-    names: &[String],
-    record: &Value,
-) -> Value {
+/// Match the exact copy in the original slot, including when a paid
+/// trash has interrupted the discount and its continuation is on the stack.
+pub(in super::super) fn reserved(before: &Value, g: &Game, names: &[String], record: &Value) {
     let uid = record["reservedGrip"].as_str().unwrap();
     let incoming = if let Some(Pending::DiscountCost(cost)) = &g.runner_pending {
-        cost.incoming.clone()
+        cost.target(g).unwrap().uid
     } else {
         let state = json!(g);
         let mut held = state["queue"]["pending"]
@@ -119,7 +114,7 @@ pub(in super::super) fn reserved(
                 let task: Task = serde_json::from_value(entry["task"].clone()).unwrap();
                 match task {
                     Task::RunnerAfter(trace7_rules::runner::After::DiscountCost(cost)) => {
-                        Some(cost.incoming)
+                        Some(cost.target(g).unwrap().uid)
                     }
                     _ => None,
                 }
@@ -128,12 +123,11 @@ pub(in super::super) fn reserved(
         assert!(held.next().is_none());
         card
     };
-    assert_eq!(names[incoming.uid as usize], uid);
-    assert!(!g.runner.hand.iter().any(|p| p.uid == incoming.uid));
+    assert_eq!(names[incoming as usize], uid);
     let index = record["gripIndex"].as_u64().unwrap() as usize;
-    let print = before["runner.hand"].as_array_mut().unwrap().remove(index);
-    assert_eq!(print, incoming.id.name());
-    before
+    let held = &g.runner.hand[index];
+    assert_eq!(held.uid, incoming);
+    assert_eq!(before["runner.hand"][index], held.id.name());
 }
 
 /// The recorded payment chose the last grip card automatically. The native

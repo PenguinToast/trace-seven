@@ -130,6 +130,8 @@ const TWO_DIFFERENT: crate::modes::Menu = {
     }
 };
 
+const INFILTRATION_CREDITS: i16 = 2;
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "planned_assault",
@@ -1432,16 +1434,21 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "infiltration",
         &Definition {
+            ai: &[Hint::FlexibleIncome],
             triggers: &[when(Event::Played, |_| {
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Source,
-                    yes: Branch::new(Answer::Choice(Number("Gain {0}₡", 2)), |g| {
-                        g.gain(Side::Runner, 2)
-                    }),
-                    no: Branch::new(Answer::Choice(Key("Expose")), |g| {
-                        g.queue(&[Effect::RunnerPile(RunnerPile::Expose)])
-                    }),
+                    yes: Branch::named_choice(
+                        "gain",
+                        Number("Gain {0}₡", INFILTRATION_CREDITS.into()),
+                        &[Effect::Gain(INFILTRATION_CREDITS)],
+                    ),
+                    no: Branch::named_choice(
+                        "expose",
+                        Key("Expose"),
+                        &[Effect::RunnerPile(RunnerPile::Expose)],
+                    ),
                 })
             })],
             ..Definition::EMPTY

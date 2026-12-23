@@ -445,6 +445,16 @@ fn a_new_stealth_counter_can_extend_the_current_switched_breach() {
 #[test]
 fn the_threat_and_run_event_each_load_the_same_resource() {
     let name = "debbie_downtown_moreira";
+    let mut quiet = deal(
+        &[],
+        &["daily_casts", name],
+        json!({"corp":{"scoredAgenda":"bellona"}}),
+    );
+    // No first-install reactions compete on the second install, so
+    // this exercises the single-trigger shortcut at threat three.
+    play(&mut quiet, "daily_casts");
+    let alone = play(&mut quiet, name);
+    assert_eq!(quiet.game.piece(alone).unwrap().credits, 0);
     let mut b = deal(
         &[],
         &[name, "dirty_laundry"],

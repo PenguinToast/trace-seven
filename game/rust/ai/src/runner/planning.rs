@@ -50,6 +50,10 @@ impl Seat<'_> {
             return 0;
         }
         let mut best = 0;
+        // Treat a blind HQ attack as a preparation target only when one
+        // access is likely to end the game. Otherwise banking a credit
+        // before paying a one-credit break creates a spurious advantage
+        // over making the same, already funded breach immediately.
         if self.level == ARCHITECT
             && self.opponent.is_some()
             && near_win(&self.view.runner, 3)
@@ -57,6 +61,7 @@ impl Seat<'_> {
                 self.view.offers.iter().find(|a| {
                     a.kind == "run" && a.server.as_deref() == Some("hq") && !a.early_answer
                 })
+            && self.hq_win_density(self.server("hq")) >= 1. / 3.
         {
             let now = self.offered_route(run, "hq");
             for n in 1..=2.min(self.clicks - run.click_cost) {
@@ -272,20 +277,13 @@ impl Seat<'_> {
                 prize.spend.credits += i64::from(d.steal_fee);
                 prize.spend.clicks += i64::from(d.steal_clicks);
                 prize.spend.cards += i64::from(d.steal_net);
-                // Access damage precedes paying the steal costs. It still
-                // consumes grip when the Runner pays the fee in credits.
-                for hint in d.ai {
-                    if let Hint::AccessDamage {
-                        base,
-                        per_advance,
-                        cost,
-                        ..
-                    } = *hint
-                        && i64::from(cost) <= self.view.corp.credits
-                        && site.id != "archives"
-                    {
-                        prize.spend.cards += i64::from(base) + i64::from(per_advance) * advancement;
-                    }
+                if site.id != "archives" {
+                    let installed = !matches!(site.id.as_str(), "hq" | "rd");
+                    prize.spend.cards += access::access_damage(
+                        d,
+                        self.view.corp.credits,
+                        installed.then_some(advancement),
+                    );
                 }
             }
         };

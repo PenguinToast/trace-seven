@@ -8,13 +8,20 @@ fn anarch() -> Board {
     b
 }
 
-fn power_parent(b: &Board, tracker: Uid) -> &crate::JournalEntry {
+fn power_gain(b: &Board, tracker: Uid) -> &crate::JournalEntry {
     let events = &b.game.activity().events;
     let power = events.iter().find(|entry| {
         matches!(entry.fact, Occurrence::Counter { card, delta: 1, .. } if card.uid == tracker)
     }).expect("power gain");
     assert_eq!(power.origin.cause.source().unwrap().uid, tracker);
-    events
+    power
+}
+
+fn power_parent(b: &Board, tracker: Uid) -> &crate::JournalEntry {
+    let power = power_gain(b, tracker);
+    b.game
+        .activity()
+        .events
         .iter()
         .find(|entry| Some(entry.id) == power.parent)
         .expect("event that earned the power")
@@ -59,6 +66,49 @@ fn the_trashing_player_is_distinct_from_the_source_and_the_turn_owner() {
         [matched, other]
     );
     assert_eq!(power_parent(&b, tracker).id, trashed[0].1);
+}
+
+#[test]
+fn damage_trash_waits_for_destination_then_resolves_in_turn_order() {
+    for active in [Runner, Corp] {
+        let mut b = anarch();
+        identity(&mut b, "skorpios_defense_systems_persuasive_power");
+        let tracker = live(&mut b, "storgotic_resonator", "new");
+        let ice = live(&mut b, "tithe", "rd");
+        if active == Runner {
+            runner(&mut b);
+        } else {
+            start(&mut b);
+        }
+        let grip = std::mem::take(&mut b.game.runner.hand);
+        b.game.runner.deck.extend(grip);
+        let event = hand(&mut b, "steelskin_scarring");
+        b.game.begin_recording();
+        b.game.start_card(ice);
+        b.game
+            .damage_from(ice, 1, trace7_cards::behavior::Damage::Net)
+            .unwrap();
+        b.game.settle().unwrap();
+        let hit = b.game.activity().events.iter().find(|e| {
+            matches!(&e.fact, Occurrence::Damage { lost, .. } if lost.len() == 1 && lost[0].uid == event)
+        }).expect("initial damage").id;
+        assert_eq!(piece(&b, tracker).power, 0);
+        assert_ne!(b.game.runner_state.first_faction_trash, Some(b.game.serial));
+        // Each answer also resumes the serialized position and compares journals.
+        choose_action(&mut b, Action::Select(event));
+        assert!(has(&b.game.runner.removed, event));
+        assert_eq!(b.game.side, Runner);
+        assert_eq!(piece(&b, tracker).power, i16::from(active == Corp));
+        if active == Corp {
+            assert_eq!(power_gain(&b, tracker).parent, Some(hit));
+        }
+        choose_action(&mut b, Action::Runner(crate::runner::Choice::Confirm(true)));
+        assert_eq!(b.game.runner.hand.len(), 2);
+        assert_eq!(piece(&b, tracker).power, 1);
+        if active == Runner {
+            assert_eq!(power_gain(&b, tracker).parent, Some(hit));
+        }
+    }
 }
 
 #[test]

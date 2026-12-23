@@ -74,6 +74,31 @@ fn sudden_commandment_can_buy_the_click_with_or_without_playing_the_draw() {
 }
 
 #[test]
+fn an_empty_play_pick_goes_straight_to_the_mandate_bonus() {
+    for pay in [false, true] {
+        let mut b = prepared();
+        b.game.corp.hand.clear();
+        let wall = top(&mut b, "ice_wall");
+        let pad = top(&mut b, "pad_campaign");
+        play(&mut b, "sudden_commandment");
+        assert!(has(&b.game.corp.hand, wall) && has(&b.game.corp.hand, pad));
+        // The click offer must remain, with no intervening decline-only
+        // question about playing an operation from the two drawn cards.
+        assert_eq!(
+            b.game.actions(),
+            [Action::Answer(true), Action::Answer(false)]
+        );
+        boolean(&mut b, pay);
+        finish(&mut b);
+        assert_eq!(b.game.corp.clicks, if pay { 3 } else { 2 });
+        assert_eq!(
+            b.game.corp.credits,
+            20 - price("sudden_commandment") - if pay { 3 } else { 0 }
+        );
+    }
+}
+
+#[test]
 fn legal_one_card_searches_can_fail_to_find_the_only_eligible_copy() {
     for print in [
         "consulting_visit",

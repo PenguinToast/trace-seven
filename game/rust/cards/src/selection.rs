@@ -5,6 +5,21 @@ use std::borrow::Cow;
 
 pub mod batch;
 
+/// Each designation stores the chosen server. The card also specifies
+/// whether its menu exposes a named mode or a direct server target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Designation {
+    Choice,
+    Mode,
+    Target,
+}
+
+impl Designation {
+    pub fn has_mode(self) -> bool {
+        matches!(self, Self::Mode | Self::Target)
+    }
+}
+
 /// A card's uninstalled contents. Installed attachments use their normal
 /// program or ice host requirements and count toward the installed limit.
 #[derive(Clone, Copy, Debug)]

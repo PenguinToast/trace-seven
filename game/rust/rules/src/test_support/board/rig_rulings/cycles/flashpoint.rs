@@ -255,10 +255,28 @@ fn en_passant_trashes_only_ice_from_the_most_recent_run() {
         approach(&mut g, site);
         pass(&mut g);
     }
-    cast(&mut g, "en_passant");
+    let installed_handle = g.uid(b);
+    g.begin_recording();
+    let source = cast(&mut g, "en_passant");
     settle(&mut g);
     assert!(has(&g.corp.discard, b));
     assert!(g.installed().any(|p| p.uid == a));
+    assert_ne!(g.uid(b), installed_handle);
+    assert!(g.activity().events.iter().any(|e| matches!(
+        e.fact,
+        crate::Occurrence::Trash { card, faceup: false, by: Some(Runner), .. }
+            if card.uid == b && e.origin.cause.source().is_some_and(|s| s.uid == source)
+    )));
+    for viewer in [Runner, Corp] {
+        let board = view::view(&g, viewer, &[]);
+        let copy = board["corp"]["discard"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["uid"] == g.uid(b))
+            .unwrap();
+        assert_eq!(copy["id"].as_str(), (viewer == Corp).then_some("ice_wall"));
+    }
 }
 
 #[test]

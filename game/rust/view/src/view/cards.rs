@@ -52,7 +52,7 @@ fn projected_sub(g: &Game, ice: &Piece, slot: Option<usize>, row: trace7_cards::
     let no_end = g
         .run
         .as_ref()
-        .is_some_and(|r| r.ice == Some(ice.uid) && r.subroutine_end_prevented());
+        .is_some_and(|r| r.ice == Some(ice.uid) && r.row_end_prevented(slot));
     resolved_sub(
         ice.id,
         row,
@@ -127,7 +127,7 @@ fn suppression(g: &Game, p: &Piece) -> Option<(crate::Source, &'static str)> {
 }
 
 impl<'a> Board<'a> {
-    fn visibility(&self) -> Visible<'a> {
+    pub(super) fn visibility(&self) -> Visible<'a> {
         Visible {
             g: self.g,
             seat: self.seat,
@@ -185,7 +185,14 @@ impl<'a> Board<'a> {
             } else {
                 Vec::new()
             };
-            hosted.extend(g.hosted.iter().filter(|q| q.host == Some(p.uid)).map(|q| {
+            if installed {
+                hosted.extend(
+                    self.visibility()
+                        .installing_on(p)
+                        .map(|q| self.face(q, Zone::Revealed)),
+                );
+            }
+            hosted.extend(self.visibility().held_children(p).map(|q| {
                 // A facedown hosted card has the same visibility grant as
                 // a card in its owner's hand, even if the host is public.
                 let mut held = self.face(q, Zone::Hand);
@@ -200,8 +207,8 @@ impl<'a> Board<'a> {
             }
         }
         if !visible {
-            if installed && c.side == Side::Corp && self.seat == Side::Runner && p.runner_seen {
-                f["seenId"] = p.id.name().into();
+            if let Some(print) = self.visibility().remembered_print(p, zone) {
+                f["seenId"] = print.name().into();
             }
             if p.host.is_some() {
                 f["hostedSide"] = c.side.name().into();
@@ -407,7 +414,7 @@ impl<'a> Board<'a> {
         let g = self.g;
         let p = g.player(owner);
         let mut out = json!({
-            "deck":p.deck.len(),"other":[],"credits":p.credits,"clicks":p.clicks,
+            "deck":self.visibility().deck_count(owner),"other":[],"credits":p.credits,"clicks":p.clicks,
             "goal":g.goal_for(owner),"points":p.points,"handSize":if owner==Side::Runner {
                 i64::from(runner::grip_limit(g))
             } else {
@@ -432,28 +439,17 @@ impl<'a> Board<'a> {
             out["identityAbility"] = profile;
         }
         out["other"] = Value::Array(
-            p.removed
-                .iter()
-                .map(|p| (p, "removed"))
-                .chain(p.resolving.iter().map(|p| {
-                    (
-                        p,
-                        if self.g.is_set_aside(p.uid) {
-                            "aside"
-                        } else {
-                            "resolving"
-                        },
-                    )
-                }))
-                .chain(
-                    self.visibility()
-                        .revealed_search(owner)
-                        .map(|p| (p, "aside")),
-                )
-                .map(|(piece, zone)| {
-                    let grant = self.visibility().other_zone(piece);
-                    let mut face = self.face(piece, grant);
-                    face["otherZone"] = if grant == Zone::Hand { "aside" } else { zone }.into();
+            self.visibility()
+                .off_board(owner)
+                .map(|(piece, disposition)| {
+                    use crate::visibility::OffBoard::*;
+                    let mut face = self.face(piece, disposition.zone());
+                    face["otherZone"] = match disposition {
+                        Removed => "removed",
+                        Resolving => "resolving",
+                        Aside | PrivateAside => "aside",
+                    }
+                    .into();
                     face
                 })
                 .chain(
@@ -522,16 +518,16 @@ impl<'a> Board<'a> {
             if price != 2 {
                 out["tagPrice"] = price.into();
             }
-            out["memory"] = runner::memory(g).into();
-            out["maxMemory"] = runner::max_memory(g).into();
+            let mut memory = Vec::new();
+            let (used, limit) =
+                runner::memory::visible_with_sources(&self.visibility(), |p, amount| {
+                    memory.push(json!({"uid":g.handle(p),"amount":amount}));
+                });
+            out["memory"] = used.into();
+            out["maxMemory"] = limit.into();
             let hand: Vec<_> = g
                 .runner_hand_sources()
                 .map(|(p, amount)| json!({"id":p.id.name(),"uid":g.handle(p),"amount":amount}))
-                .collect();
-            let memory: Vec<_> = g
-                .runner_sources(g.runner.hand.len())
-                .filter(|(_, change)| change.memory != 0)
-                .map(|(p, change)| json!({"uid":g.handle(p),"amount":change.memory}))
                 .collect();
             if !hand.is_empty() {
                 out["handSizeSources"] = Value::Array(hand);

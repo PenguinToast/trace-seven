@@ -1073,6 +1073,47 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
     game
 }
 
+/// These interrupted breaches have consumed exactly one physical copy.
+/// Its original zone is in the frozen visit, even if the card has since
+/// moved to Archives or the score area.
+pub(super) fn single_visit(cp: &Checkpoint<'_>, accessed: Uid) -> Value {
+    use trace7_archive::resolution::Owner;
+    #[derive(serde::Serialize)]
+    enum Area {
+        Root,
+        Hand,
+        Deck,
+        Discard,
+    }
+
+    let access = cp
+        .runtime
+        .resolution
+        .active
+        .iter()
+        .rev()
+        .find(|f| matches!(f.owner, Owner::Mechanic("access" | "access-card")))
+        .expect("interrupted access");
+    let subject = access.progress.get("p").unwrap();
+    assert_eq!(super::continuations::physical_copy(cp, subject), accessed);
+    let step = access.progress.get("step").unwrap();
+    let visited = step.get("breach").unwrap().get("visited").unwrap();
+    let [only] = visited.get("$set").unwrap().as_array().unwrap() else {
+        panic!("expected one frozen visit")
+    };
+    let (uid, zone) = only.as_str().unwrap().rsplit_once(':').unwrap();
+    let copy = cp.runtime.pieces.iter().nth(accessed as usize).unwrap();
+    assert_eq!(uid, copy.uid);
+    let area = match zone {
+        "installed" => Area::Root,
+        "hand" => Area::Hand,
+        "deck" => Area::Deck,
+        "discard" => Area::Discard,
+        _ => panic!("unexpected access zone {zone}"),
+    };
+    json!([(accessed, area)])
+}
+
 /// Restore a direct access which the source fixture opened outside a
 /// run. Resolve the archived zone and physical copy, even in Archives.
 /// The active trigger now owes exactly the remainder of that one access.

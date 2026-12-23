@@ -10,6 +10,128 @@ fn late(draws: usize) -> Office {
 }
 
 #[test]
+fn a_larger_cash_payout_beats_refilling_an_already_full_hq() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 10;
+    t.game.corp.clicks = 1;
+    let funds = t.add("restructure");
+    t.add("reboot_green_level_clearance");
+    for _ in 0..4 {
+        t.add("closed_accounts");
+    }
+    assert_eq!(t.pick().card, t.handle(funds));
+}
+
+#[test]
+fn a_recycler_refills_a_short_hand_but_leaves_a_full_hand_room_for_income() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 13;
+    t.game.corp.clicks = 1;
+    let spin = t.add("spin_doctor");
+    let cash = t.add("hedge_fund");
+    t.add("closed_accounts");
+    assert_eq!(t.pick().card, t.handle(spin));
+    t.add("closed_accounts");
+    t.add("closed_accounts");
+    assert_eq!(t.pick().card, t.handle(cash));
+}
+
+#[test]
+fn a_double_draw_needs_a_click_to_spend_the_excess_and_must_leave_cover_on_rd() {
+    let mut t = Office::standard();
+    t.game.runner.points = 5;
+    let spin = t.put("spin_doctor", "new");
+    for _ in 0..4 {
+        t.add("closed_accounts");
+    }
+    t.game.corp.clicks = 1;
+    assert_ne!(t.pick().card, t.handle(spin));
+    t.game.corp.clicks = 2;
+    assert_eq!(t.pick().card, t.handle(spin));
+    t.memory
+        .knowledge
+        .remember_public(&["hedge_fund", "hedge_fund", "offworld_office"], &[]);
+    let view = t.observe();
+    let seat = crate::Seat::new(&view, &t.memory, t.context());
+    assert!(seat.exposes_top(2));
+    assert!(!seat.exposes_top(1));
+    assert_eq!(
+        seat.rez(
+            view.offers
+                .iter()
+                .find(|a| a.card == t.handle(spin))
+                .unwrap()
+        ),
+        0
+    );
+}
+
+#[test]
+fn a_threatened_recycler_waits_for_the_runner_to_approach_the_server() {
+    let mut t = Office::standard();
+    let spin = t.live("spin_doctor", "new");
+    let location = t.site(spin);
+    let card = t.copy("closed_accounts");
+    t.game.corp.discard.push(card);
+    let mut activation = None;
+    super::secure::run_with(&mut t, &location, |t| {
+        let run = t.observe().run;
+        if t.step().card == t.handle(spin) {
+            activation = run.map(|r| r.phase);
+        }
+    });
+    assert_eq!(activation, Some("approach-server"));
+    assert!(t.game.corp.discard.is_empty());
+}
+
+#[test]
+fn a_sparse_ice_list_covers_rd_before_taking_income_from_hq() {
+    let mut t = Office::standard();
+    t.own = pool(&[("diviner", 10), ("pad_campaign", 15), ("petty_cash", 25)]);
+    t.game.corp.credits = 5;
+    t.game.corp.clicks = 1;
+    let ice = t.add("diviner");
+    t.add("petty_cash");
+    let pick = t.pick();
+    assert_eq!(pick.card, t.handle(ice));
+    assert_eq!(pick.server.as_deref(), Some("rd"));
+}
+
+#[test]
+fn a_three_card_refill_needs_room_and_a_future_mandatory_draw() {
+    let mut table = late(6);
+    table.game.corp.clicks = 1;
+    table.game.corp.credits = 5;
+    table.add("anonymous_tip");
+    table.add("priority_requisition");
+    let tip = trace7_rules::id("anonymous_tip").ok();
+    assert_eq!(table.pick().id, tip);
+    table.game.corp.deck.truncate(3);
+    assert_ne!(table.pick().id, tip);
+    for _ in 0..3 {
+        table.top("hedge_fund");
+    }
+    for _ in 0..4 {
+        table.add("closed_accounts");
+    }
+    assert_ne!(table.pick().id, tip);
+}
+
+#[test]
+fn an_optional_score_draw_preserves_the_last_two_turns_of_a_known_list() {
+    for (left, accept) in [(4, false), (5, true)] {
+        let mut t = late(left);
+        t.own = pool(&[("hedge_fund", left as u16), ("superconducting_hub", 1)]);
+        t.game.goal = 7;
+        let hub = t.put("superconducting_hub", "new");
+        t.game.piece_mut(hub).unwrap().advancement = 3;
+        t.choose(|a| a.kind == "score");
+        assert_eq!(t.step().answer, Some(accept));
+        assert_eq!(t.game.corp.deck.len(), left - if accept { 2 } else { 0 });
+    }
+}
+
+#[test]
 fn a_free_operation_is_still_unsafe_if_its_draws_exhaust_rd() {
     let mut t = late(3);
     let install = t.add("top_down_solutions");

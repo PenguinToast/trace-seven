@@ -508,6 +508,52 @@ fn run_grants_do_not_modify_the_granting_card_or_later_runs() {
 }
 
 #[test]
+fn passed_ice_shows_the_broken_grant_until_moving_inward_without_reopening_it() {
+    let mut g = table();
+    let inner = install(&mut g, "thimblerig");
+    let outer = install(&mut g, "sensei");
+    let decoder = install(&mut g, "unity");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Movement);
+    pass(&mut g, Window::EncounterIce);
+    let run = active(&g).unwrap();
+    assert_eq!(run.ice, Some(inner));
+    let grant = g.row_handle(run.row_id(1).unwrap());
+    let break_both = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Encounter(Choice::FullBreak { uid, .. }) if *uid == decoder))
+        .unwrap();
+    g.apply(break_both).unwrap();
+    pass(&mut g, Window::Movement);
+    let mut g = restore(&g);
+    assert_eq!(g.side, Corp);
+    assert!(g.actions().contains(&Action::Select(outer)));
+    let seen = g.observe(Corp, &g.actions()).unwrap();
+    let rows = seen.run.unwrap().ice.unwrap().subs;
+    assert_eq!(rows.len(), 2);
+    assert!(rows[1].granted && rows.iter().all(|s| s.broken));
+    for seat in [Runner, Corp] {
+        let v = crate::view::view(&g, seat, &[]);
+        let row = &v["servers"][0]["ice"][0]["subs"][1];
+        assert_eq!(row["rowId"], grant);
+        assert_eq!(row["broken"], true);
+    }
+    let ice = g.piece(inner).unwrap();
+    assert_eq!(live_subroutines(&g, ice).count(), 1);
+    g.apply(Action::Answer(false)).unwrap();
+    pass(&mut g, Window::JackOut);
+    assert_eq!(
+        displayed_subroutines(&g, g.piece(inner).unwrap()).count(),
+        2
+    );
+    g.apply(Continue).unwrap();
+    let ice = g.piece(inner).unwrap();
+    assert_eq!(displayed_subroutines(&g, ice).count(), 1);
+    assert_eq!(displayed_subroutines(&g, ice).next().unwrap().0, None);
+}
+
+#[test]
 fn installed_trash_respects_chooser_and_a_shared_encounter_limit() {
     let mut g = table();
     install(&mut g, "sorocaban_blade");
@@ -840,6 +886,28 @@ fn trashing_the_stack_is_one_batch_before_the_ice_leaves_play() {
 }
 
 #[test]
+fn ice_waits_for_the_trashed_cards_reaction_before_ending_the_run() {
+    let mut g = table();
+    install(&mut g, "diviner");
+    g.runner.hand.truncate(1);
+    g.runner.hand[0].id = id("strike_fund").unwrap();
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    assert!(g.runner.hand.is_empty());
+    assert_eq!(active(&g).unwrap().phase, Window::Fire);
+    let credits = g.runner.credits;
+    for accept in [false, true] {
+        let mut fork = restore(&g);
+        fork.apply(Action::Runner(crate::runner::Choice::Confirm(accept)))
+            .unwrap();
+        assert_eq!(fork.runner.credits, credits + 2 * i16::from(accept));
+        assert!(fork.run.is_none());
+    }
+}
+
+#[test]
 fn damage_follow_up_uses_only_the_first_card_lost_to_that_hit() {
     let mut g = table();
     let uid = install(&mut g, "diviner");
@@ -891,6 +959,37 @@ fn optional_install_uses_its_printed_zones_after_recovery() {
                 .unwrap()
                 .is_empty()
         );
+    }
+}
+
+#[test]
+fn ichi_skips_facedown_programs_but_an_unrestricted_trash_can_select_their_slot() {
+    for ice in ["ichi_1_0", "tyr"] {
+        let mut g = table();
+        install(&mut g, ice);
+        let hidden = install(&mut g, "cleaver");
+        g.piece_mut(hidden).unwrap().faceup = false;
+        let visible = install(&mut g, "mimic");
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::SelectTrash);
+        let mut g = restore(&g);
+        let menu = g.actions();
+        let seen = g.observe(Corp, &menu).unwrap();
+        if ice == "ichi_1_0" {
+            assert_eq!(menu, [Action::Select(visible)]);
+            assert_eq!(seen.offers[0].id, Some(id("mimic").unwrap()));
+            assert!(g.apply(Action::Select(hidden)).is_err());
+            g.apply(Action::Select(visible)).unwrap();
+            // The second trash subroutine has no target. Move straight to the trace.
+            assert!(g.actions().contains(&Action::Bid(0)));
+            assert!(g.rig.iter().any(|p| p.uid == hidden && !p.faceup));
+        } else {
+            assert_eq!(menu, [Action::Select(hidden), Action::Select(visible)]);
+            assert_eq!(seen.offers[0].id, None);
+            assert_eq!(seen.offers[0].card, Some(g.uid(hidden)));
+            g.apply(Action::Select(hidden)).unwrap();
+            assert!(g.runner.discard.iter().any(|p| p.uid == hidden));
+        }
     }
 }
 

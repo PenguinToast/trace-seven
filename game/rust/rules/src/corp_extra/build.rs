@@ -26,6 +26,8 @@ fn targets(g: &Game, source: Uid, rule: Build) -> impl Iterator<Item = &Piece> {
 pub(super) fn options(g: &Game, source: Uid, rule: Build, out: &mut Vec<Action>) {
     if matches!(rule, OfferTop(_) | OfferSearch(_)) {
         out.push(Action::Answer(true));
+    } else if matches!(rule, Search(_) | Top(_)) {
+        super::select_by_print(targets(g, source, rule), out);
     } else {
         out.extend(targets(g, source, rule).map(|p| Action::Select(p.uid)));
     }

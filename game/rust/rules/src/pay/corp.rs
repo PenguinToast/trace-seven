@@ -159,12 +159,12 @@ impl Bill {
         }
     }
 
-    pub(super) fn verb(&self) -> Option<&'static str> {
+    pub(super) fn kind(&self) -> FundingKind {
         match self {
-            Self::Advance(_) => None,
-            Self::Install(_) => Some("Install"),
-            Self::Rez(..) | Self::QuotedRez(..) | Self::RezWithDiscard(_) => Some("Rez"),
-            Self::Trace(..) => Some("Trace"),
+            Self::Advance(_) => FundingKind::Advance,
+            Self::Install(_) => FundingKind::Install,
+            Self::Rez(..) | Self::QuotedRez(..) | Self::RezWithDiscard(_) => FundingKind::Rez,
+            Self::Trace(..) => FundingKind::Trace,
         }
     }
 

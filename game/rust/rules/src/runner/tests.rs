@@ -9,6 +9,30 @@ mod reboot_tools;
 mod reveals;
 
 #[test]
+fn runner_turn_end_orders_resolve_before_the_corp_derezzes_ice() {
+    let mut g = table();
+    let ice = install(&mut g, "reboot_chimera");
+    let one = install(&mut g, "reboot_grifter");
+    let two = install(&mut g, "reboot_grifter");
+    g.runner.clicks = 0;
+    g.apply(Action::EndTurn).unwrap();
+    while g.phase == Phase::End {
+        g.apply(Action::Continue).unwrap();
+    }
+    let order = |id| Action::Runner(Choice::Order(id));
+    assert_eq!(g.actions(), [order(one), order(two)]);
+    assert!(g.piece(ice).unwrap().rezzed);
+    for first in [one, two] {
+        let mut resumed = restore(&g);
+        resumed.apply(order(first)).unwrap();
+        assert_eq!(resumed.runner.discard[0].uid, first);
+        assert!(resumed.runner.discard.iter().any(|p| p.uid == one));
+        assert!(resumed.runner.discard.iter().any(|p| p.uid == two));
+        assert!(!resumed.piece(ice).unwrap().rezzed);
+    }
+}
+
+#[test]
 fn trashing_another_card_is_required_only_when_the_full_price_is_unaffordable() {
     for (funds, optional) in [(3, false), (5, true)] {
         let mut g = table();
@@ -47,6 +71,54 @@ fn a_discounted_install_carries_its_sacrifice_through_the_reaction_queue() {
     assert_eq!(g.runner.credits, 0);
     assert!(g.rig.iter().any(|p| p.uid == target));
     assert_eq!(g.piece(source).unwrap().used, Some(g.serial));
+}
+
+#[test]
+fn scavenge_leaves_the_selected_program_in_its_pile_until_patchwork_resolves() {
+    use trace7_cards::selection::GripInstall;
+
+    for heap in [false, true] {
+        let mut g = table();
+        install(&mut g, "patchwork");
+        let mut event = g.runner.deck.pop().unwrap();
+        event.id = id("scavenge").unwrap();
+        let source = event.uid;
+        g.runner.resolving.push(event);
+        let sacrifice = g.runner.hand[0].uid;
+        g.runner.hand[1].id = id("gordian_blade").unwrap();
+        let program = g.runner.hand[1].uid;
+        if heap {
+            let mut p = g.runner.hand.remove(1);
+            p.faceup = true;
+            g.runner.discard.push(p);
+        }
+        // Scavenge already trashed a two-credit program as its play cost.
+        effect(
+            &mut g,
+            source,
+            RunnerEffect::DiscountInstall {
+                cards: GripInstall::ReinstallProgram,
+                amount: 2,
+                review_target: false,
+            },
+        )
+        .unwrap();
+        g.apply(Action::Runner(Choice::Pick(program))).unwrap();
+        let targets = g.actions();
+        assert!(!targets.contains(&Action::Runner(Choice::Pick(program))));
+        assert!(targets.contains(&Action::Runner(Choice::Pick(sacrifice))));
+        let contains = |pile: &[Piece]| pile.iter().any(|p| p.uid == program);
+        assert_eq!(contains(&g.runner.hand), !heap);
+        assert_eq!(contains(&g.runner.discard), heap);
+        for (choice, cost) in [(Choice::Pass, 2), (Choice::Pick(sacrifice), 0)] {
+            let mut resumed = restore(&g);
+            resumed.apply(Action::Runner(choice)).unwrap();
+            assert!(contains(&resumed.rig));
+            assert!(!contains(&resumed.runner.hand));
+            assert!(!contains(&resumed.runner.discard));
+            assert_eq!(resumed.runner.credits, g.runner.credits - cost);
+        }
+    }
 }
 
 #[test]
@@ -200,6 +272,27 @@ fn private_hosted_install_survives_the_trash_payment_and_only_discards_leftovers
     let credits = g.runner.credits;
     let before = crate::view::view(&g, Side::Corp, &[]);
     assert!(!before.to_string().contains("daily_casts"));
+    for seat in [Side::Corp, Side::Runner] {
+        let mut seen = restore(&g);
+        seen.side = seat;
+        let observation = seen.observe(seat, &seen.actions()).unwrap();
+        let card = observation
+            .rig
+            .iter()
+            .find(|q| q.uid == seen.uid(host))
+            .unwrap();
+        assert!(card.hosted.is_empty());
+        assert_eq!(card.held.len(), 3);
+        assert_eq!(
+            card.held[0].id,
+            (seat == Side::Runner).then(|| id("daily_casts").unwrap())
+        );
+        assert!(
+            card.held
+                .iter()
+                .all(|c| c.id.is_some() == (seat == Side::Runner))
+        );
+    }
     g.apply(Action::Ability {
         uid: host,
         index: 0,
@@ -213,6 +306,21 @@ fn private_hosted_install_survives_the_trash_payment_and_only_discards_leftovers
             .to_string()
             .contains("daily_casts")
     );
+    for seat in [Side::Runner, Side::Corp] {
+        let mut seen = restore(&g);
+        seen.side = seat;
+        let v = seen.observe(seat, &seen.actions()).unwrap();
+        let board = crate::view::view(&seen, seat, &[]);
+        let released = board["runner"]["other"].as_array().unwrap();
+        assert_eq!(v.runner.other.len(), 3);
+        assert_eq!(released.len(), 3);
+        for (copy, face) in v.runner.other.iter().zip(released) {
+            assert_eq!(face["otherZone"], "aside");
+            assert_eq!(face["uid"], copy.uid);
+            assert_eq!(copy.id.is_some(), seat == Side::Runner);
+            assert_eq!(face.get("id").is_some(), seat == Side::Runner);
+        }
+    }
     g.apply(Action::Runner(Choice::Pick(chosen))).unwrap();
     assert_eq!(g.runner.credits, credits - 2);
     assert!(
@@ -330,6 +438,40 @@ fn removing_tags_triggers_the_corp_once_only_for_runner_removals() {
     g.apply(Action::Answer(true)).unwrap();
     assert_eq!(g.corp.hand.len(), draw + 1);
     assert_eq!(g.side, Runner);
+}
+
+#[test]
+fn paid_trash_observers_keep_the_cost_copy_across_order_and_restore() {
+    let mut g = table();
+    g.runner.identity.id = id("armand_geist_walker_tech_lord").unwrap();
+    let trader = install(&mut g, "tech_trader");
+    let paid = install(&mut g, "all_nighter");
+    let duplicate = install(&mut g, "all_nighter");
+    let (credits, grip) = (g.runner.credits, g.runner.hand.len());
+    g.apply(Action::Ability {
+        uid: paid,
+        index: 0,
+    })
+    .unwrap();
+    let menu = g.actions();
+    assert_eq!(menu.len(), 2);
+    for source in [g.runner.identity.uid, trader] {
+        let mut branch = restore(&g);
+        let order = Action::Runner(Choice::Order(source));
+        assert!(menu.contains(&order));
+        assert_eq!(branch.order_subject(&order), Some(paid));
+        assert!(branch.ordered_trigger_subject(&order).is_none());
+        branch.apply(order).unwrap();
+        assert_eq!(branch.runner.hand.len(), grip + 1);
+        assert_eq!(branch.runner.credits, credits + 1);
+        assert!(branch.runner.discard.iter().any(|p| p.uid == paid));
+        assert!(branch.rig.iter().any(|p| p.uid == duplicate));
+    }
+
+    // A recovered cost card must not expose a new private pile handle.
+    let returned = g.take(paid).unwrap();
+    g.runner.hand.push(returned);
+    assert!(menu.iter().all(|a| g.order_subject(a).is_none()));
 }
 
 #[test]
@@ -764,6 +906,88 @@ fn declining_access_income_preserves_the_once_per_turn_offer() {
         );
         assert_eq!(g.phase, Phase::Response);
     }
+}
+
+#[test]
+fn one_camera_records_the_private_look_before_smart_confirms_the_only_order() {
+    for manual in [true, false] {
+        let mut g = table();
+        g.manual_windows[Runner as usize] = manual;
+        let uid = install(&mut g, "spy_camera");
+        let (top, print) = (g.runner.deck[0].uid, g.runner.deck[0].id);
+        let before = g.runner.clicks;
+        let disclosure = g.disclosure();
+        g.begin_recording();
+        g.apply(Action::Ability { uid, index: 0 }).unwrap();
+        assert!(!g.reversible_since(disclosure));
+        assert_eq!(g.looks[Runner as usize], [(Runner, print)]);
+        assert!(g.looks[crate::Side::Corp as usize].is_empty());
+        let mut facts = g.activity().events.iter().map(|e| &e.fact);
+        let look = crate::Occurrence::Look {
+            side: Runner,
+            deck: Runner,
+            ids: vec![print],
+            public_count: true,
+            revealed: false,
+        };
+        let confirmation = crate::Occurrence::ForcedChoice {
+            side: Runner,
+            id: print,
+            prompt: crate::ForcedPrompt::OrderHand,
+        };
+        assert!(facts.any(|fact| fact == &look));
+        assert_eq!(facts.any(|fact| fact == &confirmation), !manual);
+        if manual {
+            g = restore(&g);
+            assert_eq!(g.actions(), [Action::Select(top)]);
+            assert_eq!(g.side, Runner);
+            g.apply(Action::Select(top)).unwrap();
+        }
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.runner.deck[0].uid, top);
+        assert_eq!(g.runner.clicks, before - 1);
+    }
+}
+
+#[test]
+fn the_last_camera_pick_survives_restore_and_smart_commits_the_same_stack_order() {
+    let mut g = table();
+    let uid = install(&mut g, "spy_camera");
+    install(&mut g, "spy_camera");
+    g.runner.deck[0].id = id("borrowed_goods").unwrap();
+    g.runner.deck[1].id = id("corroder").unwrap();
+    let stack = |g: &Game| g.runner.deck.iter().map(|p| p.uid).collect::<Vec<_>>();
+    let mut expected = stack(&g);
+    let (first, second) = (expected[0], expected[1]);
+    let mut smart = restore(&g);
+    smart.manual_windows[Runner as usize] = false;
+    smart.begin_recording();
+    for game in [&mut g, &mut smart] {
+        game.apply(Action::Ability { uid, index: 0 }).unwrap();
+    }
+    assert_eq!(g.actions().len(), 2);
+    assert_eq!(g.actions(), smart.actions());
+    g.apply(Action::Select(second)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.picks_remaining(), Some(1));
+    assert_eq!(g.actions(), [Action::Select(first)]);
+    assert_eq!(stack(&g), expected);
+    assert!(g.apply(Action::Select(second)).is_err());
+    g.apply(Action::Select(first)).unwrap();
+    smart.apply(Action::Select(second)).unwrap();
+    expected.swap(0, 1);
+    assert_eq!(stack(&g), expected);
+    assert_eq!(stack(&smart), expected);
+    assert_eq!(g.runner.clicks, smart.runner.clicks);
+    assert_eq!(g.actions(), smart.actions());
+    assert!(smart.activity().events.iter().any(|e| matches!(
+        e.fact,
+        crate::Occurrence::ForcedChoice {
+            side: Runner,
+            id: print,
+            prompt: crate::ForcedPrompt::OrderHand
+        } if print.name() == "borrowed_goods"
+    )));
 }
 
 #[test]

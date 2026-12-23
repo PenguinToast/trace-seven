@@ -3,6 +3,8 @@
 //! on an advance or assume a facedown Runner card is a particular breaker.
 mod events;
 mod investment;
+mod profile;
+pub(super) use profile::IceProfile;
 mod reactions;
 mod reserve;
 mod retry;
@@ -154,15 +156,19 @@ fn pass_damage(ice: &Seen, mut tags: i64) -> Option<i64> {
     (total > 0).then_some(total)
 }
 
+fn encounter_tag(p: &Seen) -> bool {
+    !p.suppressed
+        && p.id.is_some_and(|id| {
+            effects(id, Event::Encountered)
+                .any(|e| matches!(e, Effect::EndUnlessTagged(_) | Effect::TakeTagOrEnd(_)))
+        })
+}
+
 fn tag_layer(p: &Seen) -> bool {
     if p.suppressed {
         return false;
     }
-    let forced = p.id.is_some_and(|id| {
-        effects(id, Event::Encountered)
-            .any(|e| matches!(e, Effect::EndUnlessTagged(_) | Effect::TakeTagOrEnd(_)))
-    });
-    if forced {
+    if encounter_tag(p) {
         return true;
     }
     if p.subs.is_empty() {
@@ -172,17 +178,17 @@ fn tag_layer(p: &Seen) -> bool {
         return !ice.subs.is_empty()
             && ice.subs.iter().all(|sub| match sub {
                 Subroutine::Tag(_) => true,
-                Subroutine::TagUnlessPay { .. } => forced,
+                Subroutine::TagUnlessPay { .. } => false,
                 Subroutine::Trace(t) => {
                     !t.success.is_empty() && t.success.iter().all(|e| matches!(e, Effect::Tag(_)))
                 }
                 _ => false,
             });
     }
-    (forced || p.subs.iter().any(|r| r.effect.tag))
+    p.subs.iter().any(|r| r.effect.tag)
         && p.subs.iter().all(|r| {
             let x = &r.effect;
-            (forced || x.tag || x.credit)
+            (x.tag || x.credit)
                 && x.end.is_none()
                 && !x.trash
                 && !x.no_steal
@@ -322,6 +328,8 @@ impl Seat<'_> {
     /// Estimate the cheapest way past the printed ice. Damage can be
     /// absorbed and a bioroid can be clicked even without a breaker.
     pub(super) fn install_threat(&self, p: &Seen, site: &Server) -> f64 {
+        let projected = self.forecast_stop_rows(p, site);
+        let p = projected.as_ref().unwrap_or(p);
         let price = self
             .rig()
             .filter_map(|tool| self.install_break(tool, p, site))
@@ -358,7 +366,7 @@ impl Seat<'_> {
     }
 
     fn install_break(&self, tool: &Seen, ice: &Seen, site: &Server) -> Option<i64> {
-        let rows = rules(ice)?.ice?.subs.len();
+        let rows = ice.subs.len().max(rules(ice)?.ice?.subs.len());
         let strength = crate::runner::projected_strength(ice.print()?, &site.id, ice.suppressed)
             .unwrap_or_default();
         self.breaker_price_at(tool, ice, strength, rows)
@@ -397,6 +405,12 @@ impl Seat<'_> {
         let Some(ice) = rules(p).and_then(|d| d.ice) else {
             return 0.;
         };
+        // An encounter ability does not itself require a break. Count
+        // encounter fees separately, and account for granted rows and
+        // dynamic printed rows before concluding there is nothing to break.
+        if ice.subs.is_empty() && ice.extra.is_none() && p.subs.is_empty() {
+            return 0.;
+        }
         if !self.payable_layer(p, 0) {
             return 0.;
         }
@@ -422,12 +436,21 @@ impl Seat<'_> {
         }
         if tag_layer(p) {
             let r = &self.view.runner;
-            return if r.tags >= 2 || near_win(r, 3) {
+            let forced = encounter_tag(p);
+            let deterrent = if r.tags >= 2 || near_win(r, 3) {
                 0.4
             } else if r.tags > 0 || !self.tag_payoffs() {
                 1.
-            } else {
+            } else if forced {
                 3.
+            } else {
+                2.
+            };
+            // An encounter tag must be taken even if every row is broken.
+            return if forced {
+                deterrent
+            } else {
+                price.min(deterrent)
             };
         }
         if rows.iter().any(|s| matches!(s, TagUnlessPay { .. })) {
@@ -484,7 +507,19 @@ impl Seat<'_> {
         else {
             return 0.;
         };
-        let name = action.server.as_deref().unwrap_or_default();
+        self.ice_placement(
+            ice,
+            face,
+            site,
+            action.server.as_deref().unwrap_or_default(),
+        )
+    }
+
+    pub(super) fn ice_placement(&self, ice: &Seen, face: &Card, site: &Server, name: &str) -> f64 {
+        // Encounter grants can turn an otherwise redundant tag into a
+        // hard stop. Use the same forecast as the approaching Runner.
+        let projected = self.project_tag_rows(ice, name, self.view.runner.tags);
+        let ice = projected.as_ref().unwrap_or(ice);
         let bank = self.credits + self.clicks - 1;
         let price = i64::from(face.cost.unwrap_or(0));
         let count = site.ice.len() as i64;
@@ -515,6 +550,9 @@ impl Seat<'_> {
         let deployed = self.view.servers.iter().any(|s| s.root.iter().any(agenda));
         let hard = self.level == ARCHITECT;
         let easy = self.level == APPRENTICE;
+        let profile = self.ice_profile();
+        let fortress = self.fortress();
+        let attrition = hard && profile.attrition;
         if self.opponent.is_some() && self.can_remove_new_layer(ice, site) {
             return 0.;
         }
@@ -531,9 +569,8 @@ impl Seat<'_> {
             && payable
             && self.opponent.is_some()
             && self.view.phase == "action"
-            && matches!(name, "hq" | "rd")
-            && !site.ice.is_empty()
-            && agendas > 0
+            && !remote(site)
+            && self.clicks == 1
             && let Some(score) = self.closing_relief(site, ice)
         {
             return score;
@@ -558,7 +595,18 @@ impl Seat<'_> {
             };
             return priority + coverage * 0.08;
         }
-        if self.opponent.is_some() && !payable {
+        // A card effect can grant a placement even without a budget to
+        // rez it this turn. Price that shortfall below rather than spending
+        // another action evaluating whether to buy the install itself.
+        if self.opponent.is_some()
+            && !payable
+            && !(self.view.phase == "choice"
+                && self
+                    .view
+                    .offers
+                    .iter()
+                    .any(|a| a.pick_purpose == Some("install")))
+        {
             return 0.;
         }
         // Never finance a new central layer with the credits reserved
@@ -660,19 +708,45 @@ impl Seat<'_> {
                 {
                     return 9.6 + coverage.min(8.) * 0.08;
                 }
-                let mut base: f64 = if rd {
-                    6.3
-                } else if agendas > 0 {
-                    6.25
-                } else {
+                // Asset-heavy lists cannot depend on drawing a second layer.
+                // Keep one ice for each productive central before stacking it.
+                if profile.scarce_ice
+                    && count < 2
+                    && !(self.opponent.is_some() && self.expand_remotes())
+                {
+                    let priority = if count == 0 { 10.6 } else { 7.5 };
+                    let hq = if rd {
+                        0.
+                    } else if agendas == 0 {
+                        -2.
+                    } else {
+                        0.5
+                    };
+                    return priority + hq + coverage * 0.08;
+                }
+                let mut base: f64 = if !rd && agendas == 0 {
                     2.7
+                } else if attrition {
+                    8.
+                } else if fortress {
+                    if rd { 4.55 } else { 4.45 }
+                } else if rd {
+                    6.3
+                } else {
+                    6.25
                 };
                 if pressure && hard {
                     base += 1.1
                 }
                 if count > 0 {
                     base -= if hard {
-                        if pressure && defense <= 10. { 0.5 } else { 2.5 }
+                        if pressure && defense <= 10. {
+                            0.5
+                        } else if fortress {
+                            1.3
+                        } else {
+                            2.5
+                        }
                     } else if pressure && defense <= 4. {
                         1.5
                     } else {
@@ -729,15 +803,46 @@ impl Seat<'_> {
                     return 0.;
                 }
                 let urgent = self.view.corp.discard.iter().any(agenda);
-                if !urgent && !(red_team && self.can_spare_ice()) {
+                if !urgent && !(red_team && profile.spare_ice) {
                     return 0.;
                 }
                 return (if urgent { 10. } else { 5.6 }) + coverage * 0.2 - price as f64 * 0.22;
             }
             _ => {
+                if profile.scarce_ice
+                    && count == 0
+                    && !deployed
+                    && self.opponent.is_some()
+                    && self.view.phase == "action"
+                    && !site
+                        .root
+                        .iter()
+                        .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Asset))
+                    && !self.server("hq").ice.is_empty()
+                    && !self.server("rd").ice.is_empty()
+                    && !self
+                        .view
+                        .servers
+                        .iter()
+                        .any(|s| remote(s) && !s.ice.is_empty() && self.guard(s, self.credits).stop)
+                {
+                    let after = self.coverage_after(site, bank, Some(ice));
+                    if after.stop
+                        && self
+                            .hand
+                            .iter()
+                            .filter(agenda)
+                            .any(|p| self.credits >= after.paid + left(p))
+                    {
+                        // Once both centrals are covered, keep the spare
+                        // stop for a scoring remote the Corp can finance.
+                        return 9.2;
+                    }
+                }
                 // Consider the scoring line before ruling out a second
                 // remote. A better room may fit this turn's actual budget.
                 if self.opponent.is_some()
+                    && self.view.phase == "action"
                     && !deployed
                     && agendas > 0
                     && self.clicks >= 2
@@ -783,13 +888,23 @@ impl Seat<'_> {
                 } else if count == 0 {
                     if easy {
                         5.5
+                    } else if attrition {
+                        6.
+                    } else if fortress {
+                        8.
                     } else if hard {
                         7.5
                     } else {
                         6.3
                     }
                 } else if defense < enough as f64 {
-                    if hard { 7.3 } else { 6.9 }
+                    if fortress {
+                        6.55
+                    } else if hard {
+                        7.3
+                    } else {
+                        6.9
+                    }
                 } else {
                     3.7
                 };
@@ -800,10 +915,29 @@ impl Seat<'_> {
                 }
             }
         };
-        score += (if hard { 0.2 } else { 0.31 }) * (coverage - 3.2)
-            - (price - bank).max(0) as f64 * 0.42;
+        let weight = if attrition {
+            0.85
+        } else if fortress {
+            0.16
+        } else if hard {
+            0.2
+        } else {
+            0.31
+        };
+        score += weight * (coverage - 3.2) - (price - bank).max(0) as f64 * 0.42;
+        // A possible breaker in grip discounts the first guard on a
+        // scoring remote. Central pressure already includes the Runner's
+        // access odds and should not receive this second discount.
         if count == 0
             && self.opponent.is_some()
+            && self.view.phase == "action"
+            && remote(site)
+            && (site.root.iter().any(agenda)
+                || agendas > 0
+                    && !site
+                        .root
+                        .iter()
+                        .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Asset)))
             && self
                 .hand
                 .iter()
@@ -813,8 +947,22 @@ impl Seat<'_> {
             score -= self.grip_answer_risk(ice, site);
         }
         score -= count as f64 * 0.95 + price as f64 * 0.065;
-        if site.ice.iter().any(|p| p.id == action.id) {
+        if site.ice.iter().any(|p| p.id == ice.id) {
             score -= 1.3
+        }
+        // Earlier in the turn only reward closing HQ after the layer has
+        // passed the marginal tax check. A visible change in exposure alone
+        // does not justify stacking redundant tag effects on the same server.
+        if name == "hq"
+            && !deployed
+            && self.opponent.is_some()
+            && self.view.phase == "action"
+            && self.clicks > 1
+            && agendas > 0
+            && score < 10.
+            && let Some(urgent) = self.closing_relief(site, ice)
+        {
+            score = score.max(urgent);
         }
         // A spare click can make an otherwise affordable multiaccess run
         // prohibitively expensive. Reserve the cost of protecting HQ too.
@@ -899,20 +1047,6 @@ impl Seat<'_> {
             });
         }
         None
-    }
-
-    fn can_spare_ice(&self) -> bool {
-        self.own.is_some_and(|list| {
-            let mut total = 0;
-            let mut ice = 0;
-            for (&id, &copies) in list {
-                total += u32::from(copies);
-                if id.card().kind == Kind::Ice {
-                    ice += u32::from(copies);
-                }
-            }
-            total > 0 && ice * 10 >= total * 3
-        })
     }
 
     pub(super) fn payable_layer(&self, ice: &Seen, forfeits: usize) -> bool {
@@ -1274,6 +1408,8 @@ impl Seat<'_> {
             let proposed = change
                 .proposed()
                 .is_some_and(|added| std::ptr::eq(added, ice));
+            let projected = self.forecast_stop_rows(ice, site);
+            let ice = projected.as_ref().unwrap_or(ice);
             let extra = match tools {
                 Tools::Install(tool) | Tools::Swap { tool, .. } => Some(tool),
                 _ => None,
@@ -1313,11 +1449,6 @@ impl Seat<'_> {
                 *price -= held;
                 breaker_funds -= held;
             }
-            if !matches!(tools, Tools::Purged)
-                && let Some(price) = hosted_bypass(ice, rows)
-            {
-                route = Some(route.map_or(price, |old| old.min(price)));
-            }
             route = self.with_credit_break(ice, route);
             if hosted_breaks(
                 ice,
@@ -1335,6 +1466,16 @@ impl Seat<'_> {
             {
                 route = Some(price);
                 marked = None;
+            }
+            // A break still requires the encounter payment, even when the
+            // subroutines are free. Bypassing the layer avoids both costs.
+            if let Some(price) = &mut route {
+                *price += crate::encounter::encounter_fee(ice);
+            }
+            if !matches!(tools, Tools::Purged)
+                && let Some(price) = hosted_bypass(ice, rows)
+            {
+                route = Some(route.map_or(price, |old| old.min(price)));
             }
             // A one-shot tool may reserve its activations for the
             // stopping rows on the final ice, taking only plain damage.
@@ -1692,6 +1833,7 @@ impl Seat<'_> {
                     .flat_map(|d| d.ai)
                     .map(|hint| match *hint {
                         Hint::StartTake(n) => p.counters.credit.min(i64::from(n)),
+                        Hint::StartIncome(n) => i64::from(n),
                         Hint::StartIncomeIfLargerHq(n)
                             if self.view.corp.hand_size > self.view.runner.hand_size =>
                         {

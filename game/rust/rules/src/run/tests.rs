@@ -781,6 +781,102 @@ fn nurse_hanh_draw_resumes_after_a_private_filter_before_the_first_access() {
 }
 
 #[test]
+fn a_success_question_keeps_its_focus_while_other_success_triggers_wait() {
+    let mut g = table();
+    g.runner.identity.id = id("reboot_silhouette_stealth_operative").unwrap();
+    let console = install(&mut g, "reboot_desperado");
+    let program = install(&mut g, "reboot_pheromones");
+    let root = install(&mut g, "pad_campaign");
+    g.piece_mut(root).unwrap().rezzed = false;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Success);
+    let order = |uid| Encounter(Choice::Order(uid));
+    let identity = g.runner.identity.uid;
+    assert_eq!(
+        g.actions(),
+        [order(identity), order(console), order(program)]
+    );
+    assert!(g.observe(Runner, &g.actions()).unwrap().ordering);
+    g.apply(order(identity)).unwrap();
+    let g = restore(&g);
+    let menu = g.actions();
+    let observation = g.observe(Runner, &menu).unwrap();
+    assert!(!observation.ordering);
+    assert_eq!(observation.focus.unwrap().uid, g.uid(identity));
+    assert!(menu.contains(&Action::Select(root)));
+    for action in menu {
+        let mut branch = restore(&g);
+        branch.apply(action).unwrap();
+        assert_eq!(branch.actions(), [order(console), order(program)]);
+        assert!(branch.observe(Runner, &branch.actions()).unwrap().ordering);
+    }
+}
+
+#[test]
+fn a_successful_access_grant_orders_with_draw_and_survives_its_interruption_once() {
+    use crate::Occurrence;
+    for (event, cost, bonus) in [("finality", 2, 3), ("tailgate", 3, 2)] {
+        let mut g = table();
+        let draw = install(&mut g, "dreamnet");
+        install(&mut g, "the_class_act");
+        let uid = g.runner.hand[0].uid;
+        g.runner.hand[0].id = id(event).unwrap();
+        g.begin_recording();
+        g.apply(Action::Play { uid, cost }).unwrap();
+        pass(&mut g, Window::Success);
+        let order = |source| Encounter(Choice::Order(source));
+        assert_eq!(g.actions(), [order(draw), order(uid)], "{event}");
+        let success = active(&g).unwrap().trigger_parent.unwrap().id;
+        for first in [uid, draw] {
+            let mut branch = restore(&g);
+            branch.begin_recording();
+            branch.apply(order(first)).unwrap();
+            assert_eq!(branch.prompt.unwrap().effect, Effect::BottomBeforeDraw(1));
+            let granted = |g: &Game| {
+                g.activity()
+                    .events
+                    .iter()
+                    .filter(|entry| {
+                        let Occurrence::ExtraAccess(count) = entry.fact else {
+                            return false;
+                        };
+                        assert_eq!(count, bonus);
+                        assert_eq!(entry.origin.cause.source().unwrap().uid, uid);
+                        assert_eq!(entry.parent, Some(success));
+                        true
+                    })
+                    .count()
+            };
+            assert_eq!(granted(&branch), usize::from(first == uid));
+            let mut resumed = restore(&branch);
+            resumed.begin_recording();
+            resumed
+                .apply(Action::Select(resumed.runner.deck[0].uid))
+                .unwrap();
+            assert_eq!(granted(&resumed), usize::from(first == draw));
+            let run = active(&resumed).unwrap();
+            assert_eq!(run.phase, Window::Access);
+            assert_eq!(run.total, bonus + 1);
+        }
+    }
+}
+
+#[test]
+fn a_passive_breach_bonus_has_no_success_order_of_its_own() {
+    for event in ["the_makers_eye", "legwork"] {
+        let mut g = table();
+        install(&mut g, "dreamnet");
+        let uid = g.runner.hand[0].uid;
+        g.runner.hand[0].id = id(event).unwrap();
+        let original = g.runner.hand.len();
+        g.apply(Action::Play { uid, cost: 2 }).unwrap();
+        pass(&mut g, Window::Access);
+        assert_eq!(g.runner.hand.len(), original);
+        assert_eq!(active(&g).unwrap().total, 3, "{event}");
+    }
+}
+
+#[test]
 fn success_draws_and_counters_skip_ordering_only_when_independent() {
     for (manual, filter) in [(false, false), (true, false), (false, true)] {
         let mut g = table();
@@ -1533,6 +1629,91 @@ fn decoder_and_power_breaks_are_distinct_for_pass_abilities() {
 }
 
 #[test]
+fn returning_the_approached_ice_keeps_priority_but_does_not_count_as_a_pass() {
+    let mut g = table();
+    g.runner.identity.id = id("khan_savvy_skiptracer").unwrap();
+    g.corp.credits = 10;
+    let inner = install(&mut g, "palisade");
+    let outer = install(&mut g, "himitsu_bako");
+    let upgrade = install(&mut g, "ash_2x3zb9cy");
+    for uid in [inner, outer, upgrade] {
+        g.piece_mut(uid).unwrap().rezzed = false;
+    }
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::ApproachIce);
+    assert_eq!(active(&g).unwrap().ice, Some(outer));
+    g.apply(Continue).unwrap();
+    g.apply(Action::Rez {
+        uid: outer,
+        cost: 2,
+    })
+    .unwrap();
+    g.apply(Action::Ability {
+        uid: outer,
+        index: 0,
+    })
+    .unwrap();
+
+    let mut g = restore(&g);
+    assert!(g.corp.hand.iter().any(|c| c.uid == outer));
+    let menu = g.actions();
+    assert!(menu.contains(&Action::Rez {
+        uid: upgrade,
+        cost: 2
+    }));
+    assert!(
+        !menu
+            .iter()
+            .any(|a| matches!(a, Action::Rez { uid, .. } if *uid == outer || *uid == inner))
+    );
+    let view = g.observe(Corp, &menu).unwrap();
+    assert_eq!(view.phase, "approach-ice");
+    assert_eq!(view.window, Some("approach-ice"));
+    assert_eq!(view.run.unwrap().phase, "movement");
+
+    pass(&mut g, Window::Movement);
+    assert_eq!(active(&g).unwrap().passed, 0);
+    assert_ne!(g.runner.identity.used, Some(g.serial));
+    pass(&mut g, Window::ApproachIce);
+    assert_eq!(active(&g).unwrap().ice, Some(inner));
+    pass(&mut g, Window::Movement);
+    assert_eq!(active(&g).unwrap().passed, 1);
+    assert_eq!(g.runner.identity.used, Some(g.serial));
+}
+
+#[test]
+fn trash_reactions_resolve_before_the_paid_encounter_becomes_displaced() {
+    let mut g = table();
+    g.corp.identity.id = id("nbn_controlling_the_message").unwrap();
+    let ice = install(&mut g, "pop_up_window");
+    let crew = install(&mut g, "arruaceiras_crew");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    let credits = g.runner.credits;
+    g.apply(Action::Ability {
+        uid: crew,
+        index: 1,
+    })
+    .unwrap();
+    assert_eq!(g.side, Corp);
+    assert_eq!(g.corp.discard.last().unwrap().uid, ice);
+    assert_eq!(g.runner.discard.last().unwrap().uid, crew);
+    let mut g = restore(&g);
+    let menu = g.actions();
+    assert!(menu.contains(&Action::Answer(true)));
+    assert_eq!(
+        g.observe(Corp, &menu).unwrap().run.unwrap().phase,
+        "encounter-ice"
+    );
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(active(&g).unwrap().phase, Window::Displaced);
+    assert_eq!(g.phase_name(), "encounter-ice");
+    assert_eq!(g.runner.credits, credits - 2);
+    pass(&mut g, Window::Movement);
+    assert_eq!(active(&g).unwrap().passed, 0);
+}
+
+#[test]
 fn trashing_the_encountered_ice_preserves_manual_priority_and_skips_pass_effects() {
     let mut g = table();
     let ice = install(&mut g, "virtual_service_agent");
@@ -1550,6 +1731,29 @@ fn trashing_the_encountered_ice_preserves_manual_priority_and_skips_pass_effects
         index: 0
     }));
     assert!(strength(&g, ice).unwrap() <= 0);
+    let mut replacement = restore(&g);
+    replacement.corp.identity.id = id("skorpios_defense_systems_persuasive_power").unwrap();
+    replacement
+        .apply(Action::Ability {
+            uid: crew,
+            index: 1,
+        })
+        .unwrap();
+    assert_eq!(replacement.side, Corp);
+    assert_eq!(replacement.runner.credits, money - 2);
+    assert_eq!(active(&replacement).unwrap().phase, Window::EncounterIce);
+    assert!(replacement.corp.discard.is_empty());
+    for answer in [Action::Answer(false), Action::Select(crew)] {
+        let mut resumed = restore(&replacement);
+        resumed.apply(answer).unwrap();
+        assert_eq!(resumed.runner.credits, money - 2);
+        assert_eq!(resumed.corp.discard.last().unwrap().uid, ice);
+        // The encounter still has a paid window after the ice leaves.
+        assert_eq!(active(&resumed).unwrap().phase, Window::Displaced);
+        assert_eq!(resumed.phase_name(), "encounter-ice");
+        pass(&mut resumed, Window::Movement);
+        assert_eq!(resumed.runner.tags, 1);
+    }
     g.apply(Action::Ability {
         uid: crew,
         index: 1,
@@ -2221,15 +2425,21 @@ fn a_set_aside_access_returns_after_the_run_even_when_the_source_was_depleted() 
     g.apply(Action::Run("rd".into())).unwrap();
     pass(&mut g, Window::Access);
     let first = g.accessed_card().unwrap();
+    let accessed_handle = g.uid(first);
     g.apply(Encounter(Choice::Leave)).unwrap();
     g.apply(Action::Answer(true)).unwrap();
     assert!(g.runner.discard.iter().any(|p| p.uid == chip));
     assert_eq!(g.runner.hand.len(), hand + 2);
     assert_ne!(g.accessed_card(), Some(first));
     assert!(g.corp.resolving.iter().any(|p| p.uid == first));
+    // The public facedown slot must not identify a copy previously seen in
+    // R&D. Its handle survives a reload but expires when the card returns.
+    let aside_handle = g.uid(first);
+    assert_ne!(aside_handle, accessed_handle);
     let mut g = restore(&g);
     let view = crate::view::view(&g, Runner, &g.actions());
     let aside = &view["corp"]["other"][0];
+    assert_eq!(aside["uid"], aside_handle);
     assert_eq!(aside["otherZone"], "aside");
     assert!(aside.get("id").is_none());
     assert!(aside.get("seenId").is_none());
@@ -2248,6 +2458,9 @@ fn a_set_aside_access_returns_after_the_run_even_when_the_source_was_depleted() 
     g.apply(Encounter(Choice::Leave)).unwrap();
     assert!(g.corp.resolving.is_empty());
     assert_eq!(g.corp.deck.last().unwrap().uid, first);
+    let returned_handle = g.uid(first);
+    assert_ne!(returned_handle, aside_handle);
+    assert_ne!(returned_handle, accessed_handle);
 }
 
 #[test]

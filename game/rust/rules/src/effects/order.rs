@@ -33,7 +33,7 @@ pub(crate) fn next(g: &mut Game, source: Uid, side: Side, count: u8) -> Result<(
     }
 }
 
-pub(super) fn options(g: &Game, count: u8, out: &mut Vec<Action>) {
+pub(crate) fn options(g: &Game, count: u8, out: &mut Vec<Action>) {
     let remaining = g
         .corp
         .deck
@@ -145,6 +145,23 @@ pub(super) fn resume_stack(
         )
     } else {
         g.ask(Corp, Corp, source, Effect::OrderStack(count))
+    }
+}
+
+impl Game {
+    /// The Runner orders the remaining stack. A Corp inspection instead
+    /// shows the fixed prefix as progress and numbers the entire inspected set.
+    pub fn stack_pick_position(&self, uid: Uid) -> Option<usize> {
+        let prompt = self.prompt?;
+        let count = match prompt.effect {
+            Effect::OrderStack(count) | Effect::TrashThenOrderStack(count) => usize::from(count),
+            _ => return None,
+        };
+        let picked = self.selected.len();
+        let offset = if prompt.owner == Corp { picked } else { 0 };
+        let remaining = self.runner.deck.get(picked..count)?;
+        let i = remaining.iter().position(|p| p.uid == uid)?;
+        Some(offset + i + 1)
     }
 }
 

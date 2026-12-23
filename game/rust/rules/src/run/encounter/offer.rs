@@ -1,7 +1,7 @@
 //! A subroutine number addresses the layout shown in a single menu. Bind
 //! authorizations to the instruction and the copy that supplied it, so that
 //! inserting a prefix cannot silently substitute another subroutine.
-use super::{Action, Choice, Game, RowId, Uid, Window, displayed_layout, grants::RowOrigin};
+use super::{Action, Choice, Game, RowId, Uid, Window, grants::RowOrigin, live_layout};
 use crate::{Effect, Source, corp_extra::orders};
 use serde::Serialize;
 use trace7_cards::{CorpEffect, Selection, ice::Template};
@@ -100,7 +100,7 @@ impl Game {
             _ => return None,
         };
         let ice = self.piece(uid)?;
-        let (run, mut rows) = displayed_layout(self, ice);
+        let (run, mut rows) = live_layout(self, ice);
         let (origin, row) = rows.nth(index)?;
         let template = Template::capture(ice.id, row.label)?;
         let sub = run
@@ -109,7 +109,7 @@ impl Game {
         let instance = if let Some(sub) = sub {
             Instance::Encounter(sub.id)
         } else {
-            let ordinal = displayed_layout(self, ice)
+            let ordinal = live_layout(self, ice)
                 .1
                 .take(index)
                 .filter(|(o, _)| *o == origin)

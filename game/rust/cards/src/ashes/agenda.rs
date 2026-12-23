@@ -7,6 +7,8 @@ use crate::orders::Rule;
 use crate::selection::{FollowUp, Swap};
 use crate::shared::prelude::*;
 
+const FALSE_LEAD_CLICKS: u8 = 2;
+
 pub(crate) const CARDS: crate::Definitions = &[
     ("divested_trust", &Definition {
             decline_window: Some(crate::reactions::Decline::Copies(Event::AgendaStolen)),
@@ -51,12 +53,13 @@ pub(crate) const CARDS: crate::Definitions = &[
     }),
     ("false_lead", &Definition {
         scoring:Some(&Scoring::CORP_EFFECT),
+        ai: &[crate::ai::Hint::ForfeitToDenyClicks(FALSE_LEAD_CLICKS)],
         timing:Timing {
             carry_from_start:true,
-            smart_stop:Some(|w| w.active == Side::Runner && w.runner_clicks >= 2
+            smart_stop:Some(|w| w.active == Side::Runner && w.runner_clicks >= FALSE_LEAD_CLICKS
                 && match w.name {
                     "start-window"=>true,
-                    "response"=>w.runner_clicks == 2,
+                    "response"=>w.runner_clicks == FALSE_LEAD_CLICKS,
                     "approach-ice"=>w.runner.demands_clicks(w.name),
                     "approach-server"=>w.runner_clicks < 4 && w.runner.demands_clicks(w.name),
                     _=>false,
@@ -67,13 +70,13 @@ pub(crate) const CARDS: crate::Definitions = &[
             badge: Badge::Verb(Key("Forfeit")),
             ..Offer::new(crate::ability::Text::WithNumber(
                 "The Runner loses {0} if they have at least {1} left",
-                &Number("{0}[click]",2),
-                2,
+                &Number("{0}[click]", FALSE_LEAD_CLICKS as i32),
+                FALSE_LEAD_CLICKS as i32,
             ))
         })],
         triggers:&[when(Event::Activated, |ctx| {
-            if ctx.stats.runner_clicks >= 2 {
-                Decision::Apply(|g|g.queue(&[Effect::LoseClicks(Side::Runner,2)]))
+            if ctx.stats.runner_clicks >= FALSE_LEAD_CLICKS {
+                Decision::Apply(|g|g.queue(&[Effect::LoseClicks(Side::Runner,FALSE_LEAD_CLICKS)]))
             } else { Decision::Done }
         })],
         ..Definition::EMPTY

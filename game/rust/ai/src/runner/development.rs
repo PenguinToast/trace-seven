@@ -21,6 +21,33 @@ fn recycle(card: &Seen) -> bool {
                 .is_some_and(|b| matches!(b.payment, BreakPayment::Power(_)))
 }
 
+/// A sale must not discard working counters or the cards on their host.
+/// A recurring income card can still be sold on its last installment.
+fn expendable(card: &Seen) -> bool {
+    use trace7_rules::{
+        cards::{Event, effects},
+        observation::Orientation,
+    };
+    if !card.hosted.is_empty() || card.stored_count > 0 {
+        return false;
+    }
+    if card.orientation == Some(Orientation::Facedown) {
+        return true;
+    }
+    let (Some(id), Some(d)) = (card.id, rules(card)) else {
+        return false;
+    };
+    (card.counters.virus == 0
+        && (economy::loaded_income(id) || d.modifiers.contains(&Modifier::AccessTrashWithVirus)))
+        || (card.counters.power == 0
+            && d.breaker.is_some_and(|b| {
+                matches!(b.payment, BreakPayment::Power(_)) && b.class != Class::Any
+            }))
+        || (d.ai.iter().any(|h| matches!(h, Hint::DeferredIncome))
+            && effects(id, Event::TurnStarted)
+                .any(|e| matches!(e, Effect::Take(n) if card.counters.credit <= i64::from(n))))
+}
+
 fn temporary(d: &Definition) -> bool {
     matches!(
         d.play,
@@ -32,6 +59,110 @@ fn reinstall(d: &Definition) -> bool {
 }
 
 impl Seat<'_> {
+    /// Reconsider physical copies at the replacement prompt. Never trade a
+    /// powered source of income or the tool covering a visible defense.
+    fn replaceable_program(&self, uid: &str) -> bool {
+        let Some(p) = self.rig().find(|p| p.uid == uid) else {
+            return false;
+        };
+        if !p.hosted.is_empty() || p.stored_count != 0 {
+            return false;
+        }
+        let Some(d) = rules(p) else { return false };
+        if expendable(p) {
+            return true;
+        }
+        if d.breaker.is_some() || !p.id.is_some_and(|id| id.card().kind == Kind::Program) {
+            return false;
+        }
+        d.abilities.iter().any(|a| match (a.cost, a.encounter()) {
+            (
+                Cost::Power(_),
+                Some(trace7_rules::cards::ability::Encounter::ManualBreak(breaks)),
+            ) => !self.layers().any(|ice| {
+                ice.rezzed
+                    && printed(ice)
+                        .is_some_and(|card| breaks(card, self.encounter_strength(ice) as i16))
+            }),
+            (Cost::TrashAndPay(_), _) => {
+                matches!(a.effects(), [Effect::Runner(RunnerEffect::SearchProgram)])
+            }
+            _ => false,
+        })
+    }
+
+    pub(super) fn income_replacement(&self, a: &Offer) -> Option<i64> {
+        let Some(trace7_rules::observation::Interaction::ReleaseProgram(candidates)) =
+            &a.interaction
+        else {
+            return None;
+        };
+        if !a.id.is_some_and(economy::loaded_income) {
+            return None;
+        }
+        Some(
+            if candidates.iter().any(|uid| self.replaceable_program(uid)) {
+                65 - 13 * i64::from(self.level == ARCHITECT)
+            } else {
+                0
+            },
+        )
+    }
+
+    pub(crate) fn sale_priority(&self, a: &Offer) -> Option<i64> {
+        if !self
+            .view
+            .focus
+            .as_ref()
+            .and_then(rules)
+            .is_some_and(setup::sells_rig)
+        {
+            return None;
+        }
+        if a.mode.as_deref() == Some("decline") {
+            return Some(7);
+        }
+        if a.kind != "select" || a.pick_purpose != Some("trash") {
+            return None;
+        }
+        let card = self
+            .view
+            .rig
+            .iter()
+            .find(|p| Some(&p.uid) == a.card.as_ref())?;
+        Some(if expendable(card) { 80 } else { -1000 })
+    }
+
+    /// Restore a useful program only when the actual quote fits, with no
+    /// sacrifice, host choice or loss of a working program.
+    pub(crate) fn recover_income(&self, offer: &Offer) -> bool {
+        use trace7_rules::observation::Interaction;
+        let Some(Interaction::Recover {
+            trade: false,
+            programs,
+        }) = &offer.interaction
+        else {
+            return false;
+        };
+        if self.view.run.is_some() || !rules(offer).is_some_and(setup::free_recovery) {
+            return false;
+        }
+        let r = &self.view.runner;
+        programs.iter().any(|quote| {
+            quote.hosts.is_empty()
+                && quote.credits + cost(offer) <= self.credits
+                && r.memory + quote.memory <= r.max_memory
+                && r.discard
+                    .iter()
+                    .find(|p| p.uid == quote.card)
+                    .and_then(|p| p.id)
+                    .is_some_and(|id| {
+                        economy::loaded_income(id)
+                            && !self.hand.iter().chain(self.rig()).any(|p| p.id == Some(id))
+                    })
+        })
+    }
+
     pub(super) fn rig_decision(&self) -> Option<usize> {
         let menu = &self.view.offers;
         let focus = self.view.focus.as_ref().and_then(rules);
@@ -65,6 +196,13 @@ impl Seat<'_> {
             }
             return None;
         }
+        if focus.is_some_and(setup::free_recovery)
+            && let Some(i) = menu
+                .iter()
+                .position(|o| o.kind == "select" && o.id.is_some_and(economy::loaded_income))
+        {
+            return Some(i);
+        }
         if self.clicks > 0
             && !self.view.active.is_corp()
             && self.view.phase == "response"
@@ -95,6 +233,28 @@ impl Seat<'_> {
                     && a.id.is_some_and(|id| id.card().kind == Kind::Program)
             })
         };
+        if self
+            .view
+            .focus
+            .as_ref()
+            .and_then(|p| p.id)
+            .is_some_and(economy::loaded_income)
+        {
+            // The same review can stay open after enough memory has been
+            // freed. Accept the installation before considering more losses.
+            if let Some(i) = menu.iter().position(|o| {
+                o.pick_purpose == Some("replace") && o.mode.as_deref() == Some("decline")
+            }) {
+                return Some(i);
+            }
+            if let Some((i, _)) = release().find(|(_, a)| {
+                a.card
+                    .as_deref()
+                    .is_some_and(|uid| self.replaceable_program(uid))
+            }) {
+                return Some(i);
+            }
+        }
         if self
             .view
             .focus
@@ -193,17 +353,27 @@ impl Seat<'_> {
             })
             && menu.iter().any(|a| a.mode.as_deref() == Some("decline"))
         {
-            return menu.iter().position(|o| {
-                o.pick_purpose == Some("install")
-                    && o.kind == "select"
-                    && !o.play_warning
-                    && o.id.is_some_and(|id| {
-                        id.card().kind == Kind::Program
-                            && i64::from(id.card().memory.unwrap_or_default())
-                                + self.view.runner.memory
-                                <= self.view.runner.max_memory
-                    })
-            });
+            // Compare the actual legal tools, rather than accepting the first
+            // slot in the grip. Ties keep the visible offer order.
+            return menu
+                .iter()
+                .enumerate()
+                .rev()
+                .filter_map(|(i, o)| {
+                    if o.pick_purpose != Some("install") || o.kind != "select" || o.play_warning {
+                        return None;
+                    }
+                    let face = printed(o)?;
+                    if face.kind != Kind::Program
+                        || i64::from(face.memory.unwrap_or_default()) + self.view.runner.memory
+                            > self.view.runner.max_memory
+                    {
+                        return None;
+                    }
+                    Some((i, self.runner_play(o, face, rules(o)?)))
+                })
+                .max_by_key(|&(_, score)| score)
+                .map(|(i, _)| i);
         }
         None
     }

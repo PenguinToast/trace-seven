@@ -1,6 +1,28 @@
 use super::*;
 
 #[test]
+fn simultaneous_full_break_rewards_keep_their_window_and_physical_sources() {
+    let mut g = table();
+    let a = install(&mut g, "cyberdelia");
+    let b = install(&mut g, "cyberdelia");
+    let breaker = install(&mut g, "cleaver");
+    install(&mut g, "ice_wall");
+    encounter(&mut g, "hq");
+    g.apply(full(&g, breaker).unwrap()).unwrap();
+    let mut g = restore(&g);
+    let order = |id| Action::Runner(runner::Choice::Order(id));
+    assert_eq!(g.actions(), [order(a), order(b)]);
+    for id in [a, b] {
+        let offered = action(&g, &order(id));
+        assert_eq!(offered["trigger"], "fullBreak");
+        assert_eq!(offered["card"], g.uid(id));
+    }
+    let before = g.runner.credits;
+    g.apply(order(b)).unwrap();
+    assert_eq!(g.runner.credits, before + 2);
+}
+
+#[test]
 fn a_pre_bid_reaction_changes_the_contest_base_before_either_bid() {
     let mut g = table();
     let program = install(&mut g, "disrupter");

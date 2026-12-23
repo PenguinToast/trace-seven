@@ -1,6 +1,22 @@
+use crate::behavior::{Branch, Context, Decision, Label as AnswerLabel, when};
 use crate::limits::{TurnLimit, Usage};
 use crate::orders::{Benefit, Rule};
 use crate::shared::prelude::*;
+
+const EXTRA_ACCESS: u8 = 1;
+
+fn extra_access(_: &Context) -> Decision {
+    Decision::runner_offer(
+        Key("Access 1 additional card this breach?"),
+        Branch::steps(
+            AnswerLabel::Answer,
+            &[
+                Effect::MarkUsed,
+                Effect::Runner(RunnerEffect::ExtraAccess(EXTRA_ACCESS)),
+            ],
+        ),
+    )
+}
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
@@ -119,7 +135,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             order_rule: Some(&Rule::Install(crate::orders::Install {
                 prompt: "Install from top of R&D?",
                 price: crate::orders::InstallPrice::Standard,
-                after: None,
+                quote: true,
                 ..crate::orders::Install::DEFAULT
             })),
             observes: |change, _| change == Change::Trash,
@@ -142,7 +158,14 @@ pub(crate) const CARDS: crate::Definitions = &[
         "mercury_chrome_libertador",
         &Definition {
             turn_limits: &[TurnLimit::new("Extra access", Usage::Source)],
-            modifiers: &[Modifier::ExtraWithoutBreaking(1)],
+            triggers: &[
+                when(Event::HqBreach, extra_access),
+                when(Event::RdBreach, extra_access),
+            ],
+            reactions: &[
+                Reaction::unbroken_access(Event::HqBreach, EXTRA_ACCESS),
+                Reaction::unbroken_access(Event::RdBreach, EXTRA_ACCESS),
+            ],
             ..Definition::EMPTY
         },
     ),

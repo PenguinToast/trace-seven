@@ -6,7 +6,9 @@ pub(crate) use instruction::Binding;
 pub use instruction::InstructionId;
 mod ordering;
 mod schedule;
+mod window;
 pub use schedule::{Schedule, TriggerPlan};
+pub use window::OrderWindow;
 
 use crate::{Action, Effect, Event, Game, Piece, Result, Side, Side::Corp, Uid, effects::Task};
 
@@ -168,61 +170,6 @@ impl Game {
         Ok(())
     }
 
-    /// The passed ice and the server's upgrades share a single timing point.
-    /// An upgrade can start a nested encounter. Bind the outer ice now but
-    /// recheck the remaining reactions after that encounter resolves.
-    pub(crate) fn pass_ice_reactions(&mut self, ice: Uid) -> Result<()> {
-        use Event::{PassedHere, PassedIce, PassedIceHere};
-        let Some((server, passed)) = self
-            .servers
-            .iter()
-            .find_map(|s| s.ice.iter().find(|p| p.uid == ice).map(|p| (s, p)))
-        else {
-            return Ok(());
-        };
-        let mut remaining = Vec::new();
-        let mut include = |card: &Piece, event| {
-            if self.matches_subject(card, event, Some(ice)) {
-                remaining.push(CorpInstruction::new(card.uid, event));
-            }
-        };
-        if passed.rezzed {
-            include(passed, PassedIce);
-            // Every way to pass the ice uses the same trigger collection,
-            // including bypasses. Only this encounter's break history counts.
-            let encounter = self
-                .run
-                .as_ref()
-                .filter(|r| r.last_encountered == Some(ice));
-            if encounter.is_some_and(|r| r.full_break_triggered) {
-                include(passed, Event::PassedFullyBroken);
-            }
-            if !encounter
-                .and_then(|r| r.subs.first()?.by)
-                .and_then(|uid| self.piece(uid))
-                .is_some_and(|p| p.id.card().has_subtype("decoder"))
-            {
-                include(passed, Event::PassedWithoutDecoder);
-            }
-        }
-        for p in server.root.iter().filter(|p| p.rezzed) {
-            if passed.rezzed {
-                include(p, PassedHere);
-            }
-            include(p, PassedIceHere);
-        }
-        match remaining.as_slice() {
-            [] => (),
-            [t] => return self.trigger_on(t.source, t.event, Some(ice)),
-            _ => self.queue.push(Task::Triggers {
-                event: PassedIce,
-                subject: Some(ice),
-                remaining,
-            }),
-        }
-        Ok(())
-    }
-
     pub(crate) fn attacked_root_observers(&self, event: Event) -> impl Iterator<Item = &Piece> {
         self.run
             .as_ref()
@@ -256,14 +203,13 @@ impl Game {
         if sources.len() > 1
             && matches!(
                 event,
-                Event::RunnerRemovedTag | Event::TagAvoided | Event::FirstAgenda | Event::TurnEnded
+                Event::RunnerRemovedTag
+                    | Event::TagAvoided
+                    | Event::TurnEnded
+                    | Event::AfterMandatoryDraw
             )
         {
-            self.queue.push(Task::Triggers {
-                event,
-                subject: None,
-                remaining: occurrences(sources, event, &[]),
-            });
+            self.queue_triggers_on(event, None, sources, Vec::new());
             return Ok(());
         }
         for source in sources.into_iter().rev() {
@@ -281,9 +227,7 @@ impl Game {
     pub(super) fn corp_start_sources(&self) -> impl Iterator<Item = &Piece> {
         std::iter::once(&self.corp.identity)
             .chain(
-                self.servers
-                    .iter()
-                    .flat_map(|s| s.root.iter().chain(&s.ice))
+                self.corp_targets()
                     .filter(|p| p.rezzed || installed_start(p)),
             )
             .chain(self.corp_scored_observers())
@@ -291,6 +235,14 @@ impl Game {
             .chain(self.archive_observers(Event::TurnStarted))
             .chain(self.hand_observers(Event::TurnStarted))
             .filter(|p| self.matches_trigger(p, Event::TurnStarted))
+    }
+
+    /// A priority shortcut can offer an answer only when the same
+    /// turn-end group that will resolve has a single instruction.
+    pub(super) fn corp_end_sources(&self) -> impl Iterator<Item = &Piece> {
+        std::iter::once(&self.corp.identity)
+            .filter(|p| self.matches_trigger(p, Event::TurnEnded))
+            .chain(self.rezzed_root_observers(Event::TurnEnded))
     }
 
     pub(super) fn corp_start_triggers(&mut self) -> Result<()> {
@@ -307,10 +259,8 @@ impl Game {
     }
 
     fn corp_scored_observers(&self) -> impl Iterator<Item = &Piece> {
-        self.corp.scored.iter().chain(
-            self.runner
-                .scored
-                .iter()
+        self.scored_agendas(Corp).chain(
+            self.scored_agendas(Side::Runner)
                 .filter(|p| p.score_active(Side::Runner)),
         )
     }
@@ -383,9 +333,29 @@ impl Game {
                     .any(|(_, source)| source == uid)
                 || (crate::definition(p.id).is_some_and(|d| d.archives_event == Some(event))
                     && self.corp.discard.iter().any(|q| q.uid == uid))
-                || self.corp.scored.iter().any(|agenda| agenda.uid == uid)
-                || (p.score_active(Side::Runner) && self.runner.scored.iter().any(|a| a.uid == uid))
+                || self.corp_scored_observers().any(|a| a.uid == uid)
         })
+    }
+
+    /// Bind an instruction to the affected copy at the time of the event.
+    /// A printed-subject filter can decline even after eligibility passed.
+    pub(crate) fn instruction_on(
+        &self,
+        source: &Piece,
+        event: Event,
+        subject: &Piece,
+    ) -> Option<CorpInstruction> {
+        if !self.matches_subject(source, event, Some(subject.uid)) {
+            return None;
+        }
+        crate::cards::effects_on(
+            self.ability_print(source),
+            event,
+            Some(subject.uid),
+            Some(subject.id),
+        )
+        .next()
+        .map(|_| CorpInstruction::new(source.uid, event))
     }
 
     pub(super) fn order_triggers(
@@ -405,7 +375,15 @@ impl Game {
         sources: Vec<Uid>,
         observers: Vec<(Uid, Event)>,
     ) -> Result<()> {
-        self.resume_triggers(event, subject, occurrences(sources, event, &observers))
+        let remaining = occurrences(sources, event, &observers);
+        // An order prompt owns the instructions at the top of the stack.
+        // Other reactions may still be collected for this timing window.
+        // Only offer the choice when its frame reaches the resolver.
+        if remaining.len() > 1 {
+            self.queue_instructions(event, subject, remaining);
+            return Ok(());
+        }
+        self.resume_triggers(event, subject, remaining)
     }
 
     /// Delay the order decision until the active player's reactions above
@@ -452,7 +430,15 @@ impl Game {
             });
         } else {
             remaining.retain(|t| {
-                t.intrinsic()
+                // Access text works from inactive zones. A replacement that
+                // ended this access cannot transfer its text to another card.
+                if event == Event::Accessed && subject == Some(t.source) {
+                    return self.accessed_card() == subject;
+                }
+                // The agenda's own steal text remains pending in the Runner's
+                // score area, even though it is no longer an active Corp card.
+                (t.event == Event::Stolen && subject == Some(t.source))
+                    || t.intrinsic()
                     || matches!(
                         t.event,
                         Event::DelayedSuccess | Event::NextEncounterUnbroken | Event::Forfeited
@@ -538,6 +524,35 @@ impl Game {
         self.ordered_instruction(action).map(|t| t.source)
     }
 
+    /// Physical subject of an order choice, independent of whether the
+    /// caption must disambiguate repeated instructions. Concealed targets
+    /// have no public identity even when their observer is visible.
+    pub fn order_subject(&self, action: &Action) -> Option<Uid> {
+        let uid = if let Action::Runner(choice) = action {
+            self.ordered_runner_trigger(choice)?.target?
+        } else {
+            let t = self.ordered_instruction(action)?;
+            let Task::Triggers { event, subject, .. } = self.queue.last()? else {
+                return None;
+            };
+            let uid = t.target.map(|target| target.uid).or(*subject)?;
+            // A Corp installation is addressed by its public board slot
+            // even while unrezzed. This grants neither the printed face nor
+            // a handle once the subject returns to a concealed pile.
+            if *event == Event::CorpInstalled
+                && self.side == Corp
+                && self
+                    .servers
+                    .iter()
+                    .any(|site| site.root.iter().chain(&site.ice).any(|p| p.uid == uid))
+            {
+                return Some(uid);
+            }
+            uid
+        };
+        self.public_piece(uid).map(|p| p.uid)
+    }
+
     /// Disambiguate repeated instructions only by a copy that is public.
     pub fn ordered_trigger_subject(&self, action: &Action) -> Option<&Piece> {
         if let Action::Runner(choice) = action {
@@ -548,9 +563,12 @@ impl Game {
         self.public_piece(t.target?.uid)
     }
 
-    /// A repeated reaction may name a newly drawn card only for the
-    /// choosing player who owns that hand. Never identify its slot.
-    pub fn ordered_draw_subject(&self, action: &Action) -> Option<crate::PrintId> {
+    /// Only the choosing player can address their own draw. Bind to the
+    /// copy captured by the trigger, and only while it remains in hand.
+    pub fn ordered_draw_card(&self, seat: Side, action: &Action) -> Option<&Piece> {
+        if seat != self.side {
+            return None;
+        }
         let uid = match action {
             Action::CorpChoice(_) if self.side == Corp => {
                 let t = self.ordered_instruction(action)?;
@@ -564,11 +582,12 @@ impl Game {
             }
             _ => return None,
         };
-        self.player(self.side)
-            .hand
-            .iter()
-            .find(|p| p.uid == uid)
-            .map(|p| p.id)
+        self.player(seat).hand.iter().find(|p| p.uid == uid)
+    }
+
+    /// Order captions can name the print without identifying a hand slot.
+    pub fn ordered_draw_subject(&self, action: &Action) -> Option<crate::PrintId> {
+        self.ordered_draw_card(self.side, action).map(|p| p.id)
     }
 
     pub(super) fn select_trigger(&mut self, event: Event, action: Action) -> Result<()> {
@@ -613,6 +632,9 @@ enum Consequence {
     Bound(Effect),
     Trace(crate::trace::Success),
     Derez(crate::corp::temporary::DelayedDerez),
+    /// The instruction was earned, but a condition on that occurrence
+    /// is already known to fail. Never re-evaluate it from a later zone.
+    Inactive,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -647,6 +669,10 @@ impl CorpInstruction {
             consequence: Some(Box::new(Consequence::Bound(effect))),
             ..Self::new(source, event)
         }
+    }
+
+    pub(crate) fn inactive(&self) -> bool {
+        matches!(self.consequence.as_deref(), Some(Consequence::Inactive))
     }
 
     pub(crate) fn trace(source: Uid, success: crate::trace::Success) -> Self {
@@ -686,6 +712,7 @@ impl CorpInstruction {
     ) -> Result<()> {
         if let Some(consequence) = self.consequence {
             return match *consequence {
+                Consequence::Inactive => Ok(()),
                 Consequence::Trace(success) => success.resolve(g, self.source),
                 Consequence::Derez(delay) => {
                     g.deferred_derezzes.push(delay);

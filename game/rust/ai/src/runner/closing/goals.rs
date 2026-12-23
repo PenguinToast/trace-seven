@@ -3,7 +3,7 @@
 //! permanent credits and cards remaining in that row finance a later run.
 use super::access::Row;
 use super::*;
-use crate::runner::access::{Breach, Funding};
+use crate::runner::access::{Breach, Funding, access_damage};
 use trace7_rules::cards::psi::Stakes;
 
 pub(super) struct Goal<'a> {
@@ -71,36 +71,21 @@ pub(super) fn settle(
         let damage = if !active || archives && slot.is_none() {
             0
         } else {
-            definition
-                .into_iter()
-                .flat_map(|d| d.ai)
-                .filter_map(|hint| match *hint {
-                    Hint::AccessDamage {
-                        cost,
-                        base,
-                        per_advance,
-                        installed_only,
-                    } if i64::from(cost) <= bank && (!installed_only || slot.is_some()) => {
-                        Some(i64::from(base) + i64::from(per_advance) * face.advances)
-                    }
-                    _ => None,
-                })
-                .sum::<i64>()
+            definition.map_or(0, |rule| {
+                access_damage(rule, bank, slot.map(|_| face.advances))
+            })
         };
         if damage > b.funds.cards {
             return None;
         }
         let mut next = b;
-        let outcome = next.visit(seat, site, card, slot.is_some())?;
+        next.visit(seat, site, card, slot.is_some())?;
         if next.points < r.goal && next.funds.cards < reserve && next.taken > b.taken {
             let (credits, clicks, cards) = seat.future_steal(site, face.print)?;
             if credits > 0 || clicks > 0 || cards > damage {
                 b.funds.cards -= damage;
                 return Some(false);
             }
-        }
-        if outcome == crate::runner::access::Outcome::Leave && agenda(card) {
-            next.funds.cards -= damage;
         }
         b = next;
         Some(b.points >= r.goal)

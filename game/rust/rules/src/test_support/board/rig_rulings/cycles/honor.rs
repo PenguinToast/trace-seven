@@ -13,8 +13,21 @@ fn logos_tutors_after_a_score_before_window_and_delivery_choose_exact_copies() {
     assert_eq!(g.runner.credits, 30);
     let agenda = put(&mut g, "hostile_takeover", "new");
     score(&mut g, agenda);
+    let previous = g.uid(desired);
+    g.begin_recording();
     play(&mut g, |g, m| target(g, m, desired).or_else(|| yes(m)));
     assert!(has(&g.runner.hand, desired));
+    assert_ne!(g.uid(desired), previous);
+    let fetched = crate::Source::from(piece(&g, desired));
+    assert!(g.activity().events.iter().any(|e| matches!(&e.fact,
+        crate::Occurrence::ToHand { card, from:crate::Location::Deck,
+            public:false, revealed:false } if *card == fetched)));
+    assert!(
+        !g.activity()
+            .events
+            .iter()
+            .any(|e| matches!(&e.fact, crate::Occurrence::Reveal { .. }))
+    );
     back_to_runner(&mut g);
     started(&mut g);
     settle(&mut g);

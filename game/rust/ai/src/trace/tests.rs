@@ -178,6 +178,23 @@ fn attack(ice: &str, corp: &str, hand: Value, grip: Value, pool: i16, cash: i16)
 }
 
 #[test]
+fn a_last_click_trace_that_enables_lethal_damage_is_worth_more_than_a_tag_clear() {
+    let mut p = attack("turnpike", BASE, json!(["boom"]), json!(["diesel"]), 7, 9);
+    p.opponent = serde_json::from_value(json!({"turnpike":1,"boom":1})).unwrap();
+    p.game.runner.clicks = 0;
+    p.game.runner.tags = 1;
+    for _ in 0..16 {
+        if p.observe().trace.is_some() {
+            break;
+        }
+        p.pass();
+    }
+    p.apply(Action::Bid(0));
+    assert_eq!(p.step().amount, Some(5));
+    assert_eq!(p.game.runner.tags, 1);
+}
+
+#[test]
 fn repeat_at_five_can_deal_damage_despite_an_unbeatable_link() {
     let mut p = attack("gemini", BASE, json!([]), json!(["diesel"]), 4, 20);
     settle(&mut p, |_, _| {});

@@ -106,7 +106,7 @@ pub(super) fn question(g: &Game, uid: Uid, event: Event, v: &mut DecisionView) -
 
 pub(super) fn answer(g: &Game, uid: Uid, event: Event, yes: bool) -> Value {
     let choice = match g.decision_for(uid, event) {
-        Ok(Decision::FromHand { optional: true, .. }) if !yes => return actions::answer(false),
+        Ok(Decision::FromHand { optional: true, .. }) if !yes => return actions::decline(),
         Ok(Decision::Choose(choice)) => choice,
         _ => return Value::Null,
     };

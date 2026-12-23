@@ -1331,10 +1331,9 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
                     value: g.runner_card_points(p)?,
                 })
             });
-            if let Some(trace7_cards::orders::Rule::AmountHint(hint)) = g
+            if let Some(hint) = g
                 .prompt
-                .and_then(|q| g.piece(q.source))
-                .and_then(|p| definition(p.id)?.order_rule)
+                .and_then(|q| crate::corp_extra::orders::amount_hint(g, q.source))
             {
                 let limit = (printed.limit)(budget);
                 match hint {

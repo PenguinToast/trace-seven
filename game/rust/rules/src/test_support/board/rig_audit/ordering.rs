@@ -23,6 +23,134 @@ fn digital() -> Board {
     b
 }
 
+#[test]
+fn a_turn_end_check_that_preserves_the_same_face_never_pays_again() {
+    let mut b = digital();
+    let id = b.game.runner.identity.uid;
+    let fencer = rig(&mut b, "fencer_fueno");
+    edit(&mut b, fencer).credits = 3;
+    b.game.accessed_turn = Some(b.game.serial);
+    b.game.runner.credits = 3;
+    runner::turn_end(&mut b.game).unwrap();
+    b.game.settle().unwrap();
+    assert_eq!(b.game.actions(), [order(id), order(fencer)]);
+    let mut restored = b.reopen();
+    restored.game.apply(order(id)).unwrap();
+    assert_eq!(restored.game.runner.identity.face, 1);
+    assert_eq!(restored.game.runner.credits, 3);
+    restored.game.apply(Action::Answer(true)).unwrap();
+    assert_eq!(restored.game.runner.credits, 2);
+    assert!(installed(&restored, fencer));
+}
+
+#[test]
+fn turn_end_heap_reactions_keep_the_ordered_copy_through_install_and_decline() {
+    let mut b = table();
+    let first = discard(&mut b, "crowdfunding");
+    let second = discard(&mut b, "crowdfunding");
+    b.game
+        .successful
+        .extend(["rd", "hq", "hq"].map(String::from));
+    runner::turn_end(&mut b.game).unwrap();
+    settle(&mut b);
+    let offers = b.offers();
+    assert_eq!(offers.len(), 2);
+    assert!(offers.iter().all(|a| a["trigger"] == "turnEnd"));
+    assert_ne!(offers[0]["card"], offers[1]["card"]);
+    for (chosen, left) in [(first, second), (second, first)] {
+        let mut fork = b.reopen();
+        exact(&mut fork, order(chosen));
+        yes(&mut fork);
+        assert!(installed(&fork, chosen));
+        assert_eq!(piece(&fork, chosen).credits, 3);
+        decline(&mut fork);
+        finish(&mut fork);
+        assert!(has(&fork.game.runner.discard, left));
+        assert!(!installed(&fork, left));
+    }
+}
+
+#[test]
+fn the_install_discount_and_the_installed_cards_own_balance_resolve_in_either_order() {
+    let mut b = fixture();
+    let id = identity(&mut b, "az_mccaffrey_mechanical_prodigy");
+    let first = install(&mut b, "dr_nuka_vrolyck", "");
+    assert_eq!(b.game.actions(), [order(first), order(id)]);
+    assert_eq!(piece(&b, first).power, 0);
+    assert_ne!(piece(&b, id).used, Some(b.game.serial));
+    for source in [first, id] {
+        let mut fork = b.reopen();
+        fork.game.apply(order(source)).unwrap();
+        assert_eq!(piece(&fork, first).power, 2);
+        assert_eq!(piece(&fork, id).used, Some(fork.game.serial));
+    }
+}
+
+#[test]
+fn a_low_threat_install_still_orders_with_the_discount_without_loading_credits() {
+    for (threat, credits) in [(3, 0), (4, 2)] {
+        let mut b = fixture();
+        let id = identity(&mut b, "az_mccaffrey_mechanical_prodigy");
+        b.game.corp.points = threat;
+        let resource = install(&mut b, "debbie_downtown_moreira", "");
+        assert_eq!(b.game.actions(), [order(resource), order(id)]);
+        for source in [resource, id] {
+            let mut fork = b.reopen();
+            fork.game.apply(order(source)).unwrap();
+            assert_eq!(piece(&fork, resource).credits, credits);
+            assert_eq!(piece(&fork, id).used, Some(fork.game.serial));
+        }
+    }
+}
+
+#[test]
+fn approach_credit_checks_preview_the_tagged_bonus_without_spending_it() {
+    let mut b = fixture();
+    rig(&mut b, "manuel_lattes_de_moura");
+    run::start(&mut b.game, "rd", None, trace7_cards::Run::ANY).unwrap();
+    b.game.runner.credits = 6;
+    assert!(!run::needs_access_credits(&b.game));
+    b.game.runner.tags = 1;
+    assert!(run::needs_access_credits(&b.game));
+    b.game.runner.credits = 12;
+    assert!(!run::needs_access_credits(&b.game));
+}
+
+#[test]
+fn rerouted_breach_bonuses_share_one_window_and_resolve_once_each() {
+    let mut b = fixture();
+    let manuel = rig(&mut b, "manuel_lattes_de_moura");
+    let eru = rig(&mut b, "eru_ayase_pessoa");
+    b.game.runner.tags = 1;
+    b.game.runner.points = 3;
+    run::start(&mut b.game, "archives", None, trace7_cards::Run::ANY).unwrap();
+    run::additional_breach(&mut b.game, "rd").unwrap();
+    b.game.settle().unwrap();
+    assert_eq!(b.game.actions(), [order(manuel), order(eru)]);
+    for first in [manuel, eru] {
+        let mut fork = b.reopen();
+        let breach = fork.game.run.as_ref().unwrap();
+        assert_eq!(breach.attacked_server(), Some("archives"));
+        assert_eq!(breach.breach_server(), "rd");
+        fork.game.apply(order(first)).unwrap();
+        let mut accesses = 0;
+        for _ in 0..40 {
+            if fork.game.run.is_none() {
+                break;
+            }
+            let leave = Action::Encounter(run::Choice::Leave);
+            if fork.game.actions().contains(&leave) {
+                accesses += 1;
+                fork.game.apply(leave).unwrap();
+            } else {
+                fork.game.apply(Action::Continue).unwrap();
+            }
+        }
+        assert!(fork.game.run.is_none());
+        assert_eq!(accesses, 3);
+    }
+}
+
 // runnerOrder:47
 #[test]
 fn numbered_daily_casts_keep_their_own_payouts_across_unrelated_installs() {

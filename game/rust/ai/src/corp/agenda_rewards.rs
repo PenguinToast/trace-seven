@@ -5,6 +5,37 @@ use trace7_rules::cards::{CorpEffect, Event, effects, orders::Rule};
 mod followthrough;
 
 impl Seat<'_> {
+    /// The initial offer reveals no card identities. Preserve a mandatory
+    /// draw and avoid putting a winning agenda into unprotected Archives.
+    /// Once committed the cards left over will be trashed even on decline.
+    pub(super) fn free_ice_from_top(&self, a: &Offer) -> Option<i64> {
+        let v = self.view;
+        let count = rules(v.focus.as_ref()?)?
+            .ai
+            .iter()
+            .find_map(|hint| match hint {
+                Hint::FreeIceFromTop(n) => Some(i64::from(*n)),
+                _ => None,
+            })?;
+        let ice = |o: &Offer| o.pick_purpose == Some("install") && o.deck_position.is_some();
+        if ice(a) {
+            return Some(60 + 10 * i64::from(printed(a)?.cost.unwrap_or(0)));
+        }
+        let yes = a.answer?;
+        if v.offers.iter().any(ice) {
+            return Some(7);
+        }
+        let rescue = v
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .any(|p| !p.suppressed && rules(p).and_then(research::recycler).is_some());
+        let safe = v.corp.deck > count
+            && !self.spends_last_turns(count)
+            && (!near_win(&v.runner, 3) || rescue);
+        Some(if yes == safe { 100 } else { 0 })
+    }
+
     /// Spend spare clicks only when they can unlock the entire reward.
     pub(super) fn improve_score(&self, p: &Seen, d: &Definition) -> Option<usize> {
         if self.clicks <= 0 {

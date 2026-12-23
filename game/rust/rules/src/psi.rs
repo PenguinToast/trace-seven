@@ -131,7 +131,7 @@ pub(super) fn commit(
         corp: corp as u8,
         runner: n as u8,
     };
-    if g.queue.len() == depth {
+    if g.cost_settled(depth) {
         return self::reveal(g, reveal, event);
     }
     // The payment observers have their own causal debit. Keep the

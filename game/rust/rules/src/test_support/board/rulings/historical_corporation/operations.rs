@@ -136,7 +136,14 @@ fn success_advances_five_times_after_jemison_and_triggers_built_to_last_once() {
         b.game.bad_pub = 1;
         let op = play(&mut b, "success");
         resolve(&mut b, |b, a| {
+            if !b.game.trigger_order().is_empty() {
+                assert!(!jemison);
+                assert_eq!(b.game.trigger_order(), [source, target]);
+                assert_eq!(piece(b, target).advancement, 1);
+                return card(b, a, target);
+            }
             if b.game.prompt.is_some_and(|p| p.source == source) {
+                assert!(jemison);
                 assert_eq!(piece(b, target).advancement, 0);
                 return card(b, a, wall);
             }

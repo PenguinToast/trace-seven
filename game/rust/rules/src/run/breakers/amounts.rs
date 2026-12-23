@@ -129,7 +129,7 @@ impl Game {
                 && restriction.is_none_or(|f| {
                     f(&Position {
                         game: self,
-                        site,
+                        site: Some(site),
                         program: p,
                         ice: uid,
                     })

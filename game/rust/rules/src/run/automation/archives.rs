@@ -128,7 +128,7 @@ impl Game {
         }) else {
             return 0;
         };
-        breach::unseen(&self.corp.discard, r)
+        breach::unseen_archives(self, r)
             .filter(|p| self.archive_order(r, p) == AccessOrder::Deferred)
             .count()
     }

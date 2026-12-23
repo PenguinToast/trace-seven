@@ -15,7 +15,7 @@ fn apex_turns_inactive_resources_into_free_installs_and_apocalypse_blanks_heartb
     assert!(!piece(&g, writer).faceup);
     let h = rig(&mut g, "heartbeat");
     let a = put(&mut g, "pad_campaign", "new");
-    let b = put(&mut g, "ice_wall", "hq");
+    let b = rez(&mut g, "ice_wall", "hq");
     assert_eq!(runner::max_memory(&g), 5);
     g.successful = ["hq".into(), "rd".into(), "archives".into()].into();
     cast(&mut g, "apocalypse");
@@ -23,6 +23,8 @@ fn apex_turns_inactive_resources_into_free_installs_and_apocalypse_blanks_heartb
     for p in [a, b] {
         assert!(has(&g.corp.discard, p));
     }
+    assert!(!piece(&g, a).faceup);
+    assert!(piece(&g, b).faceup);
     assert!(!piece(&g, h).faceup);
     assert_eq!(runner::max_memory(&g), 4);
 }

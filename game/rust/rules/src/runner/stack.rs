@@ -15,6 +15,28 @@ pub(crate) struct Knowledge {
     known: [crate::observation::StackObservation; 2],
 }
 
+impl crate::visibility::Board<'_> {
+    /// The board sets aside a committed install before the physical stack
+    /// changes. Remove only that copy from this seat's known prefix. A
+    /// matching title deeper in the stack cannot displace a known card.
+    pub(crate) fn stack_observation(&self) -> crate::observation::StackObservation {
+        let mut known = self.g.runner_state.stack.for_seat(self.seat);
+        if !known.top.is_empty()
+            && let Some(incoming) = self.stack_install(Runner)
+            && let Some(index) = self
+                .g
+                .runner
+                .deck
+                .iter()
+                .take(known.top.len())
+                .position(|card| card.uid == incoming.uid)
+        {
+            known.top.remove(index);
+        }
+        known
+    }
+}
+
 impl Game {
     /// A synthetic deal starts with a new history. Seed only the acting
     /// seat's known prefix, after checking it against the sampled placement.
@@ -355,17 +377,19 @@ pub(super) fn apply(
                 };
                 return install::begin(g, card, from);
             }
-            if search != Search::Take {
-                g.reveal_one(crate::Side::Runner, card.id, Some(crate::Location::Deck));
-            }
-            card.faceup = false;
-            if matches!(search, Search::RevealCopy(_) | Search::Resource(_)) {
-                g.shuffle(Runner);
-                g.rotate(&mut card);
-                g.runner.hand.push(card);
+            // Some searches set the selected copy aside while shuffling.
+            // The transfer must use the resulting grip handle in either order.
+            let shuffle_first = matches!(search, Search::RevealCopy(_) | Search::Resource(_));
+            if search == Search::Take {
+                g.give_to_hand(card, crate::Location::Deck);
             } else {
-                g.rotate(&mut card);
-                g.runner.hand.push(card);
+                let reveal = g.reveal_one(Runner, card.id, Some(crate::Location::Deck));
+                if shuffle_first {
+                    g.shuffle(Runner);
+                }
+                g.give_revealed_to_hand(card, crate::Location::Deck, reveal);
+            }
+            if !shuffle_first {
                 g.shuffle(Runner);
             }
             finish(g)?;
@@ -519,5 +543,69 @@ impl Offer {
             take_to_grip(g, target)?;
         }
         self.next(g)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Action, Choice, Runner};
+    use crate::{
+        Phase,
+        Side::Corp,
+        id,
+        test_support::{install, restore, table},
+        visibility::Board,
+    };
+
+    #[test]
+    fn funded_stack_pick_removes_only_the_known_physical_copy_without_exposing_the_next_card() {
+        let mut g = table();
+        let bank = install(&mut g, "paladin_poemu");
+        g.piece_mut(bank).unwrap().credits = 1;
+        let source = install(&mut g, "self_modifying_code");
+        let program = id("corroder").unwrap();
+        let middle = g.runner.deck[1].id;
+        let bottom = g.runner.deck.len() - 1;
+        assert!(bottom > 2);
+        for i in [0, 2, bottom] {
+            g.runner.deck[i].id = program;
+        }
+        g.look_at_top(Runner, Runner, 3, false);
+        g.manual_funding[Runner as usize] = true;
+        g.phase = Phase::Response;
+        g.apply(Action::Ability {
+            uid: source,
+            index: 0,
+        })
+        .unwrap();
+        let prefix = g.runner_state.stack.for_seat(Runner);
+        assert_eq!(prefix.top, [program, middle, program]);
+        for (index, expected) in [
+            (0, vec![middle, program]),
+            (2, vec![program, middle]),
+            (bottom, vec![program, middle, program]),
+        ] {
+            let mut fork = g.clone();
+            let uid = fork.runner.deck[index].uid;
+            fork.apply(Action::Runner(Choice::Pick(uid))).unwrap();
+            assert!(fork.funding.is_some());
+            for game in [&fork, &restore(&fork)] {
+                let seen = game.observe(Runner, &game.actions()).unwrap();
+                assert_eq!(seen.stack.top, expected);
+                assert_eq!(seen.runner.deck, bottom as i64);
+                assert_eq!(seen.runner.other.len(), 1);
+                assert_eq!(seen.runner.other[0].uid, game.uid(uid));
+                assert_eq!(game.runner_state.stack.for_seat(Runner), prefix);
+                assert_eq!(game.runner.deck[index].uid, uid);
+                let corp = Board {
+                    g: game,
+                    seat: Corp,
+                };
+                assert!(corp.stack_observation().top.is_empty());
+            }
+            fork.apply(Action::Funding(1)).unwrap();
+            assert!(fork.rig.iter().any(|p| p.uid == uid));
+            assert!(fork.runner_state.stack.for_seat(Runner).top.is_empty());
+        }
     }
 }

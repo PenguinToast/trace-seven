@@ -2,6 +2,34 @@ use super::*;
 use crate::{Location, Occurrence};
 
 #[test]
+fn identical_private_draws_keep_their_physical_trigger_without_exposing_hand_slots() {
+    let mut g = table();
+    install(&mut g, "find_the_truth");
+    let copies: Vec<_> = g.runner.deck[..3].iter().map(|p| p.uid).collect();
+    g.draw(Runner, 3).unwrap();
+    g.settle().unwrap();
+    let menu = g.actions();
+    assert_eq!(menu.len(), copies.len());
+    let mut g = restore(&g);
+    for (a, &uid) in menu.iter().zip(&copies) {
+        assert_eq!(g.ordered_draw_card(Runner, a).unwrap().uid, uid);
+        assert_eq!(g.ordered_draw_subject(a), Some(id("sure_gamble").unwrap()));
+        assert!(g.ordered_draw_card(crate::Side::Corp, a).is_none());
+        assert!(g.order_subject(a).is_none());
+        assert!(crate::view::action(&g, a).get("triggerSubject").is_none());
+    }
+    g.apply(menu[1].clone()).unwrap();
+    let g = restore(&g);
+    assert!(g.ordered_draw_card(Runner, &menu[1]).is_none());
+    for i in [0, 2] {
+        assert_eq!(
+            g.ordered_draw_card(Runner, &menu[i]).unwrap().uid,
+            copies[i]
+        );
+    }
+}
+
+#[test]
 fn a_run_with_an_empty_stack_resumes_without_an_invented_reveal_or_balance() {
     let mut g = table();
     g.runner.deck.clear();

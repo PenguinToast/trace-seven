@@ -189,6 +189,33 @@ fn sherlock_and_mind_game_bottom_the_selected_programs() {
     assert!(has(&g.rig, c));
 }
 
+#[test]
+fn mind_game_removes_a_created_facedown_payment_without_bottoming_it() {
+    let (mut g, mind) = setup("mind_game", 0);
+    let copy = g.create_event(crate::id("easy_mark").unwrap()).unwrap();
+    g.install_facedown(copy).unwrap();
+    let mut g = restore(&g);
+    let before: Vec<_> = g.runner.deck.iter().map(crate::Source::from).collect();
+    g.begin_recording();
+    row(&mut g, mind, 0, |g, m| {
+        bids(g, m, 0, 1)
+            .or_else(|| pick(m, copy))
+            .or_else(|| server(m, "rd"))
+    });
+    assert!(ended(&g));
+    assert!(!has(&g.rig, copy));
+    assert!(has(&g.runner.removed, copy));
+    assert!(g.runner.deck.iter().map(crate::Source::from).eq(before));
+    let events = &g.activity().events;
+    assert!(events.iter().any(|e| matches!(
+        e.fact, crate::Occurrence::Removed { card, from: crate::Location::Installed(None), .. }
+            if card.uid == copy
+    )));
+    assert!(!events.iter().any(|e| matches!(
+        e.fact, crate::Occurrence::Returned { card, .. } if card.uid == copy
+    )));
+}
+
 // historicalIce:789
 #[test]
 fn herald_advances_and_macrophage_and_bulwark_trash_distinct_programs() {

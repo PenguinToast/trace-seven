@@ -15,6 +15,7 @@ use trace7_cards::{
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Payment {
     pub source: Uid,
+    installation: u64,
     pub terms: Interface,
     pub picked: Vec<Uid>,
     pump: bool,
@@ -106,6 +107,7 @@ pub(super) fn activate_with(g: &mut Game, source: Uid, pump: bool, terms: Interf
     g.passed = false;
     let mut payment = Box::new(Payment {
         source,
+        installation: g.piece(source).ok_or("Missing interface source")?.handle,
         terms,
         pump,
         picked: Vec::new(),
@@ -184,7 +186,14 @@ impl Payment {
             return g.trash_as_cost(uid);
         }
         if self.pump {
-            breakers::apply_boost(g, self.source, i16::from(self.terms.amount));
+            // A memory check can trash the breaker during its own payment.
+            // The cost stands, but no boost follows a new installation.
+            if g.rig
+                .iter()
+                .any(|p| p.uid == self.source && p.handle == self.installation && p.faceup)
+            {
+                breakers::apply_boost(g, self.source, i16::from(self.terms.amount));
+            }
             return Ok(());
         }
         if g.run

@@ -9,6 +9,8 @@ const WIN: f64 = 48.;
 const MIN_VALUE: f64 = 6.;
 const VISITS: usize = 3;
 mod followup;
+mod fresh;
+mod progress;
 
 #[cfg(test)]
 mod tests;
@@ -172,10 +174,14 @@ impl Seat<'_> {
             || v.phase != "action"
             || v.run.is_some()
             || self.clicks <= 0
-            || !near_win(&v.runner, 3)
             || (selected.kind == "draw" && self.refill_for_retry().is_some())
-            || self.winning_run().is_some()
         {
+            return None;
+        }
+        if !near_win(&v.runner, 3) {
+            return self.follow_known_rd(pilot);
+        }
+        if self.winning_run().is_some() {
             return None;
         }
         let after = self.memory.runs.follow_steal(v);
@@ -200,14 +206,21 @@ impl Seat<'_> {
             }
         }
         let (server, line) = best?;
-        // A second R&D visit depends on an actual removal at access.
-        // Keep the opening intention during preparation, then reprice
-        // the freshly exposed top without committing to a second trip.
-        let planned = if server == Central::Rd {
-            1
-        } else {
-            line.visits as u8
-        };
+        if server == Central::Hq
+            && let Some(opening) = self.fresh_before_repeat(pilot, line)
+        {
+            return Some(opening);
+        }
+        // Only the first trip to R&D is unconditional. Once there, a
+        // second attempt depends on both removing the top card and
+        // paying for a fresh approach. A prior remote visit does not
+        // consume the intention to enter R&D.
+        let planned =
+            if server == Central::Rd && v.offers[line.first].server.as_deref() == Some("rd") {
+                1
+            } else {
+                line.visits as u8
+            };
         Some(Proposal {
             index: line.first,
             goal: self.memory.runs.plan(server, planned),
@@ -231,7 +244,12 @@ impl Seat<'_> {
         } else {
             self.memory.knowledge.known_hq().count()
         };
-        if size <= known || rd && self.memory.runs.repeated(v, name, self.level, true, false) {
+        let first = self.access_width(rd, Access::None, None) as usize;
+        if size <= known
+            || rd
+                && self.memory.runs.repeated(v, name, self.level, true, false)
+                && (known == 0 || known >= first)
+        {
             return None;
         }
         // A hypothetical repeat may not assume the Corp declines a rez,
@@ -252,7 +270,6 @@ impl Seat<'_> {
         let alternative = self
             .absorbable(site)
             .max_by_key(|&(cash, damage)| (cash, -damage));
-        let first = self.access_width(rd, Access::None, None) as usize;
         let repeat = 1 + self
             .rig()
             .filter_map(rules)
@@ -280,8 +297,6 @@ impl Seat<'_> {
 
     fn choose_visits(&self, trip: &Trip<'_>, pilot: usize, warm: bool) -> Option<Line> {
         let selected = &self.view.offers[pilot];
-        let pilot_score = self.menu_score(selected) as f64 / 100.;
-        let same = pilot == trip.run || selected.run_targets.contains(&trip.site.id);
         let refill = matches!(trip.pile, Pile::Hq { .. })
             && selected.kind == "draw"
             && self
@@ -289,13 +304,27 @@ impl Seat<'_> {
                 .servers
                 .iter()
                 .any(|remote| self.ambush_shortfall(remote, self.hand.len() as i64));
+        // The two single-card branch model cannot price a newly drawn
+        // multiaccess option. Compare every affordable width on that menu.
+        let preparations = self.preparations(trip.run);
+        let wider = matches!(trip.pile, Pile::Hq { .. })
+            && preparations.iter().any(|p| {
+                p.extra > 0
+                    && p.clicks + trip.pass.clicks <= self.clicks
+                    && self.credits + p.cash >= trip.pass.credits
+            });
+        if !wider && let Some(quote) = self.progress_quote(trip, warm) {
+            return self.progress_plan(quote, trip, pilot, warm, refill);
+        }
+        let pilot_score = self.menu_score(selected) as f64 / 100.;
+        let same = pilot == trip.run || selected.run_targets.contains(&trip.site.id);
         let mut best = self.probe_before(trip, pilot_score);
         let max = if matches!(trip.pile, Pile::Rd { .. }) {
             1
         } else {
             VISITS
         };
-        for prep in self.preparations(trip.run) {
+        for prep in preparations {
             if refill && prep.first != pilot
                 || prep.extra > 0 && matches!(trip.pile, Pile::Rd { .. })
             {

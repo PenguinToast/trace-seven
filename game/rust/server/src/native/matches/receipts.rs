@@ -272,12 +272,21 @@ impl<'a> Writer<'a> {
     /// effect immediately moves the card again. Match the actual parent
     /// event and physical copy, independent of printed title or adjacency.
     pub(super) fn removed_on_trash(&self, trash: EventId, card: Source) -> bool {
-        self.events.journal.iter().any(|e|{
-            e.parent==Some(trash) && matches!(
-                e.fact,Occurrence::Removed {card:removed,reason:trace7_live::manual::cards::Removal::Cleanup,public:true,..}
-                if removed.uid==card.uid
-            )
+        self.events.journal.iter().any(|e| {
+            e.parent == Some(trash)
+                && matches!(e.fact, Occurrence::Removed { card: removed, public: true, .. }
+                    if removed.uid == card.uid)
         })
+    }
+
+    /// An interrupted replacement can resolve in a later frame. A card
+    /// becoming public now never discloses an earlier private event.
+    pub(super) fn parent_cause(&self, entry: &JournalEntry) -> Option<Value> {
+        self.report
+            .links
+            .active
+            .get(&Receipt::Event(entry.parent?))
+            .map(|parent| parent.cause(self.g))
     }
 
     pub(super) fn public_swap(&self, previous: Source) -> bool {

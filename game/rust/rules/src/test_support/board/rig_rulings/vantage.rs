@@ -62,6 +62,53 @@ fn flip_switch_pays_jack_out_costs_and_trashes_before_trace_bids() {
 }
 
 #[test]
+fn bling_hosts_faceup_and_the_same_copy_can_be_played_or_installed_after_restore() {
+    for print in ["sure_gamble", "gordian_blade"] {
+        let mut g = table();
+        let host = buy(&mut g, "bling");
+        let held = top(&mut g, print);
+        buy(&mut g, "bookmark");
+        drive(&mut g, |g| g.phase == Phase::Action, |_, _| None);
+        assert_eq!(piece(&g, held).host, Some(host));
+        assert!(piece(&g, held).faceup);
+        let mut g = super::super::ice_rows::restore(&g);
+        for seat in [Runner, Corp] {
+            let board = view::view(&g, seat, &[]);
+            let bling = board["rig"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|p| p["uid"] == g.uid(host))
+                .unwrap();
+            assert_eq!(bling["hosted"][0]["id"], print);
+            assert_eq!(bling["hosted"][0]["uid"], g.uid(held));
+            assert_eq!(board["runner"]["hand"].as_array().unwrap().len(), 0);
+        }
+        let a = g
+            .actions()
+            .into_iter()
+            .find(|a| {
+                matches!(
+                    a, Action::Play {uid,..} | Action::Install {uid,..} if *uid == held
+                )
+            })
+            .unwrap_or_else(|| panic!("missing held {print} in {:?}", g.actions()));
+        let credits = g.runner.credits;
+        g.apply(a).unwrap();
+        settle(&mut g);
+        assert!(!has(&g.hosted, held));
+        if print == "sure_gamble" {
+            assert!(has(&g.runner.discard, held));
+            assert_eq!(g.runner.credits, credits + 4);
+        } else {
+            assert!(has(&g.rig, held));
+            assert_eq!(g.runner.credits, credits - 4);
+        }
+        assert_eq!(piece(&g, held).host, None);
+    }
+}
+
+#[test]
 fn bling_ignores_activation_cost_and_hosted_steelskin_is_not_trashed_from_grip() {
     let mut g = table();
     let market = rig(&mut g, "open_market");

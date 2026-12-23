@@ -8,6 +8,16 @@ use crate::orders::{Batch, Benefit, Filter, Install, Rule, Search};
 use crate::selection::{Destination, Target as Pick};
 use crate::shared::prelude::*;
 
+pub(crate) const fn fixed_income<const AMOUNT: i16>() -> Definition {
+    const {
+        Definition {
+            ai: &[Hint::credits(AMOUNT), Hint::NetIncome],
+            play: &[Effect::Gain(AMOUNT)],
+            ..Definition::EMPTY
+        }
+    }
+}
+
 pub(crate) const fn patch<const STRENGTH: i16>() -> Definition {
     const {
         Definition {
@@ -21,6 +31,8 @@ pub(crate) const fn patch<const STRENGTH: i16>() -> Definition {
 }
 
 const PICK: Effect = selection(Selection::Installed { margin: 0 });
+
+const SHORTAGE_CLICKS: u8 = 2;
 
 pub(crate) const fn back_channels<const PER: i16>() -> Definition {
     const {
@@ -114,9 +126,11 @@ pub(crate) const CARDS: crate::Definitions = &[
             })],
             triggers: &[
                 when(Event::TurnStarted, |_| {
-                    crate::campaigns::public_question(Source("Add {0} to HQ?"), |g| {
-                        g.queue(&[Effect::RecoverSelf])
-                    })
+                    crate::behavior::optional_trigger(
+                        trace7_catalog::Side::Corp,
+                        Source("Add {0} to HQ?"),
+                        |g| g.queue(&[Effect::RecoverSelf]),
+                    )
                 }),
                 on(Event::FirstPlayOfTitle, Effect::GainClicks(1)),
             ],
@@ -337,9 +351,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "o_shortage",
         &Definition {
+            ai: &[Hint::ClicksUnlessGripTrash(SHORTAGE_CLICKS)],
             triggers: &[when(Event::Played, |ctx| {
                 use crate::behavior::{Branch, Choice, Label, Prompt};
-                let clicks: crate::behavior::Handler = |g| g.gain_clicks(Side::Corp, 2);
+                let clicks: crate::behavior::Handler =
+                    |g| g.gain_clicks(Side::Corp, SHORTAGE_CLICKS);
                 if ctx.stats.grip == 0 {
                     return Decision::Apply(clicks);
                 }
@@ -1293,14 +1309,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     ("back_channels", &back_channels::<3>()),
-    (
-        "beanstalk_royalties",
-        &Definition {
-            ai: &[Hint::credits(3)],
-            play: &[Effect::Gain(3)],
-            ..Definition::EMPTY
-        },
-    ),
+    ("beanstalk_royalties", &fixed_income::<3>()),
     (
         "best_defense",
         &Definition {
@@ -1593,14 +1602,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     ("punitive_counterstrike", &trace::PUNITIVE_COUNTERSTRIKE),
-    (
-        "restructure",
-        &Definition {
-            ai: &[Hint::credits(15)],
-            play: &[Effect::Gain(15)],
-            ..Definition::EMPTY
-        },
-    ),
+    ("restructure", &fixed_income::<15>()),
     (
         "rework",
         &Definition {
@@ -1659,9 +1661,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "successful_demonstration",
         &Definition {
             requires: &[Condition::UnsuccessfulLastTurn],
-            ai: &[Hint::credits(7)],
-            play: &[Effect::Gain(7)],
-            ..Definition::EMPTY
+            ..fixed_income::<7>()
         },
     ),
     (
@@ -1874,7 +1874,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 after: Some(|_| Some(Benefit::Attach)),
                 ..Install::DEFAULT
             })),
-            triggers: &[on(Event::Accessed, Effect::Tag(2))],
+            triggers: &[on(Event::HostAccessed, Effect::Tag(2))],
             ..Definition::EMPTY
         },
     ),

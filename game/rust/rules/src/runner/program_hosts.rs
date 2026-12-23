@@ -67,11 +67,16 @@ pub(super) fn discount(g: &Game, p: &Piece, observe: impl FnOnce(&Piece, i16)) -
 }
 
 fn host_rule<'a>(g: &'a Game, p: &Piece) -> Option<(&'a Piece, ProgramHost)> {
+    host_rule_in(g, p, g.rig.iter())
+}
+
+pub(super) fn host_rule_in<'a>(
+    g: &Game,
+    p: &Piece,
+    mut rig: impl Iterator<Item = &'a Piece>,
+) -> Option<(&'a Piece, ProgramHost)> {
     let host = p.host?;
-    let parent = g
-        .rig
-        .iter()
-        .find(|q| q.uid == host && q.faceup && !g.suppressed(host))?;
+    let parent = rig.find(|q| q.uid == host && q.faceup && !g.suppressed(host))?;
     Some((parent, definition(parent.id)?.program_host?))
 }
 
@@ -204,10 +209,13 @@ impl Game {
         target: trace7_cards::ice::TrashTarget,
         p: &Piece,
     ) -> bool {
+        use trace7_cards::ice::TrashTarget;
+        // A facedown card in the rig is installed but has no printed
+        // characteristics. Even offering a typed target would reveal them.
         match target {
-            trace7_cards::ice::TrashTarget::AiProgram => {
-                p.faceup && p.id.card().kind == Kind::Program && self.is_ai(p)
-            }
+            TrashTarget::Installed | TrashTarget::OneInstalled => true,
+            _ if !p.faceup => false,
+            TrashTarget::AiProgram => p.id.card().kind == Kind::Program && self.is_ai(p),
             _ => target.accepts(p.id.card()),
         }
     }

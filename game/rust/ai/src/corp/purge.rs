@@ -22,6 +22,54 @@ fn payout(p: &Seen) -> i64 {
     rate * p.counters.virus
 }
 
+pub(super) fn purge_upgrade(d: &Definition) -> bool {
+    // A damage trap can turn the rez into a lethal hit. Keep that
+    // decision in the access and purge-window forecasts.
+    offers_purge(d)
+        && !d
+            .ai
+            .iter()
+            .any(|h| matches!(h, Hint::RezzedAccessDamage { .. }))
+}
+
+fn offers_purge(d: &Definition) -> bool {
+    d.abilities
+        .iter()
+        .any(|ability| matches!(ability.effects(), [Effect::Corp(CorpEffect::Purge)]))
+}
+
+fn purgeable_lock(p: &Seen) -> bool {
+    !p.suppressed
+        && rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::BlockFastScore))
+        && p.id
+            .is_some_and(|id| effects(id, Event::Purged).any(|e| matches!(e, Effect::TrashSelf)))
+}
+
+impl Seat<'_> {
+    pub(super) fn local_purge(&self, site: &Server, rez: bool) -> i64 {
+        if self.rig().any(|p| {
+            p.counters.virus >= 2
+                || purgeable_lock(p)
+                    && (self.hand.iter().any(agenda)
+                        || self.view.servers.iter().any(|s| s.root.iter().any(agenda)))
+        }) {
+            120
+        } else if rez
+            && self
+                .view
+                .run
+                .as_ref()
+                .is_some_and(|run| run.server == site.id)
+        {
+            // Rez on the run, but save the single-use purge until counters
+            // or a scoring lock justify trashing the upgrade.
+            80
+        } else {
+            0
+        }
+    }
+}
+
 impl Seat<'_> {
     fn purge_income(&self) -> i64 {
         self.view
@@ -297,13 +345,7 @@ impl Seat<'_> {
     }
 
     pub(super) fn purge_ability(&self, a: &Offer) -> Option<i64> {
-        if self.level != ARCHITECT
-            || self.view.active.is_corp()
-            || !rules(a)?
-                .abilities
-                .iter()
-                .any(|ability| matches!(ability.effects(), [Effect::Corp(CorpEffect::Purge)]))
-        {
+        if self.level != ARCHITECT || self.view.active.is_corp() || !offers_purge(rules(a)?) {
             return None;
         }
         let cash = self.rig().map(payout).sum::<i64>();

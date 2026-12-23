@@ -297,7 +297,7 @@ impl Question<'_> {
                 r["remaining"] = json!(remaining);
                 r["total"] = json!(remaining + 1);
                 r["index"] = json!(1);
-                r["visited"] = json!([card]);
+                r["visited"] = instructions::single_visit(archive, card);
                 g.run = serde_json::from_value(r).unwrap();
                 g.phase = Phase::Run;
                 g.side = Runner;

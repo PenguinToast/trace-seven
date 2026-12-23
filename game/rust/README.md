@@ -175,7 +175,9 @@ for the waiting room, live game and each rematch.
   The [hosted check](checkHosted.mjs) creates a temporary PostgreSQL cluster,
   installs the schema twice and checks runtime grants, proxy admission,
   account registration and session revocation across two local processes.
-  The deployment still uses the reference server.
+  The [release workflow](../../.github/workflows/production.yml) tests
+  the reference server separately and checks a native resume across two
+  replicas before building the Rust runtime image.
 * The `native-metrics` feature adds [OpenTelemetry](server/src/native/metrics.rs).
   Configure the full OTLP/HTTP endpoints independently with
   `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`.

@@ -18,7 +18,7 @@ fn first(g: &Game, choices: impl Iterator<Item = (Uid, Event)> + Clone) -> Optio
     let next = g.automatic_first(
         available
             .clone()
-            .map(|(_, (uid, event))| g.order_hint(uid, event)),
+            .map(|(_, (uid, event))| (uid, g.order_hint(uid, event))),
     )?;
     available.nth(next).map(|(index, _)| index)
 }
@@ -28,6 +28,11 @@ fn corp_order(g: &Game, event: Event, menu: &[Action]) -> Option<Action> {
     let first_choice = choices.first()?;
     if g.matching_window().is_some() {
         return Some(first_choice.action());
+    }
+    // Settling an inert instruction cannot affect the order or eligibility
+    // of any remaining live abilities.
+    if let Some(inert) = choices.iter().find(|t| t.inactive()) {
+        return Some(inert.action());
     }
     if let Some(i) = first(g, choices.iter().map(|t| (t.source, t.event))) {
         return choices.get(i).map(|t| t.action());

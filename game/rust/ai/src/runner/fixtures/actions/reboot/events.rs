@@ -119,7 +119,7 @@ fn the_known_top_requires_a_top_access_and_payment_before_the_run_ends() {
     remember_top(&mut p, "napd_contract");
     decide(&p, |x| {
         let rd = x.server("rd");
-        assert_eq!(x.known_rd_points(rd, None, 4, 3, 2), Some(2));
+        assert_eq!(x.known_rd_points(rd, Access::None, None, 4, 3, 2), Some(2));
         for name in ["reboot_showing_off", "reboot_connect_the_dots"] {
             let a = x
                 .view
@@ -128,7 +128,14 @@ fn the_known_top_requires_a_top_access_and_payment_before_the_run_ends() {
                 .find(|a| a.id == id(name).ok() && a.kind == "play")
                 .unwrap();
             assert_eq!(
-                x.known_rd_points(rd, crate::runs::run_plan(a), 4 - cost(a), 3, 1),
+                x.known_rd_points(
+                    rd,
+                    crate::runs::run_plan(a).unwrap().extra_access,
+                    a.id,
+                    4 - cost(a),
+                    3,
+                    1
+                ),
                 None,
                 "{name}"
             );

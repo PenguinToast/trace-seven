@@ -1022,8 +1022,21 @@ impl ShownCards {
         let other = rival(v);
         let side = v.side.other();
         let new_turn = self.turn != Some(v.turn);
+        let adjacent = self.turn.and_then(|turn| turn.checked_add(1)) == Some(v.turn);
+        // A Runner may be asked to pass before the Corp's mandatory draw.
+        // That window alone does not change the R&D order. Retain only
+        // the already observed prefix, never an in-progress access.
+        let before_draw = adjacent
+            && v.side == Side::Runner
+            && v.active == Side::Corp
+            && v.window == Some("start-window")
+            && self.draws == v.corp_draws
+            && self.deck_size == v.corp.deck
+            && self.shuffles == v.corp_shuffles
+            && self.hq_cursor == Some(v.hq_changes.count);
         let draws = v.corp_draws.saturating_sub(self.draws);
-        let drew = draws > 0
+        let drew = (!new_turn || adjacent)
+            && draws > 0
             && self.shuffles == v.corp_shuffles
             && u64::try_from(self.deck_size - v.corp.deck) == Ok(draws);
         let looked = self.observe_hq(v, drew);
@@ -1054,7 +1067,7 @@ impl ShownCards {
         }
         // A shuffle can invalidate the entire known prefix without changing
         // either pile's size. An interrupted access cannot restore that order.
-        if drew {
+        if drew || before_draw {
             self.top.drain(..self.top.len().min(draws as usize));
             self.access = None;
             self.pick = None;

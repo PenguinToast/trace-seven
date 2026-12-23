@@ -110,7 +110,7 @@ fn the_second_private_access_retains_the_selected_copy_and_only_the_assigned_run
     check_private(&t);
     let g = t.game.trusted_game();
     let pending = g.funding.as_ref().unwrap();
-    assert_eq!(pending.verb(), Some("Trash"));
+    assert_eq!(pending.kind(), trace7_rules::pay::FundingKind::Trash);
     assert_eq!(pending.owed(), 2);
     assert!(pending.assigned.iter().all(|&n| n == 0));
     assert_eq!(g.run.as_ref().unwrap().access, Some(trashed));

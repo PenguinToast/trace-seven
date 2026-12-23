@@ -367,10 +367,25 @@ fn new_angeles_sol_plays_surveillance_sweep_from_archives_after_scoring() {
     active(&mut b, Corp);
     set_identity(&mut b, "new_angeles_sol_your_news");
     let current = identity::discard(&mut b, "surveillance_sweep");
+    let held = hand(&mut b, "surveillance_sweep");
     let target = agenda(&mut b, "hostile_takeover", "new");
     score(&mut b, target);
+    assert_eq!(
+        b.game.actions(),
+        [
+            Action::Select(held),
+            Action::Select(current),
+            Action::Answer(false)
+        ]
+    );
+    let offers = b.offers();
+    assert_eq!(offers[0]["card"], b.game.uid(held));
+    assert!(offers[0].get("pickByTitle").is_none());
+    assert_eq!(offers[1]["card"], b.game.uid(current));
+    assert_eq!(offers[1]["pickByTitle"], true);
     choose(&mut b, current);
     assert_eq!(b.game.current(Corp).unwrap().uid, current);
+    assert!(b.game.corp.hand.iter().any(|p| p.uid == held));
 }
 
 // Hardware:256

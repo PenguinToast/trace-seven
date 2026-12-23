@@ -47,6 +47,35 @@ fn red_team_remembers_which_servers_were_unvisited_at_declaration() {
     }
 }
 
+#[test]
+fn a_run_source_blanked_on_approach_cannot_collect_its_success_reward() {
+    let mut b = fixture(Runner);
+    let team = put(&mut b, "red_team");
+    let ice = install(&mut b, "klevetnik", "hq");
+    b.hold(Corp, "approach-ice");
+    ability(&mut b, team);
+    let rez = |b: &Board| {
+        b.game
+            .actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Rez {uid, ..} if *uid == ice))
+    };
+    until(&mut b, &[Site("hq")], |b| rez(b).is_some());
+    let action = rez(&b).unwrap();
+    exact(&mut b, action);
+    take(&mut b, team);
+    assert!(b.game.suppressed(team));
+    let credits = b.game.runner.credits;
+    // The suppression survives removal of the ice. The run can succeed,
+    // but the blank resource has no ability at that instant.
+    b.game.trash(ice).unwrap();
+    b.game.settle().unwrap();
+    complete(&mut b, &[]);
+    assert!(successful(&b, "hq"));
+    assert_eq!(piece(&b, team).credits, 12);
+    assert_eq!(b.game.runner.credits, credits);
+}
+
 // Runs:60
 #[test]
 fn only_the_chosen_breach_replacement_spends_its_counter_or_trashes_a_card() {

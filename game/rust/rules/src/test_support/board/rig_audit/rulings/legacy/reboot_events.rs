@@ -44,12 +44,115 @@ fn created_events_are_removed_after_play_bottoming_or_trash() {
         )));
         b.game.trash_by(Runner, trashed).unwrap();
         settle(&mut b);
+        let events = &b.game.activity().events;
+        let trash = events
+            .iter()
+            .find(|entry| {
+                matches!(
+                    entry.fact, Occurrence::Trash { card, .. } if card.uid == trashed
+                )
+            })
+            .unwrap();
+        assert!(events.iter().any(|entry| matches!(
+            entry.fact,
+            Occurrence::Removed { card, from: crate::Location::Hand, public: true, .. }
+                if card.uid == trashed && entry.parent == Some(trash.id)
+        )));
         for uid in [stacked, trashed] {
             assert!(has(&b.game.runner.removed, uid));
             assert!(!has(&b.game.runner.deck, uid));
             assert!(!has(&b.game.runner.discard, uid));
         }
     }
+}
+
+#[test]
+fn moshing_accepts_created_cards_as_payment_and_keeps_their_trash_causes_separate() {
+    let mut b = board();
+    cast(&mut b, "reboot_stolen_contacts", &[]);
+    let copies = hand_ids(&b.game.runner.hand);
+    cast(
+        &mut b,
+        "moshing",
+        &copies.iter().copied().map(Card).collect::<Vec<_>>(),
+    );
+    let events = &b.game.activity().events;
+    assert_eq!(b.game.runner.hand.len(), 3);
+    for uid in copies {
+        assert!(has(&b.game.runner.removed, uid));
+        assert!(!has(&b.game.runner.discard, uid));
+        let trash = events
+            .iter()
+            .find(|entry| {
+                matches!(
+                    entry.fact,
+                    Occurrence::Trash { card, by: Some(Runner), from: crate::Location::Hand, .. }
+                        if card.uid == uid
+                )
+            })
+            .unwrap();
+        assert!(events.iter().any(|entry| matches!(
+            entry.fact, Occurrence::Removed { card, .. }
+                if card.uid == uid && entry.parent == Some(trash.id)
+        )));
+    }
+}
+
+#[test]
+fn damage_removes_a_created_event_but_still_trashes_it_for_aniccam() {
+    let mut b = board();
+    put(&mut b, "aniccam");
+    // Start a fresh turn's damage case without spending Aniccam's first
+    // event trigger on the event that created these copies.
+    for _ in 0..2 {
+        b.game
+            .create_event(crate::id("easy_mark").unwrap())
+            .unwrap();
+    }
+    let drawn = b.game.runner.deck[0].uid;
+    let mut b = b.reopen();
+    b.game.begin_recording();
+    damage(&mut b, 1, Damage::Net, &[]);
+    let events = &b.game.activity().events;
+    let (hit, lost) = events
+        .iter()
+        .find_map(|entry| match &entry.fact {
+            Occurrence::Damage { lost, .. } if lost.len() == 1 => Some((entry.id, lost[0].uid)),
+            _ => None,
+        })
+        .unwrap();
+    assert!(events.iter().any(|entry| matches!(
+        entry.fact,
+        Occurrence::Removed { card, from: crate::Location::Hand, public: true, .. }
+            if card.uid == lost && entry.parent == Some(hit)
+    )));
+    let runner = &b.game.runner;
+    assert!(has(&runner.removed, lost));
+    assert!(!has(&runner.discard, lost));
+    assert!(has(&runner.hand, drawn));
+    assert_eq!(runner.hand.len(), 2);
+}
+
+#[test]
+fn damage_preserves_chosen_loss_order_across_heap_and_removal() {
+    let mut b = board();
+    cast(&mut b, "reboot_stolen_contacts", &[]);
+    let created = b.game.runner.hand[0].uid;
+    let ordinary = hand(&mut b, "easy_mark");
+    b.game.begin_recording();
+    b.game
+        .suffer_damage_with(2, Damage::Meat, &[created, ordinary], None, Corp)
+        .unwrap();
+    assert!(b.game.activity().events.iter().any(|entry| matches!(
+        &entry.fact,
+        Occurrence::Damage { lost, .. }
+            if lost.iter().map(|card| card.uid).collect::<Vec<_>>() == [created, ordinary]
+    )));
+    let runner = &b.game.runner;
+    assert!(has(&runner.discard, ordinary));
+    assert!(!has(&runner.discard, created));
+    assert!(has(&runner.removed, created));
+    assert!(!has(&runner.removed, ordinary));
 }
 
 // RebootEvents:45
@@ -206,6 +309,23 @@ fn the_mixer_can_bottom_its_own_draw_and_all_three_events_recur_on_score() {
     complete(&mut b, &[]);
     for uid in [mixer, dots, laughs] {
         assert!(has(&b.game.runner.hand, uid));
+    }
+}
+
+#[test]
+fn simultaneous_heap_recursions_preserve_the_score_window_and_each_copy() {
+    let mut b = board();
+    let first = discard(&mut b, "reboot_for_the_laughs");
+    let second = discard(&mut b, "reboot_for_the_laughs");
+    runner::notify(&mut b.game, Event::Scored).unwrap();
+    b.game.settle().unwrap();
+    assert_eq!(b.offers().len(), 2);
+    for uid in [first, second] {
+        let mut branch = b.reopen();
+        let handle = branch.game.uid(uid);
+        branch.choose(|a| a["card"] == handle && a["trigger"] == "score");
+        assert!(has(&branch.game.runner.hand, first));
+        assert!(has(&branch.game.runner.hand, second));
     }
 }
 

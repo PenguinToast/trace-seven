@@ -23,35 +23,95 @@ fn copies(g: &Game, ice: Uid) -> impl Iterator<Item = Uid> + '_ {
         .map(|q| q.uid)
 }
 
+impl Game {
+    /// CR 6.9.4a. Capture the whole Corp window before any swaps or nested
+    /// encounters. An instruction about passing *all* ice has no target,
+    /// unlike an instruction about passing this particular copy.
+    pub(crate) fn pass_ice_reactions(&mut self, ice: Uid) -> Result<()> {
+        use crate::triggers::CorpInstruction;
+        use Event::*;
+
+        let Some((site, passed)) = self
+            .servers
+            .iter()
+            .find_map(|s| s.ice.iter().find(|p| p.uid == ice).map(|p| (s, p)))
+        else {
+            return Ok(());
+        };
+        let run = super::active(self)?;
+        let mut remaining = Vec::new();
+        let mut observe = |card: &Piece, event| {
+            if let Some(t) = self.instruction_on(card, event, passed) {
+                remaining.push(t.for_target(ice, None));
+            }
+        };
+        if passed.rezzed {
+            observe(passed, PassedIce);
+            // Only the current encounter's break history counts.
+            let encounter = (run.last_encountered == Some(ice)).then_some(run);
+            if encounter.is_some_and(|r| r.full_break_triggered) {
+                observe(passed, PassedFullyBroken);
+            }
+            if !encounter
+                .and_then(|r| r.subs.first()?.by)
+                .and_then(|uid| self.piece(uid))
+                .is_some_and(|p| p.id.card().has_subtype("decoder"))
+            {
+                observe(passed, PassedWithoutDecoder);
+            }
+        }
+        for p in site.root.iter().filter(|p| p.rezzed) {
+            if passed.rezzed {
+                observe(p, PassedHere);
+            }
+            observe(p, PassedIceHere);
+        }
+        let by_type = passed.rezzed || run.bypassed == Some(ice);
+        if by_type {
+            for p in &self.corp.scored {
+                if p.used != Some(self.serial)
+                    && crate::definition(p.id).is_some_and(|d| {
+                        d.modifiers.iter().any(|m| {
+                            matches!(m,
+                            trace7_cards::Modifier::FirstPassOf(kinds)
+                            if kinds.iter().any(|kind| self.ice_has_type(passed, kind)))
+                        })
+                    })
+                {
+                    observe(p, FirstPassOfSubtype);
+                }
+            }
+        }
+        for p in self.operations_on(ice) {
+            observe(p, HostPassed);
+        }
+        if run.position == 1 {
+            remaining.extend(
+                self.attacked_root_observers(PassedAllIceHere)
+                    .map(|p| CorpInstruction::new(p.uid, PassedAllIceHere)),
+            );
+        }
+        if by_type
+            && crate::corp_extra::pass_discount(self)
+                .is_some_and(|(kind, _)| self.ice_has_type(passed, kind))
+            && let Some(uid) =
+                self.claim_identity_occurrence(Corp, FirstMatchingIcePassed, Some(ice))
+        {
+            remaining.insert(
+                0,
+                CorpInstruction::new(uid, FirstMatchingIcePassed).for_target(ice, None),
+            );
+        }
+        self.queue_instructions(PassedIce, None, remaining);
+        Ok(())
+    }
+}
+
 pub(super) fn notify(g: &mut Game, ice: Uid) -> Result<()> {
     let Some(p) = installed(g, ice) else {
         return Ok(());
     };
     let rezzed = p.rezzed;
-    if rezzed || g.run.as_ref().is_some_and(|r| r.bypassed == Some(ice)) {
-        let identity =
-            crate::corp_extra::pass_discount(g).is_some_and(|(kind, _)| g.ice_has_type(p, kind));
-        let scored = g
-            .corp
-            .scored
-            .iter()
-            .filter(|q| {
-                q.used != Some(g.serial)
-                    && g.matches_trigger(q, Event::FirstPassOfSubtype)
-                    && crate::definition(q.id).is_some_and(|d| {
-                        d.modifiers.iter().any(|m| {
-                            matches!(m, trace7_cards::Modifier::FirstPassOf(kinds)
-                    if kinds.iter().any(|kind| g.ice_has_type(p, kind)))
-                        })
-                    })
-            })
-            .map(|q| q.uid)
-            .collect();
-        if identity {
-            g.first_identity_trigger(Event::FirstMatchingIcePassed, Some(ice))?;
-        }
-        g.queue_triggers_on(Event::FirstPassOfSubtype, Some(ice), scored, Vec::new());
-    }
     let event = if !rezzed {
         Some(Event::PassedUnrezzed)
     } else if copies(g, ice).next().is_some() {

@@ -372,6 +372,9 @@ fn chain_reaction_removes_selected_ice_root_and_runner_program() {
         &[Card(wall), Card(asset), Card(breaker)],
     );
     assert!(has(&b.game.corp.discard, wall) && has(&b.game.corp.discard, asset));
+    for hidden in [wall, asset] {
+        assert!(!piece(&b, hidden).faceup);
+    }
     assert!(installed(&b, spare));
     assert!(has(&b.game.runner.discard, breaker));
     assert!(installed(&b, resource));

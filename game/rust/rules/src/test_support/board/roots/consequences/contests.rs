@@ -4,6 +4,35 @@ use super::*;
 use crate::test_support::board::identity::exact;
 
 #[test]
+fn passing_the_innermost_ice_orders_the_ice_and_server_before_movement() {
+    let mut b = table();
+    let caprice = live(&mut b, "caprice_nisei", "rd");
+    let ice = live(&mut b, "kakugo", "rd");
+    install(&mut b, "corroder", "");
+    attack(&mut b, ice);
+    let grip = b.game.runner.hand.len();
+    during(&mut b, |a| {
+        a["id"] == "corroder" && a["dynamic"] == "auto-pump-and-break"
+    });
+    through(&mut b, |b| !b.game.trigger_order().is_empty());
+    assert_eq!(b.game.side, Corp);
+    assert_eq!(b.game.runner.hand.len(), grip);
+    assert_eq!(b.game.trigger_order(), [ice, caprice]);
+    let menu = b.game.actions();
+    assert_eq!(b.game.order_subject(&menu[0]), Some(ice));
+    assert_eq!(b.game.order_subject(&menu[1]), None);
+    for ice_first in [true, false] {
+        let mut branch = b.reopen();
+        let trigger = if ice_first { "passIce" } else { "passAllIce" };
+        branch.choose(|a| a["trigger"] == trigger);
+        assert!(branch.game.actions().contains(&Action::Bid(0)));
+        assert_eq!(branch.game.runner.hand.len(), grip - usize::from(ice_first));
+        bids(&mut branch, 0, 0);
+        assert_eq!(branch.game.runner.hand.len(), grip - 1);
+    }
+}
+
+#[test]
 fn only_the_first_secret_bid_is_refunded_but_fumiko_hits_both_times() {
     let mut b = table();
     live(&mut b, "hyoubu_research_facility", "new");

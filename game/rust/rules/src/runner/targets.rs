@@ -68,7 +68,9 @@ fn matches(g: &Game, source: Uid, rule: &BoardTarget, p: &Piece) -> bool {
 
 fn cards(g: &Game, source: Uid) -> impl Iterator<Item = &Piece> {
     let rule = rule(g, source);
-    g.installed()
+    g.rig
+        .iter()
+        .chain(g.corp_targets())
         .filter(move |p| rule.is_some_and(|rule| matches(g, source, rule, p)))
 }
 

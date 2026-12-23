@@ -2,21 +2,26 @@
 //! charge is the difference between successive totals in rig order.
 //! Replacements recalculate the allocation on the retained rig.
 use super::{
-    bonuses,
     install::{max_memory, removable},
-    link, modifiers,
+    modifiers,
 };
 use crate::{Game, Piece, Uid};
 use std::collections::BTreeMap;
 use trace7_cards::Modifier;
 
 fn size(g: &Game, p: &Piece) -> i16 {
-    if super::program_hosts::rules(g, p).is_some_and(|host| host.waive_memory) {
+    size_in(g, p, g.rig.iter())
+}
+
+fn size_in<'a>(g: &'a Game, p: &Piece, rig: impl Iterator<Item = &'a Piece> + Clone) -> i16 {
+    if super::program_hosts::host_rule_in(g, p, rig.clone())
+        .is_some_and(|(_, host)| host.waive_memory)
+    {
         return 0;
     }
     if modifiers(p)
         .iter()
-        .any(|m| matches!(m, Modifier::MemoryWaivedAtLink(min) if link(g) >= *min))
+        .any(|m| matches!(m, Modifier::MemoryWaivedAtLink(min) if super::link_in(g, rig.clone()) >= *min))
     {
         return 0;
     }
@@ -35,8 +40,8 @@ pub(super) fn requirement(p: &Piece) -> i16 {
     memory
 }
 
-#[derive(Clone, Copy, Default)]
-pub(super) struct Ledger {
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+struct Ledger {
     virus: i16,
     chess: i16,
     utility: i16,
@@ -65,8 +70,12 @@ fn category(p: &Piece) -> Pool {
 }
 
 impl Ledger {
-    pub(super) fn new(g: &Game) -> Self {
-        let mut capacity = Self::provided(g);
+    fn new(g: &Game) -> Self {
+        Self::new_in(g, g.rig.iter())
+    }
+
+    fn new_in<'a>(g: &'a Game, rig: impl Iterator<Item = &'a Piece>) -> Self {
+        let mut capacity = Self::provided(g, rig);
         if let Some(loss) = g.runner_state.memory_loss {
             capacity.virus = (capacity.virus - loss.virus).max(0);
             capacity.chess = (capacity.chess - loss.chess).max(0);
@@ -75,9 +84,9 @@ impl Ledger {
         capacity
     }
 
-    fn provided(g: &Game) -> Self {
+    fn provided<'a>(g: &'a Game, rig: impl Iterator<Item = &'a Piece>) -> Self {
         let mut result = Self::default();
-        for bonus in bonuses(g) {
+        for bonus in super::active_in(g, rig).flat_map(modifiers).copied() {
             match bonus {
                 Modifier::VirusMemory(n) => result.virus += n,
                 Modifier::CaissaMemory(n) => result.chess += n,
@@ -101,8 +110,7 @@ impl Ledger {
             + (self.flexible - self.chess.max(0) - self.utility.max(0)).max(0)
     }
 
-    pub(super) fn allocate(&mut self, g: &Game, p: &Piece) -> i16 {
-        let n = size(g, p);
+    fn reserve(&mut self, p: &Piece, n: i16) -> i16 {
         if n == 0 {
             return 0;
         }
@@ -120,32 +128,348 @@ impl Ledger {
         }
         self.overflow() - before
     }
+}
 
-    pub(super) fn cost(mut self, g: &Game, p: &Piece) -> i16 {
-        if self.capacity() == 0 {
-            return size(g, p);
+fn providers(g: &Game) -> impl Iterator<Item = &Piece> {
+    g.runner_sources(g.runner.hand.len())
+        .filter(|(p, changes)| {
+            removable(p, &[])
+                && (changes.memory != 0
+                    || changes.link != 0
+                    || modifiers(p).iter().any(|m| {
+                        matches!(
+                            m,
+                            Modifier::VirusMemory(_)
+                                | Modifier::CaissaMemory(_)
+                                | Modifier::UtilityMemory(_)
+                        )
+                    }))
+        })
+        .map(|(p, _)| p)
+}
+
+/// The browser can subtract independent charges in any order. A removable
+/// provider or a shared pool can change what *other* programs cost. In that
+/// case use the ordinary replacement decisions, repricing after each pick.
+pub(super) fn additive(g: &Game, incoming: &Piece) -> bool {
+    if providers(g).next().is_some() {
+        return false;
+    }
+    let initial = Ledger::new(g);
+    if initial.capacity() == 0 {
+        return true;
+    }
+    // With fixed capacity the cost of each program is bounded by its
+    // charge alone and its charge after all preceding programs.
+    let mut used = initial;
+    g.rig
+        .iter()
+        .filter(|p| p.faceup)
+        .chain(std::iter::once(incoming))
+        .all(|p| {
+            let n = size(g, p);
+            let mut alone = initial;
+            used.reserve(p, n) == alone.reserve(p, n)
+        })
+}
+
+/// A program that grants slots can itself require an installed host.
+/// Branch only on those providers, never on all removable programs.
+/// A retained grant locks its entire host chain. Omitting the grant also
+/// lets the Runner release its host, which can free more useful memory.
+pub(super) fn with_providers(
+    g: &Game,
+    removed: &[Uid],
+    candidate: Option<Uid>,
+    fits: impl Fn(&[Uid], &[&Piece]) -> bool,
+) -> bool {
+    fn explore<'a>(
+        g: &Game,
+        remaining: &[&'a Piece],
+        removed: &mut Vec<Uid>,
+        locked: &mut Vec<&'a Piece>,
+        fits: &impl Fn(&[Uid], &[&Piece]) -> bool,
+    ) -> bool {
+        // With every undecided provider available at no occupancy, this
+        // is an upper bound on all remaining choices. Prune dead branches.
+        if !fits(removed, locked) {
+            return false;
         }
-        for installed in g
-            .rig
-            .iter()
-            .take_while(|q| q.uid != p.uid)
-            .filter(|q| q.faceup)
+        let Some((&p, rest)) = remaining.split_first() else {
+            return true;
+        };
+        if super::program_hosts::leaving(g, p, removed, None) {
+            return explore(g, rest, removed, locked, fits);
+        }
+        locked.push(p);
+        let kept = explore(g, rest, removed, locked, fits);
+        locked.pop();
+        if kept
+            || locked
+                .iter()
+                .any(|q| super::program_hosts::leaving(g, q, &[], Some(p.uid)))
         {
-            self.allocate(g, installed);
+            return kept;
         }
-        self.allocate(g, p)
+        removed.push(p.uid);
+        let dropped = explore(g, rest, removed, locked, fits);
+        removed.pop();
+        dropped
+    }
+    if !g.rig.iter().any(|p| p.host.is_some()) {
+        return fits(removed, &[]);
+    }
+    let conditional: Vec<_> = providers(g)
+        .filter(|p| {
+            p.host
+                .is_some_and(|host| g.rig.iter().any(|q| q.uid == host && removable(q, &[])))
+        })
+        .filter(|p| !super::program_hosts::leaving(g, p, removed, candidate))
+        .collect();
+    if conditional.is_empty() {
+        return fits(removed, &[]);
+    }
+    explore(
+        g,
+        &conditional,
+        &mut removed.to_vec(),
+        &mut Vec::new(),
+        &fits,
+    )
+}
+
+fn required(g: &Game, incoming: &Piece, providers: &[&Piece], id: Uid) -> bool {
+    std::iter::once(incoming)
+        .chain(providers.iter().copied())
+        .any(|p| super::program_hosts::leaving(g, p, &[], Some(id)))
+}
+
+/// A departing program can supply memory as well as use it. Price both
+/// against the same surviving rig, including programs lost with a host.
+pub(super) fn retained<'a>(
+    g: &'a Game,
+    removed: &'a [Uid],
+    candidate: Option<Uid>,
+) -> impl Iterator<Item = &'a Piece> + Clone {
+    g.rig
+        .iter()
+        .filter(move |p| !super::program_hosts::leaving(g, p, removed, candidate))
+}
+
+pub(super) fn cost_in<'a>(
+    g: &'a Game,
+    p: &Piece,
+    rig: impl Iterator<Item = &'a Piece> + Clone,
+) -> i16 {
+    let mut ledger = Ledger::new_in(g, rig.clone());
+    if ledger.capacity() == 0 {
+        return size_in(g, p, rig);
+    }
+    for installed in rig
+        .clone()
+        .take_while(|q| q.uid != p.uid)
+        .filter(|q| q.faceup)
+    {
+        ledger.reserve(installed, size_in(g, installed, rig.clone()));
+    }
+    ledger.reserve(p, size_in(g, p, rig))
+}
+
+/// Before a replacement selection is complete, only the incoming program
+/// and the hosts it requires have a claim on memory. Other programs can
+/// release their restricted slots, even when the rig is currently full.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Room {
+    general: i16,
+    pools: Ledger,
+}
+
+/// A discount contributes to the ordinary price, but only credits can
+/// cover mandatory additional costs.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Funding {
+    pub value: i32,
+    pub credits: i32,
+}
+
+impl Funding {
+    fn after(self, payment: Self) -> Self {
+        Self {
+            value: (self.value - payment.value).max(0),
+            credits: (self.credits - payment.credits).max(0),
+        }
     }
 
-    pub(super) fn total(&mut self, g: &Game, removed: &[Uid]) -> i16 {
-        let kept = g
-            .rig
-            .iter()
-            .filter(|p| p.faceup && !super::program_hosts::leaving(g, p, removed, None));
-        if self.capacity() == 0 {
-            return kept.map(|p| size(g, p)).sum();
-        }
-        kept.map(|p| self.allocate(g, p)).sum()
+    fn covered(self) -> bool {
+        self.value <= 0 && self.credits <= 0
     }
+}
+
+impl Room {
+    fn keep(mut self, p: &Piece, size: i16) -> Option<Self> {
+        self.general -= self.pools.reserve(p, size);
+        (self.general >= 0).then_some(self)
+    }
+
+    pub(super) fn for_install<'a>(
+        g: &'a Game,
+        rig: impl Iterator<Item = &'a Piece> + Clone,
+        general: i16,
+        incoming: &Piece,
+        providers: &[&Piece],
+    ) -> Option<Self> {
+        let mut room = Self {
+            general,
+            pools: Ledger::new_in(g, rig.clone()),
+        };
+        if incoming.host.is_some() || !providers.is_empty() {
+            for p in rig
+                .clone()
+                .filter(|p| required(g, incoming, providers, p.uid))
+            {
+                room = room.keep(p, size_in(g, p, rig.clone()))?;
+            }
+        }
+        room.keep(incoming, size_in(g, incoming, rig))
+    }
+
+    /// For each achievable mix of remaining slots and unpaid fees, keep
+    /// only the lowest price. A hosted payer requires its host to stay.
+    pub(super) fn supports<'a>(
+        self,
+        g: &'a Game,
+        rig: impl Iterator<Item = &'a Piece> + Clone,
+        incoming: &Piece,
+        providers: &[&Piece],
+        payers: &[(&Piece, Funding)],
+        mut needed: Funding,
+    ) -> bool {
+        struct Support<'a> {
+            p: &'a Piece,
+            size: i16,
+            value: Funding,
+        }
+        type Balances = BTreeMap<(Room, i32), i32>;
+        fn record(states: &mut Balances, room: Room, due: Funding) {
+            let best = states.entry((room, due.credits)).or_insert(due.value);
+            *best = (*best).min(due.value);
+        }
+        fn include(node: &Support<'_>, tree: &[Support<'_>], states: &mut Balances) -> bool {
+            let mut kept = Balances::new();
+            for (&(room, credits), &value) in states.iter() {
+                if let Some(after) = room.keep(node.p, node.size) {
+                    let due = Funding { value, credits }.after(node.value);
+                    if due.covered() {
+                        return true;
+                    }
+                    record(&mut kept, after, due);
+                }
+            }
+            if kept.is_empty() {
+                return false;
+            }
+            for child in tree.iter().filter(|s| s.p.host == Some(node.p.uid)) {
+                if include(child, tree, &mut kept) {
+                    return true;
+                }
+            }
+            for ((room, credits), value) in kept {
+                record(states, room, Funding { value, credits });
+            }
+            false
+        }
+
+        if needed.covered() {
+            return true;
+        }
+        if !payers
+            .iter()
+            .fold(needed, |due, (_, v)| due.after(*v))
+            .covered()
+        {
+            return false;
+        }
+        let mut tree = Vec::new();
+        for p in rig
+            .clone()
+            .filter(|p| p.faceup && p.id.card().kind == crate::Kind::Program)
+        {
+            let contribution = payers
+                .iter()
+                .find(|(q, _)| q.uid == p.uid)
+                .map_or_else(Funding::default, |(_, v)| *v);
+            let depends_on = |q: &Piece| super::program_hosts::leaving(g, q, &[], Some(p.uid));
+            if required(g, incoming, providers, p.uid) {
+                // Its memory was already reserved in for_install.
+                needed = needed.after(contribution);
+                if needed.covered() {
+                    return true;
+                }
+            } else if contribution.value > 0 || payers.iter().any(|(q, _)| depends_on(q)) {
+                tree.push(Support {
+                    p,
+                    size: size_in(g, p, rig.clone()),
+                    value: contribution,
+                });
+            }
+        }
+        let mut states = Balances::new();
+        record(&mut states, self, needed);
+        tree.iter()
+            .filter(|s| !tree.iter().any(|t| s.p.host == Some(t.p.uid)))
+            .any(|node| include(node, &tree, &mut states))
+    }
+}
+
+/// The incoming program consumes MU last. It cannot grant a bonus before
+/// it is installed, even when that program is itself a memory provider.
+pub(super) fn usage<'a>(
+    g: &'a Game,
+    rig: impl Iterator<Item = &'a Piece> + Clone,
+    incoming: Option<&'a Piece>,
+) -> i16 {
+    let mut ledger = Ledger::new_in(g, rig.clone());
+    let programs = rig.clone().filter(|p| p.faceup).chain(incoming);
+    if ledger.capacity() == 0 {
+        return programs.map(|p| size_in(g, p, rig.clone())).sum();
+    }
+    programs
+        .map(|p| ledger.reserve(p, size_in(g, p, rig.clone())))
+        .sum()
+}
+
+/// Until a replacement chooses a destination, the physical card and its
+/// memory charge are both visible in the original rig.
+pub fn visible(board: &crate::visibility::Board<'_>) -> (i16, i16) {
+    visible_with_sources(board, |_, _| {})
+}
+
+pub fn visible_with_sources(
+    board: &crate::visibility::Board<'_>,
+    observe: impl FnMut(&Piece, i16),
+) -> (i16, i16) {
+    fn measure<'a>(
+        g: &'a Game,
+        rig: impl Iterator<Item = &'a Piece> + Clone,
+        observe: impl FnMut(&Piece, i16),
+    ) -> (i16, i16) {
+        let used = usage(g, rig.clone(), None);
+        (
+            used,
+            super::install::limit_in(g, g.runner.hand.len(), rig, observe),
+        )
+    }
+
+    match board.staged_rig() {
+        Some(rig) => measure(board.g, rig.iter().copied(), observe),
+        None => measure(board.g, board.g.rig.iter(), observe),
+    }
+}
+
+/// The surviving rig uses the same restricted-memory allocation before
+/// the first debit and after every selected program has left play.
+pub fn used_after_removing(g: &Game, removed: &[Uid]) -> i16 {
+    usage(g, retained(g, removed, None), None)
 }
 
 /// Text referring to *all* unused MU counts empty restricted slots.
@@ -182,7 +506,7 @@ pub(super) fn valid_trash(g: &Game, selected: &[Uid], candidate: &Piece) -> bool
             continue;
         }
         let group = &mut groups[category(p) as usize];
-        group.cap += ledger.allocate(g, p);
+        group.cap += ledger.reserve(p, n);
         if p.uid == candidate.uid || selected.contains(&p.uid) {
             group.required += n;
             group.smallest = Some(group.smallest.map_or(n, |prior| prior.min(n)));
@@ -234,11 +558,11 @@ pub(crate) struct Penalty {
     utility: i16,
 }
 
-pub(super) fn ordinary_penalty(g: &Game) -> i16 {
+pub(super) fn ordinary_penalty<'a>(g: &'a Game, rig: impl Iterator<Item = &'a Piece>) -> i16 {
     let Some(loss) = g.runner_state.memory_loss else {
         return 0;
     };
-    let provided = Ledger::provided(g);
+    let provided = Ledger::provided(g, rig);
     loss.total
         - loss.virus.min(provided.virus)
         - loss.chess.min(provided.chess)

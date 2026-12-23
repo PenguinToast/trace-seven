@@ -226,6 +226,7 @@ impl Question<'_> {
                 assert_eq!(selection.get("discount").unwrap().as_i64(), Some(0));
                 let price = trace7_rules::runner::PowerPrice {
                     adjustment: 0,
+                    minimum: 0,
                     maximum: g.runner.credits,
                     rate,
                     draw,

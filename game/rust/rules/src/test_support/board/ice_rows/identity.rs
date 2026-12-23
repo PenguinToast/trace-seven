@@ -439,8 +439,64 @@ fn brasilia_and_thunderbolt_strength_and_the_granted_arrow_expire_with_the_run()
     }
 }
 
+#[test]
+fn a_strength_reward_waits_for_the_reaction_to_its_trash_cost() {
+    let mut g = table();
+    g.corp.identity.id = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+    let paid = rez(&mut g, "f2p", "rd");
+    let ice = put(&mut g, "stavka", "hq");
+    g.corp.deck[0].id = id("ice_wall").unwrap();
+    approach(&mut g, "hq");
+    g.rez(ice, 0).unwrap();
+    g.settle().unwrap();
+    g.apply(Action::Select(paid)).unwrap();
+    assert!(in_pile(&g.corp.discard, paid));
+    let mut g = restore(&g);
+    assert_eq!(run::strength(&g, ice), Some(2));
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(run::strength(&g, ice), Some(7));
+}
+
+#[test]
+fn the_active_runner_can_answer_a_damage_reaction_before_the_corp_earns_its_counter() {
+    let mut g = table();
+    g.corp.identity.id = id("au_co_the_gold_standard_in_clones").unwrap();
+    let ice = put(&mut g, "anemone", "hq");
+    let cost = add(&mut g, "hedge_fund");
+    add(&mut g, "steelskin_scarring");
+    add(&mut g, "sure_gamble");
+    approach(&mut g, "hq");
+    g.rez(ice, 0).unwrap();
+    g.settle().unwrap();
+    g.apply(Action::Select(cost)).unwrap();
+    assert_eq!(g.side, Runner);
+    let mut g = restore(&g);
+    assert!(g.runner.hand.is_empty());
+    assert_eq!(g.corp.identity.power, 1);
+    play(&mut g, |_, m| m.first().cloned());
+    assert_eq!(g.corp.identity.power, 2);
+}
+
+#[test]
+fn an_optional_hq_trash_without_a_payment_target_returns_to_run_priority() {
+    for name in ["hafrun", "anemone"] {
+        let mut g = table();
+        let ice = put(&mut g, name, "hq");
+        let tool = put(&mut g, "cleaver", "");
+        approach(&mut g, "hq");
+        assert!(g.corp.hand.is_empty());
+        g.rez(ice, 0).unwrap();
+        g.settle().unwrap();
+        assert!(matches!(g.phase, Phase::Run), "{:?}", g.actions());
+        assert!(g.run.as_ref().unwrap().break_lock(tool).is_none());
+        assert!(g.corp.discard.is_empty());
+        assert!(!g.is_finished());
+    }
+}
+
 fn hafrun(hidden: bool) -> (Game, Uid, Uid, Uid, Uid) {
     let mut g = table();
+    g.corp.identity.id = id("au_co_the_gold_standard_in_clones").unwrap();
     let ice = put(&mut g, "hafrun", "hq");
     let barrier = rez(&mut g, "palisade", "rd");
     let tool = put(&mut g, "cleaver", "");
@@ -456,7 +512,14 @@ fn hafrun(hidden: bool) -> (Game, Uid, Uid, Uid, Uid) {
     approach(&mut g, "hq");
     g.begin_recording();
     g.rez(ice, 0).unwrap();
-    play(&mut g, |_, m| {
+    let mut targeted = false;
+    play(&mut g, |g, m| {
+        if m.contains(&Action::Select(tool)) {
+            let saved = restore(g);
+            assert_eq!(saved.corp.identity.power, 1);
+            assert!(in_pile(&saved.corp.discard, cost));
+            targeted = true;
+        }
         [
             Action::Select(cost),
             Action::Select(tool),
@@ -465,6 +528,8 @@ fn hafrun(hidden: bool) -> (Game, Uid, Uid, Uid, Uid) {
         .into_iter()
         .find(|a| m.contains(a))
     });
+    assert!(targeted);
+    assert_eq!(g.corp.identity.power, 1);
     assert!(in_pile(&g.corp.discard, cost));
     assert!(g.run.as_ref().unwrap().break_lock(tool).is_some());
     (g, ice, barrier, tool, cost)

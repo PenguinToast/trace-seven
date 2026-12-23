@@ -10,6 +10,60 @@ fn runner_opening(b: &mut Board) {
 }
 
 #[test]
+fn empty_optional_identity_picks_do_not_interrupt_the_mandatory_draw() {
+    for manual in [false, true] {
+        for print in [
+            "blue_sun_powering_the_future",
+            "tennin_institute_the_secrets_within",
+        ] {
+            let mut b = table();
+            identity(&mut b, print);
+            b.game.manual_windows = [manual; 2];
+            if print == "blue_sun_powering_the_future" {
+                // There is installed ice, but no rezzed card to return.
+                install(&mut b, "ice_wall", "rd");
+            }
+            let hand = b.game.corp.hand.len();
+            if manual {
+                b.game.apply(Action::Keep).unwrap();
+                b.game.apply(Action::Keep).unwrap();
+                for phase in [Phase::Start, Phase::Response] {
+                    assert_eq!(b.game.phase, phase);
+                    b.game.apply(Action::Continue).unwrap();
+                    b.game.apply(Action::Continue).unwrap();
+                }
+                assert_eq!(b.game.phase, Phase::Action);
+            } else {
+                start(&mut b, Corp);
+            }
+            assert_eq!(b.game.corp.hand.len(), hand + 1);
+            assert!(b.game.actions().contains(&Action::Credit));
+        }
+    }
+}
+
+#[test]
+fn runner_setup_waits_until_the_corp_finishes_its_opening_installs() {
+    for accept in [false, true] {
+        let mut b = table();
+        identity(&mut b, "reboot_next_design_guarding_the_net");
+        identity(&mut b, "reboot_valencia_estevez_the_angel_of_cayambe");
+        let card = hand(&mut b, "ice_wall");
+        through(&mut b, pending);
+        assert_eq!(b.game.bad_pub, 0);
+        b = b.reopen();
+        optional(&mut b, card, accept);
+        if accept {
+            assert_eq!(b.game.bad_pub, 0);
+            destination(&mut b, "hq");
+            decline(&mut b);
+        }
+        assert_eq!(b.game.bad_pub, 1);
+        assert_eq!(b.reopen().game.bad_pub, 1);
+    }
+}
+
+#[test]
 fn opening_identity_abilities_offer_both_the_effect_and_a_decline() {
     for print in [
         "au_co_the_gold_standard_in_clones",

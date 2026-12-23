@@ -432,6 +432,21 @@ impl Batch {
         self.finish(g)
     }
 
+    /// An automatic selection consumes the signed row even when prevention
+    /// keeps it unbroken until the Corp answers. Only this activation's
+    /// confirmation can stand in for a committed break.
+    fn selected(&self, g: &Game, run: &Run, id: RowId) -> bool {
+        let Some(index) = run.row_index(id) else {
+            return false;
+        };
+        let row = &run.subs[index];
+        (row.broken && row.by == Some(self.source))
+            || g.queue.iter().skip(self.base).any(|task| {
+                matches!(task, crate::effects::Task::ConfirmBreak { ice, source, rows }
+                    if *ice == self.ice && *source == self.source && rows.contains(&id))
+            })
+    }
+
     pub(crate) fn finish(mut self, g: &mut Game) -> Result<()> {
         if self.activation == Action::Answer(true) && (g.funding.is_some() || g.phase != Phase::Run)
         {
@@ -493,21 +508,14 @@ impl Batch {
                 if self
                     .rows
                     .last()
-                    .and_then(|&id| run.row_index(id))
-                    .is_some_and(|i| run.subs[i].broken && run.subs[i].by == Some(self.source))
+                    .is_some_and(|&id| self.selected(g, run, id))
                 {
                     self.rows.pop();
                 }
             } else {
-                // A lone remaining row is broken automatically.
-                let i = r
-                    .row_index(self.rows.pop().ok_or(INVALID)?)
-                    .ok_or(INVALID)?;
-                if !r
-                    .subs
-                    .get(i)
-                    .is_some_and(|s| s.broken && s.by == Some(self.source))
-                {
+                // A lone remaining row is selected automatically.
+                let id = self.rows.pop().ok_or(INVALID)?;
+                if !self.selected(g, r, id) {
                     return Err(INVALID);
                 }
             }
@@ -612,6 +620,139 @@ mod tests {
             assert_eq!(run.row_index(target), (index == 1).then_some(0));
             for row in &run.subs {
                 assert_eq!(row.broken, row.id == target);
+            }
+        }
+    }
+
+    #[test]
+    fn the_last_click_break_can_be_protected_without_rebuying_its_row() {
+        let (mut g, target, _) = encounter("eli_1_0", "endurance");
+        let guard = install(&mut g, "tyrs_hand");
+        let clicks = g.runner.clicks;
+        let protect = |index| Action::CorpChoice(crate::corp_extra::orders::Choice::Amount(index));
+        g.apply_break(
+            Action::Encounter(Choice::ClickBreak(1)),
+            &target,
+            vec![0, 1],
+        )
+        .unwrap();
+        assert_eq!(g.runner.clicks, clicks - 1);
+        assert_eq!(g.actions(), [protect(0), Action::Answer(false)]);
+        let mut g = restore(&g);
+        g.apply(Action::Answer(false)).unwrap();
+        assert_eq!(g.runner.clicks, clicks - 2);
+        assert!(active(&g).unwrap().subs[0].broken);
+        assert!(!active(&g).unwrap().subs[1].broken);
+        assert_eq!(g.actions(), [protect(1), Action::Answer(false)]);
+        for prevent in [true, false] {
+            let mut g = restore(&g);
+            g.apply(if prevent {
+                protect(1)
+            } else {
+                Action::Answer(false)
+            })
+            .unwrap();
+            let run = active(&g).unwrap();
+            assert!(run.subs[0].broken);
+            assert_eq!(run.subs[1].broken, !prevent);
+            assert_eq!(g.corp.discard.iter().any(|p| p.uid == guard), prevent);
+            assert_eq!(g.runner.clicks, clicks - 2);
+        }
+    }
+
+    #[test]
+    fn protecting_the_automatic_row_of_an_exact_pair_does_not_buy_it_again() {
+        let (mut g, target, uid) = encounter("viktor_1_0", "savant");
+        install(&mut g, "tyrs_hand");
+        let credits = g.runner.credits;
+        let pair = Action::Encounter(Choice::Break {
+            uid,
+            cost: 2,
+            count: 2,
+        });
+        g.apply_break(pair, &target, vec![0, 1]).unwrap();
+        assert_eq!(g.runner.credits, credits - 2);
+        assert!(active(&g).unwrap().subs.iter().all(|row| !row.broken));
+        assert_eq!(g.breaking_card(1).map(|p| p.uid), Some(uid));
+        let mut g = restore(&g);
+        g.apply(Action::CorpChoice(
+            crate::corp_extra::orders::Choice::Amount(1),
+        ))
+        .unwrap();
+        let run = active(&g).unwrap();
+        assert_eq!(run.subs[0].by, Some(uid));
+        assert!(!run.subs[1].broken);
+        assert_eq!(g.runner.credits, credits - 2);
+    }
+
+    #[test]
+    fn seidr_interrupts_the_click_before_a_lone_or_preselected_break() {
+        for grouped in [false, true] {
+            let (mut g, target, tool) = encounter("ansel_1_0", "endurance");
+            g.corp.identity.id = crate::id("seidr_laboratories_destiny_defined").unwrap();
+            let card = g.corp.deck.pop().unwrap();
+            let recover = card.uid;
+            g.corp.discard.push(card);
+            if !grouped {
+                g.piece_mut(tool).unwrap().power = 4;
+                g.apply_break(
+                    Action::Ability {
+                        uid: tool,
+                        index: 0,
+                    },
+                    &target,
+                    vec![0, 2],
+                )
+                .unwrap();
+            }
+            let clicks = g.runner.clicks;
+            g.begin_recording();
+            let action = Action::Encounter(Choice::ClickBreak(1));
+            if grouped {
+                g.apply_break(action, &target, vec![0, 2]).unwrap();
+            } else {
+                g.apply(action).unwrap();
+            }
+            assert_eq!(g.side, Side::Corp);
+            assert!(g.actions().contains(&Action::Select(recover)));
+            assert_eq!(g.runner.clicks, clicks - 1);
+            let broken = |g: &Game| {
+                active(g)
+                    .unwrap()
+                    .subs
+                    .iter()
+                    .map(|row| row.broken)
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(broken(&g), [!grouped, false, !grouped]);
+            assert!(
+                !g.activity()
+                    .events
+                    .iter()
+                    .any(|e| matches!(e.fact, crate::Occurrence::Broken { .. }))
+            );
+
+            let mut g = restore(&g);
+            g.begin_recording();
+            g.apply(Action::Select(recover)).unwrap();
+            assert_eq!(g.corp.deck[0].uid, recover);
+            assert_eq!(g.runner.clicks, clicks - if grouped { 2 } else { 1 });
+            assert_eq!(broken(&g), [true, !grouped, true]);
+            let charges = g
+                .activity()
+                .events
+                .iter()
+                .filter_map(|e| match &e.fact {
+                    crate::Occurrence::Broken {
+                        indices, clicks, ..
+                    } => Some((indices.clone(), *clicks)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            if grouped {
+                assert_eq!(charges, [(vec![0], 1), (vec![2], 1)]);
+            } else {
+                assert_eq!(charges, [(vec![1], 1)]);
             }
         }
     }

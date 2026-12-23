@@ -70,6 +70,9 @@ impl Seat<'_> {
     }
 
     pub(super) fn window_asset(&self, a: &Offer) -> Option<i64> {
+        if let Some(rank) = self.advancement_bank(a) {
+            return Some(rank);
+        }
         if !matches!(a.kind, "rez" | "ability") || printed(a)?.kind != Kind::Asset {
             return None;
         }

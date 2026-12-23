@@ -334,6 +334,103 @@ fn chain_reaction_trashes_both_assets_and_resolves_hostile_before_the_corp_choos
 }
 
 #[test]
+fn skorpios_may_replace_a_played_event_only_once_the_run_and_accesses_end() {
+    let mut b = action_fixture(Runner);
+    let identity = identity(&mut b, "skorpios_defense_systems_persuasive_power");
+    install(&mut b, "aniccam", "");
+    top(&mut b, "hedge_fund");
+    top(&mut b, "hedge_fund");
+    let spare = top(&mut b, "sure_gamble");
+    let bonus = top(&mut b, "sure_gamble");
+    let reward = top(&mut b, "sure_gamble");
+    let event = play(&mut b, "jailbreak");
+    b.choose(|a| a["server"] == "rd" || a["mode"] == "rd");
+    until(&mut b, |b| b.game.run.is_none());
+    assert_eq!(b.game.successful.servers(), ["rd"]);
+    assert!(has(&b.game.runner.hand, reward));
+    assert!(!has(&b.game.runner.hand, bonus));
+    assert_eq!(b.game.side, Corp);
+    assert!(has(&b.game.runner.resolving, event));
+    assert!(!has(&b.game.runner.discard, event));
+    assert_eq!(
+        b.game.actions(),
+        [Action::Select(event), Action::Answer(false)]
+    );
+    let mut decline = b.reopen();
+    exact(&mut decline, Action::Answer(false));
+    assert!(has(&decline.game.runner.discard, event));
+    assert!(has(&decline.game.runner.hand, bonus));
+    assert_ne!(piece(&decline, identity).used, Some(decline.game.serial));
+    let mut b = b.reopen();
+    exact(&mut b, Action::Select(event));
+    assert!(!has(&b.game.runner.discard, event));
+    assert!(has(&b.game.runner.removed, event));
+    assert!(has(&b.game.runner.hand, bonus));
+    assert!(b.game.activity().events.iter().any(|e| matches!(
+        e.fact,
+        crate::Occurrence::Resolved {
+            card,
+            removal: Some(trace7_cards::Removal::ReplaceTrash),
+            ..
+        } if card.uid == event
+    )));
+    assert_eq!(piece(&b, identity).used, Some(b.game.serial));
+    ready(&mut b, Runner);
+    play_copy(&mut b, reward);
+    assert!(has(&b.game.runner.discard, reward));
+    assert!(has(&b.game.runner.deck, spare));
+}
+
+#[test]
+fn printed_removal_does_not_consume_the_first_event_trash() {
+    let mut b = action_fixture(Runner);
+    install(&mut b, "aniccam", "");
+    top(&mut b, "hedge_fund");
+    let bonus = top(&mut b, "sure_gamble");
+    let event = play(&mut b, "take_a_dive");
+    b.choose(|a| a["server"] == "rd" || a["mode"] == "rd");
+    until(&mut b, |b| b.game.run.is_none());
+    assert!(has(&b.game.runner.removed, event));
+    assert!(has(&b.game.runner.deck, bonus));
+    ready(&mut b, Runner);
+    play(&mut b, "sure_gamble");
+    assert!(has(&b.game.runner.hand, bonus));
+}
+
+#[test]
+fn tagged_runner_orders_the_grip_install_and_privileged_access_before_reality_plus() {
+    for grip_first in [true, false] {
+        let mut b = action_fixture(Runner);
+        let active = identity(&mut b, "sebastiao_souza_pessoa_activist_organizer");
+        identity(&mut b, "nbn_reality_plus");
+        let grip = hand(&mut b, "friend_of_a_friend");
+        let heap = discard(&mut b, "daily_casts");
+        let corp_credits = b.game.corp.credits;
+        let event = play(&mut b, "privileged_access");
+        until(&mut b, |b| b.game.runner.tags == 1);
+        let order = |uid| Action::Runner(runner::Choice::Order(uid));
+        assert_eq!(b.game.side, Runner);
+        assert_eq!(b.game.actions(), [order(active), order(event)]);
+        exact(&mut b, order(if grip_first { active } else { event }));
+        for uid in if grip_first {
+            [grip, heap]
+        } else {
+            [heap, grip]
+        } {
+            assert_eq!(b.game.side, Runner);
+            select(&mut b, uid);
+            assert!(installed(&b, uid));
+        }
+        assert_eq!(b.game.side, Corp);
+        assert_eq!(b.game.corp.credits, corp_credits);
+        boolean(&mut b, true);
+        ready(&mut b, Runner);
+        assert_eq!(b.game.runner.tags, 1);
+        assert_eq!(b.game.corp.credits, corp_credits + 2);
+    }
+}
+
+#[test]
 fn privileged_access_installs_before_the_reality_plus_tag_reward() {
     let mut b = action_fixture(Runner);
     identity(&mut b, "nbn_reality_plus");

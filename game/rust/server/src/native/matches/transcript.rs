@@ -25,7 +25,7 @@ fn removal_line(card: Source, reason: Removal) -> Option<Value> {
     let (key, side) = match reason {
         Removal::Cleanup => return None,
         Removal::LeaveGame => ("{card} leaves the game", Some(card.print.card().side)),
-        Removal::RemoveTarget => ("Removed {card} from the game", None),
+        Removal::RemoveTarget | Removal::ReplaceTrash => ("Removed {card} from the game", None),
     };
     Some(row(
         "other",
@@ -1179,6 +1179,14 @@ fn fact(
             }
             if let Some(site) = from.origin(owner) {
                 event["from"] = site.into();
+            }
+            // Keep the action responsible for the removal on its caption.
+            // The movement itself can link directly to the event it replaced.
+            if *public
+                && *reason == Removal::ReplaceTrash
+                && let Some(cause) = w.parent_cause(entry)
+            {
+                event["cause"] = cause;
             }
             if *public && let Some(line) = removal_line(*card, *reason) {
                 return w.record(entry, line, event);

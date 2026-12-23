@@ -6,6 +6,24 @@ use crate::shared::prelude::*;
 
 const RESPONSE_DAMAGE: u16 = 2;
 
+pub(crate) const fn advancement_bank<const RATE: u8>() -> Definition {
+    Definition {
+        ai: const { &[Hint::CashOutPerAdvance(RATE)] },
+        advanceable: true,
+        abilities: const {
+            &[cash_out(
+                Cost::TrashAndAdvance(0),
+                |p| Effect::Gain(p.advancement.saturating_mul(RATE as i16)),
+                |p| Offer {
+                    badge: Badge::Verb(Key("Trash")),
+                    ..Offer::gain(i32::from(p.advancement) * i32::from(RATE))
+                },
+            )]
+        },
+        ..Definition::EMPTY
+    }
+}
+
 fn transfer_warning(counters: i16, target: bool) -> Option<&'static str> {
     if counters == 0 {
         Some("No advancement counters")
@@ -532,6 +550,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "brain_taping_warehouse",
         &Definition {
+            ai: &[Hint::UtilityAsset],
             modifiers: &[Modifier::IceDiscountPerClick("bioroid")],
             ..Definition::EMPTY
         },
@@ -1445,8 +1464,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "open_forum",
         &Definition {
             triggers: &[
-                on(Event::AfterMandatoryDraw, Effect::RevealRdTop),
-                on(Event::AfterMandatoryDraw, Effect::AddRdTopToHq),
+                on(Event::AfterMandatoryDraw, Effect::RevealRdTopToHq),
                 on(Event::AfterMandatoryDraw, selection(Selection::ReturnTop)),
             ],
             ..Definition::EMPTY
@@ -2390,21 +2408,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ..Definition::EMPTY
         },
     ),
-    (
-        "thomas_haas",
-        &Definition {
-            advanceable: true,
-            abilities: &[cash_out(
-                Cost::TrashAndAdvance(0),
-                |p| Effect::Gain(p.advancement.saturating_mul(2)),
-                |p| Offer {
-                    badge: Badge::Verb(Key("Trash")),
-                    ..Offer::gain(i32::from(p.advancement) * 2)
-                },
-            )],
-            ..Definition::EMPTY
-        },
-    ),
+    ("thomas_haas", &advancement_bank::<2>()),
     (
         "turtlebacks",
         &Definition {

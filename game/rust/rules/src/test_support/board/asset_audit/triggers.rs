@@ -5,7 +5,9 @@ use crate::Occurrence;
 // The server renders the access from this journal entry after the window
 // closes. Inspect the actual copy even if a reaction has already moved it.
 fn recorded_rd_access(b: &mut Board, uid: Uid) -> bool {
-    runner(b);
+    if b.game.active != Runner {
+        runner(b);
+    }
     b.run("rd");
     through(b, |b| {
         b.game
@@ -67,6 +69,76 @@ fn franchise_city_reveals_the_rd_agenda_before_both_sides_score() {
     during(&mut b, |a| a["access"] == "steal");
     assert!(has(&b.game.runner.scored, agenda));
     assert_eq!((b.game.corp.points, b.game.runner.points), (1, 2));
+}
+
+#[test]
+fn immediate_steal_records_the_rd_access_before_skipping_its_triggers() {
+    for public in [false, true] {
+        let mut b = table();
+        if public {
+            live(&mut b, "franchise_city", "new");
+        }
+        install(&mut b, "whistleblower", "");
+        let agenda = top(&mut b, "offworld_office");
+        runner(&mut b);
+        b.run("rd");
+        through(&mut b, |b| b.game.actions().contains(&Action::Answer(true)));
+        choose_action(&mut b, Action::Answer(true));
+        let before = b.game.disclosure();
+        choose_action(&mut b, Action::Name(crate::id("offworld_office").unwrap()));
+        through(&mut b, |b| has(&b.game.runner.scored, agenda));
+
+        assert!(!b.game.reversible_since(before));
+        assert!(b.game.corp.scored.is_empty());
+        let mut events = b
+            .game
+            .activity()
+            .events
+            .iter()
+            .map(|e| &e.fact)
+            .filter(|e| matches!(e, Occurrence::Accessed { .. } | Occurrence::Scored { .. }));
+        assert!(matches!(events.next(),
+            Some(Occurrence::Accessed { card, from, public: shared, .. })
+                if card.uid == agenda && from == "rd" && *shared == public));
+        assert!(matches!(events.next(),
+            Some(Occurrence::Scored { card, side: Runner, .. }) if card.uid == agenda));
+        assert!(events.next().is_none());
+    }
+}
+
+#[test]
+fn only_live_franchise_cities_order_and_disclose_an_agenda_access() {
+    let mut b = table();
+    let first = live(&mut b, "franchise_city", "new");
+    let second = live(&mut b, "franchise_city", "new");
+    let agenda = top(&mut b, "project_atlas");
+    assert!(recorded_rd_access(&mut b, agenda));
+    assert_eq!(b.game.side, Corp);
+    assert_eq!(b.game.trigger_order(), [first, second]);
+    assert!(b.offers().iter().all(|a| a["trigger"] == "access"));
+    choose_action(&mut b, Action::Select(second));
+    assert_eq!(
+        b.game.corp.scored.iter().map(|p| p.uid).collect::<Vec<_>>(),
+        [second, first]
+    );
+    assert_eq!(b.game.corp.points, 2);
+    during(&mut b, |a| a["access"] == "steal");
+    finish(&mut b);
+
+    // Adding these assets to the score area turns off both their access
+    // reactions and their continuous disclosure of agendas in R&D.
+    let mut b = b.reopen();
+    let next = top(&mut b, "project_atlas");
+    assert!(!recorded_rd_access(&mut b, next));
+    assert!(b.game.trigger_order().is_empty());
+    assert_eq!(b.game.side, Runner);
+    assert_eq!(b.game.corp.points, 2);
+    assert_eq!(
+        b.game.corp.scored.iter().map(|p| p.uid).collect::<Vec<_>>(),
+        [second, first]
+    );
+    during(&mut b, |a| a["access"] == "steal");
+    assert!(has(&b.game.runner.scored, next));
 }
 
 #[test]
@@ -271,6 +343,69 @@ fn the_third_countdown_scores_public_support_or_detonates_urban_renewal() {
             if scored { (1, 5) } else { (0, 1) }
         );
     }
+}
+
+#[test]
+fn only_the_installed_copy_counts_down_after_public_support_scores() {
+    for (print, another) in [("public_support", false), ("reboot_public_support", true)] {
+        let mut b = table();
+        let first = live(&mut b, print, "new");
+        for _ in 0..3 {
+            turn_start(&mut b, Corp);
+        }
+        assert!(has(&b.game.corp.scored, first));
+        let second = another.then(|| live(&mut b, print, "new"));
+        let mut b = b.reopen();
+        turn_start(&mut b, Corp);
+        assert!(b.game.trigger_order().is_empty());
+        assert_eq!((b.game.corp.points, b.game.corp.scored.len()), (1, 1));
+        assert!(b.game.forfeitable_agendas().any(|p| p.uid == first));
+        assert!(
+            !b.game
+                .activity()
+                .events
+                .iter()
+                .any(|entry| matches!(entry.fact, Occurrence::AddedToScore { .. }))
+        );
+        if let Some(second) = second {
+            assert_eq!(piece(&b, second).power, 2);
+        }
+    }
+}
+
+#[test]
+fn a_restored_score_area_pays_corporate_sales_team_without_reactivating_public_support() {
+    let mut b = table();
+    let support = live(&mut b, "public_support", "new");
+    for _ in 0..3 {
+        turn_start(&mut b, Corp);
+    }
+    let sales = identity::agenda(&mut b, "corporate_sales_team", "new");
+    score(&mut b, sales);
+    assert_eq!(piece(&b, sales).credits, 10);
+    let credits = b.game.corp.credits;
+    let mut b = b.reopen();
+    turn_start(&mut b, Corp);
+    assert!(b.game.trigger_order().is_empty());
+    assert_eq!(piece(&b, sales).credits, 9);
+    assert_eq!(b.game.corp.credits, credits + 1);
+    assert_eq!(b.game.corp.points, 3);
+    assert_eq!(
+        b.game.corp.scored.iter().map(|p| p.uid).collect::<Vec<_>>(),
+        [support, sales]
+    );
+}
+
+#[test]
+fn a_scored_echo_chamber_cannot_spend_another_turn_scoring_itself() {
+    let mut b = table();
+    let root = live(&mut b, "echo_chamber", "new");
+    act(&mut b, Corp);
+    activate(&mut b, root);
+    turn_start(&mut b, Corp);
+    assert!(has(&b.game.corp.scored, root));
+    assert_eq!(b.game.corp.clicks, 3);
+    assert!(abilities(&b.reopen(), root).is_empty());
 }
 
 #[test]

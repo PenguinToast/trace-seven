@@ -246,14 +246,10 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                 g.runner_state.sponsored_install = Some((source, *uid));
             }
             let from = g.location_before_move(*uid);
-            let mut incoming = if let Some(index) = g.runner.hand.iter().position(|p| p.uid == *uid)
-            {
-                g.runner_state.from_grip = Some(*uid);
-                g.runner_state.check_grip |= g.runner.hand.len() == 1;
-                g.runner.hand.remove(index)
-            } else {
-                g.take(*uid)?
-            };
+            if matches!(from, crate::Location::Hand | crate::Location::Discard) {
+                return install::from_pile(g, *uid, from);
+            }
+            let mut incoming = g.take(*uid)?;
             incoming.faceup = true;
             install::begin(g, incoming, from)
         }

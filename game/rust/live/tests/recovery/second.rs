@@ -127,7 +127,11 @@ pub(super) fn resume(
                 .iter()
                 .all(|u| g.runner.discard.iter().any(|p| p.uid == *u))
         );
-        state["heap_targets"] = json!(cards);
+        // The archived target was a grip loss whose trash already happened.
+        state["heap_targets"] = cards
+            .iter()
+            .map(|uid| json!({"uid": uid, "from": "Hand"}))
+            .collect();
         g.runner_state = serde_json::from_value(state).unwrap();
         g.phase = Phase::Action;
         g.side = g.active;

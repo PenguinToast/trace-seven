@@ -77,7 +77,8 @@ impl Game {
             return Err(INVALID);
         };
         let expected = order.first().copied().map_or(Choice::Keep, Choice::Replace);
-        if !replacing.is_empty()
+        if self.funding.is_some()
+            || !replacing.is_empty()
             || *first != Action::Runner(expected)
             || order.len() > self.rig.len()
         {
@@ -89,8 +90,27 @@ impl Game {
             .map(|p| p.uid)
             .collect::<std::collections::HashSet<_>>();
         if !order.iter().all(|uid| available.remove(uid))
+            || runner::program_hosts::leaving(self, incoming, order, None)
             || runner::needs_memory(self, incoming, order)
         {
+            return Err(INVALID);
+        }
+        // Two individually affordable removals can lose the last discount
+        // or account together. Check before trashing, since its destination
+        // can suspend the install for a Corp decision ahead of the debit.
+        let cost = self.install_cost_after_replacements(incoming, order);
+        if cost == 0 {
+            return Ok(());
+        }
+        let mut credits = crate::pay::install(self, incoming.id);
+        for p in self
+            .rig
+            .iter()
+            .filter(|p| p.credits > 0 && runner::program_hosts::leaving(self, p, order, None))
+        {
+            credits = credits.saturating_sub(crate::pay::install_credit(self, p, incoming.id));
+        }
+        if cost > credits {
             return Err(INVALID);
         }
         Ok(())

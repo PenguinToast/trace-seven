@@ -196,6 +196,35 @@ fn accessed_purge(t: &mut Office, accept: bool) {
 }
 
 #[test]
+fn hold_the_purge_until_it_has_a_target_even_after_rezzing_the_upgrade() {
+    let mut t = table();
+    t.game.corp.clicks = 1;
+    let grid = t.add("cyberdex_virus_suite");
+    let pick = t.pick();
+    assert_eq!(pick.card, t.handle(grid));
+    assert_eq!(pick.server.as_deref(), Some("rd"));
+    let mut t = table();
+    let placed = t.put("cyberdex_virus_suite", "rd");
+    let leech = virus(&mut t, "leech", 0);
+    let mut rezzed = false;
+    super::secure::run_with(&mut t, "rd", |t| {
+        let can_rez = t
+            .game
+            .actions()
+            .iter()
+            .any(|a| matches!(a, trace7_rules::Action::Rez { uid, .. } if *uid == placed));
+        let action = t.step();
+        if can_rez {
+            assert_eq!(action.kind, "rez");
+            rezzed = t.piece(placed).rezzed;
+        }
+        assert_ne!(action.kind, "ability");
+    });
+    assert!(rezzed);
+    assert_eq!(t.piece(leech).virus, 1);
+}
+
+#[test]
 fn save_rez_money_for_hq_then_purge_for_free_on_access() {
     let mut t = table();
     let ice = t.put("pharos", "hq");

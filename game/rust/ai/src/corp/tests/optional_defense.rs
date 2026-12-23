@@ -12,6 +12,35 @@ use trace7_rules::{
 };
 
 #[test]
+fn next_design_protects_rd_before_refilling_an_agenda_free_opening_hand() {
+    let mut t = Office::deal("opening", "reboot-precon-17", "reboot-precon-6");
+    let corp = &mut t.game.corp;
+    corp.deck.append(&mut corp.hand);
+    for print in [
+        "hedge_fund",
+        "sweeps_week",
+        "reboot_green_level_clearance",
+        "shipment_from_sansan",
+        "reboot_rototurret",
+    ] {
+        let index = corp.deck.iter().position(|p| p.id.name() == print).unwrap();
+        corp.hand.push(corp.deck.remove(index));
+    }
+    let guard = corp.hand.last().unwrap().uid;
+    t.apply(Action::Keep);
+    t.apply(Action::Keep);
+    let credits = t.game.corp.credits;
+    assert_eq!(
+        t.step().id,
+        Some(trace7_rules::id("reboot_rototurret").unwrap())
+    );
+    assert_eq!(t.step().server.as_deref(), Some("rd"));
+    assert_eq!(t.site(guard), "rd");
+    assert_eq!(t.game.corp.hand.len(), 5);
+    assert_eq!(t.game.corp.credits, credits);
+}
+
+#[test]
 fn every_skirmish_tier_keeps_descent_in_play_at_turn_start() {
     for level in 0..=2 {
         let mut t = Office::new();

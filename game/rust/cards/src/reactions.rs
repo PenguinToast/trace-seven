@@ -24,7 +24,7 @@ pub trait Facts {
     fn has_hq_or_facedown_archive(&self) -> bool;
     fn facedown_archive(&self) -> bool;
     fn visible_archive_install(&self) -> bool;
-    fn installed_corp_card(&self) -> bool;
+    fn has_installed_card(&self) -> bool;
     fn can_offer_run(&self, target: crate::Target) -> bool;
     fn visible_transaction(&self) -> bool;
     fn runner_clicks(&self) -> u8;
@@ -88,6 +88,7 @@ pub trait Facts {
     fn held_count(&self) -> usize;
     fn runner_has_drawn(&self) -> bool;
     fn grip_size(&self) -> usize;
+    fn grip_limit(&self) -> usize;
     fn earned_this_action(&self) -> bool;
     fn has_mark(&self) -> bool;
     fn rig_size(&self) -> usize;
@@ -112,6 +113,7 @@ pub trait Facts {
     fn unsuccessful_run(&self) -> bool;
     fn attacked_server(&self) -> Option<&str>;
     fn during_run(&self) -> bool;
+    fn broke_subroutine(&self) -> bool;
     fn subject_installed_this_turn(&self) -> bool;
     fn subject_rez_cost(&self) -> Option<i16>;
     fn subject_ice_has_subtype(&self, subtype: &str) -> bool;
@@ -151,6 +153,10 @@ pub enum Group {
     RevealRd,
     SelfTrash,
     Mark,
+    /// An assignment to a fixed set of destinations, independent of root movements.
+    Assignment,
+    /// Moving the last card out of a remote can remove a later destination.
+    MoveRoot,
     /// Resolution cannot change the board, even after another reaction.
     Inert,
     /// One optional decision may follow independent mandatory instructions.
@@ -205,6 +211,8 @@ impl Quote {
 pub(crate) enum Condition {
     State(fn(&dyn Facts) -> bool),
     Breach { from: crate::Central, threat: i16 },
+    TaggedCentralAccess(u8),
+    UnbrokenCentralAccess(u8),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -266,9 +274,27 @@ impl Reaction {
         Some(attacked == Some(from.id()) && threat >= minimum)
     }
 
+    pub(crate) const fn unbroken_access(event: Event, count: u8) -> Self {
+        Self {
+            condition: Condition::UnbrokenCentralAccess(count),
+            ..Self::new(event, |_| None)
+        }
+    }
+
+    pub fn unbroken_access_count(&self) -> Option<u8> {
+        match self.condition {
+            Condition::UnbrokenCentralAccess(n) => Some(n),
+            _ => None,
+        }
+    }
+
     pub fn eligible(&self, facts: &dyn Facts) -> bool {
         match self.condition {
             Condition::State(predicate) => predicate(facts),
+            Condition::TaggedCentralAccess(_) => facts.tagged(),
+            Condition::UnbrokenCentralAccess(_) => {
+                facts.attacked_server().is_some() && !facts.broke_subroutine() && !facts.used()
+            }
             Condition::Breach { .. } => self
                 .breach_eligible(facts.attacked_server(), facts.threat())
                 .expect("breach condition"),
@@ -316,6 +342,15 @@ impl Reaction {
         Self::new(event, |_| Some(Hint::FIXED))
     }
 
+    pub(crate) const fn move_root(event: Event) -> Self {
+        Self::new(event, |_| {
+            Some(Hint {
+                group: Some(Group::MoveRoot),
+                ..Hint::FIXED
+            })
+        })
+    }
+
     /// A score payout is independent unless it can open another window.
     /// Quote it without adding it to the batchable turn-start income.
     pub(crate) const fn score_credits<const N: i16>() -> Self {
@@ -336,6 +371,48 @@ impl Reaction {
 }
 
 impl Definition {
+    /// The extra card is earned in the breach window. Keep its printed
+    /// quantity available for planning without applying it to access twice.
+    pub(crate) const fn extra_central_while_tagged<const N: u8>() -> Self {
+        use crate::{Effect, RunnerEffect, on};
+        Self {
+            triggers: const {
+                &[
+                    on(
+                        Event::HqBreach,
+                        Effect::Runner(RunnerEffect::ExtraAccess(N)),
+                    ),
+                    on(
+                        Event::RdBreach,
+                        Effect::Runner(RunnerEffect::ExtraAccess(N)),
+                    ),
+                ]
+            },
+            reactions: const {
+                &[
+                    Reaction {
+                        condition: Condition::TaggedCentralAccess(N),
+                        ..Reaction::fixed(Event::HqBreach)
+                    },
+                    Reaction {
+                        condition: Condition::TaggedCentralAccess(N),
+                        ..Reaction::fixed(Event::RdBreach)
+                    },
+                ]
+            },
+            ..Self::EMPTY
+        }
+    }
+
+    pub fn tagged_central_access(&self) -> Option<u8> {
+        self.reactions
+            .iter()
+            .find_map(|reaction| match reaction.condition {
+                Condition::TaggedCentralAccess(n) => Some(n),
+                _ => None,
+            })
+    }
+
     pub fn reaction(&self, event: Event) -> Option<&Reaction> {
         self.reactions.iter().find(|rule| rule.event == event)
     }

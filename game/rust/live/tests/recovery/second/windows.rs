@@ -102,7 +102,7 @@ pub(super) fn breach(
         assert_eq!(source, g.run.as_ref().unwrap().source.unwrap());
         let target = uid(selection.get("t").unwrap());
         assert!(g.corp.discard.iter().any(|p| p.uid == target));
-        r["visited"] = json!([target]);
+        r["visited"] = instructions::single_visit(cp, target);
         r["access_only"] = json!([target]);
     }
     g.run = Some(serde_json::from_value(r).unwrap());

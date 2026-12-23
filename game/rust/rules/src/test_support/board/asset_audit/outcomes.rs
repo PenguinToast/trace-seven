@@ -132,9 +132,20 @@ fn federal_fundraising_reorders_regardless_of_protection_but_only_draws_if_unpro
         if secure {
             install(&mut b, "tithe", &server);
         }
+        for (card, print) in b
+            .game
+            .corp
+            .deck
+            .iter_mut()
+            .zip(["tithe", "hedge_fund", "spin_doctor"])
+        {
+            card.id = crate::id(print).unwrap();
+        }
         let [first, second, third, fourth] = std::array::from_fn(|i| b.game.corp.deck[i].uid);
         turn_start(&mut b, Corp);
         answer(&mut b, root, true);
+        // Offer known prints in display order while the picks still refer to the exact R&D copies.
+        assert_eq!(b.game.actions(), [second, third, first].map(Action::Select));
         select(&mut b, root, third);
         select(&mut b, root, first);
         if !secure {
@@ -313,7 +324,9 @@ fn the_powers_that_be_installs_archived_outer_ice_despite_an_empty_credit_pool()
     b.game.corp.credits = 0;
     score(&mut b, agenda);
     decline(&mut b, agenda);
-    select(&mut b, root, outer);
+    question(&mut b, root);
+    let handle = b.game.uid(outer);
+    b.choose(|a| a["card"] == handle && a["pickPurpose"] == "install" && a["installCost"] == 0);
     b.choose(|a| a["server"] == "hq" || a["mode"] == "hq");
     if b.game.phase == Phase::Replace {
         choose_action(&mut b, Action::Answer(false));

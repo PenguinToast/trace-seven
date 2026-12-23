@@ -45,6 +45,44 @@ fn breach(p: &mut Pilot) {
     read(p);
 }
 
+#[test]
+fn fund_the_second_known_access_before_repeating_the_run() {
+    let mut p = access_position(json!({
+        "runner":{"credits":2,"scored":["offworld_office","offworld_office"]},
+        "corp":{"deck":["viper","reboot_napd_contract","hedge_fund"]},
+        "rig":["r_d_interface"]
+    }));
+    p.opponent =
+        serde_json::from_value(json!({"reboot_napd_contract":1,"hedge_fund":9,"viper":1})).unwrap();
+    breach(&mut p);
+    assert_eq!(
+        p.memory.known_rd(),
+        [id("viper").ok(), id("reboot_napd_contract").ok()]
+    );
+    assert_eq!(p.game.runner.credits, 2);
+    let mut v = p.observe();
+    let rd_points = |v: &Observation, cash| {
+        let seat = Seat::new(v, &p.memory, p.context());
+        seat.known_rd_points(seat.server("rd"), Access::None, None, cash, 1, 0)
+    };
+    assert_eq!(rd_points(&v, 2), None);
+    assert_eq!(rd_points(&v, 3), Some(2));
+    v.rig.clear();
+    assert_eq!(rd_points(&v, 3), None, "the second card is out of reach");
+    let clicks = p.game.runner.clicks;
+    p.game.runner.clicks = 1;
+    assert!(
+        quote(&p, "rd", None) <= 0,
+        "a last click cannot fund the known steal"
+    );
+    p.game.runner.clicks = clicks;
+    assert_eq!(p.step().kind, "credit");
+    settle(&mut p);
+    assert_eq!(p.step().server.as_deref(), Some("rd"));
+    settle(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
 // centralFreshness:24
 #[test]
 fn either_a_draw_or_a_shuffle_reopens_rd_on_the_same_turn() {
@@ -83,6 +121,64 @@ fn a_mandatory_draw_moves_one_known_print_into_hq_and_leaves_the_other_on_top() 
     p.memory.knowledge.remember_public(&[], &[]);
     for (site, known) in ["hq", "rd"].into_iter().zip(before) {
         assert!(quote(&p, site, None) > known, "{site}");
+    }
+}
+
+#[test]
+fn passing_before_the_mandatory_draw_preserves_the_same_known_miss() {
+    let mut p = position(&["r_d_interface"]);
+    breach(&mut p);
+    p.game.runner.clicks = 0;
+    p.apply(Action::EndTurn);
+    for _ in 0..3 {
+        p.pass();
+    }
+    assert_eq!((p.game.phase, p.game.side), (Phase::Start, Runner));
+    let direct = p.memory.clone();
+    read(&mut p);
+    assert_eq!(
+        p.memory.known_rd(),
+        [id("ice_wall").ok(), id("hedge_fund").ok()]
+    );
+    p.pass();
+    p.pass();
+    assert_eq!((p.game.phase, p.game.side), (Phase::Response, Runner));
+    let after = read(&mut p);
+    let direct = direct.observed(&after);
+    assert_eq!(p.memory.known_hand(), [id("ice_wall").unwrap()]);
+    assert_eq!(p.memory.known_hand(), direct.known_hand());
+    assert_eq!(p.memory.known_rd(), [id("hedge_fund").ok()]);
+    assert_eq!(p.memory.known_rd(), direct.known_rd());
+}
+
+#[test]
+fn unknown_rd_movements_and_turn_gaps_expire_previous_accesses() {
+    let mut p = position(&["r_d_interface"]);
+    breach(&mut p);
+    let before = || {
+        let mut v = p.observe();
+        v.turn += 1;
+        v.active = Corp;
+        v.window = Some("start-window");
+        v
+    };
+    let mut shuffled = before();
+    shuffled.corp_shuffles += 1;
+    let mut moved = before();
+    moved.corp.deck -= 1;
+    let mut gap = before();
+    gap.turn += 1;
+    let mut drawn = before();
+    drawn.turn += 1;
+    drawn.corp.deck -= 1;
+    drawn.corp_draws += 1;
+    drawn.corp.hand_size += 1;
+    let mut clipped = before();
+    clipped.hq_changes.count += 32;
+    for view in [shuffled, moved, gap, drawn, clipped] {
+        let observed = p.memory.observed(&view);
+        assert!(observed.known_rd().is_empty());
+        assert!(observed.known_hand().is_empty());
     }
 }
 

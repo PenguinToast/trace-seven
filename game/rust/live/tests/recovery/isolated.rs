@@ -128,7 +128,34 @@ fn same(expected: &Value, actual: &Value, step: &str) {
 }
 
 fn orders(game: &ManualMatch, aliases: &Aliases, expected: &Value) -> Vec<usize> {
+    use trace7_rules::{
+        Effect,
+        cards::{CorpEffect, behavior::Decision, selection::Instead},
+    };
     let g = game.trusted_game();
+    // Declining a card selection finishes the picker. A preceding yes/no
+    // question (for example, whether to search at all) remains distinct.
+    if g.prompt.is_some_and(|prompt| match prompt.effect {
+        Effect::Corp(
+            CorpEffect::FetchRezzed(_)
+            | CorpEffect::RepeatScore { optional: true }
+            | CorpEffect::PlayCurrent,
+        ) => true,
+        Effect::Resolve(event) => matches!(
+            g.decision_for(prompt.source, event),
+            Ok(Decision::FromHand { optional: true, .. })
+        ),
+        _ => false,
+    }) {
+        let seen = game.observation(g.side).unwrap();
+        let menu = game.menu(g.side);
+        let i = menu
+            .iter()
+            .position(|a| *a == Action::Answer(false))
+            .unwrap();
+        assert_eq!(seen.offers[i].mode.as_deref(), Some("decline"));
+        assert_eq!(seen.offers[i].answer, None);
+    }
     let bind_values = expected
         .as_array()
         .is_some_and(|rows| rows.iter().any(|o| o.get("value").is_some()));
@@ -136,11 +163,49 @@ fn orders(game: &ManualMatch, aliases: &Aliases, expected: &Value) -> Vec<usize>
         rows.iter()
             .any(|option| option.get("dynamic").is_some() || option.get("creditCost").is_some())
     });
+    // The archived grip loss (#1277) and R&D trash picks addressed cards
+    // by physical handle. Verify today's privacy grants independently
+    // before using the exact internal target to compare those old answers.
+    let private_pick = g
+        .prompt
+        .map(|p| p.effect)
+        .filter(|effect| {
+            matches!(
+                effect,
+                Effect::Corp(CorpEffect::ReplaceHeapTrash)
+                    | Effect::ReplaceBreach(Instead::TrashTopRd(_))
+            )
+        })
+        .map(|effect| (effect, game.observation(g.side).unwrap()));
     let actual = game
         .menu(g.side)
         .iter()
-        .map(|a| {
+        .enumerate()
+        .map(|(i, a)| {
             let mut row = view::action(g, a);
+            if let (Action::Select(uid), Some((effect, seen))) = (a, &private_pick) {
+                let piece = g.piece(*uid).unwrap();
+                assert_eq!(row["kind"], "select");
+                assert_eq!(row["id"], piece.id.name());
+                assert!(row.get("card").is_none());
+                assert_eq!(row["cardPick"], true);
+                assert!(row.get("deckPosition").is_none());
+                let offer = &seen.offers[i];
+                assert_eq!(offer.id, Some(piece.id));
+                assert!(offer.card_pick && offer.card.is_none() && offer.deck_position.is_none());
+                if matches!(effect, Effect::Corp(CorpEffect::ReplaceHeapTrash)) {
+                    row["card"] = json!(g.uid(*uid));
+                } else if expected
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|o| o.get("card").is_some() && o.get("id").is_none())
+                {
+                    assert!(g.corp.deck.iter().any(|p| p.uid == *uid));
+                    row.as_object_mut().unwrap().remove("id");
+                    row["card"] = json!(g.uid(*uid));
+                }
+            }
             if let Some(amount) = row["amountOffer"].get("value") {
                 row["amount"] = amount.clone();
             }
@@ -168,29 +233,6 @@ fn orders(game: &ManualMatch, aliases: &Aliases, expected: &Value) -> Vec<usize>
                 } else {
                     row["value"] = semantic::value(g, aliases, a);
                 }
-            }
-            if let Action::Select(uid) = a
-                && matches!(
-                    g.prompt.as_ref().map(|prompt| prompt.effect),
-                    Some(trace7_rules::Effect::ReplaceBreach(
-                        trace7_rules::cards::selection::Instead::TrashTopRd(_)
-                    ))
-                )
-                && row["kind"] == "select"
-                && row.get("card").is_none()
-                && let Some(piece) = g.corp.deck.iter().find(|p| p.uid == *uid)
-                && expected
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .all(|o| o.get("card").is_some() && o.get("id").is_none())
-            {
-                // The old R&D selector used the unknown physical handle.
-                // Look up the print for the actor, but match each duplicate
-                // by the original handle rather than the rendered title.
-                assert_eq!(row["id"], piece.id.name());
-                row.as_object_mut().unwrap().remove("id");
-                row["card"] = json!(g.uid(*uid));
             }
             if let Some(card) = row["card"].as_str().and_then(|name| aliases.get(name)) {
                 row["card"] = card.clone().into();
@@ -346,7 +388,7 @@ fn check(record: &Value) {
         game.set_priority([true; 2], false, false);
     }
     if record["reservedGrip"].is_string() {
-        before = later::reserved(before, game.trusted_game(), &names, record);
+        later::reserved(&before, game.trusted_game(), &names, record);
     }
     same(&before, &material(game.trusted_game()), "before");
     assert_eq!(record["actor"], json!(game.trusted_game().side));

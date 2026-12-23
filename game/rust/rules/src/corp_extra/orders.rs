@@ -132,8 +132,26 @@ pub(crate) fn movable_upgrades(g: &Game) -> impl Iterator<Item = &Piece> {
     })
 }
 
+/// The active instruction supplies the choices. The physical source still
+/// supplies its counters, location, owner and the identity of its receipts.
+fn order_card(g: &Game, source: Uid) -> Option<&'static cards::Definition> {
+    let p = g.piece(source)?;
+    definition(if p.id.card().kind == Kind::Ice {
+        g.instruction_print(source)?
+    } else {
+        g.ability_print(p)
+    })
+}
+
 fn printed(g: &Game, source: Uid) -> Option<&'static Rule> {
-    definition(g.ability_print(g.piece(source)?))?.order_rule
+    order_card(g, source)?.order_rule
+}
+
+pub fn amount_hint(g: &Game, source: Uid) -> Option<&'static cards::orders::AmountHint> {
+    match printed(g, source)? {
+        Rule::AmountHint(hint) => Some(hint),
+        _ => None,
+    }
 }
 
 pub(super) fn transfers_advancement(g: &Game, source: Uid, cost: u8) -> bool {
@@ -143,7 +161,7 @@ pub(super) fn transfers_advancement(g: &Game, source: Uid, cost: u8) -> bool {
 }
 
 pub fn amount(g: &Game, source: Uid) -> Option<(&'static Amount, Budget)> {
-    let printed = definition(g.ability_print(g.piece(source)?))?.amount?;
+    let printed = order_card(g, source)?.amount?;
     let rate = definition(g.piece(source)?.id)?
         .modifiers
         .iter()
@@ -213,15 +231,13 @@ pub fn amount(g: &Game, source: Uid) -> Option<(&'static Amount, Budget)> {
 /// Both live offers and restored prompts bind the payer and the decision maker.
 pub(crate) fn amount_seats(g: &Game, source: Uid) -> Option<(crate::Side, crate::Side)> {
     use crate::Side::Runner;
-    let rule = definition(g.ability_print(g.piece(source)?))?.amount?;
+    let rule = order_card(g, source)?.amount?;
     Some(
         if rule.play_cost && g.piece(source)?.id.card().kind == Kind::Event {
             (Runner, Runner)
         } else if matches!(
-            printed(g, source),
-            Some(Rule::AmountHint(
-                trace7_cards::orders::AmountHint::ProtectHq { .. }
-            ))
+            amount_hint(g, source),
+            Some(cards::orders::AmountHint::ProtectHq { .. })
         ) {
             (Runner, Corp)
         } else {
@@ -360,6 +376,17 @@ fn exchange_roots(g: &mut Game, a: Uid, b: Uid) -> Result<()> {
     Ok(())
 }
 
+/// Ordinary optional picks resolve silently when no target remains. Check at
+/// resolution because earlier simultaneous instructions can change the pool.
+/// Picks that explicitly review an empty set keep their own decline action.
+fn optional_pick<'a>(out: &mut Vec<Action>, cards: impl Iterator<Item = &'a Piece>) {
+    let start = out.len();
+    out.extend(cards.map(|p| Action::Select(p.uid)));
+    if out.len() > start {
+        out.push(Action::Answer(false));
+    }
+}
+
 pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action>) {
     use Action::{Answer, CorpChoice, Select};
     match order {
@@ -385,14 +412,13 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
         PlayOrInstallAtThreat(minimum) => {
             if g.corp.points.max(g.runner.points) >= minimum {
                 let spec = install::terms(g, source);
-                out.extend(
+                optional_pick(
+                    out,
                     g.corp
                         .hand
                         .iter()
-                        .filter(|p| g.can_grant_operation(p) || install::eligible(g, spec, p))
-                        .map(|p| Select(p.uid)),
+                        .filter(|p| g.can_grant_operation(p) || install::eligible(g, spec, p)),
                 );
-                out.push(Answer(false));
             }
         }
         TrashIceForSlot => out.extend(
@@ -404,16 +430,13 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
         ),
         InstallFirstIce(_) | RezInstalledIce(_) => {}
         PlayTopOperations(count) => top::options(g, source, count, out),
-        PlayNonterminal => {
-            out.extend(
-                g.corp
-                    .hand
-                    .iter()
-                    .filter(|p| !p.id.card().has_subtype("terminal") && g.can_grant_operation(p))
-                    .map(|p| Select(p.uid)),
-            );
-            out.push(Answer(false));
-        }
+        PlayNonterminal => optional_pick(
+            out,
+            g.corp
+                .hand
+                .iter()
+                .filter(|p| !p.id.card().has_subtype("terminal") && g.can_grant_operation(p)),
+        ),
         InstallReverse(_) => {}
         PlayOperations { origin, .. } => {
             let cards = if origin == Hand {
@@ -434,8 +457,7 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
             if origin == Deck {
                 eligible.sort_by_key(|p| p.id.name());
             }
-            out.extend(eligible.into_iter().map(|p| Select(p.uid)));
-            out.push(Answer(false));
+            optional_pick(out, eligible.into_iter());
         }
         ChooseReverse => {
             if let Some(p) = g.piece(source) {
@@ -448,16 +470,10 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
         Modes(progress) => modes::options(g, source, progress, out),
         TrashGripToBreak => out.extend(g.runner.hand.iter().map(|p| Select(p.uid))),
         LeaseInward(_) => {}
-        DiscountIceRez(_) => {
-            out.extend(
-                g.servers
-                    .iter()
-                    .flat_map(|s| &s.ice)
-                    .filter(|p| !p.rezzed)
-                    .map(|p| Select(p.uid)),
-            );
-            out.push(Answer(false));
-        }
+        DiscountIceRez(_) => optional_pick(
+            out,
+            g.servers.iter().flat_map(|s| &s.ice).filter(|p| !p.rezzed),
+        ),
         ReturnForExit => out.extend(g.rig.iter().map(|p| Select(p.uid))),
         RedirectAndTaxExit => {
             if let Some(r) = &g.run {
@@ -477,25 +493,13 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
         SetAdvance { max, .. } => {
             out.extend((0..=i16::from(max)).map(|n| CorpChoice(Choice::Amount(n))))
         }
-        AdvanceThenAccess { .. } => {
-            out.extend(g.remote_roots().map(|p| Select(p.uid)));
-            out.push(Answer(false));
-        }
+        AdvanceThenAccess { .. } => optional_pick(out, g.remote_roots()),
         OfferOutermost => out.extend([Answer(true), Answer(false)]),
-        ExchangeSelfIce(_) => {
-            out.extend(
-                g.corp
-                    .hand
-                    .iter()
-                    .filter(|p| p.id.card().kind == Kind::Ice)
-                    .map(|p| Select(p.uid)),
-            );
-            out.push(Answer(false));
-        }
-        OfferChosenHqBreach => {
-            out.extend(g.corp.hand.iter().map(|p| Select(p.uid)));
-            out.push(Answer(false));
-        }
+        ExchangeSelfIce(_) => optional_pick(
+            out,
+            g.corp.hand.iter().filter(|p| p.id.card().kind == Kind::Ice),
+        ),
+        OfferChosenHqBreach | OfferHqForResource => optional_pick(out, g.corp.hand.iter()),
         ShuffleOneFromHq | ShuffleHandPick => out.extend(g.corp.hand.iter().map(|p| Select(p.uid))),
         InstallPair { .. } => install::options(g, source, Hand, out),
         InstallFrom(origin) | InstallSeveral { origin, .. } => {
@@ -544,16 +548,14 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                     (&g.corp.discard, i16::MAX, true)
                 }
             };
-            out.extend(
-                pile.iter()
-                    .filter(|p| {
-                        (!hidden || !p.faceup)
-                            && p.id.card().kind == Kind::Agenda
-                            && p.id.card().points.unwrap_or(0) <= limit
-                    })
-                    .map(|p| Select(p.uid)),
+            optional_pick(
+                out,
+                pile.iter().filter(|p| {
+                    (!hidden || !p.faceup)
+                        && p.id.card().kind == Kind::Agenda
+                        && p.id.card().points.unwrap_or(0) <= limit
+                }),
             );
-            out.push(Answer(false));
         }
         PlaceCounters(_, max) => {
             out.extend((0..=i16::from(max)).map(|n| CorpChoice(Choice::Amount(n))));
@@ -571,30 +573,19 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 .map(|p| Select(p.uid)),
         ),
         PlaceOn { target, .. } => out.extend(placement_targets(g, target).map(|p| Select(p.uid))),
-        PlaceAnywhere(_) | OptionalPlaceAnywhere(_) => {
-            out.extend(installed(g).chain(&g.rig).map(|p| Select(p.uid)));
-            if matches!(order, OptionalPlaceAnywhere(_)) {
-                out.push(Answer(false));
-            }
-        }
-        AdvanceFreshIce => {
-            out.extend(
-                g.servers
-                    .iter()
-                    .flat_map(|server| &server.ice)
-                    .filter(|p| p.advancement == 0)
-                    .map(|p| Select(p.uid)),
-            );
-            out.push(Answer(false));
-        }
-        RefundRez => {
-            out.extend(
-                installed(g)
-                    .filter(|p| p.rezzed && !p.fixed_installation())
-                    .map(|p| Select(p.uid)),
-            );
-            out.push(Answer(false));
-        }
+        PlaceAnywhere(_) => out.extend(installed(g).chain(&g.rig).map(|p| Select(p.uid))),
+        OptionalPlaceAnywhere(_) => optional_pick(out, installed(g).chain(&g.rig)),
+        AdvanceFreshIce => optional_pick(
+            out,
+            g.servers
+                .iter()
+                .flat_map(|server| &server.ice)
+                .filter(|p| p.advancement == 0),
+        ),
+        RefundRez => optional_pick(
+            out,
+            installed(g).filter(|p| p.rezzed && !p.fixed_installation()),
+        ),
         Place(_) | Distribute(_) | PlaceIndividually(_) | MoveAllAdvancements => out.extend(
             installed(g)
                 .filter(|p| matches!(order, Place(_)) || g.advanceable(p))
@@ -602,12 +593,10 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
         ),
         DerezWithSource => {
             if installed(g).any(|p| p.uid == source && p.rezzed) {
-                out.extend(
-                    installed(g)
-                        .filter(|p| p.rezzed && !p.fixed_installation() && p.uid != source)
-                        .map(|p| Select(p.uid)),
+                optional_pick(
+                    out,
+                    installed(g).filter(|p| p.rezzed && !p.fixed_installation() && p.uid != source),
                 );
-                out.push(Answer(false));
             }
         }
         BlockBreaks => {
@@ -648,9 +637,10 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
             if zone != Hand {
                 cards.sort_by_key(|p| p.id.name());
             }
-            out.extend(cards.into_iter().map(|p| Select(p.uid)));
             if zone == Deck {
-                out.push(Answer(false));
+                optional_pick(out, cards.into_iter());
+            } else {
+                out.extend(cards.into_iter().map(|p| Select(p.uid)));
             }
         }
         PlaceRevealed => {
@@ -720,53 +710,33 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                     .map(|p| Select(p.uid)),
             );
         }
-        ProtectPrinted => {
-            out.extend(
-                installed(g)
-                    .filter(|p| p.uid != source)
-                    .map(|p| Select(p.uid)),
-            );
-            out.push(Answer(false));
-        }
+        ProtectPrinted => optional_pick(out, installed(g).filter(|p| p.uid != source)),
         OfferIceSearch => out.extend([Answer(true), Answer(false)]),
-        ForceAnotherEncounter => {
-            out.extend(
-                g.servers
-                    .iter()
-                    .flat_map(|s| &s.ice)
-                    .filter(|p| p.uid != source && p.rezzed)
-                    .map(|p| Select(p.uid)),
-            );
-            out.push(Answer(false));
-        }
-        RecycleToRd => {
-            out.extend(g.corp.discard.iter().map(|p| Select(p.uid)));
-            out.push(Answer(false));
-        }
+        ForceAnotherEncounter => optional_pick(
+            out,
+            g.servers
+                .iter()
+                .flat_map(|s| &s.ice)
+                .filter(|p| p.uid != source && p.rezzed),
+        ),
+        RecycleToRd => optional_pick(out, g.corp.discard.iter()),
         PlaceInRd(_) => out.extend([
             CorpChoice(Choice::Bottom(false)),
             CorpChoice(Choice::Bottom(true)),
         ]),
         OfferBottom { .. } => out.extend([Answer(true), Answer(false)]),
-        MuteResource(_) => {
-            out.extend(
-                g.rig
-                    .iter()
-                    .filter(|p| p.faceup && p.id.card().kind == Kind::Resource)
-                    .map(|p| Select(p.uid)),
-            );
-            out.push(Answer(false));
-        }
+        MuteResource(_) => optional_pick(
+            out,
+            g.rig
+                .iter()
+                .filter(|p| p.faceup && p.id.card().kind == Kind::Resource),
+        ),
         ChooseTrashResource => out.extend(
             g.rig
                 .iter()
                 .filter(|p| super::resource(p))
                 .map(|p| Select(p.uid)),
         ),
-        OfferHqForResource => {
-            out.extend(g.corp.hand.iter().map(|p| Select(p.uid)));
-            out.push(Answer(false));
-        }
         DrawUpTo(n) => out.extend((0..=n).map(|i| CorpChoice(Choice::Amount(i as i16)))),
         StackNominated(pair) => out.extend(pair.map(Select)),
         TakeHostedProgram => out.extend(
@@ -805,25 +775,18 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
             }
         }
         SwapIce(cost) => {
-            out.extend(
-                g.servers
-                    .iter()
-                    .flat_map(|s| &s.ice)
-                    .filter(|p| p.uid != source)
-                    .map(|p| Select(p.uid)),
-            );
+            let others = g
+                .servers
+                .iter()
+                .flat_map(|s| &s.ice)
+                .filter(|p| p.uid != source);
             if cost.is_none() {
-                out.push(Answer(false));
+                optional_pick(out, others);
+            } else {
+                out.extend(others.map(|p| Select(p.uid)));
             }
         }
-        BuyAdvancement(_) => {
-            out.extend(
-                installed(g)
-                    .filter(|p| g.advanceable(p))
-                    .map(|p| Select(p.uid)),
-            );
-            out.push(Answer(false));
-        }
+        BuyAdvancement(_) => optional_pick(out, installed(g).filter(|p| g.advanceable(p))),
         ChooseAdvancement(max) => out.extend(
             (0..=g.corp.credits.min(i16::from(max))).map(|n| CorpChoice(Choice::Amount(n))),
         ),
@@ -894,16 +857,11 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 .into_iter()
                 .map(|kind| CorpChoice(Choice::Type(kind))),
         ),
-        RezForDiscount(discount) => {
-            out.extend(
-                g.corp_targets()
-                    .filter(|p| g.discounted_rez_cost(p, discount).is_some())
-                    .map(|p| Select(p.uid)),
-            );
-            if !out.is_empty() {
-                out.push(Answer(false));
-            }
-        }
+        RezForDiscount(discount) => optional_pick(
+            out,
+            g.corp_targets()
+                .filter(|p| g.discounted_rez_cost(p, discount).is_some()),
+        ),
         TrashIceForInstall => out.extend(modes::reinstallation_targets(g).map(Select)),
         ReduceMemory(n) => {
             crate::runner::memory::loss_options(g, n, out);
@@ -927,14 +885,7 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 out.push(Answer(false));
             }
         }
-        Arrange(n) => out.extend(
-            g.corp
-                .deck
-                .iter()
-                .take(n.into())
-                .filter(|p| !g.selected.contains(&p.uid))
-                .map(|p| Select(p.uid)),
-        ),
+        Arrange(n) => crate::effects::order::options(g, n, out),
         _ => out.extend([Answer(true), Answer(false)]),
     }
 }
@@ -945,16 +896,15 @@ fn rule(e: Orders) -> Effect {
 fn ask(g: &mut Game, source: Uid, e: Orders) -> Result<()> {
     let mut choices = Vec::new();
     options(g, source, e, &mut choices);
-    if matches!(e, InstallFrom(Deck | Top(_)))
-        && choices == [Action::Answer(false)]
-        && install::terms(g, source).empty_hint.is_none()
-    {
-        if e == InstallFrom(Deck) {
+    if choices.is_empty() {
+        // A failed search still shuffles. Merely looking at the top cards
+        // or declining to begin a search leaves the deck untouched.
+        if matches!(
+            e,
+            InstallFrom(Deck) | PlayOperations { origin: Deck, .. } | RevealAgenda(Deck)
+        ) {
             g.shuffle(Corp);
         }
-        return Ok(());
-    }
-    if choices.is_empty() {
         return Ok(());
     }
     g.ask(Corp, Corp, source, rule(e))
@@ -1367,7 +1317,6 @@ pub(super) fn apply(
                 LocalAdvancement::TrashThenPlace(n) => {
                     g.queue
                         .push(crate::effects::Task::AdvanceInstalled { uid, counters: *n });
-                    crate::run::before_paid_trash(g, source);
                     g.trash_by(Corp, source)?;
                 }
                 LocalAdvancement::Transfer(n) => {
@@ -1468,10 +1417,7 @@ pub(super) fn apply(
         }
         (Recover(_), Some(Select(uid))) => return install::choose(g, source, uid, Score),
         (ReturnResource, Some(Select(uid))) => {
-            let mut p = g.detach(uid)?;
-            p.faceup = false;
-            g.rotate(&mut p);
-            g.edit_deck(crate::Side::Runner).insert(0, p);
+            g.return_to_stack(uid, false)?;
         }
         (ChooseUpgrade, Some(Select(uid))) => return ask(g, uid, MoveUpgrade),
         (ChooseCentral, Some(CorpChoice(Choice::SearchPile(zone)))) => {
@@ -1483,19 +1429,16 @@ pub(super) fn apply(
             if zone == Deck {
                 g.shuffle(Corp);
             }
-            let id = g.piece(uid).ok_or(missing)?.id;
-            g.reveal_by_corp(id);
+            g.reveal_for_destination(uid)?;
             return ask(g, uid, PlaceRevealed);
         }
         (RevealAgenda(Deck), Some(Answer(false))) => g.shuffle(Corp),
         (PlaceRevealed, Some(CorpChoice(Choice::HandOrBottom(bottom)))) => {
-            let mut p = g.take(source)?;
-            g.rotate(&mut p);
-            p.faceup = false;
             if bottom {
-                g.corp.deck.push(p);
+                let p = g.take(source)?;
+                g.place_in_deck(p, true);
             } else {
-                g.corp.hand.push(p);
+                g.accept_revealed_to_hq(source)?;
             }
         }
         (Move { .. } | MoveUpgrade, Some(CorpChoice(Choice::MoveTo(destination)))) => {
@@ -1786,17 +1729,6 @@ pub(super) fn apply(
             return ask(g, source, order);
         }
         (TrashRevealedType, Some(CorpChoice(Choice::Revealed(uid)))) => g.trash_by(Corp, uid)?,
-        (PlayOperations { origin, remaining }, None) => {
-            if origin == Deck {
-                let mut candidates = Vec::new();
-                options(g, source, order, &mut candidates);
-                if candidates == [Answer(false)] {
-                    g.shuffle(Corp);
-                    return Ok(());
-                }
-            }
-            return ask(g, source, PlayOperations { origin, remaining });
-        }
         (PlayOperations { origin: Deck, .. }, Some(Answer(false))) => g.shuffle(Corp),
         (PlayOperations { origin, remaining }, Some(Select(uid))) => {
             let id = g.piece(uid).ok_or(missing)?.id;
@@ -1848,11 +1780,7 @@ pub(super) fn apply(
             }
         }
         (ReturnForExit, Some(Select(uid))) => {
-            let mut piece = g.leave_play(uid)?.ok_or("Missing installed card")?;
-            g.rotate(&mut piece);
-            piece.faceup = false;
-            piece.rezzed = false;
-            g.edit_deck(crate::Side::Runner).push(piece);
+            g.return_to_stack(uid, true)?;
             let run = g.run.as_mut().ok_or("Missing run")?;
             if run.stack_exit.first() != Some(&source) {
                 return Err("Unexpected exit cost");

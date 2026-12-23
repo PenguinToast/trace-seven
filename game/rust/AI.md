@@ -135,7 +135,7 @@ output and `i` starting at zero. Both seats use `i % 3`, cycling through
 Apprentice, Operator and Architect.
 
 The migration run covered 27 pairings and 99 games. All 99 finished, with
-56 Corp wins and 43 Runner wins. The bots made 61,262 decisions and started
-1,222 runs, including 752 basic runs. These results exercise native play
+46 Corp wins and 53 Runner wins. The bots made 60,059 decisions and started
+1,235 runs, including 741 basic runs. These results exercise native play
 through the final decision. For action agreement against the TypeScript
 policy, use the paired comparison above.

@@ -2055,5 +2055,6 @@ mod tutor;
 mod upgrades;
 
 mod tag_ice;
+mod trash_choices;
 
 mod central_access;

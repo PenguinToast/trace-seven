@@ -53,7 +53,9 @@ pub(super) fn placement(action: &Offer) -> bool {
                     matches!(
                         e,
                         Effect::AdvancePrevious(_)
-                            | Effect::Corp(CorpEffect::Orders(Orders::PlaceOn { .. }))
+                            | Effect::Corp(CorpEffect::Orders(
+                                Orders::PlaceOn { .. } | Orders::Distribute(_)
+                            ))
                     )
                 })
     })
@@ -61,7 +63,11 @@ pub(super) fn placement(action: &Offer) -> bool {
 
 pub(crate) fn placement_count(actions: &[Effect], older: bool) -> Option<i64> {
     actions.iter().find_map(|e| match e {
-        Effect::Corp(CorpEffect::Orders(Orders::PlaceAnywhere(n))) => Some(i64::from(*n)),
+        // Individually distributed counters may all target the same agenda.
+        // The operation must still meet its play conditions in acceleration().
+        Effect::Corp(CorpEffect::Orders(Orders::PlaceAnywhere(n) | Orders::Distribute(n))) => {
+            Some(i64::from(*n))
+        }
         Effect::AdvancePrevious(n) if older => Some(i64::from(*n)),
         Effect::Corp(CorpEffect::Orders(Orders::PlaceOn { count, target }))
             if match target {
@@ -359,6 +365,16 @@ impl Seat<'_> {
             })
     }
 
+    /// Expending an agenda gives Archives a live prize. Put points there
+    /// for acceleration only if the score ends the game before a reply.
+    fn can_expend_for_score(&self, tool: &Seen, target: &Seen) -> bool {
+        tool.uid != target.uid
+            && (!agenda(tool)
+                || printed(target)
+                    .and_then(|p| p.points)
+                    .is_some_and(|points| near_win(&self.view.corp, i64::from(points))))
+    }
+
     pub(super) fn fast_from_hand(&self, target: &Seen, credits: i64) -> bool {
         let need = left(target);
         let advance = |n: i64| (n - self.bank().refund).max(i64::from(n > 0));
@@ -396,6 +412,9 @@ impl Seat<'_> {
                 && i64::from(face.cost.unwrap_or_default()) + advance(need) <= credits
             {
                 return true;
+            }
+            if !self.can_expend_for_score(p, target) {
+                return false;
             }
             d.abilities.iter().any(|a| {
                 let Cost::Expend {
@@ -454,9 +473,10 @@ impl Seat<'_> {
                     .map(discount)
                     .sum::<i64>();
                 let waiting = site.root.iter().any(|c| !c.rezzed && discount(c) > 0);
+                // Fast scores have no intervening run. Keep the first
+                // offered room on equal terms, including the new remote.
                 let priority = 4 * live
                     + 2 * i64::from(waiting)
-                    + i64::from(name == "new")
                     + 4 * i64::from(tool)
                     + 2 * i64::from(flood && !site.ice.is_empty() && site.root.is_empty());
                 Some((priority, (i, site, live)))
@@ -695,7 +715,7 @@ impl Seat<'_> {
             }
         }
         for p in self.hand {
-            if p.uid != target.uid
+            if self.can_expend_for_score(p, target)
                 && let Some(d) = rules(p)
             {
                 for ability in d.abilities {

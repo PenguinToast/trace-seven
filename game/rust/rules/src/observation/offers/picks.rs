@@ -39,6 +39,7 @@ impl Offer {
             match r.phase {
                 run::Window::OtherRoot => return self.pick(b, uid, Some("access")),
                 run::Window::Install => return self.pick(b, uid, Some("install")),
+                run::Window::SelectTrash => return self.pick(b, uid, Some("trash")),
                 _ => {}
             }
         }
@@ -64,7 +65,7 @@ impl Offer {
             Some(Effect::RunnerPile(rule)) => self.runner_pile(g, uid, rule),
             Some(Effect::StackFromGrip(_)) => Some("order"),
             Some(Effect::OrderStack(_) | Effect::TrashThenOrderStack(_)) => {
-                self.position(&g.runner.deck, uid);
+                self.deck_position = g.stack_pick_position(uid);
                 return self.anonymous(g, uid, None);
             }
             Some(Effect::OrderRd { side, .. }) => {
@@ -112,6 +113,16 @@ impl Offer {
 
     fn corp_pick(&mut self, g: &Game, uid: Uid, action: CorpEffect) -> Option<&'static str> {
         match action {
+            CorpEffect::ResolveDividend(benefit) => benefit.pick_purpose(),
+            CorpEffect::ReplaceHeapTrash => {
+                self.kind = "select";
+                self.card_pick = true;
+                if let Some(target) = g.heap_replacement_target(uid) {
+                    self.id = Some(target.id);
+                    self.card = target.card;
+                }
+                None
+            }
             CorpEffect::ShuffleFromHand(_) => Some("shuffleHQ"),
             CorpEffect::ShuffleUpToFromHand(_) => Some("shuffleOptional"),
             CorpEffect::TrashFromHand => Some("trashHQ"),
@@ -142,12 +153,21 @@ impl Offer {
                 None
             }
             CorpEffect::Orders(Orders::ClearViruses) => Some("removeVirus"),
+            CorpEffect::Orders(Orders::ForceAnotherEncounter) => Some("encounter"),
             CorpEffect::Orders(Orders::AddAgenda(_)) => Some("addAgenda"),
             CorpEffect::ToHq(
                 trace7_cards::orders::Search::Copies { .. }
                 | trace7_cards::orders::Search::OptionalArchives,
             ) => Some("recover"),
             CorpEffect::Build(step) => {
+                if matches!(step, trace7_cards::orders::Build::Search(_))
+                    && g.side.is_corp()
+                    && let Some(p) = g.prompt
+                {
+                    self.interaction = Some(Interaction::InstallSites(
+                        orders::install::quoted_sites(g, p.source, uid, None).collect(),
+                    ));
+                }
                 if let trace7_cards::orders::Build::Top(top) = step {
                     self.deck_position = top
                         .into_iter()
@@ -168,6 +188,15 @@ impl Offer {
                 if matches!(origin, Origin::Top(_)) {
                     self.position(&g.corp.deck, uid);
                 }
+                if origin == Origin::Hand
+                    && matches!(action, CorpEffect::Orders(Orders::InstallSeveral { .. }))
+                    && g.side.is_corp()
+                    && let Some(p) = g.prompt
+                {
+                    self.interaction = Some(Interaction::InstallSites(
+                        orders::install::quoted_sites(g, p.source, uid, None).collect(),
+                    ));
+                }
                 g.prompt
                     .is_none_or(|p| orders::install::terms(g, p.source).purpose)
                     .then_some("install")
@@ -184,6 +213,10 @@ impl Offer {
                 Some("order")
             }
             CorpEffect::Batch(batch) => g.batch_terms(batch).purpose,
+            CorpEffect::SelectCards(Selection::Installed { .. }) => {
+                let target = crate::corp_extra::selection::target(g, g.prompt?.source)?;
+                (!target.purpose.is_empty()).then_some(target.purpose)
+            }
             CorpEffect::SelectCards(Selection::TrashOrReveal)
             | CorpEffect::TrashPrograms(_)
             | CorpEffect::Orders(
@@ -199,7 +232,10 @@ impl Offer {
                 },
             )
             | CorpEffect::Orders(
-                Orders::AdvanceLocal | Orders::Place(_) | Orders::PlaceOn { .. },
+                Orders::AdvanceLocal
+                | Orders::Place(_)
+                | Orders::PlaceOn { .. }
+                | Orders::Distribute(_),
             ) => Some("advance"),
             CorpEffect::Orders(Orders::OptionalPlaceAnywhere(n) | Orders::PlaceAnywhere(n)) => {
                 self.interaction = Some(Interaction::PlaceAdvancement(n));
@@ -272,6 +308,40 @@ mod tests {
         Side::Runner,
         test_support::{restore, table},
     };
+
+    #[test]
+    fn stack_order_positions_follow_the_private_prefix_each_seat_sees() {
+        for (side, source) in [(Runner, "rolodex"), (Side::Corp, "data_hound")] {
+            let mut g = table();
+            let source = crate::test_support::install(&mut g, source);
+            g.ask(side, side, source, Effect::OrderStack(5)).unwrap();
+            let mut remaining = g.runner.deck[..5].iter().map(|p| p.uid).collect::<Vec<_>>();
+            for picked in 0..4 {
+                let menu = g.actions();
+                let observed = g.observe(side, &menu).unwrap();
+                assert_eq!(observed.offers.len(), remaining.len());
+                for (i, &uid) in remaining.iter().enumerate() {
+                    let action = Action::Select(uid);
+                    let index = menu.iter().position(|a| a == &action).unwrap();
+                    let offer = &observed.offers[index];
+                    let position = if side == Runner {
+                        i + 1
+                    } else {
+                        picked + i + 1
+                    };
+                    assert_eq!(offer.deck_position, Some(position));
+                    assert!(offer.card_pick && offer.card.is_none());
+                    assert_eq!(crate::view::action(&g, &action)["deckPosition"], position);
+                }
+                let fixed = remaining.remove(1);
+                g.apply(Action::Select(fixed)).unwrap();
+                assert_eq!(g.runner.deck[picked].uid, fixed);
+                assert_eq!(g.stack_pick_position(fixed), None);
+                g = restore(&g);
+            }
+            assert_eq!(g.runner.deck[4].uid, remaining[0]);
+        }
+    }
 
     #[test]
     fn an_ordered_rd_prefix_and_an_anonymous_trash_give_different_information() {

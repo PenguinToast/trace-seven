@@ -114,11 +114,18 @@ fn ob_exhausts_the_search_on_a_deliberate_miss_without_installing() {
     let mut b = fixture(Corp);
     set_identity(&mut b, "ob_superheavy_logistics_extract_export_excel");
     let [first, second] = ["hq", "rd"].map(|site| live(&mut b, "ansel_1_0", site));
+    let alternative = top(&mut b, "ballista");
     let target = top(&mut b, "piranhas");
     let handle = b.game.uid(target);
     trash(&mut b, first);
     boolean(&mut b, true);
     assert!(offered(&b, target));
+    assert!(offered(&b, alternative));
+    // A search discloses eligible copies, never their relative positions.
+    let menu = b.game.actions();
+    let mut permuted = b.reopen();
+    permuted.game.corp.deck.reverse();
+    assert_eq!(permuted.game.actions(), menu);
     identity::decline(&mut b);
     assert_ne!(b.game.uid(target), handle);
     trash(&mut b, second);

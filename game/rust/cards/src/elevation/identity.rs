@@ -282,7 +282,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "pt_untaian_lifes_building_blocks",
         &Definition {
-            reactions: &[Reaction::when(Event::DiscardEnded, |g| {
+            reactions: &[Reaction::optional(Event::TurnEnded, |g| {
                 g.hq_size() <= 3 && g.corp_credits() >= 1
             })],
             order_rule: Some(&Rule::Target(Pick {
@@ -297,10 +297,13 @@ pub(crate) const CARDS: crate::Definitions = &[
                 eligible: |c| !c.rezzed && c.advanceable,
                 destination: Destination::PayToAdvance(1),
             })),
-            triggers: &[on(
-                Event::DiscardEnded,
-                selection(Selection::Installed { margin: 0 }),
-            )],
+            triggers: &[when(Event::TurnEnded, |g| {
+                if g.available {
+                    Decision::Apply(|g| g.queue(&[selection(Selection::Installed { margin: 0 })]))
+                } else {
+                    Decision::Done
+                }
+            })],
             ..Definition::EMPTY
         },
     ),

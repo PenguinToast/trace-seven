@@ -133,6 +133,67 @@ fn initiating_rd_can_charge_hardware_with_two_power_counters() {
     assert_eq!(piece(&g, hardware).power, 3);
 }
 
+#[test]
+fn padma_finishes_the_conduit_charge_before_the_corp_orders_its_run_income() {
+    use crate::runner::Choice::{Pass, Pick};
+
+    let mut g = table();
+    g.runner.identity.id = id("captain_padma_isbister_intrepid_explorer").unwrap();
+    let hyperbaric = put(&mut g, "hyperbaric", "");
+    g.piece_mut(hyperbaric).unwrap().power = 2;
+    let conduit = put(&mut g, "conduit", "");
+    let first = rez(&mut g, "tiered_subscription", "new");
+    let second = rez(&mut g, "tiered_subscription", "new");
+    let outer = rez(&mut g, "ice_wall", "rd");
+    click_window(&mut g);
+    let bank = g.corp.credits;
+    let clicks = g.runner.clicks;
+    let activate = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Ability { uid, .. } if *uid == conduit))
+        .unwrap();
+    let menu = g.apply_and_offer(activate).unwrap();
+    assert_eq!(g.side, Runner);
+    assert_eq!(
+        menu,
+        [Action::Runner(Pick(hyperbaric)), Action::Runner(Pass)]
+    );
+    assert_eq!(board(&g, Runner)["actions"][0]["card"], g.uid(hyperbaric));
+    assert!(g.trigger_order().is_empty());
+    assert_eq!(g.corp.credits, bank);
+
+    for (answer, power) in [(Pick(hyperbaric), 3), (Pass, 2)] {
+        let mut g = restore(&g);
+        let order = g.apply_and_offer(Action::Runner(answer)).unwrap();
+        assert_eq!(piece(&g, hyperbaric).power, power);
+        assert_eq!(g.side, Corp);
+        assert_eq!(order, [Action::Select(first), Action::Select(second)]);
+        assert_eq!(g.corp.credits, bank);
+        let mut g = restore(&g);
+        g.begin_recording();
+        let priority = g.apply_and_offer(Action::Select(second)).unwrap();
+        let payouts: Vec<_> = g
+            .activity()
+            .events
+            .iter()
+            .filter(|e| matches!(e.fact, crate::Occurrence::Credits(t) if t.delta > 0))
+            .map(|e| e.origin.cause.source().unwrap().uid)
+            .collect();
+        assert_eq!(payouts, [second, first]);
+        assert_eq!(g.corp.credits, bank + 2);
+        assert_eq!(g.runner.clicks, clicks - 1);
+        assert_eq!(g.side, Runner);
+        assert!(at(&g, Window::Initiation));
+        assert!(priority.contains(&Action::Continue));
+        assert_eq!(g.run.as_ref().unwrap().source, Some(conduit));
+        until(&mut g, Window::ApproachIce);
+        assert_eq!(g.run.as_ref().unwrap().ice, Some(outer));
+        assert_eq!(piece(&g, hyperbaric).power, power);
+        assert_eq!(g.corp.credits, bank + 2);
+    }
+}
+
 // engine:387
 #[test]
 fn a_correct_prediction_pays_only_after_the_public_reveal() {

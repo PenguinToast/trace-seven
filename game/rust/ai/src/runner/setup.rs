@@ -3,6 +3,25 @@
 use super::*;
 use trace7_rules::cards::ai::Setup;
 
+/// A sale leaves the outlet in play. Payments that also trash it cannot
+/// be valued as an ongoing source of income.
+pub(super) fn sells_rig(d: &Definition) -> bool {
+    use trace7_rules::cards::selection::trade::{Area, Benefit, Payment};
+    d.trade.is_some_and(|t| {
+        matches!(t.area, Area::OtherInstalled)
+            && matches!(t.payment, Payment::TrashAsCost)
+            && matches!(t.benefit, Benefit::Steps([Effect::Gain(1..)]))
+    })
+}
+
+pub(super) fn free_recovery(d: &Definition) -> bool {
+    use trace7_rules::cards::ability::Requirement;
+    d.heap_install.is_some()
+        && d.abilities
+            .iter()
+            .any(|a| a.requirement == Some(Requirement::HeapProgram))
+}
+
 impl Seat<'_> {
     pub(crate) fn program_discount(&self, available: bool) -> i64 {
         self.rig()
@@ -162,6 +181,7 @@ impl Seat<'_> {
                     h,
                     Hint::ExtraDraw
                         | Hint::Refill { draw: 1.., .. }
+                        | Hint::ClearOrDraw { cards: 1.., .. }
                         | Hint::Setup(Setup::CreditsOrCards)
                 )
             }) || d
@@ -176,7 +196,7 @@ impl Seat<'_> {
             let value = base
                 + 135 * i64::from(draws)
                 + 260 * i64::from(multi)
-                + 85 * i64::from(allocation::weakener(d))
+                + 85 * i64::from(allocation::weakener(d) || d.bypass.is_some())
                 + 130
                     * i64::from(
                         income(d)
@@ -233,6 +253,7 @@ impl Seat<'_> {
         let hand = self.hand.len();
         let last = self.clicks == 1;
         d.ai.iter().find_map(|h| match *h {
+            Hint::FlexibleIncome => Some(55),
             Hint::Refill {
                 credits: 9,
                 lose_click: false,
@@ -289,6 +310,42 @@ impl Seat<'_> {
     pub(super) fn setup_priority(&self, a: &Offer, d: &Definition) -> Option<i64> {
         let easy = self.level == APPRENTICE;
         let hard = self.level == ARCHITECT;
+        if a.id.is_some_and(|id| runs::run_event_refund(id) > 0) {
+            return Some(self.priced(78, cost(a)));
+        }
+        if sells_rig(d) {
+            return Some(65);
+        }
+        if free_recovery(d) {
+            let short = hard && self.credits - cost(a) < 3;
+            return Some(self.priced(if short { 51 } else { 65 }, cost(a)));
+        }
+        if d.modifiers
+            .iter()
+            .any(|m| matches!(m, Modifier::ExtraBreach(_, 1..)))
+        {
+            return Some(self.priced(77, cost(a)));
+        }
+        // A tutor reserves its search fee for a later decision. A finite
+        // breaker is loaded when installed, with no per-break credit fee.
+        if d.abilities.iter().any(|ability| {
+            matches!(ability.cost, Cost::TrashAndPay(_))
+                && matches!(
+                    ability.effects(),
+                    [Effect::Runner(RunnerEffect::SearchProgram)]
+                )
+        }) {
+            return Some(self.priced(60, cost(a)));
+        }
+        if d.abilities.iter().any(|ability| {
+            matches!(ability.cost, Cost::Power(1..))
+                && matches!(
+                    ability.encounter(),
+                    Some(trace7_rules::cards::ability::Encounter::ManualBreak(_))
+                )
+        }) {
+            return Some(self.priced(65, cost(a)));
+        }
         if let Some(payout) = d.ai.iter().find_map(|h| match *h {
             Hint::Setup(Setup::LoadIncome) => Some(if easy { 44 } else { 31 }),
             Hint::Setup(Setup::SellCounters) => Some(71),
@@ -309,6 +366,9 @@ impl Seat<'_> {
         // and the quoted price for the immediate cash constraint.
         if let Some((draw, credits)) = d.ai.iter().find_map(|h| match h {
             Hint::RigPayoff { draw, credits } => Some((*draw, *credits)),
+            Hint::ExtraDraw if printed(a).is_some_and(|face| face.has_subtype("console")) => {
+                Some((true, false))
+            }
             _ => None,
         }) {
             let face = printed(a)?;
@@ -391,11 +451,10 @@ impl Seat<'_> {
                     }
                 }
                 Payout::Fixed(_) if mode == Some("take-tag") => {
-                    let benefits = self.rig().filter_map(rules).any(|d| {
-                        d.modifiers
-                            .iter()
-                            .any(|m| matches!(m, Modifier::ExtraCentralWhenTagged(_)))
-                    });
+                    let benefits = self
+                        .rig()
+                        .filter_map(rules)
+                        .any(|d| d.tagged_central_access().is_some());
                     if benefits { 90 } else { 74 }
                 }
                 Payout::Fixed(_) => {

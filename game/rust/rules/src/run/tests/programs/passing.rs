@@ -245,6 +245,88 @@ fn an_attached_break_uses_the_grant_id_and_pays_from_its_recipient() {
 }
 
 #[test]
+fn prevention_does_not_rewrite_a_previously_broken_instruction() {
+    let mut g = table();
+    install(&mut g, "eli_1_0");
+    let source = install(&mut g, "banner");
+    encounter(&mut g, "hq");
+    g.apply(Encounter(Choice::ClickBreak(1))).unwrap();
+    g.apply(Encounter(Choice::Sub(1))).unwrap();
+    g.apply(Action::Ability {
+        uid: source,
+        index: 0,
+    })
+    .unwrap();
+    let g = restore(&g);
+    let seen = g.observe(g.side, &g.actions()).unwrap();
+    let ice = seen.run.unwrap().ice.unwrap();
+    assert!(!ice.subs[0].displayed_end);
+    assert!(ice.subs[1].broken && ice.subs[1].displayed_end);
+}
+
+#[test]
+fn paid_prevention_remains_on_the_fired_instruction_after_a_damage_subroutine() {
+    let mut g = table();
+    install(&mut g, "hakarl_1_0");
+    let source = install(&mut g, "banner");
+    encounter(&mut g, "hq");
+    g.apply(Action::Ability {
+        uid: source,
+        index: 0,
+    })
+    .unwrap();
+    pass(&mut g, Window::Movement);
+    assert_eq!(g.runner.core, 1);
+    let g = restore(&g);
+    let seen = g.observe(g.side, &g.actions()).unwrap();
+    let rows = &seen.servers.iter().find(|s| s.id == "hq").unwrap().ice[0].subs;
+    assert!(rows[0].fired && rows[0].effect.core);
+    assert!(
+        rows[1].fired && !rows[1].displayed_end,
+        "{:?}",
+        active(&g).unwrap().subs
+    );
+}
+
+#[test]
+fn the_run_source_observes_a_firing_only_after_the_trace_resolves() {
+    let mut g = table();
+    install(&mut g, "hunter");
+    g.begin_recording();
+    let event = play_event(&mut g, "raindrops_cut_stone");
+    g.apply(Action::Runner(runner::Choice::Run("hq".into())))
+        .unwrap();
+    pass(&mut g, Window::Fire);
+    let firing = g
+        .activity()
+        .events
+        .iter()
+        .find(|e| matches!(e.fact, crate::Occurrence::Fired { .. }))
+        .unwrap()
+        .id;
+    assert_eq!(g.piece(event).unwrap().power, 0);
+    g.apply(Action::Bid(0)).unwrap();
+    let mut g = restore(&g);
+    assert!(!active(&g).unwrap().resolved_subroutine);
+    assert_eq!(g.piece(event).unwrap().power, 0);
+    let mut absent = restore(&g);
+    let card = absent.runner.resolving.pop().unwrap();
+    assert_eq!(card.uid, event);
+    absent.runner.discard.push(card);
+    absent.apply(Action::Bid(0)).unwrap();
+    assert!(active(&absent).unwrap().resolved_subroutine);
+    assert_eq!(absent.piece(event).unwrap().power, 0);
+    g.begin_recording();
+    g.apply(Action::Bid(0)).unwrap();
+    assert_eq!(g.piece(event).unwrap().power, 1);
+    assert!(active(&g).unwrap().resolved_subroutine);
+    let gain = g.activity().events.iter().find(|e| matches!(e.fact,
+        crate::Occurrence::Counter { card, kind: crate::CounterKind::Power, delta: 1, .. } if card.uid == event
+    )).unwrap();
+    assert_eq!(gain.parent, Some(firing));
+}
+
+#[test]
 fn prevent_end_is_an_encounter_permission_not_a_break_or_a_permanent_shield() {
     let mut g = table();
     install(&mut g, "ice_wall");
@@ -262,6 +344,9 @@ fn prevent_end_is_an_encounter_permission_not_a_break_or_a_permanent_shield() {
     assert!(!g.actions().contains(&ability));
     assert!(!active(&g).unwrap().subs[0].broken);
     pass(&mut g, Window::Movement);
+    let seen = g.observe(g.side, &g.actions()).unwrap();
+    let fired = &seen.run.as_ref().unwrap().ice.as_ref().unwrap().subs[0];
+    assert!(fired.fired && !fired.displayed_end);
     pass(&mut g, Window::EncounterIce);
     assert!(g.actions().contains(&ability));
     g.apply(Action::Continue).unwrap();
@@ -371,6 +456,64 @@ fn manual_boost_reads_the_paid_sources_instead_of_available_stealth() {
     let mut hosted = restore(&g);
     hosted.apply(Action::Funding(1)).unwrap();
     assert_eq!(strength(&hosted, source), Some(strength_before + 2));
+}
+
+#[test]
+fn a_grip_payment_can_lower_the_memory_limit_before_the_next_break() {
+    use runner::Choice::{Pick, Trash};
+    let mut g = table();
+    install(&mut g, "bastion");
+    install(&mut g, "reboot_ekomind");
+    let source = install(&mut g, "reboot_faust");
+    let retained = install(&mut g, "mimic");
+    let overflow = ["medium", "medium", "reboot_faust"].map(|p| install(&mut g, p));
+    encounter(&mut g, "hq");
+    assert_eq!((runner::memory(&g), runner::max_memory(&g)), (5, 5));
+    g.apply(Encounter(Choice::Pump {
+        uid: source,
+        cost: 0,
+        amount: 2,
+    }))
+    .unwrap();
+    for i in 0..3 {
+        assert_eq!(g.runner.hand.len(), 5);
+        g.apply(Action::Runner(Pick(g.runner.hand[i].uid))).unwrap();
+    }
+    // CR 9.11.1a and 10.3.1e. The cost is paid, but the checkpoint
+    // precedes the boost and any further paid ability.
+    let mut g = restore(&g);
+    let activate = Encounter(Choice::Interface(source));
+    assert_eq!(strength(&g, source), Some(2));
+    assert_eq!((runner::memory(&g), runner::max_memory(&g)), (5, 2));
+    assert_eq!(g.actions().len(), 5);
+    assert!(g.actions().contains(&Action::Runner(Trash(source))));
+    assert!(g.actions().contains(&Action::Runner(Trash(retained))));
+    let mut lost = restore(&g);
+    for uid in [source, overflow[0], overflow[1]] {
+        lost.apply(Action::Runner(Trash(uid))).unwrap();
+        lost = restore(&lost);
+    }
+    assert_eq!(lost.runner.hand.len(), 2);
+    assert!(lost.runner.discard.iter().any(|p| p.uid == source));
+    assert!(
+        !lost
+            .run
+            .as_ref()
+            .unwrap()
+            .boosts
+            .iter()
+            .any(|(id, _)| *id == source)
+    );
+    for uid in overflow {
+        assert_eq!(strength(&g, source), Some(2));
+        assert!(!g.actions().contains(&activate));
+        g.apply(Action::Runner(Trash(uid))).unwrap();
+        g = restore(&g);
+    }
+    assert_eq!((runner::memory(&g), runner::max_memory(&g)), (2, 2));
+    assert_eq!(g.runner.hand.len(), 2);
+    assert_eq!(strength(&g, source), Some(4));
+    assert!(g.actions().contains(&activate));
 }
 
 #[test]

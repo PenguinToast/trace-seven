@@ -57,13 +57,18 @@ pub(crate) const CARDS: crate::Definitions = &[
                 hint: "Secret campus. If the first successful central run is here, you may trash the top of R&D to recover a card.",
             }),
             reactions: &[
-                Reaction::when(Event::DiscardEnded, |_| true),
+                Reaction::new(Event::TurnEnded, |_| {
+                    Some(OrderHint {
+                        group: Some(crate::reactions::Group::Assignment),
+                        ..OrderHint::FIXED
+                    })
+                }),
                 Reaction::when(Event::SuccessfulCentral, |g| g.face() == 0),
                 Reaction::when(Event::RunnerActionPhaseEnded, |g| g.face() == 0),
             ],
             triggers: &[
                 crate::Trigger::question(
-                    Event::DiscardEnded,
+                    Event::TurnEnded,
                     CorpEffect::Orders(Orders::SecretCentral),
                 ),
                 on(Event::SuccessfulCentral, order(Orders::RevealCentral)),

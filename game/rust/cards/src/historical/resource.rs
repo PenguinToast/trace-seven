@@ -363,7 +363,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             }),
             triggers: &[on(
                 Event::Installed,
-                Effect::Runner(RunnerEffect::HostStackFacedown(3)),
+                Effect::Runner(RunnerEffect::HostStack {
+                    count: 3,
+                    faceup: false,
+                }),
             )],
             abilities: &[crate::ability::Ability::install_from_host(1, |_| Offer {
                 badge: Badge::Hidden,
@@ -1787,7 +1790,9 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[
                 on(
                     Event::Installed,
-                    Effect::Runner(RunnerEffect::DesignateServer),
+                    Effect::Runner(RunnerEffect::DesignateServer(
+                        crate::selection::Designation::Mode,
+                    )),
                 ),
                 on(Event::Installed, Effect::Load(20)),
                 on(Event::SuccessfulRun, Effect::Take(4)),
@@ -2233,9 +2238,8 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             modifiers: &[Modifier::MaxHand(-2)],
             triggers: &[on(Event::DiscardEnded, Effect::Draw(1))],
-            reactions: &[
-                Reaction::new(Event::DiscardEnded, |_| None).only_if(|g| g.grip_size() < 3)
-            ],
+            reactions: &[Reaction::new(Event::DiscardEnded, |_| None)
+                .only_if(|g| g.grip_size() < g.grip_limit())],
             ..Definition::EMPTY
         },
     ),

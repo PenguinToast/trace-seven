@@ -393,7 +393,33 @@ impl Seat<'_> {
     }
 }
 
+/// Counters that can be turned directly into credits without a click.
+fn virus_price(ability: &trace7_rules::cards::Ability) -> Option<i64> {
+    match (ability.cost, ability.effects()) {
+        (Cost::Virus(count @ 1..), [Effect::Gain(1..)]) => Some(count.into()),
+        _ => None,
+    }
+}
+
+pub(super) fn loaded_income(id: PrintId) -> bool {
+    use trace7_rules::cards::{Event, effects};
+    definition(id).is_some_and(|d| d.abilities.iter().any(|a| virus_price(a).is_some()))
+        && effects(id, Event::Installed).any(|e| matches!(e, Effect::AddVirus(1..)))
+}
+
 impl Seat<'_> {
+    /// A paid ability can cash out its own counters before passing priority.
+    /// Legality alone is insufficient: a depleted program can still spend
+    /// shared viruses that other programs need for access or breaking.
+    pub(crate) fn local_virus_income(&self, offer: &Offer) -> bool {
+        let Some(count) = offer.direct_ability().and_then(virus_price) else {
+            return false;
+        };
+        self.rig().any(|p| {
+            Some(&p.uid) == offer.card.as_ref() && !p.suppressed && p.counters.virus >= count
+        })
+    }
+
     /// A quoted click ability that earns cash and cards with no resource or
     /// discard cost. Such a draw can replace either basic click.
     pub(super) fn paid_draw(&self, offer: &Offer) -> Option<Income> {

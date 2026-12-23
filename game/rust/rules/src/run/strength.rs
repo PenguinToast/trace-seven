@@ -6,14 +6,36 @@ use trace7_cards::{Modifier, Pump, ice::Strength};
 pub(crate) struct Context<'a> {
     pub(crate) game: &'a Game,
     pub(crate) card: &'a Piece,
+    grip: usize,
+    projected_heap: Option<&'a [crate::PrintId]>,
 }
 
-impl Context<'_> {
+impl<'a> Context<'a> {
+    pub(crate) fn new(game: &'a Game, card: &'a Piece) -> Self {
+        Self {
+            game,
+            card,
+            grip: game.runner.hand.len(),
+            projected_heap: None,
+        }
+    }
+
     fn server(&self) -> Option<&crate::Server> {
         self.game
             .servers
             .iter()
             .find(|s| s.ice.iter().any(|ice| ice.uid == self.card.uid))
+    }
+
+    // A nested breach changes the access cursor without ending the
+    // attack. A forced encounter still owns its own ice and boosts.
+    fn attack(&self) -> Option<&super::Run> {
+        let current = self.game.run.as_ref()?;
+        Some(if current.ice.is_some() {
+            current
+        } else {
+            current.attack().unwrap_or(current)
+        })
     }
 }
 
@@ -35,9 +57,7 @@ impl Strength for Context<'_> {
         self.card.power
     }
     fn run_event(&self) -> bool {
-        self.game
-            .run
-            .as_ref()
+        self.attack()
             .and_then(|r| self.game.piece(r.source?))
             .is_some_and(|p| {
                 p.id.card().kind == crate::Kind::Event && p.id.card().has_subtype("run")
@@ -73,10 +93,14 @@ impl Strength for Context<'_> {
         (crate::runner::unused_memory(self.game)).max(0)
     }
     fn heap_subtype(&self, subtype: &str) -> i16 {
+        if let Some(heap) = self.projected_heap {
+            return heap
+                .iter()
+                .filter(|id| id.card().has_subtype(subtype))
+                .count() as i16;
+        }
         self.game
-            .runner
-            .discard
-            .iter()
+            .settled_discard(crate::Side::Runner)
             .filter(|p| p.id.card().has_subtype(subtype))
             .count() as i16
     }
@@ -84,7 +108,7 @@ impl Strength for Context<'_> {
         self.server().map(|s| s.id.as_str())
     }
     fn matching_stack(&self) -> u8 {
-        self.game.run.as_ref().map_or(0, |r| r.matching_stack)
+        self.attack().map_or(0, |r| r.matching_stack)
     }
     fn current_active(&self) -> bool {
         self.game.currents().next().is_some()
@@ -134,16 +158,16 @@ impl Strength for Context<'_> {
         i16::from(self.game.effective_tags())
     }
     fn lost_click(&self) -> bool {
-        self.game.run.as_ref().is_some_and(|r| r.click_lost > 0)
+        self.attack().is_some_and(|r| r.click_lost > 0)
     }
     fn broke_with_clicks(&self) -> bool {
-        self.game.run.as_ref().is_some_and(|r| r.clicks_to_break)
+        self.attack().is_some_and(|r| r.clicks_to_break)
     }
     fn threat(&self) -> i16 {
         self.game.runner.points.max(self.game.corp.points)
     }
     fn grip(&self) -> i16 {
-        self.game.runner.hand.len() as i16
+        self.grip as i16
     }
     fn programs(&self) -> i16 {
         self.game
@@ -153,9 +177,7 @@ impl Strength for Context<'_> {
             .count() as i16
     }
     fn attacked_ice(&self) -> i16 {
-        self.game
-            .run
-            .as_ref()
+        self.attack()
             .and_then(|r| self.game.server(&r.server))
             .map_or(0, |s| s.ice.len() as i16)
     }
@@ -206,14 +228,43 @@ pub fn with_sources(g: &Game, card: &Piece, observe: impl FnMut(Source<'_>, i16)
     observed_strength(g, card, observe, None)
 }
 
+/// Evaluate a known face with the grip and heap projected for a pending
+/// play or replacement. No payment or movement is committed here.
+pub fn strength_for_piles(
+    g: &Game,
+    card: &Piece,
+    grip: usize,
+    heap: &[crate::PrintId],
+) -> Option<i16> {
+    evaluate(
+        Context {
+            game: g,
+            card,
+            grip,
+            projected_heap: Some(heap),
+        },
+        |_, _| {},
+        None,
+    )
+}
+
 /// Forecast only the change caused by encounter-dependent public modifiers.
 /// Pending boosts and already-active modifiers are included in live strength.
 pub(crate) fn observed_strength(
     g: &Game,
     card: &Piece,
+    observe: impl FnMut(Source<'_>, i16),
+    encounter_delta: Option<&mut i64>,
+) -> Option<i16> {
+    evaluate(Context::new(g, card), observe, encounter_delta)
+}
+
+fn evaluate(
+    ctx: Context<'_>,
     mut observe: impl FnMut(Source<'_>, i16),
     mut encounter_delta: Option<&mut i64>,
 ) -> Option<i16> {
+    let (g, card) = (ctx.game, ctx.card);
     let rule = definition(card.id)?;
     // A variable-strength breaker can have no numeric printed value.
     // Its live strength still participates in encounters.
@@ -226,7 +277,7 @@ pub(crate) fn observed_strength(
     // modifiers, including the HQ finale's grid shift.
     let blank = rule.ice.is_some() && g.silenced_by_host(card.uid);
     if let Some(bonus) = rule.protection.filter(|_| !blank)
-        && let Some(site) = (Context { game: g, card }).server()
+        && let Some(site) = ctx.server()
     {
         let gain = bonus.bonus(&site.id);
         total += gain;
@@ -235,7 +286,6 @@ pub(crate) fn observed_strength(
         }
     }
     if let Some(bonus) = rule.strength.filter(|_| !blank) {
-        let ctx = Context { game: g, card };
         let own = bonus(&ctx);
         total += own;
         if let Some(label) = rule.ice.and_then(|ice| ice.server_label)
@@ -266,7 +316,8 @@ pub(crate) fn observed_strength(
             }
         }
     }
-    if breaker && g.run.as_ref().is_some_and(|r| r.derezzed_ice) {
+    let attack = ctx.attack();
+    if breaker && attack.is_some_and(|r| r.derezzed_ice) {
         for source in &g.corp.scored {
             for modifier in definition(source.id).into_iter().flat_map(|d| d.modifiers) {
                 if let Modifier::BreakerStrengthAfterIceDerez(delta) = *modifier {
@@ -333,12 +384,10 @@ pub(crate) fn observed_strength(
         total += turn;
     }
     if rule.ice.is_some()
-        && let Some(site) = (Context { game: g, card }).server()
+        && let Some(site) = ctx.server()
     {
-        if let Some((_, n)) = g
-            .run
-            .as_ref()
-            .and_then(|r| r.server_strength.iter().find(|(id, _)| *id == site.id))
+        if let Some((_, n)) =
+            attack.and_then(|r| r.server_strength.iter().find(|(id, _)| *id == site.id))
         {
             total += *n;
             observe(Source::Run, *n);
@@ -384,7 +433,7 @@ pub(crate) fn observed_strength(
     if g.heist.is_some() {
         total += crate::heist::systems::strength(g, card, &mut observe);
     }
-    if let Some(run) = &g.run {
+    if let Some(run) = attack {
         if let Some(&(_, n)) = run
             .breaks
             .encounter_bonus
@@ -414,7 +463,7 @@ pub(crate) fn observed_strength(
             .iter()
             .find(|(id, _)| *id == card.uid)
         {
-            let n = count.saturating_mul(g.runner.hand.len() as i16);
+            let n = count.saturating_mul(ctx.grip());
             observe(Source::Run, n);
             total += n;
         }
@@ -478,16 +527,16 @@ pub(crate) fn observed_strength(
         }
         let host = source.host;
         let target = trace7_cards::ice::StrengthTarget {
-            encountered: g
-                .run
-                .as_ref()
-                .is_some_and(|r| r.phase == super::Window::EncounterIce && r.ice == Some(card.uid)),
+            // Choosing which rows to break is still part of the encounter.
+            encountered: attack.is_some_and(|r| {
+                r.ice == Some(card.uid)
+                    && matches!(r.phase, super::Window::EncounterIce | super::Window::Break)
+            }),
             card: card.id.card(),
             host: host == Some(card.uid),
             hosted: card.host == Some(source.uid),
             protects_host_server: host.is_some_and(|uid| {
-                (Context { game: g, card })
-                    .server()
+                ctx.server()
                     .is_some_and(|s| s.ice.iter().any(|p| p.uid == uid))
             }),
             viruses: g.viruses(source),

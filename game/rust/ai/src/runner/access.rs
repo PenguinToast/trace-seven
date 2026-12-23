@@ -3,6 +3,25 @@
 use super::*;
 use prizes::SiteTax;
 
+/// Damage due on access is independent of accepting a steal. An installed
+/// card at zero advancements is distinct from a card seen in a central pile.
+pub(super) fn access_damage(rule: &Definition, bank: i64, installed: Option<i64>) -> i64 {
+    rule.ai
+        .iter()
+        .filter_map(|hint| match *hint {
+            Hint::AccessDamage {
+                cost,
+                base,
+                per_advance,
+                installed_only,
+            } if i64::from(cost) <= bank && (!installed_only || installed.is_some()) => {
+                Some(i64::from(base) + i64::from(per_advance) * installed.unwrap_or_default())
+            }
+            _ => None,
+        })
+        .sum()
+}
+
 #[derive(Default, Clone, Copy)]
 pub(super) struct Funding {
     pub cash: i64,
@@ -212,6 +231,23 @@ impl Breach {
         card: &Seen,
         installed: bool,
     ) -> Option<Outcome> {
+        self.access(seat, site, card, installed, true)
+    }
+
+    /// An incidental card does not have to leave R&D to reach another
+    /// card in the same breach. Preserve the money for known steals.
+    pub(super) fn inspect_rd(&mut self, seat: &Seat<'_>, card: &Seen) -> Option<Outcome> {
+        self.access(seat, seat.server("rd"), card, false, false)
+    }
+
+    fn access(
+        &mut self,
+        seat: &Seat<'_>,
+        site: &Server,
+        card: &Seen,
+        installed: bool,
+        optional_trash: bool,
+    ) -> Option<Outcome> {
         use trace7_rules::cards::{Event, effects};
         let id = card.print()?;
         let archives = !installed && site.id == "archives";
@@ -219,8 +255,21 @@ impl Breach {
         let mut outcome = Outcome::Leave;
         if id.card().kind == Kind::Agenda {
             outcome = after.steal(seat, site, id, card.counters.advancement)?;
-            if installed && outcome == Outcome::Leave {
-                after.observed_agenda = Some((id, card.counters.advancement));
+            if outcome == Outcome::Leave {
+                // A paid steal already includes this hit in future_steal.
+                if !archives
+                    && !card.suppressed
+                    && let Some(rule) = rules(card)
+                {
+                    after.funds.cards -= access_damage(
+                        rule,
+                        seat.view.corp.credits,
+                        installed.then_some(card.counters.advancement),
+                    );
+                }
+                if installed {
+                    after.observed_agenda = Some((id, card.counters.advancement));
+                }
             }
         } else {
             if !card.suppressed {
@@ -238,7 +287,9 @@ impl Breach {
             if id.card().trash.is_some() {
                 let forced = self.must_trash(seat, card, installed);
                 after.trashable = true;
-                if !archives && let Some(next) = seat.purchase(card, installed, forced, after.funds)
+                if !archives
+                    && (forced || optional_trash)
+                    && let Some(next) = seat.purchase(card, installed, forced, after.funds)
                 {
                     if installed && card.rezzed && !card.suppressed {
                         let tax = SiteTax::from_print(id);

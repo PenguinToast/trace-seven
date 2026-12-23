@@ -5,7 +5,7 @@ use super::super::{
 };
 use super::*;
 use crate::{
-    Occurrence, Side,
+    Occurrence, OrderWindow, Side,
     runner::{self, Choice as Pick},
 };
 
@@ -237,6 +237,18 @@ fn two_companions_pay_for_one_install_and_keiko_pays_only_once() {
     assert_eq!(b.game.runner.credits, 1);
 }
 
+fn assert_payment_window(b: &Board, observer: Uid, window: OrderWindow, key: &str) {
+    let choice = Pick::Order(observer);
+    let trigger = b.game.ordered_runner_trigger(&choice).unwrap();
+    assert_eq!(trigger.order_window(), Some(window));
+    let handle = b.game.uid(observer);
+    assert!(
+        b.offers()
+            .iter()
+            .any(|row| row["card"] == handle && row["trigger"] == key)
+    );
+}
+
 fn assert_payment_parent(b: &Board, observer: Uid, bank: Uid) {
     let Some(runner::Pending::Order { remaining }) = &b.game.runner_pending else {
         panic!(
@@ -255,6 +267,34 @@ fn assert_payment_parent(b: &Board, observer: Uid, bank: Uid) {
             && matches!(&e.fact, Occurrence::Credits(t)
             if matches!(t.pool, crate::Pool::Hosted {card,..} if card.uid == bank))
     }));
+}
+
+#[test]
+fn identical_income_observers_keep_separate_choices_and_share_only_the_first_income() {
+    let mut b = board();
+    let taps = [
+        install(&mut b, "pad_tap", ""),
+        install(&mut b, "pad_tap", ""),
+    ];
+    let before = b.game.runner.credits;
+    let first = hand(&mut b, "hedge_fund");
+    let next = hand(&mut b, "hedge_fund");
+    b.game.manual_windows = [true; 2];
+    choose(&mut b, first);
+    for uid in taps {
+        assert_payment_window(&b, uid, OrderWindow::FirstCorpIncome, "firstCorpIncome");
+    }
+    for uid in taps {
+        let mut fork = b.reopen();
+        choose(&mut fork, uid);
+        boolean(&mut fork, false);
+        boolean(&mut fork, true);
+        assert_eq!(fork.game.runner.credits, before + 1);
+        passes(&mut fork);
+        choose(&mut fork, next);
+        assert!(fork.game.runner_pending.is_none());
+        assert_eq!(fork.game.runner.credits, before + 1);
+    }
 }
 
 #[test]
@@ -279,6 +319,9 @@ fn companion_and_installed_spend_observers_follow_the_card_debit_after_run_credi
     assert!(matches!(first, Some(crate::Pool::Run)));
     assert_payment_parent(&b, keiko, bank);
     assert_payment_parent(&b, twinning, bank);
+    for uid in [keiko, twinning] {
+        assert_payment_window(&b, uid, OrderWindow::SpendInstalled, "spendInstalled");
+    }
     choose(&mut b, keiko);
     assert_eq!(piece(&b, twinning).power, 1);
     assert_eq!(b.game.runner.credits, 1);
@@ -318,11 +361,10 @@ fn baz_orders_both_payment_reactions_before_shackleton_and_install() {
             b.game.manual_windows = [manual; 2];
             choose(&mut b, incoming);
             assert_eq!(b.game.side, Runner);
-            for uid in [toolkit, twinning] {
-                assert!(offered(&b, uid), "{:?}", b.game.actions());
-            }
+            assert_payment_window(&b, toolkit, OrderWindow::Empty, "empty");
+            assert_payment_window(&b, twinning, OrderWindow::SpendInstalled, "spendInstalled");
             if let Some((bank, back)) = additional {
-                assert!(offered(&b, back));
+                assert_payment_window(&b, back, OrderWindow::UsedHardware, "usedHardware");
                 assert_payment_parent(&b, back, bank);
                 choose(&mut b, back);
                 assert_eq!(piece(&b, back).power, 1);

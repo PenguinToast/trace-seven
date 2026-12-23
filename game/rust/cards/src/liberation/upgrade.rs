@@ -83,6 +83,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 &[Effect::SkipAccessSource],
                 &[Effect::AccessOnlySource],
             )),
+            reactions: &[Reaction::move_root(Event::TurnEnded)],
             triggers: &[MOVE_AT_END, on(Event::SuccessfulRun, Effect::Psi(None))],
             ..Definition::EMPTY
         },
@@ -149,6 +150,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     amount: 2,
                 },
             ],
+            reactions: &[Reaction::move_root(Event::TurnEnded)],
             triggers: &[MOVE_AT_END],
             ..Definition::EMPTY
         },
@@ -162,6 +164,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..crate::eligibility::Timing::DEFAULT
             },
             modifiers: &[Modifier::AdvancedIceStrengthHere(2)],
+            reactions: &[Reaction::move_root(Event::TurnEnded)],
             triggers: &[
                 MOVE_AT_END,
                 on(

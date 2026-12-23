@@ -631,7 +631,12 @@ fn deferring_a_private_order_preserves_the_original_positions_across_restore() {
 #[test]
 fn taking_ice_as_a_negative_agenda_does_not_pay_the_corp_or_count_as_a_steal() {
     let mut g = table();
-    install(&mut g, "meridian");
+    let ice = install(&mut g, "meridian");
+    let program = install(&mut g, "physarum_entangler");
+    g.piece_mut(program).unwrap().host = Some(ice);
+    let memory = crate::runner::memory(&g);
+    assert!(memory > 0);
+    g.begin_recording();
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::EncounterIce);
     g.apply(Continue).unwrap();
@@ -641,11 +646,21 @@ fn taking_ice_as_a_negative_agenda_does_not_pay_the_corp_or_count_as_a_steal() {
     decline.apply(Action::Answer(false)).unwrap();
     assert_eq!(decline.corp.credits, before + 4);
     assert_eq!(decline.runner.points, 0);
+    assert_eq!(decline.piece(program).unwrap().host, Some(ice));
+    assert_eq!(crate::runner::memory(&decline), memory);
+    let mut g = restore(&g);
+    g.begin_recording();
     g.apply(Action::Answer(true)).unwrap();
     assert_eq!(g.runner.points, -1);
     assert_eq!(g.corp.credits, before);
     assert_eq!(g.runner.scored[0].id, id("meridian").unwrap());
     assert!(g.server("hq").unwrap().ice.is_empty());
+    assert_eq!(crate::runner::memory(&g), 0);
+    let trashed = g.runner.discard.iter().find(|p| p.uid == program).unwrap();
+    assert_eq!(trashed.host, None);
+    assert!(g.activity().events.iter().any(|e| matches!(
+        e.fact, crate::activity::Occurrence::Trash { card, by: None, .. } if card.uid == program
+    )));
     assert_eq!(active(&g).unwrap().phase, Window::Movement);
 }
 
@@ -676,6 +691,10 @@ fn first_hq_access_is_chosen_then_the_source_is_trashed_before_movement() {
     g.begin_recording();
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::EncounterIce);
+    // A run-long adjustment survives the nested HQ breach, even when
+    // the original encounter's cursor is suspended across a save.
+    current(&mut g).unwrap().strengthen(uid, -2);
+    assert_eq!(strength(&g, uid), Some(1));
     g.apply(Continue).unwrap();
     g.apply(Continue).unwrap();
     assert!(g.actions().contains(&Action::Select(chosen)));
@@ -699,6 +718,19 @@ fn first_hq_access_is_chosen_then_the_source_is_trashed_before_movement() {
     assert_eq!(active(&g).unwrap().access, Some(chosen));
     assert!(g.installed().any(|p| p.uid == uid));
     let mut g = restore(&g);
+    let menu = g.actions();
+    let observation = g.observe(Runner, &menu).unwrap();
+    let run = observation.run.unwrap();
+    assert_eq!(run.phase, "breach");
+    let ice = run.ice.unwrap();
+    assert_eq!(ice.uid, g.handle(g.piece(uid).unwrap()));
+    assert_eq!(ice.strength, Some(1));
+    assert_eq!(strength(&g, uid), Some(1));
+    for side in [Corp, Runner] {
+        let view = crate::view::view(&g, side, &menu);
+        assert_eq!(view["run"]["phase"], "breach");
+        assert_eq!(view["run"]["ice"], g.uid(uid));
+    }
     g.apply(Encounter(Choice::Leave)).unwrap();
     assert!(g.corp.discard.iter().any(|p| p.uid == uid));
     assert_eq!(active(&g).unwrap().phase, Window::Movement);
@@ -844,11 +876,9 @@ fn first_run_can_bring_ice_from_another_server_before_the_first_approach() {
     assert_eq!(g.server("rd").unwrap().ice[0].uid, ice);
 }
 
-#[test]
-fn copied_defense_retains_its_trace_template_after_the_donor_is_derezzed() {
+fn encounter_with_copied_rows(print: &str) -> (Game, Uid) {
     let mut g = table();
-    let donor = install(&mut g, "hunter");
-    let print = g.piece(donor).unwrap().id;
+    let donor = install(&mut g, print);
     let source = install(&mut g, "loki");
     g.apply(Action::Run("hq".into())).unwrap();
     for _ in 0..16 {
@@ -859,7 +889,47 @@ fn copied_defense_retains_its_trace_template_after_the_donor_is_derezzed() {
     }
     g.apply(Action::Select(donor)).unwrap();
     g.derez(donor).unwrap();
-    let mut g = restore(&g);
+    (restore(&g), source)
+}
+
+#[test]
+fn copied_amounts_keep_the_donors_terms_and_the_firing_source_across_restore() {
+    use crate::corp_extra::orders::Choice::Amount;
+    let choose = |n| Action::CorpChoice(Amount(n));
+    for (donor, limit) in [("gatekeeper", 3), ("vampyronassa", 2)] {
+        let (mut g, source) = encounter_with_copied_rows(donor);
+        g.apply(Continue).unwrap();
+        g.apply(Continue).unwrap();
+        let prompt = g.prompt.unwrap();
+        assert_eq!((g.side, prompt.owner, prompt.source), (Corp, Corp, source));
+        let menu = g.actions();
+        assert_eq!(menu, (0..=limit).map(choose).collect::<Vec<_>>());
+        let seen = g.observe(Corp, &menu).unwrap();
+        assert_eq!(seen.offers[limit as usize].amount, Some(i64::from(limit)));
+        let n = choose(limit);
+        let offer = crate::view::action(&g, &n);
+        if donor == "gatekeeper" {
+            assert_eq!(offer["amountOffer"]["value"], limit);
+        } else {
+            assert_eq!(offer["pickPurpose"], "draw");
+        }
+        let mut resumed = restore(&g);
+        assert_eq!(crate::view::action(&resumed, &n), offer);
+        assert!(resumed.apply(choose(limit + 1)).is_err());
+        let hand = g.corp.hand.len();
+        let top = g.corp.deck[0].uid;
+        g.apply(choose(0)).unwrap();
+        assert_eq!(g.corp.hand.len(), hand);
+        resumed.apply(n).unwrap();
+        assert_eq!(resumed.corp.hand.len(), hand + limit as usize);
+        assert!(resumed.corp.hand.iter().any(|p| p.uid == top));
+    }
+}
+
+#[test]
+fn copied_defense_retains_its_trace_template_after_the_donor_is_derezzed() {
+    let (mut g, source) = encounter_with_copied_rows("hunter");
+    let print = id("hunter").unwrap();
     assert!(g.ice_has_type(g.piece(source).unwrap(), "sentry"));
     let run = active(&g).unwrap();
     assert_eq!(run.subs.len(), 2);

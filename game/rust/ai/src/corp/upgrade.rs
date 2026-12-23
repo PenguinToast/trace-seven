@@ -149,6 +149,9 @@ impl Seat<'_> {
                 .map(|p| (s, p))
         })?;
         let d = rules(f)?;
+        if purge::purge_upgrade(d) {
+            return Some(self.local_purge(s, a.kind == "rez"));
+        }
         if let Some(rank) = self.local_defense(a, d, s) {
             return Some(rank);
         }
@@ -193,6 +196,18 @@ impl Seat<'_> {
                 .iter()
                 .any(|p| p.rezzed && !p.suppressed && self.guaranteed_gate(s, p))
         };
+        // An access cap has no effect before the final approach. Keep the
+        // funds available for ice while the Runner can still withdraw.
+        if d.modifiers.contains(&Modifier::LimitOtherAccess) {
+            let useful = local.is_some() && approach.is_some() && !stopped(s);
+            return Some(if useful { 120 } else { 0 });
+        }
+        // A payoff for a steal only needs to be active at the breach.
+        // Keep it hidden while the Runner can jack out or a gate can stop entry.
+        if d.triggers.iter().any(|t| t.on == Event::RunEndedWithSteal) {
+            let useful = local.is_some() && approach.is_some() && self.theft_risk(s) && !stopped(s);
+            return Some(if useful { 90 } else { 0 });
+        }
         if score_counter(d) {
             return Some(
                 if a.kind == "ability"

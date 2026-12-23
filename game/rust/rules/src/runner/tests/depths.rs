@@ -6,6 +6,87 @@ use crate::{
 use Action::Runner as Pick;
 
 #[test]
+fn funding_an_encounter_install_tracks_the_confirmed_heap_copy_across_restore() {
+    let mut g = table();
+    install(&mut g, "enigma");
+    let mut card = g.runner.deck.pop().unwrap();
+    card.id = id("black_orchestra").unwrap();
+    card.faceup = true;
+    let incoming = card.uid;
+    g.runner.hand[0].id = card.id;
+    let other = g.runner.hand[0].uid;
+    g.runner.discard.push(card);
+    g.bad_pub = 1;
+    g.manual_funding[Runner as usize] = true;
+    g.apply(Action::Run("hq".into())).unwrap();
+    let yes = Pick(Choice::Confirm(true));
+    for _ in 0..16 {
+        if g.actions().contains(&yes) {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    let credits = g.runner.credits;
+    g.apply(yes).unwrap();
+    assert_eq!(g.runner.credits, credits);
+    assert_eq!(g.runner.discard[0].uid, incoming);
+    for from_run in [0, 1] {
+        let mut branch = restore(&g);
+        let payment = branch.funding.as_ref().unwrap();
+        assert_eq!(payment.target(&branch).unwrap().uid, incoming);
+        let menu = branch.actions();
+        let seat = branch.observe(Runner, &menu).unwrap();
+        assert_eq!(seat.focus.unwrap().uid, branch.uid(incoming));
+        assert!(branch.observe(crate::Side::Corp, &menu).is_err());
+        branch.apply(Action::Funding(from_run)).unwrap();
+        assert_eq!(branch.runner.credits, credits - (3 - from_run));
+        assert_eq!(branch.runner.hand[0].uid, other);
+        assert!(branch.rig.iter().any(|p| p.uid == incoming));
+    }
+}
+
+#[test]
+fn a_revealed_installation_keeps_its_target_distinct_from_the_credit_source() {
+    let mut g = table();
+    g.phase = Phase::Response;
+    let bank = install(&mut g, "paladin_poemu");
+    g.piece_mut(bank).unwrap().credits = 1;
+    let source = install(&mut g, "prognostic_q_loop");
+    g.runner.deck[0].id = id("corroder").unwrap();
+    let incoming = g.runner.deck[0].uid;
+    let remaining = g.runner.deck.len() - 1;
+    let hidden = g.uid(g.runner.deck[1].uid);
+    g.manual_funding[Runner as usize] = true;
+    g.apply(Action::Ability {
+        uid: source,
+        index: 0,
+    })
+    .unwrap();
+    g.apply(Action::Answer(true)).unwrap();
+    let mut g = restore(&g);
+    let bill = g.funding.as_ref().unwrap();
+    assert_eq!(bill.target(&g).unwrap().uid, incoming);
+    assert_eq!(bill.focus(&g).unwrap().uid, bank);
+    let menu = g.actions();
+    let seen = g.observe(Runner, &menu).unwrap();
+    assert_eq!(seen.runner.deck, remaining as i64);
+    assert_eq!(seen.runner.other.len(), 1);
+    assert_eq!(seen.runner.other[0].uid, g.uid(incoming));
+    for side in [Runner, crate::Side::Corp] {
+        let board = crate::view::view(&g, side, &menu);
+        assert_eq!(board["runner"]["deck"], remaining);
+        assert_eq!(board["runner"]["other"][0]["uid"], g.uid(incoming));
+        assert!(!board.to_string().contains(&hidden));
+    }
+    let credits = g.runner.credits;
+    g.apply(Action::Funding(1)).unwrap();
+    assert_eq!(g.runner.credits, credits - 1);
+    assert_eq!(g.piece(bank).unwrap().credits, 0);
+    assert_eq!(g.runner.deck.len(), remaining);
+    assert!(g.rig.iter().any(|p| p.uid == incoming));
+}
+
+#[test]
 fn discard_install_restores_the_batch_and_spends_credits_before_ending() {
     let mut g = table();
     g.runner.identity.id = id("magdalene_keino_chemutai_cryptarchitect").unwrap();

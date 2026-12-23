@@ -105,6 +105,33 @@ fn a_restored_split_pump_links_strength_to_the_authorized_payment() {
 }
 
 #[test]
+fn run_boosts_survive_restored_end_reactions_while_encounter_boosts_expire() {
+    let mut g = table();
+    install(&mut g, "ice_wall");
+    let long = install(&mut g, "reboot_pipeline");
+    let short = install(&mut g, "cleaver");
+    let wheel = install(&mut g, "the_turning_wheel");
+    let hardware = install(&mut g, "autoscripter");
+    let base = strength(&g, short).unwrap();
+    encounter(&mut g, "hq");
+    breakers::apply_boost(&mut g, long, 4);
+    breakers::apply_boost(&mut g, short, 1);
+    assert_eq!(strength(&g, long), Some(5));
+    assert_eq!(strength(&g, short), Some(base + 1));
+
+    pass(&mut g, Window::RunEnd);
+    let mut g = restore(&g);
+    assert_eq!(strength(&g, long), Some(5));
+    assert_eq!(strength(&g, short), Some(base));
+    assert!(g.actions().contains(&Encounter(Choice::Order(hardware))));
+    g.apply(Encounter(Choice::Order(wheel))).unwrap();
+    assert!(g.run.is_none());
+    assert_eq!(strength(&g, long), Some(1));
+    assert_eq!(g.piece(wheel).unwrap().power, 1);
+    assert!(g.runner.discard.iter().any(|p| p.uid == hardware));
+}
+
+#[test]
 fn granted_strength_does_not_take_a_long_pump_duration() {
     let mut g = table();
     install(&mut g, "enigma");
@@ -419,6 +446,127 @@ fn partial_break_triggers_on_end_the_run_for_only_the_used_copy() {
     }
     assert!(g.runner.discard.iter().any(|p| p.uid == used));
     assert!(g.rig.iter().any(|p| p.uid == idle));
+}
+
+#[test]
+fn ordinary_paid_abilities_precede_click_and_program_breaks_after_restore() {
+    let mut g = table();
+    let ice = install(&mut g, "eli_1_0");
+    let uid = install(&mut g, "self_modifying_code");
+    g.runner.deck[0].id = id("corroder").unwrap();
+    encounter(&mut g, "hq");
+    let mut g = restore(&g);
+    let click = Encounter(Choice::ClickBreak(1));
+    assert_eq!(
+        g.actions(),
+        [Action::Ability { uid, index: 0 }, click.clone(), Continue]
+    );
+    let clicks = g.runner.clicks;
+    g.apply(click).unwrap();
+    assert_eq!(active(&g).unwrap().focus, Some(ice));
+    assert_eq!(
+        g.actions(),
+        [Encounter(Choice::Sub(0)), Encounter(Choice::Sub(1))]
+    );
+    g.apply(Encounter(Choice::Sub(1))).unwrap();
+    assert_eq!(g.runner.clicks, clicks - 1);
+    let rows = &active(&g).unwrap().subs;
+    assert!(!rows[0].broken && rows[1].broken);
+
+    let mut g = table();
+    install(&mut g, "reboot_fenris");
+    let uid = install(&mut g, "reboot_pipeline");
+    let guide = install(&mut g, "reboot_study_guide");
+    encounter(&mut g, "hq");
+    let mut g = restore(&g);
+    let clear = Encounter(Choice::FullBreak {
+        uid,
+        cost: 6,
+        boost: 4,
+    });
+    assert_eq!(
+        g.actions(),
+        [
+            Action::Ability {
+                uid: guide,
+                index: 0
+            },
+            clear.clone(),
+            Encounter(Choice::Pump {
+                uid,
+                cost: 2,
+                amount: 2
+            }),
+            Continue,
+        ]
+    );
+    let before = g.runner.credits;
+    g.apply(clear).unwrap();
+    assert_eq!(g.runner.credits, before - 6);
+    assert!(active(&g).unwrap().subs.iter().all(|s| s.broken));
+    assert_eq!(g.piece(guide).unwrap().power, 0);
+}
+
+#[test]
+fn encounter_pumps_precede_click_breaks_and_shortcuts_follow_their_rig_copy() {
+    let mut g = table();
+    let ice = install(&mut g, "eli_1_0");
+    let printed = install(&mut g, "faust");
+    let decoder = install(&mut g, "gordian_blade");
+    let counter = install(&mut g, "botulus");
+    let tool = g.piece_mut(counter).unwrap();
+    tool.host = Some(ice);
+    tool.virus = 2;
+    encounter(&mut g, "hq");
+    for reversed in [false, true] {
+        if reversed {
+            g.rig.reverse();
+        }
+        let menu = restore(&g).actions();
+        let position = |action: Action| menu.iter().position(|a| *a == action).unwrap();
+        let pump = |source| {
+            menu.iter()
+                .position(|a| {
+                    matches!(a,
+                        Encounter(Choice::Pump{uid, ..}) if *uid == source
+                    )
+                })
+                .unwrap()
+        };
+        let click = position(Encounter(Choice::ClickBreak(1)));
+        let all = position(full(&g, counter).unwrap());
+        assert!(pump(printed) < click && click < all && click < pump(decoder));
+        assert_eq!(all < pump(decoder), reversed);
+    }
+}
+
+#[test]
+fn printed_encounter_and_install_abilities_follow_their_physical_cards_in_either_order() {
+    for first in [true, false] {
+        let mut g = table();
+        install(&mut g, "wraparound");
+        let breaker = install(&mut g, "reboot_d4v1d");
+        let search = install(&mut g, "self_modifying_code");
+        if !first {
+            g.rig.reverse();
+        }
+        g.piece_mut(breaker).unwrap().power = 3;
+        g.runner.deck[0].id = id("corroder").unwrap();
+        encounter(&mut g, "hq");
+        let use_card = |uid| Action::Ability { uid, index: 0 };
+        let abilities = if first {
+            [breaker, search]
+        } else {
+            [search, breaker]
+        };
+        let [a, b] = abilities.map(use_card);
+        assert_eq!(g.actions(), [a, b, Continue]);
+        let mut g = restore(&g);
+        g.apply(use_card(breaker)).unwrap();
+        assert_eq!(g.piece(breaker).unwrap().power, 2);
+        assert!(active(&g).unwrap().subs[0].broken);
+        assert_eq!(g.actions(), [use_card(search), Continue]);
+    }
 }
 
 #[test]
@@ -1167,6 +1315,89 @@ fn hosted_reductions_follow_the_ice_and_respect_its_floor() {
 }
 
 #[test]
+fn a_forced_encounter_orders_hosted_traces_and_heap_installs_by_active_seat() {
+    let decline = Action::Runner(runner::Choice::Confirm(false));
+    for active in [Runner, Corp] {
+        let mut g = table();
+        g.active = active;
+        g.side = active;
+        let ice = install(&mut g, "enigma");
+        let copies = std::array::from_fn::<_, 2, _>(|_| {
+            let mut operation = g.corp.hand.pop().unwrap();
+            operation.id = id("eavesdrop").unwrap();
+            let uid = operation.uid;
+            g.host_card(operation, ice, true).unwrap();
+            uid
+        });
+        let mut breaker = g.runner.deck.pop().unwrap();
+        breaker.id = id("black_orchestra").unwrap();
+        breaker.faceup = true;
+        let uid = breaker.uid;
+        g.runner.discard.push(breaker);
+        forced::encounter_ice(&mut g, ice).unwrap();
+        g.settle().unwrap();
+        for seat in [active, active.other()] {
+            assert_eq!(g.side, seat);
+            g = restore(&g);
+            if seat == Runner {
+                assert!(g.actions().contains(&decline));
+                assert!(g.trigger_order().is_empty());
+                assert_eq!(g.runner.tags, if active == Runner { 0 } else { 2 });
+                g.apply(decline.clone()).unwrap();
+            } else {
+                assert_eq!(g.actions(), copies.map(Action::Select));
+                g.apply(Action::Select(copies[1])).unwrap();
+                for _ in 0..2 {
+                    assert_eq!(g.side, Corp);
+                    g.apply(Action::Bid(0)).unwrap();
+                    assert_eq!(g.side, Runner);
+                    g.apply(Action::Bid(0)).unwrap();
+                }
+            }
+        }
+        assert_eq!(g.runner.tags, 2);
+        assert!(g.runner.discard.iter().any(|p| p.uid == uid));
+        assert_eq!(g.phase_name(), "encounter-ice");
+        assert!(g.actions().contains(&Continue));
+    }
+}
+
+#[test]
+fn losing_the_encountered_ice_cancels_the_remaining_heap_installs() {
+    use runner::Choice::{Confirm, Order};
+
+    let mut g = table();
+    let ice = install(&mut g, "afshar");
+    let chisel = install(&mut g, "chisel");
+    let p = g.piece_mut(chisel).unwrap();
+    p.host = Some(ice);
+    p.virus = 1;
+    assert_eq!(strength(&g, ice), Some(0));
+    let [first, second] = std::array::from_fn(|_| {
+        let mut copy = g.runner.deck.pop().unwrap();
+        copy.id = id("black_orchestra").unwrap();
+        copy.faceup = true;
+        let uid = copy.uid;
+        g.runner.discard.push(copy);
+        uid
+    });
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    g.apply(Action::Runner(Order(first))).unwrap();
+    g.apply(Action::Runner(Confirm(false))).unwrap();
+    let mut g = restore(&g);
+    assert!(g.actions().contains(&Action::Runner(Order(second))));
+    g.apply(Action::Runner(Order(chisel))).unwrap();
+    assert_eq!(active(&g).unwrap().phase, Window::Movement);
+    assert_eq!(g.corp.discard.last().unwrap().uid, ice);
+    assert_eq!(
+        g.runner.discard.iter().map(|p| p.uid).collect::<Vec<_>>(),
+        [first, second, chisel]
+    );
+    assert!(!g.actions().contains(&Action::Runner(Confirm(true))));
+}
+
+#[test]
 fn zero_on_entry_trashes_the_host_but_reaching_zero_mid_encounter_does_not() {
     for initial in [0, 1] {
         let mut g = table();
@@ -1348,6 +1579,13 @@ fn a_counter_and_a_trash_mode_cannot_share_a_multi_activation_payment() {
         .unwrap();
     let trash = Action::Ability { uid, index: 0 };
     assert!(g.actions().contains(&trash));
+    let seat = g.observe(Runner, &g.actions()).unwrap();
+    let modes = seat
+        .offers
+        .iter()
+        .filter_map(|o| o.ability_mode)
+        .collect::<Vec<_>>();
+    assert_eq!(modes, ["power", "trash"]);
     assert_eq!(action(&g, &power)["abilityMode"], "power");
     assert_eq!(action(&g, &trash)["abilityMode"], "trash");
     assert_eq!(action(&g, &trash)["breakQuote"]["max"], 1);

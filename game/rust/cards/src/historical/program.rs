@@ -818,7 +818,9 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[
                 on(
                     Event::Installed,
-                    Effect::Runner(RunnerEffect::DesignateServer),
+                    Effect::Runner(RunnerEffect::DesignateServer(
+                        crate::selection::Designation::Choice,
+                    )),
                 ),
                 on(Event::Purged, Effect::TrashSelf),
             ],
@@ -1081,7 +1083,9 @@ pub(crate) const CARDS: crate::Definitions = &[
             breaker: Some(fixed(Class::CodeGate, 1, 1, 1, 1)),
             triggers: &[on(
                 Event::Installed,
-                Effect::Runner(RunnerEffect::DesignateServer),
+                Effect::Runner(RunnerEffect::DesignateServer(
+                    crate::selection::Designation::Mode,
+                )),
             )],
             ..Definition::EMPTY
         },
@@ -1135,7 +1139,9 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[
                 on(
                     Event::Installed,
-                    Effect::Runner(RunnerEffect::DesignateServer),
+                    Effect::Runner(RunnerEffect::DesignateServer(
+                        crate::selection::Designation::Choice,
+                    )),
                 ),
                 when(Event::SuccessfulRun, |_| {
                     Decision::Choose(Choice {

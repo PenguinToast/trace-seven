@@ -611,3 +611,50 @@ fn a_private_transfer_never_inherits_visibility_from_a_same_title_or_group_revea
         }
     }
 }
+
+#[test]
+fn foundry_moves_the_selected_copy_and_only_hq_knows_its_new_handle() {
+    const FOUNDRY: &str = "the_foundry_refining_the_process";
+    let mut t = ledger::table(
+        FOUNDRY,
+        json!(["tithe", "tithe", "hedge_fund"]),
+        json!([]),
+        json!([{"id":"hq","ice":[{"id":"tithe","rezzed":false}]}]),
+        5,
+        0,
+    );
+    t.step(Action::Run("hq".into()));
+    t.choose(|a| matches!(a, Action::Rez { .. }));
+    t.step(Action::Answer(true));
+    let g = t.game.trusted_game();
+    let (other, chosen) = (g.corp.deck[0].uid, g.corp.deck[1].uid);
+    let before = g.uid(chosen);
+    let other_before = g.uid(other);
+    t.step(Action::Select(chosen));
+
+    let g = t.game.trusted_game();
+    let hand = g.uid(chosen);
+    assert_ne!(hand, before);
+    assert_eq!(g.corp.hand.len(), 1);
+    assert_eq!(g.corp.hand[0].uid, chosen);
+    assert!(g.corp.deck.iter().any(|p| p.uid == other));
+    assert_ne!(other_before, g.uid(other));
+    for seat in ["corp", "runner", "public", "omni"] {
+        let events = history(&t, seat, "events");
+        let find = |kind: &str| events.iter().find(|e| e["kind"] == kind).unwrap();
+        let reveal = find("reveal");
+        let transfer = find("transfer");
+        assert_eq!(reveal["ids"], json!(["tithe"]));
+        assert_eq!(transfer["source"], FOUNDRY);
+        assert_eq!(transfer["from"], "deck");
+        assert_eq!(transfer["destination"], "hand");
+        assert_eq!(transfer["revealed"], true);
+        assert!(reveal["eventId"].is_string());
+        assert_eq!(transfer["revealEvent"], reveal["eventId"]);
+        let own = matches!(seat, "corp" | "omni");
+        assert_eq!(transfer["handUid"].as_str(), own.then_some(hand.as_str()));
+        if !own {
+            assert!(!events.iter().any(|e| e.to_string().contains(&hand)));
+        }
+    }
+}

@@ -219,6 +219,38 @@ fn dividend(b: &mut Board, print: &str) -> Uid {
 }
 
 #[test]
+fn sericulture_targets_ice_then_roots_then_the_rig_even_when_only_the_rig_remains() {
+    for corp_installed in [false, true] {
+        let mut b = table();
+        let silk = dividend(&mut b, "sericulture_expansion");
+        let mut targets = Vec::new();
+        if corp_installed {
+            let root = install(&mut b, "anoetic_void", "hq");
+            let ice = install(&mut b, "palisade", "hq");
+            targets.extend([Action::Select(ice), Action::Select(root)]);
+        }
+        let rig = install(&mut b, "gordian_blade", "");
+        targets.push(Action::Select(rig));
+        b.game.corp.hand.clear();
+        start(&mut b);
+        through(&mut b, |b| b.game.prompt.is_some());
+        answer(&mut b, silk, true);
+        assert_eq!(piece(&b, silk).agenda, 0);
+        assert_eq!(b.game.actions(), targets);
+        let offered = b.game.observe(Corp, &targets).unwrap();
+        assert!(
+            offered
+                .offers
+                .iter()
+                .all(|o| o.pick_purpose == Some("advance"))
+        );
+        exact(&mut b, Action::Select(rig));
+        turn(&mut b, Runner);
+        assert_eq!(piece(&b, rig).advancement, 2);
+    }
+}
+
+#[test]
 fn sericulture_waits_for_an_install_and_saves_the_counter_if_it_never_happens() {
     for use_counter in [false, true] {
         let mut b = table();

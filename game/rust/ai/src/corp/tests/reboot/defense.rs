@@ -14,6 +14,73 @@ fn run(t: &mut Office, site: &str) {
     t.apply(Action::Run(site.to_owned()));
 }
 
+#[test]
+fn a_fresh_stop_counts_its_own_rez_before_covering_a_server() {
+    let mut t = setup();
+    let wall = t.add("next_silver");
+    let dormant = t.add("tyrant");
+    let rows = |t: &Office, uid| {
+        corp(t, |s| {
+            let p = s
+                .hand
+                .iter()
+                .find(|p| t.handle(uid).as_ref() == Some(&p.uid))
+                .unwrap();
+            let site = s.server("rd");
+            let projected = s.forecast_stop_rows(p, site);
+            let ice = projected.as_ref().unwrap_or(p);
+            assert_eq!(
+                s.coverage_after(site, 20, Some(p)).stop,
+                !ice.subs.is_empty()
+            );
+            ice.subs.len()
+        })
+    };
+    assert_eq!(rows(&t, wall), 1);
+    assert_eq!(rows(&t, dormant), 0);
+    t.live("next_bronze", "hq");
+    assert_eq!(rows(&t, wall), 2);
+}
+
+#[test]
+fn a_random_trash_only_guarantees_extra_clicks_against_an_empty_grip() {
+    for empty in [true, false] {
+        let mut t = setup();
+        t.game.corp.clicks = 1;
+        t.game.corp.credits = 2;
+        t.add("reboot_o_shortage");
+        if !empty {
+            t.add("sure_gamble");
+        }
+        let a = t.step();
+        if empty {
+            assert_eq!(a.id, id("reboot_o_shortage").ok());
+            assert_eq!(t.game.corp.clicks, 2);
+        } else {
+            assert_eq!(a.kind, "credit");
+        }
+    }
+}
+
+#[test]
+fn spend_the_last_five_credits_to_protect_an_agenda_but_not_a_harmless_hq_visit() {
+    for (in_hq, defend) in [("project_vitruvius", true), ("hedge_fund", false)] {
+        let mut t = setup();
+        t.game.corp.credits = 5;
+        t.add(in_hq);
+        t.put("reboot_little_engine", "hq");
+        run(&mut t, "hq");
+        for _ in 0..10 {
+            if t.game.side == Corp && t.observe().offers.iter().any(|a| a.kind == "rez") {
+                break;
+            }
+            t.apply(Action::Continue);
+        }
+        assert!(t.observe().offers.iter().any(|a| a.kind == "rez"));
+        assert_eq!(t.step().kind == "rez", defend);
+    }
+}
+
 // rebootDefense:22
 #[test]
 fn hold_a_two_point_agenda_until_its_cost_drops_next_turn() {

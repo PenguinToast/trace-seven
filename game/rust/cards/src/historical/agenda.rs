@@ -1800,6 +1800,7 @@ fn daylight(g: &mut dyn Actions) -> crate::behavior::Result {
 pub(crate) const fn beta_test<const COUNT: u8>() -> Definition {
     use crate::orders::{Benefit, Build, Filter, Install, InstallPrice, Rule};
     Definition {
+        ai: const { &[Hint::FreeIceFromTop(COUNT)] },
         order_rule: Some(&Rule::Install(Install {
             filter: Filter::Ice,
             price: InstallPrice::Free,

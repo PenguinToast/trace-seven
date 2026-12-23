@@ -164,12 +164,21 @@ fn mti_can_defer_the_install_to_the_second_archives_run() {
         active(&mut b, Runner);
         b.run("archives");
         through(&mut b, |b| offered(b, wall));
+        let observation = b.game.observe(Corp, &b.game.actions()).unwrap();
+        assert!(
+            observation
+                .offers
+                .iter()
+                .any(|offer| offer.mode.as_deref() == Some("decline") && offer.answer.is_none())
+        );
         if take {
             choose(&mut b, wall);
             assert!(installed(&b, wall));
             assert_eq!(site(&b, wall), "archives");
         } else {
-            identity::decline(&mut b);
+            b.choose(|a| {
+                a["mode"] == "decline" && a["defaultDecline"] == true && a.get("answer").is_none()
+            });
             finish(&mut b);
             assert!(has(&b.game.corp.hand, wall));
         }

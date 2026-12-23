@@ -23,6 +23,44 @@ fn next_action(g: &mut Game) {
 }
 
 #[test]
+fn trash_after_selecting_the_last_row_preserves_the_open_encounter_window() {
+    let mut g = table();
+    let ice = install(&mut g, "enigma");
+    let breaker = install(&mut g, "black_orchestra");
+    let wheel = install(&mut g, "the_turning_wheel");
+    g.piece_mut(wheel).unwrap().power = 2;
+    play(&mut g, "spooned");
+    g.apply(Action::Runner(crate::runner::Choice::Run("hq".into())))
+        .unwrap();
+    pass(&mut g, Window::EncounterIce);
+    let boost = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Encounter(Choice::Pump { uid, .. }) if *uid == breaker))
+        .unwrap();
+    g.apply(boost).unwrap();
+    g.apply(Encounter(Choice::Sub(0))).unwrap();
+    let mut g = restore(&g);
+    g.apply(Encounter(Choice::Sub(1))).unwrap();
+    assert!(g.corp.discard.iter().any(|p| p.uid == ice));
+    assert_eq!(g.phase_name(), "encounter-ice");
+    assert_eq!(active(&g).unwrap().phase, Window::Displaced);
+    let mut g = restore(&g);
+    g.apply(Action::Ability {
+        uid: wheel,
+        index: 0,
+    })
+    .unwrap();
+    g.apply(Action::Runner(crate::runner::Choice::Assign(Some(
+        "rd".into(),
+    ))))
+    .unwrap();
+    assert_eq!(active(&g).unwrap().central_access, [0, 1]);
+    assert_eq!(g.piece(wheel).unwrap().power, 0);
+    pass(&mut g, Window::Movement);
+}
+
+#[test]
 fn redirect_enters_hq_inside_existing_ice_and_uses_the_destination_toll() {
     let mut g = table();
     install(&mut g, "tithe");
@@ -55,7 +93,16 @@ fn redirected_access_uses_stealth_and_bonus_is_consumed_only_on_acceptance() {
     let mut g = restore(&g);
     g.apply(Encounter(Choice::Redirect(Target::Rd))).unwrap();
     assert_eq!(g.piece(battery).unwrap().credits, 3);
-    assert_eq!(active(&g).unwrap().phase, Window::AdditionalAccess);
+    assert_eq!(g.prompt.as_ref().unwrap().source, g.runner.identity.uid);
+    assert_eq!(g.actions(), [Action::Answer(true), Action::Answer(false)]);
+    let runner = g.observe(Runner, &g.actions()).unwrap();
+    for offer in runner.offers {
+        assert_eq!(
+            offer.interaction,
+            Some(crate::observation::Interaction::AccessCount)
+        );
+        assert_eq!(offer.amount, offer.answer.map(i64::from));
+    }
     let mut decline = restore(&g);
     decline.apply(Action::Answer(false)).unwrap();
     assert_ne!(decline.runner.identity.used, Some(g.serial));
@@ -67,21 +114,126 @@ fn redirected_access_uses_stealth_and_bonus_is_consumed_only_on_acceptance() {
 }
 
 #[test]
+fn an_optional_identity_access_shares_the_breach_window_with_a_paid_bonus() {
+    let mut g = table();
+    g.runner.identity.id = id("mercury_chrome_libertador").unwrap();
+    let identity = g.runner.identity.uid;
+    let program = install(&mut g, "cupellation");
+    let mut child = g.corp.deck.pop().unwrap();
+    child.host = Some(program);
+    g.hosted.push(child);
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Breach);
+    let order = |id| Action::Runner(crate::runner::Choice::Order(id));
+    assert_eq!(g.actions(), [order(identity), order(program)]);
+    let credits = g.runner.credits;
+    for (first, second) in [(identity, program), (program, identity)] {
+        let mut fork = restore(&g);
+        fork.apply(order(first)).unwrap();
+        for source in [first, second] {
+            assert_eq!(fork.prompt.unwrap().source, source);
+            fork = restore(&fork);
+            fork.apply(Action::Answer(true)).unwrap();
+        }
+        assert_eq!(fork.runner.identity.used, Some(g.serial));
+        assert_eq!(fork.runner.credits, credits - 1);
+        assert!(fork.runner.discard.iter().any(|p| p.uid == program));
+        assert_eq!(active(&fork).unwrap().total, 4);
+    }
+}
+
+#[test]
+fn a_standalone_archives_breach_suspends_and_restores_the_attacked_server() {
+    let mut g = table();
+    let shard = install(&mut g, "hades_shard");
+    let mut root = g.corp.deck.pop().unwrap();
+    root.id = id("prisec").unwrap();
+    g.server_mut("archives").unwrap().root.push(root);
+    g.corp.discard = g.corp.deck.drain(..2).collect();
+    let first = g.corp.discard[0].uid;
+    let second = g.corp.discard[1].uid;
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::ApproachServer);
+    g.apply(Action::Ability {
+        uid: shard,
+        index: 0,
+    })
+    .unwrap();
+
+    let mut g = restore(&g);
+    let pick = |uid| Encounter(Choice::Archives(uid));
+    assert_eq!(g.actions(), [pick(first), pick(second)]);
+    assert!(active(&g).unwrap().attack().is_none());
+    let observation = g.observe(Runner, &g.actions()).unwrap();
+    assert_eq!(observation.run.unwrap().server, "archives");
+    for side in [Corp, Runner] {
+        let view = crate::view::view(&g, side, &[]);
+        assert_eq!(view["run"]["server"], "archives");
+        assert_eq!(view["run"]["phase"], "breach");
+        assert!(view["run"]["traversal"].is_null());
+    }
+    g.apply(pick(first)).unwrap();
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    if g.accessed_card().is_none() {
+        g.apply(pick(second)).unwrap();
+    }
+    assert_eq!(g.accessed_card(), Some(second));
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    let run = active(&g).unwrap();
+    assert_eq!(run.attacked_server(), Some("rd"));
+    assert_eq!(run.phase, Window::ApproachServer);
+    assert!(g.runner.discard.iter().any(|p| p.uid == shard));
+}
+
+#[test]
+fn a_marked_follow_up_breach_and_run_event_income_share_the_end_window() {
+    let mut g = table();
+    let hardware = install(&mut g, "virtuoso");
+    g.runner_state.mark = Some("rd".into());
+    install(&mut g, "tithe");
+    let mut ice = g.server_mut("hq").unwrap().ice.pop().unwrap();
+    ice.rezzed = false;
+    g.server_mut("rd").unwrap().ice.push(ice);
+    let event = g.runner.hand[0].uid;
+    play(&mut g, "bravado");
+    g.apply(Action::Runner(crate::runner::Choice::Run("rd".into())))
+        .unwrap();
+    let credits = g.runner.credits;
+    pass(&mut g, Window::Access);
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    let order = |id| Encounter(Choice::Order(id));
+    assert_eq!(g.actions(), [order(hardware), order(event)]);
+    for first in [hardware, event] {
+        let mut fork = restore(&g);
+        fork.apply(order(first)).unwrap();
+        assert_eq!(active(&fork).unwrap().breach_server(), "hq");
+        assert!(active(&fork).unwrap().off_run());
+        assert_eq!(
+            fork.runner.credits,
+            credits + if first == event { 7 } else { 0 }
+        );
+        let mut resumed = restore(&fork);
+        resumed.apply(Encounter(Choice::Leave)).unwrap();
+        assert!(resumed.run.is_none());
+        assert_eq!(resumed.runner.credits, credits + 7);
+    }
+}
+
+#[test]
 fn replacement_protects_the_agenda_and_cannot_access_the_attacked_root() {
     let mut g = table();
-    let excluded = install(&mut g, "nico_campaign");
-    let other = install(&mut g, "offworld_office");
-    let p = g.take(other).unwrap();
-    g.server_mut("rd").unwrap().root.push(p);
-    let second = install(&mut g, "nico_campaign");
-    let p = g.take(second).unwrap();
-    g.server_mut("rd").unwrap().root.push(p);
+    let excluded = install(&mut g, "crisium_grid");
+    g.piece_mut(excluded).unwrap().rezzed = false;
+    let other = roots::remote(&mut g, "remote1", &[("offworld_office", false)])[0];
+    let second = roots::remote(&mut g, "remote2", &[("nico_campaign", false)])[0];
     play(&mut g, "pinhole_threading");
     g.apply(Action::Runner(crate::runner::Choice::Run("hq".into())))
         .unwrap();
     pass(&mut g, Window::OtherRoot);
     let mut g = restore(&g);
     assert!(!g.actions().contains(&Action::Select(excluded)));
+    assert!(g.actions().contains(&Action::Select(second)));
+    assert!(!g.piece(other).unwrap().runner_seen);
     g.apply(Action::Select(other)).unwrap();
     assert_eq!(g.actions(), [Encounter(Choice::Leave)]);
     g.apply(Encounter(Choice::Leave)).unwrap();
@@ -89,6 +241,222 @@ fn replacement_protects_the_agenda_and_cannot_access_the_attacked_root() {
     assert!(g.breached.is_empty());
     assert_eq!(g.runner.points, 0);
     assert!(g.piece(other).unwrap().runner_seen);
+    assert!(!g.piece(second).unwrap().runner_seen);
+    assert!(!g.piece(excluded).unwrap().runner_seen);
+}
+
+#[test]
+fn only_smart_selects_a_lone_off_site_target_and_both_modes_stop_at_the_trash_cost() {
+    use crate::{ForcedPrompt, Occurrence};
+
+    let mut g = table();
+    let target = install(&mut g, "the_holo_man");
+    play(&mut g, "pinhole_threading");
+    g.apply(Action::Runner(crate::runner::Choice::Run(
+        "archives".into(),
+    )))
+    .unwrap();
+    pass(&mut g, Window::ApproachServer);
+    let mut smart = restore(&g);
+    smart.manual_windows[Runner as usize] = false;
+    let before = g.runner.credits;
+    let reminder = Occurrence::ForcedChoice {
+        side: Runner,
+        id: id("the_holo_man").unwrap(),
+        prompt: ForcedPrompt::OtherRoot,
+    };
+    let reminders = |g: &Game| {
+        g.activity()
+            .events
+            .iter()
+            .filter(|e| e.fact == reminder)
+            .count()
+    };
+    g.begin_recording();
+    pass(&mut g, Window::OtherRoot);
+    assert_eq!(g.actions(), [Action::Select(target)]);
+    assert_eq!(g.accessed_card(), None);
+    assert_eq!(reminders(&g), 0);
+    let mut manual = restore(&g);
+    manual.apply(Action::Select(target)).unwrap();
+    smart.begin_recording();
+    pass(&mut smart, Window::Access);
+    assert_eq!(reminders(&smart), 1);
+    assert_eq!(manual.actions(), smart.actions());
+    for mut game in [manual, smart] {
+        assert_eq!(game.accessed_card(), Some(target));
+        assert_eq!(game.runner.credits, before);
+        assert!(game.actions().contains(&Encounter(Choice::Leave)));
+        assert!(game.actions().contains(&Encounter(Choice::Trash(2))));
+        game.apply(Encounter(Choice::Trash(2))).unwrap();
+        assert_eq!(game.runner.credits, before - 2);
+        assert!(game.corp.discard.iter().any(|p| p.uid == target));
+    }
+}
+
+#[test]
+fn a_run_source_and_a_marked_income_offer_compete_before_the_single_target_shortcut() {
+    let mut g = table();
+    let income = install(&mut g, "security_testing");
+    g.runner_state
+        .chosen_breach
+        .push((income, "archives".into(), g.serial));
+    let target = install(&mut g, "the_holo_man");
+    let event = g.runner.hand[0].uid;
+    play(&mut g, "pinhole_threading");
+    g.apply(Action::Runner(crate::runner::Choice::Run(
+        "archives".into(),
+    )))
+    .unwrap();
+    pass(&mut g, Window::ApproachServer);
+    let bank = g.runner.credits;
+    for smart in [false, true] {
+        let mut branch = restore(&g);
+        branch.manual_windows[Runner as usize] = !smart;
+        for _ in 0..8 {
+            if branch.prompt.is_some() {
+                break;
+            }
+            branch.apply(Continue).unwrap();
+        }
+        assert_eq!(
+            branch.actions(),
+            [Action::Select(event), Action::Select(income)]
+        );
+        let mut payout = restore(&branch);
+        payout.apply(Action::Select(income)).unwrap();
+        assert_eq!(payout.runner.credits, bank + 2);
+        assert!(payout.run.is_none());
+        assert!(payout.breached.is_empty());
+
+        let mut access = restore(&branch);
+        access.apply(Action::Select(event)).unwrap();
+        if !smart {
+            assert_eq!(access.actions(), [Action::Select(target)]);
+            access = restore(&access);
+            access.apply(Action::Select(target)).unwrap();
+        }
+        assert_eq!(access.accessed_card(), Some(target));
+        assert!(active(&access).unwrap().breach_choices.is_empty());
+        access.apply(Encounter(Choice::Leave)).unwrap();
+        assert_eq!(access.runner.credits, bank);
+        assert!(access.run.is_none());
+        assert!(access.breached.is_empty());
+    }
+}
+
+#[test]
+fn suppressing_success_keeps_the_original_breach_for_every_run_source_route() {
+    for (print, site) in [
+        ("pinhole_threading", "hq"),
+        ("chastushka", "hq"),
+        ("beatriz_friere_gonzalez", "hq"),
+        ("stargate", "rd"),
+    ] {
+        let mut g = table();
+        let grid = install(&mut g, "crisium_grid");
+        if site == "rd" {
+            let p = g.take(grid).unwrap();
+            g.server_mut(site).unwrap().root.push(p);
+        }
+        let mut other = g.corp.deck.pop().unwrap();
+        other.id = id("the_holo_man").unwrap();
+        g.server_mut("archives").unwrap().root.push(other);
+        if id(print).unwrap().card().kind == crate::Kind::Event {
+            play(&mut g, print);
+            let destination = Action::Runner(crate::runner::Choice::Run(site.into()));
+            if g.actions().contains(&destination) {
+                g.apply(destination).unwrap();
+            }
+        } else {
+            let uid = install(&mut g, print);
+            g.apply(Action::Ability { uid, index: 0 }).unwrap();
+        }
+        pass(&mut g, Window::ApproachServer);
+        let mut g = restore(&g);
+        g.begin_recording();
+        pass(&mut g, Window::SelectAccess);
+        assert!(g.successful.is_empty(), "{print}");
+        assert_eq!(active(&g).unwrap().breach_server(), site, "{print}");
+        assert!(
+            g.actions().contains(&Encounter(Choice::Root(grid))),
+            "{print}"
+        );
+        assert!(g.actions().contains(&Encounter(Choice::Central)), "{print}");
+        assert!(
+            !g.activity()
+                .events
+                .iter()
+                .any(|e| matches!(e.fact, crate::Occurrence::BreachReplaced { .. })),
+            "{print}"
+        );
+    }
+}
+
+#[test]
+fn a_direct_access_waits_for_the_trash_reaction_before_rewarding_the_runner() {
+    use crate::Occurrence;
+
+    let mut g = table();
+    g.runner.identity.id = id("rene_loup_arcemont_party_animal").unwrap();
+    let matrix = install(&mut g, "overseer_matrix");
+    play(&mut g, "pinhole_threading");
+    g.apply(Action::Runner(crate::runner::Choice::Run(
+        "archives".into(),
+    )))
+    .unwrap();
+    pass(&mut g, Window::OtherRoot);
+    g.apply(Action::Select(matrix)).unwrap();
+    let credits = g.runner.credits;
+    let cards = g.runner.hand.len();
+    g.begin_recording();
+    g.apply(Encounter(Choice::Trash(2))).unwrap();
+    assert_eq!(g.side, Corp);
+    assert_eq!(
+        (g.runner.credits, g.runner.hand.len()),
+        (credits - 2, cards)
+    );
+    let movement = g
+        .activity()
+        .events
+        .iter()
+        .find(|e| matches!(e.fact, Occurrence::Trash { card, .. } if card.uid == matrix))
+        .unwrap()
+        .id;
+    assert!(
+        !g.activity()
+            .events
+            .iter()
+            .any(|e| matches!(e.fact, Occurrence::AccessEnded))
+    );
+
+    let mut g = restore(&g);
+    for seat in [Corp, Runner] {
+        let copy = viewed_access(&g, seat).unwrap();
+        assert_eq!(copy.uid, matrix);
+        assert_eq!(g.access_position(copy.uid), ("hq", 1, None));
+    }
+    g.begin_recording();
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.runner.tags, 1);
+    assert_eq!(
+        (g.runner.credits, g.runner.hand.len()),
+        (credits - 1, cards + 1)
+    );
+    let facts = &g.activity().events;
+    let gain = facts
+        .iter()
+        .position(|e| matches!(&e.fact, Occurrence::Credits(t) if t.delta == 1 && t.side == Runner))
+        .unwrap();
+    assert_eq!(facts[gain].parent, Some(movement));
+    let mut ends = facts
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| matches!(e.fact, Occurrence::AccessEnded));
+    assert!(ends.next().unwrap().0 > gain);
+    assert!(ends.next().is_none());
+    assert!(viewed_access(&g, Corp).is_none());
+    assert!(viewed_access(&g, Runner).is_none());
 }
 
 #[test]
@@ -114,6 +482,37 @@ fn bypass_spends_only_stealth_and_avoids_unbroken_damage() {
     assert_eq!(g.runner.hand.len(), cards);
     assert_eq!(passed_count(&g), 1);
     assert_eq!(active(&g).unwrap().phase, Window::Movement);
+}
+
+#[test]
+fn an_unfunded_access_ability_remains_in_the_success_window() {
+    let mut g = table();
+    let tool = install(&mut g, "mu_safecracker");
+    let console = install(&mut g, "pennyshaver");
+    let mut smart = restore(&g);
+    configure(&mut smart, [false; 2]);
+    for game in [&mut g, &mut smart] {
+        game.apply(Action::Run("rd".into())).unwrap();
+    }
+    pass(&mut g, Window::Success);
+    let order = |id| Encounter(Choice::Order(id));
+    assert_eq!(g.legal_actions(), [order(tool), order(console)]);
+    let row = crate::view::action(&g, &order(tool));
+    assert_eq!(row["trigger"], "success");
+    assert_eq!(
+        row["triggerMessage"]["key"],
+        "Can’t use this ability right now."
+    );
+    for first in [tool, console] {
+        let mut branch = restore(&g);
+        branch.apply(order(first)).unwrap();
+        pass(&mut branch, Window::Access);
+        assert_eq!(active(&branch).unwrap().total, 1);
+        assert_eq!(branch.piece(console).unwrap().credits, 1);
+    }
+    pass(&mut smart, Window::Access);
+    assert_eq!(active(&smart).unwrap().total, 1);
+    assert_eq!(smart.piece(console).unwrap().credits, 1);
 }
 
 #[test]

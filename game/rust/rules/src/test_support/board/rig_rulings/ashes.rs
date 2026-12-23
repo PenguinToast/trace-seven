@@ -152,6 +152,10 @@ fn masterwork_and_topan_can_order_install_draw_and_damage_either_way() {
         play(&mut g, |g, m| {
             if target(g, m, console).is_some() && target(g, m, topan).is_some() {
                 ordered = true;
+                for source in [console, topan] {
+                    let action = target(g, m, source).unwrap();
+                    assert_eq!(crate::view::action(g, &action)["trigger"], "install");
+                }
                 return target(g, m, if draw_first { console } else { topan });
             }
             target(g, m, switch).or_else(|| prefer(m, Answer(true)))
@@ -371,6 +375,29 @@ fn sandstone_counters_are_not_available_to_the_nihilist() {
 }
 
 #[test]
+fn a_reserved_program_waits_for_funding_before_activating() {
+    let mut g = table();
+    let bank = rig(&mut g, "paladin_poemu");
+    let source = rig(&mut g, "gachapon");
+    g.piece_mut(bank).unwrap().credits = 1;
+    g.manual_funding = [true; 2];
+    g.runner.deck[0].id = id("audrey_v2").unwrap();
+    let program = g.runner.deck[0].uid;
+    activate(&mut g, source);
+    g.apply(Action::Select(program)).unwrap();
+    assert!(has(&g.runner.resolving, program));
+    assert!(!has(&g.rig, program));
+    assert_eq!(runner::memory(&g), 0);
+    let mut g = super::super::ice_rows::restore(&g);
+    let credits = g.runner.credits;
+    g.apply(Action::Funding(1)).unwrap();
+    assert_eq!(piece(&g, bank).credits, 0);
+    assert_eq!(g.runner.credits, credits);
+    assert!(has(&g.rig, program));
+    assert_eq!(runner::memory(&g), 2);
+}
+
+#[test]
 fn gachapon_leaves_a_faceup_reservation_outside_the_stack_through_install() {
     for size in [2, 6] {
         let mut g = table();
@@ -456,10 +483,29 @@ fn boomerang_tracks_a_single_installation_but_can_shuffle_a_different_heap_copy(
     let first = g.runner.discard.remove(original);
     g.runner.removed.push(first);
     let copy = discard(&mut g, "boomerang");
-    drive(&mut g, done, |g, m| {
-        target(g, m, copy).or_else(|| prefer(m, Answer(true)))
-    });
-    assert!(has(&g.runner.deck, copy));
+    drive(
+        &mut g,
+        |g| matches!(g.runner_pending, Some(runner::Pending::ShuffleCopy { .. })),
+        |_, m| prefer(m, Answer(true)),
+    );
+
+    // Moving to the deck puts the chosen copy on top before the seeded shuffle.
+    let mut expected = vec![copy];
+    expected.extend(g.runner.deck.iter().map(|p| p.uid));
+    g.chance.clone().unwrap().shuffle(&mut expected);
+    let prior = g.next_handle();
+    g.begin_recording();
+    g.apply(target(&g, &g.actions(), copy).unwrap()).unwrap();
+    assert!(g.runner.deck.iter().map(|p| p.uid).eq(expected));
+    assert!(g.runner.deck.iter().all(|p| p.handle >= prior && !p.faceup));
+    assert!(g.activity().events.iter().any(|event| matches!(
+        event.fact,
+        Occurrence::Shuffled {
+            side: Runner,
+            batch: Some(crate::ShuffleBatch::Discard(1)),
+        }
+    )));
+    drive(&mut g, done, |_, m| prefer(m, Answer(true)));
 }
 
 #[test]

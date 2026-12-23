@@ -3,6 +3,10 @@ use crate::shared::prelude::*;
 
 const TAGGED_HIT: u8 = 4;
 
+const fn optional_ice_rez(event: Event) -> Reaction {
+    Reaction::optional(event, |g| g.has_unrezzed_ice())
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "above_the_law",
@@ -64,7 +68,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "send_a_message",
         &Definition {
-            reactions: &[Reaction::optional(Event::Scored, |g| g.has_unrezzed_ice())],
+            reactions: &[
+                optional_ice_rez(Event::Scored),
+                optional_ice_rez(Event::Stolen),
+            ],
             triggers: &[
                 on(Event::Scored, Effect::OptionalRezIce),
                 on(Event::Stolen, Effect::OptionalRezIce),

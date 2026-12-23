@@ -16,7 +16,7 @@ impl Game {
     ) -> impl Iterator<Item = (Uid, Replacement)> + '_ {
         let breach = self.run.as_ref().filter(|r| {
             !r.single_access
-                && !r.visited.contains(&target)
+                && !r.visited(target, breach::Area::Discard)
                 && r.breach_server() == "archives"
                 && self.corp.discard.iter().any(|p| p.uid == target)
         });
@@ -135,7 +135,7 @@ impl Game {
 }
 
 pub(crate) fn resume(g: &mut Game, target: Uid) -> Result<()> {
-    if !super::active(g)?.visited.contains(&target)
+    if !super::active(g)?.visited(target, breach::Area::Discard)
         && g.corp.discard.iter().any(|p| p.uid == target)
     {
         return breach::enter_slot(g, Choice::Archives(target), target);
@@ -180,30 +180,34 @@ mod tests {
         assert_eq!(decline.actions(), [Action::Encounter(Choice::Steal)]);
         assert!(decline.hosted.is_empty());
 
-        let mut accept = restore(&game);
-        accept.apply(Action::Answer(true)).unwrap();
-        assert_eq!(accept.hosted[0].uid, target);
-        assert_eq!(accept.hosted[0].host, Some(host));
-        // Once the original order has been selected the last card is
-        // still addressed by its physical identity, even when the first
-        // replacement consumed the only available host.
-        let last = accept.corp.discard[0].uid;
+        let last = game.corp.discard[1].uid;
         let pick = Action::Encounter(Choice::Archives(last));
-        assert_eq!(accept.actions(), std::slice::from_ref(&pick));
-        accept.apply(pick).unwrap();
-        assert_eq!(accept.actions(), [Action::Encounter(Choice::Steal)]);
-        assert_eq!(accept.run.as_ref().unwrap().index, 1);
-        assert!(
-            accept
-                .before_archives_access(accept.corp.discard[0].uid)
-                .next()
-                .is_none()
-        );
+        let mut quick = restore(&game);
+        crate::run::configure(&mut quick, [true, false]);
+        quick.apply(Action::Answer(true)).unwrap();
+        assert!(quick.archives_order());
+        assert_eq!(quick.actions(), std::slice::from_ref(&pick));
+        // The last physical slot remains legal in either mode. Manual
+        // proceeds directly to the steal, while Quick keeps its controls.
+        let mut manual = restore(&quick);
+        crate::run::configure(&mut manual, [true; 2]);
+        assert_eq!(manual.legal_actions(), quick.legal_actions());
+        assert_eq!(manual.legal_actions(), std::slice::from_ref(&pick));
+        quick.apply(pick).unwrap();
+        game.apply(Action::Answer(true)).unwrap();
+        for accept in [&game, &quick] {
+            assert_eq!(accept.hosted[0].uid, target);
+            assert_eq!(accept.hosted[0].host, Some(host));
+            assert_eq!(accept.accessed_card(), Some(last));
+            assert_eq!(accept.actions(), [Action::Encounter(Choice::Steal)]);
+            assert_eq!(accept.run.as_ref().unwrap().index, 1);
+            assert!(accept.before_archives_access(last).next().is_none());
+        }
     }
 
     #[test]
     fn archives_shortcuts_follow_current_preferences_on_every_pool_after_restore() {
-        for (version, manual) in [(5, false), (6, false), (7, false), (10, true)] {
+        for (version, manual) in [(5, false), (6, false), (7, false), (10, true), (10, false)] {
             let mut g = table();
             g.pool_version = version;
             crate::run::configure(&mut g, [false, manual]);
@@ -217,6 +221,7 @@ mod tests {
             let skip = Action::Encounter(Choice::SkipFaceup(tool));
             g.apply(Action::Run("archives".into())).unwrap();
             let mut answers = Vec::new();
+            let mut picks = Vec::new();
             let mut checked = false;
             for _ in 0..30 {
                 if g.run.is_none() {
@@ -231,7 +236,7 @@ mod tests {
                     assert!(!answers.contains(&target));
                     answers.push(target);
                     g.apply(Action::Answer(false)).unwrap();
-                } else if let Some(pick) = menu
+                } else if let Some(Action::Encounter(Choice::Archives(uid))) = menu
                     .iter()
                     .find(|a| matches!(a, Action::Encounter(Choice::Archives(_))))
                 {
@@ -246,7 +251,8 @@ mod tests {
                         }
                         checked = true;
                     }
-                    g.apply(pick.clone()).unwrap();
+                    picks.push(*uid);
+                    g.apply(Action::Encounter(Choice::Archives(*uid))).unwrap();
                 } else if menu.contains(&Action::Encounter(Choice::Leave)) {
                     g.apply(Action::Encounter(Choice::Leave)).unwrap();
                 } else {
@@ -254,7 +260,10 @@ mod tests {
                 }
             }
             assert!(checked && g.run.is_none());
-            assert_eq!(answers.len(), 3);
+            // The final target is unique, but the replacement is still
+            // optional. Both modes must ask about every physical copy.
+            assert_eq!(picks, cards[..if manual { 2 } else { 3 }]);
+            assert_eq!(answers, cards);
             let accesses = g
                 .activity()
                 .events
@@ -337,7 +346,7 @@ mod tests {
             let remaining = g.corp.discard[0].uid;
             assert!(g.before_archives_access(remaining).next().is_none());
             assert!(
-                !g.run.as_ref().unwrap().visited.iter().any(|uid| g
+                !g.run.as_ref().unwrap().visited.iter().any(|(uid, _)| g
                     .corp
                     .removed
                     .iter()

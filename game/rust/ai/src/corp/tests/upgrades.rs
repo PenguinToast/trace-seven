@@ -49,6 +49,45 @@ fn raid(t: &mut Office, uid: Uid, jack: bool, watch: impl FnMut(&Office, &crate:
     finish_run(t, jack, watch);
 }
 
+#[test]
+fn a_central_access_cap_waits_until_after_the_runner_can_jack_out() {
+    for jack in [true, false] {
+        let mut t = Office::standard();
+        let cap = t.put("flagship", "rd");
+        t.game.corp.credits = 3;
+        let mut activated = None;
+        raid(&mut t, cap, jack, |t, offer| {
+            if offer.kind == "rez" && offer.card == t.handle(cap) {
+                activated = t.observe().run.map(|r| r.phase);
+            }
+        });
+        assert_eq!(activated, (!jack).then_some("approach-server"));
+        assert_eq!(t.game.corp.credits, if jack { 3 } else { 0 });
+    }
+}
+
+#[test]
+fn a_post_steal_payoff_waits_until_the_agenda_is_in_reach() {
+    for (jack, prize) in [(false, true), (true, true), (false, false)] {
+        let mut t = Office::new();
+        let gate = t.put("amaze_amusements", "new");
+        let site = t.site(gate);
+        t.put("palisade", &site);
+        t.game.corp.credits = 1;
+        if prize {
+            t.put("offworld_office", &site);
+        }
+        let mut rezzed = false;
+        raid(&mut t, gate, jack, |t, action| {
+            if action.kind == "rez" {
+                assert_eq!(t.observe().window, Some("approach-server"));
+                rezzed = true;
+            }
+        });
+        assert_eq!(rezzed, prize && !jack);
+    }
+}
+
 fn setup(t: &mut Office, phase: Phase) {
     if t.game.combined() {
         let active = t.game.active;

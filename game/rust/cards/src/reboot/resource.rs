@@ -39,7 +39,9 @@ pub(super) const CARDS: crate::Definitions = &[
                 on(Event::Installed, Effect::Runner(RunnerEffect::Power(3))),
                 on(
                     Event::Installed,
-                    Effect::Runner(RunnerEffect::DesignateServer),
+                    Effect::Runner(RunnerEffect::DesignateServer(
+                        crate::selection::Designation::Target,
+                    )),
                 ),
                 on(
                     Event::TurnStarted,

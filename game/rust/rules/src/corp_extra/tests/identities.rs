@@ -107,26 +107,34 @@ fn power_counts_batches_and_the_filter_keeps_private_cards_in_order() {
         .unwrap();
     g.settle().unwrap();
     assert_eq!(g.corp.identity.power, 2);
+    let prints = ["phoneutria", "see_how_they_run", "longevity_serum"];
+    for (p, print) in g.corp.deck.iter_mut().zip(prints) {
+        p.id = id(print).unwrap();
+    }
     g.trigger(source, Event::TurnStarted).unwrap();
     g.settle().unwrap();
     g.apply(Action::Answer(true)).unwrap();
-    let mut g = restore(&g);
+    let g = restore(&g);
     assert_eq!(g.corp.identity.power, 0);
     let top: Vec<_> = g.corp.deck.iter().take(3).map(|p| p.uid).collect();
-    assert_eq!(
-        g.actions(),
-        top.iter().copied().map(Action::Select).collect::<Vec<_>>()
-    );
+    assert_eq!(g.actions(), [top[2], top[0], top[1]].map(Action::Select));
+    let owner = g.observe(Corp, &g.actions()).unwrap();
+    let depths: Vec<_> = owner.offers.iter().map(|a| a.deck_position).collect();
+    assert_eq!(depths, [Some(3), Some(1), Some(2)]);
     let other = view::view(&g, Runner, &g.actions());
     assert_eq!(other["actions"], serde_json::json!([]));
     assert!(other["look"].is_null());
-    g.apply(Action::Select(top[1])).unwrap();
-    assert_eq!(g.corp.discard.last().unwrap().uid, top[1]);
-    assert_eq!(
-        g.corp.hand.iter().map(|p| p.uid).collect::<Vec<_>>(),
-        [top[0], top[2]]
-    );
-    assert_eq!(g.corp.identity.power, 0);
+    for (index, depth) in [2, 0, 1].into_iter().enumerate() {
+        let mut game = g.clone();
+        game.apply(g.actions()[index].clone()).unwrap();
+        let mut kept = top.clone();
+        assert_eq!(game.corp.discard.last().unwrap().uid, kept.remove(depth));
+        assert_eq!(
+            game.corp.hand.iter().map(|p| p.uid).collect::<Vec<_>>(),
+            kept
+        );
+        assert_eq!(game.corp.identity.power, 0);
+    }
 }
 
 #[test]

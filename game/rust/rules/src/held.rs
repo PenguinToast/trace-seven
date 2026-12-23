@@ -169,11 +169,21 @@ mod tests {
         assert_eq!(g.hosted.len(), 6);
         let a = g.hosted[0].uid;
         let b = g.hosted[1].uid;
+        let original = [g.uid(a), g.uid(b)];
+        // Each return becomes hidden before the entire stack is shuffled.
+        // Both transitions issue handles before the first opening draw.
+        let stack_size = g.runner.deck.len() as u64 + 2;
+        let first_draw = g.public_handle(g.next_handle() + 2 + stack_size);
         g.apply(Action::Select(a)).unwrap();
         let mut g = restore(&g);
         assert!(!g.actions().contains(&Action::Select(a)));
         g.apply(Action::Select(b)).unwrap();
         assert_eq!(g.runner.hand.len(), 5);
+        assert_eq!(g.handle(&g.runner.hand[0]), first_draw);
+        for uid in [a, b] {
+            assert!(!original.contains(&g.uid(uid)));
+            assert!(g.piece(uid).unwrap().host.is_none());
+        }
         assert_eq!(g.phase, Phase::Mulligan);
         assert_eq!(g.hosted.len(), 4);
         assert!(g.hosted.iter().all(|p| !p.faceup
@@ -187,10 +197,123 @@ mod tests {
     }
 
     #[test]
+    fn a_pending_replacement_cannot_count_the_departing_program_in_the_heap() {
+        use crate::test_support::{install, table};
+        let mut g = table();
+        g.corp.identity.id = id("skorpios_defense_systems_persuasive_power").unwrap();
+        let target = install(&mut g, "rising_tide");
+        let base = crate::run::strength(&g, target).unwrap();
+        g.trash_by(Side::Corp, target).unwrap();
+        g.settle().unwrap();
+        let pending = restore(&g);
+        let seen = pending.observe(Side::Corp, &pending.actions()).unwrap();
+        assert_eq!(seen.rig[0].strength, Some(i64::from(base)));
+        for seat in [Side::Runner, Side::Corp] {
+            let board = view(&pending, seat, &[]);
+            assert_eq!(board["rig"][0]["strength"], base);
+            assert!(board["runner"]["discard"].as_array().unwrap().is_empty());
+        }
+        for remove in [false, true] {
+            let mut branch = restore(&pending);
+            branch
+                .apply(if remove {
+                    Action::Select(target)
+                } else {
+                    Action::Answer(false)
+                })
+                .unwrap();
+            let next = install(&mut branch, "rising_tide");
+            assert_eq!(
+                crate::run::strength(&branch, next),
+                Some(base + i16::from(!remove))
+            );
+        }
+    }
+
+    #[test]
+    fn restoring_a_grip_loss_checks_the_exact_batch_and_its_replacement_decision() {
+        use crate::effects::Task;
+        use trace7_cards::behavior::Damage;
+
+        for damage in [false, true] {
+            let mut g = crate::test_support::table();
+            g.corp.identity.id = id("skorpios_defense_systems_persuasive_power").unwrap();
+            let first = g.runner.hand[0].uid;
+            let other = g.runner.hand[1].uid;
+            let spared = g.runner.hand[2].uid;
+            let created = g.create_event(id("easy_mark").unwrap()).unwrap();
+            g.begin_recording();
+            if damage {
+                g.suffer_damage_with(2, Damage::Net, &[first, other], None, Side::Corp)
+                    .unwrap();
+            } else {
+                g.trash_grip_cost(&[first, created, other]).unwrap();
+            }
+            g.settle().unwrap();
+            let g = restore(&g);
+            assert_eq!(
+                g.actions(),
+                [
+                    Action::Select(first),
+                    Action::Select(other),
+                    Action::Answer(false)
+                ]
+            );
+            let reject = |mut stale: Game| {
+                assert!(stale.bind("production-rules", ["starter"; 2]).is_err());
+                assert!(stale.runner.hand.iter().any(|card| card.uid == spared));
+                assert!(stale.runner.discard.is_empty());
+            };
+            let mut stale = g.clone();
+            match stale.queue.last_mut().unwrap() {
+                Task::DamageLosses { losses, .. } | Task::GripPayment { losses, .. } => {
+                    losses[0] = spared
+                }
+                _ => panic!("Expected a suspended grip loss"),
+            }
+            reject(stale);
+            let mut stale = g.clone();
+            stale.runner_state.heap_targets.swap(0, 1);
+            reject(stale);
+            let mut stale = g.clone();
+            stale.prompt.as_mut().unwrap().source = stale.runner.identity.uid;
+            reject(stale);
+            let mut stale = g.clone();
+            stale.queue.clear();
+            reject(stale);
+            if damage {
+                let mut stale = g.clone();
+                let target = &mut stale.runner_state.heap_targets[0];
+                assert!(target.parent.take().is_some());
+                reject(stale);
+            }
+
+            let mut accepted = g.clone();
+            accepted.respond(Action::Select(other)).unwrap();
+            let mut stale = accepted.clone();
+            stale.corp.identity.used = None;
+            reject(stale);
+            let mut accepted = restore(&accepted);
+            accepted.settle().unwrap();
+            let mut declined = g;
+            declined.apply(Action::Answer(false)).unwrap();
+            for (end, removed) in [(accepted, true), (declined, false)] {
+                let end = restore(&end);
+                assert!(end.runner.hand.iter().any(|p| p.uid == spared));
+                assert!(end.runner.discard.iter().any(|p| p.uid == first));
+                assert_eq!(end.runner.removed.iter().any(|p| p.uid == other), removed);
+                assert_eq!(end.runner.discard.iter().any(|p| p.uid == other), !removed);
+                assert_eq!(end.runner.removed.iter().any(|p| p.uid == created), !damage);
+            }
+        }
+    }
+
+    #[test]
     fn replacement_sees_the_whole_batch_and_only_consumes_a_successful_removal() {
         let mut g = crate::test_support::table();
         g.corp.identity.id = id("skorpios_defense_systems_persuasive_power").unwrap();
         let card = g.runner.hand[0].uid;
+        let grip = g.runner.hand.len();
         g.trash_grip_cost(&[card]).unwrap();
         g.settle().unwrap();
         assert!(g.actions().contains(&Action::Select(card)));
@@ -204,7 +327,23 @@ mod tests {
             }
         };
         check_heap(&g, 0);
+        let mut accepted = restore(&g);
+        assert_eq!(accepted.runner.hand[0].uid, card);
+        assert_eq!(
+            accepted
+                .observe(Side::Corp, &accepted.actions())
+                .unwrap()
+                .runner
+                .hand_size,
+            grip
+        );
+        accepted.apply(Action::Select(card)).unwrap();
+        assert_eq!(accepted.runner.hand.len(), grip - 1);
+        assert_eq!(accepted.runner.removed.last().unwrap().uid, card);
+        check_heap(&accepted, 0);
+        let mut g = restore(&g);
         g.apply(Action::Answer(false)).unwrap();
+        assert_eq!(g.runner.hand.len(), grip - 1);
         check_heap(&g, 1);
         assert!(g.runner.discard.iter().any(|p| p.uid == card));
         let host = crate::test_support::install(&mut g, "cleaver");

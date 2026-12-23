@@ -4,7 +4,7 @@ use super::{Ability, Action, Cost, Game, INVALID, Result, Runner, Uid, active};
 use crate::{eligibility, pay};
 
 fn ability(g: &Game, uid: Uid, index: usize) -> Option<&'static Ability> {
-    let p = paid_sources(g).find(|p| p.uid == uid && !g.paid_source_disabled(p))?;
+    let (p, _) = paid_sources(g).find(|(p, _)| p.uid == uid && !g.paid_source_disabled(p))?;
     eligibility::paid(g, p, index)
 }
 
@@ -109,18 +109,50 @@ pub fn is_paid(g: &Game, uid: Uid, index: usize) -> bool {
     ability(g, uid, index).is_some()
 }
 
-fn paid_sources(g: &Game) -> impl Iterator<Item = &crate::Piece> {
-    active(g).chain(
+// The resolving run event can offer paid abilities but is not an active
+// breaker or host. Only active cards have printed encounter interactions.
+fn paid_sources(g: &Game) -> impl Iterator<Item = (&crate::Piece, bool)> {
+    active(g).map(|p| (p, true)).chain(
         g.runner
             .resolving
             .iter()
-            .filter(move |p| g.run.as_ref().is_some_and(|r| r.source == Some(p.uid))),
+            .filter(move |p| g.run.as_ref().is_some_and(|r| r.source == Some(p.uid)))
+            .map(|p| (p, false)),
     )
 }
 
 pub fn paid_abilities(g: &Game, out: &mut Vec<Action>) {
-    for p in paid_sources(g).filter(|p| !g.paid_source_disabled(p)) {
+    paid_abilities_with(g, out, |_, _| {});
+}
+
+pub(crate) fn paid_abilities_with(
+    g: &Game,
+    out: &mut Vec<Action>,
+    printed: impl Fn(&crate::Piece, &mut Vec<Action>),
+) {
+    for (p, active) in paid_sources(g).filter(|(p, _)| !g.paid_source_disabled(p)) {
+        let start = out.len();
         eligibility::offer(g, p, out);
+        if active {
+            printed(p, out);
+            // A printed break and a paid ability can come from two menu
+            // builders on the same copy. Keep their declared order within
+            // the card, before any instructions from a granting source.
+            if out.len() > start + 1
+                && let Some(def) = crate::definition(p.id)
+                && let Some(order) = def.break_mode.and_then(|m| m.order)
+            {
+                use crate::run::Choice;
+                out[start..].sort_by_key(|action| match action {
+                    Action::Encounter(Choice::Break { .. } | Choice::Alternate { .. }) => order,
+                    Action::Ability { index, .. } => def
+                        .ability(*index)
+                        .and_then(|a| a.mode?.order)
+                        .unwrap_or_default(),
+                    _ => 0,
+                });
+            }
+        }
         crate::run::granted::offers(g, p, out);
     }
 }

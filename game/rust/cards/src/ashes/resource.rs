@@ -316,7 +316,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             transcript: &crate::TranscriptStyle::POOL_FIRST,
             reactions: &[crate::shared::campaign_order::<CASTS_PAYOUT, 0>()],
-            ai: &[Hint::DeferredIncome],
+            ai: &[Hint::DeferredIncome, Hint::IndependentIncome],
             triggers: &[
                 on(Event::Installed, Effect::Load(8)),
                 on(Event::TurnStarted, Effect::Take(CASTS_PAYOUT)),

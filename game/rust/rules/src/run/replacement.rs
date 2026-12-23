@@ -91,32 +91,70 @@ fn commit(g: &mut Game, source: Uid) -> Result<()> {
     Ok(())
 }
 
-fn offer_run_card(g: &mut Game) -> Result<bool> {
-    let r = active(g)?;
-    let Some(source) = r.source else {
-        return Ok(false);
-    };
-    let Some(p) = g.piece(source) else {
-        return Ok(false);
-    };
-    let Some(notes) = definition(p.id).map(|d| d.run_notes) else {
-        return Ok(false);
-    };
-    let Some(rule) = notes.instead else {
-        return Ok(false);
-    };
-    if p.id.card().kind != Kind::Event
-        && !notes.retain_source
-        && !g.rig.iter().any(|q| q.uid == source && q.faceup)
-    {
-        return Ok(false);
-    }
+enum RunOffer {
+    Instruction(Instead),
+    OtherRoot,
+    Alternate(trace7_cards::Central, u8),
+    Resource,
+}
+
+/// The initiating copy competes with installed and grip replacements, even
+/// when it has no decline button. The same check applies when it is chosen.
+fn source_offer(g: &Game) -> Option<(Uid, RunOffer)> {
+    let r = g.run.as_ref()?;
     if !r.successful
         || !r.success_target(g)
         || (r.spec.target == trace7_cards::Target::Remote && super::central(&r.server))
     {
-        return Ok(false);
+        return None;
     }
+    let source = r.source?;
+    let p = g.piece(source)?;
+    let d = definition(p.id)?;
+    if p.id.card().kind != Kind::Event
+        && !d.run_notes.retain_source
+        && !runner::active(g).any(|q| q.uid == source)
+    {
+        return None;
+    }
+    let offer = if let Some(rule) = d.run_notes.instead {
+        RunOffer::Instruction(rule)
+    } else if d
+        .modifiers
+        .contains(&trace7_cards::Modifier::OtherRootAccess)
+    {
+        RunOffer::OtherRoot
+    } else if let Some((target, extra)) = r.replacement(g) {
+        RunOffer::Alternate(target, extra)
+    } else if crate::resource::can_replace(d, &r.server) {
+        RunOffer::Resource
+    } else {
+        return None;
+    };
+    Some((source, offer))
+}
+
+fn offer_run_card(g: &mut Game) -> Result<bool> {
+    let Some((source, offer)) = source_offer(g) else {
+        return Ok(false);
+    };
+    // An instruction may still ask for consent. The other routes commit
+    // immediately and must not return to a competing replacement on resume.
+    if !matches!(offer, RunOffer::Instruction(_)) {
+        current(g)?.breach_choices.clear();
+    }
+    let rule = match offer {
+        RunOffer::Instruction(rule) => rule,
+        RunOffer::OtherRoot => {
+            super::routes::access_other_root(g, source)?;
+            return Ok(true);
+        }
+        RunOffer::Alternate(target, extra) => {
+            breach::begin_at(g, Some((target, extra)))?;
+            return Ok(true);
+        }
+        RunOffer::Resource => return crate::resource::replace(g),
+    };
     g.start_card(source);
     let mut actor = Runner;
     match rule {

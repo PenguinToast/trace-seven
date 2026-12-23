@@ -228,7 +228,25 @@ impl Replacement {
             let quote = g.ice_price(&self.server, self.price, self.row(g)?.len());
             self.price = quote.before_positions(self.selected.len());
         }
+        let depth = g.queue.len();
         self.clear_replacements(g)?;
+        if depth < g.queue.len() {
+            // A replacement can itself be a choice. The incoming copy
+            // stays in its source zone until the trash reactions finish.
+            // Resume above the original granting effect and below every
+            // reaction earned by this batch, with the same committed cost.
+            if g.phase == Phase::Replace {
+                g.phase = self.resume;
+                g.side = self.side;
+            }
+            g.queue
+                .insert(depth, crate::effects::Task::FundCorpInstall(Box::new(self)));
+            return Ok(());
+        }
+        self.fund(g)
+    }
+
+    pub(crate) fn fund(mut self, g: &mut Game) -> Result<()> {
         if self.allowance.is_some() {
             let split = self.discount(g).ok_or("Unfunded installation")?;
             if !g.automation().funding(Corp, false) {
@@ -289,31 +307,11 @@ impl Replacement {
                     .count(),
             );
         }
-        if let Some(r) = &g.run
-            && r.server == self.server
-            && r.position > 1
-        {
-            let passed = ice
-                .iter()
-                .take(r.position - 1)
-                .filter(|p| self.selected.contains(&p.uid))
-                .count();
-            if g.piece(self.uid)
-                .is_some_and(|p| p.id.card().kind == Kind::Ice)
-            {
-                g.run.as_mut().ok_or("Missing run")?.position -= passed;
-            }
-        }
         // The install rule owns replacements, including when an operation
         // or ice granted the installation. Retain that grant for the install.
         self.price = self.undiscounted();
         self.mandatory = 0;
-        let removed = std::mem::take(&mut self.selected);
-        g.during_rule(crate::Rule::Install, |g| {
-            removed
-                .into_iter()
-                .try_for_each(|uid| g.trash_installed(Some(Side::Corp), uid))
-        })
+        g.trash_replacements(std::mem::take(&mut self.selected))
     }
 
     pub(crate) fn complete(mut self, g: &mut Game) -> Result<()> {
@@ -359,7 +357,10 @@ impl Replacement {
         p.faceup = self.disclosure == Disclosure::Faceup || p.installs_faceup();
         // Revealing during selection survives a replacement prompt without
         // making an unrezzed card faceup or active.
-        p.runner_seen = known || self.disclosure == Disclosure::Revealed;
+        p.runner_seen = false;
+        if known || self.disclosure == Disclosure::Revealed {
+            p.remember_installation();
+        }
         let installed = crate::Source::from(&p);
         let site = g
             .server_mut(&self.server)
@@ -436,53 +437,90 @@ impl Placement {
         })
     }
 
-    pub(crate) fn react(self, g: &mut Game) -> Result<()> {
-        if g.installed_roots.is_empty()
-            && g.piece(self.uid)
-                .is_some_and(|p| p.id.card().kind != Kind::Ice)
-        {
-            crate::runner::notify_on(g, Event::FirstRootInstall, Some(self.uid))?;
-        }
-        if !g.installed_ice && g.installed_roots.is_empty() {
-            if g.active == Corp {
-                crate::runner::notify_on(g, Event::FirstCorpInstall, Some(self.uid))?;
-            }
-            g.trigger_on(g.corp.identity.uid, Event::FirstCorpInstall, Some(self.uid))?;
-            if g.active != Corp {
-                crate::runner::notify_on(g, Event::FirstCorpInstall, Some(self.uid))?;
-            }
-        }
-        g.trigger_rezzed_roots(Event::CorpInstalled)?;
-        if !crate::run::central(&self.server)
-            && g.server(&self.server)
-                .is_some_and(|s| s.root_cards().any(|p| p.uid == self.uid))
-        {
-            g.trigger_rezzed_roots(Event::RemoteRootInstalled)?;
-        }
-        if g.piece(self.uid)
-            .is_some_and(|p| p.id.card().kind == Kind::Ice)
-        {
+    /// Creating a server and installing its first card are one installation
+    /// occurrence. Collect observers after placement, before resolving any
+    /// of them, so the same copy and event parent survive an interruption.
+    fn installation_window(&self, g: &mut Game) -> Result<()> {
+        use crate::triggers::CorpInstruction;
+        use Event::*;
+        let subject = Some(self.uid);
+        let ice = g
+            .piece(self.uid)
+            .is_some_and(|p| p.id.card().kind == Kind::Ice);
+        let remote = !run::central(&self.server);
+        let first_root = !ice && g.installed_roots.is_empty();
+        let first = !g.installed_ice && g.installed_roots.is_empty();
+        let local = if ice {
             g.installed_ice = true;
-            g.trigger_ice_roots(self.uid, Event::IceInstalledHere)?;
-            g.trigger_rezzed_roots(Event::IceInstalled)?;
+            Some(IceInstalledHere)
         } else if !g.installed_roots.contains(&self.server) {
             g.installed_roots.push(self.server.clone());
-            let event = Event::FirstRootInstallHere;
-            let sources = g
-                .server(&self.server)
-                .into_iter()
-                .flat_map(|s| &s.root)
-                .filter(|p| p.rezzed && g.matches_trigger(p, event))
-                .map(|p| p.uid)
-                .collect::<Vec<_>>();
-            g.order_triggers(event, sources, Vec::new())?;
+            Some(FirstRootInstallHere)
+        } else {
+            None
+        };
+
+        let mut corp = Vec::new();
+        if first && g.matches_subject(&g.corp.identity, FirstCorpInstall, subject) {
+            corp.push(CorpInstruction::new(g.corp.identity.uid, FirstCorpInstall));
         }
-        if self.created_remote {
-            g.first_identity_trigger(Event::FirstNewRemote, Some(self.uid))?;
+        for event in [
+            self.created_remote.then_some(FirstNewRemote),
+            remote.then_some(FirstRemoteInstall),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if let Some(source) = g.claim_identity_occurrence(Corp, event, subject) {
+                corp.push(CorpInstruction::new(source, event));
+            }
         }
-        if !run::central(&self.server) {
-            g.first_identity_trigger(Event::FirstRemoteInstall, Some(self.uid))?;
+        let root = remote
+            && g.server(&self.server)
+                .is_some_and(|site| site.root_cards().any(|p| p.uid == self.uid));
+        for event in [
+            Some(CorpInstalled),
+            self.created_remote.then_some(RemoteCreated),
+            root.then_some(RemoteRootInstalled),
+            ice.then_some(IceInstalled),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            corp.extend(
+                g.rezzed_root_observers(event)
+                    .map(|p| CorpInstruction::new(p.uid, event)),
+            );
         }
+        if let Some(event) = local
+            && let Some(site) = g.server(&self.server)
+        {
+            corp.extend(
+                site.root
+                    .iter()
+                    .filter(|p| p.rezzed && g.matches_subject(p, event, subject))
+                    .map(|p| CorpInstruction::new(p.uid, event)),
+            );
+        }
+
+        let mut observers = Vec::new();
+        for card in runner::active(g) {
+            for event in [
+                first_root.then_some(FirstRootInstall),
+                first.then_some(FirstCorpInstall),
+                self.created_remote.then_some(RemoteCreated),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                observers.extend(runner::Trigger::new(g, card, event, subject));
+            }
+        }
+        g.queue_reaction_window(CorpInstalled, subject, corp, observers)
+    }
+
+    pub(crate) fn react(self, g: &mut Game) -> Result<()> {
+        self.installation_window(g)?;
         if self.from_hq {
             g.installed_hq = true;
         } else {
@@ -856,17 +894,8 @@ impl Game {
             server = format!("remote{}", self.next_remote);
             self.next_remote = self.next_remote.checked_add(1).ok_or("Too many servers")?;
             self.servers.push(Server::new(server.clone()));
-            // The server is reserved exactly once, before the incoming
-            // (unrezzed) card becomes part of it.
-            // Simultaneous triggers use the same active-player order as
-            // rez windows. Replacement choices settle before either queue.
-            if self.active == Corp {
-                runner::notify(self, Event::RemoteCreated)?;
-            }
-            self.trigger_rezzed_roots(Event::RemoteCreated)?;
-            if self.active == Runner {
-                runner::notify(self, Event::RemoteCreated)?;
-            }
+            // Reservation alone is not an install. Reactions are earned
+            // when the incoming card reaches the server.
         }
         let incoming = self.piece(uid).ok_or("Unknown install")?.id.card();
         let site = self.server(&server).ok_or("Unknown server")?;

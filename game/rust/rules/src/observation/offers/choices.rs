@@ -37,6 +37,10 @@ impl Offer {
                 self.credit_cost = i64::from(price) * i64::from(yes);
                 self.pick_purpose = Some("payToSearch");
             }
+            Some(Effect::Corp(CorpEffect::Build(trace7_cards::orders::Build::OfferSearch(_)))) => {
+                self.answer = Some(yes);
+                self.interaction = Some(Interaction::Search { first: None });
+            }
             Some(Effect::Corp(CorpEffect::OptionalTagForCredits { credits, .. })) => {
                 self.pick_purpose = Some("optional");
                 self.answer = Some(yes);
@@ -57,6 +61,43 @@ impl Offer {
             Some(Effect::OptionalDraw(_)) => {
                 self.pick_purpose = Some("draw");
                 self.answer = Some(yes);
+            }
+            Some(
+                Effect::OfferReplacement(trace7_cards::AlternativeBreach::Payout)
+                | Effect::ReplaceBreach(Instead::TrashPerClick),
+            ) => {
+                self.mode("breach");
+            }
+            Some(
+                Effect::Corp(
+                    CorpEffect::FetchRezzed(_)
+                    | CorpEffect::RepeatScore { optional: true }
+                    | CorpEffect::DenyRunWithRez { selected: None }
+                    | CorpEffect::PlayCurrent,
+                )
+                | Effect::Aside(trace7_cards::selection::Aside::Pick)
+                | Effect::Predict(trace7_cards::selection::Prediction::Number(_))
+                | Effect::OfferRunSubtype(_),
+            ) if !yes => {
+                self.mode("decline");
+            }
+            Some(Effect::RezPayment(_)) => {
+                if let Some((mode, _)) = g.printed_choice(&Action::Answer(yes)) {
+                    self.mode(mode);
+                } else {
+                    self.answer = Some(yes);
+                }
+            }
+            Some(Effect::RunInstruction(rule))
+                if !yes && run::instructions::can_finish_selection(g, rule) =>
+            {
+                self.mode("decline");
+                if matches!(
+                    rule,
+                    trace7_cards::selection::RunInstruction::TrashMatchingIce(_)
+                ) {
+                    self.pick_purpose = Some("trash");
+                }
             }
             Some(Effect::ReplaceBreach(Instead::Transfer { .. } | Instead::PayToDrain)) => {
                 self.pick_purpose = Some("replace");
@@ -94,13 +135,6 @@ impl Offer {
                     if let run::Window::RootFee { price, .. } = r.phase {
                         self.interaction = Some(Interaction::AccessFee);
                         self.credit_cost = if yes { i64::from(price) } else { 0 };
-                    } else if r.phase == run::Window::AdditionalAccess {
-                        self.interaction = Some(Interaction::AccessCount);
-                        self.amount = if yes {
-                            r.additional_access(g).map(i64::from)
-                        } else {
-                            Some(0)
-                        };
                     } else if let Some(rule) = r.bypass(g) {
                         self.pick_purpose = Some("optional");
                         if yes {
@@ -167,17 +201,37 @@ impl Offer {
         use trace7_cards::behavior::{Decision, Label};
         // Derive the live terms from the very same immutable card decision
         // as the menu. A price or purpose can differ between two visits.
-        let Ok(Decision::Choose(choice)) = g.decision_for(uid, event) else {
-            return;
+        let choice = match g.decision_for(uid, event) {
+            Ok(Decision::Choose(choice)) => choice,
+            Ok(Decision::FromHand { optional: true, .. }) if !yes => {
+                self.answer = None;
+                self.mode("decline");
+                return;
+            }
+            _ => return,
         };
-        self.question = g
+        let card = g
             .piece(uid)
-            .and_then(|p| crate::definition(g.ability_print(p)))
+            .and_then(|p| crate::definition(g.ability_print(p)));
+        self.question = card
             .and_then(|d| d.triggers.iter().find(|t| t.on == event))
             .and_then(|t| t.preview_key());
+        if let Some(n) = card
+            .and_then(|d| d.reaction(event))
+            .and_then(|r| r.unbroken_access_count())
+        {
+            self.interaction = Some(Interaction::AccessCount);
+            self.amount = Some(if yes { i64::from(n) } else { 0 });
+        }
         let branch = choice.branch(yes);
+        if let Some(mode) = branch.mode() {
+            self.mode(mode);
+        }
         self.credit_cost = branch.price.credits.into();
         self.click_cost = branch.price.clicks.into();
+        if let Some([Effect::Gain(amount)]) = branch.instructions() {
+            self.interaction = Some(Interaction::GainCredits(*amount));
+        }
         if let Some(effects) = branch.instructions()
             && let Some(target) = effects.iter().find_map(|e| match e {
                 Effect::DerezTarget(uid) => Some(*uid),
@@ -202,10 +256,7 @@ impl Offer {
             Label::EndRun(_) => self.toll = Some(Toll::EndRun),
             Label::Tag => self.toll = Some(Toll::Tags(1)),
             Label::Optional => self.pick_purpose = Some("optional"),
-            Label::Mode { id, .. } => {
-                self.answer = None;
-                self.mode(id);
-            }
+            Label::Mode { .. } => self.answer = None,
             _ => (),
         }
     }
@@ -284,6 +335,9 @@ impl Offer {
                     && let Some((spec, budget)) = orders::amount(g, prompt.source)
                 {
                     let quote = (spec.quote)(budget, *amount);
+                    if !spec.numeric && !spec.purpose.is_empty() {
+                        self.mode = Some(amount.to_string());
+                    }
                     self.pick_purpose = if quote.pay.is_none()
                         && matches!(quote.then.as_slice(), [Effect::RemoveBadPublicity(_)])
                     {
@@ -317,7 +371,7 @@ impl Offer {
             Different => self.mode("action"),
             Done => self.mode("done"),
             Decline => self.mode("decline"),
-            Revealed(uid) => self.target(b, *uid),
+            Revealed(uid) => self.anonymous(g, *uid, None),
             _ => {}
         }
     }
@@ -500,6 +554,12 @@ impl Offer {
             }
             Pick(uid) => {
                 let purpose = match pending {
+                    Some(Pending::SpendVirus(payment)) if payment.shared_pool() => {
+                        self.interaction = Some(Interaction::VirusPayment {
+                            on_source: *uid == payment.source,
+                        });
+                        None
+                    }
                     Some(Pending::Protection(offer)) => match offer.step {
                         runner::protect::Step::Protect => Some("preventTrash"),
                         runner::protect::Step::TrashFromGrip(_) => Some("trash"),

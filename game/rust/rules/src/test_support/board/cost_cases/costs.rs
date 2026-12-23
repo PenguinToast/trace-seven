@@ -288,6 +288,12 @@ fn snoop_spends_power_to_trash_the_selected_copy() {
     let mut b = corp_turn(json!({"id":"snoop","counters":{"power":1}}), json!({}));
     let (uid, name) = (b.game.runner.hand[2].uid, b.game.runner.hand[2].id.name());
     activate(&mut b, "snoop", "ability");
+    let visible = b.game.observe(Corp, &b.game.actions()).unwrap();
+    assert_eq!(visible.offers.len(), b.game.runner.hand.len());
+    for (offer, card) in visible.offers.iter().zip(&b.game.runner.hand) {
+        assert_eq!(offer.id, Some(card.id));
+        assert!(offer.card_pick && offer.card.is_none() && offer.deck_position.is_none());
+    }
     choose(&mut b, name);
     assert!(b.game.runner.discard.iter().any(|p| p.uid == uid));
     assert_eq!(hq(&b)[0].power, 0);

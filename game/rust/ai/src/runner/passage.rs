@@ -163,20 +163,7 @@ impl<'a> Route<'a> {
                     offered.map_or_else(|| i64::from(source.card().cost.unwrap_or_default()), cost);
                 clicks = offered.map_or(1, |a| a.click_cost.max(1));
                 self.left.hand -= 1;
-                for p in self
-                    .actor
-                    .rig()
-                    .filter(|p| !p.suppressed && !p.used.first().copied().unwrap_or(false))
-                {
-                    for e in
-                        p.id.into_iter()
-                            .flat_map(|id| effects(id, Event::FirstRunEventPlayed))
-                    {
-                        if let Effect::GainClicks(n) = e {
-                            clicks -= i64::from(n);
-                        }
-                    }
-                }
+                clicks -= self.actor.memory.runs.event_refund(view, self.via);
             }
             if let Some(d) = definition(source) {
                 for e in d.play {

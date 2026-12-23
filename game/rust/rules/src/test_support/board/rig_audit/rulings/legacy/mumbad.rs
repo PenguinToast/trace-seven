@@ -136,7 +136,10 @@ fn a_single_purge_reverses_both_the_server_tax_and_the_agenda_penalty() {
     let mut b = runner_board();
     let p = hand(&mut b, "diwan");
     play(&mut b, p);
-    complete(&mut b, &[Site("rd")]);
+    // The server is the private choice value, with no public mode.
+    assert!(b.offers().iter().all(|a| a.get("mode").is_none()));
+    exact(&mut b, Action::Runner(Pick::Assign(Some("rd".into()))));
+    complete(&mut b, &[]);
     hand(&mut b, "ice_wall");
     for (s, fee) in [("rd", 1), ("hq", 0)] {
         let mut test = b.reopen();

@@ -51,6 +51,20 @@ struct PaymentV1<'a, Price, Activation, Answer> {
     steal: Option<(i16, u8, u8, u8, bool)>,
 }
 
+// A discount can finish after the initial action has already resolved.
+// Bind that specific placement without inventing another install action
+// or changing the bytes of existing action commitments.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Commitment<T> {
+    Action(T),
+    Placement {
+        install: Source,
+        host: Option<Source>,
+        cost: i16,
+    },
+}
+
 /// The paid batch in the position records the selected rows in order.
 /// Changes in order of the available rows alone do not alter that consent.
 #[derive(Serialize)]
@@ -85,7 +99,16 @@ impl BreakPayment {
 impl Game {
     pub fn payment_v1(&self) -> Option<impl Serialize + '_> {
         let pending = self.funding.as_ref()?;
-        Some(self.payment_for(pending.committed_action()?, pending.cost))
+        if let Some(incoming) = pending.detached_install() {
+            return Some(Commitment::Placement {
+                install: Source::from(incoming),
+                host: incoming.host.and_then(|u| self.piece(u)).map(Source::from),
+                cost: pending.cost,
+            });
+        }
+        Some(Commitment::Action(
+            self.payment_for(pending.committed_action()?, pending.cost),
+        ))
     }
 
     fn payment_for<'a>(&'a self, action: &'a Action, cost: i16) -> impl Serialize + 'a {
@@ -131,7 +154,14 @@ impl Game {
                 .map(Source::from),
             clicks: terms.clicks,
             activation: self.activation_offer(action, source),
-            answer: self.answer_terms(action),
+            answer: self.answer_branch(action).map(|branch| {
+                (
+                    branch.mode(),
+                    branch.price.credits,
+                    branch.price.clicks,
+                    branch.payment,
+                )
+            }),
             play: play.map(|d| d.play),
             additional: play.and_then(Additional::for_play),
             install,

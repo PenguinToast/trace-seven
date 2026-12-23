@@ -104,6 +104,15 @@ fn publicity_or_removing_a_real_tag_pays_the_extra_cost() {
                 json!({"runner":{"tags":u8::from(payment!="untagged")}}),
             );
             if payment != "untagged" {
+                let observed = b.game.observe(Corp, &b.game.actions()).unwrap();
+                for mode in ["publicity", "tag"] {
+                    assert!(
+                        observed
+                            .offers
+                            .iter()
+                            .any(|a| a.mode.as_deref() == Some(mode) && a.answer.is_none())
+                    );
+                }
                 pick_action(&mut b, |a| {
                     *a == crate::Action::Answer(payment == "publicity")
                 });

@@ -10,7 +10,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                 when(Event::ZeroCreditInstall, |_| {
                     Decision::runner_confirm(
                         crate::ability::Text::Source("Host the top stack card on {0}?"),
-                        |g| g.queue(&[Effect::Runner(RunnerEffect::HostStackFacedown(1))]),
+                        |g| {
+                            g.queue(&[Effect::Runner(RunnerEffect::HostStack {
+                                count: 1,
+                                faceup: true,
+                            })])
+                        },
                     )
                 }),
                 on(Event::DiscardEnded, Effect::TrashHosted),

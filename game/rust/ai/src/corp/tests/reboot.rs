@@ -7,6 +7,7 @@ use trace7_rules::{
 };
 
 mod defense;
+mod investments;
 
 fn setup() -> Office {
     Office::standard()
@@ -219,6 +220,7 @@ fn overadvance_only_when_the_last_click_funds_an_entire_ice_discount() {
 fn basic_advance_income_funds_the_rest_of_a_score_without_a_credit_click() {
     let mut t = setup();
     let target = t.put("oaktown_renovation", "new");
+    assert!(t.game.piece(target).unwrap().faceup);
     t.game.piece_mut(target).unwrap().advancement = 1;
     t.game.corp.credits = 1;
     t.turn(3);

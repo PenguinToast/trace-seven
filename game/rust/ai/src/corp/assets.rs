@@ -68,6 +68,31 @@ fn tag_trace(id: PrintId) -> bool {
 }
 
 impl Seat<'_> {
+    /// A deck built around assets can afford to create unprotected remotes
+    /// for recurring triggers. Leave dedicated archives recovery, ambushes
+    /// and occupied servers to their own installation plans.
+    pub(super) fn swarm_asset(&self, action: &Offer, site: &Server, d: &Definition) -> bool {
+        site.root.is_empty()
+            && site.ice.is_empty()
+            // A deferred payout can load counters on rez without giving
+            // the Corp any income until it spends another action.
+            && d.triggers.iter().any(|t| {
+                t.on == Event::TurnStarted
+                    || t.on == Event::Rezzed
+                        && !d.ai.iter().any(|h| matches!(h, Hint::DeferredIncome))
+            })
+            && !d.ai.iter().any(|h| matches!(h, Hint::AccessDamage { .. }))
+            && research::recycler(d).is_none()
+            && self.ice_profile().swarm
+            && !(printed(action).is_some_and(|c| c.unique)
+                && self
+                    .view
+                    .servers
+                    .iter()
+                    .flat_map(|s| &s.root)
+                    .any(|p| p.id == action.id))
+    }
+
     fn ice_free(&self) -> bool {
         self.own.is_some_and(|list| {
             !list.is_empty()

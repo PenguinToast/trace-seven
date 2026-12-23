@@ -2,7 +2,7 @@
 //! look at. Reordering uses the same forecast, with each previously
 //! chosen card counting as the next draw.
 use super::*;
-use trace7_rules::cards::CorpEffect;
+use trace7_rules::cards::{CorpEffect, Event, effects};
 
 fn copy(id: PrintId, uid: String) -> Seen {
     Seen {
@@ -20,6 +20,81 @@ pub(super) fn recycler(d: &Definition) -> Option<usize> {
 }
 
 impl Seat<'_> {
+    /// A free draw can remove cover from a known winning access. Compare
+    /// single access and the Runner's current multiaccess separately.
+    pub(super) fn exposes_top(&self, draw: usize) -> bool {
+        let known = self.memory.knowledge.depths();
+        if known.len() <= draw {
+            return false;
+        }
+        let points = |start: usize, width: usize| {
+            known[start..]
+                .iter()
+                .take(width)
+                .flatten()
+                .filter_map(|&id| crate::prizes::prize(id, false))
+                .sum::<usize>() as i64
+        };
+        let r = &self.view.runner;
+        let width = self.installed_accesses("rd") as usize;
+        if ![1, width]
+            .into_iter()
+            .any(|n| !near_win(r, points(0, n)) && near_win(r, points(draw, n)))
+        {
+            return false;
+        }
+        let guard = self.guard(self.server("rd"), self.credits);
+        !guard.stop && guard.tax <= self.contest_bank(3) as f64
+    }
+
+    pub(super) fn optional_draw(&self) -> Option<bool> {
+        let source = self.view.focus.as_ref()?.id?;
+        let start = definition(source)?.ai.iter().find_map(|hint| match hint {
+            Hint::OptionalStartDraw(n) => Some(i64::from(*n)),
+            _ => None,
+        });
+        let mandatory = i64::from(start.is_some());
+        let count = start.or_else(|| {
+            effects(source, Event::Scored).find_map(|effect| match effect {
+                Effect::OptionalDraw(n) => Some(i64::from(n)),
+                _ => None,
+            })
+        })?;
+        let c = &self.view.corp;
+        let room = c.limit - c.hand_size as i64 - mandatory;
+        if c.deck <= count + mandatory || (mandatory > 0 && room < count) {
+            return Some(false);
+        }
+        // Leave a cover card above a known winning access. At turn start
+        // compare after accounting for the mandatory draw as well.
+        if self
+            .memory
+            .knowledge
+            .prefix()
+            .nth((count + mandatory) as usize)
+            .and_then(|id| crate::prizes::prize(id, false))
+            .is_some_and(|n| self.view.runner.points + n as i64 >= self.view.runner.goal)
+        {
+            return Some(false);
+        }
+        if (room < count || c.deck <= 5)
+            && let Some(pool) = self.remaining_corp_deck()
+        {
+            let agendas = pool
+                .iter()
+                .filter(|(id, _)| id.card().kind == Kind::Agenda)
+                .map(|(_, n)| i64::from(*n))
+                .sum::<i64>();
+            if c.deck <= count + 2
+                || room < count
+                    && (self.hand.iter().any(agenda) || self.clicks == 0)
+                    && agendas * (3 + self.pressure_on_draw()) >= c.deck
+            {
+                return Some(false);
+            }
+        }
+        Some(true)
+    }
     fn pressure_on_draw(&self) -> i64 {
         let pressure = |name| {
             let seen = self.installed_accesses(name) > 1.;

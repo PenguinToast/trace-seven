@@ -12,6 +12,17 @@ use trace7_rules::observation::RunEvent;
 mod central;
 pub(crate) use central::Alternate;
 
+/// The same printed refund matters both when investing in a tool and
+/// when forecasting an event after installation. Callers check usage.
+pub(super) fn run_event_refund(id: PrintId) -> i64 {
+    trace7_rules::cards::effects(id, trace7_rules::Event::FirstRunEventPlayed)
+        .filter_map(|e| match e {
+            Effect::GainClicks(n) => Some(i64::from(n)),
+            _ => None,
+        })
+        .sum()
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Runs {
@@ -291,6 +302,30 @@ impl Runs {
         key.finish()
     }
 
+    /// At the follow-up destination prompt, the refund is already in
+    /// the observed balance. Only price it when the event is still in grip.
+    pub(super) fn event_refund(&self, v: &Observation, via: Option<PrintId>) -> i64 {
+        if self.played_run_event
+            || v.phase != "action"
+            || !via.is_some_and(|id| {
+                let card = id.card();
+                card.kind == Kind::Event && card.has_subtype("run") && !card.has_subtype("terminal")
+            })
+        {
+            return 0;
+        }
+        v.rig
+            .iter()
+            .filter(|p| {
+                !p.suppressed
+                    && p.orientation != Some(trace7_rules::observation::Orientation::Facedown)
+                    && !p.used.first().copied().unwrap_or(false)
+            })
+            .filter_map(|p| p.id)
+            .map(run_event_refund)
+            .sum()
+    }
+
     fn budget(&self, v: &Observation, s: &Server, via: Option<PrintId>, click_cost: i64) -> Budget {
         let print = via.map(PrintId::card);
         let playing = v.phase == "action" && print.is_some_and(|p| p.kind == Kind::Event);
@@ -298,18 +333,7 @@ impl Runs {
         if print.is_some_and(|p| p.has_subtype("terminal")) {
             clicks = 0;
         } else if v.phase == "action" {
-            clicks -= click_cost;
-            if playing && !self.played_run_event && print.is_some_and(|p| p.has_subtype("run")) {
-                for id in v.rig.iter().filter(|p| !p.suppressed).filter_map(|p| p.id) {
-                    for e in
-                        trace7_rules::cards::effects(id, trace7_rules::Event::FirstRunEventPlayed)
-                    {
-                        if let Effect::GainClicks(n) = e {
-                            clicks += i64::from(n);
-                        }
-                    }
-                }
-            }
+            clicks += self.event_refund(v, via) - click_cost;
         }
         let fee = if playing {
             print.and_then(|p| p.cost).unwrap_or_default()
@@ -536,7 +560,7 @@ impl Runs {
                     trace7_rules::cards::effects(id, trace7_rules::Event::Installed).any(|e| {
                         matches!(
                             e,
-                            Effect::Runner(trace7_rules::cards::RunnerEffect::DesignateServer)
+                            Effect::Runner(trace7_rules::cards::RunnerEffect::DesignateServer(_))
                         )
                     })
                 })

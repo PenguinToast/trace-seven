@@ -303,6 +303,10 @@ fn declining_skorpios_leaves_it_available_for_a_later_batch() {
         &[],
     );
     for remove in [false, true] {
+        ready(&mut b, Runner);
+        let grip = |b: &Board| b.game.runner.hand.iter().map(|p| p.uid).collect::<Vec<_>>();
+        let before = grip(&b);
+        let heap_count = b.game.runner.discard.len();
         run_at(&mut b, "hq");
         until(&mut b, |b| {
             matches!(
@@ -316,18 +320,61 @@ fn declining_skorpios_leaves_it_available_for_a_later_batch() {
             .filter(|a| a["kind"] == "select")
             .collect();
         assert_eq!(choices.len(), 2);
+        // Damage selected real physical targets. No card moves before the
+        // Corp answers, and the rest of the grip stays private.
+        assert_eq!(grip(&b), before);
+        assert_eq!(b.game.runner.discard.len(), heap_count);
+        let menu = b.game.actions();
+        let observed = b.game.observe(Corp, &menu).unwrap();
+        assert_eq!(observed.runner.hand_size, before.len());
+        assert!(observed.runner.visible_hand.is_empty());
+        let view = crate::view::view(&b.game, Corp, &menu);
+        let hidden = view["runner"]["hand"].as_array().unwrap();
+        assert_eq!(hidden.len(), before.len());
+        assert!(hidden.iter().all(|p| p.get("id").is_none()));
+        let targets: Vec<_> = menu
+            .iter()
+            .filter_map(|a| match a {
+                Action::Select(uid) => Some(*uid),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(targets.len(), 2);
+        assert_ne!(targets[0], targets[1]);
+        for (&uid, choice) in targets.iter().zip(&choices) {
+            assert_eq!(choice["id"], b.game.piece(uid).unwrap().id.name());
+            assert!(choice.get("card").is_none());
+        }
+        let remaining: Vec<_> = before
+            .into_iter()
+            .filter(|uid| !targets.contains(uid))
+            .collect();
+        assert_eq!(remaining.len() + 2, hidden.len());
+        let mut stale = b.reopen().game;
+        let losses = stale.queue.iter_mut().find_map(|task| match task {
+            crate::effects::Task::DamageLosses { losses, .. } => Some(losses),
+            _ => None,
+        });
+        let losses = losses.unwrap();
+        losses[1] = losses[0];
+        assert_eq!(
+            stale.bind(&b.seed, b.game.formats.each_ref().map(String::as_str)),
+            Err("Invalid pending damage batch")
+        );
         if remove {
-            b.choose(|a| *a == choices[1]);
+            exact(&mut b, Action::Select(targets[1]));
         } else {
             decline(&mut b);
         }
         ready(&mut b, Runner);
+        assert_eq!(grip(&b), remaining);
         let heap = &b.game.runner.discard;
         assert_eq!(heap.len(), if remove { 3 } else { 2 });
-        assert!(heap.iter().any(|p| b.game.uid(p.uid) == choices[0]["card"]));
+        assert!(heap.iter().any(|p| p.uid == targets[0]));
+        assert_eq!(heap.iter().any(|p| p.uid == targets[1]), !remove);
         assert_eq!(
-            heap.iter().any(|p| b.game.uid(p.uid) == choices[1]["card"]),
-            !remove
+            b.game.runner.removed.iter().any(|p| p.uid == targets[1]),
+            remove
         );
     }
 }

@@ -109,7 +109,7 @@ impl Game {
         let local = origin.and_then(|id| self.server(id));
         // Intrinsic trash abilities precede the active sources. An ordinary
         // observer of its own departure follows the other active sources.
-        let departing = self.piece(uid).filter(|p| p.rezzed);
+        let departing = self.piece(uid);
         if let Some(p) = departing.filter(|p| self.matches_trigger(p, TrashedRezzedByRunner)) {
             let event = TrashedRezzedByRunner;
             let effect = origin
@@ -121,7 +121,14 @@ impl Game {
                         .filter(|t| t.on == event)
                         .find_map(|t| t.at_site(site))
                 });
+            // A printed trash instruction participates in the window even
+            // when its "was rezzed" condition will fail at resolution.
+            // Snapshot the result now, before the card enters Archives.
             instructions.push(match effect {
+                _ if !p.rezzed => CorpInstruction {
+                    consequence: Some(Box::new(super::Consequence::Inactive)),
+                    ..CorpInstruction::new(uid, event)
+                },
                 Some(effect) => CorpInstruction::bound(uid, event, effect),
                 None => CorpInstruction::new(uid, event),
             });
@@ -131,13 +138,13 @@ impl Game {
             .iter()
             .flat_map(|s| s.root.iter().chain(&s.ice))
             .filter(|p| p.rezzed && p.uid != uid);
-        let agendas = self.corp.scored.iter().filter(|p| {
+        let agendas = self.scored_agendas(Side::Corp).filter(|p| {
             self.active == Side::Runner || self.matches_trigger(p, FirstCorpCardTrashedByRunner)
         });
         for card in std::iter::once(&self.corp.identity)
             .chain(roots)
             .chain(agendas)
-            .chain(departing)
+            .chain(departing.filter(|p| p.rezzed))
         {
             let here = local.is_some_and(|s| s.root.iter().any(|p| p.uid == card.uid));
             for (eligible, event) in [

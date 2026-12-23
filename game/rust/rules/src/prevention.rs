@@ -111,7 +111,7 @@ impl Pending {
             power: p.power,
             funds: pay::ability(g, p.uid),
             copies: g.rig.iter().filter(|q| q.faceup && q.id == p.id).count(),
-            access: self.source.is_some() && self.source == g.run.as_ref().and_then(|r| r.access),
+            access: self.source.is_some() && self.source == g.accessed_card(),
         })?;
         if !matches!(offer.cost, Cost::PayToKeep(_))
             && offer.choice != Choice::Automatic
@@ -767,14 +767,6 @@ impl Game {
             }
             if owner == Some(Side::Corp) {
                 self.runner_state.damaged_by_corp = Some(self.serial);
-                for &id in &report.trashed {
-                    self.faction_trash(id, hit)?;
-                }
-            }
-            if owner != Some(Side::Runner) {
-                self.during_event(hit, |g| {
-                    g.trigger(g.corp.identity.uid, crate::Event::CorpDamageDealt)
-                })?;
             }
             if let After::MatchingType { kind, amount } = pending.after
                 && report.trashed.iter().any(|id| id.card().kind == kind)
@@ -794,7 +786,18 @@ impl Game {
         }
         match pending.after {
             After::Ice { row } => {
-                run::after_damage(self, pending.source.ok_or("Missing ice")?, row, &report)?
+                // Determine the consequence from this hit alone. Resolve
+                // the damage reactions before continuing the instruction.
+                if let Some(next) = run::damage_outcome(row, &report)?
+                    && let Some(r) = &self.run
+                {
+                    let ice = pending.source.ok_or("Missing ice")?;
+                    let run = r.started.map(|e| e.id);
+                    self.during_event(hit, |g| {
+                        g.queue
+                            .insert(before, Task::AfterIceDamage { run, ice, next });
+                    });
+                }
             }
             After::Repeat {
                 owner,

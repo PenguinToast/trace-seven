@@ -34,22 +34,27 @@ fn reactions(g: &Game, ice: &Piece, resume: Option<&[Uid]>) -> Result<Vec<Trigge
         resume.is_none() || run.pending.iter().any(|t| t.uid == uid && test(t.event))
     };
     let mut sources = Vec::new();
+    if g.runner_state.encounter_count == 1 {
+        // An encounter grant competes with bypass. Choosing bypass first
+        // closes the encounter and consumes the first-encounter opportunity.
+        for p in crate::runner::active(g) {
+            if pending(p.uid, |e| matches!(e, RunEvent::EncounterSubtype(_))) {
+                for modifier in modifiers(g, p.uid) {
+                    if let Modifier::FirstEncounterSubtype(class) = *modifier {
+                        sources.push(Trigger::new(p.uid, RunEvent::EncounterSubtype(class)));
+                    }
+                }
+            }
+        }
+    }
     for p in g.rig.iter().filter(|p| p.faceup && !g.suppressed(p.uid)) {
         if allowed
-            && eligible(g, ice, p)
+            && bypass_for(g, ice, p).is_some()
             && (pending(p.uid, |e| {
                 matches!(e, RunEvent::Emit(Event::EncounteredIce))
             }) || resume.is_some_and(|latent| latent.contains(&p.uid)))
         {
             sources.push(Trigger::new(p.uid, RunEvent::Emit(Event::EncounteredIce)));
-        }
-        if p.host == Some(ice.uid)
-            && g.matches_subject(p, Event::HostEncountered, Some(ice.uid))
-            && pending(p.uid, |e| {
-                matches!(e, RunEvent::Emit(Event::HostEncountered))
-            })
-        {
-            sources.push(Trigger::new(p.uid, RunEvent::Emit(Event::HostEncountered)));
         }
         if g.runner_state.encounter_count == 1
             && definition(p.id)
@@ -65,18 +70,61 @@ fn reactions(g: &Game, ice: &Piece, resume: Option<&[Uid]>) -> Result<Vec<Trigge
     {
         sources.push(trigger);
     }
+    if resume.is_none() && sources.is_empty() {
+        // Without a competing bypass, grant or prefix, the ordinary
+        // Runner queue owns the entire group (including hosted abilities).
+        return Ok(sources);
+    }
+
+    // An encounter is a single timing window. In particular, a credit
+    // change may enable a dormant bypass or make an affordable one expire.
+    // Match instructions only when the window opens. On resume the game
+    // can lose a source, but cannot gain another ordinary reaction.
+    let special = sources.len();
+    if resume.is_none() {
+        let ordinary = crate::runner::encounter_triggers(g, Some(ice.uid));
+        sources.extend(
+            ordinary
+                .into_iter()
+                .map(|t| Trigger::new(t.source, RunEvent::EncounterReaction(t.event))),
+        );
+    } else {
+        sources.extend(run.pending.iter().filter_map(|t| {
+            let RunEvent::EncounterReaction(event) = t.event else {
+                return None;
+            };
+            let live = match event {
+                Event::EncounterFromHeap => g.runner.discard.iter().any(|p| p.uid == t.uid),
+                Event::OwnEncounter | Event::OwnFirstEncounter => run.source == Some(t.uid),
+                _ => crate::runner::active(g).any(|p| {
+                    p.uid == t.uid && (event != Event::HostEncountered || p.host == Some(ice.uid))
+                }),
+            };
+            live.then_some(Trigger::new(t.uid, t.event))
+        }));
+    }
+    if sources.len() > special && special != 0 {
+        // Merge both sets in active source order. The run source and
+        // heap reactions follow installed cards, in their original order.
+        let order = std::iter::once(g.runner.identity.uid)
+            .chain(g.rig.iter().map(|p| p.uid))
+            .chain(g.hosted.iter().map(|p| p.uid))
+            .chain(g.current(Side::Runner).map(|p| p.uid))
+            .chain(run.source);
+        sources.sort_by_key(|t| {
+            order
+                .clone()
+                .position(|uid| uid == t.uid)
+                .unwrap_or(usize::MAX)
+        });
+    }
     Ok(sources)
 }
 
 pub(in crate::run) fn offer_bypass(g: &mut Game, uid: Uid) -> Result<bool> {
     let ice = g.piece(uid).ok_or("Missing encountered ice")?;
     let sources = reactions(g, ice, None)?;
-    // Without competing bypasses, hosted effects belong in the normal
-    // Runner order alongside other encounter instructions.
-    if sources
-        .iter()
-        .all(|t| matches!(t.event, RunEvent::Emit(Event::HostEncountered)))
-    {
+    if sources.is_empty() {
         return Ok(false);
     }
     events::replace_pending(g, sources)?;
@@ -119,10 +167,12 @@ pub(super) fn select_bypass(g: &mut Game, choice: Choice) -> Result<()> {
         grants::add_prefix(g, ice, by)?;
         return resume_bypasses(g, ice, &[]);
     }
-    if matches!(trigger.event, RunEvent::Emit(Event::HostEncountered)) {
+    if matches!(
+        trigger.event,
+        RunEvent::EncounterReaction(_) | RunEvent::EncounterSubtype(_)
+    ) {
         let ice = r.ice.ok_or("Missing encountered ice")?;
         let parent = r.trigger_parent;
-        let hosted = trigger.uid;
         let original = g.piece(ice).ok_or("Missing encountered ice")?;
         // Only previously *ineligible* tools may join after this effect.
         // A declined bypass must not be offered again in the same encounter.
@@ -133,17 +183,28 @@ pub(super) fn select_bypass(g: &mut Game, choice: Choice) -> Result<()> {
                 p.faceup
                     && !g.suppressed(p.uid)
                     && definition(p.id).is_some_and(|d| d.bypass.is_some())
-                    && !eligible(g, original, p)
+                    && bypass_for(g, original, p).is_none()
             })
             .map(|p| p.uid)
             .collect();
         g.queue
             .push(crate::effects::Task::ResumeBypasses { ice, latent });
-        return g.during_event(parent, |g| {
-            g.trigger_on(hosted, Event::HostEncountered, Some(ice))
+        return g.during_event(parent, |g| match trigger.event {
+            RunEvent::EncounterSubtype(class) => {
+                g.runner_state.painted.push((ice, class));
+                g.record_type_grant(ice, trigger.uid, None);
+                Ok(())
+            }
+            RunEvent::EncounterReaction(event) => g.trigger_on(trigger.uid, event, Some(ice)),
+            _ => Err("Expected an encounter instruction"),
         });
     }
-    r.focus = Some(trigger.uid);
+    // A dormant reaction is still an occurrence. Selecting it spends
+    // the opportunity without opening a prompt or committing a payment.
+    if !trigger.bypass_ready(g, active(g)?) {
+        return next_bypass(g);
+    }
+    current(g)?.focus = Some(trigger.uid);
     Ok(())
 }
 

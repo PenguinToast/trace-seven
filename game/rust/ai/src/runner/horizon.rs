@@ -261,6 +261,26 @@ impl Seat<'_> {
 
     fn coverage(&self, tools: &mut [Tool], pool: &List) {
         let total: f64 = pool.values().map(|&n| f64::from(n)).sum();
+        // Search at encounter time already covers any one of these gaps.
+        // Exclude that layer from the *marginal* benefit of digging. A
+        // complete route still has to pay for each install and can consume
+        // each search program only once.
+        let search = self.rig().find(|p| {
+            !p.suppressed
+                && rules(p)
+                    .and_then(deployment::reactive::search_fee)
+                    .is_some()
+        });
+        let searchable = search.and_then(|source| {
+            let free = self.view.runner.max_memory - self.view.runner.memory
+                + printed(source).and_then(|p| p.memory).map_or(0, i64::from);
+            let mut stack = self.remaining_stack()?;
+            stack.retain(|id, count| {
+                let c = id.card();
+                *count > 0 && c.kind == Kind::Program && i64::from(c.memory.unwrap_or(0)) <= free
+            });
+            Some((source, stack))
+        });
         for (index, site) in self.view.servers.iter().enumerate() {
             if site.ice.is_empty() || site.id == "archives" {
                 continue;
@@ -283,7 +303,15 @@ impl Seat<'_> {
                 };
                 let turn = ((fee - self.view.corp.credits).max(0) + 2) / 3;
                 let weight = probability * priority * impact(p);
-                if turn > 2 || weight <= 0. || self.route_price(p).is_some() {
+                if turn > 2
+                    || weight <= 0.
+                    || self.route_price(p).is_some()
+                    || searchable.as_ref().is_some_and(|(source, stack)| {
+                        stack
+                            .keys()
+                            .any(|&id| self.installed_passage(id, p, site, Some(source)).is_some())
+                    })
+                {
                     return;
                 }
                 let strength = self.encounter_strength(p);

@@ -144,6 +144,16 @@ fn mti_can_pass_or_install_innermost_before_the_runner_decides_to_approach() {
             assert_eq!(b.game.side, Corp);
             assert_eq!(b.game.phase, Phase::Replace);
             decline(&mut b);
+            // The installation resolves after the approach-server paid
+            // window. Preserve that phase while the Runner decides whether
+            // to approach the new ice, including after restoration.
+            b = b.reopen();
+            let view = b.game.observe(Runner, &b.game.actions()).unwrap();
+            assert_eq!(view.phase, "choice");
+            assert_eq!(view.window, None);
+            let run = view.run.unwrap();
+            assert_eq!(run.phase, "approach-server");
+            assert_eq!(run.position, 1);
             boolean(&mut b, pick == 2);
             assert_eq!(site(&b, wall), "rd");
         } else {
@@ -233,6 +243,35 @@ fn seidr_can_recover_from_archives_after_enigma_takes_a_click() {
         optional(&mut b, office, take);
         assert_eq!(b.game.runner.clicks, 2);
         assert_eq!(b.game.corp.deck[0].uid == office, take);
+    }
+}
+
+#[test]
+fn ordering_inside_job_before_the_first_encounter_subtype_skips_only_the_grant() {
+    for grant in [true, false] {
+        let mut b = table();
+        let kit = identity(&mut b, "rielle_kit_peddler_transhuman");
+        let ice = live(&mut b, "ice_wall", "rd");
+        let job = hand(&mut b, "inside_job");
+        start(&mut b, Runner);
+        b.hold(Runner, "movement");
+        choose(&mut b, job);
+        destination(&mut b, "rd");
+        let order = |uid| Action::Encounter(crate::run::Choice::Order(uid));
+        through(&mut b, |b| b.game.actions().contains(&order(kit)));
+        assert_eq!(b.game.actions(), [order(kit), order(job)]);
+        assert!(!b.game.ice_has_type(b.game.piece(ice).unwrap(), "code gate"));
+        exact(&mut b, order(if grant { kit } else { job }));
+        assert_eq!(b.game.runner_state.encounter_count, 1);
+        assert_eq!(
+            b.game.ice_has_type(b.game.piece(ice).unwrap(), "code gate"),
+            grant
+        );
+        assert!(b.game.run.is_some());
+        assert_eq!(
+            b.game.run.as_ref().unwrap().phase,
+            crate::run::Window::Movement
+        );
     }
 }
 

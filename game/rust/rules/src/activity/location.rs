@@ -14,6 +14,9 @@ pub enum Location {
     Scored,
     Other,
     Aside,
+    /// Public cards set aside from R&D keep that access origin until they
+    /// leave the set. They are no longer in the deck or resolving a play.
+    SetAsideRd,
 }
 
 impl Location {
@@ -26,7 +29,7 @@ impl Location {
             Self::Hosted => "hosted",
             Self::Resolving => "resolving",
             Self::Scored => "scored",
-            Self::Other => "other",
+            Self::Other | Self::SetAsideRd => "other",
             Self::Aside => "aside",
         }
     }
@@ -37,7 +40,7 @@ impl Location {
         }
         match self {
             Self::Hand => Some("hq"),
-            Self::Deck => Some("rd"),
+            Self::Deck | Self::SetAsideRd => Some("rd"),
             Self::Discard => Some("archives"),
             Self::Installed(server) => server.as_deref(),
             _ => None,
@@ -70,7 +73,11 @@ impl Game {
                 return Location::Discard;
             }
             if contains(&player.resolving) {
-                return Location::Resolving;
+                return if self.is_set_aside_from_rd(uid) {
+                    Location::SetAsideRd
+                } else {
+                    Location::Resolving
+                };
             }
             if contains(&player.deck) {
                 return Location::Deck;

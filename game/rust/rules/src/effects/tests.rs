@@ -6,6 +6,7 @@ use crate::{
 use trace7_cards::orders::modes::ModeId;
 
 mod current;
+mod returns;
 
 fn printed(g: &mut Game, name: &str) -> Action {
     let print = id(name).unwrap();
@@ -237,6 +238,56 @@ fn empty_resource_search_shuffles_and_continues_without_a_decline_only_prompt() 
 }
 
 #[test]
+fn trashing_a_set_aside_card_pays_and_resolves_access_reactions_without_a_run() {
+    let mut g = table();
+    g.successful = ["hq", "rd", "archives"].map(String::from).into();
+    let program = install(&mut g, "audrey_v2");
+    let play = printed(&mut g, "deep_dive");
+    let deck_len = g.corp.deck.len();
+    let target = g.corp.deck[0].uid;
+    g.corp.deck[0].id = id("regolith_mining_license").unwrap();
+    g.apply(play).unwrap();
+    g.begin_recording();
+    g.apply(Action::Select(target)).unwrap();
+    assert!(g.activity().events.iter().any(|e| matches!(
+        &e.fact,
+        Occurrence::Accessed { card, direct: true, from, index: 1, total: None, public: true }
+        if card.uid == target && from == "rd"
+    )));
+    let mut g = restore(&g);
+    assert!(g.run.is_none());
+    let credits = g.runner.credits;
+    g.begin_recording();
+    g.apply(Action::Encounter(run::Choice::Trash(3))).unwrap();
+    assert_eq!(g.runner.credits, credits - 3);
+    assert_eq!(g.piece(program).unwrap().virus, 1);
+    assert_eq!(g.runner_state.central_access_trash, Some(g.serial));
+    assert_eq!(g.corp.discard[0].uid, target);
+    let events = &g.activity().events;
+    let moved = events
+        .iter()
+        .position(|e| {
+            matches!(
+                &e.fact, Occurrence::Trash { card, by: Some(Runner), from, .. }
+                    if card.uid == target && from.zone() == "other" && from.origin(Corp) == Some("rd")
+            )
+        })
+        .unwrap();
+    let ended = events
+        .iter()
+        .position(|e| matches!(e.fact, Occurrence::AccessEnded))
+        .unwrap();
+    assert!(moved < ended);
+    let mut g = restore(&g);
+    assert!(!g.actions().contains(&Action::Select(target)));
+    g.apply(Action::Answer(false)).unwrap();
+    assert!(g.runner_state.aside.is_none());
+    assert_eq!(g.corp.deck.len(), deck_len - 1);
+    assert_eq!(g.runner.credits, credits - 3);
+    assert!(g.run.is_none() && g.ran.is_empty());
+}
+
+#[test]
 fn set_aside_access_restores_the_entire_choice_without_starting_a_run() {
     let mut g = table();
     g.successful = ["hq", "rd", "archives"].map(String::from).into();
@@ -269,7 +320,12 @@ fn set_aside_access_restores_the_entire_choice_without_starting_a_run() {
     g.apply(Action::Select(agenda)).unwrap();
     assert_eq!(g.runner.clicks, 2);
     let mut g = restore(&g);
+    g.begin_recording();
     g.apply(Action::Encounter(run::Choice::Steal)).unwrap();
+    assert!(g.activity().events.iter().any(|e| matches!(
+        &e.fact, Occurrence::Scored { card, side: Runner, from, .. }
+            if card.uid == agenda && from.zone() == "other" && from.origin(Corp) == Some("rd")
+    )));
     assert_eq!(g.corp.deck.len(), deck_len - 1);
     assert!(g.corp.resolving.is_empty());
     assert!(g.runner_state.aside.is_none());
@@ -618,6 +674,15 @@ fn rezzing_denies_the_attack_while_declining_locks_out_all_ice_for_the_run() {
     .unwrap();
     assert_eq!(g.side, Corp);
     let mut decline = restore(&g);
+    let menu = decline.actions();
+    assert_eq!(menu, [Action::Select(ice), Action::Answer(false)]);
+    let observed = decline.observe(Corp, &menu).unwrap();
+    assert_eq!(observed.offers[1].mode.as_deref(), Some("decline"));
+    assert_eq!(observed.offers[1].answer, None);
+    let row = &crate::view::view(&decline, Corp, &menu)["actions"][1];
+    assert_eq!(row["mode"], "decline");
+    assert_eq!(row["defaultDecline"], true);
+    assert!(row.get("answer").is_none());
     decline.apply(Action::Answer(false)).unwrap();
     assert_eq!(decline.run.as_ref().unwrap().server, "hq");
     assert!(!decline.ice_rez_available(0));
@@ -1471,39 +1536,55 @@ fn suspended_mode_resumes_only_after_install_and_keeps_the_prior_choice_spent() 
 
 #[test]
 fn repeated_install_keeps_the_original_hq_private_and_requotes_each_destination() {
-    let mut g = table();
-    g.corp.hand[1].id = id("palisade").unwrap();
-    g.corp.hand[2].id = id("ice_wall").unwrap();
-    let first = g.corp.hand[1].uid;
-    let second = g.corp.hand[2].uid;
-    operation(&mut g, "shipment_from_mirrormorph");
-    g.apply(Action::Select(first)).unwrap();
-    let mut saved = restore(&g);
-    assert!(
-        !crate::view::view(&saved, Runner, &saved.actions())
-            .to_string()
-            .contains("palisade")
-    );
-    let hq = |uid, cost| Action::Install {
-        uid,
-        server: Some("hq".into()),
-        cost,
-    };
-    saved.apply(hq(first, 0)).unwrap();
-    assert!(saved.apply(Action::Select(first)).is_err());
-    saved.apply(Action::Select(second)).unwrap();
-    assert!(saved.apply(hq(second, 0)).is_err());
-    saved.apply(hq(second, 1)).unwrap();
-    assert_eq!(saved.phase, Phase::Replace);
-    let mut saved = restore(&saved);
-    let before = saved.corp.credits;
-    saved.apply(Action::Answer(false)).unwrap();
-    assert_eq!(saved.corp.credits, before - 1);
-    assert_eq!(saved.server("hq").unwrap().ice.len(), 2);
-    // In manual mode the last optional pick is declined explicitly.
-    assert_eq!(saved.actions(), vec![Action::Answer(false)]);
-    saved.apply(Action::Answer(false)).unwrap();
-    assert!(saved.prompt.is_none());
+    for spare in [false, true] {
+        let mut g = table();
+        g.corp.hand[1].id = id("palisade").unwrap();
+        g.corp.hand[2].id = id("ice_wall").unwrap();
+        if spare {
+            g.corp.hand[3].id = id("enigma").unwrap();
+        }
+        let first = g.corp.hand[1].uid;
+        let second = g.corp.hand[2].uid;
+        let third = g.corp.hand[3].uid;
+        operation(&mut g, "shipment_from_mirrormorph");
+        g.apply(Action::Select(first)).unwrap();
+        let mut saved = restore(&g);
+        assert!(
+            !crate::view::view(&saved, Runner, &saved.actions())
+                .to_string()
+                .contains("palisade")
+        );
+        let hq = |uid, cost| Action::Install {
+            uid,
+            server: Some("hq".into()),
+            cost,
+        };
+        saved.apply(hq(first, 0)).unwrap();
+        assert!(saved.apply(Action::Select(first)).is_err());
+        saved.apply(Action::Select(second)).unwrap();
+        assert!(saved.apply(hq(second, 0)).is_err());
+        saved.apply(hq(second, 1)).unwrap();
+        assert_eq!(saved.phase, Phase::Replace);
+        let mut saved = restore(&saved);
+        let before = saved.corp.credits;
+        saved.apply(Action::Answer(false)).unwrap();
+        assert_eq!(saved.corp.credits, before - 1);
+        assert_eq!(saved.server("hq").unwrap().ice.len(), 2);
+        if spare {
+            assert_eq!(
+                saved.actions(),
+                [Action::Select(third), Action::Answer(false)]
+            );
+            saved.apply(Action::Answer(false)).unwrap();
+            assert!(saved.corp.hand.iter().any(|p| p.uid == third));
+        } else {
+            // No legal third installation. A stale decline must not answer
+            // anything in the following priority window.
+            assert_eq!(saved.actions(), [Action::Continue]);
+            assert!(saved.apply(Action::Answer(false)).is_err());
+        }
+        assert!(saved.prompt.is_none());
+    }
 }
 
 #[test]

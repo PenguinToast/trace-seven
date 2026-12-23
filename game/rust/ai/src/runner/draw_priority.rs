@@ -2,6 +2,13 @@
 //! it. The same known risk applies to a basic draw and a paid draw.
 use super::*;
 use trace7_rules::cards::Target;
+
+impl economy::Income {
+    fn replaces_basic_click(self) -> bool {
+        self.clicks == 1 && self.cost == 0 && self.credits == 1 && self.draw == 1
+    }
+}
+
 impl Seat<'_> {
     pub(in crate::runner) fn draw_for_pressure(&self) -> Option<i64> {
         let list = self.opponent?;
@@ -62,7 +69,19 @@ impl Seat<'_> {
     pub(in crate::runner) fn draw_and_bank(&self, a: &Offer) -> Option<i64> {
         let plan = self.paid_draw(a)?;
         let runner = &self.view.runner;
-        let draw_priority = self.draw_for_pressure().unwrap_or(0);
+        if plan.replaces_basic_click() {
+            // A spare card is valuable until the grip fills. Beyond that
+            // point only the credit competes with an install or a breach.
+            return Some(
+                if runner.deck > 0 && (self.hand.len() as i64) < runner.limit {
+                    70
+                } else if self.credits < self.money_goal() {
+                    36
+                } else {
+                    0
+                },
+            );
+        }
         if plan.clicks > self.clicks || runner.deck == 0 {
             return Some(0);
         }
@@ -72,7 +91,28 @@ impl Seat<'_> {
         }
         let income = (plan.credits - plan.cost) * 30 / plan.clicks.max(1);
         let draw = 42 * plan.draw.min(runner.deck) / plan.clicks.max(1);
-        Some((draw_priority + income).max(income + draw))
+        Some(income + self.draw_for_pressure().unwrap_or(0).max(draw))
+    }
+
+    /// A free draw can improve an ordinary credit click, and a free credit
+    /// can improve an ordinary draw. Do this after selecting the best basic
+    /// action so the extra card cannot displace a higher-ranked run or
+    /// change the grip size of a prepared attack.
+    pub(super) fn efficient_draw(&self, basic: usize) -> Option<usize> {
+        let runner = &self.view.runner;
+        if runner.draw_limit == Some(0) {
+            return None;
+        }
+        match self.view.offers[basic].kind {
+            "credit"
+                if self.hand.len() as i64 <= runner.limit && runner.deck > runner.limit.max(6) => {}
+            "draw" if runner.basic_draw_rewards[0] == 0 && self.basic_cards(1) == 1 => {}
+            _ => return None,
+        }
+        self.view.offers.iter().position(|a| {
+            self.paid_draw(a)
+                .is_some_and(economy::Income::replaces_basic_click)
+        })
     }
 
     /// Extra accesses pay only if a remaining agenda is affordable. This
@@ -101,8 +141,10 @@ impl Seat<'_> {
         if reserve <= 0 {
             return None;
         }
+        // The last click is the final chance to set up before next turn's
+        // run. Earlier, leave a draw or a wider run event in contention.
         if self.credits - cost(play) >= reserve {
-            return Some(install);
+            return (self.clicks == 1).then_some(install);
         }
         if self.credits >= reserve {
             return self

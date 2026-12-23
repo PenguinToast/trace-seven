@@ -217,6 +217,20 @@ pub fn search_subtype(g: &Game, source: Uid, index: u8) -> Option<&'static str> 
     types.get(index as usize).copied()
 }
 
+fn search_targets(g: &Game, source: Uid, effect: Selection) -> impl Iterator<Item = &Piece> {
+    use trace7_cards::orders::Rule;
+    let rule = g.piece(source).and_then(|p| definition(p.id)?.order_rule);
+    g.corp.deck.iter().filter(move |p| match (effect, rule) {
+        (SearchMatching | SearchToHq | SearchToTop, Some(Rule::FindAndReveal { eligible, .. })) => {
+            eligible(p.id.card())
+        }
+        (SearchSubtype(index), Some(Rule::SearchSubtypes(types))) => types
+            .get(usize::from(index))
+            .is_some_and(|subtype| p.id.card().has_subtype(subtype)),
+        _ => false,
+    })
+}
+
 pub(crate) fn boostable(g: &Game, source: Uid, local: bool) -> impl Iterator<Item = &Piece> {
     g.servers
         .iter()
@@ -251,6 +265,14 @@ fn drawn_destination(g: &Game, source: Uid, uid: Uid, discount: i16) -> Option<(
     })
 }
 
+fn recyclable_agendas(g: &Game) -> impl Iterator<Item = &Piece> {
+    g.corp
+        .hand
+        .iter()
+        .chain(&g.corp.discard)
+        .filter(|p| p.id.card().kind == Kind::Agenda)
+}
+
 pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Action>) {
     match effect {
         SwapScored(selected) => {
@@ -258,42 +280,19 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
             out.extend(g.player(side).scored.iter().map(|p| Action::Select(p.uid)));
         }
         RecycleAgendas { .. } => {
-            out.extend(
-                g.corp
-                    .hand
-                    .iter()
-                    .chain(&g.corp.discard)
-                    .filter(|p| p.id.card().kind == Kind::Agenda)
-                    .map(|p| Action::Select(p.uid)),
-            );
-            out.push(Action::Answer(false));
+            let before = out.len();
+            out.extend(recyclable_agendas(g).map(|p| Action::Select(p.uid)));
+            if out.len() > before {
+                out.push(Action::Answer(false));
+            }
         }
         SearchMatching | SearchToHq | SearchToTop | SearchSubtype(_) => {
-            let spec = g.piece(source).and_then(|p| definition(p.id)?.order_rule);
-            let mut hits: Vec<_> = g
-                .corp
-                .deck
-                .iter()
-                .filter(|p| {
-                    let card = p.id.card();
-                    match (effect, spec) {
-                        (
-                            SearchMatching | SearchToHq | SearchToTop,
-                            Some(trace7_cards::orders::Rule::FindAndReveal { eligible, .. }),
-                        ) => eligible(card),
-                        (
-                            SearchSubtype(index),
-                            Some(trace7_cards::orders::Rule::SearchSubtypes(types)),
-                        ) => types
-                            .get(usize::from(index))
-                            .is_some_and(|subtype| card.has_subtype(subtype)),
-                        _ => false,
-                    }
-                })
-                .collect();
-            hits.sort_by_key(|p| p.id.name());
-            out.extend(hits.into_iter().map(|p| Action::Select(p.uid)));
-            out.push(Action::Answer(false));
+            let mut hits: Vec<_> = search_targets(g, source, effect).collect();
+            if !hits.is_empty() {
+                hits.sort_by_key(|p| p.id.name());
+                out.extend(hits.into_iter().map(|p| Action::Select(p.uid)));
+                out.push(Action::Answer(false));
+            }
         }
         TrashKinds { kind, .. } => out.extend(
             g.rig
@@ -911,24 +910,17 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
         }
         DerezCopies(0) => {}
         DerezCopies(_) => out.extend(
-            g.installed()
-                .filter(|p| p.rezzed && p.id.card().side == Corp && !p.fixed_installation())
+            g.corp_targets()
+                .filter(|p| p.rezzed && !p.fixed_installation())
                 .map(|p| Action::Select(p.uid)),
         ),
         OrderTop(_) if g.corp.deck.len() < 2 => {}
-        RevealToHq(n) | OrderTop(n) => {
+        RevealToHq(n) | OrderTop(n) | FilterRd(n) => {
             // The revealed group is positional, but deck search menus are sorted by print.
             let mut picks: Vec<_> = g.corp.deck.iter().take(n.into()).collect();
             picks.sort_by_key(|p| p.id.name());
             out.extend(picks.into_iter().map(|p| Action::Select(p.uid)));
         }
-        FilterRd(n) => out.extend(
-            g.corp
-                .deck
-                .iter()
-                .take(n.into())
-                .map(|p| Action::Select(p.uid)),
-        ),
         TrashOrReveal => {
             let start = out.len();
             out.extend(
@@ -971,6 +963,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
             }
         }
         InstallInOtherRemote(uid) => {
+            let start = out.len();
             if let Some(other) = other_remote(g, uid) {
                 out.extend(
                     g.corp
@@ -982,7 +975,9 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                         .map(|q| Action::Select(q.uid)),
                 );
             }
-            out.push(Action::Answer(false));
+            if out.len() > start {
+                out.push(Action::Answer(false));
+            }
         }
         Swap => out.extend(swappable(g).map(|q| Action::Select(q.uid))),
         SwapApproached => {
@@ -1057,6 +1052,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
         TopOfDeck | PutOnTop | ReturnTop | BottomHq | TrashFromHq => {
             out.extend(g.corp.hand.iter().map(|p| Action::Select(p.uid)));
             if matches!(effect, TrashFromHq)
+                && !g.corp.hand.is_empty()
                 && matches!(
                     g.piece(source).and_then(|p| definition(p.id)?.order_rule),
                     Some(trace7_cards::orders::Rule::TrashFromHq { optional: true, .. })
@@ -1205,6 +1201,13 @@ fn swap_install(
                     Some(trace7_cards::orders::Rule::ReplaceIce { archives: true, .. })
                 )
             });
+    // A normal departure shortens the route. This exchange fills the same
+    // slot before any reaction resolves, so retain the Runner's position.
+    let approach = g
+        .run
+        .as_ref()
+        .filter(|run| ice && run.server == server)
+        .map(|run| run.position);
     let mut old = g.detach(outgoing)?;
     let previous = crate::Source::from(&old);
     let public = old.rezzed || old.faceup;
@@ -1226,14 +1229,16 @@ fn swap_install(
     next.installed = g.serial;
     next.faceup = next.installs_faceup();
     next.rezzed = false;
-    next.runner_seen = known;
+    next.runner_seen = false;
+    if known {
+        next.remember_installation();
+    }
     let installed = crate::Source::from(&next);
     let site = g.server_mut(&server).ok_or("Missing attacked server")?;
     if ice {
         site.ice.insert(index, next);
-        if let Some(run) = &mut g.run
-            && run.server == server
-        {
+        if let (Some(run), Some(position)) = (&mut g.run, approach) {
+            run.position = position;
             run.replace_ice(previous, installed);
         }
     } else {
@@ -1268,7 +1273,7 @@ pub(crate) fn apply(
                 let p = g.take(uid)?;
                 g.reveal_by_corp(p.id);
                 g.return_for_shuffle(p);
-                if moved + 1 < limit {
+                if moved + 1 < limit && recyclable_agendas(g).next().is_some() {
                     return apply(
                         g,
                         source,
@@ -1285,8 +1290,13 @@ pub(crate) fn apply(
             g.shuffle(Corp);
             Ok(())
         }
-        (SearchMatching | SearchToHq | SearchToTop | SearchSubtype(_), Some(choice)) => {
-            if let Select(uid) = choice {
+        (SearchMatching | SearchToHq | SearchToTop | SearchSubtype(_), choice) => {
+            // An empty private search has no decision. It still continues
+            // to the next subtype and shuffles once after the final search.
+            if choice.is_none() && search_targets(g, source, effect).next().is_some() {
+                return g.ask(Corp, Corp, source, rule(effect));
+            }
+            if let Some(Select(uid)) = choice {
                 let mut p = g.take(uid)?;
                 let reveal = g.reveal_from_rd(p.id);
                 if effect == SearchToTop {
@@ -1334,11 +1344,7 @@ pub(crate) fn apply(
                 ),
                 (TagsOrStack(n), true) => g.tag(n),
                 (TagsOrStack(_), false) => {
-                    if let Some(mut p) = g.leave_play(uid)? {
-                        g.rotate(&mut p);
-                        p.faceup = false;
-                        g.edit_deck(crate::Side::Runner).insert(0, p);
-                    }
+                    g.return_to_stack(uid, false)?;
                     Ok(())
                 }
             }
@@ -1432,7 +1438,7 @@ pub(crate) fn apply(
                 );
             }
             let archived = g.corp.discard.iter().any(|p| p.uid == source);
-            if g.run.as_ref().is_some_and(|r| r.access == Some(source)) {
+            if g.accessed_card() == Some(source) {
                 run::finish_access(g, source)?;
             }
             let mut p = g.detach(source)?;
@@ -1703,12 +1709,7 @@ pub(crate) fn apply(
             g.trash_corp_cost(source)
         }
         (BottomUsedBreaker, Some(Select(uid))) => {
-            if let Some(mut p) = g.leave_play(uid)? {
-                g.rotate(&mut p);
-                p.faceup = false;
-                p.host = None;
-                g.edit_deck(crate::Side::Runner).push(p);
-            }
+            g.return_to_stack(uid, true)?;
             Ok(())
         }
         (PeekForSwap(top), Some(Answer(true))) => {
@@ -1738,12 +1739,12 @@ pub(crate) fn apply(
                 .take(top.into())
                 .position(|p| p.uid == rd)
                 .ok_or("Card no longer in the inspected group")?;
-            let mut to_hand = g.take(rd)?;
-            g.rotate(&mut to_hand);
-            g.corp.hand.push(to_hand);
-            let mut to_deck = g.take(uid)?;
-            g.rotate(&mut to_deck);
-            g.corp.deck.insert(index, to_deck);
+            let to_hand = g.take(rd)?;
+            g.give_to_hand(to_hand, crate::Location::Deck);
+            if g.hand_to_deck(uid, false)? {
+                // Restore the occupied slot without exposing its depth.
+                g.corp.deck[..=index].rotate_left(1);
+            }
             Ok(())
         }
         (BoostIce { power: 0, .. }, Some(Select(uid))) => {
@@ -2140,12 +2141,11 @@ pub(crate) fn apply(
             if !g.corp.deck.iter().take(n.into()).any(|p| p.uid == uid) {
                 return Err("Card outside revealed group");
             }
-            let mut p = g.take(uid)?;
-            g.rotate(&mut p);
+            let p = g.take(uid)?;
             if matches!(effect, RevealToHq(_)) {
-                g.corp.hand.push(p);
+                g.give_to_hand(p, crate::Location::Deck);
             } else {
-                g.corp.deck.insert(0, p);
+                g.place_in_deck(p, false);
             }
             Ok(())
         }
@@ -2161,9 +2161,8 @@ pub(crate) fn apply(
             let count = g.corp.deck.len().min(n.into());
             g.trash_installed(Some(Corp), uid)?;
             for _ in 1..count {
-                let mut card = g.corp.deck.remove(0);
-                g.rotate(&mut card);
-                g.corp.hand.push(card);
+                let card = g.corp.deck.remove(0);
+                g.give_to_hand(card, crate::Location::Deck);
             }
             Ok(())
         }
@@ -2280,10 +2279,13 @@ pub(crate) fn apply(
                     g.place_advancement(uid, 1)?;
                 }
                 Destination::TrashForStrength(amount) => {
-                    g.trash_installed(Some(Corp), uid)?;
-                    if let Some(r) = &mut g.run {
-                        r.strengthen(source, amount);
+                    // A reaction to the trash may ask another question
+                    // before the ice's strength can change.
+                    if g.run.is_some() {
+                        g.queue
+                            .push(crate::effects::Task::StrengthenIce { source, amount });
                     }
+                    g.trash_installed(Some(Corp), uid)?;
                 }
                 Destination::Advance(amount) => {
                     let count = amount(
@@ -2387,8 +2389,13 @@ pub(crate) fn apply(
             else {
                 return Err("Missing HQ trash instruction");
             };
+            // Let the cost's reactions settle before the next instruction
+            // opens a target menu. Keep the continuation's original cause.
+            let depth = g.queue.len();
             g.trash_installed(Some(Corp), uid)?;
-            g.effects(Corp, source, effects)
+            g.effects(Corp, source, effects)?;
+            g.queue.defer_effects(depth, effects.len());
+            Ok(())
         }
         (AdvanceRoot | AdvanceProtectingIce | OfferFirstAdvancement, Some(Select(uid))) => {
             g.place_advancement(uid, 1)?;

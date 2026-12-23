@@ -87,6 +87,8 @@ pub enum Removal {
     Cleanup,
     LeaveGame,
     RemoveTarget,
+    /// Replaces the destination of a specific trash or damage loss.
+    ReplaceTrash,
 }
 
 /// Caption preferences only. The journal and its audience are independent
@@ -606,6 +608,7 @@ pub enum Event {
     SuccessfulRd,
     AfterReveal,
     HostThreshold,
+    HostAccessed,
     HostEncountered,
     HostPassed,
     FirstBrokenOuterPassed,
@@ -729,12 +732,13 @@ pub enum Event {
     RezzedAgainstThisServer,
     AdvancedFromZero,
     Advanced,
-    EndWithFacedownArchives,
     FirstTag,
     TraceSuccess,
     SuccessfulTraceDuringRun,
     /// First successful run satisfying the identity's reaction predicate.
     FirstMatchingSuccess,
+    /// The last decision owed by a firing instruction has settled.
+    OwnSubroutineResolved,
 }
 
 /// Both ordinary instructions and callbacks participate in the same
@@ -1123,7 +1127,6 @@ pub enum Modifier {
         hq: i16,
         rd: i16,
     },
-    ExtraWithoutBreaking(u8),
     OtherRootAccess,
     /// Replace a breach after success without changing the attacked server.
     BreachInstead {
@@ -1179,7 +1182,6 @@ pub enum Modifier {
         amount: i16,
     },
     AgendaRequirement(i16),
-    ExtraCentralWhenTagged(u8),
     RefundLostClicks(u8),
     PoolEmptyReward(i16),
     LastResourceOnly,

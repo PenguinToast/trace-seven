@@ -41,6 +41,7 @@ impl Board<'_> {
             v.selection.picked(g, selected, count.into());
             return number("Trash {0} cards from your grip", count);
         }
+        self.access_hint(card, v);
         nested("Access · {0}", printed(card.id))
     }
 }

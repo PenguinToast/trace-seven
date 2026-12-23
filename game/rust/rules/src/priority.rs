@@ -1032,10 +1032,7 @@ fn smart_reason(g: &Game, side: Side, window: &str, actions: &[Action]) -> Optio
     } else {
         None
     };
-    let displaced = g
-        .run
-        .as_ref()
-        .is_some_and(|r| r.phase == RunWindow::Displaced);
+    let displaced = g.run.as_ref().is_some_and(|r| r.displaced());
     if !displaced && prior.is_none() && board_stop(g, side, window) {
         return Some(Pause::Board);
     }

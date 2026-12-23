@@ -119,6 +119,53 @@ fn open_forum_returns_a_card_then_bamboo_dome_leaves_the_selected_card_on_top() 
     assert_eq!(b.game.corp.deck[0].uid, third);
 }
 
+#[test]
+fn open_forums_order_after_the_draw_and_reveal_the_card_returned_by_the_first() {
+    let mut b = table();
+    let first = live(&mut b, "open_forum", "new");
+    let second = live(&mut b, "open_forum", "new");
+    let mandatory = b.game.corp.deck[0].uid;
+    let shown = b.game.corp.deck[1].uid;
+    begin(&mut b);
+    through(&mut b, |b| b.game.prompt.is_some());
+    assert!(has(&b.game.corp.hand, mandatory));
+    assert_eq!(b.game.corp.deck[0].uid, shown);
+    let offers = b.offers();
+    assert_eq!(offers.len(), 2);
+    assert!(offers.iter().all(|a| a["trigger"] == "afterMandatoryDraw"));
+    let revealed = |b: &Board, source, card| {
+        let print = piece(b, card).id;
+        let events = &b.game.activity().events;
+        let reveal = events.iter().find(|e| {
+            matches!(&e.fact, crate::Occurrence::Reveal { side: Corp, ids, .. } if ids == &[print])
+                && e.origin.cause.source().is_some_and(|s| s.uid == source)
+        }).unwrap();
+        let actual = crate::Source::from(piece(b, card));
+        assert!(events.iter().any(|e| {
+            e.parent == Some(reveal.id)
+                && e.origin == reveal.origin
+                && matches!(&e.fact, crate::Occurrence::ToHand {
+                    card, from:crate::Location::Deck, public:true, revealed:true
+                } if *card == actual)
+        }));
+    };
+    for (chosen, next) in [(first, second), (second, first)] {
+        let mut fork = b.reopen();
+        let handle = fork.game.uid(chosen);
+        fork.choose(|a| a["card"] == handle);
+        assert!(has(&fork.game.corp.hand, shown));
+        revealed(&fork, chosen, shown);
+        select(&mut fork, chosen, mandatory);
+        assert!(has(&fork.game.corp.hand, mandatory));
+        revealed(&fork, next, mandatory);
+        select(&mut fork, next, shown);
+        finish(&mut fork);
+        assert_eq!(fork.game.corp.deck[0].uid, shown);
+        assert!(has(&fork.game.corp.hand, mandatory));
+        assert_eq!(fork.game.corp.hand.len(), 6);
+    }
+}
+
 // redCorp:262
 #[test]
 fn restore_rezzes_only_the_chosen_copy_and_removes_the_duplicate() {

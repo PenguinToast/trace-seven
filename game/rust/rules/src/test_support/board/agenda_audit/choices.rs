@@ -129,6 +129,11 @@ fn declining_with_eligible_targets_preserves_copies_sites_counters_and_damage() 
         hand(&mut b, "diesel");
         let p = score(&mut b, print, 0);
         assert_ne!(b.game.phase, Phase::Action, "{print}");
+        if print == "bifrost_array" {
+            assert!(b.offers().iter().any(|a| {
+                a["mode"] == "decline" && a["defaultDecline"] == true && a.get("answer").is_none()
+            }));
+        }
         refuse(&mut b);
         assert!(installed(&b, target));
         assert!(!piece(&b, wall).rezzed && piece(&b, bronze).rezzed);
@@ -291,6 +296,28 @@ fn failing_to_find_an_eligible_agenda_shuffles_without_revealing() {
 }
 
 #[test]
+fn top_ice_picker_sorts_by_print_and_retains_each_explicit_position() {
+    let mut b = board();
+    let eli = top(&mut b, "eli_1_0");
+    let bronze = top(&mut b, "next_bronze");
+    score(&mut b, "reboot_accelerated_beta_test", 0);
+    boolean(&mut b, true);
+    let b = b.reopen();
+    assert_eq!(
+        b.game.actions(),
+        [
+            Action::Select(eli),
+            Action::Select(bronze),
+            Action::Answer(false)
+        ]
+    );
+    let choices = b.offers();
+    assert_eq!(choices[0]["deckPosition"], 2);
+    assert_eq!(choices[1]["deckPosition"], 1);
+    assert_eq!(ids(&b.game.corp.deck[..2]), [bronze, eli]);
+}
+
+#[test]
 fn inspecting_then_declining_trashes_exactly_the_beta_test_batch() {
     let mut b = board();
     top(&mut b, "ice_wall");
@@ -326,6 +353,15 @@ fn partial_kingmaking_draws_can_leave_the_agenda_in_hq() {
         let mut b = board();
         let prize = top(&mut b, "hostile_takeover");
         score(&mut b, "kingmaking", 0);
+        let observed = b.game.observe(Corp, &b.game.actions()).unwrap();
+        assert_eq!(
+            observed
+                .offers
+                .iter()
+                .filter_map(|o| o.mode.as_deref())
+                .collect::<Vec<_>>(),
+            ["0", "1", "2", "3"]
+        );
         pick(&mut b, &n.to_string());
         decline(&mut b);
         assert_eq!(b.game.corp.hand.len(), n as usize);
@@ -601,14 +637,24 @@ fn standoff_pays_for_a_runner_decline_only() {
         let mut b = board();
         let target = install(&mut b, "corroder", "");
         let wall = install(&mut b, "ice_wall", "hq");
+        let grid = install(&mut b, "manta_grid", "hq");
         score(&mut b, "standoff", 0);
         if !runner_declines {
             choose(&mut b, target);
+            assert_eq!(
+                b.game.actions(),
+                [
+                    Action::Select(wall),
+                    Action::Select(grid),
+                    Action::Answer(false)
+                ]
+            );
         }
         refuse(&mut b);
         assert_eq!(installed(&b, target), runner_declines);
         assert_eq!(has(&b.game.runner.discard, target), !runner_declines);
         assert!(installed(&b, wall));
+        assert!(installed(&b, grid));
         assert_eq!(b.game.corp.credits, if runner_declines { 35 } else { 30 });
         assert_eq!(b.game.corp.hand.len(), usize::from(runner_declines));
     }
@@ -831,6 +877,51 @@ fn next_big_thing_may_keep_the_four_draws_in_order() {
 }
 
 #[test]
+fn a_dividend_search_hides_rd_order_and_keeps_duplicate_targets_distinct() {
+    let mut b = board();
+    hold_agendas(&mut b, "off_the_books", 1, 1);
+    b.game.corp.deck.clear();
+    let first = top(&mut b, "above_the_law");
+    let inner = top(&mut b, "afshar");
+    let last = top(&mut b, "envelopment");
+    let outer = top(&mut b, "afshar");
+    act(&mut b, Corp);
+    scored_event(&mut b, Event::DiscardEnded);
+    boolean(&mut b, true);
+    let mut b = b.reopen();
+    assert_eq!(
+        b.game.actions(),
+        [first, outer, inner, last].map(Action::Select)
+    );
+    assert!(b.offers().iter().all(|a| a.get("deckPosition").is_none()));
+    assert_eq!(ids(&b.game.corp.deck), [outer, last, inner, first]);
+    choose(&mut b, inner);
+    boolean(&mut b, false);
+    assert!(has(&b.game.corp.hand, inner));
+    assert!(has(&b.game.corp.deck, outer));
+}
+
+#[test]
+fn corp_click_menu_offers_its_scored_abilities_before_runner_granted_actions() {
+    let mut b = board();
+    let granted = install(&mut b, "reboot_vipaka", "");
+    hold_agendas(&mut b, "domestic_sleepers", 1, 0);
+    let scored = b.game.corp.scored[0].uid;
+    act(&mut b, Corp);
+    let abilities = b
+        .reopen()
+        .game
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Ability { uid, .. } => Some(uid),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(abilities, [scored, granted]);
+}
+
+#[test]
 fn off_the_books_reveals_ice_whether_taken_or_installed_outside_for_free() {
     for place in [false, true] {
         let mut b = board();
@@ -842,8 +933,38 @@ fn off_the_books_reveals_ice_whether_taken_or_installed_outside_for_free() {
         scored_event(&mut b, Event::DiscardEnded);
         boolean(&mut b, true);
         choose(&mut b, ice);
-        assert!(super::targets::revealed(&b, "palisade"));
+        let reveal = b
+            .game
+            .activity()
+            .events
+            .iter()
+            .find(|e| {
+                matches!(&e.fact, crate::Occurrence::Reveal {
+                ids, from:Some(crate::Location::Deck), ..
+            } if ids.len()==1 && ids[0].name()=="palisade")
+            })
+            .expect("the searched copy is public before choosing its destination");
+        let (owner, parent) = (reveal.origin, reveal.id);
+        let previous = piece(&b, ice).handle;
+        assert!(
+            b.game
+                .pending_receipts()
+                .any(|r| r == crate::Receipt::Event(parent))
+        );
         boolean(&mut b, place);
+        let transferred = b.game.activity().events.iter().find(|e| {
+            matches!(&e.fact,
+            crate::Occurrence::ToHand { card, from:crate::Location::Deck,
+                revealed:true, public:true } if card.uid == ice)
+        });
+        if place {
+            assert!(transferred.is_none());
+        } else {
+            let moved = transferred.unwrap();
+            assert_eq!(moved.parent, Some(parent));
+            assert_eq!(moved.origin, owner);
+            assert_ne!(piece(&b, ice).handle, previous);
+        }
         if place {
             pick(&mut b, "hq");
             if b.game.phase == Phase::Replace {

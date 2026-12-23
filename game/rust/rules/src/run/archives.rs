@@ -128,21 +128,25 @@ impl Game {
             .is_some_and(|p| run.declines.contains(&(p.id, target)))
     }
 
+    pub(super) fn can_host_access(&self, host: &Piece, target: &Piece, cost: i16) -> bool {
+        target.id.card().kind != Kind::Agenda
+            && host.faceup
+            && !self.source_disabled(host)
+            && !self.declined_in_archives(host.uid, target.uid)
+            && !self.hosted.iter().any(|h| h.host == Some(host.uid))
+            && pay::ability(self, host.uid) >= cost
+    }
+
     pub(super) fn hosts_on_access<'a>(
         &'a self,
         target: &'a Piece,
     ) -> impl Iterator<Item = (Uid, i16)> + 'a {
         self.rig.iter().filter_map(move |p| {
-            if target.id.card().kind == Kind::Agenda || !p.faceup || self.source_disabled(p) {
-                return None;
-            }
             let cost = definition(p.id)?.modifiers.iter().find_map(|m| match m {
                 Modifier::HostAccess(n) => Some(*n),
                 _ => None,
             })?;
-            (!self.declined_in_archives(p.uid, target.uid)
-                && !self.hosted.iter().any(|h| h.host == Some(p.uid))
-                && pay::ability(self, p.uid) >= cost)
+            self.can_host_access(p, target, cost)
                 .then_some((p.uid, cost))
         })
     }

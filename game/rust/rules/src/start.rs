@@ -221,7 +221,6 @@ impl Game {
             (Phase::End, Corp) => {
                 let identity = std::iter::once(&self.corp.identity)
                     .filter(|p| self.matches_trigger(p, Event::DiscardEnded));
-                let roots = self.rezzed_root_observers(Event::TurnEnded);
                 let scored = self
                     .corp
                     .scored
@@ -231,7 +230,7 @@ impl Game {
                     identity
                         .chain(scored)
                         .map(|p| (p, Event::DiscardEnded))
-                        .chain(roots.map(|p| (p, Event::TurnEnded))),
+                        .chain(self.corp_end_sources().map(|p| (p, Event::TurnEnded))),
                 )?
             }
             (Phase::End, _) => {
@@ -508,6 +507,23 @@ mod tests {
         let campaign = install(&mut g, "nico_campaign");
         g.piece_mut(campaign).unwrap().credits = 9;
         assert!(g.start_question().is_none());
+    }
+
+    #[test]
+    fn an_upgrade_sharing_the_campus_window_blocks_either_preanswer() {
+        let mut g = table();
+        g.active = Corp;
+        g.side = Corp;
+        g.phase = Phase::End;
+        g.corp.identity.id = crate::id("melies_u_only_the_brightest").unwrap();
+        let campus = g.legal_start_question().unwrap();
+        assert_eq!(campus.source, g.corp.identity.uid);
+        assert_eq!(campus.event, Event::TurnEnded);
+
+        let upgrade = install(&mut g, "adrian_seis");
+        assert!(g.legal_start_question().is_none());
+        g.piece_mut(upgrade).unwrap().rezzed = false;
+        assert_eq!(g.legal_start_question(), Some(campus));
     }
 }
 

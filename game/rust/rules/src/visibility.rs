@@ -15,9 +15,42 @@ pub enum Zone {
     Revealed,
 }
 
+/// What has happened to a card outside the active piles. A face-down
+/// set-aside grants its owner the face and everyone else only the back.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum OffBoard {
+    Removed,
+    Resolving,
+    Aside,
+    PrivateAside,
+}
+
+impl OffBoard {
+    pub fn zone(self) -> Zone {
+        match self {
+            Self::PrivateAside => Zone::Hand,
+            _ => Zone::Revealed,
+        }
+    }
+}
+
 pub struct Board<'a> {
     pub g: &'a Game,
     pub seat: Side,
+}
+
+impl Piece {
+    /// A reveal identifies a face at that instant. Only independent Corp
+    /// installations retain a remembered face at their server afterwards.
+    fn can_remember_installation(&self) -> bool {
+        !self.rezzed && !self.faceup && self.host.is_none() && self.id.card().side == Side::Corp
+    }
+
+    pub(crate) fn remember_installation(&mut self) {
+        if self.can_remember_installation() {
+            self.runner_seen = true;
+        }
+    }
 }
 
 pub fn replacement(
@@ -37,7 +70,73 @@ pub fn replacement(
         .and_then(|id| definition(id)?.assignment)
 }
 
-impl Board<'_> {
+impl<'a> Board<'a> {
+    pub fn remembered_print(&self, p: &Piece, zone: Zone) -> Option<PrintId> {
+        (self.seat == Side::Runner
+            && zone == Zone::Installed
+            && p.runner_seen
+            && p.can_remember_installation())
+        .then_some(p.id)
+    }
+
+    /// A private question can identify the top of R&D without making it
+    /// visible in the pile or granting a continuous handle to this copy.
+    pub fn rd_focus(&self) -> Option<&'a Piece> {
+        use crate::cards::{CorpEffect, Orders};
+        let g = self.g;
+        if self.seat == Side::Corp
+            && g.side == self.seat
+            && g.phase == crate::Phase::Choice
+            && g.funding.is_none()
+            && matches!(
+                g.prompt?.effect,
+                crate::Effect::Corp(
+                    CorpEffect::OptionalTrashTopRd | CorpEffect::Orders(Orders::TrashTopToRecover)
+                )
+            )
+        {
+            g.corp.deck.first()
+        } else {
+            None
+        }
+    }
+
+    /// A replacement question precedes the physical move to the heap or
+    /// removal pile. Reverse the detachments in their original slots, even
+    /// for multiple children of the same host. These cards cannot start
+    /// new activations while the destination is being decided.
+    pub fn rig(&self) -> impl Iterator<Item = &Piece> {
+        let staged = self.staged_rig();
+        let live = if staged.is_some() {
+            &[]
+        } else {
+            self.g.rig.as_slice()
+        };
+        live.iter().chain(staged.into_iter().flatten())
+    }
+
+    pub(crate) fn staged_rig(&self) -> Option<Vec<&'a Piece>> {
+        let mut leaving = self
+            .g
+            .runner_state
+            .heap_targets
+            .iter()
+            .rev()
+            .filter_map(|t| t.installation.as_deref())
+            .peekable();
+        leaving.peek()?;
+        let mut staged: Vec<_> = self.g.rig.iter().collect();
+        for old in leaving {
+            if let Some(current) = staged.iter_mut().find(|p| p.uid == old.piece.uid) {
+                // Trashing can also turn the card facedown in place.
+                *current = &old.piece;
+            } else {
+                staged.insert(old.slot.min(staged.len()), &old.piece);
+            }
+        }
+        Some(staged)
+    }
+
     pub fn installed_children(&self, p: &Piece) -> impl Iterator<Item = &Piece> {
         let uid = p.uid;
         let roots = (p.id.card().side == Side::Corp && p.id.card().kind != Kind::Ice)
@@ -46,8 +145,15 @@ impl Board<'_> {
             .into_iter()
             .flatten()
             .flat_map(|s| &s.root)
-            .chain(&self.g.rig)
+            .chain(self.rig())
             .filter(move |q| q.host == Some(uid))
+    }
+
+    /// A held copy has no installed abilities. Its owner can inspect it
+    /// even when only its back is visible to the opposing seat.
+    pub fn held_children(&self, p: &Piece) -> impl Iterator<Item = &Piece> {
+        let uid = p.uid;
+        self.g.hosted.iter().filter(move |q| q.host == Some(uid))
     }
 
     pub fn visible(&self, p: &Piece, zone: Zone) -> bool {
@@ -106,6 +212,43 @@ impl Board<'_> {
         }
     }
 
+    /// Single inventory for seat views, policy inputs and event handles.
+    /// A paid host releases its cards before the cost checkpoint. Until
+    /// selection they can be in the continuation or detached from the host.
+    pub fn off_board(&self, owner: Side) -> impl Iterator<Item = (&Piece, OffBoard)> {
+        use OffBoard::*;
+        let p = self.g.player(owner);
+        let classify = |q: &Piece, kind| {
+            if self.other_zone(q) == Zone::Hand {
+                PrivateAside
+            } else if self.g.is_set_aside(q.uid) {
+                Aside
+            } else {
+                kind
+            }
+        };
+        let released = (owner == Side::Runner)
+            .then_some(self.g)
+            .into_iter()
+            .flat_map(|g| {
+                g.hosted.iter().filter(|card| card.host.is_none()).chain(
+                    g.queue
+                        .iter()
+                        .filter_map(|task| match task {
+                            crate::effects::Task::ChooseHeldInstall { cards, .. } => Some(cards),
+                            _ => None,
+                        })
+                        .flatten(),
+                )
+            });
+        p.removed
+            .iter()
+            .map(move |q| (q, classify(q, Removed)))
+            .chain(p.resolving.iter().map(move |q| (q, classify(q, Resolving))))
+            .chain(self.revealed_search(owner).map(|q| (q, Aside)))
+            .chain(released.map(|q| (q, PrivateAside)))
+    }
+
     /// An optional install may follow an explicit reveal from the stack.
     /// The selected copy is public in this window even if the Runner
     /// ultimately adds it to the grip. Unselected candidates stay private.
@@ -116,34 +259,72 @@ impl Board<'_> {
         }
     }
 
-    /// The Runner reveals a card as installation starts. It has left the
-    /// grip but is not yet active.
-    pub fn installing(&self, owner: Side) -> Option<&Piece> {
-        use crate::runner::Pending;
-        if owner != Side::Runner {
+    /// A committed stack pick is faceup and set aside during allocation.
+    /// The engine retains it in the pile until it can settle the exact
+    /// choice and shuffle once. Never project the other search candidates.
+    pub(crate) fn stack_install(&self, owner: Side) -> Option<&'a Piece> {
+        let payment = self.g.funding.as_ref()?;
+        if owner != Side::Runner
+            || self.g.side != owner
+            || payment.kind() != crate::pay::FundingKind::Install
+            || payment.committed_action().is_none()
+        {
             return None;
+        }
+        let target = payment.target(self.g)?;
+        self.g.runner.deck.iter().find(|p| p.uid == target.uid)
+    }
+
+    pub fn deck_count(&self, owner: Side) -> usize {
+        self.g.player(owner).deck.len() - usize::from(self.stack_install(owner).is_some())
+    }
+
+    /// An install becomes public once the copy leaves its original pile.
+    /// A selected host can be in the funded answer until payment settles.
+    fn placement(&self) -> Option<(&'a Piece, Option<crate::Uid>)> {
+        use crate::runner::Pending;
+        if let Some(p) = self.g.funded_placement() {
+            // A card still reserved in a hidden pile must stay there.
+            // A committed stack selection has been publicly set aside.
+            if p.detached || self.stack_install(Side::Runner).is_some() {
+                return Some((p.incoming, p.host));
+            }
+        }
+        if let Some(selected) = self.stack_install(Side::Runner) {
+            return Some((selected, selected.host));
         }
         match self.g.runner_pending.as_ref()? {
             Pending::Host { incoming }
             | Pending::Memory { incoming, .. }
-            | Pending::VariableInstall { incoming, .. }
-                if incoming.host.is_none() =>
-            {
-                Some(incoming)
-            }
+            | Pending::VariableInstall { incoming, .. } => Some((incoming, incoming.host)),
             _ => None,
         }
     }
 
-    pub fn discard(&self, owner: Side) -> impl Iterator<Item = &Piece> {
-        // A replacement is still deciding which of these cards reach the
-        // heap. Both seats see the same finalized pile during the prompt.
-        let pending = owner == Side::Runner;
+    /// A spending reaction may start another install. Every paid copy
+    /// remains visible until its own continuation puts it in the rig.
+    pub fn placements(&self) -> impl Iterator<Item = (&'a Piece, Option<crate::Uid>)> {
         self.g
-            .player(owner)
-            .discard
-            .iter()
-            .filter(move |card| !pending || !self.g.runner_state.heap_targets.contains(&card.uid))
+            .waiting_installs()
+            .map(|card| (card, card.host))
+            .chain(self.placement())
+    }
+
+    pub fn installing(&self, owner: Side) -> impl Iterator<Item = &'a Piece> {
+        self.placements()
+            .filter_map(move |(p, host)| (owner == Side::Runner && host.is_none()).then_some(p))
+    }
+
+    /// Show the pending attachment on its destination without granting
+    /// installed abilities, strength, or counters to the live rig.
+    pub fn installing_on(&self, host: &Piece) -> impl Iterator<Item = &'a Piece> {
+        let uid = host.uid;
+        self.placements()
+            .filter_map(move |(p, target)| (target == Some(uid)).then_some(p))
+    }
+
+    pub fn discard(&self, owner: Side) -> impl Iterator<Item = &Piece> {
+        self.g.settled_discard(owner)
     }
 }
 
@@ -168,12 +349,15 @@ pub fn visit_slots(
             for child in b.installed_children(p) {
                 card(b, child, Zone::Installed, "installed", visit);
             }
+            for child in b.installing_on(p) {
+                card(b, child, Zone::Revealed, "other", visit);
+            }
         }
         if matches!(
             zone,
             Zone::Installed | Zone::Identity | Zone::Scored | Zone::CorpScored
         ) {
-            for child in b.g.hosted.iter().filter(|q| q.host == Some(p.uid)) {
+            for child in b.held_children(p) {
                 card(b, child, Zone::Hand, "installed", visit);
             }
         }
@@ -188,7 +372,7 @@ pub fn visit_slots(
             card(&b, p, Zone::Installed, "installed", &mut visit);
         }
     }
-    for p in g.rig.iter().filter(|p| p.host.is_none()) {
+    for p in b.rig().filter(|p| p.host.is_none()) {
         card(&b, p, Zone::Installed, "installed", &mut visit);
     }
     for owner in [Side::Corp, Side::Runner] {
@@ -210,16 +394,54 @@ pub fn visit_slots(
         for p in &player.scored {
             card(&b, p, Zone::Scored, "scored", &mut visit);
         }
-        for p in player.removed.iter().chain(&player.resolving) {
-            card(&b, p, b.other_zone(p), "other", &mut visit);
+        for (p, disposition) in b.off_board(owner) {
+            card(&b, p, disposition.zone(), "other", &mut visit);
         }
-        if let Some(p) = b.installing(owner) {
+        for p in b.installing(owner) {
             card(&b, p, Zone::Revealed, "other", &mut visit);
         }
     }
 }
 
+/// The selecting seat can inspect the print. Only a copy already public
+/// before its departure may also identify a board slot.
+pub struct InspectedTarget {
+    pub id: PrintId,
+    pub card: Option<String>,
+}
+
 impl Game {
+    /// Staging a trash can turn a rig card facedown or a private loss
+    /// faceup. Neither changes the link that existed when it was trashed.
+    pub fn heap_replacement_target(&self, uid: crate::Uid) -> Option<InspectedTarget> {
+        use crate::Location;
+        let target = self
+            .runner_state
+            .heap_targets
+            .iter()
+            .find(|t| t.uid == uid)?;
+        let p = self.piece(uid)?;
+        let public = match target.from {
+            Location::Installed(_) => target.installation.as_ref().is_some_and(|old| {
+                let before = &old.piece;
+                before.uid == uid
+                    && before.handle == p.handle
+                    && (Board {
+                        g: self,
+                        seat: Side::Corp,
+                    })
+                    .visible(before, Zone::Installed)
+            }),
+            Location::Hosted => target.held_faceup,
+            Location::Resolving | Location::Scored => true,
+            _ => false,
+        };
+        Some(InspectedTarget {
+            id: p.id,
+            card: public.then(|| self.handle(p)),
+        })
+    }
+
     /// Contest terms reveal a print. A hand or deck slot must stay unlinked.
     pub fn anonymous_contest(&self, card: &Piece) -> bool {
         let owner = self.player(card.id.card().side);

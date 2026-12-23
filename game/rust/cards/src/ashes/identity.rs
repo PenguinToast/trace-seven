@@ -1,6 +1,13 @@
 use crate::orders::modes::{Benefit, Count, Menu, ModeId, Progress, RevealSource};
 use crate::shared::prelude::*;
 
+fn discounted_install(id: trace7_catalog::PrintId) -> bool {
+    let card = id.card();
+    card.kind == trace7_catalog::Kind::Hardware
+        || card.has_subtype("job")
+        || card.has_subtype("connection")
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "hyoubu_institute_absolute_clarity",
@@ -72,7 +79,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[
                 on(Event::TurnStarted, Effect::Draw(1)),
                 on(Event::TurnStarted, Effect::Gain(-1)),
-                crate::behavior::when(Event::DiscardEnded, |_| {
+                crate::behavior::when(Event::DiscardEnded, |g| {
+                    if !g.available {
+                        return crate::behavior::Decision::Done;
+                    }
                     crate::behavior::Decision::Apply(|g| {
                         if g.flip()? != 0 {
                             g.gain(Side::Runner, 2)?;
@@ -92,7 +102,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 .only_if(|g| g.face() != 0)
                 .quoted(|_| crate::reactions::Quote::text("Draw 1, then lose 1₡")),
                 Reaction::fixed(Event::DiscardEnded)
-                    .only_if(|g| g.accessed_this_turn() != (g.face() != 0)),
+                    .available_if(|g| g.accessed_this_turn() != (g.face() != 0)),
             ],
             ..Definition::EMPTY
         },
@@ -141,16 +151,13 @@ pub(crate) const CARDS: crate::Definitions = &[
                 crate::limits::Usage::Source,
             )],
             bonuses: crate::bonuses::Bonuses {
-                first_install_discount: Some(|id| {
-                    let card = id.card();
-                    i16::from(
-                        card.kind == trace7_catalog::Kind::Hardware
-                            || card.has_subtype("job")
-                            || card.has_subtype("connection"),
-                    )
-                }),
+                first_install_discount: Some(|id| i16::from(discounted_install(id))),
                 ..crate::bonuses::Bonuses::NONE
             },
+            reactions: &[Reaction::fixed(Event::RunnerCardInstalled)],
+            triggers: &[crate::on_print(Event::RunnerCardInstalled, |id| {
+                discounted_install(id).then_some(Effect::MarkUsed)
+            })],
             ..Definition::EMPTY
         },
     ),

@@ -15,6 +15,134 @@ enum Route {
 }
 
 impl Seat<'_> {
+    /// Use the same placement policy for the initial card picker and the
+    /// subsequent choice of server. Keep the ice score at full precision
+    /// so two equally affordable centrals can differ by a small margin.
+    fn install_value(&self, card: &Seen, name: &str, price: i64) -> Option<f64> {
+        let face = printed(card)?;
+        let site = self.server(name);
+        if face.kind == Kind::Ice {
+            // Don't value reinforcing a server if the Corp has no reserve
+            // for the existing layers. The placement can still be legal
+            // (e.g. waived install cost), including on a mandatory choice.
+            return Some(if self.credits < site.ice.len() as i64 {
+                0.
+            } else {
+                self.ice_placement(card, face, site, name).max(0.)
+            });
+        }
+        let d = rules(card)?;
+        if face.kind == Kind::Asset
+            && site.ice.is_empty()
+            && site.root.is_empty()
+            && research::recycler(d).is_some()
+        {
+            return Some(
+                if self.hand.len() < 4 || self.view.corp.discard.iter().any(agenda) {
+                    8.
+                } else {
+                    4.
+                },
+            );
+        }
+        let action = Offer {
+            kind: "play",
+            id: card.id,
+            card: Some(card.uid.clone()),
+            server: Some(name.to_owned()),
+            credit_cost: price,
+            ..Default::default()
+        };
+        Some(self.corp_play(&action, face, d) as f64 / 10.)
+    }
+
+    fn choose_install(&self) -> Option<usize> {
+        use trace7_rules::observation::Interaction;
+        let actions = &self.view.offers;
+        if self.view.turn == 0 {
+            return None;
+        }
+        let mut ranked = false;
+        let mut best = None;
+        for (i, a) in actions.iter().enumerate().filter(|(_, a)| legal(a)) {
+            let score = if let Some(Interaction::InstallSites(sites)) = &a.interaction {
+                // A search grants this print, without disclosing the order
+                // of any unseen cards. No deck lookup is needed.
+                let offered = Seen {
+                    id: Some(a.id?),
+                    ..Default::default()
+                };
+                let card = self
+                    .hand
+                    .iter()
+                    .find(|p| a.card.as_ref() == Some(&p.uid))
+                    .unwrap_or(&offered);
+                ranked = true;
+                sites
+                    .iter()
+                    .filter_map(|(name, price)| self.install_value(card, name, (*price).into()))
+                    .reduce(f64::max)?
+            } else if let Some(name) = &a.server
+                && a.interaction.is_none()
+                && a.pick_purpose == Some("install")
+            {
+                let source = self.view.focus.as_ref()?;
+                if printed(source)?.kind != Kind::Ice
+                    && !self.hand.iter().any(|card| card.uid == source.uid)
+                {
+                    return None;
+                }
+                ranked = true;
+                self.install_value(source, name, cost(a))?
+            } else if a.answer == Some(false) || a.mode.as_deref() == Some("decline") {
+                0.7
+            } else {
+                return None;
+            };
+            if best.is_none_or(|(_, old)| score > old) {
+                best = Some((i, score));
+            }
+        }
+        best.filter(|_| ranked).map(|(i, _)| i)
+    }
+
+    /// An opening install separates the ice selection from the server
+    /// choice. Price both against this seat's current defenses, including
+    /// any ice just placed by an earlier part of the same setup ability.
+    pub(super) fn opening_ice(&self, a: &Offer) -> Option<i64> {
+        if self.view.turn != 0 || self.view.phase != "choice" {
+            return None;
+        }
+        let terms = definition(self.view.corp.identity?)?.install_order(false)?;
+        if !terms.unprotected {
+            return None;
+        }
+        if a.answer == Some(false) || a.mode.as_deref() == Some("decline") {
+            return Some(7);
+        }
+        if a.pick_purpose != Some("install") {
+            return None;
+        }
+        let uid = match a.server {
+            Some(_) => &self.view.focus.as_ref()?.uid,
+            None => a.card.as_ref()?,
+        };
+        let ice = self.hand.iter().find(|p| p.uid == *uid)?;
+        let face = printed(ice)?;
+        let rank = match a.server.as_deref() {
+            Some(name) => self.ice_placement(ice, face, self.server(name), name),
+            None => self
+                .view
+                .servers
+                .iter()
+                .filter(|site| site.ice.is_empty())
+                .chain(std::iter::once(&self.new_server))
+                .map(|site| self.ice_placement(ice, face, site, &site.id))
+                .fold(0., f64::max),
+        };
+        Some((10. * rank).round() as i64)
+    }
+
     fn install_route(&self, card: &impl Visible) -> Option<Route> {
         let d = rules(card)?;
         d.play.iter().find_map(|e| match *e {
@@ -316,6 +444,17 @@ impl Seat<'_> {
     pub(super) fn installation_pick(&self) -> Option<usize> {
         if !self.practice || self.level == APPRENTICE {
             return None;
+        }
+        // A free agenda install can complete a protected remote for the
+        // next operation. Keep both the card and site choices in the same
+        // funded plan, including its comparison with declining the install.
+        if self.view.offers.iter().any(|a| {
+            a.pick_purpose == Some("install") && legal(a) && self.remote_choice(a).is_some()
+        }) {
+            return None;
+        }
+        if let Some(i) = self.choose_install() {
+            return Some(i);
         }
         let source = self.view.focus.as_ref()?;
         let actions = &self.view.offers;

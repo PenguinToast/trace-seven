@@ -3,13 +3,14 @@
 use super::*;
 use trace7_rules::cards::{Event, effects, ice::Strength};
 
-/// A new, unhosted program just before attacking the chosen server. No
+/// A newly installed program or a guard after a hypothetical rez. No
 /// paid boosts, per-run uses, encounters, or clicks spent breaking yet.
 struct Installation<'a> {
     board: &'a Observation,
     id: PrintId,
     target: &'a Server,
     retired: Option<&'a Seen>,
+    guard: Option<&'a Seen>,
     grip: i16,
     core: i16,
 }
@@ -20,7 +21,7 @@ impl Installation<'_> {
             .iter()
             .filter(|p| self.retired.is_none_or(|gone| gone.uid != p.uid))
             .filter_map(|p| p.id)
-            .chain([self.id])
+            .chain(self.guard.is_none().then_some(self.id))
     }
     fn program(&self) -> Seen {
         let bonus = definition(self.id)
@@ -97,7 +98,10 @@ impl Strength for Installation<'_> {
         self.tags() > 0
     }
     fn hand(&self) -> usize {
-        self.board.corp.hand_size
+        let moved = self
+            .guard
+            .is_some_and(|guard| self.board.hand.iter().any(|p| p.uid == guard.uid));
+        self.board.corp.hand_size.saturating_sub(usize::from(moved))
     }
     fn threat(&self) -> i16 {
         self.board.runner.points.max(self.board.corp.points) as i16
@@ -135,6 +139,7 @@ impl Strength for Installation<'_> {
             .flat_map(|s| s.root.iter().chain(&s.ice))
             .filter(|p| p.rezzed && printed(*p).is_some_and(|c| c.has_subtype(subtype)))
             .count() as i16
+            + i16::from(self.guard.is_some() && self.id.card().has_subtype(subtype))
     }
     // Counters, run effects and the protected server belong to different
     // contexts from this unhosted, freshly installed program.
@@ -142,13 +147,20 @@ impl Strength for Installation<'_> {
         0
     }
     fn power(&self) -> i16 {
-        0
+        let Some(ice) = self.guard else { return 0 };
+        let loaded: i16 = effects(self.id, Event::Rezzed)
+            .filter_map(|effect| match effect {
+                Effect::Corp(trace7_rules::cards::CorpEffect::LoadPower(n)) => Some(n),
+                _ => None,
+            })
+            .sum();
+        (ice.counters.power as i16).saturating_add(loaded)
     }
     fn viruses(&self) -> i16 {
         0
     }
     fn advancement(&self) -> i16 {
-        0
+        self.guard.map_or(0, |p| p.counters.advancement as i16)
     }
     fn run_event(&self) -> bool {
         false
@@ -188,6 +200,66 @@ impl Strength for Installation<'_> {
 }
 
 impl Seat<'_> {
+    /// Variable stop counts use the card's own formula. In particular, a
+    /// subtype-counting guard includes itself only after its rez succeeds.
+    pub(crate) fn forecast_stop_rows(&self, p: &Seen, target: &Server) -> Option<Seen> {
+        use trace7_rules::cards::ice::{RowCount, Subroutine};
+        use trace7_rules::observation::{Consequence, Row};
+
+        if p.rezzed || p.suppressed {
+            return None;
+        }
+        let ice = rules(p)?.ice?;
+        let extra = ice.extra?;
+        if !matches!(extra.instruction, Subroutine::EndRun) {
+            return None;
+        }
+        let (RowCount::Before(count) | RowCount::After(count)) = extra.count;
+        let n = count(&Installation {
+            board: self.view,
+            id: p.id?,
+            target,
+            retired: None,
+            guard: Some(p),
+            grip: self.view.runner.hand_size as i16,
+            core: i16::from(self.view.runner.core),
+        });
+        if p.subs.len() == n + ice.subs.len() {
+            return None;
+        }
+        let mut forecast = p.clone();
+        let stops = std::iter::repeat_with(|| Row {
+            displayed_end: true,
+            effect: Consequence {
+                end: Some("run"),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+        .take(n);
+        let id = p.id?;
+        let printed = ice.subs.iter().enumerate().map(|(index, &instruction)| {
+            let effect = trace7_rules::observation::row::consequence(
+                id,
+                trace7_rules::cards::ice::Row {
+                    instruction,
+                    label: trace7_rules::cards::ice::RowLabel::Printed(index),
+                },
+            )
+            .unwrap_or_default();
+            Row {
+                displayed_end: effect.end.is_some(),
+                effect,
+                ..Default::default()
+            }
+        });
+        forecast.subs = match extra.count {
+            RowCount::Before(_) => stops.chain(printed).collect(),
+            RowCount::After(_) => printed.chain(stops).collect(),
+        };
+        Some(forecast)
+    }
+
     /// Forecast from public Runner state after the search program has
     /// been trashed and the new tool receives its installation bonus.
     pub(crate) fn search_install(&self, id: PrintId, target: &Server, retired: &Seen) -> Seen {
@@ -205,6 +277,7 @@ impl Seat<'_> {
             id,
             target,
             retired,
+            guard: None,
             grip: self.view.runner.hand_size as i16,
             core: i16::from(self.view.runner.core),
         }
@@ -273,6 +346,7 @@ impl Seat<'_> {
                 id: tool.id,
                 target: site,
                 retired: None,
+                guard: None,
                 grip,
                 core: i16::from(r.core) + core,
             }

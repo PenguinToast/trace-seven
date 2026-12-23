@@ -92,13 +92,13 @@ impl Automation<'_> {
         if let Some(index) = g.automatic_run_choice(menu) {
             return Some(index);
         }
-        // Keep the existing rig only when the legal menu offers that option.
-        // This still goes through funding and final install validation.
+        // Finish a memory shortage as soon as the install fits unless the
+        // Runner explicitly requested a review of the remaining options.
         if self.smart(Side::Runner)
             && g.side == Side::Runner
             && !g.runner_state.always_review_programs
             && matches!(
-                g.runner_pending,
+                &g.runner_pending,
                 Some(runner::Pending::Memory {
                     requested: false,
                     ..
@@ -135,6 +135,7 @@ impl Automation<'_> {
                 matches!(
                     r.phase,
                     run::Window::CopyIce(_)
+                        | run::Window::OtherRoot
                         | run::Window::Pick(
                             trace7_cards::ice::Pick::RemoveHeap { .. }
                                 | trace7_cards::ice::Pick::Advance

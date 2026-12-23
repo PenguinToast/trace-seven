@@ -210,7 +210,7 @@ impl Game {
         let adjustment = self
             .ice_text(card)?
             .rez_adjustment
-            .map_or(0, |cost| cost(&run::IceContext { game: self, card }));
+            .map_or(0, |cost| cost(&run::IceContext::new(self, card)));
         contribute(Some(card.uid), adjustment);
         let (tax, additional) = self.ice_rez_tax_with(card, &mut contribute);
         let mut price = card.id.card().cost? + tax + adjustment;

@@ -244,6 +244,23 @@ fn a_short_or_declined_boost_still_pays_both_taxes() {
     );
 }
 
+#[test]
+fn encounter_strength_persists_while_the_runner_selects_breaks() {
+    let (mut g, ice, pieces) = position("viktor_2_0", &["black_orchestra", "ice_carver"], 3);
+    begin(&mut g, false, false);
+    assert_eq!(strength(&g, ice), Some(4));
+    g.apply(pump(&g, pieces[0])).unwrap();
+    assert_eq!(active(&g).unwrap().phase, Window::Break);
+    let mut copy = restore(&g);
+    for game in [&mut g, &mut copy] {
+        assert_eq!(strength(game, ice), Some(4));
+        assert_eq!(strength(game, pieces[0]), Some(4));
+        game.apply(Encounter(Choice::Sub(1))).unwrap();
+        assert_eq!(active(game).unwrap().subs[1].by, Some(pieces[0]));
+        assert_eq!(game.runner.credits, 0);
+    }
+}
+
 /// :193 · Dai V and Switchblade require the whole debit in stealth credits.
 #[test]
 fn a_stealth_break_cannot_mix_pool_credits_into_its_surcharge() {

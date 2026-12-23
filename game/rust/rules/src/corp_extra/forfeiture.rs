@@ -154,6 +154,16 @@ mod tests {
             }
             g = restore(&g);
             g.apply(Action::Select(target)).unwrap();
+            if !jemison {
+                // The identity and the agenda both react to the first
+                // advancement. The next four advances wait for both.
+                let identity = g.corp.identity.uid;
+                assert_eq!(g.trigger_order(), [identity, target]);
+                assert_eq!(g.piece(target).unwrap().advancement, 1);
+                assert_eq!(g.corp.credits, credits);
+                g = restore(&g);
+                g.apply(Action::Select(identity)).unwrap();
+            }
             assert_eq!(g.piece(target).unwrap().advancement, 5);
             assert_eq!(g.corp.credits, credits + if jemison { 11 } else { 13 });
         }

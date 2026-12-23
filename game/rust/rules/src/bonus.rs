@@ -46,7 +46,15 @@ pub(crate) fn refill(game: &Game, source: &Piece, amount: trace7_cards::bonuses:
 
 impl Game {
     pub fn runner_sources(&self, grip: usize) -> impl Iterator<Item = (&Piece, Changes)> {
-        crate::runner::active(self).filter_map(move |p| {
+        self.runner_sources_in(grip, self.rig.iter())
+    }
+
+    pub(crate) fn runner_sources_in<'a>(
+        &'a self,
+        grip: usize,
+        rig: impl Iterator<Item = &'a Piece>,
+    ) -> impl Iterator<Item = (&'a Piece, Changes)> {
+        crate::runner::active_in(self, rig).filter_map(move |p| {
             let d = definition(p.id)?;
             if d.system.is_some() && self.heist.is_none() {
                 return None;
@@ -102,7 +110,7 @@ impl Game {
     pub(crate) fn corp_sources(&self) -> impl Iterator<Item = &Piece> {
         std::iter::once(&self.corp.identity)
             .filter(|p| !self.suppressed(p.uid))
-            .chain(&self.corp.scored)
+            .chain(self.scored_agendas(Side::Corp))
             .chain(self.currents())
             .chain(self.lockdown())
             .chain(

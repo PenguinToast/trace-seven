@@ -257,6 +257,51 @@ fn quote(t: &Office, ice: Uid, site: &str) -> f64 {
 }
 
 #[test]
+fn a_nested_encounter_is_not_itself_an_additional_break_on_the_route() {
+    let mut t = Office::standard();
+    t.live("diviner", "rd");
+    let ice = t.add("konjin");
+    t.game.corp.credits = 12;
+    assert_eq!(quote(&t, ice, "rd"), 0.);
+}
+
+#[test]
+fn a_rez_forecast_counts_the_powered_stops_before_the_printed_self_trash() {
+    let mut t = Office::standard();
+    let uid = t.add("envelopment");
+    let view = t.observe();
+    let seat = Seat::new(&view, &t.memory, t.context());
+    let card = seat
+        .hand
+        .iter()
+        .find(|p| t.handle(uid).as_ref() == Some(&p.uid))
+        .unwrap();
+    let site = seat.server("rd");
+    let rows = seat.forecast_stop_rows(card, site).unwrap().subs;
+    assert_eq!(rows.len(), 5);
+    assert!(rows[..4].iter().all(|row| row.displayed_end));
+    assert!(!rows[4].displayed_end);
+    assert!(seat.coverage_after(site, 20, Some(card)).stop);
+    assert_eq!(t.piece(uid).power, 0);
+}
+
+#[test]
+fn a_possible_sentry_breaker_does_not_devalue_the_cheaper_hq_guard() {
+    let mut t = Office::listed(&[("mimic", 1), ("sure_gamble", 3)]);
+    t.game.corp.credits = 7;
+    t.game.corp.clicks = 1;
+    t.game.runner.credits = 5;
+    t.put("reboot_rototurret", "rd");
+    t.put("next_silver", "new");
+    let turret = t.add("reboot_rototurret");
+    let engine = t.add("reboot_little_engine");
+    for _ in 0..3 {
+        t.add("sure_gamble");
+    }
+    assert!(quote(&t, turret, "hq") > quote(&t, engine, "hq"));
+}
+
+#[test]
 fn the_install_cost_cannot_leave_a_more_valuable_inner_layer_unfunded() {
     let mut t = Office::listed(&[("red_team", 3)]);
     t.game.corp.clicks = 1;

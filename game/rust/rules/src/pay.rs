@@ -14,7 +14,36 @@ use trace7_cards::{Cost, Effect, behavior::Decision};
 
 const INVALID: &str = "Invalid payment";
 
+/// What the committed credit payment buys. Unlike account eligibility
+/// (`Purpose`), this distinguishes Corp bills and ordinary steal costs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FundingKind {
+    Ability,
+    Advance,
+    Install,
+    Ordinary,
+    Play,
+    RemoveTag,
+    Rez,
+    Steal,
+    Stealth,
+    Trace,
+    Trash,
+}
+
+/// The physical copy and its destination while allocating an install cost.
+/// A current storage host is separate from the destination of the install.
+pub struct FundedPlacement<'a> {
+    pub incoming: &'a crate::Piece,
+    pub host: Option<Uid>,
+    pub(crate) detached: bool,
+}
+
 impl Game {
+    pub fn funded_placement(&self) -> Option<FundedPlacement<'_>> {
+        self.funding.as_ref()?.placement(self)
+    }
+
     /// Some events load at play time and others when the Runner chooses a
     /// server. The run sees the same reserve in either case. Only the actual
     /// increase belongs to its start, never a second copy of the deposit.
@@ -294,6 +323,9 @@ pub fn install(g: &Game, id: crate::PrintId) -> i16 {
     available(g, Purpose::Install(id))
 }
 pub(crate) fn install_credit(g: &Game, p: &crate::Piece, id: crate::PrintId) -> i16 {
+    if accounts::blocked(g) {
+        return 0;
+    }
     Account::card(g, p, Purpose::Install(id), None, None).map_or(0, |a| a.total)
 }
 
@@ -369,7 +401,7 @@ pub(crate) fn offered_payment(g: &Game, action: &Action) -> impl Serialize + use
 }
 
 fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
-    if let Action::Play { uid, .. } | Action::Install { uid, .. } = *action
+    if let Action::Play { uid, .. } = *action
         && g.side == Runner
         && g.piece(uid)
             .is_some_and(|p| crate::runner::discount::available(g, p).is_some())
@@ -465,7 +497,7 @@ fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
         }
         Action::Encounter(Choice::Trash(cost)) => Some((Purpose::Trash, cost)),
         Action::Encounter(Choice::Steal) => {
-            let agenda = g.piece(g.run.as_ref()?.access?)?;
+            let agenda = g.piece(g.accessed_card()?)?;
             Some((Purpose::Ordinary, g.steal_fee(agenda)))
         }
         Action::Ability { uid, index } => {
@@ -523,6 +555,9 @@ enum Resume {
     Action(Action),
     Debit,
     Corp(Box<corp::Bill>, crate::Side),
+    /// The original selection and any optional costs already resolved.
+    /// Only the detached copy's final placement remains.
+    Install(Box<crate::Piece>, crate::Side),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -587,7 +622,14 @@ impl Pending {
                 corp::Bill::Rez(_, Some(action)) => Some(action),
                 _ => None,
             },
-            Resume::Debit => None,
+            Resume::Debit | Resume::Install(..) => None,
+        }
+    }
+
+    pub(crate) fn detached_install(&self) -> Option<&crate::Piece> {
+        match &self.resume {
+            Resume::Install(incoming, _) => Some(incoming),
+            _ => None,
         }
     }
 
@@ -642,17 +684,62 @@ impl Pending {
 
     /// A payment decision focuses the current physical credit source.
     /// For a fungible pool the payer can instead see the authorized target.
-    pub fn focus<'g>(&self, g: &'g Game) -> Option<&'g crate::Piece> {
+    pub fn focus<'g>(&'g self, g: &'g Game) -> Option<&'g crate::Piece> {
         match self.sources.get(self.assigned.len())?.source {
             Source::Card(uid) => g.piece(uid),
             Source::Pool | Source::Run => self.target(g),
         }
     }
 
+    /// A trash cost uses the access projection for its target. It cannot
+    /// grant a permanent handle to a card accessed from a hidden zone.
+    pub(crate) fn focuses_access(&self) -> bool {
+        self.purpose == Purpose::Trash
+            && matches!(
+                self.sources.get(self.assigned.len()).map(|a| a.source),
+                Some(Source::Pool | Source::Run)
+            )
+    }
+
+    /// Resolve the same physical selection that produced the install price.
+    /// A pile choice may already specify the next host while the card still
+    /// occupies its old zone. A staged install has already left that zone.
+    fn placement<'g>(&'g self, g: &'g Game) -> Option<FundedPlacement<'g>> {
+        use crate::runner::{Choice, Pending};
+        let Purpose::Install(print) = self.purpose else {
+            return None;
+        };
+        if g.side != Runner {
+            return None;
+        }
+        let (incoming, host, detached) = if let Some(incoming) = self.detached_install() {
+            (incoming, incoming.host, true)
+        } else if let Some(pick) = crate::runner::install_pick(g, self.committed_action()?) {
+            (pick.original, pick.destination(), false)
+        } else {
+            let pending = g.runner_pending.as_ref()?;
+            let incoming = pending.incoming()?;
+            let (host, detached) = match (pending, self.committed_action()?) {
+                (Pending::Host { .. }, Action::Runner(Choice::Host(uid))) => (Some(*uid), true),
+                (
+                    Pending::Host { .. } | Pending::Memory { .. } | Pending::VariableInstall { .. },
+                    _,
+                ) => (incoming.host, true),
+                _ => (None, false),
+            };
+            (incoming, host, detached)
+        };
+        (incoming.id == print && print.card().side == Runner).then_some(FundedPlacement {
+            incoming,
+            host,
+            detached,
+        })
+    }
+
     /// The payer can see the target of a cost as well as the account
     /// currently being allocated. Never link another seat's private card
     /// (e.g. a card accessed from HQ or R&D) through the payment panel.
-    pub fn target<'g>(&self, g: &'g Game) -> Option<&'g crate::Piece> {
+    pub fn target<'g>(&'g self, g: &'g Game) -> Option<&'g crate::Piece> {
         if matches!(
             self.resume,
             Resume::Action(Action::Encounter(Choice::Pay(_)))
@@ -669,29 +756,28 @@ impl Pending {
                 Resume::Action(Action::Play { uid, .. }),
                 Purpose::PlayEvent | Purpose::PlayRunEvent,
             ) => *uid,
-            (Resume::Action(Action::Install { uid, .. }), Purpose::Install(_)) => *uid,
-            (_, Purpose::Install(id)) => {
-                let p = g.runner_pending.as_ref()?.incoming()?;
-                (p.id == id).then_some(p.uid)?
-            }
+            (_, Purpose::Install(_)) => return Some(self.placement(g)?.incoming),
             _ => return None,
         };
         g.piece(uid).filter(|p| p.id.card().side == g.side)
     }
 
-    pub fn verb(&self) -> Option<&'static str> {
+    pub fn kind(&self) -> FundingKind {
         if let Resume::Corp(bill, _) = &self.resume {
-            return bill.verb();
+            return bill.kind();
         }
         if self.is_steal() {
-            return Some("Steal cost");
+            return FundingKind::Steal;
         }
         match self.purpose {
-            Purpose::Install(_) => Some("Install"),
-            Purpose::PlayEvent | Purpose::PlayRunEvent => Some("Play"),
-            Purpose::Trash => Some("Trash"),
-            Purpose::Trace => Some("Trace"),
-            _ => None,
+            Purpose::Ability(_) => FundingKind::Ability,
+            Purpose::Stealth(_) => FundingKind::Stealth,
+            Purpose::Install(_) => FundingKind::Install,
+            Purpose::PlayEvent | Purpose::PlayRunEvent => FundingKind::Play,
+            Purpose::Trash => FundingKind::Trash,
+            Purpose::Trace => FundingKind::Trace,
+            Purpose::Ordinary => FundingKind::Ordinary,
+            Purpose::RemoveTag => FundingKind::RemoveTag,
         }
     }
     pub fn owed(&self) -> i16 {
@@ -860,18 +946,46 @@ fn surviving_accounts<'a>(
     })
 }
 
-fn review(g: &mut Game, purpose: Purpose, cost: i16, action: Option<&Action>) -> Result<bool> {
+fn split_sources(
+    g: &Game,
+    purpose: Purpose,
+    cost: i16,
+    action: Option<&Action>,
+) -> Option<Vec<Account>> {
     if cost <= 0 {
-        return Ok(false);
+        return None;
     }
     let mut offered = surviving_accounts(g, purpose, action);
-    let (Some(a), Some(b)) = (offered.next(), offered.next()) else {
+    let (a, b) = (offered.next()?, offered.next()?);
+    let sources = [a, b].into_iter().chain(offered).collect::<Vec<_>>();
+    (sources.iter().map(|a| i32::from(a.total)).sum::<i32>() > i32::from(cost)).then_some(sources)
+}
+
+/// A grip sacrifice can trigger draws or income. Use the accounts present
+/// after those reactions, including when the discount was declined.
+pub(crate) fn deferred_install(g: &mut Game, incoming: crate::Piece) -> Result<()> {
+    let cost = crate::runner::cost(g, &incoming);
+    let purpose = Purpose::Install(incoming.id);
+    let Some(sources) = split_sources(g, purpose, cost, None) else {
+        return crate::runner::place_after_funding(g, incoming);
+    };
+    let prior = std::mem::replace(&mut g.side, Runner);
+    Pending {
+        resume: Resume::Install(Box::new(incoming), prior),
+        purpose,
+        cost,
+        sources,
+        assigned: Vec::new(),
+        paid_corp_bid: None,
+        batch: None,
+    }
+    .offer(g, Runner)
+}
+
+fn review(g: &mut Game, purpose: Purpose, cost: i16, action: Option<&Action>) -> Result<bool> {
+    let Some(sources) = split_sources(g, purpose, cost, action) else {
         return Ok(false);
     };
-    let sources = [a, b].into_iter().chain(offered).collect::<Vec<_>>();
-    if sources.iter().map(|a| i32::from(a.total)).sum::<i32>() <= i32::from(cost) {
-        return Ok(false);
-    }
     let paid_corp_bid = match (action, g.prompt.map(|p| p.effect)) {
         (Some(Action::Bid(_)), Some(Effect::Psi(Some(corp)))) => {
             crate::psi::collect_corp(g, corp)?;
@@ -941,11 +1055,60 @@ fn validate_accounts(g: &Game, pending: &Pending) -> Result<std::ops::RangeInclu
     {
         return Err(INVALID);
     }
+    if let Some(incoming) = pending.detached_install()
+        && (pending.purpose != Purpose::Install(incoming.id)
+            || incoming.id.card().side != Runner
+            || pending.cost != crate::runner::cost(g, incoming)
+            || !crate::runner::ready_for_placement(g, incoming)
+            || g.piece_outside_payment(incoming.uid).is_some())
+    {
+        return Err(INVALID);
+    }
     let bounds = pending.bounds();
     if bounds.start() >= bounds.end() {
         return Err(INVALID);
     }
     Ok(bounds)
+}
+
+impl Pending {
+    fn matches_debit(&self, g: &Game, purpose: Purpose, cost: i16) -> bool {
+        self.purpose == purpose
+            && self.cost == cost
+            && same_offers(&self.sources, accounts(g, purpose))
+    }
+}
+
+// When the Corp is choosing a replacement, the Runner has already
+// allocated every credit. No account is open and the install action
+// is no longer in the menu. Validate the same debit that will resume.
+fn validate_install_split(g: &Game) -> Result<()> {
+    let mut reserved = g.queue.iter().filter_map(|task| match task {
+        crate::effects::Task::AfterProgramTrash {
+            incoming,
+            funding: Some(p),
+        } => Some((incoming, p)),
+        _ => None,
+    });
+    let Some((incoming, p)) = reserved.next() else {
+        return Ok(());
+    };
+    if reserved.next().is_some()
+        || g.funding.is_some()
+        || !matches!(p.resume, Resume::Debit)
+        || p.batch.is_some()
+        || p.paid_corp_bid.is_some()
+        || p.cost <= 0
+        || p.sources.len() < 2
+        || !p.matches_debit(
+            g,
+            Purpose::Install(incoming.id),
+            crate::runner::cost(g, incoming),
+        )
+    {
+        return Err(INVALID);
+    }
+    validate_split(&p.sources, &p.assigned, p.cost)
 }
 
 /// Refuse to authenticate corrupt account identities, balances, or
@@ -955,7 +1118,7 @@ pub fn validate_commitment(g: &Game) -> Result<()> {
     if let Some(pending) = &g.funding {
         validate_accounts(g, pending)?;
     }
-    Ok(())
+    validate_install_split(g)
 }
 
 fn validate_open(g: &Game, pending: &Pending) -> Result<std::ops::RangeInclusive<i16>> {
@@ -977,6 +1140,7 @@ fn validate_open(g: &Game, pending: &Pending) -> Result<std::ops::RangeInclusive
 /// Price and menu checks require the underlying offer rather than the
 /// nested funding question. Historical playback never enters this path.
 pub(crate) fn validate_pending(g: &mut Game) -> Result<()> {
+    validate_install_split(g)?;
     let Some(pending) = g.funding.take() else {
         return Ok(());
     };
@@ -1026,6 +1190,11 @@ fn commit(g: &mut Game, mut pending: Box<Pending>) -> Result<()> {
     let cost = pending.cost;
     match resume {
         Resume::Corp(bill, side) => return bill.finish(g, &pending, side),
+        Resume::Install(incoming, side) => {
+            g.side = side;
+            g.funding = Some(pending);
+            crate::runner::place_after_funding(g, *incoming)?;
+        }
         Resume::Action(action) => {
             g.funding = Some(pending);
             g.advance(action)?;
@@ -1175,13 +1344,7 @@ fn settle_for(
     // Allocation positions belong to the frozen quote. Revalidate against
     // live accounts, then debit in exactly the order the player authorized.
     let (sources, used) = match g.funding.take() {
-        Some(p)
-            if p.purpose == purpose
-                && p.cost == cost
-                && same_offers(&p.sources, accounts(g, purpose)) =>
-        {
-            (p.sources, p.assigned)
-        }
+        Some(p) if p.matches_debit(g, purpose, cost) => (p.sources, p.assigned),
         Some(_) => return Err(INVALID),
         None => {
             let sources = accounts(g, purpose).collect::<Vec<_>>();

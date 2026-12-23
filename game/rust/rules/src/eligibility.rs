@@ -332,6 +332,7 @@ impl Game {
                 Some(trace7_cards::Effect::Corp(trace7_cards::CorpEffect::TrashApproachedIce)) => {
                     self.run.as_ref().is_some_and(|r| {
                         r.phase == crate::run::Window::ApproachIce
+                            && !r.displaced()
                             && r.ice
                                 .and_then(|uid| self.piece(uid))
                                 .is_some_and(|p| !p.rezzed)
@@ -344,6 +345,7 @@ impl Game {
                             && !matches!(r.phase.name(), "success" | "breach" | "run-end")
                             && !(r.server == "archives"
                                 && r.phase == crate::run::Window::ApproachIce
+                                && !r.displaced()
                                 && self
                                     .server("archives")
                                     .is_some_and(|s| s.ice.len() == r.position))

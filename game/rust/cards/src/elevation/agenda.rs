@@ -16,7 +16,7 @@ macro_rules! dividends {
                             Dividend::InstallFromArchives => {
                                 g.facedown_archive() || g.visible_archive_install()
                             }
-                            Dividend::Advance(_) => g.installed_corp_card(),
+                            Dividend::Advance(_) => g.has_installed_card(),
                             // Shuffling can matter even when the search finds nothing.
                             Dividend::FindCard | Dividend::FindOperation => true,
                         }

@@ -191,7 +191,7 @@ impl Game {
                 {
                     return vec![];
                 }
-                self.groups(run.ice, run.pending_order())
+                self.groups(run.ice, run.pending_order(self))
             }
             _ => vec![],
         }

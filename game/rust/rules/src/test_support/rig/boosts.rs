@@ -142,14 +142,41 @@ fn a_stealth_pump_spends_the_last_hosted_credit_and_only_the_remaining_pool_cost
 #[test]
 fn threat_four_unlocks_the_larger_boost_just_once_per_run() {
     let mut b = table(
-        json!(["pressure_spike"]),
+        json!(["unity", "pressure_spike"]),
         &[],
         json!(["ice_wall"]),
         &["send_a_message", "project_atlas"],
     );
+    let large = |a: &Value| a["abilityMode"] == "threat-pump";
+    // At initiation, the alternative follows this copy's ordinary boost.
+    // Spending it then must leave the ordinary one on offer after restore.
+    let mut early = b.reopen();
+    early.hold(crate::Side::Runner, "initiation");
+    early.run("hq");
+    let pumps = early.offers();
+    assert_eq!(
+        pumps
+            .iter()
+            .filter(|a| a["dynamic"] == "pump")
+            .map(|a| (a["id"].as_str().unwrap(), large(a)))
+            .collect::<Vec<_>>(),
+        [
+            ("unity", false),
+            ("pressure_spike", false),
+            ("pressure_spike", true)
+        ]
+    );
+    early.choose(large);
+    let early = early.reopen();
+    assert!(!early.offers().iter().any(large));
+    assert!(
+        early
+            .offers()
+            .iter()
+            .any(|a| a["id"] == "pressure_spike" && a["dynamic"] == "pump")
+    );
     b.run("hq");
     let before = strength(&b, "pressure_spike");
-    let large = |a: &Value| a["abilityMode"] == "threat-pump";
     b.choose(|a| a["dynamic"] == "pump" && large(a));
     assert_eq!(strength(&b, "pressure_spike"), before + 9);
     assert_eq!(b.game.runner.credits, 22);

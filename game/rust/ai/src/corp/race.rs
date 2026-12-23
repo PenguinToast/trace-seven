@@ -3,6 +3,15 @@ use super::*;
 use crate::prizes::prize;
 use trace7_rules::cards::{CorpEffect, ai::Setup};
 
+pub(super) fn transaction(card: &Seen) -> Option<i64> {
+    rules(card)?.ai.iter().find_map(|h| match *h {
+        Hint::Refill {
+            credits: n @ 1.., ..
+        } => Some(i64::from(n)),
+        _ => None,
+    })
+}
+
 fn answer(id: PrintId) -> bool {
     id.card().kind == Kind::Ice
         || definition(id).is_some_and(|d| {
@@ -100,62 +109,65 @@ impl Seat<'_> {
 }
 
 impl Seat<'_> {
-    /// Overfull HQ can still leave room for a third-click draw. Reprice
-    /// competing installs on an initially empty server after the first
-    /// layer claims the slot. Avoid guessing effects of other operations.
-    pub(super) fn expects_draw_after_ice(&self, first: usize) -> bool {
+    /// Several good plays can be competing for one open server. Reprice the
+    /// remaining actions after each install before reserving all three clicks.
+    pub(super) fn expects_draw(&self, first: usize, scores: &[f64]) -> bool {
         let offers = &self.view.offers;
         let Some(credit) = offers.iter().find(|a| a.kind == "credit" && legal(a)) else {
             return false;
         };
         let mut cash = self.credits;
-        let mut hand = self
-            .hand
-            .iter()
-            .map(|p| Seen {
-                id: p.id,
-                uid: p.uid.clone(),
-                ..Default::default()
-            })
-            .collect::<Vec<_>>();
+        let mut hand = self.hand.to_vec();
         let mut projected = Vec::<Server>::new();
         let mut candidate = &offers[first];
         for clicks in (1..self.clicks).rev() {
-            if candidate.kind != "play" || candidate.click_cost > 1 {
-                return false;
-            }
-            let Some(position) = hand
-                .iter()
-                .position(|p| Some(&p.uid) == candidate.card.as_ref())
-            else {
-                return false;
-            };
-            let card = hand.remove(position);
-            if printed(&card).is_some_and(|c| c.kind == Kind::Ice) {
-                let Some(dest) = candidate.server.as_deref() else {
+            if candidate.kind == "credit" {
+                cash += 1;
+                // A newly affordable operation was absent from the original
+                // menu. Its future priority cannot be inferred from that menu.
+                if hand.iter().any(|card| {
+                    transaction(card).is_some()
+                        && printed(card).and_then(|p| p.cost).map(i64::from) == Some(cash)
+                }) {
+                    return false;
+                }
+            } else {
+                if candidate.kind != "play" || candidate.click_cost > 1 {
+                    return false;
+                }
+                let Some(position) = hand
+                    .iter()
+                    .position(|p| Some(&p.uid) == candidate.card.as_ref())
+                else {
                     return false;
                 };
-                let target = if let Some(site) = projected.iter_mut().find(|s| s.id == dest) {
-                    site
-                } else {
-                    let original = self.server(dest);
-                    if !original.ice.is_empty() || !original.root.is_empty() {
+                let card = hand.remove(position);
+                if printed(&card).is_some_and(|c| c.kind == Kind::Ice) {
+                    let Some(dest) = candidate.server.as_deref() else {
                         return false;
-                    }
-                    projected.push(Server {
-                        id: dest.to_owned(),
-                        ..Default::default()
-                    });
-                    projected.last_mut().unwrap()
-                };
-                cash -= target.ice.len() as i64;
-                target.ice.push(card);
-            } else if rules(&card).is_some_and(|d| matches!(d.play, [Effect::Gain(_)]))
-                && self.cash_gain(candidate) > 0
-            {
-                cash += self.cash_gain(candidate);
-            } else {
-                return false;
+                    };
+                    let target = if let Some(site) = projected.iter_mut().find(|s| s.id == dest) {
+                        site
+                    } else {
+                        let original = self.server(dest);
+                        projected.push(Server {
+                            id: dest.to_owned(),
+                            ice: original.ice.clone(),
+                            root: original.root.clone(),
+                            lingering: original.lingering.clone(),
+                            marked: original.marked,
+                        });
+                        projected.last_mut().unwrap()
+                    };
+                    cash -= target.ice.len() as i64;
+                    target.ice.push(card);
+                } else if rules(&card).is_some_and(|d| matches!(d.play, [Effect::Gain(_)]))
+                    && self.cash_gain(candidate) > 0
+                {
+                    cash += self.cash_gain(candidate);
+                } else {
+                    return false;
+                }
             }
             let next = Seat {
                 hand: &hand,
@@ -167,8 +179,9 @@ impl Seat<'_> {
             };
             candidate = credit;
             let mut score = next.development_rank(credit) as f64 / 10.;
-            for a in offers {
+            for (a, &prior) in offers.iter().zip(scores) {
                 if a.kind != "play"
+                    || prior < 0.
                     || !legal(a)
                     || cost(a) > cash
                     || a.click_cost > clicks

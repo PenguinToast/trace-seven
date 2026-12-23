@@ -122,6 +122,12 @@ fn bank_job_and_jackpot_each_offer_their_remaining_balance() {
     active(&mut b, Runner);
     b.run("remote1");
     amounts(&mut b);
+    let seat = b.game.observe(Runner, &b.game.actions()).unwrap();
+    assert!(
+        seat.offers
+            .iter()
+            .any(|a| a.mode.as_deref() == Some("breach") && a.answer.is_none())
+    );
     suggest(&mut b, 3);
     finish(&mut b);
     assert_eq!(b.game.runner.credits, 33);
@@ -173,6 +179,12 @@ fn rng_key_never_recommends_a_guess_even_if_it_would_be_correct() {
         top(&mut b, print);
         b.run("rd");
         amounts(&mut b);
+        let seat = b.game.observe(Runner, &b.game.actions()).unwrap();
+        assert!(
+            seat.offers
+                .iter()
+                .any(|a| a.mode.as_deref() == Some("decline") && a.answer.is_none())
+        );
         for row in b.offers().iter().filter(|o| o["mode"].is_number()) {
             assert_eq!(row["amountOffer"]["deliberate"], true);
             assert_ne!(row["amountOffer"]["preferred"], true);

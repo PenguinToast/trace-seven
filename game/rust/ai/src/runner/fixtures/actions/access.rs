@@ -2,6 +2,43 @@
 use super::*;
 
 #[test]
+fn deny_the_bioroid_rez_discount_on_rd_without_emptying_the_bank() {
+    for asset in ["brain_taping_warehouse", "reboot_brain_taping_warehouse"] {
+        for (credits, answer, remaining) in [(11, "trash", 7), (6, "leave", 6)] {
+            let mut p = access_position(json!({
+                "corp":{"deck":[asset]},
+                "runner":{"credits":credits}
+            }));
+            let target = p.game.corp.deck[0].uid;
+            p.apply(Action::Run("rd".into()));
+            for _ in 0..32 {
+                if p.game.side != Runner {
+                    p.pass();
+                } else if p.observe().phase == "access" {
+                    break;
+                } else {
+                    p.step();
+                }
+            }
+            let v = p.observe();
+            assert_eq!(v.accessing.unwrap().id, Some(id(asset).unwrap()));
+            assert!(
+                v.offers
+                    .iter()
+                    .any(|a| a.access == Some("trash") && a.credit_cost == 4)
+            );
+            assert_eq!(p.step().access, Some(answer), "{asset}, {credits} credits");
+            settle(&mut p);
+            assert_eq!(p.game.runner.credits, remaining);
+            assert_eq!(
+                p.game.corp.discard.iter().any(|c| c.uid == target),
+                answer == "trash"
+            );
+        }
+    }
+}
+
+#[test]
 fn stay_in_archives_when_the_agenda_is_known_and_preserve_stealth() {
     let mut p = pilot(
         "sidechannel",

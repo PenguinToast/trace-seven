@@ -72,8 +72,7 @@ impl Drain {
                 let tags = if seat
                     .rig()
                     .filter_map(rules)
-                    .flat_map(|d| d.modifiers)
-                    .any(|m| matches!(m, Modifier::ExtraCentralWhenTagged(_)))
+                    .any(|d| d.tagged_central_access().is_some())
                 {
                     0
                 } else {

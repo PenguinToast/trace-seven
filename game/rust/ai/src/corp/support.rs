@@ -31,6 +31,9 @@ impl Seat<'_> {
         let d = rules(a)?;
         let name = a.id?.name();
         if a.kind == "play" {
+            if d.ai.iter().any(|h| matches!(h, Hint::NetIncome)) {
+                return Some(self.net_income_priority(self.cash_gain(a)));
+            }
             return match name {
                 "punitive_counterstrike" if self.view.runner.stolen_last_turn == 0 => Some(0),
                 "mushin_no_shin" => Some(if self.hand.iter().any(mushin_target) {
@@ -38,15 +41,22 @@ impl Seat<'_> {
                 } else {
                     0
                 }),
-                "spin_doctor"
-                    if a.server.as_deref() == Some("new")
-                        && !self
-                            .view
-                            .servers
-                            .iter()
-                            .any(|s| s.root.iter().any(|p| p.id == a.id)) =>
+                _ if research::recycler(d).is_some()
+                    && effects(a.id?, Event::Rezzed).any(|e| matches!(e, Effect::Draw(_)))
+                    && a.server.as_deref() == Some("new")
+                    && !self
+                        .view
+                        .servers
+                        .iter()
+                        .any(|s| s.root.iter().any(|p| p.id == a.id)) =>
                 {
-                    Some(70)
+                    Some(
+                        if self.hand.len() < 4 || self.view.corp.discard.iter().any(agenda) {
+                            80
+                        } else {
+                            40
+                        },
+                    )
                 }
                 _ => None,
             };
@@ -64,36 +74,10 @@ impl Seat<'_> {
                         0
                     });
                 }
-                (Cost::RemoveSelf, [Effect::Corp(CorpEffect::Recycle(_))])
-                    if (rez || a.ability_mode == ability.mode.and_then(|mode| mode.id))
-                        && !self.view.corp.discard.is_empty()
-                        && (self.view.corp.discard.iter().any(agenda)
-                            || self.view.corp.deck <= 4
-                            || self.view.run.as_ref().is_some_and(|r| {
-                                self.view.servers.iter().any(|site| {
-                                    site.id == r.server
-                                        && site.root.iter().any(|p| Some(&p.uid) == a.card.as_ref())
-                                })
-                            })) =>
+                (Cost::RemoveSelf, [Effect::Corp(CorpEffect::Recycle(slots))])
+                    if rez || a.ability_mode == ability.mode.and_then(|mode| mode.id) =>
                 {
-                    // Keep a live recycle while the opponent can mill R&D.
-                    // It can still save the prize during the Archives run.
-                    if !rez
-                        && self.view.run.is_none()
-                        && self.view.corp.deck > 2
-                        && self.opponent.is_some_and(|list| {
-                            list.keys().any(|id| {
-                                definition(*id).is_some_and(|d| {
-                                    d.modifiers
-                                        .iter()
-                                        .any(|m| matches!(m, Modifier::ReplaceRevealTrash(_)))
-                                })
-                            })
-                        })
-                    {
-                        return Some(0);
-                    }
-                    return Some(190);
+                    return self.recycle_priority(a, *slots as usize);
                 }
                 (_, [Effect::Corp(CorpEffect::Purge)])
                     if self.hand.iter().any(agenda)

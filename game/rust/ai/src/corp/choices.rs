@@ -65,6 +65,14 @@ impl Seat<'_> {
             }
             "retribution" | "public_trail" if self.level == ARCHITECT => 6,
             "hedge_fund" | "seamless_launch" | "hansei_review" => 7,
+            _ if definition(id).is_some_and(|d| {
+                d.requires
+                    .contains(&trace7_rules::cards::Condition::RunnerTagged)
+                    && d.play.iter().any(|e| matches!(e, Effect::Damage(_, _)))
+            }) =>
+            {
+                7
+            }
             _ if id.card().kind == Kind::Ice => 3,
             _ => 2,
         };
@@ -120,6 +128,30 @@ impl Seat<'_> {
     }
 
     pub(crate) fn corp_prompt(&self, a: &Offer) -> Option<i64> {
+        // An extra encounter neither installs nor rezzes the ice. Compare
+        // the offered physical layers against the Runner's current rig.
+        if a.pick_purpose == Some("encounter") {
+            let target = self
+                .view
+                .servers
+                .iter()
+                .flat_map(|site| &site.ice)
+                .find(|p| Some(&p.uid) == a.card.as_ref())?;
+            let site = self.server(&self.view.run.as_ref()?.server);
+            return Some((10. * self.install_threat(target, site)).round() as i64);
+        }
+        if (a.answer == Some(false) || a.mode.as_deref() == Some("decline"))
+            && self
+                .view
+                .offers
+                .iter()
+                .any(|o| o.pick_purpose == Some("encounter"))
+        {
+            return Some(7);
+        }
+        if let Some(rank) = self.opening_ice(a).or_else(|| self.free_ice_from_top(a)) {
+            return Some(rank);
+        }
         if let Some(rank) = self.root_answer(a) {
             return Some(rank);
         }
@@ -226,25 +258,8 @@ impl Seat<'_> {
             return Some(if yes == useful { 120 } else { 0 });
         }
         if let Some(yes) = a.answer
-            && let Some(draws) = self.view.focus.as_ref().and_then(rules).and_then(|d| {
-                d.ai.iter().find_map(|h| match h {
-                    Hint::OptionalStartDraw(n) => Some(i64::from(*n)),
-                    _ => None,
-                })
-            })
+            && let Some(draw) = self.optional_draw()
         {
-            let c = &self.view.corp;
-            let room = c.limit - c.hand_size as i64 - 1;
-            // A mandatory draw follows the optional draw. Keep a cover
-            // card on R&D if the next available access would win.
-            let exposes = self
-                .memory
-                .knowledge
-                .prefix()
-                .nth(draws as usize + 1)
-                .and_then(|id| crate::prizes::prize(id, false))
-                .is_some_and(|n| self.view.runner.points + n as i64 >= self.view.runner.goal);
-            let draw = c.deck > draws + 1 && room >= draws && !exposes;
             return Some(if yes == draw { 120 } else { 0 });
         }
         if let Some(rank) = self.paid_lock(a).or_else(|| self.clear_one(a)) {
@@ -440,6 +455,16 @@ impl Seat<'_> {
             && self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref())
         {
             return Some(self.discard_from_hq(a));
+        }
+        if a.pick_purpose == Some("trash")
+            && let Some(target) = self
+                .view
+                .servers
+                .iter()
+                .flat_map(|s| s.root.iter().chain(&s.ice))
+                .find(|p| a.card.as_ref() == Some(&p.uid))
+        {
+            return Some(160 - self.hq_preservation(target.id?));
         }
         if source.map(PrintId::name) == Some("predictive_planogram") {
             let c = &self.view.corp;

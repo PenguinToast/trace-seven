@@ -110,6 +110,15 @@ impl Game {
         self.corp.scored.iter().filter(|p| p.forfeitable())
     }
 
+    /// Assets and other cards added as points still count for scoring and
+    /// forfeiture, but their installed abilities do not follow them here.
+    pub(crate) fn scored_agendas(&self, side: Side) -> impl Iterator<Item = &Piece> {
+        self.player(side)
+            .scored
+            .iter()
+            .filter(|p| p.id.card().kind == crate::Kind::Agenda)
+    }
+
     /// A penalty added before the score is visible to the points check
     /// on the scored agenda, even when it would otherwise immediately win.
     pub(crate) fn apply_score_penalties(&mut self) -> Result<()> {
@@ -215,9 +224,7 @@ impl Game {
         if kind != Damage::Meat {
             return 0;
         }
-        self.corp
-            .scored
-            .iter()
+        self.scored_agendas(Side::Corp)
             .filter_map(|p| definition(p.id))
             .flat_map(|d| d.modifiers)
             .filter_map(|m| match m {
@@ -227,13 +234,16 @@ impl Game {
             .sum()
     }
 
-    pub(crate) fn after_damage(&mut self, kind: Damage) -> Result<()> {
+    pub(crate) fn after_damage(&mut self, kind: Damage, actor: Side) -> Result<()> {
         if kind == Damage::Core {
             self.scored_reactions(Event::CoreDamageSuffered, false)?;
         } else if kind == Damage::Net {
             self.trigger(self.corp.identity.uid, Event::NetDamageSuffered)?;
         } else if kind == Damage::Meat {
             self.trigger_rezzed_roots(Event::MeatDamageSuffered)?;
+        }
+        if actor == Side::Corp {
+            self.trigger(self.corp.identity.uid, Event::CorpDamageDealt)?;
         }
         Ok(())
     }
@@ -243,9 +253,7 @@ impl Game {
         event: Event,
         this_turn: bool,
     ) -> impl Iterator<Item = &Piece> {
-        self.corp
-            .scored
-            .iter()
+        self.scored_agendas(Side::Corp)
             .chain(self.copied_agenda())
             .filter(move |p| !this_turn || p.scored_turn == Some(self.serial))
             .filter(move |p| self.matches_trigger(p, event))
@@ -354,7 +362,7 @@ impl Game {
         [Side::Corp, Side::Runner]
             .into_iter()
             .flat_map(move |side| {
-                self.player(side).scored.iter().filter(move |p| {
+                self.scored_agendas(side).filter(move |p| {
                     definition(p.id)
                         .is_some_and(|d| !d.abilities.is_empty() && d.abilities_in_score(side))
                 })
@@ -432,9 +440,7 @@ impl Game {
     }
 
     pub(super) fn ice_discounts_from_agendas(&self) -> impl Iterator<Item = (&Piece, i16)> {
-        self.corp
-            .scored
-            .iter()
+        self.scored_agendas(Side::Corp)
             .filter(|p| p.agenda > 0)
             .flat_map(|p| {
                 definition(p.id)

@@ -359,6 +359,64 @@ fn patchwork(g: &mut Game, print: &str, fodder: &str, hidden: Option<Uid>) -> (U
 }
 
 #[test]
+fn patchwork_reserves_only_the_selected_copy_in_the_grip_until_payment() {
+    for print in ["sure_gamble", "gordian_blade"] {
+        let mut g = table();
+        let discount = rig(&mut g, "patchwork");
+        let duplicate = add(&mut g, print);
+        let reserved = add(&mut g, print);
+        let last = add(&mut g, "diesel");
+        let handles = g
+            .runner
+            .hand
+            .iter()
+            .map(|p| g.uid(p.uid))
+            .collect::<Vec<_>>();
+        let start = g
+            .actions()
+            .into_iter()
+            .find(|a| {
+                matches!(
+                    a, Action::Play { uid, .. } | Action::Install { uid, .. } if *uid == reserved
+                )
+            })
+            .unwrap();
+        g.apply(start).unwrap();
+        let mut g = super::super::ice_rows::restore(&g);
+        let choices = g.actions();
+        let owner = view::view(&g, Runner, &choices);
+        let other = view::view(&g, Corp, &[]);
+        assert_eq!(owner["focus"]["uid"], g.uid(discount));
+        assert_eq!(
+            g.observe(Runner, &choices).unwrap().focus.unwrap().uid,
+            g.uid(discount)
+        );
+        assert_eq!(owner["runner"]["hand"].as_array().unwrap().len(), 3);
+        assert_eq!(other["runner"]["hand"].as_array().unwrap().len(), 3);
+        for (i, handle) in handles.iter().enumerate() {
+            assert_eq!(owner["runner"]["hand"][i]["uid"], *handle);
+            let hidden = &other["runner"]["hand"][i];
+            assert!(hidden.get("id").is_none());
+            assert_ne!(hidden["uid"], *handle);
+        }
+        assert!(target(&g, &choices, reserved).is_none());
+        assert!(target(&g, &choices, last).is_some());
+        g.apply(target(&g, &choices, duplicate).unwrap()).unwrap();
+        assert!(has(&g.runner.discard, duplicate));
+        assert!(has(
+            if print == "sure_gamble" {
+                &g.runner.discard
+            } else {
+                &g.rig
+            },
+            reserved
+        ));
+        assert_eq!(g.runner.hand.len(), 1);
+        assert_eq!(g.runner.hand[0].uid, last);
+    }
+}
+
+#[test]
 fn strike_fund_can_pay_the_remaining_price_of_a_patchwork_play_or_install() {
     for print in ["sure_gamble", "gordian_blade"] {
         let mut g = table();

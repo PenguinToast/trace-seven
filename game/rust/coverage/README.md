@@ -65,7 +65,7 @@ the individual mappings and the strict check unchanged.
 ## Generated scenarios
 
 ```sh
-node rust/coverage/collect.mjs root engine matches rulings ai heist story puzzles ui tests/server/puzzleTurnHistory.test.ts
+node rust/coverage/collect.mjs --mapped
 node rust/coverage/report.mjs --observed --json > rust/target/test-coverage/observed.json
 ```
 
@@ -106,7 +106,8 @@ Assertion arguments, runtime objects and board contents are never recorded.
 Files in `rust/target/test-coverage/` are disposable. Successful observations
 are checked against source hashes and never replace the reviewed links.
 
-Use `--observed` to require observations for every selected file. Otherwise
+Use `--observed` to require observations for every selected file the collector
+can run in isolation. Otherwise
 the report includes observations for mapped, isolated suites where available.
 Unknown dynamic expressions remain explicit gaps. Browser interaction and
 server tests that need their own harness stay on their normal verification
@@ -137,6 +138,13 @@ and follow-up offers against the reference. Run it with
 from `game/rust`. The reference manifest contains seven complete histories,
 431 cold match forks, 974 isolated decisions and 427 synchronous settlements.
 Use the per-case report for current mapping and native execution status.
+
+Some archived answers identify a card in a hidden zone by its handle.
+For example, case 1277 selects a card lost from the grip. The
+[recovery adapter](../live/tests/recovery/isolated.rs) first checks that
+the acting seat and the AI receive its print without a handle or position.
+It then uses the internal target to check the exact archived answer.
+
 One batch of 167 positions includes 121 isolated decisions, five cold
 trigger prompts and 41 encounter forks. They exercise 585 moves, including
 private choices and the exact copies selected after a restore. Another 53
@@ -158,12 +166,14 @@ the meaning of each answer even if the order of its menu has changed.
 payments](maps/frozen-rez.json) add 14 more positions across 29 answers.
 These check the exact cards offered and paid, including selected agendas.
 The [printed instruction cases](maps/frozen-staged.json) exercise 303
-inputs on 122 positions. [Inline rules](maps/frozen-yielding.json) yield
+inputs on 122 positions. Case 424 resumes PT Untaian's pending advancement
+payment in the shared Corp turn-end window. Its recorded choices, cost and
+outcomes still come from the original position. [Inline rules](maps/frozen-yielding.json) yield
 46 first questions. [Reactions](maps/frozen-responses.json) and [temporary
 modifiers](maps/frozen-designations.json) cover another 46 positions. These
 tests resume a physical source at a reviewed instruction boundary after
-earlier costs and draws. They check payments and targets, the exact board
-after each answer and what the players could see. To verify these fixtures
+earlier costs and draws. They check payments and targets, the resulting piles
+and resources, and the visibility facts recorded for each case. To verify these fixtures
 against the original receipts, run
 `node --experimental-strip-types rust/live/tests/recovery/isolated.mjs --check`
 from `game/`. The Rust tests themselves run without Node.
@@ -208,7 +218,9 @@ parent after the answer. The tests cover 16 cold forks and 17 isolated
 decisions, including which player receives the next access or paid window.
 The 18 [outer tasks](maps/frozen-suspended.json) restore an interrupted
 play or turn, including pending simultaneous reactions, a mandatory draw
-and a score interrupting a start window. The adapter preserves the last
+and a score interrupting a start window. Case 43 resumes the private
+Méliès U campus assignment in the joint Corp turn-end window without
+replaying earlier instructions. The adapter preserves the last
 remote number even if all remotes have gone. For synthetic partial boards
 the archived inventory replaces a neutral opening to avoid repeated setup
 triggers. The frame's pool, then its historical metadata default, pins card

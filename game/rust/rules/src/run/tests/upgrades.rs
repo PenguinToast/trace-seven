@@ -143,9 +143,11 @@ fn an_ice_ability_used_before_approach_returns_to_the_correct_paid_window() {
     g.apply(Continue).unwrap();
     assert_eq!(g.side, Corp);
     let before = g.runner.clicks;
+    let origin = active(&g).unwrap().phase;
     g.apply(activate.clone()).unwrap();
     let mut g = restore(&g);
     assert_eq!(g.side, Runner);
+    assert_eq!(active(&g).unwrap().displayed_phase(), origin);
     assert!(!g.server("hq").unwrap().ice.iter().any(|p| p.uid == uid));
     g.apply(Encounter(Choice::Spend(1))).unwrap();
     assert_eq!(g.side, Corp);

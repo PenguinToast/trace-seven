@@ -148,6 +148,7 @@ impl Office {
         let mut p = self.copy(print);
         assert_eq!(p.id.card().side, Corp);
         p.installed = self.game.serial;
+        p.faceup = p.installs_faceup();
         let uid = p.uid;
         let site = if destination == "new" {
             let name = format!("remote{}", self.game.next_remote);

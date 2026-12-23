@@ -49,7 +49,6 @@ pub(super) fn check_host(g: &mut Game, source: Uid) -> Result<()> {
         .find(|p| p.uid == source)
         .and_then(|p| vulnerable_host(g, p))
     {
-        run::before_paid_trash(g, host);
         g.trash_installed(Some(Runner), host)?;
     }
     Ok(())
@@ -299,6 +298,10 @@ pub(super) fn pay_installed(g: &mut Game, source: Uid, count: u8, requested: u8)
 }
 
 impl Payment {
+    pub(crate) fn shared_pool(&self) -> bool {
+        self.pool == Pool::Shared
+    }
+
     pub fn installment(&self) -> Option<u8> {
         if let Then::Draw { cost: total, .. } = self.then {
             Some(total - self.count + 1)

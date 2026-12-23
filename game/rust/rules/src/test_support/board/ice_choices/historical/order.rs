@@ -256,6 +256,140 @@ fn bypass_order_uses_current_strength_counters_usage_and_threat() {
     }
 }
 
+#[test]
+fn a_barrier_and_a_charge_shortfall_leave_orderable_but_inert_encounters() {
+    let mut g = smart();
+    rez(&mut g, "resistor", "hq");
+    let cur = put(&mut g, "curupira", "");
+    let copies = [(); 2].map(|_| put(&mut g, "physarum_entangler", ""));
+    let credits = g.runner.credits;
+    g.manual_windows[Runner as usize] = true;
+    approach(&mut g, "hq");
+    drive(&mut g, |g| !order(&g.actions()).is_empty(), |_, _| None);
+    let ids = [cur, copies[0], copies[1]];
+    assert_eq!(order(&g.legal_actions()), ids);
+    assert_eq!(order(&g.actions()), ids);
+    let run = g.run.as_ref().unwrap();
+    for uid in ids {
+        assert!(matches!(
+            run.bypass_hint(&g, piece(&g, uid)),
+            Some(trace7_cards::ability::Text::Key(
+                "Can’t use this ability right now."
+            ))
+        ));
+    }
+    g.apply(Encounter(Choice::Order(cur))).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(order(&g.actions()), copies);
+    assert!(g.apply(Encounter(Choice::Order(cur))).is_err());
+    g.apply(Encounter(Choice::Order(copies[1]))).unwrap();
+    assert_eq!(g.runner.credits, credits);
+    assert_eq!(g.run.as_ref().unwrap().phase, Window::EncounterIce);
+}
+
+fn new_rez_with_entangler(print: &str, credits: i16) -> (Game, Uid, Uid) {
+    let mut g = table();
+    g.runner.identity.id = crate::id("nasir_meidan_cyber_explorer").unwrap();
+    let identity = g.runner.identity.uid;
+    let ice = put(&mut g, print, "hq");
+    let tool = put(&mut g, "physarum_entangler", "");
+    assert_eq!(piece(&g, tool).host, Some(ice));
+    g.runner.credits = credits;
+    approach(&mut g, "hq");
+    drive(
+        &mut g,
+        |g| !order(&g.actions()).is_empty(),
+        |_, actions| {
+            actions
+                .iter()
+                .find(|a| matches!(a, Action::Rez { uid, .. } if *uid == ice))
+                .cloned()
+        },
+    );
+    assert_eq!(order(&g.legal_actions()), [identity, tool]);
+    assert_eq!(g.runner.credits, credits);
+    (g, identity, tool)
+}
+
+#[test]
+fn nasir_and_a_dormant_hosted_bypass_share_the_manual_encounter() {
+    let (g, identity, tool) = new_rez_with_entangler("vanilla", 6);
+    for uid in [identity, tool] {
+        let row = view::action(&g, &Encounter(Choice::Order(uid)));
+        assert_eq!(row["trigger"], "encounter");
+        assert_eq!(row["pickPurpose"], "order");
+        assert_eq!(row.get("triggerMessage").is_some(), uid == tool);
+        let mut branch = restore(&g);
+        branch.apply(Encounter(Choice::Order(uid))).unwrap();
+        assert_eq!(branch.runner.credits, 0);
+        assert_eq!(branch.window(), Some("encounter-ice"));
+        assert!(bypass(&branch).is_none());
+    }
+    // Inspect the same position before Smart takes its sole ready action.
+    // An uninterrupted Smart approach would already have moved past it.
+    let mut smart = restore(&g);
+    smart.manual_windows[Runner as usize] = false;
+    assert!(!run::resume(&mut smart).unwrap());
+    assert_eq!(smart.legal_actions(), g.legal_actions());
+    let offers = smart.actions();
+    assert_eq!(order(&offers), [identity]);
+    assert_eq!(smart.automatic_run_choice(&offers), Some(0));
+    smart.resolve_forced().unwrap();
+    assert_eq!(smart.runner.credits, 0);
+}
+
+#[test]
+fn a_successful_bypass_closes_pending_encounter_effects_and_a_decline_preserves_them() {
+    let (mut g, _, tool) = new_rez_with_entangler("neural_katana", 6);
+    g.apply(Encounter(Choice::Order(tool))).unwrap();
+    assert_eq!(bypass(&g), Some(tool));
+    assert_eq!(g.runner.credits, 6);
+    for accept in [false, true] {
+        let mut branch = restore(&g);
+        branch.apply(Action::Answer(accept)).unwrap();
+        // Bypassing costs one, while declining resolves Nasir's reset.
+        assert_eq!(branch.runner.credits, if accept { 5 } else { 4 });
+        assert_eq!(branch.window() == Some("encounter-ice"), !accept);
+    }
+
+    // Ordering the reset first can make a previously dormant bypass payable.
+    let (mut broke, identity, tool) = new_rez_with_entangler("neural_katana", 0);
+    broke.apply(Encounter(Choice::Order(identity))).unwrap();
+    assert_eq!(broke.runner.credits, 4);
+    assert_eq!(bypass(&broke), Some(tool));
+    let mut paid = restore(&broke);
+    paid.apply(Action::Answer(true)).unwrap();
+    assert_eq!(paid.runner.credits, 3);
+}
+
+#[test]
+fn an_unusable_bypass_can_be_enabled_by_chisel_unless_already_resolved() {
+    let mut g = smart();
+    let ice = rez(&mut g, "palisade", "new");
+    let cur = put(&mut g, "curupira", "");
+    let mal = put(&mut g, "malandragem", "");
+    let chisel = put(&mut g, "chisel", "");
+    g.piece_mut(cur).unwrap().power = 3;
+    g.manual_windows[Runner as usize] = true;
+    let site = remote(&g, ice);
+    approach(&mut g, &site);
+    drive(&mut g, |g| !order(&g.actions()).is_empty(), |_, _| None);
+    assert_eq!(order(&g.actions()), [cur, mal, chisel]);
+    let mut spent = restore(&g);
+    spent.apply(Encounter(Choice::Order(mal))).unwrap();
+    assert_eq!(order(&spent.actions()), [cur, chisel]);
+    spent.apply(Encounter(Choice::Order(chisel))).unwrap();
+    assert_eq!(bypass(&spent), Some(cur));
+    assert_eq!(piece(&spent, mal).power, 2);
+    g.apply(Encounter(Choice::Order(chisel))).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(order(&g.actions()), [cur, mal]);
+    g.apply(Encounter(Choice::Order(mal))).unwrap();
+    assert_eq!(bypass(&g), Some(mal));
+    g.apply(Encounter(BypassPower)).unwrap();
+    assert_eq!(piece(&g, mal).power, 1);
+}
+
 // encounterOrder:112
 #[test]
 fn chisel_refreshes_a_previously_unaffordable_bypass() {
@@ -520,6 +654,24 @@ fn twinning_can_spend_the_power_earned_by_funding_cupellation_in_this_breach() {
         })
         .collect();
     assert_eq!(sources, [(Some(cup), 2), (Some(twin), 1)]);
+}
+
+#[test]
+fn manual_heap_encounter_orders_the_same_copies_without_a_joint_decline() {
+    let mut g = smart();
+    rez(&mut g, "tollbooth", "hq");
+    let copies = [(); 2].map(|_| zone(&mut g, "black_orchestra", "discard"));
+    g.runner.credits = 6;
+    g.manual_windows[Runner as usize] = true;
+    approach(&mut g, "hq");
+    drive(&mut g, |g| !order(&g.actions()).is_empty(), |_, _| None);
+    let mut g = restore(&g);
+    let legal = g.legal_actions();
+    assert_eq!(order(&legal), copies);
+    assert_eq!(g.actions(), legal);
+    g.manual_windows[Runner as usize] = false;
+    assert_eq!(g.legal_actions(), legal);
+    assert_eq!(skip(&g.actions()).len(), 1);
 }
 
 // encounterOrder:270

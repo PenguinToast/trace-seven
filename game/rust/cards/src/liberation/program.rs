@@ -188,6 +188,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                 payment: crate::ice::BreakPayment::Virus(1),
                 ..fixed(Class::Any, 0, 2, 0, 0)
             }),
+            break_mode: Some(crate::ability::AbilityMode {
+                id: None,
+                order: Some(0),
+            }),
             abilities: &[action(
                 Cost::TrashGrip,
                 &[Effect::Runner(RunnerEffect::Boost(3))],

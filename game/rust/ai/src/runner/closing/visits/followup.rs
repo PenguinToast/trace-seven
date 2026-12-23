@@ -5,20 +5,12 @@ use super::*;
 impl Seat<'_> {
     /// Translate the offset twentieths of the paid access menu to the
     /// same scale as itinerary payoffs. Leaving the card is worth 0.7.
-    fn trash_offer_value(&self, value: i64, paid: i64, cash: i64) -> Option<f64> {
+    pub(super) fn trash_offer_value(&self, value: i64, paid: i64, cash: i64) -> Option<f64> {
         let reward = (self.trash_score(value, paid, cash) - 61) as f64 / 20.;
         (paid <= cash && reward > 0.7).then_some(reward)
     }
 
-    /// The menu has already chosen to contest this exposed asset. Compare
-    /// reaching the very same access with a one-shot credit event. A paid
-    /// event uses one grip card; only the unused bank survives a miss.
-    pub(in crate::runner) fn fund_trash_run(&self, basic: &Offer) -> Option<usize> {
-        self.opponent?;
-        if basic.kind != "run" || self.hand.is_empty() {
-            return None;
-        }
-        let site = self.server(basic.server.as_deref()?);
+    pub(super) fn exposed_asset<'a>(&self, site: &'a Server) -> Option<&'a Seen> {
         let [asset] = site.root.as_slice() else {
             return None;
         };
@@ -31,6 +23,19 @@ impl Seat<'_> {
         {
             return None;
         }
+        Some(asset)
+    }
+
+    /// The menu has already chosen to contest this exposed asset. Compare
+    /// reaching the very same access with a one-shot credit event. A paid
+    /// event uses one grip card; only the unused bank survives a miss.
+    pub(in crate::runner) fn fund_trash_run(&self, basic: &Offer) -> Option<usize> {
+        self.opponent?;
+        if basic.kind != "run" || self.hand.is_empty() {
+            return None;
+        }
+        let site = self.server(basic.server.as_deref()?);
+        let asset = self.exposed_asset(site)?;
         let price = i64::from(printed(asset)?.trash?);
         let fee = (price - self.trash_credits(asset.print()?) - self.view.corp.bad_pub).max(0);
         let value = self.trash_value(asset, true);

@@ -2,7 +2,7 @@
 //! another option moving, being added, or disappearing does not rebind it.
 use crate::{Action, Effect, Game, Source, Uid, corp_extra::orders, pay, run, runner};
 use serde::Serialize;
-use trace7_cards::behavior::{Decision, Label};
+use trace7_cards::behavior::{Branch, Decision};
 
 mod payment;
 
@@ -120,7 +120,7 @@ impl Game {
             pay::offered_payment(self, action),
             review,
             mode,
-            self.answer_terms(action),
+            self.answer_branch(action).map(answer_contract),
             (self.order_binding(action), trigger),
             reward,
             steal,
@@ -130,9 +130,8 @@ impl Game {
 
     fn steal_terms(&self, action: &Action) -> Option<(i16, u8, u8, u8, bool)> {
         if matches!(action, Action::Encounter(run::Choice::Steal)) {
-            self.run
-                .as_ref()
-                .and_then(|r| self.piece(r.access?))
+            self.accessed_card()
+                .and_then(|uid| self.piece(uid))
                 .map(|p| {
                     let q = self.steal_quote(p);
                     (q.fee, q.clicks, q.net, q.taxes.grip, q.card_cost.is_some())
@@ -198,7 +197,9 @@ impl Game {
         ))
     }
 
-    fn answer_terms(&self, action: &Action) -> Option<impl Serialize + use<>> {
+    /// The card-defined branch of an offered or currently funded answer.
+    /// Inspecting its price does not confirm the allocation.
+    pub fn answer_branch(&self, action: &Action) -> Option<Branch> {
         let Action::Answer(yes) = *action else {
             return None;
         };
@@ -216,17 +217,7 @@ impl Game {
         let Decision::Choose(choice) = self.decision_for(uid, event).ok()? else {
             return None;
         };
-        let branch = choice.branch(yes);
-        let mode = match &branch.label {
-            Label::Mode { id, .. } => Some(*id),
-            _ => None,
-        };
-        Some((
-            mode,
-            branch.price.credits,
-            branch.price.clicks,
-            branch.payment,
-        ))
+        Some(if yes { choice.yes } else { choice.no })
     }
 
     fn offer_source(&self, action: &Action) -> Option<Uid> {
@@ -265,16 +256,49 @@ impl Game {
                 | run::Choice::Interface(uid)
                 | run::Choice::Granted { uid, .. },
             ) => *uid,
-            Action::Encounter(_) => self.run.as_ref()?.access?,
+            Action::Encounter(_) => self.accessed_card()?,
             _ => self.prompt?.source,
         })
     }
+}
+
+/// An uncommitted offer binds its declared consequences. The durable
+/// payment format separately records the terms already accepted.
+fn answer_contract(branch: Branch) -> impl Serialize {
+    (
+        branch.mode(),
+        branch.price.credits,
+        branch.price.clicks,
+        branch.payment,
+        branch.into_instructions(),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_support::{install, table};
+
+    #[test]
+    fn a_signed_answer_survives_rewording_but_not_a_changed_payout() {
+        use trace7_cards::ability::Text::Key;
+
+        let quote = |mode, caption, steps| {
+            serde_json::to_vec(&answer_contract(Branch::named_choice(
+                mode,
+                Key(caption),
+                steps,
+            )))
+            .unwrap()
+        };
+        let original = quote("gain", "Gain credits", &[Effect::Gain(2)]);
+        assert_eq!(original, quote("gain", "Take credits", &[Effect::Gain(2)]));
+        assert_ne!(original, quote("gain", "Gain credits", &[Effect::Gain(1)]));
+        assert_ne!(
+            original,
+            quote("refund", "Gain credits", &[Effect::Gain(2)])
+        );
+    }
 
     #[test]
     fn a_cash_out_is_bound_to_its_amount_even_when_the_slot_and_cost_are_unchanged() {

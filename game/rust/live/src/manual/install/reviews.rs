@@ -93,6 +93,72 @@ fn trashed(m: &ManualMatch, uid: Uid) -> bool {
 }
 
 #[test]
+fn replacement_choices_reprice_shared_memory_after_each_pick_and_restore() {
+    let mut m = table(
+        &[
+            "reboot_negative_space",
+            "corroder",
+            "corroder",
+            "corroder",
+            "reboot_hype",
+            "reboot_hype",
+        ],
+        &["corroder"],
+    );
+    let space = m.game.rig[0].uid;
+    let programs = [m.game.rig[4].uid, m.game.rig[5].uid];
+    let incoming = m.game.runner.hand[0].uid;
+    let i = install(&m, incoming);
+    let action = view::action(&m.game, &m.menu[i]);
+    assert_eq!(action["programInstall"], "optional");
+    assert!(action.get("programTargets").is_none());
+    m.apply_review(Runner, 0, i, None).unwrap();
+    let mut m = reopen(&m);
+    assert!(board(&m, Runner).get("programInstall").is_none());
+    assert!(m.menu(Runner).contains(&Action::Runner(Choice::Keep)));
+    choose(&mut m, Choice::Replace(space));
+    for uid in programs {
+        m = reopen(&m);
+        assert!(!m.menu(Runner).contains(&Action::Runner(Choice::Keep)));
+        choose(&mut m, Choice::Replace(uid));
+    }
+    choose(&mut m, Choice::Keep);
+    assert!(installed(&m, incoming));
+    assert!(trashed(&m, space));
+    assert_eq!(memory(&m.game), 4);
+}
+
+#[test]
+fn a_mandatory_pick_finishes_the_install_as_soon_as_it_fits() {
+    let mut m = table(&["cleaver", "carmen", "unity", "leech"], &["cleaver"]);
+    let previous = m.game.rig[0].uid;
+    let outgoing = m.game.rig[3].uid;
+    let incoming = m.game.runner.hand[0].uid;
+    let credits = m.game.runner.credits;
+    let i = install(&m, incoming);
+    m.apply(Runner, 0, i).unwrap();
+    let mut m = reopen(&m);
+    assert!(!m.menu(Runner).contains(&Action::Runner(Choice::Keep)));
+    choose(&mut m, Choice::Replace(outgoing));
+    assert!(installed(&m, previous) && installed(&m, incoming));
+    assert!(trashed(&m, outgoing));
+    assert_eq!(m.game.runner.credits, credits - 3);
+    assert_eq!(memory(&m.game), 4);
+}
+
+#[test]
+fn a_fixed_virus_pool_allows_batch_review_until_two_programs_compete_for_a_slot() {
+    for (n, additive) in [(2, true), (3, false)] {
+        let mut rig = vec!["memstrips"];
+        rig.extend(std::iter::repeat_n("fermenter", n));
+        let mut m = table(&rig, &["fermenter"]);
+        let i = install(&m, m.game.runner.hand[0].uid);
+        m.apply_review(Runner, 0, i, None).unwrap();
+        assert_eq!(board(&m, Runner)["programInstall"].is_object(), additive);
+    }
+}
+
+#[test]
 fn voluntary_review_retains_the_price_and_restores_both_replacement_branches() {
     let mut m = table(&["cleaver", "rezeki"], &["unity"]);
     let old = [m.game.rig[0].uid, m.game.rig[1].uid];
@@ -349,6 +415,130 @@ fn heap_program(m: &mut ManualMatch) -> Uid {
 }
 
 #[test]
+fn losing_both_discounts_cannot_park_an_unpayable_install_at_a_corp_trash_choice() {
+    let mut m = table(&["cleaver", "unity", "leech", "leech"], &["principia"]);
+    m.game.corp.identity.id = id("skorpios_defense_systems_persuasive_power").unwrap();
+    m.game.runner.credits = 3;
+    m.menu = m.game.actions();
+    let [first, second, third] = [0, 1, 2].map(|i| m.game.rig[i].uid);
+    let incoming = m.game.runner.hand[0].uid;
+    m.apply(Runner, 0, install(&m, incoming)).unwrap();
+    let mut m = reopen(&m);
+    let before = serde_json::to_value(&m.game).unwrap();
+    let revision = m.revision();
+    for pair in [[first, second], [second, first]] {
+        let i = index(&m, Choice::Replace(pair[0]));
+        let ids = pair.map(|uid| m.game.uid(uid));
+        assert!(m.check_install(Runner, i, &ids).is_err());
+        assert!(m.apply_install(Runner, revision, i, &ids).is_err());
+        assert_eq!(m.revision(), revision);
+        assert_eq!(serde_json::to_value(&m.game).unwrap(), before);
+    }
+
+    // One breaker and one virus leave a payable price. The interruption
+    // now belongs to the Corp, with payment still pending until its reply.
+    let i = index(&m, Choice::Replace(first));
+    let ids = [first, third].map(|uid| m.game.uid(uid));
+    m.check_install(Runner, i, &ids).unwrap();
+    m.apply_install(Runner, revision, i, &ids).unwrap();
+    let mut m = reopen(&m);
+    assert_eq!(m.game.side, Corp);
+    assert_eq!(m.game.runner.credits, 3);
+    assert!(!installed(&m, incoming));
+    let pass = m
+        .menu(Corp)
+        .iter()
+        .position(|a| *a == Action::Answer(false))
+        .unwrap();
+    m.apply(Corp, m.revision(), pass).unwrap();
+    assert_eq!(m.game.runner.credits, 0);
+    assert!(installed(&m, incoming) && installed(&m, second));
+    assert!(trashed(&m, first) && trashed(&m, third));
+}
+
+#[test]
+fn excess_breaker_discounts_cannot_pay_a_named_install_fee_or_reuse_a_reserved_split() {
+    let mut m = table(
+        &[
+            "akamatsu_mem_chip",
+            "cleaver",
+            "unity",
+            "corroder",
+            "carmen",
+            "sahasrara",
+        ],
+        &["principia"],
+    );
+    let g = &mut m.game;
+    g.runner.identity.id = id("kate_mac_mccaffrey_digital_tinker").unwrap();
+    g.corp.identity.id = id("skorpios_defense_systems_persuasive_power").unwrap();
+    let mut tax = g.corp.deck.pop().unwrap();
+    tax.id = id("reboot_oddly_specific_horoscope").unwrap();
+    tax.faceup = true;
+    let incoming = g.runner.hand[0].uid;
+    g.named_cards.push((tax.uid, g.runner.hand[0].id));
+    g.corp.scored.push(tax);
+    let breaker = g.rig[1].uid;
+    let bank = g.rig[5].uid;
+    g.runner.credits = 2;
+    // Four breakers plus Kate exceed the printed price. The three-credit
+    // additional cost still needs a real credit on the recurring source.
+    assert!(
+        !g.actions()
+            .iter()
+            .any(|a| matches!(a, Action::Install{uid,..} if *uid == incoming))
+    );
+    g.rig[5].credits = 2;
+    m.menu = g.actions();
+    m.set_manual_funding([false, true]);
+    m.apply(Runner, 0, install(&m, incoming)).unwrap();
+    let m = reopen(&m);
+    assert!(board(&m, Runner).get("programInstall").is_none());
+    assert!(
+        !m.menu(Runner)
+            .contains(&Action::Runner(Choice::Replace(bank)))
+    );
+    let i = index(&m, Choice::Replace(breaker));
+    let ids = [breaker, bank].map(|uid| m.game.uid(uid));
+    assert!(m.check_install(Runner, i, &ids).is_err());
+    let mut batch = reopen(&m);
+    assert!(
+        batch
+            .apply_install(Runner, batch.revision(), i, &ids)
+            .is_err()
+    );
+
+    for bundled in [false, true] {
+        let mut m = reopen(&m);
+        if bundled {
+            replace(&mut m, &[breaker]);
+        } else {
+            choose(&mut m, Choice::Replace(breaker));
+        }
+        let mut m = reopen(&m);
+        let j = m
+            .menu(Runner)
+            .iter()
+            .position(|a| *a == Action::Funding(1))
+            .unwrap();
+        m.apply(Runner, m.revision(), j).unwrap();
+        let mut m = reopen(&m);
+        assert_eq!(m.game.side, Corp);
+        assert_eq!(m.game.runner.credits, 2);
+        assert_eq!(m.game.piece(bank).unwrap().credits, 2);
+        let pass = m
+            .menu(Corp)
+            .iter()
+            .position(|a| *a == Action::Answer(false))
+            .unwrap();
+        m.apply(Corp, m.revision(), pass).unwrap();
+        assert!(installed(&m, incoming) && trashed(&m, breaker));
+        assert_eq!(m.game.runner.credits, 0);
+        assert_eq!(m.game.piece(bank).unwrap().credits, 1);
+    }
+}
+
+#[test]
 fn a_program_cannot_replace_its_only_host_even_in_manual_windows() {
     for manual in [false, true] {
         let mut m = table(&[], &["muse"]);
@@ -362,6 +552,68 @@ fn a_program_cannot_replace_its_only_host_even_in_manual_windows() {
         assert!(installed(&m, incoming));
         assert_eq!(m.game.piece(incoming).unwrap().host, Some(host));
     }
+}
+
+#[test]
+fn only_the_chosen_stack_program_is_public_while_allocating_its_install_cost() {
+    let mut m = table(&["self_modifying_code", "sahasrara"], &[]);
+    m.set_manual_funding([false, true]);
+    m.game.rig[1].credits = 2;
+    let code = m.game.rig[0].uid;
+    let print = id("gauss").unwrap();
+    let stack = &mut m.game.runner.deck;
+    let size = stack.len();
+    stack[1].id = print;
+    stack[3].id = print;
+    let selected = stack[3].uid;
+    let sibling = stack[1].uid;
+    let hidden = m.game.uid(sibling);
+    let handle = m.game.uid(selected);
+    m.game.phase = Phase::Response;
+    m.menu = m.game.actions();
+    let ability = m
+        .menu(Runner)
+        .iter()
+        .position(|a| matches!(a, Action::Ability { uid, .. } if *uid == code))
+        .unwrap();
+    m.apply(Runner, m.revision(), ability).unwrap();
+    let prior = board(&m, Corp);
+    assert_eq!(prior["runner"]["deck"], size);
+    assert!(!prior.to_string().contains(&handle));
+    assert!(!prior.to_string().contains(&hidden));
+    choose(&mut m, Choice::Pick(selected));
+    assert!(m.game.funding.is_some());
+    let mut m = reopen(&m);
+    assert!(!installed(&m, selected));
+    for seat in [Runner, Corp] {
+        let view = board(&m, seat);
+        assert_eq!(view["runner"]["deck"], size - 1);
+        let installing = view["runner"]["other"].as_array().unwrap();
+        assert_eq!(installing.len(), 1);
+        assert_eq!(installing[0]["id"], "gauss");
+        assert_eq!(installing[0]["uid"], handle);
+        assert!(!view.to_string().contains(&hidden));
+    }
+    let seen = m.observation(Runner).unwrap();
+    assert_eq!(seen.runner.deck, size as i64 - 1);
+    assert_eq!(seen.runner.other.len(), 1);
+    assert_eq!(seen.runner.other[0].id, Some(print));
+    assert_eq!(seen.runner.other[0].uid, handle);
+    let split = m
+        .menu(Runner)
+        .iter()
+        .position(|a| *a == Action::Funding(1))
+        .unwrap();
+    m.apply(Runner, m.revision(), split).unwrap();
+    assert!(installed(&m, selected));
+    assert_eq!(m.game.runner.deck.len(), size - 1);
+    assert_eq!(
+        board(&m, Runner)["runner"]["other"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
 }
 
 #[test]
@@ -383,6 +635,11 @@ fn an_install_cannot_spend_hosted_credits_that_leave_with_the_replaced_program()
     replace(&mut keep, &[]);
     assert!(keep.game.funding.is_some());
     assert!(installed(&keep, bank));
+    assert!(
+        keep.game
+            .check_install_plan(&Action::Runner(Choice::Keep), &[])
+            .is_err()
+    );
 
     // Naming the host is sufficient. The child isn't an available account
     // even when the Runner doesn't name that program separately.
@@ -443,9 +700,10 @@ fn a_later_replacement_removes_the_hosted_program_together_with_its_host() {
 
 #[test]
 fn a_single_free_program_can_be_reviewed_before_a_run_install_commits() {
-    for (name, rig) in [
-        ("marjanah", &["cleaver"][..]),
-        ("leech", &["cleaver", "dzmz_optimizer"][..]),
+    for (name, rig, blocked) in [
+        ("marjanah", &["cleaver"][..], false),
+        ("leech", &["cleaver", "dzmz_optimizer"][..], false),
+        ("marjanah", &["sahasrara"][..], true),
     ] {
         let mut m = table(rig, &[name]);
         let old = m.game.rig[0].uid;
@@ -467,6 +725,13 @@ fn a_single_free_program_can_be_reviewed_before_a_run_install_commits() {
             .position(|a| *a == Action::Run("rd".into()))
             .unwrap();
         m.apply(Runner, m.revision(), run).unwrap();
+        if blocked {
+            // RSVP bars spending credits. Replacing the funded program
+            // cannot deprive this free install of an eligible source.
+            m.game.rig[0].credits = 2;
+            m.game.run.as_mut().unwrap().no_spend = true;
+            m.menu = m.game.actions();
+        }
         let ability = m
             .menu(Runner)
             .iter()
@@ -484,6 +749,11 @@ fn a_single_free_program_can_be_reviewed_before_a_run_install_commits() {
         assert!(installed(&direct, incoming) && installed(&direct, old));
         m.apply_review(Runner, m.revision(), pick, None).unwrap();
         assert!(installed(&m, old));
+        if blocked {
+            let quote = &board(&m, Runner)["programInstall"];
+            assert_eq!(quote["credits"], 0);
+            assert_eq!(quote["programs"][0]["credits"], 0);
+        }
         replace(&mut m, &[old]);
         assert!(trashed(&m, old) && installed(&m, incoming));
         assert_eq!(m.game.runner.credits, direct.game.runner.credits);

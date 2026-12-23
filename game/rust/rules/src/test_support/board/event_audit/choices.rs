@@ -179,7 +179,23 @@ fn reboot_replaces_archives_access_even_when_nothing_is_installed() {
     let mut b = runner();
     let agenda = discard(&mut b, "project_atlas");
     let heap = discard(&mut b, "sure_gamble");
-    let card = resolve(&mut b, "reboot", &[Mode("decline")]);
+    let card = launch(&mut b, "reboot");
+    until(&mut b, |b| {
+        matches!(
+            b.game.prompt.map(|p| p.effect),
+            Some(crate::Effect::RunInstruction(
+                trace7_cards::selection::RunInstruction::InstallFacedown(_)
+            ))
+        )
+    });
+    let observed = b.game.observe(Runner, &b.game.actions()).unwrap();
+    assert!(
+        observed
+            .offers
+            .iter()
+            .any(|o| o.mode.as_deref() == Some("decline") && o.answer.is_none())
+    );
+    b.finish_script("reboot", &[Mode("decline")], &[]);
     assert!(removed(&b, card));
     assert!(has(&b.game.runner.discard, heap));
     assert!(has(&b.game.corp.discard, agenda));

@@ -680,6 +680,8 @@ fn access_payment_waits_to_spend_the_click_until_the_split_is_confirmed() {
     assert_eq!(g.runner.clicks, clicks);
     assert_eq!(g.runner.credits, 3);
     let mut g = restore(&g);
+    let action = g.funding.as_ref().unwrap().committed_action().unwrap();
+    assert_eq!(g.answer_branch(action).unwrap().price.clicks, 1);
     g.apply(Action::Funding(0)).unwrap();
     assert_eq!(
         (g.runner.clicks, g.runner.credits, g.runner.core),

@@ -17,6 +17,13 @@ impl Trigger {
             None => Choice::Order(self.uid),
         }
     }
+
+    fn success_ready(&self, g: &Game) -> bool {
+        match self.event {
+            RunEvent::BuyAccess(cost) => crate::pay::stealth(g, self.uid) >= cost,
+            _ => true,
+        }
+    }
 }
 
 pub(super) fn replace_pending(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
@@ -30,7 +37,7 @@ pub(super) fn replace_pending(g: &mut Game, mut pending: Vec<Trigger>) -> Result
 impl RunEvent {
     fn reaction(self) -> Option<Event> {
         match self {
-            Self::Emit(event) => Some(event),
+            Self::Emit(event) | Self::EncounterReaction(event) => Some(event),
             Self::Source => Some(Event::SuccessfulRun),
             Self::FollowUp => Some(Event::OwnRunEnded),
             _ => None,
@@ -195,8 +202,46 @@ impl Run {
             .map(|(_, uid, event)| (uid, event))
     }
 
-    pub fn pending_order(&self) -> impl Iterator<Item = (Uid, Option<Event>)> + '_ {
-        self.pending.iter().map(|t| (t.uid, t.event.reaction()))
+    /// A dormant reaction stays pending and can become ready
+    /// after another effect. A Smart order covers only its current offers.
+    pub(super) fn offered_instructions<'a>(
+        &'a self,
+        g: &'a Game,
+    ) -> impl Iterator<Item = &'a Trigger> + 'a {
+        self.pending.iter().filter(move |t| {
+            self.manual
+                || match self.phase {
+                    Window::Bypass => t.bypass_ready(g, self),
+                    Window::Success => t.success_ready(g),
+                    _ => true,
+                }
+        })
+    }
+
+    pub fn order_hint(
+        &self,
+        g: &Game,
+        choice: &Choice,
+        p: &Piece,
+    ) -> Option<trace7_cards::ability::Text> {
+        match self.phase {
+            Window::Bypass => self.bypass_hint(g, p),
+            Window::Success => self
+                .pending
+                .iter()
+                .find(|t| t.order() == *choice)
+                .filter(|t| !t.success_ready(g))
+                .map(|_| trace7_cards::ability::Text::Key("Can’t use this ability right now.")),
+            _ => None,
+        }
+    }
+
+    pub fn pending_order<'a>(
+        &'a self,
+        g: &'a Game,
+    ) -> impl Iterator<Item = (Uid, Option<Event>)> + 'a {
+        self.offered_instructions(g)
+            .map(|t| (t.uid, t.event.reaction()))
     }
 }
 
@@ -230,9 +275,9 @@ pub(super) fn scheduled(g: &mut Game) -> Option<Choice> {
         });
     }
     let mut schedule = run.schedule.take()?;
-    let pending = &g.run.as_ref()?.pending;
-    let id = schedule.next(g, pending.iter().map(|t| t.binding.id))?;
-    let choice = pending.iter().find(|t| t.binding.id == id)?.order();
+    let run = g.run.as_ref()?;
+    let id = schedule.next(g, run.offered_instructions(g).map(|t| t.binding.id))?;
+    let choice = run.pending.iter().find(|t| t.binding.id == id)?.order();
     if !schedule.is_empty() {
         g.run.as_mut()?.schedule = Some(schedule);
     }
@@ -338,6 +383,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
             || run.spec.store_on_success > 0)
             && run.success_target(g)
             && run.source == Some(p.uid)
+            && g.can_trigger_from(p.uid, Event::SuccessfulRun)
         {
             pending.push(Trigger::new(p.uid, RunEvent::Source));
         }
@@ -507,6 +553,19 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
         && g.runner_state.mark.as_deref() == Some(run.server.as_str());
     let unsuccessful = run.unsuccessful(g);
     for p in g.rig.iter().filter(|p| p.faceup) {
+        // Active abilities share the rig's order. Independent delayed
+        // instructions from sources that paid by trashing themselves
+        // are added after the resolving run event below.
+        if run.successful
+            && run.activated.contains(&p.uid)
+            && !g.suppressed(p.uid)
+            && g.matches_trigger(p, Event::SuccessfulRunAfterActivation)
+        {
+            pending.push(Trigger::new(
+                p.uid,
+                RunEvent::Emit(Event::SuccessfulRunAfterActivation),
+            ));
+        }
         if matches!(run.server.as_str(), "hq" | "rd")
             && g.matches_trigger(p, Event::CentralAccessEnded)
         {
@@ -728,11 +787,11 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
 }
 
 pub(crate) fn open_run_end(g: &mut Game) -> Result<()> {
+    breakers::retain_run_boosts(g)?;
     let run = current(g)?;
     run.open(Window::RunEnd);
     let expired = std::mem::take(&mut run.credits);
     let ended = run.trigger_parent;
-    run.boosts.clear();
     run.breaks.encounter_bonus.clear();
     run.added_types.clear();
     run.card_types.clear();
@@ -745,6 +804,22 @@ pub(crate) fn open_run_end(g: &mut Game) -> Result<()> {
 }
 
 impl Game {
+    /// Move the quoted count into the breach budget once. Both parts live
+    /// on the run, so restoring before or after the trigger cannot apply it
+    /// again as a passive bonus when the breach starts.
+    pub(crate) fn grant_run_access(&mut self, uid: Uid) -> Result<()> {
+        use trace7_cards::Access;
+        let run = current(self)?;
+        let Access::Extra(count) = run.spec.extra_access else {
+            return Err("No pending run access bonus");
+        };
+        if !run.successful || run.source != Some(uid) {
+            return Err("Invalid run access source");
+        }
+        run.spec.extra_access = Access::None;
+        extra_access(self, usize::from(count))
+    }
+
     pub(crate) fn resolving_run_play(&self, source: Uid) -> Option<crate::Origin> {
         let run = self.run.as_ref()?;
         if run.source != Some(source) || !self.runner.resolving.iter().any(|p| p.uid == source) {
@@ -761,9 +836,10 @@ pub(super) fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
         .iter()
         .position(|t| t.order() == choice)
         .ok_or("Missing run trigger")?;
+    let instruction = run.pending.remove(i);
     let Trigger {
         uid, event: effect, ..
-    } = run.pending.remove(i);
+    } = instruction;
     let outcome = run.trigger_parent;
     let started = run.started;
     let continuation = match effect {
@@ -785,10 +861,13 @@ pub(super) fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
         g.start_card_from(uid, outcome);
     }
     match effect {
-        RunEvent::RunBypass | RunEvent::EncounterPrefix => Err("Expected an encounter reaction"),
+        RunEvent::RunBypass
+        | RunEvent::EncounterReaction(_)
+        | RunEvent::EncounterPrefix
+        | RunEvent::EncounterSubtype(_) => Err("Expected an encounter reaction"),
         RunEvent::Emit(event) => g.during_event(outcome, |g| g.trigger(uid, event)),
         RunEvent::BuyAccess(n) => {
-            if crate::pay::stealth(g, uid) >= n {
+            if instruction.success_ready(g) {
                 let r = current(g)?;
                 r.open(Window::AccessCost);
                 r.focus = Some(uid);
@@ -818,6 +897,15 @@ pub(super) fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
         }
         RunEvent::Source => {
             let spec = active(g)?.spec;
+            // Source rewards form one ordered trigger. Queue the access
+            // grant beneath any draw or counter effects that precede it.
+            if matches!(spec.extra_access, trace7_cards::Access::Extra(_)) {
+                g.effects(
+                    Side::Runner,
+                    uid,
+                    &[Effect::Runner(trace7_cards::RunnerEffect::GrantRunAccess)],
+                )?;
+            }
             if spec.store_on_success > 0 {
                 g.effects(Side::Runner, uid, &[Effect::Load(spec.store_on_success)])?;
             }

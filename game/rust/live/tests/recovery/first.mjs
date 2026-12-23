@@ -140,13 +140,6 @@ function bind({ visibility, continuation, capture, fixtures, material, hash }, i
   }
   if ([799, 800].includes(i)) {
     if (i === 799) delete row.manual
-    for (const list of [row.actions, ...row.answers.map((a) => a.next?.[2])].filter(Boolean))
-      for (const a of list) {
-        if (a.mode === 'decline') {
-          delete a.mode
-          a.answer = false
-        }
-      }
     return stage('Play', {
       finish: true,
       ...(i === 800 ? { prior: [{ runner: { assign: s.server } }] } : {}),
@@ -413,11 +406,8 @@ function bind({ visibility, continuation, capture, fixtures, material, hash }, i
     return stage(trigger('Played'), { finish: true })
   }
   if (i === 927) {
-    for (const t of row.actions)
-      if (t.mode === 'decline') {
-        delete t.mode
-        t.answer = false
-      }
+    // Search consent was already given. Declining the copy still shuffles.
+    assert.equal(row.actions.find(t => t.kind === 'choice')?.mode, 'decline')
     return stage(trigger('FirstIceRezzed'), { subject: s.t.uid, prior: [{ answer: true }] })
   }
   if (i === 422) return resume('optional-hq')

@@ -21,6 +21,9 @@ pub(super) fn pin(g: &mut Game) -> Result<()> {
 
 pub(crate) fn offers(g: &Game, out: &mut Vec<Action>) {
     let Some(run) = &g.run else { return };
+    if run.redirected_window() {
+        return actions(g, out);
+    }
     if combined_movement(g) {
         out.push(Action::Continue);
         if !run.jack_locked() && run.can_afford_exit(g) {
@@ -42,6 +45,20 @@ pub(crate) fn offers(g: &Game, out: &mut Vec<Action>) {
     // window's presentation mode so already signed shortcuts stay valid.
     if run.phase == Bypass && !run.manual {
         bypass_shortcuts(g, run, out);
+    }
+    if run.phase == Success && !run.manual {
+        // Wait for an earlier effect to enable a dormant instruction. If
+        // none are ready, consume one ordinary choice through selection.
+        out.clear();
+        out.extend(
+            run.offered_instructions(g)
+                .map(|t| Action::Encounter(t.order())),
+        );
+        if out.is_empty()
+            && let Some(first) = run.pending.first()
+        {
+            out.push(Action::Encounter(first.order()));
+        }
     }
 }
 
@@ -83,12 +100,24 @@ pub(crate) fn prepare_offer(g: &mut Game, mut a: Action) -> Result<Action> {
 impl Game {
     pub(crate) fn automatic_run_choice(&self, menu: &[Action]) -> Option<usize> {
         if menu.is_empty()
-            || !self.automation().smart(self.side)
             || self.funding.is_some()
             || self.prevention.is_some()
             || self.is_finished()
         {
             return None;
+        }
+        if !self.automation().smart(self.side) {
+            // The final Archives card has no competing order. Only the
+            // Quick menu needs a separate pick for its combined controls.
+            // In Manual advance the unique public target, then stop for
+            // each replacement, access and payment in the usual way.
+            return (self.phase == Phase::Run
+                && self.side == Side::Runner
+                && matches!(menu, [Action::Encounter(Choice::Archives(_))])
+                && self.run.as_ref().is_some_and(|r| {
+                    r.phase == SelectAccess && r.continuing_picks && r.choices.len() == 1
+                }))
+            .then_some(0);
         }
         if self.declined_break_reaction() {
             return menu.iter().position(|a| *a == Action::Answer(false));
@@ -129,9 +158,10 @@ impl Game {
             {
                 Some(0)
             }
-            Bypass if run.focus.is_none() && equivalent_bypasses(self, run) => {
-                let first = run.pending.first()?.order();
-                menu.iter().position(|a| *a == Action::Encounter(first))
+            Bypass
+                if run.focus.is_none() && (menu.len() == 1 || equivalent_bypasses(self, run)) =>
+            {
+                Some(0)
             }
             // A second run can be unaffordable until an earlier reaction
             // pays out. Keep it pending and present the full choice once
@@ -155,11 +185,13 @@ impl Game {
                     .position(|a| *a == Action::Encounter(first.order()))
             }
             Success if run.pending.len() > 1 => {
-                let index = self.automatic_first(
-                    run.pending_order()
-                        .map(|(uid, event)| self.order_hint(uid, event?)),
-                )?;
-                let first = run.pending.get(index)?.order();
+                if menu.len() == 1 {
+                    return Some(0);
+                }
+                let index = self.automatic_first(run.pending_order(self).map(|(uid, event)| {
+                    (uid, event.and_then(|event| self.order_hint(uid, event)))
+                }))?;
+                let first = run.offered_instructions(self).nth(index)?.order();
                 menu.iter().position(|a| *a == Action::Encounter(first))
             }
             SelectAccess if self.side == Side::Runner && self.archives_quick() => {
@@ -188,7 +220,7 @@ fn equivalent_bypasses(g: &Game, r: &Run) -> bool {
     let ids: Vec<_> = r
         .focus
         .into_iter()
-        .chain(r.pending.iter().map(|t| t.uid))
+        .chain(r.offered_instructions(g).map(|t| t.uid))
         .collect();
     g.identical_sources(Side::Runner, r.ice, &ids)
 }
@@ -210,15 +242,29 @@ fn bypass_shortcuts(g: &Game, r: &Run, out: &mut Vec<Action>) {
         }
         return;
     }
-    for (i, t) in r.pending.iter().enumerate() {
-        if let Some(id) = decline(t.uid)
-            && r.pending[..i]
-                .iter()
-                .filter(|p| decline(p.uid) == Some(id))
-                .count()
-                == 1
-        {
-            out.push(Action::Encounter(Choice::SkipBypasses(t.uid)));
+    // Keep dormant abilities in the pending group so an earlier effect
+    // can enable them. If none are ready, advance one inert occurrence
+    // through the same answer path as a manual decision.
+    let mut seen = Vec::new();
+    let mut repeated = Vec::new();
+    out.clear();
+    for t in r.offered_instructions(g) {
+        out.push(Action::Encounter(t.order()));
+        if let Some(id) = decline(t.uid) {
+            if seen.contains(&id) && !repeated.iter().any(|&(print, _)| print == id) {
+                repeated.push((id, t.uid));
+            }
+            seen.push(id);
         }
     }
+    if out.is_empty()
+        && let Some(first) = r.pending.first()
+    {
+        out.push(Action::Encounter(first.order()));
+    }
+    out.extend(
+        repeated
+            .into_iter()
+            .map(|(_, uid)| Action::Encounter(Choice::SkipBypasses(uid))),
+    );
 }

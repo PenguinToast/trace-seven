@@ -165,6 +165,30 @@ fn plan(g: &Game, ctx: Context<'_>) -> Option<Plan> {
 }
 
 #[test]
+fn an_active_stack_search_already_covers_the_breaker_a_draw_would_find() {
+    let (g, mut own) = guarded(false, "ice_wall");
+    let search = id("self_modifying_code").unwrap();
+    own.insert(search, 1);
+    let guards = mix(1, 3);
+    let mut v = g.observe(Runner, &g.actions()).unwrap();
+    v.runner.memory += 2;
+    v.rig.push(Seen {
+        uid: "search".into(),
+        id: Some(search),
+        ..Default::default()
+    });
+    let prepare = |v: &Observation| {
+        Seat::new(v, &Memory::default(), open(&own, &guards))
+            .prepare_breakers(&crate::Menu::default())
+    };
+    assert_eq!(prepare(&v), None);
+    v.rig.last_mut().unwrap().suppressed = true;
+    let dig = prepare(&v).unwrap();
+    assert_eq!(v.offers[dig.action].kind, "draw");
+    assert_eq!(dig.tools[0], Some(id("gordian_blade").unwrap()));
+}
+
+#[test]
 fn a_last_click_search_binds_the_tool_for_the_registered_mix() {
     for hidden in ["ice_wall", "enigma"] {
         let (mut g, own) = guarded(true, hidden);

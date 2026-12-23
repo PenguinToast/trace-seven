@@ -138,6 +138,30 @@ fn allele_swaps_the_selected_copies_and_test_ground_derezzes_only_one_ice() {
 }
 
 #[test]
+fn test_ground_offers_protecting_ice_before_the_root_and_keeps_the_target_on_restore() {
+    let (mut b, ground) = advance("test_ground", 1);
+    let hq = live(&mut b, "palisade", "hq");
+    let inner = live(&mut b, "ansel_1_0", "rd");
+    let grid = live(&mut b, "manta_grid", "rd");
+    let outer = live(&mut b, "tithe", "rd");
+    let remote = live(&mut b, "regolith_mining_license", "new");
+    b.present();
+    finish(&mut b);
+    rez(&mut b, ground);
+    activate(&mut b, ground);
+
+    let targets = [hq, inner, outer, grid, remote];
+    assert_eq!(b.game.actions(), targets.map(Action::Select));
+    for target in [outer, grid] {
+        let mut branch = b.reopen();
+        select(&mut branch, ground, target);
+        for uid in targets {
+            assert_eq!(piece(&branch, uid).rezzed, uid != target);
+        }
+    }
+}
+
+#[test]
 fn two_advancements_cash_out_at_the_printed_price() {
     for (print, clicks, gain) in [
         ("thomas_haas", 0, 4),

@@ -73,6 +73,45 @@ fn runner_start_quotes_physical_copies_and_reviews_only_the_changed_payout() {
 }
 
 #[test]
+fn a_run_event_settles_a_targetless_charge_before_the_corp_orders_its_income() {
+    let mut g = table();
+    g.runner.identity.id = id("captain_padma_isbister_intrepid_explorer").unwrap();
+    let copies = ["remote1", "remote2"].map(|name| {
+        let uid = install(&mut g, "tiered_subscription");
+        let asset = g.take(uid).unwrap();
+        g.servers.push(crate::Server {
+            id: name.into(),
+            root: vec![asset],
+            ice: vec![],
+        });
+        uid
+    });
+    let casts = play(&mut g, "daily_casts");
+    advance(&mut g);
+    let bank = g.corp.credits;
+    let hand = g.runner.hand.len();
+    let event = play(&mut g, "joy_ride");
+    assert_eq!(g.side, Corp);
+    assert_eq!(g.actions(), copies.map(Action::Select));
+    assert_eq!(g.corp.credits, bank);
+    assert_eq!(g.piece(casts).unwrap().power, 0);
+    assert_eq!(g.runner.hand.len(), hand - 1);
+    assert_eq!(g.run.as_ref().unwrap().source, Some(event));
+    for first in copies {
+        let mut branch = restore(&g);
+        branch.apply(Action::Select(first)).unwrap();
+        assert_eq!(branch.corp.credits, bank + 2);
+        assert_eq!(branch.phase_name(), "initiation");
+        assert_eq!(branch.side, Runner);
+        assert_eq!(branch.runner.hand.len(), hand - 1);
+        pass_run(&mut branch);
+        assert_eq!(branch.runner.hand.len(), hand + 4);
+        assert_eq!(branch.corp.credits, bank + 2);
+        assert!(branch.runner.discard.iter().any(|p| p.uid == event));
+    }
+}
+
+#[test]
 fn charge_without_a_target_is_a_manual_choice_only() {
     for manual in [true, false] {
         let mut g = table();

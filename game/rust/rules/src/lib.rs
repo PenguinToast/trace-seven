@@ -37,7 +37,7 @@ pub mod setup;
 mod state;
 pub use state::printed_play_clicks;
 mod triggers;
-pub use triggers::{InstructionId, TriggerPlan};
+pub use triggers::{InstructionId, OrderWindow, TriggerPlan};
 pub mod psi;
 mod start;
 pub use start::Question as StartQuestion;

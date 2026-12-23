@@ -102,25 +102,23 @@ pub(in super::super) fn migrate(g: &mut Game, m: &Value, aliases: &Aliases) {
             .iter()
             .position(|p| aliases[&g.uid(p.uid)] == event.as_str().unwrap())
             .unwrap();
-        let mut expected = material(g);
-        let incoming = g.runner.hand.remove(index);
+        let expected = material(g);
+        let incoming = g.runner.hand[index].uid;
         let p = json!({"DiscountCost": {
-            "incoming": incoming, "source": source, "amount": 2, "optional": false,
+            "incoming": {"Grip": incoming}, "source": source, "amount": 2, "optional": false,
             "resume": [Phase::Action, g.active],
             "destination": {"Event": {"basic": false, "from": trace7_rules::Location::Hand}}
         }});
         g.phase = Phase::Runner;
         g.side = Runner;
         g.runner_pending = Some(serde_json::from_value(p).unwrap());
-        let card = expected["runner.hand"]
-            .as_array_mut()
-            .unwrap()
-            .remove(index);
         let Some(trace7_rules::runner::Pending::DiscountCost(cost)) = &g.runner_pending else {
             panic!("expected reserved grip card");
         };
-        assert_eq!(cost.incoming.id.name(), card);
-        assert_eq!(aliases[&g.uid(cost.incoming.uid)], event.as_str().unwrap());
+        let target = cost.target(g).unwrap();
+        assert_eq!(target.uid, incoming);
+        assert_eq!(target.id.name(), expected["runner.hand"][index]);
+        assert_eq!(aliases[&g.uid(target.uid)], event.as_str().unwrap());
         same(&expected, &material(g), "discount reservation");
         return;
     }

@@ -9,10 +9,6 @@ pub struct PriorAccess {
     pub id: PrintId,
     pub index: usize,
     pub result: AccessResult,
-    /// The card can become public on movement. Preserve the audience of
-    /// the access itself while the stolen agenda's instructions resolve.
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(super) shared: bool,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub paid: i16,
 }
@@ -130,7 +126,6 @@ pub(super) fn remember(g: &mut Game, uid: Uid, choice: Choice, waived: bool) -> 
     let prior = PriorAccess {
         id: p.id,
         index: r.index,
-        shared: matches!(result, Stolen) && access_visible(g, Side::Corp),
         result,
         paid,
     };
@@ -149,9 +144,9 @@ pub(super) fn remember(g: &mut Game, uid: Uid, choice: Choice, waived: bool) -> 
     Ok(())
 }
 
-pub(super) fn did_not_trash(g: &mut Game, uid: Uid) {
+pub(crate) fn did_not_trash(g: &mut Game, uid: Uid) {
     if let Some(r) = &mut g.run
-        && r.visited.last() == Some(&uid)
+        && r.visited.last().is_some_and(|&(last, _)| last == uid)
         && let Some(prior) = r.prior_access.as_deref_mut()
         && prior.index == r.index
         && matches!(prior.result, AccessResult::Trashed(_))

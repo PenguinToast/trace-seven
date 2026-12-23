@@ -122,7 +122,7 @@ pub(super) fn begin(g: &mut Game, source: Uid, mut bid: Bid) -> Result<()> {
     let trace = rule(g, source, bid).ok_or("Missing trace")?;
     bid.base = if let Some(base) = trace.ice_base {
         let card = g.piece(source).ok_or("Missing trace source")?;
-        base(&crate::run::IceContext { game: g, card })
+        base(&crate::run::IceContext::new(g, card))
     } else {
         trace.base
     };
@@ -237,7 +237,7 @@ pub(super) fn commit(g: &mut Game, source: Uid, bid: Bid, side: Side, n: i16) ->
         runner: Some(n),
         ..bid
     };
-    if g.queue.len() == depth {
+    if g.cost_settled(depth) {
         return offer(g, source, bid);
     }
     // A spend reaction may open another contest. Only this continuation
@@ -332,7 +332,7 @@ impl Success {
         }
         if let Some(effect) = trace.ice_success {
             let card = g.piece(source).ok_or("Missing trace source")?;
-            let instruction = effect(&crate::run::IceContext { game: g, card });
+            let instruction = effect(&crate::run::IceContext::new(g, card));
             g.effects(owner, source, &[instruction])?;
         }
         if let Some(extra) = trace.on_success {

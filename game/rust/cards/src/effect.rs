@@ -360,7 +360,7 @@ pub enum Effect {
     OfferBothDraw(Option<bool>),
     OfferRunSubtype(u32),
     RevealRdTop,
-    AddRdTopToHq,
+    RevealRdTopToHq,
     RecycleSelfFromArchives,
     GainAndDraw {
         credits: i16,
@@ -400,6 +400,16 @@ pub enum Dividend {
     Advance(u8),
     FindOperation,
     FindCard,
+}
+
+impl Dividend {
+    pub fn pick_purpose(self) -> Option<&'static str> {
+        match self {
+            Self::InstallFromArchives => Some("install"),
+            Self::Advance(_) => Some("advance"),
+            Self::FindOperation | Self::FindCard => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -629,7 +639,7 @@ pub enum RunnerEffect {
     TransferViruses(i16),
     PlaceVirus(crate::selection::VirusGrant),
     CheckHost,
-    DesignateServer,
+    DesignateServer(crate::selection::Designation),
     RunAtZeroPower(Run),
     RunAt {
         target: crate::selection::Site,
@@ -672,7 +682,10 @@ pub enum RunnerEffect {
     TrashHostedPrograms,
     OfferHeldInstall(i16),
     RetrieveHeld,
-    HostStackFacedown(u8),
+    HostStack {
+        count: u8,
+        faceup: bool,
+    },
     OfferHeapProgram,
     SearchTemporaryProgram,
     ReturnRunProgram,
@@ -742,4 +755,7 @@ pub enum RunnerEffect {
     ApproachBypass(bool),
     JackOut,
     DerezHostAt(u8),
+    /// Commit the source's quoted access bonus at this point in its
+    /// successful-run instruction, before the breach can be replaced.
+    GrantRunAccess,
 }

@@ -94,11 +94,7 @@ impl Seat<'_> {
     }
 
     fn welcomes_tags(&self) -> bool {
-        let tagged = |d: &Definition| {
-            d.modifiers
-                .iter()
-                .any(|m| matches!(m, Modifier::ExtraCentralWhenTagged(_)))
-        };
+        let tagged = |d: &Definition| d.tagged_central_access().is_some();
         self.rig()
             .any(|p| !p.suppressed && rules(p).is_some_and(tagged))
             || self.opponent.is_some_and(|list| {

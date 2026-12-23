@@ -38,7 +38,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         run_notes:crate::RunNotes{instead: Some(crate::selection::Instead::PlaceHqSample(3)),..crate::RunNotes::STANDARD}, ..Definition::EMPTY }),
     ("eye_for_an_eye", &Definition { requires:&[Condition::RunnerUntagged],
         play:&[Effect::StartRun(Run{target:Target::Hq,extra_access:AccessCount::Extra(1),..Run::ANY})],
-        triggers:&[on(Event::OwnTargetSuccessful,Effect::Tag(1))],
+        triggers:&[
+            on(Event::OwnTargetSuccessful, Effect::Tag(1)),
+            on(Event::OwnTargetSuccessful, Effect::Runner(RunnerEffect::GrantRunAccess)),
+        ],
         modifiers:&[Modifier::AccessTrashWithGrip(1)], ..Definition::EMPTY }),
     ("window_of_opportunity",&Definition{
         play:&[

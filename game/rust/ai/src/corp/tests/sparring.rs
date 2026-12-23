@@ -98,7 +98,7 @@ fn place(t: &mut Office, uid: Uid, site: &str, rezzed: bool) {
     card.installed = t.game.serial;
     card.rezzed = rezzed;
     card.faceup = rezzed
-        || definition(card.id).is_some_and(|d| d.modifiers.contains(&Modifier::InstallFaceup))
+        || card.installs_faceup()
         || definition(t.game.corp.identity.id).is_some_and(|d| {
             d.modifiers
                 .contains(&Modifier::OfferFaceup(card.id.card().kind))

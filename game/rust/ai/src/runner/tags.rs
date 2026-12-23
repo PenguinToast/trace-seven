@@ -86,7 +86,7 @@ impl Seat<'_> {
         self.tag_damage_at(tags, false)
     }
 
-    pub(in crate::runner) fn tag_damage_at(&self, tags: i64, last_chance: bool) -> i64 {
+    pub(crate) fn tag_damage_at(&self, tags: i64, last_chance: bool) -> i64 {
         let know = &self.memory.knowledge;
         if tags <= 0 {
             return 0;
@@ -118,7 +118,7 @@ impl Seat<'_> {
                 continue;
             }
             let fee = i64::from(id.card().cost.unwrap_or(0));
-            let clicks = 1 + i64::from(d.extra_play_clicks);
+            let clicks = i64::from(trace7_rules::printed_play_clicks(id));
             if fee + clicks > cash + 3 {
                 continue;
             }

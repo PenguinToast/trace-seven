@@ -260,6 +260,6 @@ impl Seat<'_> {
         {
             return Some(-10);
         }
-        Some(150)
+        Some(160 - self.hq_preservation(a.id?))
     }
 }

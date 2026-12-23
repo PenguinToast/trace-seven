@@ -790,6 +790,37 @@ fn descent_can_remain_installed_with_counters_and_hosted_program_intact() {
 }
 
 #[test]
+fn descent_skips_an_empty_offer_and_shuffles_only_after_moving_an_agenda() {
+    for with_agenda in [false, true] {
+        let mut g = table();
+        let ice = add(&mut g, "descent");
+        let agenda = with_agenda.then(|| zone(&mut g, "offworld_office", "discard"));
+        let draw = g.corp.deck[0].uid;
+        let cursor = g.random_index;
+        as_corp(&mut g);
+        g.begin_recording();
+        ability(&mut g, ice);
+        assert!(has(&g.corp.hand, draw));
+        if let Some(uid) = agenda {
+            assert!(g.actions().contains(&Action::Answer(false)));
+            g = super::super::ice_rows::restore(&g);
+            g.begin_recording();
+            g.apply(Action::Select(uid)).unwrap();
+            assert!(has(&g.corp.deck, uid));
+        }
+        assert!(!g.actions().contains(&Action::Answer(false)));
+        assert_eq!(g.random_index > cursor, with_agenda);
+        let shuffles = g
+            .activity()
+            .events
+            .iter()
+            .filter(|event| matches!(event.fact, crate::Occurrence::Shuffled { side: Corp, .. }))
+            .count();
+        assert_eq!(shuffles, usize::from(with_agenda));
+    }
+}
+
+#[test]
 fn expending_descent_draws_even_when_both_agendas_stay_in_place() {
     let mut g = table();
     let ice = add(&mut g, "descent");
@@ -837,6 +868,35 @@ fn agenda_returns_prepend_in_selection_order_before_one_shuffle() {
             .map(|p| p.uid)
             .eq(restored.corp.deck.iter().map(|p| p.uid))
     );
+}
+
+#[test]
+fn tocsin_skips_an_empty_stage_but_only_shuffles_after_both_searches() {
+    for print in ["archer", "rainbow"] {
+        let mut g = table();
+        let ice = add(&mut g, "tocsin");
+        let hit = zone(&mut g, print, "deck");
+        as_corp(&mut g);
+        let before = g.random_index;
+        ability(&mut g, ice);
+        // Archer is offered at the second stage. Taking Rainbow at the
+        // first stage removes the only Sentry from the second search.
+        assert_eq!(g.actions(), [Action::Select(hit), Action::Answer(false)]);
+        assert_eq!(g.random_index, before);
+        let mut g = super::super::ice_rows::restore(&g);
+        g.begin_recording();
+        g.apply(Action::Select(hit)).unwrap();
+        assert!(g.prompt.is_none());
+        assert!(has(&g.corp.hand, hit));
+        assert_eq!(
+            g.activity()
+                .events
+                .iter()
+                .filter(|e| matches!(e.fact, crate::Occurrence::Shuffled { side: Corp, .. }))
+                .count(),
+            1
+        );
+    }
 }
 
 #[test]

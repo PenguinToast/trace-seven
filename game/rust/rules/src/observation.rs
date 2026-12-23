@@ -233,6 +233,7 @@ pub struct Player {
     /// Opaque physical copy. Identity offers use the same target key as
     /// installed abilities and may refer to a different face on this copy.
     pub identity_handle: String,
+    pub identity_held: Box<[Card]>,
     /// Current public balances, including partially spent recurring credits.
     pub identity_counters: Counters,
     /// Visible per-turn uses in the order printed on the identity.
@@ -288,6 +289,8 @@ pub struct Player {
 #[derive(Default, Debug, PartialEq)]
 pub struct Trace {
     pub runner_first: bool,
+    /// The visible instruction stakes only one preventable tag.
+    pub single_tag: bool,
     /// An extra effect fires at this paid strength even on a failed trace.
     pub repeat_at: Option<i64>,
     pub restrict_access: bool,
@@ -337,7 +340,7 @@ pub struct Card {
     pub seen_id: Option<PrintId>,
     pub uid: String,
     pub rezzed: bool,
-    /// Present only on installations. An owner may inspect their own
+    /// Present on installed and held cards. An owner may inspect their own
     /// facedown installs without gaining any of their printed abilities.
     pub orientation: Option<Orientation>,
     /// Archives eligibility depends on orientation. Its owner can see
@@ -358,7 +361,11 @@ pub struct Card {
     pub marked_server: Option<String>,
     /// Server classes excluded by this revealed program's prior use.
     pub blocked_servers: Vec<&'static str>,
+    /// Installed children and active operation conditions only.
     pub hosted: Vec<Card>,
+    /// Cards placed on a host without being installed. A facedown back
+    /// preserves the slot, but only an authorized seat gets the print.
+    pub held: Box<[Card]>,
     /// Runner-only, inactive faceup programs eligible to be installed
     /// from this host and their quoted prices. These are not in the rig.
     pub stored: Vec<(PrintId, i16)>,
@@ -429,6 +436,12 @@ pub struct Recovery {
 /// always index the visible encounter. No engine handles cross this boundary.
 #[derive(Debug, PartialEq)]
 pub enum Interaction {
+    /// Legal installation sites and quoted credit prices for this offered
+    /// print. Recomputed after each install in a sequence.
+    InstallSites(Vec<(String, i16)>),
+    /// This installation needs memory. Each listed legal replacement is
+    /// sufficient on its own, using the same calculation as the review.
+    ReleaseProgram(Vec<String>),
     Recover {
         trade: bool,
         programs: Vec<Recovery>,
@@ -441,6 +454,11 @@ pub enum Interaction {
     },
     /// Membership in the printed clauses of a public partition.
     EffectsGroup(u8),
+    /// The offered program pays a virus cost from its own counters or the
+    /// shared pool. Only the player choosing the physical payer sees this.
+    VirusPayment {
+        on_source: bool,
+    },
     /// The held card is visible to this chooser only during the grouped search.
     Search {
         first: Option<PrintId>,

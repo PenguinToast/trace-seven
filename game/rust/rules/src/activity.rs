@@ -1158,6 +1158,13 @@ impl Game {
             .chain(self.cascade_receipts())
             .chain(self.pending_trigger_receipts())
             .chain(
+                self.runner_state
+                    .heap_targets
+                    .iter()
+                    .filter_map(|target| target.parent)
+                    .flat_map(EventRef::receipts),
+            )
+            .chain(
                 self.delayed_derezzes()
                     .filter_map(|d| d.scope.as_ref())
                     .flat_map(Scope::receipts),
@@ -1287,6 +1294,7 @@ impl Game {
         if self.side == Side::Runner {
             return match request.effect {
                 Effect::StackFromGrip(_) => Some(ForcedPrompt::ReturnToStack),
+                Effect::RunnerPile(RunnerPile::OrderPrefix { .. }) => Some(ForcedPrompt::OrderHand),
                 Effect::RunnerPile(RunnerPile::AddPrimarySubtypes) => Some(ForcedPrompt::ChooseIce),
                 Effect::RunnerPile(RunnerPile::Recycle(_)) => Some(ForcedPrompt::ShuffleIntoStack),
                 Effect::RunnerPile(RunnerPile::TrashAsCost(n)) => {

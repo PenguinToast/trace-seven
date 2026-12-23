@@ -56,14 +56,31 @@ impl Game {
         {
             return r.phase.decision();
         }
-        if self.phase == Phase::Choice
-            && self.prompt.is_some_and(|p| {
-                p.effect == trace7_cards::Effect::Aside(trace7_cards::selection::Aside::Access)
-            })
-        {
+        if self.aside_access_decision() {
             return "access";
         }
         self.phase.name()
+    }
+
+    fn aside_access_decision(&self) -> bool {
+        self.phase == Phase::Choice
+            && self.prompt.is_some_and(|p| {
+                p.effect == trace7_cards::Effect::Aside(trace7_cards::selection::Aside::Access)
+            })
+    }
+
+    /// The Runner is deciding whether to steal, trash or leave this card.
+    /// A reaction or payment can keep the access open without offering it.
+    pub fn access_decision(&self) -> bool {
+        self.side == Runner
+            && self.funding.is_none()
+            && self.prevention.is_none()
+            && (self.aside_access_decision()
+                || self.phase == Phase::Run
+                    && self
+                        .run
+                        .as_ref()
+                        .is_some_and(|r| r.phase == run::Window::Access))
     }
 
     pub fn window(&self) -> Option<&'static str> {
@@ -231,6 +248,13 @@ impl Game {
                 }
             }
         }
+        if shortcuts
+            && matches!(self.phase, Phase::Runner | Phase::Choice)
+            && self.side == Runner
+            && self.automation().smart(Runner)
+        {
+            self.runner_declines(&mut out);
+        }
         out
     }
 
@@ -300,6 +324,34 @@ impl Game {
         let offer = next.resolve_offered(action, batch)?;
         *self = next;
         Ok(offer)
+    }
+
+    // Setup resolves in seat order. A Corp installation may suspend before
+    // the Runner identity has done anything, including granting bad publicity.
+    fn apply_starting_bonus(&mut self, side: Side) -> Result<()> {
+        let identity = &self.player(side).identity;
+        let setup = crate::bonus::printed(identity);
+        if setup.starting_credits == 0 && setup.starting_bad_pub == 0 {
+            return Ok(());
+        }
+        self.start_card(identity.uid);
+        if setup.starting_credits != 0 {
+            self.gain(side, setup.starting_credits)?;
+        }
+        if setup.starting_bad_pub != 0 {
+            self.bad_pub = self
+                .bad_pub
+                .checked_add(setup.starting_bad_pub)
+                .ok_or("Bad publicity limit")?;
+            self.record_occurrence(Occurrence::BadPublicity(i16::from(setup.starting_bad_pub)));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn open_first_turn(&mut self) -> Result<()> {
+        self.apply_starting_bonus(Runner)?;
+        self.prepare_starting_cards()?;
+        self.begin_turn(Corp)
     }
 
     /// Both callers own the candidate exclusively. On error the entire
@@ -571,32 +623,12 @@ impl Game {
                     // The opening choice already belongs to the first Runner turn.
                     self.start_turn_windows(Runner)?;
                 } else {
-                    // Both identities apply their setup instructions once,
-                    // after both seats have finished their opening choices.
-                    for side in [Corp, Runner] {
-                        let setup = crate::bonus::printed(&self.player(side).identity);
-                        if setup.starting_credits != 0 || setup.starting_bad_pub != 0 {
-                            self.start_card(self.player(side).identity.uid);
-                        }
-                        if setup.starting_credits != 0 {
-                            self.gain(side, setup.starting_credits)?;
-                        }
-                        self.bad_pub = self
-                            .bad_pub
-                            .checked_add(setup.starting_bad_pub)
-                            .ok_or("Bad publicity limit")?;
-                        if setup.starting_bad_pub > 0 {
-                            self.record_occurrence(Occurrence::BadPublicity(i16::from(
-                                setup.starting_bad_pub,
-                            )));
-                        }
-                    }
+                    self.apply_starting_bonus(Corp)?;
                     if self.matches_trigger(&self.corp.identity, crate::Event::Setup) {
                         self.queue.push(crate::effects::Task::OpenFirstTurn);
                         self.trigger(self.corp.identity.uid, crate::Event::Setup)?;
                     } else {
-                        self.prepare_starting_cards()?;
-                        self.begin_turn(Corp)?;
+                        self.open_first_turn()?;
                     }
                 }
             }
@@ -781,6 +813,8 @@ impl Game {
         self.runner_state.gained_virus.clear();
         self.runner_state.event_played = false;
         self.runner_state.played_run = None;
+        // End-of-turn instructions can still inspect the previous mark.
+        self.runner_state.mark = None;
         self.runner_state.mark_success = false;
         self.runner_state.installed_virus = false;
         self.runner_state.mark_run_ended = false;
@@ -854,8 +888,13 @@ impl Game {
                 // Finish all end-of-turn decisions before resetting the
                 // active side or expiring this turn's flags.
                 self.queue.push(effects::Task::EndTurn);
+                // Turn-end instructions resolve active side first. Queue
+                // the opponent underneath them so an interrupted order
+                // cannot expose a later derez or identity effect early.
+                if self.active == Corp {
+                    runner::turn_end(self)?;
+                }
                 self.queue_delayed_derezzes();
-                runner::turn_end(self)?;
                 let sources: Vec<_> = self
                     .servers
                     .iter()
@@ -869,6 +908,7 @@ impl Game {
                 if self.active == Runner {
                     self.secret_server = None;
                     self.trigger(self.corp.identity.uid, Event::RunnerTurnEnded)?;
+                    runner::turn_end(self)?;
                 }
                 if self.active == Corp {
                     let scored: Vec<_> = self
@@ -880,13 +920,12 @@ impl Game {
                         .collect();
                     self.queue_triggers_on(Event::DiscardEnded, None, scored, Vec::new());
                     self.scored_reactions(Event::ScoredTurnEnded, false)?;
-                    self.trigger_rezzed_roots(Event::TurnEnded)?;
                     if self.matches_trigger(&self.corp.identity, Event::DiscardEnded) {
                         self.trigger(self.corp.identity.uid, Event::DiscardEnded)?;
                     }
-                    if self.corp.discard.iter().any(|p| !p.faceup) {
-                        self.trigger(self.corp.identity.uid, Event::EndWithFacedownArchives)?;
-                    }
+                    // Test eligibility once, before any sibling resolves.
+                    let sources = self.corp_end_sources().map(|p| p.uid).collect();
+                    self.queue_triggers_on(Event::TurnEnded, None, sources, Vec::new());
                 }
                 self.resolve_start_answer()?;
             }

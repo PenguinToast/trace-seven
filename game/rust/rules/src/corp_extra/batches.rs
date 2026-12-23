@@ -175,9 +175,8 @@ pub(super) fn commit(g: &mut Game, source: Uid, op: Group, limit: usize) -> Resu
         }
         Group::TakeFromRd(_) => {
             for uid in group {
-                let mut p = g.take(uid)?;
-                g.rotate(&mut p);
-                g.corp.hand.push(p);
+                let p = g.take(uid)?;
+                g.give_to_hand(p, crate::Location::Deck);
             }
         }
         Group::PartitionRd(_) => partition(g, limit, &group)?,

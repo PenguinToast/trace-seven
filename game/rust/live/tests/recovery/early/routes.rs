@@ -139,7 +139,7 @@ pub(super) fn theft(mut g: Game, seed: &str, cp: &Checkpoint<'_>, record: &Value
         .get("remaining")
         .unwrap()
         .to_json();
-    state["visited"] = json!([agenda]);
+    state["visited"] = instructions::single_visit(cp, agenda);
     *r = serde_json::from_value(state).unwrap();
     r.stolen = true;
     r.access = Some(agenda);

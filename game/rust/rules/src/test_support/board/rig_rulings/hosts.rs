@@ -37,6 +37,41 @@ fn parasite_requires_ice_grows_after_derez_and_is_suppressed_on_magnet() {
 }
 
 #[test]
+fn temporary_ice_checks_breaker_restrictions_on_the_encountered_copy() {
+    let mut g = table();
+    let infected = rig(&mut g, "reboot_moha");
+    let central = rig(&mut g, "passport");
+    let unrestricted = rig(&mut g, "gordian_blade");
+    let ice = g.create_copy(id("archangel").unwrap()).unwrap();
+    let original = ice.uid;
+    g.corp.deck.insert(0, ice);
+    approach(&mut g, "rd");
+    drive(
+        &mut g,
+        |g| at(g, Window::EncounterIce) && g.side == Runner,
+        |_, m| prefer(m, Answer(true)),
+    );
+    let temporary = g.run.as_ref().unwrap().ice.unwrap();
+    assert_ne!(temporary, original);
+    let menu = g.actions();
+    assert!(full(&menu, unrestricted).is_some());
+    assert!(full(&menu, central).is_none());
+    assert!(full(&menu, infected).is_none());
+    assert!(
+        menu.iter()
+            .any(|a| matches!(a, Encounter(Choice::Pump { uid, .. }) if *uid == infected))
+    );
+    let before = g.runner.credits;
+    activate(&mut g, infected);
+    let g = super::super::ice_rows::restore(&g);
+    assert_eq!(g.runner.credits, before - 2);
+    assert_eq!(piece(&g, temporary).virus, 1);
+    assert_eq!(piece(&g, original).virus, 0);
+    assert!(full(&g.actions(), infected).is_some());
+    assert!(full(&g.actions(), central).is_none());
+}
+
+#[test]
 fn accessing_archangel_permits_leech_but_not_datasucker() {
     let mut g = table();
     let leech = rig(&mut g, "leech");
