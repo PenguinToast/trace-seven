@@ -106,6 +106,11 @@ impl Bindings {
         rows.get(rows.len().checked_sub(delta)?..)
     }
 
+    pub(super) fn fresh_line(&self, board: &Value, line: &Value) -> Option<u64> {
+        let at = line.as_u64()?;
+        (at > self.log_count? && at <= board["logCount"].as_u64()?).then_some(at)
+    }
+
     fn active_target(&self, face: &Value) -> Option<&Target> {
         let t = self.issued.get(face["uid"].as_str()?)?;
         (face["id"] == t.print.name() && self.active.contains(&t.handle)).then_some(t)
@@ -368,7 +373,11 @@ impl Bindings {
                 .iter()
                 .filter(|e| e["handUid"] == uid && e["side"] == "corp");
             let Some(event) = moves.next() else {
-                return self.drawn(g, Side::Corp, omni, events, face);
+                let at = events
+                    .iter()
+                    .rposition(|e| e["access"]["from"] == "hq")
+                    .unwrap_or(events.len());
+                return self.drawn(g, Side::Corp, omni, events, at, face);
             };
             if moves.next().is_some() {
                 return None;
@@ -411,6 +420,48 @@ impl Bindings {
                 .iter()
                 .any(|face| face["uid"] == lost["uid"] && face["id"] == lost["id"]))
         .then_some(uid)
+    }
+
+    /// A private random rez payment reports the old HQ handle, then
+    /// rotates it on the way to Archives. Require the exact departing
+    /// copy, not merely an identically printed card in the new discard.
+    pub(super) fn rez_hq(&self, g: &Game, command: &Value, omni: &Value) -> Option<(Uid, Uid)> {
+        if command["actor"] != "corp" || command["kind"] != "rez" {
+            return None;
+        }
+        let card = &command["card"];
+        let source = self.bound_copy(g, card)?;
+        let mut paid = self
+            .fresh(omni)?
+            .iter()
+            .filter(|e| e["kind"] == "trash" && e["side"] == "corp" && e["zone"] == "hand");
+        let lost = paid.next()?;
+        if paid.next().is_some()
+            || lost["from"] != "hq"
+            || lost["cause"]["kind"] != "card"
+            || lost["cause"]["id"] != card["id"]
+            || lost["cause"]
+                .get("uid")
+                .is_some_and(|uid| *uid != card["uid"])
+        {
+            return None;
+        }
+        let target = self.active_copy(lost, &g.corp.hand)?;
+        let mut survivors = g.corp.hand.iter().filter(|p| p.uid != target);
+        let hand = omni["corp"]["hand"].as_array()?;
+        for row in hand {
+            if !self.active_target(row)?.matches(survivors.next()?) {
+                return None;
+            }
+        }
+        let discard = omni["corp"]["discard"].as_array()?;
+        let face = discard.last()?;
+        (survivors.next().is_none()
+            && discard.len() == g.corp.discard.len() + 1
+            && face["id"] == lost["id"]
+            && face["facedown"] == true
+            && !self.issued.contains_key(face["uid"].as_str()?))
+        .then_some((source, target))
     }
 
     /// A faceup attachment retains both the host and the incoming HQ
@@ -465,47 +516,54 @@ impl Bindings {
         }
     }
 
-    /// A new hand handle can be accessed or lost immediately. The recorded
-    /// draw order and the complete surviving deck must agree. A shuffled
-    /// deck, reused handle or anonymous draw cannot establish a copy.
+    /// A cost and its reaction can each draw before the same damage or
+    /// access. Validate the whole sequence against the remaining deck, but
+    /// only a handle issued before the event can identify its target.
     fn drawn(
         &self,
         g: &Game,
         seat: Side,
         omni: &Value,
         events: &[Value],
+        before: usize,
         face: &Value,
     ) -> Option<Uid> {
         let handle = face["uid"].as_str()?;
-        if handle.is_empty() || self.issued.contains_key(handle) {
-            return None;
-        }
-        let deck = &g.player(seat).deck;
-        let mut draws = events
-            .iter()
-            .filter(|e| e["side"] == seat.name() && e["kind"] == "draw");
-        let draw = draws.next()?;
-        let ids = draw["uids"].as_array()?;
+        let mut deck = g.player(seat).deck.iter();
         let mut unique = HashSet::new();
-        if draws.next().is_some()
-            || draw["count"] != ids.len()
-            || !ids.iter().all(|v| {
-                v.as_str().is_some_and(|id| {
-                    !id.is_empty() && !self.issued.contains_key(id) && unique.insert(id)
-                })
-            })
-            || events.iter().any(|e| e["kind"] == "shuffle")
-            || !deck.get(ids.len()..)?.iter().map(|p| Some(p.id.name())).eq(
-                omni[seat.name()]["deckOrder"]
-                    .as_array()?
-                    .iter()
-                    .map(Value::as_str),
-            )
+        let mut selected = None;
+        for (at, event) in events.iter().enumerate() {
+            if event["kind"] == "shuffle" {
+                return None;
+            }
+            if event["side"] != seat.name() || event["kind"] != "draw" {
+                continue;
+            }
+            let ids = event["uids"].as_array()?;
+            if ids.is_empty() || event["count"] != ids.len() {
+                return None;
+            }
+            for value in ids {
+                let id = value.as_str()?;
+                if id.is_empty() || self.issued.contains_key(id) || !unique.insert(id) {
+                    return None;
+                }
+                let card = deck.next()?;
+                if id == handle && at < before && face["id"] == card.id.name() {
+                    selected = Some(card.uid);
+                }
+            }
+        }
+        if !deck
+            .map(|p| Some(p.id.name()))
+            .eq(omni[seat.name()]["deckOrder"]
+                .as_array()?
+                .iter()
+                .map(Value::as_str))
         {
             return None;
         }
-        let card = deck.get(ids.iter().position(|id| id == handle)?)?;
-        (face["id"] == card.id.name()).then_some(card.uid)
+        selected
     }
 
     fn losses(&self, g: &Game, omni: &Value) -> Option<Vec<Uid>> {
@@ -527,15 +585,9 @@ impl Bindings {
                 return None;
             }
             for face in lost {
-                let uid = self.active_copy(face, &g.runner.hand).or_else(|| {
-                    if fresh[at..]
-                        .iter()
-                        .any(|e| e["kind"] == "draw" && e["side"] == "runner")
-                    {
-                        return None;
-                    }
-                    self.drawn(g, Side::Runner, omni, fresh, face)
-                })?;
+                let uid = self
+                    .active_copy(face, &g.runner.hand)
+                    .or_else(|| self.drawn(g, Side::Runner, omni, fresh, at, face))?;
                 if losses.contains(&uid) {
                     return None;
                 }
@@ -1340,6 +1392,43 @@ fn an_interleaved_resolving_event_does_not_reorder_removed_copies() {
 }
 
 #[test]
+fn random_rez_payment_needs_the_old_hq_copy_and_its_new_private_destination() {
+    use serde_json::json;
+    let mut g = duplicate_deal();
+    let mut asset = g.corp.deck.pop().unwrap();
+    asset.id = trace7_rules::id("pad_campaign").unwrap();
+    let source = asset.uid;
+    g.servers[0].root.push(asset);
+    let mut prior = snapshot(&g);
+    prior["eventCount"] = 4.into();
+    let mut bindings = Bindings::default();
+    bindings.verify(&g, &prior).unwrap();
+    let command = json!({"actor":"corp","kind":"rez","card":prior["servers"][0]["root"][0]});
+    let mut survivors = prior["corp"]["hand"].clone();
+    let paid = survivors.as_array_mut().unwrap().remove(1);
+    let mut after = json!({
+        "corp":{"hand":survivors,"discard":[{"id":paid["id"],"uid":"new","facedown":true}]},
+        "eventCount":5,"events":[{"kind":"trash","side":"corp","zone":"hand","from":"hq",
+            "id":paid["id"],"uid":paid["uid"],"cause":{"kind":"card","id":"pad_campaign"}}]
+    });
+    let proof = |board: &Value| bindings.rez_hq(&g, &command, board);
+    assert_eq!(proof(&after), Some((source, g.corp.hand[1].uid)));
+    for (field, changed) in [
+        ("/eventCount", json!(4)),
+        ("/events/0/uid", survivors[0]["uid"].clone()),
+        ("/events/0/cause/id", json!("another_card")),
+        ("/corp/discard/0/uid", paid["uid"].clone()),
+        ("/corp/discard/0/facedown", json!(false)),
+    ] {
+        let mut bad = after.clone();
+        *bad.pointer_mut(field).unwrap() = changed;
+        assert_eq!(proof(&bad), None);
+    }
+    after["corp"]["hand"].as_array_mut().unwrap().swap(0, 1);
+    assert_eq!(proof(&after), None);
+}
+
+#[test]
 fn only_fresh_damage_hits_with_exact_prior_grip_handles_can_supply_loss_order() {
     use serde_json::json;
     let game = duplicate_deal();
@@ -1443,6 +1532,40 @@ fn damage_can_consume_a_new_draw_only_after_the_recorded_draw_and_with_the_same_
     }
     after["events"].as_array_mut().unwrap().swap(0, 1);
     assert!(links.damage(&g, &after).is_empty());
+}
+
+#[test]
+fn interleaved_draws_bind_damage_to_the_copy_already_in_grip() {
+    use serde_json::json;
+    let g = duplicate_deal();
+    let mut board = snapshot(&g);
+    board["eventCount"] = 7.into();
+    let mut links = Bindings::default();
+    links.verify(&g, &board).unwrap();
+    let existing = &board["runner"]["hand"][0];
+    let mut after = json!({
+        "eventCount":11,
+        "events":[
+            {"kind":"draw","side":"runner","count":1,"uids":["first"]},
+            {"kind":"effect"},
+            {"kind":"draw","side":"runner","count":1,"uids":["second"]},
+            {"kind":"damage","amount":2,"lost":[{"uid":"first","id":g.runner.deck[0].id.name()},existing]}
+        ],
+        "runner":{"deckOrder":g.runner.deck[2..].iter().map(|p| p.id.name()).collect::<Vec<_>>()},
+    });
+    let expected = [g.runner.deck[0].uid, g.runner.hand[0].uid];
+    assert_eq!(links.damage(&g, &after), expected);
+    after["events"].as_array_mut().unwrap().swap(2, 3);
+    assert_eq!(links.damage(&g, &after), expected);
+    for (field, value) in [
+        ("/events/2/lost/0/uid", "second"),
+        ("/events/3/uids/0", "first"),
+        ("/events/1/kind", "shuffle"),
+    ] {
+        let mut forged = after.clone();
+        *forged.pointer_mut(field).unwrap() = value.into();
+        assert!(links.damage(&g, &forged).is_empty());
+    }
 }
 
 #[test]

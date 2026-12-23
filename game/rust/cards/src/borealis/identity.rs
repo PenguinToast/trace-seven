@@ -103,13 +103,15 @@ pub(crate) const CARDS: crate::Definitions = &[
         "esa_afontov_eco_insurrectionist",
         &Definition {
             turn_limits: &[TurnLimit::new("Draw and sabotage", Usage::CoreDamage)],
-            triggers: &[on(
-                Event::FirstCore,
-                Effect::Runner(RunnerEffect::Response(Response::DrawSabotage {
-                    draw: 1,
-                    sabotage: 2,
-                })),
-            )],
+            triggers: &[crate::Trigger::optional(Event::FirstCore, || {
+                Choice::runner_steps(
+                    Key("Draw 1 card and sabotage 2?"),
+                    &[
+                        Effect::Draw(1),
+                        Effect::Runner(RunnerEffect::Response(Response::Sabotage(2))),
+                    ],
+                )
+            })],
             ..Definition::EMPTY
         },
     ),

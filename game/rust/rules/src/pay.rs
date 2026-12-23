@@ -550,15 +550,8 @@ fn quote(g: &Game, action: &Action, collection: Collection) -> Option<(Purpose, 
             Some((event_purpose(print), cost))
         }
         Action::CorpChoice(crate::corp_extra::orders::Choice::Amount(n)) if g.side == Runner => {
-            let source = g.prompt?.source;
-            let (terms, budget) = crate::corp_extra::orders::amount(g, source)?;
-            if !terms.play_cost {
-                return None;
-            }
-            Some((
-                event_purpose(g.piece(source)?.id),
-                (terms.quote)(budget, n).pay?,
-            ))
+            let (print, cost) = crate::corp_extra::orders::event_payment(g, n)?;
+            Some((event_purpose(print), cost))
         }
         Action::Encounter(
             Choice::FullBreak { uid, cost, .. }
@@ -1536,8 +1529,7 @@ impl Charge {
             Source::Pool => g.pay_pool(side, n, purpose)?,
             Source::Run => {
                 let run = g
-                    .run
-                    .as_mut()
+                    .active_run_mut()
                     .filter(|r| side == Runner && (1..=r.credits).contains(&n))
                     .ok_or(INVALID)?;
                 run.credits -= n;
@@ -1566,9 +1558,7 @@ fn observe_card_spend(
     use crate::Event;
     let first_hardware = g.note_first_run_hardware_use(uid);
     let first_stealth = account.stealth
-        && g.active_run().is_some()
-        && g.run
-            .as_mut()
+        && g.active_run_mut()
             .is_some_and(|run| !std::mem::replace(&mut run.spent_stealth, true));
     let installed = account.installed(g);
     let first_installed =
@@ -1602,7 +1592,7 @@ fn settle_for(g: &mut Game, purpose: Purpose, cost: i16, reason: PaymentReason) 
         && g.runner.identity.credits == 0
         && !g.rig.iter().any(|p| p.faceup && p.credits > 0)
     {
-        let paid = g.run.as_ref().map_or(0, |r| r.credits.min(cost));
+        let paid = g.active_run().map_or(0, |r| r.credits.min(cost));
         // Keep the same bank order and causal links as an explicit split.
         if cost - paid > g.runner.credits {
             return Err(INVALID);

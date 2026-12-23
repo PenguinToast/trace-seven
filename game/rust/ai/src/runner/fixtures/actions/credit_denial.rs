@@ -133,6 +133,24 @@ fn draining_the_bank_reserves_a_clear_tag_click_and_a_follow_up() {
     }
 }
 
+#[test]
+fn the_hq_trash_offer_leaves_a_click_and_never_pays_for_missing_cards() {
+    for (size, trashed) in [(1, 0), (2, 2), (4, 2)] {
+        let mut p = position(
+            json!({
+                "clicks":4,
+                "corp":{"hand":vec!["hedge_fund";size]},
+                "runner":{"hand":["wanton_destruction"]}
+            }),
+            &[("hedge_fund", 4)],
+        );
+        play(&mut p, "wanton_destruction");
+        assert_eq!(p.game.corp.discard.len(), trashed);
+        assert_eq!(usize::from(p.game.runner.clicks), 3 - trashed);
+        assert_eq!(p.game.breached.is_empty(), trashed > 0);
+    }
+}
+
 // creditDenial:73
 #[test]
 fn an_agenda_steal_can_open_hq_for_the_following_siphon() {

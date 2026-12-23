@@ -27,6 +27,81 @@ fn offworld_pays_for_the_first_rez_and_leaves_an_install_click() {
 }
 
 #[test]
+fn two_advances_leave_time_to_stage_a_four_counter_followup_after_one_launch() {
+    // Boosted Hard Corp, compare-0, decisions 198–199. A single advance
+    // would leave an install click but no click to advance the next card.
+    use crate::{Seat, tests::pilot::registered};
+    let mut t = Office::standard();
+    t.own = registered("boosted-corp");
+    t.opponent = registered("boosted-runner");
+    t.game.goal = 7;
+    t.game.corp.points = 2;
+    t.game.corp.clicks = 2;
+    t.game.corp.credits = 11;
+    t.game.runner.points = 6;
+    t.game.runner.credits = 2;
+    for ice in ["palisade", "karuna", "tithe", "palisade"] {
+        t.live(ice, "hq");
+    }
+    t.live("bran_1_0", "rd");
+    t.live("bran_1_0", "new");
+    t.live("funhouse", "remote1");
+    t.live("karuna", "remote1");
+    t.put("palisade", "remote1");
+    let first = t.put("offworld_office", "remote1");
+    for print in ["verbal_plasticity", "cleaver", "carmen", "docklands_pass"] {
+        t.rig(print);
+    }
+    for print in [
+        "tithe",
+        "orbital_superiority",
+        "seamless_launch",
+        "retribution",
+        "offworld_office",
+    ] {
+        t.add(print);
+    }
+    for now in [2, 1] {
+        let v = t.observe();
+        let seat = Seat::new(&v, &t.memory, t.context());
+        let site = seat.server("remote1");
+        let plan = seat.next_score(site, &site.root[0], false).unwrap();
+        assert_eq!((plan.now, plan.wins), (now, false));
+        assert_eq!(t.act().kind, "advance");
+    }
+    assert_eq!(t.piece(first).advancement, 2);
+    assert_eq!(t.game.corp.credits, 9);
+    t.next_turn();
+    assert_eq!(t.act().id.unwrap().name(), "seamless_launch");
+    assert_eq!(t.act().kind, "score");
+    assert!(t.scored(first));
+    assert_eq!(t.game.corp.clicks, 2);
+}
+
+#[test]
+fn one_older_target_operation_cannot_accelerate_both_agendas() {
+    use crate::Seat;
+    let mut t = Office::standard();
+    t.live("palisade", "new");
+    t.put("offworld_office", "remote1");
+    t.add("orbital_superiority");
+    t.add("seamless_launch");
+    t.game.corp.clicks = 1;
+    // One click now works only with two different copies in hand.
+    for expected in [None, Some(1)] {
+        let v = t.observe();
+        let seat = Seat::new(&v, &t.memory, t.context());
+        let site = seat.server("remote1");
+        assert_eq!(
+            seat.next_score(site, &site.root[0], false)
+                .map(|plan| plan.now),
+            expected
+        );
+        t.add("seamless_launch");
+    }
+}
+
+#[test]
 fn a_single_three_point_score_is_better_than_two_smaller_scores() {
     let mut t = Office::standard();
     t.live("palisade", "new");
@@ -94,6 +169,10 @@ fn hermes_can_undo_the_advance_only_while_hq_is_exposed() {
     assert_eq!(t.pick().kind, "advance");
     t.rig("hermes");
     assert_ne!(t.pick().kind, "advance");
+    // Faceup agendas are still unrezzed, but fail the return effect's filter.
+    t.game.server_mut("remote1").unwrap().root[0].faceup = true;
+    assert_eq!(t.pick().kind, "advance");
+    t.game.server_mut("remote1").unwrap().root[0].faceup = false;
     t.live("palisade", "hq");
     assert_eq!(t.pick().kind, "advance");
 }

@@ -220,6 +220,10 @@ pub enum Task {
         source: Uid,
     },
     CompleteSteal(Uid),
+    AfterScoreDeclaration {
+        agenda: Source,
+        cost: Option<cards::Selection>,
+    },
     CompleteScore(Source),
     SetRunPosition,
     AdvanceInstalled {
@@ -258,7 +262,6 @@ pub enum Task {
         source: Uid,
         remaining: u8,
     },
-    BeginBreach,
     ResumeArchive(Uid),
     OrderAfterTrash {
         source: Uid,
@@ -266,8 +269,7 @@ pub enum Task {
         #[serde(default)]
         runner: bool,
     },
-    SettleBreach,
-    FinishBreach,
+    Breach(run::BreachContinuation),
     AccessInHand(Uid),
     MandatoryDraw,
     OpeningDeck(Side),
@@ -318,7 +320,7 @@ pub enum Task {
     /// Keep the firing's causal scope until the instruction and its
     /// interruptions, including a pending attempt to end the run, finish.
     SubroutineResolved {
-        run: Option<crate::EventId>,
+        run: run::RunOwner,
         ice: Uid,
         #[serde(default, skip_serializing_if = "crate::is_default")]
         blocks_spending: bool,
@@ -377,6 +379,9 @@ pub struct Prompt {
     pub owner: Side,
     pub source: Uid,
     pub effect: Effect,
+    /// Physical subject passed to the card callback that asked this question.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) subject: Option<Uid>,
     /// The event that opened this question. An ordinary activation can
     /// have the very same instruction as a trigger on the same card.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -388,6 +393,10 @@ pub struct Prompt {
     /// by the physical source, even when a parent plan is suspended.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) prior_breaks: usize,
+    /// A paid grip cost is consumed before choosing X, including any
+    /// interruptions for funding the chosen amount.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) event_reduction: Option<runner::discount::Reduction>,
     pub resume: Phase,
     priority: Side,
 }
@@ -500,6 +509,8 @@ impl Prompt {
                         | Selection::SpendAgenda
                         | Selection::BottomAgenda { archives: true }
                         | Selection::PreserveAdvancement { target: None, .. }
+                        | Selection::Swap
+                        | Selection::SwapIn(_)
                         | Selection::SwapRoot(_)
                         | Selection::SwapScored(_)
                         | Selection::ArchiveOperation
@@ -545,6 +556,7 @@ impl Prompt {
                             // R&D can still be declined even with only one match.
                             | Orders::RevealAgenda(cards::Origin::Hand | cards::Origin::Archives)
                             | Orders::ClearViruses
+                            | Orders::ChooseUpgrade
                             | Orders::ReturnResource
                             | Orders::DisableProgram
                             | Orders::PreventBreaking
@@ -788,6 +800,18 @@ impl Game {
         event: Option<Event>,
         effects: &[Effect],
     ) {
+        self.enqueue_effects(owner, source, event, effects.iter().copied());
+    }
+
+    /// Continue an instruction that has already begun, retaining its cause.
+    /// Only a new triggered ability needs a fresh source eligibility check.
+    pub(crate) fn enqueue_effects(
+        &mut self,
+        owner: Side,
+        source: Uid,
+        event: Option<Event>,
+        effects: impl DoubleEndedIterator<Item = Effect>,
+    ) {
         let card = self
             .activity
             .as_ref()
@@ -796,7 +820,7 @@ impl Game {
         self.queue.extend_card(
             card.map(|c| self.activation(crate::Cause::Card(c))),
             false,
-            effects.iter().rev().map(|&effect| Task::Apply {
+            effects.rev().map(|effect| Task::Apply {
                 owner,
                 source,
                 subject: None,
@@ -874,12 +898,10 @@ impl Game {
         if !self.can_trigger_from(source, event) {
             return Ok(());
         }
-        let id = if event == Event::Subroutine {
-            self.instruction_print(source)
-        } else {
-            self.piece(source).map(|p| self.ability_print(p))
-        }
-        .ok_or("Missing trigger source")?;
+        let id = self
+            .piece(source)
+            .map(|p| self.ability_print(p))
+            .ok_or("Missing trigger source")?;
         let print = subject.and_then(|uid| self.piece(uid)).map(|p| p.id);
         let designation = || self.runner_state.designated_site(source);
         let tasks = cards::effects_with_designation(id, event, subject, print, designation)
@@ -941,11 +963,11 @@ impl Game {
                     _ => crate::Cause::Card(source),
                 })
             }),
-            // A card's own play and firing instructions retain their action
-            // and receipt. Reactions to them still own separate invocations.
+            // A card's own play instructions retain their action and receipt.
+            // Reactions to them still own separate invocations.
             !matches!(
                 event,
-                Event::Emptied | Event::Played | Event::FirstPlayOfTitle | Event::Subroutine
+                Event::Emptied | Event::Played | Event::FirstPlayOfTitle
             ),
             tasks,
         );
@@ -1024,16 +1046,27 @@ impl Game {
     }
 
     pub fn tag(&mut self, n: u16) -> Result<()> {
-        self.offer_tags(None, n)
+        self.offer_tags(None, n, None)
     }
 
     /// Bind delayed reactions to the announcing copy across a prevention
     /// decision. A wholly avoided tag never pays out the source's effect.
     pub(crate) fn tag_from(&mut self, source: Uid, n: u16) -> Result<()> {
-        self.offer_tags(Some(source), n)
+        self.offer_tags(Some(source), n, None)
     }
 
-    fn offer_tags(&mut self, notify: Option<Uid>, n: u16) -> Result<()> {
+    pub(crate) fn tag_then_net(&mut self, source: Uid, tags: u8, net: u8) -> Result<()> {
+        if tags == 0 {
+            self.queue.push(Task::NetAfterTags {
+                source,
+                remaining: net,
+            });
+            return Ok(());
+        }
+        self.offer_tags(Some(source), tags.into(), Some(net))
+    }
+
+    fn offer_tags(&mut self, notify: Option<Uid>, n: u16, paired_net: Option<u8>) -> Result<()> {
         if n == 0 {
             return Ok(());
         }
@@ -1053,19 +1086,21 @@ impl Game {
         } else {
             n.saturating_sub(shield.into())
         };
-        if remaining > 0 || crate::prevention::interrupt::paired_damage(self) > 0 {
-            self.runner_state.tag_windows.push(runner::TagWindow {
-                offered: n,
-                remaining,
-                first_in_run: first,
-            });
+        let window = runner::TagWindow {
+            offered: n,
+            remaining,
+            first_in_run: first,
+            paired_net,
+        };
+        if remaining > 0 || paired_net.is_some_and(|n| n > 0) {
+            self.runner_state.tag_windows.push(window);
             if runner::active(self).any(|p| self.matches_trigger(p, Event::BeforeTag)) {
                 self.queue.push(Task::FinishTags { notify });
                 return runner::notify(self, Event::BeforeTag);
             }
             self.runner_state.tag_windows.pop();
         }
-        self.finish_tags(notify, n, remaining)
+        self.finish_tags(notify, window)
     }
 
     // Avoiding a batch of tags and voluntarily removing one or more tags
@@ -1089,14 +1124,22 @@ impl Game {
             .tag_windows
             .pop()
             .ok_or("No pending tags")?;
-        self.finish_tags(notify, window.offered, window.remaining)
+        self.finish_tags(notify, window)
     }
 
-    fn finish_tags(&mut self, notify: Option<Uid>, n: u16, remaining: u16) -> Result<()> {
-        if remaining > 0 {
-            self.take_tags(remaining, notify)?;
+    fn finish_tags(&mut self, notify: Option<Uid>, window: runner::TagWindow) -> Result<()> {
+        // FinishTags restores the original invocation. Schedule damage in
+        // that scope, underneath any reactions to taking or avoiding tags.
+        if let Some(remaining) = window.paired_net {
+            self.queue.push(Task::NetAfterTags {
+                source: notify.ok_or("Missing paired damage source")?,
+                remaining,
+            });
         }
-        if remaining < n {
+        if window.remaining > 0 {
+            self.take_tags(window.remaining, notify)?;
+        }
+        if window.remaining < window.offered {
             self.tag_escaped(Event::TagAvoided)?;
         }
         Ok(())
@@ -1289,7 +1332,7 @@ impl Game {
                             && (!matches!(effect, Effect::OnPass { .. })
                                 || self.continuing_run(run))
                         {
-                            self.instruction(source.print.card().side, source.uid, effect)?;
+                            self.instruction(source.print.card().side, source.uid, effect, None)?;
                         }
                     }
                     Task::SubroutineEffect { source, effect } => {
@@ -1300,7 +1343,7 @@ impl Game {
                                 .installed()
                                 .any(|p| p.uid == source.uid && p.handle == source.handle)
                         {
-                            self.instruction(Corp, source.uid, effect)?;
+                            self.instruction(Corp, source.uid, effect, None)?;
                         }
                     }
                     Task::FireCaptured {
@@ -1315,8 +1358,8 @@ impl Game {
                         }
                     }
                     Task::SubroutineResolved { run, ice, .. } => {
-                        if let Some(r) = self.run.as_mut()
-                            && r.started.map(|e| e.id) == run
+                        if run::RunOwner::current(self) == Some(run)
+                            && let Some(r) = self.run.as_mut()
                         {
                             r.resolved_subroutine = true;
                             // An event can leave play during a nested effect.
@@ -1660,6 +1703,9 @@ impl Game {
                     } => self.resume_triggers(event, subject, remaining)?,
                     Task::RevealBids { result, event } => crate::psi::reveal(self, result, event)?,
                     Task::TraceBids { source, bid } => crate::trace::offer(self, source, bid)?,
+                    Task::AfterScoreDeclaration { agenda, cost } => {
+                        self.after_score_declaration(agenda, cost)?
+                    }
                     Task::CompleteScore(agenda) => self.complete_score(agenda)?,
                     Task::SetRunPosition => run::set_initial_position(self),
                     Task::AdvanceInstalled { uid, counters } => {
@@ -1742,7 +1788,6 @@ impl Game {
                         self.net_after_tags(source, remaining)?
                     }
                     Task::CompleteJackOut => run::finish_jack(self)?,
-                    Task::BeginBreach => run::begin_breach(self)?,
                     Task::FundCorpInstall(plan) => plan.fund(self)?,
                     Task::CorpInstallReactions(placement) => placement.react(self)?,
                     Task::AfterProgramTrash { incoming, funding } => {
@@ -1760,8 +1805,7 @@ impl Game {
                         remaining,
                         runner,
                     } => order::resume_stack(self, source, &remaining, runner)?,
-                    Task::SettleBreach => run::settle_breach(self)?,
-                    Task::FinishBreach => run::finish(self)?,
+                    Task::Breach(next) => next.resume(self)?,
                     Task::ContinueTop {
                         source,
                         count,
@@ -1887,15 +1931,18 @@ impl Game {
                         effect,
                         event,
                         sibling,
-                        ..
+                        subject,
                     } => {
-                        self.instruction(owner, source, effect)?;
+                        self.instruction(owner, source, effect, subject)?;
                         if let Some(prompt) = &mut self.prompt
                             && prompt.source == source
                             && prompt.event.is_none()
                         {
                             prompt.event = event;
                             prompt.sibling = sibling;
+                            if matches!(effect, Effect::Resolve(_)) && prompt.effect == effect {
+                                prompt.subject = subject;
+                            }
                         }
                     }
                 }
@@ -1928,8 +1975,10 @@ impl Game {
             owner,
             source,
             effect,
+            subject: None,
             event: None,
             sibling: None,
+            event_reduction: None,
             prior_breaks: if matches!(effect, Effect::OfferExtraBreak(_)) {
                 self.breaks_by(source)
             } else {
@@ -1964,6 +2013,14 @@ impl Game {
             return;
         };
         match prompt.effect {
+            Effect::FollowUpRun
+                if !self
+                    .run
+                    .as_ref()
+                    .is_some_and(|run| run.source == Some(prompt.source) && run.follows(self)) =>
+            {
+                out.push(Action::Answer(false))
+            }
             Effect::TrashForRun { minimum, .. } => {
                 let maximum = self.runner.hand.len().min(usize::from(u8::MAX));
                 out.extend(
@@ -2157,7 +2214,13 @@ impl Game {
         self.heap_batch(start, crate::Location::Deck, by)
     }
 
-    fn instruction(&mut self, owner: Side, source: Uid, effect: Effect) -> Result<()> {
+    fn instruction(
+        &mut self,
+        owner: Side,
+        source: Uid,
+        effect: Effect,
+        subject: Option<Uid>,
+    ) -> Result<()> {
         let missing = "Missing effect source";
         match effect {
             Effect::FlipTo(reverse) => {
@@ -2401,12 +2464,19 @@ impl Game {
                 }
             }
             Effect::Countdown => {
-                let current = self.piece(source).ok_or(missing)?.power;
-                if current > 0 {
-                    self.spend_power(source, 1)?;
-                }
+                // A preceding draw or other reaction can remove the
+                // installation before its automatic countdown resolves.
+                let Some(current) = self.installed().find(|p| p.uid == source).map(|p| p.power)
+                else {
+                    return Ok(());
+                };
+                let payment = if current > 0 {
+                    self.spend_power_for(source, 1, None)?
+                } else {
+                    None
+                };
                 if current <= 1 {
-                    self.trigger(source, Event::Emptied)?;
+                    self.during_event(payment, |g| g.trigger(source, Event::Emptied))?;
                 }
             }
             Effect::OnPass { ice, offer } => run::at_pass::begin(self, owner, source, ice, offer)?,
@@ -2504,13 +2574,7 @@ impl Game {
                     self.ask(Runner, owner, source, effect)?;
                 }
             }
-            Effect::TagThenNet { tags, net } => {
-                self.queue.push(Task::NetAfterTags {
-                    source,
-                    remaining: net,
-                });
-                self.tag_from(source, tags.into())?;
-            }
+            Effect::TagThenNet { tags, net } => self.tag_then_net(source, tags, net)?,
             Effect::Interrupt(rule) => crate::prevention::interrupt::offer(self, source, rule)?,
             Effect::RunInstruction(rule) => run::instructions::start(self, source, rule)?,
             Effect::ReplaceBreach(cards::selection::Instead::PayForTagAccess) => {
@@ -2578,7 +2642,10 @@ impl Game {
                 if !self.corp.hand.is_empty() {
                     let index = self.random(self.corp.hand.len());
                     #[cfg(feature = "replay-audit")]
-                    let index = crate::replay_audit::chance::host_hq(source, &self.corp.hand)
+                    let index =
+                        crate::replay_audit::chance::hq_for(source, &self.corp.hand, |proof| {
+                            proof.host_hq
+                        })
                         .unwrap_or(index);
                     let card = self.corp.hand.remove(index);
                     self.host_card(card, source, true)?;
@@ -2895,7 +2962,7 @@ impl Game {
             }
             Effect::EncounterOffer => run::alternatives::ask(self, source)?,
             Effect::GrantIceRow { ice, strength } => {
-                if self.run.is_some()
+                if self.active_run().is_some()
                     && self
                         .servers
                         .iter()
@@ -3119,7 +3186,7 @@ impl Game {
                     self.draw(owner, usize::from(cards))?;
                 }
                 if publicity > 0 {
-                    self.instruction(owner, source, Effect::BadPublicity(publicity))?;
+                    self.instruction(owner, source, Effect::BadPublicity(publicity), None)?;
                 }
             }
             Effect::RevealRdTop | Effect::RevealRdTopToHq => {
@@ -3195,9 +3262,16 @@ impl Game {
                 }
             }
             Effect::AdvanceSubject(_) => return Err("Missing advancement subject"),
+            Effect::ReturnFromScore { side, uid } => {
+                if self.score_owner(uid) == Some(side) {
+                    let piece = self.take_scored(side, uid)?;
+                    let before = Source::from(&piece);
+                    self.returned_card(piece, before, true, true);
+                }
+            }
             Effect::Runner(e) => runner::effect(self, source, e)?,
             Effect::Order(_) => return Err("Missing trigger order"),
-            Effect::Resolve(event) => self.resolve_card(owner, source, event, None)?,
+            Effect::Resolve(event) => self.resolve_card_on(owner, source, event, subject, None)?,
             Effect::Corp(e) => corp_extra::apply(self, source, None, e)?,
         }
         Ok(())
@@ -3231,9 +3305,11 @@ impl Game {
             owner,
             source,
             effect,
+            subject,
             resume,
             priority,
             event,
+            event_reduction,
             ..
         } = self.prompt.take().ok_or("No decision")?;
         let respondent = self.side;
@@ -3639,7 +3715,7 @@ impl Game {
                 self.trash_by(owner, source)?;
             }
             (Effect::OptionalVirus(n), Action::Answer(true)) => {
-                self.instruction(owner, source, Effect::AddVirus(n))?
+                self.instruction(owner, source, Effect::AddVirus(n), None)?
             }
             (Effect::OptionalRezIce, Action::Select(uid)) => self.rez(uid, 0)?,
             (Effect::RezFree, Action::Select(uid)) if self.free_rez_targets().any(|u| u == uid) => {
@@ -3677,8 +3753,12 @@ impl Game {
             }
             (Effect::Order(_), _) => return Err("Invalid trigger order"),
             (Effect::Resolve(event), action) => {
-                self.resolve_card(owner, source, event, Some((respondent, action)))?
+                self.resolve_card_on(owner, source, event, subject, Some((respondent, action)))?
             }
+            (
+                Effect::Corp(cards::CorpEffect::Orders(cards::Orders::ChooseAmount)),
+                Action::CorpChoice(corp_extra::orders::Choice::Amount(n)),
+            ) => corp_extra::orders::commit_amount(self, source, n, event_reduction)?,
             (Effect::Corp(e), choice) => corp_extra::apply(self, source, Some(choice), e)?,
             (_, Action::Answer(false)) => {}
             _ => return Err("Invalid effect choice"),

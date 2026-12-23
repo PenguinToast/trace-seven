@@ -830,7 +830,28 @@ fn swap_during_approach_rebinds_ice_and_offers_jack_out_without_a_second_install
         }
         g.apply(Action::Continue).unwrap();
     }
+    let mut smart = restore(&g);
+    smart.manual_windows[Corp as usize] = false;
+    let mut multiple = smart.clone();
+    multiple.corp.hand[1].id = id("ice_wall").unwrap();
+    let other = multiple.corp.hand[1].uid;
+    multiple
+        .apply(Action::Ability { uid: a, index: 0 })
+        .unwrap();
+    assert_eq!(
+        multiple.actions(),
+        [Action::Select(next), Action::Select(other)]
+    );
+    let mut multiple = restore(&multiple);
+    multiple.apply(Action::Select(other)).unwrap();
+    assert_eq!(multiple.run.as_ref().unwrap().ice, Some(other));
+    smart.apply(Action::Ability { uid: a, index: 0 }).unwrap();
+    assert_eq!(smart.side, Runner);
+    assert_eq!(smart.run.as_ref().unwrap().ice, Some(next));
+    assert!(smart.actions().contains(&Action::Answer(true)));
+    assert!(smart.actions().contains(&Action::Answer(false)));
     g.apply(Action::Ability { uid: a, index: 0 }).unwrap();
+    assert_eq!(g.actions(), [Action::Select(old)]);
     g.apply(Action::Select(old)).unwrap();
     let mut g = restore(&g);
     g.apply(Action::Select(next)).unwrap();

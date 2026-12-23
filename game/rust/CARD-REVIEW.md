@@ -51,65 +51,86 @@ retention value for sabotage and discarding. An extra copy has less
 strategic value. This can favor throwing away a duplicate while keeping
 a unique piece of ice or retaining income over a lower-value operation.
 
-## Remaining review findings
+## Follow-up review
 
-These findings come from following code paths. They are separate from
-observed replay failures. The tests below describe how to check each risk
-before changing its implementation.
+The [recording audit](REPLAY-AUDIT.md) separates differences seen in play
+from issues found by tracing the same mechanisms in other cards. These
+checks cover both. Start each regression at the initial offer so a stale
+quote, a mistaken automatic choice or a repeated cost fails the test.
 
-### Potentially different results
+### Costs and decisions
 
-1. **After a paid trash.** Check the last counter on Nga in
-   [resource resolution](rules/src/runner/resource.rs), Cupellation's
-   [extra accesses](rules/src/run/archives.rs), and the end of a replaced
-   breach for Chastushka and Stargate. Trace a nested trash reaction that
-   opens a prompt. Resume the queued reward or breach completion exactly
-   once, after the prompt. Check the obsolete run as well as the live run.
-2. **Identity disclosure.** Méliès U assigns a face directly in
-   [orders](rules/src/corp_extra/orders.rs) while the common face-change
-   operation journals the change. The [visibility code](rules/src/visibility.rs)
-   also recognizes the recovery prompt. Test the public flip, private
-   top card and both recovery answers separately before consolidating them.
-3. **Simultaneous interrupts.** [Paired damage](rules/src/prevention/interrupt.rs)
-   searches pending work for a net damage consequence. Scope that lookup
-   to the threatening invocation. Test an intervening unrelated tag
-   while No One Home can answer the outer threat. Splitting Byte! and
-   Snare! into two independent actions would lose the simultaneous choice.
+* [Granted plays](rules/src/runner/discount.rs) collect a grip sacrifice
+  before asking for X. The reduction stays with the physical event through
+  payment. Count the incoming copy against available grip only when it
+  actually comes from there. The [payment tests](rules/src/pay/tests/recovery.rs)
+  exercise the heap, refusal, an interrupted draw and both sizes of discount.
+  Strike Fund and Steelskin Scarring each declare a single optional reward
+  used for affordability, policy and resolution. A possible reward cannot
+  be credited before the Runner accepts.
+* The [breach quote](cards/src/selection/breach.rs) binds the chosen amount,
+  price and follow-up for Vamp, Wanton Destruction and both versions of Code
+  Siphon. Signing, AI, display and [resolution](rules/src/run/replacement.rs)
+  use that contract. A target or budget change must not retarget a paid effect.
+* [Ice definitions](cards/src/ice.rs) specify whether trashing a target is a
+  cost, the available alternatives, their order and the fallback. Exercise a
+  disappearing target and a resumed payment in the [subroutine tests](rules/src/run/tests/subroutines.rs).
+  [Follow-up runs](cards/src/run.rs) bind the route, success requirement,
+  toll, bypass and carried credits. [Route tests](rules/src/run/tests/routes.rs)
+  cover redirection and a toll that becomes unaffordable.
+* [Runner decisions](rules/src/runner/source.rs) identify the physical
+  source separately from the card in focus. The archive reader can check
+  this identity even when an observer cannot see it. The [Smart policy](rules/src/priority/automation.rs)
+  checks whether the card allows a forced target and which instructions
+  are useful. Manual retains its choices. Test with one ice to swap but
+  multiple replacements, a region with restricted destinations and an
+  unavailable instruction among two usable ones.
 
-### Remaining composition work
+### Continuations and attribution
 
-- [Granted event payments](rules/src/runner/discount.rs) can leave a
-  variable cost and a grip sacrifice pending. TypeScript offers the
-  sacrifice first. Native play currently chooses the amount first. Check
-  both orders for equivalent prices, including a restored decision and a
-  decline, before changing prompt order.
-- [Grip trash rewards](rules/src/runner/discount.rs) declare the benefit for
-  discount eligibility separately from the optional payout. Give Strike
-  Fund and Steelskin Scarring a single optional branch with typed terms.
-  Test a payment that needs the reward, including declining that reward.
-- [Runner effects](rules/src/runner.rs) still own Refragmenter's conditional
-  bottoming, depletion and draw. A successful physical move can trigger
-  the standard countdown. With two copies, the second must spend nothing
-  after its target has moved. Use the same depletion mechanism for
-  Cartographer and Juli Moreira Lee where their timing permits.
-- [Score timing](rules/src/corp/scoring.rs) hardcodes Word on the Street's
-  move to the Corp score area. A card-owned before-score instruction must
-  capture whether the agenda was installed this turn before an additional
-  payment can change that fact. Preserve the immediate win check.
-- [Breach alternatives](rules/src/run/replacement.rs) repeat amount and
-  payment formulas for Vamp and Wanton Destruction across execution,
-  action terms, observation and UI. Quote the chosen amount once. Include
-  the follow-up in the quote for either version of Code Siphon.
-- [Ice alternatives](rules/src/run/targets.rs) and
-  [follow-up runs](cards/src/run.rs) encode specific fallback damage and
-  retry sequences. Declare the payment, fallback, destination and success
-  condition on the card. Verify a lost target, a toll that becomes
-  unaffordable and a redirected first run before replacing these paths.
-- Biased Reporting's category and reward, Divested Trust's optional
-  forfeiture and Bioroid Efficiency Research's host derez still have
-  dedicated sequences under [Corp effects](rules/src/corp_extra.rs).
-  Preserve the selected category and capture the original host across
-  trash. Reuse selection, payment and post-batch callbacks.
+* A [subroutine](rules/src/run/encounter.rs) already chosen to fire owns
+  its instructions. Printed damage, credits and callbacks all resolve
+  under the firing cause. Suppressing non-subroutine text cannot cancel
+  a selected row or grant a separate printed permission. Test both
+  sides of this distinction with Hush, Mausolus and Syailendra.
+* [Run ownership](rules/src/run.rs) records the turn, visit and opening
+  event when a breach or firing suspends. Repeating the same run on the
+  same server cannot inherit unfinished work. A temporary firing outside
+  a run grants no run-only prevention. A nested access during a run uses
+  the active attack's credit pool for both the quote and the debit.
+* The [Runner picker](view/src/view/pending/runner_choice.rs) uses
+  the card's declared server menu to focus a target. Keeping a delayed
+  effect alive after its source leaves play is independent of that menu.
+* [Breach resolution](rules/src/run/breach.rs) waits for the effects of
+  each payment before resuming the original run. A depleted credit bank
+  can trash itself before Cupellation trashes its source or accesses an
+  extra card. Check nested trash reactions and a run ending early for
+  extra accesses and for Chastushka and Stargate replacements. A queued
+  continuation cannot finish a different run.
+* The [Runner definitions](cards/src/liberation/resource.rs) and shared
+  countdown separate depletion from its consequence. Nga can open a
+  sabotage choice after an interrupted payment. Esa uses the same decision
+  after drawing. Refragmenter counts a successful movement of the accessed
+  copy once even with two observers. Cartographer captures its repetition
+  count and depletes after the last draw. Juli Moreira Lee still refunds
+  the last eligible click.
+* [Prevention](rules/src/prevention/interrupt.rs) retains the paired damage
+  on the initiating tag window. No One Home can answer a simultaneous
+  threat from Byte! or Snare! without an intervening tag consuming the
+  wrong damage. Save the outer threat, resolve the inner one and restore
+  before answering.
+* A [score declaration](rules/src/corp/scoring.rs) captures the relevant
+  install turn before paying extra costs. Word on the Street uses a
+  card-owned before-score instruction and the common score-area operation.
+  Test an immediate win and a resource installed during a cost. Divested
+  Trust composes an optional forfeit with returning the stolen card and
+  gaining credits. Bioroid Efficiency Research queues derez for the original
+  host installation. A new installation of that same copy is distinct.
+* Méliès U and Nuvem share a private top-of-R&D question. The definition
+  chooses the face or recovery, the public event records the actual flip,
+  and the top card remains private. Biased Reporting supplies its category
+  and payout through a typed card-type decision, a protected batch and
+  a count of the matching cards retained after resolution.
 
 ## What enforces the boundary
 

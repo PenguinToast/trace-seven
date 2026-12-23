@@ -132,6 +132,12 @@ impl Seat<'_> {
                 Interaction::OptionalDraw(n) => {
                     take(a.answer? == (*n > 0 && self.view.runner.deck > 0))
                 }
+                Interaction::OptionalSabotage(terms) => {
+                    let useful = terms.draw > 0 && self.view.runner.deck > 0
+                        || terms.amount > 0
+                            && (self.view.corp.deck > 0 || self.view.corp.hand_size > 0);
+                    take(a.answer? == useful)
+                }
                 Interaction::TrashForAccess { extra } => {
                     let n = a.amount?;
                     let grip = self.hand.len() as i64;
@@ -186,18 +192,6 @@ impl Seat<'_> {
             return Some(0);
         }
         let source = self.view.focus.as_ref().or(self.view.accessing.as_ref())?;
-        if source.id.is_some_and(|id| {
-            trace7_rules::cards::effects(id, trace7_rules::Event::FirstCore).any(|e| {
-                matches!(
-                    e,
-                    Effect::Runner(trace7_rules::cards::RunnerEffect::Response(
-                        trace7_rules::cards::Response::DrawSabotage { .. }
-                    ))
-                )
-            })
-        }) {
-            return Some(take(true));
-        }
         if rules(source)?.ai.iter().any(|h| {
             matches!(
                 h,
@@ -261,6 +255,43 @@ impl Seat<'_> {
 mod tests {
     use super::*;
     use trace7_rules::{Action, Side, puzzle::Position, run::Choice};
+
+    #[test]
+    fn sabotage_uses_the_current_offer_even_when_its_source_is_not_focused() {
+        let mut pilot = crate::tests::pilot::Pilot::open(serde_json::json!({
+            "side":"runner", "clicks":4,
+            "corp":{"identity":"the_syndicate_profit_over_principle", "credits":5,
+                "hand":["offworld_office"], "deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker", "credits":10,
+                "hand":["sure_gamble"],"deck":["creative_commission"]},
+            "rig":[{"id":"nga","counters":{"power":1}}]
+        }));
+        pilot.until_action();
+        pilot.apply(Action::Run("rd".into()));
+        for _ in 0..24 {
+            if pilot.game.actions().contains(&Action::Answer(true)) {
+                break;
+            }
+            pilot.pass();
+        }
+        let menu = pilot.game.actions();
+        assert!(menu.contains(&Action::Answer(true)));
+        assert!(menu.contains(&Action::Answer(false)));
+        assert!(pilot.game.observe(Side::Corp, &menu).is_err());
+        let mut view = pilot.game.observe(Side::Runner, &menu).unwrap();
+        view.focus = None;
+        for offer in &view.offers {
+            let Some(Interaction::OptionalSabotage(terms)) = &offer.interaction else {
+                panic!("missing optional sabotage quote");
+            };
+            assert_eq!((terms.amount, terms.draw), (1, 0));
+        }
+        for _ in 0..2 {
+            let i = choose(&view, ARCHITECT).unwrap();
+            assert_eq!(view.offers[i].answer, Some(true));
+            view.offers.reverse();
+        }
+    }
 
     #[test]
     fn an_optional_draw_needs_a_card_left_after_the_stack_trash() {

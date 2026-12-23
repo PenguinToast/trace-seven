@@ -413,24 +413,15 @@ impl Parent<'_> {
                 return refs::card(self.g, source, uid);
             }
         }
-        // These pickers carry their source in the continuation. The AI
-        // observation may omit it, for example when selecting a card to
-        // store on a host or a copy to shuffle back from the heap.
-        if let Some(
-            RunnerPending::HostFromPile { source: uid, .. }
-            | RunnerPending::SelectForStorage { source: uid, .. }
-            | RunnerPending::ShuffleCopy { source: uid }
-            | RunnerPending::Grip { source: uid, .. }
-            | RunnerPending::Stack { source: uid, .. }
-            | RunnerPending::AccessPower { source: uid, .. }
-            | RunnerPending::AccessVirus { source: uid, .. }
-            | RunnerPending::TrashInstalled { source: uid }
-            | RunnerPending::InstallHeld { source: uid, .. }
-            | RunnerPending::SearchToGrip { source: uid, .. }
-            | RunnerPending::MoveProgram { source: uid, .. },
-        ) = self.g.runner_pending.as_ref()
+        // The actor's visible focus may be absent or show the incoming
+        // card. A recorded source must identify the pending instruction.
+        if let Some(uid) = self
+            .g
+            .runner_pending
+            .as_ref()
+            .and_then(RunnerPending::decision_source)
         {
-            return refs::card(self.g, source, *uid);
+            return refs::card(self.g, source, uid);
         }
         // A masked reference carries no identifying evidence. A supplied
         // reference must bind to an actual source, even for an offer whose
@@ -625,7 +616,7 @@ impl Parent<'_> {
 
 fn encounter_mode(g: &Game, choice: RunChoice) -> Option<&'static str> {
     use RunChoice::*;
-    use cards::ice::{Alternative as Cost, CoreOffer, TrashChoice};
+    use cards::ice::{Alternative as Cost, CoreOffer};
     let phase = g.run.as_ref().map(|r| r.phase);
     Some(match choice {
         Spend(_) if matches!(phase, Some(RunWindow::IceToll | RunWindow::EncounterToll)) => "spend",
@@ -645,7 +636,7 @@ fn encounter_mode(g: &Game, choice: RunChoice) -> Option<&'static str> {
             if g.run
                 .as_ref()?
                 .trash
-                .is_some_and(|t| matches!(t.alternative, TrashChoice::Mill(_))) =>
+                .is_some_and(|t| t.alternative.offers_stack()) =>
         {
             "program"
         }
@@ -1333,6 +1324,50 @@ mod tests {
             game.game.runner_pending,
             Some(RunnerPending::SelectForStorage {source, ..}) if source == incoming
         ));
+    }
+
+    #[test]
+    fn a_heap_pick_and_its_decline_bind_the_same_active_resource() {
+        for remove in [false, true] {
+            let mut game = runner_turn();
+            let g = &mut game.game;
+            let mut resource = g.runner.hand.pop().unwrap();
+            resource.id = id("bloo_moose").unwrap();
+            resource.faceup = true;
+            let host = resource.uid;
+            let source = json!({"id":resource.id.name(),"uid":g.handle(&resource)});
+            g.rig.push(resource);
+            let mut card = g.runner.hand.pop().unwrap();
+            card.faceup = true;
+            let target = json!({"id":card.id.name(),"uid":g.handle(&card)});
+            let lost = card.uid;
+            g.runner.discard.push(card);
+            g.phase = Phase::Runner;
+            g.runner_pending = Some(RunnerPending::RemoveFromHeap {
+                source: host,
+                credits: 2,
+            });
+            game.menu = g.actions();
+            assert!(game.observation(Side::Runner).unwrap().focus.is_none());
+            let mut saved = if remove {
+                json!({"kind":"select","actor":"runner","source":source,"targets":[target]})
+            } else {
+                json!({"kind":"choice","actor":"runner","source":source,"mode":"decline"})
+            };
+            let action = only(&game, &saved);
+            saved["source"]["uid"] = target["uid"].clone();
+            assert!(candidates(&game, &saved).is_empty());
+            let before = game.game.runner.credits;
+            game.game.apply(action).unwrap();
+            assert_eq!(
+                game.game.runner.removed.iter().any(|p| p.uid == lost),
+                remove
+            );
+            assert_eq!(
+                game.game.runner.credits - before,
+                if remove { 2 } else { 0 }
+            );
+        }
     }
 
     #[test]

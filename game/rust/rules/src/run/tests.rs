@@ -2437,6 +2437,32 @@ fn only_accepting_the_click_bypass_uses_hardware_during_the_run() {
 }
 
 #[test]
+fn trashing_a_run_source_keeps_its_delayed_encounter_bypass_and_attribution() {
+    let mut g = table();
+    let clock = install(&mut g, "alarm_clock");
+    install(&mut g, "palisade");
+    crate::runner::start(&mut g).unwrap();
+    g.settle().unwrap();
+    g.apply(Action::Runner(crate::runner::Choice::Confirm(true)))
+        .unwrap();
+    pass(&mut g, Window::ApproachIce);
+    g.trash(clock).unwrap();
+    let mut g = restore(&g);
+    pass(&mut g, Window::Bypass);
+    assert_eq!(active(&g).unwrap().source, Some(clock));
+    assert!(g.runner.discard.iter().any(|p| p.uid == clock));
+    assert_eq!(g.prompt.as_ref().unwrap().source, clock);
+    assert_eq!(g.actions(), [Action::Answer(true), Action::Answer(false)]);
+    let mut declined = restore(&g);
+    declined.apply(Action::Answer(false)).unwrap();
+    assert_eq!(active(&declined).unwrap().phase, Window::EncounterIce);
+    assert_eq!(declined.runner.clicks, 4);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.runner.clicks, 2);
+    assert_eq!(active(&g).unwrap().passed, 1);
+}
+
+#[test]
 fn click_bypass_uses_its_own_runs_first_encounter_and_opens_the_heap_install_window() {
     use crate::runner::Choice::Confirm;
     let mut g = table();
@@ -2625,7 +2651,7 @@ fn a_second_refragmenter_keeps_the_original_rd_access_audience_across_restore() 
             .unwrap();
         g.apply(Action::Answer(true)).unwrap();
         // The first chip moved the card, but the second still has its choice.
-        let mut g = restore(&g);
+        let g = restore(&g);
         assert!(active(&g).unwrap().is_deferred_rd(card));
         assert_eq!(g.accessed_card(), Some(card));
         for seat in [Corp, Runner] {
@@ -2635,9 +2661,48 @@ fn a_second_refragmenter_keeps_the_original_rd_access_audience_across_restore() 
                 (seat == Runner || public).then_some(print)
             );
         }
-        g.apply(Action::Answer(false)).unwrap();
-        assert_eq!(g.accessed_card(), None);
-        assert_eq!(g.corp.deck.last().unwrap().uid, card);
+        for accept in [true, false] {
+            let mut resumed = restore(&g);
+            resumed.apply(Action::Answer(accept)).unwrap();
+            assert_eq!(resumed.piece(first).unwrap().power, 2);
+            assert_eq!(resumed.piece(second).unwrap().power, 3);
+            assert_eq!(resumed.accessed_card(), None);
+            assert_eq!(resumed.corp.deck.last().unwrap().uid, card);
+            assert_eq!(
+                resumed.corp.deck.iter().filter(|p| p.uid == card).count(),
+                1
+            );
+        }
+    }
+}
+
+#[test]
+fn refragmenter_draw_waits_for_trash_prevention_and_returns_the_same_copy_once() {
+    use crate::runner::Choice::{Pass, Pick};
+    let mut g = table();
+    let chip = install(&mut g, "reboot_refragmenter");
+    let guard = install(&mut g, "sacrificial_construct");
+    g.piece_mut(chip).unwrap().power = 1;
+    g.corp.deck[0].id = id("nico_campaign").unwrap();
+    let accessed = g.corp.deck[0].uid;
+    let hand = g.runner.hand.len();
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::Access);
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.runner.hand.len(), hand);
+    assert_eq!(g.piece(chip).unwrap().power, 0);
+    assert!(g.corp.resolving.iter().any(|p| p.uid == accessed));
+    for protect in [true, false] {
+        let mut resumed = restore(&g);
+        resumed
+            .apply(Action::Runner(if protect { Pick(chip) } else { Pass }))
+            .unwrap();
+        assert_eq!(resumed.rig.iter().any(|p| p.uid == chip), protect);
+        assert_eq!(resumed.rig.iter().any(|p| p.uid == guard), !protect);
+        assert_eq!(resumed.runner.hand.len(), hand + 2);
+        assert!(resumed.corp.resolving.is_empty());
+        assert_eq!(resumed.corp.deck.last().unwrap().uid, accessed);
     }
 }
 

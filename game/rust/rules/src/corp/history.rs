@@ -355,10 +355,21 @@ mod tests {
         g.apply(Action::Credit).unwrap();
         assert_eq!(g.corp.credits, before);
         next(&mut g);
+        g.begin_recording();
         g.apply(Action::Run("hq".into())).unwrap();
         while g.phase != Phase::Choice {
             g.apply(Action::Continue).unwrap();
         }
+        let flips: Vec<_> = g
+            .activity()
+            .events
+            .iter()
+            .filter_map(|e| match e.fact {
+                crate::Occurrence::IdentityFace { identity, face } => Some((identity.uid, face)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(flips, [(g.corp.identity.uid, 1)]);
         let g = restore(&g);
         assert_eq!(g.corp.identity.face, 1);
         assert_eq!(g.corp.credits, before);
@@ -366,5 +377,21 @@ mod tests {
         let waiting = view(&g, Runner, &[]);
         assert!(waiting["focus"].is_null());
         assert!(waiting["promptMessage"].is_null());
+        let top = g.corp.deck[0].uid;
+        assert_eq!(g.announced_pick(&Action::Answer(true)), Some(top));
+        assert_eq!(g.announced_pick(&Action::Answer(false)), None);
+        let mut decline = restore(&g);
+        decline.apply(Action::Answer(false)).unwrap();
+        assert_eq!(decline.corp.deck[0].uid, top);
+
+        let mut accept = restore(&g);
+        accept.begin_recording();
+        accept.apply(Action::Answer(true)).unwrap();
+        assert!(accept.corp.discard.iter().any(|p| p.uid == top));
+        assert!(accept.actions().contains(&Action::Select(top)));
+        let mut recover = restore(&accept);
+        recover.apply(Action::Select(top)).unwrap();
+        assert!(recover.corp.hand.iter().any(|p| p.uid == top));
+        assert_eq!(recover.corp.deck.len() + 1, g.corp.deck.len());
     }
 }

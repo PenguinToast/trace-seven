@@ -434,8 +434,12 @@ fn a_changed_price_displays_the_old_quote_and_requires_a_new_answer() {
     t.answer(true);
     assert!(t.g().has_queued_answer());
     t.ability("project_yagi_uda");
-    t.step(Action::Select(old));
-    t.step(Action::Select(new));
+    // After the Corp commits the ability there is one valid pair.
+    // The Runner still owns the jack-out and the repriced toll.
+    assert!(t.g().corp.hand.iter().any(|p| p.uid == old));
+    assert_eq!(t.g().server("rd").unwrap().ice[0].uid, new);
+    assert_eq!(t.g().side, Runner);
+    assert_eq!(t.g().runner.credits, balance);
     t.answer(false);
     if t.g().side == Corp {
         t.step(Continue);

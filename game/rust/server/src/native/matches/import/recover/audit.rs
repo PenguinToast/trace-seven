@@ -9,6 +9,7 @@ mod choices;
 mod continuation;
 mod cost;
 mod explicit;
+mod implicit;
 mod mark;
 mod phase;
 mod preview;
@@ -111,11 +112,20 @@ impl Boundary {
                 }
             }
         }
-        if let Some(site) = self.board["run"]["server"].as_str()
+        let run = &self.board["run"];
+        if let Some(site) = run["server"].as_str()
             && !g.is_finished()
-            && g.run.as_ref().map(|r| r.displayed().server.as_str()) != Some(site)
         {
-            return Err("run target");
+            let current = g.run.as_ref().ok_or("run target")?.displayed();
+            if current.server != site {
+                return Err("run target");
+            }
+            if run
+                .get("position")
+                .is_some_and(|position| position != current.position)
+            {
+                return Err("run position");
+            }
         }
         resources::verify(g, &self.board)?;
         if !g.is_finished() && !self.stop(m) {
@@ -269,6 +279,7 @@ impl StepRef<'_> {
             damage: links.damage(before, &b.board),
             grip_trash: links.grip_trash(before, &b.board),
             host_hq: links.host_hq(before, &b.board),
+            rez_hq: links.rez_hq(before, command, &b.board),
             place_hq: links.placement_sample(
                 before,
                 &b.board,
@@ -438,6 +449,7 @@ fn transition(
             original
         }),
     };
+    let paths = trace7_live::manual::import::order_candidates(paths)?;
     if verbose && paths.is_empty() {
         eprintln!("   offered {:?}", game.menu(game.trusted_game().side));
     }
@@ -451,8 +463,20 @@ fn transition(
         });
     };
     let mut found = vec![];
-    for next in paths {
-        match b.settle(next, Some(by), policy.clone(), bindings) {
+    for (mut next, timing) in paths.into_iter().flat_map(|path| {
+        let alternative = implicit::answer(m, game, &path, policy, bindings, &played, b);
+        std::iter::once((path, policy.clone())).chain(alternative)
+    }) {
+        let omitted = b.omitted_bypass(game.trusted_game(), &next, &played, bindings);
+        if let Some(i) = omitted
+            && next
+                .apply_automatic(Side::Runner, next.revision(), i)
+                .is_err()
+        {
+            reject("omitted bypass");
+            continue;
+        }
+        match b.settle(next, Some(by), timing, bindings) {
             Ok(mut next) => {
                 if let Some(price) = replacement
                     && !trace7_live::manual::import::proves_install_price(
@@ -477,9 +501,9 @@ fn transition(
                 }
                 if found
                     .iter()
-                    .all(|(prior, seen)| seen != &linked || !identical(prior, &next))
+                    .all(|(prior, seen, _)| seen != &linked || !identical(prior, &next))
                 {
-                    found.push((next, linked));
+                    found.push((next, linked, omitted.is_some()));
                 }
             }
             Err(e) => reject(e),
@@ -500,7 +524,7 @@ fn transition(
     if m.seed.is_empty() && replacement.is_none() && found.len() > 1 {
         let mut alternatives = search::Alternatives::default();
         let first = &found[0].0;
-        if found.iter().skip(1).all(|(other, _)| {
+        if found.iter().skip(1).all(|(other, _, _)| {
             alternatives
                 .compare(bindings, game, &played, first, other)
                 .is_ok()
@@ -516,12 +540,13 @@ fn transition(
     }
     Ok(found
         .into_iter()
-        .map(|(mut next, linked)| {
+        .map(|(mut next, linked, omitted_bypass)| {
             next.set_manual_funding([false; 2]);
             release_boundary(&mut next);
             Successor {
                 game: next,
                 bindings: linked,
+                omitted_bypass,
                 witness,
             }
         })
@@ -557,7 +582,7 @@ fn check(m: &mut Match, h: &MatchHistory, summary: &mut Value, verbose: bool) ->
             };
             let current = future.first().copied();
             let b = Boundary::read(p, current)?;
-            let split = b.separate_movement(current, future.get(1).copied())?;
+            let split = b.separate_movement(future)?;
             let r = p.revision();
             let mv = if r == 0 {
                 json!({"kind":"opening"})

@@ -663,8 +663,10 @@ fn yagi_uda_can_allow_the_jack_out_without_using_labyrinthine_power() {
     let wall = install(&mut b, "ice_wall", "rd");
     let next = hand(&mut b, "enigma");
     run_ability(&mut b, "project_yagi_uda");
-    choose(&mut b, wall);
-    choose(&mut b, next);
+    // Both singleton steps settle, but the Runner still chooses to jack out.
+    assert_eq!(b.game.side, Runner);
+    assert_eq!(site(&b, next), "rd");
+    assert!(has(&b.game.corp.hand, wall));
     boolean(&mut b, true);
     boolean(&mut b, false);
     assert_eq!(site(&b, next), "rd");
@@ -921,7 +923,7 @@ fn no_income_for_a_declined_palooza_on_theft() {
 
 #[test]
 fn lotus_haze_moves_a_rezzed_region_only_to_region_free_destinations() {
-    for destination in ["remote1", "remote3", "archives"] {
+    for (destination, manual) in [("remote1", false), ("remote3", true), ("archives", false)] {
         let mut b = board();
         hold_agendas(&mut b, "lotus_haze", 1, 3);
         let grid = live(&mut b, "crisium_grid", "hq");
@@ -931,10 +933,18 @@ fn lotus_haze_moves_a_rezzed_region_only_to_region_free_destinations() {
         }
         act(&mut b, Corp);
         let source = b.game.corp.scored[0].uid;
+        b.game.manual_windows[Corp as usize] = manual;
         choose(&mut b, source);
-        if offered(&b, grid) {
+        assert_eq!(b.game.actions().contains(&Action::Select(grid)), manual);
+        if manual {
             choose(&mut b, grid);
         }
+        assert!(
+            b.game
+                .actions()
+                .iter()
+                .all(|action| matches!(action, Action::CorpChoice(Choice::MoveTo(_))))
+        );
         assert!(!b.offers().iter().any(|a| {
             ["rd", "remote2"]
                 .iter()

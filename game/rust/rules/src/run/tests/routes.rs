@@ -23,6 +23,77 @@ fn next_action(g: &mut Game) {
 }
 
 #[test]
+fn follow_up_run_success_checks_the_actual_destination_on_both_runs() {
+    for event in ["mobius", "data_breach"] {
+        let mut g = table();
+        play(&mut g, event);
+        let before = g.runner.credits;
+        let mut redirected = restore(&g);
+        reroute::redirect_inside(&mut redirected, "hq").unwrap();
+        pass(&mut redirected, Window::Access);
+        redirected.apply(Encounter(Choice::Leave)).unwrap();
+        assert!(redirected.run.is_none() && redirected.prompt.is_none());
+        assert_eq!(redirected.successful.servers(), ["hq"]);
+        assert_eq!(redirected.runner.credits, before);
+
+        pass(&mut g, Window::Access);
+        g.apply(Encounter(Choice::Leave)).unwrap();
+        let mut declined = restore(&g);
+        declined.apply(Action::Answer(false)).unwrap();
+        assert_eq!(declined.ran.servers(), ["rd"]);
+        assert!(declined.run.is_none());
+
+        let mut second = restore(&g);
+        second.apply(Action::Answer(true)).unwrap();
+        for redirect in [true, false] {
+            let mut second = restore(&second);
+            if redirect {
+                reroute::redirect_inside(&mut second, "hq").unwrap();
+            }
+            pass(&mut second, Window::Access);
+            let bonus = if event == "mobius" && !redirect { 4 } else { 0 };
+            assert_eq!(second.runner.credits, before + bonus);
+            second.apply(Encounter(Choice::Leave)).unwrap();
+            assert!(second.run.is_none() && second.prompt.is_none());
+            assert_eq!(second.ran.servers(), ["rd", "rd"]);
+            assert_eq!(second.runner.credits, before + bonus);
+        }
+    }
+}
+
+#[test]
+fn follow_up_run_requotes_an_unaffordable_toll_or_vanished_site_before_consent() {
+    let mut g = table();
+    let toll = install(&mut g, "cold_site_server");
+    let mut root = g.server_mut("hq").unwrap().root.pop().unwrap();
+    root.power = 1;
+    g.servers.push(crate::Server {
+        id: "remote1".into(),
+        root: vec![root],
+        ice: vec![],
+    });
+    play(&mut g, "trick_shot");
+    pass(&mut g, Window::Access);
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    assert!(g.actions().contains(&Action::Answer(true)));
+    for vanished in [true, false] {
+        let mut next = restore(&g);
+        if vanished {
+            next.servers.retain(|s| s.id != "remote1");
+        } else {
+            next.piece_mut(toll).unwrap().power = 4;
+        }
+        let mut next = restore(&next);
+        assert_eq!(next.actions(), [Action::Answer(false)]);
+        assert!(next.apply(Action::Answer(true)).is_err());
+        next.apply(Action::Answer(false)).unwrap();
+        assert_eq!(next.ran.servers(), ["rd"]);
+        assert!(next.run.is_none());
+    }
+}
+
+#[test]
 fn trash_after_selecting_the_last_row_preserves_the_open_encounter_window() {
     let mut g = table();
     let ice = install(&mut g, "enigma");
@@ -141,6 +212,95 @@ fn smart_breach_only_requests_order_when_both_access_bonuses_are_available() {
         assert_eq!(active(&g).unwrap().total, 2);
         assert_eq!(g.runner.credits, credits);
         assert!(g.rig.iter().any(|p| p.uid == program));
+    }
+}
+
+#[test]
+fn breach_payment_finishes_bank_and_host_trash_before_granting_access() {
+    use crate::{Occurrence, PaymentReason};
+    let mut g = table();
+    g.runner.identity.id = id("armand_geist_walker_tech_lord").unwrap();
+    install(&mut g, "the_class_act");
+    let host = install(&mut g, "cupellation");
+    let bank = install(&mut g, "penumbral_toolkit");
+    g.piece_mut(bank).unwrap().credits = 1;
+    g.runner.credits = 0;
+    let mut child = g.corp.deck.pop().unwrap();
+    let hosted = child.uid;
+    child.host = Some(host);
+    g.hosted.push(child);
+    g.begin_recording();
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Breach);
+    assert_eq!(g.prompt.unwrap().source, host);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.prompt.unwrap().effect, Effect::BottomBeforeDraw(1));
+    let heap = |g: &Game| g.runner.discard.iter().map(|p| p.uid).collect::<Vec<_>>();
+    assert_eq!(heap(&g), [bank, host]);
+    assert_eq!(g.corp.discard.last().unwrap().uid, hosted);
+    let events = &g.activity().events;
+    let paid = events
+        .iter()
+        .find(|e| matches!(e.fact, Occurrence::Credits(t) if matches!(t.purpose, Some(PaymentReason::ExtraAccess { .. }))))
+        .unwrap()
+        .id;
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e.fact, Occurrence::ExtraAccess(_)))
+    );
+    let mut resumed = restore(&g);
+    resumed.begin_recording();
+    resumed
+        .apply(Action::Select(resumed.runner.deck[0].uid))
+        .unwrap();
+    let grants = resumed
+        .activity()
+        .events
+        .iter()
+        .filter(|e| matches!(e.fact, Occurrence::ExtraAccess(2)))
+        .collect::<Vec<_>>();
+    assert_eq!(grants.len(), 1);
+    assert_eq!(grants[0].parent, Some(paid));
+    assert_eq!(grants[0].origin.cause.source().unwrap().uid, host);
+    assert_eq!(active(&resumed).unwrap().total, 3);
+    assert_eq!(heap(&resumed), [bank, host]);
+    assert_eq!(resumed.runner.credits, 0);
+}
+
+#[test]
+fn a_breach_continuation_never_targets_a_later_run_on_the_same_server() {
+    for recording in [false, true] {
+        let mut g = table();
+        if recording {
+            g.begin_recording();
+        }
+        g.apply(Action::Run("hq".into())).unwrap();
+        g.queue
+            .push(crate::effects::Task::finish_breach(&g).unwrap());
+        g.queue
+            .push(breach::BreachStep::Settle.task(&g, None).unwrap());
+        g.queue
+            .push(breach::BreachStep::ExtraAccess(2).task(&g, None).unwrap());
+        g.queue
+            .push(crate::effects::Task::begin_breach(&g).unwrap());
+        let mut g = restore(&g);
+        // Simulate an interruption replacing the old run before the
+        // saved continuations can execute.
+        g.run = None;
+        if recording {
+            g.begin_recording();
+        }
+        start(&mut g, "hq", None, trace7_cards::Run::ANY).unwrap();
+        current(&mut g).unwrap().phase = Window::Success;
+        let before = (active(&g).unwrap().phase, remaining(&g));
+        for _ in 0..4 {
+            let Some(crate::effects::Task::Breach(step)) = g.queue.pop() else {
+                panic!("missing saved breach instruction");
+            };
+            step.resume(&mut g).unwrap();
+        }
+        assert_eq!((active(&g).unwrap().phase, remaining(&g)), before);
     }
 }
 

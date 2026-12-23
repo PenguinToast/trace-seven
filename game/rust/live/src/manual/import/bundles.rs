@@ -836,6 +836,15 @@ pub(super) fn payment(game: &ManualMatch, played: &Value) -> Option<ManualMatch>
 /// The follow-up identifies the question only. Never use its answer or
 /// removal targets to commit the install on this step.
 #[cfg(any(test, feature = "replay-audit"))]
+pub fn program_review_source(following: &Value) -> Option<&Value> {
+    let review = matches!(
+        (following["kind"].as_str(), following["purpose"].as_str()),
+        (Some("choice" | "select"), Some("replace")) | (Some("select"), Some("trash"))
+    );
+    (review && following["actor"] == "runner").then(|| &following["source"])
+}
+
+#[cfg(any(test, feature = "replay-audit"))]
 fn playback_pending(
     played: &Value,
     following: &Value,
@@ -844,17 +853,12 @@ fn playback_pending(
     if following["kind"] == "pay" {
         return Pending::Payment;
     }
-    let review = matches!(
-        (following["kind"].as_str(), following["purpose"].as_str()),
-        (Some("choice" | "select"), Some("replace")) | (Some("select"), Some("trash"))
-    );
-    if review
-        && played["actor"] == "runner"
+    if played["actor"] == "runner"
         && played["kind"] == "install"
-        && following["actor"] == "runner"
+        && let Some(source) = program_review_source(following)
         && let Some(id) = played["card"]["id"].as_str()
-        && following["source"]["id"] == id
-        && let Some(handle) = following["source"]["uid"].as_str().and_then(prior_handle)
+        && source["id"] == id
+        && let Some(handle) = source["uid"].as_str().and_then(prior_handle)
         && played["card"]["uid"] == handle
     {
         return Pending::Program;

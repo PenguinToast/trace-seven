@@ -231,6 +231,45 @@ fn spending_the_last_counter_to_sabotage_removes_the_program_and_the_hq_card() {
     }
 }
 
+#[test]
+fn nga_sabotage_waits_for_runner_protection_and_resumes_once_for_the_corp() {
+    let mut start = table(
+        json!([{"id":"nga","counters":{"power":1}}, "sacrificial_construct"]),
+        &[],
+        json!([]),
+        &[],
+    );
+    let nga = installed(&start, "nga").unwrap().uid;
+    let hq = start.game.corp.hand[0].uid;
+    start.run("rd");
+    start.pass();
+    start.answer(true);
+    assert_eq!(start.game.side, crate::Side::Runner);
+    assert_eq!(installed(&start, "nga").unwrap().power, 0);
+    assert!(start.game.corp.discard.is_empty());
+    for protect in [true, false] {
+        let mut b = start.reopen();
+        let action = Action::Runner(if protect {
+            Choice::Pick(nga)
+        } else {
+            Choice::Pass
+        });
+        let slot = b.game.actions().iter().position(|a| a == &action).unwrap();
+        b.choose_index(slot, None);
+        assert_eq!(installed(&b, "nga").is_some(), protect);
+        assert_eq!(installed(&b, "sacrificial_construct").is_some(), !protect);
+        assert_eq!(b.game.side, crate::Side::Corp);
+        assert!(b.game.corp.discard.is_empty());
+        let mut b = b.reopen();
+        b.card("hedge_fund");
+        assert!(b.game.corp.hand.is_empty());
+        assert_eq!(b.game.corp.discard.len(), 1);
+        assert_eq!(b.game.corp.discard[0].uid, hq);
+        assert_eq!(b.game.side, crate::Side::Runner);
+        assert_eq!(b.game.accessed_card(), Some(b.game.corp.deck[0].uid));
+    }
+}
+
 // rig:306
 #[test]
 fn optional_reveal_and_forced_draw_change_which_card_is_accessed() {

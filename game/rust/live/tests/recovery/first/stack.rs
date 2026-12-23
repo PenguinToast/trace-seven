@@ -64,18 +64,26 @@ impl Question<'_> {
                 g.piece(source).unwrap(),
             )))
         }
-        if spec["endBreach"] == true {
-            stack.push(Task::FinishBreach);
+        // The R&D reveal choice belongs to an already committed replacement.
+        // Its trash can suspend before the run-end instruction resumes.
+        if instruction == "reveal" {
+            let run = g.run.as_mut().unwrap();
+            assert_eq!(run.phase, Window::Success);
+            assert_eq!(run.source, Some(source));
+            run.replaced = true;
+        }
+        if spec["endBreach"] == true || instruction == "reveal" {
+            stack.push(Task::finish_breach(g).unwrap());
         }
         if instruction == "breach" {
             g.run.as_mut().unwrap().phase = Window::Success;
-            stack.push(Task::BeginBreach)
+            stack.push(Task::begin_breach(g).unwrap())
         }
         if instruction == "archive" {
             stack.push(Task::ResumeArchive(self.pick("t")))
         }
         if instruction == "recover" {
-            stack.push(Task::BeginBreach)
+            stack.push(Task::begin_breach(g).unwrap())
         }
         if instruction == "reward" {
             stack.push(Task::BeginDiscard)

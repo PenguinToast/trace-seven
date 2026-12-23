@@ -69,8 +69,10 @@ impl Automation<'_> {
         if let Action::Encounter(run::Choice::Archives(uid)) = *action {
             return !self.game.deferred_discard(uid);
         }
-        if let Some(t) = self.game.ordered_instruction(action) {
-            return self.useful_order(t.source, t.event);
+        if matches!(self.game.phase, Phase::Choice | Phase::Runner)
+            && let Some((_, source, Some(event))) = self.game.order_binding(action)
+        {
+            return self.useful_order(source, event);
         }
         let Action::Ability { uid, index } = *action else {
             return true;

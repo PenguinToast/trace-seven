@@ -11,10 +11,51 @@ use crate::{
 use trace7_catalog::{PrintId, Side};
 
 mod runner;
-pub use runner::{Bank, RigIncome, Transfer};
+pub use runner::{Bank, RigIncome, Transfer, TrashReward};
 mod repeats;
 pub use repeats::{Refund, RepeatBasis};
 pub mod start;
+
+/// The printed size of each pile affected by an optional sabotage. No
+/// private HQ choice or as-yet-unseen card enters this quote.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Sabotage {
+    pub draw: i64,
+    pub amount: i64,
+}
+
+impl Effect {
+    pub fn sabotage(self) -> Option<u8> {
+        match self {
+            Self::Runner(RunnerEffect::Response(crate::Response::Sabotage(n))) => Some(n),
+            _ => None,
+        }
+    }
+}
+
+impl crate::behavior::Choice {
+    /// Read the legal branch, including any draw that resolves before the
+    /// Corp chooses its losses. Do not speculate about unrelated effects
+    /// or treat paid and compulsory choices as free optional benefits.
+    pub fn optional_sabotage(&self) -> Option<Sabotage> {
+        if self.side != Side::Runner
+            || self.yes.price.clicks != 0
+            || self.yes.price.credits != 0
+            || !matches!(self.no.instructions(), Some([]))
+        {
+            return None;
+        }
+        let mut result = Sabotage::default();
+        for &step in self.yes.instructions()? {
+            match step {
+                Effect::Countdown => {}
+                Effect::Draw(n) => result.draw += i64::from(n),
+                _ => result.amount += i64::from(step.sabotage()?),
+            }
+        }
+        (result.amount > 0).then_some(result)
+    }
+}
 
 /// A printed resource instruction. Both execution and planning read the
 /// same values, including the title of any newly created events.
@@ -168,7 +209,7 @@ impl Economy {
         self.follow_up == FollowUp::None && !self.lose_click && self.variable.is_none()
     }
 
-    pub(crate) fn instructions(steps: &[Effect], mut power: i16) -> Self {
+    pub(crate) fn instructions<'a>(steps: impl IntoIterator<Item = &'a Effect>) -> Self {
         let mut out = Self::default();
         for &step in steps {
             match step {
@@ -186,13 +227,7 @@ impl Economy {
                     }
                 }
                 Effect::LoseClick => out.lose_click = true,
-                Effect::Runner(RunnerEffect::DrawPerPower { credit_change }) => {
-                    let each = Self::instructions(&power_step(credit_change), 0);
-                    let n = i64::from(power.max(0));
-                    out.draw += n * each.draw;
-                    out.credits += n * each.credits;
-                }
-                Effect::Runner(RunnerEffect::DepletePower(n)) => power -= depletion(power, n),
+                Effect::Countdown => {}
                 // This extra placement does not consume the payout.
                 Effect::RunnerPile(RunnerPile::VirusOnCorp) => {}
                 Effect::Corp(CorpEffect::SelectCards(Selection::GrantedPlay))
@@ -272,7 +307,7 @@ impl Definition {
     }
 
     pub fn play_economy(&self) -> Economy {
-        let mut out = Economy::instructions(self.play, 0);
+        let mut out = Economy::instructions(self.play);
         // Some gains precede a conditional loss or an opponent's choice.
         // Only the printed payment to the active player is guaranteed.
         for t in self.triggers.iter().filter(|t| t.on == Event::Played) {
@@ -302,18 +337,17 @@ impl Definition {
 
 impl Ability {
     pub fn economy(&self, power: i16) -> Economy {
-        Economy::instructions(self.effects(), power)
+        match self.per_power() {
+            Some(sequence) => sequence.economy(power),
+            None => Economy::instructions(self.effects()),
+        }
     }
 }
 
-/// The number of repetitions is fixed before the first draw. Each step is
-/// queued separately so that reactions resolve before the next payment.
-pub fn power_step(credit_change: i16) -> [Effect; 2] {
-    [Effect::Gain(credit_change), Effect::Draw(1)]
-}
-
-pub fn depletion(power: i16, count: u8) -> i16 {
-    power.clamp(0, count.into())
+impl crate::ability::PerPower {
+    pub(crate) fn economy(self, power: i16) -> Economy {
+        Economy::instructions(self.groups(power).flatten())
+    }
 }
 
 /// Alternate printings of the same title do not increase this payout.

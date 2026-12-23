@@ -2,11 +2,11 @@ use crate::bonuses::{Bonuses, Changes};
 use crate::selection::trade::{Area, Trade};
 use crate::shared::prelude::*;
 
-const CARTOGRAPHER: &[Effect] = &[
-    Effect::Gain(6),
-    Effect::Runner(RunnerEffect::DrawPerPower { credit_change: -1 }),
-    Effect::Runner(RunnerEffect::DepletePower(1)),
-];
+const CARTOGRAPHER: crate::ability::PerPower = crate::ability::PerPower {
+    before: &[Effect::Gain(6)],
+    each: &[Effect::Gain(-1), Effect::Draw(1)],
+    after: &[Effect::Countdown],
+};
 
 pub(super) const CARDS: crate::Definitions = &[
     (
@@ -83,11 +83,12 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_cartographer",
         &Definition {
-            triggers: &[crate::shared::fixed_install(Effect::Runner(
-                RunnerEffect::Power(4),
-            ))],
-            abilities: &[action(Cost::Click(3), CARTOGRAPHER, |p| {
-                let quote = crate::economy::Economy::instructions(CARTOGRAPHER, p.power);
+            triggers: &[
+                crate::shared::fixed_install(Effect::Runner(RunnerEffect::Power(4))),
+                on(Event::Emptied, Effect::TrashSelf),
+            ],
+            abilities: &[CARTOGRAPHER.action(3, |p| {
+                let quote = CARTOGRAPHER.economy(p.power);
                 Offer {
                     badge: Badge::Hidden,
                     ..Offer::new(crate::ability::Text::GainAndDraw {

@@ -1001,7 +1001,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[when(Event::Activated, |_| Decision::CardType {
                 kinds: crate::selection::CARD_TYPES,
                 prompt: Some("Choose a card type"),
-                then: |g, prediction| {
+                then: crate::behavior::Answer::Apply(|g, prediction| {
                     g.announce_type(prediction);
                     let Some((uid, print)) = g.reveal_top(Side::Runner, RevealBy::Card) else {
                         return Ok(());
@@ -1011,7 +1011,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     } else {
                         g.trash(uid)
                     }
-                },
+                }),
             })],
             ..Definition::EMPTY
         },

@@ -175,12 +175,8 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "steelskin_scarring",
         &Definition {
-            modifiers: &[crate::Modifier::GripTrashReward { gain: 0, draw: 2 }],
             play: &[Effect::Draw(3)],
-            triggers: &[on(
-                Event::GripOrDeckTrash,
-                Effect::Runner(RunnerEffect::OptionalTrashDraw(2)),
-            )],
+            triggers: &[crate::economy::TrashReward::Draw(2).optional()],
             ..Definition::EMPTY
         },
     ),

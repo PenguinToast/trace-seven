@@ -318,6 +318,10 @@ impl Game {
             return Ok(());
         }
         let index = self.random(self.corp.hand.len());
+        #[cfg(feature = "replay-audit")]
+        let index =
+            crate::replay_audit::chance::hq_for(source, &self.corp.hand, |proof| proof.rez_hq)
+                .unwrap_or(index);
         let uid = self.corp.hand[index].uid;
         self.queue.push(Task::RevealPaid {
             source,

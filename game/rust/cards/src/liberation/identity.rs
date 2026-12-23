@@ -25,10 +25,13 @@ pub(crate) const CARDS: crate::Definitions = &[
             reactions: &[Reaction::new(Event::OperationOrExpend, |_| None)],
             turn_limits: &[TurnLimit::new("R&D trash bonus", Usage::Source).on_owner_turn()],
             triggers: &[
-                on(
-                    Event::OperationOrExpend,
-                    Effect::Corp(CorpEffect::OptionalTrashTopRd),
-                ),
+                when(Event::OperationOrExpend, |facts| {
+                    crate::shared::top_rd_question(
+                        facts,
+                        "Trash {0} from R&D?",
+                        &[Effect::TrashTopRd],
+                    )
+                }),
                 on(Event::FirstOwnRdTrash, Effect::Gain(2)),
             ],
             ..Definition::EMPTY
@@ -67,7 +70,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                     "End the run unless the Runner trashes an installed card",
                 )),
                 instruction: Subroutine::Trash(crate::ice::Trash {
-                    alternative: crate::ice::TrashChoice::DeclineEnds,
+                    alternative: crate::ice::TrashChoice::WithTargets {
+                        otherwise: crate::ice::OnDecline::EndRun,
+                        as_cost: false,
+                        allow_empty: false,
+                        prompt: crate::ice::TrashPrompt::ContinueRun,
+                    },
                     ..crate::ice::Trash::OWN
                 }),
             }),

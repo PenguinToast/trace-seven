@@ -220,7 +220,14 @@ impl Timing {
         })
     }
 
-    fn menu(&self, m: &Match, game: &ManualMatch, side: Side) -> Option<Menu> {
+    /// Resolve the window and quote its legal actions before signing or
+    /// rendering. Conditional questions can only request priority.
+    fn forecast(
+        &self,
+        m: &Match,
+        game: &ManualMatch,
+        side: Side,
+    ) -> Option<(Game, Prepared, Vec<Action>)> {
         if !m.can_respond() || self.requested() || m.queued_for(side) {
             return None;
         }
@@ -232,7 +239,6 @@ impl Timing {
         {
             return None;
         }
-        let uid = ice(&g, &window);
         g.side = side;
         g.passed = side != g.active;
         let conditional = matches!(when, When::Rez(_) | When::Act | When::Resolve);
@@ -242,17 +248,63 @@ impl Timing {
         } else {
             Some(approach::signature(&g, &actions)?)
         };
+        let template = Prepared {
+            when,
+            window,
+            serial: g.serial,
+            quote,
+            play: None,
+            follow_up: false,
+        };
+        Some((g, template, actions))
+    }
+
+    /// Offline reachability only. Rebuild a single positively identified
+    /// activation without minting a key for a completed game. Settlement
+    /// rechecks both the window quote and this exact offer as in live play.
+    #[cfg(all(test, feature = "replay-audit"))]
+    pub(in super::super) fn recorded_preparation(
+        &self,
+        m: &Match,
+        game: &ManualMatch,
+        matches: impl Fn(&Game, &Action, &trace7_rules::ActionTerms) -> bool,
+    ) -> Option<Self> {
+        let (g, mut prepared, actions) = self.forecast(m, game, Side::Corp)?;
+        let expected = if game.trusted_game().continue_approaches() {
+            When::Continue
+        } else {
+            When::Pass
+        };
+        if prepared.when != expected || !game.menu(Side::Runner).contains(&Action::Continue) {
+            return None;
+        }
+        let mut offers = actions.iter().filter(|a| {
+            let terms = g.action_terms(a);
+            terms.preparable(&g) && matches(&g, a, &terms)
+        });
+        let action = offers.next()?;
+        if offers.next().is_some() {
+            return None;
+        }
+        prepared.play = Some(Play::Activate(Offer::new(&g, action)));
+        let mut timing = self.clone();
+        timing.0[Side::Corp as usize].prepared = Some(prepared);
+        Some(timing)
+    }
+
+    fn menu(&self, m: &Match, game: &ManualMatch, side: Side) -> Option<Menu> {
+        let (g, template, actions) = self.forecast(m, game, side)?;
+        let pending = self.0[side as usize].prepared.as_ref();
+        let when = template.when;
+        let window = &template.window;
+        let uid = ice(&g, window);
         let mut options = vec![];
         let mut rows = vec![];
         let mut selected = None;
         let mut add = |play, mut row: Value| {
             let p = Prepared {
-                when,
-                window: window.clone(),
-                serial: g.serial,
-                quote,
                 play,
-                follow_up: false,
+                ..template.clone()
             };
             let key = p.key(m, side);
             if pending.is_some_and(|prior| prior.same(&p)) {
@@ -262,7 +314,7 @@ impl Timing {
             options.push((key, p));
             rows.push(row);
         };
-        if !conditional {
+        if template.quote.is_some() {
             let live_subs = side == Side::Runner
                 && window == "encounter-ice"
                 && g.run

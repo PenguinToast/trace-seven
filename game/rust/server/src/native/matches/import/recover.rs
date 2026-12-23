@@ -215,7 +215,7 @@ fn advance(
     };
     let mut matched: Option<ManualMatch> = None;
     let mut error = "offer";
-    for mut next in paths {
+    for mut next in trace7_live::manual::import::order_candidates(paths)? {
         let mut timing = parent.timing.clone();
         if kind == "preference" {
             timing = after.clone()

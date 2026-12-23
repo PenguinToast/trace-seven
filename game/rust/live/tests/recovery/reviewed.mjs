@@ -353,9 +353,9 @@ const closing = [
 // Nested searches, installs and reactions suspend the play owner. The
 // triggering identity may be different from the card that will leave play.
 const unwinding = [
-  ['Play', 0, [25, 88, 114, 123, 143, 145, 148, 449, 1267, 1328, 1544, 1734, 1756]],
+  ['Play', 0, [25, 88, 114, 123, 143, 145, 148, 449, 1267, 1328, 1734, 1756]],
   ['Play', 1, [169]],
-  ['Played', 0, [595, 1762]],
+  ['Played', 0, [595, 1544, 1762]],
   ['FirstBadPublicity', 0, [61, 89]],
   ['FirstAgendaOpCredit', 0, [198]],
 ]

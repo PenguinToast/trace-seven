@@ -27,12 +27,28 @@ The policy chooses which lines to explore, how likely the opponent is to
 respond and what a gain is worth. Keep estimates separate from costs and
 printed amounts, including when adding a card to a strategy.
 
+The [Corp scoring schedule](rust/ai/src/corp/schedule.rs) tries the
+fewest advances needed now to score and reuse a defended remote next
+turn. Reserve the rez cost once, count scoring income only after scoring
+and spend each acceleration card at most once across both agendas.
+The [follow-up tests](rust/ai/src/corp/tests/score_again.rs) also check
+when an early advance would expose the agenda without speeding up a win.
+
 When comparing routes, feed only the rows that will fire, in order, to
 [`Sequence`](rust/rules/src/observation/row.rs). An earlier tag can enable
 the next damage instruction. A broken or replaced tag cannot. A hypothetical
 installation can use printed rows while the real encounter uses its visible
 grants and replacements. For costs after the run, use the Runner's quoted
 tag removal price and exclude unused run credits.
+
+The [visit planner](rust/ai/src/runner/closing/visits.rs) counts attacks and
+breaches separately. A failed HQ run leaves first-breach access available.
+When pricing another run after jacking out, settle exit effects first,
+discard temporary credits and charge the new route from the outside.
+Keep only the objective in memory and check the next offered attack again.
+During a run the [break planner](rust/ai/src/runner/planning/reserves.rs)
+can leave damage unbroken to pay for known inner ice if the Runner can
+survive the remaining hits and the expected access costs.
 
 For a possible attack from a hidden grip, [`opening_run_price`](rust/rules/src/runner/install.rs)
 holds the visible board fixed apart from the proposed ice placement. It

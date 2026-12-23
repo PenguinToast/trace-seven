@@ -8,7 +8,44 @@ use crate::{
 };
 use trace7_catalog::Side;
 
+/// The optional branch offered when this card is trashed from the grip or
+/// stack. A prospective payment can count the benefit, but only accepting
+/// this branch actually grants it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum TrashReward {
+    Gain(i16),
+    Draw(u8),
+}
+
+impl TrashReward {
+    pub(crate) const fn optional(self) -> crate::Trigger {
+        crate::on(
+            Event::GripOrDeckTrash,
+            Effect::Runner(crate::RunnerEffect::OptionalTrashReward(self)),
+        )
+    }
+
+    pub fn effect(self) -> Effect {
+        match self {
+            Self::Gain(n) => Effect::Gain(n),
+            Self::Draw(n) => Effect::Draw(n),
+        }
+    }
+}
+
 impl Definition {
+    pub fn trash_reward(&self) -> Option<TrashReward> {
+        self.triggers.iter().find_map(|trigger| {
+            if trigger.on == Event::GripOrDeckTrash
+                && let Some(Effect::Runner(crate::RunnerEffect::OptionalTrashReward(reward))) =
+                    trigger.effect(None)
+            {
+                return Some(reward);
+            }
+            None
+        })
+    }
+
     /// The draw and tag-removal alternatives remain legal even at zero tags.
     /// Only the display of the latter depends on the number of removable tags.
     pub fn clear_or_draw(&self) -> Option<(i64, i64)> {

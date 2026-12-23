@@ -161,6 +161,47 @@ pub(super) fn fixed(target: Target) -> Option<&'static str> {
     }
 }
 
+/// Central attacks that need no additional fact about the ice or run history.
+pub(crate) fn attacks(target: Target, name: &str) -> bool {
+    matches!(
+        (target, name),
+        (Target::Hq, "hq")
+            | (Target::Rd, "rd")
+            | (Target::Any | Target::Central | Target::HqOrRd, "hq" | "rd")
+    )
+}
+
+/// Count both the active identity and each visible installed source.
+/// A forecast of a later breach may explicitly exclude the one-time bonus.
+impl super::Seat<'_> {
+    pub(crate) fn breach_bonus(&self, site: &str, first_hq: bool) -> i64 {
+        let runner = &self.view.runner;
+        let first = first_hq && !runner.passage.breached_hq;
+        let contribution = |d: &super::Definition, unused| {
+            d.modifiers
+                .iter()
+                .map(|m| i64::from(m.breach_bonus(site, first && unused, |t| attacks(t, site))))
+                .sum::<i64>()
+        };
+        let identity = runner
+            .active_identity
+            .and_then(super::definition)
+            .map_or(0, |d| contribution(d, true));
+        identity
+            + self
+                .rig()
+                .filter(|p| !p.suppressed)
+                .filter_map(|p| {
+                    // Corp projections of the next Runner turn have refreshed
+                    // limits. During a run use the published usage on the copy.
+                    let unused =
+                        !self.corp() || self.view.run.is_none() || p.used.first() != Some(&true);
+                    Some(contribution(rules(p)?, unused))
+                })
+                .sum::<i64>()
+    }
+}
+
 impl Runs {
     pub(super) fn from_checkpoint(
         turn: u32,

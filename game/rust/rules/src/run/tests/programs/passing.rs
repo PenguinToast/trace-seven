@@ -356,6 +356,19 @@ fn the_run_source_observes_a_firing_only_after_the_trace_resolves() {
     let mut g = restore(&g);
     assert!(!active(&g).unwrap().resolved_subroutine);
     assert_eq!(g.piece(event).unwrap().power, 0);
+    // A late result cannot award the same physical source a counter in a
+    // different turn or on a subsequent visit to the same server.
+    for next_turn in [false, true] {
+        let mut stale = restore(&g);
+        if next_turn {
+            stale.serial += 1;
+        } else {
+            stale.ran.push("hq".into());
+        }
+        stale.apply(Action::Bid(0)).unwrap();
+        assert!(!active(&stale).unwrap().resolved_subroutine);
+        assert_eq!(stale.piece(event).unwrap().power, 0);
+    }
     let mut absent = restore(&g);
     let card = absent.runner.resolving.pop().unwrap();
     assert_eq!(card.uid, event);

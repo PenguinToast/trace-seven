@@ -2,48 +2,55 @@
 //! breaker titles sorted by stable print id, never the stack order.
 use super::{Choice, INVALID, Pending, ask, install};
 use crate::{Action, Game, Piece, Result, Side::Runner, Uid, run};
-use trace7_cards::{Run, Target};
+use trace7_cards::{FollowUp, Initiation, NextServer, Run, Target};
 
 impl Game {
-    pub fn follow_up_target(&self) -> Option<Target> {
-        self.run.as_ref()?.follow_up_target()
+    pub fn follow_up(&self) -> Option<FollowUp> {
+        self.run.as_ref()?.spec.follow_up
+    }
+
+    /// A normal route offers the instruction before checking initiation.
+    /// A prohibition then leaves only Pass in the route picker, preserving
+    /// the choice and order of other run-end triggers. A filtered route
+    /// or immediate retry must already have a legal destination.
+    pub(crate) fn offers_follow_up(&self, next: FollowUp) -> bool {
+        match (next.destination, next.initiation) {
+            (NextServer::Choose(target), Initiation::Normal) => {
+                candidates(self, target).next().is_some()
+            }
+            _ => self.follow_up_targets(next).next().is_some(),
+        }
+    }
+
+    /// Quote the actual toll only when offering or answering the follow-up.
+    pub fn follow_up_targets(&self, next: FollowUp) -> impl Iterator<Item = &str> {
+        allowed(self, next.target(), Some(next)).map(|site| site.id.as_str())
     }
 
     pub(crate) fn follow_up_run(&mut self, source: Uid) -> Result<()> {
-        let target = self.follow_up_target().ok_or(INVALID)?;
-        if let Some(previous) = self.run.as_ref()
-            && previous.retries_with_bypass()
-        {
-            if previous.source != Some(source) || previous.successful {
-                return Err(INVALID);
-            }
-            let site = self.server(&previous.server).ok_or(INVALID)?;
-            let server = site.id.clone();
-            let position = site.ice.len();
-            let marked = previous.last_encountered;
-            // A free repetition skips both the normal fee and any agenda toll.
-            // Start with an empty specification so another failure cannot repeat.
-            run::begin(self, &server, position, Some(source), Run::ANY)?;
-            if let Some(run) = self.run.as_mut() {
-                run.retry_ice = marked;
-            }
-            return Ok(());
+        let previous = self.run.as_ref().ok_or(INVALID)?;
+        if previous.source != Some(source) || !previous.follows(self) {
+            return Err(INVALID);
         }
-        let credits = if self.locked_pool_event().is_some_and(|p| p.uid == source) {
-            // Already funded before paying the second server's toll.
-            0
-        } else {
+        let next = previous.spec.follow_up.ok_or(INVALID)?;
+        // Only ordinary run credits need to be reactivated. A locked
+        // event account is continuously available between the two runs.
+        let credits = if next.carry_credits {
             self.piece(source).ok_or(INVALID)?.credits
+        } else {
+            0
         };
-        choose_run(
-            self,
-            source,
-            Run {
-                target,
-                credits,
-                ..Run::ANY
-            },
-        )
+        let spec = Run {
+            target: next.target(),
+            credits,
+            ..Run::ANY
+        };
+        if next.destination == NextServer::Previous {
+            let server = previous.server.clone();
+            run::start(self, &server, Some(source), spec)
+        } else {
+            choose_run(self, source, spec)
+        }
     }
 
     pub fn has_run_target(&self, target: Target) -> bool {
@@ -77,14 +84,7 @@ fn matches_target(g: &Game, target: Target, site: &crate::Server) -> bool {
         Target::Any => true,
         Target::WithUnrezzedIce => site.ice.iter().any(|p| !p.rezzed),
         Target::Central => run::central(server),
-        Target::Remote => {
-            !run::central(server)
-                && (!g
-                    .run
-                    .as_ref()
-                    .is_some_and(|r| r.phase == run::Window::RunEnd)
-                    || run::fees::quote(g, site).can_pay(g, false))
-        }
+        Target::Remote => !run::central(server),
         Target::Protected => !site.ice.is_empty(),
         Target::HqOrRd => matches!(server, "hq" | "rd"),
         Target::UnrunCentral => {
@@ -97,12 +97,43 @@ fn matches_target(g: &Game, target: Target, site: &crate::Server) -> bool {
     }
 }
 
+fn allowed(
+    g: &Game,
+    target: Target,
+    next: Option<FollowUp>,
+) -> impl Iterator<Item = &crate::Server> {
+    let initiation = next.map_or(Initiation::Normal, |next| next.initiation);
+    candidates(g, target).filter(move |site| {
+        if let Some(next) = next {
+            let Some(previous) = &g.run else { return false };
+            if next.destination == NextServer::Previous && site.id != previous.server {
+                return false;
+            }
+            if next.initiation == Initiation::Affordable
+                && previous.phase == run::Window::RunEnd
+                && !run::fees::quote(g, site).can_pay(g, false)
+            {
+                return false;
+            }
+        }
+        run::fees::prohibition_for(g, site, initiation).is_none()
+    })
+}
+
 pub(super) fn permitted(g: &Game, target: Target) -> impl Iterator<Item = &crate::Server> {
-    candidates(g, target).filter(|s| run::fees::prohibition(g, s).is_none())
+    allowed(g, target, None)
 }
 
 pub fn targets(g: &Game, target: Target) -> impl Iterator<Item = &str> {
     permitted(g, target).map(|s| s.id.as_str())
+}
+
+fn destinations(g: &Game, source: Uid, spec: Run) -> impl Iterator<Item = &str> {
+    let next = g
+        .run
+        .as_ref()
+        .and_then(|r| r.continuation(Some(source), spec.target));
+    allowed(g, spec.target, next).map(|site| site.id.as_str())
 }
 
 pub(crate) fn can_offer(g: &Game, target: Target) -> bool {
@@ -111,7 +142,7 @@ pub(crate) fn can_offer(g: &Game, target: Target) -> bool {
 
 pub fn choose_run(g: &mut Game, source: Uid, spec: Run) -> Result<()> {
     let single = {
-        let mut targets = targets(g, spec.target);
+        let mut targets = destinations(g, source, spec);
         match targets.next() {
             None if g.prohibited_runs(spec.target).next().is_none() => return Ok(()),
             Some(first)
@@ -181,10 +212,12 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
                 out.push(Action::Runner(Choice::Pass));
             }
         }
-        Pending::Route { spec, .. } => {
+        Pending::Route { source, spec } => {
             let start = out.len();
-            out.extend(targets(g, spec.target).map(|s| Action::Runner(Choice::Run(s.into()))));
-            if out.len() == start && g.prohibited_runs(spec.target).next().is_some() {
+            out.extend(
+                destinations(g, *source, *spec).map(|s| Action::Runner(Choice::Run(s.into()))),
+            );
+            if out.len() == start {
                 out.push(Action::Runner(Choice::Pass));
             }
         }
@@ -282,14 +315,13 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             run::fees::refused(g, &server);
             without_run(g, Some(source))
         }
-        (Pending::Route { spec, .. }, Choice::Pass)
-            if !g.has_run_target(spec.target)
-                && g.prohibited_runs(spec.target).next().is_some() =>
+        (Pending::Route { source, spec }, Choice::Pass)
+            if destinations(g, source, spec).next().is_none() =>
         {
             without_run(g, None)
         }
         (Pending::Route { source, spec }, Choice::Run(server))
-            if targets(g, spec.target).any(|s| s == server) =>
+            if destinations(g, source, spec).any(|s| s == server) =>
         {
             run::start(g, server, Some(source), spec)
         }

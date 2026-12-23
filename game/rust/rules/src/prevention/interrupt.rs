@@ -9,14 +9,20 @@ pub fn copies(g: &Game, source: Uid) -> impl Iterator<Item = &Piece> {
 }
 
 pub fn paired_damage(g: &Game) -> u8 {
-    g.queue
-        .iter()
-        .rev()
-        .find_map(|t| match t {
-            Task::NetAfterTags { remaining, .. } => Some(*remaining),
-            _ => None,
-        })
+    g.runner_state
+        .tag_windows
+        .last()
+        .and_then(|window| window.paired_net)
         .unwrap_or(0)
+}
+
+/// A tag interrupt may address only its own paired hit. Do not reach
+/// through it to separate net damage suspended underneath.
+fn threat_damage(g: &Game) -> usize {
+    match g.runner_state.tag_windows.last() {
+        Some(window) => usize::from(window.paired_net.unwrap_or(0)),
+        None => g.pending_net(),
+    }
 }
 
 pub fn tags(g: &Game) -> u16 {
@@ -61,7 +67,7 @@ pub fn cause(g: &Game, rule: Interrupt) -> Option<&Piece> {
 }
 
 pub(crate) fn pending_stop(g: &Game) -> bool {
-    g.run.is_some()
+    g.active_run().is_some()
         && g.queue.iter().rev().find_map(|task| match task {
             Task::ForcedStop { prevented, .. } => Some(!prevented),
             _ => None,
@@ -92,7 +98,7 @@ pub(crate) fn offer(g: &mut Game, source: Uid, rule: Interrupt) -> Result<()> {
     match rule {
         RemoveToContinue if !pending_stop(g) => Ok(()),
         TrashToReduce if crate::trace::pending(g).unwrap_or(0) == 0 => Ok(()),
-        TrashForTrace if paired_damage(g) == 0 && tags(g) == 0 && g.pending_net() == 0 => Ok(()),
+        TrashForTrace if tags(g) == 0 && threat_damage(g) == 0 => Ok(()),
         PreventThreat if paired_damage(g) > 0 && tags(g) > 0 => {
             g.ask(Runner, Runner, source, Effect::Interrupt(ChooseThreat))
         }
@@ -117,11 +123,10 @@ fn prevent(g: &mut Game, source: Uid, tag: bool) -> Result<()> {
             .last_mut()
             .ok_or("No pending tags")?
             .remaining = 0;
-    } else if let Some(n) = g.queue.iter_mut().rev().find_map(|t| match t {
-        Task::NetAfterTags { remaining, .. } => Some(remaining),
-        _ => None,
-    }) {
-        *n = 0;
+    } else if let Some(window) = g.runner_state.tag_windows.last_mut() {
+        if let Some(n) = &mut window.paired_net {
+            *n = 0;
+        }
     } else if g.pending_net() > 0 {
         g.prevent_net(source, usize::MAX)?;
     }
@@ -250,6 +255,69 @@ mod tests {
             }
             assert!(g.prompt.is_none());
             assert_eq!((g.runner.tags, g.runner.discard.len()), (1, 1));
+        }
+    }
+
+    #[test]
+    fn a_nested_tag_cannot_borrow_damage_from_a_suspended_threat() {
+        use crate::Occurrence::{Damage as Hit, Tags};
+        for print in ["byte", "snare"] {
+            let mut g = table();
+            let source = install(&mut g, print);
+            let home = install(&mut g, "no_one_home");
+            let grip = g.runner.hand.len();
+            g.begin_recording();
+            g.start_card(source);
+            let outer = g.queue.origin().unwrap();
+            g.tag_then_net(source, 1, 3).unwrap();
+            assert_eq!(paired_damage(&g), 3);
+
+            // Intervene after the first interrupt has matched, before it
+            // resolves. Reuse even the physical source in a new invocation.
+            let inner_interrupt = install(&mut g, "forger");
+            g.start_card(source);
+            let inner = g.queue.origin().unwrap();
+            assert_ne!(inner.invocation, outer.invocation);
+            g.tag_from(source, 1).unwrap();
+            g.settle().unwrap();
+            let mut g = restore(&g);
+            assert_eq!(g.prompt.unwrap().source, inner_interrupt);
+            assert_eq!((tags(&g), paired_damage(&g)), (1, 0));
+            g.begin_recording();
+            g.apply(Action::Answer(false)).unwrap();
+            assert!(
+                g.activity()
+                    .events
+                    .iter()
+                    .any(|e| matches!(e.fact, Tags { delta: 1, .. }) && e.origin == inner)
+            );
+            assert_eq!(g.runner.tags, 1);
+            assert_eq!(g.prompt.unwrap().source, home);
+            assert_eq!((tags(&g), paired_damage(&g)), (1, 3));
+            g.apply(Action::Answer(true)).unwrap();
+            g.apply(Action::Bid(0)).unwrap();
+            let mut g = restore(&g);
+            g.apply(Action::Bid(0)).unwrap();
+            assert_eq!(g.prompt.unwrap().effect, Effect::Interrupt(ChooseThreat));
+            for prevent_tag in [true, false] {
+                let mut fork = restore(&g);
+                fork.begin_recording();
+                fork.apply(Action::Answer(prevent_tag)).unwrap();
+                assert!(fork.runner_state.tag_windows.is_empty());
+                assert_eq!(fork.runner.tags, if prevent_tag { 1 } else { 2 });
+                assert_eq!(
+                    fork.runner.hand.len(),
+                    if prevent_tag { grip - 3 } else { grip }
+                );
+                let threats = fork
+                    .activity()
+                    .events
+                    .iter()
+                    .filter(|e| matches!(e.fact, Tags { delta: 1, .. } | Hit { amount: 3, .. }))
+                    .collect::<Vec<_>>();
+                assert_eq!(threats.len(), 1);
+                assert_eq!(threats[0].origin, outer);
+            }
         }
     }
 

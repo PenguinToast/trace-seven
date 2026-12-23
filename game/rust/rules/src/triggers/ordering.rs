@@ -571,10 +571,7 @@ impl Facts for Context<'_> {
             .is_some_and(|run| run.unsuccessful(self.game))
     }
     fn during_run(&self) -> bool {
-        self.game
-            .run
-            .as_ref()
-            .is_some_and(|run| !run.off_run() && run.phase != crate::run::Window::RunEnd)
+        self.game.active_run().is_some()
     }
     fn broke_subroutine(&self) -> bool {
         self.game

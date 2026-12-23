@@ -65,7 +65,14 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             run_notes: crate::RunNotes::CHOOSE,
             play: &[Effect::StartRun(Run {
-                follow_up: Some(crate::FollowUp::RetryWithBypass),
+                follow_up: Some(crate::FollowUp {
+                    when: crate::RunOutcome::Unsuccessful,
+                    destination: crate::NextServer::Previous,
+                    initiation: crate::Initiation::Free,
+                    bypass_last: true,
+                    carry_credits: false,
+                    gain_on_success: 0,
+                }),
                 ..Run::ANY
             })],
             ..Definition::EMPTY

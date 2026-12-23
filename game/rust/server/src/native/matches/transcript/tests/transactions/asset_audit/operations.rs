@@ -330,7 +330,12 @@ fn switching_twice_does_not_identify_a_hidden_card_in_an_observer_view_or_prepar
         "revision":7,"branch":1,"head":7,"score":{},"seats":test_seats()
     }))
     .unwrap();
-    for phase in [Window::EncounterIce, Window::Movement] {
+    for (phase, manual) in [
+        (Window::EncounterIce, false),
+        (Window::EncounterIce, true),
+        (Window::Movement, false),
+        (Window::Movement, true),
+    ] {
         let mut first_offer = None;
         for same in [false, true] {
             let mut t = Table::position(json!({
@@ -358,15 +363,28 @@ fn switching_twice_does_not_identify_a_hidden_card_in_an_observer_view_or_prepar
             assert_eq!(view::view(&g, Runner, &[])["run"]["ice"], g.uid(old));
             g.generation = 0;
             t.game = ManualMatch::opened(g);
+            t.game.set_priority([manual, false], false, false);
             let second = if same { old } else { other };
             for (outgoing, incoming) in [(old, first), (first, second)] {
                 t.step(Action::Ability {
                     uid: source,
                     index: 0,
                 });
-                t.step(Action::Select(outgoing));
-                t.step(Action::Select(incoming));
-                t.step(Action::Answer(false));
+                if manual {
+                    assert_eq!(t.game.menu(Corp), [Action::Select(outgoing)]);
+                    t.apply(Action::Select(outgoing));
+                }
+                // The occupied slot is forced. Both HQ replacements must
+                // remain available, even when the old copy is one of them.
+                let menu = t.game.menu(Corp);
+                assert_eq!(menu.len(), 2);
+                for card in &t.game.trusted_game().corp.hand {
+                    assert!(menu.contains(&Action::Select(card.uid)));
+                }
+                t.apply(Action::Select(incoming));
+                assert_eq!(t.game.trusted_game().side, Runner);
+                assert!(t.game.menu(Runner).contains(&Action::Answer(true)));
+                t.apply(Action::Answer(false));
             }
             let g = t.game.trusted_game();
             for viewer in ["runner", "public"] {

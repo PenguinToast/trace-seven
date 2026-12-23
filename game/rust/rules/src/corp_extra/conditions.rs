@@ -109,22 +109,12 @@ pub(super) fn apply(
             }
         }
         AttachAfterRez(uid) if active(g, uid) => attach(g, source, uid),
-        DerezCopy(uid) if active(g, uid) => g.derez(uid),
-        DerezCopy(_) | AttachAfterRez(_) => Ok(()),
-        TrashHost(_) | TrashAndDerezHost => {
-            let Some(uid) = g
-                .hosted
-                .iter()
-                .find(|p| p.uid == source)
-                .and_then(|p| p.host)
-            else {
-                return Ok(());
-            };
-            if let TrashHost(side) = effect {
-                return g.trash_by(side, uid);
+        AttachAfterRez(_) => Ok(()),
+        TrashHost(side) => {
+            if let Some(host) = g.piece(source).and_then(|p| p.host) {
+                g.trash_by(side, host)?;
             }
-            g.effects(Corp, source, &[Effect::Corp(DerezCopy(uid))])?;
-            g.trash_by(Corp, source)
+            Ok(())
         }
         _ => Err("Invalid condition effect"),
     }
@@ -297,6 +287,34 @@ mod tests {
                 g.installed().any(|p| p.uid == ice),
                 operation == "bioroid_efficiency_research"
             );
+        }
+    }
+
+    #[test]
+    fn an_interrupted_full_break_derezzes_only_the_original_installation() {
+        let mut g = table();
+        let host = install(&mut g, "eli_1_0");
+        g.derez(host).unwrap();
+        let source = play(&mut g, "bioroid_efficiency_research", host);
+        // Interrupt between the attachment leaving play and the queued derez.
+        g.resolve_card(Corp, source, Event::FullBreak, None)
+            .unwrap();
+        assert!(g.corp.discard.iter().any(|p| p.uid == source));
+        assert!(g.piece(host).unwrap().rezzed);
+        for reinstalled in [false, true] {
+            let mut next = restore(&g);
+            if reinstalled {
+                let mut same_copy = next.server_mut("hq").unwrap().ice.remove(0);
+                next.rotate(&mut same_copy);
+                next.server_mut("hq").unwrap().ice.push(same_copy);
+            }
+            next.begin_recording();
+            next.settle().unwrap();
+            assert_eq!(next.piece(host).unwrap().rezzed, reinstalled);
+            let derezzes = next.activity().events.iter().filter(|event| {
+                matches!(event.fact, crate::Occurrence::Derezzed { card, .. } if card.uid == host)
+            }).count();
+            assert_eq!(derezzes, usize::from(!reinstalled));
         }
     }
 

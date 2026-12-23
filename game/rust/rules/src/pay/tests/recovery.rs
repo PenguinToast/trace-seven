@@ -203,6 +203,201 @@ fn granted_heap_events_choose_their_price_before_funding_and_pay_once() {
 }
 
 #[test]
+fn variable_events_resolve_the_grip_cost_before_x_and_fund_the_adjusted_price_once() {
+    use crate::corp_extra::orders::Choice::Amount;
+    use runner::Choice::Pass;
+
+    for granted in [false, true] {
+        let mut g = table();
+        let bank = loaded(&mut g, "mystic_maemi", 1);
+        let hardware = put(&mut g, "patchwork");
+        let event = hand_card(&mut g, 0, crate::id("bribery").unwrap()).uid;
+        let sacrifice = g.runner.hand[1].uid;
+        g.manual_funding[Runner as usize] = true;
+        if granted {
+            let source = put(&mut g, "same_old_thing");
+            let mut card = g.take(event).unwrap();
+            card.faceup = true;
+            g.runner.discard.push(card);
+            g.apply(Action::Ability {
+                uid: source,
+                index: 0,
+            })
+            .unwrap();
+            g.apply(Action::Select(event)).unwrap();
+        } else {
+            g.apply(Action::Play {
+                uid: event,
+                cost: 0,
+            })
+            .unwrap();
+        }
+        let pool = g.runner.credits;
+        let clicks = g.runner.clicks;
+        assert_eq!(clicks, if granted { 2 } else { 3 });
+        let choose = |n| Action::CorpChoice(Amount(n));
+        assert!(g.actions().contains(&Action::Runner(Pick(sacrifice))));
+        assert!(!g.actions().contains(&choose(0)));
+        for accepted in [false, true] {
+            let mut fork = restore(&g);
+            fork.apply(Action::Runner(if accepted {
+                Pick(sacrifice)
+            } else {
+                Pass
+            }))
+            .unwrap();
+            let mut fork = restore(&fork);
+            let reduction = if accepted { 2 } else { 0 };
+            let max = pool + 1 + reduction;
+            let menu = fork.actions();
+            assert!(menu.contains(&choose(max)));
+            assert!(!menu.contains(&choose(max + 1)));
+            let visible = fork.observe(Runner, &menu).unwrap();
+            for x in [0, 1, 2, 4, max] {
+                let cost = (x - reduction).max(0);
+                let action = choose(x);
+                let i = menu.iter().position(|a| a == &action).unwrap();
+                assert_eq!(visible.offers[i].credit_cost, i64::from(cost));
+                assert_eq!(view::action(&fork, &action)["amountOffer"]["pay"], cost);
+            }
+            fork.apply(choose(4)).unwrap();
+            let mut paid = restore(&fork);
+            let cost = 4 - reduction;
+            assert_eq!(paid.funding.as_ref().unwrap().cost, cost);
+            assert_eq!((paid.runner.credits, paid.runner.clicks), (pool, clicks));
+            paid.begin_recording();
+            paid.apply(Action::Funding(1)).unwrap();
+            assert_eq!(
+                (paid.runner.credits, paid.runner.clicks),
+                (pool - cost + 1, clicks)
+            );
+            assert_eq!(paid.piece(bank).unwrap().credits, 0);
+            assert_eq!(
+                paid.piece(hardware).unwrap().used == Some(paid.serial),
+                accepted
+            );
+            assert_eq!(
+                paid.runner.discard.iter().any(|c| c.uid == sacrifice),
+                accepted
+            );
+            assert_eq!(
+                paid.activity()
+                    .events
+                    .iter()
+                    .filter(|e| matches!(e.fact,
+                crate::Occurrence::Played {card, ..} if card.uid == event))
+                    .count(),
+                1
+            );
+            assert_eq!(
+                paid.activity().modifiers.iter().any(|m| matches!(m,
+                crate::ModifierChange::Price { source: Some(c), base:4, paid:2, amount:-2, .. }
+                    if c.uid == hardware)),
+                accepted
+            );
+        }
+    }
+}
+
+#[test]
+fn a_grip_reward_can_enable_a_payment_but_the_runner_can_still_decline_it() {
+    use runner::Choice::{Confirm, Pass};
+    for (event, reward) in [
+        ("sure_gamble", "strike_fund"),
+        ("moshing", "steelskin_scarring"),
+    ] {
+        let mut g = table();
+        let hardware = put(&mut g, "patchwork");
+        g.runner.credits = 1;
+        // Moshing also needs three other cards after paying the grip cost.
+        let mut removed = g.runner.hand.split_off(3);
+        g.runner.deck.append(&mut removed);
+        let target = hand_card(&mut g, 0, crate::id(event).unwrap()).uid;
+        let sacrifice = hand_card(&mut g, 1, crate::id(reward).unwrap()).uid;
+        let action = g
+            .actions()
+            .into_iter()
+            .find(|a| {
+                matches!(
+                    a, Action::Play { uid, .. } if *uid == target
+                )
+            })
+            .unwrap();
+        g.apply(action).unwrap();
+        assert!(!g.actions().contains(&Action::Runner(Pass)));
+        g.apply(Action::Runner(Pick(sacrifice))).unwrap();
+        let menu = g.actions();
+        assert!(menu.contains(&Action::Runner(Confirm(true))));
+        assert!(menu.contains(&Action::Runner(Confirm(false))));
+        assert_eq!(g.runner.credits, 1);
+        let mut declined = restore(&g);
+        declined.apply(Action::Runner(Confirm(false))).unwrap();
+        assert_eq!(declined.runner.hand.len(), 2);
+        assert!(declined.runner.hand.iter().any(|c| c.uid == target));
+        assert_eq!(declined.runner.credits, 1);
+        assert_eq!(declined.runner.clicks, 3);
+        assert!(declined.runner.discard.iter().any(|c| c.uid == sacrifice));
+        assert_eq!(
+            declined.piece(hardware).unwrap().used,
+            Some(declined.serial)
+        );
+        let mut accepted = restore(&g);
+        accepted.apply(Action::Runner(Confirm(true))).unwrap();
+        assert!(!accepted.runner.hand.iter().any(|c| c.uid == target));
+        assert_eq!(accepted.runner.clicks, 3);
+        if event == "sure_gamble" {
+            assert_eq!(accepted.runner.credits, 9);
+            assert!(accepted.runner.discard.iter().any(|c| c.uid == target));
+        } else {
+            assert_eq!(accepted.runner.hand.len(), 3);
+            assert!(accepted.runner.resolving.iter().any(|c| c.uid == target));
+        }
+    }
+}
+
+#[test]
+fn a_paid_heap_grant_does_not_reserve_a_grip_slot_for_the_incoming_event() {
+    let mut g = table();
+    let source = put(&mut g, "same_old_thing");
+    put(&mut g, "patchwork");
+    let event = hand_card(&mut g, 0, crate::id("moshing").unwrap()).uid;
+    let draw = hand_card(&mut g, 1, crate::id("steelskin_scarring").unwrap()).uid;
+    let mut card = g.take(event).unwrap();
+    card.faceup = true;
+    g.runner.discard.push(card);
+    let mut removed = g.runner.hand.split_off(2);
+    g.runner.deck.append(&mut removed);
+    g.apply(Action::Ability {
+        uid: source,
+        index: 0,
+    })
+    .unwrap();
+    assert!(g.actions().contains(&Action::Select(event)));
+    g.apply(Action::Select(event)).unwrap();
+    assert_eq!(g.actions(), [Action::Runner(Pick(draw))]);
+    g.apply(Action::Runner(Pick(draw))).unwrap();
+    let mut declined = restore(&g);
+    declined
+        .apply(Action::Runner(runner::Choice::Confirm(false)))
+        .unwrap();
+    assert_eq!(declined.runner.hand.len(), 1);
+    assert!(declined.runner.discard.iter().any(|c| c.uid == event));
+    assert_eq!(declined.runner.credits, g.runner.credits);
+    let mut paid = restore(&g);
+    paid.apply(Action::Runner(runner::Choice::Confirm(true)))
+        .unwrap();
+    assert_eq!(paid.runner.hand.len(), 3);
+    assert!(paid.runner.resolving.iter().any(|c| c.uid == event));
+    let cost = paid.runner.hand.iter().map(|c| c.uid).collect::<Vec<_>>();
+    for uid in cost {
+        paid.apply(Action::Select(uid)).unwrap();
+    }
+    assert!(paid.runner.discard.iter().any(|c| c.uid == event));
+    assert_eq!(paid.runner.credits, g.runner.credits + 3);
+    assert_eq!(paid.runner.hand.len(), 3);
+}
+
+#[test]
 fn event_payment_follows_a_declined_or_accepted_discount_without_repeating_the_sacrifice() {
     let mut g = table();
     let bank = loaded(&mut g, "mystic_maemi", 1);

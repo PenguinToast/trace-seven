@@ -2,6 +2,7 @@
 //! effect has resolved, so compare the two future positions directly.
 use super::*;
 use defense::Layer;
+use trace7_rules::cards::economy::TrashReward;
 use trace7_rules::{
     cards::orders::{Bonus, ThreatOffer},
     observation::Interaction,
@@ -377,12 +378,10 @@ impl Seat<'_> {
         // hidden grip cards. Known copies in the heap have already left.
         for id in list.keys() {
             let Some(d) = definition(*id) else { continue };
-            for m in d.modifiers {
-                if let Modifier::GripTrashReward { draw, .. } = m {
-                    let copies = self.memory.knowledge.possible(self.opponent, id.name());
-                    refill += f64::from(*draw) * hit as f64 * copies as f64
-                        / (r.deck + r.hand_size as i64).max(1) as f64;
-                }
+            if let Some(TrashReward::Draw(draw)) = d.trash_reward() {
+                let copies = self.memory.knowledge.possible(self.opponent, id.name());
+                refill += f64::from(draw) * hit as f64 * copies as f64
+                    / (r.deck + r.hand_size as i64).max(1) as f64;
             }
         }
         let follow = self

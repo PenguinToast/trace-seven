@@ -4,7 +4,11 @@
 use super::{Action, Game, ManualMatch, Phase};
 use trace7_archive::{Position, resolution::Owner};
 use trace7_live::Checkpoint;
-use trace7_rules::{Event, cards::Cost, definition};
+use trace7_rules::{
+    Effect, Event,
+    cards::{self, Cost},
+    definition,
+};
 
 pub(super) fn resume(mut g: Game, pos: &Position) -> ManualMatch {
     let checkpoint = Checkpoint::load(pos).unwrap();
@@ -70,7 +74,21 @@ pub(super) fn resume(mut g: Game, pos: &Position) -> ManualMatch {
                 def.triggers.iter().any(|t| t.on == event),
                 "{event:?} not declared"
             );
-            g.trigger(uid, event).unwrap();
+            // A saved countdown can be inside its final decision. If the
+            // physical card is already in discard, resume the declared
+            // continuation after the trash without paying the cost twice.
+            if cards::effects(id, event).eq([Effect::Countdown])
+                && g.player(owner).discard.iter().any(|p| p.uid == uid)
+            {
+                let mut remaining = cards::effects(id, Event::Emptied);
+                assert_eq!(remaining.next(), Some(Effect::TrashSelf));
+                let decision = remaining.next().unwrap();
+                assert_eq!(remaining.next(), None);
+                assert_eq!(decision, Effect::Resolve(Event::Emptied));
+                g.effects(owner, uid, &[decision]).unwrap();
+            } else {
+                g.trigger(uid, event).unwrap();
+            }
             Action::Continue
         }
         // Isolated printed instructions have no enclosing play on the

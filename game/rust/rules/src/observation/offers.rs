@@ -226,6 +226,7 @@ impl Board<'_> {
         let servers = g.offered_servers(a);
         let lacks_target = servers.as_ref().is_some_and(Vec::is_empty);
         let mut result = Offer {
+            breach: terms.breach,
             prior_actions: if self.seat.is_corp()
                 && g.active == self.seat
                 && g.phase == crate::Phase::Action

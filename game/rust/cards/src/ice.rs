@@ -630,7 +630,11 @@ impl Subroutine {
 pub enum Subroutine {
     Trace(&'static crate::trace::Trace),
     Copy(CopyScope),
-    MillOrNet(u8),
+    /// Offer the first mode only if its cost is available in full.
+    Choose {
+        first: Mode,
+        otherwise: Mode,
+    },
     EndRun,
     /// Offer a credit payment only when the Runner can afford it.
     PayOr {
@@ -787,17 +791,92 @@ pub struct Trash {
     pub chooser: Side,
 }
 
-/// Modal instructions can require an eligible target or explicitly allow
-/// the less effective option when no card can be trashed.
+/// A modal subroutine can offer these instructions directly or alongside
+/// a trash. Each amount is printed on the card, independent of the other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Mode {
+    EndRun,
+    NetDamage(u8),
+    Mill(u8),
+}
+
+impl Mode {
+    pub fn available(self, stack: usize) -> bool {
+        !matches!(self, Self::Mill(n) if usize::from(n) > stack)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OnDecline {
+    EndRun,
+    Damage(Damage, u8),
+}
+
+/// Presentation of a trash selection, separate from how it is paid.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TrashPrompt {
+    #[default]
+    Default,
+    Installed,
+    NameTarget,
+    ContinueRun,
+    ShowAlternative,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TrashChoice {
     None,
-    EndOrTrash,
-    SelectOrEnd,
-    DeclineEnds,
-    DeclineCore,
-    PayOrEnd { explicit: bool },
-    Mill(u8),
+    /// Choose a mode first. The subsequent target selection is mandatory.
+    Before {
+        other: Mode,
+        trash_first: bool,
+    },
+    /// The alternative is available alongside the eligible targets.
+    WithTargets {
+        otherwise: OnDecline,
+        as_cost: bool,
+        allow_empty: bool,
+        prompt: TrashPrompt,
+    },
+}
+
+impl TrashChoice {
+    pub const fn pay_or(otherwise: OnDecline, prompt: TrashPrompt) -> Self {
+        Self::WithTargets {
+            otherwise,
+            as_cost: true,
+            allow_empty: false,
+            prompt,
+        }
+    }
+
+    pub fn prompt(self) -> TrashPrompt {
+        match self {
+            Self::WithTargets { prompt, .. } => prompt,
+            _ => TrashPrompt::Default,
+        }
+    }
+
+    pub fn as_cost(self) -> bool {
+        matches!(self, Self::WithTargets { as_cost: true, .. })
+    }
+
+    pub fn offers_stack(self) -> bool {
+        matches!(
+            self,
+            Self::Before {
+                other: Mode::Mill(_),
+                ..
+            }
+        )
+    }
+
+    pub fn decline(self) -> Option<OnDecline> {
+        match self {
+            Self::WithTargets { otherwise, .. } => Some(otherwise),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -844,7 +923,7 @@ impl Trash {
     };
 
     pub fn prompt(self) -> &'static str {
-        if self.alternative == TrashChoice::DeclineCore {
+        if self.alternative.prompt() == TrashPrompt::Installed {
             return "Trash an installed Runner card";
         }
         match (self.chooser, self.target) {

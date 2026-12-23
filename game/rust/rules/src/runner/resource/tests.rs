@@ -216,7 +216,7 @@ fn core_cost_interrupts_an_event_once_then_resumes_the_exact_run() {
     assert!(g.run.is_none());
     assert_eq!(g.runner.hand.len(), 3);
     let mut g = restore(&g);
-    answer(&mut g, Choice::Accept);
+    g.apply(Action::Answer(true)).unwrap();
     assert_eq!(g.runner.hand.len(), 4);
     assert_eq!(g.side, Corp);
     answer(&mut g, Choice::Decline);
@@ -241,7 +241,7 @@ fn a_filtered_draw_finishes_before_sabotage_even_with_no_hq_choice() {
     g.damage(1, trace7_cards::behavior::Damage::Core).unwrap();
     g.settle().unwrap();
     let hand = g.runner.hand.len();
-    answer(&mut g, Choice::Accept);
+    g.apply(Action::Answer(true)).unwrap();
     assert_eq!(g.corp.deck.len(), deck);
     assert!(g.corp.discard.is_empty());
     assert_eq!(g.runner.hand.len(), hand);
@@ -285,7 +285,7 @@ fn core_damage_and_trash_reactions_share_one_restorable_order() {
     answer(&mut g, Choice::Card(fund));
     assert_eq!(g.runner.deck.last().unwrap().uid, fund);
     assert!(g.run.is_none());
-    answer(&mut g, Choice::Accept);
+    g.apply(Action::Answer(true)).unwrap();
     answer(&mut g, Choice::Decline);
     assert_eq!(g.runner.hand.len(), 1);
     assert_eq!(g.corp.discard.len(), 2);
@@ -308,6 +308,110 @@ fn damage_recovery_is_limited_to_the_first_batch_and_preserves_stack_order() {
     g.damage(1, trace7_cards::behavior::Damage::Net).unwrap();
     g.settle().unwrap();
     assert!(g.runner_pending.is_none());
+}
+
+#[test]
+fn a_replacement_trash_reaction_resumes_before_ending_the_run() {
+    use crate::{Occurrence, test_support::install};
+    let mut g = table();
+    let source = install(&mut g, "stargate");
+    let observer = install(&mut g, "consume");
+    g.begin_recording();
+    g.apply(Action::Ability {
+        uid: source,
+        index: 0,
+    })
+    .unwrap();
+    for _ in 0..20 {
+        if replacing(&g) {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    let chosen = g.corp.deck[1].uid;
+    let mut g = restore(&g);
+    g.begin_recording();
+    answer(&mut g, Choice::Card(chosen));
+    assert_eq!(g.prompt.unwrap().source, observer);
+    assert!(
+        g.run
+            .as_ref()
+            .is_some_and(|r| r.phase != run::Window::RunEnd)
+    );
+    assert_eq!(g.corp.discard.last().unwrap().uid, chosen);
+    assert!(
+        !g.activity()
+            .events
+            .iter()
+            .any(|e| matches!(e.fact, Occurrence::RunEnded { .. }))
+    );
+    for take in [true, false] {
+        let mut resumed = restore(&g);
+        resumed.begin_recording();
+        resumed.apply(Action::Answer(take)).unwrap();
+        assert_eq!(resumed.piece(observer).unwrap().virus, i16::from(take));
+        assert!(resumed.run.is_none());
+        assert_eq!(resumed.corp.discard.len(), 1);
+        assert!(resumed.breached.is_empty());
+        assert_eq!(
+            resumed
+                .activity()
+                .events
+                .iter()
+                .filter(|e| matches!(e.fact, Occurrence::RunEnded { .. }))
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
+fn sabotage_observers_resolve_before_the_replaced_run_ends() {
+    use crate::{CounterKind, Occurrence};
+    let mut g = table();
+    g.corp.identity.id = crate::id("au_co_the_gold_standard_in_clones").unwrap();
+    g.runner.hand[0].id = crate::id("chastushka").unwrap();
+    let uid = g.runner.hand[0].uid;
+    g.begin_recording();
+    let play = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Play { uid: p, .. } if *p == uid))
+        .unwrap();
+    g.apply(play).unwrap();
+    for _ in 0..20 {
+        if replacing(&g) {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    let selected = g.corp.hand[0].uid;
+    answer(&mut g, Choice::Card(selected));
+    assert!(g.corp.discard.is_empty());
+    let mut resumed = restore(&g);
+    resumed.begin_recording();
+    answer(&mut resumed, Choice::Decline);
+    assert!(resumed.run.is_none());
+    assert!(resumed.breached.is_empty());
+    assert_eq!(resumed.corp.discard.len(), 4);
+    assert_eq!(resumed.corp.discard[0].uid, selected);
+    let facts = resumed
+        .activity()
+        .events
+        .iter()
+        .filter_map(|e| match e.fact {
+            Occurrence::Sabotage { hq: 1, .. } => Some("sabotage"),
+            Occurrence::Counter {
+                card,
+                kind: CounterKind::Power,
+                delta: 1,
+                ..
+            } if card.uid == resumed.corp.identity.uid => Some("observer"),
+            Occurrence::RunEnded { .. } => Some("end"),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(facts, ["sabotage", "observer", "end"]);
 }
 
 #[test]

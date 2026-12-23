@@ -9,9 +9,25 @@ use trace7_catalog::{Kind, PrintId, Side};
 
 pub type Result<T = ()> = std::result::Result<T, &'static str>;
 pub type Handler = fn(&mut dyn Actions) -> Result;
-/// A pure sequence bound to the source's credit balance at resolution.
-/// The same builder can price a visible balance without access to a game.
-pub type BuildSteps = fn(i16) -> Result<smallvec::SmallVec<[Effect; 3]>>;
+/// A pure sequence bound to a public balance or chosen value at resolution.
+/// The same builder can recover committed terms without access to a game.
+pub type BuildSteps<T = i16> = fn(T) -> Result<smallvec::SmallVec<[Effect; 3]>>;
+
+/// Prefer a printable sequence when all terms are known at selection. A
+/// callback may instead depend on new information, such as revealing a card.
+pub enum Answer<T> {
+    Queue(BuildSteps<T>),
+    Apply(fn(&mut dyn Actions, T) -> Result),
+}
+
+impl<T> Answer<T> {
+    pub fn resolve(&self, actions: &mut dyn Actions, value: T) -> Result {
+        match self {
+            Self::Queue(steps) => actions.queue(&steps(value)?),
+            Self::Apply(apply) => apply(actions, value),
+        }
+    }
+}
 
 /// Who performs a public reveal. Both forms keep the resolving ability
 /// or play as the cause of the event.
@@ -48,8 +64,23 @@ pub struct Scoring {
     /// Whether this copy can be forfeited from either score area, regardless of value.
     pub forfeitable: bool,
     pub pending_this_turn: bool,
-    /// A required installed-card selection must resolve before scoring.
-    pub cost_restriction: Option<&'static str>,
+    /// A required selection must resolve before scoring.
+    pub cost_restriction: Option<ScoreCost>,
+}
+
+/// The cost determines both the legality check and the instruction to
+/// resume. The localized reason is never used to identify an effect.
+#[derive(Clone, Copy, Debug)]
+pub enum ScoreCost {
+    InstalledTarget { unavailable: &'static str },
+}
+
+impl ScoreCost {
+    pub fn selection(self) -> crate::Selection {
+        match self {
+            Self::InstalledTarget { .. } => crate::Selection::Installed { margin: 0 },
+        }
+    }
 }
 
 pub struct ScoreEntry {
@@ -140,7 +171,17 @@ pub struct Stats {
 }
 
 #[derive(Clone, Copy)]
+pub struct ScoredSubject {
+    pub uid: u32,
+    pub print: PrintId,
+    pub side: Side,
+}
+
+#[derive(Clone, Copy)]
 pub struct Context {
+    /// Only a public copy still in a score area qualifies. An earlier
+    /// simultaneous instruction may already have moved the subject.
+    pub scored_subject: Option<ScoredSubject>,
     /// Protection at resolution, after any earlier simultaneous reactions.
     pub unprotected_root: bool,
     /// Installed root cards on the attacked server, excluding hosted cards.
@@ -238,6 +279,9 @@ pub trait Actions {
     fn announce_type(&mut self, kind: Kind);
     /// Reveal and add the top card of the stack to the grip without drawing.
     fn reveal_stack_to_grip(&mut self) -> Result<Option<PrintId>>;
+    /// Set the physical R&D access aside until the run ends, or bottom it
+    /// immediately outside a run. Another reaction may have moved it first.
+    fn defer_accessed_rd(&mut self) -> bool;
     /// A public reveal returns the physical copy for further instructions.
     /// This is a resolution action, never a fact visible when building an offer.
     fn reveal_top(&mut self, side: Side, by: RevealBy) -> Option<(u32, PrintId)>;
@@ -247,6 +291,12 @@ pub trait Actions {
     fn trash_top(&mut self, deck: Side, by: Side, count: u16) -> Result;
     fn trash(&mut self, uid: u32) -> Result;
     fn trash_source(&mut self) -> Result;
+    /// Capture the current host installation before the attachment leaves play.
+    /// Resolves after the current instruction and any reactions it produces.
+    fn queue_on_host(&mut self, effect: fn(u32) -> Effect) -> Result<bool>;
+    /// Reveal and consume the hidden choice even if its consequence is skipped.
+    fn reveal_central(&mut self) -> Option<crate::Central>;
+    fn running_on(&self, central: crate::Central) -> bool;
     fn rehost_inward(&mut self) -> Result<crate::ice::HostMovement>;
     fn trash_random_grip(&mut self) -> Result;
     fn trash_random_grip_by(&mut self, by: Side) -> Result;
@@ -440,7 +490,7 @@ pub enum Decision {
     CardType {
         kinds: &'static [Kind],
         prompt: Option<&'static str>,
-        then: fn(&mut dyn Actions, Kind) -> Result,
+        then: Answer<Kind>,
     },
     /// A public design from this game's pinned pool. An empty menu resolves
     /// immediately, so the card can still pay its remove-from-game cost.
@@ -483,6 +533,15 @@ pub struct Choice {
 }
 
 impl Choice {
+    pub(crate) fn runner_steps(question: Text, effects: &'static [Effect]) -> Self {
+        Self {
+            side: Side::Runner,
+            prompt: Prompt::Message(question),
+            yes: Branch::steps(Label::Answer, effects),
+            no: Branch::steps(Label::Answer, &[]),
+        }
+    }
+
     pub fn branch(&self, yes: bool) -> &Branch {
         if yes { &self.yes } else { &self.no }
     }
@@ -494,6 +553,7 @@ impl Choice {
 pub enum Payment {
     Ordinary,
     Ability,
+    ForfeitSelf,
     AvoidDamage { kind: Damage, amount: u8 },
     RevealAndTrashRandomHq(u16),
 }
@@ -582,6 +642,14 @@ impl Branch {
             label,
             Body::Instructions(std::borrow::Cow::Owned(effects.into())),
         )
+    }
+
+    /// Bind the instructions to the actual copies before paying. The
+    /// payment and its reactions resolve ahead of these queued steps.
+    pub fn forfeiting_self<const N: usize>(label: Label, effects: [Effect; N]) -> Self {
+        let mut branch = Self::resolved_steps(label, effects);
+        branch.payment = Payment::ForfeitSelf;
+        branch
     }
 
     fn with_body(label: Label, body: Body) -> Self {
@@ -715,11 +783,14 @@ pub enum ModeWarning {
 
 pub enum Prompt {
     AccessedCard,
+    /// Only the Corp may see the top card for this question.
+    TopRd(&'static str),
     /// Display both labeled branches with any warnings in choice order.
     OneMode([Option<ModeWarning>; 2]),
     Message(Text),
     NumberAndSource(&'static str, usize),
     CardAndSource(&'static str, PrintId),
+    SourceAndCard(&'static str, PrintId),
     MessageAndSource(&'static str, Text),
     PayToTrigger,
     Source,

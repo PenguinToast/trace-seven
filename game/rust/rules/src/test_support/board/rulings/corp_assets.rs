@@ -212,16 +212,6 @@ fn nightmare_archive_leaves_hq_before_sabotage_and_its_core_hit_is_preventable()
                         .iter()
                         .position(|x| *x == Action::Prevent(1))
                 })
-                .or_else(|| {
-                    b.game.actions().iter().position(|x| {
-                        matches!(
-                            x,
-                            Action::Runner(runner::Choice::Resource(
-                                runner::resource::Choice::Accept
-                            ))
-                        )
-                    })
-                })
                 .or_else(|| accept(b))
         });
         assert_eq!(sabotage, !shield);

@@ -342,6 +342,31 @@ enum Activation {
     /// Capture counters before trashing the source as a cost.
     CashOut(#[serde(skip)] fn(Counters) -> Effect),
     Encounter(Encounter),
+    PerPower(&'static PerPower),
+}
+
+/// Capture the number of repetitions at activation. Each instruction
+/// still resolves separately and can suspend the remaining sequence.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct PerPower {
+    pub before: &'static [Effect],
+    pub each: &'static [Effect],
+    pub after: &'static [Effect],
+}
+
+impl PerPower {
+    pub fn groups(self, power: i16) -> impl DoubleEndedIterator<Item = &'static [Effect]> {
+        std::iter::once(self.before)
+            .chain(std::iter::repeat_n(self.each, power.max(0) as usize))
+            .chain(std::iter::once(self.after))
+    }
+
+    pub(crate) const fn action(&'static self, clicks: u8, quote: fn(Counters) -> Offer) -> Ability {
+        Ability {
+            activation: Activation::PerPower(self),
+            ..action(Cost::Click(clicks), &[], quote)
+        }
+    }
 }
 
 /// A click ability can have an additional cost with its own reactions.
@@ -433,6 +458,12 @@ impl Ability {
     /// excludes text, display order and function pointers. The named mode
     /// and permanent ID distinguish offers with the same visible costs.
     pub fn contract(&self, counters: Counters) -> impl Serialize + use<> {
+        #[derive(Serialize)]
+        #[serde(untagged)]
+        enum Bound {
+            CashOut(Effect),
+            Repetitions(i16),
+        }
         (
             self.id,
             self.mode.and_then(|mode| mode.id),
@@ -440,7 +471,9 @@ impl Ability {
             self.cost,
             self.activation,
             self.extra.map(|extra| extra.effects),
-            self.cash_out_effect(counters),
+            self.cash_out_effect(counters)
+                .map(Bound::CashOut)
+                .or_else(|| self.per_power().map(|_| Bound::Repetitions(counters.power))),
         )
     }
 
@@ -550,6 +583,7 @@ impl Ability {
         match self.activation {
             Activation::Encounter(interaction) => Some(interaction),
             Activation::Resolve(_)
+            | Activation::PerPower(_)
             | Activation::ResolveWithLimit(_)
             | Activation::CashOut(_)
             | Activation::SwapIce
@@ -663,6 +697,7 @@ impl Ability {
         match self.activation {
             Activation::Resolve(effects) | Activation::ResolveWithLimit(effects) => effects,
             Activation::Encounter(_)
+            | Activation::PerPower(_)
             | Activation::CashOut(_)
             | Activation::SwapIce
             | Activation::SwapProgram(_)
@@ -670,6 +705,13 @@ impl Ability {
             | Activation::ShuffleHeld
             | Activation::InstallFromHost(_)
             | Activation::CentralAccess(_) => &[],
+        }
+    }
+
+    pub fn per_power(&self) -> Option<&'static PerPower> {
+        match self.activation {
+            Activation::PerPower(sequence) => Some(sequence),
+            _ => None,
         }
     }
 

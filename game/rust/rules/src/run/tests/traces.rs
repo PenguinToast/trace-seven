@@ -1,6 +1,41 @@
 use super::*;
 
 #[test]
+fn external_trace_uses_only_the_actual_run_for_bids_strength_and_success_observers() {
+    for (running, grid) in [
+        (false, "chilo_city_grid"),
+        (false, "rutherford_grid"),
+        (true, "rutherford_grid"),
+    ] {
+        let mut g = table();
+        let mut sweep = g.corp.hand.pop().unwrap();
+        sweep.id = id("surveillance_sweep").unwrap();
+        g.play_card(sweep).unwrap();
+        g.settle().unwrap();
+        install(&mut g, grid);
+        install(&mut g, "spinal_modem");
+        let ice = install(&mut g, "searchlight");
+        g.piece_mut(ice).unwrap().advancement = 2;
+        if running {
+            g.apply(Action::Run("hq".into())).unwrap();
+            pass(&mut g, Window::EncounterIce);
+        }
+        fire_external(&mut g, ice, 0).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.side, if running { Runner } else { Corp });
+        let crate::Effect::Trace(bid) = g.prompt.unwrap().effect else {
+            panic!("expected trace bidding");
+        };
+        assert_eq!(bid.base, if running { 4 } else { 2 });
+        g.apply(Action::Bid(0)).unwrap();
+        let mut g = restore(&g);
+        g.apply(Action::Bid(0)).unwrap();
+        assert_eq!(g.runner.tags, 1);
+        assert_eq!(g.runner.core, if running { 1 } else { 0 });
+    }
+}
+
+#[test]
 fn current_changes_the_bid_order_without_swapping_who_wins_the_trace() {
     let mut g = table();
     let mut current = g.corp.hand.pop().unwrap();

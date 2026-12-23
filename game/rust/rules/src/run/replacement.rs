@@ -5,11 +5,10 @@ use super::{active, breach, current};
 use crate::{
     Action, Effect, Game, Kind, Result,
     Side::{Corp, Runner},
-    Uid, definition,
-    effects::Task,
-    pay, runner,
+    Uid, definition, pay, runner,
 };
 use trace7_cards::selection::Instead::{self, *};
+use trace7_cards::selection::breach::{Budget, Quote};
 
 #[cfg(test)]
 mod tests;
@@ -92,7 +91,7 @@ fn commit(g: &mut Game, source: Uid) -> Result<()> {
     g.record_breach_replacement(source, None);
     current(g)?.clear_replacements();
     current(g)?.replaced = true;
-    g.queue.push(Task::FinishBreach);
+    g.queue.push(crate::effects::Task::finish_breach(g)?);
     Ok(())
 }
 
@@ -100,7 +99,7 @@ enum RunOffer {
     Instruction(Instead),
     OtherRoot,
     Alternate(trace7_cards::Central, u8),
-    Resource,
+    Resource(crate::resource::Replacement),
 }
 
 /// The initiating copy competes with installed and grip replacements, even
@@ -113,15 +112,9 @@ fn source_offer(g: &Game) -> Option<(Uid, RunOffer)> {
     {
         return None;
     }
-    let source = r.source?;
-    let p = g.piece(source)?;
+    let p = r.active_source(g)?;
+    let source = p.uid;
     let d = definition(p.id)?;
-    if p.id.card().kind != Kind::Event
-        && !d.run_notes.retain_source
-        && !runner::active(g).any(|q| q.uid == source)
-    {
-        return None;
-    }
     let offer = if let Some(rule) = d.run_notes.instead {
         RunOffer::Instruction(rule)
     } else if d
@@ -131,8 +124,8 @@ fn source_offer(g: &Game) -> Option<(Uid, RunOffer)> {
         RunOffer::OtherRoot
     } else if let Some((target, extra)) = r.replacement(g) {
         RunOffer::Alternate(target, extra)
-    } else if crate::resource::can_replace(d, &r.server) {
-        RunOffer::Resource
+    } else if let Some(replacement) = crate::resource::replacement(d, &r.server) {
+        RunOffer::Resource(replacement)
     } else {
         return None;
     };
@@ -145,7 +138,7 @@ fn offer_run_card(g: &mut Game) -> Result<bool> {
     };
     // An instruction may still ask for consent. The other routes commit
     // immediately and must not return to a competing replacement on resume.
-    if !matches!(offer, RunOffer::Instruction(_)) {
+    if matches!(offer, RunOffer::OtherRoot | RunOffer::Alternate(..)) {
         current(g)?.clear_replacements();
     }
     let rule = match offer {
@@ -158,7 +151,11 @@ fn offer_run_card(g: &mut Game) -> Result<bool> {
             breach::begin_at(g, Some((target, extra)))?;
             return Ok(true);
         }
-        RunOffer::Resource => return crate::resource::replace(g),
+        RunOffer::Resource(replacement) => {
+            commit(g, source)?;
+            replacement.resolve(g, source)?;
+            return Ok(true);
+        }
     };
     g.start_card(source);
     let mut actor = Runner;
@@ -322,6 +319,45 @@ fn advanced(g: &Game) -> impl Iterator<Item = Uid> + '_ {
         .map(|p| p.uid)
 }
 
+fn budget(g: &Game, source: Uid, rule: Instead) -> Budget {
+    Budget {
+        credits: if rule == PayToDrain {
+            pay::ability(g, source)
+        } else {
+            0
+        },
+        clicks: g.runner.clicks,
+        corp_credits: g.corp.credits,
+        hq: g.corp.hand.len(),
+        ice: g
+            .run
+            .as_ref()
+            .and_then(|r| g.server(&r.server))
+            .map_or(0, |s| s.ice.len()),
+    }
+}
+
+// Resolution has already removed the prompt. Use the captured source for
+// the same ability funding pool as the original decision and any resume.
+fn quote(g: &Game, source: Uid, rule: Instead, action: &Action) -> Option<Quote> {
+    let amount = match action {
+        Action::Runner(runner::Choice::Amount(n)) => Some(*n),
+        Action::Answer(true) => None,
+        _ => return None,
+    };
+    rule.breach_quote(budget(g, source, rule), amount)
+}
+
+impl Game {
+    pub fn breach_quote(&self, action: &Action) -> Option<Quote> {
+        let prompt = self.prompt?;
+        let Effect::ReplaceBreach(rule) = prompt.effect else {
+            return None;
+        };
+        quote(self, prompt.source, rule, action)
+    }
+}
+
 pub fn maximum(g: &Game, rule: Instead) -> i16 {
     match rule {
         PayForTagAccess => g
@@ -336,9 +372,10 @@ pub fn maximum(g: &Game, rule: Instead) -> i16 {
         } => g
             .piece(uid)
             .map_or(0, |p| p.advancement.min(i16::from(limit))),
-        PayToDrain => g.prompt.map_or(0, |p| pay::ability(g, p.source)),
-        TrashPerClick => i16::from(g.runner.clicks),
-        _ => 0,
+        _ => g
+            .prompt
+            .and_then(|p| rule.amount_limit(budget(g, p.source, rule)))
+            .unwrap_or(0),
     }
 }
 
@@ -424,6 +461,7 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
     if active(g)?.source != Some(source) {
         return Err(INVALID);
     }
+    let quoted = quote(g, source, rule, &a);
     if !active(g)?.replaced {
         if a == Action::Answer(false) {
             if rule == HeapProgram {
@@ -432,6 +470,15 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
             return installed::next(g);
         }
         commit(g, source)?;
+    }
+    if let Some(terms) = quoted {
+        if let Some(credits) = terms.outcome.credits().filter(|n| *n > 0) {
+            pay::ability_pay(g, source, credits)?;
+        }
+        if let Some(clicks) = terms.outcome.clicks() {
+            g.spend(Runner, clicks)?;
+        }
+        return g.effects(Runner, source, &terms.outcome.effects());
     }
     use runner::Choice::Amount;
     match (rule, a) {
@@ -449,26 +496,6 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
             breach::next(g)
         }
         (
-            InstallFromStack {
-                discount_per_ice,
-                tags,
-            },
-            Action::Answer(true),
-        ) => {
-            let defenses = g.server(&active(g)?.server).map_or(0, |s| s.ice.len());
-            let discount =
-                discount_per_ice.saturating_mul(i16::try_from(defenses).unwrap_or(i16::MAX));
-            let search = trace7_cards::selection::StackChoice::AnyProgram(discount);
-            g.effects(
-                Runner,
-                source,
-                &[
-                    Effect::Runner(trace7_cards::RunnerEffect::SearchStack(search)),
-                    Effect::Tag(tags.into()),
-                ],
-            )
-        }
-        (
             Transfer {
                 multiplier, tags, ..
             },
@@ -477,18 +504,6 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
             let terms = trace7_cards::economy::Transfer::immediate(n, multiplier.into());
             g.credit_transfer(Runner, source, None, terms)?;
             g.tag_from(source, tags.into())
-        }
-        (PayToDrain, Action::Runner(Amount(n))) => {
-            if n > 0 {
-                pay::ability_pay(g, source, n)?;
-                g.effects(Runner, source, &[Effect::GainFor(Corp, -n), Effect::Tag(1)])?;
-            }
-            Ok(())
-        }
-        (TrashPerClick, Action::Runner(Amount(n))) => {
-            let count = n.try_into().map_err(|_| INVALID)?;
-            g.spend(Runner, count)?;
-            g.trash_random_hq(Corp, count.into())
         }
         (SwapPairs(None), Action::Answer(false)) => Ok(()),
         (SwapPairs(None), Action::Select(uid)) => g.ask(

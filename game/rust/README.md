@@ -681,7 +681,14 @@ them after review.
   TypeScript fix in `454b6bca3` uses `canAdvance`. Playback preserves the
   recorded counters in both cases. Some early MirrorMorph games forced
   the credit on a third distinct action that ended the turn. Today's
-  rules allow the Corp to decline. The audit cannot invent that answer.
+  rules allow the Corp to decline. To recover that payment, require a
+  fresh receipt from the correct identity, the balance change and the
+  transition to the next turn. Preferences cannot answer this question.
+* A delayed bypass can survive removal of its source. A TypeScript
+  recording may skip that question entirely. Count a compatible
+  decline in `tsOmittedBypasses` only after finding the next break on
+  that very ice with the clicks still unspent and checking the successor.
+  The count identifies a skipped offer. It cannot prove player intent.
 * A failed run initiated by Hannah Wheels still gives the Runner a tag
   after Biawak trashes her. The old TypeScript reaction checked for a
   remaining source and could lose that delayed penalty. The native
@@ -698,10 +705,33 @@ them after review.
 
 #### Rollout replay results
 
-The [archive checks](archive/README.md#rollout-verification) passed for
-all 10,518 retained recordings on the follow-up export. This includes the
-25 that the current rules could not reproduce. Another 330 inventory
-entries had already expired with no history.
+The [case report](REPLAY-AUDIT.md) traces each of the 25 earlier
+differences through the end of the game or the first confirmed
+historical rules error. The new export contains 10,533 recordings
+and 330 expired entries. On this same data, the prior checker
+reached 10,507 heads. The additional stop involved two groups of
+draws during damage. The repaired binding validates each group in
+order against the deck and the physical copies available at the hit.
+
+| Information retained in the new export | Recordings | Reached the head |
+| --- | ---: | ---: |
+| Game checkpoints | 945 | 945 |
+| Playback only, with a seed | 2,887 | 2,887 |
+| Playback only, recorded outcomes without a seed | 6,701 | 6,696 |
+| Total | 10,533 | 10,528 |
+
+All five differences were historical TypeScript errors. The [archive
+checks](archive/README.md#rollout-verification) passed on every recording.
+A separate check of those five matched all 1,417 revisions and 4,251
+audience views in both readers. No game needed a change to stored history.
+
+Of the compatible reconstructions, 1,846 allowed multiple full paths
+and seven used a complete path without exhaustively counting the
+alternatives. The checker flagged 46 pre-removal prices, three zero
+break quotes and one omitted bypass question. All of those histories
+reached the head.
+
+##### Earlier export
 
 | Saved information | Retained games | Reached the head |
 | --- | ---: | ---: |
@@ -726,11 +756,10 @@ count. The separate price checks flagged 46 recordings with the
 pre-removal install price and three with a zero break quote. All reached
 the head after checking the actual payments.
 
-For the remaining 25, the first difference was an offer in seven, an
+For the 25 stops on that export, the first difference was an offer in seven, an
 acting seat in four, a phase in three, credits in three, power counters
 in three, a card in hand or discard in three, tags in one and turn in
-one. They include historical TypeScript behavior changes and unresolved
-cases. A targeted rerun verified all 6,594 revisions and 20,287 audience
+one. A targeted rerun verified all 6,594 revisions and 20,287 audience
 views of these games in both archive readers. Keep their actual results
 and historical disclosure. The audit never updates a recording.
 

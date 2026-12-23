@@ -5,6 +5,72 @@ use trace7_cards::{Access, Modifier};
 pub(crate) mod aside;
 pub(super) mod prior;
 
+/// Cost observers and replacements can suspend a breach or end its run.
+/// Only the original run may consume the remaining instruction.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct BreachContinuation {
+    owner: RunOwner,
+    step: BreachStep,
+    trash_cost: Option<crate::Source>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(super) enum BreachStep {
+    Begin,
+    ExtraAccess(u8),
+    Settle,
+    Finish,
+}
+
+impl crate::effects::Task {
+    pub fn begin_breach(g: &Game) -> Result<Self> {
+        BreachStep::Begin.task(g, None)
+    }
+
+    /// Capture the run before a replacement, nested access or trigger can
+    /// displace it. Restoring an incomplete breach requires the same owner.
+    pub fn finish_breach(g: &Game) -> Result<Self> {
+        BreachStep::Finish.task(g, None)
+    }
+}
+
+impl BreachStep {
+    pub(super) fn task(
+        self,
+        g: &Game,
+        trash_cost: Option<crate::Source>,
+    ) -> Result<crate::effects::Task> {
+        Ok(crate::effects::Task::Breach(BreachContinuation {
+            owner: RunOwner::live(g).ok_or("Missing breach run")?,
+            step: self,
+            trash_cost,
+        }))
+    }
+}
+
+impl BreachContinuation {
+    pub(crate) fn resume(mut self, g: &mut Game) -> Result<()> {
+        // The credit debit is already committed. Pay the remaining cost only
+        // with that same installation, then wait for its own trash observers.
+        if let Some(card) = self.trash_cost.take() {
+            if !g.rig.iter().any(|p| crate::Source::from(p) == card) {
+                return Ok(());
+            }
+            g.queue.push(crate::effects::Task::Breach(self));
+            return g.trash_as_cost(card.uid);
+        }
+        if RunOwner::live(g) != Some(self.owner) {
+            return Ok(());
+        }
+        match self.step {
+            BreachStep::Begin => begin_breach(g),
+            BreachStep::ExtraAccess(count) => extra_access(g, count.into()),
+            BreachStep::Settle => settle_breach(g),
+            BreachStep::Finish => finish(g),
+        }
+    }
+}
+
 /// An access consumes a copy in one zone. Trashing an Archives root,
 /// for example, can make the same card available in the discard pile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -318,6 +384,30 @@ impl Game {
             .as_ref()
             .and_then(|r| r.access)
             .or_else(|| self.runner_state.aside.as_ref()?.current)
+    }
+
+    /// Bind the exact accessed copy. A deferred placement always hides the
+    /// face and retires the access handle, even if the run has already ended.
+    pub(crate) fn bottom_accessed_rd(&mut self, defer_by: Option<Uid>) -> bool {
+        let Some(target) = self.accessed_card() else {
+            return false;
+        };
+        let Some(i) = self.corp.deck.iter().position(|p| p.uid == target) else {
+            return false;
+        };
+        let mut card = self.corp.deck.remove(i);
+        if let Some(source) = defer_by {
+            card.faceup = false;
+            card.runner_seen = false;
+            self.rotate(&mut card);
+            if let Some(run) = self.run.as_mut().filter(|r| !r.off_run()) {
+                run.deferred_rd.push((source, target));
+                self.corp.resolving.push(card);
+                return true;
+            }
+        }
+        self.corp.deck.push(card);
+        true
     }
 
     pub(crate) fn prevent_access_steal(&mut self, source: Uid) -> Result<()> {
@@ -689,45 +779,60 @@ pub(crate) fn continue_access(g: &mut Game, uid: Uid, choice: Option<Choice>) ->
 /// become pending together. Keep each instruction tied to this access
 /// while the Runner resolves any reactions above it on the stack.
 fn corp_access_reactions(g: &mut Game, uid: Uid, choice: Option<Choice>) -> Result<()> {
-    use crate::triggers::CorpInstruction;
-    use Event::*;
-
-    let installed = matches!(choice, Some(Choice::Root(_)));
-    let card = g.piece(uid).ok_or("Missing access target")?;
-    let mut pending = Vec::new();
-    let mut add = |p: &Piece, event| {
-        if g.matches_subject(p, event, Some(uid)) {
-            pending.push(CorpInstruction::new(p.uid, event));
-        }
-    };
     use trace7_cards::combat::AccessSite;
-    let site = if installed {
-        AccessSite::Installed
-    } else if matches!(choice, Some(Choice::Archives(_))) {
-        AccessSite::Archives
-    } else {
+    let card = g.piece(uid).ok_or("Missing access target")?;
+    let site = match choice {
+        Some(Choice::Root(_)) => AccessSite::Installed,
+        Some(Choice::Archives(_)) => AccessSite::Archives,
         // A set-aside R&D access may have no breach location.
-        AccessSite::pile(g.access_position(uid).0)
+        _ => AccessSite::pile(g.access_position(uid).0),
     };
-    for &event in site.events() {
-        add(card, event);
-    }
-    if card.id.card().kind == Kind::Agenda {
-        if installed && card.faceup {
-            add(&g.corp.identity, FaceupAgendaAccessed);
-        }
-        for p in g
-            .rezzed_root_observers(AgendaAccessed)
-            .chain(g.current(Side::Corp))
-        {
-            add(p, AgendaAccessed);
-        }
-    }
-    for p in g.operations_on(uid) {
-        add(p, HostAccessed);
-    }
-    g.queue_instructions(Accessed, Some(uid), pending);
+    let pending = access_instructions(
+        g,
+        card,
+        site,
+        g.rezzed_root_observers(Event::AgendaAccessed),
+    )
+    .collect();
+    g.queue_instructions(Event::Accessed, Some(uid), pending);
     Ok(())
+}
+
+/// Use the same subject, location and observer conditions as resolution.
+/// A public quote may consult only public observers, never cards in HQ.
+pub(super) fn archive_instructions<'a>(
+    g: &'a Game,
+    card: &'a Piece,
+) -> impl Iterator<Item = crate::triggers::CorpInstruction> + 'a {
+    let roots = g.public_root_observers(Event::AgendaAccessed);
+    access_instructions(g, card, trace7_cards::combat::AccessSite::Archives, roots)
+}
+
+fn access_instructions<'a>(
+    g: &'a Game,
+    card: &'a Piece,
+    site: trace7_cards::combat::AccessSite,
+    roots: impl Iterator<Item = &'a Piece> + 'a,
+) -> impl Iterator<Item = crate::triggers::CorpInstruction> + 'a {
+    use Event::*;
+    use trace7_cards::combat::AccessSite;
+    let agenda = card.id.card().kind == Kind::Agenda;
+    let identity = (agenda && site == AccessSite::Installed && card.faceup)
+        .then_some((&g.corp.identity, FaceupAgendaAccessed));
+    let observers = agenda
+        .then_some(roots)
+        .into_iter()
+        .flatten()
+        .chain(g.current(Side::Corp).filter(move |_| agenda))
+        .map(|p| (p, AgendaAccessed));
+    site.events()
+        .iter()
+        .map(move |&event| (card, event))
+        .chain(identity)
+        .chain(observers)
+        .chain(g.operations_on(card.uid).map(|p| (p, HostAccessed)))
+        .filter(move |(p, event)| g.matches_subject(p, *event, Some(card.uid)))
+        .map(|(p, event)| crate::triggers::CorpInstruction::new(p.uid, event))
 }
 
 fn runner_access_reactions(g: &mut Game, uid: Uid, kind: Kind) -> Result<()> {
@@ -850,15 +955,9 @@ fn additional(g: &Game, run: &Run, server: &str, mut bonus: impl FnMut(&Piece, u
     let first_hq = server == "hq" && !g.breached.iter().any(|s| s == "hq");
     for card in crate::runner::active(g) {
         for &modifier in definition(card.id).into_iter().flat_map(|d| d.modifiers) {
-            let n = match modifier {
-                Modifier::FirstBreachHq(n) if first_hq => n,
-                Modifier::ExtraBreach(target, n)
-                    if crate::runner::targets(g, target).any(|s| s == server) =>
-                {
-                    n
-                }
-                _ => continue,
-            };
+            let n = modifier.breach_bonus(server, first_hq, |target| {
+                crate::runner::targets(g, target).any(|s| s == server)
+            });
             quota += usize::from(n);
             if n > 0 && matches!(server, "hq" | "rd") {
                 bonus(card, usize::from(n));
@@ -1113,13 +1212,13 @@ fn complete(g: &mut Game) -> Result<()> {
     // them, before the Corp receives any per-access income.
     if std::mem::take(&mut current(g)?.clean_breach) {
         g.start_rule(crate::Rule::Run);
-        g.queue.push(crate::effects::Task::SettleBreach);
+        g.queue.push(BreachStep::Settle.task(g, None)?);
         return crate::runner::notify(g, Event::CleanBreach);
     }
     settle_breach(g)
 }
 
-pub(crate) fn settle_breach(g: &mut Game) -> Result<()> {
+fn settle_breach(g: &mut Game) -> Result<()> {
     let run = current(g)?;
     let total = run.index;
     for (uid, start, rate) in std::mem::take(&mut run.breach_income) {
@@ -1146,7 +1245,7 @@ pub(crate) fn settle_breach(g: &mut Game) -> Result<()> {
                 .is_some_and(|p| g.matches_trigger(p, Event::AfterAttackedBreach))
     });
     if let Some(uid) = after {
-        g.queue.push(crate::effects::Task::FinishBreach);
+        g.queue.push(crate::effects::Task::finish_breach(g)?);
         return g.trigger(uid, Event::AfterAttackedBreach);
     }
     finish(g)

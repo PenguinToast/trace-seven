@@ -121,24 +121,6 @@ impl Game {
             .filter(|p| p.id.card().kind == crate::Kind::Agenda)
     }
 
-    /// A penalty added before the score is visible to the points check
-    /// on the scored agenda, even when it would otherwise immediately win.
-    pub(crate) fn apply_score_penalties(&mut self) -> Result<()> {
-        let penalties: Vec<_> = crate::runner::active(self)
-            .filter_map(|p| {
-                definition(p.id)?.modifiers.iter().find_map(|m| match *m {
-                    Modifier::PenaltyOnSameTurnScore(value) => Some((p.uid, value)),
-                    _ => None,
-                })
-            })
-            .collect();
-        for (uid, value) in penalties {
-            let mut card = self.detach(uid)?;
-            card.score_value = Some(value);
-            self.enter_score_area(card, Side::Corp, false)?;
-        }
-        Ok(())
-    }
     /// Apply the attachment to the scored copy, preserving its underlying
     /// counter-dependent value and any unrelated points in the player's total.
     /// An exchange moves the attachment with its host. Leaving both score

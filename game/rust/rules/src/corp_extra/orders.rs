@@ -2,6 +2,7 @@
 //! pipeline. Looking at cards is not a public reveal. Only the acting
 //! side gets the selection menu, and the chosen order survives a save.
 use super::{Action, Effect, Game, Kind, Piece, Result, Uid, definition};
+use crate::runner::discount::{self, Reduction};
 use crate::{Side::Corp, cards};
 pub mod install;
 pub mod modes;
@@ -84,14 +85,6 @@ pub enum Choice {
     HandOrBottom(bool),
     Bottom(bool),
     Shuffle,
-}
-
-pub fn central_face(server: cards::Central) -> u8 {
-    match server {
-        cards::Central::Hq => 1,
-        cards::Central::Rd => 2,
-        cards::Central::Archives => 3,
-    }
 }
 
 pub(crate) fn local_roots(
@@ -191,6 +184,33 @@ pub(super) fn transfers_advancement(g: &Game, source: Uid, cost: u8) -> bool {
 }
 
 pub fn amount(g: &Game, source: Uid) -> Option<(&'static Amount, Budget)> {
+    let reduction = g
+        .prompt
+        .filter(|p| p.source == source)
+        .and_then(|p| p.event_reduction);
+    amount_with(g, source, reduction)
+}
+
+/// X is the instruction's input, not necessarily what the Runner pays.
+/// Funding and the policy's credit cost must include the same reductions.
+pub(crate) fn event_payment(g: &Game, n: i16) -> Option<(crate::PrintId, i16)> {
+    let prompt = g.prompt?;
+    if prompt.effect != rule(ChooseAmount) {
+        return None;
+    }
+    let id = g.piece(prompt.source)?.id;
+    let (terms, budget) = amount(g, prompt.source)?;
+    if !terms.play_cost || id.card().kind != Kind::Event {
+        return None;
+    }
+    Some((id, terms.quote_for(budget, n)?.pay?))
+}
+
+fn amount_with(
+    g: &Game,
+    source: Uid,
+    reduction: Option<Reduction>,
+) -> Option<(&'static Amount, Budget)> {
     let printed = order_card(g, source)?.amount?;
     let rate = definition(g.piece(source)?.id)?
         .modifiers
@@ -228,7 +248,7 @@ pub fn amount(g: &Game, source: Uid) -> Option<(&'static Amount, Budget)> {
     let budget = Budget {
         waive_additional,
         event_adjustment: if event {
-            crate::runner::event_adjustment(g) + additional
+            crate::runner::event_adjustment(g) + additional - reduction.map_or(0, |r| r.amount)
         } else {
             0
         },
@@ -277,12 +297,26 @@ pub(crate) fn amount_seats(g: &Game, source: Uid) -> Option<(crate::Side, crate:
 }
 
 pub(crate) fn choose_amount(g: &mut Game, source: Uid) -> Result<()> {
-    let (printed, budget) = amount(g, source).ok_or("Missing amount instruction")?;
+    choose_amount_with(g, source, None)
+}
+
+pub(crate) fn choose_amount_with(
+    g: &mut Game,
+    source: Uid,
+    reduction: Option<Reduction>,
+) -> Result<()> {
+    let (printed, budget) =
+        amount_with(g, source, reduction).ok_or("Missing amount instruction")?;
     if !printed.confirm_zero && (printed.limit)(budget) == 0 {
-        return commit_amount(g, source, 0);
+        return commit_amount(g, source, 0, reduction);
     }
     let (side, owner) = amount_seats(g, source).ok_or("Missing amount payer")?;
-    g.ask(side, owner, source, rule(ChooseAmount))
+    g.ask(side, owner, source, rule(ChooseAmount))?;
+    g.prompt
+        .as_mut()
+        .ok_or("Missing amount prompt")?
+        .event_reduction = reduction;
+    Ok(())
 }
 
 /// A search grant puts its event in the resolving area before the price
@@ -292,26 +326,20 @@ fn staged_event(g: &Game, source: Uid) -> bool {
     g.runner.resolving.iter().any(|p| p.uid == source)
 }
 
-fn commit_amount(g: &mut Game, source: Uid, n: i16) -> Result<()> {
-    let (printed, budget) = amount(g, source).ok_or("Missing amount instruction")?;
+pub(crate) fn commit_amount(
+    g: &mut Game,
+    source: Uid,
+    n: i16,
+    reduction: Option<Reduction>,
+) -> Result<()> {
+    let (printed, budget) =
+        amount_with(g, source, reduction).ok_or("Missing amount instruction")?;
     let quote = printed.quote_for(budget, n).ok_or("Invalid amount")?;
     if printed.play_cost
-        && let Some(card) = g.piece(source).filter(|p| p.id.card().kind == Kind::Event)
+        && g.piece(source)
+            .is_some_and(|p| p.id.card().kind == Kind::Event)
     {
-        if let Some(cost) = quote.pay {
-            let played = crate::Source::from(card);
-            crate::pay::play(g, played, cost)?;
-        }
-        let waived = budget.waive_additional;
-        let from = if waived {
-            crate::Location::Other
-        } else {
-            g.location_before_move(source)
-        };
-        let mut card = g.take(source)?;
-        card.host = None;
-        card.faceup = true;
-        return g.play_with_terms(card, None, waived, from, None, Some(&quote));
+        return discount::pay_variable(g, source, n, &quote, budget.waive_additional, reduction);
     }
     if !g.can_pay_tags(quote.remove_tags) {
         return Err("Missing tag");
@@ -892,11 +920,6 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 .iter()
                 .map(|s| CorpChoice(Choice::MoveTo(s.id.clone()))),
         ),
-        ChooseRigKind { .. } => out.extend(
-            [Kind::Resource, Kind::Hardware, Kind::Program]
-                .into_iter()
-                .map(|kind| CorpChoice(Choice::Type(kind))),
-        ),
         RezForDiscount(discount) => optional_pick(
             out,
             g.corp_targets()
@@ -1048,31 +1071,8 @@ pub(super) fn apply(
                 )?;
             }
         }
-        (
-            ChooseRigKind {
-                per_trashed,
-                per_remaining,
-            },
-            Some(CorpChoice(Choice::Type(kind))),
-        ) => {
-            g.effects(
-                Corp,
-                source,
-                &[
-                    Effect::Corp(CorpEffect::Batch(cards::orders::Batch::RunnerTrashKind {
-                        kind,
-                        per: per_trashed,
-                    })),
-                    rule(GainForInstalled(kind, per_remaining)),
-                ],
-            )?;
-        }
         (GainForInstalled(kind, rate), None) => {
-            let n = g
-                .rig
-                .iter()
-                .filter(|p| p.faceup && p.id.card().kind == kind)
-                .count();
+            let n = super::installed_runner_kind(g, kind).count();
             g.card_gain(source, Corp, rate.saturating_mul(n as i16))?;
         }
         (RezForDiscount(n), Some(Select(uid))) => {
@@ -1428,9 +1428,6 @@ pub(super) fn apply(
         (ChooseAmount, None) => {
             return choose_amount(g, source);
         }
-        (ChooseAmount, Some(CorpChoice(Choice::Amount(n)))) => {
-            return commit_amount(g, source, n);
-        }
         (Recover(_), Some(Select(uid))) => return install::choose(g, source, uid, Score),
         (ReturnResource, Some(Select(uid))) => {
             g.return_to_stack(uid, false)?;
@@ -1510,25 +1507,6 @@ pub(super) fn apply(
             }
         }
         (SecretCentral, Some(CorpChoice(Choice::Server(id)))) => g.secret_server = Some(id),
-        (RevealCentral, None) => {
-            let server = g.secret_server.take().unwrap_or(cards::Central::Hq);
-            g.corp.identity.face = central_face(server);
-            if g.run.as_ref().is_some_and(|r| r.server == server.id()) && !g.corp.deck.is_empty() {
-                return ask(g, source, TrashTopToRecover);
-            }
-        }
-        (TrashTopToRecover, Some(Answer(true))) => {
-            let uid = g.corp.deck.first().ok_or("Missing R&D card")?.uid;
-            g.enqueue(
-                Corp,
-                source,
-                Some(crate::Event::SuccessfulCentral),
-                &[Effect::Corp(CorpEffect::ToHq(
-                    cards::orders::Search::Recover,
-                ))],
-            );
-            g.trash_installed(Some(Corp), uid)?;
-        }
         (BuyBreakLimit { credits, count }, Some(Answer(true))) => {
             g.gain(crate::Side::Runner, credits)?;
             g.run

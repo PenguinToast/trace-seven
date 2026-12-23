@@ -308,6 +308,69 @@ fn run_only_and_unrestricted_event_credits_can_fund_the_same_run() {
 }
 
 #[test]
+fn nested_hq_access_quotes_and_debits_the_suspended_attack_across_restore() {
+    for overclock in [false, true] {
+        let mut g = table();
+        put(&mut g, "kitsune");
+        let asset = &mut g.corp.hand[0];
+        asset.id = crate::id("pad_campaign").unwrap();
+        let uid = asset.uid;
+        g.runner.credits = i16::from(overclock);
+        g.bad_pub = if overclock { 2 } else { 5 };
+        g.manual_funding = [false; 2];
+        let event = g.runner.hand[0].uid;
+        let mut expected = vec![(Source::Run, i16::from(g.bad_pub))];
+        if overclock {
+            g.runner.hand[0].id = crate::id("overclock").unwrap();
+            g.apply(Action::Play {
+                uid: event,
+                cost: 1,
+            })
+            .unwrap();
+            g.apply(Action::Runner(runner::Choice::Run("hq".into())))
+                .unwrap();
+            expected.push((Source::Card(event), 5));
+        } else {
+            g.apply(Action::Run("hq".into())).unwrap();
+        }
+        for _ in 0..12 {
+            if g.actions().contains(&Action::Select(uid)) {
+                break;
+            }
+            g.apply(Action::Continue).unwrap();
+        }
+        g.apply(Action::Select(uid)).unwrap();
+        let mut g = restore(&g);
+        let access = g.run.as_ref().unwrap();
+        assert!(access.off_run());
+        assert_eq!(access.access, Some(uid));
+        assert_eq!(access.credits, 0);
+        assert_eq!(
+            accounts(&g, Purpose::Trash)
+                .map(|a| (a.source, a.total))
+                .collect::<Vec<_>>(),
+            expected
+        );
+        assert_eq!(access.displayed().displayed_credits(&g), trash(&g));
+        let action = Action::Encounter(run::Choice::Trash(4));
+        let mut blocked = g.clone();
+        blocked.active_run_mut().unwrap().no_spend = true;
+        assert_eq!(trash(&blocked), 0);
+        assert!(!blocked.actions().contains(&action));
+        g.apply(action).unwrap();
+        let g = restore(&g);
+        assert!(g.corp.discard.iter().any(|p| p.uid == uid));
+        let run = g.active_run().unwrap();
+        assert_eq!(run.phase, run::Window::Movement);
+        assert_eq!(run.credits, if overclock { 0 } else { 1 });
+        if overclock {
+            assert_eq!(g.piece(event).unwrap().credits, 3);
+        }
+        assert_eq!(g.runner.credits, 0);
+    }
+}
+
+#[test]
 fn run_event_and_publicity_remain_distinct_through_a_saved_payment() {
     use crate::Occurrence;
     let mut g = table();

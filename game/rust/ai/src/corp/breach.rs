@@ -7,6 +7,7 @@ pub(super) mod forecast;
 mod split;
 mod tools;
 use crate::prizes::{combinations, prize};
+use crate::runs::attacks;
 use trace7_rules::cards::{Access, Event, RunnerEffect, Target, effects};
 
 /// A proposed install moves exactly one physical card from HQ and pays
@@ -94,15 +95,6 @@ fn sample(size: usize, accesses: usize, prizes: &[usize], need: usize) -> (f64, 
     (hit, wins / total)
 }
 
-fn attacks(target: Target, name: &str) -> bool {
-    matches!(
-        (target, name),
-        (Target::Hq, "hq")
-            | (Target::Rd, "rd")
-            | (Target::Any | Target::Central | Target::HqOrRd, _)
-    )
-}
-
 impl Seat<'_> {
     /// Only one card can start the run. Before it begins, price the
     /// strongest visible option. Once started use the public source,
@@ -122,7 +114,7 @@ impl Seat<'_> {
         }
         let live = self.view.run.as_ref().filter(|r| r.server == name);
         let runner = &self.view.runner;
-        let mut draws: i64 = 1;
+        let mut draws: i64 = 1 + self.breach_bonus(name, true);
         let mut best = 0;
         let mut multi = false;
         if let Some(bonus) = runner
@@ -159,18 +151,6 @@ impl Seat<'_> {
             let Some(def) = definition(id) else { continue };
             if runner.tagged() && matches!(name, "hq" | "rd") {
                 draws += i64::from(def.tagged_central_access().unwrap_or_default());
-            }
-            for &m in def.modifiers {
-                draws += match m {
-                    Modifier::FirstBreachHq(n)
-                        if name == "hq"
-                            && (live.is_none() || !card.used.first().copied().unwrap_or(false)) =>
-                    {
-                        i64::from(n)
-                    }
-                    Modifier::ExtraBreach(t, n) if attacks(t, name) => i64::from(n),
-                    _ => 0,
-                };
             }
             if let Some(current) = live {
                 if current.source_handle.as_ref() == Some(&card.uid)

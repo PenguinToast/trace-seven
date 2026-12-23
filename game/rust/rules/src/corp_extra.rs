@@ -587,9 +587,7 @@ fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &P
                     }
                     Batch(Group::SelectRezzed { kind, .. }) => p.id.card().kind == kind && p.rezzed,
                     Batch(Group::Derez) => p.rezzed && !p.fixed_installation(),
-                    Batch(Group::RunnerTrashKind { kind, .. }) => {
-                        p.faceup && p.id.card().kind == kind
-                    }
+                    Batch(Group::RunnerTrashKind { kind, .. }) => faceup_kind(p, kind),
                     Batch(Group::TrashRezzed { .. }) => {
                         p.id.card().side == Corp
                             && p.rezzed
@@ -652,10 +650,12 @@ pub fn partition(g: &Game, source: Uid) -> Option<trace7_cards::orders::Partitio
     definition(g.piece(source)?.id)?.partition
 }
 
-pub fn trash_targets(g: &Game, kind: Kind) -> impl Iterator<Item = &Piece> {
-    g.rig
-        .iter()
-        .filter(move |p| p.faceup && p.id.card().kind == kind)
+fn faceup_kind(p: &Piece, kind: Kind) -> bool {
+    p.faceup && p.id.card().kind == kind
+}
+
+pub fn installed_runner_kind(g: &Game, kind: Kind) -> impl Iterator<Item = &Piece> {
+    g.rig.iter().filter(move |p| faceup_kind(p, kind))
 }
 
 pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<Action>) {
@@ -715,7 +715,7 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
             return;
         }
         RunnerTrash(kind) => {
-            out.extend(trash_targets(g, kind).map(|p| Action::Select(p.uid)));
+            out.extend(installed_runner_kind(g, kind).map(|p| Action::Select(p.uid)));
             return;
         }
         ExchangeStorage => {
@@ -834,17 +834,13 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
             out.push(Action::Answer(false));
             return;
         }
-        OptionalTrashTopRd | OfferExposure { .. } => {
+        OfferExposure { .. } => {
             out.extend([Action::Answer(true), Action::Answer(false)]);
             return;
         }
         PayToBottomGrip { .. } => {
             out.extend((0..=g.corp.credits).map(|n| Action::CorpChoice(orders::Choice::Amount(n))));
             out.push(Action::Answer(false));
-            return;
-        }
-        ForfeitToRecover { .. } => {
-            out.extend([Action::Answer(true), Action::Answer(false)]);
             return;
         }
         DenyRunWithRez { .. } => {
@@ -1464,7 +1460,7 @@ pub(crate) fn apply(
     effect: CorpEffect,
 ) -> Result<()> {
     match effect {
-        Attach(_) | AttachAfterRez(_) | TrashHost(_) | TrashAndDerezHost | DerezCopy(_) => {
+        Attach(_) | AttachAfterRez(_) | TrashHost(_) => {
             return conditions::apply(g, source, answer, effect);
         }
         ForfeitCost => return forfeiture::pay(g, source, answer),
@@ -1666,7 +1662,7 @@ pub(crate) fn apply(
             }
         }
         RunnerTrash(kind) => match answer {
-            None if trash_targets(g, kind).next().is_some() => {
+            None if installed_runner_kind(g, kind).next().is_some() => {
                 return g.ask(crate::Side::Runner, Corp, source, Effect::Corp(effect));
             }
             Some(Action::Select(uid)) => return g.trash_by(crate::Side::Runner, uid),
@@ -1800,17 +1796,6 @@ pub(crate) fn apply(
             }
             _ => return Err("Invalid ice position"),
         },
-        OptionalTrashTopRd => match answer {
-            None if !g.corp.deck.is_empty() => {
-                g.disclose();
-                return g.ask(Corp, Corp, source, Effect::Corp(effect));
-            }
-            Some(Action::Answer(true)) => {
-                let uid = g.corp.deck.first().ok_or("Missing top card")?.uid;
-                g.trash_installed(Some(Corp), uid)?;
-            }
-            _ => (),
-        },
         PayOrTrashForEncounter { ice, price } => match answer {
             None => {
                 let serial = g.serial;
@@ -1837,7 +1822,7 @@ pub(crate) fn apply(
             g.trash_private_card(uid)?;
         }
         EncounterPassed(ice) => {
-            if g.piece(ice).is_some_and(|p| p.rezzed) && g.run.is_some() {
+            if g.piece(ice).is_some_and(|p| p.rezzed) && g.active_run().is_some() {
                 crate::run::encounter_ice(g, ice)?;
             }
         }
@@ -1849,7 +1834,7 @@ pub(crate) fn apply(
             _ => (),
         },
         LeaseAttackedIce(count) => match answer {
-            None if g.run.is_some() && g.piece(source).is_some_and(|p| p.agenda > 0) => {
+            None if g.active_run().is_some() && g.piece(source).is_some_and(|p| p.agenda > 0) => {
                 return g.ask(Corp, Corp, source, Effect::Corp(effect));
             }
             Some(Action::Answer(true)) => return g.lease_ice(source, count),
@@ -1950,31 +1935,6 @@ pub(crate) fn apply(
             }
             _ => return Err("Choose a payment"),
         },
-        ForfeitToRecover { agenda, gain } => {
-            if g.score_owner(source) != Some(Corp)
-                || g.score_owner(agenda) != Some(crate::Side::Runner)
-            {
-                return Ok(());
-            }
-            if answer.is_none() {
-                return g.ask(Corp, Corp, source, Effect::Corp(effect));
-            }
-            if matches!(answer, Some(Action::Answer(true))) {
-                g.effects(
-                    Corp,
-                    source,
-                    &[Effect::Corp(RecoverStolen(agenda)), Effect::Gain(gain)],
-                )?;
-                return g.forfeit(source);
-            }
-        }
-        RecoverStolen(uid) => {
-            if g.score_owner(uid) == Some(crate::Side::Runner) {
-                let p = g.take_scored(crate::Side::Runner, uid)?;
-                let before = crate::Source::from(&p);
-                g.returned_card(p, before, true, true);
-            }
-        }
         DenyRunWithRez { selected } => {
             if selected.is_none() && answer.is_none() {
                 return g.ask(Corp, crate::Side::Runner, source, Effect::Corp(effect));

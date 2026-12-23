@@ -2,7 +2,7 @@
 //! second choice applies the complement without renaming it to group A.
 use super::*;
 
-use crate::corp_extra::{partition, trash_targets};
+use crate::corp_extra::{installed_runner_kind, partition};
 use trace7_cards::orders::Clause;
 
 fn instructions(g: &Game) -> trace7_cards::orders::Partition {
@@ -13,7 +13,7 @@ fn instructions(g: &Game) -> trace7_cards::orders::Partition {
 
 fn label(g: &Game, clause: &Clause) -> Message {
     if let Some((kind, empty)) = clause.fallback
-        && trash_targets(g, kind).next().is_none()
+        && installed_runner_kind(g, kind).next().is_none()
     {
         return msg(empty);
     }

@@ -163,7 +163,21 @@ fn a_replacement_install_reserves_tag_removal_and_the_exact_printed_discount() {
         let mut v = p.observe();
         v.phase = "choice";
         let x = Seat::new(&v, &p.memory, p.context());
-        x.program_replacement(id(name).unwrap(), None).unwrap()
+        let rule = definition(id(name).unwrap())
+            .unwrap()
+            .run_notes
+            .instead
+            .unwrap();
+        let quote = rule
+            .breach_quote(
+                trace7_rules::cards::selection::breach::Budget {
+                    ice: x.server("rd").ice.len(),
+                    ..Default::default()
+                },
+                None,
+            )
+            .unwrap();
+        x.program_replacement(quote.outcome).unwrap()
     };
     assert!(value(&p, "reboot_code_siphon") > value(&p, "code_siphon"));
     remember_top(&mut p, "priority_requisition");

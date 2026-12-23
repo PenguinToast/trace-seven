@@ -1118,6 +1118,229 @@ fn installed_trash_filters_programs_and_preserves_the_pending_payout() {
 }
 
 #[test]
+fn ice_alternatives_bind_the_cost_and_fallback_across_restore() {
+    let mut g = table();
+    let ice = install(&mut g, "kamali_1_0");
+    let target = install(&mut g, "daily_casts");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    let hand = g.runner.hand.len();
+    fire_external(&mut g, ice, 0).unwrap();
+    g.settle().unwrap();
+    let decline = Encounter(Choice::Decline);
+    assert_eq!(g.actions(), [Action::Select(target), decline.clone()]);
+    let mut paid = restore(&g);
+    paid.apply(Action::Select(target)).unwrap();
+    assert!(paid.runner.discard.iter().any(|p| p.uid == target));
+    assert_eq!((paid.runner.hand.len(), paid.runner.core), (hand, 0));
+
+    let mut refused = restore(&g);
+    refused.apply(decline.clone()).unwrap();
+    assert!(refused.rig.iter().any(|p| p.uid == target));
+    assert_eq!(
+        (refused.runner.hand.len(), refused.runner.core),
+        (hand - 1, 1)
+    );
+
+    let terms = serde_json::to_vec(&g.offer_terms(&decline)).unwrap();
+    let mut changed = restore(&g);
+    let rule = current(&mut changed).unwrap().trash.as_mut().unwrap();
+    if let trace7_cards::ice::TrashChoice::WithTargets { otherwise, .. } = &mut rule.alternative {
+        *otherwise = trace7_cards::ice::OnDecline::Damage(trace7_cards::behavior::Damage::Core, 2);
+    }
+    assert_ne!(
+        terms,
+        serde_json::to_vec(&changed.offer_terms(&decline)).unwrap()
+    );
+}
+
+#[test]
+fn ice_alternatives_skip_a_lost_target_after_the_first_mode() {
+    let mut g = table();
+    let ice = install(&mut g, "bloodletter");
+    let target = install(&mut g, "cleaver");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    fire_external(&mut g, ice, 0).unwrap();
+    g.settle().unwrap();
+    assert_eq!(
+        g.actions(),
+        [Encounter(Choice::TrashProgram), Encounter(Choice::Mill(2))]
+    );
+    let deck = g.runner.deck.len();
+    let mut mill = restore(&g);
+    mill.apply(Encounter(Choice::Mill(2))).unwrap();
+    assert_eq!(mill.runner.deck.len(), deck - 2);
+    assert!(mill.rig.iter().any(|p| p.uid == target));
+
+    // The selected mode can no longer trash a program. Do not substitute
+    // a different mode, or open a mandatory picker with no legal answer.
+    g.trash_by(Runner, target).unwrap();
+    let mut g = restore(&g);
+    g.apply(Encounter(Choice::TrashProgram)).unwrap();
+    assert_eq!(g.runner.deck.len(), deck);
+    assert!(
+        g.run
+            .as_ref()
+            .is_none_or(|r| r.phase != Window::SelectTrash)
+    );
+    assert!(!g.actions().is_empty());
+}
+
+#[test]
+fn hush_keeps_printed_callbacks_without_restoring_non_subroutine_triggers() {
+    for (print, blank) in [
+        ("mausolus", true),
+        ("congratulations", true),
+        ("congratulations", false),
+    ] {
+        let mut g = table();
+        let ice = install(&mut g, print);
+        if blank {
+            let hush = install(&mut g, "hush");
+            g.piece_mut(hush).unwrap().host = Some(ice);
+        }
+        g.runner.hand.truncate(1);
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::EncounterIce);
+        let mut g = restore(&g);
+        let pool = (g.corp.credits, g.runner.credits);
+        g.begin_recording();
+        g.apply(Continue).unwrap();
+        g.apply(Continue).unwrap();
+        assert_eq!(active(&g).unwrap().phase, Window::Movement);
+        if print == "mausolus" {
+            assert_eq!(g.corp.credits, pool.0 + 1);
+            assert!(g.runner.hand.is_empty());
+            assert_eq!(g.runner.tags, 1);
+            let events = &g.activity().events;
+            let fired = events
+                .iter()
+                .find(|e| matches!(e.fact, crate::Occurrence::Fired { index: 2, .. }))
+                .unwrap();
+            let tag = events
+                .iter()
+                .find(|e| matches!(e.fact, crate::Occurrence::Tags { delta: 1, .. }))
+                .unwrap();
+            assert_eq!(tag.parent, Some(fired.id));
+            assert_eq!(tag.origin, fired.origin);
+        } else {
+            // Its printed row pays both players. Only the separate ability
+            // for passing the ice is suppressed.
+            assert_eq!(g.corp.credits, pool.0 + if blank { 2 } else { 3 });
+            assert_eq!(g.runner.credits, pool.1 + 1);
+        }
+    }
+}
+
+#[test]
+fn hush_preserves_the_printed_advance_subroutine_but_removes_its_host_as_a_target() {
+    for (blank, other_target) in [(false, false), (true, false), (true, true)] {
+        let mut g = table();
+        let other = install(
+            &mut g,
+            if other_target {
+                "ice_wall"
+            } else {
+                "kessleroid"
+            },
+        );
+        let ice = install(&mut g, "syailendra");
+        if blank {
+            let hush = install(&mut g, "hush");
+            g.piece_mut(hush).unwrap().host = Some(ice);
+        }
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::EncounterIce);
+        assert_eq!(active(&g).unwrap().ice, Some(ice));
+        current(&mut g).unwrap().subs[1].broken = true;
+        let mut g = restore(&g);
+        let grip = g.runner.hand.len();
+        let credits = g.runner.credits;
+        g.apply(Continue).unwrap();
+        g.apply(Continue).unwrap();
+        if !blank || other_target {
+            let target = if blank { other } else { ice };
+            assert_eq!(g.side, Corp);
+            assert_eq!(g.actions(), [Action::Select(target), Action::Answer(false)]);
+            g = restore(&g);
+            g.apply(Action::Select(target)).unwrap();
+            assert_eq!(g.piece(target).unwrap().advancement, 1);
+        }
+        assert_eq!(g.piece(ice).unwrap().advancement, if blank { 0 } else { 1 });
+        assert_eq!(g.runner.credits, credits);
+        assert_eq!(g.runner.hand.len(), grip - 1);
+        assert_eq!(active(&g).unwrap().phase, Window::Movement);
+    }
+}
+
+#[test]
+fn external_end_the_run_cannot_trigger_run_stop_prevention_on_its_own() {
+    let mut g = table();
+    let ice = install(&mut g, "ice_wall");
+    let shield = install(&mut g, "lucky_charm");
+    g.successful.push("hq".into());
+    fire_external(&mut g, ice, 0).unwrap();
+    g.settle().unwrap();
+    assert!(g.run.is_none());
+    assert!(g.prompt.is_none());
+    assert!(g.runner_pending.is_none());
+    assert!(g.rig.iter().any(|p| p.uid == shield));
+}
+
+#[test]
+fn run_only_prevention_checks_the_run_not_the_external_firing_frame() {
+    for running in [false, true] {
+        let mut g = table();
+        g.runner.tags = 3;
+        let shield = install(&mut g, "airbladex_jsrf_ed");
+        g.piece_mut(shield).unwrap().power = 3;
+        let ice = install(&mut g, "doomscroll");
+        if running {
+            g.apply(Action::Run("hq".into())).unwrap();
+            pass(&mut g, Window::EncounterIce);
+        }
+        let grip = g.runner.hand.len();
+        fire_external(&mut g, ice, 2).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.prevention.is_some(), running);
+        assert_eq!(g.runner.hand.len(), grip - if running { 0 } else { 2 });
+        assert_eq!(g.piece(shield).unwrap().power, 3);
+    }
+}
+
+#[test]
+fn ice_alternatives_require_the_full_stack_amount_before_offering_a_choice() {
+    for amount in 1_u8..=3 {
+        let index = u16::from(amount - 1);
+        let mut g = table();
+        let ice = install(&mut g, "mlinzi");
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::EncounterIce);
+        let hand = g.runner.hand.len();
+        let mut short = restore(&g);
+        short.runner.deck.truncate(usize::from(amount));
+        fire_external(&mut short, ice, index).unwrap();
+        short.settle().unwrap();
+        assert_eq!(short.runner.hand.len(), hand - usize::from(amount));
+        assert_eq!(short.runner.deck.len(), usize::from(amount));
+
+        fire_external(&mut g, ice, index).unwrap();
+        g.settle().unwrap();
+        assert_eq!(
+            g.actions(),
+            [
+                Encounter(Choice::Mill(amount + 1)),
+                Encounter(Choice::TakeDamage(amount)),
+            ]
+        );
+        let mut g = restore(&g);
+        g.apply(Encounter(Choice::TakeDamage(amount))).unwrap();
+        assert_eq!(g.runner.hand.len(), hand - usize::from(amount));
+    }
+}
+
+#[test]
 fn subroutine_sequence_pays_once_after_protection_with_the_original_cause() {
     use crate::runner::Choice::{Pass, Pick};
     let mut g = table();

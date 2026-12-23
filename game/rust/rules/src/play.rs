@@ -56,7 +56,7 @@ impl PlayForecast {
         // A known failure still rules out the play when a different condition
         // is unknown. Never assume a hidden condition succeeded.
         let failure = card.first_unmet(false, |c| {
-            match Position::Forecast(self).satisfies(c, card) {
+            match Position::Forecast(self).satisfies(c, card, None) {
                 Some(result) => result,
                 None => {
                     unknown = true;
@@ -87,9 +87,18 @@ impl Game {
         d: &Definition,
         waive_additional: bool,
     ) -> Option<Condition> {
+        self.play_restriction_for(d, waive_additional, None)
+    }
+
+    pub(crate) fn play_restriction_for(
+        &self,
+        d: &Definition,
+        waive_additional: bool,
+        incoming: Option<crate::Uid>,
+    ) -> Option<Condition> {
         d.first_unmet(waive_additional, |c| {
             Position::Live(self)
-                .satisfies(c, d)
+                .satisfies(c, d, incoming)
                 .expect("complete position")
         })
     }
@@ -102,7 +111,7 @@ enum Position<'a> {
 }
 
 impl Position<'_> {
-    fn satisfies(self, c: Condition, d: &Definition) -> Option<bool> {
+    fn satisfies(self, c: Condition, d: &Definition, incoming: Option<crate::Uid>) -> Option<bool> {
         let game = match self {
             Self::Live(g) => Some(g),
             Self::Forecast(_) => None,
@@ -146,8 +155,7 @@ impl Position<'_> {
             Condition::AfterFirstTurn => game?.turn >= 2,
             Condition::NoSuccessLastTurn => !self.previous_success()?,
             Condition::OtherCardsInGrip(n, _) => {
-                game?.runner.hand.len() > usize::from(n)
-                    || crate::runner::discount::draws_after_payment(game?, n)
+                crate::runner::discount::covers_grip_cost(game?, incoming, n)
             }
             Condition::TrashInstalledCards(n) => game?.rig.len() >= usize::from(n),
             Condition::TrashInstalled(kind, _) => game?

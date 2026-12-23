@@ -201,7 +201,7 @@ impl Account {
 pub(super) fn blocked(g: &Game) -> bool {
     // Each firing keeps its scope through nested instructions and prevention.
     // The parent encounter can belong to a completely different piece of ice.
-    g.run.as_ref().is_some_and(|r| r.no_spend)
+    g.active_run().is_some_and(|r| r.no_spend)
         || g.queue.iter().rev().any(|task| {
             matches!(
                 task,
@@ -233,12 +233,11 @@ pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Accou
     } else {
         None
     };
-    let run = g.run.as_ref().map_or(0, |r| r.credits);
+    let run = g.active_run().map_or(0, |r| r.credits);
     let lock = g.locked_pool_event();
     let own = if lock.is_some() { 0 } else { g.runner.credits };
     let event = g
-        .run
-        .as_ref()
+        .active_run()
         .and_then(|r| {
             r.funded_event(g).or_else(|| {
                 if purpose != Purpose::Trash && access_price.is_none() {

@@ -64,18 +64,7 @@ impl Seat<'_> {
             }
             "rd" => 20,
             "hq" if self.hq_win_density(site) >= 1. / 3. => 50,
-            "hq" if self
-                .rig()
-                .filter(|p| !p.suppressed)
-                .filter_map(rules)
-                .any(|d| {
-                    d.modifiers
-                        .iter()
-                        .any(|m| matches!(m, Modifier::FirstBreachHq(_)))
-                }) =>
-            {
-                30
-            }
+            "hq" if self.first_hq_bonus() => 30,
             "hq" => 18,
             "archives" => 0,
             _ if site.root.iter().any(|p| p.counters.advancement > 0) => 30,

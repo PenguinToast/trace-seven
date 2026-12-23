@@ -41,7 +41,7 @@ impl Question {
                 assert_eq!(run.phase, Window::Success);
                 assert!(run.successful);
                 assert!(def.run_notes.instead.is_some());
-                stack.push(Task::BeginBreach);
+                stack.push(Task::begin_breach(&game).unwrap());
                 let mut g = pending(game, seed, stack);
                 g.phase = Phase::Response;
                 g.passed = true;
@@ -76,7 +76,7 @@ impl Question {
                     .as_array()
                     .unwrap();
                 assert_eq!(cards.len(), usize::from(n).min(game.corp.hand.len()));
-                stack.push(Task::FinishBreach);
+                stack.push(Task::finish_breach(&game).unwrap());
                 let mut g = pending(game, seed, stack);
                 g.run.as_mut().unwrap().replaced = true;
                 for node in cards {

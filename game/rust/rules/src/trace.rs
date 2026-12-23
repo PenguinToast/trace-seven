@@ -137,7 +137,7 @@ pub(super) fn begin_at(g: &mut Game, source: Uid, mut bid: Bid) -> Result<()> {
             }
         }
     }
-    if let Some(server) = g.run.as_ref().and_then(|run| g.server(&run.server)) {
+    if let Some(server) = g.active_run().and_then(|run| g.server(&run.server)) {
         for modifier in server
             .root
             .iter()
@@ -152,7 +152,7 @@ pub(super) fn begin_at(g: &mut Game, source: Uid, mut bid: Bid) -> Result<()> {
     }
     bid.ignore_link =
         !g.traced && agenda_modifiers(g).any(|m| *m == Modifier::IgnoreFirstTraceLink);
-    bid.runner_first = g.run.is_some()
+    bid.runner_first = g.active_run().is_some()
         && g.current_modifiers()
             .any(|m| m == Modifier::ReverseTraceDuringRun);
     g.traced = true;
@@ -295,6 +295,7 @@ impl Success {
     fn queue(self, g: &mut Game, source: Uid) -> Result<()> {
         // CR 10.8.5. The intrinsic instruction participates alongside
         // global and local observers, even if its source leaves play.
+        let during_run = g.active_run().is_some();
         let mut remaining: Vec<_> = g
             .rezzed_root_observers(Event::SuccessfulTrace)
             .map(|p| CorpInstruction::new(p.uid, Event::SuccessfulTrace))
@@ -304,7 +305,7 @@ impl Success {
             )
             .collect();
         // The work queue is a stack. Put the active seat's window on top.
-        if g.run.is_some() && g.active == Corp {
+        if during_run && g.active == Corp {
             runner::notify(g, Event::SuccessfulTraceDuringRun)?;
         }
         if remaining.is_empty() {
@@ -313,7 +314,7 @@ impl Success {
             remaining.insert(0, CorpInstruction::trace(source, self));
             g.queue_instructions(Event::SuccessfulTrace, Some(source), remaining);
         }
-        if g.run.is_some() && g.active == Runner {
+        if during_run && g.active == Runner {
             runner::notify(g, Event::SuccessfulTraceDuringRun)?;
         }
         Ok(())

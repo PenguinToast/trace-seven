@@ -1,4 +1,16 @@
 use crate::shared::prelude::*;
+use crate::{
+    Central,
+    behavior::{Decision, when},
+};
+
+fn campus_face(central: Central) -> u8 {
+    match central {
+        Central::Hq => 1,
+        Central::Rd => 2,
+        Central::Archives => 3,
+    }
+}
 
 fn inspect_order(g: &dyn crate::reactions::Facts) -> Option<OrderHint> {
     Some(if g.rd_size() == 0 {
@@ -65,6 +77,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "melies_u_only_the_brightest",
         &Definition {
             order_rule: Some(&crate::orders::Rule::SecretCentral {
+                face: campus_face,
                 prompt: "Secretly choose a campus",
                 hint: "Secret campus. If the first successful central run is here, you may trash the top of R&D to recover a card.",
             }),
@@ -83,7 +96,27 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Event::TurnEnded,
                     CorpEffect::Orders(Orders::SecretCentral),
                 ),
-                on(Event::SuccessfulCentral, order(Orders::RevealCentral)),
+                when(Event::SuccessfulCentral, |_| {
+                    Decision::Apply(|g| {
+                        let campus = g.reveal_central().unwrap_or(Central::Hq);
+                        let reveal = Effect::SetFace(campus_face(campus));
+                        if g.running_on(campus) {
+                            g.queue(&[reveal, Effect::Resolve(Event::AfterReveal)])
+                        } else {
+                            g.queue(&[reveal])
+                        }
+                    })
+                }),
+                when(Event::AfterReveal, |facts| {
+                    crate::shared::top_rd_question(
+                        facts,
+                        "Trash {0} from R&D?",
+                        &[
+                            Effect::TrashTopRd,
+                            Effect::Corp(CorpEffect::ToHq(crate::orders::Search::Recover)),
+                        ],
+                    )
+                }),
                 on(Event::RunnerActionPhaseEnded, Effect::Gain(1)),
                 on(Event::RunnerTurnEnded, Effect::SetFace(0)),
             ],

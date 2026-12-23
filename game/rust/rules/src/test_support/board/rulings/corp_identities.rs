@@ -394,14 +394,6 @@ fn sabotage_adds_new_facedown_archives_candidates_to_the_current_breach() {
     start_run(&mut b, "archives");
     resolve(&mut b, |b, a| {
         card(b, a, hedge)
-            .or_else(|| {
-                b.game.actions().iter().position(|x| {
-                    matches!(
-                        x,
-                        Action::Runner(runner::Choice::Resource(runner::resource::Choice::Accept))
-                    )
-                })
-            })
             .or_else(|| card(b, a, wall))
             .or_else(|| a.iter().position(|x| x["access"] == "steal"))
             .or_else(|| accept(b))

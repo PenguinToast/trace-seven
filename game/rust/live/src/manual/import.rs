@@ -21,6 +21,33 @@ pub use anonymous::bottomed_draw;
 pub use anonymous::hidden_order;
 pub use priority::{recorded_order, release_boundary, retain_boundary, retained_run_question};
 
+/// An order in a retained checkpoint or the next compact move can
+/// identify both a nested reaction and its suspended parent. Keep every
+/// admissible stop for the caller's full successor verification. This is
+/// still one command, so neither the revision nor the journal is restarted.
+pub fn order_candidates(
+    mut paths: Vec<ManualMatch>,
+) -> std::result::Result<Vec<ManualMatch>, &'static str> {
+    let mut index = 0;
+    while index < paths.len() {
+        let path = &paths[index];
+        if let Some((game, menu)) = path.game.suspended_recovery_order(&path.menu)? {
+            if paths.len() >= 64 {
+                return Err("history budget");
+            }
+            paths.push(ManualMatch {
+                game,
+                menu,
+                revision: path.revision,
+                #[cfg(feature = "checkpoint")]
+                instance: Default::default(),
+            });
+        }
+        index += 1;
+    }
+    Ok(paths)
+}
+
 type Result<T> = std::result::Result<T, Error>;
 
 /// Only the original catalog predates both version and wire scope.
@@ -147,7 +174,7 @@ pub fn matches_checkpoint(
 }
 
 #[cfg(feature = "replay-audit")]
-pub use bundles::{playback_candidates, pre_removal_price};
+pub use bundles::{playback_candidates, pre_removal_price, program_review_source};
 #[cfg(feature = "replay-audit")]
 pub use funding::proves_install_price;
 

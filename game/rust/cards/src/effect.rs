@@ -80,6 +80,11 @@ pub enum Effect {
     LoseClicks(Side, u8),
     /// Resume the card's own handler by the event that triggered it.
     Resolve(Event),
+    /// Return a public scored copy to its printed owner's hand.
+    ReturnFromScore {
+        side: Side,
+        uid: u32,
+    },
     /// Choose the next source of a simultaneous event.
     Order(Event),
     /// Includes quantities derived from advancement, tag or power counters.
@@ -450,8 +455,6 @@ pub enum CorpEffect {
     Attach(crate::condition::Host),
     AttachAfterRez(u32),
     TrashHost(trace7_catalog::Side),
-    TrashAndDerezHost,
-    DerezCopy(u32),
     Build(crate::orders::Build),
     ChooseFace,
     ReplaceHeapTrash,
@@ -477,7 +480,6 @@ pub enum CorpEffect {
     },
     TrashForEncounter(u32),
     EncounterPassed(u32),
-    OptionalTrashTopRd,
     InstallIceAnywhere,
     InspectRd(u8),
     RevealInHand,
@@ -511,11 +513,6 @@ pub enum CorpEffect {
     PayToBottomGrip {
         draw: u8,
     },
-    ForfeitToRecover {
-        agenda: u32,
-        gain: i16,
-    },
-    RecoverStolen(u32),
 
     ChooseServer {
         focus: bool,
@@ -621,8 +618,6 @@ pub enum CorpEffect {
 pub enum Response {
     Exchange,
     DigitalOrLink { link: i16, gain: i16 },
-    DrawSabotage { draw: u8, sabotage: u8 },
-    PowerSabotage(u8),
     Recycle,
     RemoveTags(u8),
     Sabotage(u8),
@@ -646,18 +641,10 @@ pub enum RunnerEffect {
     ChooseBreachServer,
     RewardEmptyPool(i16),
     TrashIfEmpty,
-    /// A queued trigger in an earlier save. New cards use Trigger::if_tagged.
-    #[doc(hidden)]
-    #[serde(rename = "TrashIfTagged")]
-    LegacyTrashIfTagged,
     Reward,
     RunBoost(crate::selection::RunBoost),
     StrengthenByGrip(u32),
     RemoveFromHeapForCredits(i16),
-    DepletePower(u8),
-    DrawPerPower {
-        credit_change: i16,
-    },
     SpendPowerIfAny,
     PayInstalledVirusesForDraw {
         cost: u8,
@@ -671,11 +658,6 @@ pub enum RunnerEffect {
     PlaceVirus(crate::selection::VirusGrant),
     CheckHost,
     DesignateServer(crate::selection::Designation),
-    /// An unstarted countdown in an earlier save. Keep the original wire
-    /// name and slot so later instructions retain their identities.
-    #[doc(hidden)]
-    #[serde(rename = "RunAtZeroPower")]
-    LegacyRunAtZeroPower(Run),
     RunAt {
         target: crate::selection::Site,
         spec: Run,
@@ -763,8 +745,7 @@ pub enum RunnerEffect {
     BonusBreach(crate::Central),
     IdentifyMark,
     OptionalRunMark,
-    OptionalTrashGain(i16),
-    OptionalTrashDraw(u8),
+    OptionalTrashReward(crate::economy::TrashReward),
     InstallHardwareOrResource,
     OptionalAccessCredits,
     GainForLink {
@@ -782,10 +763,6 @@ pub enum RunnerEffect {
     RevealAccess,
     RequireTrash,
     BottomAccess,
-    BottomAfterRun {
-        power: u8,
-        draw_when_empty: u8,
-    },
     OfferJackOut,
     ApproachBypass(bool),
     JackOut,

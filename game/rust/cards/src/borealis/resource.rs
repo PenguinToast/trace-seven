@@ -284,6 +284,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "light_the_fire",
         &Definition {
             run_notes: crate::RunNotes {
+                retain_source: true,
                 commitment: Some(crate::ability::Text::Plus(
                     &Key("Trash this card"),
                     &CORE_COST.label,

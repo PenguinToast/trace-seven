@@ -172,6 +172,32 @@ fn the_only_live_agenda_opens_directly_and_names_two_automatic_accesses() {
     assert_eq!(n, 3);
 }
 
+#[test]
+fn archives_checks_the_access_location_and_live_observers_before_ordering_or_quoting() {
+    for observing in [false, true] {
+        let mut b = ready();
+        identity(&mut b, "bangun_when_disaster_strikes");
+        // Bangun observes installed agendas. Franchise City observes
+        // agenda accesses even in Archives, including a blocked steal.
+        let city = observing.then(|| live(&mut b, "franchise_city", "new"));
+        let agenda = archived(&mut b, "sacrifice_zone_expansion");
+        let blocked = archived(&mut b, "sds_drone_deployment");
+        open(&mut b);
+        let offer = b.game.archives_offer(agenda).unwrap();
+        assert_eq!((offer.safe, offer.steal), (!observing, !observing));
+        if let Some(city) = city {
+            assert_eq!(orders(&b).len(), 2);
+            target(&mut b, blocked);
+            assert!(has(&b.game.corp.scored, city));
+        } else {
+            assert_eq!(b.game.accessed_card(), Some(agenda));
+            assert_eq!(view(&b, Runner)["accessing"]["total"], 1);
+            assert_eq!(b.game.runner.tags, 0);
+            assert_eq!(b.game.runner.hand.len(), 5);
+        }
+    }
+}
+
 // archivesOrder:50
 #[test]
 fn an_access_cost_can_change_which_agendas_still_need_a_decision() {

@@ -609,7 +609,8 @@ fn agenda_counter_granted_by_another_card_can_win_immediately() {
 fn equal_penalties_keep_their_own_forfeit_rules_across_exchange_and_restore() {
     let mut g = table();
     let protected = install(&mut g, "word_on_the_street");
-    g.apply_score_penalties().unwrap();
+    g.resolve_card(Runner, protected, crate::Event::BeforeScore, None)
+        .unwrap();
     let mut penalty = g.create_copy(id("shi_kyu").unwrap()).unwrap();
     penalty.score_value = Some(-1);
     let ordinary = penalty.uid;
@@ -1026,6 +1027,40 @@ fn the_corp_must_pay_for_azef_before_a_winning_score() {
     assert_eq!(g.corp.points, 2);
     assert!(g.winner.is_some());
     assert_eq!(g.runner.hand.len(), grip);
+}
+
+#[test]
+fn before_score_resolves_once_before_the_cost_and_the_winning_check() {
+    for goal in [1, 2] {
+        let mut g = board();
+        g.goal = goal;
+        let resource = install(&mut g, "word_on_the_street");
+        let cost = install(&mut g, "palisade");
+        let agenda = install(&mut g, "azef_protocol");
+        let serial = g.serial;
+        let p = g.piece_mut(agenda).unwrap();
+        p.installed = serial;
+        p.rezzed = false;
+        p.advancement = 3;
+        g.begin_recording();
+        g.apply(Action::Score(agenda)).unwrap();
+        assert_eq!(g.actions(), vec![Action::Select(cost)]);
+        assert_eq!(g.corp.points, -1);
+        assert_eq!(g.score_owner(resource), Some(Corp));
+        assert!(!g.piece(resource).unwrap().forfeitable());
+        assert!(g.activity().events.iter().any(|e| {
+            matches!(e.fact, crate::Occurrence::AddedToScore { card, side: Corp, points: -1, .. }
+                if card.uid == resource)
+                && matches!(e.origin.cause, crate::Cause::Card(source) if source.uid == resource)
+        }));
+        let mut g = restore(&g);
+        let grip = g.runner.hand.len();
+        g.apply(Action::Select(cost)).unwrap();
+        assert_eq!(g.corp.points, 1);
+        assert_eq!(g.winner.is_some(), goal == 1);
+        assert_eq!(g.runner.hand.len(), if goal == 1 { grip } else { grip - 2 });
+        assert!(g.corp.discard.iter().any(|p| p.uid == cost));
+    }
 }
 
 #[test]
@@ -1521,6 +1556,75 @@ fn forfeiting_after_a_steal_returns_only_the_stolen_copy_to_hq() {
         g.corp.hand.last().unwrap().id,
         id("offworld_office").unwrap()
     );
+}
+
+#[test]
+fn divested_trust_binds_the_stolen_copy_through_a_forfeit_reaction() {
+    use crate::{Effect, Occurrence, ScoreExit, cards::behavior::Payment};
+
+    let mut g = board();
+    g.corp.identity.id = id("jemison_astronautics_sacrifice_audacity_success").unwrap();
+    let target = install(&mut g, "ice_wall");
+    let earlier = stolen(&mut g, "offworld_office");
+    let trust = score(&mut g, "divested_trust", 5);
+    let counters = g.corp.points + 1;
+    let before = g.corp.credits;
+    g.begin_recording();
+    let agenda = stolen(&mut g, "offworld_office");
+    let mut g = restore(&g);
+    let yes = Action::Answer(true);
+    let branch = g.answer_branch(&yes).unwrap();
+    assert!(matches!(branch.payment, Payment::ForfeitSelf));
+    assert_eq!(
+        branch.instructions().unwrap(),
+        [
+            Effect::ReturnFromScore {
+                side: Runner,
+                uid: agenda
+            },
+            Effect::Gain(5),
+        ]
+    );
+    g.begin_recording();
+    g.apply(yes.clone()).unwrap();
+    assert_eq!(g.actions(), vec![Action::Select(target)]);
+    assert_eq!(g.score_owner(trust), None);
+    assert_eq!(g.score_owner(agenda), Some(Runner));
+    assert_eq!(g.corp.credits, before);
+    let cost = g
+        .activity()
+        .events
+        .iter()
+        .find(|e| {
+            matches!(e.fact, Occurrence::ScoreLeft {
+            card, reason: ScoreExit::Forfeit, ..
+        } if card.uid == trust)
+        })
+        .unwrap();
+    let mut resumed = restore(&g);
+    resumed.begin_recording();
+    assert!(resumed.apply(yes).is_err());
+    resumed.apply(Action::Select(target)).unwrap();
+    assert_eq!(resumed.piece(target).unwrap().advancement, counters);
+    assert_eq!(resumed.score_owner(earlier), Some(Runner));
+    assert_eq!(resumed.corp.hand.last().unwrap().uid, agenda);
+    assert_eq!(resumed.corp.credits, before + 5);
+    assert_eq!(
+        resumed
+            .corp
+            .removed
+            .iter()
+            .filter(|p| p.uid == trust)
+            .count(),
+        1
+    );
+    let returned = resumed
+        .activity()
+        .events
+        .iter()
+        .find(|e| matches!(e.fact, Occurrence::Returned { card, .. } if card.uid == agenda))
+        .unwrap();
+    assert_eq!(returned.origin.invocation, cost.origin.invocation);
 }
 
 #[test]

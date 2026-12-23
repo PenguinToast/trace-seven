@@ -425,6 +425,7 @@ impl Board<'_> {
                     stats.basic_draw_rewards = runner::basic_draw_rewards(g);
                     let limit = g.runner_draw_limit();
                     stats.draw_limit = (limit != usize::MAX).then_some(limit);
+                    stats.passage.breached_hq = g.breached.iter().any(|s| s == "hq");
                     stats.passage.ice_rezzed = g.runner_state.ice_rezzed;
                     stats.passage.outer_ice_block =
                         g.runner_state.outer_ice_block == Some(g.serial);
@@ -665,78 +666,11 @@ impl Game {
             focus = self.piece(offer.uid).map(|p| b.decision_focus(p));
         }
         if self.phase == Phase::Runner {
-            use runner::Pending;
-            let source = match self.runner_pending.as_ref() {
-                // The searching seat can identify the event it played.
-                // The stack order never enters this focus.
-                Some(Pending::RevealedStack(offer)) if seat == Runner => Some(offer.source),
-                Some(Pending::InterfaceCost(payment)) if seat == Runner => Some(payment.source),
-                Some(Pending::DiscountCost(payment)) if seat == Runner => Some(payment.source),
-                Some(Pending::Search { source } | Pending::Searched { source, .. })
-                    if seat == Runner =>
-                {
-                    Some(*source)
-                }
-                Some(
-                    Pending::MarkIce { source }
-                    | Pending::BoardTarget { source }
-                    | Pending::TradeRig { source }
-                    | Pending::Discount { source, .. }
-                    | Pending::RunBoost { source, .. }
-                    | Pending::ChooseInstallType { source, .. }
-                    | Pending::ChooseSetAside { source, .. }
-                    | Pending::Charge { source, .. }
-                    | Pending::ChargeInstalled { source, .. }
-                    | Pending::MoveHost { source, .. }
-                    | Pending::RecycleInstalled { source, .. }
-                    | Pending::SwapPassed { source, .. }
-                    | Pending::HeapBatch { source, .. }
-                    | Pending::RunToll { source, .. }
-                    | Pending::TrashGrip { source, .. }
-                    | Pending::ChooseSubtype { source, .. }
-                    | Pending::Swap { source, .. }
-                    | Pending::CombinedPump { source, .. }
-                    | Pending::BuyPower { source, .. }
-                    | Pending::DesignateServer { source, .. }
-                    | Pending::DeclareClass { source, .. }
-                    | Pending::RunTarget { source }
-                    | Pending::ChooseBreachServer { source, .. }
-                    | Pending::CentralAccess { source, .. }
-                    | Pending::StackInstall { source, .. }
-                    | Pending::Temporary { source, .. }
-                    | Pending::HeapProgram { source }
-                    | Pending::InstallFromHeap { source, .. }
-                    | Pending::TradeProgram { source, .. }
-                    | Pending::Virus { source, .. }
-                    | Pending::AccessCredits { source, .. }
-                    | Pending::Mark { source }
-                    | Pending::OptionalRun { source, .. }
-                    | Pending::CounterRewards { source, .. }
-                    | Pending::TrashReward { source, .. }
-                    | Pending::Route { source, .. }
-                    | Pending::DerezPower { source, .. }
-                    | Pending::AccessPower { source, .. }
-                    | Pending::AccessVirus { source, .. }
-                    | Pending::Reward { source },
-                ) => Some(*source),
-                Some(Pending::Modes(m)) => Some(m.source),
-                Some(Pending::Resource(q)) => Some(q.source),
-                _ => None,
-            };
-            focus = source
-                .and_then(|uid| {
-                    self.piece(uid)
-                        .or_else(|| self.player(seat).resolving.iter().find(|p| p.uid == uid))
-                })
-                .filter(|p| p.faceup || p.rezzed || p.id.card().side == seat)
+            focus = self
+                .runner_pending
+                .as_ref()
+                .and_then(|pending| pending.decision_focus(self, seat))
                 .map(|p| b.decision_focus(p));
-        }
-        if let Some(runner::Pending::Host { incoming } | runner::Pending::Memory { incoming, .. }) =
-            &self.runner_pending
-            && self.phase == Phase::Runner
-            && seat == Runner
-        {
-            focus = Some(b.decision_focus(incoming));
         }
         if self.phase == Phase::Run
             && let Some(r) = self.run.as_ref().filter(|r| {

@@ -223,7 +223,12 @@ fn hidden_agenda(site: &str, tax: &str, agenda: &str, credits: [i16; 2]) {
 #[test]
 fn yagi_gives_an_immediate_jack_out_and_discloses_only_the_returned_ice() {
     use trace7_rules::run::Window;
-    for phase in [Window::ApproachIce, Window::EncounterIce] {
+    for (phase, manual) in [
+        (Window::ApproachIce, false),
+        (Window::ApproachIce, true),
+        (Window::EncounterIce, false),
+        (Window::EncounterIce, true),
+    ] {
         let mut t = fixture(
             json!({"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"],
                 "hand":["tithe"],"scored":[{"id":"project_yagi_uda","counters":{"agenda":1}}]}),
@@ -239,6 +244,7 @@ fn yagi_gives_an_immediate_jack_out_and_discloses_only_the_returned_ice() {
             }
             t.apply(Action::Continue);
         }
+        t.game.set_priority([manual, false], false, false);
         let g = t.game.trusted_game();
         assert_eq!(g.run.as_ref().unwrap().phase, phase);
         let old = g.server("rd").unwrap().ice[0].uid;
@@ -248,11 +254,35 @@ fn yagi_gives_an_immediate_jack_out_and_discloses_only_the_returned_ice() {
             uid: g.corp.scored[0].uid,
             index: 0,
         });
-        assert_eq!(t.game.menu(Corp), [Action::Select(old)]);
-        t.apply(Action::Select(old));
-        t.apply(Action::Select(new));
+        if manual {
+            assert_eq!(t.game.menu(Corp), [Action::Select(old)]);
+            t.apply(Action::Select(old));
+            assert_eq!(t.game.menu(Corp), [Action::Select(new)]);
+            t.apply(Action::Select(new));
+        }
+        // Neither singleton can stand in for the Runner's jack-out decision.
         assert_eq!(t.game.trusted_game().side, Runner);
         assert!(t.game.menu(Runner).contains(&Action::Answer(true)));
+        assert!(t.game.menu(Runner).contains(&Action::Answer(false)));
+        let hidden = id("tithe").unwrap();
+        let confirmation = view::forced_choice(
+            trace7_rules::ForcedPrompt::Swap {
+                source: id("project_yagi_uda").unwrap(),
+                incoming: true,
+            },
+            hidden,
+        );
+        assert_eq!(
+            rows(&t, 0, "logMessages").any(|m| has_message(m, &confirmation)),
+            !manual
+        );
+        for viewer in ["runner", "public"] {
+            for frame in &t.frames {
+                let v = frame.view(viewer);
+                assert!(!has_message(&v, &view::printed_title(hidden)));
+                assert!(!has_message(&v, &json!(hidden.name())));
+            }
+        }
         t.apply(Action::Answer(false));
         let g = t.game.trusted_game();
         assert!(g.corp.hand.iter().any(|p| p.uid == old && !p.rezzed));

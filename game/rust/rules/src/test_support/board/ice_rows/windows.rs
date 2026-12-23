@@ -102,7 +102,13 @@ fn forfeiting_a_scored_penalty_cannot_pay_a_mandatory_rez_cost() {
         let ice = put(&mut g, print, "hq");
         let protected = put(&mut g, "word_on_the_street", "");
         let agenda = put(&mut g, "project_atlas", "new");
-        g.apply_score_penalties().unwrap();
+        g.resolve_card(
+            crate::Side::Runner,
+            protected,
+            crate::Event::BeforeScore,
+            None,
+        )
+        .unwrap();
         assert!(in_pile(&g.corp.scored, protected));
         let fee = id(print).unwrap().card().cost.unwrap();
         assert!(g.rez_minimum(id(print).unwrap(), fee).is_err());
@@ -127,7 +133,13 @@ fn only_mandatory_forfeit_costs_accept_a_live_substitute() {
     let alternative = put(&mut g, "tithonium", "archives");
     let bow = put(&mut g, "reboot_bowstring", "rd");
     let protected = put(&mut g, "word_on_the_street", "");
-    g.apply_score_penalties().unwrap();
+    g.resolve_card(
+        crate::Side::Runner,
+        protected,
+        crate::Event::BeforeScore,
+        None,
+    )
+    .unwrap();
     let offer = |g: &Game, uid| {
         let print = piece(g, uid).id;
         g.rez_minimum(print, print.card().cost.unwrap())

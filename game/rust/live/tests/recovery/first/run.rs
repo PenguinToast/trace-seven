@@ -304,6 +304,7 @@ impl Question<'_> {
                 g.passed = false
             }
             "trash-or-end" => {
+                use trace7_rules::cards::ice::{OnDecline, Trash, TrashChoice, TrashPrompt};
                 let row = trace7_rules::run::live_subroutines(g, g.piece(source).unwrap())
                     .next()
                     .unwrap();
@@ -312,9 +313,14 @@ impl Question<'_> {
                 };
                 assert_eq!(
                     trash,
-                    trace7_rules::cards::ice::Trash {
-                        alternative: trace7_rules::cards::ice::TrashChoice::SelectOrEnd,
-                        ..trace7_rules::cards::ice::Trash::PROGRAM
+                    Trash {
+                        alternative: TrashChoice::WithTargets {
+                            otherwise: OnDecline::EndRun,
+                            as_cost: false,
+                            allow_empty: true,
+                            prompt: TrashPrompt::NameTarget,
+                        },
+                        ..Trash::PROGRAM
                     }
                 );
                 // The fixture fired a single printed row during approach.

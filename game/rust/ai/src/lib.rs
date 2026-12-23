@@ -563,6 +563,7 @@ fn observe_choice(
     memory.intent.observe(view, level);
     let seat = Seat::new(view, &memory, ctx);
     let planning = listed && !seat.corp() && view.run.is_none() && view.phase == "action";
+    let moving = listed && !seat.corp() && view.run.is_some() && view.phase == "movement";
     // A recorded choice may have changed the ordinary pilot's recommendation.
     // Recover that intention only when the recorded action starts the plan.
     let pilot = match replay {
@@ -599,7 +600,9 @@ fn observe_choice(
     } else {
         pilot
     };
-    let plan = planning.then(|| seat.visit_plan(pilot)).flatten();
+    let plan = (planning || moving)
+        .then(|| seat.visit_plan(pilot))
+        .flatten();
     let preferred = replay.unwrap_or_else(|| plan.as_ref().map_or(pilot, |p| p.index));
     // Scripted moves are authoritative. Unscripted copies, exchanges
     // and paid windows can cycle at every tier. Only practice uses
@@ -628,7 +631,7 @@ fn observe_choice(
             memory.last_purge = Some(view.turn);
         }
     }
-    if planning {
+    if planning || moving && selected.kind == "jack-out" {
         memory.runs.goal = plan.filter(|p| p.index == index).map(|p| p.goal);
     } else if listed
         && !view.side.is_corp()

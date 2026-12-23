@@ -567,20 +567,42 @@ impl Commitment {
                 vec![*after, Effect::ClearPower]
             }
             Self::Distribution => {
+                use trace7_rules::{
+                    Event,
+                    cards::{
+                        behavior::{Answer, Decision},
+                        orders::Batch,
+                    },
+                };
+                // Recover the two printed rates from the selected type. Reopen the
+                // question on a disposable copy, never replay the completed trash.
+                let kind = serde_json::from_value(progress["category"].clone()).unwrap();
+                let mut preview = game.clone();
+                preview
+                    .ask(owner, owner, source, Effect::Resolve(Event::Played))
+                    .unwrap();
+                let Decision::CardType {
+                    kinds,
+                    then: Answer::Queue(build),
+                    ..
+                } = preview.decision_for(source, Event::Played).unwrap()
+                else {
+                    panic!("missing recorded type question")
+                };
+                assert!(kinds.contains(&kind));
+                let steps = build(kind).unwrap();
                 let [
-                    Effect::Corp(Corp::Orders(Orders::ChooseRigKind {
-                        per_trashed,
-                        per_remaining,
+                    Effect::Corp(Corp::Batch(Batch::RunnerTrashKind {
+                        kind: selected,
+                        per,
                     })),
-                ] = trace7_rules::definition(id).unwrap().play
+                    payout @ Effect::Corp(Corp::Orders(Orders::GainForInstalled(remaining, _))),
+                ] = steps.as_slice()
                 else {
                     panic!("missing printed rates")
                 };
-                let kind = serde_json::from_value(progress["category"].clone()).unwrap();
-                vec![
-                    Effect::GainFor(Side::Runner, n.unwrap() * per_trashed),
-                    Effect::Corp(Corp::Orders(Orders::GainForInstalled(kind, *per_remaining))),
-                ]
+                assert_eq!((*selected, *remaining), (kind, kind));
+                vec![Effect::GainFor(Side::Runner, n.unwrap() * per), *payout]
             }
             Self::Replacement => {
                 let amount = n.unwrap();

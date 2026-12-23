@@ -10,11 +10,15 @@ pub(crate) const CARDS: crate::Definitions = &[
                 forfeitable: false,
                 ..Scoring::CORP_EFFECT
             }),
-            modifiers: &[Modifier::PenaltyOnSameTurnScore(-1)],
             reactions: &[Reaction::when(Event::Scored, |g| {
                 !g.subject_installed_this_turn()
             })],
             triggers: &[
+                crate::Trigger::ordered_when(
+                    &Reaction::fixed(Event::BeforeScore)
+                        .only_if(|g| g.subject_installed_this_turn()),
+                    |_| crate::behavior::Decision::Apply(|g| g.add_to_score(Side::Corp, -1)),
+                ),
                 on(Event::Scored, Effect::TrashSelf),
                 on(Event::Scored, Effect::Gain(4)),
                 on(Event::Scored, Effect::Draw(1)),

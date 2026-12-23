@@ -101,15 +101,18 @@ impl Seat<'_> {
             if a.secondary || a.early_answer || a.play_warning || a.click_cost > 1 {
                 continue;
             }
-            let extra = if a.kind == "play" && self.memory.runs.visits("hq") == 0 {
+            let extra = if a.kind == "play" {
                 rules(a)
                     .into_iter()
                     .flat_map(|d| d.modifiers)
-                    .filter_map(|m| match m {
-                        Modifier::FirstBreachHq(n) => Some(*n as usize),
-                        _ => None,
+                    .map(|m| {
+                        usize::from(m.breach_bonus(
+                            "hq",
+                            !self.view.runner.passage.breached_hq,
+                            |_| false,
+                        ))
                     })
-                    .sum()
+                    .sum::<usize>()
             } else {
                 0
             };
@@ -169,11 +172,14 @@ impl Seat<'_> {
         let v = self.view;
         self.opponent?;
         let selected = v.offers.get(pilot)?;
-        if self.corp()
-            || v.active.is_corp()
-            || v.phase != "action"
+        if self.corp() || v.active.is_corp() || self.clicks <= 0 {
+            return None;
+        }
+        if v.phase == "movement" && selected.kind == "jack-out" {
+            return self.exit_visit(pilot);
+        }
+        if v.phase != "action"
             || v.run.is_some()
-            || self.clicks <= 0
             || (selected.kind == "draw" && self.refill_for_retry().is_some())
         {
             return None;
@@ -227,12 +233,73 @@ impl Seat<'_> {
         })
     }
 
+    /// A voluntary exit, including a recorded one, can open a final attack
+    /// with just one click. Keep only a goal. Re-price the actual offer after
+    /// all run-end effects have resolved, just as after a setup click.
+    fn exit_visit(&self, index: usize) -> Option<Proposal> {
+        if !near_win(&self.view.runner, 3) {
+            return None;
+        }
+        let mut best = None;
+        let mut value = MIN_VALUE;
+        for server in [Central::Hq, Central::Rd] {
+            let site = self.server(server.id());
+            let Some((_, width)) = self.visit_pile(site) else {
+                continue;
+            };
+            let Some(entry) = self.after_jack(site) else {
+                continue;
+            };
+            let Some(goal) = self.breach_goal(site, width) else {
+                continue;
+            };
+            let access = goal.evaluate(self, entry.funds, entry.clicks, 0);
+            let spent = Spend {
+                clicks: self.clicks - entry.clicks,
+                credits: self.credits - entry.funds.cash,
+                cards: self.hand.len() as i64 - entry.funds.cards,
+            };
+            let gain = access.value - (1. - access.win) * spent.sequence_cost(1, false);
+            if access.safe && access.win > 0. && gain > value {
+                value = gain;
+                best = Some(Proposal {
+                    index,
+                    goal: self.memory.runs.plan(server, 1),
+                });
+            }
+        }
+        best
+    }
+
     fn trip(&self, name: &str) -> Option<Trip<'_>> {
         let v = self.view;
         let run = v.offers.iter().position(|a| {
             a.kind == "run" && !a.early_answer && a.server.as_deref() == Some(name)
         })?;
         let site = self.server(name);
+        let (pile, first) = self.visit_pile(site)?;
+        let pass = self.repeat_cost(site, run)?;
+        let alternative = self
+            .absorbable(site)
+            .max_by_key(|&(cash, damage)| (cash, -damage));
+        let repeat = 1 + self.installed_multiaccess(name == "rd", false) as usize;
+        Some(Trip {
+            run,
+            site,
+            pass,
+            alternative,
+            first,
+            repeat,
+            pile,
+        })
+    }
+
+    fn visit_pile(&self, site: &Server) -> Option<(Pile, usize)> {
+        let v = self.view;
+        let name = site.id.as_str();
+        if !matches!(name, "rd" | "hq") {
+            return None;
+        }
         let rd = name == "rd";
         let size = if rd {
             v.corp.deck.max(0) as usize
@@ -266,33 +333,12 @@ impl Seat<'_> {
         {
             return None;
         }
-        let pass = self.repeat_cost(site, run)?;
-        let alternative = self
-            .absorbable(site)
-            .max_by_key(|&(cash, damage)| (cash, -damage));
-        let repeat = 1 + self
-            .rig()
-            .filter_map(rules)
-            .flat_map(|d| d.modifiers)
-            .filter_map(|m| match m {
-                Modifier::ExtraBreach(Target::Hq, n) => Some(*n as usize),
-                _ => None,
-            })
-            .sum::<usize>();
         let pile = if rd {
             Pile::Rd { seen: known }
         } else {
             Pile::Hq { size, held: known }
         };
-        Some(Trip {
-            run,
-            site,
-            pass,
-            alternative,
-            first,
-            repeat,
-            pile,
-        })
+        Some((pile, first))
     }
 
     fn choose_visits(&self, trip: &Trip<'_>, pilot: usize, warm: bool) -> Option<Line> {
@@ -359,7 +405,11 @@ impl Seat<'_> {
                     continue;
                 }
                 let line = Line {
-                    first: prep.first,
+                    first: if self.can_defer_credit(trip, prep, visits) {
+                        trip.run
+                    } else {
+                        prep.first
+                    },
                     visits,
                     value,
                     shorter,
@@ -383,6 +433,34 @@ impl Seat<'_> {
             return None;
         }
         Some(line)
+    }
+
+    /// A basic credit can wait until a miss. The first success may charge
+    /// a better income ability, and a winning steal saves the click. The
+    /// first breach must already be safe with at least the final budget.
+    fn can_defer_credit(&self, trip: &Trip<'_>, prep: Preparation, visits: usize) -> bool {
+        if visits < 2
+            || self.view.offers[prep.first].kind != "credit"
+            || trip.pass.credits < prep.cash
+            || self.credits < trip.pass.credits
+            || !self.can_repeat_layers(trip.site, visits)
+        {
+            return false;
+        }
+        let Some(goal) = self.breach_goal(trip.site, trip.first) else {
+            return false;
+        };
+        let result = goal.evaluate(
+            self,
+            crate::runner::access::Funding {
+                cash: self.credits - trip.pass.credits,
+                cards: self.hand.len() as i64 - trip.pass.cards,
+                ..Default::default()
+            },
+            self.clicks - trip.pass.clicks,
+            0,
+        );
+        result.safe && result.win > 0.
     }
 
     fn line_value(&self, trip: &Trip<'_>, prep: Preparation, visits: usize) -> Option<f64> {

@@ -262,6 +262,56 @@ mod tests {
         assert!(g.piece(third).unwrap().rezzed);
     }
 
+    #[cfg(feature = "replay-audit")]
+    #[test]
+    fn random_rez_payment_evidence_binds_one_source_and_preserves_entropy_and_secrecy() {
+        use crate::replay_audit::{chance::Selection, scoped};
+        let mut initial = table();
+        play(&mut initial, "hacktivist_meeting");
+        let [first, second] = std::array::from_fn(|_| {
+            let uid = install(&mut initial, "pad_campaign");
+            initial.piece_mut(uid).unwrap().rezzed = false;
+            uid
+        });
+        let run = |proof| {
+            let mut g = initial.clone();
+            scoped(
+                Default::default(),
+                Selection {
+                    rez_hq: proof,
+                    ..Default::default()
+                },
+                || {
+                    g.begin_rez(first, 0).unwrap();
+                    g.settle().unwrap();
+                    g
+                },
+            )
+        };
+        let ordinary = run(None);
+        let actual = ordinary.corp.discard[0].uid;
+        let target = initial
+            .corp
+            .hand
+            .iter()
+            .find(|p| p.uid != actual)
+            .unwrap()
+            .uid;
+        let replay = run(Some((first, target)));
+        assert_eq!(replay.random_index, initial.random_index + 1);
+        assert_eq!(replay.random_index, ordinary.random_index);
+        assert_eq!(replay.corp.discard[0].uid, target);
+        assert!(replay.piece(first).unwrap().rezzed);
+        assert!(
+            replay.observe(Runner, &[]).unwrap().corp.discard[0]
+                .id
+                .is_none()
+        );
+        for invalid in [(second, target), (first, initial.runner.hand[0].uid)] {
+            assert_eq!(run(Some(invalid)).corp.discard[0].uid, actual);
+        }
+    }
+
     #[test]
     fn random_rez_trash_reserves_a_separate_hq_card_and_survives_the_printed_pick() {
         use crate::Occurrence;

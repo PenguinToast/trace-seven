@@ -29,12 +29,13 @@ pub(crate) use batch::Batch;
 pub(crate) mod archive_host;
 mod archives;
 mod breach;
+pub use breach::BreachContinuation;
 pub mod instructions;
 pub(crate) use archives::Declines;
 pub use archives::{ArchiveOffer, ArchiveTool};
 pub mod replacement;
 pub(crate) use breach::aside;
-pub(crate) use breach::{hq_candidates, select_hq, settle_breach};
+pub(crate) use breach::{hq_candidates, select_hq};
 pub(crate) use breach::{leave_access, resolve_access, trash_after_payment, trash_with_tool};
 mod breakers;
 pub(crate) use breakers::{confirm_break, report_break};
@@ -900,6 +901,18 @@ impl Run {
         self.no_jack_out || self.jack_until_encounter
     }
 
+    /// The initiating copy remains the historical cause even after it
+    /// leaves play. New instructions from an installed source still require
+    /// an active card unless the definition grants a lasting effect.
+    pub(crate) fn active_source<'a>(&self, g: &'a Game) -> Option<&'a Piece> {
+        let uid = self.source?;
+        let source = g.piece(uid)?;
+        (source.id.card().kind == Kind::Event
+            || definition(source.id).is_some_and(|d| d.run_notes.retain_source)
+            || crate::runner::active(g).any(|p| p.uid == uid))
+        .then_some(source)
+    }
+
     /// Public run budget, including credits on the event making this run.
     /// The account checks still determine which credits can pay each cost.
     pub fn displayed_credits(&self, g: &Game) -> i16 {
@@ -925,12 +938,19 @@ impl Run {
             .find(|p| p.uid == source && p.credits > 0)
     }
 
-    pub fn retries_with_bypass(&self) -> bool {
-        self.spec.follow_up == Some(trace7_cards::FollowUp::RetryWithBypass)
-    }
-
-    pub(crate) fn follow_up_target(&self) -> Option<trace7_cards::Target> {
-        self.spec.follow_up.map(trace7_cards::FollowUp::target)
+    /// Another run started by a different run-end trigger cannot borrow
+    /// the initiating card's costs, bypass, or reward.
+    pub(crate) fn continuation(
+        &self,
+        source: Option<Uid>,
+        target: trace7_cards::Target,
+    ) -> Option<trace7_cards::FollowUp> {
+        self.spec.follow_up.filter(|next| {
+            self.phase == Window::RunEnd
+                && source.is_some()
+                && self.source == source
+                && next.target() == target
+        })
     }
 
     // A direct transfer to the score area has no intervening trash
@@ -972,6 +992,29 @@ impl Run {
         self.open(phase);
         self.focus = Some(source);
         self.choices.extend(options);
+    }
+}
+
+/// Bind a suspended instruction to the run that issued it. Visit and turn
+/// distinguish repeated attacks even in headless games without a journal.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct RunOwner {
+    turn: u32,
+    visit: usize,
+    started: Option<crate::EventId>,
+}
+
+impl RunOwner {
+    pub(crate) fn current(g: &Game) -> Option<Self> {
+        Some(Self {
+            turn: g.serial,
+            visit: g.ran.len(),
+            started: g.run.as_ref()?.started.map(|event| event.id),
+        })
+    }
+
+    fn live(g: &Game) -> Option<Self> {
+        Self::current(g).filter(|_| g.run.as_ref().is_some_and(|r| r.phase != Window::RunEnd))
     }
 }
 
@@ -1084,6 +1127,10 @@ pub fn start(
     source: Option<Uid>,
     spec: trace7_cards::Run,
 ) -> Result<()> {
+    let continuation = g
+        .run
+        .as_ref()
+        .and_then(|r| r.continuation(source, spec.target));
     if let Some(r) = &g.run
         && !(r.phase == Window::RunEnd
             && (source.is_some_and(|uid| {
@@ -1094,15 +1141,19 @@ pub fn start(
                 })
             }) || source
                 .is_some_and(|uid| g.runner.resolving.iter().any(|p| p.uid == uid && p.created))
-                || r.source == source
-                    && r.spec
-                        .follow_up
-                        .is_some_and(|next| next.target() == spec.target)))
+                || continuation.is_some()))
     {
         return Err("Already running");
     }
     let position = g.server(server).ok_or("Missing server")?.ice.len();
-    if !crate::runner::targets(g, spec.target).any(|id| id == server) {
+    if let Some(next) = continuation {
+        if !g.follow_up_targets(next).any(|id| id == server) {
+            return Err("Invalid follow-up destination");
+        }
+        if next.initiation == trace7_cards::Initiation::Free {
+            return begin(g, server, position, source, spec);
+        }
+    } else if !crate::runner::targets(g, spec.target).any(|id| id == server) {
         return Err("Invalid run target");
     }
     if source.is_none() && g.funding.is_none() {
@@ -1176,11 +1227,7 @@ impl Run {
     }
 
     pub fn displayed(&self) -> &Self {
-        if self.interrupted.is_some_and(|i| i.during_run) {
-            self.suspended.as_deref().unwrap_or(self)
-        } else {
-            self
-        }
+        self.attack().unwrap_or(self)
     }
 
     /// Redirecting in an open paid window changes the attacked server
@@ -1278,6 +1325,29 @@ impl Run {
     }
 }
 
+impl Game {
+    /// A nested access can borrow the attack that initiated it. A separate
+    /// access, external firing or completed run grants no run-only benefits.
+    pub fn active_run(&self) -> Option<&Run> {
+        self.run
+            .as_ref()?
+            .attack()
+            .filter(|r| r.phase != Window::RunEnd)
+    }
+
+    /// Authorize the exact same attack as the quote before following its
+    /// suspended frames. A new run can suspend a completed one, so stop at
+    /// the first real attack rather than the bottom of the stack.
+    pub(crate) fn active_run_mut(&mut self) -> Option<&mut Run> {
+        self.active_run()?;
+        let mut r = self.run.as_mut()?;
+        while r.interrupted.is_some() {
+            r = r.suspended.as_deref_mut()?;
+        }
+        Some(r)
+    }
+}
+
 pub(crate) fn breach_server(
     g: &mut Game,
     server: trace7_cards::Central,
@@ -1303,7 +1373,7 @@ pub(crate) fn breach_hq_first(g: &mut Game, uid: Uid) -> Result<()> {
 
 /// A single direct access does not breach a server or inherit a run target.
 pub(crate) fn access_random_hq(g: &mut Game) -> Result<()> {
-    interrupt(g, "hq", true, g.run.is_some())?;
+    interrupt(g, "hq", true, g.active_run().is_some())?;
     let r = current(g)?;
     r.single_access = true;
     r.total = 1;
@@ -1330,7 +1400,7 @@ pub(crate) fn access_installed(g: &mut Game, uid: Uid) -> Result<()> {
         .ok_or("Missing access target")?
         .id
         .clone();
-    interrupt(g, &site, false, g.run.is_some())?;
+    interrupt(g, &site, false, g.active_run().is_some())?;
     let r = current(g)?;
     r.single_access = true;
     r.total = 1;
@@ -1583,8 +1653,15 @@ pub(crate) fn begin(
             .checked_add(spec.credits)
             .ok_or("Run credit limit")?;
     }
+    let retry = g.run.as_ref().and_then(|prior| {
+        prior
+            .continuation(source, spec.target)
+            .filter(|next| next.bypass_last)?;
+        prior.last_encountered
+    });
     g.ran.push(server.to_owned());
     open_window(g, server, position, source, spec, credits);
+    current(g)?.retry_ice = retry;
     if let Some((uid, n)) = g.runner_state.next_ice_tax.take()
         && source == Some(uid)
     {
@@ -2176,22 +2253,23 @@ pub(crate) fn end_from_card(g: &mut Game, source: Uid) -> Result<()> {
     if r.ice == Some(source) && r.phase == Window::Fire && r.subroutine_end_prevented() {
         return Ok(());
     }
-    if g.piece(source)
-        .is_some_and(|p| p.id.card().side == Side::Runner)
+    // Off-run instructions may end a forced encounter, but no actual run
+    // is ending and there is no run stop to prevent.
+    if g.active_run().is_none()
+        || g.piece(source)
+            .is_some_and(|p| p.id.card().side == Side::Runner)
     {
         return finish_by(g, source);
     }
     let mut pending: Vec<_> = runner::active(g)
         .filter_map(|p| Trigger::new(g, p, Event::WouldEndRun, None))
         .collect();
-    if !r.off_run() {
-        if let Some(p) = r.source.and_then(|uid| g.piece(uid))
-            && !pending.iter().any(|e| e.source == p.uid)
-        {
-            pending.extend(Trigger::new(g, p, Event::WouldEndRun, None));
-        }
-        current(g)?.stopped_once = true;
+    if let Some(p) = r.active_source(g)
+        && !pending.iter().any(|e| e.source == p.uid)
+    {
+        pending.extend(Trigger::new(g, p, Event::WouldEndRun, None));
     }
+    current(g)?.stopped_once = true;
     if pending.is_empty() {
         return finish_by(g, source);
     }
@@ -2277,7 +2355,11 @@ pub fn effect(g: &mut Game, source: Uid, instruction: Effect) -> Result<()> {
             let count = usize::from(n);
             run.access_limit = Some(run.access_limit.map_or(count, |limit| limit.min(count)));
         }
-        Effect::PreventRunSpending => current(g)?.no_spend = true,
+        Effect::PreventRunSpending => {
+            if let Some(run) = g.active_run_mut() {
+                run.no_spend = true;
+            }
+        }
         Effect::PayOr { credits, penalty } => {
             encounter::offer_payment(g, source, credits, penalty)?;
         }
@@ -2459,7 +2541,7 @@ pub fn resume(g: &mut Game) -> Result<bool> {
                 observers.push((source, Event::DelayedSuccess));
             }
             let success = current(g)?.trigger_parent.take();
-            g.queue.push(crate::effects::Task::BeginBreach);
+            g.queue.push(crate::effects::Task::begin_breach(g)?);
             g.during_event(success, |g| {
                 g.order_triggers(Event::SuccessfulRun, sources, observers)
             })?;

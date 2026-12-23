@@ -378,7 +378,8 @@ impl Seat<'_> {
                     && !p.cannot_score
                 {
                     let remaining = left(p);
-                    let actions = remaining - self.delayed_advances().min(remaining / 2);
+                    let actions =
+                        schedule::Advances::finishing(remaining, self.delayed_advances()).actions;
                     let bank = self.credits + self.clicks - self.guard(s, i64::MAX / 2).paid;
                     let earning = self.start_income();
                     let need = (actions - (3 - actions) - earning).max(0);
@@ -1029,7 +1030,20 @@ impl Seat<'_> {
         {
             return 0;
         }
-        self.stage_agenda(action.id, face, site)
+        let rank = self.stage_agenda(action.id, face, site);
+        if (100..200).contains(&rank)
+            && self.opponent.is_some()
+            && let Some(first) = self
+                .hand
+                .iter()
+                .find(|p| action.card.as_ref() == Some(&p.uid))
+            && let Some(next) = self.next_score(site, first, true)
+        {
+            // A follow-up should only outweigh an extra point up front when
+            // the pair wins. Re-evaluate the plan after the actual install.
+            return rank + if next.wins { 9 } else { 3 };
+        }
+        rank
     }
 
     fn stage_agenda(&self, id: Option<PrintId>, face: &Card, site: &Server) -> i64 {
@@ -1054,7 +1068,7 @@ impl Seat<'_> {
             return 0;
         }
         let acceleration = self.delayed_advances();
-        let now = (needed - 3 - acceleration).max(0);
+        let now = schedule::Advances::early(needed, acceleration);
         if self.clicks <= now {
             // A fixed six-counter agenda takes two complete advancement
             // turns. Install on the last click only when the whole reserve
@@ -1101,7 +1115,7 @@ impl Seat<'_> {
             && self.exposes_score_behind(id, site, change, guard, funds)
         {
             let later = needed - now;
-            let payments = later - acceleration.min(later / 2);
+            let payments = schedule::Advances::finishing(later, acceleration).actions;
             if self.clicks == now + 1
                 && funds - guard.paid + refund >= payments
                 && self.last_window(id)
@@ -1152,7 +1166,7 @@ impl Seat<'_> {
                 .unwrap_or_default();
         }
         let later = needed - now;
-        let next_actions = ((later + 1) / 2).max(later - acceleration);
+        let next_actions = schedule::Advances::finishing(later, acceleration).actions;
         // A spare click on either side of the intervening Runner turn
         // can fund the first advance. Rezzing ice must be funded earlier.
         let spare = (self.clicks - 1 - now) + (3 - next_actions);

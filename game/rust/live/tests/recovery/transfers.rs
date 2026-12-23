@@ -71,6 +71,7 @@ pub(super) fn resume(
             // The breach replacement has been accepted. Complete that
             // breach once, after the chosen direct accesses settle.
             g.run.as_mut().unwrap().replaced = true;
+            let finish_breach = Task::finish_breach(&g).unwrap();
             g = instructions::pending(
                 g,
                 seed,
@@ -80,7 +81,7 @@ pub(super) fn resume(
                         source,
                         remove_after: None,
                     },
-                    Task::FinishBreach,
+                    finish_breach,
                 ],
             );
             g.ask(

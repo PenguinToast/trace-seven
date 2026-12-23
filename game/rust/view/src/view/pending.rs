@@ -203,18 +203,9 @@ fn current_reaction(g: &Game, seat: Side, v: &mut DecisionView) {
         v.reaction = json!({"source":source.id.name()});
         return;
     }
-    if g.phase == Phase::Runner
-        && let Some(runner::Pending::Order { remaining }) = &g.runner_pending
-    {
-        let sources: Vec<_> = remaining
-            .iter()
-            .filter(|t| !t.deferred)
-            .map(|t| t.source)
-            .collect();
-        let learn = remaining
-            .iter()
-            .all(|t| t.event == crate::Event::TurnStarted);
-        show_order(g, seat, v, &sources, learn);
+    if g.phase == Phase::Runner && matches!(g.runner_pending, Some(runner::Pending::Order { .. })) {
+        let sources: Vec<_> = g.order_occurrences().map(|(uid, _)| uid).collect();
+        show_order(g, seat, v, &sources, learn_order(g));
         return;
     }
     if g.phase == Phase::Run
@@ -440,13 +431,17 @@ fn current_reaction(g: &Game, seat: Side, v: &mut DecisionView) {
             return;
         }
     }
-    show_order(
-        g,
-        seat,
-        v,
-        &g.trigger_order(),
-        prompt.effect == Effect::Order(crate::Event::TurnStarted),
-    );
+    show_order(g, seat, v, &g.trigger_order(), learn_order(g));
+}
+
+fn learn_order(g: &Game) -> bool {
+    if g.phase == Phase::Runner {
+        g.order_occurrences()
+            .all(|(_, event)| event == crate::Event::TurnStarted)
+    } else {
+        g.prompt
+            .is_some_and(|p| p.effect == Effect::Order(crate::Event::TurnStarted))
+    }
 }
 
 /// The reorder control must contain precisely the instructions on the
@@ -464,10 +459,7 @@ pub fn expose_order<'a>(
         .filter_map(|action| g.ordered_source(action))
         .collect();
     if !offered.is_empty() && offered.len() != g.order_occurrences().count() {
-        let learn = g
-            .prompt
-            .is_some_and(|p| p.effect == Effect::Order(crate::Event::TurnStarted));
-        v["reaction"]["order"] = order_review(g, &offered, learn);
+        v["reaction"]["order"] = order_review(g, &offered, learn_order(g));
     }
 }
 
@@ -1314,7 +1306,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             }
             Some(run::Window::SelectTrash)
                 if g.run.as_ref().and_then(|r| r.trash).is_some_and(|rule| {
-                    rule.alternative == trace7_cards::ice::TrashChoice::DeclineEnds
+                    rule.alternative.prompt() == trace7_cards::ice::TrashPrompt::ContinueRun
                 }) =>
             {
                 ""
@@ -1386,7 +1378,7 @@ impl Board<'_> {
                         Effect::Corp(effect) => corp::prompt(g, v, effect, Some(p)),
                         Effect::RunnerPile(rule) => pile::prompt(g, v, q.source, rule),
                         Effect::CompanionUpkeep => nested("Take a tag to keep {0}?", printed(p.id)),
-                        _ => behavior::question(g, q.source, q.event, v),
+                        _ => behavior::question(g, q.source, q.event, v, None),
                     }
                     .prompt(v);
                 }
@@ -1678,14 +1670,17 @@ impl Board<'_> {
                             )
                         }
                         Effect::FollowUpRun
-                            if g.run.as_ref().is_some_and(|run| run.retries_with_bypass()) =>
+                            if g.follow_up().is_some_and(|next| {
+                                next.destination == trace7_cards::NextServer::Previous
+                            }) =>
                         {
                             let Some(run) = &g.run else { return };
                             let question = nested("Run {0} again for free?", server(&run.server));
-                            if let Some(ice) = run
-                                .last_encountered
-                                .and_then(|uid| g.piece(uid))
-                                .filter(|p| p.rezzed)
+                            if g.follow_up().is_some_and(|next| next.bypass_last)
+                                && let Some(ice) = run
+                                    .last_encountered
+                                    .and_then(|uid| g.piece(uid))
+                                    .filter(|p| p.rezzed)
                             {
                                 question.join(
                                     " ",
@@ -1699,7 +1694,8 @@ impl Board<'_> {
                             }
                         }
                         Effect::FollowUpRun
-                            if g.follow_up_target() == Some(trace7_cards::Target::Rd) =>
+                            if g.follow_up()
+                                .is_some_and(|next| next.target() == trace7_cards::Target::Rd) =>
                         {
                             msg("Run R&D again?")
                         }
@@ -1952,7 +1948,7 @@ impl Board<'_> {
                         }
                         Effect::Corp(effect) => corp::prompt(g, v, effect, source),
                         Effect::Resolve(event) => {
-                            break_question(g, behavior::question(g, prompt.source, event, v))
+                            break_question(g, behavior::question(g, prompt.source, event, v, top))
                         }
                         Effect::OfferJackOut { named: true } => {
                             let Some(p) = g.piece(prompt.source) else {
@@ -2560,8 +2556,14 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             msg(if yes { "Virtual" } else { "Connection" }).action("choice")
         }
         Effect::Wager(Some(_)) => msg(if yes { "Odd" } else { "Even" }).action("choice"),
-        Effect::FollowUpRun if g.follow_up_target() == Some(trace7_cards::Target::Remote) => {
-            let mut sites = runner::targets(g, trace7_cards::Target::Remote);
+        Effect::FollowUpRun
+            if g.follow_up()
+                .is_some_and(|next| next.target() == trace7_cards::Target::Remote) =>
+        {
+            let mut sites = g
+                .follow_up()
+                .into_iter()
+                .flat_map(|next| g.follow_up_targets(next));
             let label = if !yes {
                 msg("Skip second run")
             } else if let (Some(site), None) = (sites.next(), sites.next()) {
@@ -2947,11 +2949,6 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             row
         }
         Effect::Corp(PayToBottomGrip { .. }) => msg("Decline").action("choice"),
-        Effect::Corp(ForfeitToRecover { .. }) => {
-            let mut row = actions::answer(yes);
-            row["pickPurpose"] = "forfeit".into();
-            row
-        }
         Effect::OptionalRezIce
         | Effect::SelectRezIce(_)
         | Effect::Corp(

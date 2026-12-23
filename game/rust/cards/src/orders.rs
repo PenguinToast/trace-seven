@@ -7,6 +7,14 @@ use serde::{Deserialize, Serialize};
 pub use threat::{Bonus, TagPlay, ThreatOffer};
 use trace7_catalog::Kind;
 
+/// The selected server identifies a face only through this identity's printed rule.
+pub fn central_face(identity: trace7_catalog::PrintId, central: crate::Central) -> Option<u8> {
+    let Rule::SecretCentral { face, .. } = crate::definition(identity)?.order_rule? else {
+        return None;
+    };
+    Some(face(central))
+}
+
 /// A split offers one representative per pair of complementary masks.
 /// The first printed clause belongs to A unless the player reverses groups.
 #[derive(Clone, Copy, Debug)]
@@ -341,6 +349,7 @@ pub enum Rule {
         purposes: bool,
     },
     SecretCentral {
+        face: fn(crate::Central) -> u8,
         prompt: &'static str,
         hint: &'static str,
     },
@@ -790,10 +799,6 @@ pub enum Orders {
     TrashForScoredAdvancement(u32),
     ReduceMemory(u8),
     ChooseIceToOrder,
-    ChooseRigKind {
-        per_trashed: i16,
-        per_remaining: i16,
-    },
     GainForInstalled(Kind, i16),
     RezForDiscount(i16),
     TrashStackPerPurged(u8),
@@ -838,8 +843,6 @@ pub enum Orders {
     AdvanceLocal,
     Predict(i16),
     SecretCentral,
-    RevealCentral,
-    TrashTopToRecover,
     ChooseCardType,
     GrantByGrip,
     PlayOperations {

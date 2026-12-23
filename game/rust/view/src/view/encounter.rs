@@ -3,7 +3,7 @@ use super::*;
 use run::{Choice, Window};
 use trace7_cards::{
     ApproachOffer,
-    ice::{BreakLimit, BreakPayment, TrashChoice, TrashTarget},
+    ice::{BreakLimit, BreakPayment, OnDecline, TrashChoice, TrashPrompt, TrashTarget},
 };
 
 /// The two printed interfaces must remain distinguishable even when their
@@ -16,7 +16,7 @@ pub fn interface_detail(id: PrintId, class: trace7_cards::Class) -> Option<Value
 fn alternate_target(r: &run::Run) -> Option<&'static str> {
     let rule = r
         .trash
-        .filter(|rule| rule.alternative == TrashChoice::SelectOrEnd)?;
+        .filter(|rule| rule.alternative.prompt() == TrashPrompt::NameTarget)?;
     Some(match rule.target {
         TrashTarget::Program => "program",
         TrashTarget::Resource => "resource",
@@ -450,7 +450,7 @@ impl Board<'_> {
                 }
                 Some(ApproachOffer::Corp { .. }) => corp_toll().prompt(v),
                 _ if run::ice_preview(g).is_some() => {
-                    behavior::question(g, p.uid, crate::Event::ApproachIce, v).prompt(v)
+                    behavior::question(g, p.uid, crate::Event::ApproachIce, v, None).prompt(v)
                 }
                 _ if r.source == Some(p.uid) => redirect(g, r, v),
                 _ => (),
@@ -604,11 +604,11 @@ impl Board<'_> {
             Window::CopyRow => msg("Choose a subroutine to resolve now").prompt(v),
             Window::SelectTrash => {
                 if let Some(rule) = r.trash {
-                    if rule.alternative == TrashChoice::DeclineEnds {
+                    if rule.alternative.prompt() == TrashPrompt::ContinueRun {
                         msg("Trash to continue the run?").prompt(v);
                     } else if let Some(name) = alternate_target(r) {
                         nested("Trash a {0} or end the run", msg(name)).prompt(v);
-                    } else if matches!(rule.alternative, TrashChoice::PayOrEnd { explicit: true }) {
+                    } else if rule.alternative.prompt() == TrashPrompt::ShowAlternative {
                         msg(rule.prompt()).join(" / ", msg("End the run")).prompt(v);
                     } else if let trace7_cards::ice::TrashTarget::OneInstalledKind(kind) =
                         rule.target
@@ -631,8 +631,15 @@ impl Board<'_> {
             _ if r.order_key().is_some() => msg("Resolve which ability first?").prompt(v),
             Window::AvoidTag => number("Avoid {0} tag?", 1).prompt(v),
             Window::TrashProgram
-                if r.trash
-                    .is_none_or(|t| t.alternative != TrashChoice::EndOrTrash) =>
+                if r.trash.is_none_or(|t| {
+                    !matches!(
+                        t.alternative,
+                        TrashChoice::Before {
+                            other: trace7_cards::ice::Mode::EndRun,
+                            ..
+                        }
+                    )
+                }) =>
             {
                 if let Some(p) = r.focus.and_then(|uid| g.piece(uid)) {
                     printed(p.id).prompt(v);
@@ -1894,7 +1901,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
         EndRun
             if r.phase == Window::SelectTrash
                 && r.trash
-                    .is_some_and(|rule| rule.alternative == TrashChoice::DeclineEnds) =>
+                    .is_some_and(|rule| rule.alternative.prompt() == TrashPrompt::ContinueRun) =>
         {
             let mut row = mode(msg("Decline"), "decline");
             row["defaultDecline"] = true.into();
@@ -1937,10 +1944,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             msg(&format!("Trash the top {n} cards of the stack.")),
             "stack",
         ),
-        TrashProgram
-            if r.trash
-                .is_some_and(|t| matches!(t.alternative, TrashChoice::Mill(_))) =>
-        {
+        TrashProgram if r.trash.is_some_and(|t| t.alternative.offers_stack()) => {
             mode(msg("Trash a program"), "program")
         }
         TrashProgram => {
@@ -1983,7 +1987,19 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             row
         }
         Decline if r.phase == Window::SelectTrash => {
-            let mut row = mode(msg("Suffer 1 core damage"), "decline");
+            let label = match r.trash.and_then(|t| t.alternative.decline()) {
+                Some(OnDecline::Damage(kind, amount)) => {
+                    use trace7_cards::behavior::Damage;
+                    let damage = match kind {
+                        Damage::Net => "net",
+                        Damage::Meat => "meat",
+                        Damage::Core => "core",
+                    };
+                    msg(&format!("Suffer {amount} {damage} damage"))
+                }
+                _ => msg("Decline"),
+            };
+            let mut row = mode(label, "decline");
             row["defaultDecline"] = false.into();
             row["pickPurpose"] = "trash".into();
             row

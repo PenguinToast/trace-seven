@@ -242,20 +242,69 @@ impl Run {
     };
 }
 
+/// Check the completed run, including redirects, independently of the
+/// destination of the next run. Failure excludes an invalidated server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum FollowUp {
-    RetryWithBypass,
-    SuccessfulRemote,
-    Remote,
-    RepeatRd { gain: i16 },
+pub enum RunOutcome {
+    Any,
+    Successful,
+    SuccessfulAt(Central),
+    Unsuccessful,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NextServer {
+    Previous,
+    Choose(Target),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Initiation {
+    /// Ask about the toll after choosing a destination.
+    Normal,
+    /// Offer only sites affordable at the moment of resolution.
+    Affordable,
+    /// Waive all initiation costs, including agenda costs.
+    Free,
+}
+
+/// A single additional run. Its own success reward is independent of
+/// the first run's effects, and the offer cannot recurse into itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct FollowUp {
+    pub when: RunOutcome,
+    pub destination: NextServer,
+    pub initiation: Initiation,
+    pub bypass_last: bool,
+    pub carry_credits: bool,
+    pub gain_on_success: i16,
 }
 
 impl FollowUp {
+    pub const fn to(target: Target) -> Self {
+        Self {
+            when: RunOutcome::Any,
+            destination: NextServer::Choose(target),
+            initiation: Initiation::Normal,
+            bypass_last: false,
+            carry_credits: false,
+            gain_on_success: 0,
+        }
+    }
+
     pub fn target(self) -> Target {
-        match self {
-            Self::RetryWithBypass => Target::Any,
-            Self::SuccessfulRemote | Self::Remote => Target::Remote,
-            Self::RepeatRd { .. } => Target::Rd,
+        match self.destination {
+            NextServer::Previous => Target::Any,
+            NextServer::Choose(target) => target,
+        }
+    }
+
+    pub fn matches(self, server: &str, success: bool, unsuccessful: bool) -> bool {
+        match self.when {
+            RunOutcome::Any => true,
+            RunOutcome::Successful => success,
+            RunOutcome::SuccessfulAt(site) => success && server == site.id(),
+            RunOutcome::Unsuccessful => unsuccessful,
         }
     }
 }
@@ -272,6 +321,23 @@ pub enum Target {
     UnrunCentral,
     Remote,
     Rd,
+}
+
+impl crate::Modifier {
+    /// A first-breach bonus survives a failed run or a replaced breach.
+    /// The caller supplies site eligibility for effects with a target filter.
+    pub fn breach_bonus(
+        self,
+        server: &str,
+        first_hq: bool,
+        eligible: impl FnOnce(Target) -> bool,
+    ) -> u8 {
+        match self {
+            Self::FirstBreachHq(n) if server == "hq" && first_hq => n,
+            Self::ExtraBreach(target, n) if eligible(target) => n,
+            _ => 0,
+        }
+    }
 }
 
 /// A redirect must identify one server. Saved answers retain the existing
@@ -477,7 +543,7 @@ mod tests {
 
     #[test]
     fn a_later_run_cannot_change_the_opening_target_or_fund_its_click_toll() {
-        let mut runs = RunSteps::new(&[
+        const STEPS: &[Effect] = &[
             Effect::StartRun(Run {
                 target: Target::Hq,
                 ..Run::ANY
@@ -486,10 +552,15 @@ mod tests {
             Effect::UnpreventableTag(1),
             Effect::StartRun(Run {
                 target: Target::Rd,
-                follow_up: Some(FollowUp::RepeatRd { gain: 2 }),
+                follow_up: Some(FollowUp {
+                    when: RunOutcome::SuccessfulAt(Central::Rd),
+                    gain_on_success: 2,
+                    ..FollowUp::to(Target::Rd)
+                }),
                 ..Run::ANY
             }),
-        ]);
+        ];
+        let mut runs = RunSteps::new(STEPS);
         assert!(runs.standalone().is_none());
         let first = runs.next().unwrap();
         assert_eq!(first.run.target, Target::Hq);

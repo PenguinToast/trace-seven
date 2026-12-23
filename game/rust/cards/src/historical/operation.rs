@@ -258,9 +258,20 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "biased_reporting",
         &Definition {
-            play: &[order(Orders::ChooseRigKind {
-                per_trashed: 1,
-                per_remaining: 2,
+            triggers: &[when(Event::Played, |_| Decision::CardType {
+                kinds: &[
+                    trace7_catalog::Kind::Resource,
+                    trace7_catalog::Kind::Hardware,
+                    trace7_catalog::Kind::Program,
+                ],
+                prompt: Some("Name a card type"),
+                then: crate::behavior::Answer::Queue(|kind| {
+                    // Count the cards still installed after trash prevention and reactions.
+                    Ok(smallvec::smallvec![
+                        Effect::Corp(CorpEffect::Batch(Batch::RunnerTrashKind { kind, per: 1 })),
+                        order(Orders::GainForInstalled(kind, 2)),
+                    ])
+                }),
             })],
             ..Definition::EMPTY
         },
@@ -1827,10 +1838,14 @@ pub(crate) const CARDS: crate::Definitions = &[
             play: &[Effect::Corp(CorpEffect::Attach(Host::RezFree {
                 bioroid: true,
             }))],
-            triggers: &[on(
-                Event::FullBreak,
-                Effect::Corp(CorpEffect::TrashAndDerezHost),
-            )],
+            triggers: &[when(Event::FullBreak, |_| {
+                Decision::Apply(|g| {
+                    if g.queue_on_host(Effect::DerezTarget)? {
+                        g.trash_source()?;
+                    }
+                    Ok(())
+                })
+            })],
             ..Definition::EMPTY
         },
     ),

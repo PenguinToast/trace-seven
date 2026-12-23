@@ -46,15 +46,17 @@ pub(super) const CARDS: crate::Definitions = &[
                                 cost: &Number("{0} power", 1),
                             },
                             |g| {
-                                g.queue(&[Effect::Runner(RunnerEffect::BottomAfterRun {
-                                    power: 1,
-                                    draw_when_empty: 2,
-                                })])
+                                if g.context().power > 0 && g.defer_accessed_rd() {
+                                    g.queue(&[Effect::Countdown])?;
+                                }
+                                Ok(())
                             },
                         ),
                         no: Branch::new(Label::Answer, |_| Ok(())),
                     })
                 }),
+                on(Event::Emptied, Effect::TrashSelf),
+                on(Event::Emptied, Effect::Draw(2)),
             ],
             reactions: &[
                 Reaction::optional(Event::LeftRdCard, |g| g.power() > 0).only_if(|g| g.power() > 0)
@@ -82,7 +84,10 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_stim_graft",
         &Definition {
-            run_notes: crate::RunNotes::CHOOSE,
+            run_notes: crate::RunNotes {
+                retain_source: true,
+                ..crate::RunNotes::CHOOSE
+            },
             hosted_credits: Some(|why| matches!(why, Spend::Run { .. })),
             abilities: &[click(&[Effect::StartRun(Run::ANY)], |_| Offer {
                 detail: Some(Key("Suffer 1 core damage")),

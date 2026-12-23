@@ -65,11 +65,17 @@ pub fn ability_price(g: &Game, action: &Action) -> Option<(Uid, i16)> {
         return (n > 0).then_some((prompt.source, n * unit));
     }
     if let Some(prompt) = g.prompt
-        && matches!(
-            prompt.effect,
-            crate::Effect::ChooseTags(trace7_cards::selection::TagOffer::PayToRemove)
-                | crate::Effect::ReplaceBreach(trace7_cards::selection::Instead::PayToDrain)
-        )
+        && let Some(quote) = g.breach_quote(action)
+    {
+        return quote
+            .outcome
+            .credits()
+            .filter(|n| *n > 0)
+            .map(|n| (prompt.source, n));
+    }
+    if let Some(prompt) = g.prompt
+        && let crate::Effect::ChooseTags(trace7_cards::selection::TagOffer::PayToRemove) =
+            prompt.effect
         && let Action::Runner(super::Choice::Amount(n)) = *action
     {
         return (n > 0).then_some((prompt.source, n));

@@ -1624,11 +1624,11 @@ impl Board<'_> {
                 (msg("Choose how many counters to place"), g.piece(*source))
             }
             Pending::TrashReward { source, reward } => {
+                use trace7_cards::economy::TrashReward;
                 let p = g.piece(*source);
                 let question = match reward {
-                    Effect::Gain(n) => format!("Gain {n}₡ for trashing {{0}}?"),
-                    Effect::Draw(n) => format!("Draw {n} cards for trashing {{0}}?"),
-                    _ => "Use {0}?".into(),
+                    TrashReward::Gain(n) => format!("Gain {n}₡ for trashing {{0}}?"),
+                    TrashReward::Draw(n) => format!("Draw {n} cards for trashing {{0}}?"),
                 };
                 (
                     p.map_or_else(
@@ -1744,7 +1744,10 @@ impl Board<'_> {
                     .map_or(trace7_cards::RunNotes::STANDARD, |d| d.run_notes);
                 (
                     missing.unwrap_or_else(|| msg(notes.server_prompt)),
-                    if notes.retain_source {
+                    // A separate server picker names its issuing card. A
+                    // direct run loses focus on a spent source even when
+                    // that source created a lasting effect for this run.
+                    if notes.server_menu {
                         p
                     } else {
                         g.route_focus(*source)

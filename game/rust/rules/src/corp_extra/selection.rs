@@ -2264,7 +2264,7 @@ pub(crate) fn apply(
                 Destination::TrashForStrength(amount) => {
                     // A reaction to the trash may ask another question
                     // before the ice's strength can change.
-                    if g.run.is_some() {
+                    if g.active_run().is_some() {
                         g.queue
                             .push(crate::effects::Task::StrengthenIce { source, amount });
                     }

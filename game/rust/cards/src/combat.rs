@@ -278,7 +278,7 @@ impl Definition {
         let Instruction::DamageMode { hit, alternate, .. } = self.combat(Event::Played)? else {
             return None;
         };
-        let draw = crate::economy::Economy::instructions(alternate, 0);
+        let draw = crate::economy::Economy::instructions(alternate);
         let amount = hit.amount(Facts {
             effective_tags: tags,
             ..Facts::default()

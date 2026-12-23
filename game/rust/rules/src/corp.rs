@@ -626,24 +626,45 @@ impl Game {
         {
             return Some("Installed this turn.");
         }
-        let message = definition(p.id)?.scoring?.cost_restriction?;
-        (!corp_extra::selection::has_target(self, p)).then_some(message)
-    }
-
-    fn before_score(&mut self, uid: Uid) -> Result<()> {
-        if self.piece(uid).is_some_and(|p| p.installed == self.serial) {
-            self.apply_score_penalties()?;
+        match definition(p.id)?.scoring?.cost_restriction? {
+            cards::behavior::ScoreCost::InstalledTarget { unavailable } => {
+                (!corp_extra::selection::has_target(self, p)).then_some(unavailable)
+            }
         }
-        Ok(())
     }
 
     /// Additional costs may install new observers. They can see the completed
     /// score, but cannot retroactively change its declaration.
-    fn queue_score(&mut self, uid: Uid) -> Result<()> {
+    fn declare_score(&mut self, uid: Uid, cost: Option<cards::Selection>) -> Result<()> {
         let agenda = Source::from(self.piece(uid).ok_or("Missing agenda")?);
-        self.before_score(uid)?;
-        self.queue.push(crate::effects::Task::CompleteScore(agenda));
+        let depth = self.queue.len();
+        runner::notify_on(self, Event::BeforeScore, Some(uid))?;
+        if self.queue.len() == depth {
+            return self.after_score_declaration(agenda, cost);
+        }
+        self.queue.insert(
+            depth,
+            crate::effects::Task::AfterScoreDeclaration { agenda, cost },
+        );
         Ok(())
+    }
+
+    pub(crate) fn after_score_declaration(
+        &mut self,
+        agenda: Source,
+        cost: Option<cards::Selection>,
+    ) -> Result<()> {
+        if self
+            .piece(agenda.uid)
+            .is_none_or(|p| p.handle != agenda.handle)
+        {
+            return Ok(());
+        }
+        if let Some(cost) = cost {
+            self.queue.push(crate::effects::Task::CompleteScore(agenda));
+            return corp_extra::selection::apply(self, agenda.uid, None, cost);
+        }
+        self.finish_award(agenda.uid, Corp)
     }
 
     pub(crate) fn complete_score(&mut self, agenda: Source) -> Result<()> {
@@ -659,7 +680,7 @@ impl Game {
 
     pub(crate) fn award(&mut self, uid: Uid, seat: Side) -> Result<()> {
         if seat == Corp {
-            self.before_score(uid)?;
+            return self.declare_score(uid, None);
         }
         self.finish_award(uid, seat)
     }
@@ -823,19 +844,10 @@ impl Game {
             Action::Rez { uid, cost } => return self.begin_rez(uid, cost),
             Action::Score(uid) => {
                 let p = self.piece(uid).ok_or("Missing agenda")?;
-                if definition(p.id)
+                let cost = definition(p.id)
                     .and_then(|d| d.scoring?.cost_restriction)
-                    .is_some()
-                {
-                    self.queue_score(uid)?;
-                    return corp_extra::selection::apply(
-                        self,
-                        uid,
-                        None,
-                        cards::Selection::Installed { margin: 0 },
-                    );
-                }
-                return self.award(uid, Corp);
+                    .map(|cost| cost.selection());
+                return self.declare_score(uid, cost);
             }
             Action::Install {
                 uid,

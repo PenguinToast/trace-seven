@@ -279,7 +279,13 @@ mod tests {
         for print in ["24_7_news_cycle", "sacrifice", "success"] {
             let (mut g, play) = operation(print);
             let penalty = install(&mut g, "word_on_the_street");
-            g.apply_score_penalties().unwrap();
+            g.resolve_card(
+                crate::Side::Runner,
+                penalty,
+                crate::Event::BeforeScore,
+                None,
+            )
+            .unwrap();
             assert_eq!(g.corp.points, -1);
             assert!(!g.actions().contains(&play));
 

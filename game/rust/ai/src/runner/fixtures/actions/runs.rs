@@ -2,6 +2,145 @@ use super::*;
 use trace7_live::manual::view::view;
 use trace7_rules::Side::Corp;
 
+#[test]
+fn the_first_breach_bonus_survives_a_failed_attack_and_expires_without_bot_memory() {
+    let mut p = access_position(json!({
+        "corp":{"hand":vec!["hedge_fund";5]},
+        "rig":["docklands_pass","hq_interface"]
+    }));
+    let bonus = |p: &Pilot| {
+        let v = p.observe();
+        Seat::new(&v, &p.memory, p.context()).breach_bonus("hq", true)
+    };
+    assert_eq!(bonus(&p), 2);
+    let v = p.observe();
+    let run = v
+        .offers
+        .iter()
+        .position(|a| a.kind == "run" && a.server.as_deref() == Some("hq"))
+        .unwrap();
+    p.memory = memory_after(&v, &p.memory, p.context(), run).unwrap();
+    p.apply(Action::Run("hq".into()));
+    reach_exit(&mut p);
+    p.choose(|a| a.kind == "jack-out");
+    settle(&mut p);
+    assert_eq!(p.memory.runs.visits("hq"), 1);
+    assert_eq!(bonus(&p), 2);
+    p.apply(Action::Run("hq".into()));
+    settle(&mut p);
+    p.memory = Default::default();
+    assert_eq!(bonus(&p), 1);
+}
+
+fn reach_exit(p: &mut Pilot) {
+    for _ in 0..12 {
+        if p.game.side == Runner && p.observe().offers.iter().any(|a| a.kind == "jack-out") {
+            return;
+        }
+        p.pass();
+    }
+    panic!("Expected the movement decision");
+}
+
+#[test]
+fn bank_between_attacks_when_the_first_breach_is_already_funded() {
+    let mut p = access_position(json!({
+        "clicks":3,
+        "corp":{"hand":vec!["hedge_fund";5]},
+        "runner":{"credits":3, "hand":vec!["sure_gamble";5]},
+        "rig":["pennyshaver", "unity"],
+        "servers":[{"id":"hq","ice":["whitespace"]},{"id":"rd","ice":["palisade"]}]
+    }));
+    p.opponent = serde_json::from_value(json!({
+        "offworld_office":3,"hedge_fund":10,"whitespace":1,"palisade":1
+    }))
+    .unwrap();
+    p.game.runner.points = 5;
+    p.game.corp.points = 5;
+    assert_eq!(p.step().server.as_deref(), Some("hq"));
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 1);
+    assert!(p.memory.runs.following(trace7_rules::cards::Central::Hq));
+    p.memory = serde_json::from_slice(&serde_json::to_vec(&p.memory).unwrap()).unwrap();
+    assert_eq!(p.step().id, id("pennyshaver").ok());
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 3);
+    assert_eq!(p.step().server.as_deref(), Some("hq"));
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 1);
+    assert_eq!(
+        p.game
+            .breached
+            .iter()
+            .filter(|s| s.as_str() == "hq")
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn an_exit_only_plans_a_payable_attack_after_the_jack_out_settles() {
+    use trace7_rules::cards::Central;
+    for earned in [false, true] {
+        let mut p = access_position(json!({
+            "clicks":2,
+            "corp":{"hand":["offworld_office","offworld_office"]},
+            "runner":{"credits":0},
+            "rig":if earned {vec!["au_revoir","cleaver"]} else {vec!["cleaver"]},
+            "servers":[{"id":"hq","ice":["palisade"]},{"id":"rd","ice":["whitespace"]}]
+        }));
+        p.opponent = serde_json::from_value(json!({
+            "offworld_office":2,"hedge_fund":8,"whitespace":1,"palisade":1
+        }))
+        .unwrap();
+        p.game.runner.points = 5;
+        p.apply(Action::Run("archives".into()));
+        reach_exit(&mut p);
+        let v = p.observe();
+        let jack = v.offers.iter().position(|a| a.kind == "jack-out").unwrap();
+        let next = memory_after(&v, &p.memory, p.context(), jack).unwrap();
+        assert_eq!(next.runs.following(Central::Hq), earned);
+        p.memory = serde_json::from_slice(&serde_json::to_vec(&next).unwrap()).unwrap();
+        p.choose(|a| a.kind == "jack-out");
+        settle(&mut p);
+        assert_eq!(p.game.runner.credits, i16::from(earned));
+        if earned {
+            assert_eq!(p.step().server.as_deref(), Some("hq"));
+            settle(&mut p);
+            assert_eq!(p.game.winner, Some(Runner));
+        }
+    }
+}
+
+#[test]
+fn a_partial_damage_break_keeps_the_inner_stop_funded_without_risking_a_flatline() {
+    for grip in [1, 4] {
+        let mut p = access_position(json!({
+            "clicks":3,
+            "corp":{"hand":["offworld_office","offworld_office"]},
+            "runner":{"credits":4,"hand":vec!["sure_gamble";grip]},
+            "rig":["cleaver","carmen","docklands_pass"],
+            "servers":[{"id":"hq","ice":["palisade","karuna"]}]
+        }));
+        p.opponent = serde_json::from_value(json!({
+            "offworld_office":2,"hedge_fund":8,"karuna":1,"palisade":1
+        }))
+        .unwrap();
+        p.game.runner.points = 5;
+        p.apply(Action::Run("hq".into()));
+        settle(&mut p);
+        if grip == 1 {
+            assert!(p.game.winner.is_none());
+            assert_eq!(p.game.runner.hand.len(), 1);
+            assert!(p.game.breached.is_empty());
+        } else {
+            assert_eq!(p.game.winner, Some(Runner));
+            assert_eq!(p.game.runner.credits, 0);
+            assert_eq!(p.game.runner.hand.len(), 2);
+        }
+    }
+}
+
 fn tag_list() -> List {
     serde_json::from_value(json!({
         "breaking_news":3,"project_beale":3,"global_food_initiative":2,

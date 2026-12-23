@@ -15,6 +15,45 @@ fn an_empty_survey_draws_nothing_and_trashes_the_depleted_resource() {
 }
 
 #[test]
+fn a_survey_snapshots_repetitions_but_depletes_the_live_counter_after_the_last_draw() {
+    let mut g = table();
+    let source = install(&mut g, "reboot_cartographer");
+    install(&mut g, "the_class_act");
+    g.piece_mut(source).unwrap().power = 3;
+    let hand = g.runner.hand.len();
+    let credits = g.runner.credits;
+    let first = g.runner.deck[0].uid;
+    g.apply(Action::Ability {
+        uid: source,
+        index: 0,
+    })
+    .unwrap();
+    // The first loss occurs before the draw replacement. Both later
+    // losses and the final countdown wait for the Runner's answer.
+    assert_eq!(g.runner.credits, credits + 5);
+    assert_eq!(g.runner.hand.len(), hand);
+    assert_eq!(g.piece(source).unwrap().power, 3);
+    assert!(g.actions().contains(&Action::Select(first)));
+    for remaining in [1, 3] {
+        let mut suspended = restore(&g);
+        // Model another effect removing counters during the draw.
+        suspended.spend_power(source, 3 - remaining).unwrap();
+        let mut resumed = restore(&suspended);
+        resumed.apply(Action::Select(first)).unwrap();
+        assert_eq!(resumed.runner.credits, credits + 3);
+        assert_eq!(resumed.runner.hand.len(), hand + 3);
+        assert_eq!(resumed.runner.deck.last().unwrap().uid, first);
+        assert_eq!(
+            resumed.runner.discard.iter().any(|p| p.uid == source),
+            remaining == 1
+        );
+        if remaining != 1 {
+            assert_eq!(resumed.piece(source).unwrap().power, 2);
+        }
+    }
+}
+
+#[test]
 fn accepting_a_counter_price_locks_the_price_after_spending_the_last_virus() {
     for funds in [0, 2] {
         let mut g = table();

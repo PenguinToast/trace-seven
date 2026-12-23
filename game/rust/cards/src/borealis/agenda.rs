@@ -57,7 +57,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         "azef_protocol",
         &Definition {
             scoring: Some(&crate::behavior::Scoring {
-                cost_restriction: Some("Requires another installed Corp card."),
+                cost_restriction: Some(crate::behavior::ScoreCost::InstalledTarget {
+                    unavailable: "Requires another installed Corp card.",
+                }),
                 ..crate::behavior::Scoring::DEFAULT
             }),
             order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {

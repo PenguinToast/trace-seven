@@ -185,6 +185,9 @@ pub struct DistinctActions {
 /// Surcharges here are priced for the next run on each server.
 #[derive(Default, Debug, Hash, PartialEq)]
 pub struct Passage {
+    /// The first HQ breach is spent on access, independently of runs begun
+    /// or declared successful. Used for newly installed bonuses as well.
+    pub breached_hq: bool,
     pub ice_rezzed: bool,
     pub outer_ice_block: bool,
     pub ice_modifiers: Vec<IceModifier>,
@@ -623,6 +626,7 @@ pub enum Interaction {
     /// Both answers quote the amount at stake. Accepting it is a
     /// separate choice, including outside a turn-start prompt.
     OptionalDraw(u8),
+    OptionalSabotage(trace7_cards::economy::Sabotage),
     /// The actual selection instruction, including when another ice
     /// copied it. The public purpose alone does not distinguish costs.
     IcePick(trace7_cards::ice::Pick),
@@ -646,7 +650,7 @@ pub enum Toll {
     Tags(u16),
     Damage(u8),
     MeatDamage(u16),
-    CoreDamage,
+    CoreDamage(u8),
     Mill(u8),
     TrashCard,
     TrashProgram,
@@ -701,6 +705,8 @@ pub struct Rez {
 /// display grouping, signed keys, playbacks, or guessed action positions.
 #[derive(Default, Debug, PartialEq)]
 pub struct Offer {
+    /// Public payment and follow-up for this accepted breach replacement.
+    pub breach: Option<trace7_cards::selection::breach::Quote>,
     /// Typed public question of this exact card trigger. A focused face
     /// can also be the target of an unrelated reveal, toll or payment.
     pub question: Option<trace7_cards::TurnQuestion>,

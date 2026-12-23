@@ -56,6 +56,17 @@ pub struct Consequence {
     pub extra_condition: Option<&'static str>,
 }
 
+impl Consequence {
+    fn mode(&mut self, mode: trace7_cards::ice::Mode) {
+        use trace7_cards::ice::Mode;
+        match mode {
+            Mode::EndRun => self.end = Some("run"),
+            Mode::NetDamage(amount) => self.damage = Some(i64::from(amount)),
+            Mode::Mill(_) => (),
+        }
+    }
+}
+
 pub fn consequence(id: PrintId, row: Row) -> Option<Consequence> {
     if let RowLabel::Borrowed(template) = row.label {
         return consequence(
@@ -337,10 +348,13 @@ pub fn consequence(id: PrintId, row: Row) -> Option<Consequence> {
             end: Some("conditional"),
             ..Default::default()
         },
-        MillOrNet(n) => Consequence {
-            damage: Some(i64::from(n)),
-            ..Default::default()
-        },
+        Choose { first, otherwise } => {
+            let mut risk = Consequence::default();
+            for mode in [first, otherwise] {
+                risk.mode(mode);
+            }
+            risk
+        }
         EndUnlessNetDamage(n) => Consequence {
             end: Some("unless"),
             damage: Some(i64::from(n)),
@@ -360,17 +374,23 @@ pub fn consequence(id: PrintId, row: Row) -> Option<Consequence> {
                 trash: true,
                 ..Default::default()
             };
-            use trace7_cards::ice::TrashChoice;
+            use trace7_cards::ice::{OnDecline, TrashChoice};
             match rule.alternative {
-                TrashChoice::DeclineCore => {
-                    risk.damage = Some(1);
-                    risk.core = true;
-                }
-                TrashChoice::PayOrEnd { .. } | TrashChoice::DeclineEnds => {
-                    risk.end = Some("unless")
-                }
-                TrashChoice::SelectOrEnd | TrashChoice::EndOrTrash => risk.end = Some("run"),
-                _ => (),
+                TrashChoice::Before { other, .. } => risk.mode(other),
+                TrashChoice::WithTargets { otherwise, .. } => match otherwise {
+                    OnDecline::Damage(kind, n) => {
+                        risk.damage = Some(n.into());
+                        risk.core = kind == trace7_cards::behavior::Damage::Core;
+                    }
+                    OnDecline::EndRun => {
+                        risk.end = Some(if rule.chooser.is_corp() {
+                            "run"
+                        } else {
+                            "unless"
+                        });
+                    }
+                },
+                TrashChoice::None => (),
             }
             risk
         }

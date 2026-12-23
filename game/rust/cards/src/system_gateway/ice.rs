@@ -20,7 +20,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         "ballista",
         &Definition {
             ice: Some(ice(&[Subroutine::Trash(Trash {
-                alternative: crate::ice::TrashChoice::EndOrTrash,
+                alternative: crate::ice::TrashChoice::Before {
+                    other: crate::ice::Mode::EndRun,
+                    trash_first: false,
+                },
                 ..Trash::PROGRAM
             })])),
             ..Definition::EMPTY

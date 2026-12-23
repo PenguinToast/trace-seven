@@ -1768,7 +1768,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
         }
         (Pending::TrashReward { source, reward }, Choice::Confirm(yes)) => {
             if *yes {
-                g.effects(Runner, source, &[reward])?;
+                g.effects(Runner, source, &[reward.effect()])?;
             }
             finish(g)
         }

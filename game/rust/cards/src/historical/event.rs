@@ -1601,7 +1601,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             play: &[Effect::StartRun(Run {
                 target: Target::Rd,
-                follow_up: Some(crate::FollowUp::RepeatRd { gain: 0 }),
+                follow_up: Some(crate::FollowUp {
+                    when: crate::RunOutcome::SuccessfulAt(crate::Central::Rd),
+                    ..crate::FollowUp::to(Target::Rd)
+                }),
                 ..Run::ANY
             })],
             ..Definition::EMPTY
@@ -1612,7 +1615,11 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             play: &[Effect::StartRun(Run {
                 target: Target::Rd,
-                follow_up: Some(crate::FollowUp::RepeatRd { gain: 4 }),
+                follow_up: Some(crate::FollowUp {
+                    when: crate::RunOutcome::SuccessfulAt(crate::Central::Rd),
+                    gain_on_success: 4,
+                    ..crate::FollowUp::to(Target::Rd)
+                }),
                 ..Run::ANY
             })],
             ..Definition::EMPTY

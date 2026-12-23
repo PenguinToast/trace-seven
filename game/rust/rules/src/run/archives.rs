@@ -117,10 +117,15 @@ impl Game {
         }
         let run = self.run.as_ref().ok_or("Missing run")?;
         let server = super::Run::access_central(run.breach_server())?;
+        let host = crate::Source::from(self.piece(source).ok_or("Missing breach source")?);
+        let depth = self.queue.len();
         let paid = pay::extra_access(self, source, cost, server, count, false)?;
         self.during_event(paid, |g| {
-            g.trash_as_cost(source)?;
-            super::extra_access(g, usize::from(count))
+            let access = super::breach::BreachStep::ExtraAccess(count).task(g, Some(host))?;
+            g.queue.push(access);
+            // A funding source may itself empty and leave play first.
+            g.queue.defer_last(depth);
+            Ok(())
         })
     }
 
@@ -218,9 +223,9 @@ impl Game {
             || (agenda && run.free_steals.iter().any(|(named, _)| *named == p.id));
         let known = predictable
             && !bypass
-            && !self.matches_trigger(p, Event::Accessed)
-            && !self.matches_trigger(p, Event::AccessedUninstalled)
-            && !(agenda && self.matches_trigger(&self.corp.identity, Event::FaceupAgendaAccessed));
+            && super::breach::archive_instructions(self, p)
+                .next()
+                .is_none();
         let steal = if known && agenda && !run.locked {
             let q = self.steal_quote(p);
             q.fee == 0

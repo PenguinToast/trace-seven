@@ -172,6 +172,25 @@ pub(crate) fn offer_corp_credit(_: &crate::behavior::Context) -> crate::behavior
     })
 }
 
+/// A private look before deciding whether to trash. The card supplies
+/// the full accepted branch, including any work after trash reactions.
+pub(crate) fn top_rd_question(
+    facts: &crate::behavior::Context,
+    prompt: &'static str,
+    accept: &'static [Effect],
+) -> crate::behavior::Decision {
+    use crate::behavior::{Branch, Choice, Decision, Label, Prompt};
+    if facts.rd_size == 0 {
+        return Decision::Done;
+    }
+    Decision::Choose(Choice {
+        side: trace7_catalog::Side::Corp,
+        prompt: Prompt::TopRd(prompt),
+        yes: Branch::steps(Label::Answer, accept),
+        no: Branch::steps(Label::Answer, &[]),
+    })
+}
+
 pub(crate) mod prelude {
     pub(crate) use super::{breaker, fixed, ice, unlimited};
     pub(crate) use crate::ability::{

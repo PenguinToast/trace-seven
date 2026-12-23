@@ -766,6 +766,12 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
     } else {
         assert!(stage.play_tail.is_none());
     }
+    if stage.parent == Some(Parent::Run)
+        && let Some(parent) = record.get("later")
+        && let Some(task) = super::later::run_parent(&mut g, source, parent)
+    {
+        stack.push(task);
+    }
     let mut ordering = Vec::new();
     for tail in stage.remaining.iter().rev() {
         let uid = lookup(&tail.source);

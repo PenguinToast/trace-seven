@@ -9,10 +9,21 @@ const FALSE_LEAD_CLICKS: u8 = 2;
 
 pub(crate) const CARDS: crate::Definitions = &[
     ("divested_trust", &Definition {
-            decline_window: Some(crate::reactions::Decline::Copies(Event::AgendaStolen)),
+        decline_window: Some(crate::reactions::Decline::Copies(Event::AgendaStolen)),
         scoring: Some(&Scoring::CORP_EFFECT),
-        triggers: &[crate::on_subject(Event::AgendaStolen, |agenda| {
-            Effect::Corp(CorpEffect::ForfeitToRecover { agenda, gain: 5 })
+        triggers: &[when(Event::AgendaStolen, |ctx| {
+            let Some(agenda) = ctx.scored_subject.filter(|card| card.side == Side::Runner) else {
+                return Decision::Done;
+            };
+            Decision::Choose(Choice {
+                side: Side::Corp,
+                prompt: Prompt::SourceAndCard("Forfeit {0} to recover {1}?", agenda.print),
+                yes: Branch::forfeiting_self(Label::Purpose("forfeit"), [
+                    Effect::ReturnFromScore { side: Side::Runner, uid: agenda.uid },
+                    Effect::Gain(5),
+                ]),
+                no: Branch::steps(Label::Purpose("forfeit"), &[]),
+            })
         })],
         ..Definition::EMPTY
     }),

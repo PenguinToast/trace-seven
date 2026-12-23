@@ -163,6 +163,7 @@ impl Seat<'_> {
         payable(spare, toll) || (clicks > 0 && payable(spare - clicks, 0))
     }
 
+    #[cfg(test)]
     pub(super) fn exposes_score(&self, id: PrintId, site: &Server, guard: Guard) -> bool {
         self.exposes_score_behind(id, site, defense::Layer::Current, guard, guard.paid)
     }

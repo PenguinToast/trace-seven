@@ -22,6 +22,14 @@ pub struct Payment {
     resume: (Phase, Side),
 }
 
+/// Once the grip cost has been paid, its reduction belongs to this play.
+/// Keep the source even though it is no longer eligible for another use.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(crate) struct Reduction {
+    source: Uid,
+    pub(crate) amount: i16,
+}
+
 /// A play or install selected from a pile still belongs to that pile until
 /// the cost resolves. Only effects that have already moved their target
 /// (a search, for example) need to carry a detached piece through the pick.
@@ -77,24 +85,35 @@ fn source(g: &Game) -> Option<(Uid, i16)> {
 }
 
 fn payout(p: &Piece) -> (i16, usize) {
-    definition(p.id)
-        .and_then(|d| {
-            d.modifiers.iter().find_map(|m| match *m {
-                Modifier::GripTrashReward { gain, draw } => Some((gain, usize::from(draw))),
-                _ => None,
-            })
-        })
-        .unwrap_or_default()
+    use trace7_cards::economy::TrashReward;
+    match definition(p.id).and_then(|d| d.trash_reward()) {
+        Some(TrashReward::Gain(n)) => (n, 0),
+        Some(TrashReward::Draw(n)) => (0, n.into()),
+        None => (0, 0),
+    }
 }
 
 fn candidates<'a>(g: &'a Game, p: &Piece) -> impl Iterator<Item = (&'a Piece, i16)> {
-    let target = p.uid;
     let required =
         definition(p.id).map_or(0, trace7_cards::Definition::required_other_cards_in_grip);
-    let held = usize::from(g.runner.hand.iter().any(|q| q.uid == target));
-    let remaining = g.runner.hand.len().saturating_sub(held + 1);
+    eligible_sacrifices(g, Some(p.uid), required)
+}
+
+/// Print-only restrictions describe an ordinary play from the grip. A
+/// specific hosted or heap copy leaves every card in the grip available.
+fn other_cards(g: &Game, incoming: Option<Uid>) -> usize {
+    let held = incoming.is_none_or(|uid| g.runner.hand.iter().any(|p| p.uid == uid));
+    g.runner.hand.len().saturating_sub(usize::from(held))
+}
+
+fn eligible_sacrifices(
+    g: &Game,
+    incoming: Option<Uid>,
+    required: usize,
+) -> impl Iterator<Item = (&Piece, i16)> {
+    let remaining = other_cards(g, incoming).saturating_sub(1);
     g.runner.hand.iter().filter_map(move |q| {
-        if q.uid == target {
+        if Some(q.uid) == incoming {
             return None;
         }
         let (funds, draw) = payout(q);
@@ -103,17 +122,10 @@ fn candidates<'a>(g: &'a Game, p: &Piece) -> impl Iterator<Item = (&'a Piece, i1
     })
 }
 
-pub(crate) fn draws_after_payment(g: &Game, n: u8) -> bool {
-    if source(g).is_none() {
-        return false;
-    }
-    g.runner.hand.iter().any(|p| {
-        let draws = payout(p)
-            .1
-            .min(g.runner.deck.len())
-            .min(g.runner_draw_limit());
-        g.runner.hand.len().saturating_sub(2) + draws >= usize::from(n)
-    })
+pub(crate) fn covers_grip_cost(g: &Game, incoming: Option<Uid>, required: u8) -> bool {
+    let required = usize::from(required);
+    other_cards(g, incoming) >= required
+        || source(g).is_some() && eligible_sacrifices(g, incoming, required).next().is_some()
 }
 
 pub(crate) fn funding(g: &Game, p: &Piece) -> i16 {
@@ -179,12 +191,12 @@ fn offer(g: &mut Game, incoming: Incoming, destination: Destination) -> Result<(
             let deferred = matches!(incoming, Incoming::Detached(_)) && g.funding.is_none();
             return install_offer(g, incoming, deferred);
         }
-        return complete(g, incoming, destination, 0);
+        return complete(g, incoming, destination, None);
     };
     let optional = match destination {
         Destination::Install | Destination::Virus => install::can_pay(g, piece, 0),
         Destination::Event { .. } => {
-            enough_cards(g, &incoming, piece) && install::cost(g, piece) <= pay::event(g, piece.id)
+            enough_cards(g, piece) && install::cost(g, piece) <= pay::event(g, piece.id)
         }
     };
     let payment = Payment {
@@ -231,10 +243,9 @@ fn install_offer(g: &mut Game, incoming: Incoming, deferred: bool) -> Result<()>
     ask(g, Pending::DiscountCost(Box::new(payment)))
 }
 
-fn enough_cards(g: &Game, incoming: &Incoming, piece: &Piece) -> bool {
-    let held = usize::from(matches!(incoming, Incoming::Grip(_)));
+fn enough_cards(g: &Game, piece: &Piece) -> bool {
     definition(piece.id)
-        .is_some_and(|d| g.runner.hand.len() >= d.required_other_cards_in_grip() + held)
+        .is_some_and(|d| other_cards(g, Some(piece.uid)) >= d.required_other_cards_in_grip())
 }
 
 impl Payment {
@@ -284,7 +295,7 @@ impl Payment {
             return install::after_discount(g, piece, true);
         }
         match *choice {
-            Choice::Pass if self.optional => complete(g, self.incoming, self.destination, 0),
+            Choice::Pass if self.optional => complete(g, self.incoming, self.destination, None),
             Choice::Pick(uid)
                 if candidates(g, self.target(g).ok_or(INVALID)?).any(|(p, _)| p.uid == uid) =>
             {
@@ -298,7 +309,11 @@ impl Payment {
     }
 
     pub(super) fn resume(self, g: &mut Game) -> Result<()> {
-        complete(g, self.incoming, self.destination, self.amount)
+        let reduction = Reduction {
+            source: self.source,
+            amount: self.amount,
+        };
+        complete(g, self.incoming, self.destination, Some(reduction))
     }
 }
 
@@ -318,14 +333,19 @@ impl EventDiscount {
 }
 
 /// A combined quote is valid only if all of its parts explain the charge.
-fn event_reductions(g: &Game, p: &Piece, paid: i16) -> Option<EventDiscount> {
-    let base = p.id.card().cost?;
-    if paid >= base {
+fn event_reductions(
+    g: &Game,
+    base: i16,
+    paid: i16,
+    reduction: Option<Reduction>,
+) -> Option<EventDiscount> {
+    if g.activity.is_none() || paid >= base || g.play_tax() != 0 {
         return None;
     }
     let mut left = base;
     let mut parts = Vec::new();
-    for (active, n) in install::event_discounts(g) {
+    let paid_cost = reduction.and_then(|r| Some((g.piece(r.source)?, r.amount)));
+    for (active, n) in install::event_discounts(g).chain(paid_cost) {
         if left > 0 && n > 0 {
             let amount = left.min(n);
             parts.push((crate::Source::from(active), amount));
@@ -353,16 +373,9 @@ pub(crate) enum PlayTerms {
 }
 
 impl PlayTerms {
-    /// A grant changes the action cost, not who chooses a variable price.
-    /// Leave the physical copy in its original or staged zone through X.
+    /// Paid grants and direct plays offer the same grip cost before X.
+    /// A search grant that explicitly waives additional costs bypasses it.
     pub(crate) fn begin(self, g: &mut Game, uid: Uid) -> Result<()> {
-        let id = g.piece(uid).ok_or(INVALID)?.id;
-        if definition(id).is_some_and(|d| d.variable_play_cost()) {
-            if matches!(self, Self::Normal { basic: true, .. }) {
-                g.after_action()?;
-            }
-            return crate::corp_extra::orders::choose_amount(g, uid);
-        }
         match self {
             Self::Normal { basic, from } => {
                 if basic && from == crate::Location::Discard {
@@ -371,6 +384,10 @@ impl PlayTerms {
                 from_pile(g, uid, from.clone(), Destination::Event { basic, from })
             }
             Self::WaiveAdditional => {
+                let id = g.piece(uid).ok_or(INVALID)?.id;
+                if definition(id).is_some_and(|d| d.variable_play_cost()) {
+                    return crate::corp_extra::orders::choose_amount(g, uid);
+                }
                 let card = g.take(uid)?;
                 let cost = install::printed_cost(g, id);
                 pay::fund_event(
@@ -389,6 +406,10 @@ impl PlayTerms {
 
 impl EventPayment {
     pub(crate) fn finish(self, g: &mut Game) -> Result<()> {
+        self.settle(g, None)
+    }
+
+    fn settle(self, g: &mut Game, quote: Option<&trace7_cards::orders::Quote>) -> Result<()> {
         let (basic, from, waived) = match self.terms {
             PlayTerms::Normal { basic, from } => (basic, from, false),
             PlayTerms::WaiveAdditional => (false, crate::Location::Other, true),
@@ -401,7 +422,7 @@ impl EventPayment {
         }
         pay::play(g, (&self.card).into(), self.cost)?;
         let payment_reactions = depth..g.queue.len();
-        g.play_with_terms(self.card, None, waived, from, self.discount, None)?;
+        g.play_with_terms(self.card, None, waived, from, self.discount, quote)?;
         // Resolve spending reactions before pricing a run toll or running
         // the printed effects, including when a grant waived extra costs.
         g.queue.before_play(payment_reactions);
@@ -409,7 +430,46 @@ impl EventPayment {
     }
 }
 
-fn complete(g: &mut Game, incoming: Incoming, destination: Destination, amount: i16) -> Result<()> {
+/// Funding for X was authorized against the amount action. Settle it with
+/// the same play and observer ordering as a fixed price, without reoffering
+/// a sacrifice or funding choice.
+pub(crate) fn pay_variable(
+    g: &mut Game,
+    uid: Uid,
+    x: i16,
+    quote: &trace7_cards::orders::Quote,
+    waived: bool,
+    reduction: Option<Reduction>,
+) -> Result<()> {
+    let terms = if waived {
+        PlayTerms::WaiveAdditional
+    } else {
+        PlayTerms::Normal {
+            basic: false,
+            from: g.location_before_move(uid),
+        }
+    };
+    let cost = quote.pay.ok_or("Missing event price")?;
+    let discount = event_reductions(g, x, cost, reduction);
+    let mut card = g.take(uid)?;
+    card.host = None;
+    card.faceup = true;
+    EventPayment {
+        card,
+        cost,
+        terms,
+        discount,
+    }
+    .settle(g, Some(quote))
+}
+
+fn complete(
+    g: &mut Game,
+    incoming: Incoming,
+    destination: Destination,
+    reduction: Option<Reduction>,
+) -> Result<()> {
+    let amount = reduction.map_or(0, |r| r.amount);
     if matches!(destination, Destination::Install | Destination::Virus) {
         g.runner_state.install_discount = g.runner_state.install_discount.saturating_add(amount);
         if amount == 0 || install::can_pay(g, incoming.piece(g).ok_or(INVALID)?, 0) {
@@ -419,16 +479,23 @@ fn complete(g: &mut Game, incoming: Incoming, destination: Destination, amount: 
     } else {
         let piece = incoming.piece(g).ok_or(INVALID)?;
         let cost = install::price(g, piece).discounted(amount);
-        if amount == 0 || cost <= pay::event(g, piece.id) && enough_cards(g, &incoming, piece) {
-            let piece = incoming.take(g)?;
-            let quote = if g.activity.is_some() && amount == 0 && g.play_tax() == 0 {
-                event_reductions(g, &piece, cost)
-            } else {
-                None
-            };
+        if reduction.is_none() || cost <= pay::event(g, piece.id) && enough_cards(g, piece) {
             let Destination::Event { basic, from } = destination else {
                 return Err(INVALID);
             };
+            if definition(piece.id).is_some_and(|d| d.variable_play_cost()) {
+                let uid = piece.uid;
+                if basic {
+                    g.after_action()?;
+                }
+                return crate::corp_extra::orders::choose_amount_with(g, uid, reduction);
+            }
+            let quote = piece
+                .id
+                .card()
+                .cost
+                .and_then(|base| event_reductions(g, base, cost, reduction));
+            let piece = incoming.take(g)?;
             return pay::fund_event(
                 g,
                 EventPayment {

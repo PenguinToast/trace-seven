@@ -319,6 +319,40 @@ mod tests {
     }
 
     #[test]
+    fn equivalent_run_reactions_skip_only_the_order_and_keep_independent_consent() {
+        for (manual, different) in [(false, false), (false, true), (true, false)] {
+            let mut g = table();
+            g.manual_windows = [manual; 2];
+            let first = install(&mut g, "conduit");
+            let second = install(&mut g, "conduit");
+            g.rig[1].virus = i16::from(different);
+            advance(&mut g, "rd");
+            if g.actions().contains(&Action::Encounter(run::Choice::Leave)) {
+                g.apply(Action::Encounter(run::Choice::Leave)).unwrap();
+            }
+            if different || manual {
+                let choices = g.actions();
+                for uid in [first, second] {
+                    assert!(
+                        choices.contains(&Action::Encounter(Order(uid))),
+                        "{choices:?}"
+                    );
+                }
+                continue;
+            }
+            assert_eq!(g.prompt.unwrap().source, first);
+            g = restore(&g);
+            g.apply(Action::Answer(true)).unwrap();
+            assert_eq!(g.piece(first).unwrap().virus, 1);
+            assert_eq!(g.prompt.unwrap().source, second);
+            g = restore(&g);
+            g.apply(Action::Answer(false)).unwrap();
+            assert_eq!(g.piece(second).unwrap().virus, 0);
+            assert!(g.run.is_none());
+        }
+    }
+
+    #[test]
     fn archives_interchangeable_hosts_distinguish_loaded_copies_and_one_joint_decline() {
         for (name, loaded) in [
             ("cupellation", false),

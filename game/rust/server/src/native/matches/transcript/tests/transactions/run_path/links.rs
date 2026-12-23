@@ -212,11 +212,35 @@ fn the_secret_campus_is_visible_only_to_corp_and_omni_until_revealed() {
         );
         assert_eq!(omni["choices"], corp["choices"]);
         assert!(public["choices"].is_null() && runner["choices"].is_null());
+        let before_run = t.frames.len();
         t.step(Action::Run("hq".into()));
         play(&mut t, |_, _| None);
         let after = t.frames.last().unwrap();
         assert!(after.view("corp")["choices"].is_null());
         assert_eq!(after.view("public")["corp"]["identity"]["face"], face);
+        for audience in ALL {
+            let mut flips = 0;
+            for frame in &t.frames[before_run..] {
+                let v = frame.view(audience);
+                for receipt in v["boardReceipts"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|detail| detail["kind"] == "flip")
+                {
+                    flips += 1;
+                    assert_eq!(v["corp"]["identity"]["face"], face);
+                    assert!(
+                        v["events"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .any(|event| event["eventId"] == receipt["event"])
+                    );
+                }
+            }
+            assert_eq!(flips, 1, "{audience}");
+        }
         (runner, public)
     });
     assert_eq!(views[0], views[1]);

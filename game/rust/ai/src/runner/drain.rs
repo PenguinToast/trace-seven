@@ -1,7 +1,7 @@
 //! Payments, credit transfers and the optional breach all draw on the
 //! balances remaining at the end of an encounter.
 use super::*;
-use trace7_rules::cards::selection::Instead;
+use trace7_rules::cards::selection::{Instead, breach::Outcome};
 
 #[derive(Clone, Copy)]
 pub(super) enum Drain {
@@ -130,14 +130,35 @@ impl Seat<'_> {
                 return Some(index);
             }
         }
-        let drain = Drain::from_source(run.source)?;
-        let offered = actions
-            .iter()
-            .filter(|a| a.pick_purpose == Some("replace"))
-            .filter_map(|a| a.amount)
-            .max()?;
-        let drain = drain.quoted(offered);
         let bank = self.view.corp.credits;
+        let (drain, take) = match actions.iter().find_map(|a| a.breach).map(|q| q.outcome) {
+            Some(Outcome::RandomTrash { .. }) => return self.trash_from_hq(),
+            Some(Outcome::InstallProgram { .. }) => return None,
+            Some(Outcome::Drain { .. }) => {
+                // The forecast can assume a full drain. The actual decision
+                // must have an affordable quote for that exact loss.
+                let index = actions.iter().position(|a| {
+                    matches!(a.breach.map(|q| q.outcome), Some(Outcome::Drain { credits, loss, .. })
+                        if credits == loss && i64::from(loss) == bank)
+                });
+                (Drain::Match, index)
+            }
+            None => {
+                let drain @ Drain::Take { .. } = Drain::from_source(run.source)? else {
+                    return None;
+                };
+                let offered = actions
+                    .iter()
+                    .filter(|a| a.pick_purpose == Some("replace"))
+                    .filter_map(|a| a.amount)
+                    .max()?;
+                let drain = drain.quoted(offered);
+                let index = actions.iter().position(|a| {
+                    a.pick_purpose == Some("replace") && a.amount == Some(drain.amount(bank))
+                });
+                (drain, index)
+            }
+        };
         if drain.value(
             self,
             self.server(&run.server),
@@ -146,9 +167,7 @@ impl Seat<'_> {
             self.clicks,
             self.hand.len() as i64,
         ) > 0
-            && let Some(index) = actions.iter().position(|a| {
-                a.pick_purpose == Some("replace") && a.amount == Some(drain.amount(bank))
-            })
+            && let Some(index) = take
         {
             return Some(index);
         }
@@ -156,5 +175,34 @@ impl Seat<'_> {
             a.pick_purpose == Some("replace")
                 && (a.answer == Some(false) || a.mode.as_deref() == Some("decline"))
         })
+    }
+
+    fn trash_from_hq(&self) -> Option<usize> {
+        // Keep a click to exploit the smaller hand. Never pay for
+        // cards that cannot be trashed, or bury a known agenda.
+        let actions = &self.view.offers;
+        let known = self
+            .memory
+            .knowledge
+            .known_hq()
+            .any(|id| id.card().kind == Kind::Agenda);
+        if !known
+            && let Some((i, _)) = actions
+                .iter()
+                .enumerate()
+                .filter_map(|(i, a)| {
+                    let Outcome::RandomTrash { clicks, count } = a.breach?.outcome else {
+                        return None;
+                    };
+                    (count >= 2 && clicks == count && i64::from(clicks) < self.clicks)
+                        .then_some((i, count))
+                })
+                .max_by_key(|&(_, count)| count)
+        {
+            return Some(i);
+        }
+        actions
+            .iter()
+            .position(|a| a.mode.as_deref() == Some("breach"))
     }
 }

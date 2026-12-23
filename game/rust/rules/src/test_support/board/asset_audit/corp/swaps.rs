@@ -12,6 +12,8 @@ fn start_at(b: &mut Board, window: &'static str) {
 }
 
 fn exchange(b: &mut Board, source: Uid, old: Uid, new: Uid) {
+    // Exercise both saved selectors, even when only one slot is legal.
+    let manual = std::mem::replace(&mut b.game.manual_windows[Corp as usize], true);
     explicit(
         b,
         Action::Ability {
@@ -21,6 +23,7 @@ fn exchange(b: &mut Board, source: Uid, old: Uid, new: Uid) {
     );
     explicit(b, Action::Select(old));
     explicit(b, Action::Select(new));
+    b.game.manual_windows[Corp as usize] = manual;
 }
 
 fn passed_by_rule(b: &Board, card: Uid) {

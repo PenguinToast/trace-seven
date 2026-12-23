@@ -3,7 +3,7 @@
 use super::*;
 
 impl<'a> Route<'a> {
-    fn clear_to_access(mut self) -> Option<Self> {
+    fn reach_access(mut self) -> Option<Arrival<'a>> {
         while self.ahead > 0 {
             if !self.site.ice[self.ahead - 1].rezzed {
                 return None;
@@ -19,8 +19,11 @@ impl<'a> Route<'a> {
         }
         self.arrivals()
             .into_iter()
-            .find(|a| a.kind == End::Access && a.tags == 0)?
-            .close()
+            .find(|a| a.kind == End::Access && a.tags == 0)
+    }
+
+    fn clear_to_access(self) -> Option<Self> {
+        self.reach_access()?.close()
     }
 
     fn can_claim(self, bill: planning::Spend) -> bool {
@@ -34,6 +37,30 @@ impl<'a> Route<'a> {
 }
 
 impl Seat<'_> {
+    /// Carry the actual remaining budget across the exit. Run-only
+    /// credits expire, spent charges stay spent, and the entire route
+    /// must be entered again, even when attacking the same server.
+    pub(in crate::runner) fn after_jack(&self, site: &Server) -> Option<access::Breach> {
+        let run = self.view.run.as_ref()?;
+        let current = self.view.servers.iter().find(|s| s.id == run.server)?;
+        let route = Route::launch(self, current, run.source)?;
+        let paid = Arrival::new(&route, End::Jack)
+            .close()?
+            .follow_up(site)?
+            .reach_access()?;
+        let b = paid.route.left;
+        Some(access::Breach::start(
+            self,
+            access::Funding {
+                cash: b.cash,
+                temporary: b.temporary,
+                cards: b.hand,
+                ..Default::default()
+            },
+            b.clicks,
+        ))
+    }
+
     pub(in crate::runner) fn charging_visits(
         &self,
         site: &Server,

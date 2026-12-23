@@ -152,7 +152,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                     credits: 4,
                     store_on_success: 2,
                     extra_access: AccessCount::Extra(1),
-                    follow_up: Some(crate::FollowUp::Remote),
+                    follow_up: Some(crate::FollowUp {
+                        initiation: crate::Initiation::Affordable,
+                        carry_credits: true,
+                        ..crate::FollowUp::to(Target::Remote)
+                    }),
                     ..Run::ANY
                 }),
             ],
@@ -181,13 +185,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "strike_fund",
         &Definition {
-            modifiers:&[crate::Modifier::GripTrashReward{gain:2,draw:0}],
             ai: &[Hint::Refill],
             play: &[Effect::Gain(4)],
-            triggers: &[on(
-                Event::GripOrDeckTrash,
-                Effect::Runner(RunnerEffect::OptionalTrashGain(2)),
-            )],
+            triggers: &[crate::economy::TrashReward::Gain(2).optional()],
             ..Definition::EMPTY
         },
     ),

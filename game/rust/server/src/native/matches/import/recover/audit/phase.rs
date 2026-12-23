@@ -1,8 +1,57 @@
 //! A compacted TS board can say "choice" for a paid window that displayed
 //! a disabled preview. Retain the paid window. The next recorded pass or
 //! purchase still has to match and execute through the ordinary move reader.
-use super::{Action, Boundary, Check, ManualMatch, Position, actor_move};
+use super::{Action, Boundary, Check, ManualMatch, Position, Value, actor_move};
 use trace7_rules::{Game, replay_audit::dormant_start};
+
+fn same_movement(before: &Value, after: &Value) -> bool {
+    // A preference can drop the previous decision's transient displays
+    // (e.g. a completed cascade) without advancing the game.
+    before["phase"] == "movement"
+        && before["run"]["phase"] == "movement"
+        && before["run"]["server"].is_string()
+        && before["run"]["position"].is_u64()
+        && before["logCount"].is_u64()
+        && [
+            "turn",
+            "active",
+            "decision",
+            "phase",
+            "run",
+            "runSource",
+            "logCount",
+            "eventCount",
+            "events",
+            "corp",
+            "runner",
+            "servers",
+            "rig",
+        ]
+        .iter()
+        .all(|&field| before[field] == after[field])
+}
+
+#[test]
+fn movement_preferences_preserve_the_window_only_until_a_real_state_change() {
+    use serde_json::json;
+    let before = json!({"turn": 3, "active":"runner", "decision":"corp", "phase":"movement",
+        "logCount":20, "eventCount": 23, "run":{"phase":"movement", "server":"hq", "position":1},
+        "cascades":[{"complete":true}]});
+    let mut after = before.clone();
+    after.as_object_mut().unwrap().remove("cascades");
+    assert!(same_movement(&before, &after));
+    for (path, changed) in [
+        ("/run/position", json!(0)),
+        ("/run/server", json!("rd")),
+        ("/decision", json!("runner")),
+        ("/logCount", json!(21)),
+        ("/eventCount", json!(24)),
+    ] {
+        let mut other = after.clone();
+        *other.pointer_mut(path).unwrap() = changed;
+        assert!(!same_movement(&before, &other));
+    }
+}
 
 impl Boundary {
     /// A queued approach can give the Corp priority twice under the same
@@ -32,51 +81,128 @@ impl Boundary {
             && recorded["ice"].is_null()
     }
 
+    /// Preference commands carry no decision. Look through them only
+    /// when the same priority, run position, zones and event count remain.
+    /// Each intermediate frame must still be reached and checked separately.
+    fn movement_command(board: &Value, future: &[&Position]) -> Check<Option<(usize, Value)>> {
+        for (i, step) in future.iter().enumerate() {
+            let (_, command) = actor_move(step)?;
+            if command["kind"] != "preference" {
+                return Ok(Some((i, command)));
+            }
+            let after = step.trusted_omni().map_err(|_| "movement preference")?;
+            if !same_movement(board, &after) {
+                return Ok(None);
+            }
+        }
+        Ok(None)
+    }
+
     /// A compacted frame omits timing preferences. A recorded Runner
     /// pass followed by a distinct destination choice on the same server
     /// proves this was paid priority, not a combined movement answer.
-    pub(super) fn separate_movement(
-        &self,
-        pass: Option<&Position>,
-        destination: Option<&Position>,
-    ) -> Check<bool> {
+    pub(super) fn separate_movement(&self, future: &[&Position]) -> Check<bool> {
+        if self.phase() != Some("movement") {
+            return Ok(false);
+        }
+        let Some((i, paid)) = Self::movement_command(&self.board, future)? else {
+            return Ok(false);
+        };
         // An observed Corp paid window is also conclusive. Keep the
         // Runner's preceding automatic pass distinct from a destination
         // so the archived Corp pass or purchase still has to be played.
-        if self.phase() == Some("movement")
-            && self.actor() == Some("corp")
-            && self.board["run"]["phase"] == "movement"
-            && self.following["actor"] == "corp"
-            && matches!(
-                self.following["kind"].as_str(),
-                Some("pass" | "ability" | "rez")
-            )
-        {
-            return Ok(true);
+        if self.actor() == Some("corp") {
+            return Ok(self.board["run"]["phase"] == "movement"
+                && paid["actor"] == "corp"
+                && matches!(paid["kind"].as_str(), Some("pass" | "ability" | "rez")));
         }
-        if self.phase() != Some("movement")
-            || self.actor() != Some("runner")
-            || self.following["kind"] != "pass"
-            || self.following["actor"] != "runner"
-        {
+        if self.actor() != Some("runner") || paid["kind"] != "pass" || paid["actor"] != "runner" {
             return Ok(false);
         }
-        let (Some(pass), Some(destination)) = (pass, destination) else {
+        let after = future[i].trusted_omni().map_err(|_| "movement pass")?;
+        let Some((_, choice)) = Self::movement_command(&after, &future[i + 1..])? else {
             return Ok(false);
         };
-        let (_, choice) = actor_move(destination)?;
-        if choice["actor"] != "runner"
-            || !matches!(choice["kind"].as_str(), Some("approach" | "jack-out"))
-        {
-            return Ok(false);
-        }
-        let after = pass.trusted_omni().map_err(|_| "movement pass")?;
         let server = &self.board["run"]["server"];
         Ok(after["phase"] == "movement"
             && after["decision"] == "runner"
             && server.is_string()
             && &after["run"]["server"] == server
-            && (choice["kind"] == "jack-out" || &choice["server"] == server))
+            && choice["actor"] == "runner"
+            && (choice["kind"] == "jack-out"
+                || (choice["kind"] == "approach" && &choice["server"] == server)))
+    }
+
+    /// Some TS recordings omit a delayed bypass after its source left
+    /// play. The pass entered the actual encounter and the next command
+    /// broke this very ice. The non-bypass branch witnesses that history,
+    /// without claiming that the player ever answered a question.
+    pub(super) fn omitted_bypass(
+        &self,
+        prior: &Game,
+        path: &ManualMatch,
+        command: &Value,
+        links: &super::Bindings,
+    ) -> Option<usize> {
+        use trace7_rules::{
+            Effect,
+            Side::{Corp, Runner},
+            run::Window,
+        };
+        let g = path.trusted_game();
+        let q = g.prompt?;
+        if q.effect != Effect::ClickToBypass
+            || q.owner != Runner
+            || g.side != Runner
+            || command["kind"] != "pass"
+            || command["actor"] != "corp"
+            || prior.side != Corp
+        {
+            return None;
+        }
+        let before = prior.active_run()?;
+        let r = g.active_run()?;
+        let ice = r.ice?;
+        let source = r.source?;
+        let (cost, _) = g.run_bypass()?.click_prompt?;
+        let recorded = &self.board["run"];
+        let next = &self.following;
+        let [event] = links.fresh(&self.board)? else {
+            return None;
+        };
+        if before.phase != Window::ApproachIce
+            || r.phase != Window::Bypass
+            || before.server != r.server
+            || before.position != r.position
+            || before.ice != Some(ice)
+            || before.source != Some(source)
+            || q.source != source
+            || !prior.runner.discard.iter().any(|p| p.uid == source)
+            || !g.runner.discard.iter().any(|p| p.uid == source)
+            || links.bound_copy(g, &self.board["runSource"]) != Some(source)
+            || cost == 0
+            || prior.runner.clicks < cost
+            || prior.runner.clicks != g.runner.clicks
+            || self.board["runner"]["clicks"] != g.runner.clicks
+            || self.actor() != Some("runner")
+            || self.phase() != Some("encounter-ice")
+            || recorded["phase"] != "encounter-ice"
+            || recorded["server"] != r.server
+            || recorded["position"] != r.position
+            || event["kind"] != "run"
+            || event["side"] != "runner"
+            || event["at"] != self.board["logCount"]
+            || next["actor"] != "runner"
+            || next["kind"] != "break"
+            || next["ice"]["uid"] != recorded["ice"]
+            || links.bound_copy(g, &next["ice"]) != Some(ice)
+            || !g.piece(ice)?.rezzed
+        {
+            return None;
+        }
+        let menu = path.menu(Runner);
+        (menu.len() == 2 && menu.contains(&Action::Answer(true))).then_some(())?;
+        menu.iter().position(|a| *a == Action::Answer(false))
     }
 
     /// The same approach question can appear before or after paid priority.
@@ -176,6 +302,85 @@ impl Boundary {
                         })
             }),
         }
+    }
+}
+
+#[test]
+fn omitted_bypass_requires_the_unspent_clicks_and_an_actual_break_on_that_ice() {
+    use super::bindings::{duplicate_deal, snapshot};
+    use serde_json::json;
+    use trace7_rules::{Phase, Side, cards::Run, id, run};
+
+    let mut g = duplicate_deal();
+    g.active = Side::Runner;
+    g.side = Side::Runner;
+    g.phase = Phase::Action;
+    g.manual_windows = [true; 2];
+    g.runner.clicks = 4;
+    let mut clock = g.runner.hand.pop().unwrap();
+    clock.id = id("alarm_clock").unwrap();
+    clock.faceup = true;
+    let source = clock.uid;
+    g.runner.discard.push(clock);
+    let mut ice = g.corp.hand.pop().unwrap();
+    ice.id = id("palisade").unwrap();
+    ice.rezzed = true;
+    g.server_mut("hq").unwrap().ice.push(ice);
+    run::start(&mut g, "hq", Some(source), Run::ANY).unwrap();
+    let mut path = ManualMatch::opened(g);
+    let pass = |path: &mut ManualMatch| {
+        let side = path.trusted_game().side;
+        let i = path
+            .menu(side)
+            .iter()
+            .position(|a| *a == Action::Continue)
+            .unwrap();
+        path.apply(side, path.revision(), i).unwrap();
+    };
+    for _ in 0..8 {
+        let g = path.trusted_game();
+        if g.active_run().unwrap().phase == run::Window::ApproachIce && g.side == Side::Corp {
+            break;
+        }
+        pass(&mut path);
+    }
+    let prior = path.trusted_game().clone();
+    let mut opening = snapshot(&prior);
+    opening["eventCount"] = json!(21);
+    let mut links = super::Bindings::default();
+    links.verify(&prior, &opening).unwrap();
+    let ice = &opening["servers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == "hq")
+        .unwrap()["ice"][0];
+    let command = json!({"actor":"corp","kind":"pass"});
+    pass(&mut path);
+    let b = Boundary {
+        board: json!({"decision":"runner","phase":"encounter-ice","runSource":opening["runner"]["discard"][0],
+            "run":{"phase":"encounter-ice","server":"hq","position":prior.active_run().unwrap().position,"ice":ice["uid"]},
+            "runner":{"clicks":prior.runner.clicks},"logCount":17,"eventCount":22,
+            "events":[{"kind":"run","side":"runner","at":17}]}),
+        following: json!({"actor":"runner","kind":"break","ice":ice}),
+    };
+    let answer = |b: &Boundary| {
+        b.omitted_bypass(&prior, &path, &command, &links)
+            .map(|i| path.menu(Side::Runner)[i].clone())
+    };
+    assert_eq!(answer(&b), Some(Action::Answer(false)));
+    for (field, changed) in [
+        ("/runner/clicks", json!(prior.runner.clicks - 2)),
+        ("/eventCount", json!(21)),
+        ("/run/ice", json!("different-ice")),
+        ("/runSource/uid", json!("different-source")),
+    ] {
+        let mut other = Boundary {
+            board: b.board.clone(),
+            following: b.following.clone(),
+        };
+        *other.board.pointer_mut(field).unwrap() = changed;
+        assert_eq!(answer(&other), None);
     }
 }
 

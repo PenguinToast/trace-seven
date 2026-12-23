@@ -96,6 +96,7 @@ pub fn forced_choice(prompt: crate::ForcedPrompt, id: PrintId) -> Value {
         ),
         ForcedPrompt::ExchangeHand => msg("HQ"),
         ForcedPrompt::DisableProgram => msg("Cannot use this program during this run."),
+        ForcedPrompt::ChooseUpgrade => msg("Choose an upgrade to move"),
         ForcedPrompt::Advance(count) => number("Place {0} advancement counters", count),
         ForcedPrompt::PlaceAnywhere { source, count } => placement_prompt(Some(source), count),
         ForcedPrompt::RecoverToHq => msg("Add a card to HQ"),
@@ -122,6 +123,18 @@ pub fn forced_choice(prompt: crate::ForcedPrompt, id: PrintId) -> Value {
         ForcedPrompt::OrderRd(position) => rd_position(usize::from(position)),
         ForcedPrompt::ReturnToStack => msg("Return a card to the top of your stack"),
         ForcedPrompt::ChooseIce => msg("Choose ice"),
+        ForcedPrompt::Swap { source, incoming } => {
+            definition(source).and_then(|d| d.swap()).map_or_else(
+                || msg("Choose a card"),
+                |rule| {
+                    msg(if incoming {
+                        rule.incoming
+                    } else {
+                        rule.outgoing
+                    })
+                },
+            )
+        }
         ForcedPrompt::SwapScored(selected) => swap_scored(selected),
         ForcedPrompt::Storage(source, step) => definition(source)
             .and_then(|d| d.storage.as_ref())

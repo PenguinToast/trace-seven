@@ -224,7 +224,7 @@ impl Game {
     }
 
     pub(super) fn discounted_ice_rez_cost(&self, card: &Piece, discount: i16) -> Option<i16> {
-        if self.run.is_some()
+        if self.active_run().is_some()
             && self.runner_state.outer_ice_block == Some(self.serial)
             && self
                 .servers

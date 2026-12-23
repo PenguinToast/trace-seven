@@ -421,16 +421,22 @@ impl Game {
             self.observed.finish_action();
         }
         self.known_pick = None;
-        if !self.revealed.is_empty() || self.looks.iter().any(|looks| !looks.is_empty()) {
-            self.disclose();
-        }
-        self.observe_raid();
-        self.observed.check_grip_size(self.runner.hand.len());
+        self.observe_settlement();
         self.generation = self.generation.checked_add(1).ok_or("Decision limit")?;
         if !self.is_finished() && offer.is_empty() {
             return Err("Unresolved decision");
         }
         Ok(offer)
+    }
+
+    /// A continuation may reach a second prompt in the same command.
+    /// Refresh knowledge without opening another decision or journal.
+    pub(crate) fn observe_settlement(&mut self) {
+        if !self.revealed.is_empty() || self.looks.iter().any(|looks| !looks.is_empty()) {
+            self.disclose();
+        }
+        self.observe_raid();
+        self.observed.check_grip_size(self.runner.hand.len());
     }
 
     /// A sole mandatory target with no cost or loss can resolve inside

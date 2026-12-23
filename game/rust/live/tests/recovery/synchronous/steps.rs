@@ -6,7 +6,7 @@ use trace7_rules::{
     Effect,
     Side::{self, Corp},
     Uid,
-    cards::{CorpEffect, Orders, RunnerEffect, Selection, selection::Passing},
+    cards::{CorpEffect, Orders, Selection, selection::Passing},
     effects::Task,
 };
 
@@ -492,7 +492,7 @@ impl Step {
             Self::CounterSurvey => {
                 let n = progress["n"].as_i64().unwrap();
                 assert_eq!(n, i64::from(p.power) - 1);
-                let mut steps = vec![rule(Effect::Runner(RunnerEffect::DepletePower(1)))];
+                let mut steps = vec![rule(Effect::Countdown)];
                 for _ in 0..n {
                     steps.push(rule(Effect::Draw(1)));
                     steps.push(rule(Effect::Gain(-1)));
@@ -521,7 +521,10 @@ impl Step {
             Self::RecallAgendas => {
                 return vec![
                     rule(Effect::Gain(5)),
-                    rule(Effect::Corp(CorpEffect::RecoverStolen(target("t")))),
+                    rule(Effect::ReturnFromScore {
+                        side: Side::Runner,
+                        uid: target("t"),
+                    }),
                 ];
             }
             Self::AfterAgendaInstall => {

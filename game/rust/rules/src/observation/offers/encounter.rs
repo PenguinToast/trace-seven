@@ -101,6 +101,20 @@ impl Offer {
                     self.sub_index = Some(i);
                 }
             }
+            Decline if live.is_some_and(|r| r.phase == Window::SelectTrash) => {
+                use trace7_cards::{behavior::Damage, ice::OnDecline};
+                self.mode("decline");
+                if let Some(OnDecline::Damage(kind, amount)) = live
+                    .and_then(|r| r.trash)
+                    .and_then(|rule| rule.alternative.decline())
+                {
+                    self.toll = Some(match kind {
+                        Damage::Net => Toll::Damage(amount),
+                        Damage::Core => Toll::CoreDamage(amount),
+                        Damage::Meat => Toll::MeatDamage(amount.into()),
+                    });
+                }
+            }
             BypassDecline | SkipBypasses(_) | Decline => self.mode("decline"),
             Redirect(target) => {
                 self.pick_purpose = Some("targetServer");
@@ -166,7 +180,7 @@ impl Offer {
             TakeDamage(n) | Resolve(Penalty::NetDamage(n)) | Alternative(Cost::PayNet(n)) => {
                 self.toll = Some(Toll::Damage(n));
             }
-            CoreDamage(_) => self.toll = Some(Toll::CoreDamage),
+            CoreDamage(_) => self.toll = Some(Toll::CoreDamage(1)),
             Resolve(Penalty::Tag) => self.toll = Some(Toll::Tags(1)),
             TakeTags(n) | AcceptTag(n) | Alternative(Cost::PayTags(n)) => {
                 self.toll = Some(Toll::Tags(n.into()));

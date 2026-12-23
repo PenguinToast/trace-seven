@@ -3,7 +3,9 @@
 //! so nested choices do not repeat the row.
 use super::encounter::continue_firing;
 use super::*;
-use trace7_cards::ice::{InstallFrom, Pick as Target, Trash, TrashChoice, TrashTarget};
+use trace7_cards::ice::{
+    InstallFrom, Mode, OnDecline, Pick as Target, Trash, TrashChoice, TrashTarget,
+};
 
 impl Game {
     /// A suspended instruction already chose its source, player and trash
@@ -146,20 +148,8 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
                     })
                     .map(|p| Action::Select(p.uid)),
             );
-            if r.trash.is_some_and(|rule| {
-                matches!(
-                    rule.alternative,
-                    TrashChoice::SelectOrEnd
-                        | TrashChoice::DeclineEnds
-                        | TrashChoice::PayOrEnd { .. }
-                )
-            }) {
-                out.push(Action::Encounter(Choice::EndRun));
-            } else if r
-                .trash
-                .is_some_and(|rule| rule.alternative == TrashChoice::DeclineCore)
-            {
-                out.push(Action::Encounter(Choice::Decline));
+            if let Some(fallback) = r.trash.and_then(|rule| rule.alternative.decline()) {
+                out.push(Action::Encounter(decline_choice(fallback)));
             }
         }
         Window::Install => {
@@ -237,61 +227,101 @@ pub(super) fn pick(g: &mut Game, source: Uid, pick: Target) -> Result<()> {
     Ok(())
 }
 
+fn decline_choice(effect: OnDecline) -> Choice {
+    match effect {
+        OnDecline::EndRun => Choice::EndRun,
+        OnDecline::Damage(..) => Choice::Decline,
+    }
+}
+
+fn decline(g: &mut Game, uid: Uid, effect: OnDecline) -> Result<()> {
+    match effect {
+        OnDecline::EndRun => super::end_from_card(g, uid),
+        OnDecline::Damage(kind, amount) => g.damage_from(uid, amount.into(), kind),
+    }
+}
+
+fn mode(effect: Mode) -> Choice {
+    match effect {
+        Mode::EndRun => Choice::EndRun,
+        Mode::Mill(n) => Choice::Mill(n),
+        Mode::NetDamage(n) => Choice::TakeDamage(n),
+    }
+}
+
+fn resolve(g: &mut Game, source: Uid, choice: Choice) -> Result<()> {
+    match choice {
+        Choice::EndRun => super::end_from_card(g, source),
+        Choice::TakeDamage(n) => {
+            g.damage_from(source, n.into(), trace7_cards::behavior::Damage::Net)
+        }
+        Choice::Mill(count) => g.effects(
+            Side::Runner,
+            source,
+            &[Effect::TrashStack {
+                by: Side::Runner,
+                count,
+            }],
+        ),
+        _ => Err("Expected a subroutine mode"),
+    }
+}
+
+pub(super) fn choose(g: &mut Game, source: Uid, first: Mode, otherwise: Mode) -> Result<()> {
+    if !first.available(g.runner.deck.len()) {
+        return resolve(g, source, mode(otherwise));
+    }
+    current(g)?.ask(Window::TrashProgram, source, [mode(first), mode(otherwise)]);
+    g.side = Side::Runner;
+    Ok(())
+}
+
 pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
     use Action::Encounter;
     use Window::*;
     match (active(g)?.phase, a) {
-        (TrashProgram | SelectTrash, Encounter(Choice::EndRun)) => {
-            let source = active(g)?.focus.ok_or("Missing run stop source")?;
-            continue_firing(g)?;
-            super::end_from_card(g, source)?;
-        }
-        (TrashProgram, Encounter(Choice::TakeDamage(n))) => {
-            let source = active(g)?.focus.ok_or("Missing damage source")?;
-            continue_firing(g)?;
-            g.damage_from(source, n.into(), trace7_cards::behavior::Damage::Net)?;
-        }
-        (SelectTrash, Encounter(Choice::Decline)) => {
+        (SelectTrash | TrashProgram, Encounter(choice @ (Choice::EndRun | Choice::Decline)))
+            if active(g)?
+                .trash
+                .is_some_and(|rule| rule.alternative.decline().is_some()) =>
+        {
             let r = current(g)?;
-            let source = r.focus.ok_or("Missing damage source")?;
-            r.trash = None;
+            let source = r.focus.ok_or("Missing trash source")?;
+            let fallback = r
+                .trash
+                .take()
+                .and_then(|rule| rule.alternative.decline())
+                .ok_or("Mandatory trash selection")?;
+            if choice != decline_choice(fallback) {
+                return Err("Wrong trash alternative");
+            }
             continue_firing(g)?;
-            g.damage_from(source, 1, trace7_cards::behavior::Damage::Core)?;
-        }
-        (TrashProgram, Encounter(Choice::Mill(n))) => {
-            let r = current(g)?;
-            r.trash = None;
-            let source = r.focus.ok_or("Missing mill source")?;
-            continue_firing(g)?;
-            g.effects(
-                Side::Runner,
-                source,
-                &[Effect::TrashStack {
-                    by: Side::Runner,
-                    count: n,
-                }],
-            )?;
+            decline(g, source, fallback)?;
         }
         (TrashProgram, Encounter(Choice::TrashProgram)) => {
-            let r = current(g)?;
-            if r.trash
-                .is_some_and(|rule| rule.alternative == TrashChoice::SelectOrEnd)
-            {
-                r.trash = None;
+            let rule = active(g)?.trash.ok_or("Missing trash rule")?;
+            // The first mode can explicitly select an empty instruction.
+            // A target that disappeared cannot strand a mandatory picker.
+            if !eligible(g, rule) {
+                current(g)?.trash = None;
                 continue_firing(g)?;
             } else {
-                r.phase = SelectTrash;
+                current(g)?.phase = SelectTrash;
             }
+        }
+        (TrashProgram, Encounter(choice)) => {
+            let r = current(g)?;
+            r.trash = None;
+            let source = r.focus.ok_or("Missing subroutine source")?;
+            continue_firing(g)?;
+            resolve(g, source, choice)?;
         }
         (SelectTrash, Action::Select(uid)) => {
             let r = current(g)?;
             let rule = r.trash.take().ok_or("Missing trash rule")?;
             let source = r.focus.ok_or("Missing trash source")?;
             continue_firing(g)?;
-            if matches!(
-                rule.alternative,
-                TrashChoice::PayOrEnd { .. } | TrashChoice::DeclineCore
-            ) {
+            if rule.alternative.as_cost() {
                 g.trash_as_cost(uid)?;
             } else if rule.chooser == Side::Corp {
                 g.trash_from_subroutine(uid, source)?;
@@ -430,50 +460,41 @@ impl Game {
     }
 }
 
+fn eligible(g: &Game, rule: Trash) -> bool {
+    g.rig.iter().any(|p| g.can_target_for_trash(rule.target, p))
+}
+
 pub(super) fn trash(g: &mut Game, uid: Uid, rule: Trash) -> Result<()> {
     if rule.chooser == Side::Corp && active(g)?.spent_trash.contains(&uid) && !g.suppressed(uid) {
         return Ok(());
     }
-    let eligible = g.rig.iter().any(|p| g.can_target_for_trash(rule.target, p));
-    if !eligible {
-        match rule.alternative {
-            TrashChoice::EndOrTrash | TrashChoice::DeclineEnds | TrashChoice::PayOrEnd { .. } => {
-                return super::end_from_card(g, uid);
+    let eligible = eligible(g, rule);
+    let alternatives = match rule.alternative {
+        TrashChoice::None if !eligible => return Ok(()),
+        TrashChoice::Before { other, .. } if !eligible => return resolve(g, uid, mode(other)),
+        TrashChoice::Before { other, trash_first } if other.available(g.runner.deck.len()) => {
+            let mut options = [Choice::TrashProgram, mode(other)];
+            if !trash_first {
+                options.reverse();
             }
-            TrashChoice::Mill(n) => {
-                return g.effects(
-                    Side::Runner,
-                    uid,
-                    &[Effect::TrashStack {
-                        by: Side::Runner,
-                        count: n,
-                    }],
-                );
-            }
-            TrashChoice::None => return Ok(()),
-            TrashChoice::DeclineCore => {
-                return g.damage_from(uid, 1, trace7_cards::behavior::Damage::Core);
-            }
-            TrashChoice::SelectOrEnd => (),
+            Some(options)
         }
-    }
-    let stack = g.runner.deck.len();
+        TrashChoice::WithTargets {
+            otherwise,
+            allow_empty,
+            ..
+        } if !eligible => {
+            if !allow_empty {
+                return decline(g, uid, otherwise);
+            }
+            Some([decline_choice(otherwise), Choice::TrashProgram])
+        }
+        _ => None,
+    };
     let r = current(g)?;
     r.trash = Some(rule);
-    if let TrashChoice::Mill(n) = rule.alternative
-        && stack >= usize::from(n)
-    {
-        r.ask(
-            Window::TrashProgram,
-            uid,
-            [Choice::TrashProgram, Choice::Mill(n)],
-        );
-    } else if !eligible || rule.alternative == TrashChoice::EndOrTrash {
-        r.ask(
-            Window::TrashProgram,
-            uid,
-            [Choice::EndRun, Choice::TrashProgram],
-        );
+    if let Some(options) = alternatives {
+        r.ask(Window::TrashProgram, uid, options);
     } else {
         r.open(Window::SelectTrash);
         r.focus = Some(uid);

@@ -230,6 +230,7 @@ impl Seat<'_> {
         }
         if let Some(i) = self
             .prepare_break()
+            .or_else(|| self.reserve_inner_passage())
             .or_else(|| self.selective_pump())
             .or_else(|| self.choose_boost())
             .or_else(|| self.remove_or_open())
@@ -891,13 +892,7 @@ impl Seat<'_> {
             }
             _ => 0,
         };
-        let multi = if name == "hq"
-            && !repeat
-            && self.rig().filter_map(rules).any(|d| {
-                d.modifiers
-                    .iter()
-                    .any(|m| matches!(m, Modifier::FirstBreachHq(_)))
-            }) {
+        let multi = if name == "hq" && self.first_hq_bonus() {
             18
         } else {
             0

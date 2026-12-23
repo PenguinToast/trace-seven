@@ -158,7 +158,7 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
 impl Game {
     pub fn run_bypass(&self) -> Option<&'static trace7_cards::BypassLimit> {
         let r = self.run.as_ref()?;
-        let p = self.piece(r.source?)?;
+        let p = r.active_source(self)?;
         definition(p.id)?
             .run_notes
             .bypass_limit(r.encounters.into(), self.threat().into())
@@ -642,6 +642,23 @@ pub(super) fn fire_row(g: &mut Game, uid: Uid, index: usize, copied: bool) -> Re
     resolve_row(g, uid, index, copied, instruction)
 }
 
+impl crate::effects::Task {
+    /// Capture spending restrictions at firing time. The firing retains its
+    /// own source even if the ice moves before a nested choice is answered.
+    pub fn subroutine_resolved(g: &Game, ice: Uid) -> Result<Self> {
+        let blocks_spending = g.piece(ice).is_some_and(|p| {
+            p.rezzed
+                && !g.suppressed(ice)
+                && definition(p.id).is_some_and(|d| d.blocks_sub_spending(g.threat()))
+        });
+        Ok(Self::SubroutineResolved {
+            run: RunOwner::current(g).ok_or("Missing firing run")?,
+            ice,
+            blocks_spending,
+        })
+    }
+}
+
 pub(super) fn resolve_row(
     g: &mut Game,
     uid: Uid,
@@ -649,9 +666,7 @@ pub(super) fn resolve_row(
     copied: bool,
     instruction: Row,
 ) -> Result<()> {
-    let r = current(g)?;
-    r.copied_rule = None;
-    let run = r.started.map(|e| e.id);
+    current(g)?.copied_rule = None;
     let replacement = if copied {
         None
     } else {
@@ -672,17 +687,8 @@ pub(super) fn resolve_row(
         g.queue.resume_event(firing);
         super::cascade::firing(g, firing, index, copied, instruction);
     }
-    // The firing owns this continuation, even if the ice moves or leaves play.
-    let blocks_spending = g.piece(uid).is_some_and(|p| {
-        p.rezzed
-            && !g.suppressed(uid)
-            && definition(p.id).is_some_and(|d| d.blocks_sub_spending(g.threat()))
-    });
-    g.queue.push(crate::effects::Task::SubroutineResolved {
-        run,
-        ice: uid,
-        blocks_spending,
-    });
+    g.queue
+        .push(crate::effects::Task::subroutine_resolved(g, uid)?);
     use Subroutine::*;
     let sub = if let Some(id) = replacement.map(|c| c.print)
         && let Some(rule) = definition(id).and_then(|d| d.assignment)
@@ -714,19 +720,7 @@ pub(super) fn resolve_row(
         }
         EndRun => super::end_from_card(g, uid)?,
         Copy(scope) => copying::offer(g, uid, scope)?,
-        MillOrNet(n) => {
-            let cost = n.checked_add(1).ok_or("Invalid mill cost")?;
-            if g.runner.deck.len() < usize::from(cost) {
-                g.damage_from(uid, n.into(), trace7_cards::behavior::Damage::Net)?;
-            } else {
-                current(g)?.ask(
-                    Window::TrashProgram,
-                    uid,
-                    [Choice::Mill(cost), Choice::TakeDamage(n)],
-                );
-                g.side = Side::Runner;
-            }
-        }
+        Choose { first, otherwise } => targets::choose(g, uid, first, otherwise)?,
         GrantOtherIce => grants::future(g, uid, false)?,
         GrantNextIce => grants::future(g, uid, true)?,
         CopyNextRows => {
@@ -794,7 +788,15 @@ pub(super) fn resolve_row(
             }
         }
         RunnerGain(amount) => g.gain(Side::Runner, amount)?,
-        OnFire(_) => g.trigger(uid, Event::Subroutine)?,
+        // The live row was selected above. Its card callback is part of
+        // that row, even on an ice whose non-subroutine text is blank.
+        // Borrowed rows use their own instructions on the firing copy.
+        OnFire(_) => g.enqueue_effects(
+            Side::Corp,
+            uid,
+            Some(Event::Subroutine),
+            trace7_cards::effects(print, Event::Subroutine),
+        ),
         IfSubtype(kind, _, effects) => {
             if g.piece(uid).is_some_and(|card| g.ice_has_type(card, kind)) {
                 g.effects(Side::Corp, uid, effects)?;

@@ -84,14 +84,6 @@ pub fn printed_play_clicks(id: PrintId) -> u8 {
 }
 
 impl Game {
-    /// A separate access borrows the run machinery. Neither it nor effects
-    /// resolving after a run ends qualify as spending during the run.
-    pub fn active_run(&self) -> Option<&run::Run> {
-        self.run
-            .as_ref()
-            .filter(|r| !r.off_run() && r.phase != run::Window::RunEnd)
-    }
-
     /// One simultaneous window for all the accounts used to pay a cost.
     /// Queue the Corp order as well, so it cannot interrupt the active
     /// Runner's choices when several upgrades observe the same payment.
@@ -431,14 +423,24 @@ impl Game {
 
     /// A play granted by a card effect charges additional clicks only.
     pub(crate) fn can_play_with_clicks(&self, id: PrintId, clicks: u8) -> bool {
-        self.can_play_with_costs(id, clicks, false)
+        self.can_play_from(id, None, clicks, false)
+    }
+
+    pub(crate) fn can_play_with_costs(
+        &self,
+        card: &Piece,
+        clicks: u8,
+        waive_additional: bool,
+    ) -> bool {
+        self.can_play_from(card.id, Some(card.uid), clicks, waive_additional)
     }
 
     /// Waiving additional costs leaves printed play restrictions and
     /// opposing effects in force, even for plays from the heap or stack.
-    pub(crate) fn can_play_with_costs(
+    fn can_play_from(
         &self,
         id: PrintId,
+        incoming: Option<Uid>,
         clicks: u8,
         waive_additional: bool,
     ) -> bool {
@@ -452,7 +454,10 @@ impl Game {
             return false;
         }
         self.player(id.card().side).clicks >= clicks
-            && definition(id).is_some_and(|d| self.play_restriction(d, waive_additional).is_none())
+            && definition(id).is_some_and(|d| {
+                self.play_restriction_for(d, waive_additional, incoming)
+                    .is_none()
+            })
     }
 
     pub fn installed_hardware_or_programs(&self) -> impl Iterator<Item = &Piece> {
@@ -2099,12 +2104,7 @@ impl Game {
             });
         }
         // A multi-click grant counts once, across all runs this turn.
-        if side == Side::Runner
-            && count > 0
-            && self.run.as_ref().is_some_and(|r| {
-                !r.single_access && !r.off_run() && r.phase != crate::run::Window::RunEnd
-            })
-        {
+        if side == Side::Runner && count > 0 && self.active_run().is_some() {
             self.runner_state.run_clicks =
                 Some((self.serial, self.run_click_gains().saturating_add(1)));
         }
@@ -3680,9 +3680,8 @@ impl Game {
             self.trigger(uid, Event::TrashedRezzed)?;
         }
         let central_trash = self
-            .run
-            .as_ref()
-            .is_some_and(|r| !r.off_run() && crate::run::central(&r.server))
+            .active_run()
+            .is_some_and(|r| crate::run::central(&r.server))
             && self
                 .piece(uid)
                 .is_some_and(|p| p.id.card().side == Side::Corp);

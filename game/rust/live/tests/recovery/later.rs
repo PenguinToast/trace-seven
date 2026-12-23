@@ -20,6 +20,31 @@ mod payment;
 
 pub(super) use payment::{reserved, retired, settle};
 
+/// Restore the suspended caller below its reaction and above the card's
+/// play cleanup. The recorded payment or tag has already happened.
+pub(super) fn run_parent(g: &mut Game, source: Uid, parent: &Value) -> Option<Task> {
+    match parent["kind"].as_str()? {
+        "replace" => {
+            let run = g.run.as_mut().unwrap();
+            assert_eq!(run.phase, Window::Success);
+            assert_eq!(run.source, Some(source));
+            run.replaced = true;
+            Some(Task::finish_breach(g).unwrap())
+        }
+        "finish" => {
+            let run = g.run.as_mut().unwrap();
+            assert_eq!(run.phase, Window::EncounterIce);
+            assert_eq!(run.subs.iter().filter(|row| row.fired).count(), 1);
+            let ice = run.ice.unwrap();
+            // The first row caused this reaction. Let the firing window
+            // evaluate the remaining rows after the pending answer.
+            run.phase = Window::Fire;
+            Some(Task::subroutine_resolved(g, ice).unwrap())
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn resume(
     mut g: Game,
     seed: &str,
@@ -203,21 +228,29 @@ pub(super) fn resume(
             g.effects(Runner, grant, &[Effect::Draw(1)]).unwrap();
         }
         "siege" => {
+            // Backup interrupts a steal after the agenda leaves the server.
+            // The access has been consumed, but its reactions and the parent
+            // breach still have to finish before the run can end.
             let r = g.run.as_mut().unwrap();
+            assert_eq!(r.phase, Window::Breach);
+            r.stolen = true;
             let mut state = json!(r);
-            state["phase"] = json!("RunEnd");
             state["active_breach"] = json!({});
             state["index"] = json!(1);
             state["actual_accesses"] = json!(1);
             let card = lookup(parent["access"].as_str().unwrap());
-            state["access"] = json!(card);
             state["remaining"] = json!(0);
             state["visited"] = instructions::single_visit(&archive, card);
             *r = serde_json::from_value(state).unwrap();
             g.phase = Phase::Run;
             g.side = Runner;
             g.passed = false;
-            g = instructions::pending(g, seed, vec![Task::FinishBreach]);
+            let end_access = Task::EndAccess {
+                uid: card,
+                shared: true,
+                direct_server: None,
+            };
+            g = instructions::pending(g, seed, vec![end_access]);
             g.damage(1, Damage::Net).unwrap();
         }
         "break" => encounter::pay_break(&mut g, parent),
@@ -315,8 +348,15 @@ pub(super) fn resume(
             let card = lookup(parent["access"].as_str().unwrap());
             let mut state = json!(g.runner_state);
             state["tag_attempts"] = json!(1);
-            state["tag_windows"] = json!([{"offered":1,"remaining":1,"first_in_run":true}]);
             g.runner_state = serde_json::from_value(state).unwrap();
+            g.runner_state
+                .tag_windows
+                .push(trace7_rules::runner::TagWindow {
+                    offered: 1,
+                    remaining: 1,
+                    first_in_run: true,
+                    paired_net: Some(3),
+                });
             let r = g.run.as_mut().unwrap();
             r.phase = Window::Access;
             r.access = Some(card);
@@ -336,13 +376,9 @@ pub(super) fn resume(
                         owner: Runner,
                         remove_after: None,
                     },
-                    Task::NetAfterTags {
-                        source: card,
-                        remaining: 3,
-                    },
+                    Task::FinishTags { notify: Some(card) },
                 ],
             );
-            g.effects(Runner, card, &[Effect::FinishTags]).unwrap();
             g.ask(
                 Runner,
                 Runner,
@@ -365,7 +401,8 @@ pub(super) fn resume(
             let card = trace7_rules::definition(g.piece(uid).unwrap().id).unwrap();
             g.effects(Runner, uid, card.abilities[0].effects()).unwrap();
         }
-        "replace" | "finish" => g.run.as_mut().unwrap().phase = Window::RunEnd,
+        "replace" => assert!(g.run.as_ref().unwrap().replaced),
+        "finish" => assert_eq!(g.run.as_ref().unwrap().phase, Window::Fire),
         "opening" => {
             g = instructions::pending(g, seed, vec![Task::OpeningHand(Runner)]);
             if let Some(p) = g.prompt.as_mut() {

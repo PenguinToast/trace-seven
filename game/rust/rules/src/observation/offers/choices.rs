@@ -289,6 +289,9 @@ impl Offer {
         {
             self.interaction = Some(Interaction::OptionalDraw(*n));
         }
+        if let Some(terms) = choice.optional_sabotage() {
+            self.interaction = Some(Interaction::OptionalSabotage(terms));
+        }
         if let Some(effects) = branch.instructions()
             && let Some(target) = effects.iter().find_map(|e| match e {
                 Effect::DerezTarget(uid) => Some(*uid),
@@ -526,11 +529,11 @@ impl Offer {
                         self.interaction = Some(Interaction::AddCounters((*count).into()));
                     }
                     Some(Pending::TrashReward { reward, .. }) if *yes => {
-                        self.interaction = match *reward {
-                            Effect::Gain(n) => Some(Interaction::GainCredits(n)),
-                            Effect::Draw(n) => Some(Interaction::Draw(n)),
-                            _ => None,
-                        };
+                        use trace7_cards::economy::TrashReward;
+                        self.interaction = Some(match *reward {
+                            TrashReward::Gain(n) => Interaction::GainCredits(n),
+                            TrashReward::Draw(n) => Interaction::Draw(n),
+                        });
                     }
                     _ => (),
                 }
@@ -709,14 +712,9 @@ impl Offer {
                             terms,
                             picked: picked.iter().map(|&uid| g.uid(uid)).collect(),
                         },
-                        Choice::Accept => return,
                     }));
                 }
                 match c {
-                    Choice::Accept => self.answer = Some(true),
-                    Choice::Decline if matches!(q.question, Question::Offer(_)) => {
-                        self.answer = Some(false)
-                    }
                     Choice::Decline => self.mode("decline"),
                     Choice::Card(uid) => match q.question {
                         Question::Reveal(_) => {

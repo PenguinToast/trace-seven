@@ -127,6 +127,7 @@ fn a_searched_run_waives_additional_costs_and_preserves_the_remaining_clicks() {
 fn a_variable_run_grant_shuffles_before_the_price_and_commits_the_chosen_copy_once() {
     use crate::corp_extra::orders::Choice::Amount;
     let mut g = table();
+    let hardware = install(&mut g, "patchwork");
     let print = id("bribery").unwrap();
     g.runner.deck[0].id = print;
     g.runner.deck[1].id = print;
@@ -134,6 +135,9 @@ fn a_variable_run_grant_shuffles_before_the_price_and_commits_the_chosen_copy_on
     let other = g.runner.deck[0].uid;
     g.begin_recording();
     let source = play(&mut g, "planned_assault");
+    // Decline for the initiating event. The search target ignores additional
+    // costs, so the unused hardware must not interrupt its price choice.
+    g.apply(Action::Runner(Choice::Pass)).unwrap();
     let credits = g.runner.credits;
     g.begin_recording();
     g.apply(Action::Runner(Choice::Reveal(selected))).unwrap();
@@ -154,6 +158,7 @@ fn a_variable_run_grant_shuffles_before_the_price_and_commits_the_chosen_copy_on
     g.apply(Action::CorpChoice(Amount(2))).unwrap();
     assert_eq!(g.random_index, shuffled);
     assert_eq!(g.runner.credits, credits - 2);
+    assert_ne!(g.piece(hardware).unwrap().used, Some(g.serial));
     let count = g
         .activity()
         .events

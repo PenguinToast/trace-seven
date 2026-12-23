@@ -58,7 +58,7 @@ fn accepts(p: &Piece, cards: Option<GripInstall>) -> bool {
 }
 
 pub(crate) fn has_install(g: &Game, cards: GripInstall, discount: i16) -> bool {
-    (cards != GripInstall::ProgramsDuringRun || g.run.is_some())
+    (cards != GripInstall::ProgramsDuringRun || g.active_run().is_some())
         && install_sources(g, Some(cards)).any(|p| install::eligible_with(g, p, discount))
 }
 

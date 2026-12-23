@@ -19,7 +19,6 @@ pub struct Pending {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Question {
     Sabotage { amount: usize, picked: Vec<Uid> },
-    Offer(Response),
     Recover { top: bool },
     Exchange,
     Reveal(usize),
@@ -29,7 +28,6 @@ pub enum Question {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Choice {
     Card(Uid),
-    Accept,
     Decline,
 }
 
@@ -149,11 +147,6 @@ pub fn resolve_effect(g: &mut Game, uid: Uid, e: Response) -> Result<()> {
         }
         RemoveTags(n) => g.remove_tags_by(Runner, n.into()),
         Sabotage(n) => sabotage(g, uid, n),
-        DrawSabotage { .. } => ask(g, uid, Question::Offer(e)),
-        PowerSabotage(_) if g.piece(uid).is_some_and(|p| p.power > 0) => {
-            ask(g, uid, Question::Offer(e))
-        }
-        PowerSabotage(_) => Ok(()),
         Exchange if g.runner.hand.is_empty() => Ok(()),
         Exchange => ask(g, uid, Question::Exchange),
         Recycle => recover(g, uid, false),
@@ -170,50 +163,35 @@ pub fn replacing(g: &Game) -> bool {
         && g.run.as_ref().is_some_and(|r| r.source == Some(p.source))
 }
 
-pub(crate) fn can_replace(d: &trace7_cards::Definition, server: &str) -> bool {
-    d.modifiers.iter().any(|m| {
-        matches!(
-            (m, server),
-            (Modifier::ReplaceSabotage(_), "hq") | (Modifier::ReplaceRevealTrash(_), "rd")
-        )
+pub(crate) enum Replacement {
+    Sabotage(u8),
+    RevealTrash(u8),
+}
+
+pub(crate) fn replacement(d: &trace7_cards::Definition, server: &str) -> Option<Replacement> {
+    d.modifiers.iter().find_map(|m| match (*m, server) {
+        (Modifier::ReplaceSabotage(n), "hq") => Some(Replacement::Sabotage(n)),
+        (Modifier::ReplaceRevealTrash(n), "rd") => Some(Replacement::RevealTrash(n)),
+        _ => None,
     })
 }
 
-/// Return true for a source-specific replacement, even if the central pile
-/// is empty. A replacement never counts as a breach or an access.
-pub(crate) fn replace(g: &mut Game) -> Result<bool> {
-    let Some(r) = g.run.as_ref() else {
-        return Ok(false);
-    };
-    let Some(source) = r.source.and_then(|uid| g.piece(uid)) else {
-        return Ok(false);
-    };
-    let uid = source.uid;
-    for m in definition(source.id).into_iter().flat_map(|d| d.modifiers) {
-        match *m {
-            Modifier::ReplaceSabotage(n) if r.server == "hq" => {
-                g.record_breach_replacement(uid, None);
-                sabotage(g, uid, n)?;
-                if g.runner_pending.is_none() {
-                    run::finish(g)?;
-                }
-                return Ok(true);
-            }
-            Modifier::ReplaceRevealTrash(n) if r.server == "rd" => {
-                g.record_breach_replacement(uid, None);
+impl Replacement {
+    /// The caller already committed to replacing the breach. Even an empty
+    /// central pile consumes the replacement and reaches the queued run end.
+    pub(crate) fn resolve(self, g: &mut Game, source: Uid) -> Result<()> {
+        match self {
+            Self::Sabotage(n) => sabotage(g, source, n),
+            Self::RevealTrash(n) => {
                 let count = usize::from(n).min(g.corp.deck.len());
                 if count == 0 {
-                    run::finish(g)?;
-                } else {
-                    g.reveal_top(Runner, Corp, count);
-                    ask(g, uid, Question::Reveal(count))?;
+                    return Ok(());
                 }
-                return Ok(true);
+                g.reveal_top(Runner, Corp, count);
+                ask(g, source, Question::Reveal(count))
             }
-            _ => {}
         }
     }
-    Ok(false)
 }
 
 /// All rows broken is an event for the ice even with mixed sources.
@@ -280,7 +258,6 @@ pub(super) fn options(g: &Game, p: &Pending, out: &mut Vec<Action>) {
                 out.push(push(Choice::Decline));
             }
         }
-        Offer(_) => out.extend([Choice::Accept, Choice::Decline].map(push)),
         Recover { top } => {
             out.extend(
                 g.runner
@@ -338,41 +315,14 @@ pub(super) fn resume(g: &mut Game, p: Pending, choice: &Pick) -> Result<()> {
                     return ask(g, uid, Sabotage { amount, picked });
                 }
             }
-            discard(g, uid, picked, amount)?;
-            if g.run.as_ref().is_some_and(|r| r.source == Some(uid)) {
-                run::finish(g)?;
-            }
-            Ok(())
-        }
-        (Offer(Response::DrawSabotage { draw, sabotage: n }), Choice::Accept) => {
-            // A replacement can interrupt the draw. Keep the second
-            // instruction under this activation until the draw finishes.
-            g.queue.push(crate::effects::Task::Apply {
-                owner: Runner,
-                source: uid,
-                event: None,
-                subject: None,
-                sibling: None,
-                effect: Effect::Runner(trace7_cards::RunnerEffect::Response(Response::Sabotage(n))),
-            });
-            g.draw(Runner, draw.into())
-        }
-        (Offer(Response::PowerSabotage(n)), Choice::Accept) => {
-            g.spend_power(uid, 1)?;
-            if g.piece(uid).ok_or(INVALID)?.power == 0 {
-                g.trash_by(Runner, uid)?;
-            }
-            sabotage(g, uid, n)
+            discard(g, uid, picked, amount)
         }
         (Recover { top }, Choice::Card(target)) => g.place_discard_on_deck(Runner, target, !top),
         (Exchange, Choice::Card(target)) => {
             g.effects(Runner, uid, &[Effect::Draw(1)])?;
             g.trash(target)
         }
-        (Reveal(_), Choice::Card(target)) => {
-            g.trash_by(Runner, target)?;
-            run::finish(g)
-        }
+        (Reveal(_), Choice::Card(target)) => g.trash_by(Runner, target),
         (_, Choice::Decline) => Ok(()),
         _ => Err(INVALID),
     }

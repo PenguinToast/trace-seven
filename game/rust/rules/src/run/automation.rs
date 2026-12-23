@@ -162,6 +162,26 @@ impl Game {
             return None;
         }
         let run = self.run.as_ref()?;
+        // The same public grouping that can combine buttons can also
+        // choose the first reaction. Never imply an answer to that reaction
+        // or combine repeats of one copy, hidden orders or distinct terms.
+        if matches!(
+            run.phase,
+            Window::Success | Window::RunEnd | Window::ApproachOrder
+        ) && menu.len() > 1
+            && menu.len() == run.pending.len()
+            && !self.has_schedule()
+            && run
+                .pending
+                .iter()
+                .all(|t| matches!(t.event, RunEvent::Emit(_)))
+            && self
+                .interchangeable(self.side, menu)
+                .first()
+                .is_some_and(|group| group.len() == menu.len())
+        {
+            return Some(0);
+        }
         match run.phase {
             // A chosen HQ payment can commit its last mandatory card only
             // after the Corp has explicitly selected the first one.

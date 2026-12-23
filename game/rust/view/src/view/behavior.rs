@@ -6,7 +6,13 @@ use trace7_cards::{
     behavior::{Choice, Damage, Decision, Detail, Label, ModeWarning, Prompt},
 };
 
-pub(super) fn question(g: &Game, uid: Uid, event: Event, v: &mut DecisionView) -> Message {
+pub(super) fn question(
+    g: &Game,
+    uid: Uid,
+    event: Event,
+    v: &mut DecisionView,
+    top_rd: Option<&Piece>,
+) -> Message {
     let title = || {
         g.piece(uid)
             .map_or_else(|| msg("this card"), |p| printed(p.id))
@@ -36,10 +42,16 @@ pub(super) fn question(g: &Game, uid: Uid, event: Event, v: &mut DecisionView) -
         Ok(Decision::Choose(prompt)) => prompt,
         _ => return title(),
     };
-    choice_question(g, uid, prompt, v)
+    choice_question(g, uid, prompt, v, top_rd)
 }
 
-fn choice_question(g: &Game, uid: Uid, prompt: Choice, v: &mut DecisionView) -> Message {
+fn choice_question(
+    g: &Game,
+    uid: Uid,
+    prompt: Choice,
+    v: &mut DecisionView,
+    top_rd: Option<&Piece>,
+) -> Message {
     let title = || {
         g.piece(uid)
             .map_or_else(|| msg("this card"), |p| printed(p.id))
@@ -74,15 +86,19 @@ fn choice_question(g: &Game, uid: Uid, prompt: Choice, v: &mut DecisionView) -> 
         }
         Prompt::Message(text) => Message::from_text(text, g.piece(uid).map(|p| p.id)),
         Prompt::Source => title(),
+        Prompt::TopRd(key) => top_rd.map_or_else(title, |p| nested(key, printed(p.id))),
         Prompt::AccessedCard => g
             .accessed_card()
             .and_then(|id| g.piece(id))
             .map_or_else(title, |p| printed(p.id)),
-        Prompt::CardAndSource(key, id) => {
-            let source = title();
-            let subject = printed(id);
+        Prompt::CardAndSource(key, id) | Prompt::SourceAndCard(key, id) => {
+            let (first, second) = if matches!(prompt.prompt, Prompt::SourceAndCard(..)) {
+                (title(), printed(id))
+            } else {
+                (printed(id), title())
+            };
             Message {
-                fields: json!({"key":key,"args":{"0":subject.fields,"1":source.fields}}),
+                fields: json!({"key":key,"args":{"0":first.fields,"1":second.fields}}),
             }
         }
         Prompt::MessageAndSource(key, text) => {
@@ -158,7 +174,7 @@ pub(super) fn choice_answer(
             Label::Answer | Label::Purpose(_) | Label::PublicPurpose(_) | Label::Optional
         )
     {
-        let prompt = choice_question(g, uid, choice, &mut DecisionView::default());
+        let prompt = choice_question(g, uid, choice, &mut DecisionView::default(), None);
         return prompt
             .join(" · ", actions::answer_message(yes))
             .action("choice");

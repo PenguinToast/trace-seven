@@ -272,8 +272,10 @@ fn climactic_showdown_offers_only_the_challenged_servers_defender() {
         let mut b = table();
         b.game.corp.identity.id = crate::id("epiphany_analytica_nations_undivided").unwrap();
         let p = rig(&mut b, "climactic_showdown");
-        let rd = install(&mut b, "ice_wall", "rd");
-        let archives = live(&mut b, "ice_wall", "archives");
+        // The rezzed copy prohibits the Runner from trashing it. That
+        // restriction must not swallow the Corp's own affirmative answer.
+        let rd = install(&mut b, "kessleroid", "rd");
+        let archives = live(&mut b, "kessleroid", "archives");
         let (chosen, other) = if site == "rd" {
             (rd, archives)
         } else {

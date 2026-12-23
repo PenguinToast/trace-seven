@@ -3,7 +3,12 @@ use crate::shared::prelude::*;
 
 const fn trash_or_end(target: Trash) -> Subroutine {
     Subroutine::Trash(Trash {
-        alternative: crate::ice::TrashChoice::SelectOrEnd,
+        alternative: crate::ice::TrashChoice::WithTargets {
+            otherwise: crate::ice::OnDecline::EndRun,
+            as_cost: false,
+            allow_empty: true,
+            prompt: crate::ice::TrashPrompt::NameTarget,
+        },
         ..target
     })
 }

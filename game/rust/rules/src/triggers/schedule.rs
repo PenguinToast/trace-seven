@@ -137,7 +137,7 @@ impl Game {
         }
         if ready_only {
             // Only windows offering a filtered order support this shortcut.
-            // Run and rig windows still require their entire instruction set.
+            // Run windows still require their entire instruction set.
             let ready = self
                 .order_occurrences()
                 .filter(|&(uid, event)| self.trigger_available(uid, event))

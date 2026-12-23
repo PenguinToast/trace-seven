@@ -78,8 +78,7 @@ impl Game {
             for m in d.modifiers {
                 match *m {
                     Modifier::FirstActionRunTrashDiscount(n)
-                        if self.first_action_open
-                            && self.run.as_ref().is_some_and(|run| !run.off_run()) =>
+                        if self.first_action_open && self.active_run().is_some() =>
                     {
                         changes.trash_cost -= n
                     }

@@ -577,7 +577,7 @@ pub(super) fn prompt(
         }
         OptionalAgendaCounter => msg("Agenda counter"),
         Attach(host) => msg(host.prompt()),
-        AttachAfterRez(_) | TrashHost(_) | TrashAndDerezHost | DerezCopy(_) => msg("Host"),
+        AttachAfterRez(_) | TrashHost(_) => msg("Host"),
         AdvanceTimes { .. } => msg("Place advancement counters"),
         RemovePublicityForCredits(_) => msg("Remove bad publicity"),
         ForfeitCost => {
@@ -666,10 +666,6 @@ pub(super) fn prompt(
                 _ => msg("Derez"),
             }
         }
-        OptionalTrashTopRd => g.corp.deck.first().map_or_else(
-            || msg("R&D"),
-            |top| nested("Trash {0} from R&D?", printed(top.id)),
-        ),
         PayOrTrashForEncounter { ice, .. } | EncounterPassed(ice) => g.piece(ice).map_or_else(
             || msg("Encounter"),
             |p| nested("Encounter {0} again?", printed(p.id)),
@@ -685,17 +681,6 @@ pub(super) fn prompt(
             }
         }
         PayToBottomGrip { .. } => source.map_or_else(|| msg("Choose an amount"), |p| printed(p.id)),
-        ForfeitToRecover { agenda, .. } => match (source, g.piece(agenda)) {
-            (Some(source), Some(agenda)) => {
-                let from = printed(source.id);
-                let to = printed(agenda.id);
-                Message {
-                    fields: json!({"key":"Forfeit {0} to recover {1}?","args":{"0":from.fields,"1":to.fields}}),
-                }
-            }
-            _ => msg("Forfeit"),
-        },
-        RecoverStolen(_) => unreachable!(),
         ChooseRunToDeny | ChooseServer { .. } | RedirectEncounter => msg("Choose a server"),
         DenyRunWithRez { .. } => msg("Rez"),
         RedirectArchives | TrashApproachedIce => unreachable!(),
@@ -849,8 +834,11 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
             row
         }
         Choice::Server(central) => {
-            let index = usize::from(crate::corp_extra::orders::central_face(*central) - 1);
-            let Some(face) = g.corp.identity.id.card().faces.get(index) else {
+            let identity = g.corp.identity.id;
+            let Some(face) = trace7_cards::orders::central_face(identity, *central)
+                .and_then(|face| face.checked_sub(1))
+                .and_then(|index| identity.card().faces.get(usize::from(index)))
+            else {
                 return Value::Null;
             };
             let effect = message::title(&face.title);
@@ -1570,14 +1558,6 @@ fn instruction(
             Some(trace7_cards::orders::Rule::SecretCentral { prompt, .. }) => msg(prompt),
             _ => msg("Choose a server"),
         },
-        TrashTopToRecover => nested(
-            "Trash {0} from R&D?",
-            g.corp
-                .deck
-                .first()
-                .map_or_else(|| msg("this card"), |p| printed(p.id)),
-        ),
-        RevealCentral => msg("Choose a server"),
         BuyBreakLimit { .. } => msg(
             "Give the Runner 2 credits to limit them to breaking 1 printed subroutine per encounter this run?",
         ),
@@ -1710,7 +1690,6 @@ fn instruction(
         | TrashStackPerPurged(_)
         | RevealAccessInRd => name(),
         ChooseIceToOrder => msg("Choose a server"),
-        ChooseRigKind { .. } => msg("Name a card type"),
         GainForInstalled(..) => name(),
         RezForDiscount(n) => msg("Rez").join(" · ", nested("−{0}", number("{0}₡", n))),
         ReduceMemory(_) => msg("Which memory will you lose?"),

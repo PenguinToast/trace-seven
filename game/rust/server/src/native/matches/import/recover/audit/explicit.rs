@@ -23,6 +23,15 @@ pub(super) fn selection(
     }
     let g = game.trusted_game();
     let source = links.bound_copy(g, &b.board["focus"])?;
+    // A host, payment or other intervening question can separate an
+    // install from the optional memory review. Identify the incoming
+    // copy at this boundary. Never accept or preselect a removal here.
+    if let Some(face) = trace7_live::manual::import::program_review_source(next)
+        && links.bound_copy(g, face) == Some(source)
+        && g.piece(source)?.id.card().kind == trace7_rules::Kind::Program
+    {
+        return Some(RecoveryStop::ProgramReview(source));
+    }
     let target = match next["kind"].as_str()? {
         "install" if actor == Side::Runner => {
             let uid = links.bound_copy(g, &next["card"])?;
@@ -141,6 +150,61 @@ mod tests {
         let g = game.trusted_game();
         assert_eq!(g.runner.credits, 1);
         assert!(g.rig.iter().any(|p| p.uid == target));
+    }
+
+    #[test]
+    fn a_host_answer_preserves_the_following_memory_review_without_trashing() {
+        let mut g = duplicate_deal();
+        g.side = Side::Runner;
+        g.active = Side::Runner;
+        g.phase = Phase::Runner;
+        g.runner.clicks = 4;
+        g.runner.credits = 5;
+        let mut ice = g.corp.hand.pop().unwrap();
+        ice.id = id("pharos").unwrap();
+        let host = ice.uid;
+        g.server_mut("hq").unwrap().ice.push(ice);
+        let mut program = g.runner.hand.pop().unwrap();
+        program.id = id("propeller").unwrap();
+        program.faceup = true;
+        let target = program.uid;
+        let mut incoming = g.runner.hand.pop().unwrap();
+        incoming.id = id("pichacao").unwrap();
+        incoming.faceup = true;
+        let source = incoming.uid;
+        let focus = json!({"id":"pichacao","uid":g.handle(&incoming)});
+        let mut b = Boundary {
+            board: json!({"phase":"choice","decision":"runner","focus":focus}),
+            following: json!({"actor":"runner","kind":"select","purpose":"trash","source":focus,
+                "targets":[{"id":"propeller","uid":g.handle(&program)}]}),
+        };
+        g.rig.push(program);
+        g.runner_pending = Some(runner::Pending::Host { incoming });
+        let mut links = Bindings::default();
+        links.verify(&g, &snapshot(&g)).unwrap();
+        let mut game = ManualMatch::opened(g);
+        game.set_priority([false; 2], false, false);
+        let stop = selection(&b, &game, &links, &Value::Null);
+        assert_eq!(stop, Some(RecoveryStop::ProgramReview(source)));
+        b.following["source"]["uid"] = "unbound".into();
+        assert!(selection(&b, &game, &links, &Value::Null).is_none());
+        let mut automatic = game.clone();
+        play(&mut automatic, Action::Runner(runner::Choice::Host(host)));
+        assert!(automatic.trusted_game().program_under_review().is_none());
+        playback_stop(&mut game, stop);
+        play(&mut game, Action::Runner(runner::Choice::Host(host)));
+        assert_eq!(
+            game.trusted_game().program_under_review().unwrap().uid,
+            source
+        );
+        assert!(game.trusted_game().rig.iter().any(|p| p.uid == target));
+        assert!(
+            game.menu(Side::Runner)
+                .contains(&Action::Runner(runner::Choice::Replace(target)))
+        );
+        playback_stop(&mut game, None);
+        play(&mut game, Action::Runner(runner::Choice::Keep));
+        assert_eq!(game.trusted_game().rig, automatic.trusted_game().rig);
     }
 
     #[test]

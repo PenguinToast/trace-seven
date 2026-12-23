@@ -168,8 +168,7 @@ impl Game {
     }
 
     pub(crate) fn attacked_root_observers(&self, event: Event) -> impl Iterator<Item = &Piece> {
-        self.run
-            .as_ref()
+        self.active_run()
             .and_then(|r| self.server(&r.server))
             .into_iter()
             .flat_map(|s| &s.root)
@@ -182,6 +181,13 @@ impl Game {
     }
 
     pub(crate) fn rezzed_root_observers(&self, event: Event) -> impl Iterator<Item = &Piece> {
+        self.public_root_observers(event).chain(
+            self.hand_observers(event)
+                .filter(move |p| self.matches_trigger(p, event)),
+        )
+    }
+
+    pub(crate) fn public_root_observers(&self, event: Event) -> impl Iterator<Item = &Piece> {
         self.servers
             .iter()
             .flat_map(|s| &s.root)
@@ -191,7 +197,6 @@ impl Game {
                         && p.faceup
                         && p.id.card().kind == crate::Kind::Agenda)
             })
-            .chain(self.hand_observers(event))
             .filter(move |p| self.matches_trigger(p, event))
     }
 
@@ -541,8 +546,25 @@ impl Game {
         self.corp_instructions().iter().map(|t| t.source).collect()
     }
 
+    /// The active simultaneous instructions before Smart filtering. Both
+    /// seats may arrange just the ready instructions. A suspended parent,
+    /// a previously deferred slot or a separate run list cannot join them.
     pub fn order_occurrences(&self) -> impl Iterator<Item = (Uid, Event)> + '_ {
-        self.corp_instructions().iter().map(|t| (t.source, t.event))
+        let runner = match (self.phase, &self.runner_pending) {
+            (crate::Phase::Runner, Some(crate::runner::Pending::Order { remaining })) => {
+                remaining.as_slice()
+            }
+            _ => &[],
+        };
+        self.corp_instructions()
+            .iter()
+            .map(|t| (t.source, t.event))
+            .chain(
+                runner
+                    .iter()
+                    .filter(|t| !t.deferred)
+                    .map(|t| (t.source, t.event)),
+            )
     }
 
     pub(super) fn order_options(&self, out: &mut Vec<Action>) {

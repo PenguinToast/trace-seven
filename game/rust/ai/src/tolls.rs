@@ -160,7 +160,7 @@ impl Seat<'_> {
         if self.corp() {
             return match toll {
                 Toll::Damage(n) => self.incoming_damage(n, false),
-                Toll::CoreDamage => self.incoming_damage(1, true),
+                Toll::CoreDamage(n) => self.incoming_damage(n, true),
                 Toll::EndRun => 150,
                 Toll::Pay => 30 - cost(a),
                 _ => 60,
@@ -306,7 +306,7 @@ impl Seat<'_> {
                 }
             }
             Toll::Damage(n) => self.incoming_damage(n, false),
-            Toll::CoreDamage => self.incoming_damage(1, true),
+            Toll::CoreDamage(n) => self.incoming_damage(n, true),
             Toll::MeatDamage(n) => self.incoming_damage(
                 (i64::from(n) - self.meat_shield()).clamp(0, 255) as u8,
                 false,

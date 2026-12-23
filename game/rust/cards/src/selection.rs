@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 pub mod batch;
+pub mod breach;
 
 /// A cost paid at the attacked server. Only the printed face and the
 /// current or proposed rez state are needed to check a local candidate.

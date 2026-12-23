@@ -113,16 +113,12 @@ impl Run {
         !self.reached_server() && g.server(&self.server).is_some()
     }
 
-    pub(super) fn follows(&self, g: &Game) -> bool {
-        match self.spec.follow_up {
-            Some(trace7_cards::FollowUp::RepeatRd { .. }) => self.successful && self.server == "rd",
-            Some(trace7_cards::FollowUp::RetryWithBypass) => self.unsuccessful(g),
-            Some(trace7_cards::FollowUp::SuccessfulRemote) => {
-                self.successful && g.has_run_target(trace7_cards::Target::Remote)
-            }
-            Some(trace7_cards::FollowUp::Remote) => g.has_run_target(trace7_cards::Target::Remote),
-            None => false,
-        }
+    pub(crate) fn follows(&self, g: &Game) -> bool {
+        self.spec.follow_up.is_some_and(|next| {
+            self.active_source(g).is_some()
+                && next.matches(&self.server, self.successful, self.unsuccessful(g))
+                && g.offers_follow_up(next)
+        })
     }
 
     pub(super) fn root_modifier<'a>(
@@ -389,7 +385,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
             pending.push(Trigger::new(p.uid, RunEvent::Source));
         }
     }
-    if let Some(source) = run.source.and_then(|uid| g.piece(uid))
+    if let Some(source) = run.active_source(g)
         && run.success_target(g)
         && g.matches_trigger(source, Event::OwnTargetSuccessful)
     {
@@ -398,7 +394,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
             RunEvent::Emit(Event::OwnTargetSuccessful),
         ));
     }
-    if let Some(source) = run.source.and_then(|uid| g.piece(uid))
+    if let Some(source) = run.active_source(g)
         && g.matches_trigger(source, Event::OwnRunSuccessful)
     {
         pending.push(Trigger::new(
@@ -406,13 +402,18 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
             RunEvent::Emit(Event::OwnRunSuccessful),
         ));
     }
-    if let Some(trace7_cards::FollowUp::RepeatRd { gain }) =
-        run.suspended.as_ref().and_then(|r| r.spec.follow_up)
-        && run.server == "rd"
-        && gain > 0
-        && let Some(uid) = run.source
+    if let Some(next) = run
+        .suspended
+        .as_ref()
+        .and_then(|r| r.continuation(run.source, run.spec.target))
+        && next.gain_on_success > 0
+        && run.success_target(g)
+        && let Some(source) = run.active_source(g)
     {
-        pending.push(Trigger::new(uid, RunEvent::Income(gain)));
+        pending.push(Trigger::new(
+            source.uid,
+            RunEvent::Income(next.gain_on_success),
+        ));
     }
     let server = run.server.clone();
     g.runner_state.mark_success |= first_mark;
@@ -665,7 +666,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
             ));
         }
     }
-    if let Some(source) = run.source.and_then(|uid| g.piece(uid))
+    if let Some(source) = run.active_source(g)
         && g.matches_trigger(source, Event::OwnRunEnded)
     {
         pending.push(Trigger::new(source.uid, RunEvent::Emit(Event::OwnRunEnded)));

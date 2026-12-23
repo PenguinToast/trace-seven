@@ -47,6 +47,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             turn_limits: &[TurnLimit::new("Remote run", Usage::Source)],
             run_notes: crate::RunNotes {
+                retain_source: true,
                 server_prompt: "Run a remote",
                 ..crate::RunNotes::STANDARD
             },
@@ -263,10 +264,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[
                 crate::shared::fixed_install(Effect::Runner(RunnerEffect::Power(4))),
                 on(Event::FirstResourceAction, Effect::GainClicks(1)),
-                on(
-                    Event::FirstResourceAction,
-                    Effect::Runner(RunnerEffect::DepletePower(1)),
-                ),
+                on(Event::FirstResourceAction, Effect::Countdown),
+                on(Event::Emptied, Effect::TrashSelf),
             ],
             reactions: &[Reaction::when(Event::FirstResourceAction, |g| {
                 g.power() > 0

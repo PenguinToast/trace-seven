@@ -2,6 +2,7 @@
 //! breach. The forecast does not inspect the hidden deck or a future draw.
 mod events;
 use super::*;
+use trace7_rules::cards::selection::breach::Outcome;
 use trace7_rules::cards::{AlternativeBreach, Central, Event, effects, selection::Instead};
 
 impl Seat<'_> {
@@ -31,12 +32,8 @@ impl Seat<'_> {
         (points > 0).then_some(points)
     }
 
-    pub(super) fn program_replacement(&self, via: PrintId, target: Option<PrintId>) -> Option<i64> {
-        let Instead::InstallFromStack {
-            discount_per_ice,
-            tags,
-        } = definition(via)?.run_notes.instead?
-        else {
+    pub(super) fn program_replacement(&self, terms: Outcome) -> Option<i64> {
+        let Outcome::InstallProgram { discount, tags } = terms else {
             return None;
         };
         let runner = &self.view.runner;
@@ -51,7 +48,7 @@ impl Seat<'_> {
         {
             return Some(0);
         }
-        let reduction = i64::from(discount_per_ice) * self.server("rd").ice.len() as i64;
+        let reduction = i64::from(discount);
         let candidates = self.remaining_stack();
         let evaluate = |id: PrintId| -> Option<i64> {
             let card = id.card();
@@ -76,9 +73,6 @@ impl Seat<'_> {
             );
             (value >= 58).then_some(value + 10 * reduction.min(price))
         };
-        if let Some(id) = target {
-            return Some(evaluate(id).unwrap_or(0));
-        }
         Some(
             candidates
                 .as_ref()
@@ -242,6 +236,14 @@ impl Seat<'_> {
         {
             return Some(i);
         }
+        // Only the replacement decision commits to this search and its
+        // follow-up. A subsequent choice can still focus the same event.
+        if let Some(value) = menu
+            .iter()
+            .find_map(|a| self.program_replacement(a.breach?.outcome))
+        {
+            return menu.iter().position(|a| a.answer == Some(value > 0));
+        }
         let focus = v.focus.as_ref()?;
         let d = rules(focus)?;
         if d.modifiers.contains(&Modifier::AttachToBreaker) {
@@ -262,9 +264,6 @@ impl Seat<'_> {
         }
         if let Some(action) = self.event_followup(d) {
             return Some(action);
-        }
-        if let Some(value) = focus.id.and_then(|id| self.program_replacement(id, None)) {
-            return answer(value > 0);
         }
         None
     }

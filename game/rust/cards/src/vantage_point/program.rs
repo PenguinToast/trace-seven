@@ -123,6 +123,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             })
             .once()],
             run_notes: crate::RunNotes {
+                retain_source: true,
                 redirect: Some(&Redirect::Optional {
                     only_on_success: false,
                     from: Central::Archives,

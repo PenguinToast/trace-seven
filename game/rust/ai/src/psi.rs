@@ -8,7 +8,7 @@ mod tests;
 use super::*;
 use mix::{Matrix, decisive, draw, mix, price};
 use serde::{Deserialize, Serialize};
-use trace7_rules::cards::{Event, Response, RunnerEffect, effects, psi::Stakes};
+use trace7_rules::cards::{Event, psi::Stakes};
 use trace7_rules::observation::Psi;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -196,17 +196,11 @@ impl Seat<'_> {
                 let reward = r
                     .active_identity
                     .filter(|_| r.identity_used.first() != Some(&true))
-                    .into_iter()
-                    .flat_map(|id| effects(id, Event::FirstCore))
-                    .find_map(|effect| match effect {
-                        Effect::Runner(RunnerEffect::Response(Response::DrawSabotage {
-                            draw,
-                            sabotage,
-                        })) => Some(
-                            r.deck.min(i64::from(draw))
-                                + (c.deck + c.hand_size as i64).min(i64::from(sabotage)),
-                        ),
-                        _ => None,
+                    .and_then(definition)
+                    .and_then(|d| d.optional_choice(Event::FirstCore, Default::default()))
+                    .and_then(|choice| choice.optional_sabotage())
+                    .map(|terms| {
+                        r.deck.min(terms.draw) + (c.deck + c.hand_size as i64).min(terms.amount)
                     })
                     .unwrap_or_default();
                 loss(cost - reward)

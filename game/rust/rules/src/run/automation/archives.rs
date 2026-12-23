@@ -29,26 +29,25 @@ impl Game {
             return Choose;
         }
         let mut observed = breach::observes_archive(self, r, p.id);
-        for event in [Event::Accessed, Event::AccessedUninstalled] {
-            if self.matches_trigger(p, event) {
-                // Public ordering hints are rechecked after every access.
-                // The Corp's private confirmation settings do not apply.
-                if !self
-                    .order_hint(p.uid, event)
-                    .is_some_and(|h| h.group.is_none())
-                    && !crate::priority::decline_trigger(self, p.uid, event)
-                {
-                    return Choose;
-                }
-                observed = true;
+        for instruction in breach::archive_instructions(self, p) {
+            // Public ordering hints are rechecked after every access.
+            // The Corp's private confirmation settings do not apply.
+            let source = instruction.source;
+            let event = instruction.event;
+            if !self
+                .order_hint(source, event)
+                .is_some_and(|h| h.group.is_none())
+                && !crate::priority::decline_trigger(self, source, event)
+            {
+                return Choose;
             }
+            observed = true;
         }
         if p.id.card().kind == Kind::Agenda {
             let q = self.steal_quote(p);
             if (!self.cannot_steal(p, &q.taxes) && q.payable(self))
                 || r.free_steals.iter().any(|&(id, _)| id == p.id)
                 || self.agenda_hosts(p.uid).next().is_some()
-                || self.matches_trigger(&self.corp.identity, Event::FaceupAgendaAccessed)
                 || observed
             {
                 return Choose;

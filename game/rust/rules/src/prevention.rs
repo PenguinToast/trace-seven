@@ -105,7 +105,7 @@ impl Pending {
         let rule = definition(p.id)?.prevention?;
         let mut offer = rule(Facts {
             kind: self.kind,
-            during_run: g.run.is_some(),
+            during_run: g.active_run().is_some(),
             first: self.first,
             remaining: self.remaining,
             power: p.power,
@@ -235,10 +235,7 @@ impl Pending {
 
 impl Game {
     fn damage_run_source(&self) -> Option<&Piece> {
-        let run = self.run.as_ref()?;
-        if run.off_run() || run.phase == crate::run::Window::RunEnd {
-            return None;
-        }
+        let run = self.active_run()?;
         let p = self.piece(run.source?)?;
         (p.id.card().kind == crate::Kind::Event).then_some(p)
     }
@@ -450,8 +447,7 @@ impl Game {
             runner_net: preventable && first && kind == Damage::Net,
             corp_net: (preventable && kind == Damage::Net).then(|| {
                 corp && self
-                    .run
-                    .as_mut()
+                    .active_run_mut()
                     .is_some_and(|r| !std::mem::replace(&mut r.first_corp_net, true))
             }),
             first,
@@ -492,7 +488,7 @@ impl Game {
         let mut sources = Vec::new();
         let mut observers = Vec::new();
         for site in &self.servers {
-            let here = first && self.run.as_ref().is_some_and(|r| r.server == site.id);
+            let here = first && self.active_run().is_some_and(|r| r.server == site.id);
             for p in site.root.iter().filter(|p| p.rezzed) {
                 if here && self.matches_trigger(p, FirstNetDamageHere) {
                     sources.push(p.uid);

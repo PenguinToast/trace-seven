@@ -8,8 +8,8 @@ use super::*;
 /// first-encounter instruction to the next piece of ice.
 fn run_bypass(g: &Game, ice: Uid) -> Option<Trigger> {
     let r = g.run.as_ref()?;
-    let source = r.source?;
-    let notes = definition(g.piece(source)?.id)?.run_notes;
+    let source = r.active_source(g)?;
+    let notes = definition(source.id)?.run_notes;
     let automatic = notes.automatic_bypass(
         usize::from(r.encounters),
         g.server(&r.server)
@@ -23,7 +23,7 @@ fn run_bypass(g: &Game, ice: Uid) -> Option<Trigger> {
             .is_none_or(|(cost, _)| g.runner.clicks >= cost)
     });
     (r.retry_ice == Some(ice) || automatic || available)
-        .then_some(Trigger::new(source, RunEvent::RunBypass))
+        .then_some(Trigger::new(source.uid, RunEvent::RunBypass))
 }
 
 /// Refresh only the unspent instructions. A newly eligible bypass joins

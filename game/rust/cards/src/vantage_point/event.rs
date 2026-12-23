@@ -30,7 +30,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Effect::Load(4),
                 Effect::StartRun(Run {
                     target: Target::HqOrRd,
-                    follow_up: Some(crate::FollowUp::SuccessfulRemote),
+                    follow_up: Some(crate::FollowUp {
+                        when: crate::RunOutcome::Successful,
+                        initiation: crate::Initiation::Affordable,
+                        ..crate::FollowUp::to(Target::Remote)
+                    }),
                     ..Run::ANY
                 }),
             ],

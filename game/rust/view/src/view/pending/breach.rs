@@ -2,6 +2,7 @@
 //! its own handles, and every remaining position keeps a distinct action.
 use super::*;
 use trace7_cards::selection::Instead::{self, *};
+use trace7_cards::selection::breach::{Outcome, Quote};
 
 pub(super) fn position(g: &Game, p: &Piece, side: Side) -> Value {
     let Some(i) = g.corp.deck.iter().position(|card| card.uid == p.uid) else {
@@ -213,11 +214,20 @@ pub(super) fn answer(g: &Game, rule: Instead, yes: bool) -> Value {
                 edge.action("choice")
             }
         }
-        InstallFromStack { tags: 1, .. } if yes => {
+        InstallFromStack { .. } if yes => {
+            let Some(Quote {
+                outcome: Outcome::InstallProgram { tags, .. },
+                ..
+            }) = g.breach_quote(&Action::Answer(true))
+            else {
+                return Value::Null;
+            };
             let mut row = actions::answer(true);
             let effect = msg("Install a program from the stack");
-            let detail = msg("Take 1 tag");
-            row["terms"] = json!({"effect":effect.fields,"detail":detail.fields});
+            row["terms"] = json!({"effect":effect.fields});
+            if tags > 0 {
+                row["terms"]["detail"] = tag_detail(tags).fields;
+            }
             row
         }
         RemoveAdvancement { .. } | SwapPairs(_) | RevealToMill(_) => {
@@ -261,15 +271,23 @@ fn opaque(text: String) -> Message {
     }
 }
 
+fn tag_detail(tags: u8) -> Message {
+    if tags == 1 {
+        msg("Take 1 tag")
+    } else {
+        number("Take {0} tags", tags)
+    }
+}
+
+fn loss(amount: i16) -> Message {
+    Message {
+        fields: json!({"key":"Corp loses {credits}","args":{"credits":format!("{amount}₡")}}),
+    }
+}
+
 pub(super) fn amount(g: &Game, rule: Instead, n: i16) -> Value {
-    let max = run::replacement::maximum(g, rule);
-    let loss = || {
-        let credits = format!("{}₡", n.min(g.corp.credits));
-        Message {
-            fields: json!({"key":"Corp loses {credits}","args":{"credits":credits}}),
-        }
-    };
     if rule == PayForTagAccess {
+        let max = run::replacement::maximum(g, rule);
         let mut row = Message {
             fields: json!({"key":"{0}","args":{"0":n.to_string()}}),
         }
@@ -297,33 +315,55 @@ pub(super) fn amount(g: &Game, rule: Instead, n: i16) -> Value {
             } else {
                 gain().join(" · ", msg("Take 2 tags"))
             };
-            (label, n == max, loss().join(" · ", detail))
-        }
-        PayToDrain => {
-            let label = number("{0}₡", n).join(" · ", number("{0} tag", i16::from(n > 0)));
-            let pay = number("Pay {0}₡", n);
-            let preview = if n == 0 {
-                pay
-            } else {
-                Message::series([pay, loss(), msg("Take 1 tag")].into_iter()).expect("nonempty")
-            };
-            (label, n == max.min(g.corp.credits), preview)
-        }
-        TrashPerClick => {
-            let label = number(if n == 1 { "{0} click" } else { "{0} clicks" }, n);
-            let count = usize::try_from(n).unwrap_or(0).min(g.corp.hand.len());
-            let preview = if count == 0 {
-                opaque(format!("{n}[click]")).join(" · ", number("Trash {0} from HQ", 0))
-            } else {
-                Message {
-                    fields: json!({"key":"{0}[click] · Trash {1} at random","args":{"0":n,"1":count}}),
-                }
-            };
             (
                 label,
-                n as usize == (max as usize).min(g.corp.hand.len()),
-                preview,
+                n == run::replacement::maximum(g, rule),
+                loss(n).join(" · ", detail),
             )
+        }
+        PayToDrain | TrashPerClick => {
+            let Some(Quote { outcome, preferred }) =
+                g.breach_quote(&Action::Runner(runner::Choice::Amount(n)))
+            else {
+                return Value::Null;
+            };
+            match outcome {
+                Outcome::Drain {
+                    credits,
+                    loss: lost,
+                    tags,
+                } => {
+                    let label = number("{0}₡", credits).join(" · ", number("{0} tag", tags));
+                    let pay = number("Pay {0}₡", credits);
+                    let preview = if tags == 0 {
+                        pay
+                    } else {
+                        Message::series([pay, loss(lost), tag_detail(tags)].into_iter())
+                            .expect("nonempty")
+                    };
+                    (label, preferred, preview)
+                }
+                Outcome::RandomTrash { clicks, count } => {
+                    let label = number(
+                        if clicks == 1 {
+                            "{0} click"
+                        } else {
+                            "{0} clicks"
+                        },
+                        clicks,
+                    );
+                    let preview = if count == 0 {
+                        opaque(format!("{clicks}[click]"))
+                            .join(" · ", number("Trash {0} from HQ", 0))
+                    } else {
+                        Message {
+                            fields: json!({"key":"{0}[click] · Trash {1} at random","args":{"0":clicks,"1":count}}),
+                        }
+                    };
+                    (label, preferred, preview)
+                }
+                Outcome::InstallProgram { .. } => return Value::Null,
+            }
         }
         RemoveAdvancement { .. } => {
             let mut row = number("Remove {0}", n).action("choice");

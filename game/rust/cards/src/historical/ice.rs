@@ -1,7 +1,7 @@
 use crate::behavior::{Branch, Choice, Count, Damage::Net, Decision, Label, Prompt, when};
 use crate::ice::{
-    CopyScope, CoreOffer, ExtraRows, Hit, InstallFrom, Penalty, RowCount, Strength, Subroutine::*,
-    Trash as TrashTarget, pay_end,
+    CopyScope, CoreOffer, ExtraRows, Hit, InstallFrom, Mode, OnDecline, Penalty, RowCount,
+    Strength, Subroutine::*, Trash as TrashTarget, TrashChoice, TrashPrompt, pay_end,
 };
 use crate::shared::prelude::*;
 
@@ -44,7 +44,10 @@ const fn bioroid(rows: &'static [Subroutine]) -> Definition {
 const fn trash_or_core(target: TrashTarget) -> Subroutine {
     Trash(TrashTarget {
         chooser: Side::Runner,
-        alternative: crate::ice::TrashChoice::DeclineCore,
+        alternative: TrashChoice::pay_or(
+            OnDecline::Damage(crate::behavior::Damage::Core, 1),
+            TrashPrompt::Installed,
+        ),
         ..target
     })
 }
@@ -902,7 +905,20 @@ pub(crate) const CARDS: crate::Definitions = &[
     ),
     (
         "mlinzi",
-        &printed(&[MillOrNet(1), MillOrNet(2), MillOrNet(3)]),
+        &printed(&[
+            Choose {
+                first: Mode::Mill(2),
+                otherwise: Mode::NetDamage(1),
+            },
+            Choose {
+                first: Mode::Mill(3),
+                otherwise: Mode::NetDamage(2),
+            },
+            Choose {
+                first: Mode::Mill(4),
+                otherwise: Mode::NetDamage(3),
+            },
+        ]),
     ),
     (
         "anansi",
@@ -1569,7 +1585,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             }),
             pay_end(3),
             Trash(TrashTarget {
-                alternative: crate::ice::TrashChoice::PayOrEnd { explicit: true },
+                alternative: TrashChoice::pay_or(OnDecline::EndRun, TrashPrompt::ShowAlternative),
                 ..TrashTarget::RUNNER_PROGRAM
             }),
             CoreOrEnd(CoreOffer::Suffer),
@@ -1581,7 +1597,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             pay_end(4),
             pay_end(4),
             Trash(TrashTarget {
-                alternative: crate::ice::TrashChoice::PayOrEnd { explicit: false },
+                alternative: TrashChoice::pay_or(OnDecline::EndRun, TrashPrompt::Default),
                 ..TrashTarget::OWN
             }),
             CoreOrEnd(CoreOffer::Deal(Side::Runner)),
@@ -1590,7 +1606,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "bloodletter",
         &printed(&[Trash(TrashTarget {
-            alternative: crate::ice::TrashChoice::Mill(2),
+            alternative: TrashChoice::Before {
+                other: Mode::Mill(2),
+                trash_first: true,
+            },
             ..TrashTarget::RUNNER_PROGRAM
         })]),
     ),

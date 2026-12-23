@@ -153,7 +153,25 @@ cargo build --locked -p trace7-ai --example compare_policy
 node --experimental-strip-types ai/comparison.mjs 8 161
 node --experimental-strip-types ai/comparison.mjs 2 80 --teacher-force
 node --experimental-strip-types ai/comparison.mjs 8 161 --teacher-force
+node --experimental-strip-types ai/comparison.mjs 2 512 --teacher-force
 ```
+
+### Following games to the result
+
+The two-seed run at 512 steps finished all 24 games. The engines agreed
+on the offered menus and all compared memory fields. Rust chose the
+same action on 1,672 of 1,676 decisions. Three differences were Corp
+discards. The [HQ loss estimate](ai/src/corp/loss.rs) kept the only copy
+of a piece of ice in one case and protected income in two others.
+
+In the fourth case the reference policy left HQ to try again. On that
+deal it left the second run without accessing a card. Playing forward
+with Rust from the same decision, the Runner broke one damage row,
+took two net damage and spent the last credit on the inner ice. The
+second access won the game. The [reservation tests](ai/src/runner/fixtures/actions/runs.rs)
+also cover the case where the remaining damage would be lethal.
+These outcomes check that the plans can execute. One deal cannot
+establish the relative strength of the policies.
 
 ### Eight-seed comparison
 
@@ -163,18 +181,20 @@ a Runner may return to a remote that no longer exists.
 
 | Comparison | Matching decisions | Hard Runner | Games finished | At cap | Stopped at first difference |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Independent | 6,276 / 6,280 | 1,188 / 1,192 | 47 | 45 | 4 |
-| Following the reference choices | 6,405 / 6,411 | 1,317 / 1,323 | 48 | 48 | 0 |
+| Independent | 6,109 / 6,120 | 1,188 / 1,192 | 42 | 43 | 11 |
+| Following the reference choices | 6,398 / 6,411 | 1,317 / 1,323 | 48 | 48 | 0 |
 
-Following the reference choices, all 2,728 Corp decisions matched, as
-did all 2,360 Easy and Medium Runner decisions. The compared boards,
+Following the reference choices, 2,721 of 2,728 Corp decisions matched.
+The seven differences were discards. Rust uses the same retention values
+for discarding and [sabotage](ai/src/corp/loss.rs). All 2,360 Easy and
+Medium Runner decisions matched. The compared boards,
 menus and observed memory fields agreed throughout both runs. The check
 covers nine Runner memory fields at every difficulty and additional
 card knowledge on Hard. It excludes private intentions, including
 [plans for later visits](ai/src/runner/closing/visits.rs). Native
 self-play checks completion separately.
 
-All six differences concerned [Whitespace](cards/src/system_gateway/ice.rs).
+All six Hard Runner differences concerned [Whitespace](cards/src/system_gateway/ice.rs).
 Passing without breaking its subroutines costs three credits, then ends
 the run below seven. Passing two copies needs 13 credits. The seven
 remaining credits are available to spend after passage. When reusing
@@ -217,11 +237,13 @@ The seed is `t7-native-{corp}-{runner}-{i}` with the list IDs printed in the
 output and `i` starting at zero. Both seats use `i % 3`, cycling through
 Apprentice, Operator and Architect.
 
-With shared card forecasts, all 99 games across 27 pairings finished.
-The Corp won 46 and the Runner won 53. The bots made 59,521 decisions and
-started 1,232 runs, including 726 basic runs. The earlier migration run
-had the same win totals, 60,059 decisions and 1,235 runs, including 741
-basic runs. These counts describe complete native games. For agreement
+With the revised [scoring schedule](ai/src/corp/schedule.rs) and
+[visit planner](ai/src/runner/closing/visits.rs), all 99 games across
+27 pairings finished. The Corp won 43 and the Runner won 56. The bots
+made 58,423 decisions and started 1,198 runs, including 710 basic runs.
+The previous comparison had 46 Corp wins, 53 Runner wins, 59,521 decisions
+and 1,232 runs, including 726 basic runs. These counts describe complete
+native games. For agreement
 with the TypeScript policy on individual decisions, use the paired
 comparison above.
 

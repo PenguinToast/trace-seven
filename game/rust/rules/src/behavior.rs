@@ -53,6 +53,7 @@ impl Game {
     pub(crate) fn card_context(&self, piece: &crate::Piece, event: Event) -> Context {
         let uid = piece.uid;
         Context {
+            scored_subject: None,
             unprotected_root: self.in_unprotected_root(uid),
             attacked_root_size: self.attacked_root_size(),
             approach_bypass_cost: if event == Event::ApproachRezzedIce {
@@ -126,6 +127,17 @@ impl Game {
         owner: Side,
         respondent: Option<Side>,
     ) -> Result<(Context, Decision)> {
+        self.card_instruction_on(uid, event, owner, respondent, None)
+    }
+
+    fn card_instruction_on(
+        &self,
+        uid: Uid,
+        event: Event,
+        owner: Side,
+        respondent: Option<Side>,
+        subject: Option<Uid>,
+    ) -> Result<(Context, Decision)> {
         let piece = self.piece(uid).ok_or("Missing source")?;
         if piece.id.card().side != owner {
             return Err("Wrong card owner");
@@ -138,7 +150,16 @@ impl Game {
         let hook = definition(print)
             .and_then(|card| card.callback(event))
             .ok_or("Unrecognized card instruction")?;
-        let facts = self.card_context(piece, event);
+        let mut facts = self.card_context(piece, event);
+        facts.scored_subject = subject.and_then(|uid| {
+            let side = self.score_owner(uid)?;
+            let card = self.public_piece(uid)?;
+            Some(trace7_cards::behavior::ScoredSubject {
+                uid,
+                side,
+                print: card.id,
+            })
+        });
         let decision = hook(&facts);
         // The controller can ask the other seat to pay. Never let a stale
         // checkpoint authorize the controller to answer that question.
@@ -216,7 +237,7 @@ impl Game {
             .prompt
             .filter(|p| p.source == uid && p.effect == Effect::Resolve(event))
             .ok_or("Missing card decision")?;
-        self.card_instruction(uid, event, prompt.owner, Some(self.side))
+        self.card_instruction_on(uid, event, prompt.owner, Some(self.side), prompt.subject)
             .map(|(_, decision)| decision)
     }
 
@@ -276,6 +297,11 @@ impl Game {
                     }
                 }
             }
+            Ok(Decision::CardType { kinds, .. }) if self.side == Side::Corp => {
+                out.extend(kinds.iter().map(|&kind| {
+                    Action::CorpChoice(crate::corp_extra::orders::Choice::Type(kind))
+                }));
+            }
             Ok(Decision::CardType { kinds, .. }) => out.extend(crate::runner::type_choices(kinds)),
             Ok(Decision::Identity { eligible, sort, .. }) => {
                 if let Ok(mut choices) = self.identity_options(eligible) {
@@ -319,6 +345,11 @@ impl Game {
         }
         let price = branch.price;
         let player = self.player(side);
+        if matches!(branch.payment, Payment::ForfeitSelf)
+            && !player.forfeitable_agendas().any(|p| p.uid == uid)
+        {
+            return false;
+        }
         let credits = match side {
             Side::Corp => player.credits,
             Side::Runner if branch.ability_payment() => pay::ability(self, uid),
@@ -334,8 +365,24 @@ impl Game {
         event: Event,
         answer: Option<(Side, Action)>,
     ) -> Result<()> {
-        let (facts, decision) =
-            self.card_instruction(source, event, owner, answer.as_ref().map(|(side, _)| *side))?;
+        self.resolve_card_on(owner, source, event, None, answer)
+    }
+
+    pub(crate) fn resolve_card_on(
+        &mut self,
+        owner: Side,
+        source: Uid,
+        event: Event,
+        subject: Option<Uid>,
+        answer: Option<(Side, Action)>,
+    ) -> Result<()> {
+        let (facts, decision) = self.card_instruction_on(
+            source,
+            event,
+            owner,
+            answer.as_ref().map(|(side, _)| *side),
+            subject,
+        )?;
         let effect = Effect::Resolve(event);
         let mut context = Resolution {
             source,
@@ -370,7 +417,11 @@ impl Game {
             (
                 Decision::CardType { kinds, then, .. },
                 Some(Action::Runner(crate::runner::Choice::Type(kind))),
-            ) if kinds.contains(&kind) => then(&mut context, kind),
+            ) if owner == Side::Runner && kinds.contains(&kind) => then.resolve(&mut context, kind),
+            (
+                Decision::CardType { kinds, then, .. },
+                Some(Action::CorpChoice(crate::corp_extra::orders::Choice::Type(kind))),
+            ) if owner == Side::Corp && kinds.contains(&kind) => then.resolve(&mut context, kind),
             (Decision::AssignServer, Some(Action::Runner(crate::runner::Choice::Assign(site)))) => {
                 if let Some(site) = site {
                     if context.game.server(&site).is_none() {
@@ -422,6 +473,12 @@ impl Game {
             }
             (Decision::Choose(choice), None) => {
                 let side = choice.side;
+                if matches!(choice.prompt, trace7_cards::behavior::Prompt::TopRd(_)) {
+                    if side != Side::Corp || context.game.corp.deck.is_empty() {
+                        return Err("Invalid R&D focus");
+                    }
+                    context.game.disclose();
+                }
                 match (
                     context.game.can_pay(side, source, &choice.yes),
                     context.game.can_pay(side, source, &choice.no),
@@ -478,6 +535,13 @@ impl Resolution<'_> {
         self.game.spend(side, price.clicks)?;
         if let Payment::RevealAndTrashRandomHq(count) = branch.payment {
             self.game.reveal_and_trash_hq(count)?;
+        }
+        if matches!(branch.payment, Payment::ForfeitSelf) {
+            // The stack is LIFO. Keep the accepted steps below reactions to
+            // the cost, even if a reaction suspends or moves another card.
+            let steps = branch.instructions().ok_or("Missing paid instructions")?;
+            self.game.effects(self.owner, self.source, steps)?;
+            return self.forfeit_self();
         }
         branch.resolve(self)
     }
@@ -671,6 +735,10 @@ impl Actions for Resolution<'_> {
         crate::effects::pile::reveal_to_grip(self.game, top).map(Some)
     }
 
+    fn defer_accessed_rd(&mut self) -> bool {
+        self.game.bottom_accessed_rd(Some(self.source))
+    }
+
     fn reveal_top(&mut self, side: Side, by: RevealBy) -> Option<(Uid, PrintId)> {
         let card = self.game.player(side).deck.first()?;
         let (uid, id) = (card.uid, card.id);
@@ -704,6 +772,26 @@ impl Actions for Resolution<'_> {
 
     fn rehost_inward(&mut self) -> Result<trace7_cards::ice::HostMovement> {
         crate::runner::hosting::advance(self.game, self.source)
+    }
+
+    fn queue_on_host(&mut self, effect: fn(Uid) -> Effect) -> Result<bool> {
+        let Some(host) = self.game.piece(self.source).and_then(|p| p.host) else {
+            return Ok(false);
+        };
+        self.game.queue_on_installation(self.source, host, effect)?;
+        Ok(true)
+    }
+
+    fn reveal_central(&mut self) -> Option<trace7_cards::Central> {
+        self.game.disclose();
+        self.game.secret_server.take()
+    }
+
+    fn running_on(&self, central: trace7_cards::Central) -> bool {
+        self.game
+            .run
+            .as_ref()
+            .is_some_and(|r| r.server == central.id())
     }
 
     fn trash_source(&mut self) -> Result<()> {
@@ -853,11 +941,9 @@ impl Actions for Resolution<'_> {
                             && p.id.card().has_subtype(subtype)
                     })
                     .count(),
-                InstalledRunnerKind(kind) => game
-                    .rig
-                    .iter()
-                    .filter(|p| p.faceup && p.id.card().kind == kind)
-                    .count(),
+                InstalledRunnerKind(kind) => {
+                    crate::corp_extra::installed_runner_kind(game, kind).count()
+                }
                 InstalledRunnerSubtype(subtype) => game
                     .rig
                     .iter()

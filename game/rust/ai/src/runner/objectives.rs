@@ -57,17 +57,7 @@ impl Seat<'_> {
                 }
                 // A redirect can collect the first HQ bonus even on an
                 // Archives approach. Ice on the new server was never met.
-                let hq = self.view.corp.hand_size > 0
-                    && !self.memory.runs.reached_server("hq")
-                    && self
-                        .rig()
-                        .filter(|p| !p.suppressed)
-                        .filter_map(rules)
-                        .any(|d| {
-                            d.modifiers
-                                .iter()
-                                .any(|m| matches!(m, Modifier::FirstBreachHq(_)))
-                        });
+                let hq = self.view.corp.hand_size > 0 && self.first_hq_bonus();
                 let unbroken = self.server(lane).ice.is_empty()
                     && self.view.runner.identity_used.first() != Some(&true)
                     && self
@@ -112,15 +102,7 @@ impl Seat<'_> {
         }
         let value = match option.destination {
             Central::Hq if self.view.corp.hand_size == 0 => -10,
-            Central::Hq
-                if self.rig().filter_map(rules).any(|d| {
-                    d.modifiers
-                        .iter()
-                        .any(|m| matches!(m, Modifier::FirstBreachHq(_)))
-                }) =>
-            {
-                80
-            }
+            Central::Hq if self.first_hq_bonus() => 80,
             Central::Hq => 40,
             _ => 50,
         };

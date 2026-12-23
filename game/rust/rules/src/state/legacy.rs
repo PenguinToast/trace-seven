@@ -8,6 +8,7 @@ use crate::{Action, Game, Phase, Piece, Result, Side::Corp};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecoveryStop {
     Order(crate::Side),
+    OrderInstruction(crate::InstructionId),
     #[cfg(feature = "replay-audit")]
     OrderFrom {
         actor: crate::Side,
@@ -18,6 +19,8 @@ pub enum RecoveryStop {
     EncounterCost(crate::Uid),
     #[cfg(feature = "replay-audit")]
     ArchiveAccess(crate::Uid),
+    #[cfg(feature = "replay-audit")]
+    ProgramReview(crate::Uid),
     #[cfg(feature = "replay-audit")]
     Selected {
         actor: crate::Side,
@@ -40,6 +43,68 @@ pub enum RecoveryStop {
 impl Game {
     pub fn set_recovery_stop(&mut self, stop: Option<RecoveryStop>) {
         self.recovery_stop = stop;
+    }
+
+    /// A single card can react to both an installation and a second
+    /// installation caused by the first. The copy in a recorded order
+    /// alone cannot identify which of the nested groups was interrupted.
+    /// Retain the first stop and also try following ordinary Smart policy
+    /// to the suspended instruction, without answering a player decision.
+    pub fn suspended_recovery_order(&self, menu: &[Action]) -> Result<Option<(Self, Vec<Action>)>> {
+        use crate::{InstructionId, effects::Task};
+        let source: Option<crate::Uid> = match self.recovery_stop {
+            Some(RecoveryStop::Order(_)) => None,
+            #[cfg(feature = "replay-audit")]
+            Some(RecoveryStop::OrderFrom { source, .. }) => Some(source),
+            _ => return Ok(None),
+        };
+        if !self.at_recovery_stop(menu) || !self.automation().smart(self.side) {
+            return Ok(None);
+        }
+        let repeated = |uid: crate::Uid| {
+            source.map_or_else(
+                || menu.iter().any(|a| self.ordered_source(a) == Some(uid)),
+                |expected| uid == expected,
+            )
+        };
+        // Corp orders use the top stack entry as their active group.
+        // Runner orders move it into the prompt while it is active.
+        let active = usize::from(!self.corp_instructions().is_empty());
+        let suspended = self
+            .queue
+            .iter()
+            .rev()
+            .skip(active)
+            .filter_map(|task| match task {
+                Task::RunnerTriggers(group)
+                    if self.side == crate::Side::Runner && group.len() > 1 =>
+                {
+                    group
+                        .iter()
+                        .find(|t| repeated(t.source))
+                        .map(|t| t.binding.id)
+                }
+                Task::Triggers { remaining, .. } if self.side == Corp && remaining.len() > 1 => {
+                    remaining
+                        .iter()
+                        .find(|t| repeated(t.source))
+                        .map(|t| t.binding.id)
+                }
+                _ => None,
+            })
+            .find(|id| *id != InstructionId::default());
+        let Some(id) = suspended else {
+            return Ok(None);
+        };
+        let mut next = self.clone();
+        next.set_recovery_stop(Some(RecoveryStop::OrderInstruction(id)));
+        let actions = next.resolve_forced()?;
+        if !next.at_recovery_stop(&actions) {
+            return Ok(None);
+        }
+        next.set_recovery_stop(self.recovery_stop);
+        next.observe_settlement();
+        Ok(next.at_recovery_stop(&actions).then_some((next, actions)))
     }
 
     /// Consume a proved historical attribution once, at the exact mutation.
@@ -66,6 +131,10 @@ impl Game {
 
     pub(crate) fn at_recovery_stop(&self, actions: &[Action]) -> bool {
         match self.recovery_stop {
+            Some(RecoveryStop::OrderInstruction(id)) => actions.iter().any(|a| {
+                self.order_binding(a)
+                    .is_some_and(|(key, _, _)| key == crate::triggers::OrderKey::Occurrence(id))
+            }),
             Some(RecoveryStop::Order(side)) if self.side == side => {
                 actions.iter().any(|a| self.order_binding(a).is_some())
             }
@@ -92,6 +161,11 @@ impl Game {
             Some(RecoveryStop::Host) => actions
                 .iter()
                 .any(|a| matches!(a, Action::Runner(crate::runner::Choice::Host(_)))),
+            #[cfg(feature = "replay-audit")]
+            Some(RecoveryStop::ProgramReview(uid)) => {
+                self.side == crate::Side::Runner
+                    && self.program_under_review().is_some_and(|p| p.uid == uid)
+            }
             #[cfg(feature = "replay-audit")]
             Some(RecoveryStop::Selected {
                 actor,
@@ -212,6 +286,66 @@ mod tests {
         g.begin_revision(7);
         g.begin_recording();
         g
+    }
+
+    #[test]
+    fn nested_orders_of_the_same_source_keep_their_distinct_installations() {
+        use super::RecoveryStop;
+        use crate::{
+            Side::Runner,
+            runner::{self, Choice},
+        };
+        use trace7_cards::selection::ProgramArea;
+
+        let mut g = table();
+        let testing = install(&mut g, "environmental_testing");
+        let draw = install(&mut g, "lilypad");
+        g.piece_mut(testing).unwrap().power = 2;
+        g.runner.hand[0].id = id("muse").unwrap();
+        let muse = g.runner.hand[0].uid;
+        g.runner.deck[0].id = id("coalescence").unwrap();
+        let program = g.runner.deck[0].uid;
+        let order = |uid| Action::Runner(Choice::Order(uid));
+        runner::install_free(&mut g, muse).unwrap();
+        g.settle().unwrap();
+        g.apply(order(muse)).unwrap();
+        g.apply(Action::Runner(Choice::Area(ProgramArea::Stack)))
+            .unwrap();
+        let prepared = restore(&g);
+        for manual in [true, false] {
+            let mut game = prepared.clone();
+            game.manual_windows[Runner as usize] = manual;
+            game.begin_revision(4);
+            game.begin_recording();
+            let play = Action::Runner(Choice::Pick(program));
+            let mut live = game.clone();
+            live.apply(play.clone()).unwrap();
+            game.set_recovery_stop(Some(RecoveryStop::Order(Runner)));
+            let inner = game.apply_and_offer(play).unwrap();
+            assert!(inner.contains(&order(program)) && inner.contains(&order(testing)));
+            assert_eq!(game.piece(testing).unwrap().power, 2);
+            let candidate = game.suspended_recovery_order(&inner).unwrap();
+            if manual {
+                assert!(candidate.is_none());
+                assert_eq!(inner, live.actions());
+                continue;
+            }
+            let (mut next, outer) = candidate.unwrap();
+            assert!(outer.contains(&order(draw)) && outer.contains(&order(testing)));
+            assert_eq!(next.generation, live.generation);
+            assert_eq!(next.random_index, live.random_index);
+            assert_eq!(next.activity(), live.activity());
+            assert_eq!(next.piece(program).unwrap().power, 2);
+            assert_eq!(next.piece(testing).unwrap().power, 3);
+            assert_eq!(outer, live.actions());
+            assert!(next.suspended_recovery_order(&outer).unwrap().is_none());
+            next.set_recovery_stop(None);
+            let mut resumed = restore(&next);
+            let credits = resumed.runner.credits;
+            resumed.apply(order(testing)).unwrap();
+            assert_eq!(resumed.runner.credits, credits + 9);
+            assert!(resumed.runner.discard.iter().any(|p| p.uid == testing));
+        }
     }
 
     #[test]

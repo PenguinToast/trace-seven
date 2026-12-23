@@ -17,6 +17,7 @@ pub(super) struct Successor {
     pub game: ManualMatch,
     pub bindings: Bindings,
     pub witness: search::Witness,
+    pub omitted_bypass: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -25,6 +26,7 @@ struct Evidence {
     searches: usize,
     draws: usize,
     previews: usize,
+    omitted_bypasses: usize,
     callback: bool,
     replacement: bool,
 }
@@ -146,6 +148,7 @@ impl Frame<'_> {
                 mut game,
                 bindings,
                 witness,
+                omitted_bypass,
             },
         ) in ordinary
             .into_iter()
@@ -154,6 +157,7 @@ impl Frame<'_> {
         {
             let mut evidence = evidence;
             evidence.previews += usize::from(queued);
+            evidence.omitted_bypasses += usize::from(omitted_bypass);
             match witness {
                 search::Witness::Search => evidence.searches += 1,
                 search::Witness::Draw => evidence.draws += 1,
@@ -353,6 +357,7 @@ impl Frontier {
             ("witnessSearches", evidence.searches),
             ("witnessDraws", evidence.draws),
             ("witnessPreviews", evidence.previews),
+            ("tsOmittedBypasses", evidence.omitted_bypasses),
         ] {
             if count > 0 || name == "shuffles" {
                 summary[name] = count.into();

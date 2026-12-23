@@ -145,6 +145,51 @@ fn smart_menu(b: &Board) -> Vec<Action> {
 }
 
 #[test]
+fn a_runner_order_can_defer_only_unavailable_instructions_and_keeps_run_consent() {
+    let mut b = rig();
+    let maemi = install(&mut b, "mystic_maemi", "");
+    let clock = install(&mut b, "alarm_clock", "");
+    let art = install(&mut b, "urban_art_vernissage", "");
+    let hosted = piece(&b, maemi).credits;
+    let credits = b.game.runner.credits;
+    runner::start(&mut b.game).unwrap();
+    b.game.resolve_forced().unwrap();
+
+    let order = |uid| Action::Runner(Choice::Order(uid));
+    let legal = b.game.legal_actions();
+    assert_eq!(legal.len(), 3);
+    assert!(legal.contains(&order(art)));
+    let plan = smart_menu(&b);
+    assert_eq!(plan.len(), 2);
+    assert!(plan.contains(&order(maemi)) && plan.contains(&order(clock)));
+    let offered = view(&b.game, Runner, &plan);
+    assert_eq!(
+        offered["reaction"]["order"]["cards"],
+        json!([b.game.uid(maemi), b.game.uid(clock)])
+    );
+    assert!(view(&b.game, Corp, &[])["reaction"]["order"].is_null());
+    let mut resumed = b.reopen();
+    resumed.game.manual_windows[Runner as usize] = true;
+    assert_eq!(resumed.game.legal_actions(), legal);
+    assert!(resumed.game.check_order(&legal, TriggerPlan::Order).is_ok());
+    for invalid in [[maemi, art], [maemi, maemi], [art, clock]] {
+        assert!(
+            resumed
+                .game
+                .check_order(&invalid.map(order), TriggerPlan::Order)
+                .is_err()
+        );
+    }
+    b.game
+        .apply_order(&[maemi, clock].map(order), TriggerPlan::Order)
+        .unwrap();
+    assert_eq!(piece(&b, maemi).credits, hosted + 1);
+    let mut resumed = b.reopen();
+    alarm(&mut resumed, clock, credits);
+    assert_eq!(piece(&resumed, maemi).credits, hosted + 1);
+}
+
+#[test]
 fn a_new_target_invalidates_the_queued_order_on_both_sides_of_a_restart() {
     let mut b = table();
     let (charlotte, grid) = grid(&mut b);

@@ -2,7 +2,6 @@
 //! card. Score the better prospect, without counting that card twice.
 use super::*;
 use crate::prizes::{combinations, prize};
-use trace7_rules::cards::Target;
 mod access;
 mod goals;
 mod pairs;
@@ -101,27 +100,15 @@ impl Seat<'_> {
             }
             _ => 0,
         };
-        width
-            + self.installed_multiaccess(rd, self.memory.runs.visits("hq") == 0)
-            + self.width_from_viruses(rd)
+        width + self.installed_multiaccess(rd, true) + self.width_from_viruses(rd)
     }
 
     pub(super) fn installed_multiaccess(&self, rd: bool, first_hq: bool) -> i64 {
-        let mut width = 0;
-        for m in self
-            .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(rules)
-            .flat_map(|d| d.modifiers)
-        {
-            match *m {
-                Modifier::FirstBreachHq(n) if !rd && first_hq => width += i64::from(n),
-                Modifier::ExtraBreach(Target::Rd, n) if rd => width += i64::from(n),
-                Modifier::ExtraBreach(Target::Hq, n) if !rd => width += i64::from(n),
-                _ => (),
-            }
-        }
-        width
+        self.breach_bonus(if rd { "rd" } else { "hq" }, first_hq)
+    }
+
+    pub(super) fn first_hq_bonus(&self) -> bool {
+        self.breach_bonus("hq", true) > self.breach_bonus("hq", false)
     }
 
     pub(super) fn hq_win_density(&self, site: &Server) -> f64 {

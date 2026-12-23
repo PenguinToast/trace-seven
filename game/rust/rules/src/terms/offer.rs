@@ -18,11 +18,44 @@ enum Contract<A, T> {
     Forfeit(A, Source, trace7_cards::forfeit::Outcome, Option<Effect>),
     Prevention(A, Source, trace7_cards::prevention::Plan),
     Bypass(A, Source, trace7_cards::ice::BypassPayment),
+    FollowUp(A, Source, trace7_cards::FollowUp, Option<Uid>, i16),
+    Trash(A, Uid, trace7_cards::ice::TrashTarget, bool),
+    DeclineTrash(A, Uid, trace7_cards::ice::OnDecline),
 }
 
 impl Game {
     fn choice_contract<'a>(&self, action: &'a Action) -> impl Serialize + use<'a> {
         let binding = self.offer_binding(action);
+        if let Action::Answer(true) = action
+            && let Some(prompt) = self.prompt
+            && prompt.effect == Effect::FollowUpRun
+            && let Some(run) = &self.run
+            && let Some(next) = run.spec.follow_up
+            && let Some(source) = self.piece(prompt.source)
+        {
+            let bypass = run.last_encountered.filter(|_| next.bypass_last);
+            return Contract::FollowUp(binding, Source::from(source), next, bypass, source.credits);
+        }
+        if let Some(run) = &self.run
+            && matches!(
+                run.phase,
+                run::Window::SelectTrash | run::Window::TrashProgram
+            )
+            && let (Some(source), Some(rule)) = (run.focus, run.trash)
+        {
+            match action {
+                Action::Select(_) | Action::Encounter(run::Choice::TrashProgram) => {
+                    let cost = rule.alternative.as_cost();
+                    return Contract::Trash(binding, source, rule.target, cost);
+                }
+                Action::Encounter(run::Choice::Decline | run::Choice::EndRun) => {
+                    if let Some(otherwise) = rule.alternative.decline() {
+                        return Contract::DeclineTrash(binding, source, otherwise);
+                    }
+                }
+                _ => (),
+            }
+        }
         if let Action::Encounter(mode) = action
             && let Some(run) = &self.run
             && let Some(payment) = run.bypass_payment(self, *mode)

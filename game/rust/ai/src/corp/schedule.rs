@@ -1,7 +1,11 @@
 //! Turn-zero is the current turn. Each installation is exposed for at most
 //! one Runner turn, with three advances reserved for the scoring turn.
 use super::*;
-use trace7_rules::cards::{Event, effects};
+use trace7_rules::cards::{
+    Event, RunnerEffect, effects,
+    selection::{BoardAction, BoardCard, BoardTiming},
+};
+use trace7_rules::{Side, observation::Orientation};
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Bank {
@@ -21,6 +25,34 @@ pub(super) struct Window {
     pub at_install: i64,
     pub after_score: i64,
     pub points: i64,
+}
+
+/// Fixed older-target placements replace two basic advances with one paid
+/// action. The inventory is shared by consecutive scoring windows.
+#[derive(Clone, Copy)]
+pub(super) struct Advances {
+    pub actions: i64,
+    pub spent: i64,
+}
+
+impl Advances {
+    pub(super) fn finishing(needed: i64, available: i64) -> Self {
+        let spent = available.min(needed / 2);
+        Self {
+            actions: needed - spent,
+            spent,
+        }
+    }
+
+    /// Minimum counters to expose before giving the Runner priority for a turn.
+    pub(super) fn early(needed: i64, available: i64) -> i64 {
+        (needed - 3 - available.min(3)).max(0)
+    }
+}
+
+pub(super) struct Followup {
+    pub now: i64,
+    pub wins: bool,
 }
 
 pub(super) fn mandatory_draw(agenda: &Seen) -> i64 {
@@ -65,6 +97,22 @@ impl Seat<'_> {
 }
 
 impl Bank {
+    /// Project a score from the resources left after its last paid action.
+    /// Do not count an intervening draw as money or another accelerator.
+    fn scored(mut self, id: PrintId, draws: i64) -> Self {
+        self.points += i64::from(id.card().points.unwrap_or_default());
+        self.deck -= draws;
+        for effect in effects(id, Event::Scored) {
+            if let Some(n) = effect.credit_gain() {
+                self.credits += i64::from(n);
+            }
+            if let Effect::GainClicks(n) = effect {
+                self.clicks += i64::from(n);
+            }
+        }
+        self
+    }
+
     /// An installed layer gets paid for once, regardless of which access
     /// forces the rez. The second window inherits the exact first payout.
     pub(super) fn schedule<const N: usize>(
@@ -76,7 +124,7 @@ impl Bank {
         let mut turn = 0;
         for (slot, target) in result.iter_mut().zip(order) {
             let Some(id) = target.id else { break };
-            let exposed = (left(target) - 3).max(0);
+            let exposed = Advances::early(left(target), 0);
             let value = i64::from(id.card().points.unwrap_or_default());
             let wins = self.points + value >= self.goal;
             let draws = 1 + if wins { 0 } else { mandatory_draw(target) };
@@ -90,16 +138,7 @@ impl Bank {
                 if spare >= 0 && (exposed == 0 || available >= 1) && reserve >= 1 && next >= 3 {
                     self.credits = next - 3;
                     self.clicks = 0;
-                    for effect in effects(id, Event::Scored) {
-                        if let Some(n) = effect.credit_gain() {
-                            self.credits += i64::from(n);
-                        }
-                        if let Effect::GainClicks(n) = effect {
-                            self.clicks += i64::from(n);
-                        }
-                    }
-                    self.points += value;
-                    self.deck -= draws;
+                    self = self.scored(id, draws);
                     *slot = Some(Window {
                         install: turn,
                         score: turn + 1,
@@ -157,18 +196,59 @@ pub(super) fn reward(
 }
 
 impl Seat<'_> {
-    /// A spare advance can leave a click to install the second agenda
-    /// directly after scoring. Count acceleration only on the older card
-    /// and reserve the entire rez liability before pricing either score.
+    /// A steal elsewhere can undo the remote investment. Project the root
+    /// as it would look to the Runner, including when planning from HQ.
+    fn steal_can_return(&self, first: &Seen, faceup: bool) -> bool {
+        self.rig().any(|source| {
+            let Some(id) = source.id.filter(|_| !source.suppressed) else {
+                return false;
+            };
+            let Some(rule) = definition(id).and_then(|d| d.board_target) else {
+                return false;
+            };
+            rule.side == Side::Corp
+                && matches!(rule.timing, BoardTiming::Any)
+                && matches!(rule.action, BoardAction::ReturnToHq)
+                && effects(id, Event::Stolen)
+                    .any(|e| matches!(e, Effect::Runner(RunnerEffect::BoardTarget)))
+                && (rule.filter)(BoardCard {
+                    print: first.id.filter(|_| faceup),
+                    ice: false,
+                    remote: true,
+                    rezzed: first.rezzed,
+                    faceup,
+                })
+        })
+    }
+
     pub(super) fn advance_for_followup(&self, first: &Seen) -> Option<i64> {
+        let site = self
+            .view
+            .servers
+            .iter()
+            .find(|s| s.root.iter().any(|p| p.uid == first.uid))?;
+        let next = self.next_score(site, first, false)?;
+        (next.now > 0).then_some(if next.wins { 70 } else { 48 })
+    }
+
+    /// Find the fewest advances now that let the Corp score, install in the
+    /// same remote and finish the next agenda on the following turn. This is
+    /// the same question before the first install and after each paid click.
+    pub(super) fn next_score(
+        &self,
+        site: &Server,
+        first: &Seen,
+        install: bool,
+    ) -> Option<Followup> {
         self.opponent?;
         let c = &self.view.corp;
-        let points = i64::from(printed(first)?.points?);
+        let id = first.id?;
+        let points = i64::from(id.card().points?);
+        let draws = 1 + mandatory_draw(first);
         if self.view.phase != "action"
-            || c.deck <= 1 + mandatory_draw(first)
+            || site.ice.is_empty()
+            || c.deck <= draws
             || near_win(c, points)
-            || self.credits < 1
-            || self.clicks < 1
             || first.cannot_score
             || rules(first)?.requirement.is_some()
             || rules(first)?
@@ -177,76 +257,111 @@ impl Seat<'_> {
         {
             return None;
         }
-        let site = self
-            .view
-            .servers
-            .iter()
-            .find(|s| !s.ice.is_empty() && s.root.iter().any(|p| p.uid == first.uid))?;
-        let acceleration = self.delayed_advances();
-        let actions = |n: i64| n - acceleration.min(n / 2);
+        let targets = || {
+            self.hand
+                .iter()
+                .filter(|p| p.uid != first.uid && regular(p))
+        };
+        let value = |p: &Seen| printed(p).and_then(|card| card.points).map_or(0, i64::from);
+        let best = targets().map(value).max()?;
         let remaining = left(first);
-        // If this turn's advance doesn't bring the next install forward,
-        // preserve the facedown card.
-        if actions(remaining) != 3 || actions(remaining - 1) != 2 {
-            return None;
-        }
-        let refund = self.bank().refund;
-        let funds = self.credits - 1 + refund;
-        let guard = self.coverage_after(site, funds, None);
-        let payout: i64 = effects(first.id?, Event::Scored)
-            .filter_map(|e| e.credit_gain().map(i64::from))
-            .sum();
-        let reserve = funds + self.start_income() - guard.paid;
-        let spare = reserve - 2 + payout;
-        if guard.tax == 0.
-            || reserve < 2
-            || self.exposes_score(first.id?, site, guard)
-            || (!guard.stop && guard.tax <= (self.contest_bank(3) + self.run_funding(site)) as f64)
-        {
-            return None;
-        }
-        let second = self
-            .hand
-            .iter()
-            .filter(|p| regular(p) && left(p) == 3 && left(p) <= spare + refund)
-            .max_by_key(|p| printed(*p).and_then(|card| card.points))?;
-        if self.fast_from_hand(second, spare) {
-            return None;
-        }
-        let wins = near_win(c, points + i64::from(printed(second)?.points?));
-        let signal = first.counters.advancement == 0
-            && !first.rezzed
-            && self.own.is_none_or(|list| {
-                list.keys()
-                    .any(|id| matches!(id.card().kind, Kind::Asset | Kind::Upgrade))
-            });
-        if signal && remaining == 3 && !wins && refund == 0 {
-            return None;
-        }
-        let mut risk = self.reveal_risk(site, defense::Layer::Current, funds, 0, first);
-        if risk > 0. && near_win(&self.view.runner, points) {
-            return None;
-        }
-        if !first.rezzed
-            && self
-                .rig()
-                .any(|p| !p.suppressed && p.id.is_some_and(|id| id.name() == "hermes"))
-        {
-            for central in ["hq", "rd"] {
-                let location = self.server(central);
-                if let Some((hit, _)) =
-                    self.central_odds(location, self.guard(location, funds), None)
+        let bank = self.bank();
+        let available = self.delayed_advances();
+        let required = Advances::early(remaining, available);
+        let limit = (bank.clicks - i64::from(install)).min(remaining - 1);
+        let income = self.start_income();
+        for now in required..=limit {
+            let finish = Advances::finishing(remaining - now, available);
+            let refund = if now > 0 && first.counters.advancement == 0 {
+                bank.refund
+            } else {
+                0
+            };
+            let funds = bank.credits - now + refund;
+            if funds < 0 || (now > 0 && bank.credits == 0) {
+                break;
+            }
+            let guard = self.coverage_after(site, funds, None);
+            // Keep the same defensive layer across both contests. Reserve its
+            // rez before scoring, and never debit that layer a second time.
+            let credits = funds + income - guard.paid - finish.actions;
+            if guard.tax == 0. || credits < 0 {
+                continue;
+            }
+            let after = Bank {
+                clicks: 3 - finish.actions,
+                credits,
+                ..bank
+            }
+            .scored(id, draws);
+            let unused = available - finish.spent;
+            let Some(second) = targets()
+                .filter(|p| {
+                    let needed = left(p);
+                    let early = Advances::early(needed, unused);
+                    after.clicks > early
+                        && after.credits > 0
+                        && after.credits + after.refund >= needed
+                        && (after.points + value(p) >= after.goal || after.deck > mandatory_draw(p))
+                })
+                .max_by_key(|p| value(p))
+            else {
+                continue;
+            };
+            if !guard.stop
+                && guard.tax <= (self.contest_bank(3) + self.run_funding(site)) as f64
+                && !self.stops_by_clicks(site, defense::Layer::Current, id, funds)
+                || self.exposes_score_behind(id, site, defense::Layer::Current, guard, funds)
+            {
+                return None;
+            }
+            let wins = after.points + value(second) >= after.goal;
+            if now > required {
+                // No benefit from accelerating a smaller agenda ahead of a
+                // winning one, or from staging a card that can score from HQ.
+                if (!wins && after.points + best >= after.goal)
+                    || self.fast_from_hand(second, after.credits)
                 {
-                    risk = risk.max(hit);
+                    return None;
+                }
+                let faceup = if install {
+                    rules(first)?.modifiers.contains(&Modifier::InstallFaceup)
+                } else {
+                    first.rezzed || first.orientation == Some(Orientation::Faceup)
+                };
+                let signal = required == 0
+                    && first.counters.advancement == 0
+                    && !faceup
+                    && self.own.is_none_or(|list| {
+                        list.keys()
+                            .any(|id| matches!(id.card().kind, Kind::Asset | Kind::Upgrade))
+                    });
+                if signal && remaining == 3 && !wins && refund == 0 {
+                    return None;
+                }
+                let mut risk = self.reveal_risk(site, defense::Layer::Current, funds, 0, first);
+                if risk > 0. && near_win(&self.view.runner, points) {
+                    return None;
+                }
+                if self.steal_can_return(first, faceup) {
+                    for central in ["hq", "rd"] {
+                        let location = self.server(central);
+                        if let Some((hit, _)) = self.central_odds(
+                            location,
+                            self.guard(location, funds),
+                            install.then_some(first),
+                        ) {
+                            risk = risk.max(hit);
+                        }
+                    }
+                }
+                let loss = 2 * (now - required) - refund + if signal { 1 + remaining } else { 0 };
+                if risk * (loss as f64) >= (1. - risk) * if wins { 1. } else { 0.5 } {
+                    return None;
                 }
             }
+            return Some(Followup { now, wins });
         }
-        // A stolen agenda costs each optional advance plus the value lost
-        // from giving away a previously concealed target.
-        let loss = 2 - refund + if signal { 1 + remaining } else { 0 };
-        if risk * (loss as f64) >= (1. - risk) * if wins { 1. } else { 0.5 } {
-            return None;
-        }
-        if wins { Some(70) } else { Some(48) }
+        None
     }
 }

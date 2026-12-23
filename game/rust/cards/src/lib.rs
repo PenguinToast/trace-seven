@@ -37,7 +37,8 @@ pub use effect::{CorpEffect, Dividend, Effect, Response, RunnerEffect};
 pub use ice::{Breaker, Class, Ice, Pump, Subroutine};
 pub use run::{
     Access, AccessAmounts, AlternativeBreach, ApproachOffer, BreakTarget, BypassAt, BypassLimit,
-    Central, FollowUp, Redirect, RedirectOption, Run, RunNotes, RunStep, RunSteps, Target,
+    Central, FollowUp, Initiation, NextServer, Redirect, RedirectOption, Run, RunNotes, RunOutcome,
+    RunStep, RunSteps, Target,
 };
 mod shared;
 pub use registry::{
@@ -778,6 +779,8 @@ pub enum Event {
     FirstMatchingSuccess,
     /// The last decision owed by a firing instruction has settled.
     OwnSubroutineResolved,
+    /// Score declared, before paying any additional costs or awarding points.
+    BeforeScore,
 }
 
 /// Both ordinary instructions and callbacks participate in the same
@@ -1039,13 +1042,8 @@ pub enum Modifier {
         threshold: u8,
         clicks: u8,
     },
-    PenaltyOnSameTurnScore(i16),
     HeldAsHand,
     TrashForDiscount(i16),
-    GripTrashReward {
-        gain: i16,
-        draw: u8,
-    },
     HostsIdentity,
     /// Bad publicity moved from the Corp returns to its pool when the
     /// active host leaves play. Printed bad publicity counters stay inert.

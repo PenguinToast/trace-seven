@@ -489,7 +489,7 @@ fn the_payer_and_the_remaining_grip_change_which_toll_is_safe() {
         toll(Toll::EndRun),
     ];
     assert_eq!(choose(&board, ARCHITECT), Ok(1));
-    board.offers[0] = toll(Toll::CoreDamage);
+    board.offers[0] = toll(Toll::CoreDamage(1));
     assert_eq!(choose(&board, ARCHITECT), Ok(1));
     board.runner.hand_size = 0;
     assert_eq!(choose(&board, ARCHITECT), Ok(0));

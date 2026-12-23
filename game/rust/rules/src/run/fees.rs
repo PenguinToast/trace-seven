@@ -176,6 +176,14 @@ pub enum RunWarning {
 }
 
 pub fn prohibition(g: &Game, site: &crate::Server) -> Option<RunWarning> {
+    prohibition_for(g, site, trace7_cards::Initiation::Normal)
+}
+
+pub(crate) fn prohibition_for(
+    g: &Game,
+    site: &crate::Server,
+    payment: trace7_cards::Initiation,
+) -> Option<RunWarning> {
     if g.runner_state.blocked_servers.contains(&site.id) {
         return Some(RunWarning::AlreadyRan);
     }
@@ -193,7 +201,8 @@ pub fn prohibition(g: &Game, site: &crate::Server) -> Option<RunWarning> {
             return Some(RunWarning::FirstCentral(p.id));
         }
     }
-    if g.runner.scored.is_empty()
+    if payment != trace7_cards::Initiation::Free
+        && g.runner.scored.is_empty()
         && let Some(owner) = score_toll(g, site)
     {
         return g.piece(owner).map(|p| RunWarning::NeedAgenda(p.id));

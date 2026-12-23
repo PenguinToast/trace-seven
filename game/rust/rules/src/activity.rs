@@ -380,6 +380,11 @@ pub enum ForcedPrompt {
     SwapScored(Option<PrintId>),
     Storage(PrintId, trace7_cards::selection::StorageStep),
     ProgramSearch(PrintId),
+    ChooseUpgrade,
+    Swap {
+        source: PrintId,
+        incoming: bool,
+    },
 }
 
 /// The source pile and size are disclosed only for an explicit batch.
@@ -1469,6 +1474,7 @@ impl Game {
             Effect::Corp(CorpEffect::Orders(Orders::DisableProgram)) => {
                 ForcedPrompt::DisableProgram
             }
+            Effect::Corp(CorpEffect::Orders(Orders::ChooseUpgrade)) => ForcedPrompt::ChooseUpgrade,
             Effect::Corp(CorpEffect::Orders(Orders::InstallFrom(_) | Orders::Recover(_))) => {
                 ForcedPrompt::Install {
                     source: source.id,
@@ -1481,6 +1487,12 @@ impl Game {
                     advancement: source.advancement,
                 }
             }
+            Effect::Corp(CorpEffect::SelectCards(
+                step @ (Selection::Swap | Selection::SwapIn(_)),
+            )) => ForcedPrompt::Swap {
+                source: self.ability_print(source),
+                incoming: matches!(step, Selection::SwapIn(_)),
+            },
             Effect::Corp(CorpEffect::SelectCards(Selection::SwapScored(uid))) => {
                 ForcedPrompt::SwapScored(uid.and_then(|id| self.piece(id)).map(|p| p.id))
             }

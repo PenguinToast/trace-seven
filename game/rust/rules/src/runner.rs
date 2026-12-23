@@ -23,6 +23,7 @@ pub use depths::{After, Mode, Modes, programs, rd_access};
 pub(crate) use depths::{heap_programs, install_from_discard, install_from_trash};
 mod power;
 mod reactions;
+mod source;
 mod temporary;
 mod trade;
 pub use temporary::ProgramPrompt;
@@ -78,6 +79,11 @@ pub struct TagWindow {
     pub remaining: u16,
     #[serde(default)]
     pub first_in_run: bool,
+    /// The damage component of this same instruction. A nested tag opens
+    /// a different window, even when the very same copy caused both.
+    /// Some(0) still counts as an attempted hit after prevention.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paired_net: Option<u8>,
 }
 
 /// The original movement survives the Corp's replacement decision. A
@@ -616,7 +622,7 @@ pub enum Pending {
     },
     TrashReward {
         source: Uid,
-        reward: Effect,
+        reward: trace7_cards::economy::TrashReward,
     },
     AccessCredits {
         source: Uid,
@@ -1492,7 +1498,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
     }
     // The order is also the stable tie break for policy and recorded picks.
     for p in playable_hand(g) {
-        if !g.can_play(p.id) {
+        if !g.can_play_with_costs(p, g.play_clicks(p.id), false) {
             continue;
         }
         let cost = cost(g, p);
@@ -1614,7 +1620,7 @@ fn play(g: &mut Game, uid: Uid, price: i16, event: bool) -> Result<()> {
     let from_heap = g.runner.discard.iter().any(|p| p.uid == uid);
     if price != cost(g, p)
         || !affordable(g, p, price)
-        || !g.can_play(p.id)
+        || !g.can_play_with_costs(p, g.play_clicks(p.id), false)
         || (event && p.id.card().kind != Kind::Event)
         || (!event && !install::eligible(g, p))
     {
@@ -1644,6 +1650,7 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         return Err(INVALID);
     }
     let resource_action = p.id.card().kind == Kind::Resource;
+    let power = p.power;
     let captured = ability.cash_out_effect(g.ability_counters(p));
     g.spend(Runner, ability.cost.clicks().ok_or(INVALID)?)?;
     // A repeatable action may share a source with a once-per-turn ability.
@@ -1667,6 +1674,12 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     // core hit can interrupt the activation before a run target is chosen.
     if let Some(effect) = captured {
         g.effects(Runner, uid, &[effect])?;
+    } else if let Some(sequence) = ability.per_power() {
+        // The queue is a stack. Bind the whole sequence once so that
+        // draw reactions cannot reset the number of remaining steps.
+        for group in sequence.groups(power).rev() {
+            g.effects(Runner, uid, group)?;
+        }
     } else {
         g.effects(Runner, uid, ability.effects())?;
     }
@@ -2152,33 +2165,9 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             }
             Ok(())
         }
-        RunnerEffect::DrawPerPower { credit_change } => {
-            // Fix the repeat count now. Each draw resolves its own reactions
-            // before the next credit loss, even when the pool is empty.
-            let step = trace7_cards::economy::power_step(credit_change);
-            for _ in 0..p.power {
-                g.effects(Runner, uid, &step)?;
-            }
-            Ok(())
-        }
         RunnerEffect::SpendPowerIfAny => {
             if p.power > 0 {
                 g.spend_power(uid, 1)?;
-            }
-            Ok(())
-        }
-        RunnerEffect::DepletePower(count) => {
-            if !g.rig.iter().any(|q| q.uid == uid) {
-                return Ok(());
-            }
-            // Depletion is an effect, not a cost. A counter may already
-            // be gone when a preceding draw or its reactions finish.
-            let removed = trace7_cards::economy::depletion(p.power, count);
-            if removed > 0 {
-                g.spend_power(uid, removed as u8)?;
-            }
-            if g.piece(uid).is_some_and(|p| p.power == 0) {
-                g.trash_by(Runner, uid)?;
             }
             Ok(())
         }
@@ -2244,7 +2233,6 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             }
             Ok(())
         }
-        RunnerEffect::LegacyTrashIfTagged => g.resolve_card(Runner, uid, Event::WhileTagged, None),
         RunnerEffect::BlockOuterIce => {
             g.runner_state.outer_ice_block = Some(g.serial);
             Ok(())
@@ -2626,18 +2614,11 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         }
         RunnerEffect::MarkIce => reactions::mark_ice(g, uid),
         RunnerEffect::OptionalRunMark => reactions::interrupt(g, Pending::Mark { source: uid }),
-        RunnerEffect::OptionalTrashGain(amount) => reactions::interrupt(
+        RunnerEffect::OptionalTrashReward(reward) => reactions::interrupt(
             g,
             Pending::TrashReward {
                 source: uid,
-                reward: Effect::Gain(amount),
-            },
-        ),
-        RunnerEffect::OptionalTrashDraw(amount) => reactions::interrupt(
-            g,
-            Pending::TrashReward {
-                source: uid,
-                reward: Effect::Draw(amount),
+                reward,
             },
         ),
         RunnerEffect::GainForLink { minimum, amount } => {
@@ -2669,41 +2650,8 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             }
             Ok(())
         }
-        RunnerEffect::BottomAfterRun {
-            power,
-            draw_when_empty,
-        } => {
-            if let Some(target) = g.accessed_card()
-                && let Some(i) = g.corp.deck.iter().position(|p| p.uid == target)
-            {
-                g.spend_power(uid, power)?;
-                let mut item = g.corp.deck.remove(i);
-                item.faceup = false;
-                item.runner_seen = false;
-                g.rotate(&mut item);
-                if let Some(r) = g.run.as_mut().filter(|r| !r.off_run()) {
-                    r.deferred_rd.push((uid, target));
-                    g.corp.resolving.push(item);
-                } else {
-                    g.corp.deck.push(item);
-                }
-                if g.piece(uid).is_some_and(|p| p.power == 0) {
-                    g.effects(
-                        Runner,
-                        uid,
-                        &[Effect::TrashSelf, Effect::Draw(draw_when_empty)],
-                    )?;
-                }
-            }
-            Ok(())
-        }
         RunnerEffect::BottomAccess => {
-            if let Some(target) = g.accessed_card()
-                && let Some(i) = g.corp.deck.iter().position(|p| p.uid == target)
-            {
-                let p = g.corp.deck.remove(i);
-                g.corp.deck.push(p);
-            }
+            g.bottom_accessed_rd(None);
             Ok(())
         }
         RunnerEffect::ExposeApproached => {
@@ -2712,19 +2660,6 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             r.activated.push(uid);
             g.trigger(uid, Event::ExposureFinished)?;
             g.expose(ice)
-        }
-        RunnerEffect::LegacyRunAtZeroPower(spec) => {
-            if !g.rig.iter().any(|q| q.uid == uid) {
-                return Ok(());
-            }
-            // An already-started countdown has a bound RunAt in its queue.
-            // Only upgrade an untouched instruction with matching terms.
-            if let Some(site) = g.runner_state.designated_site(uid)
-                && definition(p.id).and_then(|d| d.designated_run(site)) != Some(spec)
-            {
-                return Err(INVALID);
-            }
-            g.effects(Runner, uid, &[Effect::Countdown])
         }
         RunnerEffect::RunAt { target, spec } => {
             let server = target.id();

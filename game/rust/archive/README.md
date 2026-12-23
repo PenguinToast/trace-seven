@@ -105,21 +105,24 @@ resolution under current rules are separate checks.
 
 ### Rollout verification
 
-The follow-up export contained 10,848 matches. Both readers agreed on
-all 1,156,514 retained revisions in 10,518 recordings, including five
-revisions outside the current branches. The check covered 3,485,585
+The [case review](../REPLAY-AUDIT.md) used an export of 10,863 matches.
+Both readers agreed on all 1,159,102 retained revisions in 10,533
+recordings, including five revisions outside the current branches.
+The check covered 3,493,349
 audience views, including 16,043 spectator views. The other 330 entries
 had expired with no frames. They contributed to the inventory count only.
 
-The separate caption and link expansion check covered the same 3,485,585
+The separate caption and link expansion check covered the same 3,493,349
 views and found no differences between the browser and server readers.
-Each of 48 disjoint batches had matching totals and zero errors in both
+Each of 85 disjoint batches had matching totals and zero errors in both
 checks. This verifies historical playback even for games that cannot
 reach the same outcome under current rules. It does not recover missing
 commands or authorize a live conversion.
 
-The earlier post-backfill check covered 10,512 recordings and 3,483,173
-views. Counts can change as games finish and checkpoints expire.
+Earlier checks covered 10,512 recordings and 3,483,173 views after
+backfill, then 10,518 recordings and 3,485,585 views on the export that
+identified the 25 differences. Counts can change as games finish and
+checkpoints expire.
 Repeat both checks for a later export. See the [rules replay
 check](../README.md#auditing-retained-games) for the limits on
 reconstructing old inputs after compaction.

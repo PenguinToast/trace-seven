@@ -103,7 +103,8 @@ pub(super) fn resume(
             g = instructions::resume(g, seed, position, record)
                 .trusted_game()
                 .clone();
-            g = instructions::pending(g, seed, vec![Task::BeginBreach]);
+            let begin = Task::begin_breach(&g).unwrap();
+            g = instructions::pending(g, seed, vec![begin]);
         }
         "install" | "include" => {
             instructions::restore_run(&mut g, seed, &record["route"], &[], lookup);

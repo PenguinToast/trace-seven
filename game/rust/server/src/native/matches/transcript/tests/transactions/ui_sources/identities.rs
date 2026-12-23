@@ -256,9 +256,7 @@ fn esa_owns_the_sabotage_after_drawing_and_waiting_for_the_corp() {
         .unwrap();
     });
     t.apply(Action::Continue);
-    t.step(Action::Runner(Choice::Resource(
-        trace7_rules::runner::resource::Choice::Accept,
-    )));
+    t.step(Action::Answer(true));
     assert_eq!(t.game.trusted_game().side, Corp);
     assert!(events(&t, "public", "sabotage").is_empty());
     let pick = t.game.menu(Corp)[0].clone();

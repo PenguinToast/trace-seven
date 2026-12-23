@@ -300,6 +300,136 @@ fn quoted_loss_caps_at_hq_but_voluntary_payment_can_exceed_it() {
 }
 
 #[test]
+fn breach_prices_and_capped_consequences_survive_funding_and_restore() {
+    use trace7_cards::selection::breach::Outcome;
+    for (name, expected) in [
+        (
+            "vamp",
+            Outcome::Drain {
+                credits: 3,
+                loss: 1,
+                tags: 1,
+            },
+        ),
+        (
+            "wanton_destruction",
+            Outcome::RandomTrash {
+                clicks: 3,
+                count: 1,
+            },
+        ),
+    ] {
+        let mut g = table();
+        g.corp.credits = 1;
+        g.corp.hand.truncate(1);
+        attempt(&mut g, name);
+        let action = amount(3);
+        let credits = g.runner.credits;
+        let clicks = g.runner.clicks;
+        g.manual_funding[Runner as usize] = true;
+        g.run.as_mut().unwrap().credits = 2;
+        let terms = g.action_terms(&action);
+        let quote = terms.breach.unwrap();
+        assert_eq!(quote.outcome, expected);
+        assert!(!quote.preferred);
+        assert_eq!(terms.credits, expected.credits());
+        assert_eq!(terms.clicks, expected.clicks());
+        let menu = g.actions();
+        let i = menu.iter().position(|a| *a == action).unwrap();
+        let observed = g.observe(Runner, &menu).unwrap();
+        let offer = &observed.offers[i];
+        assert_eq!(offer.breach, Some(quote));
+        assert_eq!(
+            (offer.credit_cost, offer.click_cost),
+            if name == "vamp" { (3, 0) } else { (0, 3) }
+        );
+        assert_eq!(
+            view(&g, Runner, &menu)["actions"][i]["amountOffer"]["preferred"],
+            false
+        );
+        // A different loss changes consent even though the selected payment
+        // is unchanged. The identity of a random HQ card remains private.
+        let signed = |g: &Game| serde_json::to_vec(&g.offer_terms(&action)).unwrap();
+        let mut changed = g.clone();
+        changed.corp.hand[0].id = id("project_atlas").unwrap();
+        assert_eq!(signed(&g), signed(&changed));
+        changed.corp.credits = 2;
+        changed.corp.hand.push(changed.corp.deck.pop().unwrap());
+        assert_ne!(signed(&g), signed(&changed));
+        let mut g = restore(&g);
+        g.apply(action).unwrap();
+        if name == "vamp" {
+            assert_eq!(g.funding.as_ref().unwrap().owed(), 3);
+            assert_eq!((g.corp.credits, g.runner.tags), (1, 0));
+            let mut g = restore(&g);
+            g.apply(Action::Funding(2)).unwrap();
+            assert_eq!((g.runner.credits, g.runner.clicks), (credits - 1, clicks));
+            assert_eq!((g.corp.credits, g.runner.tags), (0, 1));
+            assert!(g.funding.is_none() && g.run.is_none());
+        } else {
+            assert_eq!((g.runner.credits, g.runner.clicks), (credits, clicks - 3));
+            assert_eq!(g.corp.discard.len(), 1);
+            assert!(!g.corp.discard[0].faceup);
+        }
+    }
+}
+
+#[test]
+fn stack_replacement_binds_the_discount_and_tags_once_even_after_a_failed_search() {
+    use trace7_cards::selection::breach::Outcome;
+    for (name, discount) in [("code_siphon", 3), ("reboot_code_siphon", 5)] {
+        let mut g = table();
+        let program = id("torch").unwrap();
+        g.runner.deck[0].id = program;
+        let target = g.runner.deck[0].uid;
+        let mut ice = g.corp.deck.pop().unwrap();
+        ice.id = id("ice_wall").unwrap();
+        g.server_mut("rd").unwrap().ice.push(ice);
+        attempt(&mut g, name);
+        let accept = Action::Answer(true);
+        let quote = g.action_terms(&accept).breach.unwrap();
+        assert_eq!(quote.outcome, Outcome::InstallProgram { discount, tags: 1 });
+        let menu = g.actions();
+        let i = menu.iter().position(|a| *a == accept).unwrap();
+        assert_eq!(
+            g.observe(Runner, &menu).unwrap().offers[i].breach,
+            Some(quote)
+        );
+        assert_eq!(
+            view(&g, Runner, &menu)["actions"][i]["terms"]["detail"]["key"],
+            "Take 1 tag"
+        );
+        assert!(g.breach_quote(&Action::Answer(false)).is_none());
+        let mut changed = g.clone();
+        changed.server_mut("rd").unwrap().ice.clear();
+        let signed = |g: &Game| serde_json::to_vec(&g.offer_terms(&accept)).unwrap();
+        assert_ne!(signed(&g), signed(&changed));
+        let mut g = restore(&g);
+        let credits = g.runner.credits;
+        g.apply(accept).unwrap();
+        assert_eq!(g.runner.tags, 0);
+        for install in [true, false] {
+            let mut resumed = restore(&g);
+            let pick = if install {
+                runner::Choice::Pick(target)
+            } else {
+                runner::Choice::Pass
+            };
+            resumed.apply(Action::Runner(pick)).unwrap();
+            assert_eq!(resumed.runner.tags, 1);
+            assert_eq!(resumed.rig.iter().any(|p| p.uid == target), install);
+            let cost = if install {
+                program.card().cost.unwrap() - discount
+            } else {
+                0
+            };
+            assert_eq!(resumed.runner.credits, credits - cost);
+            assert!(resumed.run.is_none() && resumed.breached.is_empty());
+        }
+    }
+}
+
+#[test]
 fn direct_transfer_is_ascending_and_decline_is_last() {
     let mut g = table();
     g.corp.credits = 7;

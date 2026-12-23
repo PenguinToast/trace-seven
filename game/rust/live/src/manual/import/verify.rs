@@ -9,7 +9,7 @@ use trace7_archive::{
 };
 use trace7_rules::{
     Game, Piece, Side,
-    corp_extra::orders::central_face,
+    cards::orders::central_face,
     visibility::{Board, OffBoard},
 };
 
@@ -105,7 +105,11 @@ impl Inventory<'_, '_> {
             let secret = self
                 .game
                 .secret_face
-                .or_else(|| self.game.secret_server.map(central_face))
+                .or_else(|| {
+                    self.game
+                        .secret_server
+                        .and_then(|server| central_face(p.id, server))
+                })
                 .unwrap_or(0);
             if i64::from(secret) != mark("secret")? {
                 return Err("identity-secret");

@@ -1,10 +1,7 @@
 //! Deck synergies use the acting player's registration and public identity.
 //! Keep registered print IDs separate from shared executable rules.
 use super::*;
-use trace7_rules::{
-    Event,
-    cards::{Response, RunnerEffect, effects},
-};
+use trace7_rules::{Event, cards::effects};
 
 fn stealth_cost(d: &Definition) -> bool {
     d.modifiers.iter().any(|m| match m {
@@ -17,13 +14,7 @@ fn stealth_cost(d: &Definition) -> bool {
 }
 
 fn sabotage(effect: &Effect) -> bool {
-    matches!(
-        effect,
-        Effect::TrashTopRd
-            | Effect::Runner(RunnerEffect::Response(
-                Response::DrawSabotage { .. } | Response::PowerSabotage(_) | Response::Sabotage(_)
-            ))
-    )
+    matches!(effect, Effect::TrashTopRd) || effect.sabotage().is_some()
 }
 
 fn mills(p: PrintId, event: Event) -> bool {

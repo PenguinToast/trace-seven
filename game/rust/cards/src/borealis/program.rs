@@ -243,10 +243,22 @@ pub(crate) const CARDS: crate::Definitions = &[
             turn_limits: &[TurnLimit::new("Sabotage", Usage::SuccessfulRun)],
             triggers: &[
                 crate::shared::fixed_install(Effect::Runner(RunnerEffect::Power(3))),
-                on(
-                    Event::FirstSuccessfulRun,
-                    Effect::Runner(RunnerEffect::Response(Response::PowerSabotage(1))),
+                crate::Trigger::ordered_when(
+                    &Reaction::when(Event::FirstSuccessfulRun, |g| g.power() > 0),
+                    |ctx| {
+                        if ctx.power == 0 {
+                            return Decision::Done;
+                        }
+                        Decision::Choose(crate::behavior::Choice::runner_steps(
+                            Key("Spend 1 power counter to sabotage 1?"),
+                            &[
+                                Effect::Countdown,
+                                Effect::Runner(RunnerEffect::Response(Response::Sabotage(1))),
+                            ],
+                        ))
+                    },
                 ),
+                on(Event::Emptied, Effect::TrashSelf),
             ],
             ..Definition::EMPTY
         },

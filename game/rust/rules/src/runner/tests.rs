@@ -476,7 +476,13 @@ fn an_exchanged_penalty_stays_protected_beside_a_forfeitable_zero_pointer() {
     let mut g = table();
     let dealer = install(&mut g, "data_dealer");
     let penalty = install(&mut g, "word_on_the_street");
-    g.apply_score_penalties().unwrap();
+    g.resolve_card(
+        crate::Side::Runner,
+        penalty,
+        crate::Event::BeforeScore,
+        None,
+    )
+    .unwrap();
     let agenda = install(&mut g, "offworld_office");
     g.steal(agenda).unwrap();
     g.settle().unwrap();
@@ -1200,7 +1206,7 @@ fn damage_trash_draw_resolves_before_the_next_name_is_requested() {
     assert!(matches!(
         g.runner_pending,
         Some(Pending::TrashReward {
-            reward: Effect::Draw(2),
+            reward: trace7_cards::economy::TrashReward::Draw(2),
             ..
         })
     ));

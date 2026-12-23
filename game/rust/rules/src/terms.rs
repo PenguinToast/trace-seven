@@ -55,6 +55,10 @@ pub enum DynamicAbility {
 
 #[derive(Default, Debug, Serialize)]
 pub struct ActionTerms {
+    /// Authenticated by offer_terms through click_terms. Bind the resolved
+    /// consequence alongside its price, including any post-search effects.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub breach: Option<trace7_cards::selection::breach::Quote>,
     /// A classification of existing terms, not another price or effect.
     #[serde(skip)]
     pub dynamic_ability: Option<DynamicAbility>,
@@ -77,6 +81,12 @@ pub struct ActionTerms {
 }
 
 impl ActionTerms {
+    /// The effective activation cost, including non-credit payments such
+    /// as consuming counters or trashing the source.
+    pub fn ability_cost(&self) -> Option<Cost> {
+        self.ability
+    }
+
     pub fn trash_from_hq(&self) -> Option<usize> {
         self.hq_cost.as_deref().map(HandCost::count)
     }
@@ -128,6 +138,12 @@ impl Game {
             early_answer: self.early_answer(action),
             ..Default::default()
         };
+        if let Some(quote) = self.breach_quote(action) {
+            t.credits = quote.outcome.credits();
+            t.clicks = quote.outcome.clicks();
+            t.breach = Some(quote);
+            return t;
+        }
         match action {
             Action::Answer(true) => {
                 t.breaks = self.offered_break();
@@ -163,6 +179,10 @@ impl Game {
                     .map(Box::new);
                 t.credits = Some(*cost);
                 t.activation = true;
+            }
+            Action::CorpChoice(crate::corp_extra::orders::Choice::Amount(n)) => {
+                t.credits =
+                    crate::corp_extra::orders::event_payment(self, *n).map(|(_, cost)| cost);
             }
             Action::Encounter(c) => self.encounter_terms(*c, &mut t),
             Action::Advance(_) => t.credits = Some(1),

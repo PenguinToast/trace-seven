@@ -99,6 +99,7 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
             image["interrupted"]["during_run"] = json!(true);
             image["interrupted"]["pending"] = json!(3);
             g.run = Some(serde_json::from_value(image).unwrap());
+            let finish_breach = Task::finish_breach(&g).unwrap();
             g = instructions::pending(
                 g,
                 seed,
@@ -108,7 +109,7 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
                         source,
                         remove_after: None,
                     },
-                    Task::FinishBreach,
+                    finish_breach,
                     Task::Apply {
                         owner: Runner,
                         source,

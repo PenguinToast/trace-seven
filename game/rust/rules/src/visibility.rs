@@ -194,18 +194,16 @@ impl<'a> Board<'a> {
     /// A private question can identify the top of R&D without making it
     /// visible in the pile or granting a continuous handle to this copy.
     pub fn rd_focus(&self) -> Option<&'a Piece> {
-        use crate::cards::{CorpEffect, Orders};
+        use trace7_cards::behavior::{Decision, Prompt};
         let g = self.g;
         if self.seat == Side::Corp
             && g.side == self.seat
             && g.phase == crate::Phase::Choice
             && g.funding.is_none()
-            && matches!(
-                g.prompt?.effect,
-                crate::Effect::Corp(
-                    CorpEffect::OptionalTrashTopRd | CorpEffect::Orders(Orders::TrashTopToRecover)
-                )
-            )
+            && let Some(question) = g.prompt
+            && let crate::Effect::Resolve(event) = question.effect
+            && let Ok(Decision::Choose(choice)) = g.decision_for(question.source, event)
+            && matches!(choice.prompt, Prompt::TopRd(_))
         {
             g.corp.deck.first()
         } else {

@@ -21,7 +21,22 @@ fn biased_reporting_counts_both_retained_hardware_copies_but_no_other_type() {
         install(&mut b, p, "");
     }
     play(&mut b, "biased_reporting");
-    named_kind(&mut b, crate::Kind::Hardware);
+    use crate::Kind::{Agenda, Hardware, Program, Resource};
+    use crate::corp_extra::orders::Choice;
+    b = b.reopen();
+    assert_eq!(
+        b.game.actions(),
+        [Resource, Hardware, Program].map(|kind| Action::CorpChoice(Choice::Type(kind)))
+    );
+    for invalid in [
+        Action::CorpChoice(Choice::Type(Agenda)),
+        Action::Runner(crate::runner::Choice::Type(Hardware)),
+    ] {
+        assert!(b.game.apply(invalid).is_err());
+    }
+    named_kind(&mut b, Hardware);
+    b = b.reopen();
+    assert_eq!(b.game.side, crate::Side::Runner);
     assert!(skip(&mut b));
     assert_eq!(b.game.corp.credits, 24 - price("biased_reporting"));
     assert_eq!(b.game.rig.len(), 3);

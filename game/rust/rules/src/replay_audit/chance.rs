@@ -10,6 +10,7 @@ pub struct Selection {
     pub damage: Vec<Uid>,
     pub grip_trash: Option<Uid>,
     pub host_hq: Option<(Uid, Uid)>,
+    pub rez_hq: Option<(Uid, Uid)>,
     pub place_hq: Option<Vec<Uid>>,
     pub bottom_grip: Option<Vec<Uid>>,
     pub reveal_question: Option<Uid>,
@@ -53,9 +54,15 @@ pub(crate) fn grip_trash(hand: &[crate::Piece]) -> Option<usize> {
     hand.iter().position(|p| p.uid == wanted)
 }
 
-pub(crate) fn host_hq(host: Uid, hand: &[crate::Piece]) -> Option<usize> {
-    let (source, wanted) = super::ACTIVE.with_borrow(|scope| scope.as_ref()?.chance.host_hq)?;
-    (host == source).then_some(())?;
+/// A receipt for a random HQ cost or attachment can identify only that
+/// effect's draw. Its source and the sampled copy must both still match.
+pub(crate) fn hq_for(
+    source: Uid,
+    hand: &[crate::Piece],
+    evidence: impl FnOnce(&Selection) -> Option<(Uid, Uid)>,
+) -> Option<usize> {
+    let (owner, wanted) = super::ACTIVE.with_borrow(|scope| evidence(&scope.as_ref()?.chance))?;
+    (source == owner).then_some(())?;
     hand.iter().position(|p| p.uid == wanted)
 }
 
