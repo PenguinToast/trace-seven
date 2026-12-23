@@ -1,5 +1,5 @@
 import { opponentPaceOpening, opponentSteps } from './opponentSteps.ts'
-import { english, joinMessages, msg, recordedMessage, serverName, type Message } from '../engine/messages.ts'
+import { english, joinMessages, msg, recordedMessage, serverName } from '../engine/messages.ts'
 import type { MatchTotals } from '../engine/matchStats.ts'
 import { compactAction, restoreAction } from '../engine/recordedMessages.ts'
 import { createHash, randomBytes } from 'node:crypto'
@@ -62,7 +62,9 @@ export type Room = {
   messages?: ChatMessage[]
 }
 export type Scorecards = { branch: number } & Record<Side, MatchTotals>
-type RecordedPoint = HistoryPoint & { labelMessage: Message }
+// Only the independent TypeScript reference still renders English on the server.
+export type ReferencePoint = HistoryPoint & { label: string; event?: string }
+type RecordedPoint = ReferencePoint
 export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 'share' | 'shared' | 'totals' | 'totalsPending' | 'reopenExpiresAt'> & {
   seats: Record<Side, Seat>
   // The original owners' choices survive transfers, reconnects and rewinds.
@@ -242,7 +244,7 @@ export function matchCosmetics(m: Match) {
     cardAnimations: tableAnimations({ corp: corp.cardAnimations, runner: runner.cardAnimations }),
   }
 }
-export function scopedPoint(point: RecordedPoint, s: Side): HistoryPoint {
+export function scopedPoint(point: RecordedPoint, s: Side): ReferencePoint {
   const { rev, side, turn, phase } = point
   const hidden = side === 'corp' ? 'Corp decision' : 'Runner decision'
   const label = side === s ? point.label : hidden

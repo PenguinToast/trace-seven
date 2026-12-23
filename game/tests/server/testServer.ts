@@ -7,6 +7,7 @@ import { WebSocket, type RawData } from 'ws'
 import pg from 'pg'
 import { digest, secret } from '../../server/accounts/credentials.ts'
 import { createEmailProof } from '../../server/accounts/email.ts'
+import { english } from '../../engine/messages.ts'
 import type { HistoryPoint, LobbyChatLine, RoomInfo, Snapshot, SpectatorRoom } from '../../protocol.ts'
 
 // The test mailbox issues the same single-use database proof as a delivery
@@ -192,7 +193,14 @@ export function viewingClosed(peer: Peer, match: string) {
 
 export function session(match: string) {
   const watch = (p: Peer): Promise<Snapshot> => p.send('watch', { match })
-  const history = async (p: Peer): Promise<HistoryPoint[]> => (await p.send('history', { match })).history
+  // Exercise the localized wire data even when the reference server also sends English.
+  const history = async (p: Peer) => {
+    const points: HistoryPoint[] = (await p.send('history', { match })).history
+    return points.map(point => ({
+      ...point, label: english(point.labelMessage),
+      event: point.eventMessage && english(point.eventMessage.message),
+    }))
+  }
   const stamp = (s: Snapshot) => ({ match, revision: s.brief.revision, branch: s.brief.branch })
   const move = async (p: Peer, kind: string) => {
     const state = await watch(p)

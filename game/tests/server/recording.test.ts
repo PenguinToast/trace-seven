@@ -5,7 +5,7 @@ import { Match as Game } from '../../engine.ts'
 import { brief, lessonStep, rewindContext, seatView, snapshot, type Match } from '../../server/model.ts'
 import { archiveStep, expandArchive, offerFingerprint, readStored } from '../../server/boardStorage.ts'
 import { playedMove } from '../../engine/playbackMove.ts'
-import { labeled, msg } from '../../engine/messages.ts'
+import { english, labeled, msg } from '../../engine/messages.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { gameSchema } from '../../server/schema.ts'
 import { deal, restoreOffer, restorePosition } from '../../server/recording.ts'
@@ -125,11 +125,11 @@ test('recorded seats keep their own decisions private until each side shares', (
   }
   const frame = deal(m).frame()
   const head = { rev: 0, parent: -1, frame }
-  assert.equal(snapshot(m, 'corp', head).rewind?.point.label, 'Install ice')
+  assert.equal(english(snapshot(m, 'corp', head).rewind!.point.labelMessage), 'Install ice')
   const runner = snapshot(m, 'runner', head)
-  assert.equal(runner.rewind?.point.label, 'Corp decision')
+  assert.equal(english(runner.rewind!.point.labelMessage), 'Corp decision')
   assert.deepEqual(runner.rewind?.point.labelMessage, msg('Corp decision'))
-  assert.equal(runner.rewind?.point.event, undefined)
+  assert.doesNotMatch(JSON.stringify(runner.rewind!.point), /Private log entry|event/)
   assert.equal(runner.view.corp.deckOrder, undefined)
   assert.equal(runner.view.actions.length, 0)
   // An imported or mislabeled frame must never yield a privileged view.
@@ -186,7 +186,7 @@ test('only the acting seat can freely rewind its safe sequence, including after 
   await corp.send('rewind', { ...stamp(await watch(corp)), to: start.step, free: true })
   const vote = await watch(runner)
   assert.equal(vote.rewind?.by, 'corp')
-  assert.equal(vote.rewind?.point.label, 'Corp decision')
+  assert.equal(english(vote.rewind!.point.labelMessage), 'Corp decision')
   assert.deepEqual(vote.lastRewind, sent.lastRewind)
   assert.equal(vote.view.corp.hand.length, drawn.view.corp.hand.length)
   assert.ok(vote.view.corp.hand.every(f => !f.id))
@@ -270,7 +270,7 @@ test('both seats must approve reopening a result and consent to sharing the new 
     await by.send('rewind', { ...stamp(await watch(by)), to: last.rev })
     const pending = await watch(runner)
     assert.equal(pending.brief.winner, 'runner')
-    assert.equal(pending.rewind!.point.label, last.label)
+    assert.deepEqual(pending.rewind!.point.labelMessage, last.labelMessage)
     return { ...stamp(pending), proposal: pending.rewind!.proposal }
   }
   const request = await propose(corp)
@@ -285,7 +285,7 @@ test('both seats must approve reopening a result and consent to sharing the new 
   assert.equal(row.proposal.point.label, undefined)
   assert.equal(row.proposal.context, undefined)
   const own = (await watch(corp)).rewind!
-  assert.equal(own.point.label, 'Concede')
+  assert.equal(english(own.point.labelMessage), 'Concede')
   assert.match(own.context!, /^1 decision back/)
   await assert.rejects(corp.send('answer', { ...request, agree: true }))
   await assert.rejects(runner.send('share', request), /pending rewind/)

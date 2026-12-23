@@ -99,8 +99,8 @@ function rewindNote(b: Brief, first: HistoryPoint | undefined, instant: boolean,
 // seat's historical log and can be a consequence rather than the action itself.
 function decision(p: HistoryPoint, side: Side, language: Language) {
   const { t } = language
-  if (p.side === side) return richText(language.label(p))
-  const event = p.eventMessage ? language.translate(p.eventMessage.message) : p.event
+  if (p.side === side) return richText(language.translate(p.labelMessage))
+  const event = p.eventMessage && language.translate(p.eventMessage.message)
   return event ? richText(t('Result') + ' · ' + event) : t('Decision hidden')
 }
 
@@ -353,7 +353,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
         {first && (
           <p>
             {language.translate(turnName(first.turn, b))} {t('· Resume before')}{' '}
-            {first.side === side ? richText('“' + language.label(first) + '”') : t('your opponent’s decision')}
+            {first.side === side ? richText('“' + language.translate(first.labelMessage) + '”') : t('your opponent’s decision')}
           </p>
         )}
       </div>

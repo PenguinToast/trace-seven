@@ -321,12 +321,10 @@ export type HistoryPoint = {
   turn: number
   side: Side
   phase: string
-  label: string
-  labelMessage?: import('./engine/messages.ts').Message
+  labelMessage: import('./engine/messages.ts').Message
   // This seat can take back this decision and every later one immediately.
   free?: boolean
   // A consequence from the requesting seat's log, never stored with a shared proposal.
-  event?: string
   eventMessage?: import('./engine/logMessages.ts').StructuredLog
 }
 export type LobbyChatLine = { n: number; at: number; name: string; text: string; mine?: boolean }
