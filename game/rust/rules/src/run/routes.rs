@@ -1,7 +1,9 @@
 //! Costs and target changes at a run's approach, success, and breach.
 //! The paid menu and the authority to debit use the same typed quote.
 use super::*;
-use trace7_cards::ice::{Bypass, BypassCost};
+use trace7_cards::ice::{
+    Bypass, BypassContext, BypassCost, BypassPayment, BypassQuote, BypassSource,
+};
 use trace7_cards::{Modifier, Redirect, RedirectOption};
 
 mod bypasses;
@@ -444,27 +446,35 @@ pub(crate) fn bypass_price(g: &Game, action: &Action) -> Option<(Uid, i16)> {
     Some((r.focus?, r.per_row(unit)?))
 }
 
-fn power_available(g: &Game, p: &Piece, ice: Uid, limit: i16) -> bool {
-    p.power > 0 && p.used != Some(g.serial) && strength(g, ice).is_some_and(|n| n <= limit)
-}
-
 impl Run {
-    pub fn power_bypass(&self, g: &Game) -> Option<(bool, bool)> {
-        let BypassCost::PowerOrRemove {
-            max_strength,
-            remove_at_threat,
-        } = self.bypass(g)?.cost
-        else {
+    fn bypass_context(&self, g: &Game, p: &Piece) -> BypassContext {
+        BypassContext {
+            source: BypassSource {
+                power: p.power.into(),
+                used: p.used == Some(g.serial),
+            },
+            strength: self.ice.and_then(|ice| strength(g, ice)).map(i64::from),
+            threat: g.threat().into(),
+        }
+    }
+
+    pub fn bypass_quote(&self, g: &Game) -> Option<BypassQuote> {
+        let BypassCost::Alternatives(quote) = self.bypass(g)?.cost else {
             return None;
         };
-        let spend = power_available(g, g.piece(self.focus?)?, self.ice?, max_strength);
-        Some((spend, g.threat() >= remove_at_threat))
+        Some(quote(self.bypass_context(g, g.piece(self.focus?)?)))
     }
-}
 
-impl Run {
+    pub(crate) fn bypass_payment(&self, g: &Game, mode: Choice) -> Option<BypassPayment> {
+        match mode {
+            Choice::BypassPower => self.bypass_quote(g)?.spend,
+            Choice::BypassRemove => self.bypass_quote(g)?.remove,
+            _ => None,
+        }
+    }
+
     pub fn bypass_hint(&self, g: &Game, p: &Piece) -> Option<trace7_cards::ability::Text> {
-        use trace7_cards::ice::{BypassQuote, JointDecline};
+        use trace7_cards::ice::JointDecline;
         let rule = definition(p.id)?.bypass?;
         if !self.bypass_available(g, p) {
             return Some(trace7_cards::ability::Text::Key(
@@ -474,21 +484,11 @@ impl Run {
         let JointDecline::Quoted(label) = rule.decline? else {
             return None;
         };
-        let (spend, remove) = match rule.cost {
-            BypassCost::PowerOrRemove {
-                max_strength,
-                remove_at_threat,
-            } => (
-                power_available(g, p, self.ice?, max_strength),
-                g.threat() >= remove_at_threat,
-            ),
-            _ => (false, false),
+        let terms = match rule.cost {
+            BypassCost::Alternatives(quote) => quote(self.bypass_context(g, p)),
+            _ => BypassQuote::default(),
         };
-        Some(label(BypassQuote {
-            counters: p.power,
-            spend,
-            remove,
-        }))
+        Some(label(terms))
     }
 }
 
@@ -496,12 +496,12 @@ pub(super) fn bypass_modes(g: &Game, run: &Run, out: &mut Vec<Action>) {
     use Action::Encounter;
     if run.focus.is_none() {
         out.extend(run.pending.iter().map(|t| Encounter(t.order())));
-    } else if let Some((spend, remove)) = run.power_bypass(g) {
+    } else if let Some(quote) = run.bypass_quote(g) {
         out.push(Encounter(Choice::BypassDecline));
-        if spend {
+        if quote.spend.is_some() {
             out.push(Encounter(Choice::BypassPower));
         }
-        if remove {
+        if quote.remove.is_some() {
             out.push(Encounter(Choice::BypassRemove));
         }
     } else {
@@ -562,10 +562,7 @@ impl Run {
         match rule.cost {
             BypassCost::Stealth(n) => crate::pay::stealth(g, p.uid) >= n,
             BypassCost::Power(n) => p.power >= i16::from(n),
-            BypassCost::PowerOrRemove {
-                max_strength,
-                remove_at_threat,
-            } => power_available(g, p, ice.uid, max_strength) || g.threat() >= remove_at_threat,
+            BypassCost::Alternatives(quote) => quote(self.bypass_context(g, p)).available(),
             BypassCost::Trash | BypassCost::TrashOnUse => true,
             BypassCost::PerSubroutine(unit) => self
                 .per_row(unit)
@@ -734,26 +731,27 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
         ) => {
             let uid = r.ice.ok_or("Missing encountered ice")?;
             let source = r.focus.ok_or("Missing bypass source")?;
-            let (spend, remove) = r.power_bypass(g).ok_or("Missing bypass costs")?;
-            let banish = if mode == Choice::BypassPower && spend {
-                g.spend_power(source, 1)?;
+            let payment = r.bypass_payment(g, mode).ok_or("Bypass cost unavailable")?;
+            if payment.power > 0 {
+                g.spend_power(source, payment.power)?;
+            }
+            if let Some(after) = payment.after {
                 let serial = g.serial;
                 let p = g.piece_mut(source).ok_or("Missing bypass source")?;
-                p.used = Some(serial);
-                p.power == 0
-            } else if mode == Choice::BypassRemove && remove {
-                true
+                if i64::from(p.power) != after.power {
+                    return Err("Invalid bypass counter payment");
+                }
+                if after.used {
+                    p.used = Some(serial);
+                }
             } else {
-                return Err("Bypass cost unavailable");
-            };
-            if banish {
                 let card = g.detach(source)?;
                 g.runner.removed.push(card);
             }
             complete_bypass(
                 g,
                 uid,
-                (mode == Choice::BypassPower).then_some(super::BypassCharge::Power(1)),
+                (payment.power > 0).then_some(super::BypassCharge::Power(payment.power)),
             )
         }
         (Window::Bypass, Action::Answer(yes)) => {
@@ -775,7 +773,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                         g.spend_power(source, n)?;
                         payment = Some(super::BypassCharge::Power(n));
                     }
-                    BypassCost::PowerOrRemove { .. } => return Err("Choose a bypass cost"),
+                    BypassCost::Alternatives(_) => return Err("Choose a bypass cost"),
                     BypassCost::Stealth(n) => {
                         payment = crate::pay::bypass(g, source, n, true)?;
                     }

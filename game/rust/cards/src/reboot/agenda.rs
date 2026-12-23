@@ -520,7 +520,7 @@ pub(super) const CARDS: crate::Definitions = &[
             triggers: &[crate::Trigger::agenda_counters::<2>(Side::Corp)],
             abilities: &[action(
                 Cost::ClickAgenda(1),
-                &[Effect::Gain(9), Effect::BadPublicity(1)],
+                &[Effect::gain_and_take_publicity(9, 1)],
                 |_| Offer {
                     detail: Some(Key("Take 1 bad publicity")),
                     ..Offer::new(Number("Gain {0}₡", 9))

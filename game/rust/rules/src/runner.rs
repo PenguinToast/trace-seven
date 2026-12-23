@@ -4,7 +4,7 @@
 pub(crate) mod discount;
 pub(crate) mod hosting;
 mod install;
-pub(crate) use install::{event_adjustment, extra_cost, install_pick};
+pub(crate) use install::{event_adjustment, extra_cost, install_pick, install_quote};
 pub mod memory;
 pub mod program_hosts;
 pub mod protect;
@@ -118,6 +118,11 @@ pub(crate) struct Departing {
 }
 
 impl State {
+    pub fn designated_site(&self, uid: Uid) -> Option<trace7_cards::selection::Site> {
+        let (_, chosen) = self.designated.iter().find(|(source, _)| *source == uid)?;
+        trace7_cards::selection::Site::from_id(chosen)
+    }
+
     pub(crate) fn pending_heap(&self, uid: Uid) -> bool {
         self.heap_targets.iter().any(|target| target.uid == uid)
     }
@@ -1552,6 +1557,7 @@ pub(crate) fn forced(g: &Game, action: &Action) -> bool {
                 rule.action,
                 trace7_cards::selection::BoardAction::RemoveForNonVirus
                     | trace7_cards::selection::BoardAction::ReturnToHq
+                    | trace7_cards::selection::BoardAction::Derez
             )
         }),
         Some(
@@ -1614,16 +1620,8 @@ fn play(g: &mut Game, uid: Uid, price: i16, event: bool) -> Result<()> {
     {
         return Err(INVALID);
     }
-    let variable = event && definition(p.id).is_some_and(|d| d.variable_play_cost());
     let held = p.host.is_some();
     g.spend(Runner, g.play_clicks(p.id))?;
-    if variable {
-        g.after_action()?;
-        return crate::corp_extra::orders::choose_amount(g, uid);
-    }
-    if event && from_heap {
-        g.runner_state.heap_install = Some(uid);
-    }
     let from = if from_heap {
         crate::Location::Discard
     } else if held {
@@ -1634,12 +1632,7 @@ fn play(g: &mut Game, uid: Uid, price: i16, event: bool) -> Result<()> {
     if !event {
         return install::from_pile(g, uid, from);
     }
-    discount::from_pile(
-        g,
-        uid,
-        from.clone(),
-        discount::Destination::Event { basic: true, from },
-    )
+    discount::PlayTerms::Normal { basic: true, from }.begin(g, uid)
 }
 
 fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
@@ -2251,12 +2244,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             }
             Ok(())
         }
-        RunnerEffect::TrashIfTagged => {
-            if g.is_tagged() {
-                g.trash_by(Runner, uid)?;
-            }
-            Ok(())
-        }
+        RunnerEffect::LegacyTrashIfTagged => g.resolve_card(Runner, uid, Event::WhileTagged, None),
         RunnerEffect::BlockOuterIce => {
             g.runner_state.outer_ice_block = Some(g.serial);
             Ok(())
@@ -2725,29 +2713,18 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             g.trigger(uid, Event::ExposureFinished)?;
             g.expose(ice)
         }
-        RunnerEffect::RunAtZeroPower(spec) => {
-            if p.power > 0 {
-                g.spend_power(uid, 1)?;
-            }
-            if !g.rig.iter().any(|q| q.uid == uid && q.power == 0) {
+        RunnerEffect::LegacyRunAtZeroPower(spec) => {
+            if !g.rig.iter().any(|q| q.uid == uid) {
                 return Ok(());
             }
-            // Pay for the run by trashing the source. Keep the chosen server
-            // across the intervening trash events, which clear the designation.
-            if let Some(target) = g
-                .runner_state
-                .designated
-                .iter()
-                .find(|(source, _)| *source == uid)
-                .and_then(|(_, site)| trace7_cards::selection::Site::from_id(site))
+            // An already-started countdown has a bound RunAt in its queue.
+            // Only upgrade an untouched instruction with matching terms.
+            if let Some(site) = g.runner_state.designated_site(uid)
+                && definition(p.id).and_then(|d| d.designated_run(site)) != Some(spec)
             {
-                g.effects(
-                    Runner,
-                    uid,
-                    &[Effect::Runner(RunnerEffect::RunAt { target, spec })],
-                )?;
+                return Err(INVALID);
             }
-            g.trash_by(Runner, uid)
+            g.effects(Runner, uid, &[Effect::Countdown])
         }
         RunnerEffect::RunAt { target, spec } => {
             let server = target.id();

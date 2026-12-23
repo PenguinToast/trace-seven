@@ -43,14 +43,14 @@ pub(super) fn prompt(
     {
         return modes::prompt(g, v, source, progress);
     }
+    if let Some(order) = effect.as_order() {
+        return instruction(g, source, order, |m| v.selection.hint = Some(m));
+    }
     let mut hint = |key: &str| {
         v.selection.hint = Some(msg(key));
     };
     use trace7_cards::Selection::*;
     match effect {
-        Orders(orders) => instruction(g, source, orders, |m| {
-            v.selection.hint = Some(m);
-        }),
         SelectCards(InstallInOtherRemote(_)) => source.map_or_else(
             || msg("Install a card"),
             |p| msg(crate::corp_extra::orders::install::terms(g, p.uid).prompt),
@@ -404,9 +404,6 @@ pub(super) fn prompt(
             .map_or_else(|| msg("Derez a card"), |lock| msg(lock.prompt)),
         DerezOtherIceForCredits(_) => msg("Derez to gain 1 credit"),
         OptionalDerez => msg("Derez a card"),
-        OptionalTagForCredits { credits, tags, .. } => Message {
-            fields: json!({"key":"Pay {0} credits to {1}?","args":{"0":credits,"1":msg(&format!("give {tags} more tags")).fields}}),
-        },
         OptionalTrashTrojan => msg("Trash an installed Runner card"),
         OptionalRecover => msg("Return a card from Archives to HQ?"),
         ToHq(trace7_cards::orders::Search::AgendaOrOperation(minimum)) => {
@@ -590,12 +587,6 @@ pub(super) fn prompt(
             } else {
                 question
             }
-        }
-        Forfeit { count, .. } => {
-            if count > 1 {
-                pending::pick_group(g, v, "Forfeit");
-            }
-            msg("Forfeit an agenda")
         }
         RepeatScore { .. } => msg("Choose an agenda"),
         TrashRig { .. } => {
@@ -1538,10 +1529,8 @@ fn instruction(
             }
         }
         KeepHidden => msg("Keep one card hidden"),
-        OfferAtThreat {
-            credits, reward, ..
-        } => Message {
-            fields: json!({"key":"Pay {0} credits to {1}?","args":{"0":credits,"1":msg(reward.label()).fields}}),
+        OfferAtThreat(offer) => Message {
+            fields: json!({"key":"Pay {0} credits to {1}?","args":{"0":offer.credits,"1":msg(&offer.reward.label()).fields}}),
         },
         PlayOrInstallAtThreat(_) => {
             hint(msg("Use any eligible card in HQ and pay its usual costs."));

@@ -44,13 +44,13 @@ pub(crate) const CARDS: crate::Definitions = &[
             bypass: Some(crate::ice::Bypass {
                 decline: Some(crate::ice::JointDecline::Quoted(|q| {
                     use crate::ability::Text;
-                    if !q.spend {
+                    if q.spend.is_none() {
                         Text::Source("Remove {0} from the game to bypass this ice.")
-                    } else if q.counters == 1 {
+                    } else if q.last_power() {
                         Text::Source(
                             "Spend the last power counter to bypass this ice. Remove {0} from the game.",
                         )
-                    } else if q.remove {
+                    } else if q.remove.is_some() {
                         Text::Source(
                             "Spend 1 power counter or remove {0} from the game to bypass this ice.",
                         )
@@ -61,10 +61,23 @@ pub(crate) const CARDS: crate::Definitions = &[
                 subtypes: &[],
                 target: crate::ice::BypassTarget::Any,
                 once: false,
-                cost: crate::ice::BypassCost::PowerOrRemove {
-                    max_strength: 3,
-                    remove_at_threat: 4,
-                },
+                cost: crate::ice::BypassCost::Alternatives(|cx| {
+                    use crate::ice::{BypassPayment, BypassQuote, BypassSource};
+                    let power = cx.source.power;
+                    let spend = power > 0
+                        && !cx.source.used
+                        && cx.strength.is_some_and(|strength| strength <= 3);
+                    BypassQuote {
+                        spend: spend.then(|| BypassPayment {
+                            power: 1,
+                            after: (power > 1).then_some(BypassSource {
+                                power: power - 1,
+                                used: true,
+                            }),
+                        }),
+                        remove: (cx.threat >= 4).then_some(BypassPayment::REMOVE),
+                    }
+                }),
                 prompt: crate::ice::BypassPrompt::Ice("Bypass {0}?"),
             }),
             ..Definition::EMPTY

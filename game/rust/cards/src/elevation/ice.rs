@@ -173,7 +173,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Effect::Corp(CorpEffect::OptionalAdvance { minimum: 3 }),
             )],
             ice: Some(ice(&[
-                Subroutine::OptionalAdvance,
+                Subroutine::Resolve(&[Effect::Corp(CorpEffect::OptionalAdvance { minimum: 0 })]),
                 Subroutine::LoseCredits(2),
                 Subroutine::Damage(Hit::net(1)),
             ])),

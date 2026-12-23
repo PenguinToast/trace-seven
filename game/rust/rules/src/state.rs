@@ -939,9 +939,10 @@ impl Game {
     }
     pub fn piece(&self, uid: Uid) -> Option<&Piece> {
         self.piece_outside_payment(uid).or_else(|| {
-            self.funding
-                .as_ref()?
+            let payment = self.funding.as_ref()?;
+            payment
                 .detached_install()
+                .or_else(|| payment.detached_event())
                 .filter(|p| p.uid == uid)
         })
     }
@@ -1099,6 +1100,19 @@ impl Game {
     /// any private cards moved into the deck may be inferred here.
     pub fn shuffle(&mut self, seat: Side) {
         self.shuffle_and_record(seat, None, None);
+    }
+
+    /// A selected card can stay in the pile until a destination is chosen.
+    /// Shuffle the full pile either way, preserving RNG and handle rotation.
+    pub(crate) fn shuffle_with_selection(&mut self, side: Side, _selected: Uid) {
+        #[cfg(feature = "replay-audit")]
+        if let Some(card) = self.player(side).deck.iter().find(|p| p.uid == _selected)
+            && crate::replay_audit::chance::taken_after_shuffle(card)
+        {
+            // The offline observation is of the suffix *after* extraction.
+            return self.shuffle_and_record(side, None, Some(_selected));
+        }
+        self.shuffle(side);
     }
 
     /// Some searches shuffle the entire pile before extracting the chosen

@@ -118,7 +118,7 @@ fn sabotage_is_one_batch_and_precedes_the_look_for_the_hardware_trash() {
 
 #[test]
 fn the_runner_sees_the_hardware_cost_before_breaching_or_picking_a_derez_target() {
-    for catalog in [true, false] {
+    for (catalog, manual) in [(true, false), (false, true), (false, false)] {
         let mut b = setup(Runner);
         identity(&mut b, HIRAM);
         b.game.begin_recording();
@@ -131,6 +131,14 @@ fn the_runner_sees_the_hardware_cost_before_breaching_or_picking_a_derez_target(
             },
         );
         let asset = live(&mut b, "nico_campaign", "new");
+        // The original one-target ruling is observable in Manual. In
+        // Smart, give the player a real choice after the private look.
+        if manual {
+            crate::run::configure(&mut b.game, [false, true]);
+            crate::run::set_smart(&mut b.game, false, [true, false]);
+        } else if !catalog {
+            live(&mut b, "nico_campaign", "new");
+        }
         let mut seen = false;
         let mut inspections = 0;
         if catalog {
@@ -154,6 +162,9 @@ fn the_runner_sees_the_hardware_cost_before_breaching_or_picking_a_derez_target(
             card(b, a, asset).or_else(|| accept(b))
         });
         assert!(seen);
+        if !catalog {
+            assert!(!piece(&b, asset).rezzed);
+        }
     }
 }
 

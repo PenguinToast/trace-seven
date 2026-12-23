@@ -21,6 +21,11 @@ const INVALID: &str = "Invalid breach replacement";
 const TYPES: [Kind; 4] = [Kind::Asset, Kind::Ice, Kind::Operation, Kind::Upgrade];
 
 impl super::Run {
+    fn clear_replacements(&mut self) {
+        self.breach_choices.clear();
+        self.schedule = None;
+    }
+
     /// A replacement can be paid for by a different installed copy from
     /// the run source. Its handle survives a last-counter self-trash.
     pub fn replacement_source(&self) -> Option<crate::Source> {
@@ -85,7 +90,7 @@ impl Game {
 
 fn commit(g: &mut Game, source: Uid) -> Result<()> {
     g.record_breach_replacement(source, None);
-    current(g)?.breach_choices.clear();
+    current(g)?.clear_replacements();
     current(g)?.replaced = true;
     g.queue.push(Task::FinishBreach);
     Ok(())
@@ -141,7 +146,7 @@ fn offer_run_card(g: &mut Game) -> Result<bool> {
     // An instruction may still ask for consent. The other routes commit
     // immediately and must not return to a competing replacement on resume.
     if !matches!(offer, RunOffer::Instruction(_)) {
-        current(g)?.breach_choices.clear();
+        current(g)?.clear_replacements();
     }
     let rule = match offer {
         RunOffer::Instruction(rule) => rule,
@@ -163,7 +168,7 @@ fn offer_run_card(g: &mut Game) -> Result<bool> {
             let price = i16::try_from(tags);
             g.record_breach_replacement(source, None);
             let r = current(g)?;
-            r.breach_choices.clear();
+            r.clear_replacements();
             r.replaced = true;
             if let Ok(price) = price
                 && price > 0

@@ -22,16 +22,15 @@ impl Definition {
             .play
             .iter()
             .any(|step| matches!(step, Effect::Corp(CorpEffect::RepeatScore { .. })));
-        self.pay_extra
-            .iter()
-            .chain(self.play)
-            .find_map(|step| match step {
-                Effect::Corp(CorpEffect::Forfeit {
-                    count,
-                    repeat_on_full,
-                }) if repeat || *repeat_on_full => Some(usize::from(*count)),
-                _ => None,
-            })
+        self.pay_extra.iter().chain(self.play).find_map(|step| {
+            let Effect::Forfeit(request) = *step else {
+                return None;
+            };
+            let paid = request.count();
+            let next = (self.after_forfeit)(crate::forfeit::Outcome { request, paid });
+            (repeat || matches!(next, Some(Effect::Corp(CorpEffect::RepeatScore { .. }))))
+                .then_some(paid)
+        })
     }
 
     fn restrictions(&self, waive_additional: bool) -> impl Iterator<Item = Condition> {

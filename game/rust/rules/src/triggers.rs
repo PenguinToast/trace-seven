@@ -2,8 +2,8 @@
 //! ability. The remaining sources stay below any nested payments or prompts.
 mod decline;
 mod instruction;
-pub(crate) use instruction::Binding;
 pub use instruction::InstructionId;
+pub(crate) use instruction::{Binding, OrderKey};
 mod ordering;
 mod schedule;
 mod window;
@@ -560,7 +560,7 @@ impl Game {
     }
 
     pub fn ordered_source(&self, action: &Action) -> Option<Uid> {
-        self.ordered_instruction(action).map(|t| t.source)
+        self.order_binding(action).map(|(_, source, _)| source)
     }
 
     /// Physical subject of an order choice, independent of whether the

@@ -2,17 +2,16 @@
 //! committed. After each answer, use the next seat observation.
 use super::*;
 use defense::{Layer, Tools};
-use trace7_rules::cards::Subroutine;
 
 fn renewable(ice: &Seen) -> bool {
     !ice.suppressed
-        && rules(ice).and_then(|d| d.ice).is_some_and(|text| {
-            text.break_clicks == 0
-                && !text
-                    .subs
-                    .iter()
-                    .any(|s| matches!(s, Subroutine::TrashThisIce))
-        })
+        && rules(ice)
+            .and_then(|d| d.ice)
+            .is_some_and(|text| text.break_clicks == 0)
+        && !ice
+            .subs
+            .iter()
+            .any(|row| row.effect.self_trash && row.effect.safe_to_fire)
 }
 
 impl Seat<'_> {

@@ -169,10 +169,12 @@ pub(super) const CARDS: crate::Definitions = &[
         "reboot_24_7_news_cycle",
         &Definition {
             // A partial forfeit still resolves, but cannot repeat a score.
-            play: &[Effect::Corp(CorpEffect::Forfeit {
-                count: 3,
-                repeat_on_full: true,
-            })],
+            play: &[Effect::Forfeit(crate::Forfeit::Group(Side::Corp, 3))],
+            after_forfeit: |outcome| {
+                outcome
+                    .complete()
+                    .then_some(Effect::Corp(CorpEffect::RepeatScore { optional: false }))
+            },
             ..Definition::EMPTY
         },
     ),

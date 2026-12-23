@@ -1,8 +1,10 @@
 //! Printed terms for shared Corp selections. Checkpoints store the source
 //! and selected copies. The definitions own the text and follow-up rules.
 pub mod modes;
+mod threat;
 use crate::{CorpEffect, Effect, ability::Text};
 use serde::{Deserialize, Serialize};
+pub use threat::{Bonus, TagPlay, ThreatOffer};
 use trace7_catalog::Kind;
 
 /// A split offers one representative per pair of complementary masks.
@@ -752,34 +754,6 @@ impl Quote {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Bonus {
-    GainClick,
-    LoseClick,
-    ShuffleGrip,
-}
-
-impl Bonus {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::GainClick => "gain a click",
-            Self::LoseClick => "remove another click",
-            Self::ShuffleGrip => "shuffle another card away",
-        }
-    }
-
-    pub fn effect(self) -> Effect {
-        match self {
-            Self::GainClick => Effect::GainClicks(1),
-            Self::LoseClick => Effect::Corp(crate::CorpEffect::NextActions(-1)),
-            Self::ShuffleGrip => order(Orders::RevealToStack {
-                count: 1,
-                shuffle: true,
-            }),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Transfer {
     Deposit,
     Withdraw { trash: bool, reserve: bool },
@@ -801,11 +775,7 @@ impl Orders {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Orders {
-    OfferAtThreat {
-        minimum: i16,
-        credits: i16,
-        reward: Bonus,
-    },
+    OfferAtThreat(ThreatOffer),
     RevealToStack {
         count: u8,
         shuffle: bool,

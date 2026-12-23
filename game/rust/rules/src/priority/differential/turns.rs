@@ -171,6 +171,67 @@ fn an_independent_power_gain_can_precede_a_private_optional_advancement() {
 }
 
 #[test]
+fn smart_derez_waits_for_consent_and_only_resolves_a_single_free_target() {
+    let mut manual = table();
+    let source = install(&mut manual, "maglectric_rapid_748_mod");
+    let ice = install(&mut manual, "ice_wall");
+    let mut smart = manual.clone();
+    preferences(&mut smart, [false; 2], [false; 2]);
+    let mut two = smart.clone();
+    install(&mut two, "palisade");
+    for g in [&mut manual, &mut smart, &mut two] {
+        g.trigger(source, crate::Event::SuccessfulHq).unwrap();
+        let actions = g.resolve_forced().unwrap();
+        assert!(actions.contains(&Action::Answer(false)));
+        assert!(g.piece(ice).unwrap().rezzed);
+        g.apply(Action::Answer(true)).unwrap();
+        assert!(g.runner.discard.iter().any(|p| p.uid == source));
+    }
+    let pick = Action::Runner(runner::Choice::Pick(ice));
+    assert_eq!(two.legal_actions().len(), 2);
+    assert_eq!(manual.legal_actions(), [pick.clone()]);
+    assert!(!smart.piece(ice).unwrap().rezzed);
+    let mut manual = restore(&manual);
+    manual.apply(pick).unwrap();
+    assert!(!manual.piece(ice).unwrap().rezzed);
+    assert_eq!(manual.legal_actions(), smart.legal_actions());
+
+    let mut paid = table();
+    preferences(&mut paid, [false; 2], [false; 2]);
+    let source = install(&mut paid, "rubicon_switch");
+    let ice = install(&mut paid, "ice_wall");
+    paid.runner_state.ice_rezzed_this_turn.push(ice);
+    let credits = paid.runner.credits;
+    paid.apply(Action::Ability {
+        uid: source,
+        index: 0,
+    })
+    .unwrap();
+    assert_eq!(
+        paid.legal_actions(),
+        [Action::Runner(runner::Choice::Pick(ice))]
+    );
+    assert!(paid.piece(ice).unwrap().rezzed);
+    assert_eq!(paid.runner.credits, credits);
+}
+
+#[test]
+fn first_run_preview_rechecks_stack_at_resolution_under_both_policies() {
+    for manual in [false, true] {
+        let mut g = table();
+        preferences(&mut g, [manual; 2], [manual; 2]);
+        let source = install(&mut g, "prognostic_q_loop");
+        g.trigger(source, crate::Event::FirstRunStarted).unwrap();
+        let mut empty = g.clone();
+        empty.runner.deck.clear();
+        assert!(g.resolve_forced().unwrap().contains(&Action::Answer(true)));
+        empty.resolve_forced().unwrap();
+        assert!(empty.prompt.is_none());
+        assert_eq!(empty.phase, Phase::Action);
+    }
+}
+
+#[test]
 fn scheduled_derez_only_skips_a_single_mandatory_target_in_smart() {
     use crate::corp::temporary::{DelayedDerez, DerezTarget};
     let mut manual = table();

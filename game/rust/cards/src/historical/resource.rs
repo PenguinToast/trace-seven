@@ -8,6 +8,10 @@ use crate::selection::trade::{Area, Payment, Trade};
 use crate::selection::{RunnerPile, SelectedCard, StorageArea, StorageChoice, StorageStep};
 use crate::shared::prelude::*;
 
+const fn trash_if_tagged(event: Event) -> crate::Trigger {
+    crate::Trigger::if_tagged(event, |g| g.trash_source())
+}
+
 fn release_equipment(card: &mut dyn SelectedCard) -> crate::behavior::Result {
     if card.can_install_free() {
         card.install_free()
@@ -249,11 +253,24 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "liberated_chela",
         &Definition {
+            after_forfeit: |outcome| match outcome.request.actor() {
+                Side::Runner => outcome
+                    .complete()
+                    .then_some(Effect::Forfeit(crate::Forfeit::Optional(Side::Corp))),
+                Side::Corp if outcome.complete() => Some(Effect::RemoveFromRig),
+                Side::Corp => Some(Effect::Resolve(Event::Activated)),
+            },
+            triggers: &[when(Event::Activated, |_| {
+                Decision::Apply(|g| {
+                    if g.in_rig() {
+                        g.add_to_score(Side::Runner, 2)?;
+                    }
+                    Ok(())
+                })
+            })],
             abilities: &[action(
                 Cost::Click(5),
-                &[Effect::RunnerPile(
-                    crate::selection::RunnerPile::ForfeitForPoints(2),
-                )],
+                &[Effect::Forfeit(crate::Forfeit::Committed(Side::Runner))],
                 |_| Offer {
                     cost: Some(Key("Forfeit an agenda")),
                     badge: Badge::Hidden,
@@ -702,9 +719,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             )
             .requires(Requirement::ForfeitToReplay)
             .pay_extra(&crate::ability::ExtraCost {
-                effects: &[Effect::Runner(RunnerEffect::Response(
-                    crate::Response::Forfeit,
-                ))],
+                effects: &[Effect::Forfeit(crate::Forfeit::Cost(Side::Runner))],
                 label: Key("Forfeit an agenda"),
             })],
             ..Definition::EMPTY
@@ -1087,14 +1102,18 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             prevention: Some(|f| {
                 Some(
-                    Prevention::confirm(f.remaining, PreventionCost::Trash).then(
-                        "Lose your grip, hardware, non-virtual resources, credits and tags",
-                        &[
-                            Effect::Resolve(Event::Activated),
-                            Effect::LoseAllCredits,
-                            Effect::RemoveAllTags,
-                        ],
-                    ),
+                    Prevention::confirm(f.remaining, PreventionCost::Trash).then(|_| {
+                        Ok(Some(crate::prevention::Consequence::new(
+                            Text::Key(
+                                "Lose your grip, hardware, non-virtual resources, credits and tags",
+                            ),
+                            &[
+                                Effect::Resolve(Event::Activated),
+                                Effect::LoseAllCredits,
+                                Effect::RemoveAllTags,
+                            ],
+                        )))
+                    }),
                 )
             }),
             triggers: &[when(Event::Activated, |_| {
@@ -1166,7 +1185,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             abilities: &[action(
                 Cost::Pay(0),
                 &[
-                    Effect::Runner(RunnerEffect::Response(crate::Response::Forfeit)),
+                    Effect::Forfeit(crate::Forfeit::Cost(Side::Runner)),
                     Effect::Runner(RunnerEffect::SearchStack(
                         crate::selection::StackChoice::Install,
                     )),
@@ -1528,7 +1547,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ],
             prevention: Some(|f| {
                 (f.kind == Damage::Meat && f.power > 0)
-                    .then_some(Prevention::amount(f.power as usize, PreventionCost::Power))
+                    .then_some(Prevention::depleting_power(f.power))
             }),
             ..Definition::EMPTY
         },
@@ -1574,14 +1593,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..Changes::default()
             }),
             triggers: &[
-                on(
-                    Event::Installed,
-                    Effect::Runner(RunnerEffect::TrashIfTagged),
-                ),
-                on(
-                    Event::WhileTagged,
-                    Effect::Runner(RunnerEffect::TrashIfTagged),
-                ),
+                trash_if_tagged(Event::Installed),
+                trash_if_tagged(Event::WhileTagged),
             ],
             ..Definition::EMPTY
         },
@@ -1590,14 +1603,8 @@ pub(crate) const CARDS: crate::Definitions = &[
         "zona_sul_shipping",
         &Definition {
             triggers: &[
-                on(
-                    Event::Installed,
-                    Effect::Runner(RunnerEffect::TrashIfTagged),
-                ),
-                on(
-                    Event::WhileTagged,
-                    Effect::Runner(RunnerEffect::TrashIfTagged),
-                ),
+                trash_if_tagged(Event::Installed),
+                trash_if_tagged(Event::WhileTagged),
                 on(Event::TurnStarted, Effect::Load(1)),
             ],
             abilities: &[click(&[Effect::TakeAll], |p| Offer {
@@ -2139,9 +2146,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             })
             .requires(Requirement::RunnerScoredCard)
             .pay_extra(&crate::ability::ExtraCost {
-                effects: &[Effect::Runner(RunnerEffect::Response(
-                    crate::Response::Forfeit,
-                ))],
+                effects: &[Effect::Forfeit(crate::Forfeit::Cost(Side::Runner))],
                 label: Key("Forfeit an agenda"),
             })],
             ..Definition::EMPTY

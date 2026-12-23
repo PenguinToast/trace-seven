@@ -65,9 +65,10 @@ impl Offer {
             Some(Effect::Aside(Aside::Pick)) => return self.anonymous(g, uid, Some("access")),
             Some(Effect::AdvancePrevious(_)) => Some("advance"),
             Some(Effect::TrashProgramOrHardware) => Some("trash"),
+            Some(Effect::Forfeit(_)) => Some("forfeit"),
             Some(Effect::Corp(action)) => self.corp_pick(g, uid, action),
             Some(Effect::RunnerPile(rule)) => self.runner_pile(g, uid, rule),
-            Some(Effect::StackFromGrip(_)) => Some("order"),
+            Some(Effect::StackFromGrip(_) | Effect::ChooseReplacement) => Some("order"),
             Some(Effect::OrderStack(_) | Effect::TrashThenOrderStack(_)) => {
                 self.deck_position = g.stack_pick_position(uid);
                 return self.anonymous(g, uid, None);
@@ -261,7 +262,6 @@ impl Offer {
                 None
             }
             CorpEffect::SelectCards(Selection::Transfer { from: None, .. }) => Some("moveFrom"),
-            CorpEffect::Forfeit { .. } => Some("forfeit"),
             CorpEffect::RepeatScore { .. } => Some("repeatScore"),
             CorpEffect::DiscardAny => Some("trash"),
             CorpEffect::Recycle(_) | CorpEffect::RecycleIfChosen(_) => Some("recycle"),
@@ -303,7 +303,6 @@ impl Offer {
             Trade => g.prompt.and_then(|p| g.trade(p.source)?.intent()),
             VirusOnCorp => Some("virus"),
             RecoverOne | RecycleDifferent(_) => Some("recover"),
-            CounterForfeit(_) | ForfeitForPoints(_) | Forfeit => Some("forfeit"),
             TrashPrefix(_)
             | TrashConnection
             | TrashAsCost(_)

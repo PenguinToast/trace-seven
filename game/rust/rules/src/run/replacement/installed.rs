@@ -26,6 +26,15 @@ pub(in crate::run) fn grip_candidates(g: &Game, site: &str) -> Vec<u64> {
 }
 
 impl Game {
+    /// Only the explicit order picker binds Select to a breach source.
+    /// A later offer may use Select to choose a target instead.
+    pub fn replacement_order(&self) -> Option<&[Uid]> {
+        if self.phase != crate::Phase::Choice || self.prompt?.effect != Effect::ChooseReplacement {
+            return None;
+        }
+        Some(&self.run.as_ref()?.breach_choices)
+    }
+
     pub fn chosen_breach_server(&self, p: &Piece) -> Option<&str> {
         let (_, site, _) = self
             .runner_state
@@ -93,6 +102,16 @@ pub(in crate::run) fn offer(g: &mut Game) -> Result<bool> {
 }
 
 pub(super) fn next(g: &mut Game) -> Result<()> {
+    // Ordering consents to the sequence only. Each selected source still
+    // owns its activation and any explicit acceptance, costs and targets.
+    if let Some(mut plan) = current(g)?.schedule.take()
+        && let Some(uid) = plan.next_replacement(g, &active(g)?.breach_choices)
+    {
+        if !plan.is_empty() {
+            current(g)?.schedule = Some(plan);
+        }
+        return select(g, uid);
+    }
     match active(g)?.breach_choices.as_slice() {
         [] => breach::begin(g),
         &[only] => select(g, only),

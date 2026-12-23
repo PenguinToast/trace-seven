@@ -220,12 +220,11 @@ impl Commitment {
                 let key = progress["p"]["$piece"].as_str().unwrap();
                 let marks = &settlement["image"]["pieces"][key]["marks"];
                 let (target, spec) = if let Some(name) = progress["server"].as_str() {
-                    let effects =
-                        Body::Trigger(trace7_rules::Event::TurnStarted).effects(game, source, None);
-                    let [Effect::Runner(Runner::RunAtZeroPower(spec))] = effects.as_slice() else {
-                        panic!("expected run")
-                    };
-                    (Site::from_id(name).unwrap(), *spec)
+                    let target = Site::from_id(name).unwrap();
+                    let spec = trace7_rules::definition(id)
+                        .and_then(|d| d.designated_run(target))
+                        .expect("expected a designated run");
+                    (target, spec)
                 } else {
                     let mut sites = marks.as_object().unwrap().iter().filter_map(|(key, n)| {
                         key.strip_prefix("target:")

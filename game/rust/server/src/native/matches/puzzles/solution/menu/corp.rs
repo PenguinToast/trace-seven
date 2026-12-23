@@ -83,6 +83,7 @@ pub(super) fn purpose(g: &Game, action: &Action, o: &Offer) -> Option<&'static s
                 let purpose = definition()?.target()?.purpose;
                 (!purpose.is_empty()).then_some(purpose)
             }
+            Some(Effect::Forfeit(_)) => Some("forfeit"),
             Some(Effect::Corp(effect)) => target_purpose(effect),
             Some(Effect::AdvancePrevious(_)) => Some("advance"),
             Some(Effect::TrashAsCost(_) | Effect::TrashProgramOrHardware) => Some("trash"),
@@ -106,7 +107,7 @@ fn target_purpose(effect: CorpEffect) -> Option<&'static str> {
     Some(match effect {
         OptionalRecover
         | ToHq(Search::OptionalArchives | Search::FromArchives | Search::Recover) => "recover",
-        ForfeitCost | Forfeit { count: 1, .. } => "forfeit",
+        ForfeitCost => "forfeit",
         Orders(cards::Orders::PlayNonterminal)
         | SelectCards(Selection::GrantedPlay | Selection::PaidTransaction) => "playOperation",
         SelectCards(Selection::AwardAdvancement { .. }) => "advance",

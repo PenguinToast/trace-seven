@@ -24,7 +24,6 @@ pub(super) fn question<'a>(
 ) -> (Message, Option<&'a Piece>) {
     let source = g.piece(p.source);
     let msg = match &p.question {
-        Forfeit => msg("Forfeit an agenda"),
         Sabotage { amount, picked } => {
             let need = Losses::new(*amount, picked).minimum_hq(g.corp.deck.len());
             v.selection.picked(g, picked, *amount);
@@ -83,7 +82,6 @@ pub(super) fn offer(g: &Game, choice: Choice) -> Value {
                 return Value::Null;
             };
             let mut row = match p.question {
-                Forfeit => actions::select(g, card, "forfeit"),
                 Reveal(n) => {
                     let Some(i) = g.corp.deck.iter().take(n).position(|q| q.uid == uid) else {
                         return Value::Null;

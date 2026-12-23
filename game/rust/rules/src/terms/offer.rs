@@ -15,11 +15,44 @@ enum Contract<A, T> {
     Play(A, payment::Additional),
     Cost(A, Uid, trace7_cards::payment::Payment, Effect),
     Trade(A, T),
+    Forfeit(A, Source, trace7_cards::forfeit::Outcome, Option<Effect>),
+    Prevention(A, Source, trace7_cards::prevention::Plan),
+    Bypass(A, Source, trace7_cards::ice::BypassPayment),
 }
 
 impl Game {
     fn choice_contract<'a>(&self, action: &'a Action) -> impl Serialize + use<'a> {
         let binding = self.offer_binding(action);
+        if let Action::Encounter(mode) = action
+            && let Some(run) = &self.run
+            && let Some(payment) = run.bypass_payment(self, *mode)
+            && let Some(source) = run.focus.and_then(|uid| self.piece(uid))
+        {
+            return Contract::Bypass(binding, Source::from(source), payment);
+        }
+        if let Some(pending) = &self.prevention
+            && let Ok((source, plan)) = pending.plan(self, action)
+        {
+            return Contract::Prevention(binding, Source::from(source), plan);
+        }
+        if let Action::Answer(true) = action
+            && let Some(prompt) = self.prompt
+            && let Effect::PreventEncounter(cost) = prompt.effect
+            && let Some(source) = self.piece(prompt.source)
+            && let Ok(plan) = cost.plan(source.power)
+        {
+            return Contract::Prevention(binding, Source::from(source), plan);
+        }
+        if let Some(prompt) = self.prompt
+            && let Effect::Forfeit(request) = prompt.effect
+            && let Some((source, outcome, next)) = self.forfeit_terms(
+                prompt.source,
+                request,
+                matches!(action, Action::Answer(false)),
+            )
+        {
+            return Contract::Forfeit(binding, source, outcome, next);
+        }
         if let Some(trade) = self.trade_offer(action) {
             return Contract::Trade(binding, trade);
         }

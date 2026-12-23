@@ -10,7 +10,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..ice(&[
                     Subroutine::Trash(Trash::INSTALLED),
                     Subroutine::Install(InstallFrom::HqOrArchivesNamed),
-                    Subroutine::PreventStealTrash,
+                    Subroutine::Resolve(&[Effect::LockAccess]),
                 ])
             }),
             ..Definition::EMPTY

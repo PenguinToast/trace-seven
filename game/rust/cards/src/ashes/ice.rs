@@ -248,10 +248,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 break_clicks: 1,
                 ..ice(&[
                     Subroutine::Damage(Hit::core(2)),
-                    Subroutine::Trash(Trash {
-                        gain: 3,
-                        ..Trash::INSTALLED
-                    }),
+                    Subroutine::Resolve(&[Effect::IceTrash(Trash::INSTALLED), Effect::Gain(3)]),
                     Subroutine::EndRun,
                 ])
             }),

@@ -408,6 +408,22 @@ impl ApproachOffer {
 }
 
 impl Definition {
+    /// Read the same bound instruction used to schedule the run. A reminder
+    /// and a suspended run both use the server chosen by this copy.
+    pub fn designated_run(&self, site: crate::selection::Site) -> Option<Run> {
+        self.triggers.iter().find_map(|trigger| {
+            let crate::Body::Designated(bind) = trigger.body else {
+                return None;
+            };
+            match bind(site) {
+                Effect::Runner(crate::RunnerEffect::RunAt { target, spec }) if target == site => {
+                    Some(spec)
+                }
+                _ => None,
+            }
+        })
+    }
+
     pub fn pays_after_run(&self) -> bool {
         self.play_runs()
             .any(|step| step.run.gain_after > 0 || step.run.gain_after_per_passed > 0)

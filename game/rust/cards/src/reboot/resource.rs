@@ -49,13 +49,17 @@ pub(super) const CARDS: crate::Definitions = &[
                         crate::selection::Designation::Target,
                     )),
                 ),
-                on(
-                    Event::TurnStarted,
-                    Effect::Runner(RunnerEffect::RunAtZeroPower(Run {
-                        gain_after_success: 6,
-                        ..Run::ANY
-                    })),
-                ),
+                on(Event::TurnStarted, Effect::Countdown),
+                on(Event::Emptied, Effect::TrashSelf),
+                crate::on_designated(Event::Emptied, |target| {
+                    Effect::Runner(RunnerEffect::RunAt {
+                        target,
+                        spec: Run {
+                            gain_after_success: 6,
+                            ..Run::ANY
+                        },
+                    })
+                }),
             ],
             ..Definition::EMPTY
         },

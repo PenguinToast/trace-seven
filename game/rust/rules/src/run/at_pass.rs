@@ -151,7 +151,20 @@ pub(crate) fn central_at_depth(g: &Game, ice: Uid) -> bool {
     installed(g, ice).is_some_and(|p| p.rezzed) && at_depth(g).next().is_some()
 }
 
-pub(crate) fn begin(g: &mut Game, source: Uid, ice: Uid, offer: Passing) -> Result<()> {
+pub(crate) fn queue_reapproach(g: &mut Game, source: Uid, ice: Uid) -> Result<()> {
+    g.queue_on_installation(source, ice, |ice| Effect::OnPass {
+        ice,
+        offer: Reapproach,
+    })
+}
+
+pub(crate) fn begin(
+    g: &mut Game,
+    owner: crate::Side,
+    source: Uid,
+    ice: Uid,
+    offer: Passing,
+) -> Result<()> {
     let side = match offer {
         TrashToReapproach
             if at_depth(g).next().is_none() || !g.rig.iter().any(|p| p.uid == source) =>
@@ -168,7 +181,7 @@ pub(crate) fn begin(g: &mut Game, source: Uid, ice: Uid, offer: Passing) -> Resu
             };
             let destination = site.id.clone();
             current(g)?.server = destination;
-            return super::reroute::repeat_and_offer(g, Runner, source, ice);
+            return super::reroute::repeat_and_offer(g, owner, source, ice);
         }
         SwapOnce => {
             let serial = g.serial;
@@ -202,7 +215,7 @@ pub(crate) fn begin(g: &mut Game, source: Uid, ice: Uid, offer: Passing) -> Resu
         TrashForCopy | TrashToForceRez if !g.rig.iter().any(|p| p.uid == source) => return Ok(()),
         _ => Runner,
     };
-    g.ask(side, Runner, source, Effect::OnPass { ice, offer })
+    g.ask(side, owner, source, Effect::OnPass { ice, offer })
 }
 
 fn other_ice(g: &Game, ice: Uid) -> impl Iterator<Item = Uid> + '_ {
@@ -236,14 +249,7 @@ pub(crate) fn answer(
 ) -> Result<()> {
     match (offer, action) {
         (TrashToReapproach, Action::Select(target)) if at_depth(g).any(|id| id == target) => {
-            g.effects(
-                Runner,
-                source,
-                &[Effect::OnPass {
-                    ice: target,
-                    offer: Reapproach,
-                }],
-            )?;
+            queue_reapproach(g, source, target)?;
             g.trash_as_cost(source)
         }
         (

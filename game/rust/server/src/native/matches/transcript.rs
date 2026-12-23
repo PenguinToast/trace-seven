@@ -510,6 +510,7 @@ fn receipt(w: &mut Writer<'_>, entry: &JournalEntry, t: Transaction, tail: &[Jou
             Bonus::GainClick => "Corp pays {credits} to gain a click",
             Bonus::LoseClick => "Corp pays {credits} to remove another click",
             Bonus::ShuffleGrip => "Corp pays {credits} to shuffle another card away",
+            Bonus::GiveTags(_) => "Corp pays {credits} to give {n} more tags",
         },
         Some(PaymentReason::GiveTags(_)) => "Corp pays {credits} to give {n} more tags",
         Some(PaymentReason::Save(_)) => "Runner saved {card} for {credits}",
@@ -550,7 +551,9 @@ fn receipt(w: &mut Writer<'_>, entry: &JournalEntry, t: Transaction, tail: &[Jou
                 return;
             }
         }
-        Some(PaymentReason::GiveTags(n)) => message["args"]["n"] = n.into(),
+        Some(PaymentReason::GiveTags(n) | PaymentReason::ThreatBonus(Bonus::GiveTags(n))) => {
+            message["args"]["n"] = n.into();
+        }
         Some(PaymentReason::ExtraAccess { server, count, .. }) => {
             message["args"]["n"] = count.into();
             message["args"]["server"] = site(match server {

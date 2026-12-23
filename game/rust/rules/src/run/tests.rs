@@ -96,6 +96,118 @@ fn replacing_a_breach_spends_the_last_counter_before_ordering_rd() {
     assert!(g.runner.scored.is_empty());
 }
 
+fn reach_rd_replacements(g: &mut Game) {
+    g.apply(Action::Run("rd".into())).unwrap();
+    for _ in 0..16 {
+        if g.replacement_order().is_some() {
+            return;
+        }
+        g.apply(Continue).unwrap();
+    }
+    panic!("Did not reach the replacement order");
+}
+
+#[test]
+fn replacement_order_keeps_grip_sources_and_their_queue_private() {
+    use crate::view::view;
+    let mut g = table();
+    let installed = install(&mut g, "cataloguer");
+    g.piece_mut(installed).unwrap().power = 1;
+    g.runner.hand[0].id = id("eden_shard").unwrap();
+    let hidden = g.runner.hand[0].uid;
+    reach_rd_replacements(&mut g);
+    let own = view(&g, Runner, &g.actions());
+    assert_eq!(own["reaction"]["order"]["cards"][1], g.uid(hidden));
+    assert!(view(&g, Corp, &[])["reaction"]["ordering"].is_null());
+    g.apply_order(&[installed, hidden].map(Action::Select), TriggerPlan::Order)
+        .unwrap();
+    let mut g = restore(&g);
+    assert_eq!(
+        view(&g, Runner, &g.actions())["reaction"]["queued"][0]["uid"],
+        g.uid(hidden)
+    );
+    assert!(view(&g, Corp, &[])["reaction"]["queued"].is_null());
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(g.prompt.unwrap().source, hidden);
+    g.apply(Action::Answer(false)).unwrap();
+    assert!(g.runner.hand.iter().any(|p| p.uid == hidden));
+    assert!(!g.has_schedule());
+}
+
+#[test]
+fn replacement_order_binds_copies_and_resumes_each_optional_answer() {
+    let mut g = table();
+    let [a, b, c] = std::array::from_fn(|_| {
+        let uid = install(&mut g, "cataloguer");
+        g.piece_mut(uid).unwrap().power = 2;
+        uid
+    });
+    reach_rd_replacements(&mut g);
+    let mut g = restore(&g);
+    let menu = g.actions();
+    assert_eq!(menu, [a, b, c].map(Action::Select));
+    let observed = g.observe(Runner, &menu).unwrap();
+    assert!(observed.ordering);
+    assert!(
+        observed
+            .offers
+            .iter()
+            .all(|o| o.trigger && o.pick_purpose == Some("order"))
+    );
+    let planned = [c, a, b].map(Action::Select);
+    assert_eq!(g.ordered_source(&planned[0]), Some(c));
+    assert!(g.check_order(&planned[..2], TriggerPlan::Order).is_err());
+    assert!(
+        g.check_order(&[c, a, a].map(Action::Select), TriggerPlan::Order)
+            .is_err()
+    );
+    assert!(g.check_order(&planned, TriggerPlan::Collect).is_err());
+    g.begin_recording();
+    g.apply_order(&planned, TriggerPlan::Order).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.prompt.unwrap().source, c);
+    assert_eq!(
+        g.queued_order(Runner)
+            .unwrap()
+            .map(|(uid, _)| uid)
+            .collect::<Vec<_>>(),
+        [a, b]
+    );
+    assert!(g.queued_order(Corp).is_none());
+
+    let mut manual = restore(&g);
+    manual.cancel_order(Runner).unwrap();
+    manual.apply(Action::Answer(false)).unwrap();
+    assert_eq!(manual.actions(), [a, b].map(Action::Select));
+    manual.apply(Action::Select(b)).unwrap();
+    assert_eq!(manual.prompt.unwrap().source, b);
+
+    g.begin_recording();
+    g.apply(Action::Answer(false)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.prompt.unwrap().source, a);
+    let mut declined = restore(&g);
+    declined.apply(Action::Answer(false)).unwrap();
+    assert_eq!(declined.prompt.unwrap().source, b);
+    declined.apply(Action::Answer(false)).unwrap();
+    assert!(!declined.has_schedule());
+    assert_eq!(
+        [a, b, c].map(|uid| declined.piece(uid).unwrap().power),
+        [2, 2, 2]
+    );
+
+    g.begin_recording();
+    g.apply(Action::Answer(true)).unwrap();
+    assert!(!g.has_schedule());
+    assert_eq!(active(&g).unwrap().replacement_source().unwrap().uid, a);
+    assert_eq!([a, b, c].map(|uid| g.piece(uid).unwrap().power), [1, 2, 2]);
+    assert!(
+        g.actions()
+            .iter()
+            .all(|action| g.ordered_source(action).is_none())
+    );
+}
+
 #[test]
 fn rezzing_a_second_prefix_keeps_the_break_on_the_hosted_instruction() {
     let mut g = table();

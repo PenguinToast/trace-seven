@@ -116,6 +116,13 @@ impl Game {
             ) && run::early(self).is_some())
     }
 
+    pub fn threat_offer(&self) -> Option<trace7_cards::orders::ThreatOffer> {
+        let crate::Effect::Corp(effect) = self.prompt?.effect else {
+            return None;
+        };
+        effect.threat_offer()
+    }
+
     pub fn action_terms(&self, action: &Action) -> ActionTerms {
         let mut t = ActionTerms {
             early_answer: self.early_answer(action),
@@ -124,7 +131,11 @@ impl Game {
         match action {
             Action::Answer(true) => {
                 t.breaks = self.offered_break();
-                t.credits = t.breaks.as_ref().map(|q| q.rate.credits);
+                t.credits = t
+                    .breaks
+                    .as_ref()
+                    .map(|q| q.rate.credits)
+                    .or_else(|| self.threat_offer().map(|offer| offer.credits));
             }
             Action::Install { cost, .. } => t.credits = Some(*cost),
             Action::Play { uid, cost } => {

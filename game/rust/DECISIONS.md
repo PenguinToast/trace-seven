@@ -61,7 +61,9 @@ Paths below are relative to this directory. Server paths beginning with
 
 Check ownership by following a selection through payment, any interrupt
 and the last effect. Searching the rules for a card name misses instruction
-variants that encode an entire card under a generic name.
+variants that encode an entire card under a generic name. The
+[card behavior review](CARD-REVIEW.md) identifies shared operations,
+remaining exceptions and tests for the next conversions.
 
 * A [named choice](cards/src/behavior.rs) gives a caption-only answer a
   stable mode and an ordered list of effects. The signature and the acting

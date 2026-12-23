@@ -12,6 +12,7 @@ import { decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { visitCaptions } from '../../engine/recordedMessages.ts'
 import { policyRoll } from '../../policyRoll.ts'
+import { privateBoard } from '../../server/model.ts'
 import { projection, sides } from '../rules/projection.mjs'
 
 const args = process.argv.slice(2)
@@ -147,7 +148,10 @@ async function compare(format, level, seat, seed, row) {
   if (teacherForce && !opening.teacherForce) throw Error('Rebuild compare_policy for teacher forcing')
   for (let i = 0; i < steps; i++) {
     const side = ts.actingSeat
-    const view = ts.project(side, false)
+    // Use the live bot's seat boundary before choosing and comparing. It
+    // orders disclosed HQ cards and links temporary access handles across
+    // the hand, focus and action targets within this decision only.
+    const view = privateBoard(ts.project(side, false), side)
     const own = pair[sides.indexOf(side)].cards
     const opponent = level === 2 ? pair[1 - sides.indexOf(side)].cards : undefined
     const ordinal = ts.decisionNumber

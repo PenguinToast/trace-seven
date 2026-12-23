@@ -79,7 +79,7 @@ const batches = {
     [1045, pending({Runner:{InstallOtherProgramFree:'Caissa'}})],
     [1058, { committed:'PaidBreak', run:true }],
     [1065, { committed:'PaidInterface', run:true }],
-    [1583, pending({RunnerPile:{CounterForfeit:2}})],
+    [1583, pending({Forfeit:{Optional:'corp'}})],
     [1627, { committed: 'InstallBenefit' }],
     [1678, pending({OfferJackOut:{named:false}})],
     [1685, {step:'Redirect'}],

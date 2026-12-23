@@ -787,13 +787,21 @@ fn last_power_and_threat_removal_bypass_are_independent_choices() {
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::Bypass);
     assert!(!g.actions().contains(&Encounter(Choice::BypassRemove)));
+    let signed =
+        |g: &Game| serde_json::to_vec(&g.offer_terms(&Encounter(Choice::BypassPower))).unwrap();
     let mut spent = restore(&g);
+    assert_eq!(signed(&spent), signed(&g));
     spent.apply(Encounter(Choice::BypassPower)).unwrap();
     assert_eq!(spent.piece(tool).unwrap().power, 1);
     assert_eq!(spent.piece(tool).unwrap().used, Some(spent.serial));
     assert_eq!(active(&spent).unwrap().bypassed, Some(ice));
     let mut last = restore(&g);
     last.piece_mut(tool).unwrap().power = 1;
+    assert_ne!(
+        signed(&last),
+        signed(&g),
+        "removing the source needs fresh consent"
+    );
     last.apply(Encounter(Choice::BypassPower)).unwrap();
     assert!(last.runner.removed.iter().any(|p| p.uid == tool));
 

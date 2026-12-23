@@ -1255,7 +1255,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ))],
             prevention: Some(|f| {
                 (f.kind == Damage::Meat && f.power > 0)
-                    .then_some(Prevention::amount(f.power as usize, PreventionCost::Power))
+                    .then_some(Prevention::depleting_power(f.power))
             }),
             ..Definition::EMPTY
         },
@@ -1286,8 +1286,19 @@ pub(crate) const CARDS: crate::Definitions = &[
         "ramujan_reliant_550_bmi",
         &Definition {
             prevention: Some(|f| {
-                matches!(f.kind, Damage::Net | Damage::Core)
-                    .then_some(Prevention::amount(f.copies, PreventionCost::TrashAndMill))
+                matches!(f.kind, Damage::Net | Damage::Core).then(|| {
+                    Prevention::amount(f.copies, PreventionCost::Trash).then(|paid| {
+                        let count =
+                            u8::try_from(paid.amount).map_err(|_| "Invalid stack trash amount")?;
+                        Ok(Some(crate::prevention::Consequence::single(
+                            crate::ability::Text::Number("Trash {0} from the stack", count.into()),
+                            Effect::TrashStack {
+                                by: Side::Runner,
+                                count,
+                            },
+                        )))
+                    })
+                })
             }),
             ..Definition::EMPTY
         },

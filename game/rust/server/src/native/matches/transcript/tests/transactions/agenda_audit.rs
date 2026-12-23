@@ -118,9 +118,10 @@ fn derezzing_keeling_restores_hand_size_and_stops_its_public_counter_gains() {
 #[test]
 fn runner_sees_the_specific_reveal_and_its_scored_source() {
     use trace7_rules::{cards::Origin, corp_extra::orders::Choice};
-    for (agenda, print, archives) in [
-        ("let_them_dream", "greenmail", true),
-        ("embedded_reporting", "hedge_fund", false),
+    for (agenda, print, archives, manual) in [
+        ("let_them_dream", "greenmail", true, false),
+        ("let_them_dream", "greenmail", true, true),
+        ("embedded_reporting", "hedge_fund", false, false),
     ] {
         let mut g = position(vec![ready(agenda)]).open().unwrap();
         g.objective = None;
@@ -134,6 +135,7 @@ fn runner_sees_the_specific_reveal_and_its_scored_source() {
         let mut t = Table::new(ManualMatch::opened(g));
         t.step(Action::Score(root));
         if archives {
+            t.game.set_priority([manual, false], false, false);
             t.step(Action::CorpChoice(Choice::SearchPile(Some(
                 Origin::Archives,
             ))));
@@ -142,7 +144,17 @@ fn runner_sees_the_specific_reveal_and_its_scored_source() {
             t.step(Action::EndTurn);
             t.step(Action::Answer(true));
         }
-        t.step(Action::Select(target));
+        if archives && !manual {
+            // The chosen pile has one mandatory reveal. Its receipt must
+            // survive even when the next question is reached immediately.
+            assert!(
+                t.game
+                    .menu(Corp)
+                    .contains(&Action::CorpChoice(Choice::HandOrBottom(true)))
+            );
+        } else {
+            t.step(Action::Select(target));
+        }
         let v = &t.last()[Runner as usize];
         let reveals = v["events"]
             .as_array()

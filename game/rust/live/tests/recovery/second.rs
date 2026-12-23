@@ -538,7 +538,10 @@ pub(super) fn resume(
             );
             (Runner, Effect::OrderStack(saved.len().try_into().unwrap()))
         }
-        "cancel" => (Corp, pile(RunnerPile::CounterForfeit(2))),
+        "cancel" => (
+            Corp,
+            Effect::Forfeit(trace7_rules::cards::Forfeit::Optional(Corp)),
+        ),
         "pair" => {
             let [first, second] = copies("cards") else {
                 panic!("expected Heap pair")

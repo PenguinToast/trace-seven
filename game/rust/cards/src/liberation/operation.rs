@@ -4,7 +4,7 @@ use crate::behavior::{
 };
 use crate::combat::{Amount, Facts, Hit, Instruction, Mode};
 use crate::orders::modes::ModeId;
-use crate::orders::{Benefit, Install, Rule};
+use crate::orders::{Benefit, Bonus, Install, Rule, ThreatOffer};
 use crate::shared::prelude::*;
 
 const MIND_DAMAGE: Hit = Hit(
@@ -15,6 +15,14 @@ const MIND_DAMAGE: Hit = Hit(
     },
 );
 const DAMAGE_MODE: &str = "deal-net-damage-per-tag-up-to-3";
+
+const fn threat_purchase(credits: i16, reward: Bonus) -> Effect {
+    order(Orders::OfferAtThreat(ThreatOffer {
+        minimum: 3,
+        credits,
+        reward,
+    }))
+}
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
@@ -77,11 +85,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             play: &[
                 order(Orders::InstallFrom(Origin::Hand)),
                 Effect::Corp(CorpEffect::NextActions(-1)),
-                order(Orders::OfferAtThreat {
-                    minimum: 3,
-                    credits: 2,
-                    reward: crate::orders::Bonus::LoseClick,
-                }),
+                threat_purchase(2, Bonus::LoseClick),
             ],
             order_rule: Some(&Rule::Install(Install {
                 focus: false,
@@ -101,11 +105,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     count: 2,
                     shuffle: false,
                 }),
-                order(Orders::OfferAtThreat {
-                    minimum: 3,
-                    credits: 2,
-                    reward: crate::orders::Bonus::ShuffleGrip,
-                }),
+                threat_purchase(2, Bonus::ShuffleGrip),
             ],
             ..Definition::EMPTY
         },
@@ -116,11 +116,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             play: &[Effect::Draw(2), order(Orders::PlayNonterminal)],
             triggers: &[on(
                 Event::FirstMandate,
-                order(Orders::OfferAtThreat {
-                    minimum: 3,
-                    credits: 3,
-                    reward: crate::orders::Bonus::GainClick,
-                }),
+                threat_purchase(3, Bonus::GainClick),
             )],
             ..Definition::EMPTY
         },
@@ -166,11 +162,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "corporate_hospitality",
         &Definition {
             play: &[
-                // Resolve credit reactions only after drawing both cards.
-                Effect::GainAndDraw {
-                    credits: 6,
-                    cards: 2,
-                },
+                Effect::gain_and_draw(6, 2),
                 Effect::Corp(CorpEffect::ToHq(crate::orders::Search::Recover)),
             ],
             ..Definition::EMPTY
@@ -200,14 +192,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "oppo_research",
         &Definition {
             requires: &[Condition::InterferenceLastTurn],
-            play: &[
-                Effect::Tag(2),
-                Effect::Corp(CorpEffect::OptionalTagForCredits {
-                    minimum: 3,
-                    credits: 5,
-                    tags: 2,
-                }),
-            ],
+            play: &[Effect::Tag(2), threat_purchase(5, Bonus::GiveTags(2))],
             ..Definition::EMPTY
         },
     ),
@@ -232,10 +217,7 @@ fn mindscaping_damage(tags: u16) -> u16 {
 const MIND_GAIN: i16 = 4;
 const MIND_DRAW: u8 = 2;
 const MIND_REFILL: &[Effect] = &[
-    Effect::GainAndDraw {
-        credits: MIND_GAIN,
-        cards: MIND_DRAW as u16,
-    },
+    Effect::gain_and_draw(MIND_GAIN, MIND_DRAW as u16),
     selection(Selection::TopOfDeck),
 ];
 

@@ -15,6 +15,7 @@ pub enum Effect {
     /// Resolve another central's accesses while the attacked run is still live.
     AdditionalBreach(crate::Central),
     ScoreInstalled,
+    Forfeit(crate::Forfeit),
     MarkUsed,
     SetTraceBase(i16),
     Interrupt(crate::selection::Interrupt),
@@ -301,7 +302,7 @@ pub enum Effect {
     DrawThenBottom(u8),
     RevealPrograms(u8),
     ClickToBypass,
-    PreventEncounter(u8),
+    PreventEncounter(crate::prevention::DepletePower),
     CancelEncounterAbility,
     InstallStackFacedown(u8),
     FollowUpRun,
@@ -362,9 +363,14 @@ pub enum Effect {
     RevealRdTop,
     RevealRdTopToHq,
     RecycleSelfFromArchives,
-    GainAndDraw {
+    /// One instruction. Its credit reactions wait for all components,
+    /// including any replacement or prevention choices, to resolve.
+    #[serde(alias = "GainAndDraw")]
+    GainTogether {
         credits: i16,
         cards: u16,
+        #[serde(default)]
+        publicity: u8,
     },
     BottomBeforeSharedDraw(u16),
     ExtraCentralAccess(u8),
@@ -381,6 +387,30 @@ pub enum Effect {
 }
 
 impl Effect {
+    pub(crate) const fn gain_and_draw(credits: i16, cards: u16) -> Self {
+        Self::GainTogether {
+            credits,
+            cards,
+            publicity: 0,
+        }
+    }
+
+    pub(crate) const fn gain_and_take_publicity(credits: i16, publicity: u8) -> Self {
+        Self::GainTogether {
+            credits,
+            cards: 0,
+            publicity,
+        }
+    }
+
+    /// Fixed credit component, independent of co-occurring effects.
+    pub const fn credit_gain(&self) -> Option<i16> {
+        match *self {
+            Self::Gain(n) | Self::GainTogether { credits: n, .. } => Some(n),
+            _ => None,
+        }
+    }
+
     /// Keep the serialized instructions stable while sharing the same
     /// payment terms between registration, previews and resolution.
     pub fn approach_offer(self) -> Option<ApproachOffer> {
@@ -550,10 +580,6 @@ pub enum CorpEffect {
         target: Option<u32>,
         count: i16,
     },
-    Forfeit {
-        count: u8,
-        repeat_on_full: bool,
-    },
     RepeatScore {
         optional: bool,
     },
@@ -593,7 +619,6 @@ pub enum CorpEffect {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Response {
-    Forfeit,
     Exchange,
     DigitalOrLink { link: i16, gain: i16 },
     DrawSabotage { draw: u8, sabotage: u8 },
@@ -621,7 +646,10 @@ pub enum RunnerEffect {
     ChooseBreachServer,
     RewardEmptyPool(i16),
     TrashIfEmpty,
-    TrashIfTagged,
+    /// A queued trigger in an earlier save. New cards use Trigger::if_tagged.
+    #[doc(hidden)]
+    #[serde(rename = "TrashIfTagged")]
+    LegacyTrashIfTagged,
     Reward,
     RunBoost(crate::selection::RunBoost),
     StrengthenByGrip(u32),
@@ -643,7 +671,11 @@ pub enum RunnerEffect {
     PlaceVirus(crate::selection::VirusGrant),
     CheckHost,
     DesignateServer(crate::selection::Designation),
-    RunAtZeroPower(Run),
+    /// An unstarted countdown in an earlier save. Keep the original wire
+    /// name and slot so later instructions retain their identities.
+    #[doc(hidden)]
+    #[serde(rename = "RunAtZeroPower")]
+    LegacyRunAtZeroPower(Run),
     RunAt {
         target: crate::selection::Site,
         spec: Run,

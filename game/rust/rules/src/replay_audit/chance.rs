@@ -14,6 +14,15 @@ pub struct Selection {
     pub bottom_grip: Option<Vec<Uid>>,
     pub reveal_question: Option<Uid>,
     pub mark: Option<Central>,
+    /// The observed order omits the chosen print because it moved during
+    /// this decision. Only a real selection can supply its physical UID.
+    pub taken_after_shuffle: Option<crate::PrintId>,
+}
+
+pub(crate) fn taken_after_shuffle(card: &crate::Piece) -> bool {
+    super::ACTIVE.with_borrow(|scope| {
+        scope.as_ref().and_then(|x| x.chance.taken_after_shuffle) == Some(card.id)
+    })
 }
 
 pub(crate) fn explicit_reveal(source: Uid) -> bool {

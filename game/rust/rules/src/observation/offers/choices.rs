@@ -54,7 +54,17 @@ impl Offer {
             self.answer = Some(yes);
             return;
         }
+        if let Some(offer) = g.threat_offer() {
+            self.answer = Some(yes);
+            self.pick_purpose = offer.purpose();
+            self.interaction = Some(Interaction::ThreatPurchase(offer));
+            return;
+        }
         match current {
+            Some(Effect::Forfeit(_)) if !yes => {
+                self.pick_purpose = Some("forfeit");
+                self.mode("decline");
+            }
             Some(Effect::Corp(CorpEffect::Batch(batch))) if !yes => {
                 self.interaction = Some(Interaction::CommitSelection {
                     selected: g.selected.len(),
@@ -75,11 +85,6 @@ impl Offer {
             Some(Effect::Corp(CorpEffect::Build(trace7_cards::orders::Build::OfferSearch(_)))) => {
                 self.answer = Some(yes);
                 self.interaction = Some(Interaction::Search { first: None });
-            }
-            Some(Effect::Corp(CorpEffect::OptionalTagForCredits { credits, .. })) => {
-                self.pick_purpose = Some("optional");
-                self.answer = Some(yes);
-                self.credit_cost = i64::from(credits) * i64::from(yes);
             }
             Some(Effect::Corp(CorpEffect::CounterOnScored(_))) if yes => {
                 self.answer = Some(true);
@@ -187,7 +192,7 @@ impl Offer {
                                     self.credit_cost = r.per_row(unit).unwrap_or_default().into()
                                 }
                                 Power(n) => self.counters_spent = n.into(),
-                                PowerOrRemove { .. } | Trash | TrashOnUse => (),
+                                Alternatives(_) | Trash | TrashOnUse => (),
                             }
                         }
                     } else if matches!(
@@ -720,7 +725,6 @@ impl Offer {
                         }
                         Question::Recover { .. } => self.pick(b, *uid, Some("recover")),
                         Question::Install => self.pick(b, *uid, Some("install")),
-                        Question::Forfeit => self.pick(b, *uid, Some("forfeit")),
                         _ => self.pick(b, *uid, Some("trash")),
                     },
                 }

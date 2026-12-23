@@ -1,7 +1,6 @@
 //! The saved reaction list retains dormant instructions. Smart timing
 //! can offer a smaller group without discarding those instructions.
 use super::{Game, ManualMatch, Node, Pieces, same_copy};
-use crate::manual::import::single::trigger_source;
 use trace7_archive::resolution::Resolution;
 use trace7_rules::{Action, Uid};
 
@@ -35,7 +34,7 @@ fn sources<'a, 'm>(
     // Compare a multiset of physical copies. Repeated triggers on one
     // source remain separate occurrences, independent of menu ordering.
     let mut sources = actions
-        .filter_map(|choice| trigger_source(game, choice))
+        .filter_map(|choice| game.ordered_source(choice))
         .collect::<Vec<_>>();
     if sources.is_empty() || sources.len() != rows.len() {
         return Err("order-count");
@@ -267,7 +266,7 @@ mod tests {
         g.apply(Action::Run("hq".into())).unwrap();
         for _ in 0..32 {
             game.menu = g.actions();
-            if game.menu.iter().any(|a| trigger_source(g, a).is_some()) {
+            if game.menu.iter().any(|a| g.ordered_source(a).is_some()) {
                 break;
             }
             g.apply(Action::Continue).unwrap();

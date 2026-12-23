@@ -39,11 +39,48 @@ pub struct Assignment {
     pub net: u8,
 }
 
+/// Public state of one installed copy. An absent successor means that
+/// payment removes this copy, including any other way to pay with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct BypassSource {
+    pub power: i64,
+    pub used: bool,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct BypassPayment {
+    pub power: u8,
+    pub after: Option<BypassSource>,
+}
+
+impl BypassPayment {
+    pub const REMOVE: Self = Self {
+        power: 0,
+        after: None,
+    };
+}
+
 #[derive(Clone, Copy, Debug)]
+pub struct BypassContext {
+    pub source: BypassSource,
+    pub threat: i64,
+    pub strength: Option<i64>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
 pub struct BypassQuote {
-    pub counters: i16,
-    pub spend: bool,
-    pub remove: bool,
+    pub spend: Option<BypassPayment>,
+    pub remove: Option<BypassPayment>,
+}
+
+impl BypassQuote {
+    pub fn available(self) -> bool {
+        self.spend.is_some() || self.remove.is_some()
+    }
+
+    pub fn last_power(self) -> bool {
+        self.spend.is_some_and(|payment| payment.after.is_none())
+    }
 }
 
 /// Only opt in where declining the prompt has no other effect.
@@ -78,13 +115,26 @@ pub enum BypassCost {
     TrashOnUse,
     Trash,
     PerSubroutine(i16),
-    /// A once-per-turn counter on weak ice, or permanent removal at threat.
-    PowerOrRemove {
-        max_strength: i16,
-        remove_at_threat: i16,
-    },
+    Alternatives(fn(BypassContext) -> BypassQuote),
     Power(u8),
     Stealth(i16),
+}
+
+impl Bypass {
+    /// A route forecast has no host, mark or prior choice to authorize a
+    /// restricted bypass. Only quote modes whose entire scope is supplied.
+    pub fn route_quote(self, cx: BypassContext) -> Option<BypassQuote> {
+        match self.cost {
+            BypassCost::Alternatives(quote)
+                if matches!(self.target, BypassTarget::Any)
+                    && !self.once
+                    && self.subtypes.is_empty() =>
+            {
+                Some(quote(cx))
+            }
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -587,7 +637,6 @@ pub enum Subroutine {
         credits: i16,
         penalty: Penalty,
     },
-    MandatoryPayment(i16),
     CorpPayToContinue(i16),
     PayOrTrash(i16),
     CoreOrEnd(CoreOffer),
@@ -607,11 +656,8 @@ pub enum Subroutine {
     EndIf(StopCondition),
     EndUnlessNetDamage(u8),
     NetUnlessJackOut(u8),
-    OptionalAdvance,
-    TrashThisIce,
     Resolve(&'static [Effect]),
     Install(InstallFrom),
-    PreventStealTrash,
     GrantOtherIce,
     GrantNextIce,
     CopyNextRows,
@@ -738,9 +784,7 @@ impl Hit {
 pub struct Trash {
     pub target: TrashTarget,
     pub alternative: TrashChoice,
-    pub gain: i16,
     pub chooser: Side,
-    pub trash_source: bool,
 }
 
 /// Modal instructions can require an eligible target or explicitly allow
@@ -752,7 +796,6 @@ pub enum TrashChoice {
     SelectOrEnd,
     DeclineEnds,
     DeclineCore,
-    ThenEnd,
     PayOrEnd { explicit: bool },
     Mill(u8),
 }
@@ -777,9 +820,7 @@ impl Trash {
     pub const INSTALLED: Self = Self {
         target: TrashTarget::Installed,
         alternative: TrashChoice::None,
-        gain: 0,
         chooser: Side::Corp,
-        trash_source: false,
     };
     pub const PROGRAM: Self = Self {
         target: TrashTarget::Program,

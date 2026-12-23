@@ -550,6 +550,10 @@ impl Actions for Resolution<'_> {
         self.facts
     }
 
+    fn in_rig(&self) -> bool {
+        self.game.rig.iter().any(|p| p.uid == self.source)
+    }
+
     fn in_unprotected_root(&self) -> bool {
         self.game.in_unprotected_root(self.source)
     }

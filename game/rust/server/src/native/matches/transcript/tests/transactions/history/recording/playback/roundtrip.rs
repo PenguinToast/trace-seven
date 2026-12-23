@@ -117,6 +117,10 @@ fn gzip_size(bytes: &[u8]) -> usize {
 }
 
 async fn table(db: &mut Client) -> Session {
+    recording_table(db, None).await
+}
+
+async fn recording_table(db: &mut Client, room: Option<&str>) -> Session {
     let mut seats = test_seats();
     for name in ["corp", "runner"] {
         seats[name]["deck"]["format"] = "starter".into();
@@ -125,7 +129,7 @@ async fn table(db: &mut Client) -> Session {
         db,
         "playback-size",
         fixed_game("playback-size", "starter"),
-        json!({"seats":seats}),
+        json!({"seats":seats, "room":room}),
         Timing::manual(),
     )
     .await
@@ -244,13 +248,26 @@ async fn compare(p: &Peer, s: &Session, seat: &str, expected: &[Value]) -> Value
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
 async fn each_parent_delta_restores_every_view_and_a_pinned_finish_outlives_the_next_fork() {
-    testdb::replicas(|mut db, left, right| {
+    // Sharing a room closes rewind. Exercise both permission states with
+    // the same deal and preserve the full per-frame comparison for each.
+    roundtrip(false).await;
+    roundtrip(true).await;
+}
+
+async fn roundtrip(shared: bool) {
+    testdb::replicas(move |mut db, left, right| {
         Box::pin(async move {
             let c = left.peer("first").await;
             let r = left.peer("second").await;
             let staff = admin(&db, left.peer("staff").await).await;
             track_writes(&db).await;
-            let s = table(&mut db).await;
+            db.execute(
+                "UPDATE accounts SET auto_share_replay=$1 WHERE owner IN ('first','second')",
+                &[&shared],
+            )
+            .await
+            .unwrap();
+            let s = recording_table(&mut db, Some("playback-room")).await;
             let mut m = get_match(&db, &s).await;
             let (mut game, mut point) = m.position(&db, 0).await.unwrap();
             let mut seen = vec![];
@@ -342,15 +359,35 @@ async fn each_parent_delta_restores_every_view_and_a_pinned_finish_outlives_the_
             verify_sizes(&db, seen.len()).await;
             let finish = s.watch(&c).await;
             let winner = m.winner.unwrap().winning_side().unwrap();
+            assert_eq!(finish["brief"]["shared"], shared);
+            if !shared {
+                for seat in ["runner", "omni"] {
+                    c.reject(
+                        "replay",
+                        json!({"match":s.0,"perspective":seat,"formatVersion":3}),
+                        "share",
+                    )
+                    .await;
+                }
+            }
             for (i, seat) in ["corp", "runner", "omni"].into_iter().enumerate() {
+                if !shared && seat == "omni" {
+                    continue;
+                }
                 let frames = seen.iter().map(|row| row[i].clone()).collect::<Vec<_>>();
-                compare(&right.resume(&c), &s, seat, &frames).await;
+                let owner = if seat == "runner" { &r } else { &c };
+                compare(&right.resume(owner), &s, seat, &frames).await;
                 if seat != "omni" {
                     let log = if i == 0 { &c } else { &r }
                         .send("log", s.stamp(&finish, json!({})))
                         .await;
                     assert_eq!(log, Value::Array(lines(&frames)));
                 }
+            }
+            if shared {
+                c.reject("rewind", s.stamp(&finish, json!({"to":35})), "shared")
+                    .await;
+                return;
             }
             let request = report_position(&s, &c, &finish).await;
             let pinned = staff.send("adminReplay", request.clone()).await;

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 pub mod interrupt;
 use trace7_cards::{
     behavior::{Damage, DamageFormula},
-    prevention::{Choice, Cost, Facts, Offer, TrashPart},
+    prevention::{Choice, Cost, Facts, Offer, Plan, TrashPart},
 };
 
 /// A prevention effect completes after its costs and their reactions.
@@ -207,20 +207,29 @@ impl Pending {
         }
     }
 
-    pub(crate) fn price(&self, g: &Game, action: &Action) -> Option<(Uid, i16)> {
-        let (p, offer) = self.selection(g)?;
-        if let Cost::PayToKeep(price) = offer.cost {
-            return (*action == Action::Answer(true)).then_some((p.uid, price));
-        }
-        let (Cost::Credits(unit) | Cost::TrashAndCredits(unit)) = offer.cost else {
-            return None;
-        };
-        let n = match action {
+    /// All consumers use the same selected amount, actual debit and
+    /// printed instructions. A decline can still prevent a mandatory hit.
+    pub fn plan<'a>(&self, g: &'a Game, action: &Action) -> Result<(&'a Piece, Plan)> {
+        let (source, offer) = self
+            .selection(g)
+            .ok_or("Damage prevention no longer available")?;
+        let amount = match *action {
+            Action::Select(_) if self.choosing_trash => offer.limit,
+            Action::Answer(false) if matches!(offer.cost, Cost::PayToKeep(_)) => offer.limit,
             Action::Answer(true) => offer.limit,
-            Action::Prevent(n) => *n,
-            _ => return None,
+            Action::Answer(false) => 0,
+            Action::Prevent(n) => n,
+            _ => return Err("Invalid damage prevention"),
         };
-        (n > 0).then_some((p.uid, unit.checked_mul(i16::try_from(n).ok()?)?))
+        Ok((
+            source,
+            offer.plan(amount, source.power, *action == Action::Answer(true))?,
+        ))
+    }
+
+    pub(crate) fn price(&self, g: &Game, action: &Action) -> Option<(Uid, i16)> {
+        let (p, plan) = self.plan(g, action).ok()?;
+        Some((p.uid, plan.credits?))
     }
 }
 
@@ -868,102 +877,82 @@ impl Game {
             pending.selected = Some(uid);
             return self.continue_prevention(pending);
         }
-        let (source, offer) = pending
-            .selection(self)
-            .ok_or("Damage prevention no longer available")?;
+        let (source, plan) = pending.plan(self, &action)?;
+        if action == Action::Answer(true)
+            && matches!(plan.cost, Cost::TrashInstalled | Cost::TrashProgram)
+        {
+            pending.choosing_trash = true;
+            self.stop_prevention(pending);
+            return Ok(());
+        }
         let uid = source.uid;
-        let n = match action {
-            Action::Answer(true)
-                if matches!(offer.cost, Cost::TrashInstalled | Cost::TrashProgram) =>
-            {
-                pending.choosing_trash = true;
-                self.stop_prevention(pending);
-                return Ok(());
+        self.resume_after_prevention(pending, crate::Source::from(source), plan.amount);
+        if plan.amount > 0 {
+            self.pay_prevention(uid, &plan, action)?;
+            if plan.cost == Cost::Power {
+                // Queue usage reactions while the hardware is still installed.
+                self.used_hardware(uid)?;
             }
-            Action::Select(_) if pending.choosing_trash => offer.limit,
-            Action::Answer(false) if matches!(offer.cost, Cost::PayToKeep(_)) => offer.limit,
-            Action::Answer(true) => offer.limit,
-            Action::Answer(false) => 0,
-            Action::Prevent(n) if n <= offer.limit => n,
-            _ => return Err("Invalid damage prevention"),
-        };
-        let payment = pending.price(self, &action);
-        self.resume_after_prevention(pending, crate::Source::from(source), n);
-        if n > 0 {
-            // The queue is LIFO. Payment reactions go above the printed
-            // effects, which in turn finish before the damage resumes.
-            if !offer.effects.is_empty() {
-                self.effects(Side::Runner, uid, offer.effects)?;
-            }
-            if let Some((source, price)) = payment {
-                pay::ability_pay(self, source, price)?
-            }
-            match offer.cost {
-                Cost::PayToKeep(_) => {
-                    if payment.is_none() {
-                        self.trash_by(Side::Runner, uid)?;
-                    }
-                }
-                Cost::Free | Cost::Credits(_) => (),
-                Cost::Power => {
-                    self.spend_power(uid, u8::try_from(n).map_err(|_| "Invalid power cost")?)?;
-                    // Only a positive payment uses this hardware. Notify
-                    // observers while the final counter's source is installed.
-                    self.used_hardware(uid)?;
-                    if self.piece(uid).ok_or("Missing power source")?.power == 0 {
-                        self.trash_by(Side::Runner, uid)?
-                    }
-                }
-                Cost::TrashBatch(parts) => {
-                    // Capture payment copies before moving anything. Trash
-                    // reactions wait on the queue until all costs are paid.
-                    let grip = self.runner.hand.iter().map(|p| p.uid).collect::<Vec<_>>();
-                    for part in parts {
-                        match part {
-                            TrashPart::Source => self.trash_as_cost(uid)?,
-                            TrashPart::Grip => self.trash_grip_cost(&grip)?,
-                        }
-                    }
-                }
-                Cost::TrashProgram => {
-                    let Action::Select(target) = action else {
-                        return Err("Missing program cost");
-                    };
-                    if !self
-                        .runner
-                        .hand
-                        .iter()
-                        .any(|p| p.uid == target && p.id.card().kind == crate::Kind::Program)
-                    {
-                        return Err("Invalid program cost");
-                    }
-                    self.trash_as_cost(target)?;
-                }
-                Cost::TrashInstalled => {
-                    let Action::Select(target) = action else {
-                        return Err("Missing trash cost");
-                    };
-                    if target == uid {
-                        self.trash_as_cost(uid)?
-                    } else {
-                        self.trash_by(Side::Runner, target)?
-                    }
-                }
-                Cost::TrashAndMill | Cost::Trash | Cost::TrashAndCredits(_) => {
-                    if offer.cost == Cost::TrashAndMill {
-                        let count = u8::try_from(n).map_err(|_| "Invalid stack trash amount")?;
-                        self.effects(
-                            Side::Runner,
-                            uid,
-                            &[Effect::TrashStack {
-                                by: Side::Runner,
-                                count,
-                            }],
-                        )?;
-                    }
-                    self.trash_as_cost(uid)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn pay_prevention(&mut self, uid: Uid, plan: &Plan, action: Action) -> Result<()> {
+        // The queue is LIFO. Payment reactions go above the printed
+        // effects, which in turn finish before the damage resumes.
+        if !plan.effects().is_empty() {
+            self.effects(Side::Runner, uid, plan.effects())?;
+        }
+        if let Some(price) = plan.credits {
+            pay::ability_pay(self, uid, price)?
+        }
+        match plan.cost {
+            Cost::PayToKeep(_) => {
+                if plan.credits.is_none() {
+                    self.trash_by(Side::Runner, uid)?;
                 }
             }
+            Cost::Free | Cost::Credits(_) => (),
+            Cost::Power => self.spend_power(
+                uid,
+                u8::try_from(plan.amount).map_err(|_| "Invalid power cost")?,
+            )?,
+            Cost::TrashBatch(parts) => {
+                // Capture payment copies before moving anything. Trash
+                // reactions wait on the queue until all costs are paid.
+                let grip = self.runner.hand.iter().map(|p| p.uid).collect::<Vec<_>>();
+                for part in parts {
+                    match part {
+                        TrashPart::Source => self.trash_as_cost(uid)?,
+                        TrashPart::Grip => self.trash_grip_cost(&grip)?,
+                    }
+                }
+            }
+            Cost::TrashProgram => {
+                let Action::Select(target) = action else {
+                    return Err("Missing program cost");
+                };
+                if !self
+                    .runner
+                    .hand
+                    .iter()
+                    .any(|p| p.uid == target && p.id.card().kind == crate::Kind::Program)
+                {
+                    return Err("Invalid program cost");
+                }
+                self.trash_as_cost(target)?;
+            }
+            Cost::TrashInstalled => {
+                let Action::Select(target) = action else {
+                    return Err("Missing trash cost");
+                };
+                if target == uid {
+                    self.trash_as_cost(uid)?
+                } else {
+                    self.trash_by(Side::Runner, target)?
+                }
+            }
+            Cost::Trash | Cost::TrashAndCredits(_) => self.trash_as_cost(uid)?,
         }
         Ok(())
     }
@@ -1102,12 +1091,75 @@ mod tests {
         assert_eq!(v["incomingDamage"]["amount"], 2);
         assert_eq!(v["incomingDamage"]["prevented"], 1);
         assert_eq!(v["actions"][2]["terms"]["detail"]["key"], "Trash this card");
+        assert!(v["actions"][1]["terms"].get("detail").is_none());
+        let contract = |g: &Game| serde_json::to_vec(&g.offer_terms(&Action::Prevent(2))).unwrap();
+        let accepted = contract(&g);
+        let mut spare = restore(&g);
+        spare.piece_mut(plates).unwrap().power += 1;
+        assert_eq!(g.actions(), spare.actions());
+        assert_ne!(
+            accepted,
+            contract(&spare),
+            "the same price no longer trashes the source"
+        );
+        spare.apply(Action::Prevent(2)).unwrap();
+        assert!(spare.rig.iter().any(|p| p.uid == plates && p.power == 1));
         g = restore(&g);
+        assert_eq!(accepted, contract(&g));
         g.apply(Action::Prevent(2)).unwrap();
         assert_eq!(g.runner.hand.len(), hand);
         assert!(g.runner.discard.iter().any(|p| p.uid == plates));
         g.damage(1, Damage::Meat).unwrap();
         assert_eq!(g.runner.hand.len(), hand - 1);
+    }
+
+    #[test]
+    fn prevention_amount_controls_both_the_promised_and_resolved_stack_trash() {
+        let mut g = table();
+        let shield = install(&mut g, "ramujan_reliant_550_bmi");
+        let other = install(&mut g, "ramujan_reliant_550_bmi");
+        let top = g.runner.deck[..2].iter().map(|p| p.uid).collect::<Vec<_>>();
+        g.damage(2, Damage::Core).unwrap();
+        g.apply(Action::Select(shield)).unwrap();
+        let mut g = restore(&g);
+        let v = view(&g, Runner, &g.actions());
+        assert!(v["actions"][0].get("terms").is_none());
+        for n in [1, 2] {
+            let terms = &v["actions"][n]["terms"];
+            assert_eq!(terms["cost"]["key"], "Trash this card");
+            assert_eq!(terms["detail"]["key"], "Trash {0} from the stack");
+            assert_eq!(terms["detail"]["args"]["0"], n);
+        }
+        let mut declined = restore(&g);
+        declined.apply(Action::Prevent(0)).unwrap();
+        assert_eq!(declined.runner.deck[0].uid, top[0]);
+        assert!(declined.rig.iter().any(|p| p.uid == shield));
+        g.apply(Action::Prevent(2)).unwrap();
+        let heap = g.runner.discard.iter().map(|p| p.uid).collect::<Vec<_>>();
+        assert_eq!(heap, [shield, top[0], top[1]]);
+        assert!(g.rig.iter().any(|p| p.uid == other));
+        assert_eq!(g.runner.core, 0);
+    }
+
+    #[test]
+    fn last_power_triggers_hardware_use_before_the_printed_trash() {
+        use crate::Occurrence;
+        let mut g = table();
+        let shield = install(&mut g, "airbladex_jsrf_ed");
+        let observer = install(&mut g, "the_back");
+        g.piece_mut(shield).unwrap().power = 1;
+        g.apply(Action::Run("hq".into())).unwrap();
+        g.damage(1, Damage::Net).unwrap();
+        let mut g = restore(&g);
+        g.begin_recording();
+        g.apply(Action::Prevent(1)).unwrap();
+        let events = &g.activity().events;
+        let reward = events.iter().position(|e| matches!(e.fact, Occurrence::Counter {card, delta: 1, ..} if card.uid == observer)).unwrap();
+        let trash = events
+            .iter()
+            .position(|e| matches!(e.fact, Occurrence::Trash {card, ..} if card.uid == shield))
+            .unwrap();
+        assert!(reward < trash);
     }
 
     #[test]

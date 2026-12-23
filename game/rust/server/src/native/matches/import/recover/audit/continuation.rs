@@ -1,276 +1,369 @@
-//! The old move format names some deck choices only by print. A later
-//! retained answer can prove which pending instruction was actually used.
-//! Probe at most the answer and its immediate destination. The real replay
-//! still commits and verifies each step in order, using its own bindings.
+//! Offline reachability, never command recovery. A retained move can omit
+//! its target, and several legally distinct decisions can project to the
+//! same board. Keep each compatible state, its own mapping of handles and
+//! pending answers, and follow the actual parent chain through the result.
+//! Even a single surviving path need not be the original hidden decision.
 use super::*;
-use search::Witness;
-use trace7_rules::{
-    Effect, Game,
-    cards::{CorpEffect, Orders, orders::Build},
-};
+use trace7_rules::GameResult;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Pending {
-    Destination,
-    Placement,
-    Confirm,
-    Trigger,
+mod tests;
+
+// Bound both the breadth-first census and the single-witness search.
+// Neither may report success on a partial history.
+const MAX_HISTORIES: usize = 64;
+const MAX_EXTRA_STEPS: usize = 16_384;
+
+pub(super) struct Successor {
+    pub game: ManualMatch,
+    pub bindings: Bindings,
+    pub witness: search::Witness,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Question {
-    kind: Pending,
-    print: PrintId,
+#[derive(Clone, Copy, Default)]
+struct Evidence {
+    shuffles: usize,
+    searches: usize,
+    draws: usize,
+    previews: usize,
+    callback: bool,
+    replacement: bool,
 }
 
-impl Question {
-    fn identify(g: &Game, command: &Value) -> Option<Self> {
-        use Pending::*;
-        let prompt = g.prompt?;
-        if g.side != Side::Corp || prompt.owner != g.side || command["actor"] != "corp" {
-            return None;
+// These tokens exist only inside this offline traversal. They distinguish
+// sibling paths at a given revision even if earlier or later moves also
+// branch. No action key, card ID or private decision is reported.
+#[derive(Clone, Copy)]
+struct Fork {
+    revision: i32,
+    parent: usize,
+    alternative: usize,
+}
+
+struct PathState {
+    forks: Vec<Fork>,
+    game: ManualMatch,
+    bindings: Bindings,
+    preview: preview::Preview,
+    evidence: Evidence,
+}
+
+#[derive(Default)]
+pub(super) struct Frontier {
+    paths: Vec<PathState>,
+    peak: usize,
+    extra_steps: usize,
+    first_split: Option<i32>,
+    first_single: Option<i32>,
+    discarded: BTreeMap<&'static str, usize>,
+}
+
+pub(super) struct Frame<'a> {
+    pub(super) m: &'a Match,
+    pub(super) policy: &'a Timing,
+    pub(super) step: StepRef<'a>,
+    pub(super) b: &'a Boundary,
+    pub(super) command: &'a Value,
+    pub(super) split: bool,
+    pub(super) verbose: bool,
+}
+
+impl Frame<'_> {
+    fn advance(&self, prior: Option<PathState>, pool: u8) -> Check<Vec<PathState>> {
+        if !self.m.seed.is_empty() {
+            return self.resolve(prior, pool);
         }
-        let source = prompt.source;
-        let print = g.piece(source)?.id;
-        if matches!(
-            prompt.effect,
-            Effect::Corp(CorpEffect::Build(Build::OfferSearch(_)))
-        ) {
-            let [target] = command["targets"].as_array()?.as_slice() else {
-                return None;
-            };
-            return (command["kind"] == "select"
-                && command["purpose"] == "order"
-                && target["id"] == print.name()
-                && target["uid"] == g.uid(source))
-            .then_some(Self {
-                kind: Trigger,
-                print,
+        let initial = prior.as_ref().map(|path| &path.game);
+        let orders = search::orders(
+            initial.map(|m| m.trusted_game()),
+            self.command,
+            &self.b.board,
+            self.b.orders(initial.is_none())?,
+        );
+        let chance = match &prior {
+            None => Selection::default(),
+            Some(path) => self
+                .step
+                .selection(self.b, &path.bindings, &path.game, self.command)?,
+        };
+        scoped(orders, chance, || {
+            let mut resolved = self.resolve(prior, pool)?;
+            for path in &mut resolved {
+                path.evidence.shuffles += verify(path.game.trusted_game())?
+                    .into_iter()
+                    .filter(|v| *v)
+                    .count();
+            }
+            Ok(resolved)
+        })
+    }
+
+    fn resolve(&self, prior: Option<PathState>, pool: u8) -> Check<Vec<PathState>> {
+        let (m, b, policy) = (self.m, self.b, self.policy);
+        let Some(mut prior) = prior else {
+            let mut first = metadata::open(m, pool).map_err(|_| "setup")?;
+            policy.configure(&mut first);
+            let mut bindings = Bindings::default();
+            let game = b.settle(first, None, policy.clone(), &bindings)?;
+            bindings.verify_position(game.trusted_game(), &b.board, self.step.position)?;
+            return Ok(vec![PathState {
+                forks: Vec::new(),
+                game,
+                bindings,
+                preview: Default::default(),
+                evidence: Default::default(),
+            }]);
+        };
+        if self.split {
+            let mut window = policy.clone();
+            window
+                .update(Side::Runner, "stop/movement/always")
+                .map_err(|_| "movement policy")?;
+            window.configure(&mut prior.game);
+        }
+        let mut evidence = prior.evidence;
+        evidence.callback |= breaks::callback(&prior.bindings, self.command, &b.board).is_some();
+        let ordinary = transition(
+            m,
+            &prior.game,
+            policy,
+            self.step,
+            b,
+            &prior.bindings,
+            self.verbose,
+        );
+        // The two passes can agree with both a plain pass and an
+        // undisclosed early answer. Only a later revision may separate them.
+        let previews = prior.preview.confirm(m, policy, self.step, b);
+        let ordinary = match ordinary {
+            Ok(paths) => paths,
+            Err(error) if previews.is_empty() => return Err(error),
+            Err(_) => Vec::new(),
+        };
+        let mut paths = Vec::new();
+        for (
+            queued,
+            Successor {
+                mut game,
+                bindings,
+                witness,
+            },
+        ) in ordinary
+            .into_iter()
+            .map(|p| (false, p))
+            .chain(previews.into_iter().map(|p| (true, p)))
+        {
+            let mut evidence = evidence;
+            evidence.previews += usize::from(queued);
+            match witness {
+                search::Witness::Search => evidence.searches += 1,
+                search::Witness::Draw => evidence.draws += 1,
+                search::Witness::PreRemovalPrice => evidence.replacement = true,
+                search::Witness::Exact => (),
+            }
+            let mut preview = preview::Preview::default();
+            if self.command["kind"] == "pass" {
+                preview.retain(
+                    &prior.game,
+                    prior.game.trusted_game().side,
+                    self.step.position,
+                    b,
+                    &bindings,
+                );
+            }
+            if self.split {
+                policy.configure(&mut game);
+            }
+            paths.push(PathState {
+                forks: Vec::new(),
+                game,
+                bindings,
+                preview,
+                evidence,
             });
         }
-        let p = g.corp.deck.iter().find(|p| p.uid == source)?;
-        if search::selection(command)? != print.name() {
-            return None;
-        }
-        let kind = match prompt.effect {
-            Effect::Corp(CorpEffect::Orders(Orders::PlaceRevealed)) => Placement,
-            Effect::Corp(CorpEffect::ConfirmFreeInstall) => Confirm,
-            _ if g.install_destination(p).is_some() => Destination,
-            _ => return None,
-        };
-        Some(Self { kind, print })
+        Ok(paths)
+    }
+}
+
+impl Frontier {
+    pub(super) fn phase(&self) -> &'static str {
+        self.paths
+            .first()
+            .map_or("opening", |p| p.game.trusted_game().phase_name())
     }
 
-    fn steps(self, answer: &Value) -> Option<usize> {
-        use Pending::*;
-        if answer["actor"] != "corp" {
-            return None;
+    pub(super) fn advance(&mut self, frame: Frame<'_>, pool: u8) -> Check<()> {
+        let rev = frame.step.position.revision();
+        if rev == 0 {
+            self.paths = frame.advance(None, pool)?;
+            return Ok(());
         }
-        if self.kind == Destination {
-            return self.install(answer).then_some(1);
-        }
-        if answer["kind"] != "choice" || answer["source"]["id"] != self.print.name() {
-            return None;
-        }
-        match self.kind {
-            Placement => Some(1),
-            Confirm if answer["answer"] == false => Some(1),
-            Confirm | Trigger if answer["answer"] == true => Some(2),
-            _ => None,
-        }
+        self.follow(rev, |path| frame.advance(Some(path), pool))
     }
 
-    fn install(self, answer: &Value) -> bool {
-        answer["actor"] == "corp"
-            && answer["kind"] == "install"
-            && answer["server"].is_string()
-            && search::selection(answer) == Some(self.print.name())
-    }
-
-    fn second(self, prior: &Game, game: &Game, menu: &[Action], answer: &Value) -> Check<bool> {
-        let prompt = game.prompt.ok_or("ambiguous")?;
-        if prior.prompt.is_none_or(|p| p.source != prompt.source)
-            || game.side != Side::Corp
-            || answer["actor"] != "corp"
-        {
-            return Err("ambiguous");
+    fn follow(
+        &mut self,
+        rev: i32,
+        mut expand: impl FnMut(PathState) -> Check<Vec<PathState>>,
+    ) -> Check<()> {
+        self.extra_steps += self.paths.len().saturating_sub(1);
+        if self.extra_steps > MAX_EXTRA_STEPS {
+            return Err("history budget");
         }
-        match (self.kind, prompt.effect) {
-            (Pending::Trigger, Effect::Corp(CorpEffect::Build(Build::Search(_))))
-                if answer["kind"] == "install" && answer.get("server").is_none() =>
-            {
-                let print = search::selection(answer).ok_or("ambiguous")?;
-                Ok(menu.iter().any(|a| {
-                    let Action::Select(uid) = a else { return false };
-                    game.corp
-                        .deck
-                        .iter()
-                        .any(|p| p.uid == *uid && p.id.name() == print)
-                }))
+        let mut failure = None;
+        let mut next = Vec::new();
+        for (parent, mut path) in self.paths.drain(..).enumerate() {
+            let history = std::mem::take(&mut path.forks);
+            match expand(path) {
+                Ok(mut successors) => {
+                    if next.len() + successors.len() > MAX_HISTORIES {
+                        return Err("history budget");
+                    }
+                    if let [only] = successors.as_mut_slice() {
+                        only.forks = history;
+                    } else if !successors.is_empty() {
+                        self.first_split.get_or_insert(rev);
+                        for (alternative, child) in successors.iter_mut().enumerate() {
+                            child.forks.clone_from(&history);
+                            child.forks.push(Fork {
+                                revision: rev,
+                                parent,
+                                alternative,
+                            });
+                        }
+                    }
+                    next.extend(successors);
+                }
+                Err(e) => {
+                    *self.discarded.entry(e).or_default() += 1;
+                    failure = Some(match failure {
+                        Some(other) if other != e => "conflicting rejections",
+                        _ => e,
+                    });
+                }
             }
-            (Pending::Confirm, Effect::Corp(CorpEffect::FreeInstall)) if self.install(answer) => {
-                Ok(true)
+        }
+        if next.is_empty() {
+            return Err(failure.unwrap_or("missing history"));
+        }
+        if next.len() == 1 && self.first_split.is_some() {
+            self.first_single.get_or_insert(rev);
+        }
+        self.peak = self.peak.max(next.len());
+        self.paths = next;
+        Ok(())
+    }
+
+    /// Long lines with repeated searches for interchangeable copies can
+    /// have exponentially many compatible prefixes. If counting them all
+    /// is too expensive, seek one complete proof with a bounded depth-first
+    /// search. Resume each alternative with its own game, bindings, pending
+    /// previews and evidence. Never claim uniqueness on this path.
+    pub(super) fn prove(
+        length: usize,
+        winner: Option<GameResult>,
+        summary: &mut Value,
+        mut advance: impl FnMut(&mut Frontier, usize) -> Check<()>,
+    ) -> Check<()> {
+        let mut deferred = Vec::new();
+        let mut current = Frontier::default();
+        let mut index = 0;
+        for _ in 0..=length.saturating_add(MAX_EXTRA_STEPS) {
+            if index == length {
+                if current
+                    .paths
+                    .first()
+                    .is_some_and(|p| p.game.trusted_game().result() == winner)
+                {
+                    current.first_split = None;
+                    current.finish(winner, summary)?;
+                    summary["reconstruction"] = "witness-only".into();
+                    return Ok(());
+                }
+            } else if advance(&mut current, index).is_ok() && !current.paths.is_empty() {
+                index += 1;
+                if deferred.len() + current.paths.len() > MAX_HISTORIES {
+                    return Err("history budget");
+                }
+                deferred.extend(current.paths.drain(1..).rev().map(|p| (index, p)));
+                continue;
             }
-            _ => Err("ambiguous"),
+            let Some((resume, alternative)) = deferred.pop() else {
+                return Err("history budget");
+            };
+            index = resume;
+            current = Frontier {
+                paths: vec![alternative],
+                ..Default::default()
+            };
         }
+        Err("history budget")
     }
-}
 
-#[derive(Clone, Copy)]
-pub(super) enum Probe {
-    Decision,
-    Destination,
-}
-
-const CONTRADICTION: &str = "continuation contradiction";
-
-impl Probe {
-    pub(super) fn rejection(self, reason: &'static str) -> &'static str {
-        match (self, reason) {
-            // A prepared or review option may have left the wrong pending
-            // question. All three fields are retained at this boundary.
-            (_, "actor" | "phase" | "turn") => CONTRADICTION,
-            // Only after the final placement is the full remaining order
-            // evidence of which of several identical prints was selected.
-            (Self::Destination, "deck order") => CONTRADICTION,
-            _ => reason,
+    pub(super) fn finish(mut self, winner: Option<GameResult>, summary: &mut Value) -> Check<()> {
+        self.paths
+            .retain(|p| p.game.trusted_game().result() == winner);
+        if self.paths.is_empty() {
+            return Err("outcome");
         }
-    }
-}
-
-/// A failed trial only rules out a path if there is an actual contradiction
-/// with its typed pending decision. A failed decode, missing continuation,
-/// unrelated disagreement or second ambiguity cannot select a winner.
-fn consistent(
-    m: &Match,
-    policy: &Timing,
-    step: StepRef<'_>,
-    question: Question,
-    game: &ManualMatch,
-    links: &Bindings,
-) -> Check<bool> {
-    let first = step.future.first().ok_or("ambiguous")?;
-    let count = question.steps(&actor_move(first)?.1).ok_or("ambiguous")?;
-    let mut parent = step.position.revision();
-    let mut links = links.clone();
-    let mut trial = game.clone();
-    for i in 0..count {
-        let position = *step.future.get(i).ok_or("ambiguous")?;
-        if position.parent() != parent {
-            return Err("continuation parent");
-        }
-        parent = position.revision();
-        let (actor, answer) = actor_move(position)?;
-        if actor != Side::Corp {
-            return Err("ambiguous");
-        }
-        trial.set_manual_funding([false; 2]);
-        release_boundary(&mut trial);
-        let g = trial.trusted_game();
-        if i == 1 && !question.second(game.trusted_game(), g, trial.menu(Side::Corp), &answer)? {
-            return Ok(false);
-        }
-        let boundary = Boundary::read(position, step.future.get(i + 1).copied())?;
-        let probe = StepRef {
-            position,
-            future: &[],
-            probe: Some(if question.kind != Pending::Trigger && i + 1 == count {
-                Probe::Destination
+        if let Some(rev) = self.first_split {
+            summary["firstSplit"] = rev.into();
+            summary["peakPaths"] = self.peak.into();
+            summary["discardedPaths"] = json!(self.discarded);
+            summary["compatiblePaths"] = self.paths.len().into();
+            summary["reconstruction"] = if self.paths.len() == 1 {
+                "one-survivor"
             } else {
-                Probe::Decision
-            }),
-            ..step
-        };
-        let orders = search::orders(Some(g), &answer, &boundary.board, boundary.orders(false)?);
-        let chance = probe.selection(&boundary, &links, &trial)?;
-        let result = scoped(orders, chance, || {
-            transition(m, &trial, policy, probe, &boundary, &mut links, false)
-        });
-        match result {
-            Ok((next, _)) => trial = next,
-            Err(CONTRADICTION) => return Ok(false),
-            Err(_) => return Err("ambiguous"),
+                "plausible"
+            }
+            .into();
+            // Count only siblings of the same predecessor. Many survivors
+            // of an earlier or later choice say nothing about this one.
+            let mut families = BTreeMap::new();
+            for fork in self.paths.iter().flat_map(|p| &p.forks) {
+                families
+                    .entry((fork.revision, fork.parent))
+                    .or_insert_with(std::collections::BTreeSet::new)
+                    .insert(fork.alternative);
+            }
+            let mut widths = BTreeMap::<i32, usize>::new();
+            for ((at, _), siblings) in families {
+                let width = widths.entry(at).or_default();
+                *width = (*width).max(siblings.len());
+            }
+            summary["survivingSiblings"] = json!(widths);
+            if let Some(later) = self.first_single {
+                summary["firstNarrowing"] = later.into();
+            }
         }
-    }
-    Ok(true)
-}
-
-pub(super) fn narrow(
-    m: &Match,
-    policy: &Timing,
-    step: StepRef<'_>,
-    command: &Value,
-    states: &mut Vec<(ManualMatch, Bindings)>,
-) -> Check<Witness> {
-    if step.future.is_empty() {
-        return Ok(Witness::Exact);
-    }
-    let Some(question) = Question::identify(states[0].0.trusted_game(), command) else {
-        return Ok(Witness::Exact);
-    };
-    // No recursive branching. Only an actual answer to this same pending
-    // question may constrain the candidates.
-    if states.len() > 8
-        || states
-            .iter()
-            .any(|(state, _)| Question::identify(state.trusted_game(), command) != Some(question))
-    {
-        return Err("ambiguous");
-    }
-    let mut survivors = vec![];
-    let mut shuffled = false;
-    for (state, links) in states.drain(..) {
-        shuffled |= verify(state.trusted_game())?[Side::Corp as usize];
-        if consistent(m, policy, step, question, &state, &links)? {
-            survivors.push((state, links));
+        // Use one *whole* compatible history. Combining the lowest count
+        // of each kind independently could describe a path that never ran.
+        // Ties are harmless here, after the last move and result check.
+        let witness = self
+            .paths
+            .into_iter()
+            .min_by_key(|p| {
+                let e = p.evidence;
+                (e.previews + e.searches + e.draws, e.previews, e.shuffles)
+            })
+            .ok_or("outcome")?;
+        let evidence = witness.evidence;
+        for (name, count) in [
+            ("shuffles", evidence.shuffles),
+            ("witnessSearches", evidence.searches),
+            ("witnessDraws", evidence.draws),
+            ("witnessPreviews", evidence.previews),
+        ] {
+            if count > 0 || name == "shuffles" {
+                summary[name] = count.into();
+            }
         }
-    }
-    if survivors.is_empty() {
-        return Err("ambiguous");
-    }
-    *states = survivors;
-    // A shuffle lost its seed. Even a unique surviving recorded suffix
-    // cannot certify the original pre-shuffle physical copy.
-    Ok(if shuffled {
-        Witness::Search
-    } else {
-        Witness::Continuation
-    })
-}
-
-#[test]
-fn repeated_trigger_requires_the_same_source_and_an_actually_offered_followup() {
-    use trace7_rules::{Side::Corp, id};
-    let mut initial = bindings::duplicate_deal();
-    initial.corp.identity.id = id("ob_superheavy_logistics_extract_export_excel").unwrap();
-    initial.corp.deck[0].id = id("ice_wall").unwrap();
-    initial.corp.deck[1].id = id("enigma").unwrap();
-    let source = initial.corp.identity.uid;
-    let address = json!({"id":initial.corp.identity.id.name(),"uid":initial.uid(source)});
-    let command = json!({"kind":"select","purpose":"order","actor":"corp","targets":[address]});
-    let take = json!({"kind":"choice","actor":"corp","source":address,"answer":true});
-    let pick = json!({"kind":"install","actor":"corp","card":{"id":"ice_wall"}});
-    for (price, valid) in [(1, true), (3, false)] {
-        let mut game = initial.clone();
-        game.ask(
-            Corp,
-            Corp,
-            source,
-            Effect::Corp(CorpEffect::Build(Build::OfferSearch(price))),
-        )
-        .unwrap();
-        let prior = game.clone();
-        let question = Question::identify(&game, &command).unwrap();
-        assert_eq!(question.steps(&take), Some(2));
-        game.apply(Action::Answer(true)).unwrap();
-        let menu = game.actions();
-        assert_eq!(question.second(&prior, &game, &menu, &pick), Ok(valid));
-        let mut wrong = prior.clone();
-        wrong.prompt.as_mut().unwrap().source = initial.corp.deck[1].uid;
-        assert_eq!(
-            question.second(&wrong, &game, &menu, &pick),
-            Err("ambiguous")
-        );
-        assert!(Question::identify(&wrong, &command).is_none());
+        if evidence.callback {
+            summary["tsCallbackBreakPrice"] = true.into();
+        }
+        if evidence.replacement {
+            summary["tsPreRemovalInstallPrice"] = true.into();
+        }
+        Ok(())
     }
 }

@@ -378,7 +378,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         &Key("Place 1 advancement counter"),
                     ))
                 },
-            )],
+            )
+            .requires(Requirement::InstallFromHq)],
             ..Definition::EMPTY
         },
     ),
@@ -430,7 +431,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ..Offer::new(Key("Choose a server"))
                 },
             )
-            .once()],
+            .once()
+            .requires(Requirement::ApproachingUnrezzed)],
             ..Definition::EMPTY
         },
     ),

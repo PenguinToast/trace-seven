@@ -13,7 +13,9 @@ load. The [bot comparison](AI.md) tracks completed games by matchup.
 The [test migration ledger](coverage/README.md) links individual reference
 cases and assertions to Rust tests. Run its full check to see open cases.
 [Decision ownership](DECISIONS.md) traces the path from a legal move to a
-signed offer, a policy input or a recorded command.
+signed offer, a policy input or a recorded command. The
+[card behavior review](CARD-REVIEW.md) follows individual effects through
+payments, interrupts, restore and the AI, including remaining exceptions.
 The [sampling guide](sampling/README.md) covers in-memory self-play,
 seat-limited training features and reproducible throughput measurements.
 
@@ -574,6 +576,24 @@ cargo test --release --locked --offline -p trace7-server --features replay-audit
   audit_recordings -- --ignored --nocapture < "$REPLAY_AUDIT_DIR/manifest"
 ```
 
+The test reports a failed run when any head differs. Keep the unfiltered
+test log, inspect failures and save its one JSON result per ordinal to
+a private `audit.jsonl` file. Before relying on the totals, run
+
+```sh
+node archive/checkReplayAudit.mjs "$REPLAY_AUDIT_DIR/manifest" \
+  "$REPLAY_AUDIT_DIR/audit.jsonl" > "$REPLAY_AUDIT_DIR/playback-only"
+```
+
+This [inventory check](archive/checkReplayAudit.mjs) fails on missing or
+duplicate results, unreadable records, failed checkpoints, unexpected
+diagnostics or an exhausted search. A successful check prints a summary
+to stderr. Every ordinal in `playback-only` must pass both archive checks
+before being counted as playable. Use that file as their input for a
+targeted rerun. For release verification run both checks over the complete
+manifest, including all branches. A playback check says nothing about live
+recovery. The reconstruction never replaces a saved command or game state.
+
 The exporter reads each batch together. Use a stationary copy for a single
 point in time. Both exports contain private game information. The expanded
 version also needs the original match ID for checking the scope of saved
@@ -604,19 +624,48 @@ them after review.
   reactions can finish before the player orders breach effects.
   A disabled start preview may correspond to an ordinary paid window
   when the exact source has no effect to resolve.
-* A pair of passes may omit the first seat’s queued answer. If the plain
-  passes disagree with the recording, replay the legal early answers and
-  require an unambiguous match to both positions. `witnessPreviews` counts
-  these reconstructions. This diagnostic cannot grant live consent.
-* A compacted deck search sometimes names only a print. When several
-  previously indistinguishable copies could have reached the same destination
-  through a shuffle, `witnessSearches` counts the steps where the audit
-  followed one concrete legal path. Every later step still has to match.
-  `witnessDraws` counts equivalent ways to return adjacent, indistinguishable
-  copies from a draw. Where a later answer distinguishes two different
-  pending instructions, `verifiedContinuations` counts choices verified
-  against the immediate continuation. The replay checks those moves again
-  in order. Other ambiguities or mismatches stop at the first failing revision.
+* Follow [each compatible continuation](server/src/native/matches/import/recover/audit/continuation.rs)
+  through every remaining revision and the final outcome. Keep separate
+  pending choices, bindings for physical copies and chance evidence. Check
+  both credit balances, tags, bad publicity and the displayed run budget
+  where recorded. A later destination, legal target, deck order or payment
+  can eliminate an earlier alternative. If the recording retains a pair
+  of passes but omits a queued early answer, retain compatible previews
+  alongside the ordinary pass. Each must match both positions.
+* Some older Smart recordings include a mandatory trash within an operation.
+  [The offline reader](server/src/native/matches/import/recover/audit/bindings/forced.rs)
+  requires one legal target and fresh play, trash and resolution events
+  bound to the same physical operation and installation. It works without
+  the caption. The live server still asks the player to confirm the loss.
+* A random HQ reveal can contain the same print several times. Reserve
+  the physical copies identified by subsequent transfers, and fill
+  unused slots from distinct eligible copies. Check the whole reveal
+  against the journal. An unpicked card must also match.
+* An immediate installation can remove a selected copy in the same move
+  as the shuffle. Reconcile the remaining deck around each legal selection
+  and check the resulting installation. Guessing that the selected card
+  was shuffled to the top can exclude the actual physical copy. An identical
+  title in a later draw cannot recover an erased handle.
+* `compatiblePaths` counts histories reaching the result after a split.
+  `survivingSiblings` gives the largest number of surviving alternatives
+  from one predecessor at each split revision. A single survivor at that
+  revision can coexist with several survivors of a different decision.
+  These are counts within the supported decoder. `discardedPaths` includes
+  unsupported transitions as well as direct contradictions. A single
+  surviving history cannot certify the original command. After a split,
+  `reconstruction` is `one-survivor` if one complete path remains or
+  `plausible` if there are several.
+* When counting every combination would exceed 64 concurrent paths or
+  16,384 additional transitions, try a depth-first search under the same
+  bounds. Revisit deferred alternatives when a later position contradicts
+  a choice. Only a complete path with the recorded outcome can succeed.
+  Mark that result `witness-only` and omit the count of possible histories.
+  An exhausted search still fails verification.
+* `witnessSearches`, `witnessDraws` and `witnessPreviews` describe one
+  complete legal history chosen after validating the final outcome. Prefer
+  the history that required fewer of those reconstructions.
+  Those markers distinguish searches by title, returns of interchangeable
+  draws and missing queued answers from ordinary recorded play.
 * Some TypeScript install commands retained the full price before ice
   replacement. Some paid breaks recorded a zero price. The audit flags
   these separately as `tsPreRemovalInstallPrice` and `tsCallbackBreakPrice`.
@@ -633,12 +682,12 @@ them after review.
   recorded counters in both cases. Some early MirrorMorph games forced
   the credit on a third distinct action that ended the turn. Today's
   rules allow the Corp to decline. The audit cannot invent that answer.
-* If a saved deck order contains two identical prints and the command names
-  just the print, two different assignments can yield identical decks and
-  hands. A fresh grip handle on a later draw does not prove which copy was
-  returned. Count those histories as ambiguous unless the retained facts
-  distinguish the copies or the audit can prove the limited equivalence
-  described above.
+* A failed run initiated by Hannah Wheels still gives the Runner a tag
+  after Biawak trashes her. The old TypeScript reaction checked for a
+  remaining source and could lose that delayed penalty. The native
+  [run-end regression](rules/src/test_support/board/equipment_audit/runner_outcomes.rs)
+  keeps the cause through removal. A historical board retains its actual
+  tag count.
 * A successful reconstruction after compaction cannot prove the original
   random stream, a hidden choice or an unrecorded interruption. Inspect
   the first mismatch before attributing a fault to either engine. Never
@@ -649,24 +698,41 @@ them after review.
 
 #### Rollout replay results
 
-After the [catalog backfill](../maintenance/release281/README.md#finished-recordings-without-a-catalog-pin),
-the offline check reached the recorded head in 10,379 of 10,512 retained games.
-The [archive checks](archive/README.md#rollout-verification) passed for all
-10,512, including the 133 that the current rules could not reproduce.
+The [archive checks](archive/README.md#rollout-verification) passed for
+all 10,518 retained recordings on the follow-up export. This includes the
+25 that the current rules could not reproduce. Another 330 inventory
+entries had already expired with no history.
 
 | Saved information | Retained games | Reached the head |
 | --- | ---: | ---: |
-| Game checkpoints | 942 | 942 |
-| Playback only, with a seed | 2,888 | 2,884 |
-| Playback only, recorded outcomes without a seed | 6,682 | 6,553 |
+| Game checkpoints | 945 | 945 |
+| Playback only, with a seed | 2,879 | 2,879 |
+| Playback only, recorded outcomes without a seed | 6,694 | 6,669 |
+| Total | 10,518 | 10,493 |
 
-Of the 133 stops, 94 had ambiguous choices. Another 29 differed at an offer,
-phase or acting seat. Ten differed in credits, counters, cards or turn.
-These categories identify the first failed check. They include historical
-TypeScript behavior changes and unresolved cases. The separate price checks
-flagged 46 recordings with the pre-removal install price and three with a
-zero break quote. All of those reached the head after verifying the actual
-payments. The check never updates a recording.
+The previous checker reached 10,386 heads on this same export. Of its
+132 stops, 93 were ambiguous. All 93 now have a complete compatible
+history. At the original disputed move, later evidence narrowed five to
+one alternative, a rules fix removed one split and 87 still had a tie.
+Those ties were 61 selections, 18 order choices and eight installations.
+Only four of the 93 had one surviving path for the entire game. An
+earlier [post-backfill](../maintenance/release281/README.md#finished-recordings-without-a-catalog-pin)
+export had 94 ambiguous games out of 10,512 retained recordings. Use
+the same inventory when comparing two implementations.
+
+Across the entire export, 1,842 histories allowed multiple complete
+paths. Another seven had a complete witness without an exhaustive
+count. The separate price checks flagged 46 recordings with the
+pre-removal install price and three with a zero break quote. All reached
+the head after checking the actual payments.
+
+For the remaining 25, the first difference was an offer in seven, an
+acting seat in four, a phase in three, credits in three, power counters
+in three, a card in hand or discard in three, tags in one and turn in
+one. They include historical TypeScript behavior changes and unresolved
+cases. A targeted rerun verified all 6,594 revisions and 20,287 audience
+views of these games in both archive readers. Keep their actual results
+and historical disclosure. The audit never updates a recording.
 
 ### Native checkpoint format
 

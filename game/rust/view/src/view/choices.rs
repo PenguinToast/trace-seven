@@ -2,17 +2,6 @@
 //! Both printed defaults and explicit choices can survive into a new window.
 use super::*;
 
-pub(super) fn designated_reward(id: trace7_catalog::PrintId) -> Option<i16> {
-    trace7_cards::effects(id, trace7_cards::Event::TurnStarted).find_map(|effect| match effect {
-        trace7_cards::Effect::Runner(trace7_cards::RunnerEffect::RunAtZeroPower(run))
-            if run.gain_after_success > 0 =>
-        {
-            Some(run.gain_after_success)
-        }
-        _ => None,
-    })
-}
-
 pub(super) fn project(g: &Game, seat: Side) -> Option<Value> {
     let mut choices = Vec::new();
     next_access(g, &mut choices);
@@ -103,16 +92,13 @@ fn private_faces(g: &Game, seat: Side, choices: &mut Vec<Value>) {
 
 fn runner_cards(g: &Game, choices: &mut Vec<Value>) {
     for p in g.rig.iter().filter(|p| p.faceup) {
-        if let Some((_, site)) = g
-            .runner_state
-            .designated
-            .iter()
-            .find(|(uid, _)| *uid == p.uid)
-            && g.server(site).is_some()
-            && let Some(amount) = designated_reward(p.id)
+        if let Some(target) = g.runner_state.designated_site(p.uid)
+            && let Some(site) = g.server(&target.id())
+            && let Some(run) = definition(p.id).and_then(|d| d.designated_run(target))
+            && run.gain_after_success > 0
         {
-            let effect = number("Gain {0} credits", amount);
-            choices.push(json!({"source":g.handle(p), "id":p.id, "server":site,
+            let effect = number("Gain {0} credits", run.gain_after_success);
+            choices.push(json!({"source":g.handle(p), "id":p.id, "server":site.id,
                     "effectMessage":effect.fields}));
         }
         if let Some((_, name)) = g.named_cards.iter().find(|(uid, _)| *uid == p.uid)

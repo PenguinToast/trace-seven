@@ -197,7 +197,7 @@ impl Seat<'_> {
                 return Some(110);
             }
         }
-        if d.play.iter().any(|e| matches!(e, Effect::Gain(_))) {
+        if d.play.iter().any(|e| e.credit_gain().is_some()) {
             return Some(
                 if !self.hand.is_empty()
                     && d.play.contains(&Effect::Corp(CorpEffect::TrashFromHand))

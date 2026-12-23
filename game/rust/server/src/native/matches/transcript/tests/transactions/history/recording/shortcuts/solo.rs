@@ -90,7 +90,7 @@ pub(super) async fn replace(db: &Client, s: &Session, saved: &Value) {
 }
 
 // Re-executing an action after rewind creates a different event on its
-// branch. Map the event and invocation IDs bijectively using the journal,
+// branch. Map event, invocation and resource IDs bijectively,
 // then compare every reference, including receipts and the result. A
 // plain restore skips this.
 fn replayed(now: &Value, prior: &Value) -> Value {
@@ -125,6 +125,22 @@ fn replayed(now: &Value, prior: &Value) -> Value {
                 None => assert!(issued.insert(current)),
             }
         }
+    }
+    // One journal entry can have multiple legs, each with its own identity.
+    // Only rebind those IDs for a new execution, never for a reconnect.
+    let changes = |snapshot: &Value| {
+        snapshot["view"]["resources"]
+            .as_array()
+            .map(Vec::len)
+            .unwrap_or_default()
+    };
+    assert_eq!(changes(now), changes(prior));
+    for i in 0..changes(prior) {
+        let a = &prior["view"]["resources"][i];
+        let b = &now["view"]["resources"][i];
+        let old = a["transactionId"].as_str().unwrap();
+        let new = b["transactionId"].as_str().unwrap();
+        assert!(ids.insert(old, new).is_none() && issued.insert(new));
     }
     let mut expected = prior.clone();
     rewrite(&mut expected["view"], &ids);

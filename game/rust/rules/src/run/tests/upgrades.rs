@@ -6,6 +6,70 @@ fn run_hq(g: &mut Game) {
 }
 
 #[test]
+fn trash_reactions_precede_the_reapproach_and_runner_exit_offer() {
+    let mut g = table();
+    g.corp.identity.id = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+    let ice = install(&mut g, "ice_wall");
+    let grid = install(&mut g, "code_replicator");
+    g.begin_recording();
+    run_hq(&mut g);
+    g.run.as_mut().unwrap().ice = Some(ice);
+    g.trigger_on(grid, Event::PassedHere, Some(ice)).unwrap();
+    g.settle().unwrap();
+    g.apply(Action::Answer(true)).unwrap();
+    assert!(g.corp.discard.iter().any(|p| p.uid == grid));
+    assert_eq!(g.side, Corp);
+    assert_eq!(g.prompt.as_ref().unwrap().source, g.corp.identity.uid);
+    assert!(active(&g).unwrap().redirecting.is_none());
+
+    let mut g = restore(&g);
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(g.side, Runner);
+    assert_eq!(g.prompt.as_ref().unwrap().source, grid);
+    assert!(active(&g).unwrap().redirecting.is_some());
+    g.apply(Action::Answer(true)).unwrap();
+    assert!(g.active_run().is_none());
+}
+
+#[test]
+fn trash_reactions_precede_the_boost_and_cannot_retarget_a_new_installation() {
+    use crate::corp_extra::orders::Choice::Amount;
+    let mut g = table();
+    g.active = Corp;
+    g.corp.clicks = 3;
+    g.corp.identity.id = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+    let ice = install(&mut g, "ice_wall");
+    let source = install(&mut g, "corporate_troubleshooter");
+    let credits = g.corp.credits;
+    g.after_action().unwrap();
+    g.apply(Action::Ability {
+        uid: source,
+        index: 0,
+    })
+    .unwrap();
+    if g.actions().contains(&Action::Select(ice)) {
+        g.apply(Action::Select(ice)).unwrap();
+    }
+    g.apply(Action::CorpChoice(Amount(2))).unwrap();
+    assert_eq!(g.corp.credits, credits - 2);
+    assert!(g.corp.discard.iter().any(|p| p.uid == source));
+    assert_eq!(g.prompt.as_ref().unwrap().source, g.corp.identity.uid);
+    assert_eq!(strength(&g, ice), Some(1));
+
+    for replaced in [false, true] {
+        let mut g = restore(&g);
+        if replaced {
+            let mut copy = g.server_mut("hq").unwrap().ice.pop().unwrap();
+            g.rotate(&mut copy);
+            g.server_mut("hq").unwrap().ice.push(copy);
+        }
+        g.apply(Action::Answer(false)).unwrap();
+        assert_eq!(strength(&g, ice), Some(if replaced { 1 } else { 3 }));
+        assert_eq!(g.corp.credits, credits - 2);
+    }
+}
+
+#[test]
 fn the_trace_winner_controls_access_to_hq_and_every_other_root_card() {
     let mut g = table();
     let ash = install(&mut g, "ash_2x3zb9cy");

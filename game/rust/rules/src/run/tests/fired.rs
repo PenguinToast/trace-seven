@@ -1168,6 +1168,69 @@ fn confirming_a_firing_after_its_grant_leaves_keeps_the_chosen_instruction() {
 }
 
 #[test]
+fn captured_firing_waits_for_trash_reactions_and_their_rez_prompt_across_restore() {
+    use crate::corp_extra::orders::Choice::Subroutine;
+
+    let mut g = table();
+    g.corp.identity.id = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+    let ice = install(&mut g, "maskirovka");
+    install(&mut g, "zato_city_grid");
+    install(&mut g, "corroder");
+    g.corp.deck[0].id = id("hafrun").unwrap();
+    let replacement = g.corp.deck[0].uid;
+    g.begin_recording();
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    g.apply(Action::CorpChoice(Subroutine(1))).unwrap();
+    g.apply(Action::Answer(true)).unwrap();
+    assert!(g.corp.discard.iter().any(|p| p.uid == ice));
+    assert!(g.active_run().is_some());
+    assert!(
+        !g.activity()
+            .events
+            .iter()
+            .any(|e| matches!(e.fact, crate::Occurrence::Fired { .. }))
+    );
+
+    // The identity can finish its search and rez on the attacked server
+    // while the captured end-run instruction is still pending.
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::Answer(true)).unwrap();
+    g.apply(Action::Select(replacement)).unwrap();
+    g.apply(Action::Install {
+        uid: replacement,
+        server: Some("hq".into()),
+        cost: 0,
+    })
+    .unwrap();
+    assert!(g.piece(replacement).unwrap().rezzed);
+    assert_eq!(g.prompt.as_ref().unwrap().source, replacement);
+    assert!(g.active_run().is_some());
+    assert!(g.actions().contains(&Action::Select(g.corp.hand[0].uid)));
+
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::Answer(false)).unwrap();
+    assert!(g.active_run().is_none());
+    let mut fired = g.activity().events.iter().filter(|e| {
+        matches!(
+            e.fact,
+            crate::Occurrence::Fired {
+                index: 1,
+                copied: true,
+                ..
+            }
+        )
+    });
+    assert_eq!(
+        fired.next().unwrap().origin.cause.source().unwrap().uid,
+        ice
+    );
+    assert!(fired.next().is_none());
+}
+
+#[test]
 fn a_separate_firing_resumes_the_same_encounter_after_the_bid() {
     let mut g = table();
     let hunter = install(&mut g, "hunter");

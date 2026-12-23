@@ -1416,7 +1416,8 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "frame_job",
         &Definition {
-            play: &[Effect::RunnerPile(RunnerPile::Forfeit)],
+            play: &[Effect::Forfeit(crate::Forfeit::One(Side::Runner))],
+            after_forfeit: |outcome| outcome.complete().then_some(Effect::BadPublicity(1)),
             ..Definition::EMPTY
         },
     ),

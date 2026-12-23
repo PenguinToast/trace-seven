@@ -211,7 +211,7 @@ fn moving_suppression_restores_only_the_original_hosts_gained_rows() {
     let mut rows = run::live_subroutines(g, g.piece(second).unwrap());
     assert!(matches!(
         rows.next().unwrap().instruction,
-        Subroutine::TrashThisIce
+        Subroutine::Resolve([trace7_cards::Effect::TrashSelf])
     ));
     assert!(rows.next().is_none());
 }

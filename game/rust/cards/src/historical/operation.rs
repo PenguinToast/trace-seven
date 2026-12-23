@@ -451,8 +451,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "ultraviolet_clearance",
         &Definition {
             play: &[
-                Effect::Gain(10),
-                Effect::Draw(4),
+                Effect::gain_and_draw(10, 4),
                 order(Orders::InstallFrom(Origin::Hand)),
             ],
             order_rule: Some(&Rule::Install(Install {
@@ -1254,10 +1253,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "24_7_news_cycle",
         &Definition {
             pay_requires: &[Condition::CanForfeit],
-            pay_extra: &[Effect::Corp(CorpEffect::Forfeit {
-                count: 1,
-                repeat_on_full: false,
-            })],
+            pay_extra: &[Effect::Forfeit(crate::Forfeit::Cost(Side::Corp))],
             play: &[Effect::Corp(CorpEffect::RepeatScore { optional: false })],
             ..Definition::EMPTY
         },
@@ -1329,7 +1325,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "blue_level_clearance",
         &Definition {
-            play: &[Effect::Gain(5), Effect::Draw(2)],
+            play: &[Effect::gain_and_draw(5, 2)],
             ..Definition::EMPTY
         },
     ),
@@ -1453,7 +1449,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "green_level_clearance",
         &Definition {
             ai: &[Hint::Refill],
-            play: &[Effect::Gain(3), Effect::Draw(1)],
+            play: &[Effect::gain_and_draw(3, 1)],
             ..Definition::EMPTY
         },
     ),
@@ -1666,7 +1662,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "too_big_to_fail",
         &Definition {
             requires: &[Condition::CreditsBelow(10)],
-            play: &[Effect::Gain(7), Effect::BadPublicity(1)],
+            play: &[Effect::gain_and_take_publicity(7, 1)],
             ..Definition::EMPTY
         },
     ),
@@ -1702,7 +1698,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "violet_level_clearance",
         &Definition {
-            play: &[Effect::Gain(8), Effect::Draw(4)],
+            play: &[Effect::gain_and_draw(8, 4)],
             ..Definition::EMPTY
         },
     ),

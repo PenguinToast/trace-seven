@@ -704,6 +704,18 @@ for (let i = 580; i < 1718; i++) {
   if (fixtures[i].match) fixtures[i].match.cardPoolVersion ??= i < 769 ? 2 : i < 1117 ? 3 : 4
 }
 
+// These checkpoints stop before Smart would select the only agenda in HQ
+// (32) or the only destination for a transferred advancement (406, 939).
+function checkpointTiming(record) {
+  if (![32, 406, 939].includes(record.index)) return record
+  const answers = record.answers ?? record.paths.map(([first]) => first)
+  assert.ok(answers.some(({ next }) => next?.[2]?.length === 1 && next[2][0].kind === 'select'))
+  // Keep the recorded field order for byte-for-byte fixture checks.
+  if (record.index === 406) return { ...record, manual: true }
+  const { index, owner, ...rest } = record
+  return { index, owner, manual: true, ...rest }
+}
+
 const groups = new Set()
 const suites = { recovery: installs, transfers, early, later, first, second, s: settlements }
 const selected = process.argv.includes('--lane') && process.argv[process.argv.indexOf('--lane') + 1]
@@ -741,7 +753,7 @@ for (const [name, records] of selected ? batches : [
   assert(!groups.has(name), 'duplicate fixture group ' + name)
   groups.add(name)
   for (const record of records) distinctOutcomes(record)
-  const rows = records.map(r => '  ' + JSON.stringify(r))
+  const rows = records.map(r => '  ' + JSON.stringify(checkpointTiming(r)))
   const target = new URL(name + '.json', import.meta.url)
   const output = '[\n' + rows.join(',\n') + '\n]\n'
   if (process.argv.includes('--check')) assert.equal(hash(output), hash(readFileSync(target, 'utf8')), name)

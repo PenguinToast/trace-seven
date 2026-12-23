@@ -551,6 +551,8 @@ pub enum Sabotage {
 /// always index the visible encounter. No engine handles cross this boundary.
 #[derive(Debug, PartialEq)]
 pub enum Interaction {
+    /// Offer visible to the seat paying for the additional effect.
+    ThreatPurchase(trace7_cards::orders::ThreatOffer),
     /// Finish the current batch, keeping all existing picks. Zero means
     /// submitting no cards. No card identity or future outcome is exposed.
     CommitSelection {

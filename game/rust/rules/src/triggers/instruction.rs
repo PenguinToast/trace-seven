@@ -7,6 +7,16 @@ use serde::{Deserialize, Serialize};
 #[serde(transparent)]
 pub struct InstructionId(u64);
 
+/// Reactions can have several occurrences per physical card. Each breach
+/// alternative appears once per copy and belongs to the current run. Keep
+/// the original scalar encoding for scheduled reaction occurrences.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(untagged)]
+pub(crate) enum OrderKey {
+    Occurrence(InstructionId),
+    Replacement { source: Uid },
+}
+
 /// Preserve the ordinary card selection for an unambiguous source. When
 /// one card offers several instructions *every* part stays explicit, even
 /// after all its siblings resolve. Never reassign a part to another card.
@@ -89,21 +99,28 @@ impl Game {
 
     /// Private signing and scheduling share the exact physical instruction
     /// selected by the menu. No position, label or public card handle is a key.
-    pub(crate) fn order_binding(
-        &self,
-        action: &Action,
-    ) -> Option<(InstructionId, Uid, Option<Event>)> {
+    pub(crate) fn order_binding(&self, action: &Action) -> Option<(OrderKey, Uid, Option<Event>)> {
         match action {
+            Action::Select(uid)
+                if self
+                    .replacement_order()
+                    .is_some_and(|group| group.contains(uid)) =>
+            {
+                Some((OrderKey::Replacement { source: *uid }, *uid, None))
+            }
             Action::Select(_)
             | Action::CorpChoice(crate::corp_extra::orders::Choice::OrderPart(..)) => {
                 let t = self.ordered_instruction(action)?;
-                Some((t.binding.id, t.source, Some(t.event)))
+                Some((OrderKey::Occurrence(t.binding.id), t.source, Some(t.event)))
             }
             Action::Runner(choice) => {
                 let t = self.ordered_runner_trigger(choice)?;
-                Some((t.binding.id, t.source, Some(t.event)))
+                Some((OrderKey::Occurrence(t.binding.id), t.source, Some(t.event)))
             }
-            Action::Encounter(choice) => self.run.as_ref()?.order_binding(choice),
+            Action::Encounter(choice) => {
+                let (id, source, event) = self.run.as_ref()?.order_binding(choice)?;
+                Some((OrderKey::Occurrence(id), source, event))
+            }
             _ => None,
         }
     }

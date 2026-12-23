@@ -92,6 +92,9 @@ impl Game {
                 self.storage_choice(source, step)?.repeat?;
                 Some(self.storage_targets(source, step).count())
             }
+            Effect::Forfeit(request) if request.count() > 1 => {
+                Some(forfeit::remaining(self, request))
+            }
             Effect::RunnerPile(rule) => pile::remaining(self, rule),
             Effect::SelectRezIce(limit) | Effect::RequireRezIce(limit) => {
                 let left = usize::from(limit).checked_sub(self.selected.len())?;

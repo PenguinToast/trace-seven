@@ -52,6 +52,69 @@ fn operation_and_agenda_share_a_single_income_offer_even_after_a_decline() {
 }
 
 #[test]
+fn joint_income_resolves_publicity_and_prevention_before_the_bonus_draw() {
+    for prevention in [None, Some(0), Some(3)] {
+        let mut g = as_corp("the_zwicky_group_invisible_hands");
+        if prevention.is_some() {
+            install(&mut g, "broadcast_square");
+        }
+        g.corp.credits = 7;
+        g.bad_pub = 2;
+        let before = g.corp.hand.len();
+        play(&mut g, "vulture_fund");
+        if let Some(bid) = prevention {
+            assert_eq!((g.corp.credits, g.bad_pub), (14, 2));
+            g.apply(Action::Bid(0)).unwrap();
+            g = restore(&g);
+            g.apply(Action::Bid(bid)).unwrap();
+        }
+        let publicity = if prevention == Some(0) { 2 } else { 3 };
+        assert_eq!(g.prompt.unwrap().source, g.corp.identity.uid);
+        assert_eq!((g.corp.credits, g.bad_pub), (14, publicity));
+        assert_eq!(g.corp.hand.len(), before - 1);
+        for accept in [false, true] {
+            let mut resumed = restore(&g);
+            resumed.apply(Action::Answer(accept)).unwrap();
+            assert_eq!(resumed.corp.hand.len(), before - 1 + usize::from(accept));
+            assert_eq!((resumed.corp.credits, resumed.bad_pub), (14, publicity));
+            assert!(resumed.prompt.is_none());
+        }
+    }
+}
+
+#[test]
+fn joint_income_draws_the_printed_cards_before_the_optional_one() {
+    use crate::Occurrence;
+
+    let mut g = as_corp("the_zwicky_group_invisible_hands");
+    let first = g.corp.deck[0].uid;
+    let next = g.corp.deck[1].uid;
+    g.begin_recording();
+    play(&mut g, "green_level_clearance");
+    let income = g
+        .activity()
+        .events
+        .iter()
+        .find(|event| matches!(event.fact, Occurrence::Credits(t) if t.delta == 3))
+        .unwrap()
+        .id;
+    let mut g = restore(&g);
+    assert_eq!(g.prompt.unwrap().source, g.corp.identity.uid);
+    assert!(g.corp.hand.iter().any(|p| p.uid == first));
+    assert_eq!(g.corp.deck[0].uid, next);
+    g.begin_recording();
+    g.apply(Action::Answer(true)).unwrap();
+    assert!(g.corp.hand.iter().any(|p| p.uid == next));
+    let bonus = g
+        .activity()
+        .events
+        .iter()
+        .find(|event| matches!(event.fact, Occurrence::Draw { .. }))
+        .unwrap();
+    assert_eq!(bonus.parent, Some(income));
+}
+
+#[test]
 fn removing_a_tag_as_a_cost_reveals_and_installs_before_paying_out() {
     let mut g = as_corp("synapse_global_faster_than_thought");
     install(&mut g, "palisade");

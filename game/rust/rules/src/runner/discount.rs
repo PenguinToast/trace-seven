@@ -335,8 +335,81 @@ fn event_reductions(g: &Game, p: &Piece, paid: i16) -> Option<EventDiscount> {
     (left == paid).then_some(EventDiscount { base, paid, parts })
 }
 
+/// The event has left its original pile. A funding answer may only settle
+/// this play, never repeat the search, sacrifice, discount or click costs.
+/// Keep the quoted price, since leaving the heap can change its modifiers.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct EventPayment {
+    pub(crate) card: Piece,
+    pub(crate) cost: i16,
+    terms: PlayTerms,
+    discount: Option<EventDiscount>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) enum PlayTerms {
+    Normal { basic: bool, from: crate::Location },
+    WaiveAdditional,
+}
+
+impl PlayTerms {
+    /// A grant changes the action cost, not who chooses a variable price.
+    /// Leave the physical copy in its original or staged zone through X.
+    pub(crate) fn begin(self, g: &mut Game, uid: Uid) -> Result<()> {
+        let id = g.piece(uid).ok_or(INVALID)?.id;
+        if definition(id).is_some_and(|d| d.variable_play_cost()) {
+            if matches!(self, Self::Normal { basic: true, .. }) {
+                g.after_action()?;
+            }
+            return crate::corp_extra::orders::choose_amount(g, uid);
+        }
+        match self {
+            Self::Normal { basic, from } => {
+                if basic && from == crate::Location::Discard {
+                    g.runner_state.heap_install = Some(uid);
+                }
+                from_pile(g, uid, from.clone(), Destination::Event { basic, from })
+            }
+            Self::WaiveAdditional => {
+                let card = g.take(uid)?;
+                let cost = install::printed_cost(g, id);
+                pay::fund_event(
+                    g,
+                    EventPayment {
+                        card,
+                        cost,
+                        terms: self,
+                        discount: None,
+                    },
+                )
+            }
+        }
+    }
+}
+
+impl EventPayment {
+    pub(crate) fn finish(self, g: &mut Game) -> Result<()> {
+        let (basic, from, waived) = match self.terms {
+            PlayTerms::Normal { basic, from } => (basic, from, false),
+            PlayTerms::WaiveAdditional => (false, crate::Location::Other, true),
+        };
+        let depth = g.queue.len();
+        if !waived && definition(self.card.id).is_some_and(|d| !d.pay_extra.is_empty()) {
+            // Hold the payment reactions until the additional costs have
+            // resolved. The same continuation survives an interrupted pick.
+            g.queue.push(Task::CostObservers(Vec::new()));
+        }
+        pay::play(g, (&self.card).into(), self.cost)?;
+        let payment_reactions = depth..g.queue.len();
+        g.play_with_terms(self.card, None, waived, from, self.discount, None)?;
+        // Resolve spending reactions before pricing a run toll or running
+        // the printed effects, including when a grant waived extra costs.
+        g.queue.before_play(payment_reactions);
+        if basic { g.after_action() } else { Ok(()) }
+    }
+}
+
 fn complete(g: &mut Game, incoming: Incoming, destination: Destination, amount: i16) -> Result<()> {
-    let basic = matches!(destination, Destination::Event { basic: true, .. });
     if matches!(destination, Destination::Install | Destination::Virus) {
         g.runner_state.install_discount = g.runner_state.install_discount.saturating_add(amount);
         if amount == 0 || install::can_pay(g, incoming.piece(g).ok_or(INVALID)?, 0) {
@@ -353,23 +426,18 @@ fn complete(g: &mut Game, incoming: Incoming, destination: Destination, amount: 
             } else {
                 None
             };
-            let depth = g.queue.len();
-            if definition(piece.id).is_some_and(|d| !d.pay_extra.is_empty()) {
-                // Hold the payment reactions until the additional costs have
-                // resolved. The same continuation survives an interrupted pick.
-                g.queue.push(Task::CostObservers(Vec::new()));
-            }
-            pay::play(g, (&piece).into(), cost)?;
-            let payment_reactions = depth..g.queue.len();
-            let Destination::Event { from, .. } = destination else {
+            let Destination::Event { basic, from } = destination else {
                 return Err(INVALID);
             };
-            g.play_with_terms(piece, None, false, from, quote, None)?;
-            // The event is now in the resolving zone. Its payment
-            // reactions (including any further choices) must finish
-            // before quoting a run toll or executing its printed text.
-            g.queue.before_play(payment_reactions);
-            return if basic { g.after_action() } else { Ok(()) };
+            return pay::fund_event(
+                g,
+                EventPayment {
+                    card: piece,
+                    cost,
+                    terms: PlayTerms::Normal { basic, from },
+                    discount: quote,
+                },
+            );
         }
     }
     // A contingent income/draw may have been declined. The sacrifice

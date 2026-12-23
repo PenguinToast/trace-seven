@@ -352,7 +352,37 @@ fn effect_and_payment_consequences_survive_every_branch_of_the_runner_and_corp_r
             g.trashed_corp_last_turn = true;
             g.interference_last_turn = true;
         });
+        use crate::{Occurrence, PaymentReason, observation::Interaction};
+        use trace7_cards::orders::Bonus;
+        let expected_purchase = match print {
+            "active_policing" => Some((Bonus::LoseClick, 2)),
+            "oppo_research" => Some((Bonus::GiveTags(2), 5)),
+            "bring_them_home" => Some((Bonus::ShuffleGrip, 2)),
+            "sudden_commandment" => Some((Bonus::GainClick, 3)),
+            _ => None,
+        };
         for &name in sequence {
+            if let Some((reward, price)) = expected_purchase
+                && matches!(name, "yes" | "no")
+            {
+                let menu = b.game.actions();
+                let seat = b.game.observe(Side::Corp, &menu).unwrap();
+                assert_eq!(seat.offers.len(), 2);
+                for choice in &seat.offers {
+                    let Some(Interaction::ThreatPurchase(offer)) = choice.interaction else {
+                        panic!("{print}: missing purchase terms")
+                    };
+                    assert_eq!((offer.reward, offer.credits), (reward, price));
+                    assert_eq!(
+                        choice.credit_cost,
+                        if choice.answer.unwrap() {
+                            i64::from(price)
+                        } else {
+                            0
+                        }
+                    );
+                }
+            }
             match name {
                 "yes" | "lose-click" => answer(&mut b, true),
                 "no" | "gain-click" | "core" => answer(&mut b, false),
@@ -368,17 +398,10 @@ fn effect_and_payment_consequences_survive_every_branch_of_the_runner_and_corp_r
         for &(counter, expected) in expected {
             assert_eq!(counter.value(&b.game), expected, "{print}: {sequence:?}");
         }
-        // These cards buy a second copy of a just-resolved effect. Bind
-        // only that copy to the optional debit across the saved answer.
-        use crate::{Occurrence, PaymentReason};
-        let (reason, price) = match print {
-            "active_policing" => (
-                PaymentReason::ThreatBonus(trace7_cards::orders::Bonus::LoseClick),
-                2,
-            ),
-            "oppo_research" => (PaymentReason::GiveTags(2), 5),
-            _ => continue,
+        let Some((reward, price)) = expected_purchase else {
+            continue;
         };
+        let reason = PaymentReason::ThreatBonus(reward);
         let events = &b.game.activity().events;
         let paid = events
             .iter()
@@ -391,18 +414,52 @@ fn effect_and_payment_consequences_survive_every_branch_of_the_runner_and_corp_r
                 e.parent == Some(paid.id)
                     && e.origin == paid.origin
                     && matches!(
-                        (&e.fact, reason),
-                        (
-                            Occurrence::NextClicks { amount: -1, .. },
-                            PaymentReason::ThreatBonus(_)
-                        ) | (
-                            Occurrence::Tags { delta: 2, .. },
-                            PaymentReason::GiveTags(_)
-                        )
+                        (&e.fact, reward),
+                        (Occurrence::NextClicks { amount: -1, .. }, Bonus::LoseClick)
+                            | (Occurrence::Tags { delta: 2, .. }, Bonus::GiveTags(2))
+                            | (
+                                Occurrence::Clicks {
+                                    amount: 1,
+                                    spent: false,
+                                    ..
+                                },
+                                Bonus::GainClick
+                            )
+                            | (
+                                Occurrence::Reveal {
+                                    from: Some(crate::Location::Hand),
+                                    ..
+                                },
+                                Bonus::ShuffleGrip
+                            )
                     )
             }));
         }
     }
+}
+
+#[test]
+fn a_prior_tag_purchase_continuation_uses_the_same_quote_and_pays_once() {
+    let mut p = fixture("oppo_research");
+    p["corp"]["scored"] = json!(["offworld_office", "offworld_office"]);
+    let mut current = play(p, |g| g.interference_last_turn = true);
+    let mut prior = current.reopen();
+    let prompt = prior.game.prompt.as_mut().unwrap();
+    prompt.effect = serde_json::from_value(json!({
+        "Corp": { "OptionalTagForCredits": { "minimum": 3, "credits": 5, "tags": 2 } }
+    }))
+    .unwrap();
+    let mut prior = prior.reopen();
+    assert_eq!(prior.game.threat_offer(), current.game.threat_offer());
+    assert_eq!(prior.offers(), current.offers());
+    for b in [&mut current, &mut prior] {
+        let credits = b.game.corp.credits;
+        assert_eq!(b.game.runner.tags, 2);
+        answer(b, true);
+        assert_eq!(b.game.runner.tags, 4);
+        assert_eq!(b.game.corp.credits, credits - 5);
+    }
+    assert_eq!(current.game.activity(), prior.game.activity());
 }
 
 fn choose_copy(b: &mut Board, uid: crate::Uid) {

@@ -262,6 +262,31 @@ fn hannah_only_takes_the_tag_when_the_remote_run_fails() {
     }
 }
 
+#[test]
+fn trashing_hannah_during_her_run_does_not_cancel_its_delayed_tag() {
+    let mut b = position();
+    let source = rig(&mut b, "hannah_wheels_pilintra");
+    install(&mut b, "offworld_office", "new");
+    live(&mut b, "biawak", "remote1");
+    active(&mut b, Runner);
+    activate(&mut b, source);
+    b.finish_script(
+        "hannah",
+        &[],
+        &[
+            Site("remote1"),
+            Sub(0),
+            Mode("trash"),
+            Sub(1),
+            Select(source),
+            Sub(2),
+        ],
+    );
+    assert!(has(&b.game.runner.discard, source));
+    assert!(b.game.run.is_none());
+    assert_eq!(b.game.runner.tags, 1);
+}
+
 // runnerCardOutcomes:146
 #[test]
 fn clean_getaway_and_katorga_breakout_require_success_for_their_rewards() {

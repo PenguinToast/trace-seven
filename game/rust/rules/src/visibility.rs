@@ -357,6 +357,14 @@ impl<'a> Board<'a> {
             .iter()
             .map(move |q| (q, classify(q, Removed)))
             .chain(p.resolving.iter().map(move |q| (q, classify(q, Resolving))))
+            .chain(
+                self.g
+                    .funding
+                    .as_ref()
+                    .and_then(|p| p.detached_event())
+                    .filter(|card| card.id.card().side == owner)
+                    .map(|card| (card, Resolving)),
+            )
             .chain(self.revealed_search(owner).map(|q| (q, Aside)))
             .chain(released.map(|q| (q, PrivateAside)))
             .chain(match self.reserved(owner) {
@@ -375,9 +383,9 @@ impl<'a> Board<'a> {
         }
     }
 
-    /// A committed stack pick is faceup and set aside during allocation.
-    /// The engine retains it in the pile until it can settle the exact
-    /// choice and shuffle once. Never project the other search candidates.
+    /// Only a pick still in the stack needs to be projected as set aside
+    /// during allocation. A completed search already owns a detached copy.
+    /// Never project the other search candidates.
     pub(crate) fn stack_install(&self, owner: Side) -> Option<&'a Piece> {
         let payment = self.g.funding.as_ref()?;
         if owner != Side::Runner

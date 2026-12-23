@@ -258,6 +258,16 @@ fn granted_double_and_quad_events_still_charge_their_additional_clicks() {
         assert!(!offered(&b, card), "{print}");
         grant(&mut b, source);
         exact(&mut b, Action::Select(card));
+        // The grant pays extra clicks before the X decision. Keep the event
+        // in its original pile through that choice, as in a direct play.
+        if crate::definition(id(print).unwrap()).is_some_and(|d| d.variable_play_cost()) {
+            assert!(has(&b.game.runner.hand, card), "{print}");
+            assert_eq!(b.game.runner.clicks, 0, "{print}");
+            assert_eq!(b.game.runner.credits, 30, "{print}");
+            let price = Action::CorpChoice(crate::corp_extra::orders::Choice::Amount(1));
+            exact(&mut b, price);
+            assert_eq!(b.game.runner.credits, 29, "{print}");
+        }
         assert!(!has(&b.game.runner.hand, card), "{print}");
         assert_eq!(b.game.runner.clicks, 0, "{print}");
         if print == "day_job" {

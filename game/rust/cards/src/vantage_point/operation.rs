@@ -207,7 +207,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "vulture_fund",
         &Definition {
-            play: &[Effect::Gain(14), Effect::BadPublicity(1)],
+            play: &[Effect::gain_and_take_publicity(14, 1)],
             ..Definition::EMPTY
         },
     ),

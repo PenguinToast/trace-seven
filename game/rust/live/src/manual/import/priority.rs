@@ -90,7 +90,7 @@ pub fn recorded_order(game: &ManualMatch, cp: &Checkpoint<'_>) -> Option<usize> 
         .iter()
         .enumerate()
         .filter_map(|(index, action)| {
-            let source = super::single::trigger_source(g, action)?;
+            let source = g.ordered_source(action)?;
             (g.piece(source)?.id.name() == print
                 && same_copy(g, &cp.runtime.pieces, Some(key), Some(source)))
             .then_some(index)
@@ -107,7 +107,7 @@ pub(super) fn verify(game: &ManualMatch, cp: &Checkpoint<'_>) -> Result<(), &'st
         && game
             .menu(g.side)
             .iter()
-            .any(|a| super::single::trigger_source(g, a).is_some())
+            .any(|a| g.ordered_source(a).is_some())
     {
         return Err("order-unresolved");
     }

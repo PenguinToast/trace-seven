@@ -76,11 +76,6 @@ pub fn consequence(id: PrintId, row: Row) -> Option<Consequence> {
             copy_sub: true,
             ..Default::default()
         },
-        TrashThisIce => Consequence {
-            self_trash: true,
-            safe_to_fire: true,
-            ..Default::default()
-        },
         PayOr { penalty, credits } => match penalty {
             Penalty::EndRun => Consequence {
                 end: Some("unless"),
@@ -102,11 +97,6 @@ pub fn consequence(id: PrintId, row: Row) -> Option<Consequence> {
         },
         NetUnlessJackOut(n) => Consequence {
             damage: Some(i64::from(n)),
-            ..Default::default()
-        },
-        MandatoryPayment(n) => Consequence {
-            end: Some("conditional"),
-            credit_loss: Some(i64::from(n)),
             ..Default::default()
         },
         CorpPayToContinue(_) => Consequence {
@@ -240,6 +230,10 @@ pub fn consequence(id: PrintId, row: Row) -> Option<Consequence> {
                 match effect {
                     Effect::Gain(_) => risk.credit = true,
                     Effect::IceTrash(_) => risk.trash = true,
+                    Effect::PayIfAbleOrEndRun(n) => {
+                        risk.end = Some("conditional");
+                        risk.credit_loss = Some(i64::from(*n));
+                    }
                     Effect::LoseClicksOrEnd(_) => risk.end = Some("conditional"),
                     Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::TrashInstalled(_))) => {
                         risk.trash = true
@@ -292,7 +286,10 @@ pub fn consequence(id: PrintId, row: Row) -> Option<Consequence> {
                     Effect::Corp(CorpEffect::LoseRunnerCredits(n)) => {
                         risk.credit_loss = Some(i64::from(*n))
                     }
-                    Effect::TrashSelf => risk.self_trash = true,
+                    Effect::TrashSelf => {
+                        risk.self_trash = true;
+                        risk.safe_to_fire = matches!(sub, Resolve([Effect::TrashSelf]));
+                    }
                     _ => (),
                 }
             }
@@ -349,7 +346,7 @@ pub fn consequence(id: PrintId, row: Row) -> Option<Consequence> {
             damage: Some(i64::from(n)),
             ..Default::default()
         },
-        OptionalAdvance | LoseClicks(_) | Strengthen(_) => return None,
+        LoseClicks(_) | Strengthen(_) => return None,
         Tag(_) | TagUnlessPay { .. } => Consequence {
             tag: true,
             ..Default::default()
@@ -372,16 +369,8 @@ pub fn consequence(id: PrintId, row: Row) -> Option<Consequence> {
                 TrashChoice::PayOrEnd { .. } | TrashChoice::DeclineEnds => {
                     risk.end = Some("unless")
                 }
-                TrashChoice::SelectOrEnd | TrashChoice::EndOrTrash | TrashChoice::ThenEnd => {
-                    risk.end = Some("run")
-                }
+                TrashChoice::SelectOrEnd | TrashChoice::EndOrTrash => risk.end = Some("run"),
                 _ => (),
-            }
-            if rule.gain > 0 {
-                risk.credit = true;
-            }
-            if rule.trash_source {
-                risk.self_trash = true;
             }
             risk
         }
@@ -426,10 +415,6 @@ pub fn consequence(id: PrintId, row: Row) -> Option<Consequence> {
             | InstallFrom::FreeFromHqOrArchives,
         ) => Consequence {
             install_from: Some("hqArchives".to_owned()),
-            ..Default::default()
-        },
-        PreventStealTrash => Consequence {
-            no_steal: true,
             ..Default::default()
         },
     };
@@ -600,7 +585,12 @@ impl super::Row {
         } else {
             let mut effect = consequence(id, sub).unwrap_or_default();
             effect.copy_sub = matches!(sub.instruction, Subroutine::Copy(_));
-            effect.advance = matches!(sub.instruction, Subroutine::OptionalAdvance);
+            if let Subroutine::Resolve(effects) = sub.instruction {
+                use trace7_cards::{CorpEffect, Effect};
+                effect.advance = effects
+                    .iter()
+                    .any(|e| matches!(e, Effect::Corp(CorpEffect::OptionalAdvance { .. })));
+            }
             let passage = Passage::printed(id, sub, &effect);
             (effect, passage)
         };

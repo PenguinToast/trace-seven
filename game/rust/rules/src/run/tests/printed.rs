@@ -276,6 +276,9 @@ fn a_private_firing_keeps_its_payment_without_publishing_a_cascade() {
     install(&mut g, "palisade");
     start(&mut g);
     encounter::fire_row(&mut g, owner, 1, true).unwrap();
+    // Direct firing bypasses the action pipeline. Run the row's queued
+    // instructions up to the first actual decision, just as apply does.
+    g.settle().unwrap();
     assert_eq!(g.actions(), [Action::Select(target)]);
     assert!(g.cascades().next().is_none());
     let mut g = restore(&g);

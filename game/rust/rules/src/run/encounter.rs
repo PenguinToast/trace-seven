@@ -734,8 +734,15 @@ pub(super) fn resolve_row(
             r.next_copies = r.next_copies.checked_add(1).ok_or("Too many copied rows")?;
         }
         LoseClicks(n) => g.lose_clicks(crate::Side::Runner, n)?,
-        TrashThisIce => g.trash_by(Side::Corp, uid)?,
-        Resolve(effects) => g.effects(Side::Corp, uid, effects)?,
+        Resolve(effects) => {
+            let source = crate::Source::from(g.piece(uid).ok_or("Missing firing ice")?);
+            g.queue.extend(
+                effects
+                    .iter()
+                    .rev()
+                    .map(|&effect| crate::effects::Task::SubroutineEffect { source, effect }),
+            );
+        }
         PayOr { credits, penalty } => offer_payment(g, uid, credits, penalty)?,
         NetUnlessJackOut(amount) if active(g)?.jack_locked() || !active(g)?.can_afford_exit(g) => {
             resolve_penalty(g, uid, Penalty::NetDamage(amount))?;
@@ -745,7 +752,6 @@ pub(super) fn resolve_row(
             r.open(Window::JackOutOrDamage(amount));
             r.focus = Some(uid);
         }
-        MandatoryPayment(cost) => effect(g, uid, Effect::PayIfAbleOrEndRun(cost))?,
         CorpPayToContinue(cost) => {
             if g.corp.credits < cost {
                 return super::end_from_card(g, uid);
@@ -857,18 +863,10 @@ pub(super) fn resolve_row(
                 std::iter::once(Choice::EndRun).chain(can_pay.then_some(Choice::TakeDamage(n))),
             );
         }
-        OptionalAdvance => g.effects(
-            Side::Corp,
-            uid,
-            &[Effect::Corp(trace7_cards::CorpEffect::OptionalAdvance {
-                minimum: 0,
-            })],
-        )?,
         Tag(n) => g.tag(n.into())?,
         TrashAll(target) => targets::trash_all(g, uid, target)?,
         Trash(rule) => targets::trash(g, uid, rule)?,
         Install(source) => targets::install(g, uid, source)?,
-        PreventStealTrash => super::lock_access(g, uid)?,
         InstallIceInward => targets::inward(g, uid)?,
         Gain(n) => g.card_gain(uid, Side::Corp, n)?,
         LoseCredits(n) => {

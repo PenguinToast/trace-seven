@@ -85,6 +85,253 @@ fn search_commits_the_shuffle_before_split_funding_and_never_repeats_it() {
 }
 
 #[test]
+fn searched_event_funds_after_the_shuffle_and_keeps_the_grant_across_restore() {
+    let mut g = table();
+    let bank = loaded(&mut g, "mystic_maemi", 1);
+    let parent = hand_card(&mut g, 0, crate::id("planned_assault").unwrap());
+    g.runner.deck[1].id = crate::id("dirty_laundry").unwrap();
+    let target = crate::Source::from(&g.runner.deck[1]);
+    g.manual_funding[Runner as usize] = true;
+    g.begin_recording();
+    g.apply(Action::Play {
+        uid: parent.uid,
+        cost: parent.print.card().cost.unwrap(),
+    })
+    .unwrap();
+    if g.funding.is_some() {
+        g.apply(Action::Funding(0)).unwrap();
+    }
+    let before = (g.runner.credits, g.runner.clicks);
+    let mut expected = g.clone();
+    expected.take(target.uid).unwrap();
+    expected.shuffle(Runner);
+    g.begin_recording();
+    g.apply(Action::Runner(runner::Choice::Reveal(target.uid)))
+        .unwrap();
+    assert_eq!(g.random_index, expected.random_index);
+    assert_eq!(
+        g.runner.deck.iter().map(|p| p.uid).collect::<Vec<_>>(),
+        expected
+            .runner
+            .deck
+            .iter()
+            .map(|p| p.uid)
+            .collect::<Vec<_>>()
+    );
+    let grant = g
+        .activity()
+        .events
+        .iter()
+        .find(|entry| matches!(entry.fact, crate::Occurrence::Shuffled { .. }))
+        .unwrap()
+        .origin;
+    assert_eq!(grant.cause, crate::Cause::Play(parent));
+    assert_eq!((g.runner.credits, g.runner.clicks), before);
+    let pending = g.funding.as_ref().unwrap();
+    assert_eq!(pending.target(&g).unwrap().uid, target.uid);
+    assert_eq!(pending.cost, 2);
+    assert!(g.payment_v1().is_some());
+    validate_commitment(&g).unwrap();
+    for spend in [0, 1] {
+        let mut resumed = restore(&g);
+        resumed.begin_recording();
+        resumed.apply(Action::Funding(spend)).unwrap();
+        assert_eq!(resumed.random_index, expected.random_index);
+        assert_eq!(resumed.runner.clicks, before.1);
+        assert_eq!(resumed.runner.credits, before.0 - 2 + spend);
+        assert_eq!(resumed.piece(bank).unwrap().credits, 1 - spend);
+        assert!(resumed.funding.is_none());
+        assert!(
+            resumed
+                .actions()
+                .contains(&Action::Runner(runner::Choice::Run("hq".into())))
+        );
+        let played = resumed.activity().events.iter().find(|e| matches!(e.fact,
+            crate::Occurrence::Played { card, from: crate::Location::Other, grant: Some(origin), .. }
+                if card == target && origin == grant)).unwrap();
+        let debits = payments(&resumed);
+        assert_eq!(debits.len(), 1 + spend as usize);
+        for (entry, tx) in debits {
+            assert_eq!(entry.origin, played.origin);
+            assert_eq!(tx.purpose, Some(PaymentReason::Play(target)));
+        }
+    }
+}
+
+#[test]
+fn granted_heap_events_choose_their_price_before_funding_and_pay_once() {
+    use crate::corp_extra::orders::Choice::Amount;
+    for variable in [false, true] {
+        let mut g = table();
+        let source = put(&mut g, "same_old_thing");
+        let bank = loaded(&mut g, "mystic_maemi", 1);
+        let mut target = g.runner.deck.pop().unwrap();
+        target.id = crate::id(if variable { "bribery" } else { "dirty_laundry" }).unwrap();
+        target.faceup = true;
+        let uid = target.uid;
+        g.runner.discard.push(target);
+        g.manual_funding[Runner as usize] = true;
+        g.apply(Action::Ability {
+            uid: source,
+            index: 0,
+        })
+        .unwrap();
+        let prior = (g.runner.credits, g.runner.clicks);
+        g.apply(Action::Select(uid)).unwrap();
+        if variable {
+            assert!(g.funding.is_none());
+            g = restore(&g);
+            g.apply(Action::CorpChoice(Amount(2))).unwrap();
+        }
+        let mut g = restore(&g);
+        assert_eq!(g.funding.as_ref().unwrap().cost, 2);
+        assert_eq!(g.funding.as_ref().unwrap().target(&g).unwrap().uid, uid);
+        assert_eq!((g.runner.credits, g.runner.clicks), prior);
+        g.begin_recording();
+        g.apply(Action::Funding(1)).unwrap();
+        assert_eq!((g.runner.credits, g.runner.clicks), (prior.0 - 1, prior.1));
+        assert_eq!(g.piece(bank).unwrap().credits, 0);
+        assert!(g.funding.is_none());
+        assert!(g.activity().events.iter().any(|e| matches!(e.fact,
+            crate::Occurrence::Played {card, from: crate::Location::Discard, ..}
+                if card.uid == uid)));
+        assert_eq!(
+            g.runner.discard.iter().filter(|p| p.uid == source).count(),
+            1
+        );
+    }
+}
+
+#[test]
+fn event_payment_follows_a_declined_or_accepted_discount_without_repeating_the_sacrifice() {
+    let mut g = table();
+    let bank = loaded(&mut g, "mystic_maemi", 1);
+    put(&mut g, "patchwork");
+    let target = g.runner.hand[0].uid;
+    let other = g.runner.hand[1].uid;
+    g.manual_funding[Runner as usize] = true;
+    g.apply(Action::Play {
+        uid: target,
+        cost: 5,
+    })
+    .unwrap();
+    let clicks = g.runner.clicks;
+    let pool = g.runner.credits;
+    for use_discount in [false, true] {
+        let mut offered = restore(&g);
+        offered
+            .apply(Action::Runner(if use_discount {
+                Pick(other)
+            } else {
+                runner::Choice::Pass
+            }))
+            .unwrap();
+        let mut resumed = restore(&offered);
+        let price = if use_discount { 3 } else { 5 };
+        assert_eq!(resumed.funding.as_ref().unwrap().cost, price);
+        assert!(resumed.runner.hand.iter().all(|p| p.uid != target));
+        resumed.apply(Action::Funding(1)).unwrap();
+        assert!(resumed.funding.is_none());
+        assert_eq!(resumed.runner.clicks, clicks);
+        assert_eq!(resumed.runner.credits, pool - price + 1 + 9);
+        assert_eq!(resumed.piece(bank).unwrap().credits, 0);
+        assert_eq!(
+            resumed
+                .runner
+                .discard
+                .iter()
+                .filter(|p| p.uid == other)
+                .count(),
+            usize::from(use_discount)
+        );
+        assert_eq!(
+            resumed
+                .runner
+                .discard
+                .iter()
+                .filter(|p| p.uid == target)
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
+fn paid_stack_picks_preserve_search_order_and_already_committed_splits() {
+    use trace7_cards::selection::ProgramArea;
+
+    let stack = |g: &Game| g.runner.deck.iter().map(|p| p.uid).collect::<Vec<_>>();
+    for (source, target, hosted) in [
+        ("rabbit_hole", "rabbit_hole", false),
+        ("muse", "corroder", true),
+    ] {
+        let mut g = table();
+        let bank = loaded(&mut g, "paladin_poemu", 1);
+        g.manual_funding[Runner as usize] = true;
+        let first = hand_card(&mut g, 0, crate::id(source).unwrap());
+        let incoming = g.runner.deck[1].uid;
+        let print = crate::id(target).unwrap();
+        g.runner.deck[1].id = print;
+        g.apply(Action::Install {
+            uid: first.uid,
+            server: None,
+            cost: first.print.card().cost.unwrap(),
+        })
+        .unwrap();
+        g.apply(Action::Funding(0)).unwrap();
+        g.apply(Action::Runner(if hosted {
+            runner::Choice::Area(ProgramArea::Stack)
+        } else {
+            runner::Choice::Confirm(true)
+        }))
+        .unwrap();
+        g.look_at_top(Runner, Runner, 3, false);
+        let before = g.runner.credits;
+        let pick = Action::Runner(Pick(incoming));
+        let (purpose, cost) = price(&g, &pick).unwrap();
+        assert_eq!(purpose, Purpose::Install(print));
+        let mut expected = g.clone();
+        if hosted {
+            // Muse shuffles the whole stack, including the chosen program.
+            expected.shuffle_then_take(Runner, incoming).unwrap();
+        } else {
+            expected.take(incoming).unwrap();
+            expected.shuffle(Runner);
+        }
+        for legacy in [false, true] {
+            let mut split = restore(&g);
+            if legacy {
+                // Earlier saves could already have allocated an account
+                // before committing the search. Finish that same action once.
+                assert!(review(&mut split, purpose, cost, Some(&pick)).unwrap());
+                assert_eq!(stack(&split), stack(&g));
+            } else {
+                split.apply(pick.clone()).unwrap();
+                assert_eq!(stack(&split), stack(&expected));
+                assert!(split.runner_state.stack.for_seat(Runner).top.is_empty());
+                let placement = split.funded_placement().unwrap();
+                assert!(placement.detached);
+                assert_eq!(placement.incoming.uid, incoming);
+                assert_eq!(placement.host, hosted.then_some(first.uid));
+            }
+            assert_eq!(split.runner.credits, before);
+            assert_eq!(split.piece(bank).unwrap().credits, 1);
+            let mut paid = restore(&split);
+            paid.apply(Action::Funding(1)).unwrap();
+            assert!(paid.funding.is_none());
+            assert_eq!(paid.runner.credits, before - (cost - 1));
+            assert_eq!(paid.piece(bank).unwrap().credits, 0);
+            assert_eq!(stack(&paid), stack(&expected));
+            assert!(paid.runner_state.stack.for_seat(Runner).top.is_empty());
+            assert_eq!(
+                paid.rig.iter().find(|p| p.uid == incoming).unwrap().host,
+                hosted.then_some(first.uid)
+            );
+        }
+    }
+}
+
+#[test]
 fn resuming_a_manual_action_reviews_the_first_install_from_the_actual_active_sources() {
     let mut g = table();
     let bank = loaded(&mut g, "paladin_poemu", 1);

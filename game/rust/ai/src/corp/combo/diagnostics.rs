@@ -28,7 +28,7 @@ fn recycle(p: &impl Visible) -> bool {
     })
 }
 fn bank(p: &impl Visible) -> bool {
-    rules(p).is_some_and(|d| d.play.iter().any(|e| matches!(e, Effect::Gain(_))))
+    rules(p).is_some_and(|d| d.play.iter().any(|e| e.credit_gain().is_some()))
 }
 
 struct Finish<'a> {

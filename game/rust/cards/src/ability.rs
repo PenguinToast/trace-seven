@@ -74,6 +74,13 @@ impl Cost {
 /// if several modes use the same price or share part of their effects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Requirement {
+    All(&'static [Self]),
+    Any(&'static [Self]),
+    Hq,
+    /// Honor the printed filter, destinations and permission to choose nothing.
+    InstallFromHq,
+    ApproachingUnrezzed,
+    RedirectOutermost(crate::Central),
     AllCentrals,
     RunnerScoredCard,
     HostedAgenda,
@@ -112,7 +119,10 @@ pub enum Requirement {
     LocalRunWithTag,
     HeldCredits(i16),
     CanHostAndRez(i16),
-    BoostableIce { local: bool, power: u8 },
+    BoostableIce {
+        local: bool,
+        power: u8,
+    },
     GripInstall(crate::selection::GripInstall, i16),
     BrokenSubroutine,
     DuringLocalRun,
@@ -122,8 +132,13 @@ pub enum Requirement {
     InstalledTarget(&'static str),
     OncePerRun,
     Threat(i16),
-    OtherRoot { advanceable: bool },
-    OncePerRunAtThreat { minimum: i16, label: &'static str },
+    OtherRoot {
+        advanceable: bool,
+    },
+    OncePerRunAtThreat {
+        minimum: i16,
+        label: &'static str,
+    },
     MoveUpgrade,
     ApproachingRezzed(&'static str),
     InstalledIce,
@@ -152,7 +167,9 @@ pub enum Requirement {
     GripEquipment,
     HeldCards(u8),
     GripProgram,
-    InstallHeld { affordable: bool },
+    InstallHeld {
+        affordable: bool,
+    },
     ProgramInGrip(crate::selection::Program),
     SelectedServer,
     Virus(u8),
@@ -387,9 +404,9 @@ impl Ability {
             panic!("Income requires a printed payout");
         };
         self.payout = Some(match effects {
-            [Effect::Gain(n), ..] => Payout::Fixed(*n),
             [Effect::Take(n)] => Payout::FromCounters(*n),
             [Effect::Load(n), Effect::TakeAll] => Payout::TakeAllPlus(*n),
+            [effect, ..] => Payout::Fixed(effect.credit_gain().expect("No income instruction")),
             _ => panic!("No income instruction"),
         });
         self

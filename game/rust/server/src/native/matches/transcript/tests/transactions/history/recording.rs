@@ -385,6 +385,11 @@ fn gain(snapshot: &Value) -> &Value {
     assert!(id.is_string(), "{credit}");
     assert_eq!(credit["at"], view["logCount"]);
     let gain = &view["resources"][0];
+    assert!(
+        gain["transactionId"]
+            .as_str()
+            .is_some_and(|id| !id.is_empty())
+    );
     assert_eq!(gain["owner"], credit["at"]);
     assert_eq!(gain["cause"], json!({"kind":"event","event":id}));
     gain
@@ -423,6 +428,8 @@ async fn an_open_vote_does_not_move_the_receipt_or_history_off_the_original_revi
         let mut expected = gain(&previous).clone();
         let current = gain(&next);
         assert_ne!(current["cause"], expected["cause"]);
+        assert_ne!(current["transactionId"], expected["transactionId"]);
+        expected["transactionId"] = current["transactionId"].clone();
         expected["owner"] = next["view"]["logCount"].clone();
         expected["cause"] = current["cause"].clone();
         assert_eq!(next["view"]["resources"], json!([expected]));

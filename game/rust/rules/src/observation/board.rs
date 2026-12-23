@@ -893,6 +893,7 @@ impl Game {
             // A question can interrupt a run while multiple triggers remain.
             // Only the order decision itself lacks a single source.
             ordering: !self.corp_instructions().is_empty()
+                || self.replacement_order().is_some()
                 || self.phase == Phase::Run
                     && self.run.as_ref().is_some_and(|r| r.order_key().is_some())
                 || matches!(self.runner_pending, Some(runner::Pending::Order { .. })),

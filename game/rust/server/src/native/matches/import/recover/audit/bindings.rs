@@ -9,6 +9,8 @@ use trace7_rules::{
     visibility::{Board, OffBoard},
 };
 
+mod forced;
+
 type Check<T = ()> = Result<T, &'static str>;
 
 fn transfers(events: &[Value], owner: Side) -> impl Iterator<Item = &Value> {
@@ -20,7 +22,34 @@ fn transfers(events: &[Value], owner: Side) -> impl Iterator<Item = &Value> {
     })
 }
 
-#[derive(Clone)]
+/// Keep repeated printed identities in their revealed positions. A
+/// sample is drawn without replacement. Neither the ordering of copies
+/// within one title nor the identity of an unused copy is a command.
+fn complete_sample(hand: &[Piece], ids: &[Value], known: &[Uid]) -> Option<Vec<Uid>> {
+    let mut sample = vec![None; ids.len()];
+    for (i, uid) in known.iter().enumerate() {
+        if known[..i].contains(uid) {
+            return None;
+        }
+        let card = hand.iter().find(|p| p.uid == *uid)?;
+        let slot = ids
+            .iter()
+            .enumerate()
+            .position(|(i, id)| sample[i].is_none() && *id == card.id.name())?;
+        sample[slot] = Some(*uid);
+    }
+    for (i, id) in ids.iter().enumerate() {
+        if sample[i].is_none() {
+            let card = hand
+                .iter()
+                .find(|p| *id == p.id.name() && !sample.contains(&Some(p.uid)))?;
+            sample[i] = Some(card.uid);
+        }
+    }
+    sample.into_iter().collect()
+}
+
+#[derive(Clone, PartialEq, Eq)]
 struct Target {
     copy: Uid,
     handle: u64,
@@ -28,7 +57,7 @@ struct Target {
     wire: String,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub(super) struct Bindings {
     issued: HashMap<String, Target>,
     handles: HashSet<u64>,
@@ -157,10 +186,10 @@ impl Bindings {
         Some(batch.into_iter().map(|p| p.uid).collect())
     }
 
-    /// The random sample is public by print. Later moves remain separate
-    /// commands. Only a matching transfer receipt can disambiguate a
-    /// revealed print with multiple physical copies in HQ. No fallback to
-    /// hand order, and no interchange of repeated prints within a sample.
+    /// A reveal records the sample by print. A later transfer binds one
+    /// physical copy even if that title occurs several times. Reserve those
+    /// copies first. Only unrecoverable, unused sample slots can be witnessed
+    /// by another eligible copy. Every placement still executes separately.
     pub(super) fn placement_sample(
         &self,
         g: &Game,
@@ -176,53 +205,53 @@ impl Bindings {
         if reveals.next().is_some() || ids.is_empty() || ids.len() > g.corp.hand.len() {
             return None;
         }
-        let mut batch = Vec::new();
-        for (i, id) in ids.iter().enumerate() {
-            if ids[..i].contains(id) {
-                return None;
-            }
-            let mut matches = g.corp.hand.iter().filter(|p| p.id.name() == id);
-            let first = matches.next()?;
-            if matches.next().is_none() {
-                batch.push(first.uid);
-                continue;
-            }
-            // A top/bottom placement consists of a Runner pick and a
-            // destination. Cross no unrelated commands, including rewinds.
-            let mut frames = history.positions().skip_while(|p| p.revision() <= revision);
-            let mut witness = None;
-            for _ in 0..ids.len() {
-                let pick = frames.next()?.visible_move(Viewer::Runner).ok()?;
-                let [target] = pick["targets"].as_array()?.as_slice() else {
-                    return None;
-                };
-                let next = frames.next()?;
-                let placement = next.visible_move(Viewer::Runner).ok()?;
-                if pick["actor"] != "runner"
-                    || pick["kind"] != "select"
-                    || placement["actor"] != "runner"
-                    || placement["kind"] != "choice"
-                    || !matches!(placement["mode"].as_str(), Some("top" | "bottom"))
-                {
-                    return None;
-                }
-                if &target["id"] != id {
-                    continue;
-                }
-                let frame = next.trusted_omni().ok()?;
-                let last = frame["logCount"].as_u64()?;
-                let mut transfers = transfers(frame["events"].as_array()?, Side::Corp)
-                    .filter(|event| event["at"] == last);
-                let p = self.transfer(&g.corp.hand, transfers.next()?)?;
-                if transfers.next().is_some() || p.id.name() != id {
-                    return None;
-                }
-                witness = Some(p.uid);
+        let mut frames = history.positions().skip_while(|p| p.revision() <= revision);
+        let mut known = Vec::new();
+        let mut event_count = omni["eventCount"].as_u64();
+        for _ in 0..ids.len() {
+            let Some(pick) = frames.next() else { break };
+            let pick = pick.visible_move(Viewer::Runner).ok()?;
+            if pick["actor"] != "runner" || pick["kind"] != "select" {
                 break;
             }
-            batch.push(witness?);
+            let [target] = pick["targets"].as_array()?.as_slice() else {
+                break;
+            };
+            let Some(next) = frames.next() else { break };
+            let placement = next.visible_move(Viewer::Runner).ok()?;
+            if placement["actor"] != "runner"
+                || placement["kind"] != "choice"
+                || !matches!(placement["mode"].as_str(), Some("top" | "bottom"))
+            {
+                break;
+            }
+            let board = next.trusted_omni().ok()?;
+            let events = board["events"].as_array()?;
+            let end = board["eventCount"].as_u64();
+            let card = if let Some((start, end)) = event_count.zip(end) {
+                let n = usize::try_from(end.checked_sub(start)?).ok()?;
+                let mut moves = transfers(&events[events.len().checked_sub(n)?..], Side::Corp);
+                let card = self.transfer(&g.corp.hand, moves.next()?)?;
+                if moves.next().is_some() {
+                    return None;
+                }
+                card
+            } else {
+                let last = board["logCount"].as_u64()?;
+                let mut moves = transfers(events, Side::Corp).filter(|e| e["at"] == last);
+                let card = self.transfer(&g.corp.hand, moves.next()?)?;
+                if moves.next().is_some() {
+                    return None;
+                }
+                card
+            };
+            if target["id"] != card.id.name() {
+                return None;
+            }
+            known.push(card.uid);
+            event_count = end;
         }
-        Some(batch)
+        complete_sample(&g.corp.hand, ids, &known)
     }
 
     /// Recover the optional access descriptor only from the current
@@ -687,10 +716,43 @@ impl Bindings {
         Ok(())
     }
 
+    // A chance hint can be absent or incomplete. A retained public
+    // reveal still constrains the entire group, including unpicked cards.
+    fn verify_hand_reveals(&self, g: &Game, omni: &Value) -> Check {
+        let Some(events) = self.fresh(omni) else {
+            return Ok(());
+        };
+        let mut actual = g.activity().events.iter().filter_map(|e| match &e.fact {
+            trace7_rules::Occurrence::Reveal {
+                from: Some(trace7_rules::Location::Hand),
+                side: Side::Runner,
+                ids,
+                ..
+            } => Some(ids),
+            _ => None,
+        });
+        for event in events.iter().filter(|e| {
+            e["kind"] == "reveal"
+                && e["from"] == "hand"
+                && e["side"] == "runner"
+                && e.get("ids").is_some()
+        }) {
+            let retained = event["ids"].as_array().ok_or("hand reveal")?;
+            let ids = actual.next().ok_or("hand reveal")?;
+            if ids.len() != retained.len()
+                || ids.iter().zip(retained).any(|(p, id)| *id != p.name())
+            {
+                return Err("hand reveal");
+            }
+        }
+        Ok(())
+    }
+
     // TS records the command from the acting seat. An HQ/R&D alias
     // authorizes the current access alone. The mask belongs to the recorded
     // position, not today's rules for determining what the Runner can see.
     pub(super) fn verify_position(&mut self, g: &Game, omni: &Value, pos: &Position) -> Check {
+        self.verify_hand_reveals(g, omni)?;
         self.verify(g, omni)?;
         if g.side != Side::Runner || omni["decision"] != "runner" {
             return Ok(());
@@ -1514,4 +1576,63 @@ fn final_archive_access_requires_one_remaining_target_and_its_receipt() {
     after["eventCount"] = 1.into();
     g.corp.discard[0].id = id("hostile_takeover").unwrap();
     assert_eq!(links.final_archive_access(&g, &g.actions(), &after), None);
+}
+
+#[test]
+fn a_repeated_hq_sample_reserves_each_transferred_copy_before_filling_unused_slots() {
+    let mut g = duplicate_deal();
+    let hand = &mut g.corp.hand;
+    hand[1].id = trace7_rules::id("ice_wall").unwrap();
+    let ids = serde_json::json!(["hedge_fund", "ice_wall", "hedge_fund"]);
+    let ids = ids.as_array().unwrap();
+    let (a, b) = (hand[3].uid, hand[2].uid);
+    assert_eq!(
+        complete_sample(hand, ids, &[a, b]),
+        Some(vec![a, hand[1].uid, b])
+    );
+    let possible = complete_sample(hand, ids, &[a]).unwrap();
+    assert_eq!(possible[0], a);
+    assert_ne!(possible[0], possible[2]);
+    assert!(complete_sample(hand, ids, &[a, a]).is_none());
+    assert!(complete_sample(hand, ids, &[a, b, hand[0].uid]).is_none());
+    assert!(complete_sample(&hand[1..], ids, &[hand[0].uid]).is_none());
+}
+
+#[test]
+fn even_an_unused_revealed_card_must_match_the_sample() {
+    use trace7_rules::{Action, Phase, id};
+    let mut g = duplicate_deal();
+    g.phase = Phase::Action;
+    g.active = Side::Runner;
+    g.side = Side::Runner;
+    g.runner.clicks = 4;
+    g.runner.hand[0].id = id("burner").unwrap();
+    g.begin_recording();
+    let p = &g.runner.hand[0];
+    g.apply(Action::Play {
+        uid: p.uid,
+        cost: p.id.card().cost.unwrap_or(0),
+    })
+    .unwrap();
+    for _ in 0..16 {
+        if g.prompt.is_some() {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    assert_eq!(g.selected.len(), 3);
+    let bindings = Bindings {
+        event_count: Some(0),
+        ..Bindings::default()
+    };
+    let mut retained = serde_json::json!({"eventCount":1,"events":[{
+        "kind":"reveal","from":"hand","side":"runner",
+        "ids":["hedge_fund","hedge_fund","hedge_fund"]
+    }]});
+    bindings.verify_hand_reveals(&g, &retained).unwrap();
+    retained["events"][0]["ids"][2] = "ice_wall".into();
+    assert_eq!(
+        bindings.verify_hand_reveals(&g, &retained),
+        Err("hand reveal")
+    );
 }

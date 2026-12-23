@@ -1006,10 +1006,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         "its_a_trap",
         &Definition {
             triggers: &[on(Event::Exposed, Effect::Damage(Net, 2))],
-            ..printed(&[Trash(TrashTarget {
-                trash_source: true,
-                ..TrashTarget::OWN
-            })])
+            ..printed(&[Resolve(&[
+                Effect::IceTrash(TrashTarget::OWN),
+                Effect::TrashSelf,
+            ])])
         },
     ),
     (
@@ -1641,10 +1641,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ..printed(&[
                 TRASH_PROGRAM,
                 TRASH_PROGRAM,
-                Trash(TrashTarget {
-                    alternative: crate::ice::TrashChoice::ThenEnd,
-                    ..TrashTarget::RESOURCE
-                }),
+                Resolve(&[Effect::IceTrash(TrashTarget::RESOURCE), STOP]),
             ])
         },
     ),
@@ -1905,11 +1902,13 @@ pub(crate) const CARDS: crate::Definitions = &[
     ),
     (
         "lab_dog",
-        &printed(&[Trash(TrashTarget {
-            chooser: Side::Runner,
-            trash_source: true,
-            ..TrashTarget::HARDWARE
-        })]),
+        &printed(&[Resolve(&[
+            Effect::IceTrash(TrashTarget {
+                chooser: Side::Runner,
+                ..TrashTarget::HARDWARE
+            }),
+            Effect::TrashSelf,
+        ])]),
     ),
     (
         "swordsman",
@@ -2056,7 +2055,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             ..printed(&[pay_end(1)])
         },
     ),
-    ("datapike", &printed(&[MandatoryPayment(2), EndRun])),
+    (
+        "datapike",
+        &printed(&[Resolve(&[Effect::PayIfAbleOrEndRun(2)]), EndRun]),
+    ),
     (
         "next_bronze",
         &Definition {

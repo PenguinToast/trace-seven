@@ -3,6 +3,7 @@
 use super::*;
 use Side::{Corp, Runner};
 use cards::payment::Payment;
+mod forfeit;
 mod grip;
 pub mod inspect;
 pub(crate) mod order;
@@ -347,6 +348,28 @@ pub enum Task {
     FinishTags {
         notify: Option<Uid>,
     },
+    /// A row may ask a question in the run window between instructions.
+    /// Retain the firing copy even if a child effect moves it out of play.
+    SubroutineEffect {
+        source: Source,
+        effect: Effect,
+    },
+    /// The selected instruction survives its source leaving play. Its cost
+    /// and all reactions to that cost resolve before the firing begins.
+    FireCaptured {
+        run: Option<crate::EventId>,
+        ice: Uid,
+        row: u16,
+        instruction: trace7_cards::ice::Template,
+    },
+    /// Resolve against the selected installation after paying a cost. A
+    /// returning copy has a new handle, even when its private UID survives.
+    InstalledEffect {
+        source: Source,
+        target: Source,
+        run: Option<crate::EventId>,
+        effect: Effect,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -387,8 +410,7 @@ impl Prompt {
         if matches!(
             effect,
             Effect::RunnerPile(
-                cards::selection::RunnerPile::ForfeitForPoints(_)
-                    | cards::selection::RunnerPile::InstallProgramFree(_)
+                cards::selection::RunnerPile::InstallProgramFree(_)
                     | cards::selection::RunnerPile::CorpDerez
                     | cards::selection::RunnerPile::ReturnUnrezzed(_)
                     | cards::selection::RunnerPile::TrashPassedIce
@@ -457,10 +479,10 @@ impl Prompt {
         if let Effect::SiftRd { step, .. } = effect {
             return !matches!(step, cards::selection::Sift::Trash);
         }
-        if let Effect::Corp(CorpEffect::Forfeit { .. }) = effect {
-            // Review a loss, including a sole option, until the player
-            // has begun to order a group and the last target is forced.
-            return !g.selected.is_empty();
+        if let Effect::Forfeit(request) = effect {
+            // Choosing a paid ability already consented to a mandatory cost.
+            // Review an uncommitted loss until only a group's last pick remains.
+            return matches!(request, cards::Forfeit::Committed(_)) || !g.selected.is_empty();
         }
         if let Effect::Corp(CorpEffect::SelectCards(Selection::Installed { .. })) = effect {
             return crate::corp_extra::selection::target(g, source)
@@ -737,6 +759,28 @@ impl Game {
         self.enqueue(owner, source, None, effects);
         Ok(())
     }
+
+    pub(crate) fn queue_on_installation(
+        &mut self,
+        source: Uid,
+        target: Uid,
+        effect: impl FnOnce(Uid) -> Effect,
+    ) -> Result<()> {
+        let source = Source::from(self.piece(source).ok_or("Missing effect source")?);
+        let target = self
+            .installed()
+            .find(|p| p.uid == target)
+            .map(Source::from)
+            .ok_or("Missing installed target")?;
+        self.queue.push(Task::InstalledEffect {
+            source,
+            target,
+            run: self.run.as_ref().and_then(|r| r.started).map(|e| e.id),
+            effect: effect(target.uid),
+        });
+        Ok(())
+    }
+
     pub(crate) fn enqueue(
         &mut self,
         owner: Side,
@@ -837,7 +881,8 @@ impl Game {
         }
         .ok_or("Missing trigger source")?;
         let print = subject.and_then(|uid| self.piece(uid)).map(|p| p.id);
-        let tasks = cards::effects_on(id, event, subject, print)
+        let designation = || self.runner_state.designated_site(source);
+        let tasks = cards::effects_with_designation(id, event, subject, print, designation)
             .rev()
             .map(|effect| Task::Apply {
                 owner: id.card().side,
@@ -1089,6 +1134,12 @@ impl Game {
         }
         Ok(())
     }
+    fn continuing_run(&self, id: Option<crate::EventId>) -> bool {
+        self.run
+            .as_ref()
+            .is_some_and(|r| r.started.map(|e| e.id) == id && r.phase != run::Window::RunEnd)
+    }
+
     pub(crate) fn settle(&mut self) -> Result<()> {
         // Earlier choices can leave an arbitrarily deep stack of callers.
         // Bound automatic work between returns to those callers. Only a
@@ -1180,7 +1231,10 @@ impl Game {
                 r.waiting_on_access(self.queue.len())
                     // An ice instruction can ask for a choice directly in
                     // the run window, without creating a separate prompt.
-                    || matches!(self.queue.last(), Some(Task::SubroutineResolved { .. }))
+                    || matches!(
+                        self.queue.last(),
+                        Some(Task::SubroutineResolved { .. } | Task::SubroutineEffect { .. })
+                    )
                         && r.awaiting_subroutine_choice()
             });
             if !running
@@ -1221,10 +1275,43 @@ impl Game {
                         }
                     }
                     Task::AfterIceDamage { run, ice, next } => {
-                        if self.run.as_ref().is_some_and(|r| {
-                            r.started.map(|e| e.id) == run && r.phase != run::Window::RunEnd
-                        }) {
+                        if self.continuing_run(run) {
                             run::after_damage(self, ice, next)?;
+                        }
+                    }
+                    Task::InstalledEffect {
+                        source,
+                        target,
+                        run,
+                        effect,
+                    } => {
+                        if self.installed().any(|p| Source::from(p) == target)
+                            && (!matches!(effect, Effect::OnPass { .. })
+                                || self.continuing_run(run))
+                        {
+                            self.instruction(source.print.card().side, source.uid, effect)?;
+                        }
+                    }
+                    Task::SubroutineEffect { source, effect } => {
+                        // A delayed self-trash cannot reach into Archives or
+                        // trash a new installation of the same physical copy.
+                        if effect != Effect::TrashSelf
+                            || self
+                                .installed()
+                                .any(|p| p.uid == source.uid && p.handle == source.handle)
+                        {
+                            self.instruction(Corp, source.uid, effect)?;
+                        }
+                    }
+                    Task::FireCaptured {
+                        run,
+                        ice,
+                        row,
+                        instruction,
+                    } => {
+                        if self.continuing_run(run) {
+                            let sub = instruction.borrowed().ok_or("Missing subroutine")?;
+                            run::fire_captured(self, ice, row, sub)?;
                         }
                     }
                     Task::SubroutineResolved { run, ice, .. } => {
@@ -1909,6 +1996,7 @@ impl Game {
                     out.extend(server.ice.iter().map(|p| Action::Select(p.uid)));
                 }
             }
+            Effect::Forfeit(request) => forfeit::options(self, request, out),
             Effect::RunnerPile(rule) => pile::options(self, prompt.source, rule, out),
             Effect::ChooseTags(rule) => {
                 use cards::selection::TagOffer::*;
@@ -2321,7 +2409,7 @@ impl Game {
                     self.trigger(source, Event::Emptied)?;
                 }
             }
-            Effect::OnPass { ice, offer } => run::at_pass::begin(self, source, ice, offer)?,
+            Effect::OnPass { ice, offer } => run::at_pass::begin(self, owner, source, ice, offer)?,
             Effect::Predict(rule) => prediction::begin(self, source, rule)?,
             Effect::OfferRevealDraw { target, price } => {
                 if self.corp.hand.iter().any(|p| p.uid == target)
@@ -2393,6 +2481,7 @@ impl Game {
                     cards::selection::RunnerPile::ShuffleHeld(shuffle_back),
                 )?;
             }
+            Effect::Forfeit(request) => forfeit::resolve(self, owner, source, request, None)?,
             Effect::RunnerPile(rule) => pile::begin(self, source, rule)?,
             Effect::ChooseTags(rule) => {
                 let available = match rule {
@@ -2717,7 +2806,7 @@ impl Game {
                 if self.run.as_ref().is_some_and(|r| !r.encounter_prevented)
                     && self
                         .piece(source)
-                        .is_some_and(|p| p.power >= i16::from(power))
+                        .is_some_and(|p| power.plan(p.power).is_ok())
                 {
                     self.ask(Runner, owner, source, effect)?;
                 }
@@ -3017,9 +3106,21 @@ impl Game {
                     self.shuffle_batch(Corp, crate::ShuffleBatch::Discard(1));
                 }
             }
-            Effect::GainAndDraw { credits, cards } => {
+            Effect::GainTogether {
+                credits,
+                cards,
+                publicity,
+            } => {
+                // The stack preserves the credit receipt as the parent of
+                // its reactions. Finish this instruction above them, even
+                // if a before-draw or prevention prompt suspends resolution.
                 self.card_gain(source, owner, credits)?;
-                self.draw(owner, usize::from(cards))?;
+                if cards > 0 {
+                    self.draw(owner, usize::from(cards))?;
+                }
+                if publicity > 0 {
+                    self.instruction(owner, source, Effect::BadPublicity(publicity))?;
+                }
             }
             Effect::RevealRdTop | Effect::RevealRdTopToHq => {
                 if let Some(card) = self.corp.deck.first() {
@@ -3265,8 +3366,9 @@ impl Game {
                         .and_then(|uid| self.piece(uid))
                         .map(crate::Source::from)
                         .ok_or("Missing encounter ice")?;
-                    let card =
-                        crate::Source::from(self.piece(source).ok_or("Missing prevention source")?);
+                    let shield = self.piece(source).ok_or("Missing prevention source")?;
+                    let plan = power.plan(shield.power)?;
+                    let card = crate::Source::from(shield);
                     self.run
                         .as_mut()
                         .ok_or("Missing encounter")?
@@ -3275,10 +3377,7 @@ impl Game {
                         card,
                         ice,
                     });
-                    self.spend_power(source, power)?;
-                    if self.piece(source).is_some_and(|p| p.power == 0) {
-                        self.trash_by(Runner, source)?;
-                    }
+                    self.pay_prevention(source, &plan, Action::Answer(yes))?;
                 }
             }
             (Effect::OfferAgendaHost { target }, Action::Answer(yes)) => {
@@ -3335,6 +3434,9 @@ impl Game {
                     .is_some_and(|s| s.ice.iter().any(|p| p.uid == uid)) =>
             {
                 self.trash_by(Corp, uid)?
+            }
+            (Effect::Forfeit(request), action) => {
+                forfeit::resolve(self, owner, source, request, Some(action))?
             }
             (Effect::RunnerPile(rule), action) => pile::resolve(self, source, rule, action)?,
             (

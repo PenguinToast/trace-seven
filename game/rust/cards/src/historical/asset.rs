@@ -627,7 +627,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ..Offer::new(Key("Choose a card to install"))
                 },
             )
-            .requires(Requirement::AfterOperation)],
+            .requires(Requirement::All(&[
+                Requirement::AfterOperation,
+                Requirement::InstallFromHq,
+            ]))],
             order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
                 optional: false,
                 purpose: false,
@@ -1087,7 +1090,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ..Offer::new(Key("Install"))
                 },
             )
-            .requires(Requirement::OutsideRun)],
+            .requires(Requirement::All(&[
+                Requirement::OutsideRun,
+                Requirement::InstallFromHq,
+            ]))],
             order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
                 filter: crate::orders::Filter::NonAgenda,
                 optional: false,
@@ -1468,10 +1474,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             )],
             abilities: &[cash_out(
                 Cost::TrashAndAdvance(0),
-                |p| Effect::GainAndDraw {
-                    credits: p.power.saturating_mul(2),
-                    cards: p.power.max(0) as u16,
-                },
+                |p| Effect::gain_and_draw(p.power.saturating_mul(2), p.power.max(0) as u16),
                 |_| Offer {
                     badge: Badge::Verb(Key("Trash")),
                     cost: Some(Key("Trash this card")),

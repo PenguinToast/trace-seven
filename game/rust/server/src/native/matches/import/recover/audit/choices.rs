@@ -1,5 +1,5 @@
 //! Old captures occasionally contain only a focused source for a decision.
-//! Require an unambiguous effect on that copy. Preserve the acting seat's
+//! Require a matching effect on that copy. Preserve the acting seat's
 //! original reference and leave the saved move and historical effects intact.
 use super::{Bindings, Boundary, StepRef, Value, json};
 use trace7_archive::Viewer;
@@ -7,8 +7,8 @@ use trace7_live::manual::{ManualMatch, import::playback_candidates};
 use trace7_rules::{Cause, DamageType, Game, Occurrence, Side, Source, run, runner::Pending};
 
 /// Early external firings kept the ice but omitted the selected index.
-/// Try the legal rows of that one ice only. A matching effect must identify
-/// exactly one row before ordinary settlement and full board verification.
+/// Try the legal rows of that one ice only. Keep each row whose effect
+/// matches, including equivalent rows, for settlement and suffix verification.
 /// The resulting witness must never be persisted as a historical index.
 pub(super) fn firing(
     game: &ManualMatch,
@@ -85,9 +85,6 @@ pub(super) fn firing(
                 found.push(path);
             }
         }
-    }
-    if found.len() > 1 {
-        found.clear();
     }
     Some(found)
 }

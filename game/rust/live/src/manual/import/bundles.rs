@@ -729,7 +729,7 @@ fn triggers(game: &ManualMatch, played: &Value, plan: TriggerPlan) -> Option<Man
     let mut credits = 0i64;
     for target in played["targets"].as_array()? {
         let (index, source) = unique(game.menu(g.side).iter().enumerate().filter_map(|(i, a)| {
-            let uid = single::trigger_source(g, a)?;
+            let uid = g.ordered_source(a)?;
             let source = g.piece(uid)?;
             refs::matches(g, target, source).then_some((i, source))
         }))?;

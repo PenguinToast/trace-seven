@@ -234,6 +234,16 @@ fn syn_attack_keeps_the_unselected_hq_copy_on_either_branch() {
 }
 
 #[test]
+fn frame_job_cannot_give_publicity_without_a_runner_forfeit() {
+    let mut t = Table::new("frame_job");
+    let corp = scored(&mut t, Side::Corp, "project_atlas");
+    t.play();
+    assert!(t.discarded(t.source));
+    assert_eq!(t.b.game.bad_pub, 0);
+    assert_eq!(t.b.game.corp.scored[0].uid, corp);
+}
+
+#[test]
 fn frame_job_forfeits_only_the_selected_stolen_agenda() {
     let mut t = Table::new("frame_job");
     let a = scored(&mut t, Side::Runner, "project_atlas");

@@ -502,9 +502,8 @@ impl Board<'_> {
                         BypassPrompt::Question(key) => msg(key),
                         BypassPrompt::Ice(key) => {
                             let mut question = nested(key, printed(ice.id));
-                            if let Some((true, _)) = r.power_bypass(g)
+                            if r.bypass_quote(g).is_some_and(|q| q.last_power())
                                 && let Some(p) = r.focus.and_then(|uid| g.piece(uid))
-                                && p.power == 1
                             {
                                 let warning = nested(
                                     "Spending the last counter removes {0} from the game.",
@@ -1648,10 +1647,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
         }
         BypassDecline => mode(msg("Don’t bypass"), "decline"),
         BypassPower => {
-            let last = r
-                .focus
-                .and_then(|uid| g.piece(uid))
-                .is_some_and(|p| p.power == 1);
+            let last = r.bypass_quote(g).is_some_and(|q| q.last_power());
             mode(
                 msg(if last {
                     "Spend last counter"

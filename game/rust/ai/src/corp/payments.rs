@@ -2,7 +2,10 @@
 //! effect has resolved, so compare the two future positions directly.
 use super::*;
 use defense::Layer;
-use trace7_rules::cards::CorpEffect;
+use trace7_rules::{
+    cards::orders::{Bonus, ThreatOffer},
+    observation::Interaction,
+};
 
 #[derive(Clone, Copy)]
 struct Clear {
@@ -207,6 +210,16 @@ impl Seat<'_> {
         if !self.view.active.is_corp() && self.view.run.is_none() {
             return None;
         }
+        if let Some((price, tags)) = self.view.offers.iter().find_map(|a| match a.interaction {
+            Some(Interaction::ThreatPurchase(ThreatOffer {
+                reward: Bonus::GiveTags(tags),
+                ..
+            })) if a.answer == Some(true) => Some((a.credit_cost, tags)),
+            _ => None,
+        }) {
+            let yes = self.buys_pressure(price, tags.into(), true);
+            return self.view.offers.iter().position(|a| a.answer == Some(yes));
+        }
         let source = self.view.focus.as_ref()?;
         let d = rules(source)?;
         if !self
@@ -238,14 +251,6 @@ impl Seat<'_> {
             .or_else(|| {
                 d.shared_income()
                     .map(|amount| self.share_income(amount.into()))
-            })
-            .or_else(|| {
-                d.play.iter().find_map(|e| match *e {
-                    Effect::Corp(CorpEffect::OptionalTagForCredits { credits, tags, .. }) => {
-                        Some(self.buys_pressure(credits.into(), tags.into(), true))
-                    }
-                    _ => None,
-                })
             })?;
         self.view.offers.iter().position(|a| a.answer == Some(yes))
     }
@@ -258,7 +263,7 @@ struct Terminal {
     count: i64,
     extra: i64,
     price: i64,
-    threshold: i64,
+    offer: ThreatOffer,
     clicks: i64,
 }
 
@@ -266,29 +271,14 @@ fn terminal(a: &Offer) -> Option<Terminal> {
     if a.kind != "play" || !legal(a) || !printed(a)?.has_subtype("terminal") {
         return None;
     }
-    let d = rules(a)?;
-    let count = d
-        .play
-        .iter()
-        .filter_map(|e| match e {
-            Effect::Tag(n) => Some(i64::from(*n)),
-            _ => None,
-        })
-        .sum();
-    d.play.iter().find_map(|e| match *e {
-        Effect::Corp(CorpEffect::OptionalTagForCredits {
-            minimum,
-            credits,
-            tags,
-        }) => Some(Terminal {
-            count,
-            cost: cost(a),
-            clicks: a.click_cost.max(1),
-            extra: tags.into(),
-            price: credits.into(),
-            threshold: minimum.into(),
-        }),
-        _ => None,
+    let play = rules(a)?.tag_play()?;
+    Some(Terminal {
+        count: play.initial.into(),
+        cost: cost(a),
+        clicks: a.click_cost.max(1),
+        extra: play.additional.into(),
+        price: play.purchase.credits.into(),
+        offer: play.purchase,
     })
 }
 impl Seat<'_> {
@@ -317,7 +307,8 @@ impl Seat<'_> {
         let v = self.view;
         let needed = v.offers.iter().filter_map(terminal).any(|play| {
             let gap = play.price + play.cost - self.credits;
-            v.runner.points.max(v.corp.points) >= play.threshold
+            play.offer
+                .unlocked(v.runner.points.max(v.corp.points), v.runner.hand_size)
                 && gap > 0
                 && gap <= self.clicks - play.clicks
                 && self.additional_pressure(
@@ -351,16 +342,17 @@ impl Seat<'_> {
             if self.clicks < played.click_cost.max(1) + play.clicks || left < 0 {
                 continue;
             }
-            let boost = left >= play.price
-                && r.points.max(self.view.corp.points) >= play.threshold
-                && self.additional_pressure(
-                    play.count,
-                    play.extra,
-                    left,
-                    play.price,
-                    true,
-                    played.card.as_deref(),
-                );
+            let boost =
+                play.offer
+                    .available(r.points.max(self.view.corp.points), left, r.hand_size)
+                    && self.additional_pressure(
+                        play.count,
+                        play.extra,
+                        left,
+                        play.price,
+                        true,
+                        played.card.as_deref(),
+                    );
             let n = play.count + if boost { play.extra } else { 0 };
             if n > forced {
                 forced = n;

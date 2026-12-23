@@ -1252,33 +1252,11 @@ impl Seat<'_> {
     }
 
     fn can_bypass(&self, ice: &Seen) -> bool {
-        self.rig().filter(|p| !p.suppressed).any(|p| {
-            let Some(rule) = rules(p).and_then(|d| d.bypass) else {
-                return false;
-            };
-            match rule.cost {
-                BypassCost::PowerOrRemove {
-                    max_strength,
-                    remove_at_threat,
-                } => {
-                    self.view.runner.points.max(self.view.corp.points)
-                        >= i64::from(remove_at_threat)
-                        || p.counters.power > 0
-                            && (self.view.active.is_corp() || p.used.first() != Some(&true))
-                            && ice
-                                .strength
-                                .or_else(|| {
-                                    let site =
-                                        self.view.servers.iter().find(|s| {
-                                            s.ice.iter().any(|gate| gate.uid == ice.uid)
-                                        })?;
-                                    crate::runner::projected_strength(ice.id?, &site.id, ice)
-                                })
-                                .is_some_and(|s| s <= i64::from(max_strength))
-                }
-                _ => false,
-            }
-        })
+        self.view
+            .servers
+            .iter()
+            .find(|site| site.ice.iter().any(|gate| gate.uid == ice.uid))
+            .is_some_and(|site| self.bypass_plan(self.rig()).pay(ice, site))
     }
 
     #[cfg(test)]
@@ -1458,7 +1436,19 @@ impl Seat<'_> {
         let mut activation_losses = 0;
         let mut tagged = false;
         let mut forfeits = 0;
-        let mut bypass = true;
+        let (removed, extra) = match tools {
+            Tools::Install(tool) => (None, Some(tool)),
+            Tools::Swap { spare, tool } => (Some(spare), Some(tool)),
+            Tools::Without(tool) => (Some(tool), None),
+            _ => (None, None),
+        };
+        let attack_tools = || {
+            self.rig()
+                .filter(move |p| removed.is_none_or(|old| p.uid != old.uid))
+                .chain(extra)
+        };
+        let mut bypasses = None;
+        let mut removal_available = true;
         let mut purged = matches!(tools, Tools::Purged);
         let mut marked = match tools {
             Tools::Install(tool) | Tools::Swap { tool, .. } => tool.id.and_then(|id| {
@@ -1554,14 +1544,7 @@ impl Seat<'_> {
                 .is_some_and(|added| std::ptr::eq(added, ice));
             let projected = self.forecast_stop_rows(ice, site);
             let ice = projected.as_ref().unwrap_or(ice);
-            let extra = match tools {
-                Tools::Install(tool) | Tools::Swap { tool, .. } => Some(tool),
-                _ => None,
-            };
-            let mut route = self
-                .rig()
-                .filter(|p| !matches!(tools, Tools::Without(removed) | Tools::Swap {spare:removed,..} if p.uid == removed.uid))
-                .chain(extra)
+            let mut route = attack_tools()
                 .filter(|p| {
                     !purged
                         || !rules(*p)
@@ -1572,7 +1555,8 @@ impl Seat<'_> {
                     if proposed {
                         self.install_break(tool, ice, site)
                     } else {
-                        self.attack_break(tool,ice,launch.grip,launch.event).map(|p|p.0)
+                        self.attack_break(tool, ice, launch.grip, launch.event)
+                            .map(|p| p.0)
                     }
                 })
                 .min();
@@ -1650,19 +1634,21 @@ impl Seat<'_> {
             if ice.suppressed && !stop(ice) {
                 continue;
             }
-            if self.level == ARCHITECT && bypass && route.is_none_or(|fee| fee > 0) {
+            if self.level == ARCHITECT && route.is_none_or(|fee| fee > 0) {
                 if (stop(ice) || self.opponent.is_some() && self.layer_threat(ice, route) > 0.)
-                    && self.can_bypass(ice)
+                    && bypasses
+                        .get_or_insert_with(|| self.bypass_plan(attack_tools()))
+                        .pay(ice, site)
                 {
-                    bypass = false;
                     continue;
                 }
-                if stop(ice)
+                if removal_available
+                    && stop(ice)
                     && self.opponent.is_some()
                     && let Some(n) = self.removal_price(ice, site)
                     && route.is_none_or(|fee| fee > n)
                 {
-                    bypass = false;
+                    removal_available = false;
                     route = Some(n);
                 }
             }

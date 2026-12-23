@@ -5,6 +5,7 @@ mod accounts;
 pub(crate) mod corp;
 mod recovery;
 use super::{Action, Game, Result, Side::Runner, Uid, definition, run::Choice};
+use crate::runner::discount::EventPayment;
 use crate::{PaymentReason, terms::same_offers};
 pub(crate) use accounts::Account;
 pub use accounts::{Purpose, Source};
@@ -482,6 +483,15 @@ pub(crate) fn offered_payment(g: &Game, action: &Action) -> impl Serialize + use
 }
 
 fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
+    quote(g, action, Collection::Full)
+}
+
+enum Collection {
+    Full,
+    Upfront,
+}
+
+fn quote(g: &Game, action: &Action, collection: Collection) -> Option<(Purpose, i16)> {
     if let Action::Play { uid, .. } = *action
         && g.side == Runner
         && g.piece(uid)
@@ -514,7 +524,11 @@ fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
     if let Some((uid, n)) = super::run::stealth_cost(g, action) {
         return Some((Purpose::Stealth(uid), n));
     }
-    if let Some((id, n)) = super::runner::install_price(g, action) {
+    if let Some(install) = super::runner::install_quote(g, action) {
+        if matches!(collection, Collection::Upfront) && install.deferred {
+            return None;
+        }
+        let (id, n) = install.price;
         return Some((Purpose::Install(id), n));
     }
     if let Some((uid, n)) =
@@ -643,6 +657,9 @@ enum Resume {
     /// The Runner already chose a host and made room. Do not reopen
     /// either question or trash any program again when the split resumes.
     ReviewedInstall(Box<crate::Piece>, crate::Side),
+    /// A search, granted play or contingent discount has already moved
+    /// this event out of its original pile. Only the credit cost remains.
+    Event(Box<EventPayment>, crate::Side),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -710,6 +727,7 @@ impl Pending {
             Resume::Debit
             | Resume::Install(..)
             | Resume::ReviewedInstall(..)
+            | Resume::Event(..)
             | Resume::BreakFee(_) => None,
         }
     }
@@ -717,6 +735,13 @@ impl Pending {
     pub(crate) fn detached_install(&self) -> Option<&crate::Piece> {
         match &self.resume {
             Resume::Install(incoming, _) | Resume::ReviewedInstall(incoming, _) => Some(incoming),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn detached_event(&self) -> Option<&crate::Piece> {
+        match &self.resume {
+            Resume::Event(payment, _) => Some(&payment.card),
             _ => None,
         }
     }
@@ -838,12 +863,17 @@ impl Pending {
                 .filter(|p| p.rezzed && p.id.card().side.is_corp());
         }
         let uid = match (&self.resume, self.purpose) {
+            (Resume::Event(payment, _), _) => payment.card.uid,
             (Resume::Corp(bill, _), _) => bill.source(),
             (_, Purpose::Ability(uid) | Purpose::Stealth(uid)) => uid,
             (
                 Resume::Action(Action::Play { uid, .. }),
                 Purpose::PlayEvent | Purpose::PlayRunEvent,
             ) => *uid,
+            (
+                Resume::Action(Action::CorpChoice(crate::corp_extra::orders::Choice::Amount(_))),
+                Purpose::PlayEvent | Purpose::PlayRunEvent,
+            ) => g.prompt?.source,
             (_, Purpose::Install(_)) => return Some(self.placement(g)?.incoming),
             _ => return None,
         };
@@ -969,27 +999,7 @@ pub(crate) fn reserve(g: &mut Game, action: &Action) -> Result<bool> {
     if g.side != Runner || g.funding.is_some() {
         return Ok(false);
     }
-    // A search commits the chosen copy and shuffles the remaining stack
-    // before an install can ask for payment (CR 8.7.2–3). The quote still
-    // belongs to this offer. The detached install will collect it.
-    if matches!(
-        (&g.runner_pending, action),
-        (
-            Some(crate::runner::Pending::StackInstall { .. }),
-            Action::Runner(crate::runner::Choice::Pick(_))
-        )
-    ) {
-        return Ok(false);
-    }
-    // The offer quotes the remaining installation, but a replacement
-    // commits the trash first. Its destination can interrupt the Runner.
-    if let Some(crate::runner::Pending::Memory { replacing, .. }) = &g.runner_pending
-        && (matches!(action, Action::Runner(crate::runner::Choice::Replace(_)))
-            || !replacing.is_empty() && *action == Action::Runner(crate::runner::Choice::Keep))
-    {
-        return Ok(false);
-    }
-    let Some((purpose, cost)) = price(g, action) else {
+    let Some((purpose, cost)) = quote(g, action, Collection::Upfront) else {
         return Ok(false);
     };
     let upfront = crate::run::BreakFee::upfront(g, action).unwrap_or(cost);
@@ -1117,6 +1127,30 @@ pub(crate) fn deferred_install(
     .offer(g, Runner)
 }
 
+/// Direct plays can already have an authorized allocation. Search grants
+/// and contingent discounts instead reach their first firm price here.
+pub(crate) fn fund_event(g: &mut Game, event: EventPayment) -> Result<()> {
+    if g.funding.is_some() {
+        return event.finish(g);
+    }
+    let purpose = event_purpose(event.card.id);
+    let cost = event.cost;
+    let Some(sources) = split_sources(g, purpose, cost, None) else {
+        return event.finish(g);
+    };
+    let prior = std::mem::replace(&mut g.side, Runner);
+    Pending {
+        resume: Resume::Event(Box::new(event), prior),
+        purpose,
+        cost,
+        sources,
+        assigned: Vec::new(),
+        paid_corp_bid: None,
+        batch: None,
+    }
+    .offer(g, Runner)
+}
+
 fn review(g: &mut Game, purpose: Purpose, cost: i16, action: Option<&Action>) -> Result<bool> {
     let Some(sources) = split_sources(g, purpose, cost, action) else {
         return Ok(false);
@@ -1205,6 +1239,15 @@ fn validate_accounts(g: &Game, pending: &Pending) -> Result<std::ops::RangeInclu
                 .install_stage()
                 .is_some_and(|stage| stage.ready(g, incoming))
             || g.piece_outside_payment(incoming.uid).is_some())
+    {
+        return Err(INVALID);
+    }
+    if let Resume::Event(payment, _) = &pending.resume
+        && (pending.purpose != event_purpose(payment.card.id)
+            || pending.cost != payment.cost
+            || payment.card.id.card().side != Runner
+            || payment.card.id.card().kind != crate::Kind::Event
+            || g.piece_outside_payment(payment.card.uid).is_some())
     {
         return Err(INVALID);
     }
@@ -1379,6 +1422,11 @@ fn commit(g: &mut Game, mut pending: Box<Pending>) -> Result<()> {
             g.side = side;
             g.funding = Some(pending);
             stage.ok_or(INVALID)?.finish(g, *incoming)?;
+        }
+        Resume::Event(payment, side) => {
+            g.side = side;
+            g.funding = Some(pending);
+            payment.finish(g)?;
         }
         Resume::Action(action) => {
             g.funding = Some(pending);

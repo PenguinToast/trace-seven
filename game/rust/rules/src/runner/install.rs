@@ -868,6 +868,7 @@ impl Game {
 pub(crate) struct InstallPick<'a> {
     pub original: &'a Piece,
     proposed: Option<Piece>,
+    search: bool,
 }
 
 impl<'a> InstallPick<'a> {
@@ -875,6 +876,7 @@ impl<'a> InstallPick<'a> {
         Self {
             original,
             proposed: None,
+            search: false,
         }
     }
 
@@ -908,11 +910,12 @@ pub(crate) fn install_pick<'a>(g: &'a Game, action: &Action) -> Option<InstallPi
 /// Host selection can change both memory use and replacement targets.
 fn selectable_install<'a>(g: &'a Game, action: &Action) -> Option<InstallPick<'a>> {
     use super::resource;
+    use trace7_cards::selection::ProgramArea;
     let uid = match (&g.runner_pending, action) {
         (
             Some(Pending::HostFromPile {
                 source,
-                area: Some(_),
+                area: Some(area),
             }),
             Action::Runner(Choice::Pick(uid)),
         ) => {
@@ -920,22 +923,43 @@ fn selectable_install<'a>(g: &'a Game, action: &Action) -> Option<InstallPick<'a
             return Some(InstallPick {
                 original,
                 proposed: Some(hosts::proposed(g, *source, original)?),
+                search: *area == ProgramArea::Stack,
+            });
+        }
+        // A search commits a physical copy and shuffles before funding
+        // (CR 8.7.2–3). Inspecting just the top cards is not a search.
+        (
+            Some(
+                Pending::StackInstall { .. }
+                | Pending::Temporary {
+                    prompt: super::ProgramPrompt::Stack,
+                    ..
+                }
+                | Pending::Stack { .. },
+            ),
+            Action::Runner(Choice::Pick(uid)),
+        ) => {
+            let original = g.runner.deck.iter().find(|p| p.uid == *uid)?;
+            let search = match &g.runner_pending {
+                Some(Pending::Stack { search, .. }) => {
+                    super::stack::inspection_count(*search).is_none()
+                }
+                _ => true,
+            };
+            return Some(InstallPick {
+                search,
+                ..InstallPick::new(original)
             });
         }
         (
             Some(
-                Pending::Stack { .. }
-                | Pending::StackInstall { .. }
-                | Pending::InstallHeld { .. }
+                Pending::InstallHeld { .. }
                 | Pending::HeapProgram { .. }
                 | Pending::HeapBatch { .. }
                 | Pending::Grip { .. }
                 | Pending::Discount { .. }
                 | Pending::Temporary {
-                    prompt:
-                        super::ProgramPrompt::Grip
-                        | super::ProgramPrompt::Heap
-                        | super::ProgramPrompt::Stack,
+                    prompt: super::ProgramPrompt::Grip | super::ProgramPrompt::Heap,
                     ..
                 }
                 | Pending::ChooseSetAside { .. }
@@ -972,17 +996,31 @@ fn selectable_install<'a>(g: &'a Game, action: &Action) -> Option<InstallPick<'a
     g.piece(uid).map(InstallPick::new)
 }
 
-/// Only the action committing the final install owes the quoted credits.
-/// A host choice or a further replacement review can change the payment.
+/// A quote is also used for consent and for validating an existing split.
+/// New allocations must wait for any prerequisite movements to finish.
+pub(crate) struct InstallQuote {
+    pub price: (PrintId, i16),
+    pub deferred: bool,
+}
+
 pub fn install_price(g: &Game, action: &Action) -> Option<(PrintId, i16)> {
+    Some(install_quote(g, action)?.price)
+}
+
+/// A host choice or a further replacement review can change the payment.
+pub(crate) fn install_quote(g: &Game, action: &Action) -> Option<InstallQuote> {
     let picked;
+    let mut search = false;
     let mut removed = Vec::new();
     let mut commit = false;
     let mut destination = false;
     let mut selected;
     let incoming = match (&g.runner_pending, action) {
         (Some(Pending::VariableInstall { incoming, price }), Action::Runner(Choice::Amount(n))) => {
-            return Some((incoming.id, price.cost(*n)));
+            return Some(InstallQuote {
+                price: (incoming.id, price.cost(*n)),
+                deferred: false,
+            });
         }
         (
             Some(Pending::Memory {
@@ -1021,6 +1059,7 @@ pub fn install_price(g: &Game, action: &Action) -> Option<(PrintId, i16)> {
         (Some(Pending::Searched { found, .. }), Action::Runner(Choice::Install(true))) => found,
         _ => {
             picked = install_pick(g, action)?;
+            search = picked.search;
             picked.for_price()
         }
     };
@@ -1041,10 +1080,13 @@ pub fn install_price(g: &Game, action: &Action) -> Option<(PrintId, i16)> {
     {
         return None;
     }
-    Some((
-        incoming.id,
-        g.install_cost_after_replacements(incoming, &removed),
-    ))
+    Some(InstallQuote {
+        price: (
+            incoming.id,
+            g.install_cost_after_replacements(incoming, &removed),
+        ),
+        deferred: search || !removed.is_empty(),
+    })
 }
 
 impl Game {

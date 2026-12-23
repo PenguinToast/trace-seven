@@ -283,7 +283,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     instruction: Subroutine::EndRun,
                     count: crate::ice::RowCount::Before(|p| p.power().max(0) as usize),
                 }),
-                ..ice(&[Subroutine::TrashThisIce])
+                ..ice(&[Subroutine::Resolve(&[Effect::TrashSelf])])
             }),
             ..Definition::EMPTY
         },

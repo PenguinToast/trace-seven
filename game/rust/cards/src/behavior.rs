@@ -223,6 +223,7 @@ pub trait Actions {
     -> Result;
     /// Read the source's current location after intervening effects.
     fn in_unprotected_root(&self) -> bool;
+    fn in_rig(&self) -> bool;
     /// Queue a sequence in printed order under this source and controller.
     /// Each instruction and its reactions finish before the next starts.
     fn queue(&mut self, effects: &[Effect]) -> Result;

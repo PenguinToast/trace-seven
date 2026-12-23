@@ -80,6 +80,7 @@ impl Seat<'_> {
         if let Some(interaction) = &a.interaction {
             return Some(match interaction {
                 Interaction::Sabotage(_)
+                | Interaction::ThreatPurchase(_)
                 | Interaction::IcePick(_)
                 | Interaction::CommitSelection { .. }
                 | Interaction::Alternatives { .. }

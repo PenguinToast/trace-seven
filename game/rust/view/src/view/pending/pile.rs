@@ -86,7 +86,6 @@ fn purpose(g: &Game, rule: RunnerPile) -> &'static str {
         | TrashBeforeRun(_)
         | RunToll(_)
         | TrashToWeakenIce(_) => "trash",
-        CounterForfeit(_) | ForfeitForPoints(_) | Forfeit => "forfeit",
         _ => "",
     }
 }
@@ -400,7 +399,6 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, source: Uid, rule: RunnerPi
                 ),
             );
         }
-        CounterForfeit(_) | ForfeitForPoints(_) | Forfeit => return msg("Forfeit an agenda"),
         Expose | ExposeRoot | PredictExposure { .. } => return msg("Expose"),
         ExposeMany(_) => {
             pick_group(g, v, "Expose");

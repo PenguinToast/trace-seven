@@ -33,8 +33,9 @@ const staged = [
   ['PassedAllIceHere', 0, [1387]],
   ['PassedIce', 0, [1452, 1788]],
   ['Play', 0, [57, 409, 844, 1141, 1455, 1738]],
-  ['Play', 1, [104, 121, 167, 184, 1126, 1516, 1548]],
-  ['Play', 2, [1129]],
+  ['Play', 1, [104, 121, 167, 1126, 1516, 1548]],
+  // The printed gain and draw both committed before the next choice.
+  ['Play', 2, [184, 1129]],
   ['Played', 0, [1558]],
   ['ReportOperation', 0, [841]],
   ['RunStarted', 0, [479, 1798]],

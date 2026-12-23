@@ -202,6 +202,47 @@ fn a_designated_run_survives_the_final_counter_and_self_trash() {
     }
 }
 
+#[test]
+fn a_designated_run_waits_for_trash_protection_and_survives_restore() {
+    let mut b = desk();
+    let guard = put(&mut b, "fall_guy");
+    let card = hand(&mut b, "reboot_calling_card");
+    begin_install(&mut b, card);
+    complete(&mut b, &[Site("rd"), Mode("rd")]);
+    edit(&mut b, card).power = 1;
+    let credits = b.game.runner.credits;
+    b.game.trigger(card, Event::TurnStarted).unwrap();
+    settle(&mut b);
+    assert_eq!(piece(&b, card).power, 0);
+    assert!(b.game.run.is_none());
+    assert_eq!(b.game.runner.credits, credits);
+    for side in [Corp, Runner] {
+        let view = crate::view::view(&b.game, side, &b.game.actions());
+        let reminder = view["choices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["source"] == b.game.uid(card))
+            .unwrap();
+        assert_eq!(reminder["server"], "rd");
+        assert_eq!(reminder["effectMessage"]["args"]["0"], 6);
+    }
+    for protect in [false, true] {
+        let mut resumed = b.reopen();
+        let choice = if protect {
+            runner::Choice::Pick(card)
+        } else {
+            runner::Choice::Pass
+        };
+        exact(&mut resumed, Action::Runner(choice));
+        complete(&mut resumed, &[]);
+        assert_eq!(installed(&resumed, guard), !protect);
+        assert_eq!(installed(&resumed, card), protect);
+        assert!(successful(&resumed, "rd"));
+        assert_eq!(resumed.game.runner.credits, credits + 6);
+    }
+}
+
 // rebootRunner:196
 #[test]
 fn remodulator_refunds_spent_and_lost_clicks_but_excludes_the_initiating_click() {

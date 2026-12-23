@@ -1118,6 +1118,82 @@ fn installed_trash_filters_programs_and_preserves_the_pending_payout() {
 }
 
 #[test]
+fn subroutine_sequence_pays_once_after_protection_with_the_original_cause() {
+    use crate::runner::Choice::{Pass, Pick};
+    let mut g = table();
+    let ice = install(&mut g, "tyr");
+    let shield = install(&mut g, "sacrificial_construct");
+    let target = install(&mut g, "cleaver");
+    let before = g.corp.credits;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    g.begin_recording();
+    fire_external(&mut g, ice, 1).unwrap();
+    g.settle().unwrap();
+    let firing = g
+        .activity()
+        .events
+        .iter()
+        .find(|e| matches!(e.fact, crate::Occurrence::Fired { copied: true, .. }))
+        .unwrap();
+    assert_eq!(g.corp.credits, before);
+    let mut pick = restore(&g);
+    pick.apply(Action::Select(target)).unwrap();
+    assert_eq!(pick.corp.credits, before);
+    for protect in [true, false] {
+        let mut next = restore(&pick);
+        next.begin_recording();
+        next.apply(Action::Runner(if protect { Pick(target) } else { Pass }))
+            .unwrap();
+        assert_eq!(next.rig.iter().any(|p| p.uid == target), protect);
+        assert_eq!(next.rig.iter().any(|p| p.uid == shield), !protect);
+        assert_eq!(next.corp.credits, before + 3);
+        let credits = next
+            .activity()
+            .events
+            .iter()
+            .filter(|e| matches!(e.fact, crate::Occurrence::Credits(t) if t.side == Corp))
+            .map(|e| (e.origin, e.parent))
+            .collect::<Vec<_>>();
+        assert_eq!(credits, [(firing.origin, Some(firing.id))]);
+    }
+}
+
+#[test]
+fn subroutine_sequence_skips_an_empty_pick_but_still_resolves_its_tail() {
+    let mut g = table();
+    install(&mut g, "tithonium");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    assert!(g.run.is_none());
+}
+
+#[test]
+fn subroutine_sequence_never_trashes_the_firing_source_twice() {
+    let mut g = table();
+    let ice = install(&mut g, "lab_dog");
+    let target = install(&mut g, "pennyshaver");
+    let row = live_subroutines(&g, g.piece(ice).unwrap()).next().unwrap();
+    // The source was trashed as part of the effect that fires the row.
+    g.trash_by(Corp, ice).unwrap();
+    fire_captured(&mut g, ice, 0, row).unwrap();
+    g.settle().unwrap();
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::Select(target)).unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == target));
+    assert!(g.corp.discard.iter().any(|p| p.uid == ice));
+    assert!(
+        !g.activity()
+            .events
+            .iter()
+            .any(|e| matches!(e.fact, crate::Occurrence::Trash { card, .. } if card.uid == ice))
+    );
+}
+
+#[test]
 fn mandatory_encounter_payment_resumes_without_replaying_the_encounter() {
     let mut g = table();
     install(&mut g, "tollbooth");

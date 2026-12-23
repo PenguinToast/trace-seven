@@ -234,11 +234,7 @@ impl Board<'_> {
             } else {
                 0
             },
-            trigger: matches!(
-                a,
-                Runner(runner::Choice::Order(_) | runner::Choice::OrderPart(..))
-                    | Encounter(run::Choice::Order(_) | run::Choice::OrderPart(..))
-            ) || !g.corp_instructions().is_empty(),
+            trigger: g.order_binding(a).is_some(),
             trash_from_hq: terms.trash_from_hq().unwrap_or_default(),
             dynamic_ability: terms.dynamic_ability,
             early_answer: terms.early_answer,

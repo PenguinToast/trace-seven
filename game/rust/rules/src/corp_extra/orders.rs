@@ -309,6 +309,7 @@ fn commit_amount(g: &mut Game, source: Uid, n: i16) -> Result<()> {
             g.location_before_move(source)
         };
         let mut card = g.take(source)?;
+        card.host = None;
         card.faceup = true;
         return g.play_with_terms(card, None, waived, from, None, Some(&quote));
     }
@@ -432,15 +433,12 @@ fn optional_pick<'a>(out: &mut Vec<Action>, cards: impl Iterator<Item = &'a Piec
 pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action>) {
     use Action::{Answer, CorpChoice, Select};
     match order {
-        OfferAtThreat {
-            minimum,
-            credits,
-            reward,
-        } => {
-            if g.corp.points.max(g.runner.points) >= minimum
-                && g.corp.credits >= credits
-                && (reward != trace7_cards::orders::Bonus::ShuffleGrip || !g.runner.hand.is_empty())
-            {
+        OfferAtThreat(offer) => {
+            if offer.available(
+                g.threat().into(),
+                g.corp.credits.into(),
+                g.runner.hand.len(),
+            ) {
                 out.extend([Answer(true), Answer(false)]);
             }
         }
@@ -1259,14 +1257,10 @@ pub(super) fn apply(
         (PlayTopOperations(count), None) => return top::begin(g, source, count),
         (PlayTopOperations(count), Some(action)) => return top::choose(g, source, count, action),
         (PlayNonterminal, Some(Select(uid))) => return g.play_operation(uid),
-        (
-            OfferAtThreat {
-                credits, reward, ..
-            },
-            Some(Answer(true)),
-        ) => {
-            return g.after_corp_payment(credits, crate::PaymentReason::ThreatBonus(reward), |g| {
-                g.effects(Corp, source, &[reward.effect()])
+        (OfferAtThreat(offer), Some(Answer(true))) => {
+            let reason = crate::PaymentReason::ThreatBonus(offer.reward);
+            return g.after_corp_payment(offer.credits, reason, |g| {
+                g.effects(Corp, source, &[offer.reward.effect()])
             });
         }
         (RevealToStack { count, shuffle }, None) => {

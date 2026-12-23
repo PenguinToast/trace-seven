@@ -91,11 +91,19 @@ impl<'a> Seat<'a> {
         if self.game.extra_damage_blocked(a) {
             return Some(msg("Ability blocked"));
         }
-        let requirement = a.requirement?;
-        if self.game.requirement_met(source, requirement) {
-            return None;
-        }
+        let requirement = self
+            .game
+            .unmet_ability_requirement(source, a.requirement?)?;
         Some(match requirement {
+            Requirement::All(_)
+            | Requirement::Any(_)
+            | Requirement::Hq
+            | Requirement::InstallFromHq => msg("No eligible cards"),
+            Requirement::ApproachingUnrezzed => msg("No eligible ice"),
+            Requirement::RedirectOutermost(_) if self.game.active_run().is_none() => {
+                msg("Only during a run.")
+            }
+            Requirement::RedirectOutermost(_) => msg("Ability blocked"),
             Requirement::AllCentrals => {
                 msg("Requires a successful run on each central server this turn.")
             }

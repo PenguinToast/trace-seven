@@ -2,6 +2,7 @@
 //! Resolve the recorded copy against the frozen inventory first. A
 //! reviewed instruction address describes what was still pending, never
 //! what the answer should do. Rules supply all effects, prices and menus.
+use super::synchronous::remaining;
 use super::{Action, Game, ManualMatch, Phase, Value, json};
 use serde::Deserialize;
 use trace7_archive::Position;
@@ -101,7 +102,7 @@ pub(super) struct Remainder {
 #[serde(deny_unknown_fields)]
 pub(super) struct Stage {
     pub instruction: Body,
-    /// Number of already-resolved effects in this instruction.
+    /// Completed steps in the archived instruction, before native grouping.
     #[serde(default)]
     pub completed: usize,
     pub source: String,
@@ -720,9 +721,8 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
                     } else {
                         Body::Play
                     };
-                    let mut effects = body.effects(&g, source, None);
-                    assert!(skip > 0 && skip < effects.len());
-                    effects.split_off(skip)
+                    assert!(skip > 0);
+                    remaining(&body.effects(&g, source, None), skip)
                 }
                 PlayTail::ReturnToDeck => {
                     // This mode commits income and both draws before credit reactions.
@@ -775,8 +775,7 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
             (None, Some(slot)) => Body::Ability(slot),
             _ => panic!("unbound instruction"),
         };
-        let pending = body.effects(&g, uid, subject);
-        assert!(tail.completed < pending.len());
+        let pending = remaining(&body.effects(&g, uid, subject), tail.completed);
         let card = g.piece(uid).unwrap();
         assert!(
             card.rezzed
@@ -793,19 +792,14 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
             ordering.push(serde_json::from_value(json!({"binding":{"id":0,"split":false},"source":uid,"event":tail.trigger,"target":subject})).unwrap());
             continue;
         }
-        stack.extend(
-            pending[tail.completed..]
-                .iter()
-                .rev()
-                .map(|&effect| Task::Apply {
-                    owner: card.id.card().side,
-                    source: uid,
-                    subject,
-                    event: tail.trigger,
-                    sibling: None,
-                    effect,
-                }),
-        );
+        stack.extend(pending.into_iter().rev().map(|effect| Task::Apply {
+            owner: card.id.card().side,
+            source: uid,
+            subject,
+            event: tail.trigger,
+            sibling: None,
+            effect,
+        }));
     }
     if !ordering.is_empty() {
         ordering.reverse();
@@ -979,24 +973,19 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
                     }
                 }
             }
-            assert!(stage.completed < effects.len(), "no pending instruction");
+            let suffix = remaining(&effects, stage.completed);
             let event = match stage.instruction {
                 Body::Trigger(e) => Some(e),
                 _ => None,
             };
-            stack.extend(
-                effects[stage.completed..]
-                    .iter()
-                    .rev()
-                    .map(|&effect| Task::Apply {
-                        owner,
-                        source,
-                        subject,
-                        event,
-                        sibling: None,
-                        effect,
-                    }),
-            );
+            stack.extend(suffix.into_iter().rev().map(|effect| Task::Apply {
+                owner,
+                source,
+                subject,
+                event,
+                sibling: None,
+                effect,
+            }));
             g.manual_windows = [true; 2];
             g.phase = Phase::Response;
             // An already open paid response expires on a second consecutive

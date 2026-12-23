@@ -174,9 +174,16 @@ impl Economy {
             match step {
                 Effect::Gain(n) => out.credits += i64::from(n),
                 Effect::Draw(n) => out.draw += i64::from(n),
-                Effect::GainAndDraw { credits, cards } => {
+                Effect::GainTogether {
+                    credits,
+                    cards,
+                    publicity,
+                } => {
                     out.credits += i64::from(credits);
                     out.draw += i64::from(cards);
+                    if publicity > 0 {
+                        out.follow_up = FollowUp::Other;
+                    }
                 }
                 Effect::LoseClick => out.lose_click = true,
                 Effect::Runner(RunnerEffect::DrawPerPower { credit_change }) => {
@@ -269,7 +276,7 @@ impl Definition {
         // Some gains precede a conditional loss or an opponent's choice.
         // Only the printed payment to the active player is guaranteed.
         for t in self.triggers.iter().filter(|t| t.on == Event::Played) {
-            if let Some(Effect::Gain(n)) = t.effect(None) {
+            if let Some(n) = t.effect(None).and_then(|step| step.credit_gain()) {
                 out.credits += i64::from(n);
             }
             if let Some(crate::TriggerCallback::Income(instruction)) = t.body.callback() {

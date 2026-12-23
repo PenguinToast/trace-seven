@@ -44,7 +44,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ..Offer::new(Key("Install from HQ ignoring costs"))
                 },
             )
-            .once()],
+            .once()
+            .requires(Requirement::InstallFromHq)],
             triggers: &[crate::on_site(Event::TrashedRezzedByRunner, |site| {
                 order(Orders::InstallFrom(Origin::HandExceptRoot(site)))
             })],

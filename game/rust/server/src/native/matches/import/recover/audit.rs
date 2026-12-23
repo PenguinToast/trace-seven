@@ -13,8 +13,10 @@ mod mark;
 mod phase;
 mod preview;
 mod raid;
+mod resources;
 mod search;
 use bindings::Bindings;
+use continuation::{Frontier, Successor};
 use serde_json::json;
 use trace7_live::manual::{Action, import::playback_candidates};
 use trace7_rules::{
@@ -115,6 +117,7 @@ impl Boundary {
         {
             return Err("run target");
         }
+        resources::verify(g, &self.board)?;
         if !g.is_finished() && !self.stop(m) {
             return Err(if self.actor() != Some(g.side.name()) {
                 "actor"
@@ -200,6 +203,11 @@ impl Boundary {
                 return Ok(m);
             }
             let g = m.trusted_game();
+            if let Some(i) = by.and_then(|actor| bindings.forced_trash(&m, actor, &self.board)) {
+                m.apply_automatic(g.side, m.revision(), i)
+                    .map_err(|_| "historical trash target")?;
+                continue;
+            }
             if let Some(i) = bindings.final_archive_access(g, m.menu(Side::Runner), &self.board) {
                 m.apply_automatic(Side::Runner, m.revision(), i)
                     .map_err(|_| "final Archives target")?;
@@ -243,15 +251,20 @@ impl Boundary {
 struct StepRef<'a> {
     history: &'a MatchHistory,
     position: &'a Position,
-    future: &'a [&'a Position],
-    probe: Option<continuation::Probe>,
 }
 
 impl StepRef<'_> {
-    fn selection(&self, b: &Boundary, links: &Bindings, m: &ManualMatch) -> Check<Selection> {
+    fn selection(
+        &self,
+        b: &Boundary,
+        links: &Bindings,
+        m: &ManualMatch,
+        command: &Value,
+    ) -> Check<Selection> {
         let before = m.trusted_game();
         Ok(Selection {
             mark: mark::recorded(&b.board)?,
+            taken_after_shuffle: search::installed(before, command, &b.board),
             hq: links.hq_access(before, &b.board),
             damage: links.damage(before, &b.board),
             grip_trash: links.grip_trash(before, &b.board),
@@ -274,9 +287,9 @@ fn transition(
     policy: &Timing,
     step: StepRef<'_>,
     b: &Boundary,
-    bindings: &mut Bindings,
+    bindings: &Bindings,
     verbose: bool,
-) -> Check<(ManualMatch, search::Witness)> {
+) -> Check<Vec<Successor>> {
     let pos = step.position;
     let (by, mut played) = actor_move(pos)?;
     let counter = breaks::counter(game.trusted_game(), bindings, &played, &b.board);
@@ -432,9 +445,8 @@ fn transition(
     // Each alternative must contradict a retained fact in its own right.
     let mut failure = None;
     let mut reject = |e| {
-        let e = step.probe.map_or(e, |probe| probe.rejection(e));
         failure = Some(match failure {
-            Some(prior) if prior != e => "ambiguous",
+            Some(prior) if prior != e => "conflicting rejections",
             _ => e,
         });
     };
@@ -463,39 +475,57 @@ fn transition(
                     reject(e);
                     continue;
                 }
-                if found.iter().all(|(prior, _)| !identical(prior, &next)) {
+                if found
+                    .iter()
+                    .all(|(prior, seen)| seen != &linked || !identical(prior, &next))
+                {
                     found.push((next, linked));
                 }
             }
             Err(e) => reject(e),
         }
     }
+
+    if found.is_empty() {
+        return Err(failure.unwrap_or("offer"));
+    }
     let mut witness = if replacement.is_some() {
         search::Witness::PreRemovalPrice
     } else {
         search::Witness::Exact
     };
-    if found.len() > 1 {
-        if !m.seed.is_empty() || replacement.is_some() {
-            return Err("ambiguous");
-        }
-        witness = continuation::narrow(m, policy, step, &played, &mut found)?;
+    // Classify anonymous permutations for reporting only. Two copies may
+    // look interchangeable here and have different remaining orders when
+    // the search ends. Every candidate must face the full recorded suffix.
+    if m.seed.is_empty() && replacement.is_none() && found.len() > 1 {
         let mut alternatives = search::Alternatives::default();
-        for (other, _) in found.iter().skip(1) {
-            alternatives.compare(bindings, game, &played, &found[0].0, other)?;
+        let first = &found[0].0;
+        if found.iter().skip(1).all(|(other, _)| {
+            alternatives
+                .compare(bindings, game, &played, first, other)
+                .is_ok()
+        }) {
             witness = alternatives.witness();
         }
     }
-    let (mut next, linked) = found.into_iter().next().ok_or(failure.unwrap_or("offer"))?;
-    if m.seed.is_empty()
-        && search::immediate_witness(bindings, game.trusted_game(), &played, next.trusted_game())?
+    if found.len() == 1
+        && m.seed.is_empty()
+        && search::immediate_witness(game.trusted_game(), &played, found[0].0.trusted_game())?
     {
         witness = search::Witness::Search;
     }
-    next.set_manual_funding([false; 2]);
-    release_boundary(&mut next);
-    *bindings = linked;
-    Ok((next, witness))
+    Ok(found
+        .into_iter()
+        .map(|(mut next, linked)| {
+            next.set_manual_funding([false; 2]);
+            release_boundary(&mut next);
+            Successor {
+                game: next,
+                bindings: linked,
+                witness,
+            }
+        })
+        .collect())
 }
 
 fn check(m: &mut Match, h: &MatchHistory, summary: &mut Value, verbose: bool) -> Check<()> {
@@ -515,127 +545,67 @@ fn check(m: &mut Match, h: &MatchHistory, summary: &mut Value, verbose: bool) ->
     } else {
         Timing::smart()
     };
-    let mut game: Option<ManualMatch> = None;
-    let mut bindings = Bindings::default();
-    let mut prior = "opening";
-    let mut last: Option<Value> = None;
-    let mut consumed = 0;
-    let mut searches = 0;
-    let mut draws = 0;
-    let mut continuations = 0;
-    let mut preview = preview::Preview::default();
+
     let positions: Vec<_> = h.positions().collect();
-    for (index, &p) in positions.iter().enumerate() {
-        let future = &positions[index + 1..];
-        let step = StepRef {
-            history: h,
-            position: p,
-            future,
-            probe: None,
-        };
-        let current = future.first().copied();
-        let r = p.revision();
-        let b = Boundary::read(p, current)?;
-        let split = b.separate_movement(current, future.get(1).copied())?;
-        if split && let Some(start) = game.as_mut() {
-            let mut window = policy.clone();
-            window
-                .update(Side::Runner, "stop/movement/always")
-                .map_err(|_| "movement policy")?;
-            window.configure(start);
-        }
-        let mv = if r == 0 {
-            json!({"kind":"opening"})
-        } else {
-            actor_move(p)?.1
-        };
-        if breaks::callback(&bindings, &mv, &b.board).is_some() {
-            summary["tsCallbackBreakPrice"] = true.into();
-        }
-        let selection = if compact && let Some(prev) = &game {
-            step.selection(&b, &bindings, prev)?
-        } else {
-            Selection::default()
-        };
-        let mut apply = || -> Check<ManualMatch> {
-            if let Some(g) = &game {
-                let (next, witness) = transition(m, g, &policy, step, &b, &mut bindings, verbose)
-                    .or_else(|error| {
-                    preview.confirm(m, &policy, step, &b, &mut bindings, error)
-                })?;
-                preview.clear();
-                if mv["kind"] == "pass" {
-                    preview.retain(g, g.trusted_game().side, p, &b, &bindings);
-                }
-                searches += usize::from(witness == search::Witness::Search);
-                draws += usize::from(witness == search::Witness::Draw);
-                continuations += usize::from(witness == search::Witness::Continuation);
-                if witness == search::Witness::PreRemovalPrice {
-                    summary["tsPreRemovalInstallPrice"] = true.into();
-                }
-                Ok(next)
+    let advance =
+        |states: &mut Frontier, index: usize, diagnostic: Option<&mut Value>| -> Check<()> {
+            let p = positions[index];
+            let future = &positions[index + 1..];
+            let step = StepRef {
+                history: h,
+                position: p,
+            };
+            let current = future.first().copied();
+            let b = Boundary::read(p, current)?;
+            let split = b.separate_movement(current, future.get(1).copied())?;
+            let r = p.revision();
+            let mv = if r == 0 {
+                json!({"kind":"opening"})
             } else {
-                let mut first = metadata::open(m, pool).map_err(|_| "setup")?;
-                policy.configure(&mut first);
-                let first = b.settle(first, None, policy.clone(), &bindings)?;
-                bindings.verify_position(first.trusted_game(), &b.board, p)?;
-                Ok(first)
-            }
-        };
-        let step = if compact {
-            let orders = search::orders(
-                game.as_ref().map(|m| m.trusted_game()),
-                &mv,
-                &b.board,
-                b.orders(r == 0)?,
-            );
-            scoped(orders, selection, || {
-                let next = apply()?;
-                let used = verify(next.trusted_game())?;
-                consumed += used.iter().filter(|v| **v).count();
-                Ok(next)
-            })
-        } else {
-            apply()
-        };
-        match step {
-            Ok(mut next) => {
-                // Only the newly opened window retains its timing. The
-                // recorded pass and destination still execute separately.
-                if split {
-                    policy.configure(&mut next);
+                actor_move(p)?.1
+            };
+            let prior = states.phase();
+            let frame = continuation::Frame {
+                m,
+                policy: &policy,
+                step,
+                b: &b,
+                command: &mv,
+                split,
+                verbose,
+            };
+            let result = states.advance(frame, pool);
+            if result.is_err()
+                && result != Err("history budget")
+                && let Some(out) = diagnostic
+            {
+                out["rev"] = r.into();
+                out["kind"] = mv["kind"].clone();
+                out["before"] = prior.into();
+                out["phase"] = b.phase().into();
+                if index > 0 {
+                    out["previous"] = if index == 1 {
+                        "opening".into()
+                    } else {
+                        actor_move(positions[index - 1])?.1["kind"].clone()
+                    };
                 }
-                game = Some(next);
             }
-            Err(e) => {
-                summary["rev"] = r.into();
-                summary["kind"] = mv["kind"].clone();
-                summary["before"] = prior.into();
-                summary["phase"] = b.phase().into();
-                summary["previous"] = last.into();
-                return Err(e);
+            result
+        };
+
+    let mut states = Frontier::default();
+    for index in 0..positions.len() {
+        match advance(&mut states, index, Some(summary)) {
+            Err("history budget") => {
+                return Frontier::prove(positions.len(), expected_winner, summary, |path, i| {
+                    advance(path, i, None)
+                });
             }
+            result => result?,
         }
-        prior = game.as_ref().unwrap().trusted_game().phase_name();
-        last = Some(mv["kind"].clone());
     }
-    summary["shuffles"] = consumed.into();
-    if preview.recovered > 0 {
-        summary["witnessPreviews"] = preview.recovered.into();
-    }
-    if searches > 0 {
-        summary["witnessSearches"] = searches.into();
-    }
-    if draws > 0 {
-        summary["witnessDraws"] = draws.into();
-    }
-    if continuations > 0 {
-        summary["verifiedContinuations"] = continuations.into();
-    }
-    if game.ok_or("opening")?.trusted_game().result() != expected_winner {
-        return Err("outcome");
-    }
-    Ok(())
+    states.finish(expected_winner, summary)
 }
 
 fn run(path: &Path, summary: &mut Value, verbose: bool) -> Check<()> {

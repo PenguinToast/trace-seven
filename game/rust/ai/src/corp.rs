@@ -544,12 +544,12 @@ impl Seat<'_> {
             && let Some(ability) = a.direct_ability()
             && matches!(ability.cost, Cost::ClickPower(_))
             && let Payout::Fixed(ordinary) = payout
-            && let [Effect::Gain(n), ..] = ability.effects()
+            && let Some(n) = ability.effects().first().and_then(Effect::credit_gain)
         {
             if self.credits >= 12 {
                 return 10;
             }
-            return if *n > ordinary { 140 } else { 130 };
+            return if n > ordinary { 140 } else { 130 };
         }
         if a.kind == "ability" && a.ability_id != Some(source.id) {
             return 0;
@@ -1188,7 +1188,7 @@ impl Seat<'_> {
             let income = self.credits < 10
                 && id.is_some_and(|id| {
                     trace7_rules::cards::effects(id, trace7_rules::cards::Event::Scored)
-                        .any(|e| matches!(e, Effect::Gain(1..)))
+                        .any(|e| e.credit_gain().is_some_and(|n| n > 0))
                 });
             let points_bonus = if income { 10 } else { (points * 9 + 1) / 2 };
             if near_win(&self.view.corp, points) {

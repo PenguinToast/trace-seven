@@ -51,13 +51,7 @@ impl Seat<'_> {
             .active_identity
             .into_iter()
             .flat_map(|id| effects(id, Event::AdvancedFromZero))
-            .map(|e| {
-                if let Effect::Gain(n) = e {
-                    i64::from(n)
-                } else {
-                    0
-                }
-            })
+            .filter_map(|e| e.credit_gain().map(i64::from))
             .sum();
         Bank {
             credits: self.credits,
@@ -97,10 +91,11 @@ impl Bank {
                     self.credits = next - 3;
                     self.clicks = 0;
                     for effect in effects(id, Event::Scored) {
-                        match effect {
-                            Effect::Gain(n) => self.credits += i64::from(n),
-                            Effect::GainClicks(n) => self.clicks += i64::from(n),
-                            _ => (),
+                        if let Some(n) = effect.credit_gain() {
+                            self.credits += i64::from(n);
+                        }
+                        if let Effect::GainClicks(n) = effect {
+                            self.clicks += i64::from(n);
                         }
                     }
                     self.points += value;
@@ -199,10 +194,7 @@ impl Seat<'_> {
         let funds = self.credits - 1 + refund;
         let guard = self.coverage_after(site, funds, None);
         let payout: i64 = effects(first.id?, Event::Scored)
-            .filter_map(|e| match e {
-                Effect::Gain(n) => Some(i64::from(n)),
-                _ => None,
-            })
+            .filter_map(|e| e.credit_gain().map(i64::from))
             .sum();
         let reserve = funds + self.start_income() - guard.paid;
         let spare = reserve - 2 + payout;

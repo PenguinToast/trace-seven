@@ -151,7 +151,7 @@ pub(super) fn select(game: &ManualMatch, playback: &Value, target: &Value) -> Ve
         // was an order. Both name the source of the same instruction.
         if playback["kind"] == "select"
             && playback["purpose"] == "order"
-            && let Some(uid) = trigger_source(parent.g, a)
+            && let Some(uid) = parent.g.ordered_source(a)
         {
             return refs::card(parent.g, target, uid) && parent.source_matches(a, o);
         }
@@ -172,14 +172,6 @@ pub(super) fn select(game: &ManualMatch, playback: &Value, target: &Value) -> Ve
             && matches_target
             && parent.question(a, o)
     })
-}
-
-pub(super) fn trigger_source(g: &Game, action: &Action) -> Option<u32> {
-    match action {
-        Action::Runner(c) => Some(g.ordered_runner_trigger(c)?.source),
-        Action::Encounter(c) => Some(g.run.as_ref()?.order_source(c)?.0),
-        _ => g.ordered_source(action),
-    }
 }
 
 fn offered(
@@ -850,7 +842,7 @@ mod tests {
             if game
                 .menu
                 .iter()
-                .any(|a| trigger_source(g, a) == Some(identity))
+                .any(|a| g.ordered_source(a) == Some(identity))
             {
                 break;
             }
@@ -1326,7 +1318,7 @@ mod tests {
                 "kind":"select","actor":"runner","purpose":"order","targets":[copy]
             }),
         );
-        assert_eq!(trigger_source(&game.game, &selected), Some(source));
+        assert_eq!(game.game.ordered_source(&selected), Some(source));
         game.menu = game.game.apply_and_offer(selected).unwrap();
         let draw = only(
             &game,

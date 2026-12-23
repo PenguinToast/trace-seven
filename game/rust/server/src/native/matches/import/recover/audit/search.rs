@@ -1,5 +1,5 @@
 //! Compaction can erase which of several indistinguishable deck copies was
-//! searched for. Keep one *actual* legal path through the verified boards.
+//! searched for. Keep every compatible successor through the verified boards.
 //! Such a path witnesses playability, never the original physical identity.
 use super::{Bindings, Check, ManualMatch};
 use serde_json::Value;
@@ -10,23 +10,12 @@ use trace7_rules::{
     visibility::{Board, OffBoard},
 };
 
-/// A forced destination may install a searched copy in the very same
-/// decision that shuffles the complete pile. Only reconstruct this missing
-/// slot when that exact legal target moved into a server. Its old index
-/// was never observable. Put it first, leaving the entire recorded suffix
-/// unchanged. The engine still checks the multiset and must perform the
-/// installation itself before the ordinary position checks can pass.
 pub(super) fn orders(
     before: Option<&Game>,
     played: &Value,
     board: &Value,
     mut observed: [Vec<PrintId>; 2],
 ) -> [Vec<PrintId>; 2] {
-    if let Some((n, id)) = before.and_then(|g| installed(g, played, board))
-        && let Some(index) = observed[0].len().checked_sub(n)
-    {
-        observed[0].insert(index, id);
-    }
     if let Some(order) = before.and_then(|g| removed_prefix(g, played, board, &observed[1])) {
         observed[1] = order;
     }
@@ -88,7 +77,10 @@ fn removed_prefix(
     (inventory == observed).then_some(order)
 }
 
-fn installed(before: &Game, played: &Value, board: &Value) -> Option<(usize, PrintId)> {
+/// A forced installation can remove the searched copy on the same move
+/// that shuffles the full deck. Keep the observed suffix intact. Each
+/// candidate reserves its own UID and must independently reach the server.
+pub(super) fn installed(before: &Game, played: &Value, board: &Value) -> Option<PrintId> {
     if before.side != Side::Corp
         || played["actor"] != "corp"
         || played["kind"] != "install"
@@ -131,18 +123,12 @@ fn installed(before: &Game, played: &Value, board: &Value) -> Option<(usize, Pri
             .filter(|p| p["id"] == print)
             .count();
     }
-    (now == prior + 1).then_some((n, copy.id))
+    (now == prior + 1).then_some(copy.id)
 }
 
-/// Inserting a missing selected print ahead of the observed suffix can
-/// make only one of two copies reach the recorded order. That copy is
-/// still a witness, even if there is no second surviving candidate.
-pub(super) fn immediate_witness(
-    prior: &Bindings,
-    before: &Game,
-    command: &Value,
-    after: &Game,
-) -> Check<bool> {
+/// The remaining order is independent of the selected copy. Do not use
+/// one surviving shuffled permutation as proof of a player choice.
+pub(super) fn immediate_witness(before: &Game, command: &Value, after: &Game) -> Check<bool> {
     if before.side != Side::Corp
         || before.prompt.map(|p| p.effect)
             != Some(Effect::Corp(CorpEffect::Orders(Orders::InstallFrom(
@@ -157,19 +143,21 @@ pub(super) fn immediate_witness(
     let Some(print) = selection(command) else {
         return Ok(false);
     };
-    let mut copies = before.corp.deck.iter().filter(|p| p.id.name() == print);
-    if copies.clone().count() < 2 {
+    let copies = before.corp.deck.iter().filter(|p| p.id.name() == print);
+    if copies.count() < 2 {
         return Ok(false);
     }
-    let card = selection_from_deck(before, after, true).ok_or("ambiguous")?;
+    // Actual copy and destination must agree. Prior exposure isn't a
+    // contradiction. Bindings still checks every surviving handle, and
+    // the command alone cannot recover the player's original choice.
+    let card = selection_from_deck(before, after, true).ok_or("search copy")?;
     if card.id.name() != print
         || !matches!(
             destination(after, card),
             Some(Destination::Root(..) | Destination::Ice(..))
         )
-        || copies.any(|p| !same_copy_state(p, card) || !prior.anonymous_deck_copy(p))
     {
-        return Err("ambiguous");
+        return Err("search destination");
     }
     Ok(true)
 }
@@ -230,7 +218,6 @@ pub(super) enum Witness {
     Exact,
     Search,
     Draw,
-    Continuation,
     PreRemovalPrice,
 }
 
@@ -592,10 +579,9 @@ mod tests {
         before
             .ask(Corp, Corp, before.corp.identity.uid, effect)
             .unwrap();
-        assert_eq!(installed(&before, &command, &board), Some((2, print)));
+        assert_eq!(installed(&before, &command, &board), Some(print));
         let restored = orders(Some(&before), &command, &board, observed.clone());
-        assert_eq!(restored[0][0], print);
-        assert_eq!(&restored[0][1..], observed[0]);
+        assert_eq!(restored, observed);
         let mut no_install = board.clone();
         no_install["servers"][0]["ice"] = json!([]);
         assert_eq!(installed(&before, &command, &no_install), None);
@@ -603,13 +589,13 @@ mod tests {
         assert_eq!(installed(&before, &command, &board), None);
         let mut repeated = board;
         repeated["corp"]["deckOrder"][1] = "ice_wall".into();
-        assert_eq!(installed(&before, &command, &repeated), Some((2, print)));
+        assert_eq!(installed(&before, &command, &repeated), Some(print));
         before.corp.deck[1].runner_seen = true;
         assert_eq!(installed(&before, &command, &repeated), None);
     }
 
     #[test]
-    fn a_forced_install_with_only_one_surviving_order_is_still_a_witness() {
+    fn a_forced_install_keeps_both_legal_copies_and_does_not_invent_a_shuffle_slot() {
         let mut before = duplicate_deal();
         let print = trace7_rules::id("eminent_domain").unwrap();
         let mut source = before.corp.hand.pop().unwrap();
@@ -618,7 +604,7 @@ mod tests {
         before.corp.scored.push(source);
         before.corp.deck[0].id = print;
         before.corp.deck[1].id = print;
-        let order = [vec![print, before.corp.deck[2].id, print], vec![]];
+        let order = [vec![before.corp.deck[2].id, print], vec![]];
         let cmd = json!({"kind":"install","actor":"corp","card":{"id":print.name()}});
         let mut exposed = before.clone();
         exposed.corp.hand.push(exposed.corp.deck.remove(0));
@@ -628,20 +614,26 @@ mod tests {
             .unwrap();
         let effect = Effect::Corp(CorpEffect::Orders(Orders::InstallFrom(Origin::Deck)));
         before.ask(Corp, Corp, grant, effect).unwrap();
-        let () = scoped(order, Default::default(), || {
-            let mut after = before.clone();
-            after
-                .apply(Action::Select(before.corp.deck[0].uid))
-                .unwrap();
-            assert_eq!(after.corp.deck.len(), 2);
-            assert_eq!(
-                immediate_witness(&Bindings::default(), &before, &cmd, &after),
-                Ok(true)
-            );
-            assert_eq!(
-                immediate_witness(&known, &before, &cmd, &after),
-                Err("ambiguous")
-            );
+        let proof = trace7_rules::replay_audit::chance::Selection {
+            taken_after_shuffle: Some(print),
+            ..Default::default()
+        };
+        let _ = scoped(order.clone(), proof, || {
+            for selected in &before.corp.deck[..2] {
+                let mut after = before.clone();
+                after.apply(Action::Select(selected.uid)).unwrap();
+                assert_eq!(extracted(&after, Corp), Some(selected.uid));
+                assert!(
+                    after
+                        .corp
+                        .deck
+                        .iter()
+                        .map(|p| p.id)
+                        .eq(order[0].iter().copied())
+                );
+                assert!(!known.anonymous_deck_copy(&before.corp.deck[0]));
+                assert_eq!(immediate_witness(&before, &cmd, &after), Ok(true));
+            }
         });
     }
 

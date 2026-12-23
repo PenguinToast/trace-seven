@@ -20,7 +20,7 @@ const INVALID: &str = "Invalid trigger selection";
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Slot {
     uid: Uid,
-    instruction: InstructionId,
+    instruction: OrderKey,
     id: PrintId,
     handle: u64,
     installed: u32,
@@ -63,13 +63,28 @@ impl Schedule {
         self.remaining.first().is_some_and(|s| s.income.is_some())
     }
 
-    /// A full permutation expires if any source leaves or a new one becomes
-    /// eligible. An income batch only promises to take the named payouts.
     pub(crate) fn next(
         &mut self,
         g: &Game,
         live: impl Iterator<Item = InstructionId>,
     ) -> Option<InstructionId> {
+        match self.advance(g, live.map(OrderKey::Occurrence))? {
+            OrderKey::Occurrence(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn next_replacement(&mut self, g: &Game, live: &[Uid]) -> Option<Uid> {
+        let keys = live.iter().map(|&source| OrderKey::Replacement { source });
+        match self.advance(g, keys)? {
+            OrderKey::Replacement { source } => Some(source),
+            _ => None,
+        }
+    }
+
+    /// A full permutation expires if any source leaves or a new one becomes
+    /// eligible. An income batch only promises to take the named payouts.
+    fn advance(&mut self, g: &Game, live: impl Iterator<Item = OrderKey>) -> Option<OrderKey> {
         let mut sources = HashSet::new();
         // Validate the exact set of pending instruction identities.
         // Ambiguous occurrences are left for the player to resolve.
@@ -204,7 +219,9 @@ impl Game {
                     .insert(self.queue.len() - 1, Task::Scheduled(plan));
             }
             Phase::Runner => self.queue.push(Task::Scheduled(plan)),
-            Phase::Run => self.run.as_mut().ok_or(INVALID)?.schedule = Some(plan),
+            _ if self.phase == Phase::Run || self.replacement_order().is_some() => {
+                self.run.as_mut().ok_or(INVALID)?.schedule = Some(plan);
+            }
             _ => return Err(INVALID),
         }
         Ok(())
@@ -273,7 +290,7 @@ impl Game {
                 };
                 pending
                     .iter()
-                    .find(|t| t.binding.id == slot.instruction)
+                    .find(|t| OrderKey::Occurrence(t.binding.id) == slot.instruction)
                     .and_then(|t| t.public_subject(self))
                     .map(|p| p.id)
             });

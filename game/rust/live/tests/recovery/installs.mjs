@@ -182,7 +182,8 @@ export function installs({ visibility, continuation, fixtures }) {
       'credit-reaction',
       [192, 206, 213, 229, 241].map((i) => {
         const row = stage(i, { Trigger: 'FirstAgendaOpCredit' })
-        row.stage.play_tail = i === 229 ? 'ReturnToDeck' : { After: 1 }
+        // The pending bonus draw follows both income and draw in 241.
+        row.stage.play_tail = i === 229 ? 'ReturnToDeck' : { After: i === 241 ? 2 : 1 }
         return row
       }),
     ],

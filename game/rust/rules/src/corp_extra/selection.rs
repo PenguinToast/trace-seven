@@ -1690,9 +1690,14 @@ pub(crate) fn apply(
             },
             Some(Answer(true)),
         ) => {
-            let sub = instruction.borrowed().ok_or("Missing subroutine")?;
-            g.trash_by(Corp, ice)?;
-            run::fire_captured(g, ice, row, sub)
+            let run = g.run.as_ref().ok_or("Missing encounter")?;
+            g.queue.push(crate::effects::Task::FireCaptured {
+                run: run.started.map(|e| e.id),
+                ice,
+                row,
+                instruction,
+            });
+            g.trash_by(Corp, ice)
         }
         (UninstallBreaker, Some(Answer(true))) => {
             g.effects(Corp, source, &[rule(BottomUsedBreaker)])?;
@@ -1750,11 +1755,8 @@ pub(crate) fn apply(
                 return Err("Invalid boost");
             }
             g.pay(Corp, n)?;
-            g.trash_by(Corp, source)?;
-            if g.corp_targets().any(|p| p.uid == uid) {
-                g.runner_state.turn_strength.push((uid, n));
-            }
-            Ok(())
+            g.queue_on_installation(source, uid, |ice| Effect::TurnStrength(ice, n))?;
+            g.trash_by(Corp, source)
         }
         (HostAndRez(discount), Some(Select(uid))) => {
             let key = format!("host/{}", g.handle(g.piece(source).ok_or("Missing host")?));
@@ -1849,8 +1851,8 @@ pub(crate) fn apply(
             crate::runner::swap_ice(g, crate::Side::Corp, ice, other)
         }
         (TrashToRepeat(ice), Some(Answer(true))) => {
-            g.trash_by(Corp, source)?;
-            run::reroute::repeat_and_offer(g, Corp, source, ice)
+            run::at_pass::queue_reapproach(g, source, ice)?;
+            g.trash_by(Corp, source)
         }
         (DerezToBoost { ice, amount }, Some(Select(other))) => {
             let serial = g.serial;

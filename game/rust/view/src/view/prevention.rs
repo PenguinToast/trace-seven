@@ -114,10 +114,10 @@ pub(super) fn action(g: &Game, batch: &Pending, a: &Action) -> Value {
             .map(|p| actions::select(g, p, if batch.choosing_trash { "trash" } else { "" }))
             .unwrap_or_default();
     }
-    let Some((source, offer)) = batch.selection(g) else {
+    let Ok((source, plan)) = batch.plan(g, a) else {
         return Value::Null;
     };
-    if let (Cost::PayToKeep(price), Action::Answer(yes)) = (offer.cost, a) {
+    if let (Cost::PayToKeep(price), Action::Answer(yes)) = (plan.cost, a) {
         let mut row = if *yes {
             number("Pay {0}₡", price)
         } else {
@@ -127,19 +127,20 @@ pub(super) fn action(g: &Game, batch: &Pending, a: &Action) -> Value {
         row["answer"] = (*yes).into();
         return row;
     }
-    let (mut row, amount) = match a {
-        Action::Answer(yes) => (actions::answer(*yes), if *yes { offer.limit } else { 0 }),
+    let amount = plan.amount;
+    let mut row = match a {
+        Action::Answer(yes) => actions::answer(*yes),
         Action::Prevent(n) => {
             let caption = if *n == 0 {
                 msg("Decline")
-            } else if offer.choice == Choice::TrashAmount {
+            } else if plan.choice == Choice::TrashAmount {
                 number("Prevent {0} [trash]", *n as i64)
             } else {
                 number("Prevent {0}", *n as i64)
             };
             let mut row = caption.action("choice");
             row["mode"] = (*n).into();
-            (row, *n)
+            row
         }
         _ => return Value::Null,
     };
@@ -148,10 +149,9 @@ pub(super) fn action(g: &Game, batch: &Pending, a: &Action) -> Value {
         return row;
     }
     let n = amount as i64;
-    let trash = msg("Trash this card");
-    let cost = match offer.cost {
+    let cost = match plan.cost {
         Cost::Power => number("{0} power", n),
-        Cost::Trash | Cost::TrashAndMill => msg("Trash this card"),
+        Cost::Trash => msg("Trash this card"),
         Cost::TrashBatch(parts) => parts
             .iter()
             .map(|part| match part {
@@ -162,21 +162,16 @@ pub(super) fn action(g: &Game, batch: &Pending, a: &Action) -> Value {
             .expect("a printed trash payment is nonempty"),
         Cost::TrashProgram => msg("Trash 1 program"),
         Cost::TrashInstalled => number("Trash {0} installed cards", 1),
-        Cost::Credits(price) => number("{0}₡", n * i64::from(price)),
-        Cost::TrashAndCredits(price) => {
-            msg("Trash this card").join(" · ", number("{0}₡", n * i64::from(price)))
-        }
+        Cost::Credits(_) => number("{0}₡", plan.credits.expect("quoted credit cost")),
+        Cost::TrashAndCredits(_) => msg("Trash this card").join(
+            " · ",
+            number("{0}₡", plan.credits.expect("quoted credit cost")),
+        ),
         Cost::Free | Cost::PayToKeep(_) => return row,
     };
     let mut terms = json!({"effect":number("Prevent {0}",n).fields, "cost":cost.fields,"prevention":{"amount":amount}});
-    if offer.cost == Cost::Power && n == i64::from(source.power) {
-        terms["detail"] = trash.fields
-    }
-    if let Some(detail) = offer.detail {
-        terms["detail"] = msg(detail).fields;
-    }
-    if offer.cost == Cost::TrashAndMill {
-        terms["detail"] = number("Trash {0} from the stack", n).fields
+    if let Some(after) = &plan.after {
+        terms["detail"] = Message::from_text(after.detail, Some(source.id)).fields;
     }
     row["terms"] = terms;
     row

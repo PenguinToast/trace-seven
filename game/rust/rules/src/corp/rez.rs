@@ -472,14 +472,9 @@ impl Game {
                 self.rez_card_payment(source, uid, AdditionalRez::Derez);
                 self.derez(uid)
             }
-            Payment::ChooseForfeit => self.effects(
-                Corp,
-                source,
-                &[Effect::Corp(cards::CorpEffect::Forfeit {
-                    count: 1,
-                    repeat_on_full: false,
-                })],
-            ),
+            Payment::ChooseForfeit => {
+                self.effects(Corp, source, &[Effect::Forfeit(cards::Forfeit::Cost(Corp))])
+            }
             Payment::RevealTrashHq(n) => self.effects(
                 Corp,
                 source,

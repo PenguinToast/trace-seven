@@ -15,6 +15,8 @@ pub mod condition;
 pub mod economy;
 mod effect;
 pub mod eligibility;
+pub mod forfeit;
+pub use forfeit::Forfeit;
 pub mod heist;
 pub mod ice;
 pub mod limits;
@@ -78,6 +80,18 @@ pub fn effects_on(
     subject: Option<u32>,
     print: Option<PrintId>,
 ) -> impl DoubleEndedIterator<Item = Effect> {
+    effects_with_designation(id, event, subject, print, || None)
+}
+
+/// Bind the chosen server before any instruction can remove its source.
+/// Only a trigger that uses this choice needs to look it up.
+pub fn effects_with_designation(
+    id: PrintId,
+    event: Event,
+    subject: Option<u32>,
+    print: Option<PrintId>,
+    designation: impl Fn() -> Option<selection::Site>,
+) -> impl DoubleEndedIterator<Item = Effect> {
     definition(id)
         .into_iter()
         .flat_map(|rule| rule.triggers)
@@ -85,6 +99,7 @@ pub fn effects_on(
         .filter_map(move |t| match t.body {
             Body::Printed(bind) => print.and_then(bind),
             Body::PrintedSubject(bind) => bind(subject?, print?),
+            Body::Designated(bind) => designation().map(bind),
             _ => t.effect(subject),
         })
 }
@@ -216,6 +231,8 @@ pub struct Definition {
     pub block_fast_score: Option<fn(&trace7_catalog::Card) -> bool>,
     /// Quote the benefit before the forfeited card leaves the score area.
     pub forfeit_reward: Option<fn(i16) -> Option<Effect>>,
+    /// Follow the card's own selection after any forfeiture reactions.
+    pub after_forfeit: fn(forfeit::Outcome) -> Option<Effect>,
     pub modifiers: &'static [Modifier],
     pub ice: Option<Ice>,
     pub trace: Option<&'static trace::Trace>,
@@ -324,6 +341,7 @@ impl Definition {
         agenda_requirement: None,
         block_fast_score: None,
         forfeit_reward: None,
+        after_forfeit: |_| None,
         modifiers: &[],
         ice: None,
         trace: None,
@@ -781,6 +799,7 @@ enum Body {
         Option<fn(&behavior::Context) -> bool>,
     ),
     Site(fn(selection::Site) -> Effect),
+    Designated(fn(selection::Site) -> Effect),
     Subject(fn(u32) -> Effect),
     PrintedSubject(fn(u32, PrintId) -> Option<Effect>),
     Printed(fn(PrintId) -> Option<Effect>),
@@ -942,7 +961,11 @@ impl Trigger {
             Body::PublicQuestion(effect) => Some(effect),
             Body::Callback(_) | Body::PublicCallback(..) => Some(Effect::Resolve(self.on)),
             Body::Subject(bind) => subject.map(bind),
-            Body::Site(_) | Body::Printed(_) | Body::PrintedSubject(_) | Body::SecretBid(_) => None,
+            Body::Site(_)
+            | Body::Designated(_)
+            | Body::Printed(_)
+            | Body::PrintedSubject(_)
+            | Body::SecretBid(_) => None,
         }
     }
 }
@@ -1437,6 +1460,14 @@ const fn on_site(on: Event, bind: fn(selection::Site) -> Effect) -> Trigger {
     Trigger {
         on,
         body: Body::Site(bind),
+    }
+}
+
+/// The server chosen by this source can differ from where it is installed.
+const fn on_designated(on: Event, bind: fn(selection::Site) -> Effect) -> Trigger {
+    Trigger {
+        on,
+        body: Body::Designated(bind),
     }
 }
 

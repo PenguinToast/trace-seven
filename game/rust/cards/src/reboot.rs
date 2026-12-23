@@ -31,7 +31,7 @@ pub(super) const TYPES: &[(Kind, Definitions)] = &[
 const fn refill<const CREDITS: i16, const DRAW: u8>() -> Definition {
     Definition {
         ai: &[Hint::Refill],
-        play: const { &[Effect::Gain(CREDITS), Effect::Draw(DRAW)] },
+        play: const { &[Effect::gain_and_draw(CREDITS, DRAW as u16)] },
         ..Definition::EMPTY
     }
 }

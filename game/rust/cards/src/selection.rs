@@ -768,8 +768,6 @@ pub enum RunnerPile {
     StoreFacedown(u8),
     Storage(StorageStep),
     RetrieveHosted(u32),
-    ForfeitForPoints(i16),
-    CounterForfeit(i16),
     ReturnHostedHq {
         host: u32,
         count: u8,
@@ -841,7 +839,6 @@ pub enum RunnerPile {
     TrashGrip(u8),
     TrashOne,
     TrashToWeakenIce(i16),
-    Forfeit,
     DerezIce,
     DerezMany(u8),
     TrashNewIce,

@@ -519,7 +519,7 @@ fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &P
         | Batch(Group::ShuffleHand { .. } | Group::BottomHq) => &g.corp.hand,
         ShuffleInstalledForSteal(_) => &g.rig,
         ReturnToGrip(_) | TrashRig { .. } | TrashPrograms(_) => &g.rig,
-        OptionalAgendaCounter | Forfeit { .. } => &g.corp.scored,
+        OptionalAgendaCounter => &g.corp.scored,
         Batch(Group::TakeFromRd(n) | Group::PartitionRd(n)) => {
             &g.corp.deck[..usize::from(n).min(g.corp.deck.len())]
         }
@@ -565,7 +565,6 @@ fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &P
         .filter(move |p| {
             !g.selected.contains(&p.uid)
                 && match effect {
-                    Forfeit { .. } => p.forfeitable(),
                     Batch(Group::ShuffleStaged(_) | Group::TopStaged) => {
                         g.staged_archives.contains(&p.uid)
                     }
@@ -660,6 +659,9 @@ pub fn trash_targets(g: &Game, kind: Kind) -> impl Iterator<Item = &Piece> {
 }
 
 pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<Action>) {
+    if let Some(order) = effect.as_order() {
+        return orders::options(g, source, order, out);
+    }
     match effect {
         ReplaceHeapTrash => {
             out.extend(
@@ -902,7 +904,6 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
             out.push(Action::Answer(false));
             return;
         }
-        Orders(rule) => return orders::options(g, source, rule, out),
         SelectCards(rule) => return selection::options(g, source, rule, out),
         Attach(host) => {
             out.extend(conditions::targets(g, host).map(Action::Select));
@@ -945,10 +946,7 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
         }
         _ => {}
     }
-    if matches!(
-        effect,
-        OptionalSearchNonAgenda | OptionalTagForCredits { .. }
-    ) {
+    if effect == OptionalSearchNonAgenda {
         out.extend([Action::Answer(true), Action::Answer(false)]);
         return;
     }
@@ -992,7 +990,6 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
                     | Group::TrashInstalledKind { .. }
                     | Group::DiscardHq(_)
             )
-            | Forfeit { .. }
             | TrashRig { .. }
             | TrashPrograms(_)
             | ShuffleInstalledForSteal(_)
@@ -1043,16 +1040,12 @@ impl Selection {
             | ShuffleOneFromHq
             | TopFromArchives
             | BottomFromArchives { count: 1, .. }
-            | Forfeit { count: 1, .. }
             | TrashResources { count: 1, .. } => return Some(Self::Single),
             DiscardAny | ShuffleUpToFromHand(None) => g.corp.hand.len(),
             ReturnToGrip(n) => g.rig.len().min(usize::from(n)),
             TrashRig { count, .. } => g.rig.len().min(usize::from(count)),
             TrashPrograms(count) => {
                 usize::from(count).min(g.selected.len() + targets(g, source, effect).count())
-            }
-            Forfeit { count, .. } if count > 1 => {
-                g.corp.forfeitable_agendas().count().min(usize::from(count))
             }
             TrashResources { count, .. } if count > 1 => g
                 .rig
@@ -1212,26 +1205,6 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
             }
         }
         return Ok(());
-    }
-    if let Forfeit {
-        count,
-        repeat_on_full,
-    } = effect
-    {
-        let chosen = std::mem::take(&mut g.selected);
-        // The queue is a stack. All forfeiture reactions resolve before
-        // the list of surviving printed score abilities is offered.
-        if repeat_on_full && chosen.len() == usize::from(count) {
-            g.effects(
-                Corp,
-                source,
-                &[Effect::Corp(RepeatScore { optional: false })],
-            )?;
-        }
-        for &uid in &chosen {
-            g.rez_card_payment(source, uid, crate::AdditionalRez::Forfeit);
-        }
-        return g.forfeit_group(&chosen);
     }
     if matches!(effect, ReturnToGrip(_)) {
         return g.return_selected(Corp, source);
@@ -1558,7 +1531,9 @@ pub(crate) fn apply(
         SpendDividend(_) | ResolveDividend(_) | ConfirmFreeInstall | FreeInstall => {
             return dividends::apply(g, source, answer, effect);
         }
-        Orders(rule) => return orders::apply(g, source, answer, rule),
+        Orders(_) | OptionalTagForCredits { .. } => {
+            return orders::apply(g, source, answer, effect.as_order().ok_or("Invalid order")?);
+        }
         SelectCards(rule) => return selection::apply(g, source, answer, rule),
         OptionalDerez | DerezToLockIceAbilities => {
             if answer.is_none() && derez_targets(g, source).next().is_some() {
@@ -2099,23 +2074,6 @@ pub(crate) fn apply(
         LoseRunnerCredits(n) => {
             g.lose_to_corp(n);
         }
-        OptionalTagForCredits {
-            minimum,
-            credits,
-            tags,
-        } => {
-            if answer.is_none()
-                && g.runner.points.max(g.corp.points) >= i16::from(minimum)
-                && g.corp.credits >= credits
-            {
-                return g.ask(Corp, Corp, source, Effect::Corp(effect));
-            }
-            if matches!(answer, Some(Action::Answer(true))) {
-                g.after_corp_payment(credits, crate::PaymentReason::GiveTags(tags), |g| {
-                    g.tag_from(source, tags.into())
-                })?;
-            }
-        }
         EndRun => crate::run::end_from_card(g, source)?,
         PreventSteal => g.prevent_access_steal(source)?,
         PreventSuccess => {
@@ -2200,7 +2158,6 @@ pub(crate) fn apply(
         }
         TrashFromHand
         | Batch(_)
-        | Forfeit { .. }
         | DiscardAny
         | Recycle(_)
         | ShuffleOneFromHq

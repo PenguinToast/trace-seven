@@ -227,6 +227,14 @@ fn current_reaction(g: &Game, seat: Side, v: &mut DecisionView) {
     let Some(prompt) = g.prompt.filter(|_| g.phase == Phase::Choice) else {
         return;
     };
+    if let Some(sources) = g.replacement_order() {
+        // Some alternatives are in the grip. The other player cannot
+        // learn whether there is a choice unless all sources are public.
+        if seat == g.side || sources.iter().all(|&uid| g.public_piece(uid).is_some()) {
+            show_order(g, seat, v, sources, false);
+        }
+        return;
+    }
     if let Effect::OfferArchiveHost { target } | Effect::OfferArchiveRemoval { target, .. } =
         prompt.effect
         && let Some(source) = g.piece(prompt.source).filter(|p| p.faceup)
@@ -667,7 +675,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             return target(g, p, "select", "");
         }
         Some(Effect::ChooseReplacement) => {
-            let Some(run) = &g.run else {
+            let Some(sources) = g.replacement_order() else {
                 return Value::Null;
             };
             return order_entry(
@@ -676,7 +684,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 None,
                 Some("replaceBreach"),
                 None,
-                run.breach_choices.iter().copied(),
+                sources.iter().copied(),
             );
         }
         Some(Effect::OfferReplacement(trace7_cards::AlternativeBreach::ReturnArchive)) => {
@@ -696,6 +704,13 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             return target(g, p, "select", "trash");
         }
         Some(Effect::TrashProtectingIce(_)) => return target(g, p, "select", "trash"),
+        Some(Effect::Forfeit(request)) => {
+            let mut row = target(g, p, "select", "forfeit");
+            if request.count() > 1 {
+                row["pickVerbMessage"] = msg("Forfeit").fields;
+            }
+            return row;
+        }
         Some(Effect::RunnerPile(rule)) => return pile::option(g, p, rule),
         Some(Effect::ToGrip(rule)) => {
             let mut row = target(g, p, "select", "");
@@ -710,13 +725,8 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
         Some(Effect::Corp(e)) => match e {
             CorpEffect::OptionalAgendaCounter | CorpEffect::RepeatScore { .. } => "",
             CorpEffect::ForfeitCost if g.forfeit_substitutes().next().is_some() => "",
-            CorpEffect::ForfeitCost | CorpEffect::Forfeit { count: 1, .. } => "forfeit",
+            CorpEffect::ForfeitCost => "forfeit",
             CorpEffect::AdvanceTimes { .. } => "",
-            CorpEffect::Forfeit { .. } => {
-                let mut row = target(g, p, "select", "forfeit");
-                row["pickVerbMessage"] = msg("Forfeit").fields;
-                return row;
-            }
             CorpEffect::ShuffleInstalledForSteal(_) => {
                 let mut row = target(g, p, "select", "");
                 row["pickVerbMessage"] = msg("Shuffle").fields;
@@ -1877,6 +1887,12 @@ impl Board<'_> {
                         }
                         Effect::Aside(step) => self.aside_prompt(v, step),
                         Effect::TrashProtectingIce(_) => msg("Choose ice"),
+                        Effect::Forfeit(request) => {
+                            if request.count() > 1 {
+                                pick_group(g, v, "Forfeit");
+                            }
+                            msg("Forfeit an agenda")
+                        }
                         Effect::RunnerPile(rule) => pile::prompt(g, v, prompt.source, rule),
                         Effect::ChooseTags(trace7_cards::selection::TagOffer::Amount(_)) => {
                             msg("How many tags will you remove?")
@@ -2338,6 +2354,13 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
         }
         return row;
     };
+    if let Some(offer) = g.threat_offer() {
+        let mut row = actions::answer(yes);
+        if let Some(purpose) = offer.purpose() {
+            row["pickPurpose"] = purpose.into();
+        }
+        return row;
+    }
     use trace7_cards::{Orders::*, Selection::*};
     match prompt.effect {
         Effect::RezPayment(_) => {
@@ -2665,6 +2688,11 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             row
         }
         Effect::ClaimAndTrash => msg("Decline").action("choice"),
+        Effect::Forfeit(_) => {
+            let mut row = actions::decline();
+            row["pickPurpose"] = "forfeit".into();
+            row
+        }
         Effect::RunnerPile(rule) => pile::decline(g, rule),
         Effect::ToGrip(rule) => {
             let search = rule == trace7_cards::selection::ToGrip::Breaker;
@@ -2766,25 +2794,18 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             row["answer"] = yes.into();
             row
         }
-        Effect::PreventEncounter(n) => {
-            let last = g
+        Effect::PreventEncounter(cost) => {
+            let Some(label) = g
                 .piece(prompt.source)
-                .is_some_and(|p| p.power == i16::from(n));
-            let mut row = msg(if !yes {
-                "Let it resolve"
-            } else if last {
-                "Spend last power · trash"
-            } else {
-                "Spend 1 power"
-            })
-            .action("choice");
+                .and_then(|p| cost.answer(p.power, yes).ok())
+            else {
+                return Value::Null;
+            };
+            let mut row = Message::from_text(label, None).action("choice");
             row["answer"] = yes.into();
             row
         }
-        Effect::ClickToBypass
-        | Effect::CompanionUpkeep
-        | Effect::ExtraAccessForHost { .. }
-        | Effect::Corp(OptionalTagForCredits { .. }) => {
+        Effect::ClickToBypass | Effect::CompanionUpkeep | Effect::ExtraAccessForHost { .. } => {
             let mut row = actions::answer(yes);
             row["pickPurpose"] = "optional".into();
             row

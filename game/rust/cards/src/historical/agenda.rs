@@ -402,7 +402,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                         "Host a card from HQ"
                     }))
                 },
-            )],
+            )
+            .requires(Requirement::Any(&[
+                Requirement::Hq,
+                Requirement::HostedPile,
+            ]))],
             ..Definition::EMPTY
         },
     ),
@@ -1188,10 +1192,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "hostile_takeover",
         &Definition {
-            triggers: &[
-                on(Event::Scored, Effect::Gain(7)),
-                on(Event::Scored, Effect::BadPublicity(1)),
-            ],
+            triggers: &[on(Event::Scored, Effect::gain_and_take_publicity(7, 1))],
             ..Definition::EMPTY
         },
     ),
@@ -1320,7 +1321,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[crate::Trigger::agenda_counters::<2>(Corp)],
             abilities: &[action(
                 Cost::ClickAgenda(1),
-                &[Effect::Gain(7), Effect::BadPublicity(1)],
+                &[Effect::gain_and_take_publicity(7, 1)],
                 |_| Offer {
                     detail: Some(Key("Take 1 bad publicity")),
                     ..Offer::new(Number("Gain {0}₡", 7))

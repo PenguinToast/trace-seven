@@ -462,10 +462,7 @@ fn forfeit_is_committed_before_the_ability_pays_out() {
     assert_eq!(g.runner.credits, credits);
     assert_eq!(g.runner.points, points);
     let mut g = restore(&g);
-    g.apply(Action::Runner(Choice::Resource(resource::Choice::Card(
-        agenda,
-    ))))
-    .unwrap();
+    g.apply(Action::Select(agenda)).unwrap();
     assert_eq!(g.runner.credits, credits + 9);
     assert!(g.runner.scored.is_empty());
     assert!(g.corp.removed.iter().any(|p| p.uid == agenda));
@@ -498,7 +495,7 @@ fn an_exchanged_penalty_stays_protected_beside_a_forfeitable_zero_pointer() {
     let credits = g.runner.credits;
     g.apply(sell).unwrap();
     let mut g = restore(&g);
-    let pay = |uid| Action::Runner(Choice::Resource(resource::Choice::Card(uid)));
+    let pay = Action::Select;
     assert_eq!(g.actions(), [pay(fan)]);
     assert!(g.apply(pay(penalty)).is_err());
     assert_eq!(g.runner.credits, credits);

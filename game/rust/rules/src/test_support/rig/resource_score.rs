@@ -108,6 +108,11 @@ fn forfeits_leave_the_other_stolen_agenda_in_place_and_fund_the_selected_reward(
             act(&mut b, name);
             b.card("offworld_office");
             if chela {
+                // The earlier cost is committed. Only the Corp may answer
+                // this optional counteroffer after restoring the position.
+                b = b.reopen();
+                assert_eq!(b.game.side, Corp);
+                assert_eq!(b.game.runner.points, 2);
                 if take {
                     b.card("project_atlas");
                 } else {

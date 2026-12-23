@@ -63,6 +63,12 @@ enum Commitment<T> {
         host: Option<Source>,
         cost: i16,
     },
+    Event {
+        event: Source,
+        cost: i16,
+        play: &'static [Effect],
+        additional: Option<Additional>,
+    },
 }
 
 /// The paid batch in the position records the selected rows in order.
@@ -101,6 +107,15 @@ impl BreakPayment {
 impl Game {
     pub fn payment_v1(&self) -> Option<impl Serialize + '_> {
         let pending = self.funding.as_ref()?;
+        if let Some(card) = pending.detached_event() {
+            let definition = crate::definition(card.id)?;
+            return Some(Commitment::Event {
+                event: Source::from(card),
+                cost: pending.cost,
+                play: definition.play,
+                additional: Additional::for_play(definition),
+            });
+        }
         if let Some(incoming) = pending.detached_install() {
             return Some(Commitment::Placement {
                 install: Source::from(incoming),

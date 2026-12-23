@@ -108,11 +108,7 @@ fn play_event(g: &mut Game, uid: Uid, free: bool) -> Result<()> {
         card.host = None;
         return g.play_with_costs(card, None, true, from);
     }
-    let destination = runner::discount::Destination::Event {
-        basic: false,
-        from: from.clone(),
-    };
-    runner::discount::from_pile(g, uid, from, destination)
+    runner::discount::PlayTerms::Normal { basic: false, from }.begin(g, uid)
 }
 
 pub(crate) fn recoverable_faction(g: &Game) -> bool {
@@ -178,8 +174,6 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
             &g.runner.resolving[..]
         }
         ChallengeIce { site, .. } => g.servers.get(site).map_or(&[][..], |s| &s.ice[..]),
-        CounterForfeit(_) => &g.corp.scored[..],
-        ForfeitForPoints(_) | Forfeit => &g.runner.scored[..],
         SwapStolen(_) => &g.corp.scored[..],
         ReturnHostedHq { .. } | RetrieveHosted(_) => &g.hosted[..],
         AgendaOrPeek(_) => &g.corp.hand[..],
@@ -220,7 +214,6 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
             }
             ReserveRecycle { host, .. } => g.runner_state.reserved.contains(&(host, p.uid)),
             ChallengeIce { .. } => true,
-            CounterForfeit(_) | ForfeitForPoints(_) | Forfeit => p.forfeitable(),
             CorpDerez => {
                 p.rezzed
                     && !definition(p.id)
@@ -377,7 +370,6 @@ fn optional(rule: RunnerPile) -> bool {
             | ReserveInstall { .. }
             | ChallengeIce { .. }
             | RecycleTrash(_)
-            | CounterForfeit(_)
             | CorpRez
             | RetrieveHosted(_)
             | StoreFacedown(_)
@@ -520,7 +512,7 @@ pub(super) fn begin(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
             AgendaOrPeek(_) => Corp,
             ReturnHostedHq { .. } => g.active,
             ReturnUnrezzed(side) => side,
-            ChallengeIce { .. } | CounterForfeit(_) | CorpDerez | CorpRez => Corp,
+            ChallengeIce { .. } | CorpDerez | CorpRez => Corp,
             _ => Runner,
         };
         g.ask(actor, owner, source, Effect::RunnerPile(rule))
@@ -572,13 +564,6 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
             g.runner_state
                 .next_main_access
                 .push((source, g.serial, bonus));
-        }
-        CounterForfeit(points) => {
-            if g.rig.iter().any(|p| p.uid == source) {
-                let mut card = g.detach(source)?;
-                card.score_value = Some(points);
-                g.add_to_score_area(card, Runner, false)?;
-            }
         }
         StoreFacedown(_) => {
             for uid in std::mem::take(&mut g.selected) {
@@ -841,22 +826,6 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
                 runner::set_aside::take_install(g, host, uid, Some(keep))
             }
             ChallengeIce { .. } => g.trash_installed(Some(Corp), uid),
-            ForfeitForPoints(points) => {
-                g.effects(
-                    Runner,
-                    source,
-                    &[Effect::RunnerPile(CounterForfeit(points))],
-                )?;
-                g.forfeit(uid)
-            }
-            CounterForfeit(_) => {
-                g.effects(Runner, source, &[Effect::RemoveFromRig])?;
-                g.forfeit(uid)
-            }
-            Forfeit => {
-                g.effects(Runner, source, &[Effect::BadPublicity(1)])?;
-                g.forfeit(uid)
-            }
             PredictExposure { kind, reward } => {
                 let follow = if g.piece(uid).is_some_and(|p| p.id.card().kind == kind) {
                     crate::runner::Exposure::Reward(source, reward)

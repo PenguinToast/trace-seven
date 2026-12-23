@@ -55,7 +55,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ..Offer::new(Key("Move the run to the outermost position of Archives"))
                 },
             )
-            .requires(Requirement::DuringRun)],
+            .requires(Requirement::RedirectOutermost(crate::Central::Archives))],
             ..Definition::EMPTY
         },
     ),

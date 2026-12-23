@@ -158,7 +158,9 @@ impl Offer {
             }
             BypassPower | BypassRemove => {
                 self.interaction = Some(Interaction::Bypass);
-                self.counters_spent = i64::from(c == BypassPower);
+                if let Some(payment) = live.and_then(|r| r.bypass_payment(g, c)) {
+                    self.counters_spent = payment.power.into();
+                }
             }
             EndRun | Resolve(Penalty::EndRun) => self.toll = Some(Toll::EndRun),
             TakeDamage(n) | Resolve(Penalty::NetDamage(n)) | Alternative(Cost::PayNet(n)) => {

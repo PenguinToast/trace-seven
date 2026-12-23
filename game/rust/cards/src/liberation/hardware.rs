@@ -136,14 +136,17 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[
                 crate::shared::fixed_install(Effect::Runner(RunnerEffect::Power(3))),
-                on(Event::BeforeEncounterAbility, Effect::PreventEncounter(1)),
+                on(
+                    Event::BeforeEncounterAbility,
+                    Effect::PreventEncounter(crate::prevention::DepletePower(1)),
+                ),
             ],
             reactions: &[
                 Reaction::when(Event::BeforeEncounterAbility, |g| g.power() > 0),
             ],
             prevention: Some(|f| {
                 (f.kind == crate::behavior::Damage::Net && f.during_run && f.power > 0)
-                    .then(|| crate::prevention::Offer::amount(f.power as usize, crate::prevention::Cost::Power))
+                    .then(|| crate::prevention::Offer::depleting_power(f.power))
             }),
             ..Definition::EMPTY
         },

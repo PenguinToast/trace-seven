@@ -79,10 +79,11 @@ impl Window<'_> {
         let unprobed = install == 0 && score == 2 && bank - cost + self.rez + payout >= bill;
         let (mut income, mut bonus) = (0, 0);
         for effect in effects(target.id?, Event::Scored) {
-            match effect {
-                Effect::Gain(n) => income += i64::from(n),
-                Effect::GainClicks(n) => bonus += i64::from(n),
-                _ => (),
+            if let Some(n) = effect.credit_gain() {
+                income += i64::from(n);
+            }
+            if let Effect::GainClicks(n) = effect {
+                bonus += i64::from(n);
             }
         }
         let spare = (3 - finish).min(after) + bonus;

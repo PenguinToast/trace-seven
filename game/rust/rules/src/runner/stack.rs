@@ -16,9 +16,9 @@ pub(crate) struct Knowledge {
 }
 
 impl crate::visibility::Board<'_> {
-    /// The board sets aside a committed install before the physical stack
-    /// changes. Remove only that copy from this seat's known prefix. A
-    /// matching title deeper in the stack cannot displace a known card.
+    /// Top-card inspections and older allocations can still have the
+    /// committed copy in the stack. Remove only that physical copy from
+    /// the known prefix. New searches have already cleared it by shuffling.
     pub(crate) fn stack_observation(&self) -> crate::observation::StackObservation {
         let mut known = self.g.runner_state.stack.for_seat(self.seat);
         if !known.top.is_empty()
@@ -120,14 +120,20 @@ impl Knowledge {
     }
 }
 
+/// A bounded inspection keeps the rest of the stack in order. The same
+/// distinction determines the candidate set, shuffle and payment timing.
+pub(super) fn inspection_count(search: Search) -> Option<usize> {
+    match search {
+        Search::InstallFromTop { count, .. } => Some(usize::from(count)),
+        _ => None,
+    }
+}
+
 pub fn targets(g: &Game, source: Uid, search: Search) -> impl Iterator<Item = &Piece> {
     let eligible = g
         .piece(source)
         .and_then(|s| crate::definition(s.id)?.stack_target);
-    let count = match search {
-        Search::InstallFromTop { count, .. } => usize::from(count),
-        _ => g.runner.deck.len(),
-    };
+    let count = inspection_count(search).unwrap_or(g.runner.deck.len());
     g.runner
         .deck
         .iter()
@@ -178,15 +184,9 @@ pub fn targets(g: &Game, source: Uid, search: Search) -> impl Iterator<Item = &P
 }
 
 pub(super) fn start(g: &mut Game, source: Uid, search: Search) -> Result<()> {
-    if let Search::InstallFromTop { count, .. } = search {
-        g.look_at_top(Runner, Runner, count.into(), true);
-        let handles = g
-            .runner
-            .deck
-            .iter()
-            .take(count.into())
-            .map(|p| p.handle)
-            .collect();
+    if let Some(count) = inspection_count(search) {
+        g.look_at_top(Runner, Runner, count, true);
+        let handles = g.runner.deck.iter().take(count).map(|p| p.handle).collect();
         g.queue
             .push(crate::effects::Task::RunnerAfter(After::TrashInspected(
                 handles,
@@ -241,7 +241,7 @@ pub(super) fn select(g: &mut Game, source: Uid, search: Search) -> Result<()> {
             | Search::InstallMatching { .. }
     ) && targets(g, source, search).next().is_none()
     {
-        if matches!(search, Search::InstallFromTop { .. }) {
+        if inspection_count(search).is_some() {
             g.runner_state.install_discount = 0;
             return Ok(());
         }
@@ -340,18 +340,11 @@ pub(super) fn apply(
                 // Set aside this exact copy before shuffling, even if the
                 // child's price requires a fresh, resumable decision.
                 let mut card = g.take(uid)?;
-                let id = card.id;
                 card.faceup = true;
                 g.runner.resolving.push(card);
                 g.shuffle(Runner);
                 g.start_granted_play(uid);
-                if crate::definition(id).is_some_and(|d| d.variable_play_cost()) {
-                    return crate::corp_extra::orders::choose_amount(g, uid);
-                }
-                let card = g.take(uid)?;
-                let cost = install::printed_cost(g, id);
-                crate::pay::play(g, (&card).into(), cost)?;
-                return g.play_with_costs(card, None, true, crate::Location::Other);
+                return super::discount::PlayTerms::WaiveAdditional.begin(g, uid);
             }
             let mut card = g.take(uid)?;
             if search.installs() {
@@ -369,7 +362,7 @@ pub(super) fn apply(
                 if matches!(search, Search::TemporaryProgram(_)) {
                     g.runner_state.expiring_installs.push(uid);
                 }
-                let from = if matches!(search, Search::InstallFromTop { .. }) {
+                let from = if inspection_count(search).is_some() {
                     crate::Location::Deck
                 } else {
                     // Searches set the chosen card aside before shuffling.
@@ -407,7 +400,7 @@ pub(super) fn apply(
             Ok(())
         }
         Choice::Pass | Choice::Decline if !offer && search != Search::Take => {
-            if matches!(search, Search::InstallFromTop { .. }) {
+            if inspection_count(search).is_some() {
                 g.runner_state.install_discount = 0;
                 return finish(g);
             }

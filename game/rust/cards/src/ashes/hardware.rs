@@ -77,10 +77,12 @@ pub(crate) const CARDS: crate::Definitions = &[
             ],
             timing:Timing{smart_stop:Some(|w|w.runner.hidden_install_window(w.name)),..Timing::DEFAULT},
             reactions:&[Reaction::optional(Event::FirstRunStarted,|g|g.has_stack())],
-            triggers:&[when(Event::FirstRunStarted,|_|Decision::runner_confirm(
+            triggers:&[when(Event::FirstRunStarted,|g| if !g.available {
+                Decision::Done
+            } else { Decision::runner_confirm(
                 Key("Privately look at the top 2 cards of your stack?"),
                 |g|g.queue(&[Effect::LookTop{pile:Side::Runner,count:2,public_count:false,revealed:true}])
-            )),
+            ) }),
             when(Event::Activated, |_| {
                 Decision::Apply(|g| {
                     use trace7_catalog::Kind::{Hardware, Program};

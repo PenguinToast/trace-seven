@@ -264,7 +264,7 @@ pub(in crate::corp_extra) fn choose(
         g.corp.resolving.push(p);
     }
     if matches!(origin, Deck | Search) {
-        g.shuffle(Corp);
+        g.shuffle_with_selection(Corp, uid);
         if reveal {
             let print = g.piece(uid).ok_or("Missing searched card")?.id;
             g.reveal_from_rd(print);

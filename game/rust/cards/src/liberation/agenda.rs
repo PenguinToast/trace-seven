@@ -166,7 +166,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         "Install and rez 1 card from HQ, paying a total of 5₡ less",
                     ))
                 },
-            )],
+            )
+            .requires(Requirement::InstallFromHq)],
             ..Definition::EMPTY
         },
     ),

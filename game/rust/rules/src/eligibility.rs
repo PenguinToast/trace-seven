@@ -44,8 +44,69 @@ impl Game {
         self.server(id).map(|s| s.id.as_str())
     }
 
+    /// Explain the first unmet part of a compound requirement. An "any"
+    /// group fails as a whole, so a hint cannot prescribe just one branch.
+    pub fn unmet_ability_requirement(
+        &self,
+        source: &Piece,
+        requirement: Requirement,
+    ) -> Option<Requirement> {
+        match requirement {
+            Requirement::All(parts) => parts
+                .iter()
+                .find_map(|&r| self.unmet_ability_requirement(source, r)),
+            _ => (!self.requirement_met(source, requirement)).then_some(requirement),
+        }
+    }
+
     pub fn requirement_met(&self, source: &Piece, requirement: Requirement) -> bool {
         match requirement {
+            Requirement::All(_) => self
+                .unmet_ability_requirement(source, requirement)
+                .is_none(),
+            Requirement::Any(parts) => parts.iter().any(|&r| self.requirement_met(source, r)),
+            Requirement::Hq => !self.corp.hand.is_empty(),
+            Requirement::InstallFromHq => {
+                let spec = corp_extra::orders::install::terms(self, source.uid);
+                spec.optional
+                    || spec.allows_empty_activation
+                    || self
+                        .corp
+                        .hand
+                        .iter()
+                        .any(|p| corp_extra::orders::install::eligible(self, spec, p))
+            }
+            Requirement::ApproachingUnrezzed => self.run.as_ref().is_some_and(|r| {
+                r.phase == crate::run::Window::ApproachIce
+                    && !r.displaced()
+                    && r.ice
+                        .and_then(|uid| self.piece(uid))
+                        .is_some_and(|p| !p.rezzed)
+            }),
+            Requirement::RedirectOutermost(destination) => self.active_run().is_some_and(|r| {
+                use crate::run::Window::*;
+                let server = destination.id();
+                !r.single_access
+                    && !r.successful
+                    && !matches!(
+                        r.phase,
+                        Success
+                            | AccessCost
+                            | Breach
+                            | SelectAccess
+                            | Access
+                            | GripCost
+                            | RootFee { .. }
+                            | OtherRoot
+                            | RunEnd
+                    )
+                    && !(r.server == server
+                        && r.phase == ApproachIce
+                        && !r.displaced()
+                        && self
+                            .server(server)
+                            .is_some_and(|s| s.ice.len() == r.position))
+            }),
             Requirement::AllCentrals => self.all_centrals(),
             Requirement::OwnRun => {
                 self.active == source.id.card().side && self.active_run().is_some()
@@ -306,52 +367,6 @@ impl Game {
     pub(crate) fn meets_requirements(&self, source: &Piece, ability: &Ability) -> bool {
         !self.suppressed(source.uid)
             && !self.extra_damage_blocked(ability)
-            && (!self.corp.deck.is_empty()
-                || !matches!(
-                    ability.effects().first(),
-                    Some(trace7_cards::Effect::TrashTop)
-                ))
-            && match ability.effects().first() {
-                Some(trace7_cards::Effect::Corp(trace7_cards::CorpEffect::ExchangeStorage)) => {
-                    !self.corp.hand.is_empty()
-                        || self.hosted.iter().any(|p| p.host == Some(source.uid))
-                }
-                Some(trace7_cards::Effect::Corp(trace7_cards::CorpEffect::Orders(
-                    trace7_cards::Orders::InstallFrom(trace7_cards::Origin::Hand),
-                ))) => {
-                    let spec = corp_extra::orders::install::terms(self, source.uid);
-                    spec.optional
-                        || spec.allows_empty_activation
-                        || self
-                            .corp
-                            .hand
-                            .iter()
-                            .any(|p| corp_extra::orders::install::eligible(self, spec, p))
-                }
-                Some(trace7_cards::Effect::Corp(trace7_cards::CorpEffect::TrashApproachedIce)) => {
-                    self.run.as_ref().is_some_and(|r| {
-                        r.phase == crate::run::Window::ApproachIce
-                            && !r.displaced()
-                            && r.ice
-                                .and_then(|uid| self.piece(uid))
-                                .is_some_and(|p| !p.rezzed)
-                    })
-                }
-                Some(trace7_cards::Effect::Corp(trace7_cards::CorpEffect::RedirectArchives)) => {
-                    self.run.as_ref().is_some_and(|r| {
-                        !r.single_access
-                            && !r.successful
-                            && !matches!(r.phase.name(), "success" | "breach" | "run-end")
-                            && !(r.server == "archives"
-                                && r.phase == crate::run::Window::ApproachIce
-                                && !r.displaced()
-                                && self
-                                    .server("archives")
-                                    .is_some_and(|s| s.ice.len() == r.position))
-                    })
-                }
-                _ => true,
-            }
             && (!ability.once || source.used != Some(self.serial))
             && ability
                 .requirement
@@ -419,6 +434,113 @@ mod tests {
         Action, Phase, Side,
         test_support::{install, restore, table},
     };
+
+    #[test]
+    fn activation_targets_follow_the_declared_requirement_independently_of_the_first_effect() {
+        let mut g = table();
+        let station = install(&mut g, "glenn_station");
+        let mining = install(&mut g, "melange_mining_corp");
+        let printed = |uid| {
+            super::definition(g.piece(uid).unwrap().id)
+                .unwrap()
+                .abilities[0]
+        };
+        let storage = printed(station);
+        let mut another_lead = printed(mining);
+        assert_ne!(another_lead.effects().first(), storage.effects().first());
+        another_lead.requirement = storage.requirement;
+
+        // Both actions require at least one side of the exchange. Reusing
+        // the storage instruction without that condition must not imply it.
+        let check = |game: &crate::Game, available| {
+            let source = game.piece(station).unwrap();
+            assert_eq!(game.meets_requirements(source, &storage), available);
+            assert_eq!(game.meets_requirements(source, &another_lead), available);
+        };
+        check(&g, true);
+        let mut hq = std::mem::take(&mut g.corp.hand);
+        check(&g, false);
+        let mut optional = storage;
+        optional.requirement = None;
+        assert!(g.meets_requirements(g.piece(station).unwrap(), &optional));
+        let mut held = hq.pop().unwrap();
+        held.host = Some(station);
+        g.hosted.push(held);
+        check(&g, true);
+    }
+
+    #[test]
+    fn install_requirements_respect_the_printed_filter_and_empty_activation_policy() {
+        let mut g = table();
+        let fabricator = install(&mut g, "vaporframe_fabricator");
+        let assembly = install(&mut g, "advanced_assembly_lines");
+        let crew = install(&mut g, "bioroid_work_crew");
+        let repeat = install(&mut g, "successful_field_test");
+        g.corp.identity.id = crate::id("saraswati_mnemonics_endless_exploration").unwrap();
+        let identity = g.corp.identity.uid;
+        let available = |game: &crate::Game, uid| {
+            let source = game.piece(uid).unwrap();
+            let a = &super::definition(source.id).unwrap().abilities[0];
+            game.meets_requirements(source, a)
+        };
+        let mut hq = std::mem::take(&mut g.corp.hand);
+        assert!(!available(&g, fabricator));
+        assert!(!available(&g, identity));
+        assert!(available(&g, assembly));
+        assert!(!available(&g, crew));
+        g.phase = Phase::Response;
+        g.operation_window = true;
+        assert!(available(&g, crew));
+        assert!(g.requirement_met(g.piece(repeat).unwrap(), super::Requirement::InstallFromHq));
+
+        let mut target = hq.pop().unwrap();
+        target.id = crate::id("ice_wall").unwrap();
+        g.corp.hand.push(target);
+        assert!(available(&g, fabricator));
+        assert!(
+            !available(&g, identity),
+            "ice cannot be installed in a root"
+        );
+        g.corp.hand[0].id = crate::id("project_atlas").unwrap();
+        assert!(available(&g, identity));
+    }
+
+    #[test]
+    fn redirect_requires_a_new_position_before_success_and_a_live_approach_for_ice_costs() {
+        use crate::run::Window;
+        let mut g = table();
+        let ice = install(&mut g, "ice_wall");
+        let agenda = install(&mut g, "proprionegation");
+        g.corp.identity.id = crate::id("aginfusion_new_miracles_for_a_new_world").unwrap();
+        let identity = g.corp.identity.uid;
+        let available = |game: &crate::Game, uid| {
+            let source = game.piece(uid).unwrap();
+            game.meets_requirements(source, &super::definition(source.id).unwrap().abilities[0])
+        };
+        assert!(!available(&g, agenda));
+        g.apply(Action::Run("hq".into())).unwrap();
+        let run = g.run.as_mut().unwrap();
+        run.phase = Window::ApproachIce;
+        run.ice = Some(ice);
+        run.position = 1;
+        assert!(
+            !available(&g, identity),
+            "a rezzed ice cannot pay this cost"
+        );
+        g.piece_mut(ice).unwrap().rezzed = false;
+        assert!(available(&g, identity));
+        assert!(available(&g, agenda));
+
+        let moved = g.server_mut("hq").unwrap().ice.pop().unwrap();
+        g.server_mut("archives").unwrap().ice.push(moved);
+        g.run.as_mut().unwrap().server = "archives".into();
+        assert!(!available(&g, agenda), "already at the outermost position");
+        g.run.as_mut().unwrap().phase = Window::Movement;
+        assert!(!available(&g, identity));
+        assert!(available(&g, agenda));
+        g.run.as_mut().unwrap().phase = Window::Success;
+        assert!(!available(&g, agenda));
+    }
 
     #[test]
     fn scoring_an_advanced_asset_spends_the_counters_without_scoring_an_agenda() {

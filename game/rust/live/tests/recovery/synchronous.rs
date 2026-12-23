@@ -1248,6 +1248,49 @@ fn settle_after(
     restored
 }
 
+/// A TS fixture cursor counts committed components. Income and its draw or
+/// publicity can already be separated by a saved interruption. Preserve a
+/// whole unstarted instruction so that its native reaction timing still runs.
+pub(super) fn remaining(
+    instructions: &[trace7_rules::Effect],
+    mut completed: usize,
+) -> Vec<trace7_rules::Effect> {
+    use trace7_rules::Effect;
+
+    let mut pending = Vec::new();
+    for &effect in instructions {
+        if completed == 0 {
+            pending.push(effect);
+            continue;
+        }
+        completed -= 1;
+        if let Effect::GainTogether {
+            cards, publicity, ..
+        } = effect
+        {
+            // The income is already in the saved pool. Only the uncommitted
+            // components can run, without firing a second income reaction.
+            if cards > 0 {
+                if completed > 0 {
+                    completed -= 1;
+                } else {
+                    pending.push(Effect::Draw(cards.try_into().expect("legacy draw count")));
+                }
+            }
+            if publicity > 0 {
+                if completed > 0 {
+                    completed -= 1;
+                } else {
+                    pending.push(Effect::BadPublicity(publicity));
+                }
+            }
+        }
+    }
+    assert_eq!(completed, 0, "cursor beyond printed instruction");
+    assert!(!pending.is_empty(), "no pending instruction");
+    pending
+}
+
 fn check(record: &Value) {
     if let Some(n) = record["resume"]["sources"].as_u64() {
         // Some board-wide instructions have no physical source reference.
@@ -1365,8 +1408,8 @@ fn check_source(record: &Value, candidate: Option<(usize, usize)>) {
         assert_eq!(route["play"], true);
         def.play
     };
-    assert!(completed < instructions.len());
-    let mut remaining = &instructions[completed..];
+    let pending = remaining(instructions, completed);
+    let mut remaining = pending.as_slice();
     let decision;
     if let Some(yes) = route["accepted"].as_bool() {
         use trace7_rules::cards::{CorpEffect::SelectCards, Effect, Selection, behavior::Decision};

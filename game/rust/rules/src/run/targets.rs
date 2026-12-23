@@ -285,11 +285,9 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
         }
         (SelectTrash, Action::Select(uid)) => {
             let r = current(g)?;
-            // The effect stack resolves the payout after any trash triggers.
             let rule = r.trash.take().ok_or("Missing trash rule")?;
             let source = r.focus.ok_or("Missing trash source")?;
             continue_firing(g)?;
-            after_trash(g, source, rule)?;
             if matches!(
                 rule.alternative,
                 TrashChoice::PayOrEnd { .. } | TrashChoice::DeclineCore
@@ -452,7 +450,7 @@ pub(super) fn trash(g: &mut Game, uid: Uid, rule: Trash) -> Result<()> {
                     }],
                 );
             }
-            TrashChoice::None | TrashChoice::ThenEnd => return after_trash(g, uid, rule),
+            TrashChoice::None => return Ok(()),
             TrashChoice::DeclineCore => {
                 return g.damage_from(uid, 1, trace7_cards::behavior::Damage::Core);
             }
@@ -481,22 +479,6 @@ pub(super) fn trash(g: &mut Game, uid: Uid, rule: Trash) -> Result<()> {
         r.focus = Some(uid);
     }
     g.side = rule.chooser;
-    Ok(())
-}
-fn after_trash(g: &mut Game, source: Uid, rule: Trash) -> Result<()> {
-    if rule.alternative == TrashChoice::ThenEnd {
-        g.effects(
-            Side::Corp,
-            source,
-            &[Effect::Corp(trace7_cards::CorpEffect::EndRun)],
-        )?;
-    }
-    if rule.gain != 0 {
-        g.effects(Side::Corp, source, &[Effect::Gain(rule.gain)])?;
-    }
-    if rule.trash_source {
-        g.effects(Side::Corp, source, &[Effect::TrashSelf])?;
-    }
     Ok(())
 }
 
